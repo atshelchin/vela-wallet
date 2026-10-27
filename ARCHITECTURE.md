@@ -191,7 +191,11 @@ function setTreasury(address);   // renounceOwnership 被禁用
 | Ethereum | `eip155:1` | USDC | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | ETH |
 | Base | `eip155:8453` | USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` | ETH |
 | Arc | `eip155:5042` | USDC | `0x3600000000000000000000000000000000000000` | USDC |
+| Polygon | `eip155:137` | USDC | `0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359` | POL |
+| Arbitrum | `eip155:42161` | USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | ETH |
 | Tempo | `eip155:4217` | OUSD | `0x20c0000000000000000000006a37DA5C996874BE` | 稳定币 |
+
+**不支持 BNB Chain（已定，2026-10-28）**：它上面的 USDT（`0x55d3…7955`）和 USDC 都是 18 位小数，而合约在构造时要求代币是 6 位（`decimals() == 6`），且合约不改。
 
 ⚠️ 上主网前必须实测：Tempo 的 TIP-20 是否支持 permit；OUSD 的 TIP-403 转账策略是否允许合约 `transferFrom`；钱包在 Tempo 上怎么扣 gas、`nativeCurrency` 填什么；Arc 的 USDC 是否支持 permit。测试网：Sepolia、Base Sepolia、Arc Testnet（5042002）、Tempo 测试网。
 
@@ -557,5 +561,6 @@ WalletPair 消息层（codec、dispatch、EVM 规则）参考 walletpair 仓库�
 | 传输层 | 自己实现，和 PeerConnect v1 线上格式保持一致；只做两人房间 |
 | WalletPair | 不修改规范，不发布包 |
 | 钱包 | 所有注入式钱包（EIP-6963），通过 `sub3.dev/connect` 桥接 |
+| 网络 | Ethereum、Base、Arc、Polygon、Arbitrum 上的 USDC，Tempo 上的 OUSD；开发者按需开通。不支持 BNB Chain（代币是 18 位小数，合约不改） |
 | 部署 | 两个服务：`website/`（sub3.dev）、`server/`（api.sub3.dev，API + relay） |
 | treasury / 合约 owner | `0xEf33771897CadcA768DE0e267dE4c328EBA0f7De`（先完成 §4.7 的检查） |

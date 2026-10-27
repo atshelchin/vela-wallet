@@ -33,6 +33,8 @@ contract Deploy is Script {
         if (chainId == 8453) return 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913; // USDC
         if (chainId == 5042) return 0x3600000000000000000000000000000000000000; // USDC (ERC-20 interface)
         if (chainId == 4217) return 0x20c0000000000000000000006a37DA5C996874BE; // OUSD
+        if (chainId == 137) return 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359; // USDC
+        if (chainId == 42161) return 0xaf88d065e77c8cC2239327C5EDb3A432268e5831; // USDC
         if (chainId == 5042002) return 0x3600000000000000000000000000000000000000; // Arc Testnet USDC
         revert("Deploy: set TOKEN for this chain");
     }

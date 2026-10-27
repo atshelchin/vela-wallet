@@ -3,8 +3,8 @@
 > Instructions for adding sub3 to a website or app. Written for coding agents; readable by people. No SDK: everything
 > below is a URL to open or an HTTP endpoint to call, so it works in any language and framework.
 
-sub3 lets users sign in with their crypto wallet and pay for plans in stablecoins (USDC on Ethereum, Base and Arc; OUSD
-on Tempo). Each payment goes straight to the developer's wallet in the same transaction, minus sub3's fee (1% +
+sub3 lets users sign in with their crypto wallet and pay for plans in stablecoins (USDC on Ethereum, Base, Arbitrum,
+Polygon and Arc; OUSD on Tempo). Each payment goes straight to the developer's wallet in the same transaction, minus sub3's fee (1% +
 $0.05). There is no account to create at sub3 and no API key.
 
 The developer has already created a **product** with **plans** at https://sub3.dev/dashboard. You need from them:

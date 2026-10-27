@@ -64,7 +64,7 @@ Plans: <span class="v">pro ($5.00 every month)</span></pre>
 		</div>
 		<div class="card">
 			<h3>1% + $0.05</h3>
-			<p class="muted">Per payment, nothing else. USDC on Ethereum, Base and Arc; OUSD on Tempo.</p>
+			<p class="muted">Per payment, nothing else. USDC on Ethereum, Base, Arbitrum, Polygon and Arc; OUSD on Tempo.</p>
 		</div>
 	</section>
 

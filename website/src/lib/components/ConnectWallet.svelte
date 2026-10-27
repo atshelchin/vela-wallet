@@ -1,0 +1,250 @@
+<script lang="ts">
+	// Gets a WalletLink for `origin`: a phone over WalletPair (QR code), or a wallet in this browser.
+	import { onMount } from 'svelte';
+	import Qr from './Qr.svelte';
+	import { discoverProviders, type ProviderDetail } from '../eip6963';
+	import { allowSite, allowedSites, browserLink, phoneSession, type PhoneSession, type WalletLink } from '../dapp/link';
+	import { friendly } from '../errors';
+
+	let {
+		origin,
+		purpose,
+		onlinked
+	}: { origin: string; purpose: string; onlinked: (link: WalletLink) => void } = $props();
+
+	let browserWallets: ProviderDetail[] = $state([]);
+	let mode: 'choose' | 'phone' | 'consent' = $state('choose');
+	let session: PhoneSession | undefined = $state();
+	let tick = $state(0); // re-reads the session's getters on change
+	let error = $state('');
+	let busy = $state(false);
+	let copied = $state(false);
+
+	onMount(async () => {
+		browserWallets = await discoverProviders();
+	});
+
+	function watch(s: PhoneSession) {
+		session = s;
+		s.addEventListener('change', () => tick++);
+	}
+
+	async function usePhone() {
+		error = '';
+		busy = true;
+		try {
+			watch(await phoneSession());
+		} catch (e) {
+			error = friendly(e);
+			return;
+		} finally {
+			busy = false;
+		}
+		// A session that a phone approved before serves a new site only once this browser's user allows it
+		// (WalletPair core §8): the phone shows only the first site of a session.
+		if (session!.paired && !allowedSites().includes(origin)) {
+			mode = 'consent';
+			return;
+		}
+		await openPhone();
+	}
+
+	async function openPhone() {
+		mode = 'phone';
+		busy = true;
+		error = '';
+		try {
+			const link = await session!.open(origin);
+			allowSite(origin);
+			onlinked(link);
+		} catch (e) {
+			error = friendly(e);
+		} finally {
+			busy = false;
+		}
+	}
+
+	function pairAnother() {
+		watch(session!.reset());
+		void openPhone();
+	}
+
+	async function useBrowser(detail: ProviderDetail) {
+		error = '';
+		busy = true;
+		try {
+			onlinked(await browserLink(detail));
+		} catch (e) {
+			error = friendly(e);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function copyLink() {
+		if (!pairingUrl) return;
+		await navigator.clipboard.writeText(pairingUrl);
+		copied = true;
+		setTimeout(() => (copied = false), 1500);
+	}
+
+	const pairingUrl = $derived.by(() => {
+		void tick;
+		return session?.pairingUrl;
+	});
+	const transport = $derived.by(() => {
+		void tick;
+		return session?.transport;
+	});
+</script>
+
+{#if mode === 'choose'}
+	<div class="options">
+		<button class="option" onclick={usePhone} disabled={busy}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"
+				><rect x="6" y="2.5" width="12" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="1.6" /><path
+					d="M10.5 18.5h3"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+				/></svg
+			>
+			<span>
+				<strong>Phone wallet</strong>
+				<small>Scan a QR code with MetaMask, Coinbase, Trust, OKX…</small>
+			</span>
+		</button>
+		{#each browserWallets as wallet (wallet.info.uuid)}
+			<button class="option" onclick={() => useBrowser(wallet)} disabled={busy}>
+				{#if wallet.info.icon}<img src={wallet.info.icon} alt="" width="24" height="24" />{:else}
+					<svg viewBox="0 0 24 24" aria-hidden="true"
+						><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6" /><path
+							d="M2.5 9h19"
+							stroke="currentColor"
+							stroke-width="1.6"
+						/></svg
+					>{/if}
+				<span>
+					<strong>{wallet.info.name}</strong>
+					<small>Wallet in this browser</small>
+				</span>
+			</button>
+		{/each}
+	</div>
+{:else if mode === 'consent'}
+	<div class="stack">
+		<p>
+			A phone wallet is paired with this browser. Let <span class="origin">{origin}</span> use it to {purpose}?
+		</p>
+		<div class="row">
+			<button class="primary" onclick={openPhone}>Allow</button>
+			<button onclick={() => (mode = 'choose')}>Back</button>
+		</div>
+	</div>
+{:else}
+	<div class="phone stack">
+		{#if pairingUrl}
+			<Qr value={pairingUrl} size={232} />
+			<ol class="how small">
+				<li>Open your wallet app on your phone.</li>
+				<li>Tap its scanner and scan this code.</li>
+				<li>Confirm in the page that opens.</li>
+			</ol>
+			<p class="small muted">
+				Scanned with the camera instead? Open the link in your wallet app's browser.
+				<button class="link" onclick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
+			</p>
+		{:else}
+			<div class="waiting">
+				<span class="dot" class:on={transport === 'connected'}></span>
+				<div>
+					<strong>{transport === 'connected' ? 'Check your phone' : 'Reopen sub3 connect on your phone'}</strong>
+					<p class="small muted">
+						{transport === 'connected'
+							? 'Confirm the request in your wallet app.'
+							: 'Your phone was paired before. Scan this with your wallet app to pick up where you left off.'}
+					</p>
+				</div>
+			</div>
+			{#if transport !== 'connected' && session}<Qr value={session.resumeUrl} size={168} />{/if}
+			<button class="link small" onclick={pairAnother}>Use a different phone</button>
+		{/if}
+		<button class="link small" onclick={() => (mode = 'choose')}>Choose another wallet</button>
+	</div>
+{/if}
+
+{#if error}<p class="error">{error}</p>{/if}
+
+<style>
+	.options {
+		display: grid;
+		gap: 8px;
+	}
+	.option {
+		height: auto;
+		justify-content: flex-start;
+		text-align: left;
+		padding: 14px 16px;
+		gap: 14px;
+		white-space: normal;
+	}
+	.option svg,
+	.option img {
+		width: 24px;
+		height: 24px;
+		flex: none;
+		color: var(--muted);
+		border-radius: 6px;
+	}
+	.option span {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.option small {
+		color: var(--muted);
+		font-weight: 400;
+	}
+	.phone {
+		text-align: center;
+	}
+	.how {
+		text-align: left;
+		color: var(--muted);
+		margin: 16px auto 0;
+		padding-left: 20px;
+		max-width: 260px;
+	}
+	.how li {
+		margin: 2px 0;
+	}
+	.waiting {
+		display: flex;
+		gap: 12px;
+		align-items: flex-start;
+		text-align: left;
+		padding: 16px;
+		border-radius: 12px;
+		background: var(--surface-2);
+	}
+	.waiting .dot {
+		margin-top: 8px;
+	}
+	.waiting p {
+		margin: 2px 0 0;
+	}
+	.link {
+		height: auto;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--muted);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		font-weight: 400;
+	}
+	.link:hover {
+		background: none;
+		color: var(--text);
+	}
+</style>

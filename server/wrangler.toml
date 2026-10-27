@@ -1,0 +1,99 @@
+name = "sub3-api"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-05-01"
+
+[build]
+command = "worker-build --release"
+
+[durable_objects]
+bindings = [{ name = "ROOMS", class_name = "Room" }]
+
+# Per-address rate limits (period is 10 or 60 seconds). Bindings are not inherited: [env.testnet] repeats them.
+[[ratelimits]]
+name = "LIMIT_READ"
+namespace_id = "3001"
+simple = { limit = 600, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_RPC"
+namespace_id = "3002"
+simple = { limit = 300, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_AUTH"
+namespace_id = "3003"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_RELAY"
+namespace_id = "3004"
+simple = { limit = 120, period = 60 }
+
+[observability]
+enabled = true
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# The chains this deployment serves. A chain without "contract" is listed but not used.
+# ⚠️ Verify Arc's and Tempo's RPC, explorer and native-currency values against their official docs before mainnet.
+# RPC endpoints are secrets: `wrangler secret put RPC_8453` with one or more comma-separated URLs.
+[vars]
+CHAINS = '''
+[
+  { "id": 1, "name": "Ethereum", "symbol": "USDC", "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", "contract": "",
+    "explorer": "https://etherscan.io" },
+  { "id": 8453, "name": "Base", "symbol": "USDC", "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "contract": "",
+    "explorer": "https://basescan.org",
+    "wallet": { "chainId": "0x2105", "chainName": "Base", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
+                "rpcUrls": ["https://mainnet.base.org"], "blockExplorerUrls": ["https://basescan.org"] } },
+  { "id": 5042, "name": "Arc", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "contract": "",
+    "explorer": "https://arcscan.app",
+    "wallet": { "chainId": "0x13b2", "chainName": "Arc", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+                "rpcUrls": ["https://rpc.arc.network"], "blockExplorerUrls": ["https://arcscan.app"] } },
+  { "id": 4217, "name": "Tempo", "symbol": "OUSD", "token": "0x20c0000000000000000000006a37DA5C996874BE", "contract": "",
+    "explorer": "https://explore.tempo.xyz",
+    "wallet": { "chainId": "0x1079", "chainName": "Tempo", "nativeCurrency": { "name": "USD", "symbol": "USD", "decimals": 18 },
+                "rpcUrls": ["https://rpc.tempo.xyz"], "blockExplorerUrls": ["https://explore.tempo.xyz"] } }
+]
+'''
+
+# Testnets: `wrangler deploy --env testnet` (for example as api-testnet.sub3.dev). Secrets are per environment:
+# `wrangler secret put RPC_5042002 --env testnet`, and AUTH_SECRET and JWT_KEYS likewise.
+[env.testnet]
+name = "sub3-api-testnet"
+
+[env.testnet.durable_objects]
+bindings = [{ name = "ROOMS", class_name = "Room" }]
+
+[[env.testnet.ratelimits]]
+name = "LIMIT_READ"
+namespace_id = "3101"
+simple = { limit = 600, period = 60 }
+
+[[env.testnet.ratelimits]]
+name = "LIMIT_RPC"
+namespace_id = "3102"
+simple = { limit = 300, period = 60 }
+
+[[env.testnet.ratelimits]]
+name = "LIMIT_AUTH"
+namespace_id = "3103"
+simple = { limit = 60, period = 60 }
+
+[[env.testnet.ratelimits]]
+name = "LIMIT_RELAY"
+namespace_id = "3104"
+simple = { limit = 120, period = 60 }
+
+[env.testnet.vars]
+SITE_ORIGIN = "https://sub3-testnet.atshelchin.workers.dev"
+CHAINS = '''
+[
+  { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000",
+    "contract": "0xCC327d39B93510595acdcf32a17e4ec6cb61A418", "explorer": "https://testnet.arcscan.app",
+    "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+                "rpcUrls": ["https://rpc.testnet.arc.network"], "blockExplorerUrls": ["https://testnet.arcscan.app"] } }
+]
+'''

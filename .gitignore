@@ -1,0 +1,28 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+contracts/.env
+server/.dev.vars
+server/.secrets.*
+*.pem
+
+# Dependencies and build output
+node_modules/
+target/
+out/
+cache/
+build/
+.svelte-kit/
+.wrangler/
+website/.output/
+test-results/
+
+# Foundry: local and dry-run broadcasts only (testnet/mainnet deployment records are kept)
+contracts/broadcast/*/31337/
+contracts/broadcast/**/dry-run/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+*.timestamp-*

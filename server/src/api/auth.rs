@@ -1,0 +1,556 @@
+//! Sign in with Ethereum (EIP-4361) through sub3, and the session token it issues.
+//!
+//! The hosted login page runs on sub3.dev and the wallet signs in its dApp browser on sub3.dev/connect, so the
+//! message's `domain` is sub3.dev (wallets warn when it differs from the page asking). The site the user signs in
+//! to is the message's first resource, an origin taken by the login page from the browser; it becomes the token's
+//! audience. Nonces are stateless: a timestamp and random bytes, authenticated with HMAC, valid five minutes.
+
+use alloy_primitives::{Address, B256, Signature, eip191_hash_message, hex, keccak256};
+use ed25519_dalek::{Signer, SigningKey};
+use hmac::{Hmac, KeyInit, Mac};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::Sha256;
+
+/// The site the hosted login page runs on (the `SITE_ORIGIN` variable): sign-in messages are for its host, their URI
+/// is its /login page, and it issues the tokens. https://sub3.dev in production.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Site {
+    pub domain: String,
+    pub uri: String,
+    pub issuer: String,
+}
+
+impl Site {
+    pub fn new(origin: &str) -> Option<Site> {
+        if !is_origin(origin) {
+            return None;
+        }
+        let domain = origin.split_once("://")?.1.to_string();
+        Some(Site { domain, uri: format!("{origin}/login"), issuer: origin.to_string() })
+    }
+
+    pub fn production() -> Site {
+        Site::new("https://sub3.dev").expect("a valid origin")
+    }
+}
+pub const NONCE_LIFETIME: u64 = 5 * 60;
+pub const TOKEN_LIFETIME: u64 = 7 * 24 * 60 * 60;
+/// Tolerated difference between the signer's clock and ours.
+const CLOCK_SKEW: u64 = 5 * 60;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum AuthError {
+    Malformed(&'static str),
+    WrongDomain,
+    BadNonce,
+    Expired,
+    BadSignature,
+}
+
+impl AuthError {
+    pub fn message(&self) -> String {
+        match self {
+            AuthError::Malformed(what) => format!("invalid sign-in message: {what}"),
+            AuthError::WrongDomain => "the message is for another site".into(),
+            AuthError::BadNonce => "unknown or expired nonce; ask for a new one".into(),
+            AuthError::Expired => "the message has expired".into(),
+            AuthError::BadSignature => "the signature does not match the address".into(),
+        }
+    }
+}
+
+// --- nonces ---
+
+/// A nonce for a sign-in message: 64 hexadecimal characters (EIP-4361 requires alphanumeric).
+pub fn new_nonce(secret: &[u8], now: u64, random: [u8; 12]) -> String {
+    let mut body = [0u8; 20];
+    body[..8].copy_from_slice(&now.to_be_bytes());
+    body[8..].copy_from_slice(&random);
+    format!("{}{}", hex::encode(body), hex::encode(&tag(secret, &body)[..12]))
+}
+
+pub fn check_nonce(secret: &[u8], nonce: &str, now: u64) -> Result<(), AuthError> {
+    let bytes = hex::decode(nonce).map_err(|_| AuthError::BadNonce)?;
+    if bytes.len() != 32 {
+        return Err(AuthError::BadNonce);
+    }
+    let (body, mac) = bytes.split_at(20);
+    let expected = tag(secret, body);
+    if !constant_time_eq(&expected[..12], mac) {
+        return Err(AuthError::BadNonce);
+    }
+    let issued = u64::from_be_bytes(body[..8].try_into().unwrap());
+    if issued > now + CLOCK_SKEW || now > issued + NONCE_LIFETIME {
+        return Err(AuthError::BadNonce);
+    }
+    Ok(())
+}
+
+fn tag(secret: &[u8], body: &[u8]) -> [u8; 32] {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret).expect("HMAC takes any key length");
+    mac.update(b"sub3/v1 siwe nonce");
+    mac.update(body);
+    mac.finalize().into_bytes().into()
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+// --- messages ---
+
+/// The fields of an EIP-4361 message that sub3 uses.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SignIn {
+    pub domain: String,
+    pub address: Address,
+    pub uri: String,
+    pub chain_id: u64,
+    pub nonce: String,
+    pub issued_at: u64,
+    pub expiration: Option<u64>,
+    /// The site signed in to: the first resource, an origin.
+    pub audience: String,
+}
+
+/// The message the login page asks the wallet to sign.
+pub fn message(site: &Site, address: Address, audience: &str, chain_id: u64, nonce: &str, issued_at: &str) -> String {
+    format!(
+        "{} wants you to sign in with your Ethereum account:\n{}\n\nSign in to {audience} with sub3.\n\nURI: {}\nVersion: 1\nChain ID: {chain_id}\nNonce: {nonce}\nIssued At: {issued_at}\nResources:\n- {audience}",
+        site.domain,
+        address.to_checksum(None),
+        site.uri
+    )
+}
+
+pub fn parse(text: &str) -> Result<SignIn, AuthError> {
+    let mut lines = text.split('\n');
+    let first = lines.next().ok_or(AuthError::Malformed("empty"))?;
+    let domain = first
+        .strip_suffix(" wants you to sign in with your Ethereum account:")
+        .ok_or(AuthError::Malformed("first line"))?
+        .to_string();
+    let address_line = lines.next().ok_or(AuthError::Malformed("address"))?;
+    let address: Address = address_line.parse().map_err(|_| AuthError::Malformed("address"))?;
+    // EIP-4361 requires the EIP-55 checksum.
+    if address.to_checksum(None) != address_line {
+        return Err(AuthError::Malformed("address checksum"));
+    }
+
+    let mut uri = None;
+    let mut version = None;
+    let mut chain_id = None;
+    let mut nonce = None;
+    let mut issued_at = None;
+    let mut expiration = None;
+    let mut resources = Vec::new();
+    let mut in_resources = false;
+    for line in lines {
+        if in_resources {
+            match line.strip_prefix("- ") {
+                Some(resource) => resources.push(resource.to_string()),
+                None => return Err(AuthError::Malformed("resources")),
+            }
+            continue;
+        }
+        if let Some(v) = line.strip_prefix("URI: ") {
+            uri = Some(v.to_string());
+        } else if let Some(v) = line.strip_prefix("Version: ") {
+            version = Some(v.to_string());
+        } else if let Some(v) = line.strip_prefix("Chain ID: ") {
+            chain_id = Some(v.parse::<u64>().map_err(|_| AuthError::Malformed("chain id"))?);
+        } else if let Some(v) = line.strip_prefix("Nonce: ") {
+            nonce = Some(v.to_string());
+        } else if let Some(v) = line.strip_prefix("Issued At: ") {
+            issued_at = Some(parse_time(v).ok_or(AuthError::Malformed("issued at"))?);
+        } else if let Some(v) = line.strip_prefix("Expiration Time: ") {
+            expiration = Some(parse_time(v).ok_or(AuthError::Malformed("expiration time"))?);
+        } else if line == "Resources:" {
+            in_resources = true;
+        }
+    }
+    if version.as_deref() != Some("1") {
+        return Err(AuthError::Malformed("version"));
+    }
+    let audience = resources.into_iter().next().ok_or(AuthError::Malformed("the site to sign in to"))?;
+    if !is_origin(&audience) {
+        return Err(AuthError::Malformed("the site must be an origin"));
+    }
+    Ok(SignIn {
+        domain,
+        address,
+        uri: uri.ok_or(AuthError::Malformed("uri"))?,
+        chain_id: chain_id.ok_or(AuthError::Malformed("chain id"))?,
+        nonce: nonce.ok_or(AuthError::Malformed("nonce"))?,
+        issued_at: issued_at.ok_or(AuthError::Malformed("issued at"))?,
+        expiration,
+        audience,
+    })
+}
+
+/// Checks everything but the signature.
+pub fn check(site: &Site, sign_in: &SignIn, secret: &[u8], now: u64) -> Result<(), AuthError> {
+    if sign_in.domain != site.domain || sign_in.uri != site.uri {
+        return Err(AuthError::WrongDomain);
+    }
+    check_nonce(secret, &sign_in.nonce, now)?;
+    if sign_in.issued_at > now + CLOCK_SKEW || now > sign_in.issued_at + NONCE_LIFETIME + CLOCK_SKEW {
+        return Err(AuthError::Expired);
+    }
+    if sign_in.expiration.is_some_and(|e| e <= now) {
+        return Err(AuthError::Expired);
+    }
+    Ok(())
+}
+
+/// The EIP-191 hash the wallet signed with `personal_sign`.
+pub fn signed_hash(text: &str) -> B256 {
+    eip191_hash_message(text.as_bytes())
+}
+
+/// The address that produced a 65-byte signature over `hash`, if it is an ordinary (EOA) signature.
+pub fn recover(hash: B256, signature: &str) -> Option<Address> {
+    let bytes = hex::decode(signature).ok()?;
+    let signature = Signature::try_from(bytes.as_slice()).ok()?;
+    signature.recover_address_from_prehash(&hash).ok()
+}
+
+/// `scheme://host[:port]` with an http(s) scheme, no path, lowercase host.
+pub fn is_origin(text: &str) -> bool {
+    let Some((scheme, rest)) = text.split_once("://") else { return false };
+    if scheme != "https" && scheme != "http" {
+        return false;
+    }
+    let (host, port) = match rest.rsplit_once(':') {
+        Some((h, p)) if !h.contains(']') || h.ends_with(']') => (h, Some(p)),
+        _ => (rest, None),
+    };
+    let host_ok = !host.is_empty()
+        && host.len() <= 253
+        && host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-');
+    let port_ok = port.is_none_or(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit()));
+    host_ok && port_ok && text.len() <= 2048
+}
+
+/// RFC 3339 / ISO 8601 time with seconds, such as `2026-10-27T12:00:00Z` or `…00.123+08:00`, as Unix seconds.
+pub fn parse_time(text: &str) -> Option<u64> {
+    let b = text.as_bytes();
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || (b[10] != b'T' && b[10] != b't') || b[13] != b':' || b[16] != b':'
+    {
+        return None;
+    }
+    let num = |r: std::ops::Range<usize>| text.get(r)?.parse::<i64>().ok();
+    let (year, month, day) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let (hour, minute, second) = (num(11..13)?, num(14..16)?, num(17..19)?);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let mut rest = &text[19..];
+    if let Some(fraction) = rest.strip_prefix('.') {
+        let digits = fraction.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 {
+            return None;
+        }
+        rest = &fraction[digits..];
+    }
+    let offset = match rest {
+        "Z" | "z" => 0,
+        _ => {
+            let sign = match rest.as_bytes().first()? {
+                b'+' => 1,
+                b'-' => -1,
+                _ => return None,
+            };
+            if rest.len() != 6 || rest.as_bytes()[3] != b':' {
+                return None;
+            }
+            sign * (rest[1..3].parse::<i64>().ok()? * 3600 + rest[4..6].parse::<i64>().ok()? * 60)
+        }
+    };
+    // Days from the civil date (Howard Hinnant's algorithm).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let seconds = days * 86_400 + hour * 3600 + minute * 60 + second - offset;
+    u64::try_from(seconds).ok()
+}
+
+/// Unix seconds as RFC 3339 UTC, such as `2026-10-27T15:06:40Z`.
+pub fn format_time(seconds: u64) -> String {
+    let days = (seconds / 86_400) as i64;
+    let rem = seconds % 86_400;
+    // Civil date from days (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem / 60 % 60, rem % 60)
+}
+
+// --- tokens ---
+
+/// One signing key from the `JWT_KEYS` secret: `[{"kid": "2026-10", "seed": "<32 bytes hex>"}, …]`. The first signs;
+/// all are published, so tokens signed by a previous key stay valid while it is listed.
+#[derive(Deserialize)]
+pub struct KeyEntry {
+    pub kid: String,
+    pub seed: String,
+}
+
+pub struct Keys {
+    pub keys: Vec<(String, SigningKey)>,
+}
+
+impl Keys {
+    pub fn parse(text: &str) -> Option<Keys> {
+        let entries: Vec<KeyEntry> = serde_json::from_str(text).ok()?;
+        let keys = entries
+            .into_iter()
+            .map(|e| {
+                let seed: [u8; 32] = hex::decode(&e.seed).ok()?.try_into().ok()?;
+                Some((e.kid, SigningKey::from_bytes(&seed)))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (!keys.is_empty()).then_some(Keys { keys })
+    }
+
+    /// The JSON Web Key Set (RFC 7517, RFC 8037) of every key.
+    pub fn jwks(&self) -> Value {
+        let keys: Vec<Value> = self
+            .keys
+            .iter()
+            .map(|(kid, key)| {
+                json!({
+                    "kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig", "kid": kid,
+                    "x": base64url(key.verifying_key().as_bytes()),
+                })
+            })
+            .collect();
+        json!({ "keys": keys })
+    }
+
+    /// A signed session token (JWT, EdDSA) for `address` at `audience`.
+    pub fn token(&self, issuer: &str, address: Address, audience: &str, now: u64) -> String {
+        let (kid, key) = &self.keys[0];
+        let header = json!({ "alg": "EdDSA", "typ": "JWT", "kid": kid });
+        let claims = json!({
+            "iss": issuer,
+            "sub": format!("{address:#x}"),
+            "aud": audience,
+            "iat": now,
+            "exp": now + TOKEN_LIFETIME,
+            "jti": hex::encode(&keccak256(format!("{address:#x}{audience}{now}").as_bytes())[..16]),
+        });
+        let signing_input = format!("{}.{}", base64url(header.to_string().as_bytes()), base64url(claims.to_string().as_bytes()));
+        let signature = key.sign(signing_input.as_bytes());
+        format!("{signing_input}.{}", base64url(&signature.to_bytes()))
+    }
+}
+
+pub fn base64url(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |acc, (i, b)| acc | (*b as u32) << (16 - 8 * i));
+        let chars = chunk.len() + 1;
+        for i in 0..chars {
+            out.push(ALPHABET[(n >> (18 - 6 * i) & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ed25519_dalek::{Signature as EdSignature, Verifier};
+
+    const SECRET: &[u8] = b"test secret";
+    const NOW: u64 = 1_793_113_600; // 2026-10-27T15:06:40Z
+
+    fn signer() -> SigningKey {
+        // any 32-byte secp256k1 key; the wallet side of the tests
+        SigningKey::from_bytes(&[7u8; 32])
+    }
+
+    #[test]
+    fn times() {
+        assert_eq!(parse_time("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(parse_time("2026-10-27T15:06:40Z"), Some(NOW));
+        assert_eq!(parse_time("2026-10-27T15:06:40.123Z"), Some(NOW));
+        assert_eq!(parse_time("2026-10-27T23:06:40+08:00"), Some(NOW));
+        assert_eq!(parse_time("2000-02-29T00:00:00Z"), Some(951_782_400));
+        for bad in ["2026-10-27", "2026-10-27 13:46:40Z", "2026-13-01T00:00:00Z", "2026-10-27T15:06:40", "2026-10-27T15:06:40+0800"] {
+            assert_eq!(parse_time(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn formatting_times_round_trips() {
+        for t in [0, NOW, 951_782_400, 4_102_444_799] {
+            assert_eq!(parse_time(&format_time(t)), Some(t), "{t}");
+        }
+        assert_eq!(format_time(NOW), "2026-10-27T15:06:40Z");
+    }
+
+    #[test]
+    fn sites() {
+        let site = Site::new("https://sub3-testnet.example.workers.dev").unwrap();
+        assert_eq!(site.domain, "sub3-testnet.example.workers.dev");
+        assert_eq!(site.uri, "https://sub3-testnet.example.workers.dev/login");
+        assert_eq!(Site::new("http://127.0.0.1:4173").unwrap().domain, "127.0.0.1:4173");
+        assert!(Site::new("https://sub3.dev/").is_none());
+        // a message for one site is refused by another
+        let (address, _) = wallet();
+        let nonce = new_nonce(SECRET, NOW, [9; 12]);
+        let text = message(&site, address, "https://app.example", 1, &nonce, "2026-10-27T15:06:40Z");
+        assert_eq!(check(&site, &parse(&text).unwrap(), SECRET, NOW), Ok(()));
+        assert_eq!(check(&Site::production(), &parse(&text).unwrap(), SECRET, NOW), Err(AuthError::WrongDomain));
+    }
+
+    #[test]
+    fn origins() {
+        for good in ["https://app.example", "http://localhost:5173", "https://a-b.c.example:8443", "http://127.0.0.1:3000"] {
+            assert!(is_origin(good), "{good}");
+        }
+        for bad in ["https://app.example/", "https://App.example", "ftp://x.example", "app.example", "https://", "https://a.example:", "https://a.example/path", "javascript://x"] {
+            assert!(!is_origin(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn nonces_are_authenticated_and_expire() {
+        let nonce = new_nonce(SECRET, NOW, [1; 12]);
+        assert_eq!(nonce.len(), 64);
+        assert!(nonce.bytes().all(|b| b.is_ascii_alphanumeric()));
+        assert_eq!(check_nonce(SECRET, &nonce, NOW), Ok(()));
+        assert_eq!(check_nonce(SECRET, &nonce, NOW + NONCE_LIFETIME), Ok(()));
+        assert_eq!(check_nonce(SECRET, &nonce, NOW + NONCE_LIFETIME + 1), Err(AuthError::BadNonce));
+        assert_eq!(check_nonce(b"another secret", &nonce, NOW), Err(AuthError::BadNonce));
+        let mut forged = nonce.clone().into_bytes();
+        forged[3] = if forged[3] == b'0' { b'1' } else { b'0' }; // a different timestamp, same tag
+        assert_eq!(check_nonce(SECRET, std::str::from_utf8(&forged).unwrap(), NOW), Err(AuthError::BadNonce));
+        assert_eq!(check_nonce(SECRET, "abc", NOW), Err(AuthError::BadNonce));
+    }
+
+    fn wallet() -> (alloy_primitives::Address, k256_key::Key) {
+        k256_key::Key::new()
+    }
+
+    /// A minimal secp256k1 signer for tests, through alloy's k256 support.
+    mod k256_key {
+        use alloy_primitives::{Address, B256};
+        pub struct Key(pub [u8; 32]);
+        impl Key {
+            #[allow(clippy::new_ret_no_self)]
+            pub fn new() -> (Address, Key) {
+                let secret = [0x11u8; 32];
+                let key = k256::ecdsa::SigningKey::from_bytes(&secret.into()).unwrap();
+                let address = Address::from_public_key(key.verifying_key());
+                (address, Key(secret))
+            }
+            pub fn sign(&self, hash: B256) -> String {
+                let key = k256::ecdsa::SigningKey::from_bytes(&self.0.into()).unwrap();
+                let (sig, recid) = key.sign_prehash_recoverable(hash.as_slice()).unwrap();
+                let mut bytes = sig.to_bytes().to_vec();
+                bytes.push(27 + recid.to_byte());
+                format!("0x{}", alloy_primitives::hex::encode(bytes))
+            }
+        }
+    }
+
+    #[test]
+    fn sign_in_round_trip() {
+        let (address, key) = wallet();
+        let nonce = new_nonce(SECRET, NOW, [2; 12]);
+        let text = message(&Site::production(), address, "https://app.example", 8453, &nonce, "2026-10-27T15:06:40Z");
+        let sign_in = parse(&text).unwrap();
+        assert_eq!(sign_in.domain, "sub3.dev");
+        assert_eq!(sign_in.address, address);
+        assert_eq!(sign_in.audience, "https://app.example");
+        assert_eq!(sign_in.chain_id, 8453);
+        assert_eq!(sign_in.issued_at, NOW);
+        assert_eq!(check(&Site::production(), &sign_in, SECRET, NOW + 10), Ok(()));
+
+        let signature = key.sign(signed_hash(&text));
+        assert_eq!(recover(signed_hash(&text), &signature), Some(address));
+        // the same signature over another message names another address
+        let other = text.replace("app.example", "evil.example");
+        assert_ne!(recover(signed_hash(&other), &signature), Some(address));
+    }
+
+    #[test]
+    fn rejects_bad_messages() {
+        let (address, _) = wallet();
+        let nonce = new_nonce(SECRET, NOW, [3; 12]);
+        let good = message(&Site::production(), address, "https://app.example", 1, &nonce, "2026-10-27T15:06:40Z");
+
+        let wrong_domain = good.replacen("sub3.dev wants", "evil.example wants", 1);
+        assert_eq!(check(&Site::production(), &parse(&wrong_domain).unwrap(), SECRET, NOW), Err(AuthError::WrongDomain));
+        let lowercase = good.replace(&address.to_checksum(None), &format!("{address:#x}"));
+        assert!(matches!(parse(&lowercase), Err(AuthError::Malformed(_))));
+        let no_site = good.replace("Resources:\n- https://app.example", "");
+        assert!(matches!(parse(no_site.trim_end()), Err(AuthError::Malformed(_))));
+        let path_site = good.replace("- https://app.example", "- https://app.example/x");
+        assert!(matches!(parse(&path_site), Err(AuthError::Malformed(_))));
+        let old = message(&Site::production(), address, "https://app.example", 1, &new_nonce(SECRET, NOW - 600, [4; 12]), "2026-10-27T14:56:40Z");
+        assert_eq!(check(&Site::production(), &parse(&old).unwrap(), SECRET, NOW), Err(AuthError::BadNonce));
+        let expiring = format!("{}\nExpiration Time: 2026-10-27T15:06:41Z", good.replace("\nResources:\n- https://app.example", ""))
+            + "\nResources:\n- https://app.example";
+        assert_eq!(check(&Site::production(), &parse(&expiring).unwrap(), SECRET, NOW + 2), Err(AuthError::Expired));
+    }
+
+    #[test]
+    fn tokens_verify_with_the_published_key() {
+        let keys = Keys::parse(r#"[{"kid":"k1","seed":"0707070707070707070707070707070707070707070707070707070707070707"}]"#).unwrap();
+        let (address, _) = wallet();
+        let token = keys.token("https://sub3.dev", address, "https://app.example", NOW);
+        let parts: Vec<&str> = token.split('.').collect();
+        assert_eq!(parts.len(), 3);
+
+        let jwks = keys.jwks();
+        assert_eq!(jwks["keys"][0]["kid"], "k1");
+        assert_eq!(jwks["keys"][0]["x"], base64url(signer().verifying_key().as_bytes()));
+
+        let signature = decode_base64url(parts[2]);
+        let signature = EdSignature::from_slice(&signature).unwrap();
+        signer().verifying_key().verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature).unwrap();
+        let claims: Value = serde_json::from_slice(&decode_base64url(parts[1])).unwrap();
+        assert_eq!(claims["sub"], format!("{address:#x}"));
+        assert_eq!(claims["aud"], "https://app.example");
+        assert_eq!(claims["exp"], NOW + TOKEN_LIFETIME);
+    }
+
+    #[test]
+    fn base64url_matches_rfc4648() {
+        assert_eq!(base64url(b""), "");
+        assert_eq!(base64url(b"f"), "Zg");
+        assert_eq!(base64url(b"fo"), "Zm8");
+        assert_eq!(base64url(b"foo"), "Zm9v");
+        assert_eq!(base64url(b"foob"), "Zm9vYg");
+        assert_eq!(base64url(&[0xfb, 0xff]), "-_8");
+    }
+
+    fn decode_base64url(text: &str) -> Vec<u8> {
+        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let values: Vec<u32> = text.bytes().map(|c| ALPHABET.iter().position(|a| *a == c).unwrap() as u32).collect();
+        let mut out = Vec::new();
+        for chunk in values.chunks(4) {
+            let n = chunk.iter().enumerate().fold(0u32, |acc, (i, v)| acc | v << (18 - 6 * i));
+            for i in 0..chunk.len() - 1 {
+                out.push((n >> (16 - 8 * i)) as u8);
+            }
+        }
+        out
+    }
+}

@@ -31,7 +31,12 @@ const WALLET: Record<number, string> = {
 };
 
 export function friendly(error: unknown): string {
-	if (error instanceof WalletRequestError) return WALLET[error.code] ?? error.message;
+	if (error instanceof WalletRequestError) {
+		// 4902 can also mean a known network is outside the wallet's active network space.
+		// Preserve the wallet's explanation and recovery steps instead of calling it unknown.
+		if (error.code === 4902 && error.message.trim()) return error.message;
+		return WALLET[error.code] ?? error.message;
+	}
 	if (error instanceof ApiError) {
 		if (error.status === 429) return 'Too many requests. Wait a minute and try again.';
 		if (error.status >= 500) return 'A network could not be reached. Try again in a moment.';

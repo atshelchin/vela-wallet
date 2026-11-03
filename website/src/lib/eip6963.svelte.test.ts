@@ -2,9 +2,19 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import ConnectWallet from './components/ConnectWallet.svelte';
 import { browserLink } from './dapp/link';
-import { chainParams } from './wallet-state.fixture.svelte';
+import { ensureChain } from './dapp/pay';
+import type { ChainInfo } from './api';
+import { chainParams, reactiveLink } from './wallet-state.fixture.svelte';
 
 const account = '0x14fb1fb21751e29f7ec48dc450017552e3d1ea5c';
+const arc: ChainInfo = {
+	chainId: 'eip155:5042002',
+	name: 'Arc Testnet',
+	symbol: 'USDC',
+	token: '0x3600000000000000000000000000000000000000',
+	contract: null,
+	live: true
+};
 
 function wallet() {
 	return {
@@ -43,4 +53,64 @@ test('network requests pass cloneable RPC data to the browser wallet', async () 
 	const params = chainParams();
 	await expect(link.request('wallet_addEthereumChain', params)).resolves.toBeNull();
 	expect(link.chain).toBe('eip155:5042002');
+});
+
+test('checkout sees a successful network switch through its reactive wallet link', async () => {
+	let chain = '0x1';
+	const provider = {
+		async request({ method }: { method: string }) {
+			if (method === 'eth_requestAccounts') return [account];
+			if (method === 'eth_chainId') return chain;
+			if (method === 'wallet_switchEthereumChain') chain = '0x4cef52';
+			return null;
+		}
+	};
+	const link = reactiveLink(
+		await browserLink({
+			info: { uuid: 'switch-test', name: 'Test Wallet', icon: '', rdns: 'dev.sub3.test' },
+			provider
+		})
+	);
+	expect(link.chain).toBe('eip155:1');
+	await expect(ensureChain(link, arc)).resolves.toBeUndefined();
+	expect(link.chain).toBe('eip155:5042002');
+});
+
+test('wallet network and account events update the reactive link already read by checkout', async () => {
+	const listeners = new Map<string, (...args: unknown[]) => void>();
+	const link = reactiveLink(
+		await browserLink({
+			info: { uuid: 'event-test', name: 'Test Wallet', icon: '', rdns: 'dev.sub3.test' },
+			provider: {
+				...wallet(),
+				on(event, listener) {
+					listeners.set(event, listener);
+				}
+			}
+		})
+	);
+	expect(link.chain).toBe('eip155:5042002');
+	expect(link.accounts).toEqual([account]);
+	listeners.get('chainChanged')!('0x1');
+	listeners.get('accountsChanged')!(['0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA']);
+	expect(link.chain).toBe('eip155:1');
+	expect(link.accounts).toEqual(['0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']);
+});
+
+test('checkout still rejects a wallet that reports success without switching networks', async () => {
+	const link = reactiveLink(
+		await browserLink({
+			info: { uuid: 'unchanged-test', name: 'Test Wallet', icon: '', rdns: 'dev.sub3.test' },
+			provider: {
+				async request({ method }) {
+					if (method === 'eth_requestAccounts') return [account];
+					if (method === 'eth_chainId') return '0x1';
+					return null;
+				}
+			}
+		})
+	);
+	await expect(ensureChain(link, arc)).rejects.toThrow(
+		'Switch your wallet to Arc Testnet and try again.'
+	);
 });

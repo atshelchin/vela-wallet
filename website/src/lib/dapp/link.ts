@@ -10,6 +10,7 @@ import { CallError, WalletPairClient } from '../walletpair/client';
 import { chainOf } from '../walletpair/networks/evm';
 import { namespaceRules } from '../walletpair/networks';
 import type { Json, Params } from '../walletpair/protocol';
+import { browserState } from './browser-state.svelte';
 
 const ROOM_KEY = 'sub3.dapp.room.v1';
 const SITES_KEY = 'sub3.dapp.sites.v1';
@@ -73,20 +74,25 @@ export async function browserLink(detail: ProviderDetail): Promise<WalletLink> {
 		}
 	};
 	const accounts = ((await wrap('eth_requestAccounts')) as string[]).map((a) => a.toLowerCase());
+	const state = browserState(accounts, chainOf((await wrap('eth_chainId')) as string));
 	const link: WalletLink = {
 		kind: 'browser',
-		accounts,
-		chain: chainOf((await wrap('eth_chainId')) as string),
+		get accounts() {
+			return state.accounts;
+		},
+		get chain() {
+			return state.chain;
+		},
 		request: async (method, params) => {
 			const result = await wrap(method, params);
 			if (method === 'wallet_switchEthereumChain' || method === 'wallet_addEthereumChain') {
-				link.chain = chainOf((await wrap('eth_chainId')) as string);
+				state.chain = chainOf((await wrap('eth_chainId')) as string);
 			}
 			return result;
 		}
 	};
-	provider.on?.('chainChanged', (id) => (link.chain = chainOf(id as string)));
-	provider.on?.('accountsChanged', (list) => (link.accounts = (list as string[]).map((a) => a.toLowerCase())));
+	provider.on?.('chainChanged', (id) => (state.chain = chainOf(id as string)));
+	provider.on?.('accountsChanged', (list) => (state.accounts = (list as string[]).map((a) => a.toLowerCase())));
 	return link;
 }
 

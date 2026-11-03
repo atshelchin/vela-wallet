@@ -12,7 +12,8 @@
 		onlinked
 	}: { origin: string; purpose: string; onlinked: (link: WalletLink) => void } = $props();
 
-	let browserWallets: ProviderDetail[] = $state([]);
+	// Providers own transport state and must keep their original identity and `this`.
+	let browserWallets: ProviderDetail[] = $state.raw([]);
 	let mode: 'choose' | 'phone' | 'consent' = $state('choose');
 	let session: PhoneSession | undefined = $state();
 	let tick = $state(0); // re-reads the session's getters on change

@@ -62,7 +62,11 @@ export async function browserLink(detail: ProviderDetail): Promise<WalletLink> {
 	const provider: Eip1193Provider = detail.provider;
 	const wrap = async (method: string, params?: unknown[]) => {
 		try {
-			return await provider.request({ method, params });
+			// RPC params are JSON data, but network metadata from $state can contain nested proxies.
+			// Extensions forward requests with postMessage, which cannot clone those proxies.
+			const args =
+				params === undefined ? { method } : { method, params: JSON.parse(JSON.stringify(params)) };
+			return await provider.request(args);
 		} catch (error) {
 			const e = error as { code?: number; message?: string };
 			throw new WalletRequestError(e.code ?? -32603, e.message ?? 'The wallet failed');

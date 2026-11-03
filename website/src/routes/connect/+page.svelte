@@ -7,7 +7,8 @@
 	import { currentChain } from '#lib/bridge/injected.ts';
 	import Logo from '#lib/components/Logo.svelte';
 
-	let providers: ProviderDetail[] = $state([]);
+	// Do not wrap injected providers or their transport internals in Svelte proxies.
+	let providers: ProviderDetail[] = $state.raw([]);
 	let discovered = $state(false);
 	let bridge: Bridge | undefined = $state();
 	let sessions: SessionView[] = $state([]);

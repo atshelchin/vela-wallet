@@ -358,8 +358,8 @@ async fn auth_verify(env: &Env, body: &str) -> Result<Response, ApiError> {
     let hash = auth::signed_hash(&body.message);
     let valid = match auth::recover(hash, &body.signature) {
         Some(signer) if signer == sign_in.address => true,
-        // A smart account: ask it (ERC-1271) on the chains where it may live.
-        _ => erc1271(env, sign_in.address, hash, &body.signature).await,
+        // SIWE requires resolving a smart account on the chain named in the signed message.
+        _ => erc1271(env, sign_in.chain_id, sign_in.address, hash, &body.signature).await?,
     };
     if !valid {
         return Err(unauthorized(auth::AuthError::BadSignature));
@@ -375,16 +375,14 @@ async fn auth_verify(env: &Env, body: &str) -> Result<Response, ApiError> {
     ))
 }
 
-/// Whether `account` is a contract that accepts `signature` for `hash` (ERC-1271) on any chain sub3 serves.
-async fn erc1271(env: &Env, account: Address, hash: B256, signature: &str) -> bool {
-    let Ok(signature) = signature.parse::<Bytes>() else { return false };
-    let Ok(all) = chains::load(env) else { return false };
+/// Whether `account` accepts `signature` for `hash` (ERC-1271) on the signed chain only.
+async fn erc1271(env: &Env, chain_id: u64, account: Address, hash: B256, signature: &str) -> Result<bool, ApiError> {
+    let Ok(signature) = signature.parse::<Bytes>() else { return Ok(false) };
+    let chain = chains::auth_rpc(env, chain_id)?;
     let call: Bytes = abi::IERC1271::isValidSignatureCall { hash, signature }.abi_encode().into();
-    let checks = all.iter().filter(|c| !c.rpcs.is_empty()).map(|chain| {
-        let call = call.clone();
-        async move { chains::call_to(chain, account, &call).await.is_ok_and(|r| r.len() >= 4 && r[..4] == [0x16, 0x26, 0xba, 0x7e]) }
-    });
-    join_all(checks).await.into_iter().any(|ok| ok)
+    Ok(chains::call_to(&chain, account, &call)
+        .await?
+        .is_some_and(|r| r.len() >= 4 && r[..4] == [0x16, 0x26, 0xba, 0x7e]))
 }
 
 fn jwks(env: &Env) -> Result<Response, ApiError> {

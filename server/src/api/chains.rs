@@ -56,13 +56,53 @@ pub fn load(env: &Env) -> Result<Vec<Chain>, ApiError> {
     Ok(chains)
 }
 
+/// A trusted RPC for authentication, independent of checkout deployments.
+pub struct AuthRpc {
+    pub id: u64,
+    pub urls: Vec<String>,
+}
+
+pub fn auth_rpc(env: &Env, id: u64) -> Result<AuthRpc, ApiError> {
+    let chains = load(env)?;
+    let extra = env.var("AUTH_CHAINS").ok().map(|v| v.to_string());
+    check_auth_chain(&chains, extra.as_deref(), id)?;
+    let urls: Vec<String> = env
+        .secret(&format!("RPC_{id}"))
+        .ok()
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect();
+    if urls.is_empty() {
+        return Err(ApiError::unavailable(&format!("smart account verification needs RPC_{id}")));
+    }
+    Ok(AuthRpc { id, urls })
+}
+
+fn check_auth_chain(chains: &[Chain], extra: Option<&str>, id: u64) -> Result<(), ApiError> {
+    let extra: Vec<u64> = serde_json::from_str(extra.unwrap_or("[]"))
+        .map_err(|_| ApiError::internal("AUTH_CHAINS must be a JSON array of chain IDs"))?;
+    if chains.iter().any(|chain| chain.id == id) || extra.contains(&id) {
+        Ok(())
+    } else {
+        Err(ApiError::bad_request(&format!("smart account sign-in is not supported on chain {id}")))
+    }
+}
+
 /// How long one RPC endpoint may take before the next one is tried.
 const RPC_TIMEOUT_MS: u64 = 5_000;
 
 /// Sends a JSON-RPC request (or batch) to the chain's endpoints in turn until one answers in time.
 pub async fn send(chain: &Chain, body: &Value) -> Result<Value, ApiError> {
-    let mut last = ApiError::unavailable(&format!("no RPC endpoint for {}", chain.name));
-    for (i, url) in chain.rpcs.iter().enumerate() {
+    send_rpc(chain.id, &chain.rpcs, body).await
+}
+
+async fn send_rpc(id: u64, urls: &[String], body: &Value) -> Result<Value, ApiError> {
+    let mut last = ApiError::unavailable(&format!("no RPC endpoint for chain {id}"));
+    for (i, url) in urls.iter().enumerate() {
         let attempt = std::pin::pin!(post(url, body));
         let timeout = std::pin::pin!(sleep_ms(RPC_TIMEOUT_MS));
         let outcome = match futures_util::future::select(attempt, timeout).await {
@@ -73,7 +113,7 @@ pub async fn send(chain: &Chain, body: &Value) -> Result<Value, ApiError> {
             Ok(value) => return Ok(value),
             Err(error) => {
                 // Endpoints are secrets (they may carry keys): log their position, not their URL.
-                worker::console_warn!("rpc chain={} endpoint={} failed: {}", chain.id, i, error.message);
+                worker::console_warn!("rpc chain={} endpoint={} failed: {}", id, i, error.message);
                 last = error;
             }
         }
@@ -118,15 +158,72 @@ pub async fn calls(chain: &Chain, calls: &[Bytes]) -> Result<Vec<Bytes>, ApiErro
     results.into_iter().map(|r| r.ok_or_else(|| ApiError::unavailable("an eth_call failed"))).collect()
 }
 
-/// One `eth_call` to any address; the raw result.
-pub async fn call_to(chain: &Chain, to: Address, data: &Bytes) -> Result<Bytes, ApiError> {
-    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [{ "to": to, "data": data }, "latest"] });
-    let answer = send(chain, &request).await?;
+/// ERC-1271 call on the signed chain. A contract revert rejects the signature; an RPC failure is unavailable.
+pub async fn call_to(chain: &AuthRpc, to: Address, data: &Bytes) -> Result<Option<Bytes>, ApiError> {
+    let request =
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [{ "to": to, "data": data }, "latest"] });
+    signature_result(&send_rpc(chain.id, &chain.urls, &request).await?)
+}
+
+fn signature_result(answer: &Value) -> Result<Option<Bytes>, ApiError> {
+    if answer.get("error").is_some_and(|error| {
+        error.get("code").and_then(Value::as_i64) == Some(3)
+            || error
+                .get("message")
+                .and_then(Value::as_str)
+                .is_some_and(|message| message.to_ascii_lowercase().contains("revert"))
+    }) {
+        return Ok(None);
+    }
     answer
         .get("result")
         .and_then(Value::as_str)
         .and_then(|r| r.parse::<Bytes>().ok())
-        .ok_or_else(|| ApiError::unavailable("eth_call failed"))
+        .map(Some)
+        .ok_or_else(|| ApiError::unavailable("smart account verification RPC failed"))
+}
+
+#[cfg(test)]
+mod auth_tests {
+    use super::*;
+
+    #[test]
+    fn authentication_chains_do_not_require_checkout_deployments() {
+        let chains: Vec<Chain> = serde_json::from_value(json!([
+            { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": Address::ZERO }
+        ]))
+        .unwrap();
+        assert!(check_auth_chain(&chains, None, 5042002).is_ok());
+        assert!(check_auth_chain(&chains, Some("[1]"), 1).is_ok());
+        // Never fall back to a different chain or accept arbitrary chain IDs.
+        assert_eq!(check_auth_chain(&chains, None, 1).unwrap_err().status, 400);
+        assert_eq!(check_auth_chain(&chains, Some("[1]"), 8453).unwrap_err().status, 400);
+        assert_eq!(check_auth_chain(&chains, Some("invalid"), 1).unwrap_err().status, 500);
+    }
+
+    #[test]
+    fn rpc_failures_are_not_bad_signatures() {
+        assert_eq!(
+            signature_result(&json!({ "result": "0x1626ba7e" })).unwrap(),
+            Some(Bytes::from_static(&[0x16, 0x26, 0xba, 0x7e]))
+        );
+        assert_eq!(signature_result(&json!({ "result": "0x" })).unwrap(), Some(Bytes::new()));
+        assert_eq!(
+            signature_result(&json!({ "error": { "code": 3, "message": "execution reverted: GS024" } })).unwrap(),
+            None
+        );
+        assert_eq!(
+            signature_result(&json!({ "error": { "code": -32000, "message": "execution reverted" } })).unwrap(),
+            None
+        );
+        assert_eq!(
+            signature_result(&json!({ "error": { "code": -32005, "message": "rate limit exceeded" } }))
+                .unwrap_err()
+                .status,
+            502
+        );
+        assert_eq!(signature_result(&json!({ "result": "invalid" })).unwrap_err().status, 502);
+    }
 }
 
 /// Waits up to `seconds` for a transaction's receipt; whether it succeeded, if it was found.

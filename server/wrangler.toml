@@ -97,6 +97,8 @@ simple = { limit = 120, period = 60 }
 
 [env.testnet.vars]
 SITE_ORIGIN = "https://sub3-testnet.atshelchin.workers.dev"
+# Smart-account login on Ethereum is independent of Arc Testnet payments. Configure RPC_1 in this environment.
+AUTH_CHAINS = "[1]"
 CHAINS = '''
 [
   { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000",

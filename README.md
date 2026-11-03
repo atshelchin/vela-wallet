@@ -55,6 +55,7 @@ After changing `server/pair`, rebuild the browser transport into the site: `serv
 | Relay with sub3's client | `cd server && node tests/relay.e2e.mjs ws://127.0.0.1:8788/relay` | API running |
 | Relay interop with PeerConnect's reference client | `node tests/interop.e2e.mjs ws://127.0.0.1:8788/relay <peerconnect>/js/index.js` | API running |
 | Sign-in | `cd server && sh tests/auth.e2e.sh http://127.0.0.1:8788` | API running |
+| Smart-account sign-in, chain isolation and EOA regression | `cd server && node tests/auth-smart-account.e2e.mjs` | Built Worker, website dependencies, cast |
 | Site types | `cd website && npx svelte-check` | — |
 | Browser, end to end: dashboard → sign-in from another origin with a phone over WalletPair → checkout → status | `cd website && node tests/e2e/flow.mjs` | everything above running |
 
@@ -76,6 +77,19 @@ WALLET_KEY=0x… node tests/e2e/testnet.mjs            # the whole flow with rea
 
 `SITE_ORIGIN` (server) is the site that hosts the login page: sign-in messages are for its host and it issues the
 tokens. It is https://sub3.dev in production and the testnet site above for `--env testnet`.
+
+Smart-account sign-in (ERC-1271) is verified on the SIWE message's `Chain ID`, never on another chain with the
+same address. `CHAINS` allows authentication on checkout chains; `AUTH_CHAINS` adds authentication-only chain
+IDs without enabling payments or the public RPC proxy. Testnet sets `AUTH_CHAINS = "[1]"` so an Ethereum wallet
+can sign in while payments remain on Arc Testnet. Configure its RPC separately:
+
+```sh
+cd server
+../website/node_modules/.bin/wrangler secret put RPC_1 --env testnet
+# Enter a trusted Ethereum mainnet RPC URL (or comma-separated URLs).
+```
+
+RPC outages return 502; an unsupported smart-account chain returns 400; a rejected signature returns 401.
 
 ## Deploying
 

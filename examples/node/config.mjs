@@ -1,64 +1,59 @@
-import { keccak256, stringToHex } from 'viem';
+// What this app sells and what each item unlocks. Edit these to match the items of your product, created with
+//   node sub3.mjs product create acme/app --name "Acme App" --tier basic:1:5:Basic --tier pro:2:20:Pro \
+//     --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
+export const allowances = { basic: 10n, pro: 100n }; // actions per monthly cycle, by tier key
+export const premium = { level: 2, lifetime: 'forever' }; // the premium feature: tier level 2+, or this lifetime item
+export const actionCost = 1n; // each action: this cycle's allowance first, then purchased credits
 
-// Edit these business rules to match your product. No private key or sub3 API key is needed.
-export const plans = {
-	basic: { allowance: '10' },
-	pro: { allowance: '100' }
+// What the user may do now, from GET /v1/access and the rules above.
+export function entitlements(access, now = Math.floor(Date.now() / 1000)) {
+	const m = access.membership;
+	const member = m?.active && m.end > now ? m : null;
+	const cycle = member?.cycle && member.cycle.end > now ? member.cycle : null;
+	return {
+		tier: member?.tier ?? null,
+		level: member?.level ?? 0,
+		end: member?.end ?? null,
+		cycle: cycle?.id ?? null, // allowance is granted once per cycle id; an upgrade starts a new one
+		allowance: cycle ? (allowances[member.tier] ?? 0n) : 0n,
+		premium: (member?.level ?? 0) >= premium.level || access.lifetime.includes(premium.lifetime),
+		lifetime: access.lifetime
+	};
+}
+
+const SITES = {
+	production: 'https://sub3.dev',
+	sandbox: 'https://sub3-testnet.atshelchin.workers.dev',
+	local: 'http://localhost:5317'
 };
-export const creditPacks = ['credits-200'];
-export const actionCost = '1';
+const APIS = {
+	production: 'https://api.sub3.dev',
+	sandbox: 'https://sub3-api-testnet.atshelchin.workers.dev',
+	local: 'http://127.0.0.1:8317'
+};
 
-export const planId = (key) =>
-	/^0x[0-9a-fA-F]{64}$/.test(key) ? key.toLowerCase() : keccak256(stringToHex(key));
 export function configuration(env = process.env) {
 	const environment = env.SUB3_ENVIRONMENT ?? 'sandbox';
-	if (!['production', 'sandbox', 'local'].includes(environment))
-		throw new Error('Invalid SUB3_ENVIRONMENT');
-	const mode = env.DEMO_MODE ?? 'hybrid';
-	if (!['login', 'subscription', 'lifetime', 'credits', 'hybrid'].includes(mode))
-		throw new Error('Invalid DEMO_MODE');
-	const product = (env.SUB3_PRODUCT ?? '').toLowerCase();
-	if (mode !== 'login' && !/^0x[0-9a-f]{64}$/.test(product))
-		throw new Error('Set SUB3_PRODUCT to your real product ID');
-	const port = Number(env.PORT ?? 3000);
-	const origin = env.APP_ORIGIN ?? `http://localhost:${port}`;
-	const sandbox = environment === 'sandbox';
-	const site =
-		env.SUB3_SITE ?? (sandbox ? 'https://sub3-testnet.atshelchin.workers.dev' : 'https://sub3.dev');
-	const api =
-		env.SUB3_API ??
-		(sandbox ? 'https://sub3-api-testnet.atshelchin.workers.dev' : 'https://api.sub3.dev');
-	const chain = environment === 'local' ? Number(env.SUB3_CHAIN_ID) : sandbox ? 5042002 : 5042;
-	if (!Number.isSafeInteger(chain) || chain <= 0)
-		throw new Error('Local development needs SUB3_CHAIN_ID');
-	for (const url of [origin, site, api]) {
-		const parsed = new URL(url);
-		if (parsed.origin !== url || !['http:', 'https:'].includes(parsed.protocol))
-			throw new Error('URLs must be HTTP origins without trailing slashes');
-		if (
-			parsed.protocol === 'http:' &&
-			!['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
-		)
-			throw new Error('Use HTTPS outside localhost');
-	}
-	return {
+	if (!SITES[environment]) throw new Error('SUB3_ENVIRONMENT must be production, sandbox or local');
+	const product = env.SUB3_PRODUCT ?? '';
+	if (!/^[a-z0-9-]{3,32}\/[a-z0-9-]{1,32}$/.test(product))
+		throw new Error('Set SUB3_PRODUCT to your product, e.g. acme/app');
+	const port = Number(env.PORT ?? 3317);
+	const config = {
 		environment,
-		mode,
 		product,
 		port,
-		origin,
-		site,
-		api,
-		chain: `eip155:${chain}`,
-		database: env.DATABASE ?? `./${environment}-${mode}-${product.slice(2, 12)}.sqlite`,
-		metered: ['credits', 'hybrid'].includes(mode),
-		subscriptions: ['subscription', 'hybrid'].includes(mode),
-		credits: ['credits', 'hybrid'].includes(mode),
-		planAllowances: Object.fromEntries(
-			Object.entries(plans).map(([key, p]) => [planId(key), p.allowance])
-		),
-		packs: creditPacks.map(planId),
-		lifetime: planId(env.SUB3_LIFETIME_PLAN ?? 'lifetime'),
-		cost: actionCost
+		origin: env.APP_ORIGIN ?? `http://localhost:${port}`, // the JWT audience: this site's exact origin
+		site: env.SUB3_SITE ?? SITES[environment], // the JWT issuer and the hosted pages
+		api: env.SUB3_API ?? APIS[environment],
+		database: env.DATABASE ?? `./${environment}-${product.replace('/', '-')}.sqlite`
 	};
+	for (const url of [config.origin, config.site, config.api]) {
+		const parsed = new URL(url);
+		if (parsed.origin !== url)
+			throw new Error(`${url}: use an origin without a path or trailing slash`);
+		if (parsed.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(parsed.hostname))
+			throw new Error(`${url}: use HTTPS outside localhost`);
+	}
+	return config;
 }

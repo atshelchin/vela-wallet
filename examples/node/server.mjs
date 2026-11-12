@@ -1,155 +1,73 @@
+// A small app that sells with sub3, on plain node:http (the routes are in app.mjs; the same calls fit Express,
+// Next.js or SvelteKit). For Cloudflare Workers see ../cloudflare.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createApp } from './app.mjs';
 import { configuration } from './config.mjs';
-import { Ledger, problem } from './ledger.mjs';
-import { Billing } from './sub3.mjs';
+import { openLedger } from './sqlite.mjs';
+
+const FILES = {
+	'/': ['index.html', 'text/html'],
+	'/app.js': ['app.js', 'text/javascript'],
+	'/sub3.js': ['sub3.js', 'text/javascript'],
+	'/logo.svg': ['logo.svg', 'image/svg+xml']
+};
 
 export function app(config) {
-	const ledger = config.metered
-		? new Ledger(config.database, `${config.environment}:${config.chain}:${config.product}`)
-		: null;
-	const billing = new Billing(config, ledger);
-	const publicFiles = {
-		'/': ['index.html', 'text/html'],
-		'/app.js': ['app.js', 'text/javascript'],
-		'/sub3.js': ['sub3.js', 'text/javascript']
-	};
+	const db = openLedger(config.database, `${config.environment} ${config.api} ${config.product}`);
+	const route = createApp(config, db);
+
 	const server = createServer(async (request, response) => {
-		const reply = (status, body) => {
-			response.writeHead(status, {
-				'Content-Type': 'application/json',
-				'Cache-Control': 'no-store'
-			});
-			response.end(JSON.stringify(body));
-		};
+		const url = new URL(request.url, config.origin);
 		try {
-			const url = new URL(request.url, config.origin);
-			if (request.method === 'GET' && publicFiles[url.pathname]) {
-				const [file, contentType] = publicFiles[url.pathname];
-				const body = await readFile(new URL(`./public/${file}`, import.meta.url));
+			if (request.method === 'GET' && FILES[url.pathname]) {
+				const [file, type] = FILES[url.pathname];
 				response.writeHead(200, {
-					'Content-Type': contentType,
-					'Cache-Control': 'no-store',
+					'Content-Type': type,
 					'Content-Security-Policy':
-						"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-					'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
-					'X-Content-Type-Options': 'nosniff'
+						"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+					// Popups need the opener: never 'same-origin' on pages that open sub3.
+					'Cross-Origin-Opener-Policy': 'same-origin-allow-popups'
 				});
-				response.end(body);
+				response.end(await readFile(new URL(`./public/${file}`, import.meta.url)));
 				return;
 			}
-			if (request.method === 'GET' && url.pathname === '/api/config') {
-				await billing.ready();
-				reply(200, {
-					mode: config.mode,
-					environment: config.environment,
-					site: config.site,
-					product: config.product,
-					plans: billing.catalog(),
-					cost: config.cost
-				});
-				return;
+			let raw = '';
+			for await (const chunk of request) {
+				raw += chunk;
+				if (raw.length > 16_384) throw problem(413, 'Request too large');
 			}
-			const user = await billing.userFrom(request);
-			// Bearer sessions, no cookies: third-party pages cannot submit authenticated mutations by ordinary forms.
-			if (
-				request.method === 'POST' &&
-				request.headers.origin &&
-				request.headers.origin !== config.origin
-			)
-				throw problem(403, 'Origin mismatch');
-			if (request.method === 'GET' && url.pathname === '/api/account') {
-				reply(200, await billing.sync(user));
-				return;
+			let body = {};
+			try {
+				body = raw ? JSON.parse(raw) : {};
+			} catch {
+				throw problem(400, 'Send JSON');
 			}
-			if (request.method === 'POST' && ['/api/sync', '/api/run'].includes(url.pathname)) {
-				let raw = '';
-				for await (const chunk of request) {
-					raw += chunk;
-					if (raw.length > 16_384) throw problem(413, 'Request is too large');
-				}
-				let input;
-				try {
-					input = JSON.parse(raw || '{}');
-				} catch {
-					throw problem(400, 'Expected JSON');
-				}
-				if (!input || typeof input !== 'object' || Array.isArray(input))
-					throw problem(400, 'Expected an object');
-				const state = await billing.sync(
-					user,
-					url.pathname === '/api/sync' ? input.order : undefined
-				);
-				if (url.pathname === '/api/sync') {
-					reply(200, state);
-					return;
-				}
-				if (config.mode === 'login') {
-					reply(200, { user, message: 'This response belongs to your verified account.' });
-					return;
-				}
-				if (!config.metered && !state.membership?.active)
-					throw problem(403, 'An active subscription is required');
-				if (input.premium === true && (!state.membership?.active || state.membership.tier < 2))
-					throw problem(403, 'Upgrade to Pro to unlock this feature');
-				if (typeof input.text !== 'string' || input.text.length > 1000)
-					throw problem(400, 'Text must be at most 1000 characters');
-				if (!config.metered) {
-					if (input.fail === true) throw problem(422, 'Simulated business failure');
-					reply(200, { text: input.text.toUpperCase() });
-					return;
-				}
-				const id = request.headers['idempotency-key'];
-				const operation = ledger.reserve(user, id, input, config.cost, undefined, state.membership);
-				if (!operation.fresh) {
-					reply(
-						operation.state === 'reserved' ? 202 : operation.state === 'released' ? 422 : 200,
-						operation.result ?? {
-							pending: true,
-							message: 'Operation is still processing; keep the same operation ID'
-						}
-					);
-					return;
-				}
-				// Replace only this block with your business action. Send id as the downstream provider's idempotency key.
-				let result;
-				try {
-					if (input.fail === true) throw new Error('Simulated business failure');
-					result = { text: input.text.toUpperCase(), operationId: id };
-				} catch {
-					const result = {
-						error: 'Action failed; reserved credits were returned',
-						operationId: id
-					};
-					ledger.finish(user, id, result, true);
-					reply(422, result);
-					return;
-				}
-				// A persistence failure after successful work is unknown, not a known business failure to refund.
-				ledger.finish(user, id, result);
-				reply(200, result);
-				return;
-			}
-			reply(404, { error: 'Not found' });
+			const result = await route({
+				method: request.method,
+				path: url.pathname,
+				header: (name) => request.headers[name],
+				body: body ?? {}
+			});
+			response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+			response.end(JSON.stringify(result));
 		} catch (error) {
-			if (!response.headersSent)
-				reply(error.status ?? 500, {
-					error: error.status ? error.message : 'The request could not be completed'
-				});
-			else response.end();
 			if (!error.status) console.error(error);
+			response.writeHead(error.status ?? 500, { 'Content-Type': 'application/json' });
+			response.end(
+				JSON.stringify({ error: error.status ? error.message : 'Something went wrong' })
+			);
 		}
 	});
-	server.on('close', () => ledger?.close());
-	return { server, ledger, billing };
+	server.on('close', () => db.close());
+	return { server, db };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const config = configuration();
-	const { server } = app(config);
-	server.listen(config.port, () =>
-		console.log(`sub3 ${config.mode} demo: ${config.origin} (${config.environment})`)
+	app(config).server.listen(config.port, () =>
+		console.log(`${config.product} (${config.environment}) on ${config.origin}`)
 	);
 }

@@ -1,17 +1,15 @@
 {
-  "name": "sub3-integration-demos",
-  "private": true,
-  "type": "module",
-  "engines": {
-    "node": ">=22.13.0"
-  },
-  "scripts": {
-    "start": "node --env-file=.env server.mjs",
-    "test": "node --test test/*.test.mjs",
-    "create:product": "node create-product.mjs"
-  },
-  "dependencies": {
-    "jose": "6.2.17",
-    "viem": "2.38.0"
-  }
+	"name": "sub3-example",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"scripts": {
+		"start": "node --env-file=.env server.mjs",
+		"test": "node --test test/*.test.mjs"
+	},
+	"dependencies": {
+		"jose": "6.2.17"
+	}
 }

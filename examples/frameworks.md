@@ -1,48 +1,50 @@
-# Framework adapters
+# Where the pieces go
 
-The runnable example uses standard browser modules and HTTP, so the billing model stays the same across frameworks.
-Use the five profiles in `node/README.md`; avoid implementing upgrades independently in each frontend.
+The integration is the same in every framework: the browser opens sub3's hosted pages; your server verifies the
+session token and asks `GET /v1/access`; if you sell packs, the server credits receipts from `GET /v1/orders`.
 
-## React, Vue and Svelte
+## Browser: React, Vue, Svelte, plain JS
 
-Copy `node/public/sub3.js` into your client source. Call `openSub3` directly inside a click handler so browsers allow
-its popup. It is safe to import during SSR; calling it requires a browser.
+Copy [node/public/sub3.js](node/public/sub3.js). It does not touch `window` when imported, so it is safe with
+server-side rendering. Call `openSub3` directly inside a click handler, or browsers block the popup.
 
-```js
-import { openSub3, readSub3Result } from './sub3.js';
+- React: call it in `onClick`; read redirect results with `readSub3Result()` in a `useEffect` on mount.
+- Vue: a method bound with `@click`; `readSub3Result()` in `onMounted`.
+- Svelte: `onclick`; `readSub3Result()` in `onMount`.
 
-async function signIn() {
-  const result = await openSub3('/login', { site: SUB3_SITE });
-  // Store the token as your application's session, then let the server verify it.
-  await establishSession(result.token);
-}
-async function buy(product, plan, user) {
-  await openSub3('/checkout?' + new URLSearchParams({ product, plan, user }), { site: SUB3_SITE });
-  await refreshAccountFromBackend();
-}
-// On client mount, for redirect mode: const result = readSub3Result();
-// Handle its token/order as in node/public/app.js. Never grant access from the fragment.
-```
+Send the login `token` to your server (`Authorization: Bearer …`). After a checkout, send `{ payer, orderId }` to
+your server and render what it answers; never unlock anything from the checkout result itself. The flow is in
+[node/public/app.js](node/public/app.js) (`signIn`, `buy`, `receive`).
 
-`establishSession` and `refreshAccountFromBackend` are your application's existing session/account calls; the full
-runnable implementation is `node/public/app.js`. For React use click handlers and an effect for redirect results;
-Vue uses a method and `onMounted`; Svelte uses `onclick` and `onMount`. Render backend membership/balance fields.
-Do not calculate eligibility from price or allow the frontend to set credit quantities.
+Do not serve the page that opens the popup with `Cross-Origin-Opener-Policy: same-origin`.
 
-## Next.js, SvelteKit, Express and other Node servers
+## Server: Express, Next.js, SvelteKit, Hono, any Node server
 
-Reuse `Billing` from `node/sub3.mjs`. Keep one instance per process and pass a Fetch Request (Next.js/SvelteKit) or
-Node request (Express) to `userFrom`. Both header shapes are supported. Use `sync(user)` before authorization.
-For metered actions, copy the reserve/work/finish sequence from `node/server.mjs`; don't split its SQL transaction
-across HTTP requests. The SQLite adapter requires Node 22.13+ and persistent disk, and cannot run in edge mode.
+Copy [node/sub3.mjs](node/sub3.mjs) and call it from your routes:
 
-The plain HTTP application exports `app(config)`, so it can also run as a separate billing service behind an existing
-frontend. Authenticate every call; keep its origin/audience configuration aligned with the actual frontend.
+- `verifySession(config, token)` → the user's address, or an error with `status` 401 (sign in again) or 503 (retry).
+- `getAccess(config, user)` before anything paid; `getAccess(config, user, { fresh: true })` after a checkout.
+- `afterCheckout(config, db, user, { payer, orderId })` when the browser reports a checkout result.
+- `syncPacks(config, db, user)` on sign-in and when showing the balance, if you sell packs.
 
-## Python, Go and Workers
+`config` is `{ api, site, origin, product }` (see [node/config.mjs](node/config.mjs)). Keep one process-wide
+module instance so the access cache and the JWKS cache are shared. Next.js route handlers and SvelteKit endpoints
+receive a Fetch `Request`: read the header with `request.headers.get('authorization')`.
 
-Use the same URLs and JSON contracts in `/llms.txt`; no JavaScript SDK is required. Verify EdDSA JWT with the
-trusted JWKS URL and fixed issuer/audience. Read `/v1/membership` for mutually exclusive subscriptions, `/v1/status`
-for legacy/lifetime access, and `/v1/purchases` for credit fulfillment. These are adapter guidelines, not runnable
-Python/Go/Workers demos. Port the tested ledger invariants when metering; use the Node service if a separate
-language-specific ledger would add unnecessary complexity.
+`node/ledger.mjs` uses `node:sqlite` (Node 22.13+, a persistent disk). On Postgres, MySQL or D1, keep the same
+primary keys — `receipts (chain_id, contract, payer, order_id)`, `usage (user, cycle)`, `operations (user, id)`
+— and the same transactions. Edge runtimes cannot use `node:sqlite`.
+
+## Python, Go, Ruby, Workers
+
+No SDK is needed; everything is HTTP and a standard JWT:
+
+1. Verify the token with any JWT library supporting EdDSA and a JWKS URL (`/.well-known/jwks.json` on the API):
+   algorithm `EdDSA` only, `iss` = the sub3 site, `aud` = your origin, not expired. `sub` is the address.
+2. `GET /v1/access?product=acme/app&user=<address>`; cache 30–60 s; refresh after checkout. Treat 429 and 5xx as
+   "unknown", never "unpaid".
+3. For packs, `GET /v1/orders?product=acme/app&user=<address>` and insert each confirmed `kind: "pack"` order
+   into a table keyed by `(chainId, contract, payer, orderId)` in the same transaction that adds its `credits`
+   (a decimal string; use arbitrary-precision integers).
+
+The full contract of each endpoint is in `/llms.txt`.

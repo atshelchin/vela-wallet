@@ -1,65 +1,89 @@
-# Create products directly from an agent
+# Set up a merchant and a product from the command line
 
-A product is created with a contract transaction. The dashboard is optional. Start with
-`node/product.local.json`; it covers Basic/Pro recurring membership and a repeatable credit pack.
+`sub3.mjs` is the management CLI: one file whose only dependency is `viem`. Every sub3 site serves it at
+`/sub3.mjs`, set to that site's network; the source is [cli/sub3.mjs](cli/sub3.mjs).
 
 ```sh
-cd examples/node
-npm ci
-# Validate, simulate and print the product ID + transaction. No key or signature needed.
-node create-product.mjs product.local.json
-# Explicitly submit to the local stack's unlocked test account.
-node create-product.mjs product.local.json --send
+curl -fsSO https://sub3.dev/sub3.mjs && npm install viem
+node sub3.mjs help
 ```
 
-Start the local stack first with `cd website && npm run dev`. The local example's creator and payout are Anvil's
-first account. Change payout if you want receipts delivered to another wallet. No browser or phone is needed.
+## 1. Register the merchant handle
 
-For Arc Testnet or Mainnet, copy the JSON, select `environment: "sandbox"` / `"production"`, and use chain ID
-5042002 / 5042. Set the actual creator and payout. Set `api` if you use a custom trusted deployment. The API must
-advertise `memberships` / `creditPacks` for the features used; an old contract cannot gain them through a flag.
+The handle (`acme`) is permanent and costs $20, paid once to sub3. The owner wallet can later change the website
+and the payout address, and can transfer the merchant.
 
-The default command prints `transaction: { from, to, data, value, chainId }` after a successful simulation. An
-agent can pass these fields to your approved wallet/signing tool as an `eth_sendTransaction` request. Never infer
-broadcast approval from a successful simulation. For the CLI's `--send` path outside local development, configure
-`SUB3_RPC_URL` and `SUB3_PRIVATE_KEY` through your protected environment. Do not put private keys into JSON, command
-arguments, agent prompts or source control. The command checks the signer and chain before broadcasting.
-
-## JSON fields
-
-| Field | Meaning |
-|---|---|
-| `creator` | The actual sender; owns the new product |
-| `payout` | Receives customer payments after the fee; can differ from creator |
-| `salt` | Stable identifier for this product; text is hashed, bytes32 can be supplied directly |
-| `mode` | `membership` gives one effective recurring tier per user; `independent` supports lifetime/standalone plans |
-| `plans[].key` | Stable plan key, hashed to bytes32; unique within the product |
-| `plans[].name` | Display name, at most 64 UTF-8 bytes |
-| `plans[].price` | Decimal USDC string, at least `"0.10"`; up to 6 decimals |
-| `plans[].period` | Subscription billing duration in seconds, e.g. 2592000 for 30 days |
-| `plans[].level` | Membership upgrade rank: Basic 1 → Pro 2. Equal levels change after expiry. Price is not rank. |
-| `plans[].credits` | Credit-pack units, as an integer string. No subscription allowance is configured on chain. |
-
-A higher level enables the agreed full-price immediate upgrade. A separate purchased-credit balance survives
-upgrades. The business backend defines subscription allowances and spending costs; see the hybrid demo.
-
-Product ID is `keccak256(abi.encode(creator, saltBytes32))`. The same creator/salt on another contract produces the
-same ID but does not migrate rights or balances. The command refuses to overwrite an existing product. Reuse its
-ID for subsequent integration; choose a new salt only for a different product. The creator needs network gas.
-
-## Raw contract calls
-
-The builder in `node/product.mjs` produces the ABI and arguments without network I/O:
-
-```js
-import { buildProduct, productAbi } from './product.mjs';
-const built = buildProduct(config);
-// built.productId, built.functionName, built.args, built.data
-// Use walletClient.writeContract({ address: trustedContract, abi: productAbi,
-//   functionName: built.functionName, args: built.args, account, chain: null }).
+```sh
+export SUB3_PRIVATE_KEY=0x…        # the owner wallet; keep it out of prompts, files and git
+node sub3.mjs merchant register acme --url https://acme.com --pay-to 0xYourPayoutAddress
+# prints the plan and simulates the approval of the $20 fee; nothing is sent
+node sub3.mjs merchant register acme --url https://acme.com --pay-to 0xYourPayoutAddress --send
 ```
 
-It selects `createMembershipProduct(salt,payout,name,plans,credits,tiers)` for membership products,
-`createProductWithCredits(salt,payout,name,plans,credits)` for independent plans with packs, or
-`createProduct(salt,payout,name,plans)` for ordinary/lifetime plans. Every array follows the same plan order;
-recurring plans have credits 0, packs have period/tier 0. Lifetime cannot be mixed into a membership product.
+Without `SUB3_PRIVATE_KEY` the CLI still validates and prints the transaction (`to`, `data`, `chainId`) for
+another signer; `--from <address>` simulates as that wallet.
+
+## 2. Create a product and its items
+
+```sh
+node sub3.mjs product create acme/app --name "Acme App" \
+  --tier basic:1:5:Basic --tier pro:2:20:Pro \
+  --lifetime forever:99:Forever \
+  --pack credits:5:1000:"1000 credits"
+```
+
+| Option       | Format                          | Meaning                                                                            |
+| ------------ | ------------------------------- | ---------------------------------------------------------------------------------- |
+| `--tier`     | `key:level:monthlyPrice[:name]` | A subscription. 12 months cost 10. One tier per user; a higher level is an upgrade |
+| `--lifetime` | `key:price[:name]`              | Bought once, owned forever                                                         |
+| `--pack`     | `key:price:credits[:name]`      | Bought any number of times; your backend credits each receipt once                 |
+
+Prices are dollars (`5`, `4.99`, at least `0.10`); the CLI converts them with the stablecoin's decimals (6 to 18, from `GET /v1/network`). Keys use `a-z`, `0-9` and inner `-`: handles 3–32 characters,
+product and item keys 1–32. **Handles and keys never change**; names and prices can. A product has at most 32
+items. The CLI checks all of this, and that the signer owns the merchant, before simulating.
+
+Change items later. Existing memberships keep their end date; a new price applies to later payments:
+
+```sh
+node sub3.mjs item set acme/app tier pro:2:25:Pro --send        # change a price, or add a new item
+node sub3.mjs item disable acme/app basic --send                # stop selling; nothing already bought changes
+node sub3.mjs product show acme/app
+```
+
+An item never changes kind; use a new key instead. `item set` on a disabled item puts it back on sale.
+
+## 3. Verify the domain
+
+Publish `https://acme.com/.well-known/sub3.json` (on the host of the merchant URL):
+
+```json
+{ "merchant": "acme", "logo": "/logo.png" }
+```
+
+The logo is a path on that host or an `https://` URL; PNG, JPEG, WebP or SVG; at most 256 KB. Then:
+
+```sh
+node sub3.mjs verify acme        # explains exactly what is wrong; sub3 caches results for 10 minutes
+```
+
+Verified merchants show their logo, `@acme` and ✓ on the hosted sign-in and checkout pages.
+
+## 4. Watch it
+
+```sh
+node sub3.mjs merchant show acme
+node sub3.mjs stats acme/app
+```
+
+## Environment
+
+| Variable           | Meaning                                                                                             |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `SUB3_ENVIRONMENT` | `production`, `sandbox` or `local` (default: the site the file came from; `production` from source) |
+| `SUB3_API`         | Use this API origin instead; the network, contract and token come from its `GET /v1/network`        |
+| `SUB3_PRIVATE_KEY` | The owner wallet. Needed for `--send`                                                               |
+| `SUB3_RPC_URL`     | Optional RPC for simulating and sending; defaults to the network's public RPC                       |
+| `SUB3_SITE`        | Optional, for the checkout link printed after `product create` with a custom `SUB3_API`             |
+
+Agents: run without `--send`, show the developer the printed plan, and let them broadcast. A successful
+simulation is not permission to send.

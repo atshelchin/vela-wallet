@@ -1,0 +1,14 @@
+{
+	"name": "sub3-example-cloudflare",
+	"private": true,
+	"type": "module",
+	"description": "The sub3 example on Cloudflare Workers, against the sub3 sandbox",
+	"scripts": {
+		"setup": "npm ci && npm ci --prefix ../node",
+		"dev": "wrangler dev",
+		"deploy": "wrangler deploy"
+	},
+	"devDependencies": {
+		"wrangler": "^4.97.0"
+	}
+}

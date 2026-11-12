@@ -1,290 +1,284 @@
+// The example app against a fake sub3 API: sessions, the access cache, allowance cycles and upgrades,
+// lifetime items, and credit packs recovered from /v1/orders exactly once.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { generateKeyPair, exportJWK, SignJWT } from 'jose';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { app } from '../server.mjs';
-import { configuration, planId } from '../config.mjs';
+import { configuration } from '../config.mjs';
+
+const alice = `0x${'aa'.repeat(20)}`;
+const bob = `0x${'bb'.repeat(20)}`;
+const contract = `0x${'cc'.repeat(20)}`;
+const now = () => Math.floor(Date.now() / 1000);
+const id = (n) => `0x${n.toString(16).padStart(64, '0')}`;
+
+const membership = (tier, level, generation, cycle) => ({
+	active: true,
+	tier,
+	tierId: id(level),
+	level,
+	start: now() - 100,
+	end: now() + 30 * 86400,
+	generation: String(generation),
+	revision: String(generation),
+	cycle: { id: id(cycle), index: '0', start: now() - 100, end: now() + 86400 }
+});
+const order = (n, fields) => ({
+	payer: alice,
+	orderId: id(n),
+	product: 'acme/app',
+	productId: id(0xabc),
+	item: 'credits',
+	itemId: id(0xdef),
+	kind: 'pack',
+	action: 'purchase',
+	user: alice,
+	units: 1,
+	credits: '1000',
+	amount: '5.00',
+	amountUnits: '5000000',
+	confirmed: true,
+	chainId: 31337,
+	contract,
+	...fields
+});
 
 async function listen(server) {
 	await new Promise((done) => server.listen(0, '127.0.0.1', done));
 	return `http://127.0.0.1:${server.address().port}`;
 }
-async function fixture(mode = 'hybrid') {
-	const dir = await mkdtemp(join(tmpdir(), 'sub3-http-'));
+
+async function fixture() {
 	const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true });
-	const jwk = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'EdDSA' };
-	const alice = `0x${'aa'.repeat(20)}`,
-		bob = `0x${'bb'.repeat(20)}`;
-	const contract = `0x${'cc'.repeat(20)}`,
-		product = `0x${'dd'.repeat(32)}`;
+	const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'EdDSA' };
 	const state = {
-		confirmations: 1,
 		fail: false,
-		block: 10,
-		cycle: `0x${'01'.repeat(32)}`,
-		generation: '1',
-		tier: 1,
-		plan: planId('basic'),
-		revision: '1',
-		environment: 'local'
+		hits: { access: 0, orders: 0 },
+		access: { [alice]: { membership: membership('basic', 1, 1, 1), lifetime: [] } },
+		orders: []
 	};
-	const apiServer = createServer((req, res) => {
-		const url = new URL(req.url, 'http://local');
-		const user = url.searchParams.get('user') ?? alice;
-		res.setHeader('Content-Type', 'application/json');
-		if (state.fail) {
-			res.writeHead(503).end('{}');
-			return;
-		}
-		const now = Math.floor(Date.now() / 1000);
-		const proof = {
-			chainId: 'eip155:31337',
-			contract,
-			payer: alice,
-			orderId: `0x${'11'.repeat(32)}`,
-			productId: product,
-			user: alice,
-			planId: planId('credits-200'),
-			credits: '5',
-			creditsPerPack: '5',
-			quantity: 1,
-			confirmed: state.confirmations >= 3,
-			confirmations: state.confirmations,
-			requiredConfirmations: 3
-		};
-		let result;
-		if (url.pathname === '/.well-known/jwks.json') result = { keys: [jwk] };
-		else if (url.pathname === '/v1/chains')
-			result = {
-				environment: state.environment,
-				chains: [
-					{
-						chainId: 'eip155:31337',
-						contract,
-						live: true,
-						creditPacks: true,
-						memberships: true,
-						purchaseConfirmations: 3
-					}
+	const fake = createServer((req, res) => {
+		const url = new URL(req.url, 'http://x');
+		const q = Object.fromEntries(url.searchParams);
+		const send = (status, body) =>
+			res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+		if (state.fail) return send(502, { error: 'Could not read the chain', code: 'unavailable' });
+		if (url.pathname === '/.well-known/jwks.json') return send(200, { keys: [jwk] });
+		if (url.pathname === '/v1/network')
+			return send(200, { environment: 'local', chainId: 31337, contract, confirmations: 1 });
+		if (url.pathname === '/v1/products/acme/app')
+			return send(200, {
+				product: 'acme/app',
+				items: [
+					{ key: 'basic', kind: 'tier', level: 1, price: '5.00', active: true },
+					{ key: 'pro', kind: 'tier', level: 2, price: '20.00', active: true },
+					{ key: 'old', kind: 'tier', level: 1, price: '1.00', active: false },
+					{ key: 'forever', kind: 'lifetime', level: 0, price: '99.00', active: true },
+					{ key: 'credits', kind: 'pack', level: 0, price: '5.00', credits: '1000', active: true }
 				]
-			};
-		else if (url.pathname.startsWith('/v1/products/'))
-			result = {
-				chains: {
-					'eip155:31337': {
-						membership: true,
-						plans: ['basic', 'pro', 'credits-200', 'lifetime'].map((key) => ({
-							planId: planId(key),
-							name: key,
-							price: '1.00',
-							active: true,
-							type: key === 'credits-200' ? 'credits' : 'subscription',
-							tier: key === 'pro' ? 2 : 1,
-							period: key === 'lifetime' ? 0 : 3600
-						}))
-					}
-				}
-			};
-		else if (url.pathname === '/v1/membership')
-			result = {
-				productId: product,
-				user,
-				chainId: 'eip155:31337',
+			});
+		if (url.pathname === '/v1/access') {
+			state.hits.access++;
+			const a = state.access[q.user] ?? { membership: null, lifetime: [] };
+			return send(200, {
+				product: q.product,
+				user: q.user,
+				...a,
+				chainId: 31337,
 				contract,
-				active: true,
-				confirmed: true,
-				planId: state.plan,
-				tier: state.tier,
-				generation: state.generation,
-				revision: state.revision,
-				blockNumber: state.block,
-				cycleId: state.cycle,
-				cycleStart: now - 100,
-				cycleEnd: now + 3600,
-				paidThrough: now + 7200
-			};
-		else if (url.pathname === '/v1/status')
-			result = { active: true, partial: false, lifetime: true };
-		else if (url.pathname === '/v1/purchases' && url.searchParams.has('order')) result = proof;
-		else if (url.pathname === '/v1/purchases') {
-			const offset = url.searchParams.get('offset') ?? '0';
-			const visible = user === alice && offset === '0';
-			result = {
-				contract,
-				user,
-				total: user === alice ? '1' : '0',
-				nextOffset: user === alice ? '1' : '0',
-				purchases: visible ? [proof] : []
-			};
-		} else {
-			res.writeHead(404).end('{}');
-			return;
+				confirmed: true
+			});
 		}
-		res.end(JSON.stringify(result));
+		if (url.pathname === '/v1/orders') {
+			state.hits.orders++;
+			const all = state.orders.filter((o) => o.user === q.user && o.product === q.product);
+			const offset = Number(q.offset);
+			const orders = all.slice(offset, offset + Number(q.limit));
+			return send(200, {
+				total: String(all.length),
+				offset,
+				limit: Number(q.limit),
+				nextOffset: String(offset + orders.length),
+				orders
+			});
+		}
+		const [, , , payer, orderId] = url.pathname.split('/');
+		const found = state.orders.find((o) => o.payer === payer && o.orderId === orderId);
+		if (found) return send(200, found);
+		send(404, { error: 'No such order', code: 'unknown_order' });
 	});
-	const api = await listen(apiServer);
+	const api = await listen(fake);
 	const config = configuration({
-		DEMO_MODE: mode,
 		SUB3_ENVIRONMENT: 'local',
-		SUB3_PRODUCT: product,
-		SUB3_CHAIN_ID: '31337',
+		SUB3_PRODUCT: 'acme/app',
 		SUB3_API: api,
-		SUB3_SITE: api,
-		APP_ORIGIN: 'http://localhost:3000',
-		DATABASE: join(dir, 'demo.sqlite')
+		SUB3_SITE: 'http://localhost:5317',
+		APP_ORIGIN: 'http://localhost:3317',
+		DATABASE: ':memory:'
 	});
-	config.planAllowances[planId('basic')] = '2';
-	config.planAllowances[planId('pro')] = '4';
 	const demo = app(config);
 	const origin = await listen(demo.server);
-	// Issue tokens for the application's configured audience, never an audience supplied with a request.
-	async function token(user = alice, options = {}) {
-		return new SignJWT({ sub: user })
-			.setProtectedHeader({ alg: 'EdDSA', kid: 'test' })
+	const token = (
+		sub = alice,
+		{ issuer = config.site, audience = config.origin, expires = '1h' } = {}
+	) =>
+		new SignJWT({})
+			.setProtectedHeader({ alg: 'EdDSA', kid: 'k1' })
+			.setSubject(sub)
+			.setIssuer(issuer)
+			.setAudience(audience)
 			.setIssuedAt()
-			.setIssuer(options.issuer ?? api)
-			.setAudience(options.audience ?? config.origin)
-			.setExpirationTime(options.expired ? Math.floor(Date.now() / 1000) - 1 : '1h')
+			.setExpirationTime(expires)
 			.sign(privateKey);
-	}
-	async function request(path, body, id = 'operation-123', auth) {
-		const bearer = auth === null ? null : (auth ?? (await token()));
+	async function call(path, body, { as = alice, auth, key = crypto.randomUUID() } = {}) {
+		const bearer = auth === undefined ? await token(as) : auth;
 		const response = await fetch(origin + path, {
 			method: body ? 'POST' : 'GET',
 			headers: {
-				...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+				...(bearer && { authorization: `Bearer ${bearer}` }),
 				'content-type': 'application/json',
-				'idempotency-key': id
+				'idempotency-key': key
 			},
-			...(body ? { body: JSON.stringify(body) } : {})
+			body: body && JSON.stringify(body)
 		});
 		return { status: response.status, body: await response.json() };
 	}
 	return {
 		state,
-		alice,
-		bob,
-		contract,
 		token,
-		request,
-		ledger: demo.ledger,
+		call,
 		async close() {
 			await new Promise((done) => demo.server.close(done));
-			await new Promise((done) => apiServer.close(done));
-			await rm(dir, { recursive: true, force: true });
+			await new Promise((done) => fake.close(done));
 		}
 	};
 }
 
-test('HTTP sessions enforce issuer/audience/expiry; invalid tokens are 401 and source failure is 503', async () => {
+test('sessions: EdDSA only, exact issuer and audience; a sub3 outage is 503, never a sign-out', async (t) => {
 	const f = await fixture();
-	try {
-		assert.equal((await f.request('/api/account', null, undefined, null)).status, 401);
-		assert.equal(
-			(
-				await f.request(
-					'/api/account',
-					null,
-					undefined,
-					await f.token(f.alice, { audience: 'https://other.example' })
-				)
-			).status,
-			401
-		);
-		assert.equal(
-			(
-				await f.request(
-					'/api/account',
-					null,
-					undefined,
-					await f.token(f.alice, { issuer: 'https://sandbox.example' })
-				)
-			).status,
-			401
-		);
-		assert.equal(
-			(await f.request('/api/account', null, undefined, await f.token(f.alice, { expired: true })))
-				.status,
-			401
-		);
-		assert.equal((await f.request('/api/account')).status, 200);
-		f.state.fail = true;
-		assert.equal((await f.request('/api/account')).status, 503);
-	} finally {
-		await f.close();
-	}
+	t.after(f.close);
+	assert.equal((await f.call('/api/account', null, { auth: null })).status, 401);
+	assert.equal(
+		(
+			await f.call('/api/account', null, {
+				auth: await f.token(alice, { audience: 'https://evil.example' })
+			})
+		).status,
+		401
+	);
+	assert.equal(
+		(
+			await f.call('/api/account', null, {
+				auth: await f.token(alice, { issuer: 'https://evil.example' })
+			})
+		).status,
+		401
+	);
+	assert.equal(
+		(await f.call('/api/account', null, { auth: await f.token(alice, { expires: '-1s' }) })).status,
+		401
+	);
+	const hs256 = await new SignJWT({})
+		.setProtectedHeader({ alg: 'HS256' })
+		.setSubject(alice)
+		.setIssuer('http://localhost:5317')
+		.setAudience('http://localhost:3317')
+		.setExpirationTime('1h')
+		.sign(new TextEncoder().encode('a shared secret anyone could guess'));
+	assert.equal((await f.call('/api/account', null, { auth: hs256 })).status, 401);
+	assert.equal((await f.call('/api/account')).status, 200);
+	f.state.fail = true; // 502 unavailable: unknown, not "unpaid"
+	assert.equal((await f.call('/api/refresh', {})).status, 503);
+	assert.equal(
+		(await f.call('/api/run', { text: 'x' })).status,
+		200,
+		'the cached access still answers'
+	);
+	const unknown = await f.call('/api/run', { text: 'x' }, { as: bob });
+	assert.equal(unknown.status, 503, 'no cached answer: unknown, not 402 or 403');
 });
 
-test('HTTP credits stay pending until confirmed, ignore client amounts, and cannot be stolen or blocked by another account', async () => {
-	const f = await fixture('credits');
-	try {
-		const hint = {
-			contract: f.contract,
-			payer: f.alice,
-			orderId: `0x${'11'.repeat(32)}`,
-			credits: '999999'
-		};
-		assert.equal(
-			(await f.request('/api/sync', { order: hint }, undefined, await f.token(f.bob))).status,
-			403
-		);
-		let state = await f.request('/api/account');
-		assert.equal(state.body.balances.purchased, '0');
-		assert.equal(state.body.pending, 1);
-		f.state.confirmations = 3;
-		const duplicates = await Promise.all(
-			Array.from({ length: 8 }, () => f.request('/api/sync', { order: hint }))
-		);
-		assert(duplicates.every((r) => r.status === 200));
-		assert.equal((await f.request('/api/account')).body.balances.purchased, '5');
-		assert.equal(f.ledger.balances(f.bob).purchased, '0');
-	} finally {
-		await f.close();
-	}
-});
-
-test('HTTP hybrid actions exhaust allowance first, upgrade once, reject stale state, and refund known failures', async () => {
+test('access is cached per user and re-read after checkout', async (t) => {
 	const f = await fixture();
-	try {
-		assert.equal((await f.request('/api/run', { text: 'premium', premium: true })).status, 403);
-		assert.equal((await f.request('/api/run', { text: 'x' }, 'operation-first')).status, 200);
-		assert.equal((await f.request('/api/run', { text: 'x' }, 'operation-first')).status, 200);
-		assert.equal((await f.request('/api/account')).body.balances.allowance, '1');
-		assert.equal(
-			(await f.request('/api/run', { text: 'x', fail: true }, 'operation-failure')).status,
-			422
-		);
-		assert.equal((await f.request('/api/account')).body.balances.allowance, '1');
-		f.state.plan = planId('pro');
-		f.state.tier = 2;
-		f.state.generation = '2';
-		f.state.block = 11;
-		f.state.cycle = `0x${'02'.repeat(32)}`;
-		assert.equal((await f.request('/api/account')).body.balances.allowance, '4');
-		assert.equal(
-			(await f.request('/api/run', { text: 'pro', premium: true }, 'operation-pro')).status,
-			200
-		);
-		assert.equal((await f.request('/api/account')).body.balances.allowance, '3');
-		f.state.block = 10;
-		assert.equal((await f.request('/api/account')).status, 503);
-	} finally {
-		await f.close();
-	}
+	t.after(f.close);
+	await f.call('/api/account');
+	await f.call('/api/account');
+	assert.equal(f.state.hits.access, 1);
+	await f.call('/api/refresh', {});
+	assert.equal(f.state.hits.access, 2);
+	const config = await f.call('/api/config', null, { auth: null });
+	assert.deepEqual(
+		config.body.items.map((i) => i.key),
+		['basic', 'pro', 'forever', 'credits']
+	);
 });
 
-test('login, subscription and lifetime profiles work without opening a credit database', async () => {
-	for (const mode of ['login', 'subscription', 'lifetime']) {
-		const f = await fixture(mode);
-		try {
-			assert.equal(f.ledger, null);
-			assert.equal((await f.request('/api/account')).status, 200);
-			assert.equal((await f.request('/api/run', { text: 'hello' })).status, 200);
-		} finally {
-			await f.close();
-		}
-	}
+test('allowance resets per cycle id; an upgrade starts a new cycle and unlocks Pro at once', async (t) => {
+	const f = await fixture();
+	t.after(f.close);
+	assert.equal((await f.call('/api/account')).body.allowance, '10');
+	assert.equal((await f.call('/api/run', { text: 'hi' })).body.text, 'HI');
+	assert.equal((await f.call('/api/run', { text: 'x', fail: true })).status, 422);
+	assert.equal((await f.call('/api/account')).body.allowance, '9');
+	assert.equal((await f.call('/api/run', { text: 'x', premium: true })).status, 403);
+
+	// The user upgrades to Pro in the checkout popup; the app is told { payer, orderId }.
+	f.state.access[alice].membership = membership('pro', 2, 2, 2);
+	const upgrade = order(7, { kind: 'tier', item: 'pro', action: 'upgrade', credits: '0' });
+	f.state.orders.push(upgrade);
+	const after = await f.call('/api/refresh', { order: { payer: alice, orderId: upgrade.orderId } });
+	assert.equal(after.body.pending, false);
+	assert.equal(after.body.tier, 'pro');
+	assert.equal(after.body.allowance, '100');
+	assert.equal(after.body.credits, '0', 'a tier order adds no credits');
+	assert.equal((await f.call('/api/run', { text: 'x', premium: true })).status, 200);
+});
+
+test('lifetime items unlock Pro without a tier; actions then need credits', async (t) => {
+	const f = await fixture();
+	t.after(f.close);
+	f.state.access[alice] = { membership: null, lifetime: ['forever'] };
+	const account = (await f.call('/api/refresh', {})).body;
+	assert.equal(account.premium, true);
+	assert.equal(account.allowance, '0');
+	assert.equal((await f.call('/api/run', { text: 'x', premium: true })).status, 402);
+});
+
+test('packs: confirmed receipts are credited once, lost callbacks are recovered, unconfirmed ones wait', async (t) => {
+	const f = await fixture();
+	t.after(f.close);
+	const paid = order(1);
+	const confirming = order(2, { credits: '2000', confirmed: false });
+	f.state.orders.push(paid, confirming, order(3, { user: bob, payer: bob }));
+	// A checkout result that never reached the app: found by /v1/orders.
+	let account = (await f.call('/api/refresh', {})).body;
+	assert.equal(account.credits, '1000');
+	assert.equal(account.waiting, 1);
+	// The unconfirmed order's result arrives: still pending, nothing credited.
+	const hint = { payer: alice, orderId: confirming.orderId };
+	assert.equal((await f.call('/api/refresh', { order: hint })).body.pending, true);
+	// Repeated and concurrent refreshes never credit twice.
+	confirming.confirmed = true;
+	const results = await Promise.all(
+		Array.from({ length: 6 }, () => f.call('/api/refresh', { order: hint }))
+	);
+	assert(results.every((r) => r.status === 200 && r.body.pending === false));
+	account = (await f.call('/api/account')).body;
+	assert.equal(account.credits, '3000');
+	// Someone else's order cannot be claimed, and an unknown one stays pending instead of failing.
+	const theirs = { payer: bob, orderId: id(3) };
+	assert.equal((await f.call('/api/refresh', { order: theirs })).status, 403);
+	assert.equal(
+		(await f.call('/api/refresh', { order: { payer: alice, orderId: id(99) } })).body.pending,
+		true
+	);
+	assert.equal((await f.call('/api/account', null, { as: bob })).body.credits, '0');
+	assert.equal((await f.call('/api/refresh', {}, { as: bob })).body.credits, '1000');
+	// Spending uses this cycle's allowance before purchased credits.
+	for (let i = 0; i < 11; i++) await f.call('/api/run', { text: 'x' });
+	assert.deepEqual(
+		(({ allowance, credits }) => ({ allowance, credits }))((await f.call('/api/account')).body),
+		{ allowance: '0', credits: '2999' }
+	);
 });

@@ -1,242 +1,170 @@
-import { DatabaseSync } from 'node:sqlite';
+// This app's own records: purchased credits, the receipts already credited, allowance used per cycle, and
+// actions in progress. sub3 keeps receipts on chain; balances are the merchant's to keep.
+// Amounts are decimal strings and BigInt, never Number.
+//
+// The ledger needs only synchronous SQL with transactions: get (first row), run (rows changed), exec and
+// transaction. sqlite.mjs gives it a SQLite file (node:sqlite, openLedger); ledgerOn a Cloudflare Durable
+// Object's SQLite.
 import { createHash } from 'node:crypto';
 
+/** An error carrying the HTTP status to answer with. */
 export const problem = (status, message) => Object.assign(new Error(message), { status });
-export function integer(value, { positive = false } = {}) {
-	if (typeof value !== 'string' || !/^\d{1,80}$/.test(value))
-		throw problem(400, 'Expected a decimal integer string');
-	const n = BigInt(value);
-	if (positive && n === 0n) throw problem(400, 'Expected a positive amount');
-	return n;
+
+const SCHEMA = [
+	'CREATE TABLE IF NOT EXISTS scope (id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL)',
+	'CREATE TABLE IF NOT EXISTS credits (user TEXT PRIMARY KEY, balance TEXT NOT NULL)',
+	`CREATE TABLE IF NOT EXISTS receipts (chain_id INTEGER, contract TEXT, payer TEXT, order_id TEXT,
+		user TEXT NOT NULL, credits TEXT NOT NULL, PRIMARY KEY (chain_id, contract, payer, order_id))`,
+	'CREATE TABLE IF NOT EXISTS cursors (user TEXT PRIMARY KEY, next INTEGER NOT NULL)',
+	'CREATE TABLE IF NOT EXISTS usage (user TEXT, cycle TEXT, used TEXT NOT NULL, PRIMARY KEY (user, cycle))',
+	`CREATE TABLE IF NOT EXISTS operations (user TEXT, id TEXT, request TEXT NOT NULL, cycle TEXT,
+		from_allowance TEXT NOT NULL, from_credits TEXT NOT NULL, state TEXT NOT NULL, result TEXT,
+		PRIMARY KEY (user, id))`
+];
+
+/** A Durable Object's SQLite storage (`ctx.storage`), for Cloudflare Workers. */
+export function ledgerOn(storage, scope) {
+	const run = (sql, ...args) => {
+		const cursor = storage.sql.exec(sql, ...args);
+		cursor.toArray(); // run it to the end before reading rowsWritten
+		return cursor.rowsWritten;
+	};
+	return setUp(
+		{
+			get: (sql, ...args) => storage.sql.exec(sql, ...args).toArray()[0],
+			run,
+			exec: (sql) => run(sql),
+			transaction: (fn) => storage.transactionSync(fn),
+			close() {}
+		},
+		scope,
+		'This Durable Object'
+	);
 }
 
-// All amounts are TEXT + BigInt: even uint96 credits multiplied by 120 fit without JS/SQLite rounding.
-export class Ledger {
-	constructor(path, scope = 'tests') {
-		this.db = new DatabaseSync(path);
-		this.db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;
-      CREATE TABLE IF NOT EXISTS metadata(id INTEGER PRIMARY KEY CHECK(id=1), scope TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS accounts(user TEXT PRIMARY KEY, purchased TEXT NOT NULL DEFAULT '0',
-        cycle TEXT, seen_block INTEGER NOT NULL DEFAULT 0, generation TEXT NOT NULL DEFAULT '0');
-      CREATE TABLE IF NOT EXISTS cycles(user TEXT, id TEXT, quota TEXT NOT NULL, spent TEXT NOT NULL DEFAULT '0',
-        ends INTEGER NOT NULL, PRIMARY KEY(user,id));
-      CREATE TABLE IF NOT EXISTS orders(contract TEXT, payer TEXT, id TEXT, user TEXT NOT NULL,
-        credits TEXT, state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(contract,payer,id));
-      CREATE TABLE IF NOT EXISTS cursors(user TEXT, contract TEXT, offset TEXT NOT NULL, PRIMARY KEY(user,contract));
-      CREATE TABLE IF NOT EXISTS hints(user TEXT, contract TEXT, payer TEXT, id TEXT, PRIMARY KEY(user,contract,payer,id));
-      CREATE TABLE IF NOT EXISTS operations(user TEXT, id TEXT, fingerprint TEXT NOT NULL, cycle TEXT,
-        quota TEXT NOT NULL, credits TEXT NOT NULL, state TEXT NOT NULL, result TEXT, PRIMARY KEY(user,id));`);
-		this.db.prepare('INSERT OR IGNORE INTO metadata(id,scope) VALUES(1,?)').run(scope);
-		const stored = this.db.prepare('SELECT scope FROM metadata WHERE id=1').get();
-		if (stored && stored.scope !== scope) {
-			this.db.close();
-			throw new Error('Database belongs to a different environment/product');
-		}
+/** Creates the tables and checks the scope, on any store with get/run/exec/transaction/close. */
+export function setUp(db, scope, where) {
+	for (const statement of SCHEMA) db.run(statement);
+	// One database per environment and product: sandbox payments must never become production credits.
+	db.run('INSERT OR IGNORE INTO scope (id, value) VALUES (1, ?)', scope);
+	if (db.get('SELECT value FROM scope').value !== scope) {
+		db.close();
+		throw new Error(`${where} belongs to another environment or product`);
 	}
-	close() {
-		this.db.close();
-	}
-	tx(fn) {
-		this.db.exec('BEGIN IMMEDIATE');
-		try {
-			const result = fn();
-			this.db.exec('COMMIT');
-			return result;
-		} catch (error) {
-			this.db.exec('ROLLBACK');
-			throw error;
-		}
-	}
-	account(user) {
-		this.db.prepare('INSERT OR IGNORE INTO accounts(user) VALUES(?)').run(user);
-		return this.db.prepare('SELECT * FROM accounts WHERE user=?').get(user);
-	}
-	syncMembership(user, member, quota) {
-		return this.tx(() => {
-			const account = this.account(user);
-			if (
-				member.blockNumber < account.seen_block ||
-				BigInt(member.generation) < BigInt(account.generation)
-			) {
-				throw problem(503, 'Subscription state is catching up; retry');
-			}
-			if (member.confirmed !== true) throw problem(503, 'Wait for confirmed subscription state');
-			if (member.active) {
-				integer(quota);
-				this.db
-					.prepare('INSERT OR IGNORE INTO cycles(user,id,quota,ends) VALUES(?,?,?,?)')
-					.run(user, member.cycleId, quota, member.cycleEnd);
-			}
-			this.db
-				.prepare('UPDATE accounts SET cycle=?,seen_block=?,generation=? WHERE user=?')
-				.run(member.active ? member.cycleId : null, member.blockNumber, member.generation, user);
-		});
-	}
-	balances(user, now = Math.floor(Date.now() / 1000)) {
-		const account = this.account(user);
-		const cycle =
-			account.cycle &&
-			this.db.prepare('SELECT * FROM cycles WHERE user=? AND id=?').get(user, account.cycle);
-		const allowance = cycle && cycle.ends > now ? BigInt(cycle.quota) - BigInt(cycle.spent) : 0n;
-		return {
-			allowance: allowance.toString(),
-			purchased: account.purchased,
-			total: (allowance + BigInt(account.purchased)).toString(),
-			cycleId: account.cycle
-		};
-	}
-	fulfill(user, proof) {
-		const credits = integer(proof.credits, { positive: true });
-		return this.tx(() => {
-			const account = this.account(user);
-			const old = this.db
-				.prepare('SELECT * FROM orders WHERE contract=? AND payer=? AND id=?')
-				.get(proof.contract, proof.payer, proof.orderId);
-			if (old?.user && old.user !== user) throw problem(403, 'Order belongs to another account');
-			if (proof.confirmed) this.forgetHint(user, proof.contract, proof.payer, proof.orderId);
-			if (old?.state === 'fulfilled') return false;
-			if (!proof.confirmed) {
-				this.db
-					.prepare('INSERT OR IGNORE INTO orders(contract,payer,id,user) VALUES(?,?,?,?)')
-					.run(proof.contract, proof.payer, proof.orderId, user);
-				return false;
-			}
-			this.db
-				.prepare(
-					`INSERT INTO orders(contract,payer,id,user,credits,state) VALUES(?,?,?,?,?,'fulfilled')
-        ON CONFLICT(contract,payer,id) DO UPDATE SET credits=excluded.credits,state='fulfilled'`
-				)
-				.run(proof.contract, proof.payer, proof.orderId, user, credits.toString());
-			this.db
-				.prepare('UPDATE accounts SET purchased=? WHERE user=?')
-				.run((BigInt(account.purchased) + credits).toString(), user);
-			return true;
-		});
-	}
-	pending(user, contract) {
-		return this.db
-			.prepare(
-				`SELECT payer,id FROM orders WHERE user=? AND contract=? AND state='pending'
-      UNION SELECT payer,id FROM hints WHERE user=? AND contract=? LIMIT 50`
-			)
-			.all(user, contract, user, contract);
-	}
-	queue(user, contract, payer, id) {
-		this.tx(() => {
-			const count = this.db.prepare('SELECT COUNT(*) AS n FROM hints WHERE user=?').get(user).n;
-			if (count >= 100)
-				throw problem(429, 'Too many pending orders; complete recovery before adding more');
-			this.db
-				.prepare('INSERT OR IGNORE INTO hints(user,contract,payer,id) VALUES(?,?,?,?)')
-				.run(user, contract, payer, id);
-		});
-	}
-	forgetHint(user, contract, payer, id) {
-		this.db
-			.prepare('DELETE FROM hints WHERE user=? AND contract=? AND payer=? AND id=?')
-			.run(user, contract, payer, id);
-	}
-	cursor(user, contract) {
-		return (
-			this.db.prepare('SELECT offset FROM cursors WHERE user=? AND contract=?').get(user, contract)
-				?.offset ?? '0'
+	return db;
+}
+
+const credits = (db, user) =>
+	BigInt(db.get('SELECT balance FROM credits WHERE user = ?', user)?.balance ?? 0);
+const setCredits = (db, user, balance) =>
+	db.run(
+		'INSERT INTO credits (user, balance) VALUES (?, ?) ON CONFLICT (user) DO UPDATE SET balance = ?',
+		user,
+		balance.toString(),
+		balance.toString()
+	);
+const used = (db, user, cycle) =>
+	BigInt(db.get('SELECT used FROM usage WHERE user = ? AND cycle = ?', user, cycle)?.used ?? 0);
+const setUsed = (db, user, cycle, value) =>
+	db.run(
+		'INSERT INTO usage (user, cycle, used) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET used = ?',
+		user,
+		cycle,
+		value.toString(),
+		value.toString()
+	);
+
+// Adds a confirmed pack receipt's credits exactly once, keyed by (chainId, contract, payer, orderId).
+// The receipt and the balance commit together; a second call for the same receipt changes nothing.
+export function creditOrder(db, order) {
+	if (!/^[1-9]\d*$/.test(order.credits)) throw problem(503, 'Unexpected receipt from sub3');
+	const user = order.user.toLowerCase();
+	return db.transaction(() => {
+		const changes = db.run(
+			`INSERT INTO receipts (chain_id, contract, payer, order_id, user, credits)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+			order.chainId,
+			order.contract.toLowerCase(),
+			order.payer.toLowerCase(),
+			order.orderId.toLowerCase(),
+			user,
+			order.credits
 		);
-	}
-	advance(user, contract, offset) {
-		integer(offset);
-		this.tx(() => {
-			const old = this.cursor(user, contract);
-			if (BigInt(offset) > BigInt(old))
-				this.db
-					.prepare(
-						'INSERT INTO cursors VALUES(?,?,?) ON CONFLICT(user,contract) DO UPDATE SET offset=excluded.offset'
-					)
-					.run(user, contract, offset);
-		});
-	}
-	reserve(user, id, input, cost, now = Math.floor(Date.now() / 1000), membership = null) {
-		if (typeof id !== 'string' || !/^[\w-]{8,100}$/.test(id))
-			throw problem(400, 'Send a stable Idempotency-Key');
-		const amount = integer(cost);
-		const fingerprint = createHash('sha256').update(JSON.stringify({ input, cost })).digest('hex');
-		return this.tx(() => {
-			const existing = this.db
-				.prepare('SELECT * FROM operations WHERE user=? AND id=?')
-				.get(user, id);
-			if (existing) {
-				if (existing.fingerprint !== fingerprint)
-					throw problem(409, 'This operation ID was used for a different request');
-				return {
-					fresh: false,
-					state: existing.state,
-					result: existing.result && JSON.parse(existing.result)
-				};
-			}
-			const account = this.account(user);
-			// Synchronization may have awaited credit proofs while a second request changed the membership.
-			// Refuse to authorize old features or charge a newly switched cycle with an earlier snapshot.
-			if (
-				membership &&
-				(account.generation !== membership.generation ||
-					account.cycle !== (membership.active ? membership.cycleId : null))
-			) {
-				throw problem(
-					503,
-					'Subscription changed during this request; retry with the same operation ID'
-				);
-			}
-			const available = this.balances(user, now);
-			if (BigInt(available.total) < amount)
-				throw problem(402, 'Not enough credits. Buy a pack to continue.');
-			const quota = BigInt(available.allowance) < amount ? BigInt(available.allowance) : amount;
-			const purchased = amount - quota;
-			if (quota > 0n)
-				this.db
-					.prepare('UPDATE cycles SET spent=? WHERE user=? AND id=?')
-					.run(
-						(
-							BigInt(
-								this.db
-									.prepare('SELECT spent FROM cycles WHERE user=? AND id=?')
-									.get(user, account.cycle).spent
-							) + quota
-						).toString(),
-						user,
-						account.cycle
-					);
-			this.db
-				.prepare('UPDATE accounts SET purchased=? WHERE user=?')
-				.run((BigInt(account.purchased) - purchased).toString(), user);
-			this.db
-				.prepare(
-					"INSERT INTO operations(user,id,fingerprint,cycle,quota,credits,state) VALUES(?,?,?,?,?,?,'reserved')"
-				)
-				.run(user, id, fingerprint, account.cycle, quota.toString(), purchased.toString());
-			return { fresh: true, state: 'reserved' };
-		});
-	}
-	finish(user, id, result, failed = false) {
-		return this.tx(() => {
-			const op = this.db.prepare('SELECT * FROM operations WHERE user=? AND id=?').get(user, id);
-			if (!op || op.state !== 'reserved') return false;
-			if (failed) {
-				const account = this.account(user);
-				this.db
-					.prepare('UPDATE accounts SET purchased=? WHERE user=?')
-					.run((BigInt(account.purchased) + BigInt(op.credits)).toString(), user);
-				if (BigInt(op.quota) > 0n) {
-					const cycle = this.db
-						.prepare('SELECT * FROM cycles WHERE user=? AND id=?')
-						.get(user, op.cycle);
-					this.db
-						.prepare('UPDATE cycles SET spent=? WHERE user=? AND id=?')
-						.run((BigInt(cycle.spent) - BigInt(op.quota)).toString(), user, op.cycle);
-				}
-			}
-			this.db
-				.prepare('UPDATE operations SET state=?,result=? WHERE user=? AND id=?')
-				.run(failed ? 'released' : 'committed', JSON.stringify(result), user, id);
-			return true;
-		});
-	}
+		if (changes === 0) return false; // already credited
+		setCredits(db, user, credits(db, user) + BigInt(order.credits));
+		return true;
+	});
+}
+
+/** What the user has left: this cycle's allowance (granted by the tier) and purchased credits. */
+export function balances(db, user, cycle, allowance) {
+	const left = cycle ? allowance - used(db, user, cycle) : 0n;
+	return { allowance: (left > 0n ? left : 0n).toString(), credits: credits(db, user).toString() };
+}
+
+/** How many of the user's orders (oldest first) are settled, so recovery can resume there. */
+export const ordersSeen = (db, user) =>
+	db.get('SELECT next FROM cursors WHERE user = ?', user)?.next ?? 0;
+export const setOrdersSeen = (db, user, next) =>
+	db.run(
+		'INSERT INTO cursors (user, next) VALUES (?, ?) ON CONFLICT DO UPDATE SET next = ?',
+		user,
+		next,
+		next
+	);
+
+// Takes `cost` for action `id`: this cycle's allowance first, then purchased credits, in one transaction.
+// Repeating an id returns the first outcome instead of charging again.
+export function reserve(db, user, id, request, cost, cycle, allowance) {
+	const fingerprint = createHash('sha256').update(JSON.stringify(request)).digest('hex');
+	return db.transaction(() => {
+		const old = db.get('SELECT * FROM operations WHERE user = ? AND id = ?', user, id);
+		if (old) {
+			if (old.request !== fingerprint)
+				throw problem(409, 'This Idempotency-Key was used for another request');
+			return { fresh: false, state: old.state, result: old.result && JSON.parse(old.result) };
+		}
+		const have = balances(db, user, cycle, allowance);
+		const fromAllowance = cost < BigInt(have.allowance) ? cost : BigInt(have.allowance);
+		const fromCredits = cost - fromAllowance;
+		if (fromCredits > BigInt(have.credits))
+			throw problem(402, 'Not enough credits: buy a pack to continue');
+		if (fromAllowance) setUsed(db, user, cycle, used(db, user, cycle) + fromAllowance);
+		if (fromCredits) setCredits(db, user, credits(db, user) - fromCredits);
+		db.run(
+			`INSERT INTO operations (user, id, request, cycle, from_allowance, from_credits, state)
+			VALUES (?, ?, ?, ?, ?, ?, 'reserved')`,
+			user,
+			id,
+			fingerprint,
+			cycle,
+			fromAllowance.toString(),
+			fromCredits.toString()
+		);
+		return {
+			fresh: true,
+			charged: { allowance: fromAllowance.toString(), credits: fromCredits.toString() }
+		};
+	});
+}
+
+/** Records the outcome. A known failure gives back what `reserve` took (to the cycle it came from). */
+export function finish(db, user, id, result, { failed = false } = {}) {
+	return db.transaction(() => {
+		const op = db.get('SELECT * FROM operations WHERE user = ? AND id = ?', user, id);
+		if (op?.state !== 'reserved') return false;
+		if (failed) {
+			if (op.cycle)
+				setUsed(db, user, op.cycle, used(db, user, op.cycle) - BigInt(op.from_allowance));
+			setCredits(db, user, credits(db, user) + BigInt(op.from_credits));
+		}
+		db.run(
+			'UPDATE operations SET state = ?, result = ? WHERE user = ? AND id = ?',
+			failed ? 'refunded' : 'done',
+			JSON.stringify(result),
+			user,
+			id
+		);
+		return true;
+	});
 }

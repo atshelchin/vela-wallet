@@ -1,142 +1,403 @@
 <!doctype html>
 <html lang="en">
-	<meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
-	<title>sub3 integration demo</title>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width,initial-scale=1" />
+	<title>sub3 example</title>
 	<style>
 		:root {
+			--bg: #f6f7f9;
+			--card: #fff;
+			--text: #111418;
+			--muted: #5d6673;
+			--line: #e3e6eb;
+			--accent: #3b5bfd;
+			--accent-soft: #eef1ff;
+			--good: #0f8a5f;
+			--warn: #b25e00;
+			--radius: 14px;
 			font:
-				16px/1.55 system-ui,
+				15px/1.55 ui-sans-serif,
+				system-ui,
+				-apple-system,
+				'Segoe UI',
 				sans-serif;
-			color: #18211d;
-			background: #f5f7f5;
+			color: var(--text);
+			background: var(--bg);
+		}
+		@media (prefers-color-scheme: dark) {
+			:root {
+				--bg: #0e1116;
+				--card: #161a21;
+				--text: #e8ebf0;
+				--muted: #98a1ad;
+				--line: #262c36;
+				--accent: #7d93ff;
+				--accent-soft: #1d2440;
+				--good: #3fc48f;
+				--warn: #e8a24a;
+			}
+		}
+		* {
+			box-sizing: border-box;
+		}
+		[hidden] {
+			display: none !important;
 		}
 		body {
-			max-width: 760px;
-			margin: 48px auto;
-			padding: 0 20px;
+			max-width: 920px;
+			margin: 0 auto;
+			padding: 28px 16px 64px;
 		}
 		header {
 			display: flex;
 			align-items: center;
-			justify-content: space-between;
-			gap: 16px;
+			gap: 12px;
+			flex-wrap: wrap;
+			margin-bottom: 24px;
 		}
-		h1 {
-			font-size: 1.8rem;
+		header h1 {
+			font-size: 20px;
 			margin: 0;
+			letter-spacing: -0.01em;
+		}
+		.badge {
+			font-size: 12px;
+			font-weight: 600;
+			padding: 2px 10px;
+			border-radius: 999px;
+			background: var(--accent-soft);
+			color: var(--accent);
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+		}
+		header .session {
+			margin-left: auto;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			flex-wrap: wrap;
+		}
+		.who {
+			font:
+				13px ui-monospace,
+				SFMono-Regular,
+				Menlo,
+				monospace;
+			color: var(--muted);
 		}
 		h2 {
-			font-size: 1.1rem;
+			font-size: 15px;
+			margin: 0 0 4px;
+		}
+		.hint {
+			color: var(--muted);
+			margin: 0 0 16px;
+			font-size: 14px;
 		}
 		section {
-			background: white;
-			border: 1px solid #d8e0da;
-			border-radius: 12px;
+			background: var(--card);
+			border: 1px solid var(--line);
+			border-radius: var(--radius);
 			padding: 20px;
-			margin: 20px 0;
+			margin: 0 0 16px;
 		}
 		button {
 			font: inherit;
-			padding: 9px 16px;
+			font-weight: 600;
+			font-size: 14px;
+			padding: 8px 14px;
+			border-radius: 10px;
+			border: 1px solid var(--line);
+			background: var(--card);
+			color: var(--text);
 			cursor: pointer;
-			border: 1px solid #b8c8bd;
-			border-radius: 7px;
-			background: #fff;
 		}
 		button.primary {
-			background: #185438;
-			color: white;
-			border-color: #185438;
+			background: var(--accent);
+			border-color: var(--accent);
+			color: #fff;
+		}
+		button:hover:not(:disabled) {
+			border-color: var(--accent);
 		}
 		button:disabled {
-			opacity: 0.5;
-			cursor: wait;
-		}
-		input[type='text'] {
-			font: inherit;
-			width: calc(100% - 24px);
-			padding: 10px;
-			border: 1px solid #b8c8bd;
-			border-radius: 7px;
-		}
-		.row {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 10px;
-			align-items: center;
-		}
-		.muted {
-			color: #58675e;
-		}
-		.badge {
-			padding: 4px 12px;
-			border-radius: 5px;
-			background: #e7eee9;
-			font-size: 0.85rem;
-		}
-		#plans {
-			display: grid;
-			grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-			gap: 12px;
-		}
-		.plan {
-			border: 1px solid #d8e0da;
-			padding: 14px;
-			border-radius: 8px;
-		}
-		.plan button {
-			margin-top: 10px;
-		}
-		output {
-			white-space: pre-wrap;
-			display: block;
-			overflow-wrap: anywhere;
-		}
-		#notice {
-			min-height: 1.5em;
+			opacity: 0.45;
+			cursor: not-allowed;
 		}
 		label {
+			color: var(--muted);
+			font-size: 13px;
 			display: inline-flex;
 			align-items: center;
-			gap: 8px;
-			font-size: 0.9rem;
+			gap: 6px;
+			margin-right: 14px;
 		}
-		small {
+		/* account */
+		.welcome {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 16px;
+			flex-wrap: wrap;
+		}
+		.welcome p {
+			margin: 0;
+		}
+		#account .stats {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+			gap: 12px;
+		}
+		.stat {
+			border: 1px solid var(--line);
+			border-radius: 12px;
+			padding: 12px 14px;
+		}
+		.stat span {
 			display: block;
+			font-size: 12px;
+			color: var(--muted);
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+		}
+		.stat strong {
+			display: block;
+			font-size: 20px;
+			margin-top: 2px;
+		}
+		.stat small {
+			color: var(--muted);
+		}
+		/* catalog */
+		#items {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+			gap: 12px;
+		}
+		.item {
+			border: 1px solid var(--line);
+			border-radius: 12px;
+			padding: 16px;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+		.item.current {
+			border-color: var(--good);
+			box-shadow: 0 0 0 1px var(--good) inset;
+		}
+		.item .kind {
+			font-size: 11px;
+			font-weight: 700;
+			color: var(--muted);
+			text-transform: uppercase;
+			letter-spacing: 0.06em;
+		}
+		.item h3 {
+			margin: 0;
+			font-size: 17px;
+		}
+		.price {
+			font-size: 26px;
+			font-weight: 700;
+			letter-spacing: -0.02em;
+		}
+		.price small {
+			font-size: 14px;
+			font-weight: 500;
+			color: var(--muted);
+		}
+		.item .detail {
+			color: var(--muted);
+			font-size: 13px;
+		}
+		.item .actions {
+			display: flex;
+			gap: 8px;
+			flex-wrap: wrap;
+			margin-top: auto;
+			padding-top: 8px;
+		}
+		.item .note {
+			font-size: 12px;
+			color: var(--warn);
+		}
+		.tag {
+			align-self: flex-start;
+			font-size: 11px;
+			font-weight: 700;
+			padding: 2px 8px;
+			border-radius: 999px;
+			background: color-mix(in srgb, var(--good) 15%, transparent);
+			color: var(--good);
+		}
+		/* try it */
+		.try {
+			display: flex;
+			gap: 8px;
+			flex-wrap: wrap;
+		}
+		.try input[type='text'] {
+			flex: 1 1 260px;
+			font: inherit;
+			padding: 8px 12px;
+			border-radius: 10px;
+			border: 1px solid var(--line);
+			background: var(--bg);
+			color: var(--text);
+		}
+		.options {
+			margin-top: 10px;
+		}
+		#result {
+			display: block;
+			margin-top: 12px;
+			font:
+				14px ui-monospace,
+				SFMono-Regular,
+				Menlo,
+				monospace;
+		}
+		.source {
+			font-size: 12px;
+			color: var(--muted);
+			margin: 12px 0 0;
+		}
+		.source code,
+		.hint code {
+			font:
+				12px ui-monospace,
+				SFMono-Regular,
+				Menlo,
+				monospace;
+			background: var(--accent-soft);
+			color: var(--accent);
+			padding: 1px 5px;
+			border-radius: 5px;
+		}
+		details summary {
+			cursor: pointer;
+			font-weight: 600;
+		}
+		#log {
+			list-style: none;
+			margin: 12px 0;
+			padding: 0;
+			max-height: 260px;
+			overflow: auto;
+			font-size: 13px;
+		}
+		#log li {
+			display: grid;
+			grid-template-columns: auto 1fr auto;
+			gap: 8px;
+			padding: 8px 0;
+			border-top: 1px solid var(--line);
+		}
+		#log li.error strong {
+			color: var(--warn);
+		}
+		#log time {
+			color: var(--muted);
+			font-size: 12px;
+		}
+		#raw {
+			margin: 0;
+			padding: 12px;
+			border-radius: 10px;
+			background: var(--bg);
+			border: 1px solid var(--line);
+			font:
+				12px/1.5 ui-monospace,
+				SFMono-Regular,
+				Menlo,
+				monospace;
+			max-height: 320px;
+			overflow: auto;
+		}
+		#notice:not(:empty) {
+			position: sticky;
+			bottom: 16px;
+			margin: 0;
+			padding: 12px 16px;
+			border-radius: 12px;
+			background: var(--text);
+			color: var(--bg);
+			box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
 		}
 	</style>
 	<header>
-		<h1>sub3 demo</h1>
-		<span id="environment" class="badge"></span>
-	</header>
-	<p id="description" class="muted"></p>
-	<section>
-		<div class="row">
-			<button id="login" class="primary" disabled>Sign in</button
-			><button id="refresh" hidden>Refresh balance</button
-			><button id="logout" hidden>Sign out</button
-			><label><input id="redirect" type="checkbox" />Use redirects</label>
+		<img src="/logo.svg" alt="" width="32" height="32" />
+		<h1>sub3 example</h1>
+		<span class="badge" id="environment"></span>
+		<div class="session">
+			<span class="who" id="who"></span>
+			<button id="refresh" hidden>Refresh</button>
+			<button id="signout" hidden>Sign out</button>
 		</div>
-		<p id="account" class="muted">Sign in with your wallet to begin.</p>
-		<output id="balance"></output>
-	</section>
-	<section id="purchase">
-		<h2>Plans and credit packs</h2>
-		<div id="plans"></div>
-		<p class="muted">
-			Upgrades start a new paid period immediately. The checkout shows all changes before you pay.
-		</p>
-	</section>
+	</header>
+
 	<section>
-		<h2>Try a protected action</h2>
-		<p class="muted" id="cost"></p>
-		<input id="text" type="text" value="Hello sub3" aria-label="Text to process" />
-		<p class="row">
-			<label><input id="premium" type="checkbox" />Use Pro feature</label
-			><label><input id="fail" type="checkbox" />Simulate a failed action</label>
+		<div class="welcome" id="welcome">
+			<p>Sign in with your wallet to see your plan, allowance and credits.</p>
+			<div>
+				<label><input id="redirect" type="checkbox" /> Use redirects instead of popups</label>
+				<button id="signin" class="primary">Sign in with sub3</button>
+			</div>
+		</div>
+		<div id="account"></div>
+		<p class="source">
+			Plan, cycle and lifetime come from sub3 (<code>GET /v1/access</code>, in
+			<code>sub3.mjs</code>). Allowance and credits are this app's own ledger
+			(<code>ledger.mjs</code>); how much each tier gets is your rule in <code>config.mjs</code>.
 		</p>
-		<button id="run" class="primary">Run action</button><output id="result"></output>
 	</section>
-	<p id="notice" role="status">Loading product…</p>
+
+	<section>
+		<h2>Plans and packs</h2>
+		<p class="hint">
+			Paid on sub3's hosted checkout. A year costs 10 months. A higher tier starts at once;
+			switching down waits until your current tier ends.
+		</p>
+		<div id="items"></div>
+		<p class="source">
+			Items come from sub3 (<code>GET /v1/products</code>). Each button opens sub3's hosted
+			<code>/checkout</code>; the payment goes straight to the merchant on chain, and sub3 enforces
+			renewals and upgrades.
+		</p>
+	</section>
+
+	<section>
+		<h2>Try it</h2>
+		<p class="hint">Each run costs 1: this cycle's allowance first, then purchased credits.</p>
+		<div class="try">
+			<input id="text" type="text" value="hello sub3" aria-label="Text" />
+			<button id="run" class="primary">Run</button>
+		</div>
+		<div class="options">
+			<label
+				><input id="premium" type="checkbox" /> Use the premium feature
+				<span id="premium-rule"></span
+			></label>
+			<label><input id="fail" type="checkbox" /> Make the action fail</label>
+		</div>
+		<output id="result"></output>
+		<p class="source">
+			Your paid feature. Your backend checks access (<code>config.mjs</code> rules on
+			<code>/v1/access</code>) and charges your ledger once per <code>Idempotency-Key</code>; a
+			failed action is refunded. sub3 is not called here.
+		</p>
+	</section>
+
+	<section>
+		<details open>
+			<summary>Developer view: what just happened</summary>
+			<ol id="log"></ol>
+			<p class="hint">sub3's answer for your wallet, <code>GET /v1/access</code>:</p>
+			<pre id="raw"></pre>
+		</details>
+	</section>
+
+	<p id="notice" role="status"></p>
 	<script type="module" src="/app.js"></script>
 </html>

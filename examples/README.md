@@ -1,25 +1,25 @@
-# sub3 integration examples
+# sub3 examples
 
-For product provisioning without a browser, use [create-product.md](create-product.md) and the JSON/contract CLI.
+Start with the integration guide, `/llms.txt` on any sub3 site (source:
+[website/src/lib/docs/integration.md](../website/src/lib/docs/integration.md)). Every code block in it is copied
+from these files, and a test keeps them identical.
 
-Start with [node/README.md](node/README.md). One runnable application has five profiles; choose the smallest one
-that fits the business. All profiles use the same hosted wallet sign-in and checkout. No API key or wallet private
-key is needed in the business backend.
+| Path                                   | What                                                                                                            | Tests                 |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------- |
+| [cli/sub3.mjs](cli/sub3.mjs)           | Management CLI: register a merchant, create products and items, statistics, domain check. Served as `/sub3.mjs` | `cd cli && npm test`  |
+| [node/](node/README.md)                | A runnable app: sign-in, tiers with a monthly allowance and upgrades, a lifetime item, credit packs             | `cd node && npm test` |
+| [cloudflare/](cloudflare/README.md)    | The same app on Cloudflare Workers (Durable Object ledger), against the sub3 sandbox                            | `npm run dev`         |
+| [create-product.md](create-product.md) | How to set up a merchant and a product from the command line                                                    | —                     |
+| [frameworks.md](frameworks.md)         | Where the pieces go in React, Vue, Svelte, Next.js, SvelteKit, Express and other languages                      | —                     |
 
-| Business | `DEMO_MODE` | Persistent usage database | Covered behavior |
-|---|---|---|---|
-| Wallet identity | `login` | No | Popup/redirect sign-in, JWT verification, session recovery |
-| Subscription access | `subscription` | No | First purchase, renew, higher-tier upgrade, premium feature gate, expiry, later downgrade |
-| Permanent access | `lifetime` | No | One-time purchase, permanent access; separate from recurring memberships |
-| Pay per use | `credits` | SQLite | Credit packs, confirmation, recovery, atomic spending, failure return |
-| Subscription + usage | `hybrid` | SQLite | Cycle allowance first, then purchased credits; upgrade replaces allowance and preserves purchased credits |
+What to copy into your own app:
 
-The source is framework independent: [portable browser helper](node/public/sub3.js),
-[server-side verification](node/sub3.mjs), [business ledger](node/ledger.mjs),
-[HTTP routes](node/server.mjs). See [framework adapters](frameworks.md) for where these pieces belong.
+- `node/public/sub3.js` (browser): opens `/login` and `/checkout` as a popup or redirect, builds checkout links.
+- `node/sub3.mjs` (server): verifies the session token, reads `GET /v1/access` with a short cache, credits packs
+  from `GET /v1/orders` once, and handles a checkout result without trusting it.
+- `node/ledger.mjs` only if you sell packs or meter usage: a SQLite example of once-only receipts and per-cycle
+  allowance. Keep the same unique keys and transactions in your own database.
 
-For agents: read the profile guide, `config.mjs`, `server.mjs`, then only the modules required by the chosen profile.
-Preserve the three operations: **verify identity → synchronize authoritative state → authorize/reserve usage**.
-Do not grant anything directly from a browser callback. Do not introduce a database for an unmetered paywall.
+Never grant anything from a browser callback; never treat a 502 from sub3 as "not paid".
 
-Hosted copies are served at `/examples.txt` and `/examples/<path>` on each sub3 site.
+Each sub3 site serves these files at `/examples.txt` and `/examples/<path>`.

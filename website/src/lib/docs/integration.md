@@ -5,61 +5,97 @@ People: the step-by-step guide is at https://sub3.dev/docs, and the frozen speci
 > The integration guide for coding agents and the people working with them. No SDK, no API key, no webhooks:
 > hosted pages to open and a public HTTP API to read, so it works in any language and framework.
 
-- **What it is.** Users sign in with a crypto wallet and pay in USDC on Arc. Each payment goes straight to the
-  merchant's wallet in the same transaction, minus sub3's fee (1% + $0.05).
-- **Merchant and products.** A merchant registers a permanent handle (`acme`, $20 once). Its products are
-  `handle/key` (`acme/app`), and each product sells **tiers** (monthly subscriptions with a level), **lifetime**
-  items (bought once, owned forever) and **credit packs** (bought repeatedly; you keep the balance).
-- **Your app** opens `https://sub3.dev/login` and `https://sub3.dev/checkout` in a popup (or redirects to them),
-  then asks the API one question, `GET /v1/access`. If you sell packs, you also credit each receipt from
-  `GET /v1/orders` exactly once.
-- **Networks.** Production is Arc Mainnet (5042): `https://sub3.dev` and `https://api.sub3.dev`. The sandbox is
-  Arc Testnet (5042002) with free test USDC; it has its own site, API, contract and sessions.
-- **Source.** Every code block below is copied from a tested, runnable example: https://sub3.dev/examples.txt.
-
 The one sentence a developer gives their coding agent:
 
 > Add sub3 to this app for my product acme/app, following https://sub3.dev/llms.txt.
 
-Agents: the product (`handle/key`) is the only thing you need from the developer. Ask for it if it is missing;
-never invent one. Read what it sells from `GET https://api.sub3.dev/v1/products/acme/app`.
+**Agents, before anything else:**
+
+- **You write integration code only.** The human creates the merchant handle and the product in the sub3
+  dashboard with their own wallet, because that decides where the money goes and who controls it. Do not
+  register merchants, create or change products or items, or send transactions, and **never ask for, read or
+  handle a private key** or seed phrase.
+- **The product (`handle/key`) is the only thing you need from the developer.** Ask for it if it is missing;
+  never invent one. **`acme/app` in this guide is a placeholder**, not a product to use.
+- **First request, before any code:** `GET https://api-sandbox.sub3.dev/v1/products/<handle>/<key>` with the
+  developer's product. It lists the tiers, lifetime items and packs with their keys, levels and prices.
+- **If it answers `unknown_product` (or `unknown_merchant`), STOP writing code.** Tell the developer to create the
+  product in the sandbox dashboard first, https://sandbox.sub3.dev/dashboard, and wait. Do not work around it,
+  mock it, or fall back to `acme/app`.
+- **Never invent items.** Read keys, names and prices from that answer at runtime; if the items do not fit what
+  the developer asked for, say so (section 2).
+- **Sandbox first.** Build and test against the sandbox (`SUB3_ENVIRONMENT=sandbox`). Production comes once it
+  works: the human creates the same product on https://sub3.dev and you change only that setting (section 1).
+
+What it is:
+
+- **Payments.** Users sign in with a crypto wallet and pay in USDC on Arc. Each payment goes straight to the
+  merchant's wallet in the same transaction, minus sub3's fee (1% + $0.05).
+- **Merchant and products.** A merchant registers a permanent handle (`acme`, $20 once). Its products are
+  `handle/key` (`acme/app`), and each product sells **tiers** (monthly subscriptions with a level), **lifetime**
+  items (bought once, owned forever) and **credit packs** (bought repeatedly; you keep the balance).
+- **Your app** opens the hosted `/login` and `/checkout` pages in a popup (or redirects to them), then asks the API
+  one question, `GET /v1/access`. If you sell packs, you also credit each receipt from `GET /v1/orders` exactly
+  once.
+- **Two networks, one guide.** This guide is the same for both. The URLs in it are production's unless they say
+  otherwise; on the sandbox, use the sandbox site and API.
+
+| Network        | Chain                                 | Site                       | API                            | Dashboard                          |
+| -------------- | ------------------------------------- | -------------------------- | ------------------------------ | ---------------------------------- |
+| **Sandbox**    | Arc Testnet (5042002), test USDC free | `https://sandbox.sub3.dev` | `https://api-sandbox.sub3.dev` | https://sandbox.sub3.dev/dashboard |
+| **Production** | Arc Mainnet (5042), real USDC         | `https://sub3.dev`         | `https://api.sub3.dev`         | https://sub3.dev/dashboard         |
+
+- **Source.** Every code block below is copied from a tested, runnable example: https://sub3.dev/examples.txt.
 
 ---
 
 ## Which call do I need?
 
-| To…                                                        | Use                                                               |
-| ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| sign a user in                                             | `https://sub3.dev/login` (popup or redirect), then verify the JWT |
-| sell a tier, a lifetime item or a pack                     | a `https://sub3.dev/checkout?product=acme/app&item=pro` link      |
-| check what a user may use (tier, level, lifetime, cycle)   | `GET /v1/access` — the only entitlement check                     |
-| give credits for packs, and recover lost checkout results  | `GET /v1/orders?product=…&user=…`                                 |
-| look up the order a checkout just returned                 | `GET /v1/orders/{payer}/{orderId}`                                |
-| show items and prices                                      | `GET /v1/products/acme/app`                                       |
-| register a merchant, create products and items, read stats | the CLI (`https://sub3.dev/sub3.mjs`) or the dashboard            |
+| To…                                                       | Use                                                               |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| sign a user in                                            | `https://sub3.dev/login` (popup or redirect), then verify the JWT |
+| sell a tier, a lifetime item or a pack                    | a `https://sub3.dev/checkout?product=acme/app&item=pro` link      |
+| check what a user may use (tier, level, lifetime, cycle)  | `GET /v1/access` — the only entitlement check                     |
+| give credits for packs, and recover lost checkout results | `GET /v1/orders?product=…&user=…`                                 |
+| look up the order a checkout just returned                | `GET /v1/orders/{payer}/{orderId}`                                |
+| show items and prices                                     | `GET /v1/products/acme/app`                                       |
+| register a merchant, create products and items            | not you: the human, in the dashboard (agents only write the code) |
 
 A tier grants access while it is active. A lifetime item grants access forever. A pack grants nothing by
 itself: it is a receipt, and your backend adds its credits to a balance it keeps.
 
-## 1. Setup: merchant, product, domain
+## 1. Sandbox first, then production
 
-Do this once, with the CLI or at https://sub3.dev/dashboard. The CLI is one file that needs Node 22+ and `viem`:
+1. **The human creates the handle and the product on the sandbox**, at https://sandbox.sub3.dev/dashboard, with
+   their own wallet and test USDC from https://faucet.circle.com.
+2. **You build against the sandbox.** One setting picks the network; everything else (site, API, JWT issuer)
+   follows from it. In the examples it is `SUB3_ENVIRONMENT`, default `sandbox`.
 
-```sh
-curl -fsSO https://sub3.dev/sub3.mjs && npm install viem
-export SUB3_PRIVATE_KEY=0x…   # the merchant owner's wallet; never put it in a prompt or a file in git
-node sub3.mjs merchant register acme --url https://acme.com --pay-to 0xYourPayoutAddress
-node sub3.mjs product create acme/app --name "Acme App" \
-  --tier basic:1:5:Basic --tier pro:2:20:Pro --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
+From [`node/config.mjs`](https://sub3.dev/examples/node/config.mjs):
+
+```js
+const SITES = {
+	production: 'https://sub3.dev',
+	sandbox: 'https://sandbox.sub3.dev',
+	local: 'http://localhost:5317'
+};
+const APIS = {
+	production: 'https://api.sub3.dev',
+	sandbox: 'https://api-sandbox.sub3.dev',
+	local: 'http://127.0.0.1:8317'
+};
 ```
 
-Every write is validated and **simulated** first, and the CLI prints what would happen. Add `--send` to
-broadcast; registration then approves and pays the $20 fee (the owner wallet needs $20 of USDC plus network fees,
-which Arc charges in USDC). Agents: show the simulation to the developer and let them run `--send`. More commands:
-`merchant set`, `merchant show`, `product show`, `item set`, `item disable`, `stats`, `verify`; see
-`node sub3.mjs help`. The CLI uses the network of the site it was downloaded from; `SUB3_ENVIRONMENT` overrides it.
+3. **Test it end to end on the sandbox:** sign in, buy each item with test USDC, check access and credits.
+4. **The human creates the same handle and product key on production**, at https://sub3.dev/dashboard, with the
+   same item keys (the $20 registration is real there).
+5. **Switch by changing `SUB3_ENVIRONMENT` to `production` only.** No other code changes.
 
-Rules the contract enforces (the CLI checks them before sending):
+Handles are registered separately on each network: a handle taken on the sandbox is not reserved on production.
+Tell the developer to register the production handle early to keep the name. Keep the networks apart: separate
+sessions, ledgers and databases, and a sandbox purchase never unlocks anything on production.
+
+Rules the contract enforces (the dashboard checks them before sending), worth knowing when you read a product:
 
 - Handles are 3–32 characters, product and item keys 1–32: `a-z`, `0-9` and `-`, not first or last.
   **Handles and keys are permanent.** Names, prices, the website and the payout address can change.
@@ -69,17 +105,37 @@ Rules the contract enforces (the CLI checks them before sending):
   never changes; items are disabled, never deleted, and a disabled item keeps what people already bought.
 - Changing a price affects later payments only; open checkouts with the old price fail safely.
 
-**Verify your domain** so the hosted pages show your logo and `@acme ✓`. Serve this at
-`https://acme.com/.well-known/sub3.json` (the host of the merchant's `url`):
+**Advanced, optional: automating setup.** A developer who wants to script setup can use the management CLI,
+https://sub3.dev/sub3.mjs (walkthrough: https://sub3.dev/examples/create-product.md). It signs with the merchant
+owner's key in the developer's own terminal. It is not the recommended path, and it is not for you: never run it
+with a key or `--send`, and never ask for the key.
 
-```json
-{ "merchant": "acme", "logo": "/logo.png" }
-```
+## 2. Plan: map the request to item kinds
 
-`logo` is a path on the same host or an `https://` URL: PNG, JPEG, WebP or SVG, at most 256 KB. sub3 caches the
-result for 10 minutes. `node sub3.mjs verify acme` checks the same rules and says exactly what is wrong.
+Read the product's items first, then match what the developer asked for to their kinds:
 
-## 2. Sign in
+| The developer wants                                   | Item kind  | Grants                                        |
+| ----------------------------------------------------- | ---------- | --------------------------------------------- |
+| a subscription, a membership, monthly or yearly plans | `tier`     | access while active; `level` orders the plans |
+| a one-time unlock, lifetime access, "buy once"        | `lifetime` | access forever                                |
+| usage, credits, tokens, pay per use                   | `pack`     | nothing by itself: credits your app keeps     |
+
+If the items do not match the request (for example, a subscription was asked for but the product has only a
+lifetime item, or a plan is missing), **tell the developer** and let them add the item in the dashboard. Do not
+code around it, hard-code prices or emulate one kind with another.
+
+**The most common case: a whole-site paywall.** Everything behind sign-in is for paying users:
+
+1. Sign the user in (section 3) and verify the token on your server.
+2. On every protected request, your server reads `GET /v1/access` (cached, section 5) and lets the user in if
+   they have **any active tier or any lifetime item** (`paid` in `entitlements` below). No item keys needed.
+3. Otherwise show the items from `GET /v1/products/…` with a checkout button each (section 4), and re-read
+   access after the checkout.
+
+Use item keys or levels only for what really differs between plans (a higher tier's quota, a premium feature),
+and read them from the product, never from this guide.
+
+## 3. Sign in
 
 Open `https://sub3.dev/login` from a click. The user connects a wallet (a phone wallet by QR code, or a browser
 wallet) and signs a message; no transaction, no cost. The result is `{ address, token, expiresAt }`.
@@ -119,26 +175,28 @@ export function openSub3(path, { site, redirect = false } = {}) {
 }
 ```
 
-From [`node/public/app.js`](https://sub3.dev/examples/node/public/app.js), where `receive` (section 3) sends the
+From [`node/public/app.js`](https://sub3.dev/examples/node/public/app.js), where `receive` (section 4) sends the
 token to the backend:
 
 ```js
 const options = () => ({ site: config.site, redirect: $('redirect').checked });
 
-// Sign in from a click. merchant=acme lets the page show your verified logo and @acme.
+// Sign in from a click. merchant=acme lets the page show your site's logo (from its /.well-known/sub3.json).
 async function signIn() {
 	const handle = config.product.split('/')[0];
 	await receive(await openSub3(`/login?merchant=${handle}`, options()));
 }
 ```
 
-`merchant=acme` shows your logo and `@acme ✓` when the page opening it is on your verified domain (or a
-subdomain); otherwise the page shows only your origin. The handshake (`sub3:ready` → `sub3:hello`) lets sub3 learn
+`merchant=acme` shows your site's logo when the page that opens it serves a `/.well-known/sub3.json` naming
+`acme` (section 8); otherwise the page shows only your origin. The handshake (`sub3:ready` → `sub3:hello`) lets sub3 learn
 your origin from the browser, and results are posted only to that origin. **Do not** serve the opening page with
 `Cross-Origin-Opener-Policy: same-origin`; `same-origin-allow-popups` is fine.
 
 **Redirect instead of a popup:** `openSub3(path, { site, redirect: true })` sends the user to
-`…/login?return=<your URL>`. sub3 returns to that URL with `#sub3=<base64url JSON>` or `#sub3_error=<reason>`:
+`…/login?return=<your URL>`. sub3 returns to that URL with `#sub3=<base64url JSON>` or `#sub3_error=<reason>`.
+The fragment replaces any `#hash` the URL had, so a hash-routed single-page app should use the popup, or a path
+route (not a `#/route`) as `return`:
 
 From [`node/public/sub3.js`](https://sub3.dev/examples/node/public/sub3.js):
 
@@ -160,8 +218,10 @@ fragment in a small local page.
 
 **Verify the token on your server** and use `sub` (the lowercase address) as the user id. Send it from the browser
 as `Authorization: Bearer <token>`. The token is an EdDSA JWT valid for 7 days; check it against
-`https://api.sub3.dev/.well-known/jwks.json` (keys rotate by `kid`) with the algorithm pinned to `EdDSA`,
-`iss` = `https://sub3.dev` and `aud` = your origin exactly (scheme, host, port; no path or trailing slash).
+`https://api.sub3.dev/.well-known/jwks.json` (on the sandbox, `https://api-sandbox.sub3.dev/.well-known/jwks.json`;
+keys rotate by `kid`) with the algorithm pinned to `EdDSA`, `iss` = the network's site (`https://sub3.dev`, or
+`https://sandbox.sub3.dev` on the sandbox) and `aud` = your origin exactly (scheme, host, port; no path or
+trailing slash).
 
 From [`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs) (`npm install jose`):
 
@@ -205,7 +265,7 @@ Tell "invalid" from "could not check": only a 401 should sign the user out in th
 elsewhere, use any JWT library that supports EdDSA (Ed25519) with a JWKS URL, and check the algorithm, `iss`,
 `aud` and expiry the same way.
 
-## 3. Checkout links and results
+## 4. Checkout links and results
 
 From [`node/public/sub3.js`](https://sub3.dev/examples/node/public/sub3.js):
 
@@ -259,7 +319,7 @@ Lifetime items can be bought once per user; packs any number of times. The resul
 
 **The result is only a signal to refresh.** Send `{ payer, orderId }` to your backend, which looks the order up
 and re-reads access. It may not be confirmed yet: answer "pending" and let the browser retry. The user may also
-close the window before the result arrives; section 5 recovers those payments.
+close the window before the result arrives; section 6 recovers those payments.
 
 From [`node/public/app.js`](https://sub3.dev/examples/node/public/app.js):
 
@@ -312,7 +372,7 @@ export async function afterCheckout(config, db, user, { payer, orderId }) {
 }
 ```
 
-## 4. Access: tiers, allowance cycles, upgrades, lifetime
+## 5. Access: tiers, allowance cycles, upgrades, lifetime
 
 `GET https://api.sub3.dev/v1/access?product=acme/app&user=0x…` answers everything about one user and product:
 
@@ -382,25 +442,29 @@ export async function getAccess(config, user, { fresh = false } = {}) {
 Then turn the answer into your app's rules. From [`node/config.mjs`](https://sub3.dev/examples/node/config.mjs):
 
 ```js
-// What this app sells and what each item unlocks. Edit these to match the items of your product, created with
-//   node sub3.mjs product create acme/app --name "Acme App" --tier basic:1:5:Basic --tier pro:2:20:Pro \
-//     --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
-export const allowances = { basic: 10n, pro: 100n }; // actions per monthly cycle, by tier key
-export const premium = { level: 2, lifetime: 'forever' }; // the premium feature: tier level 2+, or this lifetime item
+// This app's rules. They work for any product without editing: they look only at the kind of item a user has
+// (a tier and its level, or any lifetime item), never at item keys. The items themselves (keys, names, prices)
+// are read at runtime from GET /v1/products/<handle>/<key>, so nothing here invents or hard-codes them.
+export const premiumLevel = 2; // the premium feature: an active tier of level 2 or higher, or any lifetime item
 export const actionCost = 1n; // each action: this cycle's allowance first, then purchased credits
+
+/** Optional monthly quota: actions per 30-day cycle for a tier of this level (10 at level 1, 100 at level 2…). */
+export const allowanceFor = (level) => (level > 0 ? 10n ** BigInt(level) : 0n);
 
 // What the user may do now, from GET /v1/access and the rules above.
 export function entitlements(access, now = Math.floor(Date.now() / 1000)) {
 	const m = access.membership;
 	const member = m?.active && m.end > now ? m : null;
 	const cycle = member?.cycle && member.cycle.end > now ? member.cycle : null;
+	const ownsLifetime = access.lifetime.length > 0;
 	return {
+		paid: Boolean(member) || ownsLifetime, // the whole-site paywall: any active tier or any lifetime item
 		tier: member?.tier ?? null,
 		level: member?.level ?? 0,
 		end: member?.end ?? null,
 		cycle: cycle?.id ?? null, // allowance is granted once per cycle id; an upgrade starts a new one
-		allowance: cycle ? (allowances[member.tier] ?? 0n) : 0n,
-		premium: (member?.level ?? 0) >= premium.level || access.lifetime.includes(premium.lifetime),
+		allowance: cycle ? allowanceFor(member.level) : 0n,
+		premium: (member?.level ?? 0) >= premiumLevel || ownsLifetime,
 		lifetime: access.lifetime
 	};
 }
@@ -409,7 +473,7 @@ export function entitlements(access, now = Math.floor(Date.now() / 1000)) {
 Use the quota (this cycle's allowance) before purchased credits, and spend in one database transaction keyed by
 an idempotency key; see `reserve` in [`node/ledger.mjs`](https://sub3.dev/examples/node/ledger.mjs).
 
-## 5. Credit packs: credit each receipt once
+## 6. Credit packs: credit each receipt once
 
 A pack payment is an immutable on-chain receipt identified by `(chainId, contract, payer, orderId)`. sub3 does
 not keep balances and sends no webhooks: your backend adds `credits` to the user's balance **once per receipt**,
@@ -501,9 +565,45 @@ export async function syncPacks(config, db, user) {
 
 Credits are decimal strings: use `BigInt`, never `Number`. Keep sandbox and production ledgers apart.
 
-## 6. API reference
+## 7. Test without a wallet
 
-Base URL: `https://api.sub3.dev` (the sandbox has its own). All endpoints are public `GET`s unless noted.
+[`testing/fake-sub3.mjs`](https://sub3.dev/examples/testing/fake-sub3.mjs) is a fake sub3 API in one file (Node
+22+, no dependencies): it serves `/v1/products`, `/v1/access`, `/v1/orders` and the session keys from state your
+test sets, and mints session tokens like `/login`. Point your backend at it (`SUB3_API`, `SUB3_SITE`) and write
+end-to-end tests of your own routes: signed in but unpaid, paid, an upgrade, a pack credited once, a token for
+another origin, and a sub3 outage that must not read as "unpaid". How: https://sub3.dev/examples/testing/README.md.
+The Node example's tests use it. Then try the real flow once on the sandbox with test USDC.
+
+## 8. Deploy
+
+**Entry points.** Start from the example that matches the app, and copy its pieces:
+
+- Node server: https://sub3.dev/examples/node/README.md (sign-in, tiers, a lifetime item, packs).
+- Cloudflare Workers: https://sub3.dev/examples/cloudflare/README.md (the same app, ledger in a Durable Object).
+- Where the pieces go in React, Vue, Svelte, Next.js, SvelteKit, Express and other stacks:
+  https://sub3.dev/examples/frameworks.md.
+
+**One origin.** The session token's `aud` is exactly `APP_ORIGIN`: scheme, host and port. A `workers.dev`
+address, a preview URL and a custom domain are different origins, so sign-in works only on the one in
+`APP_ORIGIN`. Serve the app from that one origin, and disable or redirect the others.
+
+**Show your logo** on the sign-in and checkout pages: every site that opens them serves its own
+`/.well-known/sub3.json` naming the merchant:
+
+```json
+{ "merchant": "acme", "logo": "/logo.png" }
+```
+
+- A product site does not need to be the merchant's domain: the hosted pages show the logo of the site that
+  opened them. A merchant can have any number of product sites, each with its own file.
+- `logo` is a path on the same host or an `https://` URL on any host (a CDN, the brand's main site): PNG, JPEG,
+  WebP or SVG, at most 256 KB. The site must be on HTTPS. sub3 caches the result for 10 minutes.
+- **Never change the merchant's `url`** (in the dashboard or with `merchant set --url`) to make a product site
+  work. The merchant's url is its identity at checkout for every app that sells under it.
+
+## 9. API reference
+
+Base URL: `https://api.sub3.dev` on production, `https://api-sandbox.sub3.dev` on the sandbox. All endpoints are public `GET`s unless noted.
 Clients must ignore unknown fields: fields may be added, never renamed or removed.
 
 - `product` is `acme/app` or the `0x` productId; `item` is a key (`pro`) or the `0x` itemId. Addresses are
@@ -589,7 +689,7 @@ verified, else 404), `GET /v1/merchants/{handle}/products` → `{ "products": [ 
 
 ### `GET /v1/access?product=acme/app&user=0x…[&view=confirmed|latest]`
 
-See section 4. `view` defaults to `confirmed` (blocks with enough confirmations); `latest` reads the newest
+See section 5. `view` defaults to `confirmed` (blocks with enough confirmations); `latest` reads the newest
 block and is meant for the checkout page's own refresh. Grant access from the default view.
 
 ### `GET /v1/orders/{payer}/{orderId}`
@@ -666,16 +766,19 @@ No parameter: totals `{ "merchants", "products", "revenue", "revenueUnits", "fee
 ### Hosted pages
 
 `https://sub3.dev/login?return=…[&merchant=acme]` → `{ address, token, expiresAt }`.
-`https://sub3.dev/checkout?product=acme/app&item=pro[&units=1][&user=0x…][&return=…]` → the result in section 3.
+`https://sub3.dev/checkout?product=acme/app&item=pro[&units=1][&user=0x…][&return=…]` → the result in section 4.
 Popup: the page posts `{type:"sub3:ready"}` to `window.opener`; reply `{type:"sub3:hello"}`; then
 `{type:"sub3:result", result}` or `{type:"sub3:cancel", reason}`. Redirect: `#sub3=<base64url(JSON)>` or
 `#sub3_error=<reason>` appended to `return`.
 
-## 7. Checklist
+## 10. Checklist
 
-- [ ] The product is the developer's real `handle/key`; item keys come from `GET /v1/products/…`.
+- [ ] The product is the developer's real `handle/key`, created by them in the dashboard; item keys come from
+      `GET /v1/products/…`. Your code registers nothing and never holds a private key.
+- [ ] Built and tested on the sandbox; `SUB3_ENVIRONMENT` (or your equivalent) alone switches to production.
+- [ ] The app is served from exactly `APP_ORIGIN`; other origins (previews, `workers.dev`) are off or redirect.
 - [ ] Popups open from a click; the opener page does not send `Cross-Origin-Opener-Policy: same-origin`.
-- [ ] JWT: algorithm pinned to `EdDSA`, `iss` = `https://sub3.dev`, `aud` = your exact origin, keys from the JWKS.
+- [ ] JWT: algorithm pinned to `EdDSA`, `iss` = the network's site, `aud` = your exact origin, keys from its JWKS.
 - [ ] A bad token is 401 (sign out); a sub3 outage, 429 or 502 is 503 (keep the session, retry). **502 is never
       "unpaid".**
 - [ ] Access comes only from `GET /v1/access` on your server, cached 30–60 s and refreshed after checkout. Never

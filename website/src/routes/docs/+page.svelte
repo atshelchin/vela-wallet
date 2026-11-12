@@ -262,6 +262,31 @@
 		font-size: inherit;
 	}
 
+	/* Collapsed notes, such as the optional command-line setup */
+	.prose :global(details) {
+		margin: 0 0 1.2em;
+		padding: 0 16px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--surface);
+	}
+	.prose :global(summary) {
+		padding: 12px 0;
+		cursor: pointer;
+		color: var(--muted);
+		font-size: 0.95rem;
+	}
+	.prose :global(summary:hover),
+	.prose :global(details[open] summary) {
+		color: var(--text);
+	}
+	.prose :global(details[open]) {
+		padding-bottom: 4px;
+	}
+	.prose :global(details > :not(summary):first-of-type) {
+		margin-top: 4px;
+	}
+
 	/* Tables */
 	.prose :global(.table-wrap) {
 		margin: 0 0 1.2em;

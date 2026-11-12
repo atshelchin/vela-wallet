@@ -1,21 +1,20 @@
-// The integration guide as this deployment serves it: the production URLs in the source are replaced with this
-// deployment's site and API, so that a sandbox or local site teaches agents its own addresses.
+// The integration guide as this deployment serves it. Production and the sandbox serve integration.md exactly as
+// written: one llms.txt that names both networks and takes agents from the sandbox to production. Only local
+// development replaces the production URLs with the local site and API, so that it works offline.
 import raw from './integration.md?raw';
-import { API, SITE, SANDBOX, LOCAL, LOCAL_ANVIL } from '../config';
-
-const testnetNote = `> **Sandbox — Arc Testnet (5042002).** Payments use test USDC (free from
-> https://faucet.circle.com). Sandbox sessions, memberships and credits must never grant production access or
-> balances. For real payments on Arc Mainnet (5042), use https://sub3.dev/llms.txt.
-
-`;
+import { API, SITE, ENVIRONMENT, LOCAL_ANVIL } from '../config';
 
 const localNote = LOCAL_ANVIL
-	? `> **Local development — Anvil (31337).** This guide uses your local API and mock USDC.
-> Start the stack with \`cd website && npm run dev -- --anvil\`. Local purchases never grant Arc access or balances.
+	? `> **Local development — Anvil (31337).** This copy of the guide is served by your local stack: the production
+> URLs below are your local site and API, with mock USDC. Use \`SUB3_ENVIRONMENT=local\` where the guide says
+> \`sandbox\`. Start the stack with \`cd website && npm run dev -- --anvil\`. Local purchases never grant Arc access
+> or balances.
 
 `
-	: `> **Local development — Arc Testnet (5042002), local contract.** This guide uses your local API and a contract
-> separate from the sandbox. Start the stack with \`cd website && npm run dev\`; test USDC: https://faucet.circle.com.
+	: `> **Local development — Arc Testnet (5042002), local contract.** This copy of the guide is served by your local
+> stack: the production URLs below are your local site and API, on a contract separate from the sandbox. Use
+> \`SUB3_ENVIRONMENT=local\` where the guide says \`sandbox\`. Start the stack with \`cd website && npm run dev\`;
+> test USDC: https://faucet.circle.com.
 
 `;
 
@@ -33,9 +32,18 @@ export function localize(
 	return note ? text.replace(/\n---\n/, `\n${note}---\n`) : text;
 }
 
-export const guide: string = localize(raw, {
+/** The guide for one environment: the source itself on production and the sandbox, localized for local. */
+export function serveGuide(
+	source: string,
+	environment: string,
+	local: { api: string; site: string; chainId: number; note: string }
+): string {
+	return environment === 'local' ? localize(source, local) : source;
+}
+
+export const guide: string = serveGuide(raw, ENVIRONMENT, {
 	api: API,
 	site: SITE,
-	chainId: LOCAL_ANVIL ? 31337 : SANDBOX || LOCAL ? 5042002 : 5042,
-	note: SANDBOX ? testnetNote : LOCAL ? localNote : ''
+	chainId: LOCAL_ANVIL ? 31337 : 5042002,
+	note: localNote
 });

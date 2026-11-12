@@ -1,8 +1,12 @@
 # Add sub3 to your app
 
-A step-by-step guide for developers. If a coding agent does the work, give it
-[llms.txt](https://sub3.dev/llms.txt) instead: it is the same integration in one file. The contract and API that
-both rely on are frozen in the [specification](https://sub3.dev/spec).
+A step-by-step guide for developers. If a coding agent writes the code, do step 1 yourself and then give it the
+sentence the dashboard shows for your product:
+
+> Add sub3 to this app for my product acme/app, following https://sub3.dev/llms.txt.
+
+[llms.txt](https://sub3.dev/llms.txt) is this integration in one file, for agents. The contract and API that both
+rely on are frozen in the [specification](https://sub3.dev/spec).
 
 ## What you'll build
 
@@ -20,30 +24,25 @@ A product, such as `acme/app`, can sell three kinds of items:
 | **Lifetime**    | Bought once, owned forever.                                                                                                                                                |
 | **Credit pack** | Bought any number of times. Each payment is a receipt; your server adds its credits to a balance it keeps.                                                                 |
 
-Try everything on the [sandbox](%SANDBOX_SITE%) first: it runs on Arc Testnet with free test USDC from
-https://faucet.circle.com, and nothing there touches real money.
+**Sandbox first.** Build and test everything on the [sandbox](%SANDBOX_SITE%): it runs on Arc Testnet with free
+test USDC from https://faucet.circle.com, and nothing there touches real money. When it works end to end, you
+create the same handle and product on [sub3.dev](%PRODUCTION_SITE%) and switch one setting (step 7). In the
+examples that setting is `SUB3_ENVIRONMENT`: `sandbox` (the default) uses `%SANDBOX_SITE%` and
+`https://api-sandbox.sub3.dev`, `production` uses `%PRODUCTION_SITE%` and `%PRODUCTION_API%`. The URLs in the
+steps below are production's.
 
-## 1. Register your handle and create a product
+## 1. Create your handle and product in the dashboard
 
-Your handle (`@acme`) is your permanent name on sub3; it costs $20 once and is owned by your wallet. Products
-live under it (`acme/app`) and their items are what users buy.
+Do this yourself, with your own wallet, even if a coding agent writes the code: your handle and product decide
+where the money goes and who controls it. An agent never needs your wallet or its key.
 
-**From the dashboard.** Open the [dashboard](https://sub3.dev/dashboard) and connect your wallet. Choose
-**Register a merchant**: enter the handle, your website and the address that receives payments. Then create a
-product and add its tiers, lifetime items and packs.
+1. Open the [sandbox dashboard](%SANDBOX_SITE%/dashboard) and connect your wallet. Get free test USDC from
+   https://faucet.circle.com: it pays the registration fee and the network fees, which Arc charges in USDC.
+2. Choose **Register a merchant**: your handle (`@acme`), your website and the address that receives payments.
+3. Create a product (`acme/app`) and add its tiers, lifetime items and credit packs.
 
-**From the command line.** The CLI is one file that needs Node 22+ and `viem`:
-
-```sh
-curl -fsSO https://sub3.dev/sub3.mjs && npm install viem
-export SUB3_PRIVATE_KEY=0x…   # the merchant owner's wallet; never put it in a prompt or a file in git
-node sub3.mjs merchant register acme --url https://acme.com --pay-to 0xYourPayoutAddress
-node sub3.mjs product create acme/app --name "Acme App" \
-  --tier basic:1:5:Basic --tier pro:2:20:Pro --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
-```
-
-Each command only simulates and prints what it would do; add `--send` to broadcast. The full walkthrough is
-[create-product.md](https://sub3.dev/examples/create-product.md).
+Your handle is your permanent name on sub3; it costs $20 once and is owned by your wallet. Products live under it
+and their items are what users buy. The product page in the dashboard shows the sentence for your coding agent.
 
 Worth knowing before you choose names:
 
@@ -52,24 +51,49 @@ Worth knowing before you choose names:
 - Prices are in dollars, at least $0.10. A tier's price is per month.
 - A product has at most 32 items. Items are disabled, never deleted, and a disabled item keeps what people
   already bought.
+- Handles are registered separately on the sandbox and on production. Register yours on
+  [sub3.dev](%PRODUCTION_SITE%/dashboard) early to keep the name.
+
+<details>
+<summary>Advanced: automate setup from the command line</summary>
+
+If you want to script setup, the optional CLI does the same from your own terminal. It is one file that needs
+Node 22+ and `viem`, and it signs with your wallet's key, so run it yourself and never give the key to an agent:
+
+```sh
+curl -fsSO https://sub3.dev/sub3.mjs && npm install viem
+export SUB3_ENVIRONMENT=sandbox   # then production when you go live
+export SUB3_PRIVATE_KEY=0x…       # the merchant owner's wallet; never put it in a prompt or a file in git
+node sub3.mjs merchant register acme --url https://acme.com --pay-to 0xYourPayoutAddress
+node sub3.mjs product create acme/app --name "Acme App" \
+  --tier basic:1:5:Basic --tier pro:2:20:Pro --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
+```
+
+Each command only simulates and prints what it would do; add `--send` to broadcast. The full walkthrough is
+[create-product.md](https://sub3.dev/examples/create-product.md).
+
+</details>
 
 ## 2. Show your logo
 
 The sign-in and checkout pages show who the user is dealing with. To put your logo there, serve this file from
-your website at `/.well-known/sub3.json`:
+the site that opens them, at `/.well-known/sub3.json`:
 
 ```json
 { "merchant": "acme", "logo": "/logo.svg" }
 ```
 
-- On your merchant's website (the URL you registered), it shows your logo, `@acme` and a verified ✓.
-- On any other site of yours that opens the hosted pages, it shows that site's own logo. One handle can have any
-  number of product sites; each serves its own file.
-- `logo` is a path on the same host, or an `https://` URL on it: PNG, JPEG, WebP or SVG, at most 256 KB. sub3
-  caches the result for 10 minutes.
+- Any site of yours that opens the hosted pages and serves this file shows its own logo there. It does not need
+  to be your merchant's website: one handle can have any number of product sites, each with its own file.
+- On your merchant's website (the URL you registered), checkout also shows `@acme` with a verified ✓; the
+  dashboard's **Domain verification** card shows its status.
+- `logo` is a path on the same host, or an `https://` URL on any host (a CDN, your main site): PNG, JPEG, WebP or
+  SVG, at most 256 KB. The site must be on HTTPS, so deploy before you check. sub3 caches the result for 10
+  minutes.
+- **Never change your merchant's website to make a product site work.** It is your identity at checkout for
+  every app you sell under the handle.
 
-Check it with `node sub3.mjs verify acme`, which says exactly what is wrong. The site must be on HTTPS, so
-deploy before you check. The Node example serves the file from [`node/app.mjs`](https://sub3.dev/examples/node/app.mjs).
+The Node example serves the file from [`node/app.mjs`](https://sub3.dev/examples/node/app.mjs).
 
 ## 3. Add sign-in
 
@@ -82,7 +106,7 @@ From [`node/public/app.js`](https://sub3.dev/examples/node/public/app.js):
 ```js
 const options = () => ({ site: config.site, redirect: $('redirect').checked });
 
-// Sign in from a click. merchant=acme lets the page show your verified logo and @acme.
+// Sign in from a click. merchant=acme lets the page show your site's logo (from its /.well-known/sub3.json).
 async function signIn() {
 	const handle = config.product.split('/')[0];
 	await receive(await openSub3(`/login?merchant=${handle}`, options()));
@@ -91,7 +115,8 @@ async function signIn() {
 
 The user connects a wallet and signs a message; it costs nothing. The result is `{ address, token, expiresAt }`.
 With `redirect: true` the user comes back to your page instead, and `readSub3Result()` reads the result from
-the URL when the page loads.
+the URL when the page loads. The result arrives in the URL fragment and replaces any `#hash`, so an app with
+hash routing (`#/page`) should use the popup.
 
 Send the token to your server as `Authorization: Bearer <token>` and verify it there. It is an EdDSA JWT, valid
 for 7 days, signed with the keys at `https://api.sub3.dev/.well-known/jwks.json`. From
@@ -105,7 +130,8 @@ const { payload } = await jwtVerify(token, keys.get(config.api), {
 });
 ```
 
-- `issuer` is the sub3 site (`https://sub3.dev`); `audience` is your page's exact origin: scheme, host and port,
+- `issuer` is the sub3 site (`https://sub3.dev`, or `%SANDBOX_SITE%` on the sandbox); `audience` is your page's
+  exact origin: scheme, host and port,
   with no path or trailing slash.
 - The user id is `sub`, the wallet address in lowercase.
 - A bad token means "sign in again" (401). If sub3's keys cannot be fetched, answer 503 and keep the user signed
@@ -185,7 +211,9 @@ only entitlement check, and the answer holds everything about one user and produ
   one, so the higher quota is available at once.
 - **Lifetime.** `lifetime` lists the lifetime items the user owns.
 
-Turn the answer into your app's rules. From [`node/config.mjs`](https://sub3.dev/examples/node/config.mjs):
+Turn the answer into your app's rules. For a whole-site paywall, the most common case, let in anyone with an
+active tier or any lifetime item (`paid` below); no item keys are needed. Use levels or keys only for what really
+differs between your plans. From [`node/config.mjs`](https://sub3.dev/examples/node/config.mjs):
 
 ```js
 // What the user may do now, from GET /v1/access and the rules above.
@@ -193,13 +221,15 @@ export function entitlements(access, now = Math.floor(Date.now() / 1000)) {
 	const m = access.membership;
 	const member = m?.active && m.end > now ? m : null;
 	const cycle = member?.cycle && member.cycle.end > now ? member.cycle : null;
+	const ownsLifetime = access.lifetime.length > 0;
 	return {
+		paid: Boolean(member) || ownsLifetime, // the whole-site paywall: any active tier or any lifetime item
 		tier: member?.tier ?? null,
 		level: member?.level ?? 0,
 		end: member?.end ?? null,
 		cycle: cycle?.id ?? null, // allowance is granted once per cycle id; an upgrade starts a new one
-		allowance: cycle ? (allowances[member.tier] ?? 0n) : 0n,
-		premium: (member?.level ?? 0) >= premium.level || access.lifetime.includes(premium.lifetime),
+		allowance: cycle ? allowanceFor(member.level) : 0n,
+		premium: (member?.level ?? 0) >= premiumLevel || ownsLifetime,
 		lifetime: access.lifetime
 	};
 }
@@ -248,18 +278,22 @@ never `Number`.
 ## 7. Go live
 
 The sandbox and production are separate networks with separate sites, APIs, contracts and sessions. Nothing
-carries over, so going live means doing step 1 again on production.
+carries over: going live means doing step 1 again on production and switching one setting.
 
-1. **Build on the sandbox.** Register and create your product on the [sandbox](%SANDBOX_SITE%) (or run the CLI
-   with `SUB3_ENVIRONMENT=sandbox`), get test USDC from https://faucet.circle.com, and point your app at the
-   sandbox site and API.
-2. **Register on production.** Register your handle and create the same product on
-   [sub3.dev](%PRODUCTION_SITE%). This costs the real $20.
-3. **Switch your app.** Point it at `%PRODUCTION_SITE%` and `%PRODUCTION_API%` (in the examples:
-   `SUB3_ENVIRONMENT=production`), and serve it over HTTPS with your real origin as the token audience.
+1. **Test end to end on the sandbox.** Sign in, buy each item with test USDC, and check access and credits. For
+   automated tests without a wallet, run your backend against the fake sub3 API in
+   [`testing/fake-sub3.mjs`](https://sub3.dev/examples/testing/fake-sub3.mjs)
+   ([how](https://sub3.dev/examples/testing/README.md)).
+2. **Create the same handle and product on production.** In the [production dashboard](%PRODUCTION_SITE%/dashboard),
+   register the same handle and create the product with the same product key and item keys. This costs the real
+   $20.
+3. **Switch your app.** Set `SUB3_ENVIRONMENT=production`, which points it at `%PRODUCTION_SITE%` and
+   `%PRODUCTION_API%`. Nothing else in the code changes. Serve it over HTTPS with your real origin as the token
+   audience (`APP_ORIGIN`). Sign-in works only on that exact origin: a preview URL, a `workers.dev` address and
+   a custom domain are different origins, so serve one and turn off or redirect the others.
 4. **Keep them apart.** Never share sessions, ledgers or databases between the sandbox and production: a sandbox
    purchase must never unlock anything real.
-5. **Check your logo** with `node sub3.mjs verify acme` against production.
+5. **Check your logo** by opening sign-in from your production site.
 
 ## Next
 
@@ -271,5 +305,7 @@ carries over, so going live means doing step 1 again on production.
   and credit packs.
 - [Cloudflare example](https://sub3.dev/examples/cloudflare/README.md): the same app on Workers with a Durable
   Object ledger.
+- [Testing without a wallet](https://sub3.dev/examples/testing/README.md): a fake sub3 API for your backend's
+  end-to-end tests.
 - [All example files](https://sub3.dev/examples.txt), and [where the pieces go](https://sub3.dev/examples/frameworks.md)
   in React, Vue, Svelte, Next.js and other frameworks.

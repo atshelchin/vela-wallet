@@ -1,7 +1,7 @@
 // The app's routes, shared by the Node server (server.mjs) and the Cloudflare Worker (../cloudflare): sign-in,
 // a tier with a monthly allowance and an upgrade, a lifetime item, and credit packs. `db` is the ledger
 // (sqlite.mjs on Node, ledgerOn in a Durable Object); `header(name)` reads a lowercase request header.
-import { actionCost, allowances, entitlements, premium } from './config.mjs';
+import { actionCost, allowanceFor, entitlements, premiumLevel } from './config.mjs';
 import { balances, finish, problem, reserve } from './ledger.mjs';
 import { afterCheckout, getAccess, sub3, syncPacks, verifySession } from './sub3.mjs';
 
@@ -18,8 +18,8 @@ export function createApp(config, db) {
 	}
 
 	return async function route({ method, path, header, body }) {
-		// Domain verification: served by your site, it lets sub3 show your logo and a verified ✓ at checkout
-		// (set the merchant's website to this site: node sub3.mjs merchant set <handle> --url https://…).
+		// Your logo on sub3's sign-in and checkout pages: any site that opens them serves this file naming the
+		// merchant (it need not be the merchant's own website; never change the merchant's url for it).
 		if (method === 'GET' && path === '/.well-known/sub3.json')
 			return { merchant: config.product.split('/')[0], logo: '/logo.svg' };
 		if (method === 'GET' && path === '/api/config') {
@@ -31,14 +31,15 @@ export function createApp(config, db) {
 				environment: config.environment,
 				product: config.product,
 				items,
-				premium,
 				// This app's own rules (config.mjs), shown on the page; sub3 knows nothing about them.
 				rules: {
 					allowances: Object.fromEntries(
-						Object.entries(allowances).map(([tier, n]) => [tier, n.toString()])
+						items
+							.filter((item) => item.kind === 'tier')
+							.map((item) => [item.key, allowanceFor(item.level).toString()])
 					),
 					actionCost: actionCost.toString(),
-					premium
+					premiumLevel
 				}
 			};
 		}
@@ -63,7 +64,7 @@ export function createApp(config, db) {
 			if (body.premium === true && !can.premium)
 				throw problem(
 					403,
-					`The premium feature needs a tier of level ${premium.level} or higher, or the lifetime item "${premium.lifetime}"`
+					`The premium feature needs a tier of level ${premiumLevel} or higher, or any lifetime item`
 				);
 			if (typeof body.text !== 'string' || body.text.length > 1000) throw problem(400, 'Send text');
 			const id = header('idempotency-key');

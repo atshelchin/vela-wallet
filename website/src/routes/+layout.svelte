@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import { SANDBOX, LOCAL, LOCAL_ANVIL } from '#lib/config.ts';
+	import { PRODUCTION_SITE } from '#lib/docs/sites.ts';
 
 	let { children }: LayoutProps = $props();
 
@@ -26,7 +27,8 @@
 	</aside>
 {:else if SANDBOX}
 	<aside class="sandbox" aria-label="Sandbox environment">
-		Sandbox · Arc Testnet · Test payments only. No production access or credits.
+		This is the sandbox: Arc Testnet with test USDC, no real payments. For real payments, use
+		<a href={PRODUCTION_SITE} rel="external">sub3.dev</a>.
 	</aside>
 {/if}
 

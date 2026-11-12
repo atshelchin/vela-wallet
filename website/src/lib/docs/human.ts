@@ -1,9 +1,10 @@
-// The step-by-step guide for people, served at /docs: human.md with this deployment's URLs (as in guide.ts),
-// rendered to HTML at build time with anchored headings and copyable code blocks.
+// The step-by-step guide for people, served at /docs: human.md rendered to HTML at build time with anchored
+// headings and copyable code blocks. Like llms.txt (guide.ts), it is the same on production and the sandbox and
+// names both; only local development replaces the production URLs with its own.
 import { Marked, Renderer, type Tokens } from 'marked';
 import raw from './human.md?raw';
 import { localize } from './guide';
-import { API, SITE, SANDBOX, LOCAL, LOCAL_ANVIL } from '../config';
+import { API, SITE, LOCAL, LOCAL_ANVIL } from '../config';
 import { PRODUCTION_API, PRODUCTION_SITE, SANDBOX_SITE } from './sites';
 
 export interface Heading {
@@ -37,17 +38,17 @@ export function slug(text: string): string {
 		.replace(/^-|-$/g, '');
 }
 
-/** Replace production URLs with this deployment's, then fill the links that name a network on purpose. */
-export function localizeHuman(
-	source: string,
-	{ api, site }: { api: string; site: string }
-): string {
-	return localize(source, {
-		api,
-		site,
-		chainId: LOCAL_ANVIL ? 31337 : SANDBOX || LOCAL ? 5042002 : 5042,
-		note: ''
-	})
+/** Fill the links that name a network on purpose; with `local`, first replace the production URLs with its own. */
+export function localizeHuman(source: string, local?: { api: string; site: string }): string {
+	const text = local
+		? localize(source, {
+				api: local.api,
+				site: local.site,
+				chainId: LOCAL_ANVIL ? 31337 : 5042002,
+				note: ''
+			})
+		: source;
+	return text
 		.replaceAll('%PRODUCTION_SITE%', PRODUCTION_SITE)
 		.replaceAll('%PRODUCTION_API%', PRODUCTION_API)
 		.replaceAll('%SANDBOX_SITE%', SANDBOX_SITE);
@@ -91,4 +92,6 @@ export function render(markdown: string): Rendered {
 	return { title, html, toc };
 }
 
-export const human: Rendered = render(localizeHuman(raw, { api: API, site: SITE }));
+export const human: Rendered = render(
+	localizeHuman(raw, LOCAL ? { api: API, site: SITE } : undefined)
+);

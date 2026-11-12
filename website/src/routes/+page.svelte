@@ -1,17 +1,65 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
-	import { ENVIRONMENT, SITE } from '#lib/config.ts';
+	import FlowDiagram from '#lib/components/FlowDiagram.svelte';
+	import { ENVIRONMENT } from '#lib/config.ts';
 	import { promptFor } from '#lib/docs/prompt.ts';
-	import { SANDBOX_SITE } from '#lib/docs/sites.ts';
+	import { PRODUCTION_SITE, SANDBOX_SITE } from '#lib/docs/sites.ts';
 
 	const PRODUCT = 'acme/app';
-	const prompt = promptFor(PRODUCT, SITE);
+	const prompt = promptFor(PRODUCT);
 	// The sentence around the product, so the product can be highlighted.
 	const [before, after] = prompt.split(PRODUCT);
 
+	// Who writes the code: a tab per answer, remembered between visits.
+	const TABS = [
+		{ id: 'agent', label: 'My coding agent' },
+		{ id: 'self', label: 'I write it' }
+	] as const;
+	type Tab = (typeof TABS)[number]['id'];
+	const STORAGE_KEY = 'sub3:home-tab';
+	let tab = $state<Tab>('agent');
+	const tabs: HTMLButtonElement[] = [];
+
+	onMount(() => {
+		try {
+			const saved = localStorage.getItem(STORAGE_KEY);
+			if (TABS.some((t) => t.id === saved)) tab = saved as Tab;
+		} catch {
+			// No storage (private mode, blocked): start on the first tab.
+		}
+	});
+
+	function choose(id: Tab, focus = false) {
+		tab = id;
+		if (focus) tabs[TABS.findIndex((t) => t.id === id)]?.focus();
+		try {
+			localStorage.setItem(STORAGE_KEY, id);
+		} catch {
+			// Not remembered; the choice still applies on this page.
+		}
+	}
+
+	function keydown(event: KeyboardEvent) {
+		const at = TABS.findIndex((t) => t.id === tab);
+		const next =
+			event.key === 'ArrowRight'
+				? (at + 1) % TABS.length
+				: event.key === 'ArrowLeft'
+					? (at - 1 + TABS.length) % TABS.length
+					: event.key === 'Home'
+						? 0
+						: event.key === 'End'
+							? TABS.length - 1
+							: -1;
+		if (next < 0) return;
+		event.preventDefault();
+		choose(TABS[next].id, true);
+	}
+
 	let copied = $state(false);
-	let sentence: HTMLElement;
+	let sentence = $state<HTMLElement>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	async function copy() {
@@ -19,7 +67,7 @@
 			await navigator.clipboard.writeText(prompt);
 		} catch {
 			// No clipboard access: select the sentence so it can be copied by hand.
-			getSelection()?.selectAllChildren(sentence);
+			if (sentence) getSelection()?.selectAllChildren(sentence);
 			return;
 		}
 		copied = true;
@@ -29,10 +77,10 @@
 </script>
 
 <svelte:head>
-	<title>sub3 · Get paid in USDC for what you build</title>
+	<title>sub3 · Wallet sign-in and USDC payments for your web app</title>
 	<meta
 		name="description"
-		content="Wallet sign-in, memberships, lifetime purchases and credit packs in USDC for anything you build. Payments land in your wallet; sub3 never holds funds."
+		content="Add wallet sign-in, memberships, lifetime purchases and credit packs in USDC to your web app in minutes. Payments land in your wallet; sub3 never holds funds."
 	/>
 </svelte:head>
 
@@ -40,266 +88,359 @@
 	<SiteHeader />
 
 	<section class="hero">
-		<h1>Get paid for what you build.</h1>
+		<h1>Wallet sign-in and payments for your web app, in minutes.</h1>
 		<p class="lead">
-			Wallet sign-in, monthly or yearly memberships, lifetime purchases and credit packs in USDC.
-			Your users pay from a phone wallet by QR code or from a browser wallet, and the money lands in
-			your wallet in the same transaction.
+			Memberships, lifetime purchases and credit packs in USDC, paid straight to you.
 		</p>
 		<div class="row">
 			<a class="button primary large" href={resolve('/dashboard')}>Get started</a>
 			<a class="button large" href={resolve('/docs')}>Docs</a>
 		</div>
-		<p class="try small muted">
+	</section>
+
+	<section class="how" aria-labelledby="how">
+		<h2 id="how" class="eyebrow">How it works</h2>
+		<FlowDiagram />
+	</section>
+
+	<section class="minutes" aria-labelledby="minutes">
+		<h2 id="minutes" class="eyebrow">Live in minutes</h2>
+		<ol class="timeline">
+			<li>
+				<span class="dot" aria-hidden="true">1</span>
+				<div>
+					<h3>Create your handle and product</h3>
+					<p class="muted">
+						You, in the dashboard, with your own wallet.
+						<a href={resolve('/dashboard')}>Open the dashboard →</a>
+					</p>
+				</div>
+			</li>
+			<li>
+				<span class="dot" aria-hidden="true">2</span>
+				<div class="grow">
+					<h3>Hand one sentence to your agent, or follow the guide</h3>
+					<div class="switch" role="tablist" aria-label="Who writes the code">
+						{#each TABS as t, i (t.id)}
+							<button
+								type="button"
+								role="tab"
+								id="tab-{t.id}"
+								aria-selected={tab === t.id}
+								aria-controls="panel-{t.id}"
+								tabindex={tab === t.id ? 0 : -1}
+								bind:this={tabs[i]}
+								onclick={() => choose(t.id)}
+								onkeydown={keydown}>{t.label}</button
+							>
+						{/each}
+					</div>
+					<div
+						role="tabpanel"
+						id="panel-agent"
+						aria-labelledby="tab-agent"
+						hidden={tab !== 'agent'}
+					>
+						<div class="prompt">
+							<p class="sentence" bind:this={sentence}>
+								{before}<span class="v">{PRODUCT}</span>{after}
+							</p>
+							<button class="copy" onclick={copy} aria-live="polite">
+								{copied ? 'Copied' : 'Copy'}
+							</button>
+						</div>
+						<p class="small muted hint">
+							Use your product instead of <code>{PRODUCT}</code>. Your agent builds on the sandbox,
+							then switches to production when it works.
+						</p>
+					</div>
+					<div role="tabpanel" id="panel-self" aria-labelledby="tab-self" hidden={tab !== 'self'}>
+						<p class="muted">
+							Add sign-in, checkout buttons and one access check, with code from tested examples.
+							<a href={resolve('/docs')}>Read the guide →</a>
+						</p>
+					</div>
+				</div>
+			</li>
+			<li>
+				<span class="dot" aria-hidden="true">3</span>
+				<div>
+					<h3>Get paid</h3>
+					<p class="muted">USDC lands in your wallet in the same transaction.</p>
+				</div>
+			</li>
+		</ol>
+		<p class="small muted env">
 			{#if ENVIRONMENT === 'production'}
-				Trying it out? The <a href={SANDBOX_SITE} rel="external">sandbox</a> runs on Arc Testnet with
-				free test USDC.
+				<a href={SANDBOX_SITE} rel="external">Try it on the sandbox first</a> with free test USDC, then
+				go live here with the same handle and product.
+			{:else if ENVIRONMENT === 'sandbox'}
+				You're on the sandbox: test USDC from
+				<a href="https://faucet.circle.com" rel="external">faucet.circle.com</a>. Go live on
+				<a href={PRODUCTION_SITE} rel="external">sub3.dev</a> with the same handle and product.
 			{:else}
-				Test USDC is free from <a href="https://faucet.circle.com">faucet.circle.com</a>.
+				Local development: test USDC from
+				<a href="https://faucet.circle.com" rel="external">faucet.circle.com</a>.
 			{/if}
 		</p>
 	</section>
 
-	<section class="prompt card raised" aria-labelledby="prompt-label">
-		<div class="bar">
-			<span id="prompt-label" class="eyebrow">For your coding agent</span>
-			<button class="ghost copy" onclick={copy} aria-live="polite">
-				{copied ? 'Copied' : 'Copy'}
-			</button>
-		</div>
-		<p class="sentence" bind:this={sentence}>
-			{before}<span class="v">{PRODUCT}</span>{after}
-		</p>
-		<p class="hint small faint">
-			Use your own product instead of {PRODUCT}; the dashboard shows this sentence for each of
-			yours.
-		</p>
-	</section>
-
-	<section class="steps" aria-label="How it works">
-		<div>
-			<span class="num">1</span>
-			<h3>Register your handle, then create a product</h3>
-			<p class="muted">
-				Claim @acme ($20 once) from your wallet, then create acme/app with tiers, lifetime items and
-				credit packs. Both live on Arc, owned by your wallet.
-			</p>
-		</div>
-		<div>
-			<span class="num">2</span>
-			<h3>Add sign-in and checkout</h3>
-			<p class="muted">
-				Give your agent the sentence above, or follow the guide. Your app opens sub3's hosted pages
-				and asks one API what each user may use. Any language, any framework.
-			</p>
-		</div>
-		<div>
-			<span class="num">3</span>
-			<h3>Get paid</h3>
-			<p class="muted">
-				Users scan a QR code with a phone wallet, or pay from a browser wallet. The payment is split
-				on chain, and your share is in your wallet in the same transaction.
-			</p>
-		</div>
-	</section>
-
-	<section class="ways" aria-labelledby="ways">
-		<h2 id="ways">Two ways in</h2>
-		<div class="grid">
-			<a class="card way" href={resolve('/docs')}>
-				<span class="eyebrow">For developers</span>
-				<strong>The step-by-step guide</strong>
-				<span class="muted"
-					>Sign-in, checkout buttons, access checks, credit packs and going live, with code from
-					tested examples.</span
-				>
-				<span class="go">/docs →</span>
-			</a>
-			<a class="card way" href={resolve('/llms.txt')}>
-				<span class="eyebrow">For coding agents</span>
-				<strong>llms.txt</strong>
-				<span class="muted"
-					>The whole integration and API reference in one fetch. Complete, so your agent needs
-					nothing else.</span
-				>
-				<span class="go">/llms.txt →</span>
-			</a>
-			<a class="card way" href={resolve('/spec')}>
-				<span class="eyebrow">Specification</span>
-				<strong>The frozen contract</strong>
-				<span class="muted"
-					>The contract, API and hosted pages that every integration relies on, and how they may
-					change.</span
-				>
-				<span class="go">/spec →</span>
-			</a>
-		</div>
-	</section>
-
-	<section class="why">
-		<div class="card">
-			<h3>Nothing to sign up for</h3>
-			<p class="muted">
-				No account, no API key, no SDK. Your wallet is your login; the chain is your database.
-			</p>
-		</div>
-		<div class="card">
-			<h3>Your money, directly</h3>
-			<p class="muted">
-				sub3 never holds funds. Each payment is split on chain and sent to your wallet at once.
-			</p>
-		</div>
-		<div class="card">
-			<h3>1% + $0.05</h3>
-			<p class="muted">
-				Per payment, nothing else; a handle is $20 once. A year of a tier costs ten months. USDC on
-				Arc.
-			</p>
-		</div>
+	<section class="facts" aria-label="Why sub3">
+		<ul>
+			<li><strong>No account or API key</strong></li>
+			<li><strong>Never holds your funds</strong></li>
+			<li><strong>1% + $0.05</strong> <span class="muted">per payment</span></li>
+		</ul>
+		<nav aria-label="Read more">
+			<a href={resolve('/docs')}>Docs →</a>
+			<a href={resolve('/spec')}>Specification →</a>
+		</nav>
 	</section>
 </main>
 
 <style>
 	.hero {
-		padding: 72px 0 40px;
-		max-width: 720px;
+		padding: 80px 0 64px;
+		max-width: 760px;
+	}
+	.hero h1 {
+		max-width: 15em;
 	}
 	.lead {
 		font-size: 1.2rem;
 		line-height: 1.55;
 		color: var(--muted);
 		margin: 18px 0 32px;
-		max-width: 600px;
+		max-width: 520px;
 	}
-	.try {
-		margin: 16px 0 0;
+
+	section > h2.eyebrow {
+		font-size: 0.75rem;
+		margin-bottom: 24px;
 	}
-	.try a {
+
+	.how {
+		padding: 40px 0 72px;
+		border-top: 1px solid var(--line);
+	}
+
+	.minutes {
+		padding: 40px 0 56px;
+		border-top: 1px solid var(--line);
+	}
+	.timeline {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		max-width: 720px;
+	}
+	.timeline li {
+		position: relative;
+		display: flex;
+		gap: 18px;
+		padding-bottom: 32px;
+	}
+	.timeline li:last-child {
+		padding-bottom: 0;
+	}
+	/* The rail between the numbers. */
+	.timeline li:not(:last-child)::before {
+		content: '';
+		position: absolute;
+		left: 13px;
+		top: 32px;
+		bottom: 4px;
+		width: 1px;
+		background: var(--line-strong);
+	}
+	.dot {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		border: 1px solid var(--line-strong);
+		background: var(--surface);
+		font-size: 0.82rem;
+		font-weight: 600;
+	}
+	.timeline h3 {
+		font-size: 1.05rem;
+		margin: 3px 0 6px;
+	}
+	.timeline p {
+		margin: 0;
+	}
+	.timeline a {
 		color: var(--text);
+		white-space: nowrap;
+	}
+	.grow {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* The two-option switch: a small segmented control. */
+	.switch {
+		display: inline-flex;
+		gap: 2px;
+		padding: 3px;
+		margin: 6px 0 14px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--surface-2);
+	}
+	.switch button {
+		height: 30px;
+		padding: 0 12px;
+		font-size: 0.85rem;
+		border: 1px solid transparent;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--muted);
+	}
+	.switch button:hover {
+		color: var(--text);
+		background: transparent;
+	}
+	.switch button[aria-selected='true'] {
+		background: var(--tab-on, var(--surface));
+		border-color: var(--line);
+		color: var(--text);
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+	}
+	/* In dark mode the surface is darker than the track, so the chosen tab is lifted instead. */
+	:global(:root[data-theme='dark']) .switch {
+		--tab-on: var(--line);
+	}
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='light'])) .switch {
+			--tab-on: var(--line);
+		}
 	}
 
 	.prompt {
-		padding: 0;
-		overflow: hidden;
-		max-width: 760px;
-	}
-	.bar {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
+		align-items: flex-start;
 		gap: 12px;
-		height: 48px;
-		padding: 0 8px 0 18px;
-		border-bottom: 1px solid var(--line);
-	}
-	.bar .eyebrow {
-		font-size: 0.72rem;
-	}
-	.copy {
-		height: 32px;
-		padding: 0 12px;
-		font-size: 0.85rem;
-		min-width: 72px;
+		padding: 12px 10px 12px 16px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--surface);
 	}
 	.sentence {
 		margin: 0;
-		padding: 18px 20px 6px;
+		flex: 1;
+		min-width: 0;
 		font-family: var(--mono);
-		font-size: 0.95rem;
-		line-height: 1.7;
+		font-size: 0.9rem;
+		line-height: 1.65;
 		overflow-wrap: anywhere;
 	}
 	.v {
 		color: var(--accent);
 	}
-	.hint {
-		margin: 0;
-		padding: 0 20px 16px;
-	}
-
-	.steps {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 32px;
-		margin: 80px 0 72px;
-	}
-	.num {
-		display: inline-grid;
-		place-items: center;
-		width: 28px;
-		height: 28px;
-		border-radius: 8px;
-		border: 1px solid var(--line-strong);
-		font-size: 0.85em;
-		font-weight: 600;
-		margin-bottom: 14px;
-	}
-
-	.ways {
-		margin-bottom: 72px;
-	}
-	.ways h2 {
-		margin-bottom: 16px;
-	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-		gap: 12px;
-	}
-	.way {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		text-decoration: none;
-		transition:
-			border-color 0.15s,
-			background 0.15s;
-	}
-	.way:hover {
-		border-color: var(--line-strong);
-		background: var(--surface-2);
-	}
-	.way strong {
-		font-weight: 600;
-		font-size: 1.05rem;
-	}
-	.way .muted {
-		font-size: 0.93rem;
-		line-height: 1.55;
-	}
-	.go {
-		margin-top: auto;
-		padding-top: 10px;
-		font-family: var(--mono);
+	.copy {
+		flex: none;
+		height: 30px;
+		padding: 0 12px;
+		min-width: 68px;
 		font-size: 0.82rem;
-		color: var(--muted);
 	}
-	.way:hover .go {
+	.timeline .hint {
+		margin-top: 10px;
+	}
+	.hint code {
+		font-size: 0.92em;
 		color: var(--text);
 	}
 
-	.why {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-		gap: 12px;
+	.env {
+		margin: 40px 0 0;
+		padding-left: 46px;
 	}
-	.why p {
+	.env a {
+		color: var(--text);
+	}
+
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px 32px;
+		padding: 28px 0 0;
+		border-top: 1px solid var(--line);
+	}
+	.facts ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px 28px;
 		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.93rem;
+	}
+	.facts li {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.facts li::before {
+		content: '';
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--good);
+		margin-right: 4px;
+	}
+	.facts strong {
+		font-weight: 500;
+	}
+	.facts nav {
+		display: flex;
+		gap: 20px;
+		font-size: 0.93rem;
+	}
+	.facts nav a {
+		color: var(--text);
+		text-decoration: none;
+	}
+	.facts nav a:hover {
+		text-decoration: underline;
 	}
 
 	@media (max-width: 640px) {
 		.hero {
-			padding: 40px 0 32px;
+			padding: 44px 0 44px;
 		}
 		.lead {
 			font-size: 1.08rem;
 		}
-		.steps {
-			margin: 56px 0;
-			gap: 28px;
+		.how {
+			padding: 32px 0 48px;
 		}
-		.ways {
-			margin-bottom: 56px;
+		.minutes {
+			padding: 32px 0 44px;
+		}
+		.timeline li {
+			gap: 14px;
+		}
+		.prompt {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 8px;
+		}
+		.copy {
+			align-self: flex-end;
+		}
+		.env {
+			padding-left: 0;
+			margin-top: 32px;
+		}
+		.facts ul {
+			flex-direction: column;
 		}
 	}
 </style>

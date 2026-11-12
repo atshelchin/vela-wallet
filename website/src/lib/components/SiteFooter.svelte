@@ -19,7 +19,7 @@
 			<a href={resolve('/examples.txt')}>Examples</a>
 			<a href={resolve('/dashboard')}>Dashboard</a>
 			{#if ENVIRONMENT === 'production'}
-				<a href={SANDBOX_SITE} rel="external">Sandbox</a>
+				<a href={SANDBOX_SITE} rel="external">Try it on the sandbox first</a>
 			{:else if ENVIRONMENT === 'sandbox'}
 				<a href={PRODUCTION_SITE} rel="external">Production</a>
 			{/if}

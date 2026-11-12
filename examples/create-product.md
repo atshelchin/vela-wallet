@@ -1,12 +1,21 @@
-# Set up a merchant and a product from the command line
+# Advanced: automate setup from the command line
 
-`sub3.mjs` is the management CLI: one file whose only dependency is `viem`. Every sub3 site serves it at
-`/sub3.mjs`, set to that site's network; the source is [cli/sub3.mjs](cli/sub3.mjs).
+**The recommended way is the dashboard**: create your handle and product at https://sandbox.sub3.dev/dashboard
+first, then the same on https://sub3.dev/dashboard when you go live. Do it yourself, with your own wallet: it
+decides where the money goes and who controls it. This page is for people who want to script the same setup.
+
+`sub3.mjs` is the optional management CLI: one file whose only dependency is `viem`. Every sub3 site serves it at
+`/sub3.mjs`, set to that site's network; the source is [cli/sub3.mjs](cli/sub3.mjs). It signs with the owner
+wallet's private key, so run it in your own terminal and never hand the key to a coding agent.
 
 ```sh
 curl -fsSO https://sub3.dev/sub3.mjs && npm install viem
+export SUB3_ENVIRONMENT=sandbox    # build and test on the sandbox first; production when you go live
 node sub3.mjs help
 ```
+
+Handles are registered separately on the sandbox and on production: register your production handle early to
+keep the name.
 
 ## 1. Register the merchant handle
 
@@ -54,13 +63,14 @@ An item never changes kind; use a new key instead. `item set` on a disabled item
 
 ## 3. Verify the domain
 
-Publish `https://acme.com/.well-known/sub3.json` (on the host of the merchant URL):
+Publish `https://acme.com/.well-known/sub3.json` (on the host of the merchant URL; each product site serves its
+own copy too, and never needs the merchant URL changed):
 
 ```json
 { "merchant": "acme", "logo": "/logo.png" }
 ```
 
-The logo is a path on that host or an `https://` URL; PNG, JPEG, WebP or SVG; at most 256 KB. Then:
+The logo is a path on that host or an `https://` URL on any host; PNG, JPEG, WebP or SVG; at most 256 KB. Then:
 
 ```sh
 node sub3.mjs verify acme        # explains exactly what is wrong; sub3 caches results for 10 minutes
@@ -85,5 +95,5 @@ node sub3.mjs stats acme/app
 | `SUB3_RPC_URL`     | Optional RPC for simulating and sending; defaults to the network's public RPC                       |
 | `SUB3_SITE`        | Optional, for the checkout link printed after `product create` with a custom `SUB3_API`             |
 
-Agents: run without `--send`, show the developer the printed plan, and let them broadcast. A successful
-simulation is not permission to send.
+Agents: setup is the developer's job, not yours. Never ask for or handle `SUB3_PRIVATE_KEY`, and never run
+`--send`. If the developer's product does not exist yet, ask them to create it in the dashboard.

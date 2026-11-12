@@ -144,7 +144,8 @@ export const setItemData = (productId: Hex, item: ItemInput) =>
 
 // --- integration ---
 
-/** The one-line prompt a developer gives their coding agent (the same sentence llms.txt documents). */
+/** The one-line prompt a developer gives their coding agent (the same sentence llms.txt documents; it always
+ *  names https://sub3.dev/llms.txt, which covers the sandbox and production, except in local development). */
 export { promptFor } from './docs/prompt';
 
 /** The domain a merchant website can be verified on: the host of an https:// url (in local development also

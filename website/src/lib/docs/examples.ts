@@ -14,6 +14,8 @@ import nodeLedger from '../../../../examples/node/ledger.mjs?raw';
 import nodeSqlite from '../../../../examples/node/sqlite.mjs?raw';
 import nodeAppRoutes from '../../../../examples/node/app.mjs?raw';
 import nodeLogo from '../../../../examples/node/public/logo.svg?raw';
+import testingReadme from '../../../../examples/testing/README.md?raw';
+import testingFake from '../../../../examples/testing/fake-sub3.mjs?raw';
 import cloudflareReadme from '../../../../examples/cloudflare/README.md?raw';
 import cloudflareWrangler from '../../../../examples/cloudflare/wrangler.jsonc?raw';
 import cloudflareWorker from '../../../../examples/cloudflare/worker.mjs?raw';
@@ -49,6 +51,8 @@ export const sources: Record<string, string> = {
 	'node/test/http.test.mjs': nodeHttpTest,
 	'node/test/ledger.test.mjs': nodeLedgerTest,
 	'node/test/ledger-worker.mjs': nodeLedgerWorker,
+	'testing/README.md': testingReadme,
+	'testing/fake-sub3.mjs': testingFake,
 	'cloudflare/README.md': cloudflareReadme,
 	'cloudflare/wrangler.jsonc': cloudflareWrangler,
 	'cloudflare/worker.mjs': cloudflareWorker,

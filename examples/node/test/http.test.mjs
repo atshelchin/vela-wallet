@@ -1,48 +1,15 @@
-// The example app against a fake sub3 API: sessions, the access cache, allowance cycles and upgrades,
-// lifetime items, and credit packs recovered from /v1/orders exactly once.
+// The example app against the fake sub3 API (../../testing/fake-sub3.mjs): sessions, the access cache,
+// allowance cycles and upgrades, lifetime items, and credit packs recovered from /v1/orders exactly once.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { SignJWT } from 'jose';
 import { app } from '../server.mjs';
-import { configuration } from '../config.mjs';
+import { configuration, entitlements } from '../config.mjs';
+import { startFakeSub3 } from '../../testing/fake-sub3.mjs';
 
 const alice = `0x${'aa'.repeat(20)}`;
 const bob = `0x${'bb'.repeat(20)}`;
-const contract = `0x${'cc'.repeat(20)}`;
-const now = () => Math.floor(Date.now() / 1000);
 const id = (n) => `0x${n.toString(16).padStart(64, '0')}`;
-
-const membership = (tier, level, generation, cycle) => ({
-	active: true,
-	tier,
-	tierId: id(level),
-	level,
-	start: now() - 100,
-	end: now() + 30 * 86400,
-	generation: String(generation),
-	revision: String(generation),
-	cycle: { id: id(cycle), index: '0', start: now() - 100, end: now() + 86400 }
-});
-const order = (n, fields) => ({
-	payer: alice,
-	orderId: id(n),
-	product: 'acme/app',
-	productId: id(0xabc),
-	item: 'credits',
-	itemId: id(0xdef),
-	kind: 'pack',
-	action: 'purchase',
-	user: alice,
-	units: 1,
-	credits: '1000',
-	amount: '5.00',
-	amountUnits: '5000000',
-	confirmed: true,
-	chainId: 31337,
-	contract,
-	...fields
-});
 
 async function listen(server) {
 	await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -50,87 +17,28 @@ async function listen(server) {
 }
 
 async function fixture() {
-	const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true });
-	const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'EdDSA' };
-	const state = {
-		fail: false,
-		hits: { access: 0, orders: 0 },
-		access: { [alice]: { membership: membership('basic', 1, 1, 1), lifetime: [] } },
-		orders: []
-	};
-	const fake = createServer((req, res) => {
-		const url = new URL(req.url, 'http://x');
-		const q = Object.fromEntries(url.searchParams);
-		const send = (status, body) =>
-			res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-		if (state.fail) return send(502, { error: 'Could not read the chain', code: 'unavailable' });
-		if (url.pathname === '/.well-known/jwks.json') return send(200, { keys: [jwk] });
-		if (url.pathname === '/v1/network')
-			return send(200, { environment: 'local', chainId: 31337, contract, confirmations: 1 });
-		if (url.pathname === '/v1/products/acme/app')
-			return send(200, {
-				product: 'acme/app',
-				items: [
-					{ key: 'basic', kind: 'tier', level: 1, price: '5.00', active: true },
-					{ key: 'pro', kind: 'tier', level: 2, price: '20.00', active: true },
-					{ key: 'old', kind: 'tier', level: 1, price: '1.00', active: false },
-					{ key: 'forever', kind: 'lifetime', level: 0, price: '99.00', active: true },
-					{ key: 'credits', kind: 'pack', level: 0, price: '5.00', credits: '1000', active: true }
-				]
-			});
-		if (url.pathname === '/v1/access') {
-			state.hits.access++;
-			const a = state.access[q.user] ?? { membership: null, lifetime: [] };
-			return send(200, {
-				product: q.product,
-				user: q.user,
-				...a,
-				chainId: 31337,
-				contract,
-				confirmed: true
-			});
-		}
-		if (url.pathname === '/v1/orders') {
-			state.hits.orders++;
-			const all = state.orders.filter((o) => o.user === q.user && o.product === q.product);
-			const offset = Number(q.offset);
-			const orders = all.slice(offset, offset + Number(q.limit));
-			return send(200, {
-				total: String(all.length),
-				offset,
-				limit: Number(q.limit),
-				nextOffset: String(offset + orders.length),
-				orders
-			});
-		}
-		const [, , , payer, orderId] = url.pathname.split('/');
-		const found = state.orders.find((o) => o.payer === payer && o.orderId === orderId);
-		if (found) return send(200, found);
-		send(404, { error: 'No such order', code: 'unknown_order' });
+	const sub3 = await startFakeSub3({
+		product: 'acme/app',
+		site: 'http://localhost:5317',
+		audience: 'http://localhost:3317'
 	});
-	const api = await listen(fake);
+	const { state } = sub3;
+	const membership = (tier, level, generation, cycle) =>
+		sub3.membership(tier, level, { generation, cycle });
+	const order = (n, fields) => sub3.order({ payer: alice, user: alice, orderId: id(n), ...fields });
+	state.access[alice] = { membership: membership('basic', 1, 1, 1), lifetime: [] };
 	const config = configuration({
 		SUB3_ENVIRONMENT: 'local',
 		SUB3_PRODUCT: 'acme/app',
-		SUB3_API: api,
-		SUB3_SITE: 'http://localhost:5317',
+		SUB3_API: sub3.api,
+		SUB3_SITE: sub3.site,
 		APP_ORIGIN: 'http://localhost:3317',
 		DATABASE: ':memory:'
 	});
 	const demo = app(config);
 	const origin = await listen(demo.server);
-	const token = (
-		sub = alice,
-		{ issuer = config.site, audience = config.origin, expires = '1h' } = {}
-	) =>
-		new SignJWT({})
-			.setProtectedHeader({ alg: 'EdDSA', kid: 'k1' })
-			.setSubject(sub)
-			.setIssuer(issuer)
-			.setAudience(audience)
-			.setIssuedAt()
-			.setExpirationTime(expires)
-			.sign(privateKey);
+	const token = (sub = alice, { issuer, audience, expires } = {}) =>
+		sub3.token(sub, { issuer, audience, expires });
 	async function call(path, body, { as = alice, auth, key = crypto.randomUUID() } = {}) {
 		const bearer = auth === undefined ? await token(as) : auth;
 		const response = await fetch(origin + path, {
@@ -148,9 +56,11 @@ async function fixture() {
 		state,
 		token,
 		call,
+		membership,
+		order,
 		async close() {
 			await new Promise((done) => demo.server.close(done));
-			await new Promise((done) => fake.close(done));
+			await sub3.close();
 		}
 	};
 }
@@ -176,7 +86,7 @@ test('sessions: EdDSA only, exact issuer and audience; a sub3 outage is 503, nev
 		401
 	);
 	assert.equal(
-		(await f.call('/api/account', null, { auth: await f.token(alice, { expires: '-1s' }) })).status,
+		(await f.call('/api/account', null, { auth: await f.token(alice, { expires: -1 }) })).status,
 		401
 	);
 	const hs256 = await new SignJWT({})
@@ -224,8 +134,8 @@ test('allowance resets per cycle id; an upgrade starts a new cycle and unlocks P
 	assert.equal((await f.call('/api/run', { text: 'x', premium: true })).status, 403);
 
 	// The user upgrades to Pro in the checkout popup; the app is told { payer, orderId }.
-	f.state.access[alice].membership = membership('pro', 2, 2, 2);
-	const upgrade = order(7, { kind: 'tier', item: 'pro', action: 'upgrade', credits: '0' });
+	f.state.access[alice].membership = f.membership('pro', 2, 2, 2);
+	const upgrade = f.order(7, { kind: 'tier', item: 'pro', action: 'upgrade', credits: '0' });
 	f.state.orders.push(upgrade);
 	const after = await f.call('/api/refresh', { order: { payer: alice, orderId: upgrade.orderId } });
 	assert.equal(after.body.pending, false);
@@ -248,9 +158,9 @@ test('lifetime items unlock Pro without a tier; actions then need credits', asyn
 test('packs: confirmed receipts are credited once, lost callbacks are recovered, unconfirmed ones wait', async (t) => {
 	const f = await fixture();
 	t.after(f.close);
-	const paid = order(1);
-	const confirming = order(2, { credits: '2000', confirmed: false });
-	f.state.orders.push(paid, confirming, order(3, { user: bob, payer: bob }));
+	const paid = f.order(1);
+	const confirming = f.order(2, { credits: '2000', confirmed: false });
+	f.state.orders.push(paid, confirming, f.order(3, { user: bob, payer: bob }));
 	// A checkout result that never reached the app: found by /v1/orders.
 	let account = (await f.call('/api/refresh', {})).body;
 	assert.equal(account.credits, '1000');
@@ -281,4 +191,19 @@ test('packs: confirmed receipts are credited once, lost callbacks are recovered,
 		(({ allowance, credits }) => ({ allowance, credits }))((await f.call('/api/account')).body),
 		{ allowance: '0', credits: '2999' }
 	);
+});
+
+test('the rules name no item keys: they work for any product as created in the dashboard', () => {
+	const t = Math.floor(Date.now() / 1000);
+	const cycle = { id: id(1), index: '0', start: t - 10, end: t + 86400 };
+	const tier = (key, level) => ({ active: true, tier: key, level, start: t - 10, end: t + 99, cycle });
+	assert.equal(entitlements({ membership: null, lifetime: [] }).paid, false);
+	const monthly = entitlements({ membership: tier('monthly', 1), lifetime: [] });
+	assert.deepEqual([monthly.paid, monthly.premium, monthly.allowance], [true, false, 10n]);
+	const team = entitlements({ membership: tier('team', 3), lifetime: [] });
+	assert.deepEqual([team.paid, team.premium, team.allowance], [true, true, 1000n]);
+	const founder = entitlements({ membership: null, lifetime: ['founder'] });
+	assert.deepEqual([founder.paid, founder.premium, founder.allowance], [true, true, 0n]);
+	const ended = entitlements({ membership: { ...tier('monthly', 1), end: t - 1 }, lifetime: [] });
+	assert.equal(ended.paid, false);
 });

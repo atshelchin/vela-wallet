@@ -11,10 +11,12 @@ Durable Object per environment and product, so receipts are credited once and cr
 
 ## Deploy
 
-1. Create your merchant and product **on the sandbox** (https://sandbox.sub3.dev/dashboard, or
-   the CLI with `SUB3_ENVIRONMENT=sandbox`).
-2. Set `SUB3_PRODUCT` and `APP_ORIGIN` (your Worker's `https://…workers.dev` origin, exactly) in `wrangler.jsonc`.
-   If your item keys differ from `basic`/`pro`/`forever`, edit `../node/config.mjs`.
+1. Create your handle and product yourself **in the sandbox dashboard**, https://sandbox.sub3.dev/dashboard, with
+   your own wallet (free test USDC from https://faucet.circle.com). Any item keys work: the app reads them from
+   the API.
+2. Set `SUB3_PRODUCT` and `APP_ORIGIN` in `wrangler.jsonc`. `APP_ORIGIN` is the one origin users sign in on,
+   exactly: your `https://…workers.dev` address or your custom domain, not both. Session tokens are issued to
+   that origin only, so turn off the other address (`workers_dev: false` with a custom domain) or redirect it.
 3. Deploy:
 
    ```sh
@@ -24,12 +26,13 @@ Durable Object per environment and product, so receipts are credited once and cr
    npm run deploy
    ```
 
-4. Show your logo at checkout: set the merchant's website to the Worker and check it,
-   `node sub3.mjs merchant set <handle> --url https://sub3-example.<you>.workers.dev` then
-   `node sub3.mjs verify <handle>`. Replace `../node/public/logo.svg` with your own.
+4. Your logo: the Worker serves `/.well-known/sub3.json` naming your merchant, so sub3's sign-in and checkout
+   pages opened from it show `../node/public/logo.svg` (replace it with your own). Leave the merchant's website
+   as it is: a product site never needs it changed.
 
-`npm run dev` runs it locally (`wrangler dev`). For production, set `SUB3_ENVIRONMENT` to `production` with a
-production product; sandbox and production never share purchases.
+`npm run dev` runs it locally (`wrangler dev`). To go live, create the same handle and product on
+https://sub3.dev/dashboard and set `SUB3_ENVIRONMENT` to `production`; sandbox and production never share
+purchases.
 
 One Durable Object serves every user of the product: simple and strictly consistent, and enough for a demo or a
 small app. For heavy traffic, use one Durable Object per user (`idFromName(user)`), since each user's receipts,

@@ -5,21 +5,18 @@ A plain Node server and page (Node 22.13+, one dependency: `jose`). It shows eve
 - wallet sign-in, as a popup or a redirect, and server-side JWT verification;
 - checkout links built from the product (`acme/app`) and an item key;
 - access from `GET /v1/access`, cached 30 seconds and read fresh after a checkout;
-- tiers: Basic (level 1, 10 actions a month) and Pro (level 2, 100 a month and a Pro feature), renewals and the
-  upgrade from Basic to Pro, with the monthly allowance tracked per `cycle.id`;
-- a lifetime item (`forever`) that also unlocks the Pro feature;
+- rules that work for any product without editing (`config.mjs`): any active tier or any lifetime item lets a
+  user in; a tier of level _n_ gives 10^_n_ actions per cycle; level 2+ or any lifetime item unlocks a premium
+  feature. Items, names and prices are read from `GET /v1/products` at runtime;
+- renewals and upgrades between tiers, with the monthly allowance tracked per `cycle.id`;
+- lifetime items, which also unlock the premium feature;
 - credit packs credited once per receipt from `GET /v1/orders`, including payments whose result was lost.
 
 ## Run it
 
-Create the product first, with the CLI ([../create-product.md](../create-product.md)):
-
-```sh
-node sub3.mjs product create acme/app --name "Acme App" \
-  --tier basic:1:5:Basic --tier pro:2:20:Pro --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
-```
-
-Then:
+Create your handle and product first, yourself, in the sandbox dashboard: https://sandbox.sub3.dev/dashboard
+(free test USDC from https://faucet.circle.com). Give it a tier or two, a lifetime item or a credit pack; any
+keys work. Then:
 
 ```sh
 cd examples/node
@@ -28,11 +25,12 @@ cp .env.example .env     # set SUB3_PRODUCT to your handle/key
 npm start                # http://localhost:3317
 ```
 
-`.env.example` uses the sandbox (Arc Testnet, free test USDC from https://faucet.circle.com). Use
-`SUB3_ENVIRONMENT=production` only with a production product. `APP_ORIGIN` must be the exact origin the browser
-shows: session tokens are issued to it. If your item keys differ, edit `config.mjs`.
+`.env.example` uses the sandbox (Arc Testnet, test USDC). When it works, create the same handle and product on
+https://sub3.dev/dashboard and set `SUB3_ENVIRONMENT=production`; nothing else changes. `APP_ORIGIN` must be the
+exact origin the browser shows: session tokens are issued to it, so sign-in works only there.
 
-`npm test` runs the ledger and HTTP tests against a fake sub3 API. `node website/tests/e2e/demos.mjs` (from the
+`npm test` runs the ledger and HTTP tests against the fake sub3 API in
+[`../testing/fake-sub3.mjs`](../testing/README.md), with no wallet. `node website/tests/e2e/demos.mjs` (from the
 repository root, with the local stack running: `cd website && npm run dev`) drives the real hosted pages.
 
 ## Files
@@ -53,24 +51,25 @@ The same app runs on Cloudflare Workers: see [../cloudflare](../cloudflare/READM
 
 ## Your logo at checkout
 
-`app.mjs` serves `/.well-known/sub3.json` with your handle (from `SUB3_PRODUCT`) and `/logo.svg`. sub3 shows
-the logo, `@handle` and a verified ✓ on its sign-in and checkout pages once your merchant's website is this site
-over HTTPS: `node sub3.mjs merchant set <handle> --url https://your.site`, then `node sub3.mjs verify <handle>`.
-The logo must be on the same domain. On `localhost` nothing can be verified; deploy first (for example to
-Cloudflare).
+`app.mjs` serves `/.well-known/sub3.json` with your handle (from `SUB3_PRODUCT`) and `/logo.svg`. Once this site
+is on HTTPS, sub3's sign-in and checkout pages opened from it show this logo. It does not need to be your
+merchant's website: never change the merchant's URL to make a product site work. The logo may be on any HTTPS
+host. On `localhost` nothing can be verified; deploy first (for example to Cloudflare).
 
 ## What to try
 
 1. **Sign in.** Tick "Use redirects" to try the redirect flow. An expired or foreign token is a 401; a sub3
    outage is a 503 and keeps you signed in.
-2. **Buy Basic for a month.** Run a few actions: each uses this cycle's allowance. The Pro feature is refused.
-3. **Renew Basic, or buy 12 months.** The end date moves; the cycle and the allowance used in it do not.
-4. **Upgrade to Pro.** The checkout warns that it starts now at full price and forfeits the rest of Basic. After
-   it, `cycle.id` is new, so the 100-action allowance is available at once, and the Pro feature works.
-5. **Basic while Pro is active** shows "After <date>": a lower tier waits until expiry.
+2. **Buy a level-1 tier for a month.** Run a few actions: each uses this cycle's allowance. The premium feature
+   is refused.
+3. **Renew it, or buy 12 months.** The end date moves; the cycle and the allowance used in it do not.
+4. **Upgrade to a level-2 tier.** The checkout warns that it starts now at full price and forfeits the rest of the
+   lower tier. After it, `cycle.id` is new, so the larger allowance is available at once, and the premium feature
+   works.
+5. **A lower tier while a higher one is active** shows "After <date>": it waits until expiry.
 6. **Buy a credit pack.** When the allowance runs out, actions spend credits. Close the checkout window right
    after paying: "Refresh" finds the payment through `/v1/orders` and credits it once, however often you refresh.
-7. **Buy Forever.** It unlocks the Pro feature without a tier, for good.
+7. **Buy a lifetime item.** It unlocks the premium feature without a tier, for good.
 8. **Make the action fail.** What it took is given back. Each action has an `Idempotency-Key`; a retried request
    is charged once.
 

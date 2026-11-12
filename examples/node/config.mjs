@@ -1,22 +1,26 @@
-// What this app sells and what each item unlocks. Edit these to match the items of your product, created with
-//   node sub3.mjs product create acme/app --name "Acme App" --tier basic:1:5:Basic --tier pro:2:20:Pro \
-//     --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
-export const allowances = { basic: 10n, pro: 100n }; // actions per monthly cycle, by tier key
-export const premium = { level: 2, lifetime: 'forever' }; // the premium feature: tier level 2+, or this lifetime item
+// This app's rules. They work for any product without editing: they look only at the kind of item a user has
+// (a tier and its level, or any lifetime item), never at item keys. The items themselves (keys, names, prices)
+// are read at runtime from GET /v1/products/<handle>/<key>, so nothing here invents or hard-codes them.
+export const premiumLevel = 2; // the premium feature: an active tier of level 2 or higher, or any lifetime item
 export const actionCost = 1n; // each action: this cycle's allowance first, then purchased credits
+
+/** Optional monthly quota: actions per 30-day cycle for a tier of this level (10 at level 1, 100 at level 2…). */
+export const allowanceFor = (level) => (level > 0 ? 10n ** BigInt(level) : 0n);
 
 // What the user may do now, from GET /v1/access and the rules above.
 export function entitlements(access, now = Math.floor(Date.now() / 1000)) {
 	const m = access.membership;
 	const member = m?.active && m.end > now ? m : null;
 	const cycle = member?.cycle && member.cycle.end > now ? member.cycle : null;
+	const ownsLifetime = access.lifetime.length > 0;
 	return {
+		paid: Boolean(member) || ownsLifetime, // the whole-site paywall: any active tier or any lifetime item
 		tier: member?.tier ?? null,
 		level: member?.level ?? 0,
 		end: member?.end ?? null,
 		cycle: cycle?.id ?? null, // allowance is granted once per cycle id; an upgrade starts a new one
-		allowance: cycle ? (allowances[member.tier] ?? 0n) : 0n,
-		premium: (member?.level ?? 0) >= premium.level || access.lifetime.includes(premium.lifetime),
+		allowance: cycle ? allowanceFor(member.level) : 0n,
+		premium: (member?.level ?? 0) >= premiumLevel || ownsLifetime,
 		lifetime: access.lifetime
 	};
 }

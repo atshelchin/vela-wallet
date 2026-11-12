@@ -24,7 +24,7 @@ sub3 是链上的极简 Stripe：
 ## 3. 系统总览
 
 ```text
- 开发者（人：/dashboard；agent：/llms.txt + /sub3.mjs CLI）
+ 开发者（人在 /dashboard 建商号和产品；写代码的人或 agent 读 /docs、/llms.txt；/sub3.mjs CLI 仅作可选的自动化）
         │ 注册商号、建产品、看统计（钱包直接写链）
         ▼
  ┌──────────────────────────────── website/（sub3.dev，SvelteKit）──────────────────────────────┐

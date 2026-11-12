@@ -58,7 +58,7 @@ function tierAction(item) {
 
 const options = () => ({ site: config.site, redirect: $('redirect').checked });
 
-// Sign in from a click. merchant=acme lets the page show your verified logo and @acme.
+// Sign in from a click. merchant=acme lets the page show your site's logo (from its /.well-known/sub3.json).
 async function signIn() {
 	const handle = config.product.split('/')[0];
 	await receive(await openSub3(`/login?merchant=${handle}`, options()));
@@ -276,9 +276,7 @@ $('run').onclick = () =>
 await run(async () => {
 	config = await api('/api/config');
 	$('environment').textContent = config.environment;
-	if (config.premium)
-		$('premium-rule').textContent =
-			`(tier level ${config.premium.level}+ or ${config.premium.lifetime})`;
+	$('premium-rule').textContent = `(tier level ${config.rules.premiumLevel}+ or any lifetime item)`;
 	log(
 		'GET /api/config',
 		`${config.product}: ${config.items.length} items read from sub3 (GET /v1/products).`

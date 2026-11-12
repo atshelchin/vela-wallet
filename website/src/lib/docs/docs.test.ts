@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import raw from './integration.md?raw';
 import humanRaw from './human.md?raw';
-import { localize } from './guide';
+import { localize, serveGuide } from './guide';
 import { localizeHuman, render, slug } from './human';
-import { promptFor } from './prompt';
+import { guideSite, promptFor } from './prompt';
 import { cli, serveCli } from './cli';
 import { sources } from './examples';
 
@@ -63,6 +63,107 @@ describe('llms.txt', () => {
 		);
 	});
 
+	it('names https://sub3.dev/llms.txt on production and the sandbox, and the local site locally', () => {
+		expect(guideSite('production', 'https://sub3.dev')).toBe('https://sub3.dev');
+		expect(guideSite('sandbox', 'https://sandbox.sub3.dev')).toBe('https://sub3.dev');
+		expect(guideSite('local', 'http://localhost:5317')).toBe('http://localhost:5317');
+		expect(promptFor('acme/app', guideSite('sandbox', 'https://sandbox.sub3.dev'))).toBe(
+			'Add sub3 to this app for my product acme/app, following https://sub3.dev/llms.txt.'
+		);
+	});
+
+	it('tells agents, before the first section, to leave setup and keys to the human', () => {
+		const top = raw.slice(0, raw.indexOf('\n## '));
+		expect(top).toContain('Do not\n  register merchants');
+		expect(top).toMatch(/never ask for, read or\s+handle a private key/);
+		expect(top).toContain('`unknown_product`');
+		expect(top).toContain('https://sandbox.sub3.dev/dashboard');
+		expect(top).toContain('GET https://api-sandbox.sub3.dev/v1/products/<handle>/<key>');
+		expect(top).toContain('**`acme/app` in this guide is a placeholder**');
+		expect(top).toContain('STOP writing code');
+		expect(top).toContain('**Never invent items.**');
+	});
+
+	it('takes agents from the sandbox to production by one setting, naming both networks', () => {
+		for (const text of [
+			'`SUB3_ENVIRONMENT=sandbox`',
+			'`SUB3_ENVIRONMENT` to `production` only',
+			'https://sandbox.sub3.dev',
+			'https://api-sandbox.sub3.dev',
+			'https://sub3.dev/dashboard',
+			'register the production handle early'
+		])
+			expect(raw).toContain(text);
+		// The CLI is only an optional, advanced tool, never the recommended path.
+		expect(raw).not.toContain('SUB3_PRIVATE_KEY');
+		expect(raw).toContain('**Advanced, optional: automating setup.**');
+	});
+
+	it('serves the same text as the sandbox and as production, never swapping their URLs', () => {
+		const local = {
+			api: 'http://127.0.0.1:8317',
+			site: 'http://localhost:5317',
+			chainId: 5042002,
+			note: ''
+		};
+		const sandbox = serveGuide(raw, 'sandbox', local);
+		const production = serveGuide(raw, 'production', local);
+		expect(sandbox).toBe(production);
+		const lines = sandbox.split('\n');
+		// Wherever production is named, its own URLs are there, and the sandbox's where the sandbox is named.
+		for (const line of lines.filter((l) => /^\| \*\*Production\*\*/.test(l))) {
+			expect(line).toContain('`https://sub3.dev`');
+			expect(line).toContain('`https://api.sub3.dev`');
+			expect(line).not.toContain('sandbox.sub3.dev');
+		}
+		for (const line of lines.filter((l) => /^\| \*\*Sandbox\*\*/.test(l))) {
+			expect(line).toContain('`https://sandbox.sub3.dev`');
+			expect(line).toContain('`https://api-sandbox.sub3.dev`');
+		}
+		expect(sandbox).toContain(
+			'Base URL: `https://api.sub3.dev` on production, `https://api-sandbox.sub3.dev` on the sandbox.'
+		);
+		// The bugs a sandbox copy once had: production described with the sandbox's addresses.
+		expect(sandbox).not.toMatch(/Production[^\n]*https:\/\/(api-)?sandbox\.sub3\.dev/);
+		expect(sandbox).not.toMatch(/https:\/\/api-sandbox\.sub3\.dev` \(the sandbox has its own\)/);
+		expect(sandbox).toMatch(/https:\/\/sandbox\.sub3\.dev`? on the sandbox/);
+	});
+
+	it('maps requests to item kinds, gives the paywall recipe, testing and deployment notes', () => {
+		for (const text of [
+			'## 2. Plan: map the request to item kinds',
+			'**tell the developer**',
+			'**The most common case: a whole-site paywall.**',
+			'**any active tier or any lifetime item**',
+			'https://sub3.dev/examples/testing/fake-sub3.mjs',
+			'https://sub3.dev/examples/node/README.md',
+			'https://sub3.dev/examples/cloudflare/README.md',
+			'https://sub3.dev/examples/frameworks.md',
+			"The session token's `aud` is exactly `APP_ORIGIN`",
+			'The fragment replaces any `#hash`',
+			"**Never change the merchant's `url`**"
+		])
+			expect(raw).toContain(text);
+		// Every example file the guide names is served.
+		for (const [, path] of raw.matchAll(/https:\/\/sub3\.dev\/examples\/([^)\s`]+)/g))
+			expect(Object.keys(sources), path).toContain(path.replace(/[.,:;]$/, ''));
+	});
+
+	it('is served unchanged on production and the sandbox, and localized only for local', () => {
+		const local = {
+			api: 'http://127.0.0.1:8317',
+			site: 'http://localhost:5317',
+			chainId: 5042002,
+			note: '> NOTE\n\n'
+		};
+		expect(serveGuide(raw, 'production', local)).toBe(raw);
+		expect(serveGuide(raw, 'sandbox', local)).toBe(raw);
+		const served = serveGuide(raw, 'local', local);
+		expect(served).toContain('http://localhost:5317/llms.txt');
+		expect(served).toContain('> NOTE');
+		expect(served).toContain('https://sandbox.sub3.dev/dashboard');
+	});
+
 	it('points people to the guide and the specification first', () => {
 		const firstText = raw.split('\n').find((line, i) => i > 0 && line.trim());
 		expect(firstText).toContain('https://sub3.dev/docs');
@@ -102,22 +203,22 @@ describe('llms.txt', () => {
 	});
 
 	it('stays short enough to read in one fetch', () => {
-		expect(raw.split(/\s+/).length).toBeLessThan(5000);
+		expect(raw.split(/\s+/).length).toBeLessThan(6000);
 	});
 
 	it('localizes URLs and chain ids and inserts the environment note before the first rule', () => {
-		const sandbox = localize(raw, {
+		const local = localize(raw, {
 			api: 'https://api.test',
 			site: 'https://site.test',
 			chainId: 5042002,
 			note: '> NOTE\n\n'
 		});
-		expect(sandbox).not.toContain('https://sub3.dev');
-		expect(sandbox).not.toContain('https://api.sub3.dev');
-		expect(sandbox).toContain('https://site.test/llms.txt');
-		expect(sandbox).not.toContain('"chainId": 5042,');
-		expect(sandbox.indexOf('> NOTE')).toBeLessThan(sandbox.indexOf('## Which call'));
-		expect(sandbox.indexOf('> NOTE')).toBeGreaterThan(sandbox.indexOf('The one sentence'));
+		expect(local).not.toContain('https://sub3.dev');
+		expect(local).not.toContain('https://api.sub3.dev');
+		expect(local).toContain('https://site.test/llms.txt');
+		expect(local).not.toContain('"chainId": 5042,');
+		expect(local.indexOf('> NOTE')).toBeLessThan(local.indexOf('## Which call'));
+		expect(local.indexOf('> NOTE')).toBeGreaterThan(local.indexOf('Agents, before anything else'));
 	});
 });
 
@@ -144,12 +245,22 @@ describe('/docs (human.md)', () => {
 			expect(Object.keys(sources), path).toContain(path);
 	});
 
+	it('starts with the sentence for agents and sends people to the dashboard first', () => {
+		expect(humanRaw).toContain(`\n> ${promptFor('acme/app', 'https://sub3.dev')}\n`);
+		const step1 = humanRaw.slice(
+			humanRaw.indexOf('## 1.'),
+			humanRaw.indexOf('<summary>Advanced: automate setup')
+		);
+		expect(step1).toContain('%SANDBOX_SITE%/dashboard');
+		expect(step1).not.toContain('sub3.mjs');
+	});
+
 	it('has the seven steps, with stable anchors and copyable code', () => {
 		const { title, html, toc } = render(humanRaw);
 		expect(title).toBe('Add sub3 to your app');
 		expect(toc.map((h) => h.id)).toEqual([
 			'what-you-ll-build',
-			'register-your-handle-and-create-a-product',
+			'create-your-handle-and-product-in-the-dashboard',
 			'show-your-logo',
 			'add-sign-in',
 			'add-checkout-buttons',
@@ -167,14 +278,22 @@ describe('/docs (human.md)', () => {
 		expect(slug('1. Register your handle')).toBe('register-your-handle');
 	});
 
-	it("uses this deployment's URLs, except where it names a network on purpose", () => {
+	it('is the same on production and the sandbox, naming both networks', () => {
+		const text = localizeHuman(humanRaw);
+		expect(text).not.toMatch(/%[A-Z_]+%/);
+		expect(text).toContain('https://sandbox.sub3.dev/dashboard');
+		expect(text).toContain('https://sub3.dev/dashboard');
+		expect(text).toContain('`SUB3_ENVIRONMENT=production`');
+	});
+
+	it('uses the local URLs locally, except where it names a network on purpose', () => {
 		const text = localizeHuman(humanRaw, { api: 'https://api.test', site: 'https://site.test' });
 		expect(text).not.toMatch(/%[A-Z_]+%/);
-		expect(text).toContain('https://site.test/dashboard');
+		expect(text).toContain('https://site.test/llms.txt');
 		expect(text).toContain('https://api.test/.well-known/jwks.json');
-		expect(text).toContain('https://sandbox.sub3.dev');
+		expect(text).toContain('https://sandbox.sub3.dev/dashboard');
 		// "Go live" names production itself, wherever the guide is served.
-		expect(text).toContain('`https://sub3.dev` and `https://api.sub3.dev`');
+		expect(text).toContain('`https://sub3.dev` and\n   `https://api.sub3.dev`');
 	});
 });
 

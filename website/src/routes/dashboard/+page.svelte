@@ -389,7 +389,7 @@
 	}
 
 	const productRef = $derived(detail ? `${handle}/${detail.record.key}` : '');
-	const prompt = $derived(productRef ? promptFor(productRef, origin) : '');
+	const prompt = $derived(productRef ? promptFor(productRef) : '');
 	const domain = $derived(merchant ? domainOf(merchant.record.url, LOCAL) : null);
 	const pending = $derived(
 		merchant && merchant.record.pendingOwner.toLowerCase() !== ZERO_ADDRESS

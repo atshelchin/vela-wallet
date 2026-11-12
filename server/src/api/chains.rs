@@ -68,6 +68,17 @@ pub fn load(env: &Env) -> Result<Network, ApiError> {
     validate_decimals(&network)?;
     validate_environment(&network, environment.as_deref())?;
     network.rpcs = rpc_urls(env, network.id);
+    // The network's public endpoint (the one wallets are given) is the last resort behind the configured ones.
+    let public = network
+        .wallet
+        .as_ref()
+        .and_then(|w| w.get("rpcUrls"))
+        .and_then(|u| u.get(0))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    if let Some(public) = public.filter(|u| u.starts_with("https://") && !network.rpcs.contains(u)) {
+        network.rpcs.push(public);
+    }
     Ok(network)
 }
 
@@ -152,6 +163,19 @@ pub async fn send(network: &Network, body: &Value) -> Result<Value, ApiError> {
     send_rpc(network.id, &network.rpcs, body).await
 }
 
+/// As `send`, starting with the `start`-th endpoint (wrapping around): a retry goes to another node first.
+async fn send_from(network: &Network, body: &Value, start: usize) -> Result<Value, ApiError> {
+    if network.rpcs.is_empty() {
+        return send(network, body).await;
+    }
+    let n = network.rpcs.len();
+    let rotated: Vec<String> = (0..n).map(|i| network.rpcs[(start + i) % n].clone()).collect();
+    send_rpc(network.id, &rotated, body).await
+}
+
+/// How often the calls of a batch that came back with an error are sent again, each time to the next endpoint.
+const CALL_RETRIES: usize = 2;
+
 async fn send_rpc(id: u64, urls: &[String], body: &Value) -> Result<Value, ApiError> {
     let mut last = ApiError::unavailable(&format!("no RPC endpoint for chain {id}"));
     for (i, url) in urls.iter().enumerate() {
@@ -205,23 +229,47 @@ pub async fn calls_at(network: &Network, calls: &[Bytes], block: &str) -> Result
     Ok(results)
 }
 
+/// Sends the calls as one JSON-RPC batch. Calls that come back with an error (a rate limit, a node that has not
+/// seen `block` yet) are sent again, to the next endpoint, up to CALL_RETRIES times.
 async fn batch(network: &Network, contract: Address, calls: &[Bytes], block: &str) -> Result<Vec<Bytes>, ApiError> {
-    let batch: Vec<Value> = calls
-        .iter()
-        .enumerate()
-        .map(|(i, data)| {
-            json!({ "jsonrpc": "2.0", "id": i, "method": "eth_call", "params": [{ "to": contract, "data": data }, block] })
-        })
-        .collect();
-    let answer = send(network, &Value::Array(batch)).await?;
-    let items = answer.as_array().ok_or_else(|| ApiError::unavailable("RPC did not answer the batch"))?;
-    let mut results = vec![None; calls.len()];
-    for item in items {
-        let Some(i) = item.get("id").and_then(Value::as_u64).map(|i| i as usize).filter(|i| *i < calls.len()) else {
-            continue;
+    let mut results: Vec<Option<Bytes>> = vec![None; calls.len()];
+    for attempt in 0..=CALL_RETRIES {
+        let pending: Vec<usize> = (0..calls.len()).filter(|&i| results[i].is_none()).collect();
+        if pending.is_empty() {
+            break;
+        }
+        if attempt > 0 {
+            sleep_ms(150 * attempt as u64).await;
+        }
+        let request: Vec<Value> = pending
+            .iter()
+            .map(|&i| {
+                json!({ "jsonrpc": "2.0", "id": i, "method": "eth_call",
+                    "params": [{ "to": contract, "data": calls[i] }, block] })
+            })
+            .collect();
+        let answer = match send_from(network, &Value::Array(request), attempt).await {
+            Ok(answer) => answer,
+            Err(error) if attempt < CALL_RETRIES => {
+                worker::console_warn!("eth_call batch attempt {} failed: {}", attempt, error.message);
+                continue;
+            }
+            Err(error) => return Err(error),
         };
-        if let Some(result) = item.get("result").and_then(Value::as_str) {
-            results[i] = result.parse::<Bytes>().ok();
+        let Some(items) = answer.as_array() else { continue };
+        for item in items {
+            let Some(i) = item.get("id").and_then(Value::as_u64).map(|i| i as usize).filter(|i| *i < calls.len())
+            else {
+                continue;
+            };
+            match item.get("result").and_then(Value::as_str) {
+                Some(result) => results[i] = result.parse::<Bytes>().ok(),
+                None => worker::console_warn!(
+                    "eth_call attempt {} failed: {}",
+                    attempt,
+                    item.get("error").unwrap_or(&Value::Null)
+                ),
+            }
         }
     }
     results.into_iter().map(|r| r.ok_or_else(|| ApiError::unavailable("an eth_call failed"))).collect()

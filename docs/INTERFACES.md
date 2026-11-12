@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | v1 (contract ABI v2, HTTP API v1) |
-| Status | Frozen once Arc Mainnet is live; until then may change, recorded in the changelog (§9) |
+| Status | **Frozen** since release v2.0.0 (2026-11-12), with Sub3Checkout live on Arc Mainnet. Changes follow §0 |
 | Read it at | https://sub3.dev/spec · Markdown: https://sub3.dev/spec.md · ABI: https://sub3.dev/abi.json |
 | Source | `docs/INTERFACES.md` in the sub3 repository |
 
@@ -608,6 +608,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-12 | **v2.0.0: frozen.** Sub3Checkout `0x5F7c…dF7` on Arc Mainnet and Arc Testnet; API v1 at https://sub3.dev and https://sub3.dev/sandbox. From here on only the changes §0 allows |
 | 2026-11-12 | `/checkout` also works when opened directly (a shared link): no site to return to, the merchant's verified domain shown instead |
 | 2026-11-12 | One domain: the sandbox moved from `sandbox.sub3.dev` and `api-sandbox.sub3.dev` to `https://sub3.dev/sandbox`, and the production API from `api.sub3.dev` to `https://sub3.dev` (`/v1`, `/relay`, `/.well-known/jwks.json` under each base). The sandbox's token issuer is `https://sub3.dev/sandbox`. Sub3Checkout deployed at `0x5F7c…dF7` on Arc Mainnet and Arc Testnet |
 | 2026-11-12 | Specification rewritten in English as "sub3 Specification v1" and published at `/spec`, `/spec.md`, with the ABI at `/abi.json`. Corrected to match the code: the login result also carries `siwe`; checkout `txHash` can be `null`; cancel reasons listed; `/v1/stats` includes `feesUnits`; `Initialized` event; registration `Paid` uses `merchantFee()`; logo URLs may be any same-origin reference; deployment records list their real fields |

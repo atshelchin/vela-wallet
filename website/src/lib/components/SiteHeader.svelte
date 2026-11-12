@@ -2,15 +2,19 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Logo from './Logo.svelte';
+	import EnvironmentSwitch from './EnvironmentSwitch.svelte';
 </script>
 
 <header class="site">
-	<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
+	<div class="left">
+		<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
+		<EnvironmentSwitch />
+	</div>
 	<nav>
 		<a href={resolve('/docs')} aria-current={page.route.id === '/docs' ? 'page' : undefined}>Docs</a
 		>
-		<a href={resolve('/spec')}>Spec</a>
-		<a href={resolve('/llms.txt')}>llms.txt</a>
+		<a class="secondary" href={resolve('/spec')}>Spec</a>
+		<a class="secondary" href={resolve('/llms.txt')}>llms.txt</a>
 		<a class="button primary" href={resolve('/dashboard')}>Dashboard</a>
 	</nav>
 </header>
@@ -22,6 +26,11 @@
 		justify-content: space-between;
 		gap: 16px;
 		height: 72px;
+	}
+	.left {
+		display: flex;
+		align-items: center;
+		gap: 16px;
 	}
 	.home {
 		color: var(--text);
@@ -41,6 +50,12 @@
 	nav a:not(.button):hover,
 	nav a[aria-current='page'] {
 		color: var(--text);
+	}
+	@media (max-width: 600px) {
+		/* Spec and llms.txt stay in the footer; the network switch matters more here. */
+		nav .secondary {
+			display: none;
+		}
 	}
 	@media (max-width: 480px) {
 		nav {

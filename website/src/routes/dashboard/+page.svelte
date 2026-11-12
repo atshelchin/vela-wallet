@@ -7,11 +7,13 @@
 	import ConnectWallet from '#lib/components/ConnectWallet.svelte';
 	import ItemEditor from '#lib/components/ItemEditor.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import EnvironmentSwitch from '#lib/components/EnvironmentSwitch.svelte';
 	import PhoneStatus from '#lib/components/PhoneStatus.svelte';
 	import type { WalletLink } from '#lib/dapp/link.ts';
 	import { approveAndSend, send, type Step } from '#lib/dapp/pay.ts';
 	import { network, type Network } from '#lib/api.ts';
-	import { API, LOCAL, LOCAL_ANVIL } from '#lib/config.ts';
+	import { API, ENVIRONMENT, LOCAL, LOCAL_ANVIL } from '#lib/config.ts';
+	import { SANDBOX_SITE } from '#lib/docs/sites.ts';
 	import { balanceOf, merchantFee, type Receipt, type StatsRecord } from '#lib/contract.ts';
 	import { localWallet } from '#lib/dapp/local.ts';
 	import { friendly } from '#lib/errors.ts';
@@ -404,7 +406,10 @@
 
 <main class="page stack">
 	<header class="top">
-		<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
+		<div class="row left">
+			<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
+			<EnvironmentSwitch />
+		</div>
 		{#if link}
 			<div class="row account">
 				{#if link.kind === 'local'}<span class="pill">Local test wallet</span>{/if}
@@ -442,6 +447,13 @@
 			<p class="muted">
 				Connect the wallet that owns your merchant, or the one to register it with.
 			</p>
+			{#if ENVIRONMENT === 'production'}
+				<p class="small muted">
+					New to sub3? Try everything first on the
+					<a href="{SANDBOX_SITE}/dashboard" rel="external">sandbox</a>, with free test USDC. This
+					is Arc Mainnet: registering and paying use real USDC.
+				</p>
+			{/if}
 			<div class="card raised">
 				{#if origin}<ConnectWallet {origin} purpose="manage your merchant" onlinked={linked} />{/if}
 			</div>
@@ -962,6 +974,9 @@
 		align-items: center;
 		justify-content: space-between;
 		height: 72px;
+	}
+	.left {
+		gap: 16px;
 	}
 	.account {
 		gap: 6px;

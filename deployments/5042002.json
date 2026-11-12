@@ -1,0 +1,16 @@
+{
+  "environment": "sandbox",
+  "chainId": 5042002,
+  "name": "Arc Testnet",
+  "abi": "interfaces/abi/Sub3Checkout.v2.json",
+  "salt": "sub3.checkout.v2",
+  "initialized": false,
+  "address": null,
+  "token": "0x3600000000000000000000000000000000000000",
+  "decimals": 6,
+  "treasury": "0xEf33771897CadcA768DE0e267dE4c328EBA0f7De",
+  "deployTx": null,
+  "block": null,
+  "api": "https://sub3-api-testnet.atshelchin.workers.dev",
+  "site": "https://sub3-testnet.atshelchin.workers.dev"
+}

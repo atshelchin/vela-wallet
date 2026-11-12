@@ -1,657 +1,592 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
-import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
-/// @title Sub3Checkout
-/// @notice Subscription and credit-pack payments for products that developers register on chain. A developer creates a product
-///         with its plans from their wallet; anyone can then subscribe to a plan at exactly the price the product
-///         owner set. Each payment is split in the same transaction between the product's payee and the treasury;
-///         the contract never holds funds. The contract also keeps the statistics and paginated lists that the
-///         sub3.dev dashboard reads directly.
-/// @dev One deployment per chain, each accepting exactly one 6-decimal USD stablecoin. Not upgradeable, no pause.
-///      The contract owner (sub3's treasury Safe) can only change the treasury. A developer registers a product on
-///      each chain they want to be paid on; created by the same wallet with the same salt, it has the same id
-///      everywhere.
-contract Sub3Checkout is Ownable2Step {
+/// @title Sub3Checkout (v2)
+/// @notice Merchants, their products, and payments for them in one 6-decimal USD stablecoin.
+///
+///         A merchant registers a permanent handle (`acme`) for `merchantFee()`. Its owner wallet, payout address and
+///         website can change; the handle never does. Each product (`acme/app`) sells three kinds of items:
+///
+///         - Tier: a monthly price and a level. A user holds at most one tier of a product at a time (a membership).
+///           Buying 12 months costs 10. The same tier can be renewed at any time; a strictly higher level replaces
+///           the current tier at once (`upgrade`); anything else waits until the membership has ended.
+///         - Lifetime: a one-time price for something owned for good. Independent of tiers.
+///         - Pack: a price and a number of credits. Repeatable; credits are kept by the merchant, off chain, and
+///           the contract keeps the receipt.
+///
+///         Each payment is split in the same transaction between the merchant's payout address and the treasury;
+///         the contract never holds funds.
+/// @dev No owner, not upgradeable, no pause. The constructor takes only the treasury (sub3's Safe, the same address
+///      on every chain; its signers change inside the Safe), so the CREATE2 address is the same on every chain. The
+///      chain's stablecoin is set once by the treasury with `initialize`; until then nothing can be bought. Amounts
+///      are in the token's units; the dollar constants below are scaled from 6 decimals to the token's decimals.
+contract Sub3Checkout {
     using SafeERC20 for IERC20;
 
-    /// @dev `creator` and `salt` give the id (`productIdOf`); kept so that the product can be registered on
-    ///      another chain under the same id, by the creator, after its ownership has moved.
-    struct Product {
+    /// @dev Values are part of the ABI (events, receipts). Registration appears only in `Paid`.
+    enum Kind {
+        Registration,
+        Tier,
+        Lifetime,
+        Pack
+    }
+
+    struct Merchant {
         address owner;
+        uint48 registeredAt;
         address pendingOwner;
         address payTo;
-        address creator;
-        bytes32 salt;
+        string handle;
+        string url;
+    }
+
+    struct Product {
+        bytes32 merchantId;
+        uint48 createdAt;
+        string key;
         string name;
     }
 
-    /// @param price  Price per period, in token units (6 decimals, USD).
-    /// @param period Length of one period in seconds; 0 means lifetime, or a credit pack when creditsPerPack > 0.
-    /// @param active Whether the plan can be bought. Existing subscriptions are unaffected either way.
-    struct Plan {
-        uint96 price;
-        uint32 period;
+    /// @param level   Tier only: upgrades go to a strictly higher level. Zero for other kinds.
+    /// @param price   Tier: per month. Lifetime: once. Pack: per pack. Never zero for an existing item.
+    /// @param credits Pack only: credits per pack. Zero for other kinds.
+    /// @param active  Whether it can be bought. Memberships, lifetime items and receipts are unaffected either way.
+    struct Item {
+        Kind kind;
         bool active;
-        uint8 index; // position in the product's plan list
-        string name;
-    }
-
-    struct PlanInput {
-        bytes32 planId;
+        uint8 index; // position in the product's item list
+        uint16 level;
         uint96 price;
-        uint32 period;
+        uint96 credits;
+        string key;
         string name;
     }
 
-    /// @dev A subscription on this chain is one interval [start, end). It counts only while
-    ///      start <= block.timestamp < end, so time scheduled for the future grants nothing before it begins.
-    struct Subscription {
+    struct ItemInput {
+        Kind kind;
+        uint16 level;
+        uint96 price;
+        uint96 credits;
+        bool active;
+        string key;
+        string name;
+    }
+
+    /// @notice A user's tier of a product. It counts while start <= block.timestamp < end. `start` begins the
+    ///         current generation; allowance cycles are the MONTH-long intervals from it. A purchase after expiry
+    ///         or an upgrade starts a new generation; every change increases `revision`.
+    struct Membership {
+        bytes32 tierId;
         uint64 start;
         uint64 end;
+        uint32 generation;
+        uint32 revision;
     }
 
-    /// @notice One authoritative recurring membership. Renewal preserves anchor/period; replacement starts a generation.
-    struct Membership {
-        bytes32 planId;
-        uint64 generation;
-        uint64 revision;
-        uint64 anchor;
-        uint64 end;
-        uint32 period;
-        uint32 tier;
-    }
-
-    struct MembershipOrder {
+    /// @notice Immutable receipt of a payment, looked up by (payer, orderId).
+    /// @param action Tiers: PURCHASE, RENEWAL or UPGRADE. Lifetime and packs: PURCHASE.
+    /// @param units  Months for tiers, packs for packs, 1 for lifetime.
+    /// @param credits Packs: credits granted by this payment. Zero otherwise.
+    /// @param generation, revision Tiers: the membership after this payment. Zero otherwise.
+    struct Order {
         bytes32 productId;
-        bytes32 planId;
+        bytes32 itemId;
         address beneficiary;
-        uint64 generation;
-        uint64 revision;
-        uint64 blockNumber;
-        uint8 action; // 1 purchase, 2 renewal, 3 immediate upgrade
-    }
-
-    /// @notice Immutable proof of a credit-pack purchase. Credits are fulfilled and consumed by the developer.
-    /// @dev Look up by (payer, orderId); a zero beneficiary means no such credit purchase.
-    struct CreditPurchase {
-        bytes32 productId;
-        bytes32 planId;
-        address beneficiary;
+        Kind kind;
+        uint8 action;
+        uint16 units;
         uint48 paidAt;
-        uint16 quantity;
-        uint96 price;
-        uint96 creditsPerPack;
+        uint96 amount;
+        uint96 credits;
         uint64 blockNumber;
+        uint32 generation;
+        uint32 revision;
     }
 
-    struct CreditOrder {
+    struct Receipt {
+        address payer;
+        bytes32 orderId;
+        Order order;
+    }
+
+    struct OrderRef {
         address payer;
         bytes32 orderId;
     }
 
-    /// @dev Totals since creation, in one storage slot. `revenue` is what payers paid; the payee received
-    ///      `revenue - fees`. uint96 holds 7.9e22 dollars; uint32 counts four billion payments.
+    /// @dev `revenue` is what payers paid; the merchant received `revenue - fees`. Registration fees are not
+    ///      included (they are `merchantFee()` times the number of merchants).
     struct Stats {
         uint96 revenue;
         uint96 fees;
         uint32 payments;
-        uint32 subscribers; // distinct beneficiaries
+        uint32 customers; // distinct beneficiaries
     }
 
-    /// @dev Two storage slots per payment.
-    struct PaymentRecord {
-        address beneficiary;
-        uint48 paidAt;
-        uint16 periods; // billing periods for subscriptions; pack quantity for credits
-        uint8 planIndex;
-        address payer;
-        uint96 amount;
-    }
-
-    struct Payment {
-        bytes32 planId;
-        address payer;
-        address beneficiary;
-        uint256 amount;
-        uint256 fee;
-        uint16 periods;
-        uint48 paidAt;
-    }
-
-    /// @notice 1% of each payment, rounded down.
+    /// @notice 1% of each payment, rounded down, plus `feeFlat()`.
     uint256 public constant FEE_BPS = 100;
-    /// @notice $0.05 per payment.
-    uint256 public constant FEE_FLAT = 50_000;
-    /// @notice $0.10.
-    uint256 public constant MIN_PRICE = 100_000;
-    uint256 public constant MAX_PERIODS = 120;
-    uint256 public constant MAX_PLANS = 32;
+    /// @dev Dollar amounts in 6-decimal units; see feeFlat(), minPrice() and merchantFee() for token units.
+    uint256 private constant FEE_FLAT_6 = 50_000; // $0.05
+    uint256 private constant MIN_PRICE_6 = 100_000; // $0.10
+    uint256 private constant MERCHANT_FEE_6 = 20_000_000; // $20
+    /// @notice One month of a tier. A year is 12 of them (360 days) and costs 10.
+    uint64 public constant MONTH = 30 days;
+    /// @notice Most months, or packs, in one payment.
+    uint256 public constant MAX_UNITS = 120;
+    uint256 public constant MAX_ITEMS = 32;
+    uint256 public constant MAX_KEY_LENGTH = 32;
+    uint256 public constant MIN_HANDLE_LENGTH = 3;
     uint256 public constant MAX_NAME_LENGTH = 64;
-    /// @notice Expiry of a one-time purchase.
-    uint64 public constant LIFETIME = type(uint64).max;
+    uint256 public constant MAX_URL_LENGTH = 200;
 
-    IERC20 public immutable token;
-    address public treasury;
+    uint8 public constant PURCHASE = 1;
+    uint8 public constant RENEWAL = 2;
+    uint8 public constant UPGRADE = 3;
 
+    address public immutable treasury;
+    /// @notice The chain's USD stablecoin, set once by `initialize`. Zero before.
+    IERC20 public token;
+    /// @dev 10 ** (token decimals - 6); shares a slot with `token`.
+    uint64 private _scale;
+
+    mapping(bytes32 merchantId => Merchant) private _merchants;
     mapping(bytes32 productId => Product) private _products;
-    mapping(bytes32 productId => bytes32[]) private _planIds;
-    mapping(bytes32 productId => mapping(bytes32 planId => Plan)) private _plans;
-    mapping(bytes32 productId => mapping(bytes32 planId => mapping(address user => Subscription))) private
-        _subscriptions;
-    /// @notice Whether `payer` has used `orderId`. A payment retried with the same order id cannot succeed twice.
-    mapping(address payer => mapping(bytes32 orderId => bool)) public orderUsed;
-    mapping(bytes32 productId => mapping(bytes32 planId => uint96)) public creditsPerPack;
-    mapping(address payer => mapping(bytes32 orderId => CreditPurchase)) private _creditPurchases;
-    mapping(bytes32 productId => mapping(bytes32 planId => mapping(address user => bool))) private _creditBuyers;
-    mapping(bytes32 productId => mapping(address user => CreditOrder[])) private _creditOrders;
-    mapping(bytes32 productId => bool) public membershipEnabled;
-    mapping(bytes32 productId => mapping(bytes32 planId => uint32)) public planTier;
+    mapping(bytes32 productId => bytes32[]) private _itemIds;
+    mapping(bytes32 productId => mapping(bytes32 itemId => Item)) private _items;
     mapping(bytes32 productId => mapping(address user => Membership)) private _memberships;
-    mapping(address payer => mapping(bytes32 orderId => MembershipOrder)) private _membershipOrders;
+    mapping(bytes32 productId => mapping(bytes32 itemId => mapping(address user => bool))) private _lifetimes;
+    mapping(address payer => mapping(bytes32 orderId => Order)) private _orders;
 
-    // Statistics and lists for the dashboard.
+    // Statistics and lists.
     Stats private _global;
-    bytes32[] private _allProducts;
-    mapping(address owner => bytes32[]) private _ownerProducts;
-    mapping(bytes32 productId => uint256) private _ownerProductPosition; // index + 1 in the owner's list
+    mapping(bytes32 merchantId => Stats) private _merchantStats;
     mapping(bytes32 productId => Stats) private _productStats;
-    mapping(bytes32 productId => mapping(bytes32 planId => Stats)) private _planStats;
-    mapping(bytes32 productId => PaymentRecord[]) private _payments;
-    mapping(bytes32 productId => address[]) private _subscribers;
-    mapping(bytes32 productId => mapping(address user => bool)) private _isSubscriber;
+    mapping(bytes32 productId => mapping(bytes32 itemId => Stats)) private _itemStats;
+    mapping(address user => bool) private _isCustomer;
+    mapping(bytes32 merchantId => mapping(address user => bool)) private _isMerchantCustomer;
+    mapping(bytes32 productId => mapping(address user => bool)) private _isProductCustomer;
+    mapping(bytes32 productId => mapping(bytes32 itemId => mapping(address user => bool))) private _isItemCustomer;
+    bytes32[] private _allMerchants;
+    bytes32[] private _allProducts;
+    mapping(address owner => bytes32[]) private _ownerMerchants;
+    mapping(bytes32 merchantId => uint256) private _ownerMerchantPosition; // index + 1 in the owner's list
+    mapping(bytes32 merchantId => bytes32[]) private _merchantProducts;
+    mapping(bytes32 productId => address[]) private _customers;
     mapping(address user => bytes32[]) private _userProducts;
+    mapping(bytes32 productId => OrderRef[]) private _productOrders;
+    mapping(bytes32 productId => mapping(address user => OrderRef[])) private _userOrders;
 
-    event ProductCreated(bytes32 indexed productId, address indexed owner, bytes32 salt);
-    event ProductUpdated(bytes32 indexed productId, address payTo, string name);
-    event ProductOwnershipTransferStarted(
-        bytes32 indexed productId, address indexed previousOwner, address indexed newOwner
-    );
-    event ProductOwnershipTransferred(
-        bytes32 indexed productId, address indexed previousOwner, address indexed newOwner
-    );
-    event PlanSet(
-        bytes32 indexed productId, bytes32 indexed planId, uint96 price, uint32 period, bool active, string name
-    );
-    event Subscribed(
+    event Initialized(address indexed token, uint8 decimals);
+    event MerchantRegistered(bytes32 indexed merchantId, address indexed owner, string handle);
+    event MerchantUpdated(bytes32 indexed merchantId, address payTo, string url);
+    event MerchantTransferStarted(bytes32 indexed merchantId, address indexed owner, address indexed newOwner);
+    event MerchantTransferred(bytes32 indexed merchantId, address indexed previousOwner, address indexed newOwner);
+    event ProductCreated(bytes32 indexed productId, bytes32 indexed merchantId, string key);
+    event ProductUpdated(bytes32 indexed productId, string name);
+    event ItemSet(
         bytes32 indexed productId,
-        bytes32 indexed planId,
+        bytes32 indexed itemId,
+        Kind kind,
+        uint16 level,
+        uint96 price,
+        uint96 credits,
+        bool active,
+        string key,
+        string name
+    );
+    /// @notice Every payment, registration included: summing `amount` and `fee` gives all revenue and all fees.
+    event Paid(
+        bytes32 indexed merchantId,
+        bytes32 indexed productId,
         address indexed beneficiary,
         address payer,
-        address payTo,
+        Kind kind,
+        bytes32 itemId,
+        uint16 units,
         uint256 amount,
         uint256 fee,
-        uint16 periods,
-        uint64 startsAt,
-        uint64 expiresAt,
         bytes32 orderId
     );
-    event TreasuryChanged(address indexed previousTreasury, address indexed newTreasury);
-    event CreditPlanSet(bytes32 indexed productId, bytes32 indexed planId, uint96 creditsPerPack);
     event MembershipChanged(
         bytes32 indexed productId,
         address indexed user,
-        bytes32 indexed planId,
-        uint64 generation,
-        uint64 revision,
+        bytes32 indexed tierId,
         uint8 action,
-        bytes32 orderId
-    );
-    event CreditsPurchased(
-        bytes32 indexed productId,
-        bytes32 indexed planId,
-        address indexed beneficiary,
-        address payer,
-        uint16 quantity,
-        uint256 credits,
-        uint256 amount,
-        uint256 fee,
+        uint32 generation,
+        uint32 revision,
+        uint64 start,
+        uint64 end,
         bytes32 orderId
     );
 
     error ZeroAddress();
-    error NotSixDecimals();
-    error PriceTooLow();
-    error InvalidPeriods();
-    error ZeroOrderId();
-    error OrderUsed();
-    error AlreadyLifetime();
-    error ExpiryOverflow();
-    error RenounceDisabled();
+    error UnsupportedDecimals();
+    error NotTreasury();
+    error AlreadyInitialized();
+    error NotInitialized();
+    error InvalidKey();
+    error NameTooLong();
+    error UrlTooLong();
+    error HandleTaken();
+    error UnknownMerchant();
+    error NotMerchantOwner();
+    error NotPendingOwner();
     error ProductExists();
     error UnknownProduct();
-    error NotProductOwner();
-    error NotPendingProductOwner();
-    error UnknownPlan();
-    error PlanInactive();
+    error InvalidItem();
+    error DuplicateItem();
+    error TooManyItems();
+    error WrongKind();
+    error PriceTooLow();
+    error UnknownItem();
+    error ItemInactive();
     error TermsChanged();
-    error TooManyPlans();
-    error NameTooLong();
-    error WrongPlanType();
-    error InvalidCredits();
+    error InvalidUnits();
     error PaymentOverflow();
-    error DuplicatePlan();
-    error ActiveMembership();
+    error ZeroOrderId();
+    error OrderUsed();
+    error TierMismatch();
+    error NoActiveMembership();
+    error NotAnUpgrade();
     error MembershipChangedSinceQuote();
-    error InvalidTier();
-    error NotBeneficiary();
+    error AlreadyOwned();
 
-    modifier onlyProductOwner(bytes32 productId) {
-        if (_products[productId].owner != msg.sender) revert NotProductOwner();
+    modifier onlyMerchantOwner(bytes32 merchantId) {
+        if (_merchants[merchantId].owner != msg.sender) revert NotMerchantOwner();
         _;
     }
 
-    constructor(IERC20 token_, address treasury_, address owner_) Ownable(owner_) {
-        if (address(token_) == address(0) || treasury_ == address(0)) revert ZeroAddress();
-        if (IERC20Metadata(address(token_)).decimals() != 6) revert NotSixDecimals();
-        token = token_;
+    modifier onlyProductOwner(bytes32 productId) {
+        if (_products[productId].createdAt == 0) revert UnknownProduct();
+        if (_merchants[_products[productId].merchantId].owner != msg.sender) revert NotMerchantOwner();
+        _;
+    }
+
+    constructor(address treasury_) {
+        if (treasury_ == address(0)) revert ZeroAddress();
         treasury = treasury_;
-        emit TreasuryChanged(address(0), treasury_);
     }
 
-    // --- products (developers) ---
-
-    /// @notice The id of the product `creator` creates with `salt`: the same on every chain.
-    function productIdOf(address creator, bytes32 salt) public pure returns (bytes32) {
-        return keccak256(abi.encode(creator, salt));
+    /// @notice Set this chain's USD stablecoin (6 to 18 decimals). Only the treasury, only once.
+    function initialize(IERC20 token_) external {
+        if (msg.sender != treasury) revert NotTreasury();
+        if (address(token) != address(0)) revert AlreadyInitialized();
+        if (address(token_) == address(0)) revert ZeroAddress();
+        uint8 decimals = IERC20Metadata(address(token_)).decimals();
+        if (decimals < 6 || decimals > 18) revert UnsupportedDecimals();
+        token = token_;
+        _scale = uint64(10 ** (decimals - 6));
+        emit Initialized(address(token_), decimals);
     }
 
-    /// @notice Register a product owned by the caller, with its first plans.
-    function createProduct(bytes32 salt, address payTo, string calldata name, PlanInput[] calldata plans)
+    /// @notice $0.05 in token units: the flat part of each payment's fee.
+    function feeFlat() public view returns (uint256) {
+        return FEE_FLAT_6 * _scale;
+    }
+
+    /// @notice $0.10 in token units: the lowest price of any item.
+    function minPrice() public view returns (uint256) {
+        return MIN_PRICE_6 * _scale;
+    }
+
+    /// @notice $20 in token units: the one-time price of a merchant handle, paid entirely to the treasury.
+    function merchantFee() public view returns (uint256) {
+        return MERCHANT_FEE_6 * _scale;
+    }
+
+    // --- ids: anyone can compute them from the readable keys ---
+
+    /// @notice `keccak256("acme")`.
+    function merchantIdOf(string memory handle) public pure returns (bytes32) {
+        return keccak256(bytes(handle));
+    }
+
+    /// @notice `keccak256("acme/app")`.
+    function productIdOf(string memory handle, string memory key) public pure returns (bytes32) {
+        return keccak256(bytes(string.concat(handle, "/", key)));
+    }
+
+    /// @notice `keccak256("pro")`, unique within its product.
+    function itemIdOf(string memory key) public pure returns (bytes32) {
+        return keccak256(bytes(key));
+    }
+
+    // --- merchants ---
+
+    /// @notice Register `handle` (3–32 of a-z, 0-9 and inner hyphens) for the caller. Costs `merchantFee()`.
+    function registerMerchant(string calldata handle, string calldata url, address payTo)
         external
-        returns (bytes32 productId)
+        returns (bytes32 merchantId)
     {
-        return _createProduct(salt, payTo, name, plans);
-    }
-
-    /// @notice Create subscriptions and credit packs together. Zero credits means a normal subscription plan.
-    function createProductWithCredits(
-        bytes32 salt,
-        address payTo,
-        string calldata name,
-        PlanInput[] calldata plans,
-        uint96[] calldata credits
-    ) external returns (bytes32 productId) {
-        if (credits.length != plans.length) revert InvalidCredits();
-        productId = _createProduct(salt, payTo, name, plans);
-        _initialCredits(productId, plans, credits);
-    }
-
-    /// @notice Recurring tiers are mutually exclusive; credit packs remain independent. Legacy constructors stay unchanged.
-    function createMembershipProduct(
-        bytes32 salt,
-        address payTo,
-        string calldata name,
-        PlanInput[] calldata plans,
-        uint96[] calldata credits,
-        uint32[] calldata tiers
-    ) external returns (bytes32 productId) {
-        if (credits.length != plans.length || tiers.length != plans.length) {
-            revert InvalidTier();
-        }
-        productId = _createProduct(salt, payTo, name, plans);
-        _initialCredits(productId, plans, credits);
-        membershipEnabled[productId] = true;
-        for (uint256 i; i < plans.length; ++i) {
-            if (credits[i] > 0) {
-                if (tiers[i] != 0) revert InvalidTier();
-            } else {
-                if (tiers[i] == 0 || plans[i].period == 0) revert InvalidTier();
-                planTier[productId][plans[i].planId] = tiers[i];
-            }
-        }
-    }
-
-    function _initialCredits(bytes32 productId, PlanInput[] calldata plans, uint96[] calldata credits) private {
-        for (uint256 i; i < plans.length; ++i) {
-            if (credits[i] == 0) continue;
-            if (plans[i].period != 0 || creditsPerPack[productId][plans[i].planId] != 0) revert InvalidCredits();
-            creditsPerPack[productId][plans[i].planId] = credits[i];
-            emit CreditPlanSet(productId, plans[i].planId, credits[i]);
-        }
-    }
-
-    function _createProduct(bytes32 salt, address payTo, string calldata name, PlanInput[] calldata plans)
-        private
-        returns (bytes32 productId)
-    {
-        productId = productIdOf(msg.sender, salt);
-        if (_products[productId].owner != address(0)) revert ProductExists();
+        IERC20 t = _token();
+        uint256 fee = merchantFee();
+        _checkKey(handle, MIN_HANDLE_LENGTH);
+        merchantId = merchantIdOf(handle);
+        if (_merchants[merchantId].owner != address(0)) revert HandleTaken();
         if (payTo == address(0)) revert ZeroAddress();
-        if (bytes(name).length > MAX_NAME_LENGTH) revert NameTooLong();
-        _products[productId] = Product({
-            owner: msg.sender, pendingOwner: address(0), payTo: payTo, creator: msg.sender, salt: salt, name: name
+        if (bytes(url).length > MAX_URL_LENGTH) revert UrlTooLong();
+        _merchants[merchantId] = Merchant({
+            owner: msg.sender,
+            registeredAt: uint48(block.timestamp),
+            pendingOwner: address(0),
+            payTo: payTo,
+            handle: handle,
+            url: url
         });
-        _allProducts.push(productId);
-        _addOwnerProduct(msg.sender, productId);
-        emit ProductCreated(productId, msg.sender, salt);
-        emit ProductUpdated(productId, payTo, name);
-        for (uint256 i; i < plans.length; ++i) {
-            if (_plans[productId][plans[i].planId].price != 0) revert DuplicatePlan();
-            _setPlan(productId, plans[i].planId, plans[i].price, plans[i].period, true, plans[i].name);
-        }
+        _allMerchants.push(merchantId);
+        _addOwnerMerchant(msg.sender, merchantId);
+        emit MerchantRegistered(merchantId, msg.sender, handle);
+        emit MerchantUpdated(merchantId, payTo, url);
+        emit Paid(
+            merchantId, bytes32(0), msg.sender, msg.sender, Kind.Registration, bytes32(0), 1, fee, fee, bytes32(0)
+        );
+        t.safeTransferFrom(msg.sender, treasury, fee);
     }
 
-    function setProduct(bytes32 productId, address payTo, string calldata name) external onlyProductOwner(productId) {
-        if (payTo == address(0)) revert ZeroAddress();
-        if (bytes(name).length > MAX_NAME_LENGTH) revert NameTooLong();
-        Product storage p = _products[productId];
-        p.payTo = payTo;
-        p.name = name;
-        emit ProductUpdated(productId, payTo, name);
-    }
-
-    /// @notice Add a plan or change one. Existing subscriptions keep the time they paid for.
-    function setPlan(bytes32 productId, bytes32 planId, uint96 price, uint32 period, bool active, string calldata name)
+    /// @notice Change where payments go and the website whose `/.well-known/sub3.json` vouches for the merchant.
+    function setMerchant(bytes32 merchantId, address payTo, string calldata url)
         external
-        onlyProductOwner(productId)
+        onlyMerchantOwner(merchantId)
     {
-        if (membershipEnabled[productId] || creditsPerPack[productId][planId] != 0) revert WrongPlanType();
-        _setPlan(productId, planId, price, period, active, name);
+        if (payTo == address(0)) revert ZeroAddress();
+        if (bytes(url).length > MAX_URL_LENGTH) revert UrlTooLong();
+        Merchant storage m = _merchants[merchantId];
+        m.payTo = payTo;
+        m.url = url;
+        emit MerchantUpdated(merchantId, payTo, url);
     }
 
-    function setMembershipPlan(
-        bytes32 productId,
-        bytes32 planId,
-        uint96 price,
-        uint32 period,
-        uint32 tier,
-        bool active,
-        string calldata name
-    ) external onlyProductOwner(productId) {
-        if (!membershipEnabled[productId] || creditsPerPack[productId][planId] != 0) {
-            revert WrongPlanType();
+    /// @notice Start moving the merchant, with all its products, to `newOwner`; zero cancels.
+    function transferMerchant(bytes32 merchantId, address newOwner) external onlyMerchantOwner(merchantId) {
+        _merchants[merchantId].pendingOwner = newOwner;
+        emit MerchantTransferStarted(merchantId, msg.sender, newOwner);
+    }
+
+    function acceptMerchant(bytes32 merchantId) external {
+        Merchant storage m = _merchants[merchantId];
+        if (m.pendingOwner != msg.sender) revert NotPendingOwner();
+        address previous = m.owner;
+        m.owner = msg.sender;
+        m.pendingOwner = address(0);
+        _removeOwnerMerchant(previous, merchantId);
+        _addOwnerMerchant(msg.sender, merchantId);
+        emit MerchantTransferred(merchantId, previous, msg.sender);
+    }
+
+    // --- products and items (merchant owner) ---
+
+    /// @notice Create `handle/key` with its first items. The key is permanent; the name can change.
+    function createProduct(bytes32 merchantId, string calldata key, string calldata name, ItemInput[] calldata items)
+        external
+        onlyMerchantOwner(merchantId)
+        returns (bytes32 productId)
+    {
+        _checkKey(key, 1);
+        if (bytes(name).length > MAX_NAME_LENGTH) revert NameTooLong();
+        productId = productIdOf(_merchants[merchantId].handle, key);
+        if (_products[productId].createdAt != 0) revert ProductExists();
+        _products[productId] =
+            Product({merchantId: merchantId, createdAt: uint48(block.timestamp), key: key, name: name});
+        _allProducts.push(productId);
+        _merchantProducts[merchantId].push(productId);
+        emit ProductCreated(productId, merchantId, key);
+        emit ProductUpdated(productId, name);
+        for (uint256 i; i < items.length; ++i) {
+            if (_items[productId][itemIdOf(items[i].key)].price != 0) revert DuplicateItem();
+            _setItem(productId, items[i]);
         }
-        if (tier == 0 || period == 0) revert InvalidTier();
-        _setPlan(productId, planId, price, period, active, name);
-        planTier[productId][planId] = tier;
     }
 
-    /// @notice Full target price, one new period, no proration. Only the beneficiary can forfeit their old term.
+    function setProduct(bytes32 productId, string calldata name) external onlyProductOwner(productId) {
+        if (bytes(name).length > MAX_NAME_LENGTH) revert NameTooLong();
+        _products[productId].name = name;
+        emit ProductUpdated(productId, name);
+    }
+
+    /// @notice Add an item, or change one. An item's kind never changes; items are deactivated, never removed.
+    ///         Paid memberships keep their end; a changed price applies to later payments only.
+    function setItem(bytes32 productId, ItemInput calldata item) external onlyProductOwner(productId) {
+        _setItem(productId, item);
+    }
+
+    // --- payments ---
+
+    /// @notice Pay `months` months of a tier for `beneficiary`. Renews the current tier, or starts this one if the
+    ///         beneficiary has no membership running; a different running tier reverts (see `upgrade`).
+    /// @param expectedPrice The monthly price the payer agreed to; the payment fails if it changed since.
+    /// @param orderId       Chosen by the payer, unique per payer: a retried payment cannot succeed twice.
+    function subscribe(
+        bytes32 productId,
+        bytes32 tierId,
+        uint16 months,
+        address beneficiary,
+        uint96 expectedPrice,
+        bytes32 orderId
+    ) external returns (uint64 start, uint64 end) {
+        Item storage tier = _sellable(productId, tierId, Kind.Tier, expectedPrice, beneficiary);
+        Membership storage m = _memberships[productId][beneficiary];
+        uint8 action;
+        if (m.end > block.timestamp) {
+            if (m.tierId != tierId) revert TierMismatch();
+            action = RENEWAL;
+        } else {
+            m.tierId = tierId;
+            m.generation += 1;
+            m.start = uint64(block.timestamp);
+            m.end = uint64(block.timestamp);
+            action = PURCHASE;
+        }
+        return _payMembership(productId, tierId, tier, m, beneficiary, months, action, orderId);
+    }
+
+    /// @notice Replace the caller's running tier with a strictly higher level, starting now. The full price of
+    ///         `months` months of the new tier is paid and the rest of the current membership is given up, with
+    ///         no refund. Only the beneficiary can do this.
+    /// @param expectedRevision The membership revision the caller saw; any change since reverts.
     function upgrade(
         bytes32 productId,
-        bytes32 planId,
-        uint64 expectedRevision,
+        bytes32 tierId,
+        uint16 months,
+        uint32 expectedRevision,
         uint96 expectedPrice,
-        uint32 expectedPeriod,
-        uint32 expectedTier,
         bytes32 orderId
-    ) external {
-        if (!membershipEnabled[productId]) revert WrongPlanType();
+    ) external returns (uint64 start, uint64 end) {
+        Item storage tier = _sellable(productId, tierId, Kind.Tier, expectedPrice, msg.sender);
         Membership storage m = _memberships[productId][msg.sender];
+        if (m.end <= block.timestamp) revert NoActiveMembership();
         if (m.revision != expectedRevision) revert MembershipChangedSinceQuote();
-        if (m.end <= block.timestamp || m.anchor > block.timestamp) revert ActiveMembership();
-        Plan storage p = _plans[productId][planId];
-        if (p.price == 0) revert UnknownPlan();
-        if (creditsPerPack[productId][planId] != 0) revert WrongPlanType();
-        if (!p.active) revert PlanInactive();
-        if (p.price != expectedPrice || p.period != expectedPeriod || planTier[productId][planId] != expectedTier) {
-            revert TermsChanged();
-        }
-        if (expectedTier <= m.tier || planId == m.planId) revert InvalidTier();
-        if (orderId == bytes32(0)) revert ZeroOrderId();
-        if (orderUsed[msg.sender][orderId]) revert OrderUsed();
-        (uint256 total, uint256 fee, uint256 net) = _quote(p.price, 1);
-        Subscription storage sub = _subscriptions[productId][planId][msg.sender];
-        bool first = sub.end == 0;
-        m.planId = planId;
+        if (tier.level <= _items[productId][m.tierId].level) revert NotAnUpgrade();
+        m.tierId = tierId;
         m.generation += 1;
-        m.revision += 1;
-        m.anchor = uint64(block.timestamp);
-        uint256 end = block.timestamp + p.period;
-        if (end >= LIFETIME) revert ExpiryOverflow();
-        m.end = uint64(end);
-        m.period = p.period;
-        m.tier = expectedTier;
-        sub.start = m.anchor;
-        sub.end = m.end;
-        orderUsed[msg.sender][orderId] = true;
-        _recordMembership(productId, msg.sender, orderId, 3);
-        _record(productId, planId, p.index, msg.sender, 1, total, fee, first);
-        address payTo = _products[productId].payTo;
-        token.safeTransferFrom(msg.sender, payTo, net);
-        token.safeTransferFrom(msg.sender, treasury, fee);
+        m.start = uint64(block.timestamp);
+        m.end = uint64(block.timestamp);
+        return _payMembership(productId, tierId, tier, m, msg.sender, months, UPGRADE, orderId);
     }
 
-    function membershipOf(bytes32 productId, address user) external view returns (Membership memory) {
-        return _memberships[productId][user];
+    /// @notice Buy a lifetime item for `beneficiary`, once.
+    function buyLifetime(bytes32 productId, bytes32 itemId, address beneficiary, uint96 expectedPrice, bytes32 orderId)
+        external
+    {
+        Item storage item = _sellable(productId, itemId, Kind.Lifetime, expectedPrice, beneficiary);
+        if (_lifetimes[productId][itemId][beneficiary]) revert AlreadyOwned();
+        _lifetimes[productId][itemId][beneficiary] = true;
+        _pay(productId, itemId, item, beneficiary, 1, 0, PURCHASE, 0, 0, orderId);
     }
 
-    function membershipOrderOf(address payer, bytes32 orderId) external view returns (MembershipOrder memory) {
-        return _membershipOrders[payer][orderId];
-    }
-
-    function _recordMembership(bytes32 productId, address user, bytes32 orderId, uint8 action) private {
-        Membership storage m = _memberships[productId][user];
-        _membershipOrders[msg.sender][orderId] =
-            MembershipOrder(productId, m.planId, user, m.generation, m.revision, uint64(block.number), action);
-        emit MembershipChanged(productId, user, m.planId, m.generation, m.revision, action, orderId);
-    }
-
-    /// @notice Add or edit a repeatable credit pack. A plan's type cannot change after creation.
-    function setCreditPlan(
+    /// @notice Buy `quantity` packs for `beneficiary`. The merchant credits them once per receipt.
+    function buyPack(
         bytes32 productId,
-        bytes32 planId,
-        uint96 price,
-        uint96 credits,
-        bool active,
-        string calldata name
-    ) external onlyProductOwner(productId) {
-        if (credits == 0) revert InvalidCredits();
-        if (_plans[productId][planId].price != 0 && creditsPerPack[productId][planId] == 0) revert WrongPlanType();
-        _setPlan(productId, planId, price, 0, active, name);
-        creditsPerPack[productId][planId] = credits;
-        emit CreditPlanSet(productId, planId, credits);
-    }
-
-    /// @notice Pay for 1–120 packs. This never grants or extends a subscription.
-    function buyCredits(
-        bytes32 productId,
-        bytes32 planId,
+        bytes32 packId,
         uint16 quantity,
         address beneficiary,
         uint96 expectedPrice,
         uint96 expectedCredits,
         bytes32 orderId
     ) external returns (uint256 credits) {
-        address payTo = _products[productId].payTo;
-        if (payTo == address(0)) revert UnknownProduct();
-        Plan storage p = _plans[productId][planId];
-        if (p.price == 0) revert UnknownPlan();
-        uint96 perPack = creditsPerPack[productId][planId];
-        if (perPack == 0) revert WrongPlanType();
-        if (!p.active) revert PlanInactive();
-        if (p.price != expectedPrice || perPack != expectedCredits) revert TermsChanged();
-        if (beneficiary == address(0)) revert ZeroAddress();
-        if (orderId == bytes32(0)) revert ZeroOrderId();
-        if (orderUsed[msg.sender][orderId]) revert OrderUsed();
-        (uint256 total, uint256 fee, uint256 net) = _quote(p.price, quantity);
-        credits = uint256(perPack) * quantity;
-        orderUsed[msg.sender][orderId] = true;
-        _creditPurchases[msg.sender][orderId] = CreditPurchase({
-            productId: productId,
-            planId: planId,
-            beneficiary: beneficiary,
-            paidAt: uint48(block.timestamp),
-            quantity: quantity,
-            price: p.price,
-            creditsPerPack: perPack,
-            blockNumber: uint64(block.number)
-        });
-        _creditOrders[productId][beneficiary].push(CreditOrder(msg.sender, orderId));
-        bool first = !_creditBuyers[productId][planId][beneficiary];
-        _creditBuyers[productId][planId][beneficiary] = true;
-        _record(productId, planId, p.index, beneficiary, quantity, total, fee, first);
-        emit CreditsPurchased(productId, planId, beneficiary, msg.sender, quantity, credits, total, fee, orderId);
-        token.safeTransferFrom(msg.sender, payTo, net);
-        token.safeTransferFrom(msg.sender, treasury, fee);
+        Item storage pack = _sellable(productId, packId, Kind.Pack, expectedPrice, beneficiary);
+        if (pack.credits != expectedCredits) revert TermsChanged();
+        credits = uint256(pack.credits) * quantity;
+        if (credits > type(uint96).max) revert PaymentOverflow();
+        _pay(productId, packId, pack, beneficiary, quantity, uint96(credits), PURCHASE, 0, 0, orderId);
     }
 
-    function creditPurchaseOf(address payer, bytes32 orderId) external view returns (CreditPurchase memory) {
-        return _creditPurchases[payer][orderId];
+    // --- views: what is sold, and what a user has ---
+
+    function getMerchant(bytes32 merchantId) external view returns (Merchant memory) {
+        return _merchants[merchantId];
     }
 
-    /// @notice Discover paid orders even when the checkout callback was lost. Newest last.
-    function creditOrdersOf(bytes32 productId, address user, uint256 offset, uint256 limit)
+    function getProduct(bytes32 productId) external view returns (Product memory) {
+        return _products[productId];
+    }
+
+    function itemIdsOf(bytes32 productId) external view returns (bytes32[] memory) {
+        return _itemIds[productId];
+    }
+
+    function getItem(bytes32 productId, bytes32 itemId) external view returns (Item memory) {
+        return _items[productId][itemId];
+    }
+
+    /// @notice The user's membership and whether it counts now. A zero `tierId` means never subscribed.
+    function membershipOf(bytes32 productId, address user) external view returns (Membership memory m, bool active) {
+        m = _memberships[productId][user];
+        active = m.start <= block.timestamp && block.timestamp < m.end;
+    }
+
+    function ownsLifetime(bytes32 productId, bytes32 itemId, address user) external view returns (bool) {
+        return _lifetimes[productId][itemId][user];
+    }
+
+    /// @notice A zero `paidAt` means no such order.
+    function orderOf(address payer, bytes32 orderId) external view returns (Order memory) {
+        return _orders[payer][orderId];
+    }
+
+    /// @notice What `units` (months, packs, or 1 for lifetime) of an item cost now, and how it is split.
+    function quote(bytes32 productId, bytes32 itemId, uint16 units)
         external
         view
-        returns (CreditOrder[] memory page, uint256 total)
+        returns (uint256 total, uint256 fee, uint256 net)
     {
-        CreditOrder[] storage list = _creditOrders[productId][user];
-        total = list.length;
-        uint256 n = _pageLength(total, offset, limit);
-        page = new CreditOrder[](n);
-        for (uint256 i; i < n; ++i) {
-            page[i] = list[offset + i];
-        }
-    }
-
-    function transferProductOwnership(bytes32 productId, address newOwner) external onlyProductOwner(productId) {
-        _products[productId].pendingOwner = newOwner;
-        emit ProductOwnershipTransferStarted(productId, msg.sender, newOwner);
-    }
-
-    function acceptProductOwnership(bytes32 productId) external {
-        Product storage p = _products[productId];
-        if (p.pendingOwner != msg.sender) revert NotPendingProductOwner();
-        address previous = p.owner;
-        p.owner = msg.sender;
-        p.pendingOwner = address(0);
-        _removeOwnerProduct(previous, productId);
-        _addOwnerProduct(msg.sender, productId);
-        emit ProductOwnershipTransferred(productId, previous, msg.sender);
-    }
-
-    // --- subscriptions (users) ---
-
-    /// @notice Pay for `periods` periods of a plan for `beneficiary`. The caller pays and must have approved
-    ///         `quote(price, periods).total`.
-    /// @param expectedPrice  The price per period the payer agreed to; the payment fails if the plan changed since.
-    /// @param expectedPeriod The period the payer agreed to.
-    /// @param notBefore Only used when there is no running or scheduled subscription on this chain: the new periods
-    ///        then start at max(now, notBefore). Lets a renewal here follow on from a subscription still running on
-    ///        another chain. A subscription counts only from its start, so a late value only defers what was bought.
-    function subscribe(
-        bytes32 productId,
-        bytes32 planId,
-        uint16 periods,
-        address beneficiary,
-        uint96 expectedPrice,
-        uint32 expectedPeriod,
-        uint64 notBefore,
-        bytes32 orderId
-    ) external returns (uint64 startsAt, uint64 expiresAt) {
-        return _subscribe(productId, planId, periods, beneficiary, expectedPrice, expectedPeriod, notBefore, orderId);
-    }
-
-    /// @notice As `subscribe`, approving the payment with an EIP-2612 permit in the same transaction.
-    /// @dev If the permit fails (for example because someone submitted it first) the payment still goes through
-    ///      when the allowance is already enough.
-    function subscribeWithPermit(
-        bytes32 productId,
-        bytes32 planId,
-        uint16 periods,
-        address beneficiary,
-        uint96 expectedPrice,
-        uint32 expectedPeriod,
-        uint64 notBefore,
-        bytes32 orderId,
-        uint256 deadline,
-        uint8 v,
-        bytes32 r,
-        bytes32 s
-    ) external returns (uint64 startsAt, uint64 expiresAt) {
-        (uint256 total,,) = _quote(expectedPrice, periods);
-        try IERC20Permit(address(token)).permit(msg.sender, address(this), total, deadline, v, r, s) {} catch {}
-        return _subscribe(productId, planId, periods, beneficiary, expectedPrice, expectedPeriod, notBefore, orderId);
-    }
-
-    // --- views: products and plans ---
-
-    function getProduct(bytes32 productId)
-        external
-        view
-        returns (address owner, address pendingOwner, address payTo, string memory name, address creator, bytes32 salt)
-    {
-        Product storage p = _products[productId];
-        return (p.owner, p.pendingOwner, p.payTo, p.name, p.creator, p.salt);
-    }
-
-    function planIdsOf(bytes32 productId) external view returns (bytes32[] memory) {
-        return _planIds[productId];
-    }
-
-    function getPlan(bytes32 productId, bytes32 planId)
-        external
-        view
-        returns (uint96 price, uint32 period, bool active, string memory name)
-    {
-        Plan storage p = _plans[productId][planId];
-        return (p.price, p.period, p.active, p.name);
-    }
-
-    /// @notice The interval [start, end) of `user`'s subscription on this chain; (0, 0) if never paid.
-    function subscriptionOf(bytes32 productId, bytes32 planId, address user)
-        external
-        view
-        returns (uint64 start, uint64 end)
-    {
-        if (membershipEnabled[productId]) {
-            Membership storage m = _memberships[productId][user];
-            return m.planId == planId ? (m.anchor, m.end) : (uint64(0), uint64(0));
-        }
-        Subscription memory sub = _subscriptions[productId][planId][user];
-        return (sub.start, sub.end);
-    }
-
-    /// @notice Whether `user`'s subscription counts now, on this chain alone.
-    function isActive(bytes32 productId, bytes32 planId, address user) external view returns (bool) {
-        if (membershipEnabled[productId]) {
-            Membership storage m = _memberships[productId][user];
-            return m.planId == planId && m.anchor <= block.timestamp && block.timestamp < m.end;
-        }
-        Subscription memory sub = _subscriptions[productId][planId][user];
-        return sub.start <= block.timestamp && block.timestamp < sub.end;
-    }
-
-    /// @notice What a payment of `periods` periods at `price` costs the payer, and how it is split.
-    function quote(uint96 price, uint16 periods) external pure returns (uint256 total, uint256 fee, uint256 net) {
-        return _quote(price, periods);
+        Item storage item = _items[productId][itemId];
+        if (item.price == 0) revert UnknownItem();
+        if (item.kind == Kind.Lifetime && units != 1) revert InvalidUnits();
+        total = _total(item.kind, item.price, units);
+        fee = _fee(total);
+        net = total - fee;
     }
 
     // --- views: statistics and lists (newest last; page with offset and limit) ---
 
-    function globalStats() external view returns (uint256 products, Stats memory totals) {
-        return (_allProducts.length, _global);
+    function globalStats() external view returns (uint256 merchants, uint256 products, Stats memory totals) {
+        return (_allMerchants.length, _allProducts.length, _global);
+    }
+
+    function merchantStats(bytes32 merchantId) external view returns (Stats memory) {
+        return _merchantStats[merchantId];
     }
 
     function productStats(bytes32 productId) external view returns (Stats memory) {
         return _productStats[productId];
     }
 
-    function planStats(bytes32 productId, bytes32 planId) external view returns (Stats memory) {
-        return _planStats[productId][planId];
+    function itemStats(bytes32 productId, bytes32 itemId) external view returns (Stats memory) {
+        return _itemStats[productId][itemId];
+    }
+
+    function allMerchants(uint256 offset, uint256 limit) external view returns (bytes32[] memory page, uint256 total) {
+        return (_page(_allMerchants, offset, limit), _allMerchants.length);
+    }
+
+    function merchantsOf(address owner, uint256 offset, uint256 limit)
+        external
+        view
+        returns (bytes32[] memory page, uint256 total)
+    {
+        bytes32[] storage list = _ownerMerchants[owner];
+        return (_page(list, offset, limit), list.length);
     }
 
     function allProducts(uint256 offset, uint256 limit) external view returns (bytes32[] memory page, uint256 total) {
         return (_page(_allProducts, offset, limit), _allProducts.length);
     }
 
-    function productsOf(address owner, uint256 offset, uint256 limit)
+    function productsOf(bytes32 merchantId, uint256 offset, uint256 limit)
         external
         view
         returns (bytes32[] memory page, uint256 total)
     {
-        bytes32[] storage list = _ownerProducts[owner];
+        bytes32[] storage list = _merchantProducts[merchantId];
         return (_page(list, offset, limit), list.length);
     }
 
-    function productsSubscribedBy(address user, uint256 offset, uint256 limit)
+    /// @notice Products `user` has been a beneficiary of.
+    function productsBoughtBy(address user, uint256 offset, uint256 limit)
         external
         view
         returns (bytes32[] memory page, uint256 total)
@@ -660,12 +595,12 @@ contract Sub3Checkout is Ownable2Step {
         return (_page(list, offset, limit), list.length);
     }
 
-    function subscribers(bytes32 productId, uint256 offset, uint256 limit)
+    function customers(bytes32 productId, uint256 offset, uint256 limit)
         external
         view
         returns (address[] memory page, uint256 total)
     {
-        address[] storage list = _subscribers[productId];
+        address[] storage list = _customers[productId];
         total = list.length;
         uint256 n = _pageLength(total, offset, limit);
         page = new address[](n);
@@ -674,216 +609,230 @@ contract Sub3Checkout is Ownable2Step {
         }
     }
 
+    /// @notice Every payment for a product.
     function payments(bytes32 productId, uint256 offset, uint256 limit)
         external
         view
-        returns (Payment[] memory page, uint256 total)
+        returns (Receipt[] memory page, uint256 total)
     {
-        PaymentRecord[] storage list = _payments[productId];
-        bytes32[] storage ids = _planIds[productId];
-        total = list.length;
-        uint256 n = _pageLength(total, offset, limit);
-        page = new Payment[](n);
-        for (uint256 i; i < n; ++i) {
-            PaymentRecord storage r = list[offset + i];
-            page[i] = Payment({
-                planId: ids[r.planIndex],
-                payer: r.payer,
-                beneficiary: r.beneficiary,
-                amount: r.amount,
-                fee: _fee(r.amount),
-                periods: r.periods,
-                paidAt: r.paidAt
-            });
-        }
+        return _receipts(_productOrders[productId], offset, limit);
     }
 
-    // --- admin ---
-
-    function setTreasury(address newTreasury) external onlyOwner {
-        if (newTreasury == address(0)) revert ZeroAddress();
-        emit TreasuryChanged(treasury, newTreasury);
-        treasury = newTreasury;
-    }
-
-    /// @dev Without an owner the treasury could never move again.
-    function renounceOwnership() public pure override {
-        revert RenounceDisabled();
+    /// @notice Payments for a product with `user` as beneficiary, whoever paid: finds orders whose callback was lost.
+    function ordersOf(bytes32 productId, address user, uint256 offset, uint256 limit)
+        external
+        view
+        returns (Receipt[] memory page, uint256 total)
+    {
+        return _receipts(_userOrders[productId][user], offset, limit);
     }
 
     // --- internals ---
 
-    function _setPlan(bytes32 productId, bytes32 planId, uint96 price, uint32 period, bool active, string calldata name)
-        private
-    {
-        if (price < MIN_PRICE) revert PriceTooLow();
-        if (bytes(name).length > MAX_NAME_LENGTH) revert NameTooLong();
-        Plan storage p = _plans[productId][planId];
-        if (p.price == 0) {
-            uint256 count = _planIds[productId].length;
-            if (count >= MAX_PLANS) revert TooManyPlans();
-            p.index = uint8(count);
-            _planIds[productId].push(planId);
+    function _token() private view returns (IERC20 t) {
+        t = token;
+        if (address(t) == address(0)) revert NotInitialized();
+    }
+
+    /// @dev 1–32 (handles: 3–32) of a-z, 0-9 and hyphens, not starting or ending with a hyphen.
+    function _checkKey(string calldata key, uint256 minLength) private pure {
+        bytes calldata b = bytes(key);
+        if (b.length < minLength || b.length > MAX_KEY_LENGTH) revert InvalidKey();
+        if (b[0] == "-" || b[b.length - 1] == "-") revert InvalidKey();
+        for (uint256 i; i < b.length; ++i) {
+            bytes1 c = b[i];
+            if (!((c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c == "-")) revert InvalidKey();
         }
-        p.price = price;
-        p.period = period;
-        p.active = active;
-        p.name = name;
-        emit PlanSet(productId, planId, price, period, active, name);
     }
 
-    function _fee(uint256 total) private pure returns (uint256) {
-        return total * FEE_BPS / 10_000 + FEE_FLAT;
-    }
-
-    function _quote(uint96 price, uint16 periods) private pure returns (uint256 total, uint256 fee, uint256 net) {
-        if (price < MIN_PRICE) revert PriceTooLow();
-        if (periods == 0 || periods > MAX_PERIODS) revert InvalidPeriods();
-        total = uint256(price) * periods;
-        if (total > type(uint96).max) revert PaymentOverflow();
-        fee = _fee(total);
-        net = total - fee;
-    }
-
-    function _subscribe(
-        bytes32 productId,
-        bytes32 planId,
-        uint16 periods,
-        address beneficiary,
-        uint96 expectedPrice,
-        uint32 expectedPeriod,
-        uint64 notBefore,
-        bytes32 orderId
-    ) private returns (uint64 startsAt, uint64 expiresAt) {
-        address payTo = _products[productId].payTo;
-        if (payTo == address(0)) revert UnknownProduct();
-        Plan storage p = _plans[productId][planId];
-        if (p.price == 0) revert UnknownPlan();
-        if (creditsPerPack[productId][planId] != 0) revert WrongPlanType();
-        if (!p.active) revert PlanInactive();
-        if (p.price != expectedPrice || p.period != expectedPeriod) revert TermsChanged();
-        if (beneficiary == address(0)) revert ZeroAddress();
-        if (p.period == 0 && periods != 1) revert InvalidPeriods();
-        if (orderId == bytes32(0)) revert ZeroOrderId();
-        if (orderUsed[msg.sender][orderId]) revert OrderUsed();
-        (uint256 total, uint256 fee, uint256 net) = _quote(p.price, periods);
-
-        Subscription storage sub = _subscriptions[productId][planId][beneficiary];
-        bool firstForPlan = sub.end == 0;
-        if (membershipEnabled[productId]) {
-            Membership storage m = _memberships[productId][beneficiary];
-            bool renewing = m.end > block.timestamp;
-            if (renewing && m.planId != planId) revert ActiveMembership();
-            if (renewing && m.period != p.period) revert TermsChanged();
-            if (!renewing) {
-                m.planId = planId;
-                m.generation += 1;
-                m.anchor = uint64(block.timestamp);
-                m.period = p.period;
-                m.tier = planTier[productId][planId];
-            }
-            uint256 end = uint256(renewing ? m.end : m.anchor) + uint256(m.period) * periods;
-            if (end >= LIFETIME) revert ExpiryOverflow();
-            m.end = uint64(end);
-            m.revision += 1;
-            startsAt = m.anchor;
-            expiresAt = m.end;
-            _recordMembership(productId, beneficiary, orderId, renewing ? 2 : 1);
+    function _setItem(bytes32 productId, ItemInput calldata input) private {
+        _checkKey(input.key, 1);
+        if (bytes(input.name).length > MAX_NAME_LENGTH) revert NameTooLong();
+        if (input.price < minPrice()) revert PriceTooLow();
+        if (input.kind == Kind.Tier) {
+            if (input.level == 0 || input.credits != 0) revert InvalidItem();
+        } else if (input.kind == Kind.Lifetime) {
+            if (input.level != 0 || input.credits != 0) revert InvalidItem();
+        } else if (input.kind == Kind.Pack) {
+            if (input.level != 0 || input.credits == 0) revert InvalidItem();
         } else {
-            (startsAt, expiresAt) = _extend(sub.start, sub.end, p.period, periods, notBefore);
+            revert InvalidItem();
         }
-        sub.start = startsAt;
-        sub.end = expiresAt;
-        orderUsed[msg.sender][orderId] = true;
-
-        _record(productId, planId, p.index, beneficiary, periods, total, fee, firstForPlan);
-        emit Subscribed(
-            productId, planId, beneficiary, msg.sender, payTo, total, fee, periods, startsAt, expiresAt, orderId
+        bytes32 itemId = itemIdOf(input.key);
+        Item storage item = _items[productId][itemId];
+        if (item.price == 0) {
+            uint256 count = _itemIds[productId].length;
+            if (count >= MAX_ITEMS) revert TooManyItems();
+            item.kind = input.kind;
+            item.index = uint8(count);
+            item.key = input.key;
+            _itemIds[productId].push(itemId);
+        } else if (item.kind != input.kind) {
+            revert WrongKind();
+        }
+        item.active = input.active;
+        item.level = input.level;
+        item.price = input.price;
+        item.credits = input.credits;
+        item.name = input.name;
+        emit ItemSet(
+            productId, itemId, input.kind, input.level, input.price, input.credits, input.active, input.key, input.name
         );
+    }
 
-        token.safeTransferFrom(msg.sender, payTo, net);
-        token.safeTransferFrom(msg.sender, treasury, fee);
+    function _sellable(bytes32 productId, bytes32 itemId, Kind kind, uint96 expectedPrice, address beneficiary)
+        private
+        view
+        returns (Item storage item)
+    {
+        if (_products[productId].createdAt == 0) revert UnknownProduct();
+        item = _items[productId][itemId];
+        if (item.price == 0) revert UnknownItem();
+        if (item.kind != kind) revert WrongKind();
+        if (!item.active) revert ItemInactive();
+        if (item.price != expectedPrice) revert TermsChanged();
+        if (beneficiary == address(0)) revert ZeroAddress();
+    }
+
+    function _payMembership(
+        bytes32 productId,
+        bytes32 tierId,
+        Item storage tier,
+        Membership storage m,
+        address beneficiary,
+        uint16 months,
+        uint8 action,
+        bytes32 orderId
+    ) private returns (uint64, uint64) {
+        // months is checked by _total in _pay; the bound keeps this well inside uint64.
+        m.end += uint64(months) * MONTH;
+        m.revision += 1;
+        emit MembershipChanged(
+            productId, beneficiary, tierId, action, m.generation, m.revision, m.start, m.end, orderId
+        );
+        _pay(productId, tierId, tier, beneficiary, months, 0, action, m.generation, m.revision, orderId);
+        return (m.start, m.end);
+    }
+
+    function _pay(
+        bytes32 productId,
+        bytes32 itemId,
+        Item storage item,
+        address beneficiary,
+        uint16 units,
+        uint96 credits,
+        uint8 action,
+        uint32 generation,
+        uint32 revision,
+        bytes32 orderId
+    ) private {
+        if (orderId == bytes32(0)) revert ZeroOrderId();
+        if (_orders[msg.sender][orderId].paidAt != 0) revert OrderUsed();
+        uint256 total = _total(item.kind, item.price, units);
+        uint256 fee = _fee(total);
+        _orders[msg.sender][orderId] = Order({
+            productId: productId,
+            itemId: itemId,
+            beneficiary: beneficiary,
+            kind: item.kind,
+            action: action,
+            units: units,
+            paidAt: uint48(block.timestamp),
+            amount: uint96(total),
+            credits: credits,
+            blockNumber: uint64(block.number),
+            generation: generation,
+            revision: revision
+        });
+        OrderRef memory ref = OrderRef(msg.sender, orderId);
+        _productOrders[productId].push(ref);
+        _userOrders[productId][beneficiary].push(ref);
+
+        bytes32 merchantId = _products[productId].merchantId;
+        _record(merchantId, productId, itemId, beneficiary, total, fee);
+        emit Paid(merchantId, productId, beneficiary, msg.sender, item.kind, itemId, units, total, fee, orderId);
+
+        IERC20 t = _token();
+        t.safeTransferFrom(msg.sender, _merchants[merchantId].payTo, total - fee);
+        t.safeTransferFrom(msg.sender, treasury, fee);
     }
 
     function _record(
+        bytes32 merchantId,
         bytes32 productId,
-        bytes32 planId,
-        uint8 planIndex,
+        bytes32 itemId,
         address beneficiary,
-        uint16 periods,
         uint256 total,
-        uint256 fee,
-        bool firstForPlan
+        uint256 fee
     ) private {
-        _payments[productId].push(
-            PaymentRecord({
-                beneficiary: beneficiary,
-                paidAt: uint48(block.timestamp),
-                periods: periods,
-                planIndex: planIndex,
-                payer: msg.sender,
-                amount: uint96(total)
-            })
-        );
-
-        bool firstForProduct = !_isSubscriber[productId][beneficiary];
-        if (firstForProduct) {
-            _isSubscriber[productId][beneficiary] = true;
-            _subscribers[productId].push(beneficiary);
+        bool newCustomer = !_isCustomer[beneficiary];
+        if (newCustomer) _isCustomer[beneficiary] = true;
+        bool newMerchantCustomer = !_isMerchantCustomer[merchantId][beneficiary];
+        if (newMerchantCustomer) _isMerchantCustomer[merchantId][beneficiary] = true;
+        bool newProductCustomer = !_isProductCustomer[productId][beneficiary];
+        if (newProductCustomer) {
+            _isProductCustomer[productId][beneficiary] = true;
+            _customers[productId].push(beneficiary);
             _userProducts[beneficiary].push(productId);
         }
+        bool newItemCustomer = !_isItemCustomer[productId][itemId][beneficiary];
+        if (newItemCustomer) _isItemCustomer[productId][itemId][beneficiary] = true;
 
-        _add(_global, total, fee, false);
-        _add(_productStats[productId], total, fee, firstForProduct);
-        _add(_planStats[productId][planId], total, fee, firstForPlan);
+        _add(_global, total, fee, newCustomer);
+        _add(_merchantStats[merchantId], total, fee, newMerchantCustomer);
+        _add(_productStats[productId], total, fee, newProductCustomer);
+        _add(_itemStats[productId][itemId], total, fee, newItemCustomer);
     }
 
-    function _add(Stats storage s, uint256 total, uint256 fee, bool newSubscriber) private {
-        s.revenue += uint96(total);
-        s.fees += uint96(fee);
-        s.payments += 1;
-        if (newSubscriber) s.subscribers += 1;
-    }
-
-    /// @dev The interval after paying `periods` more periods of length `period` onto [start, end).
-    function _extend(uint64 start, uint64 end, uint32 period, uint16 periods, uint64 notBefore)
-        private
-        view
-        returns (uint64, uint64)
-    {
-        if (end == LIFETIME) revert AlreadyLifetime();
-        if (period == 0) {
-            // A one-time purchase counts from now (or from when the running subscription began).
-            uint64 from = end > block.timestamp && start <= block.timestamp ? start : uint64(block.timestamp);
-            return (from, LIFETIME);
+    /// @dev Statistics wrap rather than revert: they must never stop a payment.
+    function _add(Stats storage s, uint256 total, uint256 fee, bool newCustomer) private {
+        unchecked {
+            s.revenue += uint96(total);
+            s.fees += uint96(fee);
+            s.payments += 1;
+            if (newCustomer) s.customers += 1;
         }
-        uint256 newStart;
-        uint256 newEnd;
-        if (end > block.timestamp) {
-            // Running, or scheduled to start later: extend it. notBefore cannot open a gap inside it.
-            newStart = start;
-            newEnd = uint256(end) + uint256(period) * periods;
-        } else {
-            newStart = notBefore > block.timestamp ? notBefore : block.timestamp;
-            newEnd = newStart + uint256(period) * periods;
-        }
-        if (newEnd >= LIFETIME) revert ExpiryOverflow();
-        return (uint64(newStart), uint64(newEnd));
     }
 
-    function _addOwnerProduct(address owner, bytes32 productId) private {
-        _ownerProducts[owner].push(productId);
-        _ownerProductPosition[productId] = _ownerProducts[owner].length;
+    function _fee(uint256 total) private view returns (uint256) {
+        return total * FEE_BPS / 10_000 + feeFlat();
     }
 
-    function _removeOwnerProduct(address owner, bytes32 productId) private {
-        bytes32[] storage list = _ownerProducts[owner];
-        uint256 index = _ownerProductPosition[productId] - 1;
+    /// @dev Tiers bill every 12 months as 10.
+    function _total(Kind kind, uint96 price, uint16 units) private pure returns (uint256 total) {
+        if (units == 0 || units > MAX_UNITS) revert InvalidUnits();
+        uint256 billed = kind == Kind.Tier ? units - 2 * (units / 12) : units;
+        total = uint256(price) * billed;
+        if (total > type(uint96).max) revert PaymentOverflow();
+    }
+
+    function _addOwnerMerchant(address owner, bytes32 merchantId) private {
+        _ownerMerchants[owner].push(merchantId);
+        _ownerMerchantPosition[merchantId] = _ownerMerchants[owner].length;
+    }
+
+    function _removeOwnerMerchant(address owner, bytes32 merchantId) private {
+        bytes32[] storage list = _ownerMerchants[owner];
+        uint256 index = _ownerMerchantPosition[merchantId] - 1;
         bytes32 last = list[list.length - 1];
         list[index] = last;
-        _ownerProductPosition[last] = index + 1;
+        _ownerMerchantPosition[last] = index + 1;
         list.pop();
-        delete _ownerProductPosition[productId];
+        delete _ownerMerchantPosition[merchantId];
+    }
+
+    function _receipts(OrderRef[] storage list, uint256 offset, uint256 limit)
+        private
+        view
+        returns (Receipt[] memory page, uint256 total)
+    {
+        total = list.length;
+        uint256 n = _pageLength(total, offset, limit);
+        page = new Receipt[](n);
+        for (uint256 i; i < n; ++i) {
+            OrderRef storage r = list[offset + i];
+            page[i] = Receipt(r.payer, r.orderId, _orders[r.payer][r.orderId]);
+        }
     }
 
     function _pageLength(uint256 total, uint256 offset, uint256 limit) private pure returns (uint256) {

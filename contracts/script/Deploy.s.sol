@@ -14,17 +14,21 @@ interface ISafe {
 ///
 ///   forge script script/Deploy.s.sol --rpc-url arc --broadcast --private-key $DEPLOYER_KEY
 ///
-/// The deployer must be a fresh account whose first transaction this is on every chain: the contract then has
-/// the same address everywhere (CREATE depends only on deployer and nonce).
+/// Deploys through the deterministic CREATE2 factory (0x4e59…956C) with SALT. The only constructor argument is the
+/// treasury Safe, which has the same address on every chain, so the contract has the same address on every chain
+/// whoever deploys it. The script then sets the chain's stablecoin with `initialize` when the broadcaster is the
+/// treasury (an EOA on local and test setups); with a Safe it prints the transaction for the Safe to submit.
+/// Re-running is safe: an existing deployment is reused. A new contract version takes a new SALT.
 ///
 /// Environment:
-///   TREASURY   receives the fees and owns the contract (default: sub3's Safe)
+///   TREASURY   receives the fees, fixed for the life of the contract (default: sub3's Safe)
 ///   TOKEN      required only for an isolated local Anvil deployment (31337)
 ///   ALLOW_EOA_TREASURY=true  skips the check that the treasury is the Safe on this chain (testnets)
 contract Deploy is Script {
     address internal constant SUB3_TREASURY = 0xEf33771897CadcA768DE0e267dE4c328EBA0f7De;
     uint256 internal constant SAFE_THRESHOLD = 2;
     uint256 internal constant SAFE_OWNERS = 3;
+    bytes32 internal constant SALT = keccak256("sub3.checkout.v2");
 
     function token(uint256 chainId) internal view returns (address) {
         if (chainId == 5042 || chainId == 5042002) return 0x3600000000000000000000000000000000000000;
@@ -47,16 +51,32 @@ contract Deploy is Script {
             require(ISafe(treasury).getOwners().length == SAFE_OWNERS, "Deploy: unexpected Safe owners");
         }
         require(stablecoin.code.length > 0, "Deploy: stablecoin has no code on this chain");
+        require(CREATE2_FACTORY.code.length > 0, "Deploy: no CREATE2 factory on this chain");
+
+        bytes32 initCode = keccak256(abi.encodePacked(type(Sub3Checkout).creationCode, abi.encode(treasury)));
+        checkout = Sub3Checkout(vm.computeCreate2Address(SALT, initCode, CREATE2_FACTORY));
 
         vm.startBroadcast();
-        (, address deployer,) = vm.readCallers();
-        require(vm.getNonce(deployer) == 0, "Deploy: deployer has been used; the address would differ across chains");
-        checkout = new Sub3Checkout(IERC20(stablecoin), treasury, treasury);
+        (, address broadcaster,) = vm.readCallers();
+        if (address(checkout).code.length == 0) new Sub3Checkout{salt: SALT}(treasury);
+        bool initialized = address(checkout.token()) != address(0);
+        // The treasury sets the token. A Safe does it in its own transaction; an EOA treasury (local, testnets) here.
+        if (!initialized && broadcaster == treasury) {
+            checkout.initialize(IERC20(stablecoin));
+            initialized = true;
+        }
         vm.stopBroadcast();
 
         console.log("chain", block.chainid);
         console.log("Sub3Checkout", address(checkout));
         console.log("token", stablecoin);
-        console.log("treasury / owner", treasury);
+        console.log("treasury", treasury);
+        if (address(checkout.token()) != address(0)) {
+            require(address(checkout.token()) == stablecoin, "Deploy: initialized with another token");
+        } else if (!initialized) {
+            console.log("Not initialized yet. Submit this transaction from the treasury Safe:");
+            console.log("  to  ", address(checkout));
+            console.logBytes(abi.encodeCall(Sub3Checkout.initialize, (IERC20(stablecoin))));
+        }
     }
 }

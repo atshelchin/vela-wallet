@@ -412,7 +412,14 @@ try {
 
 	log('3c. upgrade to max, acknowledging the forfeiture');
 	const upgraded = await checkout('product=e2e/app&item=max', async (win) => {
-		await win.getByText('your current time is forfeited').waitFor();
+		await win.getByText(/ends now/).waitFor();
+		if (process.env.SUB3_E2E_SHOTS) {
+			const notice = win.locator('.forfeit');
+			await notice.screenshot({ path: `${process.env.SUB3_E2E_SHOTS}/forfeit-light.png` });
+			await win.emulateMedia({ colorScheme: 'dark' });
+			await notice.screenshot({ path: `${process.env.SUB3_E2E_SHOTS}/forfeit-dark.png` });
+			await win.emulateMedia({ colorScheme: 'light' });
+		}
 		const pay = win.getByRole('button', { name: /^Pay \$/ });
 		if (await pay.isEnabled()) failures.push('upgrade payable before the acknowledgement');
 		await win.getByRole('checkbox').check();

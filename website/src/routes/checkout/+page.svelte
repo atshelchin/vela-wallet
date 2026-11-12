@@ -554,17 +554,31 @@
 		{/if}
 
 		{#if action === 'upgrade' && membership}
-			<div class="card stack second forfeit" role="alert">
-				<strong>Upgrade to {item.name} now: your current time is forfeited</strong>
-				<p class="small">
-					{item.name} starts now, at full price. Your current {currentTier?.name ?? membership.tier} membership,
-					paid through <strong>{date(membership.end)}</strong>, ends immediately. The remaining time
-					and any unused allowance are lost, with no refund or credit.
-				</p>
-				<label class="row small ack"
-					><input type="checkbox" bind:checked={acknowledged} />I understand that my remaining time
-					through {date(membership.end)} is forfeited.</label
+			<div class="forfeit" role="alert">
+				<svg class="warn-icon" viewBox="0 0 20 20" aria-hidden="true"
+					><path
+						d="M10 3.2 18 17H2L10 3.2Z"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linejoin="round"
+					/><path
+						d="M10 8.2v4"
+						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linecap="round"
+					/><circle cx="10" cy="14.6" r="0.9" fill="currentColor" /></svg
 				>
+				<div class="forfeit-body">
+					<strong>{currentTier?.name ?? membership.tier} ends now</strong>
+					<p>
+						{item.name} starts today at full price. Your {currentTier?.name ?? membership.tier} time through
+						{date(membership.end)} is lost, with no refund.
+					</p>
+					<label class="ack"
+						><input type="checkbox" bind:checked={acknowledged} /> I understand</label
+					>
+				</div>
 			</div>
 		{/if}
 
@@ -781,22 +795,43 @@
 		margin-top: 12px;
 	}
 	.forfeit {
-		border-color: var(--warn);
-		background: color-mix(in srgb, var(--warn) 8%, var(--surface));
+		display: flex;
+		gap: 12px;
+		margin-top: 12px;
+		padding: 14px 16px;
+		border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line));
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--warn) 6%, var(--surface));
+		font-size: 0.9rem;
+	}
+	.warn-icon {
+		flex: none;
+		width: 18px;
+		height: 18px;
+		margin-top: 2px;
+		color: var(--warn);
+	}
+	.forfeit-body {
+		display: grid;
+		gap: 4px;
 	}
 	.forfeit p {
 		margin: 0;
+		color: var(--muted);
 	}
 	.ack {
-		align-items: flex-start;
+		display: inline-flex;
+		align-items: center;
 		gap: 8px;
-		color: var(--text);
+		margin-top: 6px;
 		font-weight: 500;
+		cursor: pointer;
 	}
 	.ack input {
-		width: auto;
-		height: auto;
-		margin-top: 3px;
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		accent-color: var(--text);
 	}
 	.progress {
 		list-style: none;

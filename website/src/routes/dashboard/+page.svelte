@@ -399,7 +399,8 @@
 			: ''
 	);
 	const checkoutLink = (itemKey: string) =>
-		`${origin}/checkout?${new URLSearchParams({ product: productRef, item: itemKey })}`;
+		// This network's own checkout page: https://sub3.dev/checkout, https://sub3.dev/sandbox/checkout.
+		`${origin}${resolve('/checkout')}?${new URLSearchParams({ product: productRef, item: itemKey })}`;
 </script>
 
 <svelte:head><title>Dashboard · sub3</title></svelte:head>

@@ -5,7 +5,7 @@
 	import FlowDiagram from '#lib/components/FlowDiagram.svelte';
 	import { ENVIRONMENT } from '#lib/config.ts';
 	import { promptFor } from '#lib/docs/prompt.ts';
-	import { PRODUCTION_SITE, SANDBOX_SITE } from '#lib/docs/sites.ts';
+	import { DEMO_SITE, PRODUCTION_SITE, SANDBOX_SITE } from '#lib/docs/sites.ts';
 
 	const PRODUCT = 'acme/app';
 	const prompt = promptFor(PRODUCT);
@@ -94,8 +94,13 @@
 		</p>
 		<div class="row">
 			<a class="button primary large" href={resolve('/dashboard')}>Get started</a>
-			<a class="button large" href={resolve('/docs')}>Docs</a>
+			<a class="button large" href={DEMO_SITE} rel="external" target="_blank">Try the live demo ↗</a
+			>
 		</div>
+		<p class="demo-note small muted">
+			The demo is a real app on sub3: sign in with your wallet, subscribe, buy credits. Free, with
+			test USDC.
+		</p>
 	</section>
 
 	<section class="how" aria-labelledby="how">
@@ -205,6 +210,9 @@
 	}
 	.hero h1 {
 		max-width: 15em;
+	}
+	.demo-note {
+		margin: 14px 0 0;
 	}
 	.lead {
 		font-size: 1.2rem;

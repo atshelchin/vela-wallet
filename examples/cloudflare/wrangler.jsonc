@@ -8,7 +8,8 @@
 	"assets": {
 		"directory": "../node/public",
 		"binding": "ASSETS",
-		"run_worker_first": ["/api/*", "/.well-known/sub3.json"]
+		// The sandbox path is listed for SUB3_SANDBOX_PATH below; change both together.
+		"run_worker_first": ["/api/*", "/.well-known/sub3.json", "/sandbox", "/sandbox/*"]
 	},
 	"durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "Ledger" }] },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Ledger"] }],
@@ -19,5 +20,8 @@
 		"SUB3_PRODUCT": "acme/app",
 		// This Worker's exact origin: sub3 issues session tokens to it.
 		"APP_ORIGIN": "https://sub3-example.YOUR-SUBDOMAIN.workers.dev"
+		// Optional, for a demo of both networks: with SUB3_ENVIRONMENT "production", also serve the same product on
+		// the sandbox under this path (its own ledger and sessions), with a Mainnet | Sandbox switch on the page.
+		// "SUB3_SANDBOX_PATH": "/sandbox"
 	}
 }

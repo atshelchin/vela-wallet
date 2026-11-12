@@ -34,6 +34,11 @@ Durable Object per environment and product, so receipts are credited once and cr
 https://sub3.dev/dashboard and set `SUB3_ENVIRONMENT` to `production`; sandbox and production never share
 purchases.
 
+**Both networks in one deployment** (how https://demo.sub3.dev runs): set `SUB3_ENVIRONMENT` to `production` and
+`SUB3_SANDBOX_PATH` to `/sandbox`. The root then serves production and `/sandbox/` the same product on the sandbox,
+each with its own ledger and sessions, and the page shows a Mainnet | Sandbox switch. Create the product with the
+same handle and key on both networks. `npm run deploy:demo` is that setup for demo.sub3.dev.
+
 One Durable Object serves every user of the product: simple and strictly consistent, and enough for a demo or a
 small app. For heavy traffic, use one Durable Object per user (`idFromName(user)`), since each user's receipts,
 credits and allowance are independent.

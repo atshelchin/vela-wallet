@@ -339,7 +339,7 @@ async function buy(item, units) {
 async function receive(result) {
 	if (result.token) {
 		token = result.token;
-		sessionStorage.setItem('session', token);
+		sessionStorage.setItem(SESSION, token);
 		account = await api('/api/refresh', {});
 		return;
 	}

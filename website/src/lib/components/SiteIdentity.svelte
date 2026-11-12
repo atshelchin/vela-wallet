@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The product's side: the site that opened this page (its origin comes from the browser) with the logo from its
 	// own /.well-known/sub3.json when that file names the product's merchant. The merchant is shown with the payee.
+	// Without an origin (a checkout opened directly, merchant not verified) it names the merchant's handle.
 	import type { SiteDeclaration } from '../api';
 
 	let {
@@ -10,7 +11,7 @@
 		title = ''
 	}: { origin: string; merchant: string; site?: SiteDeclaration; title?: string } = $props();
 	let logoFailed = $state(false);
-	const host = $derived(new URL(origin).host);
+	const host = $derived(origin ? new URL(origin).host : `@${merchant}`);
 	const declared = $derived(!!site?.verified && !!site.logo && !logoFailed);
 </script>
 

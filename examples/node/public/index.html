@@ -70,6 +70,28 @@
 			text-transform: uppercase;
 			letter-spacing: 0.04em;
 		}
+		/* Mainnet | Sandbox, when one deployment serves both (examples/cloudflare, SUB3_SANDBOX_PATH). */
+		.networks {
+			display: inline-flex;
+			padding: 2px;
+			gap: 2px;
+			border: 1px solid var(--line);
+			border-radius: 999px;
+			background: var(--bg);
+			font-size: 13px;
+		}
+		.networks a {
+			padding: 3px 12px;
+			border-radius: 999px;
+			color: var(--muted);
+			text-decoration: none;
+		}
+		.networks a.current {
+			background: var(--card);
+			color: var(--text);
+			font-weight: 600;
+			box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+		}
 		header .session {
 			margin-left: auto;
 			display: flex;
@@ -327,7 +349,7 @@
 		}
 	</style>
 	<header>
-		<img src="/logo.svg" alt="" width="32" height="32" />
+		<img src="logo.svg" alt="" width="32" height="32" />
 		<h1>sub3 example</h1>
 		<span class="badge" id="environment"></span>
 		<div class="session">
@@ -399,5 +421,5 @@
 	</section>
 
 	<p id="notice" role="status"></p>
-	<script type="module" src="/app.js"></script>
+	<script type="module" src="app.js"></script>
 </html>

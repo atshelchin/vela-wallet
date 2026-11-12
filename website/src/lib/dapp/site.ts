@@ -3,11 +3,12 @@
 // Popup: the page announces itself to window.opener ({type: "sub3:ready"}); the opener answers
 // ({type: "sub3:hello"}), and the answer's MessageEvent.origin is the site. The result goes back by postMessage to
 // that origin only. Redirect: the site is the origin of the `return` URL, and the result is appended to it as
-// `#sub3=<base64url JSON>`, so that it never reaches a server log.
+// `#sub3=<base64url JSON>`, so that it never reaches a server log. Direct: no site at all (a checkout link someone
+// shared or pasted); only checkout allows it, and the result stays on the page.
 
 export interface SiteContext {
 	origin: string;
-	mode: 'popup' | 'redirect';
+	mode: 'popup' | 'redirect' | 'direct';
 	params: URLSearchParams;
 	deliver(result: unknown): void;
 	cancel(reason: string): void;
@@ -31,7 +32,9 @@ function httpOrigin(url: string): string | null {
 	}
 }
 
-export async function siteContext(): Promise<SiteContext> {
+/** The site that opened this page. With `direct`, a page opened by itself gets a context too: sub3's own origin,
+ *  nothing to deliver to. Sign-in never allows it, because the session token is issued to a site. */
+export async function siteContext({ direct = false } = {}): Promise<SiteContext> {
 	const params = new URLSearchParams(location.search);
 	const returnUrl = params.get('return');
 
@@ -81,6 +84,16 @@ export async function siteContext(): Promise<SiteContext> {
 				cancel: (reason) => back(`sub3_error=${encodeURIComponent(reason)}`)
 			};
 		}
+	}
+
+	if (direct) {
+		return {
+			origin: location.origin,
+			mode: 'direct',
+			params,
+			deliver: () => {},
+			cancel: () => history.back()
+		};
 	}
 
 	throw new Error(

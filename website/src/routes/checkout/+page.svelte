@@ -88,17 +88,26 @@
 
 	onMount(async () => {
 		try {
-			site = await siteContext();
+			// A checkout link also works on its own (shared, pasted): it then shows the merchant's verified domain.
+			site = await siteContext({ direct: true });
 			if (!productParam || !itemParam) throw new Error('This link names no product or item.');
 			if (userParam && !isAddress(userParam))
 				throw new Error('The user in this link is not an address.');
 			const [n, p] = await Promise.all([network(), fetchProduct(productParam)]);
 			net = n;
 			prod = p;
-			// The product's logo comes from the opening site's own sub3.json; failure just leaves no logo.
-			siteDeclaration(site.origin, p.merchant.handle)
-				.then((d) => (declaration = d))
-				.catch(() => undefined);
+			// The product's logo comes from the opening site's own sub3.json; failure just leaves no logo. Opened
+			// directly, the merchant's own verified domain stands in for the site.
+			if (site.mode === 'direct') {
+				const v = p.merchant.verified;
+				declaration = v
+					? { origin: `https://${v.domain}`, merchant: p.merchant.handle, verified: true, ...v }
+					: undefined;
+			} else {
+				siteDeclaration(site.origin, p.merchant.handle)
+					.then((d) => (declaration = d))
+					.catch(() => undefined);
+			}
 			const wanted = itemParam.toLowerCase();
 			item = p.items.find((i) => i.key === itemParam || i.itemId.toLowerCase() === wanted);
 			if (!item) throw new Error(`${p.product} has no item “${itemParam}”.`);
@@ -285,13 +294,16 @@
 				chainId: n.chainId,
 				contract: n.contract
 			};
-			// Let the user read the result; go back on their click or after RETURN_SECONDS.
-			delivery = { context, result };
-			returnIn = RETURN_SECONDS;
-			countdown = setInterval(() => {
-				returnIn -= 1;
-				if (returnIn <= 0) returnToSite();
-			}, 1000);
+			// Let the user read the result; go back on their click or after RETURN_SECONDS. Opened directly, there
+			// is no site to go back to: the result stays on the page.
+			if (context.mode !== 'direct') {
+				delivery = { context, result };
+				returnIn = RETURN_SECONDS;
+				countdown = setInterval(() => {
+					returnIn -= 1;
+					if (returnIn <= 0) returnToSite();
+				}, 1000);
+			}
 		} catch (e) {
 			step = 'idle';
 			error = friendly(e);
@@ -396,7 +408,7 @@
 				{/if}
 			</dl>
 
-			{#if site}
+			{#if site && site.mode !== 'direct'}
 				<button class="primary large block" onclick={returnToSite}
 					>Back to {new URL(site.origin).host}</button
 				>
@@ -409,7 +421,7 @@
 		<div class="card raised order">
 			<section class="step">
 				<SiteIdentity
-					origin={site.origin}
+					origin={site.mode === 'direct' ? (declaration?.origin ?? '') : site.origin}
 					merchant={prod.merchant.handle}
 					site={declaration}
 					title={prod.name || prod.product}
@@ -642,7 +654,7 @@
 			{/if}
 		</div>
 
-		{#if step === 'idle'}
+		{#if step === 'idle' && site.mode !== 'direct'}
 			<button
 				class="ghost block cancel"
 				onclick={() =>

@@ -29,6 +29,8 @@ export function createApp(config, db) {
 			return {
 				site: config.site,
 				environment: config.environment,
+				// Set when one deployment serves both networks (examples/cloudflare): environment → its page.
+				...(config.networks && { networks: config.networks }),
 				product: config.product,
 				items,
 				// This app's own rules (config.mjs), shown on the page; sub3 knows nothing about them.

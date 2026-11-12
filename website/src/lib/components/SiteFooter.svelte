@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import Logo from './Logo.svelte';
 	import { ENVIRONMENT } from '#lib/config.ts';
-	import { PRODUCTION_SITE, SANDBOX_SITE } from '#lib/docs/sites.ts';
+	import { DEMO_SITE, PRODUCTION_SITE, SANDBOX_SITE } from '#lib/docs/sites.ts';
 </script>
 
 <footer class="site-footer">
@@ -18,6 +18,7 @@
 			<a href={resolve('/llms.txt')}>llms.txt</a>
 			<a href={resolve('/examples.txt')}>Examples</a>
 			<a href={resolve('/dashboard')}>Dashboard</a>
+			<a href={DEMO_SITE} rel="external">Demo</a>
 			{#if ENVIRONMENT === 'production'}
 				<a href={SANDBOX_SITE} rel="external">Try it on the sandbox first</a>
 			{:else if ENVIRONMENT === 'sandbox'}

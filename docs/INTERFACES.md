@@ -478,6 +478,11 @@ starts at 1 and lets the payer choose.
 
 **`user`**: the beneficiary. Defaults to the paying wallet.
 
+**Opened directly** (a link someone shared, with neither an opener nor `return`): the page still sells the item. It
+shows the merchant's verified domain and logo (§4) in place of the opening site's, or its handle when it has none,
+and the result stays on the page; your backend learns of the payment from `/v1/orders` as always. `/login` does
+not allow this: a session token is issued to a site.
+
 The page decides the action from the chain:
 
 | State | Action |
@@ -603,6 +608,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-12 | `/checkout` also works when opened directly (a shared link): no site to return to, the merchant's verified domain shown instead |
 | 2026-11-12 | One domain: the sandbox moved from `sandbox.sub3.dev` and `api-sandbox.sub3.dev` to `https://sub3.dev/sandbox`, and the production API from `api.sub3.dev` to `https://sub3.dev` (`/v1`, `/relay`, `/.well-known/jwks.json` under each base). The sandbox's token issuer is `https://sub3.dev/sandbox`. Sub3Checkout deployed at `0x5F7c…dF7` on Arc Mainnet and Arc Testnet |
 | 2026-11-12 | Specification rewritten in English as "sub3 Specification v1" and published at `/spec`, `/spec.md`, with the ABI at `/abi.json`. Corrected to match the code: the login result also carries `siwe`; checkout `txHash` can be `null`; cancel reasons listed; `/v1/stats` includes `feesUnits`; `Initialized` event; registration `Paid` uses `merchantFee()`; logo URLs may be any same-origin reference; deployment records list their real fields |
 | 2026-11-12 | The constructor takes only the treasury; the Safe sets the token with `initialize`, 6–18 decimals supported, same address on every chain; dollar constants became `feeFlat()` / `minPrice()` / `merchantFee()` |

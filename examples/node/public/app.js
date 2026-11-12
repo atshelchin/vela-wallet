@@ -1,13 +1,16 @@
 import { checkoutPath, openSub3, readSub3Result } from './sub3.js';
 
 const $ = (id) => document.getElementById(id);
-let token = sessionStorage.getItem('session');
+// The app may be served under a path (demo.sub3.dev/sandbox): its API and its session belong to that path.
+const BASE = location.pathname.replace(/\/[^/]*$/, '');
+const SESSION = `session${BASE}`;
+let token = sessionStorage.getItem(SESSION);
 let config;
 let account;
 let busy = false;
 
 async function api(path, body, headers = {}) {
-	const response = await fetch(path, {
+	const response = await fetch(BASE + path, {
 		method: body ? 'POST' : 'GET',
 		headers: {
 			...(token && { Authorization: `Bearer ${token}` }),
@@ -26,7 +29,7 @@ async function api(path, body, headers = {}) {
 async function receive(result) {
 	if (result.token) {
 		token = result.token;
-		sessionStorage.setItem('session', token);
+		sessionStorage.setItem(SESSION, token);
 		account = await api('/api/refresh', {});
 		return;
 	}
@@ -44,7 +47,7 @@ async function receive(result) {
 function signOut() {
 	token = null;
 	account = null;
-	sessionStorage.removeItem('session');
+	sessionStorage.removeItem(SESSION);
 }
 
 // What a tier button does, given the current membership (the checkout page enforces the same rules).
@@ -54,6 +57,26 @@ function tierAction(item) {
 	const level = config.items.find((i) => i.key === account.tier)?.level ?? account.level;
 	if (item.level > level) return 'Upgrade';
 	return `After ${new Date(account.end * 1000).toLocaleDateString()}`;
+}
+
+// Which network this page is on. A deployment serving both (examples/cloudflare, SUB3_SANDBOX_PATH) lists them, and
+// the badge becomes a switch: each network is its own page, with its own session and ledger.
+function showNetworks() {
+	const box = $('environment');
+	const networks = config.networks;
+	if (!networks) {
+		box.textContent = config.environment;
+		return;
+	}
+	box.className = 'networks';
+	box.replaceChildren(
+		...Object.entries(networks).map(([environment, path]) => {
+			const label = environment === 'production' ? 'Mainnet' : 'Sandbox';
+			const link = el('a', environment === config.environment ? 'current' : '', label);
+			link.href = path;
+			return link;
+		})
+	);
 }
 
 const options = () => ({ site: config.site, redirect: !$('popup').checked });
@@ -276,7 +299,7 @@ $('run').onclick = () =>
 
 await run(async () => {
 	config = await api('/api/config');
-	$('environment').textContent = config.environment;
+	showNetworks();
 	$('premium-rule').textContent = `(tier level ${config.rules.premiumLevel}+ or any lifetime item)`;
 	log(
 		'GET /api/config',
@@ -284,6 +307,11 @@ await run(async () => {
 	);
 	const result = readSub3Result(); // back from a redirect
 	if (result) await receive(result);
-	else if (token) account = await api('/api/refresh', {});
+	else if (token) {
+		// A session from before (expired, or from another network) just ends: sign in again when you want.
+		account = await api('/api/refresh', {}).catch((error) => {
+			if (token) throw error; // api() signed out on a 401; anything else is a real error
+		});
+	}
 	logAccess('Your backend asked sub3 what this wallet has');
 });

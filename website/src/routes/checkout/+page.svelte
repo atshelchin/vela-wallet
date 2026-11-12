@@ -422,8 +422,8 @@
 									<img
 										src={prod.merchant.verified.logo}
 										alt=""
-										width="16"
-										height="16"
+										width="14"
+										height="14"
 										onerror={() => (merchantLogoFailed = true)}
 									/>
 								{/if}
@@ -674,14 +674,17 @@
 		flex-wrap: wrap;
 		gap: 4px 6px;
 	}
+	/* The payee is a line in the fee list: its logo is a quiet marker, not an eye-catcher. */
 	.payee img {
-		width: 16px;
-		height: 16px;
-		border-radius: 4px;
+		width: 14px;
+		height: 14px;
+		border-radius: 3px;
 		object-fit: contain;
+		filter: saturate(0.45);
+		opacity: 0.75;
 	}
 	.payee strong {
-		font-weight: 500;
+		font-weight: 400;
 		color: var(--text);
 	}
 	.payee .address {

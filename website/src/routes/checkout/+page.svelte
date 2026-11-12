@@ -65,6 +65,18 @@
 	let acknowledged = $state(false);
 	let step: Step | 'idle' | 'done' = $state('idle');
 	let paid: { action: Action; until?: number; credits?: bigint; tx?: Hex } | undefined = $state();
+	const RETURN_SECONDS = 8;
+	let returnIn = $state(0);
+	let countdown: ReturnType<typeof setInterval> | undefined;
+	let delivery: { context: SiteContext; result: CheckoutResult } | undefined;
+
+	/** Hands the result back to the site, once. */
+	function returnToSite() {
+		clearInterval(countdown);
+		const d = delivery;
+		delivery = undefined;
+		d?.context.deliver(d.result);
+	}
 	let recoverable = $state(false);
 	let error = $state('');
 	let loading = $state(true);
@@ -273,8 +285,13 @@
 				chainId: n.chainId,
 				contract: n.contract
 			};
-			// Let the user see that it worked before the window goes back to the site.
-			setTimeout(() => context.deliver(result), 1800);
+			// Let the user read the result; go back on their click or after RETURN_SECONDS.
+			delivery = { context, result };
+			returnIn = RETURN_SECONDS;
+			countdown = setInterval(() => {
+				returnIn -= 1;
+				if (returnIn <= 0) returnToSite();
+			}, 1000);
 		} catch (e) {
 			step = 'idle';
 			error = friendly(e);
@@ -324,7 +341,7 @@
 			<div class="skeleton" style="height:90px"></div>
 		</div>
 	{:else if step === 'done' && item && paid}
-		<div class="card raised stack done">
+		<div class="card raised done">
 			<div class="check" aria-hidden="true">
 				<svg viewBox="0 0 24 24"
 					><path
@@ -338,25 +355,54 @@
 				>
 			</div>
 			<h2>
-				{paid.action === 'upgrade' ? 'Upgraded' : paid.action === 'renewal' ? 'Renewed' : 'Paid'}
+				{paid.action === 'upgrade'
+					? 'Upgraded'
+					: paid.action === 'renewal'
+						? 'Renewed'
+						: 'Payment complete'}
 			</h2>
-			<p class="muted">
+			<p class="result">
 				{#if item.kind === 'pack'}
-					{paid.credits?.toString()} credits purchased. {site?.origin} adds them after network confirmation.
+					{Number(paid.credits ?? 0n).toLocaleString()} credits
 				{:else if item.kind === 'lifetime'}
-					{item.name} is yours for good.
+					{item.name}, yours for good
 				{:else}
-					{item.name} is active until {date(paid.until ?? 0)}.
+					{item.name} until {date(paid.until ?? 0)}
 				{/if}
-				Returning to <span class="origin">{site?.origin}</span>…
 			</p>
-			{#if paid.tx && net?.explorer}
-				<a
-					class="small muted"
-					href="{net.explorer}/tx/{paid.tx}"
-					target="_blank"
-					rel="external noreferrer">View transaction ↗</a
+			{#if item.kind === 'pack'}
+				<p class="muted small">Added to your account once the network confirms it.</p>
+			{/if}
+
+			<dl class="receipt small">
+				{#if split}
+					<div>
+						<dt>Paid</dt>
+						<dd>${usd(split.total, dec)} {net?.symbol}</dd>
+					</div>
+				{/if}
+				{#if paid.tx && explorerBase}
+					<div>
+						<dt>Transaction</dt>
+						<dd>
+							<a
+								class="address mono"
+								href="{explorerBase}/tx/{paid.tx}"
+								target="_blank"
+								rel="external noreferrer">{shortAddress(paid.tx)} ↗</a
+							>
+						</dd>
+					</div>
+				{/if}
+			</dl>
+
+			{#if site}
+				<button class="primary large block" onclick={returnToSite}
+					>Back to {new URL(site.origin).host}</button
 				>
+				{#if returnIn > 0}
+					<p class="faint small center">Returning automatically in {returnIn}s</p>
+				{/if}
 			{/if}
 		</div>
 	{:else if prod && item && site && net}
@@ -785,12 +831,43 @@
 	}
 	.done {
 		text-align: center;
-		padding: 32px 24px;
+		padding: 32px 24px 24px;
+	}
+	.done h2 {
+		margin: 0;
+	}
+	.result {
+		margin: 6px 0 0;
+		font-size: 1.05rem;
+	}
+	.done .muted {
+		margin: 4px 0 0;
+	}
+	.receipt {
+		display: grid;
+		gap: 8px;
+		margin: 24px 0;
+		padding: 14px 0 0;
+		border-top: 1px solid var(--line);
+		text-align: left;
+	}
+	.receipt div {
+		display: flex;
+		justify-content: space-between;
+	}
+	.receipt dt {
+		color: var(--muted);
+	}
+	.receipt dd {
+		margin: 0;
+	}
+	.done .center {
+		margin: 10px 0 0;
 	}
 	.check {
 		width: 52px;
 		height: 52px;
-		margin: 0 auto 8px;
+		margin: 0 auto 14px;
 		border-radius: 50%;
 		display: grid;
 		place-items: center;

@@ -352,8 +352,8 @@ try {
 		return result;
 	}
 	const session = await popup('/login?merchant=e2e', async (win) => {
-		// The app's origin is not e2e's verified domain: only the origin is shown.
-		await win.getByText(app).first().waitFor();
+		// The app has no /.well-known/sub3.json: only its host is shown, with no logo.
+		await win.getByText(new URL(app).host).first().waitFor();
 		if (await win.getByText('@e2e').count())
 			failures.push('login vouched for an unverified merchant');
 		await win.getByRole('button', { name: /User Wallet/ }).click();
@@ -362,14 +362,20 @@ try {
 	assert(session.token && session.expiresAt);
 
 	// --- 3. checkout ---
+	let shot = 0;
 	const access = () => getJson(`/v1/access?product=e2e/app&user=${user}&view=latest`);
 	async function checkout(query, before = async () => {}) {
 		return popup(`/checkout?${query}`, async (win) => {
 			await win.getByText('@e2e').first().waitFor({ timeout: 30_000 });
-			await win.getByText('domain not verified').waitFor();
 			await win.getByRole('button', { name: /User Wallet/ }).click();
 			await before(win);
 			await win.getByRole('button', { name: /^Pay \$/ }).click({ timeout: 30_000 });
+			// The result page waits for the user (or a countdown); go back at once.
+			const back = win.getByRole('button', { name: /^Back to / });
+			await back.waitFor({ timeout: 60_000 });
+			if (process.env.SUB3_E2E_SHOTS && !shot++)
+				await win.screenshot({ path: `${process.env.SUB3_E2E_SHOTS}/checkout-done.png` });
+			await back.click();
 		});
 	}
 	const verify = async (result, expected) => {

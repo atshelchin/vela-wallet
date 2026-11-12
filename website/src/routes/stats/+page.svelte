@@ -1,7 +1,9 @@
 <script lang="ts">
-	// /stats: sub3 in numbers, read from the Sub3Checkout contract (GET /v1/stats, GET /v1/stats/merchants) and
-	// refreshed every few seconds while the page is in front. Every number names the contract call it comes from, so
-	// anyone can check it on the explorer at the block shown.
+	// /stats: sub3 in numbers, read from the Sub3Checkout contract (GET /v1/stats, GET /v1/stats/merchants). Every
+	// number names the contract call it comes from, so anyone can check it on the explorer at the block shown.
+	// The totals update quietly in the background; the merchant table changes only when the reader asks (opening,
+	// paging, Refresh), so rows never move under someone reading them. When the totals show the table is behind,
+	// the Refresh button says so.
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
@@ -16,7 +18,7 @@
 	import { balanceUsd } from '#lib/format.ts';
 	import { ENVIRONMENT } from '#lib/config.ts';
 
-	const REFRESH_MS = 10_000;
+	const TOTALS_EVERY_MS = 15_000;
 	const PAGE_SIZE = 20;
 
 	let net: Network | undefined = $state();
@@ -24,8 +26,9 @@
 	let list: MerchantStatsPage | undefined = $state();
 	let offset = $state(0);
 	let error = $state('');
-	let updatedAt = $state(0);
-	let now = $state(Date.now());
+	let loadingTable = $state(false);
+	// The totals when the table was last read: when they move on, the table is behind.
+	let tableAt: { merchants: number; payments: number } | undefined = $state();
 	// Values that just changed, highlighted for a moment.
 	let changed = $state(new Set<string>());
 
@@ -94,43 +97,56 @@
 		return values;
 	};
 
-	let loading = false;
-	async function refresh() {
-		if (loading) return;
-		loading = true;
+	/** The totals, quietly: a card changes (and glows for a moment) only when its number does. */
+	let readingTotals = false;
+	async function refreshTotals() {
+		if (readingTotals) return;
+		readingTotals = true;
 		try {
-			const [s, page] = await Promise.all([stats(), merchantStats({ offset, limit: PAGE_SIZE })]);
-			remember(snapshot(s, page), snapshot(totals, list));
+			const s = await stats();
+			remember(snapshot(s, undefined), snapshot(totals, undefined));
 			totals = s;
-			list = page;
-			updatedAt = Date.now();
 			error = '';
 		} catch (e) {
 			// Keep the last numbers on screen; say they are stale.
 			error = (e as Error).message;
 		} finally {
-			loading = false;
+			readingTotals = false;
+		}
+	}
+
+	/** The merchant table, only when asked: on opening, paging and Refresh. */
+	async function loadTable() {
+		loadingTable = true;
+		try {
+			const [s, page] = await Promise.all([stats(), merchantStats({ offset, limit: PAGE_SIZE })]);
+			remember(snapshot(s, page), snapshot(totals, list));
+			totals = s;
+			list = page;
+			tableAt = { merchants: page.total, payments: s.payments };
+			error = '';
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			loadingTable = false;
 		}
 	}
 
 	async function go(to: number) {
 		offset = Math.max(0, to);
-		list = undefined;
-		await refresh();
+		await loadTable();
 	}
 
 	onMount(() => {
 		network()
 			.then((n) => (net = n))
 			.catch((e) => (error = (e as Error).message));
-		void refresh();
+		void loadTable();
 		const timer = setInterval(() => {
-			now = Date.now();
-			if (document.visibilityState === 'visible' && Date.now() - updatedAt >= REFRESH_MS)
-				void refresh();
-		}, 1000);
+			if (document.visibilityState === 'visible') void refreshTotals();
+		}, TOTALS_EVERY_MS);
 		const visible = () => {
-			if (document.visibilityState === 'visible') void refresh();
+			if (document.visibilityState === 'visible') void refreshTotals();
 		};
 		document.addEventListener('visibilitychange', visible);
 		return () => {
@@ -139,8 +155,12 @@
 		};
 	});
 
-	const ago = $derived(updatedAt ? Math.max(0, Math.round((now - updatedAt) / 1000)) : undefined);
 	const lastPage = $derived(list ? offset + PAGE_SIZE >= list.total : true);
+	const tableBehind = $derived(
+		!!totals &&
+			!!tableAt &&
+			((totals.merchants ?? 0) !== tableAt.merchants || totals.payments !== tableAt.payments)
+	);
 </script>
 
 <svelte:head>
@@ -168,9 +188,7 @@
 			{:else if error}
 				{error}
 			{:else if totals}
-				Live · block {count.format(totals.blockNumber ?? 0)} · updated {ago === 0
-					? 'just now'
-					: `${ago}s ago`}
+				Live · as of block {count.format(totals.blockNumber ?? 0)}
 			{:else}
 				Reading the chain…
 			{/if}
@@ -224,16 +242,26 @@
 	<section class="merchants" aria-labelledby="merchants">
 		<div class="row between">
 			<h2 id="merchants">Merchants</h2>
-			{#if list}
-				<span class="small muted">
-					{list.total === 0
-						? 'None yet'
-						: `${offset + 1}–${Math.min(offset + PAGE_SIZE, list.total)} of ${count.format(list.total)}, newest first`}
-				</span>
-			{/if}
+			<div class="row tools">
+				{#if list}
+					<span class="small muted">
+						{list.total === 0
+							? 'None yet'
+							: `${offset + 1}–${Math.min(offset + PAGE_SIZE, list.total)} of ${count.format(list.total)}, newest first`}
+					</span>
+				{/if}
+				<button
+					class="small refresh"
+					class:primary={tableBehind}
+					onclick={loadTable}
+					disabled={loadingTable}
+					title={tableBehind ? 'There are new payments or merchants since this table was read' : ''}
+					>{loadingTable ? 'Refreshing…' : tableBehind ? 'New data · Refresh' : 'Refresh'}</button
+				>
+			</div>
 		</div>
 
-		<div class="table" role="table" aria-label="Merchants">
+		<div class="table" class:dim={loadingTable && !!list} role="table" aria-label="Merchants">
 			<div class="tr head" role="row">
 				<span role="columnheader">#</span>
 				<span role="columnheader">Merchant</span>
@@ -405,8 +433,20 @@
 	.verify h2 {
 		margin-bottom: 10px;
 	}
-	.merchants .row {
+	.merchants > .row {
 		margin-bottom: 12px;
+		flex-wrap: wrap;
+	}
+	.tools {
+		gap: 12px;
+	}
+	.refresh {
+		height: 32px;
+		padding: 0 12px;
+	}
+	.table.dim {
+		opacity: 0.6;
+		transition: opacity 0.2s;
 	}
 	.table {
 		border: 1px solid var(--line);

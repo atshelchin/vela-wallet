@@ -8,9 +8,27 @@
 	import PhoneStatus from '#lib/components/PhoneStatus.svelte';
 	import { siteContext, type SiteContext } from '#lib/dapp/site.ts';
 	import type { WalletLink } from '#lib/dapp/link.ts';
-	import { offers, balanceOn, pay, orderIdFor, forgetOrderId, PaidElsewhere, type Offer, type Step } from '#lib/dapp/pay.ts';
-	import { status as fetchStatus, chainNumber, type Status } from '#lib/api.ts';
-	import { LIFETIME, periodLabel, planIdOf, quote, shortAddress, usd } from '#lib/format.ts';
+	import {
+		offers,
+		balanceOn,
+		pay,
+		existingOrderId,
+		orderIdFor,
+		forgetOrderId,
+		PaidElsewhere,
+		type Offer,
+		type Step
+	} from '#lib/dapp/pay.ts';
+	import { reader, sub3Abi } from '#lib/contract.ts';
+	import {
+		purchase,
+		membership,
+		status as fetchStatus,
+		chainNumber,
+		type Status,
+		type Membership
+	} from '#lib/api.ts';
+	import { periodLabel, planIdOf, quote, shortAddress, usd } from '#lib/format.ts';
 	import { friendly } from '#lib/errors.ts';
 
 	let site: SiteContext | undefined = $state();
@@ -19,11 +37,16 @@
 	let balances: Record<string, bigint> = $state({});
 	let balancesLoaded = $state(false);
 	let current: Status | undefined = $state();
+	let currentMembership: Membership | undefined = $state();
+	let membershipReady = $state(false);
+	let acknowledged = $state(false);
 	let chosen = $state('');
 	let periods = $state(1);
 	let step: Step | 'idle' | 'done' = $state('idle');
 	let paidTx: Hex | undefined = $state();
 	let paidUntil = $state(0);
+	let paidCredits = $state('0');
+	let recoverable = $state(false);
 	let error = $state('');
 	let loading = $state(true);
 
@@ -34,11 +57,16 @@
 	onMount(async () => {
 		try {
 			site = await siteContext();
-			if (!/^0x[0-9a-fA-F]{64}$/.test(productId) || !planParam) throw new Error('This link names no product or plan.');
-			periods = Math.min(120, Math.max(1, Number(params.get('periods') ?? 1) || 1));
+			if (!/^0x[0-9a-fA-F]{64}$/.test(productId) || !planParam)
+				throw new Error('This link names no product or plan.');
+			const requested = Number(params.get('quantity') ?? params.get('periods') ?? 1);
+			if (!Number.isInteger(requested) || requested < 1 || requested > 120)
+				throw new Error('Quantity or periods must be a whole number from 1 to 120.');
+			periods = requested;
 			available = await offers(productId, planParam);
 			if (available.length === 0) throw new Error('This plan is not on sale.');
-			if (available[0].plan.period === 0) periods = 1;
+			if (available[0].plan.period === 0 && BigInt(available[0].plan.creditsPerPack ?? '0') === 0n)
+				periods = 1;
 			chosen = available[0].chain.chainId;
 		} catch (e) {
 			error = friendly(e);
@@ -50,80 +78,278 @@
 	const offer = $derived(available.find((o) => o.chain.chainId === chosen) ?? available[0]);
 	const price = $derived(offer ? BigInt(offer.plan.priceUnits) : 0n);
 	const split = $derived(offer ? quote(price, periods) : undefined);
-	const lifetime = $derived(offer?.plan.period === 0);
+	const creditsPerPack = $derived(BigInt(offer?.plan.creditsPerPack ?? '0'));
+	const isCredit = $derived(creditsPerPack > 0n);
+	const lifetime = $derived(offer?.plan.period === 0 && !isCredit);
+	const isMembership = $derived(!!offer?.product.membership && !isCredit);
+	const upgrading = $derived(
+		isMembership &&
+			!!currentMembership?.active &&
+			currentMembership.planId.toLowerCase() !== offer?.plan.planId.toLowerCase() &&
+			(offer?.plan.tier ?? 0) > currentMembership.tier
+	);
+	const blockedChange = $derived(
+		isMembership &&
+			!!currentMembership?.active &&
+			((currentMembership.planId.toLowerCase() !== offer?.plan.planId.toLowerCase() &&
+				!upgrading) ||
+				(currentMembership.planId.toLowerCase() === offer?.plan.planId.toLowerCase() &&
+					currentMembership.period !== offer?.plan.period))
+	);
 	const beneficiary = $derived((params.get('user') ?? link?.accounts[0] ?? '').toLowerCase());
 	const forSomeoneElse = $derived(!!link && beneficiary !== link.accounts[0]);
-	const enough = (o: Offer) => (balances[o.chain.chainId] ?? 0n) >= quote(BigInt(o.plan.priceUnits), periods).total;
-	const canPay = $derived(!!offer && !!split && enough(offer));
-	const testnet = $derived(offer?.chain.name.toLowerCase().includes('testnet') ?? false);
+	const enough = (o: Offer) =>
+		(balances[o.chain.chainId] ?? 0n) >= quote(BigInt(o.plan.priceUnits), periods).total;
+	const canPay = $derived(
+		!!offer &&
+			!!split &&
+			(recoverable ||
+				(offer.plan.active &&
+					!blockedChange &&
+					(!isMembership || membershipReady) &&
+					(!upgrading || (acknowledged && !forSomeoneElse)) &&
+					enough(offer)))
+	);
+	const testnet = $derived(
+		offer?.chain.testnet ?? offer?.chain.name.toLowerCase().includes('testnet') ?? false
+	);
+	const orderKey = $derived(
+		offer && link
+			? `${offer.chain.chainId}:${offer.chain.contract}:${link.accounts[0]}:${productId}:${planIdOf(planParam)}:${beneficiary}:${periods}`
+			: ''
+	);
+	const quantities = $derived(
+		[...new Set([...(isCredit ? [1, 2, 5, 10] : [1, 3, 6, 12]), periods])].sort((a, b) => a - b)
+	);
+
+	$effect(() => {
+		if (lifetime || upgrading) periods = 1;
+	});
+	$effect(() => {
+		void beneficiary;
+		void currentMembership?.revision;
+		void chosen;
+		acknowledged = false;
+	});
+
+	// Recovery must remain available after reload even if the successful payment spent the wallet's balance.
+	$effect(() => {
+		const selected = offer;
+		const payer = link?.accounts[0] as Address | undefined;
+		const order = existingOrderId(orderKey);
+		recoverable = false;
+		if (!selected || !payer || !order) return;
+		let cancelled = false;
+		reader(selected.chain)
+			.readContract({
+				address: selected.chain.contract!,
+				abi: sub3Abi,
+				functionName: 'orderUsed',
+				args: [payer, order]
+			})
+			.then((used) => {
+				if (!cancelled) recoverable = used;
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	// Wallet account changes must refresh the forfeiture disclosure before another upgrade can be authorized.
+	$effect(() => {
+		const user = beneficiary;
+		const selected = offer;
+		if (!link || !isMembership || !selected || !user) return;
+		void selected.chain.chainId;
+		membershipReady = false;
+		currentMembership = undefined;
+		let cancelled = false;
+		membership(productId, user, 'latest')
+			.then((value) => {
+				if (!cancelled) {
+					currentMembership = value;
+					membershipReady = true;
+				}
+			})
+			.catch((e) => {
+				if (!cancelled) error = friendly(e);
+			});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	async function linked(l: WalletLink) {
 		link = l;
 		error = '';
 		const user = l.accounts[0] as Address;
 		const entries = await Promise.all(
-			available.map(async (o) => [o.chain.chainId, await balanceOn(o, user).catch(() => 0n)] as const)
+			available.map(
+				async (o) => [o.chain.chainId, await balanceOn(o, user).catch(() => 0n)] as const
+			)
 		);
 		balances = Object.fromEntries(entries);
 		balancesLoaded = true;
 		// Prefer the network the wallet is on, then any with enough funds.
-		chosen = (available.find((o) => o.chain.chainId === l.chain && enough(o)) ?? available.find(enough) ?? available[0])
-			.chain.chainId;
-		current = await fetchStatus(productId, planParam, beneficiary).catch(() => undefined);
+		chosen = (
+			available.find((o) => o.chain.chainId === l.chain && enough(o)) ??
+			available.find(enough) ??
+			available[0]
+		).chain.chainId;
+		if (!isCredit && !isMembership)
+			current = await fetchStatus(productId, planParam, beneficiary).catch(() => undefined);
 	}
 
 	async function submit() {
 		if (!link || !offer || !site) return;
 		error = '';
-		const orderKey = `${productId}:${planIdOf(planParam)}:${beneficiary}`;
+		const payingOffer = offer;
+		const payer = link.accounts[0];
+		const user = beneficiary;
+		const quantity = periods;
+		const key = orderKey;
+		const credit = isCredit;
+		const member = isMembership;
+		const upgradeRevision =
+			upgrading && currentMembership ? BigInt(currentMembership.revision) : undefined;
+		const context = site;
+		const orderId = orderIdFor(key);
 		const notBefore = current?.active && !current.lifetime ? BigInt(current.expiresAt) : 0n;
 		try {
+			step = 'switching';
 			let hash: Hex | undefined;
 			try {
-				hash = await pay(link, offer, {
+				hash = await pay(link, payingOffer, {
 					productId: productId as Hex,
-					periods,
-					beneficiary: beneficiary as Address,
+					periods: quantity,
+					beneficiary: user as Address,
 					notBefore,
-					orderId: orderIdFor(orderKey),
+					orderId,
+					upgradeRevision,
 					onstep: (s) => (step = s)
 				});
 			} catch (e) {
 				if (!(e instanceof PaidElsewhere)) throw e;
 			}
-			forgetOrderId(orderKey);
 			step = 'confirming';
+			recoverable = true;
+			if (credit) {
+				const proof = await purchase(
+					payingOffer.chain.chainId,
+					payer,
+					orderId,
+					payingOffer.chain.contract!
+				);
+				if (
+					proof.productId.toLowerCase() !== productId.toLowerCase() ||
+					proof.planId.toLowerCase() !== payingOffer.plan.planId.toLowerCase() ||
+					proof.user.toLowerCase() !== user ||
+					proof.quantity !== quantity ||
+					proof.contract.toLowerCase() !== payingOffer.chain.contract!.toLowerCase() ||
+					proof.payer.toLowerCase() !== payer.toLowerCase() ||
+					proof.orderId.toLowerCase() !== orderId.toLowerCase()
+				) {
+					throw new Error('The purchase proof does not match this checkout.');
+				}
+				paidCredits = proof.credits;
+				paidTx = hash;
+				step = 'done';
+				forgetOrderId(key);
+				setTimeout(
+					() =>
+						context.deliver({
+							type: 'credits',
+							productId,
+							planId: payingOffer.plan.planId,
+							user,
+							chainId: payingOffer.chain.chainId,
+							contract: payingOffer.chain.contract,
+							payer,
+							orderId,
+							txHash: hash ?? null
+						}),
+					1800
+				);
+				return;
+			}
+			if (member) {
+				const proof = await reader(payingOffer.chain).readContract({
+					address: payingOffer.chain.contract!,
+					abi: sub3Abi,
+					functionName: 'membershipOrderOf',
+					args: [payer as Address, orderId]
+				});
+				if (
+					proof.productId.toLowerCase() !== productId.toLowerCase() ||
+					proof.beneficiary.toLowerCase() !== user ||
+					proof.planId.toLowerCase() !== payingOffer.plan.planId.toLowerCase()
+				)
+					throw new Error('The membership order does not match this checkout.');
+				const after = await membership(productId, user, 'latest');
+				paidUntil = after.paidThrough;
+				paidTx = hash;
+				step = 'done';
+				forgetOrderId(key);
+				setTimeout(
+					() =>
+						context.deliver({
+							type: 'membership',
+							productId,
+							planId: proof.planId,
+							user,
+							chainId: payingOffer.chain.chainId,
+							contract: payingOffer.chain.contract,
+							payer,
+							orderId,
+							txHash: hash ?? null,
+							action: proof.action === 3 ? 'upgrade' : proof.action === 2 ? 'renewal' : 'purchase'
+						}),
+					1800
+				);
+				return;
+			}
 			const after = await fetchStatus(
 				productId,
 				planParam,
-				beneficiary,
-				hash ? { chain: String(chainNumber(offer.chain.chainId)), hash } : undefined
+				user,
+				hash ? { chain: String(chainNumber(payingOffer.chain.chainId)), hash } : undefined
 			);
 			paidTx = hash;
 			paidUntil = after.expiresAt;
 			step = 'done';
+			forgetOrderId(key);
 			const result = {
 				productId,
-				planId: offer.plan.planId,
-				user: beneficiary,
-				chainId: offer.chain.chainId,
+				planId: payingOffer.plan.planId,
+				user,
+				chainId: payingOffer.chain.chainId,
 				txHash: hash ?? null,
 				active: after.active,
 				expiresAt: after.expiresAt
 			};
 			// Let the user see that it worked before the window goes back to the site.
-			setTimeout(() => site?.deliver(result), 1800);
+			setTimeout(() => context.deliver(result), 1800);
 		} catch (e) {
 			step = 'idle';
 			error = friendly(e);
-			if (/changed/.test(error)) available = await offers(productId, planParam).catch(() => available);
+			if (/changed/.test(error))
+				available = await offers(productId, planParam).catch(() => available);
+			if (member)
+				currentMembership = await membership(productId, user, 'latest').catch(
+					() => currentMembership
+				);
 		}
 	}
 
-	function expiry(seconds: number): string {
-		return BigInt(seconds) === LIFETIME
+	function expiry(seconds: number, forever = false): string {
+		return forever
 			? 'forever'
-			: new Date(seconds * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+			: new Date(seconds * 1000).toLocaleDateString(undefined, {
+					year: 'numeric',
+					month: 'short',
+					day: 'numeric'
+				});
 	}
 
 	const STEPS: [Step, string][] = [
@@ -168,12 +394,21 @@
 			</div>
 			<h2>Paid</h2>
 			<p class="muted">
-				{offer.plan.name} is active {lifetime ? 'forever' : `until ${expiry(paidUntil)}`}. Returning to
-				<span class="origin">{site?.origin}</span>…
+				{#if isCredit}
+					Payment received for {paidCredits} credits. {site?.origin} will verify the purchase and add
+					them to your balance after network confirmation.
+				{:else}
+					{offer.plan.name} is active {lifetime ? 'forever' : `until ${expiry(paidUntil)}`}.
+					Returning to
+					<span class="origin">{site?.origin}</span>…
+				{/if}
 			</p>
 			{#if paidTx && offer.chain.explorer}
-				<a class="small muted" href="{offer.chain.explorer}/tx/{paidTx}" target="_blank" rel="noreferrer"
-					>View transaction ↗</a
+				<a
+					class="small muted"
+					href="{offer.chain.explorer}/tx/{paidTx}"
+					target="_blank"
+					rel="external noreferrer">View transaction ↗</a
 				>
 			{/if}
 		</div>
@@ -184,14 +419,18 @@
 			<div class="plan row between">
 				<div>
 					<strong>{offer.plan.name || 'Plan'}</strong>
-					<div class="muted small">{periodLabel(offer.plan.period)}</div>
+					<div class="muted small">
+						{isCredit
+							? `${creditsPerPack * BigInt(periods)} credits · ${periods} ${periods === 1 ? 'pack' : 'packs'}`
+							: periodLabel(offer.plan.period)}
+					</div>
 				</div>
 				<div class="price">${split ? usd(split.total) : offer.plan.price}</div>
 			</div>
 
-			{#if !lifetime}
-				<div class="periods" role="radiogroup" aria-label="Periods">
-					{#each [1, 3, 6, 12] as n (n)}
+			{#if !lifetime && !upgrading}
+				<div class="periods" role="radiogroup" aria-label={isCredit ? 'Packs' : 'Periods'}>
+					{#each quantities as n (n)}
 						<button
 							role="radio"
 							aria-checked={periods === n}
@@ -205,12 +444,48 @@
 
 			{#if split}
 				<dl class="split small">
-					<div><dt>sub3 fee (1% + $0.05)</dt><dd>${usd(split.fee)}</dd></div>
-					<div><dt>To {shortAddress(offer.product.payTo)}</dt><dd>${usd(split.net)}</dd></div>
-					<div><dt>Network fee</dt><dd>from your wallet</dd></div>
+					<div>
+						<dt>sub3 fee (1% + $0.05)</dt>
+						<dd>${usd(split.fee)}</dd>
+					</div>
+					<div>
+						<dt>To {shortAddress(offer.product.payTo)}</dt>
+						<dd>${usd(split.net)}</dd>
+					</div>
+					<div>
+						<dt>Network fee</dt>
+						<dd>from your wallet</dd>
+					</div>
 				</dl>
 			{/if}
 		</div>
+
+		{#if !offer.plan.active}<p class="notice">
+				This plan is no longer on sale. Already paid? Connect the same wallet to check your payment.
+			</p>{/if}
+		{#if blockedChange}<p class="notice">
+				You can choose this plan after your current paid term ends on {expiry(
+					currentMembership!.paidThrough
+				)}.
+			</p>{/if}
+		{#if upgrading}
+			<div class="card stack second">
+				<strong>Start {offer.plan.name} now</strong>
+				<p class="small">
+					Pay the full price for a new period starting now. Your current plan's remaining paid time
+					(through {expiry(currentMembership!.paidThrough)}) and unused subscription allowance will
+					end. No refund or credit will be issued. Credits purchased separately will remain
+					available.
+				</p>
+				<label class="row small"
+					><input type="checkbox" bind:checked={acknowledged} style="width:auto" />I understand and
+					want to start the new plan now.</label
+				>
+				{#if forSomeoneElse}<p class="small error">
+						Only the receiving account can upgrade its current plan. Connect that wallet.
+					</p>{/if}
+			</div>
+		{/if}
 
 		<div class="card stack second">
 			{#if !link}
@@ -222,12 +497,17 @@
 				</div>
 				{#if forSomeoneElse}
 					<p class="notice warn small">
-						You are paying for another address: <span class="mono">{shortAddress(beneficiary)}</span>
+						You are paying for another address: <span class="mono">{shortAddress(beneficiary)}</span
+						>
 					</p>
 				{/if}
-				{#if current?.active}
+				{#if !isCredit && current?.active}
 					<p class="notice small">
-						Active until {expiry(current.expiresAt)}{lifetime ? '.' : '. The new time starts after that.'}
+						Active {current.lifetime
+							? 'forever'
+							: `until ${expiry(current.expiresAt)}`}{current.lifetime
+							? '.'
+							: '. The new time starts after that.'}
 					</p>
 				{/if}
 
@@ -249,18 +529,23 @@
 					{/each}
 				</div>
 
-				{#if balancesLoaded && split && !enough(offer)}
+				{#if !recoverable && balancesLoaded && split && !enough(offer)}
 					<p class="small warn">
 						Not enough {offer.chain.symbol} on {offer.chain.name}.
 						{#if testnet}Get test funds at
-							<a href="https://faucet.circle.com" target="_blank" rel="noreferrer">faucet.circle.com</a>.{:else}Choose
-							another network or add funds.{/if}
+							<a href="https://faucet.circle.com" target="_blank" rel="noreferrer"
+								>faucet.circle.com</a
+							>.{:else}Choose another network or add funds.{/if}
 					</p>
 				{/if}
 
 				{#if step === 'idle'}
 					<button class="primary large block" onclick={submit} disabled={!canPay}>
-						Pay ${split ? usd(split.total) : ''}
+						{recoverable
+							? 'Check payment'
+							: upgrading
+								? `Pay $${split ? usd(split.total) : ''} and start now`
+								: `Pay $${split ? usd(split.total) : ''}`}
 					</button>
 				{:else}
 					<ol class="progress" aria-label="Progress">
@@ -280,7 +565,9 @@
 
 	{#if error}<p class="error">{error}</p>{/if}
 	{#if site}<PhoneStatus {link} origin={site.origin} onrelink={(l) => (link = l)} />{/if}
-	<p class="foot small faint">Payments go straight to the seller's wallet. sub3 never holds funds.</p>
+	<p class="foot small faint">
+		Payments go straight to the seller's wallet. sub3 never holds funds.
+	</p>
 </main>
 
 <style>

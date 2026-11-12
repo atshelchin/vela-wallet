@@ -24,5 +24,12 @@ contracts/broadcast/**/dry-run/
 
 # OS and editors
 .DS_Store
+examples/node/*.sqlite*
 Thumbs.db
 *.timestamp-*
+
+# Isolated local chain, deployment metadata and development-only signing keys
+.local/
+
+# Isolated build verification output (kept beside website dependencies)
+website/.svelte-kit-check-*/

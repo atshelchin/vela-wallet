@@ -5,7 +5,17 @@ import { WalletRequestError } from './dapp/link';
 import { ApiError } from './api';
 
 const CONTRACT: Record<string, string> = {
-	TermsChanged: 'The price or period changed since this page loaded. Check the new terms and pay again.',
+	TermsChanged:
+		'The price, period or credits changed since this page loaded. Check the new terms and pay again.',
+	ActiveMembership:
+		'You already have an active plan. Use the upgrade checkout, or change plans after it expires.',
+	MembershipChangedSinceQuote: 'Your subscription changed. Reload and check the upgrade terms.',
+	InvalidTier: 'An immediate upgrade must be to a higher tier.',
+	NotBeneficiary: 'Only the account receiving the subscription can replace its active plan.',
+	WrongPlanType: 'This purchase uses the wrong checkout type.',
+	InvalidCredits: 'Credits per pack must be a positive whole number.',
+	PaymentOverflow: 'The payment amount is too large.',
+	DuplicatePlan: 'Plan keys must differ.',
 	PlanInactive: 'This plan is no longer on sale.',
 	UnknownPlan: 'This plan does not exist on this network.',
 	UnknownProduct: 'This product is not available on this network.',
@@ -35,6 +45,8 @@ export function friendly(error: unknown): string {
 		// 4902 can also mean a known network is outside the wallet's active network space.
 		// Preserve the wallet's explanation and recovery steps instead of calling it unknown.
 		if (error.code === 4902 && error.message.trim()) return error.message;
+		if (error.code === -32602)
+			return `The wallet rejected ${error.method ?? 'the request'} because its parameters were not accepted. ${error.message}`;
 		return WALLET[error.code] ?? error.message;
 	}
 	if (error instanceof ApiError) {
@@ -44,16 +56,17 @@ export function friendly(error: unknown): string {
 	}
 	if (error instanceof BaseError) {
 		const reverted = error.walk((e) => e instanceof ContractFunctionRevertedError) as
-			| ContractFunctionRevertedError
-			| undefined;
+			ContractFunctionRevertedError | undefined;
 		const name = reverted?.data?.errorName;
 		if (name && CONTRACT[name]) return CONTRACT[name];
-		for (const [key, text] of Object.entries(CONTRACT)) if (error.message.includes(key)) return text;
+		for (const [key, text] of Object.entries(CONTRACT))
+			if (error.message.includes(key)) return text;
 		if (/insufficient funds/i.test(error.message)) return 'Not enough funds for the network fee.';
 		return error.shortMessage;
 	}
 	const message = (error as Error)?.message ?? String(error);
 	for (const [key, text] of Object.entries(CONTRACT)) if (message.includes(key)) return text;
-	if (/Failed to fetch|NetworkError|Load failed/i.test(message)) return 'Could not reach sub3. Check your connection.';
+	if (/Failed to fetch|NetworkError|Load failed/i.test(message))
+		return 'Could not reach sub3. Check your connection.';
 	return message;
 }

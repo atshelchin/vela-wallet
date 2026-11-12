@@ -23,11 +23,5 @@ depth = 64
 fail_on_revert = false
 
 [rpc_endpoints]
-ethereum = "${ETHEREUM_RPC_URL}"
-base = "${BASE_RPC_URL}"
 arc = "${ARC_RPC_URL}"
-tempo = "${TEMPO_RPC_URL}"
-sepolia = "${SEPOLIA_RPC_URL}"
-base_sepolia = "${BASE_SEPOLIA_RPC_URL}"
 arc_testnet = "${ARC_TESTNET_RPC_URL}"
-tempo_testnet = "${TEMPO_TESTNET_RPC_URL}"

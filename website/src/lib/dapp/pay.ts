@@ -26,7 +26,7 @@ export async function offers(productId: string, plan: string): Promise<Offer[]> 
 		const entry = found.chains[chain.chainId];
 		if (!entry || 'error' in entry) continue;
 		const p = entry.plans.find((x) => x.planId.toLowerCase() === planId);
-		if (p?.active) list.push({ chain, product: entry, plan: p });
+		if (p) list.push({ chain, product: entry, plan: p });
 	}
 	return list;
 }
@@ -48,6 +48,7 @@ export interface PayOptions {
 	beneficiary: Address;
 	notBefore: bigint;
 	orderId: Hex;
+	upgradeRevision?: bigint;
 	onstep(step: Step): void;
 }
 
@@ -56,28 +57,59 @@ const ATOMIC_STATES = new Set(['supported', 'ready']);
 /** Moves the wallet to `chain`, adding the chain to the wallet first if it does not know it (EIP-3085). */
 export async function ensureChain(link: WalletLink, chain: ChainInfo): Promise<void> {
 	if (link.chain === chain.chainId) return;
+	const urls = chain.addEthereumChain?.rpcUrls;
+	if (
+		link.kind === 'phone' &&
+		Array.isArray(urls) &&
+		urls.some((value) => {
+			try {
+				const u = new URL(String(value));
+				return ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+			} catch {
+				return false;
+			}
+		})
+	)
+		throw new Error(
+			'Local Anvil runs on this computer and cannot be reached from your phone. Choose “Local test wallet” on this page to test without a phone.'
+		);
+
 	const chainId = chainIdOf(chain.chainId);
 	try {
 		await link.request('wallet_switchEthereumChain', [{ chainId }]);
 	} catch (error) {
-		if (!(error instanceof WalletRequestError) || error.code !== 4902 || !chain.addEthereumChain) throw error;
+		if (!(error instanceof WalletRequestError) || error.code !== 4902 || !chain.addEthereumChain)
+			throw error;
 		await link.request('wallet_addEthereumChain', [chain.addEthereumChain]);
-		if (link.chain !== chain.chainId) await link.request('wallet_switchEthereumChain', [{ chainId }]);
+		if (link.chain !== chain.chainId)
+			await link.request('wallet_switchEthereumChain', [{ chainId }]);
 	}
-	if (link.chain !== chain.chainId) throw new Error(`Switch your wallet to ${chain.name} and try again.`);
+	if (link.chain !== chain.chainId)
+		throw new Error(`Switch your wallet to ${chain.name} and try again.`);
 }
 
 export async function waitForReceipt(chain: ChainInfo, hash: Hex): Promise<void> {
-	const receipt = await reader(chain).waitForTransactionReceipt({ hash, pollingInterval: 1_500, timeout: 180_000 });
+	const receipt = await reader(chain).waitForTransactionReceipt({
+		hash,
+		pollingInterval: 1_500,
+		timeout: 180_000
+	});
 	if (receipt.status !== 'success') throw new Error('The transaction failed on chain.');
 }
 
 /** Sends one transaction to `to` on `chain` from the wallet, after simulating it, and waits for it. */
-export async function send(link: WalletLink, chain: ChainInfo, to: Address, data: Hex): Promise<Hex> {
+export async function send(
+	link: WalletLink,
+	chain: ChainInfo,
+	to: Address,
+	data: Hex
+): Promise<Hex> {
 	await ensureChain(link, chain);
 	const from = link.accounts[0] as Address;
 	await reader(chain).call({ account: from, to, data });
-	const hash = (await link.request('eth_sendTransaction', [{ from, to, data, chainId: chainIdOf(chain.chainId) }])) as Hex;
+	const hash = (await link.request('eth_sendTransaction', [
+		{ from, to, data, chainId: chainIdOf(chain.chainId) }
+	])) as Hex;
 	await waitForReceipt(chain, hash);
 	return hash;
 }
@@ -89,6 +121,17 @@ export async function pay(link: WalletLink, offer: Offer, options: PayOptions): 
 	const contract = chain.contract!;
 	const price = BigInt(plan.priceUnits);
 	const { total } = quote(price, options.periods);
+	// A receipt/status read may have failed after a successful payment. Recover the same order before paying again.
+	if (
+		await reader(chain).readContract({
+			address: contract,
+			abi: sub3Abi,
+			functionName: 'orderUsed',
+			args: [user, options.orderId]
+		})
+	) {
+		throw new PaidElsewhere();
+	}
 
 	// The product page may be a few seconds old (cached): read the terms from the chain before asking the wallet, so
 	// that a price changed meanwhile is shown, not paid.
@@ -100,11 +143,25 @@ export async function pay(link: WalletLink, offer: Offer, options: PayOptions): 
 	});
 	if (!liveActive) throw new Error('PlanInactive');
 	if (livePrice !== price || livePeriod !== plan.period) throw new Error('TermsChanged');
+	const credits = BigInt(plan.creditsPerPack ?? '0');
+	if (credits > 0n) {
+		const liveCredits = await reader(chain).readContract({
+			address: contract,
+			abi: sub3Abi,
+			functionName: 'creditsPerPack',
+			args: [options.productId, plan.planId]
+		});
+		if (liveCredits !== credits) throw new Error('TermsChanged');
+	}
 
 	options.onstep('switching');
 	await ensureChain(link, chain);
 
-	const approveData = encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [contract, total] });
+	const approveData = encodeFunctionData({
+		abi: erc20Abi,
+		functionName: 'approve',
+		args: [contract, total]
+	});
 	const subscribeArgs = [
 		options.productId,
 		plan.planId,
@@ -115,7 +172,36 @@ export async function pay(link: WalletLink, offer: Offer, options: PayOptions): 
 		options.notBefore,
 		options.orderId
 	] as const;
-	const subscribeData = encodeFunctionData({ abi: sub3Abi, functionName: 'subscribe', args: subscribeArgs });
+	const subscribeData =
+		credits > 0n
+			? encodeFunctionData({
+					abi: sub3Abi,
+					functionName: 'buyCredits',
+					args: [
+						options.productId,
+						plan.planId,
+						options.periods,
+						options.beneficiary,
+						price,
+						credits,
+						options.orderId
+					]
+				})
+			: options.upgradeRevision !== undefined
+				? encodeFunctionData({
+						abi: sub3Abi,
+						functionName: 'upgrade',
+						args: [
+							options.productId,
+							plan.planId,
+							options.upgradeRevision,
+							price,
+							plan.period,
+							plan.tier ?? 0,
+							options.orderId
+						]
+					})
+				: encodeFunctionData({ abi: sub3Abi, functionName: 'subscribe', args: subscribeArgs });
 	const hexChain = chainIdOf(chain.chainId);
 
 	try {
@@ -153,13 +239,7 @@ export async function pay(link: WalletLink, offer: Offer, options: PayOptions): 
 		}
 
 		// Fails here, before the wallet asks, if anything is wrong (terms changed, balance, inactive plan).
-		await reader(chain).simulateContract({
-			address: contract,
-			abi: sub3Abi,
-			functionName: 'subscribe',
-			args: subscribeArgs,
-			account: user
-		});
+		await reader(chain).call({ account: user, to: contract, data: subscribeData });
 		options.onstep('paying');
 		const hash = (await link.request('eth_sendTransaction', [
 			{ from: user, to: contract, data: subscribeData, chainId: hexChain }
@@ -191,10 +271,10 @@ export class PaidElsewhere extends Error {
 
 async function canBatch(link: WalletLink, user: Address, hexChain: string): Promise<boolean> {
 	try {
-		const capabilities = (await link.request('wallet_getCapabilities', [user, [hexChain]])) as Record<
-			string,
-			{ atomic?: { status?: string } }
-		>;
+		const capabilities = (await link.request('wallet_getCapabilities', [
+			user,
+			[hexChain]
+		])) as Record<string, { atomic?: { status?: string } }>;
 		return ATOMIC_STATES.has(capabilities?.[hexChain]?.atomic?.status ?? '');
 	} catch {
 		return false;
@@ -219,19 +299,25 @@ async function waitForCalls(link: WalletLink, id: string): Promise<Hex> {
 	throw new Error('Timed out waiting for the payment.');
 }
 
-/** The order id of a payment, kept for retries of the same checkout in this tab. */
-export function orderIdFor(key: string): Hex {
-	const storageKey = `sub3.order.${key}`;
+/** A pending order in this tab, including after reload. */
+export function existingOrderId(key: string): Hex | undefined {
 	try {
-		const existing = sessionStorage.getItem(storageKey);
-		if (existing) return existing as Hex;
+		const existing = sessionStorage.getItem(`sub3.order.${key}`);
+		if (existing && /^0x[0-9a-fA-F]{64}$/.test(existing)) return existing as Hex;
 	} catch {
 		// no session storage
 	}
+	return undefined;
+}
+
+/** The order id of a payment, kept for retries of the same checkout in this tab. */
+export function orderIdFor(key: string): Hex {
+	const existing = existingOrderId(key);
+	if (existing) return existing;
 	const bytes = crypto.getRandomValues(new Uint8Array(32));
 	const id = toHex(bytes);
 	try {
-		sessionStorage.setItem(storageKey, id);
+		sessionStorage.setItem(`sub3.order.${key}`, id);
 	} catch {
 		// no session storage
 	}

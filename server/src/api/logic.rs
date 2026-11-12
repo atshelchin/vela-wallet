@@ -51,6 +51,7 @@ pub struct Quote {
 pub enum QuoteError {
     PriceTooLow,
     InvalidPeriods,
+    PaymentOverflow,
 }
 
 /// What a payment of `periods` periods at `price` costs the payer, and how it is split (Sub3Checkout.quote).
@@ -60,6 +61,9 @@ pub fn quote(price: u128, periods: u16) -> Result<Quote, QuoteError> {
     }
     if periods == 0 || periods > MAX_PERIODS {
         return Err(QuoteError::InvalidPeriods);
+    }
+    if price > ((1u128 << 96) - 1) / u128::from(periods) {
+        return Err(QuoteError::PaymentOverflow);
     }
     let total = price * periods as u128;
     let fee = total * FEE_BPS / 10_000 + FEE_FLAT;
@@ -106,6 +110,10 @@ pub fn merged_expiry(now: u64, intervals: &[(u64, u64)]) -> u64 {
         }
     }
     if cur > now { cur } else { 0 }
+}
+
+pub fn confirmations(head: u64, purchased_at: u64) -> u64 {
+    if purchased_at == 0 || head < purchased_at { 0 } else { head - purchased_at + 1 }
 }
 
 /// What the read-only RPC proxy lets through.
@@ -176,6 +184,16 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn purchase_confirmation_depth() {
+        assert_eq!(confirmations(100, 100), 1);
+        assert_eq!(confirmations(111, 100), 12);
+        assert_eq!(confirmations(99, 100), 0);
+        assert_eq!(confirmations(100, 0), 0);
+        assert_eq!(quote((1u128 << 96) - 1, 2), Err(QuoteError::PaymentOverflow));
+        assert_eq!(quote(u128::MAX, 120), Err(QuoteError::PaymentOverflow));
+    }
+
+    #[test]
     fn usd_units() {
         assert_eq!(parse_usd("5"), Some(5_000_000));
         assert_eq!(parse_usd("5.00"), Some(5_000_000));
@@ -239,7 +257,8 @@ mod tests {
         let contract = address("0x1111111111111111111111111111111111111111").unwrap();
         let token = address("0x2222222222222222222222222222222222222222").unwrap();
         let allowed = [contract, token];
-        let call = |to: &str| json!({"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":to,"data":"0x"},"latest"]});
+        let call =
+            |to: &str| json!({"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":to,"data":"0x"},"latest"]});
 
         assert_eq!(rpc::check(&call("0x1111111111111111111111111111111111111111"), &allowed), Ok(()));
         assert_eq!(rpc::check(&call("0x2222222222222222222222222222222222222222"), &allowed), Ok(()));
@@ -252,7 +271,13 @@ mod tests {
             rpc::check(&json!({"method":"eth_sendRawTransaction","params":["0x"]}), &allowed),
             Err(rpc::Rejection::Method("eth_sendRawTransaction".into()))
         );
-        assert_eq!(rpc::check(&json!({"method":"eth_getBalance","params":["0x1111111111111111111111111111111111111111","latest"]}), &allowed), Ok(()));
+        assert_eq!(
+            rpc::check(
+                &json!({"method":"eth_getBalance","params":["0x1111111111111111111111111111111111111111","latest"]}),
+                &allowed
+            ),
+            Ok(())
+        );
         assert_eq!(rpc::check(&json!([]), &allowed), Err(rpc::Rejection::Malformed));
         assert_eq!(rpc::check(&json!("eth_chainId"), &allowed), Err(rpc::Rejection::Malformed));
         let batch: Vec<_> = (0..33).map(|_| json!({"method":"eth_chainId"})).collect();

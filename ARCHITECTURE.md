@@ -1,4 +1,4 @@
-# sub3 系统架构（v0.8 草案）
+# sub3 系统架构（v0.10）
 
 > 来源：`draft.md`（2026-10-27）、WalletPair Core v2 / EVM 规范（`/Volumes/data/production/walletpair/spec`）、PeerConnect v1 规范（`/Volumes/data/production3/peerconnect/SPEC.md`）。
 > 域名：`sub3.dev`。标 ⚠️ 的是需要上链/上手验证的事实。
@@ -9,6 +9,8 @@
 > | v0.4–v0.6 | 传输层按 PeerConnect v1 自己实现（只做两人房间）；登录、付款做成托管页；只部署两个服务 |
 > | v0.5–v0.7 | 尝试过"开发者不上链"的几种方案：域名上的 `sub3.json`、按价格派生的 planKey、开发者签名、sub3 签名授权。每一种都要额外证明"这个计划是谁的、什么价格"，各有漏洞（冒名、改价后老用户失效、换域名失效、要保护签名私钥），全部放弃 |
 > | **v0.8** | **开发者在 sub3.dev 用钱包登录，直接在链上创建产品和计划。** 合约自己记录产品的 owner、收款地址和价格，不再需要 `sub3.json`、域名验证、签名私钥或数据库。合约同时维护统计数据和分页列表，供开发者后台直接读链。合约已实现，43 个测试通过 |
+> | **v0.9** | **订阅与可重复购买的积分包共存。** sub3 记录并验证购买凭证，开发者后端管理额度、积分余额与扣减；详见 §15。旧合约能力不变，新部署通过显式能力标记开启积分包 |
+> | **v0.10** | **公开环境仅支持 Arc 主网和 Arc 测试网沙盒**，支付与登录按环境隔离；确定同账号全价重开周期的升级规则，升级功能仍待实现，见 [UPGRADES.md](UPGRADES.md) |
 
 ---
 
@@ -18,7 +20,7 @@
 
 | 维度 | 需求 |
 |---|---|
-| 网络 / 代币 | Ethereum·USDC、Base·USDC、Arc·USDC、Tempo·OUSD。开发者按需开通，只开一个也行 |
+| 网络 / 代币 | Arc Mainnet（5042）·USDC 用于正式环境；Arc Testnet（5042002）·测试 USDC 用于隔离沙盒 |
 | 定价 | 最低 $0.10；手续费 1% + $0.05（$0.10 时占 51%，有意如此） |
 | 续费 | 只有手动续费，不自动扣款 |
 | gas | 都由各自付：开发者付创建产品的 gas，用户付付款的 gas。不做代付 |
@@ -182,22 +184,20 @@ function setTreasury(address);   // renounceOwnership 被禁用
 | 续费 | ≈ 167k | ≈ $0.55 |
 | 创建产品（含 2 个计划） | ≈ 380k | ≈ $1.2 |
 
-大部分开销来自后台需要的统计和付款记录（每笔 2 个存储槽）。在 Base、Arc、Tempo 上可以忽略。合约字节码 13.0 KB（上限 24 KB）。
+大部分开销来自后台需要的统计和付款记录（每笔 2 个存储槽）。此处为历史 gas 基准，不作为 Arc 的实际费用报价。积分包版本合约约 17.5 KB（上限 24 KB）。
 
 ### 4.6 链与代币
 
-| 网络 | CAIP-2 | 代币 | 地址 | gas |
+| 网络 | 用途 | CAIP-2 | USDC ERC-20 地址 | gas |
 |---|---|---|---|---|
-| Ethereum | `eip155:1` | USDC | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | ETH |
-| Base | `eip155:8453` | USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` | ETH |
-| Arc | `eip155:5042` | USDC | `0x3600000000000000000000000000000000000000` | USDC |
-| Polygon | `eip155:137` | USDC | `0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359` | POL |
-| Arbitrum | `eip155:42161` | USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | ETH |
-| Tempo | `eip155:4217` | OUSD | `0x20c0000000000000000000006a37DA5C996874BE` | 稳定币 |
+| Arc Mainnet | 正式使用 | `eip155:5042` | `0x3600000000000000000000000000000000000000` | USDC |
+| Arc Testnet | 沙盒测试 | `eip155:5042002` | `0x3600000000000000000000000000000000000000` | 测试 USDC |
 
-**不支持 BNB Chain（已定，2026-10-28）**：它上面的 USDT（`0x55d3…7955`）和 USDC 都是 18 位小数，而合约在构造时要求代币是 6 位（`decimals() == 6`），且合约不改。
-
-⚠️ 上主网前必须实测：Tempo 的 TIP-20 是否支持 permit；OUSD 的 TIP-403 转账策略是否允许合约 `transferFrom`；钱包在 Tempo 上怎么扣 gas、`nativeCurrency` 填什么；Arc 的 USDC 是否支持 permit。测试网：Sepolia、Base Sepolia、Arc Testnet（5042002）、Tempo 测试网。
+网络参数以 [Arc 官方文档](https://docs.arc.io/arc/references/connect-to-arc) 为准。
+USDC ERC-20 接口为 6 位小数，原生 gas 计量为 18 位；两种接口使用同一余额，不能相加。
+生产 API 通过 `SUB3_ENVIRONMENT=production` 只允许主网，沙盒通过 `sandbox` 只允许测试网；
+主网与测试网的支付、订阅、积分、订单和登录 issuer 不合并。
+钱包在登录签名前切到对应 Arc 网络，服务器也校验签名消息的 Chain ID。其他公开网络不启用。
 
 ### 4.7 部署
 
@@ -306,7 +306,7 @@ https://sub3.dev/connect#<PeerConnect 邀请：wss://api.sub3.dev/relay#q3V0…�
 | §8 Inputs | 桥接页不自己解释要签的内容，交给钱包按字节解码展示 |
 | §6 不重复执行 | 每个有副作用的请求，转发给钱包**之前**先在 `localStorage` 记下"进行中 + id"，拿到结果后写入响应；重复的 id 直接重放记录 |
 | §6 的缺口 | `eth_sendTransaction` 由钱包广播，桥接页没法在广播前拿到 hash；页面中途被杀时结果未知，返回 `-32603`。**由合约的 `orderId` 兜底**：托管页用同一个 orderId 重试，链上最多成功一次 |
-| EVM §2 切链 | 转发 `wallet_switchEthereumChain`；收到 4902 时托管页发 `wallet_addEthereumChain`（Arc / Tempo 的参数内置） |
+| EVM §2 切链 | 转发 `wallet_switchEthereumChain`；收到 4902 时托管页发 `wallet_addEthereumChain`（对应 Arc 环境的参数由 API 提供） |
 | §8 Resources | 同时等待用户处理的请求不超过 N 个，超出返回 `-32005` |
 | §2.4 会话结束 | room 关闭时删除房间记录和响应记录 |
 
@@ -438,7 +438,7 @@ until cur 不再变化
 active = cur > now；expiresAt = active ? cur : 0
 ```
 
-用户在 Base 上还剩 20 天时到 Arc 续费，托管页传 `notBefore` = Base 的 end，Arc 的区间从那时开始，两段连起来就是 20 天 + 1 个月。
+公开环境各只有一个 Arc 网络，主网和测试网不合并。通用区间合并逻辑保留用于同一网络的新旧合约兼容：旧合约还剩 20 天时，新的续费从旧到期日开始。
 
 **直接读链**：文档同时给出 `subscriptionOf` 的 ABI、合约地址和各链 RPC，按上面的方法合并即可；只开通一条链时直接调 `isActive`。sub3 宕机时开发者照样能查。
 
@@ -461,7 +461,7 @@ active = cur > now；expiresAt = active ? cur : 0
 | `GET /v1/quote?price&periods` | total / fee / net |
 | `GET /v1/chains` | 合约地址、代币地址、`wallet_addEthereumChain` 参数 |
 | `POST /v1/rpc/{chainId}` | 只读 JSON-RPC 代理，方法白名单：`eth_call`、`eth_getBalance`、`eth_blockNumber`、`eth_chainId`、`eth_estimateGas`、`eth_gasPrice`、`eth_maxPriorityFeePerGas`、`eth_feeHistory`、`eth_getTransactionReceipt`、`eth_getTransactionByHash` |
-| `POST /v1/auth/nonce`、`POST /v1/auth/verify` | SIWE → JWT（nonce 无状态：HMAC(时间戳‖随机数)，5 分钟有效；合约钱包走 ERC-1271，在所有配置的链上尝试；尚未部署的账户（ERC-6492）暂不支持） |
+| `POST /v1/auth/nonce`、`POST /v1/auth/verify` | SIWE → JWT（nonce 无状态：HMAC(时间戳‖随机数)，5 分钟有效；合约钱包走 ERC-1271，仅在签名指定且属于当前 Arc 环境的链验证；尚未部署的账户（ERC-6492）暂不支持） |
 | `GET /.well-known/jwks.json` | JWT 公钥 |
 
 Worker 的变量 `SITE_ORIGIN`：托管登录页所在的站点（生产为 `https://sub3.dev`，测试网为 workers.dev 上的站点）。SIWE 的 `domain`、`URI` 和 JWT 的 `iss` 都由它决定，网站从 `/v1/auth/nonce` 读取，不写死。状态查询的缓存按 `(product, plan, user)` 分键，带 `tx=` 的查询会刷新它，所以付款后开发者的第一次查询就能看到结果。
@@ -540,10 +540,10 @@ WalletPair 消息层（codec、dispatch、EVM 规则）参考 walletpair 仓库�
 
 | 项 | 影响 |
 |---|---|
-| 钱包 dApp 浏览器的差异 | ⚠️ 逐个验证：扫码器能不能打开 https 链接、WASM 和 WebSocket 是否可用、切到后台后能保持多久、EIP-6963 / 5792 支持、能否添加 Arc / Tempo |
+| 钱包 dApp 浏览器的差异 | ⚠️ 逐个验证：扫码器能不能打开 https 链接、WASM 和 WebSocket 是否可用、切到后台后能保持多久、EIP-6963 / 5792 支持、能否添加 Arc 主网及测试网 |
 | 桥接页必须保持在前台 | 体验上的主要短板 |
 | PeerConnect v1 规范仍是草案 | 锁定 peerconnect commit `91811e0`；规范变了再决定是否跟进 |
-| Tempo / Arc 的代币与钱包特性 | 决定付款时能不能用 permit |
+| Arc 的代币与钱包特性 | 决定付款时能不能用 permit |
 | 开发者要在每条链上有 gas | 在后台写清楚各链需要什么 gas 代币，以及大概要多少 |
 
 ---
@@ -561,6 +561,51 @@ WalletPair 消息层（codec、dispatch、EVM 规则）参考 walletpair 仓库�
 | 传输层 | 自己实现，和 PeerConnect v1 线上格式保持一致；只做两人房间 |
 | WalletPair | 不修改规范，不发布包 |
 | 钱包 | 所有注入式钱包（EIP-6963），通过 `sub3.dev/connect` 桥接 |
-| 网络 | Ethereum、Base、Arc、Polygon、Arbitrum 上的 USDC，Tempo 上的 OUSD；开发者按需开通。不支持 BNB Chain（代币是 18 位小数，合约不改） |
+| 网络 | 仅 Arc Mainnet·USDC（正式）与 Arc Testnet·测试 USDC（沙盒），两环境完全隔离 |
 | 部署 | 两个服务：`website/`（sub3.dev）、`server/`（api.sub3.dev，API + relay） |
 | treasury / 合约 owner | `0xEf33771897CadcA768DE0e267dE4c328EBA0f7De`（先完成 §4.7 的检查） |
+
+## 15. 订阅与积分包（2026-11-11）
+
+产品的计划列表现在包含订阅、永久买断、积分包。原有 Plan 和订阅 ABI 保持不变；
+`creditsPerPack(productId, planId) > 0` 表示积分包，其 period 必须为 0。
+同一部署内的计划不能在订阅与积分包之间转换。跨链和迁移时也应保留原计划类型，新增积分包使用新的 key。
+
+- `createProductWithCredits` 在一次交易中创建混合计划；`setCreditPlan` 新增、编辑或停售积分包。
+- `buyCredits` 接收 1–120 的包数、受益地址、预期价格和积分数、非零订单 ID。价格或积分变更会使旧报价失败。
+  每笔付款仍按 1% + $0.05 分账且资金不托管。积分包不创建或延长订阅。
+- 订单与订阅共用 `(payer, orderId)` 防重放。`creditPurchaseOf` 保存购买当时的 product、plan、受益人、
+  包数、单价、每包积分、时间和区块高度；`creditOrdersOf` 按产品和受益用户分页列出订单，支持回调丢失后的恢复。
+  订单中的数量和价格不受后续改价、停售、产品所有权转移影响。
+- `GET /v1/purchases?chain&payer&order` 返回订单快照和确认深度；
+  `GET /v1/purchases?chain&product&user[&offset&limit]` 返回购买历史。两者不缓存，不提供余额或扣减。
+  `confirmed` 使用链配置的确认深度，默认 12、最少 1；确认数降低重组风险，不等价于最终性保证。
+- 开发者后端验证身份、部署地址、产品、积分包和受益人后，在一个数据库事务中以
+  `(chainId, contract, payer, orderId)` 为唯一键记录发放并增加余额。重复请求成功但不再增加余额。
+  购买历史用于恢复回调丢失和重试待确认订单。订阅额度与额外购买积分分别记账，消耗采用原子扣减。
+- `/checkout` 对积分包返回 `type: credits` 与订单标识。前端回调仅用于触发后端验证。
+  查询失败后重试沿用订单；刷新后即使付款钱包余额不足，也能检查已成功的订单。
+
+**部署迁移**：合约不可升级。链配置显式指定 `creditPacks: true` 才调用新 ABI；原部署默认 false。
+将新地址设为 `contract`，旧地址放入 `legacyContracts`；支持积分的旧地址同时放入 `legacyCreditContracts` 以便分页补单，配置合适的 `purchaseConfirmations`。
+独立订阅模式可使用相同 creator 和 salt 保持 ID 并承接旧到期时间；会员模式优先使用新产品 ID，旧权益的迁移需单独实现。后台只列主部署上的产品。
+`/v1/status` 合并主部署和旧部署的订阅区间，旧部署读取失败同样标记 partial，续费可承接旧订阅到期时间。
+不得移除仍需履约的旧合约（包括永久买断）。
+
+运行 `website/tests/e2e/credits.mjs` 可在隔离的 Anvil、Worker 和浏览器中验证混合产品、反复购买、
+零余额刷新后恢复、确认深度、历史订单、修改积分包后的历史凭证和旧合约续费。
+
+
+## 16. 同账号立即升级的确定规则
+
+详见 [UPGRADES.md](UPGRADES.md)。已确定全价购买新套餐、付款时重开周期、原订阅所有剩余时间和当期额度作废、额外购买积分保留；付款前必须明确展示并获得用户确认。降级和同档月/年切换在已付期限结束后购买，不预约扣款。
+
+新合约通过 createMembershipProduct 显式启用，具有唯一有效套餐、单调递增 generation/revision、固定已购 period/tier；upgrade 原子全价替换并校验 revision 和目标条款。API /v1/membership 返回确认后的当前套餐和稳定 cycleId，收银台负责条款展示与显式确认。已有独立计划的 subscribe 不能充当升级。业务后端只同步明确的当前周期、幂等发放和原子扣减，不计算差价或旧权益折现。永久买断与旧合约订阅不能被隐式覆盖。
+
+
+## 17. 可运行业务接入参考
+
+[examples/README.md](examples/README.md) 提供 login、subscription、lifetime、credits、hybrid 五种模式。
+不计量的订阅只查权威会员状态，不需要积分库；计量模式复用 SQLite 事务账本，包括幂等发放、持久补单游标、
+待确认队列、原子预留、已知失败返还和跨周期隔离。浏览器回调只触发同步；业务后端负责实际余额。
+/examples.txt 暴露白名单内的完整示例源码，dashboard 提示词指向它。

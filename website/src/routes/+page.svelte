@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import { SITE } from '#lib/config.ts';
@@ -18,12 +19,12 @@
 	<section class="hero">
 		<h1>Get paid for what you build.</h1>
 		<p class="lead">
-			Wallet sign-in and subscriptions in USDC. Paste one prompt into your coding agent; payments land straight in your
-			wallet.
+			Wallet sign-in and subscriptions in USDC. Paste one prompt into your coding agent; payments
+			land straight in your wallet.
 		</p>
 		<div class="row">
-			<a class="button primary large" href="/dashboard">Create a product</a>
-			<a class="button large" href="/llms.txt">Read llms.txt</a>
+			<a class="button primary large" href={resolve('/dashboard')}>Create a product</a>
+			<a class="button large" href={resolve('/llms.txt')}>Read llms.txt</a>
 		</div>
 	</section>
 
@@ -39,38 +40,54 @@ Plans: <span class="v">pro ($5.00 every month)</span></pre>
 		<div>
 			<span class="num">1</span>
 			<h3>Create a product</h3>
-			<p class="muted">Name it, set your plans, pick networks. It lives on chain, owned by your wallet.</p>
+			<p class="muted">
+				Name it and set your plans on Arc. It lives on chain, owned by your wallet.
+			</p>
 		</div>
 		<div>
 			<span class="num">2</span>
 			<h3>Paste the prompt</h3>
-			<p class="muted">Your agent adds sign-in, checkout and the paywall. Any language, any framework.</p>
+			<p class="muted">
+				Your agent adds sign-in, checkout and the paywall. Any language, any framework.
+			</p>
 		</div>
 		<div>
 			<span class="num">3</span>
 			<h3>Get paid</h3>
-			<p class="muted">Users scan a QR code with their wallet and pay. The money is yours in the same transaction.</p>
+			<p class="muted">
+				Users scan a QR code with their wallet and pay. The money is yours in the same transaction.
+			</p>
 		</div>
 	</section>
 
 	<section class="why">
 		<div class="card">
 			<h3>Nothing to sign up for</h3>
-			<p class="muted">No account, no API key, no SDK. Your wallet is your login; the chain is your database.</p>
+			<p class="muted">
+				No account, no API key, no SDK. Your wallet is your login; the chain is your database.
+			</p>
 		</div>
 		<div class="card">
 			<h3>Your money, directly</h3>
-			<p class="muted">sub3 never holds funds. Each payment is split on chain and sent to your wallet at once.</p>
+			<p class="muted">
+				sub3 never holds funds. Each payment is split on chain and sent to your wallet at once.
+			</p>
 		</div>
 		<div class="card">
 			<h3>1% + $0.05</h3>
-			<p class="muted">Per payment, nothing else. USDC on Ethereum, Base, Arbitrum, Polygon and Arc; OUSD on Tempo.</p>
+			<p class="muted">
+				Per payment, nothing else. USDC on Arc Mainnet for production; Arc Testnet for sandbox
+				testing.
+			</p>
 		</div>
 	</section>
 
 	<footer class="row between small muted">
 		<Logo size={16} />
-		<span><a href="/llms.txt">llms.txt</a> · <a href="/connect">Connect a phone</a></span>
+		<span
+			><a href={resolve('/llms.txt')}>llms.txt</a> ·
+			<a href={resolve('/connect')}>Connect a phone</a></span
+		>
 	</footer>
 </main>
 

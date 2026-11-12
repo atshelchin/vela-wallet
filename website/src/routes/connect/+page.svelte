@@ -6,6 +6,7 @@
 	import { Bridge, describe, inviteFromHash, type SessionView } from '#lib/bridge/sessions.ts';
 	import { currentChain } from '#lib/bridge/injected.ts';
 	import Logo from '#lib/components/Logo.svelte';
+	import OpenInWallet from '#lib/components/OpenInWallet.svelte';
 
 	// Do not wrap injected providers or their transport internals in Svelte proxies.
 	let providers: ProviderDetail[] = $state.raw([]);
@@ -19,20 +20,26 @@
 
 	onMount(async () => {
 		// The invite is a bearer credential until paired: keep it out of the address bar and history.
+		copyLink = location.href; // Preserve the complete invite URL for the explicit wallet handoff.
 		invite = inviteFromHash(location.hash);
 		if (invite) {
-			copyLink = location.href;
 			history.replaceState(null, '', location.pathname);
 		}
+		await detectWallets();
+	});
+
+	async function detectWallets() {
+		discovered = false;
 		providers = await discoverProviders();
 		discovered = true;
 		if (providers.length === 1) await start(providers[0]);
-	});
+	}
 
 	async function start(detail: ProviderDetail) {
 		error = '';
 		try {
-			const accounts = ((await detail.provider.request({ method: 'eth_accounts' })) as string[]) ?? [];
+			const accounts =
+				((await detail.provider.request({ method: 'eth_accounts' })) as string[]) ?? [];
 			const chain = await currentChain(detail.provider);
 			const b = new Bridge(
 				detail.provider,
@@ -61,8 +68,15 @@
 	async function holdScreen() {
 		try {
 			if (!wakeLock && document.visibilityState === 'visible' && sessions.length > 0) {
-				wakeLock = await (navigator as unknown as { wakeLock: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock.request('screen');
-				(wakeLock as unknown as EventTarget).addEventListener?.('release', () => (wakeLock = undefined));
+				wakeLock = await (
+					navigator as unknown as {
+						wakeLock: { request(t: 'screen'): Promise<{ release(): Promise<void> }> };
+					}
+				).wakeLock.request('screen');
+				(wakeLock as unknown as EventTarget).addEventListener?.(
+					'release',
+					() => (wakeLock = undefined)
+				);
 			}
 		} catch {
 			// Not supported, or not allowed: the page still works while it stays in front.
@@ -85,11 +99,11 @@
 	});
 
 	function stateLabel(state: string): string {
-		return state === 'connected' ? 'connected' : state === 'waiting' ? 'waiting for the computer' : 'connecting';
-	}
-
-	async function copy() {
-		await navigator.clipboard.writeText(copyLink);
+		return state === 'connected'
+			? 'connected'
+			: state === 'waiting'
+				? 'waiting for the computer'
+				: 'connecting';
 	}
 </script>
 
@@ -102,12 +116,7 @@
 		<p class="muted">Looking for your wallet…</p>
 	{:else if providers.length === 0}
 		<div class="card stack">
-			<p><strong>Open this page in your wallet app.</strong></p>
-			<p class="muted">
-				This page needs a wallet's built-in browser (MetaMask, Coinbase Wallet, Trust, OKX, Rabby, Rainbow…). Scan the QR
-				code with the wallet app's scanner, or copy this link into its browser.
-			</p>
-			{#if copyLink}<button class="block" onclick={copy}>Copy link</button>{/if}
+			<OpenInWallet url={copyLink} onretry={detectWallets} />
 		</div>
 	{:else if !bridge}
 		<div class="card stack">
@@ -123,12 +132,12 @@
 		{#if prompt}
 			<div class="card stack">
 				<p>
-					<span class="origin">{prompt.origin ?? prompt.params.url ?? 'A website'}</span> wants to use your wallet
-					through sub3.
+					<span class="origin">{prompt.origin ?? prompt.params.url ?? 'A website'}</span> wants to use
+					your wallet through sub3.
 				</p>
 				<p class="muted small">
-					Only continue if you are looking at this site on your computer right now. The site name is what the site says
-					about itself.
+					Only continue if you are looking at this site on your computer right now. The site name is
+					what the site says about itself.
 				</p>
 				<div class="row">
 					<button class="primary" onclick={() => prompt.answer(true)}>Connect</button>

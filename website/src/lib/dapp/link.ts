@@ -16,7 +16,7 @@ const ROOM_KEY = 'sub3.dapp.room.v1';
 const SITES_KEY = 'sub3.dapp.sites.v1';
 
 export interface WalletLink {
-	kind: 'phone' | 'browser';
+	kind: 'phone' | 'browser' | 'local';
 	/** Lowercase addresses, preferred first. */
 	accounts: string[];
 	/** CAIP-2, e.g. "eip155:8453". */
@@ -29,7 +29,8 @@ export interface WalletLink {
 export class WalletRequestError extends Error {
 	constructor(
 		readonly code: number,
-		message: string
+		message: string,
+		readonly method?: string
 	) {
 		super(message);
 	}
@@ -70,7 +71,7 @@ export async function browserLink(detail: ProviderDetail): Promise<WalletLink> {
 			return await provider.request(args);
 		} catch (error) {
 			const e = error as { code?: number; message?: string };
-			throw new WalletRequestError(e.code ?? -32603, e.message ?? 'The wallet failed');
+			throw new WalletRequestError(e.code ?? -32603, e.message ?? 'The wallet failed', method);
 		}
 	};
 	const accounts = ((await wrap('eth_requestAccounts')) as string[]).map((a) => a.toLowerCase());
@@ -92,7 +93,10 @@ export async function browserLink(detail: ProviderDetail): Promise<WalletLink> {
 		}
 	};
 	provider.on?.('chainChanged', (id) => (state.chain = chainOf(id as string)));
-	provider.on?.('accountsChanged', (list) => (state.accounts = (list as string[]).map((a) => a.toLowerCase())));
+	provider.on?.(
+		'accountsChanged',
+		(list) => (state.accounts = (list as string[]).map((a) => a.toLowerCase()))
+	);
 	return link;
 }
 
@@ -170,7 +174,11 @@ function createPhoneSession({ connect, Room }: Transport): PhoneSession {
 		async open(origin) {
 			// WalletPair takes only https: (or data:) icons (core §4.1); local development serves http.
 			const icon = location.protocol === 'https:' ? `${location.origin}/favicon.svg` : undefined;
-			await client.connect({ name: 'sub3', url: 'https://sub3.dev', ...(icon ? { icon } : {}) }, ['eip155'], origin);
+			await client.connect(
+				{ name: 'sub3', url: 'https://sub3.dev', ...(icon ? { icon } : {}) },
+				['eip155'],
+				origin
+			);
 			const state = () => client.state.eip155;
 			if (!state()) throw new WalletRequestError(4001, 'The wallet declined');
 			const link: WalletLink = {
@@ -186,7 +194,8 @@ function createPhoneSession({ connect, Room }: Transport): PhoneSession {
 					try {
 						return await client.call(method, params as Params | undefined, origin);
 					} catch (error) {
-						if (error instanceof CallError) throw new WalletRequestError(error.code, error.message);
+						if (error instanceof CallError)
+							throw new WalletRequestError(error.code, error.message, method);
 						throw error;
 					}
 				}

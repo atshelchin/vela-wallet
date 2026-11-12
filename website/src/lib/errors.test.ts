@@ -20,3 +20,9 @@ test('keeps user rejection distinct from network refusal', () => {
 		'You cancelled in your wallet.'
 	);
 });
+
+test('invalid wallet parameters identify the request that failed', () => {
+	expect(
+		friendly(new WalletRequestError(-32602, 'Invalid params', 'wallet_addEthereumChain'))
+	).toContain('wallet_addEthereumChain');
+});

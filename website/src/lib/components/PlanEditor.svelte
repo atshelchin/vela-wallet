@@ -7,12 +7,20 @@
 	let {
 		plan,
 		networks,
+		creating = false,
 		onsave,
 		onclose
 	}: {
-		plan: { name: string; price: bigint; period: number };
+		plan: { name: string; price: bigint; period: number; credits: bigint; tier?: number };
 		networks: string[];
-		onsave: (change: { name: string; price: bigint; period: number }) => void;
+		creating?: boolean;
+		onsave: (change: {
+			name: string;
+			price: bigint;
+			period: number;
+			credits: bigint;
+			tier: number;
+		}) => void;
 		onclose: () => void;
 	} = $props();
 
@@ -21,16 +29,36 @@
 	let name = $state(untrack(() => plan.name));
 	let price = $state(untrack(() => usd(plan.price)));
 	let period = $state(untrack(() => plan.period));
+	let credits = $state(untrack(() => plan.credits.toString()));
+	let tier = $state(untrack(() => plan.tier ?? 0));
+	const isCredit = $derived(plan.credits > 0n);
+	const creditUnits = $derived(
+		/^\d+$/.test(credits) && credits.length <= 29 ? BigInt(credits) : 0n
+	);
 
 	const choices = $derived(
 		PERIOD_CHOICES.some(([s]) => s === plan.period)
-			? PERIOD_CHOICES
+			? PERIOD_CHOICES.filter(([s]) => !plan.tier || s > 0)
 			: [[plan.period, periodLabel(plan.period)] as [number, string], ...PERIOD_CHOICES]
 	);
 	const units = $derived(parseUsd(price));
-	const valid = $derived(units !== null && units >= 100_000n && name.trim().length > 0 && name.length <= 64);
+	const valid = $derived(
+		units !== null &&
+			units >= 100_000n &&
+			name.trim().length > 0 &&
+			new TextEncoder().encode(name.trim()).length <= 64 &&
+			(!isCredit || (creditUnits > 0n && creditUnits < 2n ** 96n)) &&
+			(!plan.tier || (Number.isInteger(tier) && tier > 0 && tier <= 4294967295))
+	);
 	const preview = $derived(units !== null && units >= 100_000n ? quote(units, 1) : null);
-	const changed = $derived(units !== plan.price || period !== plan.period || name.trim() !== plan.name);
+	const changed = $derived(
+		creating ||
+			units !== plan.price ||
+			period !== plan.period ||
+			name.trim() !== plan.name ||
+			creditUnits !== plan.credits ||
+			tier !== (plan.tier ?? 0)
+	);
 
 	$effect(() => {
 		dialog.showModal();
@@ -39,14 +67,22 @@
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (!valid || units === null) return;
-		onsave({ name: name.trim(), price: units, period });
+		onsave({
+			name: name.trim(),
+			price: units,
+			period: isCredit ? 0 : period,
+			credits: isCredit ? creditUnits : 0n,
+			tier
+		});
 	}
 </script>
 
-<dialog bind:this={dialog} onclose={onclose} aria-labelledby="plan-editor-title">
+<dialog bind:this={dialog} {onclose} aria-labelledby="plan-editor-title">
 	<form method="dialog" onsubmit={submit} class="stack">
 		<header>
-			<h3 id="plan-editor-title">Edit plan</h3>
+			<h3 id="plan-editor-title">
+				{creating ? 'Add credit pack' : isCredit ? 'Edit credit pack' : 'Edit plan'}
+			</h3>
 			<p class="muted small">Saved on {networks.join(', ')}: one transaction per network.</p>
 		</header>
 
@@ -64,12 +100,33 @@
 				</div>
 			</div>
 			<div>
-				<label for="plan-period">Billing</label>
-				<select id="plan-period" bind:value={period}>
-					{#each choices as [seconds, label] (seconds)}<option value={seconds}>{label}</option>{/each}
-				</select>
+				{#if isCredit}
+					<label for="plan-credits">Credits per pack</label>
+					<input id="plan-credits" bind:value={credits} inputmode="numeric" autocomplete="off" />
+				{:else}
+					<label for="plan-period">Billing</label>
+					<select id="plan-period" bind:value={period}>
+						{#each choices as [seconds, label] (seconds)}<option value={seconds}>{label}</option
+							>{/each}
+					</select>
+				{/if}
 			</div>
 		</div>
+		{#if plan.tier}
+			<div>
+				<label for="plan-tier">Upgrade level</label><input
+					id="plan-tier"
+					type="number"
+					min="1"
+					max="4294967295"
+					bind:value={tier}
+				/>
+				<p class="small muted">
+					Higher levels allow immediate upgrades. For example: Basic = 1, Pro = 2. Your app defines
+					subscription allowances.
+				</p>
+			</div>
+		{/if}
 
 		{#if preview}
 			<div class="preview">
@@ -82,13 +139,16 @@
 		{/if}
 
 		<p class="muted small">
-			People who already paid keep the time they bought. A checkout that is open while you save fails safely and shows
-			the new price.
+			{isCredit
+				? 'Each purchase adds credits in your app. Your backend manages balances and usage. Changes affect future purchases only.'
+				: 'People who already paid keep the time they bought. Changes affect future purchases only.'}
 		</p>
 
 		<footer class="row">
 			<button type="button" onclick={() => dialog.close()}>Cancel</button>
-			<button type="submit" class="primary" disabled={!valid || !changed}>Save changes</button>
+			<button type="submit" class="primary" disabled={!valid || !changed}
+				>{creating ? 'Create credit pack' : 'Save changes'}</button
+			>
 		</footer>
 	</form>
 </dialog>

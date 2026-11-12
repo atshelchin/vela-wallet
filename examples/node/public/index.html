@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+	<meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+	<title>sub3 integration demo</title>
+	<style>
+		:root {
+			font:
+				16px/1.55 system-ui,
+				sans-serif;
+			color: #18211d;
+			background: #f5f7f5;
+		}
+		body {
+			max-width: 760px;
+			margin: 48px auto;
+			padding: 0 20px;
+		}
+		header {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 16px;
+		}
+		h1 {
+			font-size: 1.8rem;
+			margin: 0;
+		}
+		h2 {
+			font-size: 1.1rem;
+		}
+		section {
+			background: white;
+			border: 1px solid #d8e0da;
+			border-radius: 12px;
+			padding: 20px;
+			margin: 20px 0;
+		}
+		button {
+			font: inherit;
+			padding: 9px 16px;
+			cursor: pointer;
+			border: 1px solid #b8c8bd;
+			border-radius: 7px;
+			background: #fff;
+		}
+		button.primary {
+			background: #185438;
+			color: white;
+			border-color: #185438;
+		}
+		button:disabled {
+			opacity: 0.5;
+			cursor: wait;
+		}
+		input[type='text'] {
+			font: inherit;
+			width: calc(100% - 24px);
+			padding: 10px;
+			border: 1px solid #b8c8bd;
+			border-radius: 7px;
+		}
+		.row {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 10px;
+			align-items: center;
+		}
+		.muted {
+			color: #58675e;
+		}
+		.badge {
+			padding: 4px 12px;
+			border-radius: 5px;
+			background: #e7eee9;
+			font-size: 0.85rem;
+		}
+		#plans {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+			gap: 12px;
+		}
+		.plan {
+			border: 1px solid #d8e0da;
+			padding: 14px;
+			border-radius: 8px;
+		}
+		.plan button {
+			margin-top: 10px;
+		}
+		output {
+			white-space: pre-wrap;
+			display: block;
+			overflow-wrap: anywhere;
+		}
+		#notice {
+			min-height: 1.5em;
+		}
+		label {
+			display: inline-flex;
+			align-items: center;
+			gap: 8px;
+			font-size: 0.9rem;
+		}
+		small {
+			display: block;
+		}
+	</style>
+	<header>
+		<h1>sub3 demo</h1>
+		<span id="environment" class="badge"></span>
+	</header>
+	<p id="description" class="muted"></p>
+	<section>
+		<div class="row">
+			<button id="login" class="primary" disabled>Sign in</button
+			><button id="refresh" hidden>Refresh balance</button
+			><button id="logout" hidden>Sign out</button
+			><label><input id="redirect" type="checkbox" />Use redirects</label>
+		</div>
+		<p id="account" class="muted">Sign in with your wallet to begin.</p>
+		<output id="balance"></output>
+	</section>
+	<section id="purchase">
+		<h2>Plans and credit packs</h2>
+		<div id="plans"></div>
+		<p class="muted">
+			Upgrades start a new paid period immediately. The checkout shows all changes before you pay.
+		</p>
+	</section>
+	<section>
+		<h2>Try a protected action</h2>
+		<p class="muted" id="cost"></p>
+		<input id="text" type="text" value="Hello sub3" aria-label="Text to process" />
+		<p class="row">
+			<label><input id="premium" type="checkbox" />Use Pro feature</label
+			><label><input id="fail" type="checkbox" />Simulate a failed action</label>
+		</p>
+		<button id="run" class="primary">Run action</button><output id="result"></output>
+	</section>
+	<p id="notice" role="status">Loading product…</p>
+	<script type="module" src="/app.js"></script>
+</html>

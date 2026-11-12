@@ -36,38 +36,25 @@ enabled = true
 tag = "v1"
 new_sqlite_classes = ["Room"]
 
-# The chains this deployment serves. A chain without "contract" is listed but not used.
-# ⚠️ Verify Arc's and Tempo's RPC, explorer and native-currency values against their official docs before mainnet.
-# RPC endpoints are secrets: `wrangler secret put RPC_8453` with one or more comma-separated URLs.
+# Only Arc Mainnet is accepted by the production environment.
+# Official network parameters: https://docs.arc.io/arc/references/connect-to-arc
+# After deploying the new contract, enable creditPacks: true and memberships: true and set purchaseConfirmations.
+# legacyContracts keeps old subscriptions; legacyCreditContracts enables discovery of old credit receipts.
+# Never enable new capabilities on an old ABI; membership products should use fresh IDs until explicit migration.
+# Keep old deployments in legacyContracts while their subscriptions must remain usable.
+# RPC endpoints are secrets: RPC_5042 in production, RPC_5042002 in the sandbox.
 [vars]
+SUB3_ENVIRONMENT = "production"
 CHAINS = '''
 [
-  { "id": 1, "name": "Ethereum", "symbol": "USDC", "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", "contract": "",
-    "explorer": "https://etherscan.io" },
-  { "id": 8453, "name": "Base", "symbol": "USDC", "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "contract": "",
-    "explorer": "https://basescan.org",
-    "wallet": { "chainId": "0x2105", "chainName": "Base", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
-                "rpcUrls": ["https://mainnet.base.org"], "blockExplorerUrls": ["https://basescan.org"] } },
   { "id": 5042, "name": "Arc", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "contract": "",
-    "explorer": "https://arcscan.app",
+    "explorer": "https://explorer.arc.io",
     "wallet": { "chainId": "0x13b2", "chainName": "Arc", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
-                "rpcUrls": ["https://rpc.arc.network"], "blockExplorerUrls": ["https://arcscan.app"] } },
-  { "id": 137, "name": "Polygon", "symbol": "USDC", "token": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", "contract": "",
-    "explorer": "https://polygonscan.com",
-    "wallet": { "chainId": "0x89", "chainName": "Polygon", "nativeCurrency": { "name": "POL", "symbol": "POL", "decimals": 18 },
-                "rpcUrls": ["https://polygon-rpc.com"], "blockExplorerUrls": ["https://polygonscan.com"] } },
-  { "id": 42161, "name": "Arbitrum", "symbol": "USDC", "token": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", "contract": "",
-    "explorer": "https://arbiscan.io",
-    "wallet": { "chainId": "0xa4b1", "chainName": "Arbitrum One", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
-                "rpcUrls": ["https://arb1.arbitrum.io/rpc"], "blockExplorerUrls": ["https://arbiscan.io"] } },
-  { "id": 4217, "name": "Tempo", "symbol": "OUSD", "token": "0x20c0000000000000000000006a37DA5C996874BE", "contract": "",
-    "explorer": "https://explore.tempo.xyz",
-    "wallet": { "chainId": "0x1079", "chainName": "Tempo", "nativeCurrency": { "name": "USD", "symbol": "USD", "decimals": 18 },
-                "rpcUrls": ["https://rpc.tempo.xyz"], "blockExplorerUrls": ["https://explore.tempo.xyz"] } }
+                "rpcUrls": ["https://rpc.mainnet.arc.io"], "blockExplorerUrls": ["https://explorer.arc.io"] } }
 ]
 '''
 
-# Testnets: `wrangler deploy --env testnet` (for example as api-testnet.sub3.dev). Secrets are per environment:
+# Sandbox (Arc Testnet only): `wrangler deploy --env testnet` (for example as api-testnet.sub3.dev). Secrets are per environment:
 # `wrangler secret put RPC_5042002 --env testnet`, and AUTH_SECRET and JWT_KEYS likewise.
 [env.testnet]
 name = "sub3-api-testnet"
@@ -96,14 +83,13 @@ namespace_id = "3104"
 simple = { limit = 120, period = 60 }
 
 [env.testnet.vars]
+SUB3_ENVIRONMENT = "sandbox"
 SITE_ORIGIN = "https://sub3-testnet.atshelchin.workers.dev"
-# Smart-account login on Ethereum is independent of Arc Testnet payments. Configure RPC_1 in this environment.
-AUTH_CHAINS = "[1]"
 CHAINS = '''
 [
   { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000",
-    "contract": "0xCC327d39B93510595acdcf32a17e4ec6cb61A418", "explorer": "https://testnet.arcscan.app",
+    "contract": "0xCC327d39B93510595acdcf32a17e4ec6cb61A418", "explorer": "https://explorer.testnet.arc.io",
     "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
-                "rpcUrls": ["https://rpc.testnet.arc.network"], "blockExplorerUrls": ["https://testnet.arcscan.app"] } }
+                "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
 ]
 '''

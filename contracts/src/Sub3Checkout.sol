@@ -8,7 +8,7 @@ import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC2
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
 /// @title Sub3Checkout
-/// @notice Subscription payments for products that developers register on chain. A developer creates a product
+/// @notice Subscription and credit-pack payments for products that developers register on chain. A developer creates a product
 ///         with its plans from their wallet; anyone can then subscribe to a plan at exactly the price the product
 ///         owner set. Each payment is split in the same transaction between the product's payee and the treasury;
 ///         the contract never holds funds. The contract also keeps the statistics and paginated lists that the
@@ -32,7 +32,7 @@ contract Sub3Checkout is Ownable2Step {
     }
 
     /// @param price  Price per period, in token units (6 decimals, USD).
-    /// @param period Length of one period in seconds; 0 means a one-time purchase that never expires.
+    /// @param period Length of one period in seconds; 0 means lifetime, or a credit pack when creditsPerPack > 0.
     /// @param active Whether the plan can be bought. Existing subscriptions are unaffected either way.
     struct Plan {
         uint96 price;
@@ -56,6 +56,45 @@ contract Sub3Checkout is Ownable2Step {
         uint64 end;
     }
 
+    /// @notice One authoritative recurring membership. Renewal preserves anchor/period; replacement starts a generation.
+    struct Membership {
+        bytes32 planId;
+        uint64 generation;
+        uint64 revision;
+        uint64 anchor;
+        uint64 end;
+        uint32 period;
+        uint32 tier;
+    }
+
+    struct MembershipOrder {
+        bytes32 productId;
+        bytes32 planId;
+        address beneficiary;
+        uint64 generation;
+        uint64 revision;
+        uint64 blockNumber;
+        uint8 action; // 1 purchase, 2 renewal, 3 immediate upgrade
+    }
+
+    /// @notice Immutable proof of a credit-pack purchase. Credits are fulfilled and consumed by the developer.
+    /// @dev Look up by (payer, orderId); a zero beneficiary means no such credit purchase.
+    struct CreditPurchase {
+        bytes32 productId;
+        bytes32 planId;
+        address beneficiary;
+        uint48 paidAt;
+        uint16 quantity;
+        uint96 price;
+        uint96 creditsPerPack;
+        uint64 blockNumber;
+    }
+
+    struct CreditOrder {
+        address payer;
+        bytes32 orderId;
+    }
+
     /// @dev Totals since creation, in one storage slot. `revenue` is what payers paid; the payee received
     ///      `revenue - fees`. uint96 holds 7.9e22 dollars; uint32 counts four billion payments.
     struct Stats {
@@ -69,7 +108,7 @@ contract Sub3Checkout is Ownable2Step {
     struct PaymentRecord {
         address beneficiary;
         uint48 paidAt;
-        uint16 periods;
+        uint16 periods; // billing periods for subscriptions; pack quantity for credits
         uint8 planIndex;
         address payer;
         uint96 amount;
@@ -107,6 +146,14 @@ contract Sub3Checkout is Ownable2Step {
         _subscriptions;
     /// @notice Whether `payer` has used `orderId`. A payment retried with the same order id cannot succeed twice.
     mapping(address payer => mapping(bytes32 orderId => bool)) public orderUsed;
+    mapping(bytes32 productId => mapping(bytes32 planId => uint96)) public creditsPerPack;
+    mapping(address payer => mapping(bytes32 orderId => CreditPurchase)) private _creditPurchases;
+    mapping(bytes32 productId => mapping(bytes32 planId => mapping(address user => bool))) private _creditBuyers;
+    mapping(bytes32 productId => mapping(address user => CreditOrder[])) private _creditOrders;
+    mapping(bytes32 productId => bool) public membershipEnabled;
+    mapping(bytes32 productId => mapping(bytes32 planId => uint32)) public planTier;
+    mapping(bytes32 productId => mapping(address user => Membership)) private _memberships;
+    mapping(address payer => mapping(bytes32 orderId => MembershipOrder)) private _membershipOrders;
 
     // Statistics and lists for the dashboard.
     Stats private _global;
@@ -145,6 +192,27 @@ contract Sub3Checkout is Ownable2Step {
         bytes32 orderId
     );
     event TreasuryChanged(address indexed previousTreasury, address indexed newTreasury);
+    event CreditPlanSet(bytes32 indexed productId, bytes32 indexed planId, uint96 creditsPerPack);
+    event MembershipChanged(
+        bytes32 indexed productId,
+        address indexed user,
+        bytes32 indexed planId,
+        uint64 generation,
+        uint64 revision,
+        uint8 action,
+        bytes32 orderId
+    );
+    event CreditsPurchased(
+        bytes32 indexed productId,
+        bytes32 indexed planId,
+        address indexed beneficiary,
+        address payer,
+        uint16 quantity,
+        uint256 credits,
+        uint256 amount,
+        uint256 fee,
+        bytes32 orderId
+    );
 
     error ZeroAddress();
     error NotSixDecimals();
@@ -164,6 +232,14 @@ contract Sub3Checkout is Ownable2Step {
     error TermsChanged();
     error TooManyPlans();
     error NameTooLong();
+    error WrongPlanType();
+    error InvalidCredits();
+    error PaymentOverflow();
+    error DuplicatePlan();
+    error ActiveMembership();
+    error MembershipChangedSinceQuote();
+    error InvalidTier();
+    error NotBeneficiary();
 
     modifier onlyProductOwner(bytes32 productId) {
         if (_products[productId].owner != msg.sender) revert NotProductOwner();
@@ -190,6 +266,60 @@ contract Sub3Checkout is Ownable2Step {
         external
         returns (bytes32 productId)
     {
+        return _createProduct(salt, payTo, name, plans);
+    }
+
+    /// @notice Create subscriptions and credit packs together. Zero credits means a normal subscription plan.
+    function createProductWithCredits(
+        bytes32 salt,
+        address payTo,
+        string calldata name,
+        PlanInput[] calldata plans,
+        uint96[] calldata credits
+    ) external returns (bytes32 productId) {
+        if (credits.length != plans.length) revert InvalidCredits();
+        productId = _createProduct(salt, payTo, name, plans);
+        _initialCredits(productId, plans, credits);
+    }
+
+    /// @notice Recurring tiers are mutually exclusive; credit packs remain independent. Legacy constructors stay unchanged.
+    function createMembershipProduct(
+        bytes32 salt,
+        address payTo,
+        string calldata name,
+        PlanInput[] calldata plans,
+        uint96[] calldata credits,
+        uint32[] calldata tiers
+    ) external returns (bytes32 productId) {
+        if (credits.length != plans.length || tiers.length != plans.length) {
+            revert InvalidTier();
+        }
+        productId = _createProduct(salt, payTo, name, plans);
+        _initialCredits(productId, plans, credits);
+        membershipEnabled[productId] = true;
+        for (uint256 i; i < plans.length; ++i) {
+            if (credits[i] > 0) {
+                if (tiers[i] != 0) revert InvalidTier();
+            } else {
+                if (tiers[i] == 0 || plans[i].period == 0) revert InvalidTier();
+                planTier[productId][plans[i].planId] = tiers[i];
+            }
+        }
+    }
+
+    function _initialCredits(bytes32 productId, PlanInput[] calldata plans, uint96[] calldata credits) private {
+        for (uint256 i; i < plans.length; ++i) {
+            if (credits[i] == 0) continue;
+            if (plans[i].period != 0 || creditsPerPack[productId][plans[i].planId] != 0) revert InvalidCredits();
+            creditsPerPack[productId][plans[i].planId] = credits[i];
+            emit CreditPlanSet(productId, plans[i].planId, credits[i]);
+        }
+    }
+
+    function _createProduct(bytes32 salt, address payTo, string calldata name, PlanInput[] calldata plans)
+        private
+        returns (bytes32 productId)
+    {
         productId = productIdOf(msg.sender, salt);
         if (_products[productId].owner != address(0)) revert ProductExists();
         if (payTo == address(0)) revert ZeroAddress();
@@ -202,6 +332,7 @@ contract Sub3Checkout is Ownable2Step {
         emit ProductCreated(productId, msg.sender, salt);
         emit ProductUpdated(productId, payTo, name);
         for (uint256 i; i < plans.length; ++i) {
+            if (_plans[productId][plans[i].planId].price != 0) revert DuplicatePlan();
             _setPlan(productId, plans[i].planId, plans[i].price, plans[i].period, true, plans[i].name);
         }
     }
@@ -220,7 +351,164 @@ contract Sub3Checkout is Ownable2Step {
         external
         onlyProductOwner(productId)
     {
+        if (membershipEnabled[productId] || creditsPerPack[productId][planId] != 0) revert WrongPlanType();
         _setPlan(productId, planId, price, period, active, name);
+    }
+
+    function setMembershipPlan(
+        bytes32 productId,
+        bytes32 planId,
+        uint96 price,
+        uint32 period,
+        uint32 tier,
+        bool active,
+        string calldata name
+    ) external onlyProductOwner(productId) {
+        if (!membershipEnabled[productId] || creditsPerPack[productId][planId] != 0) {
+            revert WrongPlanType();
+        }
+        if (tier == 0 || period == 0) revert InvalidTier();
+        _setPlan(productId, planId, price, period, active, name);
+        planTier[productId][planId] = tier;
+    }
+
+    /// @notice Full target price, one new period, no proration. Only the beneficiary can forfeit their old term.
+    function upgrade(
+        bytes32 productId,
+        bytes32 planId,
+        uint64 expectedRevision,
+        uint96 expectedPrice,
+        uint32 expectedPeriod,
+        uint32 expectedTier,
+        bytes32 orderId
+    ) external {
+        if (!membershipEnabled[productId]) revert WrongPlanType();
+        Membership storage m = _memberships[productId][msg.sender];
+        if (m.revision != expectedRevision) revert MembershipChangedSinceQuote();
+        if (m.end <= block.timestamp || m.anchor > block.timestamp) revert ActiveMembership();
+        Plan storage p = _plans[productId][planId];
+        if (p.price == 0) revert UnknownPlan();
+        if (creditsPerPack[productId][planId] != 0) revert WrongPlanType();
+        if (!p.active) revert PlanInactive();
+        if (p.price != expectedPrice || p.period != expectedPeriod || planTier[productId][planId] != expectedTier) {
+            revert TermsChanged();
+        }
+        if (expectedTier <= m.tier || planId == m.planId) revert InvalidTier();
+        if (orderId == bytes32(0)) revert ZeroOrderId();
+        if (orderUsed[msg.sender][orderId]) revert OrderUsed();
+        (uint256 total, uint256 fee, uint256 net) = _quote(p.price, 1);
+        Subscription storage sub = _subscriptions[productId][planId][msg.sender];
+        bool first = sub.end == 0;
+        m.planId = planId;
+        m.generation += 1;
+        m.revision += 1;
+        m.anchor = uint64(block.timestamp);
+        uint256 end = block.timestamp + p.period;
+        if (end >= LIFETIME) revert ExpiryOverflow();
+        m.end = uint64(end);
+        m.period = p.period;
+        m.tier = expectedTier;
+        sub.start = m.anchor;
+        sub.end = m.end;
+        orderUsed[msg.sender][orderId] = true;
+        _recordMembership(productId, msg.sender, orderId, 3);
+        _record(productId, planId, p.index, msg.sender, 1, total, fee, first);
+        address payTo = _products[productId].payTo;
+        token.safeTransferFrom(msg.sender, payTo, net);
+        token.safeTransferFrom(msg.sender, treasury, fee);
+    }
+
+    function membershipOf(bytes32 productId, address user) external view returns (Membership memory) {
+        return _memberships[productId][user];
+    }
+
+    function membershipOrderOf(address payer, bytes32 orderId) external view returns (MembershipOrder memory) {
+        return _membershipOrders[payer][orderId];
+    }
+
+    function _recordMembership(bytes32 productId, address user, bytes32 orderId, uint8 action) private {
+        Membership storage m = _memberships[productId][user];
+        _membershipOrders[msg.sender][orderId] =
+            MembershipOrder(productId, m.planId, user, m.generation, m.revision, uint64(block.number), action);
+        emit MembershipChanged(productId, user, m.planId, m.generation, m.revision, action, orderId);
+    }
+
+    /// @notice Add or edit a repeatable credit pack. A plan's type cannot change after creation.
+    function setCreditPlan(
+        bytes32 productId,
+        bytes32 planId,
+        uint96 price,
+        uint96 credits,
+        bool active,
+        string calldata name
+    ) external onlyProductOwner(productId) {
+        if (credits == 0) revert InvalidCredits();
+        if (_plans[productId][planId].price != 0 && creditsPerPack[productId][planId] == 0) revert WrongPlanType();
+        _setPlan(productId, planId, price, 0, active, name);
+        creditsPerPack[productId][planId] = credits;
+        emit CreditPlanSet(productId, planId, credits);
+    }
+
+    /// @notice Pay for 1–120 packs. This never grants or extends a subscription.
+    function buyCredits(
+        bytes32 productId,
+        bytes32 planId,
+        uint16 quantity,
+        address beneficiary,
+        uint96 expectedPrice,
+        uint96 expectedCredits,
+        bytes32 orderId
+    ) external returns (uint256 credits) {
+        address payTo = _products[productId].payTo;
+        if (payTo == address(0)) revert UnknownProduct();
+        Plan storage p = _plans[productId][planId];
+        if (p.price == 0) revert UnknownPlan();
+        uint96 perPack = creditsPerPack[productId][planId];
+        if (perPack == 0) revert WrongPlanType();
+        if (!p.active) revert PlanInactive();
+        if (p.price != expectedPrice || perPack != expectedCredits) revert TermsChanged();
+        if (beneficiary == address(0)) revert ZeroAddress();
+        if (orderId == bytes32(0)) revert ZeroOrderId();
+        if (orderUsed[msg.sender][orderId]) revert OrderUsed();
+        (uint256 total, uint256 fee, uint256 net) = _quote(p.price, quantity);
+        credits = uint256(perPack) * quantity;
+        orderUsed[msg.sender][orderId] = true;
+        _creditPurchases[msg.sender][orderId] = CreditPurchase({
+            productId: productId,
+            planId: planId,
+            beneficiary: beneficiary,
+            paidAt: uint48(block.timestamp),
+            quantity: quantity,
+            price: p.price,
+            creditsPerPack: perPack,
+            blockNumber: uint64(block.number)
+        });
+        _creditOrders[productId][beneficiary].push(CreditOrder(msg.sender, orderId));
+        bool first = !_creditBuyers[productId][planId][beneficiary];
+        _creditBuyers[productId][planId][beneficiary] = true;
+        _record(productId, planId, p.index, beneficiary, quantity, total, fee, first);
+        emit CreditsPurchased(productId, planId, beneficiary, msg.sender, quantity, credits, total, fee, orderId);
+        token.safeTransferFrom(msg.sender, payTo, net);
+        token.safeTransferFrom(msg.sender, treasury, fee);
+    }
+
+    function creditPurchaseOf(address payer, bytes32 orderId) external view returns (CreditPurchase memory) {
+        return _creditPurchases[payer][orderId];
+    }
+
+    /// @notice Discover paid orders even when the checkout callback was lost. Newest last.
+    function creditOrdersOf(bytes32 productId, address user, uint256 offset, uint256 limit)
+        external
+        view
+        returns (CreditOrder[] memory page, uint256 total)
+    {
+        CreditOrder[] storage list = _creditOrders[productId][user];
+        total = list.length;
+        uint256 n = _pageLength(total, offset, limit);
+        page = new CreditOrder[](n);
+        for (uint256 i; i < n; ++i) {
+            page[i] = list[offset + i];
+        }
     }
 
     function transferProductOwnership(bytes32 productId, address newOwner) external onlyProductOwner(productId) {
@@ -313,12 +601,20 @@ contract Sub3Checkout is Ownable2Step {
         view
         returns (uint64 start, uint64 end)
     {
+        if (membershipEnabled[productId]) {
+            Membership storage m = _memberships[productId][user];
+            return m.planId == planId ? (m.anchor, m.end) : (uint64(0), uint64(0));
+        }
         Subscription memory sub = _subscriptions[productId][planId][user];
         return (sub.start, sub.end);
     }
 
     /// @notice Whether `user`'s subscription counts now, on this chain alone.
     function isActive(bytes32 productId, bytes32 planId, address user) external view returns (bool) {
+        if (membershipEnabled[productId]) {
+            Membership storage m = _memberships[productId][user];
+            return m.planId == planId && m.anchor <= block.timestamp && block.timestamp < m.end;
+        }
         Subscription memory sub = _subscriptions[productId][planId][user];
         return sub.start <= block.timestamp && block.timestamp < sub.end;
     }
@@ -444,6 +740,7 @@ contract Sub3Checkout is Ownable2Step {
         if (price < MIN_PRICE) revert PriceTooLow();
         if (periods == 0 || periods > MAX_PERIODS) revert InvalidPeriods();
         total = uint256(price) * periods;
+        if (total > type(uint96).max) revert PaymentOverflow();
         fee = _fee(total);
         net = total - fee;
     }
@@ -462,6 +759,7 @@ contract Sub3Checkout is Ownable2Step {
         if (payTo == address(0)) revert UnknownProduct();
         Plan storage p = _plans[productId][planId];
         if (p.price == 0) revert UnknownPlan();
+        if (creditsPerPack[productId][planId] != 0) revert WrongPlanType();
         if (!p.active) revert PlanInactive();
         if (p.price != expectedPrice || p.period != expectedPeriod) revert TermsChanged();
         if (beneficiary == address(0)) revert ZeroAddress();
@@ -472,7 +770,28 @@ contract Sub3Checkout is Ownable2Step {
 
         Subscription storage sub = _subscriptions[productId][planId][beneficiary];
         bool firstForPlan = sub.end == 0;
-        (startsAt, expiresAt) = _extend(sub.start, sub.end, p.period, periods, notBefore);
+        if (membershipEnabled[productId]) {
+            Membership storage m = _memberships[productId][beneficiary];
+            bool renewing = m.end > block.timestamp;
+            if (renewing && m.planId != planId) revert ActiveMembership();
+            if (renewing && m.period != p.period) revert TermsChanged();
+            if (!renewing) {
+                m.planId = planId;
+                m.generation += 1;
+                m.anchor = uint64(block.timestamp);
+                m.period = p.period;
+                m.tier = planTier[productId][planId];
+            }
+            uint256 end = uint256(renewing ? m.end : m.anchor) + uint256(m.period) * periods;
+            if (end >= LIFETIME) revert ExpiryOverflow();
+            m.end = uint64(end);
+            m.revision += 1;
+            startsAt = m.anchor;
+            expiresAt = m.end;
+            _recordMembership(productId, beneficiary, orderId, renewing ? 2 : 1);
+        } else {
+            (startsAt, expiresAt) = _extend(sub.start, sub.end, p.period, periods, notBefore);
+        }
         sub.start = startsAt;
         sub.end = expiresAt;
         orderUsed[msg.sender][orderId] = true;

@@ -6,7 +6,8 @@
 	import PhoneStatus from '#lib/components/PhoneStatus.svelte';
 	import { siteContext, type SiteContext } from '#lib/dapp/site.ts';
 	import type { WalletLink } from '#lib/dapp/link.ts';
-	import { authNonce, authVerify } from '#lib/api.ts';
+	import { authNonce, authVerify, chains } from '#lib/api.ts';
+	import { ensureChain } from '#lib/dapp/pay.ts';
 	import { signInMessage, messageHex } from '#lib/siwe.ts';
 	import { shortAddress } from '#lib/format.ts';
 	import { friendly } from '#lib/errors.ts';
@@ -32,10 +33,23 @@
 		current = link;
 		try {
 			address = link.accounts[0];
+			const network = (await chains())[0];
+			if (!network) throw new Error('This environment has no sign-in network configured.');
+			await ensureChain(link, network);
 			const { nonce, issuedAt, domain, uri } = await authNonce();
 			const chainId = Number(link.chain.split(':')[1]);
-			const message = signInMessage({ domain, uri }, address, site.origin, chainId, nonce, issuedAt);
-			const signature = (await link.request('personal_sign', [messageHex(message), address])) as string;
+			const message = signInMessage(
+				{ domain, uri },
+				address,
+				site.origin,
+				chainId,
+				nonce,
+				issuedAt
+			);
+			const signature = (await link.request('personal_sign', [
+				messageHex(message),
+				address
+			])) as string;
 			const session = await authVerify(message, signature);
 			step = 'done';
 			const result = {

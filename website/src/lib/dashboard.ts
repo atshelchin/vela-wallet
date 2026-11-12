@@ -3,6 +3,7 @@
 import { encodeFunctionData, keccak256, toBytes, type Address, type Hex } from 'viem';
 import { liveChains, type ChainInfo } from './api';
 import { reader, sub3Abi } from './contract';
+import { planIdOf } from './format';
 
 export interface Stats {
 	revenue: bigint;
@@ -18,9 +19,12 @@ export interface PlanOnChain {
 	active: boolean;
 	name: string;
 	stats: Stats;
+	credits: bigint;
+	tier: number;
 }
 
 export interface ChainProduct {
+	membership: boolean;
 	chain: ChainInfo;
 	owner: Address;
 	payTo: Address;
@@ -51,8 +55,18 @@ export interface PaymentRow {
 
 const ZERO: Stats = { revenue: 0n, fees: 0n, payments: 0, subscribers: 0 };
 
-function stats(raw: { revenue: bigint; fees: bigint; payments: number; subscribers: number }): Stats {
-	return { revenue: raw.revenue, fees: raw.fees, payments: Number(raw.payments), subscribers: Number(raw.subscribers) };
+function stats(raw: {
+	revenue: bigint;
+	fees: bigint;
+	payments: number;
+	subscribers: number;
+}): Stats {
+	return {
+		revenue: raw.revenue,
+		fees: raw.fees,
+		payments: Number(raw.payments),
+		subscribers: Number(raw.subscribers)
+	};
 }
 
 function add(a: Stats, b: Stats): Stats {
@@ -74,17 +88,70 @@ async function productOn(chain: ChainInfo, productId: Hex): Promise<ChainProduct
 	]);
 	const [owner, , payTo, name, creator, salt] = product;
 	if (owner === '0x0000000000000000000000000000000000000000') return null;
+	const membership = chain.memberships
+		? await client.readContract({
+				address,
+				abi: sub3Abi,
+				functionName: 'membershipEnabled',
+				args: [productId]
+			})
+		: false;
 	const plans = await Promise.all(
 		ids.map(async (planId) => {
 			const [plan, planStats] = await Promise.all([
-				client.readContract({ address, abi: sub3Abi, functionName: 'getPlan', args: [productId, planId] }),
-				client.readContract({ address, abi: sub3Abi, functionName: 'planStats', args: [productId, planId] })
+				client.readContract({
+					address,
+					abi: sub3Abi,
+					functionName: 'getPlan',
+					args: [productId, planId]
+				}),
+				client.readContract({
+					address,
+					abi: sub3Abi,
+					functionName: 'planStats',
+					args: [productId, planId]
+				})
 			]);
 			const [price, period, active, planName] = plan;
-			return { planId, price, period: Number(period), active, name: planName, stats: stats(planStats) };
+			const credits = chain.creditPacks
+				? await client.readContract({
+						address,
+						abi: sub3Abi,
+						functionName: 'creditsPerPack',
+						args: [productId, planId]
+					})
+				: 0n;
+			const tier = membership
+				? await client.readContract({
+						address,
+						abi: sub3Abi,
+						functionName: 'planTier',
+						args: [productId, planId]
+					})
+				: 0;
+			return {
+				planId,
+				price,
+				period: Number(period),
+				active,
+				name: planName,
+				stats: stats(planStats),
+				credits,
+				tier
+			};
 		})
 	);
-	return { chain, owner, payTo, name, creator, salt, plans, stats: stats(productStats) };
+	return {
+		chain,
+		owner,
+		payTo,
+		name,
+		creator,
+		salt,
+		plans,
+		stats: stats(productStats),
+		membership
+	};
 }
 
 /** Every product `owner` owns, on every chain, with its statistics. */
@@ -94,7 +161,12 @@ export async function loadProducts(owner: Address): Promise<ProductSummary[]> {
 	await Promise.all(
 		chains.map(async (chain) => {
 			const [page] = await reader(chain)
-				.readContract({ address: chain.contract!, abi: sub3Abi, functionName: 'productsOf', args: [owner, 0n, 200n] })
+				.readContract({
+					address: chain.contract!,
+					abi: sub3Abi,
+					functionName: 'productsOf',
+					args: [owner, 0n, 200n]
+				})
 				.catch(() => [[] as readonly Hex[], 0n] as const);
 			for (const id of page) ids.add(id);
 		})
@@ -102,9 +174,9 @@ export async function loadProducts(owner: Address): Promise<ProductSummary[]> {
 	// A product owned here may be registered (by its creator) on chains where `owner` does not own it yet: read all.
 	const summaries = await Promise.all(
 		[...ids].map(async (productId) => {
-			const found = (await Promise.all(chains.map((c) => productOn(c, productId).catch(() => null)))).filter(
-				(p): p is ChainProduct => p !== null
-			);
+			const found = (
+				await Promise.all(chains.map((c) => productOn(c, productId).catch(() => null)))
+			).filter((p): p is ChainProduct => p !== null);
 			const totals = found.reduce((sum, p) => add(sum, p.stats), ZERO);
 			return { productId, name: found[0]?.name ?? '', chains: found, totals };
 		})
@@ -164,20 +236,78 @@ export function keyOf(plan: { planId: Hex; name: string }): string {
 	return keccak256(toBytes(key)) === plan.planId ? key : plan.planId;
 }
 
-export function createProductData(salt: Hex, payTo: Address, name: string, plans: { key: string; price: bigint; period: number; name: string }[]): Hex {
+export function createProductData(
+	salt: Hex,
+	payTo: Address,
+	name: string,
+	plans: {
+		key: string;
+		price: bigint;
+		period: number;
+		name: string;
+		credits?: bigint;
+		tier?: number;
+	}[],
+	membership = false
+): Hex {
+	const inputs = plans.map((p) => ({
+		planId: planIdOf(p.key),
+		price: p.price,
+		period: p.credits ? 0 : p.period,
+		name: p.name
+	}));
+	if (membership)
+		return encodeFunctionData({
+			abi: sub3Abi,
+			functionName: 'createMembershipProduct',
+			args: [
+				salt,
+				payTo,
+				name,
+				inputs,
+				plans.map((p) => p.credits ?? 0n),
+				plans.map((p) => (p.credits ? 0 : (p.tier ?? 1)))
+			]
+		});
+	if (plans.some((p) => p.credits)) {
+		return encodeFunctionData({
+			abi: sub3Abi,
+			functionName: 'createProductWithCredits',
+			args: [salt, payTo, name, inputs, plans.map((p) => p.credits ?? 0n)]
+		});
+	}
 	return encodeFunctionData({
 		abi: sub3Abi,
 		functionName: 'createProduct',
-		args: [
-			salt,
-			payTo,
-			name,
-			plans.map((p) => ({ planId: keccak256(toBytes(p.key)), price: p.price, period: p.period, name: p.name }))
-		]
+		args: [salt, payTo, name, inputs]
 	});
 }
 
-export function setPlanData(productId: Hex, plan: { planId: Hex; price: bigint; period: number; active: boolean; name: string }): Hex {
+export function setPlanData(
+	productId: Hex,
+	plan: {
+		planId: Hex;
+		price: bigint;
+		period: number;
+		active: boolean;
+		name: string;
+		credits?: bigint;
+		tier?: number;
+	}
+): Hex {
+	if (plan.credits) {
+		return encodeFunctionData({
+			abi: sub3Abi,
+			functionName: 'setCreditPlan',
+			args: [productId, plan.planId, plan.price, plan.credits, plan.active, plan.name]
+		});
+	}
+	if (plan.tier)
+		return encodeFunctionData({
+			abi: sub3Abi,
+			functionName: 'setMembershipPlan',
+			args: [productId, plan.planId, plan.price, plan.period, plan.tier, plan.active, plan.name]
+		});
 	return encodeFunctionData({
 		abi: sub3Abi,
 		functionName: 'setPlan',
@@ -186,18 +316,30 @@ export function setPlanData(productId: Hex, plan: { planId: Hex; price: bigint; 
 }
 
 export function setProductData(productId: Hex, payTo: Address, name: string): Hex {
-	return encodeFunctionData({ abi: sub3Abi, functionName: 'setProduct', args: [productId, payTo, name] });
+	return encodeFunctionData({
+		abi: sub3Abi,
+		functionName: 'setProduct',
+		args: [productId, payTo, name]
+	});
 }
 
 /** The prompt a developer gives their agent. */
-export function promptFor(product: ProductSummary, describe: (plan: PlanOnChain) => string): string {
+export function promptFor(
+	product: ProductSummary,
+	describe: (plan: PlanOnChain) => string
+): string {
 	const plans = product.chains[0]?.plans.filter((p) => p.active) ?? [];
 	return [
-		'Add sub3 wallet login and paid subscriptions to this project.',
-		`Read and follow ${location.origin}/llms.txt.`,
+		'Add sub3 wallet login, paid subscriptions and credit-pack checkout to this project.',
+		`Read and follow ${location.origin}/llms.txt and ${location.origin}/examples.txt.`,
 		`Product: ${product.productId}`,
 		`Plans: ${plans.map((p) => `${keyOf(p)} (${describe(p)})`).join(', ')}`,
-		`Lock behind "${plans[0] ? keyOf(plans[0]) : 'pro'}": <describe what only paying users get>`
+		product.chains.some((c) => c.membership)
+			? 'Use /v1/membership for the effective plan and stable cycleId. Renewals extend time; immediate upgrades pay full price and start a new cycle. Use the subscription or hybrid demo.'
+			: 'Use /v1/status for independent/lifetime plans. Do not implement upgrades by buying another independent plan.',
+		'Verify each credit purchase on the server and fulfill it once. Use the credits or hybrid demo when metering usage.',
+		'Keep subscription allowances, purchased credits and usage deductions in this project’s backend.',
+		'Describe what the subscription includes, how usage costs credits, and whether purchased credits expire.'
 	].join('\n');
 }
 

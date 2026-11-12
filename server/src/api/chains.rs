@@ -24,8 +24,25 @@ pub struct Chain {
     /// The `wallet_addEthereumChain` parameters (EIP-3085) for wallets that do not know the chain yet.
     #[serde(default)]
     pub wallet: Option<Value>,
+    /// Explicit capability flag: old deployments have no credit-pack methods.
+    #[serde(default, rename = "creditPacks")]
+    pub credit_packs: bool,
+    #[serde(default)]
+    pub memberships: bool,
+    /// Confirmation depth before the purchase API authorizes fulfillment. Configure per chain.
+    #[serde(default = "default_purchase_confirmations", rename = "purchaseConfirmations")]
+    pub purchase_confirmations: u64,
+    /// Old deployments still used to check previously purchased subscriptions after migration.
+    #[serde(default, rename = "legacyContracts")]
+    pub legacy_contracts: Vec<Address>,
+    #[serde(default, rename = "legacyCreditContracts")]
+    pub legacy_credit_contracts: Vec<Address>,
     #[serde(skip)]
     pub rpcs: Vec<String>,
+}
+
+fn default_purchase_confirmations() -> u64 {
+    12
 }
 
 fn optional_address<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Address>, D::Error> {
@@ -48,12 +65,42 @@ pub fn load(env: &Env) -> Result<Vec<Chain>, ApiError> {
     let text = env.var("CHAINS").map_err(|_| ApiError::internal("CHAINS is not configured"))?.to_string();
     let mut chains: Vec<Chain> =
         serde_json::from_str(&text).map_err(|e| ApiError::internal(&format!("CHAINS is invalid: {e}")))?;
+    let environment = env.var("SUB3_ENVIRONMENT").ok().map(|v| v.to_string());
+    validate_environment(&chains, environment.as_deref())?;
     for chain in &mut chains {
         if let Ok(secret) = env.secret(&format!("RPC_{}", chain.id)) {
-            chain.rpcs = secret.to_string().split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
+            chain.rpcs =
+                secret.to_string().split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
         }
     }
     Ok(chains)
+}
+
+/// Explicit production/sandbox modes each have one network. No mode keeps isolated local fixtures usable.
+fn validate_environment(chains: &[Chain], environment: Option<&str>) -> Result<(), ApiError> {
+    let expected = match environment {
+        Some("production") => 5042,
+        Some("sandbox") => 5042002,
+        None | Some("local") => return Ok(()),
+        Some(_) => return Err(ApiError::internal("SUB3_ENVIRONMENT must be production, sandbox or local")),
+    };
+    if chains.len() != 1 || chains[0].id != expected {
+        return Err(ApiError::internal("the environment must contain only its Arc network"));
+    }
+    let usdc: Address = "0x3600000000000000000000000000000000000000".parse().unwrap();
+    if chains[0].token != usdc {
+        return Err(ApiError::internal("Arc payments must use the canonical USDC ERC-20 interface"));
+    }
+    Ok(())
+}
+
+pub fn check_sign_in_chain(env: &Env, id: u64) -> Result<(), ApiError> {
+    let chains = load(env)?;
+    // Public deployments use exactly their own Arc chain, including for smart-account verification.
+    let public =
+        env.var("SUB3_ENVIRONMENT").ok().is_some_and(|v| matches!(v.to_string().as_str(), "production" | "sandbox"));
+    let extra = if public { None } else { env.var("AUTH_CHAINS").ok().map(|v| v.to_string()) };
+    check_auth_chain(&chains, extra.as_deref(), id)
 }
 
 /// A trusted RPC for authentication, independent of checkout deployments.
@@ -63,9 +110,7 @@ pub struct AuthRpc {
 }
 
 pub fn auth_rpc(env: &Env, id: u64) -> Result<AuthRpc, ApiError> {
-    let chains = load(env)?;
-    let extra = env.var("AUTH_CHAINS").ok().map(|v| v.to_string());
-    check_auth_chain(&chains, extra.as_deref(), id)?;
+    check_sign_in_chain(env, id)?;
     let urls: Vec<String> = env
         .secret(&format!("RPC_{id}"))
         .ok()
@@ -136,12 +181,16 @@ async fn post(url: &str, body: &Value) -> Result<Value, ApiError> {
 
 /// Several `eth_call`s to the chain's contract in one batch request; results in the order of `calls`.
 pub async fn calls(chain: &Chain, calls: &[Bytes]) -> Result<Vec<Bytes>, ApiError> {
+    calls_at(chain, calls, "latest").await
+}
+
+pub async fn calls_at(chain: &Chain, calls: &[Bytes], block: &str) -> Result<Vec<Bytes>, ApiError> {
     let contract = chain.contract.ok_or_else(|| ApiError::unavailable("no contract on this chain"))?;
     let batch: Vec<Value> = calls
         .iter()
         .enumerate()
         .map(|(i, data)| {
-            json!({ "jsonrpc": "2.0", "id": i, "method": "eth_call", "params": [{ "to": contract, "data": data }, "latest"] })
+            json!({ "jsonrpc": "2.0", "id": i, "method": "eth_call", "params": [{ "to": contract, "data": data }, block] })
         })
         .collect();
     let answer = send(chain, &Value::Array(batch)).await?;
@@ -186,6 +235,30 @@ fn signature_result(answer: &Value) -> Result<Option<Bytes>, ApiError> {
 #[cfg(test)]
 mod auth_tests {
     use super::*;
+
+    #[test]
+    fn production_and_sandbox_cannot_mix_networks_or_tokens() {
+        let make = |id| {
+            serde_json::from_value::<Vec<Chain>>(json!([
+                {"id": id, "name": "Arc", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000"}
+            ]))
+            .unwrap()
+        };
+        let production = make(5042);
+        let sandbox = make(5042002);
+        assert!(validate_environment(&production, Some("production")).is_ok());
+        assert!(validate_environment(&sandbox, Some("sandbox")).is_ok());
+        assert!(validate_environment(&sandbox, Some("production")).is_err());
+        assert!(validate_environment(&production, Some("sandbox")).is_err());
+        assert!(validate_environment(&[production[0].clone(), sandbox[0].clone()], Some("production")).is_err());
+        assert!(validate_environment(&make(1), Some("production")).is_err());
+        assert!(validate_environment(&make(31337), None).is_ok());
+        assert!(validate_environment(&make(31337), Some("local")).is_ok());
+        let mut wrong_token = make(5042);
+        wrong_token[0].token = Address::ZERO;
+        assert!(validate_environment(&wrong_token, Some("production")).is_err());
+        assert!(validate_environment(&production, Some("typo")).is_err());
+    }
 
     #[test]
     fn authentication_chains_do_not_require_checkout_deployments() {

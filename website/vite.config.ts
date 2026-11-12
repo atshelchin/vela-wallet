@@ -1,22 +1,61 @@
 import { defineConfig } from 'vitest/config';
-import { loadEnv } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
 	const env = loadEnv(mode, process.cwd(), 'PUBLIC_');
+	const environment = env.PUBLIC_SUB3_ENVIRONMENT ?? (command === 'serve' ? 'local' : 'production');
 	// The API and relay this build talks to: api.sub3.dev, or a local `wrangler dev` (PUBLIC_SUB3_API).
-	const api = new URL(env.PUBLIC_SUB3_API ?? 'https://api.sub3.dev');
+	const api = new URL(
+		env.PUBLIC_SUB3_API ??
+			(command === 'serve' || environment === 'local'
+				? 'http://127.0.0.1:8789'
+				: environment === 'sandbox'
+					? 'https://sub3-api-testnet.atshelchin.workers.dev'
+					: 'https://api.sub3.dev')
+	);
 	const ws = `${api.protocol === 'https:' ? 'wss:' : 'ws:'}//${api.host}`;
 	// CSP host sources, e.g. https://api.sub3.dev and wss://api.sub3.dev (typed as Kit's CSP source strings).
 	type HostSource = `${string}://${string}.${string}`;
 	const apiSources = [api.origin, ws] as HostSource[];
 
+	const localWalletGuard: Plugin = {
+		name: 'sub3-local-wallet',
+		apply: 'serve',
+		configureServer(server) {
+			server.middlewares.use((request, response, next) => {
+				if (!request.url?.startsWith('/__local/rpc')) return next();
+				// Prevent other websites from submitting transactions to unlocked development accounts.
+				if (
+					environment !== 'local' ||
+					request.method !== 'POST' ||
+					request.headers.origin !== `http://${request.headers.host}` ||
+					!request.headers['content-type']?.startsWith('application/json')
+				) {
+					response.writeHead(403);
+					response.end('Local wallet requests must come from this development page.');
+					return;
+				}
+				next();
+			});
+		}
+	};
+
 	return {
 		envPrefix: ['VITE_', 'PUBLIC_'],
+		server: {
+			proxy:
+				command === 'serve' && environment === 'local'
+					? { '/__local/rpc': { target: 'http://127.0.0.1:8547', rewrite: () => '/' } }
+					: undefined
+		},
 		plugins: [
+			localWalletGuard,
 			sveltekit({
+				// Isolated browser fixtures must not overwrite a running developer's generated CSP/config.
+				outDir: process.env.SUB3_KIT_OUT_DIR ?? '.svelte-kit',
 				compilerOptions: {
 					// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 					runes: ({ filename }) =>

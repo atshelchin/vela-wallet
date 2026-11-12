@@ -2,8 +2,18 @@
 	// Gets a WalletLink for `origin`: a phone over WalletPair (QR code), or a wallet in this browser.
 	import { onMount } from 'svelte';
 	import Qr from './Qr.svelte';
+	import { LOCAL } from '../config';
+	import { localWallet } from '../dapp/local';
+	import OpenInWallet from './OpenInWallet.svelte';
 	import { discoverProviders, type ProviderDetail } from '../eip6963';
-	import { allowSite, allowedSites, browserLink, phoneSession, type PhoneSession, type WalletLink } from '../dapp/link';
+	import {
+		allowSite,
+		allowedSites,
+		browserLink,
+		phoneSession,
+		type PhoneSession,
+		type WalletLink
+	} from '../dapp/link';
 	import { friendly } from '../errors';
 
 	let {
@@ -19,15 +29,39 @@
 	let tick = $state(0); // re-reads the session's getters on change
 	let error = $state('');
 	let busy = $state(false);
-	let copied = $state(false);
+	let discovered = $state(false);
+	let mobile = $state(false);
+	let currentUrl = $state('');
 
 	onMount(async () => {
-		browserWallets = await discoverProviders();
+		currentUrl = location.href;
+		mobile =
+			/Android|iPhone|iPad|iPod|IEMobile/i.test(navigator.userAgent) ||
+			(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+		await detectWallets();
 	});
+
+	async function detectWallets() {
+		discovered = false;
+		browserWallets = await discoverProviders();
+		discovered = true;
+	}
 
 	function watch(s: PhoneSession) {
 		session = s;
 		s.addEventListener('change', () => tick++);
+	}
+
+	async function useLocal() {
+		busy = true;
+		error = '';
+		try {
+			onlinked(await localWallet());
+		} catch (e) {
+			error = friendly(e);
+		} finally {
+			busy = false;
+		}
 	}
 
 	async function usePhone() {
@@ -82,13 +116,6 @@
 		}
 	}
 
-	async function copyLink() {
-		if (!pairingUrl) return;
-		await navigator.clipboard.writeText(pairingUrl);
-		copied = true;
-		setTimeout(() => (copied = false), 1500);
-	}
-
 	const pairingUrl = $derived.by(() => {
 		void tick;
 		return session?.pairingUrl;
@@ -99,11 +126,36 @@
 	});
 </script>
 
-{#if mode === 'choose'}
+{#if !discovered}
+	<p class="small muted" role="status">Looking for your wallet…</p>
+{:else if mode === 'choose' && mobile && browserWallets.length === 0}
+	<div class="stack">
+		<OpenInWallet url={currentUrl} onretry={detectWallets} />
+		<button class="link small" onclick={usePhone} disabled={busy}
+			>Use a wallet on another device</button
+		>
+	</div>
+{:else if mode === 'choose'}
 	<div class="options">
+		{#if LOCAL && import.meta.env.DEV}<button class="option" onclick={useLocal} disabled={busy}
+				><span
+					><strong>Local test wallet</strong><small
+						>Use test funds on this computer. No phone needed.</small
+					></span
+				></button
+			>{/if}
 		<button class="option" onclick={usePhone} disabled={busy}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"
-				><rect x="6" y="2.5" width="12" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="1.6" /><path
+				><rect
+					x="6"
+					y="2.5"
+					width="12"
+					height="19"
+					rx="3"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.6"
+				/><path
 					d="M10.5 18.5h3"
 					stroke="currentColor"
 					stroke-width="1.6"
@@ -119,11 +171,16 @@
 			<button class="option" onclick={() => useBrowser(wallet)} disabled={busy}>
 				{#if wallet.info.icon}<img src={wallet.info.icon} alt="" width="24" height="24" />{:else}
 					<svg viewBox="0 0 24 24" aria-hidden="true"
-						><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6" /><path
-							d="M2.5 9h19"
+						><rect
+							x="2.5"
+							y="4.5"
+							width="19"
+							height="15"
+							rx="2.5"
+							fill="none"
 							stroke="currentColor"
 							stroke-width="1.6"
-						/></svg
+						/><path d="M2.5 9h19" stroke="currentColor" stroke-width="1.6" /></svg
 					>{/if}
 				<span>
 					<strong>{wallet.info.name}</strong>
@@ -152,14 +209,18 @@
 				<li>Confirm in the page that opens.</li>
 			</ol>
 			<p class="small muted">
-				Scanned with the camera instead? Open the link in your wallet app's browser.
-				<button class="link" onclick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
+				Scan with your wallet app. Used your phone’s camera? Open the link in your wallet’s browser.
 			</p>
+			<OpenInWallet url={pairingUrl} compact />
 		{:else}
 			<div class="waiting">
 				<span class="dot" class:on={transport === 'connected'}></span>
 				<div>
-					<strong>{transport === 'connected' ? 'Check your phone' : 'Reopen sub3 connect on your phone'}</strong>
+					<strong
+						>{transport === 'connected'
+							? 'Check your phone'
+							: 'Reopen sub3 connect on your phone'}</strong
+					>
 					<p class="small muted">
 						{transport === 'connected'
 							? 'Confirm the request in your wallet app.'

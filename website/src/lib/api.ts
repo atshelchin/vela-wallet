@@ -1,6 +1,6 @@
 // The sub3 API (server/src/api): chains, products, subscription status, quotes and sign-in.
 
-import { API } from './config';
+import { API, ENVIRONMENT } from './config';
 
 export interface ChainInfo {
 	chainId: string; // CAIP-2, e.g. "eip155:8453"
@@ -11,6 +11,12 @@ export interface ChainInfo {
 	live: boolean;
 	explorer?: string;
 	addEthereumChain?: Record<string, unknown>;
+	creditPacks?: boolean;
+	memberships?: boolean;
+	purchaseConfirmations?: number;
+	legacyContracts?: `0x${string}`[];
+	legacyCreditContracts?: `0x${string}`[];
+	testnet?: boolean;
 }
 
 export interface PlanInfo {
@@ -20,9 +26,64 @@ export interface PlanInfo {
 	priceUnits: string;
 	period: number;
 	active: boolean;
+	type?: 'subscription' | 'credits';
+	creditsPerPack?: string;
+	tier?: number;
+}
+
+export interface CreditPurchase {
+	chainId: string;
+	contract: `0x${string}`;
+	payer: string;
+	orderId: string;
+	productId: string;
+	planId: string;
+	user: string;
+	quantity: number;
+	creditsPerPack: string;
+	credits: string;
+	amountUnits: string;
+	paidAt: number;
+	blockNumber: number;
+	confirmations: number;
+	requiredConfirmations: number;
+	confirmed: boolean;
+}
+
+export function purchase(chain: string, payer: string, order: string, contract?: string) {
+	const query = new URLSearchParams({ chain, payer, order });
+	if (contract) query.set('contract', contract);
+	return call<CreditPurchase>(`/v1/purchases?${query}`);
+}
+
+export interface Membership {
+	active: boolean;
+	planId: `0x${string}`;
+	tier: number;
+	generation: string;
+	revision: string;
+	anchor: number;
+	paidThrough: number;
+	period: number;
+	cycleId: string | null;
+	cycleIndex: string;
+	cycleStart: number;
+	cycleEnd: number;
+	blockNumber: number;
+	observedAt: number;
+	confirmed: boolean;
+}
+
+export function membership(
+	product: string,
+	user: string,
+	view: 'confirmed' | 'latest' = 'confirmed'
+) {
+	return call<Membership>(`/v1/membership?${new URLSearchParams({ product, user, view })}`);
 }
 
 export interface ProductOnChain {
+	membership?: boolean;
 	name: string;
 	owner: `0x${string}`;
 	payTo: `0x${string}`;
@@ -53,15 +114,33 @@ export class ApiError extends Error {
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
 	const response = await fetch(`${API}${path}`, init);
-	const body = await response.json().catch(() => ({}));
-	if (!response.ok) throw new ApiError(response.status, body.error ?? `HTTP ${response.status}`);
+	const body: unknown = await response.json().catch(() => ({}));
+	if (!response.ok) {
+		const error =
+			body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+				? body.error
+				: `HTTP ${response.status}`;
+		throw new ApiError(response.status, error);
+	}
 	return body as T;
 }
 
 let chainsPromise: Promise<ChainInfo[]> | undefined;
 
 export function chains(): Promise<ChainInfo[]> {
-	chainsPromise ??= call<{ chains: ChainInfo[] }>('/v1/chains').then((r) => r.chains);
+	chainsPromise ??= call<{ environment?: string; chains: ChainInfo[] }>('/v1/chains', {
+		signal: AbortSignal.timeout(15_000)
+	})
+		.then((r) => {
+			if (r.environment && r.environment !== 'local' && r.environment !== ENVIRONMENT) {
+				throw new ApiError(503, 'The site and API environments do not match.');
+			}
+			return r.chains;
+		})
+		.catch((error) => {
+			chainsPromise = undefined; // A temporary outage must not poison every retry until reload.
+			throw error;
+		});
 	return chainsPromise;
 }
 
@@ -70,12 +149,18 @@ export async function liveChains(): Promise<ChainInfo[]> {
 }
 
 export function product(productId: string) {
-	return call<{ product: string; chains: Record<string, ProductOnChain | null | { error: string }> }>(
-		`/v1/products/${productId}`
-	);
+	return call<{
+		product: string;
+		chains: Record<string, ProductOnChain | null | { error: string }>;
+	}>(`/v1/products/${productId}`);
 }
 
-export function status(productId: string, plan: string, user: string, tx?: { chain: string; hash: string }) {
+export function status(
+	productId: string,
+	plan: string,
+	user: string,
+	tx?: { chain: string; hash: string }
+) {
 	const query = new URLSearchParams({ product: productId, plan, user });
 	if (tx) {
 		query.set('chain', tx.chain);
@@ -91,11 +176,14 @@ export function authNonce() {
 }
 
 export function authVerify(message: string, signature: string) {
-	return call<{ address: string; audience: string; token: string; expiresAt: number }>('/v1/auth/verify', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ message, signature })
-	});
+	return call<{ address: string; audience: string; token: string; expiresAt: number }>(
+		'/v1/auth/verify',
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ message, signature })
+		}
+	);
 }
 
 export function chainNumber(caip2: string): number {

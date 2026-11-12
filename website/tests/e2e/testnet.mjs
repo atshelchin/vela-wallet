@@ -15,8 +15,9 @@ import { privateKeyToAccount } from 'viem/accounts';
 
 const SITE = process.env.SUB3_SITE ?? 'https://sub3-testnet.atshelchin.workers.dev';
 const API = process.env.SUB3_API ?? 'https://sub3-api-testnet.atshelchin.workers.dev';
-const RPC = process.env.CHAIN_RPC ?? 'https://rpc.testnet.arc.network';
+const RPC = process.env.CHAIN_RPC ?? 'https://rpc.testnet.arc.io';
 const CHAIN_ID = Number(process.env.CHAIN_ID ?? 5042002);
+if (CHAIN_ID !== 5042002) throw new Error('Sandbox tests must use Arc Testnet (5042002).');
 const PRICE = process.env.PRICE ?? '0.10';
 const APP_PORT = 5198;
 const APP = `http://127.0.0.1:${APP_PORT}`;
@@ -50,7 +51,11 @@ async function handle(method, params) {
 			return account.signMessage({ message: { raw: params[0] } });
 		case 'eth_sendTransaction': {
 			const tx = params[0];
-			const hash = await wallet.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ? BigInt(tx.value) : 0n });
+			const hash = await wallet.sendTransaction({
+				to: tx.to,
+				data: tx.data,
+				value: tx.value ? BigInt(tx.value) : 0n
+			});
 			log(`  wallet sent ${hash}`);
 			return hash;
 		}
@@ -72,7 +77,8 @@ async function injectWallet(context, name) {
 			const provider = {
 				async request({ method, params }) {
 					const answer = await window.__wallet(method, params);
-					if (answer.error) throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
+					if (answer.error)
+						throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
 					return answer.result;
 				},
 				on() {},
@@ -81,7 +87,9 @@ async function injectWallet(context, name) {
 			window.ethereum = provider;
 			const info = { uuid: crypto.randomUUID(), name: walletName, icon: '', rdns: 'dev.sub3.test' };
 			const announce = () =>
-				window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) }));
+				window.dispatchEvent(
+					new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) })
+				);
 			window.addEventListener('eip6963:requestProvider', announce);
 			announce();
 		},
@@ -91,7 +99,9 @@ async function injectWallet(context, name) {
 
 function startApp() {
 	const guide = readFileSync(new URL('../../src/lib/docs/integration.md', import.meta.url), 'utf8');
-	const helper = /```js\n(\/\/ Opens a sub3 page as a popup[\s\S]*?\n})\n/.exec(guide)[1].replace("'https://sub3.dev'", JSON.stringify(SITE));
+	const helper = /```js\n(\/\/ Opens a sub3 page as a popup[\s\S]*?\n})\n/
+		.exec(guide)[1]
+		.replace("'https://sub3.dev'", JSON.stringify(SITE));
 	const html = `<!doctype html><meta charset="utf-8"><title>Example app</title>
 <button id="login">Sign in</button> <button id="buy">Buy pro</button><pre id="out"></pre>
 <script>
@@ -110,7 +120,9 @@ document.getElementById('buy').onclick = () => sub3Popup('/checkout?' + new URLS
 async function main() {
 	const browser = await chromium.launch({
 		headless: !process.env.HEADED,
-		...(process.env.PROXY ? { proxy: { server: process.env.PROXY, bypass: '127.0.0.1,localhost' } } : {})
+		...(process.env.PROXY
+			? { proxy: { server: process.env.PROXY, bypass: '127.0.0.1,localhost' } }
+			: {})
 	});
 	const app = await startApp();
 	const failures = [];
@@ -119,7 +131,9 @@ async function main() {
 		page.on('console', (m) => m.type() === 'error' && log(`  [${who} console] ${m.text()}`));
 	};
 	try {
-		log(`user/developer ${ADDRESS}, balance ${Number(await publicClient.getBalance({ address: account.address })) / 1e18} USDC`);
+		log(
+			`user/developer ${ADDRESS}, balance ${Number(await publicClient.getBalance({ address: account.address })) / 1e18} USDC`
+		);
 
 		log('1. dashboard: create a product on chain');
 		const devContext = await browser.newContext();
@@ -133,10 +147,16 @@ async function main() {
 		await dashboard.locator('#name').fill(productName);
 		await dashboard.getByLabel('Price in dollars').fill(PRICE);
 		await dashboard.getByRole('button', { name: 'Create' }).click();
-		await dashboard.getByText(productName).waitFor({ timeout: 120_000 }).catch(async (e) => {
-			log('   dashboard says:', (await dashboard.locator('main').innerText()).replace(/\n+/g, ' | ').slice(-600));
-			throw e;
-		});
+		await dashboard
+			.getByText(productName)
+			.waitFor({ timeout: 120_000 })
+			.catch(async (e) => {
+				log(
+					'   dashboard says:',
+					(await dashboard.locator('main').innerText()).replace(/\n+/g, ' | ').slice(-600)
+				);
+				throw e;
+			});
 		await dashboard.getByText(productName).click();
 		const productId = (await dashboard.locator('code.break').textContent()).trim();
 		log('   product', productId);
@@ -161,12 +181,16 @@ async function main() {
 		const shown = await phone.locator('.card .origin').first().textContent();
 		if (shown !== APP) failures.push(`the phone showed ${shown}, not ${APP}`);
 		await phone.getByRole('button', { name: 'Connect' }).click();
-		await site.waitForFunction(() => window.session || window.loginError, null, { timeout: 90_000 });
+		await site.waitForFunction(() => window.session || window.loginError, null, {
+			timeout: 90_000
+		});
 		const session = await site.evaluate(() => window.session);
-		if (!session) throw new Error('login failed: ' + (await site.evaluate(() => window.loginError)));
+		if (!session)
+			throw new Error('login failed: ' + (await site.evaluate(() => window.loginError)));
 		const claims = JSON.parse(Buffer.from(session.token.split('.')[1], 'base64url'));
 		log('   signed in; token iss', claims.iss, 'aud', claims.aud);
-		if (claims.aud !== APP || claims.sub !== ADDRESS || claims.iss !== SITE) failures.push(`claims ${JSON.stringify(claims)}`);
+		if (claims.aud !== APP || claims.sub !== ADDRESS || claims.iss !== SITE)
+			failures.push(`claims ${JSON.stringify(claims)}`);
 
 		log('3. checkout on chain, paid from the phone');
 		const [payPopup] = await Promise.all([desktop.waitForEvent('page'), site.click('#buy')]);
@@ -179,7 +203,9 @@ async function main() {
 		if (!paid) throw new Error('payment failed: ' + (await site.evaluate(() => window.payError)));
 		log('   paid', paid.txHash, 'active', paid.active);
 
-		const status = await (await fetch(`${API}/v1/status?product=${productId}&plan=pro&user=${ADDRESS}`)).json();
+		const status = await (
+			await fetch(`${API}/v1/status?product=${productId}&plan=pro&user=${ADDRESS}`)
+		).json();
 		if (!status.active) failures.push('not active after paying');
 		log('   status active until', new Date(status.expiresAt * 1000).toISOString());
 	} finally {

@@ -50,7 +50,9 @@ async function injectWallet(context, account, name) {
 			case 'eth_chainId':
 				return { result: '0x7a69' };
 			case 'wallet_switchEthereumChain':
-				return params?.[0]?.chainId === '0x7a69' ? { result: null } : { error: { code: 4902, message: 'Unrecognized chain' } };
+				return params?.[0]?.chainId === '0x7a69'
+					? { result: null }
+					: { error: { code: 4902, message: 'Unrecognized chain' } };
 			case 'wallet_getCapabilities':
 				return { error: { code: 4200, message: 'Unsupported' } };
 			case 'personal_sign':
@@ -77,7 +79,8 @@ async function injectWallet(context, account, name) {
 				isMock: true,
 				async request({ method, params }) {
 					const answer = await window.__wallet(method, params);
-					if (answer.error) throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
+					if (answer.error)
+						throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
 					return answer.result;
 				},
 				on(event, fn) {
@@ -90,7 +93,9 @@ async function injectWallet(context, account, name) {
 			window.ethereum = provider;
 			const info = { uuid: crypto.randomUUID(), name: walletName, icon: '', rdns: 'dev.sub3.test' };
 			const announce = () =>
-				window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) }));
+				window.dispatchEvent(
+					new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) })
+				);
 			window.addEventListener('eip6963:requestProvider', announce);
 			announce();
 		},
@@ -101,7 +106,9 @@ async function injectWallet(context, account, name) {
 /** A developer's site on another origin, using the docs' sub3Popup helper as written. */
 function startApp() {
 	const guide = readFileSync(new URL('../../src/lib/docs/integration.md', import.meta.url), 'utf8');
-	const helper = /```js\n(\/\/ Opens a sub3 page as a popup[\s\S]*?\n})\n/.exec(guide)[1].replace("'https://sub3.dev'", JSON.stringify(SITE));
+	const helper = /```js\n(\/\/ Opens a sub3 page as a popup[\s\S]*?\n})\n/
+		.exec(guide)[1]
+		.replace("'https://sub3.dev'", JSON.stringify(SITE));
 	const html = `<!doctype html><meta charset="utf-8"><title>Example app</title>
 <button id="login">Sign in</button> <button id="buy">Buy pro</button>
 <pre id="out"></pre>
@@ -139,13 +146,17 @@ async function main() {
 		await dashboard.getByRole('button', { name: 'New product' }).click();
 		const productName = `E2E App ${Date.now() % 100000}`;
 		await dashboard.locator('#name').fill(productName);
-		await dashboard.getByRole('button', { name: 'Create' }).click();
-		await dashboard.getByText(productName).waitFor({ timeout: 60_000 });
-		await dashboard.getByText(productName).click();
+		await dashboard.getByRole('button', { name: 'Create product', exact: true }).click();
+		await dashboard
+			.locator('button.product')
+			.filter({ hasText: productName })
+			.waitFor({ timeout: 60_000 });
+		await dashboard.locator('button.product').filter({ hasText: productName }).click();
 		const productId = (await dashboard.locator('code.break').textContent()).trim();
 		const prompt = await dashboard.locator('pre.prompt').textContent();
 		log('   product', productId);
-		if (!prompt.includes(productId) || !prompt.includes('pro')) failures.push('dashboard prompt is missing the product or plan');
+		if (!prompt.includes(productId) || !prompt.includes('pro'))
+			failures.push('dashboard prompt is missing the product or plan');
 
 		// --- 2. A site signs a user in; the user's phone joins from the QR code ---
 		log('2. login from another origin, phone over WalletPair');
@@ -165,29 +176,47 @@ async function main() {
 		const phone = await phoneContext.newPage();
 		watch(phone, 'phone');
 		await phone.goto(pairing);
-		await phone.getByText('wants to use your wallet').waitFor({ timeout: 30_000 }).catch(async (e) => {
-			log('   phone page says:', (await phone.locator('main').innerText()).replace(/\n+/g, ' | '));
-			throw e;
-		});
-		if ((await phone.evaluate(() => location.hash)) !== '') failures.push('the invite stayed in the bridge URL');
+		await phone
+			.getByText('wants to use your wallet')
+			.waitFor({ timeout: 30_000 })
+			.catch(async (e) => {
+				log(
+					'   phone page says:',
+					(await phone.locator('main').innerText()).replace(/\n+/g, ' | ')
+				);
+				throw e;
+			});
+		if ((await phone.evaluate(() => location.hash)) !== '')
+			failures.push('the invite stayed in the bridge URL');
 		const shown = await phone.locator('.card .origin').first().textContent();
-		if (shown !== APP) failures.push(`the phone showed ${shown}, not the site's real origin ${APP}`);
+		if (shown !== APP)
+			failures.push(`the phone showed ${shown}, not the site's real origin ${APP}`);
 		await phone.getByRole('button', { name: 'Connect' }).click();
 
-		await site.waitForFunction(() => window.session || window.loginError, null, { timeout: 60_000 });
+		await site.waitForFunction(() => window.session || window.loginError, null, {
+			timeout: 60_000
+		});
 		const session = await site.evaluate(() => window.session);
-		if (!session) throw new Error('login failed: ' + (await site.evaluate(() => window.loginError)));
+		if (!session)
+			throw new Error('login failed: ' + (await site.evaluate(() => window.loginError)));
 		log('   signed in as', session.address);
 		const claims = JSON.parse(Buffer.from(session.token.split('.')[1], 'base64url'));
-		if (claims.aud !== APP || claims.sub !== USER_ACCOUNT) failures.push(`token claims ${JSON.stringify(claims)}`);
+		if (claims.aud !== APP || claims.sub !== USER_ACCOUNT)
+			failures.push(`token claims ${JSON.stringify(claims)}`);
 
 		// --- 3. Checkout: the phone pays ---
 		log('3. checkout, paid from the phone');
-		const before = await (await fetch(`${API}/v1/status?product=${productId}&plan=pro&user=${USER_ACCOUNT}`)).json();
+		const before = await (
+			await fetch(`${API}/v1/status?product=${productId}&plan=pro&user=${USER_ACCOUNT}`)
+		).json();
 		// The developer's site reads the status from the browser too (CORS), cached or not.
 		for (let i = 0; i < 2; i++) {
 			const fromBrowser = await site.evaluate(
-				(url) => fetch(url).then((r) => r.ok, () => false), // a CORS refusal rejects the fetch
+				(url) =>
+					fetch(url).then(
+						(r) => r.ok,
+						() => false
+					), // a CORS refusal rejects the fetch
 				`${API}/v1/status?product=${productId}&plan=pro&user=${USER_ACCOUNT}`
 			);
 			if (!fromBrowser) failures.push(`status is not readable from a browser (attempt ${i + 1})`);
@@ -204,11 +233,17 @@ async function main() {
 		if (!paid) throw new Error('payment failed: ' + (await site.evaluate(() => window.payError)));
 		log('   paid', paid.txHash, 'active', paid.active, 'until', paid.expiresAt);
 
-		const after = await (await fetch(`${API}/v1/status?product=${productId}&plan=pro&user=${USER_ACCOUNT}&fresh=${Date.now()}`)).json();
+		const after = await (
+			await fetch(
+				`${API}/v1/status?product=${productId}&plan=pro&user=${USER_ACCOUNT}&fresh=${Date.now()}`
+			)
+		).json();
 		if (!after.active) failures.push('not active after paying');
 
 		// --- 4. The phone page is closed by accident while a payment waits for it; the user reopens it ---
-		log('4. renewal with the phone page closed: the site shows how to resume, the phone reopens sub3 connect');
+		log(
+			'4. renewal with the phone page closed: the site shows how to resume, the phone reopens sub3 connect'
+		);
 		await phone.close();
 		await site.evaluate(() => (window.paid = undefined));
 		const [renewPopup] = await Promise.all([desktop.waitForEvent('page'), site.click('#buy')]);
@@ -232,14 +267,19 @@ async function main() {
 		await phoneThird.goto(resumeUrl);
 		await site.waitForFunction(() => window.paid || window.payError, null, { timeout: 120_000 });
 		const renewed = await site.evaluate(() => window.paid);
-		if (!renewed) throw new Error('renewal failed: ' + (await site.evaluate(() => window.payError)));
-		if (!(renewed.expiresAt > paid.expiresAt)) failures.push(`renewal did not extend: ${renewed.expiresAt} <= ${paid.expiresAt}`);
+		if (!renewed)
+			throw new Error('renewal failed: ' + (await site.evaluate(() => window.payError)));
+		if (!(renewed.expiresAt > paid.expiresAt))
+			failures.push(`renewal did not extend: ${renewed.expiresAt} <= ${paid.expiresAt}`);
 		log('   renewed after resuming; active until', renewed.expiresAt);
 
 		// The dashboard sees the payments.
 		await dashboard.reload();
 		await dashboard.getByRole('button', { name: /Dev Wallet/ }).click();
-		await dashboard.locator('.product', { hasText: productName }).getByText('2 payments').waitFor({ timeout: 30_000 });
+		await dashboard
+			.locator('.product', { hasText: productName })
+			.getByText('2 payments')
+			.waitFor({ timeout: 30_000 });
 		log('   dashboard shows the payment');
 	} finally {
 		await browser.close();

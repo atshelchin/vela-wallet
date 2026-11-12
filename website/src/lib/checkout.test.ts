@@ -3,7 +3,7 @@ import { decodeFunctionData, type Hex } from 'viem';
 import type { Access, Item } from './api';
 import { sub3Abi } from './contract';
 import { decide, hostMatches, parseUnits, paymentCall } from './checkout';
-import { itemIdOf, parseUsd, quote, usd } from './format';
+import { balanceUsd, itemIdOf, parseUsd, quote, usd } from './format';
 
 const user = '0x1111111111111111111111111111111111111111';
 const other = '0x2222222222222222222222222222222222222222';
@@ -183,4 +183,11 @@ test('amounts follow the token’s decimals (6–18)', () => {
 		fee: 10n ** 17n + 5n * 10n ** 16n,
 		net: 10n ** 19n - 10n ** 17n - 5n * 10n ** 16n
 	});
+});
+
+test('a balance is cut to cents, never rounded up', () => {
+	expect(balanceUsd(14_388_595n, 6)).toBe('14.38');
+	expect(balanceUsd(9_999n, 6)).toBe('0.00');
+	expect(balanceUsd(14_388_595_000_000_000_000n, 18)).toBe('14.38');
+	expect(balanceUsd(5_000_000n, 6)).toBe('5.00');
 });

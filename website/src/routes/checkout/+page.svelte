@@ -39,7 +39,15 @@
 		type Action,
 		type CheckoutResult
 	} from '#lib/checkout.ts';
-	import { ACTION_NAME, date, isAddress, quote, shortAddress, usd } from '#lib/format.ts';
+	import {
+		ACTION_NAME,
+		balanceUsd,
+		date,
+		isAddress,
+		quote,
+		shortAddress,
+		usd
+	} from '#lib/format.ts';
 	import { friendly } from '#lib/errors.ts';
 
 	let site: SiteContext | undefined = $state();
@@ -522,13 +530,25 @@
 				<ConnectWallet origin={site.origin} purpose="pay" onlinked={linked} />
 			{:else}
 				<div class="row between small">
-					<span class="muted">Paying from</span>
-					<span class="mono">{shortAddress(link.accounts[0])}</span>
+					<span class="muted">Wallet</span>
+					{#if explorerBase}
+						<a
+							class="address mono"
+							href="{explorerBase}/address/{link.accounts[0]}"
+							target="_blank"
+							rel="external noreferrer"
+							title="View {link.accounts[0]} on {net.name}">{shortAddress(link.accounts[0])} ↗</a
+						>
+					{:else}
+						<span class="mono">{shortAddress(link.accounts[0])}</span>
+					{/if}
 				</div>
 				<div class="row between small">
-					<span class="muted">{net.name}</span>
-					<span class="mono" class:warn={balance !== undefined && !enough}
-						>{balance === undefined ? '…' : `${usd(balance, dec)} ${net.symbol}`}</span
+					<span class="muted">Balance</span>
+					<span class:warn={balance !== undefined && !enough}
+						>{balance === undefined
+							? '…'
+							: `${balanceUsd(balance, dec)} ${net.symbol} on ${net.name}`}</span
 					>
 				</div>
 				{#if forSomeoneElse}

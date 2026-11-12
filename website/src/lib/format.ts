@@ -89,6 +89,12 @@ export function usd(units: bigint | number | string, decimals: number): string {
 	return `${sign}${abs / one}.${fraction.padEnd(2, '0')}`;
 }
 
+/** A balance for display, cut (never rounded up) to cents: 14388595 at 6 decimals is "14.38". */
+export function balanceUsd(units: bigint | number | string, decimals: number): string {
+	const cent = 10n ** BigInt(Math.max(decimals - 2, 0));
+	return usd((BigInt(units) / cent) * cent, decimals);
+}
+
 /** Token units from a dollar amount such as "5" or "0.10"; null if invalid or finer than the token allows. */
 export function parseUsd(text: string, decimals: number): bigint | null {
 	const match = new RegExp(`^(\\d{1,12})(?:\\.(\\d{1,${decimals}}))?$`).exec(text.trim());

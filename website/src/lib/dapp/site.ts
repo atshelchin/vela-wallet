@@ -47,7 +47,8 @@ export async function siteContext(): Promise<SiteContext> {
 			(window.opener as Window).postMessage({ type: 'sub3:ready' }, '*');
 		});
 		if (origin) {
-			const send = (message: unknown) => (window.opener as Window | null)?.postMessage(message, origin);
+			const send = (message: unknown) =>
+				(window.opener as Window | null)?.postMessage(message, origin);
 			return {
 				origin,
 				mode: 'popup',
@@ -82,5 +83,7 @@ export async function siteContext(): Promise<SiteContext> {
 		}
 	}
 
-	throw new Error('Open this page from the site you are signing in to (as a popup, or with a return URL).');
+	throw new Error(
+		'Open this page from the site you are signing in to (as a popup, or with a return URL).'
+	);
 }

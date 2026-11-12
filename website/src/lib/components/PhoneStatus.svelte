@@ -10,7 +10,8 @@
 		link,
 		origin,
 		onrelink
-	}: { link: WalletLink | undefined; origin: string; onrelink: (link: WalletLink) => void } = $props();
+	}: { link: WalletLink | undefined; origin: string; onrelink: (link: WalletLink) => void } =
+		$props();
 
 	let tick = $state(0);
 	let open = $state(false);
@@ -85,13 +86,24 @@
 {/if}
 
 {#if open && session}
-	<div class="backdrop" role="presentation" onclick={() => ((open = false), (dismissedAt = Date.now()))}></div>
-	<div class="panel card raised stack" role="dialog" aria-modal="true" aria-labelledby="phone-title">
+	<div
+		class="backdrop"
+		role="presentation"
+		onclick={() => ((open = false), (dismissedAt = Date.now()))}
+	></div>
+	<div
+		class="panel card raised stack"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="phone-title"
+	>
 		{#if pairing}
 			<h3 id="phone-title">Pair a phone</h3>
 			{#if newPairingUrl}
 				<Qr value={newPairingUrl} size={208} />
-				<p class="small muted center">Scan with your wallet app's scanner, then confirm on the phone.</p>
+				<p class="small muted center">
+					Scan with your wallet app's scanner, then confirm on the phone.
+				</p>
 			{:else}
 				<p class="muted">Confirm on your phone…</p>
 			{/if}
@@ -103,10 +115,16 @@
 					: 'Reopen sub3 connect in your wallet app to continue.'}
 			</p>
 			<Qr value={session.resumeUrl} size={184} />
-			<p class="small muted center">Scan with the wallet app's scanner, or open <span class="mono">{session.resumeUrl.replace(/^https?:\/\//, '')}</span> in its browser.</p>
+			<p class="small muted center">
+				Scan with the wallet app's scanner, or open <span class="mono"
+					>{session.resumeUrl.replace(/^https?:\/\//, '')}</span
+				> in its browser.
+			</p>
 			<div class="row between">
 				<button class="ghost small" onclick={pairAnother}>Pair a different phone</button>
-				<button class="small" onclick={() => ((open = false), (dismissedAt = Date.now()))}>Close</button>
+				<button class="small" onclick={() => ((open = false), (dismissedAt = Date.now()))}
+					>Close</button
+				>
 			</div>
 		{/if}
 		{#if error}<p class="error">{error}</p>{/if}

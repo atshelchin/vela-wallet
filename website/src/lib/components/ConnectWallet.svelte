@@ -2,7 +2,7 @@
 	// Gets a WalletLink for `origin`: a phone over WalletPair (QR code), or a wallet in this browser.
 	import { onMount } from 'svelte';
 	import Qr from './Qr.svelte';
-	import { LOCAL } from '../config';
+	import { LOCAL_ANVIL } from '../config';
 	import { localWallet } from '../dapp/local';
 	import OpenInWallet from './OpenInWallet.svelte';
 	import { discoverProviders, type ProviderDetail } from '../eip6963';
@@ -137,7 +137,10 @@
 	</div>
 {:else if mode === 'choose'}
 	<div class="options">
-		{#if LOCAL && import.meta.env.DEV}<button class="option" onclick={useLocal} disabled={busy}
+		{#if LOCAL_ANVIL && import.meta.env.DEV}<button
+				class="option"
+				onclick={useLocal}
+				disabled={busy}
 				><span
 					><strong>Local test wallet</strong><small
 						>Use test funds on this computer. No phone needed.</small

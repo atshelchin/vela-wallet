@@ -3,26 +3,25 @@ import { SITE } from '#lib/config.ts';
 
 export const prerender = true;
 export function GET() {
-	const intro = `# sub3 integration demos
+	const intro = `# sub3 examples
 
-Start: ${SITE}/examples/README.md
-Runnable Node guide: ${SITE}/examples/node/README.md
+Integration guide (read first): ${SITE}/llms.txt
+Runnable Node app: ${SITE}/examples/node/README.md
+Management CLI (merchant, products, items, stats, domain check): ${SITE}/sub3.mjs
+CLI how-to: ${SITE}/examples/create-product.md
 
-Direct contract product creation: ${SITE}/examples/create-product.md
+The Node app covers wallet sign-in (popup and redirect), checkout links, GET /v1/access with a short cache,
+monthly allowance per cycle.id, upgrades, lifetime items, and credit packs fulfilled once from GET /v1/orders.
+Copy node/sub3.mjs (server) and node/public/sub3.js (browser) into your app; ledger.mjs is an example store.
 
-Profiles: login, subscription, lifetime, credits, hybrid.
-Cases: renewal, full-price immediate upgrade, expiry/downgrade, lost callbacks, pending payments, idempotent fulfillment, concurrent spending and failed-action returns.
-
-Read config.mjs first, then server.mjs and the modules needed by your profile.
-
+Files:
 `;
 	return new Response(
 		intro +
 			Object.keys(sources)
 				.map((key) => `${SITE}/examples/${key}`)
-				.join('\n'),
-		{
-			headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-		}
+				.join('\n') +
+			'\n',
+		{ headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
 	);
 }

@@ -1,447 +1,692 @@
-# sub3: wallet sign-in, paid subscriptions and credit packs
+# sub3: wallet sign-in and stablecoin payments for any app
 
-> Instructions for adding sub3 to a website or app. Written for coding agents; readable by people. No SDK: everything
-> below is a URL to open or an HTTP endpoint to call, so it works in any language and framework.
+> The integration guide for coding agents and the people working with them. No SDK, no API key, no webhooks:
+> hosted pages to open and a public HTTP API to read, so it works in any language and framework.
 
-sub3 lets users sign in with their crypto wallet and pay for plans in USDC on **Arc Mainnet (5042)**.
-**Arc Testnet (5042002)** is a separate sandbox for integration testing. Each payment goes straight to the
-developer's wallet in the same transaction, minus sub3's fee (1% + $0.05). There is no account to create at sub3 and no API key.
+- **What it is.** Users sign in with a crypto wallet and pay in USDC on Arc. Each payment goes straight to the
+  merchant's wallet in the same transaction, minus sub3's fee (1% + $0.05).
+- **Merchant and products.** A merchant registers a permanent handle (`acme`, $20 once). Its products are
+  `handle/key` (`acme/app`), and each product sells **tiers** (monthly subscriptions with a level), **lifetime**
+  items (bought once, owned forever) and **credit packs** (bought repeatedly; you keep the balance).
+- **Your app** opens `https://sub3.dev/login` and `https://sub3.dev/checkout` in a popup (or redirects to them),
+  then asks the API one question, `GET /v1/access`. If you sell packs, you also credit each receipt from
+  `GET /v1/orders` exactly once.
+- **Networks.** Production is Arc Mainnet (5042): `https://sub3.dev` and `https://api.sub3.dev`. The sandbox is
+  Arc Testnet (5042002) with free test USDC; it has its own site, API, contract and sessions.
+- **Source.** Every code block below is copied from a tested, runnable example: https://sub3.dev/examples.txt.
 
-Production and sandbox use separate sites, APIs, contracts, session issuers, orders and credit ledgers.
-A production backend must allow only `eip155:5042` and its trusted production contract. Sandbox uses only
-`eip155:5042002` and its sandbox contract. A matching wallet address or product ID does not connect the two
-environments: never merge sandbox subscriptions, purchased credits or fulfillment records into production.
-Always select the environment's session issuer/JWKS and validate the API's `/v1/chains.environment`.
+The one sentence a developer gives their coding agent:
 
-The developer has already created a **product** with **plans** at https://sub3.dev/dashboard. You need from them:
+> Add sub3 to this app for my product `acme/app`, following https://sub3.dev/llms.txt.
 
-- **Product id**: 32 bytes of hex, `0x…` (64 hex digits).
-- **Plan keys**: short names such as `pro`, `lifetime` or `credits-200`. A credit pack has a positive
-  `creditsPerPack` in the product API; it can be purchased repeatedly and never grants a subscription.
-
-Ask for them if the prompt did not include them. Never invent a product id.
-
-Implement **sign in**, **checkout**, and server-side verification: **membership** for recurring tiers, **status** for legacy/lifetime plans, **purchase proof**
-for credit packs. Implement the pieces that match the product's plan types.
+Agents: the product (`handle/key`) is the only thing you need from the developer. Ask for it if it is missing;
+never invent one. Read what it sells from `GET https://api.sub3.dev/v1/products/acme/app`.
 
 ---
 
-## Runnable reference implementations
+## Which call do I need?
 
-Start with https://sub3.dev/examples.txt. It links to the complete source, configuration and run instructions.
-Five profiles cover login, subscription access, lifetime access, credit packs and subscription + usage. The same
-business application demonstrates renewals, immediate upgrades, expiry/downgrade, lost callbacks, confirmation
-retries, atomic spending and known-failure returns. Use the smallest profile that fits; unmetered access needs no
-usage database. Framework adapters explain React, Vue, Svelte and Node server integration.
+| To…                                                        | Use                                                               |
+| ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| sign a user in                                             | `https://sub3.dev/login` (popup or redirect), then verify the JWT |
+| sell a tier, a lifetime item or a pack                     | a `https://sub3.dev/checkout?product=acme/app&item=pro` link      |
+| check what a user may use (tier, level, lifetime, cycle)   | `GET /v1/access` — the only entitlement check                     |
+| give credits for packs, and recover lost checkout results  | `GET /v1/orders?product=…&user=…`                                 |
+| look up the order a checkout just returned                 | `GET /v1/orders/{payer}/{orderId}`                                |
+| show items and prices                                      | `GET /v1/products/acme/app`                                       |
+| register a merchant, create products and items, read stats | the CLI (`https://sub3.dev/sub3.mjs`) or the dashboard            |
 
+A tier grants access while it is active. A lifetime item grants access forever. A pack grants nothing by
+itself: it is a receipt, and your backend adds its credits to a balance it keeps.
 
-## Create a product without the dashboard
+## 1. Setup: merchant, product, domain
 
-Agents can create products directly on the trusted contract. Read https://sub3.dev/examples/create-product.md
-and the JSON example at https://sub3.dev/examples/node/product.local.json. The runnable CLI validates terms,
-simulates and returns a transaction by default. Broadcast requires explicit approval and a signing tool.
-The creator/salt determine product identity; do not create another product when integrating an existing one.
+Do this once, with the CLI or at https://sub3.dev/dashboard. The CLI is one file that needs Node 22+ and `viem`:
 
-## 1. Sign in
+```sh
+curl -fsSO https://sub3.dev/sub3.mjs && npm install viem
+export SUB3_PRIVATE_KEY=0x…   # the merchant owner's wallet; never put it in a prompt or a file in git
+node sub3.mjs merchant register acme --url https://acme.com --pay-to 0xYourPayoutAddress
+node sub3.mjs product create acme/app --name "Acme App" \
+  --tier basic:1:5:Basic --tier pro:2:20:Pro --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
+```
 
-Open `https://sub3.dev/login` as a popup from a user action (a click). The user connects their wallet (a phone wallet
-by QR code, or a browser wallet) and signs a message. No transaction, no cost. The popup returns the user's address and
-a session token.
+Every write is validated and **simulated** first, and the CLI prints what would happen. Add `--send` to
+broadcast; registration then approves and pays the $20 fee (the owner wallet needs $20 of USDC plus network fees,
+which Arc charges in USDC). Agents: show the simulation to the developer and let them run `--send`. More commands:
+`merchant set`, `merchant show`, `product show`, `item set`, `item disable`, `stats`, `verify`; see
+`node sub3.mjs help`. The CLI uses the network of the site it was downloaded from; `SUB3_ENVIRONMENT` overrides it.
 
-### Browser code (any framework)
+Rules the contract enforces (the CLI checks them before sending):
+
+- Handles are 3–32 characters, product and item keys 1–32: `a-z`, `0-9` and `-`, not first or last.
+  **Handles and keys are permanent.** Names, prices, the website and the payout address can change.
+- Prices are dollars, at least $0.10, converted with the token's decimals. A tier's price is per month; 12 months
+  cost 10 (a year bills 10 months).
+- A tier has a `level`. A strictly higher level is an upgrade. A product has at most 32 items. An item's kind
+  never changes; items are disabled, never deleted, and a disabled item keeps what people already bought.
+- Changing a price affects later payments only; open checkouts with the old price fail safely.
+
+**Verify your domain** so the hosted pages show your logo and `@acme ✓`. Serve this at
+`https://acme.com/.well-known/sub3.json` (the host of the merchant's `url`):
+
+```json
+{ "merchant": "acme", "logo": "/logo.png" }
+```
+
+`logo` is a path on the same host or an `https://` URL: PNG, JPEG, WebP or SVG, at most 256 KB. sub3 caches the
+result for 10 minutes. `node sub3.mjs verify acme` checks the same rules and says exactly what is wrong.
+
+## 2. Sign in
+
+Open `https://sub3.dev/login` from a click. The user connects a wallet (a phone wallet by QR code, or a browser
+wallet) and signs a message; no transaction, no cost. The result is `{ address, token, expiresAt }`.
+
+From [`node/public/sub3.js`](https://sub3.dev/examples/node/public/sub3.js), the browser helper for both hosted pages:
 
 ```js
-// Opens a sub3 page as a popup and resolves with its result.
-// The handshake lets sub3 learn this site's real origin from the browser; results are only posted back to it.
-function sub3Popup(path) {
-  const SUB3 = 'https://sub3.dev';
-  return new Promise((resolve, reject) => {
-    const popup = window.open(SUB3 + path, 'sub3', 'popup,width=440,height=760');
-    if (!popup) return reject(new Error('The popup was blocked'));
-    const timer = setInterval(() => {
-      if (popup.closed) { done(); reject(new Error('closed')); }
-    }, 500);
-    function onMessage(event) {
-      if (event.origin !== SUB3 || event.source !== popup) return;
-      const data = event.data || {};
-      if (data.type === 'sub3:ready') popup.postMessage({ type: 'sub3:hello' }, SUB3);
-      else if (data.type === 'sub3:result') { done(); resolve(data.result); }
-      else if (data.type === 'sub3:cancel') { done(); reject(new Error(data.reason || 'cancelled')); }
-    }
-    function done() { clearInterval(timer); window.removeEventListener('message', onMessage); }
-    window.addEventListener('message', onMessage);
-  });
-}
-
-// Sign in: call from a click handler.
-const session = await sub3Popup('/login');
-// session = { address: "0xabc…", token: "eyJ…", expiresAt: 1767225600, siwe: { message, signature } }
-```
-
-Send `session.token` to your backend (for example as `Authorization: Bearer <token>`) and keep it for the session.
-Without a backend, keep `session.address` in memory or `localStorage`.
-
-**Do not** set `Cross-Origin-Opener-Policy: same-origin` on the page that opens the popup: it cuts the link between the
-two windows and the handshake fails. `same-origin-allow-popups` is fine.
-
-### Redirect instead of a popup
-
-If a popup is not possible (for example server-rendered pages without client code), send the user to:
-
-```
-https://sub3.dev/login?return=<URL-encoded URL on your site>
-```
-
-sub3 sends the user back to that URL with the result in the fragment: `#sub3=<base64url of the JSON result>`, or
-`#sub3_error=<reason>`. Decode it in the browser (the fragment never reaches your server):
-
-```js
-const hash = new URLSearchParams(location.hash.slice(1));
-if (hash.has('sub3')) {
-  const b64 = hash.get('sub3').replace(/-/g, '+').replace(/_/g, '/');
-  const result = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
-  history.replaceState(null, '', location.pathname + location.search);
-}
-```
-
-Native apps, CLIs and desktop apps: open the system browser with `return=http://127.0.0.1:<port>/callback` and serve
-a small page there that reads the fragment as above.
-
-### Verify the token on your server
-
-The token is a JWT signed with EdDSA (Ed25519). Verify it with any JWT library against sub3's public keys at
-`https://api.sub3.dev/.well-known/jwks.json` (cache them; they rotate rarely). Check:
-
-- `iss` is `https://sub3.dev`;
-- `aud` is **your site's origin** exactly, e.g. `https://app.example` (scheme, host and port; no path, no trailing slash);
-- `exp` is in the future.
-
-`sub` is the user's address in lowercase. Use it as the user id.
-
-**Tell "invalid" from "could not check".** If the server cannot reach sub3 (network, proxy, timeout), the token
-is not invalid: answer 503 and keep the user signed in. Only a token that fails verification is a 401, and only a 401
-should sign the user out in the browser. Otherwise a network problem on your server looks like a failed sign-in.
-
-Node.js (`npm install jose`):
-
-```js
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-const JWKS = createRemoteJWKSet(new URL('https://api.sub3.dev/.well-known/jwks.json'));
-
-// jose error codes that mean the token itself is bad (expired, wrong audience, forged, malformed).
-const INVALID = new Set(['ERR_JWT_EXPIRED', 'ERR_JWT_CLAIM_VALIDATION_FAILED', 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
-  'ERR_JWS_INVALID', 'ERR_JWT_INVALID', 'ERR_JWKS_NO_MATCHING_KEY']);
-
-// Returns the user's address; throws { status: 401 } for a bad token, { status: 503 } if sub3 could not be reached.
-export async function userFrom(request) {
-  const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
-  if (!token) throw Object.assign(new Error('Sign in first'), { status: 401 });
-  try {
-    const { payload } = await jwtVerify(token, JWKS, { issuer: 'https://sub3.dev', audience: 'https://app.example' });
-    return payload.sub; // "0xabc…"
-  } catch (e) {
-    if (INVALID.has(e.code)) throw Object.assign(new Error('Sign in again'), { status: 401 });
-    console.error('sub3: could not verify the session token', e); // e.g. the JWKS fetch failed
-    throw Object.assign(new Error('Could not check your session, try again'), { status: 503 });
-  }
+// Opens `path` on the sub3 site and resolves with its result. Call it from a click handler (popup blockers).
+// With { redirect: true } the page navigates instead and the result comes back in the URL fragment.
+export function openSub3(path, { site, redirect = false } = {}) {
+	const origin = new URL(site).origin;
+	const url = new URL(path, origin);
+	if (redirect) {
+		url.searchParams.set('return', location.origin + location.pathname + location.search);
+		location.assign(url.href);
+		return new Promise(() => {}); // the page is leaving
+	}
+	return new Promise((resolve, reject) => {
+		const popup = window.open(url.href, 'sub3', 'popup,width=440,height=760');
+		if (!popup) return reject(new Error('The popup was blocked. Allow popups or use redirects.'));
+		const timer = setInterval(() => popup.closed && stop(new Error('The window was closed')), 500);
+		function stop(error, result) {
+			clearInterval(timer);
+			window.removeEventListener('message', receive);
+			if (error) reject(error);
+			else resolve(result);
+		}
+		function receive(event) {
+			if (event.origin !== origin || event.source !== popup) return;
+			const message = event.data ?? {};
+			if (message.type === 'sub3:ready') popup.postMessage({ type: 'sub3:hello' }, origin);
+			if (message.type === 'sub3:result') stop(null, message.result);
+			if (message.type === 'sub3:cancel') stop(new Error(message.reason || 'Cancelled'));
+		}
+		window.addEventListener('message', receive);
+	});
 }
 ```
 
-Python (`pip install pyjwt[crypto]`):
-
-```python
-import jwt
-jwks = jwt.PyJWKClient("https://api.sub3.dev/.well-known/jwks.json")
-
-class Unavailable(Exception): pass  # answer 503 and keep the session
-
-# Returns the user's address. Raises jwt.InvalidTokenError (answer 401) or Unavailable (answer 503).
-def user_from(token: str) -> str:
-    try:
-        key = jwks.get_signing_key_from_jwt(token).key
-    except jwt.PyJWKClientConnectionError as e:  # sub3 could not be reached
-        raise Unavailable(str(e))
-    claims = jwt.decode(token, key, algorithms=["EdDSA"], audience="https://app.example", issuer="https://sub3.dev")
-    return claims["sub"]
-```
-
-Optional, without trusting sub3's token: verify `siwe` yourself. It is an EIP-4361 message whose `domain` is `sub3.dev`
-and whose first resource is your origin; verify the EIP-191 signature against the address (ERC-1271 for smart
-accounts).
-
----
-
-## 2. Checkout
-
-Open `https://sub3.dev/checkout` as a popup (same `sub3Popup` helper) when the user chooses a plan:
+From [`node/public/app.js`](https://sub3.dev/examples/node/public/app.js), where `receive` (section 3) sends the
+token to the backend:
 
 ```js
-const paid = await sub3Popup('/checkout?' + new URLSearchParams({
-  product: '0x<productId>',   // required
-  plan: 'pro',                // required: the plan key
-  periods: '1',               // optional, 1 to 120 (ignored for one-time plans)
-  user: session.address,      // optional: who the subscription is for; default the paying wallet
-}));
-// paid = { productId, planId, user, chainId, txHash, active, expiresAt }
+const options = () => ({ site: config.site, redirect: $('redirect').checked });
+
+// Sign in from a click. merchant=acme lets the page show your verified logo and @acme.
+async function signIn() {
+	const handle = config.product.split('/')[0];
+	await receive(await openSub3(`/login?merchant=${handle}`, options()));
+}
 ```
 
-The checkout shows the plan, the price, sub3's fee and the payout address, all read from the chain; the link cannot
-change them. The user picks a network where they have funds, approves the exact amount, and pays. A renewal is the
-same checkout again: new periods start when the current ones end.
+`merchant=acme` shows your logo and `@acme ✓` when the page opening it is on your verified domain (or a
+subdomain); otherwise the page shows only your origin. The handshake (`sub3:ready` → `sub3:hello`) lets sub3 learn
+your origin from the browser, and results are posted only to that origin. **Do not** serve the opening page with
+`Cross-Origin-Opener-Policy: same-origin`; `same-origin-allow-popups` is fine.
 
-Treat the result only as a signal to re-check. **Grant access only from server-verified membership (below) or legacy status (section 3)**, checked on your
-server when you have one. Credit packs use the purchase proof below instead of subscription status.
+**Redirect instead of a popup:** `openSub3(path, { site, redirect: true })` sends the user to
+`…/login?return=<your URL>`. sub3 returns to that URL with `#sub3=<base64url JSON>` or `#sub3_error=<reason>`:
 
-Redirect mode works as for sign-in: add `return=<URL>`.
-
-### Credit-pack checkout
-
-Use the same checkout with a credit-pack key. `quantity` is the number of packs, a whole number from 1 to 120;
-it defaults to 1. The on-chain pack sets the price and credits, and users can buy it repeatedly:
+From [`node/public/sub3.js`](https://sub3.dev/examples/node/public/sub3.js):
 
 ```js
-const paid = await sub3Popup('/checkout?' + new URLSearchParams({
-  product: PRODUCT_ID, plan: 'credits-200', quantity: '2', user: session.address,
-}));
-// { type: 'credits', productId, planId, user, chainId, contract, payer, orderId, txHash }
-// txHash can be null when recovering a successful order after a wallet/network error.
-// Send { chain: paid.chainId, payer: paid.payer, order: paid.orderId } to your backend.
+// After a redirect: the result from the URL fragment (#sub3=… or #sub3_error=…), or null. Clears the fragment.
+export function readSub3Result() {
+	const hash = new URLSearchParams(location.hash.slice(1));
+	if (!hash.has('sub3') && !hash.has('sub3_error')) return null;
+	history.replaceState(null, '', location.pathname + location.search);
+	if (hash.has('sub3_error')) throw new Error(hash.get('sub3_error') || 'Cancelled');
+	const base64 = hash.get('sub3').replace(/-/g, '+').replace(/_/g, '/');
+	const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+	return JSON.parse(new TextDecoder().decode(bytes));
+}
 ```
 
-The payment result is an untrusted hint. Never add credits from the popup, a client-supplied amount, or
-`/v1/status.active`. Your backend must fetch and validate the immutable purchase record itself:
+Native and command-line apps: open the system browser with `return=http://127.0.0.1:<port>/callback` and read the
+fragment in a small local page.
 
-```
-GET https://api.sub3.dev/v1/purchases?chain=eip155:5042&payer=0x<address>&order=0x<bytes32>
-```
+**Verify the token on your server** and use `sub` (the lowercase address) as the user id. Send it from the browser
+as `Authorization: Bearer <token>`. The token is an EdDSA JWT valid for 7 days; check it against
+`https://api.sub3.dev/.well-known/jwks.json` (keys rotate by `kid`) with the algorithm pinned to `EdDSA`,
+`iss` = `https://sub3.dev` and `aud` = your origin exactly (scheme, host, port; no path or trailing slash).
 
-The response contains `chainId`, `contract`, `payer`, `orderId`, `productId`, `planId`, `user` (beneficiary),
-`quantity`, `creditsPerPack`, `credits`, `amountUnits`, `paidAt`, `blockNumber`, `confirmations`,
-`requiredConfirmations` and `confirmed`. Credits and token amounts are decimal **strings**; use `BigInt`, never
-JavaScript `Number`. Terms are saved when payment happens: later edits or disabling the pack cannot change the
-credits owed for an old order. The endpoint is uncached. A missing order is 404; RPC failure is 502. A 404 can also
-mean propagation delay or a chain reorganization: keep the order pending and retry; do not ask for another payment.
+From [`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs) (`npm install jose`):
 
-On your server:
+```js
+const keys = new Map();
+const INVALID = new Set([
+	'ERR_JWT_EXPIRED',
+	'ERR_JWT_CLAIM_VALIDATION_FAILED',
+	'ERR_JWT_INVALID',
+	'ERR_JWS_INVALID',
+	'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
+	'ERR_JWKS_NO_MATCHING_KEY',
+	'ERR_JOSE_ALG_NOT_ALLOWED'
+]);
 
-1. Authenticate the caller using their session token. Accept only chain IDs you support and use the fixed sub3
-   API URL, never a URL supplied by the client.
-2. Fetch the proof. Require `confirmed === true` and at least your own required confirmation depth for that chain.
-   Keep unconfirmed orders pending and retry in a background job or on the user's next visit. Confirmation depth
-   is configurable by sub3 per chain; it reduces reorganization risk and is not a guarantee of finality.
-3. Match `chainId` and `contract` against your trusted deployment configuration. Match `productId` exactly,
-   `planId` against your allowed credit-pack IDs, and `user` against the authenticated user's lowercase address.
-   The payer may differ from the beneficiary (gifts); credit the beneficiary only. Match payer/order to your request.
-4. In **one database transaction**, insert a fulfillment record with unique key
-   `(chainId, contract, payer, orderId)` and add `BigInt(proof.credits)` to that user's purchased-credit balance
-   **only if that insert was new**. A duplicate is a successful no-op. Lowercase hexadecimal identifiers before
-   forming the key. Never use `orderId` alone or a client-supplied `txHash` as the unique key.
-5. Save pending order identifiers durably and provide a purchase-history/retry path. Popup closure, callback
-   failure, reload or duplicate callbacks must not lose a paid order or add credits twice. A fulfillment failure
-   must roll back the insert and balance change together. sub3 does not send fulfillment webhooks.
-
-To recover lost callbacks, list a beneficiary's orders on each supported credit-pack chain:
-
-```
-GET https://api.sub3.dev/v1/purchases?chain=eip155:5042&product=0x<productId>&user=0x<address>&offset=0&limit=50
-```
-
-This uncached endpoint returns `{ chainId, contract, productId, user, offset, limit, total, orders }`, where `total`
-is a decimal string and `orders` contains `{ payer, orderId }`. Orders are oldest first; page with `offset` and
-`limit` (1–100), then verify and fulfill each proof through the same idempotent path. Run recovery on sign-in or
-the balance screen and periodically for pending orders. The corresponding direct view is
-`creditOrdersOf(bytes32 productId, address user, uint256 offset, uint256 limit)`.
-
-You can also read `creditPurchaseOf(address payer, bytes32 orderId)` on the trusted contract directly. A zero
-beneficiary means no credit purchase. Multiply the stored `creditsPerPack` by `quantity`, and apply your chain's
-confirmation/finality policy using the stored `blockNumber`. `orderUsed` alone is insufficient: subscription orders
-use it too and do not buy credits.
-
-### Plan changes and immediate upgrades
-
-New contracts support opt-in **membership products**. Require `memberships: true` in `/v1/chains` and
-`membership: true` in the product response. Each user has one effective recurring tier per product; credit packs
-are independent. Existing independent-plan products keep their behavior and use `/v1/status`. Buying another
-independent plan is not an upgrade. Deploying a new contract does not automatically migrate existing entitlements.
-
-For membership products, open the same target-plan checkout. A strictly higher explicit `tier` offers an immediate
-upgrade: the same account pays **full target price for one new period**, starting now, and forfeits **all old
-remaining prepaid time and unused subscription allowance**. Purchased credits survive; there is no proration or
-payment refund. Checkout requires explicit acknowledgement. Only the beneficiary can upgrade; a gift payer cannot
-forfeit someone else's subscription. Lower tiers and same-tier cadence changes can be bought after paid expiry.
-Lifetime access is separate from recurring membership replacement.
-
-The contract `upgrade` pins the current revision and target price/period/tier. Payment and replacement are atomic;
-a racing renewal/upgrade or changed quote reverts. Failed payment keeps the old membership. Renewing the same plan
-extends its paid term without changing its anchor or resetting the current allowance cycle. Paid period and tier
-are snapshots: owner edits do not change existing rights; a changed-period renewal waits until expiry.
-
-### Effective membership and cycle
-
-```
-GET https://api.sub3.dev/v1/membership?product=0x<productId>&user=0x<address>
+// Verifies the token from sub3's /login and returns the user's address (lowercase). A bad token is a 401
+// (sign in again); failing to fetch sub3's keys is a 503 (keep the user signed in and retry).
+export async function verifySession(config, token) {
+	if (!keys.has(config.api))
+		keys.set(config.api, createRemoteJWKSet(new URL('/.well-known/jwks.json', config.api)));
+	try {
+		const { payload } = await jwtVerify(token, keys.get(config.api), {
+			algorithms: ['EdDSA'],
+			issuer: config.site,
+			audience: config.origin
+		});
+		if (!/^0x[0-9a-fA-F]{40}$/.test(payload.sub ?? '')) throw problem(401, 'Invalid session');
+		return payload.sub.toLowerCase();
+	} catch (error) {
+		if (error.status === 401 || INVALID.has(error.code)) {
+			// Say why in your logs: a wrong "aud" means APP_ORIGIN is not the page's exact origin.
+			console.warn(`session rejected: ${error.code ?? ''} ${error.claim ?? ''} ${error.message}`);
+			throw problem(401, 'Sign in again');
+		}
+		throw problem(503, 'Could not check your session; try again');
+	}
+}
 ```
 
-The uncached response contains `productId`, `user`, `chainId`, `contract`, `active`, `planId`, `tier`, `generation`,
-`revision`, `anchor`, `paidThrough`, `period`, `cycleId`, `cycleIndex`, `cycleStart`, `cycleEnd`, `blockNumber`,
-`observedAt`, `checkedAt` and `confirmed`. Generation, revision and cycle index are decimal strings; times are Unix
-seconds. Inactive memberships have a null cycleId. Validate the environment, product, contract and authenticated
-beneficiary. Use `active` for access and `tier` for premium features.
+Tell "invalid" from "could not check": only a 401 should sign the user out in the browser. In Python, Go or
+elsewhere, use any JWT library that supports EdDSA (Ed25519) with a JWKS URL, and check the algorithm, `iss`,
+`aud` and expiry the same way.
 
-By default state is read at one block with the deployment's required confirmation depth. Recognition can lag
-payment; never issue speculative allowance from a callback. `view=latest` is a checkout quote only and returns
-`confirmed: false`. State errors are unavailable, not unpaid. Cycle evaluation uses the later of that block's time
-and server time, so expiry does not gain a confirmation grace period. For metering, reject state older than your
-persisted block/generation and initialize each cycleId once in a transaction.
+## 3. Checkout links and results
 
-`cycleId = keccak256(abi.encode(uint256(chainId), contract, productId, user, uint256(generation),
-uint256(cycleIndex)))`. Each new purchase after expiry or immediate upgrade increments generation; renewal does
-not. Billing-cycle index derives from the immutable anchor/period. The prior plan never revives after the new
-one expires. Environment isolation also requires separate API/contract/database configuration.
+From [`node/public/sub3.js`](https://sub3.dev/examples/node/public/sub3.js):
 
-For new products use fresh IDs while legacy paid subscriptions exist. If the same product/user still has paid
-legacy time or lifetime rights, membership returns 409 requiring explicit migration instead of silently dropping
-those rights. There is no automatic legacy migration in this release.
-
-See https://sub3.dev/examples/node/README.md for the runnable subscription/hybrid profiles and actual balance tests.
-
-### Subscription allowance and purchased credits
-
-sub3 processes payments; **your backend owns the usage ledger**. Keep subscription allowance and purchased credits
-separate. Define each subscription's allowance, cycle anchor, reset/rollover policy, credit cost per action,
-purchase expiry policy and whether users can spend purchased credits after their subscription expires. Do not
-infer a new allowance cycle from a change to `expiresAt`: prepaid renewals extend the expiry immediately.
-
-A common policy is to spend the current cycle's allowance first, then purchased credits. Reserve/debit usage
-atomically with a unique operation ID so concurrent requests cannot overspend, and release/refund reservations
-when an action fails. Never put usage deductions on chain. A credit-only product can work without a subscription;
-an active subscription with exhausted allowance does not by itself authorize unlimited usage.
-
----
-
-## 3. Status: does this user have the plan?
-
+```js
+// The checkout path for one item of a product: /checkout?product=acme/app&item=pro&units=12&user=0x…
+// units: months for a tier (12 = a year, billed as 10), packs for a pack; ignored for lifetime items.
+export function checkoutPath(product, item, { units, user } = {}) {
+	const params = new URLSearchParams({ product, item });
+	if (units) params.set('units', String(units));
+	if (user) params.set('user', user); // who receives it; default is the paying wallet
+	return `/checkout?${params}`;
+}
 ```
-GET https://api.sub3.dev/v1/status?product=0x<productId>&plan=pro&user=0x<address>
-```
+
+| Parameter | Meaning                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------- |
+| `product` | `acme/app` (or the `0x` productId)                                                                       |
+| `item`    | the item key, e.g. `pro` (or the `0x` itemId)                                                            |
+| `units`   | tier: months, default 1 (12 = a year, billed as 10); pack: number of packs, default 1; lifetime: ignored |
+| `user`    | who receives it; defaults to the paying wallet. Pass the signed-in address                               |
+| `return`  | redirect mode only: where to come back to                                                                |
+
+The page reads the chain and decides; your buttons can mirror it, but the page is the authority:
+
+| The user's membership in this product                                                  | The checkout                                                                                                               |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| none, or expired                                                                       | buys: a new membership starting now                                                                                        |
+| active, the same tier                                                                  | renews: adds time to the end (anyone may pay for anyone)                                                                   |
+| active, a lower level than this tier, and the payer is the user                        | upgrades: starts now at full price; the rest of the old tier is forfeited, no refund. The page says so and asks to confirm |
+| anything else (this tier's level is not higher, or someone else would pay the upgrade) | shows "available after <end date>"                                                                                         |
+
+Lifetime items can be bought once per user; packs any number of times. The result:
 
 ```json
 {
-  "active": true,
-  "expiresAt": 1767225600,
-  "lifetime": false,
-  "chains": { "eip155:5042": { "start": 1764633600, "end": 1767225600 } },
-  "partial": false
+	"type": "tier|lifetime|pack",
+	"action": "purchase|renewal|upgrade",
+	"product": "acme/app",
+	"productId": "0x…",
+	"item": "pro",
+	"itemId": "0x…",
+	"user": "0x…",
+	"payer": "0x…",
+	"orderId": "0x…",
+	"units": 1,
+	"txHash": "0x…",
+	"chainId": 5042,
+	"contract": "0x…"
 }
 ```
 
-- `active`: the user has a running subscription to the plan, on any network.
-- `expiresAt`: Unix seconds when it ends (all networks taken together); `18446744073709551615` with `lifetime: true`
-  for one-time purchases.
-- `partial`: a network could not be read. Treat a `partial` answer that is not `active` as unknown: **fail closed**
-  (deny) and retry.
-- Free, no key, CORS enabled. Answers are cached for 30 seconds; right after a payment, add
-  `&chain=<chain id number>&tx=<txHash>` from the checkout result to wait for it.
+**The result is only a signal to refresh.** Send `{ payer, orderId }` to your backend, which looks the order up
+and re-reads access. It may not be confirmed yet: answer "pending" and let the browser retry. The user may also
+close the window before the result arrives; section 5 recovers those payments.
 
-Server-side gate (Node.js):
+From [`node/public/app.js`](https://sub3.dev/examples/node/public/app.js):
 
 ```js
-async function hasPlan(address, plan) {
-  const url = new URL('https://api.sub3.dev/v1/status');
-  url.search = new URLSearchParams({ product: PRODUCT_ID, plan, user: address });
-  const response = await fetch(url);
-  if (!response.ok) return false;
-  const status = await response.json();
-  return status.active === true;
+// Buy from a click. The checkout page chooses purchase, renewal or upgrade from the chain.
+async function buy(item, units) {
+	const path = checkoutPath(config.product, item.key, { units, user: account.user });
+	await receive(await openSub3(path, options()));
 }
 ```
 
-Python:
-
-```python
-import requests
-
-def has_plan(address: str, plan: str) -> bool:
-    r = requests.get("https://api.sub3.dev/v1/status",
-                     params={"product": PRODUCT_ID, "plan": plan, "user": address}, timeout=10)
-    return r.ok and r.json().get("active") is True
+```js
+// The popup or redirect result is only a hint: the backend looks the order up and decides.
+async function receive(result) {
+	if (result.token) {
+		token = result.token;
+		sessionStorage.setItem('session', token);
+		account = await api('/api/refresh', {});
+		return;
+	}
+	const order = { payer: result.payer, orderId: result.orderId };
+	for (let attempt = 0; attempt < 20; attempt++) {
+		account = await api('/api/refresh', { order });
+		if (!account.pending) return;
+		$('notice').textContent = 'Payment received, waiting for confirmation…';
+		render();
+		await new Promise((done) => setTimeout(done, 3000));
+	}
+	$('notice').textContent = 'Still confirming. Refresh in a minute; the payment will not be lost.';
+}
 ```
 
-### Reading the chain directly (optional)
+On the server, from [`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs):
 
-The status is computed from the contract, so you can read it without sub3's API. `GET https://api.sub3.dev/v1/chains`
-lists each network's contract address. On each, call
-
+```js
+// After a checkout result: never trust it, look the order up. Returns { pending: true } until the payment
+// is confirmed (ask the browser to retry). Refreshes the cached access either way.
+export async function afterCheckout(config, db, user, { payer, orderId }) {
+	if (!/^0x[0-9a-fA-F]{40}$/.test(payer) || !/^0x[0-9a-fA-F]{64}$/.test(orderId))
+		throw problem(400, 'Invalid order');
+	const order = await sub3(config, `/v1/orders/${payer}/${orderId}`).catch((error) => {
+		if (error.status === 404) return null; // not visible yet: retry, never ask the user to pay again
+		throw error;
+	});
+	if (order && (order.user.toLowerCase() !== user || order.product !== config.product))
+		throw problem(403, 'This order is not for this product and account');
+	if (order?.confirmed) await creditPack(config, db, user, order);
+	await getAccess(config, user, { fresh: true });
+	return { pending: !order?.confirmed };
+}
 ```
-subscriptionOf(bytes32 productId, bytes32 planId, address user) returns (uint64 start, uint64 end)
+
+## 4. Access: tiers, allowance cycles, upgrades, lifetime
+
+`GET https://api.sub3.dev/v1/access?product=acme/app&user=0x…` answers everything about one user and product:
+
+```json
+{ "product": "acme/app", "productId": "0x…", "user": "0x…",
+  "membership": null | { "active": true, "tier": "pro", "tierId": "0x…", "level": 2,
+      "start": 0, "end": 0, "generation": "1", "revision": "3",
+      "cycle": { "id": "0x…", "index": "0", "start": 0, "end": 0 } | null },
+  "lifetime": [ "forever" ],
+  "chainId": 5042, "contract": "0x…", "blockNumber": 123, "confirmed": true, "checkedAt": 1800000000 }
 ```
 
-with `planId = keccak256(utf8(planKey))` (for example `keccak256("pro")`). A network's subscription counts while
-`start <= now < end`. Across networks, join intervals that touch or overlap, starting from now.
+- `membership: null` means never subscribed. An expired membership is still returned with `active: false`.
+  Access counts while `start <= now < end`.
+- `lifetime` lists the lifetime item keys the user owns.
+- **Allowance cycles.** If a tier includes a monthly quota, grant it per `cycle.id`: cycles are 30-day periods
+  from `start`. Track usage keyed by `(user, cycle.id)`, and a new cycle starts at zero by itself. Renewing adds
+  time without changing the current cycle. An upgrade starts a new generation, so `cycle.id` always changes and
+  the new tier's quota is available at once.
+- **Upgrades** replace the tier immediately: read `tier` and `level`, never "the last thing bought".
 
----
+Cache the answer for 30–60 seconds per user (the API is rate limited per IP, and your server is one IP), and
+read it fresh right after a checkout. From [`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs):
 
-## Rules
+```js
+// GET a sub3 API path. A 404 keeps its status and code. A 429, a 5xx or a network failure becomes 503:
+// the answer is unknown, which must never be treated as "not paid".
+export async function sub3(config, path, params = {}) {
+	const url = new URL(path, config.api);
+	url.search = new URLSearchParams(params);
+	let response;
+	try {
+		response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+	} catch {
+		throw problem(503, 'sub3 could not be reached; try again');
+	}
+	const body = await response.json().catch(() => ({}));
+	if (response.ok) return body;
+	if (response.status === 404) throw Object.assign(problem(404, body.error), { code: body.code });
+	if (response.status === 429 || response.status >= 500)
+		throw problem(503, 'sub3 could not answer right now; try again');
+	throw problem(500, `sub3 rejected ${path}: ${body.error}`); // a 400 is a bug in this app
+}
+```
 
-1. Check access on the server whenever the project has one. A check in the browser alone can be bypassed.
-2. Sign the user out only when your server answers 401 (bad token); on 5xx keep the session and retry.
-3. Check subscription access from `/v1/status` (or the chain); fulfill credit packs from verified purchase records.
-   Never grant access or credits from the checkout result or data the client sends.
-4. Identify users by address (`sub` of the token, lowercase).
-5. The product id and plan keys are public: they can be in client code. Never put private keys or seed phrases in code.
-6. Open popups from a click; offer the redirect mode where popups are not possible.
-7. Show users a renewal button before their plan ends: it opens the checkout again.
-8. Do not set `Cross-Origin-Opener-Policy: same-origin` on pages that open sub3 popups.
+```js
+const cache = new Map();
 
-## Troubleshooting
+// GET /v1/access: the one entitlement check. Cached for 30 seconds per user; pass { fresh: true } after a
+// checkout. A cached answer is also dropped when the membership or its allowance cycle has ended.
+export async function getAccess(config, user, { fresh = false } = {}) {
+	const now = Math.floor(Date.now() / 1000);
+	const key = `${config.api} ${config.product} ${user}`;
+	const hit = cache.get(key);
+	const m = hit?.access.membership;
+	const ended = m?.active && (m.end <= now || (m.cycle && m.cycle.end <= now));
+	if (hit && !fresh && !ended && Date.now() - hit.at < 30_000) return hit.access;
+	const access = await sub3(config, '/v1/access', { product: config.product, user });
+	if (access.user?.toLowerCase() !== user || access.product !== config.product)
+		throw problem(503, 'Unexpected answer from sub3');
+	if (cache.size > 10_000) cache.clear();
+	cache.set(key, { at: Date.now(), access });
+	return access;
+}
+```
 
-**The sub3 popup says "Signed in", but the site still shows the user signed out.**
+Then turn the answer into your app's rules. From [`node/config.mjs`](https://sub3.dev/examples/node/config.mjs):
 
-1. Your server cannot reach `https://api.sub3.dev`, so it cannot fetch the keys to verify the token. Check from the
-   machine that runs the server: `curl https://api.sub3.dev/.well-known/jwks.json`. Behind an HTTP proxy, Node.js's
-   `fetch` ignores `HTTPS_PROXY`: start Node 22.21+ with `NODE_USE_ENV_PROXY=1`, or give `fetch` a proxy agent. Answer
-   such failures with 503 (see "Tell invalid from could not check"), and log them.
-2. The token's `aud` is not the origin your server expects. It is the exact origin of the page that opened the popup:
-   `http://localhost:3000` and `http://127.0.0.1:3000` are different origins. Compare `aud` in the token (decode the
-   middle part) with your server's setting.
-3. The page that opened the popup sends `Cross-Origin-Opener-Policy: same-origin`: the popup cannot answer it.
-4. A popup blocker closed the popup: use the redirect mode.
+```js
+// What this app sells and what each item unlocks. Edit these to match the items of your product, created with
+//   node sub3.mjs product create acme/app --name "Acme App" --tier basic:1:5:Basic --tier pro:2:20:Pro \
+//     --lifetime forever:99:Forever --pack credits:5:1000:"1000 credits"
+export const allowances = { basic: 10n, pro: 100n }; // actions per monthly cycle, by tier key
+export const premium = { level: 2, lifetime: 'forever' }; // the premium feature: tier level 2+, or this lifetime item
+export const actionCost = 1n; // each action: this cycle's allowance first, then purchased credits
 
-**The user paid, but the plan is not active yet.** Pass `chain` and `tx` from the checkout result to `/v1/status` once,
-right after the checkout: sub3 waits for the transaction and refreshes its answer for everyone.
+// What the user may do now, from GET /v1/access and the rules above.
+export function entitlements(access, now = Math.floor(Date.now() / 1000)) {
+	const m = access.membership;
+	const member = m?.active && m.end > now ? m : null;
+	const cycle = member?.cycle && member.cycle.end > now ? member.cycle : null;
+	return {
+		tier: member?.tier ?? null,
+		level: member?.level ?? 0,
+		end: member?.end ?? null,
+		cycle: cycle?.id ?? null, // allowance is granted once per cycle id; an upgrade starts a new one
+		allowance: cycle ? (allowances[member.tier] ?? 0n) : 0n,
+		premium: (member?.level ?? 0) >= premium.level || access.lifetime.includes(premium.lifetime),
+		lifetime: access.lifetime
+	};
+}
+```
 
-## API reference (`https://api.sub3.dev`)
+Use the quota (this cycle's allowance) before purchased credits, and spend in one database transaction keyed by
+an idempotency key; see `reserve` in [`node/ledger.mjs`](https://sub3.dev/examples/node/ledger.mjs).
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/v1/membership?product&user[&view=confirmed]` | Effective recurring tier and stable allowance cycle |
-| GET | `/v1/status?product&plan&user[&chain&tx]` | Subscription status (section 3) |
-| GET | `/v1/purchases?chain&payer&order[&contract]` | Immutable credit purchase proof and confirmation depth |
-| GET | `/v1/purchases?chain&product&user[&contract&offset&limit]` | Discover orders for recovery after lost callbacks |
-| GET | `/v1/products/{productId}` | The product and its plans on each network |
-| GET | `/v1/quote?price=5.00&periods=1` | Total, fee and payout of a payment |
-| GET | `/v1/chains` | Networks, contract and token addresses |
-| GET | `/.well-known/jwks.json` | Public keys of session tokens |
+## 5. Credit packs: credit each receipt once
 
-Errors are JSON `{ "error": "…" }` with an HTTP status: 400 (bad parameters), 404 (unknown product or chain),
-502 (a network could not be read).
+A pack payment is an immutable on-chain receipt identified by `(chainId, contract, payer, orderId)`. sub3 does
+not keep balances and sends no webhooks: your backend adds `credits` to the user's balance **once per receipt**,
+in the same database transaction that records the receipt. From
+[`node/ledger.mjs`](https://sub3.dev/examples/node/ledger.mjs):
 
-`/v1/chains` includes `creditPacks`, `memberships` (capability flags), `purchaseConfirmations`, `legacyContracts` and `legacyCreditContracts` per network.
-Only offer packs where `creditPacks` is true. `/v1/products/{productId}` includes `type` (`subscription` or `credits`)
-and `creditsPerPack` on each plan. On older deployments, a missing type means subscription and missing credits mean
-zero. Use each chain's terms when displaying offers; plan IDs may have different terms on different chains.
-`/v1/status` also includes `legacyChains` when old contracts remain configured after migration; `active` and
-`expiresAt` already merge current and legacy deployments.
+```js
+// Adds a confirmed pack receipt's credits exactly once, keyed by (chainId, contract, payer, orderId).
+// The receipt and the balance commit together; a second call for the same receipt changes nothing.
+export function creditOrder(db, order) {
+	if (!/^[1-9]\d*$/.test(order.credits)) throw problem(503, 'Unexpected receipt from sub3');
+	const user = order.user.toLowerCase();
+	return db.transaction(() => {
+		const changes = db.run(
+			`INSERT INTO receipts (chain_id, contract, payer, order_id, user, credits)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+			order.chainId,
+			order.contract.toLowerCase(),
+			order.payer.toLowerCase(),
+			order.orderId.toLowerCase(),
+			user,
+			order.credits
+		);
+		if (changes === 0) return false; // already credited
+		setCredits(db, user, credits(db, user) + BigInt(order.credits));
+		return true;
+	});
+}
+```
 
-Credit history includes both `orders` (identifiers) and `purchases` (full receipts), with decimal-string `total`
-and `nextOffset`. Persist each contract's cursor and pending orders; processing a page must use the same once-only
-fulfillment path as direct proofs. `contract` defaults to the primary deployment and only accepts allowlisted
-primary/legacy addresses. Scan `legacyCreditContracts` as well as the primary credit deployment for lost callbacks.
-Direct proofs can also use subscription-only `legacyContracts` when their ABI has credit receipts; discovery
-requires configuring them as `legacyCreditContracts`. A supplied arbitrary contract is rejected.
+`transaction` wraps `BEGIN IMMEDIATE` … `COMMIT` (or `ROLLBACK`); `credits` and `setCredits` read and write the
+balance. Only confirmed pack orders for your product and the signed-in user count. From
+[`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs):
 
-## Local development
+```js
+const networks = new Map();
+async function getNetwork(config) {
+	if (!networks.has(config.api)) networks.set(config.api, await sub3(config, '/v1/network'));
+	return networks.get(config.api);
+}
 
-`http://localhost:<port>` works as a site origin for sign-in and checkout. Tokens issued to it have
-`aud: "http://localhost:<port>"`, which a production server will (rightly) reject. Use a test product on a network
-where you can get test funds, or a small real price.
+// Credits a confirmed pack order to `user` exactly once. Anything else (a tier, a lifetime item, an
+// unconfirmed payment) adds nothing. Returns true if credits were added now.
+export async function creditPack(config, db, user, order) {
+	if (order.kind !== 'pack' || !order.confirmed) return false;
+	const { chainId, contract } = await getNetwork(config);
+	if (
+		order.product !== config.product ||
+		order.user.toLowerCase() !== user ||
+		order.chainId !== chainId ||
+		order.contract.toLowerCase() !== contract.toLowerCase()
+	)
+		throw problem(403, 'This order is not for this product and account');
+	return creditOrder(db, order);
+}
+```
+
+**Recovery.** A user may pay and close the window, lose the network, or pay from another device. List the orders
+where they are the beneficiary (oldest first, whoever paid) and credit each one through the same path. Run it on
+sign-in, after a checkout and when the user opens their balance. From
+[`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs):
+
+```js
+// Finds every order with `user` as beneficiary (GET /v1/orders, oldest first) and credits its packs once.
+// Recovers payments whose checkout result never arrived. Unconfirmed orders are picked up on a later run.
+export async function syncPacks(config, db, user) {
+	let next = ordersSeen(db, user);
+	let offset = next;
+	let pending = 0;
+	for (let pages = 0; pages < 10; pages++) {
+		const page = await sub3(config, '/v1/orders', {
+			product: config.product,
+			user,
+			offset,
+			limit: 100
+		});
+		for (const [i, order] of page.orders.entries()) {
+			if (!order.confirmed) pending++;
+			else await creditPack(config, db, user, order);
+			if (order.confirmed && next === offset + i) next++;
+		}
+		offset = Number(page.nextOffset);
+		if (!page.orders.length || offset >= Number(page.total)) break;
+	}
+	setOrdersSeen(db, user, next);
+	return { pending };
+}
+```
+
+Credits are decimal strings: use `BigInt`, never `Number`. Keep sandbox and production ledgers apart.
+
+## 6. API reference
+
+Base URL: `https://api.sub3.dev` (the sandbox has its own). All endpoints are public `GET`s unless noted.
+Clients must ignore unknown fields: fields may be added, never renamed or removed.
+
+- `product` is `acme/app` or the `0x` productId; `item` is a key (`pro`) or the `0x` itemId. Addresses are
+  case-insensitive.
+- Amounts come twice: a dollar display string (`"price": "5.00"`) and an integer string in the stablecoin's
+  smallest units (`"priceUnits": "5000000"`). The token has 6 to 18 decimals; `GET /v1/network` gives
+  `decimals`. Never assume 6: show the display strings, or convert `*Units` with `decimals`. Times are Unix
+  seconds.
+- ids: merchantId = `keccak256("acme")`, productId = `keccak256("acme/app")`, itemId = `keccak256("pro")`.
+
+**Errors** are `{ "error": "<for people>", "code": "<for code>" }`:
+
+| HTTP | `code`                                                                              | Do this                                                         |
+| ---- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 400  | `bad_request`                                                                       | fix the parameters                                              |
+| 401  | `unauthorized`                                                                      | sign in again                                                   |
+| 403  | `forbidden`                                                                         | —                                                               |
+| 404  | `unknown_merchant`, `unknown_product`, `unknown_item`, `unknown_order`, `not_found` | treat as "does not exist"                                       |
+| 413  | `too_large`                                                                         | —                                                               |
+| 429  | `rate_limited`                                                                      | retry after the `Retry-After` header                            |
+| 502  | `unavailable`                                                                       | the chain could not be read: **unknown, never "unpaid"**; retry |
+| 500  | `internal`                                                                          | —                                                               |
+
+**Rate limits** per IP and minute: 600 reads, 300 RPC calls, 60 sign-ins. Cache `/v1/access` 30–60 seconds per
+user and refresh it after a checkout; cache `/v1/products` for a minute.
+
+### `GET /v1/network`
+
+```json
+{ "environment": "production|sandbox|local", "chainId": 5042, "name": "Arc", "token": "0x…", "symbol": "USDC",
+  "decimals": 6, "contract": "0x…", "explorer": "https://…", "addEthereumChain": { … }, "confirmations": 1, "testnet": false }
+```
+
+### `GET /v1/merchants/{handle}`
+
+```json
+{
+	"handle": "acme",
+	"merchantId": "0x…",
+	"owner": "0x…",
+	"pendingOwner": "0x000…",
+	"payTo": "0x…",
+	"url": "https://acme.com",
+	"registeredAt": 1800000000,
+	"verified": { "domain": "acme.com", "logo": "https://api.sub3.dev/v1/merchants/acme/logo" }
+}
+```
+
+`verified: null` means the domain is not verified. Also: `GET /v1/merchants/{handle}/logo` (the logo image when
+verified, else 404), `GET /v1/merchants/{handle}/products` → `{ "products": [ { "key": "app", "productId":
+"0x…", "name": "App" } ] }`, and `GET /v1/merchants?owner=0x…` → `{ "merchants": [ "acme" ] }`.
+
+### `GET /v1/products/{handle}/{key}` (or `/v1/products/0x<productId>`)
+
+```json
+{
+	"product": "acme/app",
+	"productId": "0x…",
+	"key": "app",
+	"name": "App",
+	"merchant": { "handle": "acme", "…": "as above, without products" },
+	"items": [
+		{
+			"key": "pro",
+			"itemId": "0x…",
+			"kind": "tier|lifetime|pack",
+			"name": "Pro",
+			"active": true,
+			"level": 2,
+			"price": "20.00",
+			"priceUnits": "20000000",
+			"credits": "0"
+		}
+	],
+	"chainId": 5042,
+	"contract": "0x…",
+	"token": "0x…"
+}
+```
+
+`level` is non-zero only for tiers and `credits` only for packs. A tier's `price` is monthly; a year is
+`price × 10`. Only offer items with `active: true`.
+
+### `GET /v1/access?product=acme/app&user=0x…[&view=confirmed|latest]`
+
+See section 4. `view` defaults to `confirmed` (blocks with enough confirmations); `latest` reads the newest
+block and is meant for the checkout page's own refresh. Grant access from the default view.
+
+### `GET /v1/orders/{payer}/{orderId}`
+
+One receipt, any kind; 404 `unknown_order` if it does not exist (yet).
+
+```json
+{
+	"payer": "0x…",
+	"orderId": "0x…",
+	"product": "acme/app",
+	"productId": "0x…",
+	"item": "credits",
+	"itemId": "0x…",
+	"kind": "tier|lifetime|pack",
+	"action": "purchase|renewal|upgrade",
+	"user": "0x…",
+	"units": 3,
+	"credits": "3000",
+	"amount": "30.00",
+	"amountUnits": "30000000",
+	"paidAt": 0,
+	"blockNumber": 0,
+	"generation": "0",
+	"revision": "0",
+	"confirmations": 2,
+	"requiredConfirmations": 1,
+	"confirmed": true,
+	"chainId": 5042,
+	"contract": "0x…"
+}
+```
+
+`user` is the beneficiary, `credits` is the total for the order (packs × credits per pack), and `generation` and
+`revision` describe the membership after a tier payment.
+
+### `GET /v1/orders?product=acme/app&user=0x…[&offset=0&limit=50]`
+
+Every order with `user` as beneficiary, whoever paid, oldest first; `limit` is 1–100.
+
+```json
+{ "total": "3", "offset": 0, "limit": 50, "nextOffset": "3", "orders": ["…as above…"] }
+```
+
+### `GET /v1/quote?product=acme/app&item=pro&units=12`
+
+```json
+{
+	"units": 12,
+	"total": "100.00",
+	"fee": "1.05",
+	"net": "98.95",
+	"totalUnits": "100000000",
+	"feeUnits": "1050000",
+	"netUnits": "98950000"
+}
+```
+
+### `GET /v1/stats[?merchant=acme | ?product=acme/app]`
+
+No parameter: totals `{ "merchants", "products", "revenue", "revenueUnits", "fees", "payments", "customers" }`.
+`merchant`: the same fields for one merchant, with its `products` count. `product`: the same fields plus
+`items: [ { "key", "revenue", "revenueUnits", "payments", "customers" } ]`.
+
+### Sign-in and RPC
+
+| Endpoint                     | Purpose                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `POST /v1/auth/nonce`        | → `{ nonce, issuedAt, expiresAt, domain, uri }` (used by the login page)   |
+| `POST /v1/auth/verify`       | `{ message, signature }` → `{ address, audience, token, expiresAt }`       |
+| `GET /.well-known/jwks.json` | the public keys for session tokens                                         |
+| `POST /v1/rpc/{chainId}`     | read-only JSON-RPC; `eth_call` only to the sub3 contract or the stablecoin |
+
+### Hosted pages
+
+`https://sub3.dev/login?return=…[&merchant=acme]` → `{ address, token, expiresAt }`.
+`https://sub3.dev/checkout?product=acme/app&item=pro[&units=1][&user=0x…][&return=…]` → the result in section 3.
+Popup: the page posts `{type:"sub3:ready"}` to `window.opener`; reply `{type:"sub3:hello"}`; then
+`{type:"sub3:result", result}` or `{type:"sub3:cancel", reason}`. Redirect: `#sub3=<base64url(JSON)>` or
+`#sub3_error=<reason>` appended to `return`.
+
+## 7. Checklist
+
+- [ ] The product is the developer's real `handle/key`; item keys come from `GET /v1/products/…`.
+- [ ] Popups open from a click; the opener page does not send `Cross-Origin-Opener-Policy: same-origin`.
+- [ ] JWT: algorithm pinned to `EdDSA`, `iss` = `https://sub3.dev`, `aud` = your exact origin, keys from the JWKS.
+- [ ] A bad token is 401 (sign out); a sub3 outage, 429 or 502 is 503 (keep the session, retry). **502 is never
+      "unpaid".**
+- [ ] Access comes only from `GET /v1/access` on your server, cached 30–60 s and refreshed after checkout. Never
+      from a checkout result, a URL fragment, a price or the browser.
+- [ ] Checkout links pass `user` = the signed-in address.
+- [ ] Tier features use `membership.active`, `tier` and `level`; an upgrade replaces the tier at once.
+- [ ] Monthly quotas are tracked per `(user, cycle.id)`; renewals keep the cycle, upgrades change it.
+- [ ] Lifetime features check `lifetime.includes(key)`.
+- [ ] Pack credits: confirmed `kind: "pack"` orders for your product and user only; one row per
+      `(chainId, contract, payer, orderId)`, inserted in the same transaction as the balance change; amounts as
+      `BigInt`.
+- [ ] Lost results are recovered from `GET /v1/orders`; an order that is missing or unconfirmed stays pending and
+      never prompts a second payment.
+- [ ] Sandbox and production never share sessions, ledgers or databases.
+- [ ] Prices are shown from the display strings; `*Units` are converted only with `decimals` from `/v1/network`.
+- [ ] Unknown response fields are ignored.

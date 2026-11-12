@@ -24,7 +24,8 @@ export interface InjectedSigner extends Signer {
 
 function asWalletError(error: unknown): WalletError {
 	const e = error as { code?: unknown; message?: unknown };
-	const code = typeof e?.code === 'number' && Number.isInteger(e.code) ? e.code : ErrorCode.Internal;
+	const code =
+		typeof e?.code === 'number' && Number.isInteger(e.code) ? e.code : ErrorCode.Internal;
 	return new WalletError(code, typeof e?.message === 'string' ? e.message : 'The wallet failed');
 }
 
@@ -32,7 +33,11 @@ export async function currentChain(provider: Eip1193Provider): Promise<string> {
 	return chainOf((await provider.request({ method: 'eth_chainId' })) as string);
 }
 
-export function injectedSigner(provider: Eip1193Provider, accounts: string[], chain: string): InjectedSigner {
+export function injectedSigner(
+	provider: Eip1193Provider,
+	accounts: string[],
+	chain: string
+): InjectedSigner {
 	const forward = async (method: string, params: unknown): Promise<Json> => {
 		try {
 			return ((await provider.request({ method, params })) ?? null) as Json;
@@ -57,8 +62,13 @@ export function injectedSigner(provider: Eip1193Provider, accounts: string[], ch
 				context.setChain(await currentChain(provider));
 				return null;
 			}
-			if (!FORWARDED.has(method)) throw new WalletError(ErrorCode.Unsupported, `Unsupported: ${method}`);
-			if (method === 'personal_sign' || method === 'eth_signTypedData_v4' || method === 'eth_sendTransaction') {
+			if (!FORWARDED.has(method))
+				throw new WalletError(ErrorCode.Unsupported, `Unsupported: ${method}`);
+			if (
+				method === 'personal_sign' ||
+				method === 'eth_signTypedData_v4' ||
+				method === 'eth_sendTransaction'
+			) {
 				// The wallet app must act on the chain the DApp side saw (core §8, evm.md §2).
 				if ((await currentChain(provider)) !== context.state.chain) {
 					throw new WalletError(ErrorCode.ChainMismatch, 'The wallet is on another chain');

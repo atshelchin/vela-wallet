@@ -10,6 +10,8 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
+	// Vendored WalletPair, generated PeerConnect bindings and generated Worker types.
+	{ ignores: ['src/lib/walletpair/**', 'src/lib/pair/**', 'worker-configuration.d.ts'] },
 	js.configs.recommended,
 	ts.configs.recommended,
 	svelte.configs.recommended,

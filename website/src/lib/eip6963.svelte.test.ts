@@ -3,18 +3,19 @@ import { render } from 'vitest-browser-svelte';
 import ConnectWallet from './components/ConnectWallet.svelte';
 import { browserLink } from './dapp/link';
 import { ensureChain } from './dapp/pay';
-import type { ChainInfo } from './api';
+import type { Network } from './api';
 import { chainParams, reactiveLink } from './wallet-state.fixture.svelte';
 
 const account = '0x14fb1fb21751e29f7ec48dc450017552e3d1ea5c';
-const arc: ChainInfo = {
-	chainId: 'eip155:5042002',
+const arc = {
+	environment: 'sandbox',
+	chainId: 5042002,
 	name: 'Arc Testnet',
 	symbol: 'USDC',
 	token: '0x3600000000000000000000000000000000000000',
-	contract: null,
-	live: true
-};
+	contract: '0x0000000000000000000000000000000000000001',
+	testnet: true
+} as unknown as Network;
 
 function wallet() {
 	return {

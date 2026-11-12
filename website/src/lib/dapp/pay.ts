@@ -1,63 +1,24 @@
-// Paying for a plan from the hosted checkout: which chains offer it, the payer's balances there, and the payment.
+// Sending transactions from the user's wallet: moving it to the network, approving the exact amount, and paying.
 //
-// The price and payee always come from the chain, never from the link that opened the checkout. subscribe() is
-// sent with the terms shown to the user (expectedPrice, expectedPeriod), so it fails if the owner changed them.
-// Approvals are for the exact amount. A retry reuses the order id, which can succeed only once on chain.
+// A payment carries a payer-chosen order id that can succeed only once on chain, so a retry reuses it (kept in
+// sessionStorage under sub3.order.v2.<key>, INTERFACES.md §7) and cannot charge twice.
 
-import { encodeFunctionData, toHex, type Address, type Hex } from 'viem';
-import { liveChains, product, type ChainInfo, type PlanInfo, type ProductOnChain } from '../api';
-import { erc20Abi, planIdOf, quote, reader, sub3Abi } from '../contract';
+import type { Address, Hex } from 'viem';
+import { caip2, type Network } from '../api';
+import { allowance, approveData, orderOf, reader } from '../contract';
 import { chainIdOf } from '../walletpair/networks/evm';
 import { OUTCOME_UNKNOWN } from '../walletpair/wallet';
 import { WalletRequestError, type WalletLink } from './link';
 
-export interface Offer {
-	chain: ChainInfo;
-	product: ProductOnChain;
-	plan: PlanInfo;
-}
-
-/** Every chain where the product is registered and the plan is on sale. */
-export async function offers(productId: string, plan: string): Promise<Offer[]> {
-	const planId = planIdOf(plan).toLowerCase();
-	const [all, found] = await Promise.all([liveChains(), product(productId)]);
-	const list: Offer[] = [];
-	for (const chain of all) {
-		const entry = found.chains[chain.chainId];
-		if (!entry || 'error' in entry) continue;
-		const p = entry.plans.find((x) => x.planId.toLowerCase() === planId);
-		if (p) list.push({ chain, product: entry, plan: p });
-	}
-	return list;
-}
-
-export async function balanceOn(offer: Offer, user: Address): Promise<bigint> {
-	return reader(offer.chain).readContract({
-		address: offer.chain.token,
-		abi: erc20Abi,
-		functionName: 'balanceOf',
-		args: [user]
-	});
-}
-
 export type Step = 'switching' | 'approving' | 'paying' | 'confirming';
-
-export interface PayOptions {
-	productId: Hex;
-	periods: number;
-	beneficiary: Address;
-	notBefore: bigint;
-	orderId: Hex;
-	upgradeRevision?: bigint;
-	onstep(step: Step): void;
-}
 
 const ATOMIC_STATES = new Set(['supported', 'ready']);
 
-/** Moves the wallet to `chain`, adding the chain to the wallet first if it does not know it (EIP-3085). */
-export async function ensureChain(link: WalletLink, chain: ChainInfo): Promise<void> {
-	if (link.chain === chain.chainId) return;
-	const urls = chain.addEthereumChain?.rpcUrls;
+/** Moves the wallet to the network, adding it to the wallet first if it does not know it (EIP-3085). */
+export async function ensureChain(link: WalletLink, network: Network): Promise<void> {
+	const target = caip2(network);
+	if (link.chain === target) return;
+	const urls = network.addEthereumChain?.rpcUrls;
 	if (
 		link.kind === 'phone' &&
 		Array.isArray(urls) &&
@@ -74,22 +35,21 @@ export async function ensureChain(link: WalletLink, chain: ChainInfo): Promise<v
 			'Local Anvil runs on this computer and cannot be reached from your phone. Choose “Local test wallet” on this page to test without a phone.'
 		);
 
-	const chainId = chainIdOf(chain.chainId);
+	const chainId = chainIdOf(target);
 	try {
 		await link.request('wallet_switchEthereumChain', [{ chainId }]);
 	} catch (error) {
-		if (!(error instanceof WalletRequestError) || error.code !== 4902 || !chain.addEthereumChain)
+		if (!(error instanceof WalletRequestError) || error.code !== 4902 || !network.addEthereumChain)
 			throw error;
-		await link.request('wallet_addEthereumChain', [chain.addEthereumChain]);
-		if (link.chain !== chain.chainId)
-			await link.request('wallet_switchEthereumChain', [{ chainId }]);
+		await link.request('wallet_addEthereumChain', [network.addEthereumChain]);
+		if (link.chain !== target) await link.request('wallet_switchEthereumChain', [{ chainId }]);
 	}
-	if (link.chain !== chain.chainId)
-		throw new Error(`Switch your wallet to ${chain.name} and try again.`);
+	if (link.chain !== target)
+		throw new Error(`Switch your wallet to ${network.name} and try again.`);
 }
 
-export async function waitForReceipt(chain: ChainInfo, hash: Hex): Promise<void> {
-	const receipt = await reader(chain).waitForTransactionReceipt({
+export async function waitForReceipt(network: Network, hash: Hex): Promise<void> {
+	const receipt = await reader(network).waitForTransactionReceipt({
 		hash,
 		pollingInterval: 1_500,
 		timeout: 180_000
@@ -97,166 +57,99 @@ export async function waitForReceipt(chain: ChainInfo, hash: Hex): Promise<void>
 	if (receipt.status !== 'success') throw new Error('The transaction failed on chain.');
 }
 
-/** Sends one transaction to `to` on `chain` from the wallet, after simulating it, and waits for it. */
+/** Sends one transaction to `to` from the wallet, after simulating it, and waits for it. */
 export async function send(
 	link: WalletLink,
-	chain: ChainInfo,
+	network: Network,
 	to: Address,
 	data: Hex
 ): Promise<Hex> {
-	await ensureChain(link, chain);
+	await ensureChain(link, network);
 	const from = link.accounts[0] as Address;
-	await reader(chain).call({ account: from, to, data });
+	await reader(network).call({ account: from, to, data });
 	const hash = (await link.request('eth_sendTransaction', [
-		{ from, to, data, chainId: chainIdOf(chain.chainId) }
+		{ from, to, data, chainId: chainIdOf(caip2(network)) }
 	])) as Hex;
-	await waitForReceipt(chain, hash);
+	await waitForReceipt(network, hash);
 	return hash;
 }
 
-/** Pays and returns the transaction hash of the subscription. */
-export async function pay(link: WalletLink, offer: Offer, options: PayOptions): Promise<Hex> {
-	const { chain, plan } = offer;
+/** Approves `amount` for the contract if the allowance is short, then sends `data` to the contract. */
+export async function approveAndSend(
+	link: WalletLink,
+	network: Network,
+	amount: bigint,
+	data: Hex,
+	onstep: (step: Step) => void = () => {}
+): Promise<Hex> {
+	onstep('switching');
+	await ensureChain(link, network);
 	const user = link.accounts[0] as Address;
-	const contract = chain.contract!;
-	const price = BigInt(plan.priceUnits);
-	const { total } = quote(price, options.periods);
-	// A receipt/status read may have failed after a successful payment. Recover the same order before paying again.
-	if (
-		await reader(chain).readContract({
-			address: contract,
-			abi: sub3Abi,
-			functionName: 'orderUsed',
-			args: [user, options.orderId]
-		})
-	) {
-		throw new PaidElsewhere();
+	const hexChain = chainIdOf(caip2(network));
+	const approve = approveData(network.contract, amount);
+
+	// One confirmation for both calls, when the wallet can do it atomically (EIP-5792).
+	if (await canBatch(link, user, hexChain)) {
+		onstep('paying');
+		const { id } = (await link.request('wallet_sendCalls', [
+			{
+				version: '2.0.0',
+				chainId: hexChain,
+				from: user,
+				atomicRequired: true,
+				calls: [
+					{ to: network.token, data: approve },
+					{ to: network.contract, data }
+				]
+			}
+		])) as { id: string };
+		onstep('confirming');
+		return await waitForCalls(link, id);
 	}
 
-	// The product page may be a few seconds old (cached): read the terms from the chain before asking the wallet, so
-	// that a price changed meanwhile is shown, not paid.
-	const [livePrice, livePeriod, liveActive] = await reader(chain).readContract({
-		address: chain.contract!,
-		abi: sub3Abi,
-		functionName: 'getPlan',
-		args: [options.productId, plan.planId]
-	});
-	if (!liveActive) throw new Error('PlanInactive');
-	if (livePrice !== price || livePeriod !== plan.period) throw new Error('TermsChanged');
-	const credits = BigInt(plan.creditsPerPack ?? '0');
-	if (credits > 0n) {
-		const liveCredits = await reader(chain).readContract({
-			address: contract,
-			abi: sub3Abi,
-			functionName: 'creditsPerPack',
-			args: [options.productId, plan.planId]
-		});
-		if (liveCredits !== credits) throw new Error('TermsChanged');
-	}
-
-	options.onstep('switching');
-	await ensureChain(link, chain);
-
-	const approveData = encodeFunctionData({
-		abi: erc20Abi,
-		functionName: 'approve',
-		args: [contract, total]
-	});
-	const subscribeArgs = [
-		options.productId,
-		plan.planId,
-		options.periods,
-		options.beneficiary,
-		price,
-		plan.period,
-		options.notBefore,
-		options.orderId
-	] as const;
-	const subscribeData =
-		credits > 0n
-			? encodeFunctionData({
-					abi: sub3Abi,
-					functionName: 'buyCredits',
-					args: [
-						options.productId,
-						plan.planId,
-						options.periods,
-						options.beneficiary,
-						price,
-						credits,
-						options.orderId
-					]
-				})
-			: options.upgradeRevision !== undefined
-				? encodeFunctionData({
-						abi: sub3Abi,
-						functionName: 'upgrade',
-						args: [
-							options.productId,
-							plan.planId,
-							options.upgradeRevision,
-							price,
-							plan.period,
-							plan.tier ?? 0,
-							options.orderId
-						]
-					})
-				: encodeFunctionData({ abi: sub3Abi, functionName: 'subscribe', args: subscribeArgs });
-	const hexChain = chainIdOf(chain.chainId);
-
-	try {
-		// One confirmation for both calls, when the wallet can do it atomically (EIP-5792).
-		if (await canBatch(link, user, hexChain)) {
-			options.onstep('paying');
-			const { id } = (await link.request('wallet_sendCalls', [
-				{
-					version: '2.0.0',
-					chainId: hexChain,
-					from: user,
-					atomicRequired: true,
-					calls: [
-						{ to: chain.token, data: approveData },
-						{ to: contract, data: subscribeData }
-					]
-				}
-			])) as { id: string };
-			options.onstep('confirming');
-			return await waitForCalls(link, id);
-		}
-
-		const allowance = await reader(chain).readContract({
-			address: chain.token,
-			abi: erc20Abi,
-			functionName: 'allowance',
-			args: [user, contract]
-		});
-		if (allowance < total) {
-			options.onstep('approving');
-			const hash = (await link.request('eth_sendTransaction', [
-				{ from: user, to: chain.token, data: approveData, chainId: hexChain }
-			])) as Hex;
-			await waitForReceipt(chain, hash);
-		}
-
-		// Fails here, before the wallet asks, if anything is wrong (terms changed, balance, inactive plan).
-		await reader(chain).call({ account: user, to: contract, data: subscribeData });
-		options.onstep('paying');
+	if ((await allowance(network, user)) < amount) {
+		onstep('approving');
 		const hash = (await link.request('eth_sendTransaction', [
-			{ from: user, to: contract, data: subscribeData, chainId: hexChain }
+			{ from: user, to: network.token, data: approve, chainId: hexChain }
 		])) as Hex;
-		options.onstep('confirming');
-		await waitForReceipt(chain, hash);
-		return hash;
+		await waitForReceipt(network, hash);
+	}
+
+	// Fails here, before the wallet asks, if anything is wrong (terms changed, balance, inactive item).
+	await reader(network).call({ account: user, to: network.contract, data });
+	onstep('paying');
+	const hash = (await link.request('eth_sendTransaction', [
+		{ from: user, to: network.contract, data, chainId: hexChain }
+	])) as Hex;
+	onstep('confirming');
+	await waitForReceipt(network, hash);
+	return hash;
+}
+
+export interface PayOptions {
+	/** The encoded subscribe / upgrade / buyLifetime / buyPack call. */
+	data: Hex;
+	total: bigint;
+	orderId: Hex;
+	onstep(step: Step): void;
+}
+
+/** Whether `payer` already paid order `orderId` (Sub3Checkout.orderOf: paidAt ≠ 0). */
+export async function orderPaid(network: Network, payer: Address, orderId: Hex): Promise<boolean> {
+	return (await orderOf(network, payer, orderId)).paidAt !== 0;
+}
+
+/** Pays and returns the transaction hash. Throws PaidElsewhere if the order already went through. */
+export async function pay(link: WalletLink, network: Network, options: PayOptions): Promise<Hex> {
+	const payer = link.accounts[0] as Address;
+	// A receipt read may have failed after a successful payment. Recover the same order before paying again.
+	if (await orderPaid(network, payer, options.orderId)) throw new PaidElsewhere();
+	try {
+		return await approveAndSend(link, network, options.total, options.data, options.onstep);
 	} catch (error) {
 		// The wallet may have acted before its answer was lost (wallet.ts, beginEffect): the order id tells.
 		if (error instanceof WalletRequestError && error.message === OUTCOME_UNKNOWN) {
-			const used = await reader(chain).readContract({
-				address: contract,
-				abi: sub3Abi,
-				functionName: 'orderUsed',
-				args: [user, options.orderId]
-			});
-			if (used) throw new PaidElsewhere();
+			if (await orderPaid(network, payer, options.orderId)) throw new PaidElsewhere();
 		}
 		throw error;
 	}
@@ -299,10 +192,12 @@ async function waitForCalls(link: WalletLink, id: string): Promise<Hex> {
 	throw new Error('Timed out waiting for the payment.');
 }
 
+const ORDER_PREFIX = 'sub3.order.v2.';
+
 /** A pending order in this tab, including after reload. */
 export function existingOrderId(key: string): Hex | undefined {
 	try {
-		const existing = sessionStorage.getItem(`sub3.order.${key}`);
+		const existing = sessionStorage.getItem(ORDER_PREFIX + key);
 		if (existing && /^0x[0-9a-fA-F]{64}$/.test(existing)) return existing as Hex;
 	} catch {
 		// no session storage
@@ -315,9 +210,9 @@ export function orderIdFor(key: string): Hex {
 	const existing = existingOrderId(key);
 	if (existing) return existing;
 	const bytes = crypto.getRandomValues(new Uint8Array(32));
-	const id = toHex(bytes);
+	const id = `0x${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}` as Hex;
 	try {
-		sessionStorage.setItem(`sub3.order.${key}`, id);
+		sessionStorage.setItem(ORDER_PREFIX + key, id);
 	} catch {
 		// no session storage
 	}
@@ -326,7 +221,7 @@ export function orderIdFor(key: string): Hex {
 
 export function forgetOrderId(key: string): void {
 	try {
-		sessionStorage.removeItem(`sub3.order.${key}`);
+		sessionStorage.removeItem(ORDER_PREFIX + key);
 	} catch {
 		// no session storage
 	}

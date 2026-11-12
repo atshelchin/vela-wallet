@@ -1,12 +1,21 @@
 <script lang="ts">
-	// sub3.dev/login: signs the user in to the site that opened it, with their wallet, and hands back a session token.
+	// sub3.dev/login?return=…[&merchant=acme]: signs the user in to the site that opened it, with their wallet, and hands
+	// back a session token (INTERFACES.md §3.2). The site's logo is shown when its own /.well-known/sub3.json names
+	// the merchant; otherwise only its origin.
 	import { onMount } from 'svelte';
 	import ConnectWallet from '#lib/components/ConnectWallet.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import SiteIdentity from '#lib/components/SiteIdentity.svelte';
 	import PhoneStatus from '#lib/components/PhoneStatus.svelte';
 	import { siteContext, type SiteContext } from '#lib/dapp/site.ts';
 	import type { WalletLink } from '#lib/dapp/link.ts';
-	import { authNonce, authVerify, chains } from '#lib/api.ts';
+	import {
+		authNonce,
+		authVerify,
+		siteDeclaration,
+		network,
+		type SiteDeclaration
+	} from '#lib/api.ts';
 	import { ensureChain } from '#lib/dapp/pay.ts';
 	import { signInMessage, messageHex } from '#lib/siwe.ts';
 	import { shortAddress } from '#lib/format.ts';
@@ -17,12 +26,19 @@
 	let step: 'connect' | 'signing' | 'done' = $state('connect');
 	let address = $state('');
 	let current: WalletLink | undefined = $state();
+	let declaration: SiteDeclaration | undefined = $state();
 
 	onMount(async () => {
 		try {
 			site = await siteContext();
 		} catch (e) {
 			error = friendly(e);
+			return;
+		}
+		const handle = site.params.get('merchant');
+		if (handle) {
+			// Any failure (unknown handle, no sub3.json, API down) just leaves the plain origin.
+			declaration = await siteDeclaration(site.origin, handle).catch(() => undefined);
 		}
 	});
 
@@ -33,9 +49,7 @@
 		current = link;
 		try {
 			address = link.accounts[0];
-			const network = (await chains())[0];
-			if (!network) throw new Error('This environment has no sign-in network configured.');
-			await ensureChain(link, network);
+			await ensureChain(link, await network());
 			const { nonce, issuedAt, domain, uri } = await authNonce();
 			const chainId = Number(link.chain.split(':')[1]);
 			const message = signInMessage(
@@ -73,7 +87,11 @@
 
 	<div class="card raised stack">
 		{#if site}
-			<div class="pill site"><span class="dot on"></span>{site.origin}</div>
+			<SiteIdentity
+				origin={site.origin}
+				merchant={site.params.get('merchant') ?? ''}
+				site={declaration?.verified ? declaration : undefined}
+			/>
 			{#if step === 'connect'}
 				<h2>Sign in with your wallet</h2>
 				<p class="muted small">No transaction and no cost: you only sign a message.</p>
@@ -105,10 +123,6 @@
 		display: flex;
 		justify-content: center;
 		padding: 8px 0 20px;
-	}
-	.site {
-		max-width: 100%;
-		font-family: var(--mono);
 	}
 	h2 {
 		margin-top: 16px;

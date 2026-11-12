@@ -1,10 +1,12 @@
 // The unlocked account belongs only to this repository's isolated local Anvil chain.
-import { LOCAL } from '../config';
+import { LOCAL_ANVIL } from '../config';
 import { browserLink, WalletRequestError } from './link';
 
 export async function localWallet() {
-	if (!import.meta.env.DEV || !LOCAL)
-		throw new Error('Local test wallets are available only in local development.');
+	if (!import.meta.env.DEV || !LOCAL_ANVIL)
+		throw new Error(
+			'The local test wallet exists only on the Anvil stack (npm run dev -- --anvil).'
+		);
 	let id = 0;
 	const request = async ({ method, params }: { method: string; params?: unknown }) => {
 		if (method === 'wallet_getCapabilities')
@@ -30,7 +32,10 @@ export async function localWallet() {
 		});
 		if (!response.ok)
 			throw new Error('Start the local stack with npm run dev before using the local test wallet.');
-		const body = await response.json();
+		const body = (await response.json()) as {
+			result?: unknown;
+			error?: { code: number; message: string };
+		};
 		if (body.error) throw new WalletRequestError(body.error.code, body.error.message, method);
 		return body.result;
 	};

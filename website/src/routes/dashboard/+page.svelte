@@ -1,139 +1,157 @@
 <script lang="ts">
-	// sub3.dev/dashboard: developers create products and plans on chain, change them, and see what they earn.
-	// Everything shown is read from the contract; every change is a transaction from the developer's wallet.
+	// sub3.dev/dashboard: merchants register a handle, create products and their items, and see what they earn.
+	// Everything shown is read from the contract; every change is a transaction from the owner's wallet.
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import type { Address, Hex } from 'viem';
+	import type { Address } from 'viem';
 	import ConnectWallet from '#lib/components/ConnectWallet.svelte';
+	import ItemEditor from '#lib/components/ItemEditor.svelte';
 	import Logo from '#lib/components/Logo.svelte';
-	import PlanEditor from '#lib/components/PlanEditor.svelte';
 	import PhoneStatus from '#lib/components/PhoneStatus.svelte';
 	import type { WalletLink } from '#lib/dapp/link.ts';
-	import { send } from '#lib/dapp/pay.ts';
-	import { liveChains, chainNumber, type ChainInfo } from '#lib/api.ts';
-	import { API, LOCAL, ENVIRONMENT } from '#lib/config.ts';
+	import { approveAndSend, send, type Step } from '#lib/dapp/pay.ts';
+	import { network, type Network } from '#lib/api.ts';
+	import { API, LOCAL, LOCAL_ANVIL } from '#lib/config.ts';
+	import { balanceOf, merchantFee, type Receipt, type StatsRecord } from '#lib/contract.ts';
 	import { localWallet } from '#lib/dapp/local.ts';
 	import { friendly } from '#lib/errors.ts';
 	import {
-		newPlan,
+		draftFromItem,
 		draftKey,
-		draftPlans,
-		draftIssues,
-		membershipDraft,
+		handleIssue,
+		itemInput,
+		newItem,
+		payToIssue,
+		productIssues,
+		productKey,
+		urlIssue,
+		type ItemDraft,
 		type ProductDraft
 	} from '#lib/product-form.ts';
 	import {
-		parseUsd,
-		periodLabel,
-		planIdOf,
-		randomBytes32,
+		ACTION_NAME,
+		date,
+		isAddress,
+		KIND_NAME,
+		merchantIdOf,
+		quote,
 		shortAddress,
-		usd
+		slugKey,
+		usd,
+		ZERO_ADDRESS
 	} from '#lib/format.ts';
 	import {
+		acceptMerchantData,
 		createProductData,
-		keyOf,
+		domainOf,
+		findMerchant,
+		loadGlobalStats,
+		loadMerchant,
+		loadMerchants,
 		loadPayments,
+		loadProduct,
 		loadProducts,
-		planKey,
 		promptFor,
-		setPlanData,
+		registerMerchantData,
+		setItemData,
+		setMerchantData,
 		setProductData,
-		PERIOD_CHOICES,
-		type PaymentRow,
-		type PlanOnChain,
+		transferMerchantData,
+		wellKnown,
+		type ItemSummary,
+		type MerchantSummary,
+		type ProductDetail,
 		type ProductSummary
 	} from '#lib/dashboard.ts';
 
-	let editing: PlanOnChain | undefined = $state();
-	let addingCredit = $state(false);
+	type View = 'merchants' | 'register' | 'merchant' | 'new-product' | 'product';
 
 	let origin = $state('');
 	let link: WalletLink | undefined = $state();
-	let chains: ChainInfo[] = $state([]);
-	let chainsLoading = $state(true);
-	let chainsError = $state('');
+	let net: Network | undefined = $state();
+	let netLoading = $state(true);
+	let netError = $state('');
+	let globals: Awaited<ReturnType<typeof loadGlobalStats>> | undefined = $state();
+	let merchants: MerchantSummary[] = $state([]);
+	let merchant: MerchantSummary | undefined = $state();
 	let products: ProductSummary[] = $state([]);
-	let selected: ProductSummary | undefined = $state();
-	let payments: PaymentRow[] = $state([]);
-	let view: 'list' | 'new' | 'product' = $state('list');
+	let detail: ProductDetail | undefined = $state();
+	let receipts: Receipt[] = $state([]);
+	let view: View = $state('merchants');
 	let busy = $state('');
 	let error = $state('');
 	let copied = $state('');
 
-	// New product form
-	let form = $state<ProductDraft>({
-		name: '',
-		payTo: '',
-		plans: [{ ...newPlan(), name: 'Pro', price: '5.00' }],
-		chains: []
-	});
-	let attempted = $state(false);
-	let creationSalt: Hex | undefined = $state();
-	let agentJson = $state('');
-	let definitionCopied = $state(false);
-	const issues = $derived(draftIssues(form, chains));
-	const membershipMode = $derived(membershipDraft(form, chains));
-	const recurringCount = $derived(form.plans.filter((p) => p.type === 'subscription').length);
-	function addPlan() {
-		const level = Math.min(
-			4294967295,
-			Math.max(
-				0,
-				...form.plans.filter((p) => p.type === 'subscription').map((p) => Number(p.tier) || 0)
-			) + 1
-		);
-		form.plans.push(newPlan(level));
-	}
+	// Register a merchant
+	let reg = $state({ handle: '', url: '', payTo: '' });
+	let regAttempted = $state(false);
+	let balance: bigint | undefined = $state();
+	/** merchantFee() from the contract, in token units. */
+	let fee: bigint | undefined = $state();
+	const regIssues = $derived(
+		[handleIssue(reg.handle), urlIssue(reg.url.trim(), LOCAL), payToIssue(reg.payTo)].filter(
+			(x): x is string => !!x
+		)
+	);
 
-	// The networks this deployment serves; the wallet can connect before they arrive.
-	let chainsReady: Promise<ChainInfo[]> = Promise.resolve([]);
+	// Merchant settings
+	let settings = $state({ payTo: '', url: '' });
+	let newOwner = $state('');
+	let acceptHandle = $state('');
+
+	// New product
+	let productForm = $state<ProductDraft>({ key: '', name: '', items: [] });
+	let productAttempted = $state(false);
+	// Every amount is in the token's units (Network.decimals); amounts render only once the network is loaded.
+	const dec = $derived(net?.decimals ?? 6);
+	const formIssues = $derived(productIssues(productForm, dec));
+
+	// Product
+	let rename = $state('');
+
+	// The item dialog: a draft of the new product, or an item on chain.
+	let editor:
+		| { draft: ItemDraft; creating: boolean; target: 'draft'; index?: number }
+		| { draft: ItemDraft; creating: boolean; target: 'chain' }
+		| undefined = $state();
+
+	let netReady: Promise<Network | undefined> = Promise.resolve(undefined);
 
 	onMount(() => {
 		origin = location.origin;
-		chainsReady = loadNetworks();
+		netReady = loadNetwork();
 	});
 
-	async function loadNetworks(): Promise<ChainInfo[]> {
-		chainsLoading = true;
-		chainsError = '';
+	async function loadNetwork(): Promise<Network | undefined> {
+		netLoading = true;
+		netError = '';
 		try {
-			chains = await liveChains();
-			form.chains = form.chains.filter((id) => chains.some((c) => c.chainId === id));
-			if (!form.chains.length) form.chains = chains.map((c) => c.chainId);
-			if (!chains.length)
-				chainsError =
-					'No payment network is available in this environment. A checkout contract must be configured before creating products.';
-			return chains;
+			net = await network();
+			loadGlobalStats(net)
+				.then((g) => (globals = g))
+				.catch(() => {});
+			return net;
 		} catch (e) {
-			chains = [];
-			form.chains = [];
-			chainsError = `Could not load payment networks: ${e instanceof Error ? e.message : String(e)}`;
-			return [];
+			netError = `Could not load the payment network: ${friendly(e)}`;
+			return undefined;
 		} finally {
-			chainsLoading = false;
+			netLoading = false;
 		}
 	}
 
-	async function retryNetworks() {
-		chainsReady = loadNetworks();
-		await chainsReady;
-		if (me && chains.length) await refresh();
+	async function retryNetwork() {
+		netReady = loadNetwork();
+		if ((await netReady) && me) await refresh();
 	}
 
 	const me = $derived((link?.accounts[0] ?? '') as Address);
-
-	$effect(() => {
-		JSON.stringify(form);
-		void me;
-		agentJson = '';
-		definitionCopied = false;
-	});
+	const handle = $derived(merchant?.record.handle ?? '');
+	const isOwner = $derived(!!merchant && merchant.record.owner.toLowerCase() === me.toLowerCase());
 
 	async function linked(l: WalletLink) {
 		link = l;
-		if (!form.payTo) form.payTo = l.accounts[0];
-		form.chains = (await chainsReady).map((c) => c.chainId);
+		if (!reg.payTo) reg.payTo = l.accounts[0];
+		await netReady;
 		await refresh();
 	}
 
@@ -148,237 +166,210 @@
 
 	function disconnect() {
 		link = undefined;
-		products = [];
-		selected = undefined;
-		view = 'list';
+		merchants = [];
+		merchant = undefined;
+		detail = undefined;
+		view = 'merchants';
 	}
 
+	/** Reloads what is on screen after a change. */
 	async function refresh() {
-		if (!me) return;
-		busy = 'Loading your products…';
+		if (!me || !net) return;
+		const n = net;
 		try {
-			products = await loadProducts(me);
-			if (selected) selected = products.find((p) => p.productId === selected!.productId);
+			merchants = await loadMerchants(n, me);
+			if (merchant) {
+				merchant = await loadMerchant(n, merchant.merchantId);
+				products = await loadProducts(n, merchant.merchantId);
+			}
+			if (detail) {
+				detail = await loadProduct(n, detail.productId);
+				receipts = await loadPayments(n, detail.productId).catch(() => receipts);
+			}
+			globals = await loadGlobalStats(n).catch(() => globals);
 		} catch (e) {
-			error = (e as Error).message;
-		} finally {
-			busy = '';
+			error = friendly(e);
 		}
 	}
 
-	async function open(p: ProductSummary) {
-		selected = p;
-		view = 'product';
-		payments = [];
-		payments = await loadPayments(p).catch(() => []);
-	}
+	const STEP_TEXT: Record<Step, string> = {
+		switching: 'Switching your wallet’s network…',
+		approving: 'Approve the $20 registration fee in your wallet…',
+		paying: 'Confirm the registration in your wallet…',
+		confirming: 'Waiting for the network to confirm…'
+	};
 
-	function chainOf(id: string): ChainInfo {
-		return chains.find((c) => c.chainId === id)!;
-	}
-
-	/** Runs `step` on each chain in turn, reporting progress; stops at the first failure. */
-	async function onEach(
-		targets: ChainInfo[],
-		label: string,
-		step: (chain: ChainInfo) => Promise<unknown>
-	) {
+	/** Runs one change from the wallet, showing `label` while it waits, then reloads. */
+	async function run(label: string, action: () => Promise<unknown>): Promise<boolean> {
 		error = '';
-		let completed = true;
+		busy = link?.kind === 'local' ? `${label}…` : `${label}: confirm in your wallet…`;
+		let ok = true;
 		try {
-			for (const [i, chain] of targets.entries()) {
-				busy =
-					link?.kind === 'local'
-						? `${label} on ${chain.name}…`
-						: `${label} on ${chain.name} (${i + 1}/${targets.length}): confirm in your wallet…`;
-				await step(chain);
-			}
+			await action();
 		} catch (e) {
-			completed = false;
+			ok = false;
 			error = friendly(e);
 		} finally {
 			busy = '';
 		}
 		await refresh();
-		return completed;
+		return ok;
 	}
 
-	async function exportDefinition() {
-		attempted = true;
-		if (issues.length) return;
-		agentJson = JSON.stringify(
-			{
-				environment: ENVIRONMENT,
-				api: API,
-				chainId: chainNumber(form.chains[0]),
-				creator: me,
-				payout: form.payTo,
-				salt: (creationSalt ??= randomBytes32()),
-				name: form.name.trim(),
-				mode: membershipMode ? 'membership' : 'independent',
-				plans: form.plans.map((p) => ({
-					key: draftKey(p),
-					name: p.name.trim(),
-					type: p.type,
-					price: p.price.trim(),
-					...(p.type === 'subscription'
-						? { period: Number(p.period), level: Number(p.tier) }
-						: p.type === 'credits'
-							? { credits: p.credits }
-							: {})
-				}))
-			},
-			null,
-			2
-		);
-		try {
-			await navigator.clipboard.writeText(agentJson);
-			definitionCopied = true;
-		} catch {
-			definitionCopied = false;
-		}
-	}
+	const tx = (data: `0x${string}`) => send(link!, net!, net!.contract, data);
 
-	async function create() {
-		if (!link) return;
+	async function openMerchant(m: MerchantSummary) {
+		merchant = m;
+		settings = { payTo: m.record.payTo, url: m.record.url };
+		newOwner = '';
+		detail = undefined;
+		products = [];
+		view = 'merchant';
 		error = '';
-		attempted = true;
-		if (chainsLoading) return void (error = 'Wait for payment networks to load.');
-		if (chainsError) return void (error = chainsError);
-		if (issues.length) return;
-		const plans = draftPlans(form);
-		const member = membershipMode;
-		const salt = (creationSalt ??= randomBytes32());
-		const data = createProductData(
-			salt,
-			form.payTo as Address,
-			form.name.trim(),
-			plans.map((p) => ({ ...p, price: p.price! })),
-			member
+		if (net) products = await loadProducts(net, m.merchantId).catch(() => []);
+	}
+
+	async function openProduct(p: ProductSummary) {
+		if (!net) return;
+		view = 'product';
+		error = '';
+		receipts = [];
+		detail = await loadProduct(net, p.productId);
+		rename = detail.record.name;
+		receipts = await loadPayments(net, p.productId).catch(() => []);
+	}
+
+	async function startRegister() {
+		view = 'register';
+		regAttempted = false;
+		error = '';
+		if (!net) return;
+		const n = net;
+		[fee, balance] = await Promise.all([
+			merchantFee(n).catch(() => undefined),
+			me ? balanceOf(n, me).catch(() => undefined) : undefined
+		]);
+	}
+
+	async function register() {
+		if (!link || !net) return;
+		regAttempted = true;
+		fee ??= await merchantFee(net).catch(() => undefined);
+		if (fee === undefined) return void (error = 'Could not read the registration fee. Try again.');
+		const amount = fee;
+		reg.handle = reg.handle.trim().toLowerCase();
+		if (regIssues.length) return;
+		const n = net;
+		const wanted = reg.handle;
+		try {
+			if (await findMerchant(n, wanted)) return void (error = `@${wanted} is already registered.`);
+		} catch (e) {
+			return void (error = friendly(e));
+		}
+		const ok = await run(`Registering @${wanted}`, () =>
+			approveAndSend(
+				link!,
+				n,
+				amount,
+				registerMerchantData(wanted, reg.url.trim(), reg.payTo as Address),
+				(s) => (busy = STEP_TEXT[s])
+			)
 		);
-		const completed = await onEach(form.chains.map(chainOf), 'Creating the product', (chain) =>
-			send(link!, chain, chain.contract!, data)
-		);
-		if (completed) {
-			view = 'list';
-			attempted = false;
-			creationSalt = undefined;
-			form = {
-				name: '',
-				payTo: me,
-				plans: [{ ...newPlan(), name: 'Pro', price: '5.00' }],
-				chains: [...form.chains]
-			};
+		if (ok) {
+			const created = merchants.find((m) => m.merchantId === merchantIdOf(wanted));
+			reg = { handle: '', url: '', payTo: me };
+			if (created) await openMerchant(created);
+			else view = 'merchants';
 		}
 	}
 
-	async function enableOn(chain: ChainInfo) {
-		if (!link || !selected) return;
-		const source = selected.chains[0];
-		const data = createProductData(
-			source.salt,
-			source.payTo,
-			source.name,
-			source.plans.map((p) => ({
-				key: keyOf(p),
-				name: p.name,
-				price: p.price,
-				period: p.period,
-				credits: p.credits,
-				tier: p.tier
-			})),
-			source.membership
-		);
-		if (source.plans.some((p) => p.credits > 0n) && !chain.creditPacks)
-			return void (error = 'This network needs a credit-pack capable contract first.');
-		await onEach([chain], 'Enabling the product', (c) => send(link!, c, c.contract!, data));
-	}
-
-	async function changePlan(
-		planId: Hex,
-		change: {
-			name?: string;
-			price?: bigint;
-			period?: number;
-			active?: boolean;
-			credits?: bigint;
-			tier?: number;
-		}
-	) {
-		if (!link || !selected) return;
-		const product = selected;
-		const targets = product.chains.filter((cp) => cp.owner.toLowerCase() === me.toLowerCase());
-		await onEach(
-			targets.map((cp) => cp.chain),
-			'Updating the plan',
-			(chain) => {
-				const plan = product.chains
-					.find((cp) => cp.chain.chainId === chain.chainId)!
-					.plans.find((p) => p.planId === planId)!;
-				const data = setPlanData(product.productId, { ...plan, ...change });
-				return send(link!, chain, chain.contract!, data);
-			}
+	async function saveSettings() {
+		if (!merchant) return;
+		const issue = payToIssue(settings.payTo) ?? urlIssue(settings.url.trim(), LOCAL);
+		if (issue) return void (error = issue);
+		await run('Saving merchant settings', () =>
+			tx(setMerchantData(merchant!.merchantId, settings.payTo as Address, settings.url.trim()))
 		);
 	}
 
-	function addCreditPack() {
-		addingCredit = true;
-		editing = {
-			planId: planIdOf('credits'),
-			name: 'Credits',
-			price: 5_000_000n,
-			period: 0,
-			credits: 1000n,
-			tier: 0,
-			active: true,
-			stats: { revenue: 0n, fees: 0n, payments: 0, subscribers: 0 }
+	async function startTransfer(to: string) {
+		if (!merchant) return;
+		if (!isAddress(to)) return void (error = 'Enter the new owner’s address.');
+		await run(to === ZERO_ADDRESS ? 'Cancelling the transfer' : 'Starting the transfer', () =>
+			tx(transferMerchantData(merchant!.merchantId, to as Address))
+		);
+		newOwner = '';
+	}
+
+	async function accept() {
+		if (!net) return;
+		const wanted = acceptHandle.trim().toLowerCase().replace(/^@/, '');
+		const record = await findMerchant(net, wanted).catch(() => null);
+		if (!record) return void (error = `@${wanted} is not registered.`);
+		if (record.pendingOwner.toLowerCase() !== me.toLowerCase())
+			return void (error = `@${wanted} has no pending transfer to this wallet.`);
+		if (await run(`Accepting @${wanted}`, () => tx(acceptMerchantData(merchantIdOf(wanted)))))
+			acceptHandle = '';
+	}
+
+	function startProduct() {
+		productForm = {
+			key: '',
+			name: '',
+			items: [{ ...newItem('tier', 1), name: 'Pro', price: '5.00' }]
 		};
+		productAttempted = false;
+		error = '';
+		view = 'new-product';
 	}
 
-	async function createCreditPack(change: {
-		name: string;
-		price: bigint;
-		period: number;
-		credits: bigint;
-	}) {
-		if (!link || !selected) return;
-		const product = selected;
-		const planId = planIdOf(planKey(change.name));
-		if (product.chains.some((cp) => cp.plans.some((p) => p.planId === planId)))
-			return void (error = 'That plan key already exists. Choose another name.');
-		const targets = product.chains.filter((cp) => cp.owner.toLowerCase() === me.toLowerCase());
-		if (!targets.length || targets.some((cp) => !cp.chain.creditPacks))
-			return void (error =
-				'Credit packs require a new contract deployment on each network you own.');
-		await onEach(
-			targets.map((cp) => cp.chain),
-			'Creating the credit pack',
-			(chain) =>
-				send(
-					link!,
-					chain,
-					chain.contract!,
-					setPlanData(product.productId, { ...change, planId, active: true })
+	async function createProduct() {
+		if (!merchant) return;
+		productAttempted = true;
+		if (formIssues.length) return;
+		const key = productKey(productForm);
+		const ok = await run(`Creating ${handle}/${key}`, () =>
+			tx(
+				createProductData(
+					merchant!.merchantId,
+					key,
+					productForm.name.trim(),
+					productForm.items.map((d) => itemInput(d, dec))
 				)
+			)
+		);
+		if (ok) {
+			const created = products.find((p) => p.record.key === key);
+			if (created) await openProduct(created);
+			else view = 'merchant';
+		}
+	}
+
+	async function renameProduct() {
+		if (!detail || !rename.trim()) return;
+		await run('Renaming the product', () => tx(setProductData(detail!.productId, rename.trim())));
+	}
+
+	async function saveItem(draft: ItemDraft) {
+		const target = editor;
+		editor = undefined;
+		if (!target) return;
+		if (target.target === 'draft') {
+			if (target.index === undefined) productForm.items.push(draft);
+			else productForm.items[target.index] = draft;
+			return;
+		}
+		if (!detail) return;
+		await run(target.creating ? `Adding ${draft.name}` : `Saving ${draft.name}`, () =>
+			tx(setItemData(detail!.productId, itemInput(draft, dec)))
 		);
 	}
 
-	async function changePayee(payTo: string) {
-		if (!link || !selected || !/^0x[0-9a-fA-F]{40}$/.test(payTo))
-			return void (error = 'Enter an address.');
-		const product = selected;
-		await onEach(
-			product.chains
-				.filter((cp) => cp.owner.toLowerCase() === me.toLowerCase())
-				.map((cp) => cp.chain),
-			'Changing the payout address',
-			(chain) =>
-				send(
-					link!,
-					chain,
-					chain.contract!,
-					setProductData(product.productId, payTo as Address, product.name)
-				)
+	async function toggleItem(item: ItemSummary) {
+		if (!detail) return;
+		const draft = { ...draftFromItem(item, dec), active: !item.active };
+		await run(item.active ? `Stopping sales of ${item.name}` : `Selling ${item.name}`, () =>
+			tx(setItemData(detail!.productId, itemInput(draft, dec)))
 		);
 	}
 
@@ -388,21 +379,25 @@
 		setTimeout(() => (copied = ''), 1500);
 	}
 
-	function describePlan(p: { price: bigint; period: number; credits: bigint }): string {
-		return p.credits > 0n
-			? `$${usd(p.price)} / ${p.credits} credits (repeatable pack)`
-			: `$${usd(p.price)} ${periodLabel(p.period)}`;
+	const earned = (s: StatsRecord) => usd(s.revenue - s.fees, dec);
+
+	function terms(i: { kind: number; price: bigint; credits: bigint; level: number }): string {
+		const kind = KIND_NAME[i.kind];
+		if (kind === 'tier') return `$${usd(i.price, dec)}/mo · $${usd(i.price * 10n, dec)}/yr`;
+		if (kind === 'lifetime') return `$${usd(i.price, dec)} once`;
+		return `$${usd(i.price, dec)} · ${i.credits} credits`;
 	}
 
-	const missingChains = $derived(
-		selected
-			? chains.filter((c) => !selected!.chains.some((cp) => cp.chain.chainId === c.chainId))
-			: []
+	const productRef = $derived(detail ? `${handle}/${detail.record.key}` : '');
+	const prompt = $derived(productRef ? promptFor(productRef, origin) : '');
+	const domain = $derived(merchant ? domainOf(merchant.record.url, LOCAL) : null);
+	const pending = $derived(
+		merchant && merchant.record.pendingOwner.toLowerCase() !== ZERO_ADDRESS
+			? merchant.record.pendingOwner
+			: ''
 	);
-	const canEnable = $derived(
-		!!selected && selected.chains[0]?.creator.toLowerCase() === me.toLowerCase()
-	);
-	let newPayee = $state('');
+	const checkoutLink = (itemKey: string) =>
+		`${origin}/checkout?${new URLSearchParams({ product: productRef, item: itemKey })}`;
 </script>
 
 <svelte:head><title>Dashboard · sub3</title></svelte:head>
@@ -414,7 +409,7 @@
 			<div class="row account">
 				{#if link.kind === 'local'}<span class="pill">Local test wallet</span>{/if}
 				<span class="pill mono">{shortAddress(me)}</span>
-				{#if LOCAL && import.meta.env.DEV && link.kind !== 'local'}<button
+				{#if LOCAL_ANVIL && import.meta.env.DEV && link.kind !== 'local'}<button
 						class="ghost small"
 						onclick={useLocalWallet}
 						disabled={!!busy}>Use local test wallet</button
@@ -424,361 +419,338 @@
 		{/if}
 	</header>
 
-	{#if chainsLoading}
-		<p class="notice" role="status">Loading payment networks…</p>
-	{:else if chainsError}
+	{#if netLoading}
+		<p class="notice" role="status">Loading the payment network…</p>
+	{:else if netError}
 		<div class="card stack" role="alert">
-			<p class="error">{chainsError}</p>
+			<p class="error">{netError}</p>
 			<p class="small muted">API: {API}</p>
-			<button onclick={retryNetworks}>Retry networks</button>
+			<button onclick={retryNetwork}>Retry</button>
 		</div>
+	{:else if globals && net}
+		<p class="small muted globals">
+			{net.name} · {globals.merchants}
+			{globals.merchants === 1 ? 'merchant' : 'merchants'} · {globals.products}
+			{globals.products === 1 ? 'product' : 'products'} · ${usd(globals.totals.revenue, dec)} paid through
+			sub3
+		</p>
 	{/if}
 
 	{#if !link}
 		<div class="connect">
 			<h1>Dashboard</h1>
 			<p class="muted">
-				Connect the wallet that owns your products, or the one to create them with.
+				Connect the wallet that owns your merchant, or the one to register it with.
 			</p>
 			<div class="card raised">
-				{#if origin}<ConnectWallet {origin} purpose="manage your products" onlinked={linked} />{/if}
+				{#if origin}<ConnectWallet {origin} purpose="manage your merchant" onlinked={linked} />{/if}
 			</div>
 		</div>
-	{:else if view === 'list'}
+	{:else if view === 'merchants'}
 		<div class="row between">
-			<h2>Products</h2>
-			<button class="primary" onclick={() => (view = 'new')}>New product</button>
+			<h2>Merchants</h2>
+			<button class="primary" onclick={startRegister} disabled={!net}>Register a merchant</button>
 		</div>
-		{#if products.length === 0 && busy}
-			<div class="grid">
-				{#each [0, 1, 2] as i (i)}<div
-						class="skeleton"
-						style="height:118px;border-radius:14px"
-					></div>{/each}
-			</div>
-		{:else if products.length === 0}
+		{#if merchants.length === 0}
 			<div class="card empty">
-				<h3>No products yet</h3>
+				<h3>No merchant yet</h3>
 				<p class="muted">
-					Create one to start getting paid: a name, a price, and the networks you want.
+					A merchant is your permanent handle, such as <code>@acme</code>. Your products live under
+					it: <code>acme/app</code>. Registration costs $20 once.
 				</p>
-				<button class="primary" onclick={() => (view = 'new')}>Create your first product</button>
+				<button class="primary" onclick={startRegister} disabled={!net}>Register a merchant</button>
 			</div>
 		{/if}
 		<div class="grid">
-			{#each products as p (p.productId)}
-				<button class="card product" onclick={() => open(p)}>
-					<strong>{p.name || 'Untitled'}</strong>
-					<div class="row small">
-						{#each p.chains as cp (cp.chain.chainId)}<span class="pill">{cp.chain.name}</span
-							>{/each}
-					</div>
+			{#each merchants as m (m.merchantId)}
+				<button class="card tile" onclick={() => openMerchant(m)}>
+					<strong>@{m.record.handle}</strong>
+					<span class="small" class:good={!!m.verified} class:muted={!m.verified}
+						>{m.verified
+							? `${m.verified.domain} ✓`
+							: m.record.url
+								? 'domain not verified'
+								: 'no website'}</span
+					>
 					<div class="row small muted">
-						<span>${usd(p.totals.revenue - p.totals.fees)} earned</span>
-						<span>{p.totals.payments} payments</span>
-						<span>{p.totals.subscribers} subscribers</span>
+						<span>${earned(m.stats)} earned</span>
+						<span>{m.stats.payments} payments</span>
+						<span>{m.stats.customers} customers</span>
 					</div>
 				</button>
 			{/each}
 		</div>
-	{:else if view === 'new'}
-		<div class="creation-heading">
-			<div>
-				<h2>New product</h2>
-				<p class="muted">Set up what you sell and where payments go.</p>
+		<div class="card stack accept">
+			<h3>Accept a transfer</h3>
+			<p class="small muted">If someone is moving a merchant to this wallet, accept it here.</p>
+			<div class="row">
+				<input class="grow" bind:value={acceptHandle} placeholder="handle, e.g. acme" />
+				<button onclick={accept} disabled={!!busy || !acceptHandle.trim()}>Accept</button>
 			</div>
-			<a
-				class="small"
-				href={resolve('/examples/[...file]', { file: 'create-product.md' })}
-				target="_blank"
-				rel="noreferrer">Create with an agent ↗</a
+		</div>
+	{:else if view === 'register' && net}
+		<button class="back" onclick={() => (view = 'merchants')}>← Merchants</button>
+		<div class="card stack register">
+			<h2>Register a merchant</h2>
+			<div>
+				<label for="handle">Handle</label>
+				<div class="prefixed">
+					<span>@</span><input
+						id="handle"
+						bind:value={reg.handle}
+						placeholder="acme"
+						maxlength="32"
+						autocomplete="off"
+						oninput={() => (reg.handle = reg.handle.toLowerCase())}
+					/>
+				</div>
+				<p class="small muted">
+					3–32 lowercase letters, digits or hyphens. <strong>Permanent</strong>: it can never be
+					changed. Products are named after it, e.g. <code>{reg.handle || 'acme'}/app</code>.
+				</p>
+			</div>
+			<div>
+				<label for="url">Website (optional)</label>
+				<input id="url" bind:value={reg.url} placeholder="https://acme.com" />
+				<p class="small muted">
+					Its domain can be verified to show your logo and a ✓ at checkout. You can change it later.
+				</p>
+			</div>
+			<div>
+				<label for="payto">Payout address</label>
+				<input id="payto" class="mono" bind:value={reg.payTo} />
+				<p class="small muted">
+					Every payment for your products goes here. You can change it later.
+				</p>
+			</div>
+			<div class="fee row between">
+				<span>Registration fee (one-time, to sub3)</span>
+				<strong>{fee === undefined ? '…' : `$${usd(fee, dec)}`} {net.symbol}</strong>
+			</div>
+			{#if balance !== undefined}
+				<p
+					class="small"
+					class:warn={fee !== undefined && balance < fee}
+					class:muted={fee === undefined || balance >= fee}
+				>
+					Your balance: {usd(balance, dec)}
+					{net.symbol}{fee !== undefined && balance < fee ? ' — not enough for the fee.' : ''}
+				</p>
+			{/if}
+			{#if regAttempted && regIssues.length}
+				<ul class="issues" role="alert">
+					{#each regIssues as issue (issue)}<li>{issue}</li>{/each}
+				</ul>
+			{/if}
+			<button class="primary" onclick={register} disabled={!!busy}
+				>Pay {fee === undefined ? '' : `$${usd(fee, dec)} `}and register</button
 			>
 		</div>
-		<div class="create-layout">
-			<div class="creation-main stack">
-				<section class="card stack" aria-labelledby="product-details-title">
-					<h3 id="product-details-title">Product details</h3>
-					<div>
-						<label for="name">Product name</label><input
-							id="name"
-							bind:value={form.name}
-							placeholder="My App"
-							maxlength="64"
-						/>
-					</div>
-					<div>
-						<label for="payto">Payout address</label><input
-							id="payto"
-							class="mono"
-							bind:value={form.payTo}
-						/>
-						<p class="small muted">
-							Your connected wallet is filled in. Payments go here after the sub3 fee.
-						</p>
-					</div>
-				</section>
-				<section class="card stack" aria-labelledby="plans-title">
-					<div>
-						<h3 id="plans-title">Plans & credit packs</h3>
-						<p class="small muted">
-							Subscriptions unlock access for a period. Credit packs add usage credits.
-						</p>
-					</div>
-					{#each form.plans as plan, i (i)}
-						<div class="plan-row">
-							<div class="row between plan-heading">
-								<strong>{plan.name || `Plan ${i + 1}`}</strong>{#if form.plans.length > 1}<button
-										class="remove-plan"
-										onclick={() => form.plans.splice(i, 1)}
-										aria-label="Remove plan">Remove</button
-									>{/if}
-							</div>
-							<div class="plan-fields">
-								<div>
-									<label for={`plan-name-${i}`}>Plan name</label><input
-										id={`plan-name-${i}`}
-										bind:value={plan.name}
-										placeholder="e.g. Basic or Pro"
-										maxlength="64"
-									/>
-								</div>
-								<div>
-									<label for={`plan-price-${i}`}>Price (USDC)</label><input
-										id={`plan-price-${i}`}
-										aria-label="Price (USDC)"
-										bind:value={plan.price}
-										inputmode="decimal"
-										placeholder="5.00"
-									/>
-								</div>
-								<div>
-									<label for={`plan-type-${i}`}>Plan type</label><select
-										id={`plan-type-${i}`}
-										bind:value={plan.type}
-										><option value="subscription">Subscription</option><option value="credits"
-											>Credit pack</option
-										><option value="lifetime">Lifetime access</option></select
-									>
-								</div>
-								{#if plan.type === 'subscription'}
-									<div>
-										<label for={`plan-period-${i}`}>Billing period</label><select
-											id={`plan-period-${i}`}
-											aria-label="Billing period"
-											bind:value={plan.period}
-											>{#each PERIOD_CHOICES.filter(([s]) => s > 0) as [seconds, label] (seconds)}<option
-													value={seconds}>{label}</option
-												>{/each}</select
-										>
-									</div>
-									{#if membershipMode}<div class="tier-field">
-											<label for={`plan-tier-${i}`}>Upgrade level</label>
-											<div class="tier-control">
-												<input
-													id={`plan-tier-${i}`}
-													aria-label="Upgrade level"
-													type="number"
-													min="1"
-													max="4294967295"
-													bind:value={plan.tier}
-													aria-describedby={`plan-tier-help-${i}`}
-												/>
-												<p id={`plan-tier-help-${i}`} class="small muted">
-													Higher levels can be upgraded to immediately. For example: Basic = 1, Pro
-													= 2. Your app defines subscription allowances.
-												</p>
-											</div>
-										</div>{/if}
-								{:else if plan.type === 'credits'}
-									<div class="credits-field">
-										<label for={`plan-credits-${i}`}>Credits per pack</label><input
-											id={`plan-credits-${i}`}
-											bind:value={plan.credits}
-											inputmode="numeric"
-											placeholder="1000"
-										/>
-										<p class="small muted">
-											Each purchase adds this many credits. Your app manages balances and spending.
-										</p>
-									</div>
-								{:else}<p class="lifetime-note small muted">
-										One payment for permanent access. Recurring memberships belong in a separate
-										product.
-									</p>{/if}
-							</div>
-							<details class="developer-settings">
-								<summary>Developer settings</summary><label for={`plan-key-${i}`}>Plan key</label
-								><input
-									id={`plan-key-${i}`}
-									bind:value={plan.key}
-									placeholder={planKey(plan.name)}
-									maxlength="64"
-								/>
-								<p class="small muted">
-									Key in links and code: <code>{draftKey(plan)}</code>. Custom keys must be unique.
-								</p>
-							</details>
-						</div>
-					{/each}
-					<button class="add-plan" onclick={addPlan} disabled={form.plans.length >= 32}
-						>+ Add a plan</button
-					>
-				</section>
-				<section class="card stack" aria-labelledby="network-title">
-					<h3 id="network-title">Network</h3>
-					{#each chains as c (c.chainId)}<label class="check"
-							><input type="checkbox" value={c.chainId} bind:group={form.chains} />{c.name} · {c.symbol}</label
-						>{/each}
-					<p class="small muted">
-						{#if LOCAL}Local development uses test funds on your computer. It is separate from Arc
-							Testnet and mainnet.{:else}This environment uses its Arc network. Sandbox purchases
-							stay separate from production.{/if}
-					</p>
-				</section>
-			</div>
-			<aside class="card creation-review stack" aria-label="Product preview">
-				<div>
-					<p class="eyebrow">PREVIEW</p>
-					<h3>{form.name.trim() || 'Your product'}</h3>
-				</div>
-				{#each form.plans as plan, i (i)}<div class="preview-plan">
-						<strong>{plan.name.trim() || `Plan ${i + 1}`}</strong><span
-							>{parseUsd(plan.price) === null ? 'Set a price' : `$${plan.price}`}{plan.type ===
-							'subscription'
-								? ` / ${plan.period / 86400} days`
-								: plan.type === 'credits'
-									? ` · ${plan.credits || '0'} credits`
-									: ' · lifetime'}</span
-						>{#if membershipMode && plan.type === 'subscription'}<span class="small muted"
-								>Upgrade level {plan.tier || '—'}</span
-							>{/if}
-					</div>{/each}
-				{#if membershipMode && recurringCount > 1}<p class="small muted">
-						Higher level = immediate upgrade. Same level = change after expiry. Price does not
-						determine level.
-					</p>{/if}
-				<p class="small muted">
-					Creating a product costs only the network fee. sub3 charges 1% + $0.05 when a customer
-					pays.
-				</p>
-				{#if attempted && issues.length}<ul class="form-issues" role="alert">
-						{#each issues as issue (issue)}<li>{issue}</li>{/each}
-					</ul>{/if}
-				{#if error}<p class="error" role="alert">{error}</p>{/if}
-				<details class="agent-export">
-					<summary>Create directly with an agent</summary>
-					<p class="small muted">
-						Copy this configuration and follow the direct contract guide. The same product ID is
-						used.
-					</p>
-					<a
-						class="small"
-						href={resolve('/examples/[...file]', { file: 'create-product.md' })}
-						target="_blank"
-						rel="noreferrer">Open contract guide ↗</a
-					><button onclick={exportDefinition} disabled={!!busy}
-						>{definitionCopied ? 'JSON copied' : 'Copy JSON configuration'}</button
-					>{#if agentJson}<textarea
-							aria-label="Agent product configuration"
-							readonly
-							rows="7"
-							value={agentJson}
-							onfocus={(e) => e.currentTarget.select()}></textarea>{/if}
-				</details>
-				<button
-					class="primary"
-					onclick={create}
-					disabled={!!busy || chainsLoading || !chains.length}
-					>{busy.startsWith('Creating') ? 'Creating…' : 'Create product'}</button
-				><button
-					class="ghost"
-					onclick={() => {
-						view = 'list';
-						attempted = false;
-						error = '';
-					}}
-					disabled={!!busy}>Cancel</button
-				>
-			</aside>
-		</div>
-	{:else if selected}
-		<button onclick={() => (view = 'list')}>← Products</button>
+	{:else if view === 'merchant' && merchant}
+		<button class="back" onclick={() => (view = 'merchants')}>← Merchants</button>
 		<div class="card stack">
-			<h2>{selected.name || 'Untitled'}</h2>
-			<div class="small">
-				<span class="muted">Product id</span>
-				<code class="break">{selected.productId}</code>
-				<button class="linklike" onclick={() => copy(selected!.productId, 'id')}
-					>{copied === 'id' ? 'copied' : 'copy'}</button
-				>
+			<div class="row between">
+				<h2>@{handle}</h2>
+				<span class="small muted">since {date(merchant.record.registeredAt)}</span>
 			</div>
 			<div class="row stats">
 				<div>
-					<div class="big">${usd(selected.totals.revenue - selected.totals.fees)}</div>
+					<div class="big">${earned(merchant.stats)}</div>
 					<div class="muted small">earned</div>
 				</div>
 				<div>
-					<div class="big">${usd(selected.totals.revenue)}</div>
-					<div class="muted small">paid by users</div>
+					<div class="big">${usd(merchant.stats.revenue, dec)}</div>
+					<div class="muted small">paid by customers</div>
 				</div>
 				<div>
-					<div class="big">{selected.totals.payments}</div>
+					<div class="big">{merchant.stats.payments}</div>
 					<div class="muted small">payments</div>
 				</div>
 				<div>
-					<div class="big">{selected.totals.subscribers}</div>
-					<div class="muted small">subscribers</div>
+					<div class="big">{merchant.stats.customers}</div>
+					<div class="muted small">customers</div>
 				</div>
 			</div>
 		</div>
 
 		<div class="card stack">
-			<h3>Give this to your agent</h3>
-			<pre class="prompt">{promptFor(selected, describePlan)}</pre>
-			<button onclick={() => copy(promptFor(selected!, describePlan), 'prompt')}
-				>{copied === 'prompt' ? 'Copied' : 'Copy prompt'}</button
+			<div class="row between">
+				<h3>Products</h3>
+				<button class="primary" onclick={startProduct} disabled={!isOwner || !!busy}
+					>New product</button
+				>
+			</div>
+			{#if products.length === 0}<p class="muted">No products yet.</p>{/if}
+			<div class="grid">
+				{#each products as p (p.productId)}
+					<button class="card tile product" onclick={() => openProduct(p)}>
+						<strong>{p.record.name || p.record.key}</strong>
+						<code class="small">{handle}/{p.record.key}</code>
+						<div class="row small muted">
+							<span>${earned(p.stats)} earned</span>
+							<span>{p.stats.payments} payments</span>
+							<span>{p.stats.customers} customers</span>
+						</div>
+					</button>
+				{/each}
+			</div>
+		</div>
+
+		<div class="card stack">
+			<h3>Domain verification</h3>
+			{#if merchant.verified}
+				<p class="good">
+					<img class="vlogo" src={merchant.verified.logo} alt="" width="20" height="20" />
+					{merchant.verified.domain} ✓ verified. Checkout shows your logo and domain.
+				</p>
+			{:else}
+				<p class="small">
+					{merchant.verified === null ? 'Not verified.' : 'Verification status unavailable.'}
+					Checkout shows <code>@{handle}</code> with “domain not verified” until you verify.
+				</p>
+				<ol class="small steps">
+					<li>
+						Set your website below to an <code>https://</code> address{domain
+							? ` (now ${domain})`
+							: ''}.
+					</li>
+					<li>
+						Publish <code>https://{domain ?? 'your-domain'}/.well-known/sub3.json</code>:
+						<pre class="code">{wellKnown(handle)}</pre>
+					</li>
+					<li>
+						<code>logo</code> is a path on the same host, or an <code>https</code> URL: a png, jpeg, webp
+						or svg image of at most 256 KB.
+					</li>
+					<li>sub3 checks it within 10 minutes. Subdomains of the domain are covered too.</li>
+				</ol>
+				<button class="small" onclick={() => copy(wellKnown(handle), 'json')}
+					>{copied === 'json' ? 'Copied' : 'Copy sub3.json'}</button
+				>
+			{/if}
+		</div>
+
+		<div class="card stack">
+			<h3>Settings</h3>
+			<div>
+				<label for="set-payto">Payout address</label>
+				<input id="set-payto" class="mono" bind:value={settings.payTo} disabled={!isOwner} />
+			</div>
+			<div>
+				<label for="set-url">Website</label>
+				<input
+					id="set-url"
+					bind:value={settings.url}
+					placeholder="https://acme.com"
+					disabled={!isOwner}
+				/>
+			</div>
+			<button
+				onclick={saveSettings}
+				disabled={!isOwner ||
+					!!busy ||
+					(settings.payTo.toLowerCase() === merchant.record.payTo.toLowerCase() &&
+						settings.url.trim() === merchant.record.url)}>Save settings</button
 			>
 		</div>
 
 		<div class="card stack">
-			<h3>Plans</h3>
-			<button
-				onclick={addCreditPack}
-				disabled={!!busy || selected.chains.some((cp) => !cp.chain.creditPacks)}
-				>Add credit pack</button
-			>
+			<h3>Transfer ownership</h3>
+			<p class="small muted">
+				Moves @{handle} and all its products to another wallet. The new owner must accept it in their
+				dashboard.
+			</p>
+			{#if pending}
+				<p class="notice small">
+					Waiting for <span class="mono">{shortAddress(pending)}</span> to accept.
+				</p>
+				<button onclick={() => startTransfer(ZERO_ADDRESS)} disabled={!isOwner || !!busy}
+					>Cancel transfer</button
+				>
+			{:else}
+				<div class="row">
+					<input class="mono grow" bind:value={newOwner} placeholder="New owner 0x…" />
+					<button onclick={() => startTransfer(newOwner)} disabled={!isOwner || !!busy || !newOwner}
+						>Start transfer</button
+					>
+				</div>
+			{/if}
+		</div>
+	{:else if view === 'new-product' && merchant}
+		<button class="back" onclick={() => (view = 'merchant')}>← @{handle}</button>
+		<div class="card stack">
+			<h2>New product</h2>
+			<div class="two">
+				<div>
+					<label for="product-name">Name</label>
+					<input
+						id="product-name"
+						bind:value={productForm.name}
+						placeholder="My App"
+						maxlength="64"
+					/>
+				</div>
+				<div>
+					<label for="product-key">Key</label>
+					<input
+						id="product-key"
+						class="mono"
+						bind:value={productForm.key}
+						placeholder={slugKey(productForm.name) || 'app'}
+						maxlength="32"
+					/>
+				</div>
+			</div>
+			<p class="small muted">
+				Permanent reference: <code>{handle}/{productKey(productForm) || '…'}</code>. The name can
+				change later; the key cannot.
+			</p>
+		</div>
+		<div class="card stack">
+			<div class="row between">
+				<h3>Items</h3>
+				<button
+					onclick={() =>
+						(editor = {
+							draft: newItem(
+								'tier',
+								Math.max(
+									0,
+									...productForm.items.map((d) => (d.kind === 'tier' ? Number(d.level) : 0))
+								) + 1
+							),
+							creating: true,
+							target: 'draft'
+						})}
+					disabled={productForm.items.length >= 32}>+ Add item</button
+				>
+			</div>
+			<p class="small muted">
+				Tiers are monthly memberships (12 months cost 10); a higher level upgrades at once. Lifetime
+				items are bought once. Credit packs can be bought again and again.
+			</p>
+			{#if productForm.items.length === 0}<p class="muted">
+					No items yet. You can add them later too.
+				</p>{/if}
 			<div class="table-wrap">
 				<table>
-					<thead
-						><tr
-							><th>Plan</th><th>Key</th><th>Price</th><th>Payments</th><th>On sale</th><th></th></tr
-						></thead
-					>
 					<tbody>
-						{#each selected.chains[0].plans as plan (plan.planId)}
+						{#each productForm.items as d, i (i)}
+							{@const input = itemInput(d, dec)}
 							<tr>
-								<td>{plan.name}</td>
-								<td><code>{keyOf(plan)}</code></td>
-								<td>{describePlan(plan)}</td>
-								<td
-									>{selected.chains.reduce(
-										(n, cp) =>
-											n + (cp.plans.find((p) => p.planId === plan.planId)?.stats.payments ?? 0),
-										0
-									)}</td
-								>
-								<td>{plan.active ? 'yes' : 'no'}</td>
-								<td class="row">
+								<td><strong>{d.name}</strong></td>
+								<td><code>{draftKey(d)}</code></td>
+								<td>{d.kind}{d.kind === 'tier' ? ` · level ${d.level}` : ''}</td>
+								<td>{terms(input)}</td>
+								<td class="row actions">
 									<button
-										onclick={() => {
-											addingCredit = false;
-											editing = plan;
-										}}
-										disabled={!!busy}>Edit</button
+										class="small"
+										onclick={() =>
+											(editor = { draft: d, creating: true, target: 'draft', index: i })}
+										>Edit</button
 									>
-									<button
-										onclick={() => changePlan(plan.planId, { active: !plan.active })}
-										disabled={!!busy}>{plan.active ? 'Stop selling' : 'Sell'}</button
+									<button class="small" onclick={() => productForm.items.splice(i, 1)}
+										>Remove</button
 									>
 								</td>
 							</tr>
@@ -786,100 +758,201 @@
 					</tbody>
 				</table>
 			</div>
-			<p class="small muted">Changes apply on every network where you own the product.</p>
+		</div>
+		{#if productAttempted && formIssues.length}
+			<ul class="issues" role="alert">
+				{#each formIssues as issue (issue)}<li>{issue}</li>{/each}
+			</ul>
+		{/if}
+		<div class="row">
+			<button class="primary" onclick={createProduct} disabled={!!busy}>Create product</button>
+			<button class="ghost" onclick={() => (view = 'merchant')} disabled={!!busy}>Cancel</button>
+		</div>
+	{:else if view === 'product' && detail && merchant}
+		<button class="back" onclick={() => (view = 'merchant')}>← @{handle}</button>
+		<div class="card stack">
+			<h2>{detail.record.name || detail.record.key}</h2>
+			<div class="small">
+				<code class="ref">{productRef}</code>
+				<span class="muted">· id</span>
+				<code class="break">{detail.productId}</code>
+				<button class="linklike" onclick={() => copy(detail!.productId, 'id')}
+					>{copied === 'id' ? 'copied' : 'copy'}</button
+				>
+			</div>
+			<div class="row stats">
+				<div>
+					<div class="big">${earned(detail.stats)}</div>
+					<div class="muted small">earned</div>
+				</div>
+				<div>
+					<div class="big">${usd(detail.stats.revenue, dec)}</div>
+					<div class="muted small">paid by customers</div>
+				</div>
+				<div>
+					<div class="big">{detail.stats.payments}</div>
+					<div class="muted small">payments</div>
+				</div>
+				<div>
+					<div class="big">{detail.stats.customers}</div>
+					<div class="muted small">customers</div>
+				</div>
+			</div>
 		</div>
 
 		<div class="card stack">
-			<h3>Network</h3>
-			{#each selected.chains as cp (cp.chain.chainId)}
-				<div class="row between small">
-					<span
-						><strong>{cp.chain.name}</strong> · pays {shortAddress(cp.payTo)} · owner {shortAddress(
-							cp.owner
-						)}</span
+			<h3>Give this to your agent</h3>
+			<pre class="prompt">{prompt}</pre>
+			<button onclick={() => copy(prompt, 'prompt')}
+				>{copied === 'prompt' ? 'Copied' : 'Copy prompt'}</button
+			>
+		</div>
+
+		<div class="card stack">
+			<div class="row between">
+				<h3>Items</h3>
+				<button
+					onclick={() =>
+						(editor = {
+							draft: newItem(
+								'tier',
+								Math.max(
+									0,
+									...detail!.items.map((i) => (KIND_NAME[i.kind] === 'tier' ? i.level : 0))
+								) + 1
+							),
+							creating: true,
+							target: 'chain'
+						})}
+					disabled={!isOwner || !!busy || detail.items.length >= 32}>Add item</button
+				>
+			</div>
+			<div class="table-wrap">
+				<table>
+					<thead
+						><tr
+							><th>Item</th><th>Key</th><th>Kind</th><th>Price</th><th>Sales</th><th>On sale</th><th
+							></th></tr
+						></thead
 					>
-					<span class="muted"
-						>${usd(cp.stats.revenue - cp.stats.fees)} · {cp.stats.payments} payments</span
-					>
-				</div>
-			{/each}
-			{#if missingChains.length}
-				<div class="row">
-					{#each missingChains as c (c.chainId)}
-						<button onclick={() => enableOn(c)} disabled={!!busy || !canEnable}
-							>Enable on {c.name}</button
-						>
-					{/each}
-				</div>
-				{#if !canEnable}<p class="small muted">
-						Only the wallet that created the product can enable it on more networks.
-					</p>{/if}
-			{/if}
+					<tbody>
+						{#each detail.items as item (item.itemId)}
+							<tr>
+								<td>{item.name}</td>
+								<td><code>{item.key}</code></td>
+								<td
+									>{KIND_NAME[item.kind]}{KIND_NAME[item.kind] === 'tier'
+										? ` · level ${item.level}`
+										: ''}</td
+								>
+								<td>{terms(item)}</td>
+								<td
+									>{item.stats.payments} · ${usd(item.stats.revenue, dec)} · {item.stats.customers}
+									{item.stats.customers === 1 ? 'customer' : 'customers'}</td
+								>
+								<td>{item.active ? 'yes' : 'no'}</td>
+								<td class="row actions">
+									<button
+										class="small"
+										onclick={() =>
+											(editor = {
+												draft: draftFromItem(item, dec),
+												creating: false,
+												target: 'chain'
+											})}
+										disabled={!isOwner || !!busy}>Edit</button
+									>
+									<button
+										class="small"
+										onclick={() => toggleItem(item)}
+										disabled={!isOwner || !!busy}>{item.active ? 'Stop selling' : 'Sell'}</button
+									>
+									<button class="small" onclick={() => copy(checkoutLink(item.key), item.key)}
+										>{copied === item.key ? 'Copied' : 'Checkout link'}</button
+									>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			<p class="small muted">
+				Items can be stopped and resumed, never deleted. Kind and key never change.
+			</p>
+		</div>
+
+		<div class="card stack">
+			<h3>Name</h3>
 			<div class="row">
-				<input class="mono grow" bind:value={newPayee} placeholder="New payout address 0x…" />
-				<button onclick={() => changePayee(newPayee)} disabled={!!busy}
-					>Change payout address</button
+				<input class="grow" bind:value={rename} maxlength="64" disabled={!isOwner} />
+				<button
+					onclick={renameProduct}
+					disabled={!isOwner || !!busy || !rename.trim() || rename.trim() === detail.record.name}
+					>Rename</button
 				>
 			</div>
 		</div>
 
 		<div class="card stack">
 			<h3>Latest payments</h3>
-			{#if payments.length === 0}<p class="muted">None yet.</p>{/if}
-			<div class="table-wrap">
-				<table class="small">
-					<thead
-						><tr
-							><th>When</th><th>Network</th><th>Plan</th><th>For</th><th>Paid</th><th>You got</th
-							></tr
-						></thead
-					>
-					<tbody>
-						{#each payments as pay, i (i)}
-							<tr>
-								<td>{new Date(pay.paidAt * 1000).toLocaleString()}</td>
-								<td>{pay.chain.name}</td>
-								<td
-									>{selected.chains[0].plans.find((p) => p.planId === pay.planId)?.name ?? '—'} ×{pay.periods}</td
-								>
-								<td class="mono">{shortAddress(pay.beneficiary)}</td>
-								<td>${usd(pay.amount)}</td>
-								<td>${usd(pay.amount - pay.fee)}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+			{#if receipts.length === 0}<p class="muted">None yet.</p>{/if}
+			{#if receipts.length}
+				<div class="table-wrap">
+					<table class="small">
+						<thead
+							><tr
+								><th>When</th><th>Item</th><th>Type</th><th>For</th><th>Paid</th><th>You got</th
+								></tr
+							></thead
+						>
+						<tbody>
+							{#each receipts as r (r.payer + r.orderId)}
+								{@const it = detail.items.find((i) => i.itemId === r.order.itemId)}
+								{@const kind = KIND_NAME[r.order.kind]}
+								<tr>
+									<td>{new Date(r.order.paidAt * 1000).toLocaleString()}</td>
+									<td
+										>{it?.name ?? '—'}{kind === 'tier'
+											? ` × ${r.order.units} mo`
+											: kind === 'pack'
+												? ` × ${r.order.units}`
+												: ''}</td
+									>
+									<td>{kind === 'tier' ? ACTION_NAME[r.order.action] : kind}</td>
+									<td class="mono">{shortAddress(r.order.beneficiary)}</td>
+									<td>${usd(r.order.amount, dec)}</td>
+									<td>${usd(quote('pack', r.order.amount, 1, dec).net, dec)}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
 		</div>
 	{/if}
 
-	{#if editing && selected}
-		<PlanEditor
-			plan={editing}
-			creating={addingCredit}
-			networks={selected.chains
-				.filter((cp) => cp.owner.toLowerCase() === me.toLowerCase())
-				.map((cp) => cp.chain.name)}
-			onclose={() => (editing = undefined)}
-			onsave={(change) => {
-				const planId = editing!.planId;
-				editing = undefined;
-				if (addingCredit) createCreditPack(change);
-				else changePlan(planId, change);
-			}}
+	{#if editor}
+		<ItemEditor
+			item={editor.draft}
+			decimals={dec}
+			creating={editor.creating}
+			takenKeys={editor.target === 'chain'
+				? (detail?.items.map((i) => i.key) ?? [])
+				: productForm.items
+						.filter((_, i) => editor?.target !== 'draft' || i !== editor.index)
+						.map(draftKey)}
+			onclose={() => (editor = undefined)}
+			onsave={saveItem}
 		/>
 	{/if}
 
 	{#if origin}<PhoneStatus {link} {origin} onrelink={(l) => (link = l)} />{/if}
 
-	{#if busy}<p class="notice">{busy}</p>{/if}
-	{#if error && view !== 'new'}<p class="error">{error}</p>{/if}
+	{#if busy}<p class="notice" role="status">{busy}</p>{/if}
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
 </main>
 
 <style>
-	.between {
-		justify-content: space-between;
-	}
 	.home {
 		color: var(--text);
 		display: inline-flex;
@@ -892,6 +965,9 @@
 	}
 	.account {
 		gap: 6px;
+	}
+	.globals {
+		margin: 0;
 	}
 	.connect {
 		max-width: 460px;
@@ -909,195 +985,84 @@
 		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 		gap: 12px;
 	}
-	.product {
+	.tile {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 8px;
 		text-align: left;
 		background: var(--surface);
+		height: auto;
 	}
-	.creation-heading {
+	.back {
+		align-self: flex-start;
+	}
+	.register {
+		max-width: 560px;
+	}
+	.prefixed {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-	}
-	.creation-heading p {
-		margin: 4px 0 0;
-	}
-	.create-layout {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 280px;
-		gap: 20px;
-		align-items: start;
-	}
-	.creation-main {
-		min-width: 0;
-	}
-	.creation-main h3,
-	.creation-review h3 {
-		margin: 0;
-	}
-	.plan-row {
-		border: 1px solid var(--line);
-		border-radius: 12px;
-		padding: 16px;
+		border: 1px solid var(--line-strong);
+		border-radius: 10px;
 		background: var(--surface);
+		padding-left: 12px;
 	}
-	.plan-heading strong {
-		min-width: 0;
-		overflow-wrap: anywhere;
+	.prefixed:focus-within {
+		outline: 2px solid var(--accent);
+		outline-offset: -1px;
 	}
-	.plan-heading {
-		margin-bottom: 12px;
-		min-height: 28px;
-	}
-	.remove-plan {
-		width: auto;
-		height: auto;
-		min-height: 28px;
-		padding: 2px 6px;
-		border: 0;
-		background: none;
-		color: var(--muted);
-		font-size: 0.8rem;
-	}
-	.plan-fields {
-		display: grid;
-		grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
-		gap: 14px 12px;
-	}
-	.plan-fields > div {
-		min-width: 0;
-	}
-	.plan-fields label {
-		font-size: 0.8rem;
-	}
-	.tier-field {
-		grid-column: span 2;
-	}
-	.tier-control {
-		display: grid;
-		grid-template-columns: 76px minmax(0, 1fr);
-		gap: 10px;
-		align-items: start;
-	}
-	.tier-control p {
-		margin: 0;
-		line-height: 1.5;
-		font-size: 0.75rem;
-	}
-	.credits-field {
-		grid-column: 1 / -1;
-		max-width: 320px;
-	}
-	.credits-field p {
-		margin: 6px 0 0;
-	}
-	.lifetime-note {
-		grid-column: 1 / -1;
-		margin: 0;
-	}
-	.developer-settings {
-		margin-top: 14px;
-		border-top: 1px solid var(--line);
-		padding-top: 10px;
-		font-size: 0.8rem;
+	.prefixed span {
 		color: var(--muted);
 	}
-	.developer-settings summary {
-		cursor: pointer;
+	.prefixed input {
+		border: none;
+		outline: none;
+		padding-left: 4px;
 	}
-	.developer-settings label {
-		margin-top: 10px;
+	.fee {
+		background: var(--surface-2);
+		border-radius: 10px;
+		padding: 12px;
 	}
-	.developer-settings p {
-		margin: 6px 0 0;
-	}
-	.add-plan {
-		width: 100%;
-		border-style: dashed;
-	}
-	.creation-review {
-		overflow-wrap: anywhere;
-		position: sticky;
-		top: 20px;
-	}
-	.eyebrow {
-		color: var(--muted);
-		font-size: 0.7rem;
-		letter-spacing: 0.08em;
-		margin: 0 0 6px;
-	}
-	.preview-plan {
+	.two {
 		display: grid;
-		gap: 4px;
-		padding-bottom: 12px;
-		border-bottom: 1px solid var(--line);
-		font-size: 0.9rem;
-		overflow-wrap: anywhere;
+		grid-template-columns: 1fr 1fr;
+		gap: 12px;
 	}
-	.agent-export {
-		font-size: 0.8rem;
-	}
-	.agent-export summary {
-		cursor: pointer;
-	}
-	.agent-export p {
-		margin-top: 10px;
-	}
-	.agent-export button,
-	.agent-export textarea {
-		width: 100%;
-		margin-top: 10px;
-	}
-	.agent-export textarea {
-		font-size: 0.7rem;
-	}
-	.creation-review > button {
-		width: 100%;
-	}
-	.creation-review > p {
-		margin-bottom: 0;
-	}
-	.form-issues {
+	.issues {
 		color: var(--bad);
 		padding-left: 18px;
-		font-size: 0.8rem;
+		font-size: 0.85rem;
 		line-height: 1.6;
 	}
-	@media (max-width: 900px) {
-		.create-layout {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.creation-review {
-			overflow-wrap: anywhere;
-			position: static;
-		}
+	.steps {
+		padding-left: 18px;
+		line-height: 1.7;
+		margin: 0;
 	}
-	@media (max-width: 560px) {
-		.plan-fields {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.tier-field {
-			grid-column: auto;
-		}
-		.creation-heading {
-			align-items: flex-start;
-			flex-direction: column;
-		}
+	.code,
+	.prompt {
+		white-space: pre-wrap;
+		background: var(--surface-2);
+		padding: 10px 12px;
+		border-radius: 8px;
+		font-family: var(--mono);
+		font-size: 0.85em;
+		margin: 6px 0;
 	}
-
-	.check {
-		display: flex;
-		gap: 8px;
-		align-items: center;
-		color: var(--text);
-		font-size: 1em;
+	.vlogo {
+		vertical-align: middle;
+		border-radius: 4px;
 	}
-	.check input {
-		width: auto;
+	.actions {
+		gap: 6px;
+		flex-wrap: nowrap;
+	}
+	.actions button {
+		height: 30px;
+		padding: 0 10px;
+		white-space: nowrap;
 	}
 	.stats > div {
 		flex: 1 1 120px;
@@ -1106,14 +1071,8 @@
 		font-size: 1.5em;
 		font-weight: 700;
 	}
-	.prompt {
-		white-space: pre-wrap;
-		background: var(--surface-2);
-		padding: 12px;
-		border-radius: 8px;
-		font-family: var(--mono);
-		font-size: 0.85em;
-		margin: 0;
+	.ref {
+		font-weight: 600;
 	}
 	.break {
 		word-break: break-all;
@@ -1125,8 +1084,14 @@
 		background: none;
 		border: none;
 		padding: 0 4px;
+		height: auto;
 		color: var(--accent);
 		text-decoration: underline;
 		font-size: inherit;
+	}
+	@media (max-width: 560px) {
+		.two {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

@@ -9,7 +9,7 @@
 	<title>sub3 · Get paid in USDC for what you build</title>
 	<meta
 		name="description"
-		content="Wallet sign-in and subscriptions for anything you build. One prompt to your coding agent; payments land in your wallet."
+		content="Wallet sign-in, memberships, lifetime purchases and credit packs for anything you build. One prompt to your coding agent; payments land in your wallet."
 	/>
 </svelte:head>
 
@@ -19,8 +19,8 @@
 	<section class="hero">
 		<h1>Get paid for what you build.</h1>
 		<p class="lead">
-			Wallet sign-in and subscriptions in USDC. Paste one prompt into your coding agent; payments
-			land straight in your wallet.
+			Wallet sign-in, monthly or yearly memberships, lifetime purchases and credit packs in USDC.
+			Paste one prompt into your coding agent; payments land straight in your wallet.
 		</p>
 		<div class="row">
 			<a class="button primary large" href={resolve('/dashboard')}>Create a product</a>
@@ -30,25 +30,26 @@
 
 	<section class="prompt card raised" aria-label="The prompt you give your agent">
 		<div class="bar"><span></span><span></span><span></span><em>prompt for your agent</em></div>
-		<pre><span class="k">Add sub3 wallet login and paid subscriptions to this project.</span>
-Read and follow {SITE}/llms.txt.
-Product: <span class="v">0x840e…8c04</span>
-Plans: <span class="v">pro ($5.00 every month)</span></pre>
+		<pre><span class="k"
+				>Integrate sub3 product <span class="v">acme/app</span
+				> into this app following {SITE}/llms.txt</span
+			></pre>
 	</section>
 
 	<section class="grid three">
 		<div>
 			<span class="num">1</span>
-			<h3>Create a product</h3>
+			<h3>Register and create a product</h3>
 			<p class="muted">
-				Name it and set your plans on Arc. It lives on chain, owned by your wallet.
+				Claim your handle (@acme, $20 once), then add tiers, lifetime items and credit packs to
+				acme/app. It lives on Arc, owned by your wallet.
 			</p>
 		</div>
 		<div>
 			<span class="num">2</span>
 			<h3>Paste the prompt</h3>
 			<p class="muted">
-				Your agent adds sign-in, checkout and the paywall. Any language, any framework.
+				Your agent adds sign-in, checkout and access checks. Any language, any framework.
 			</p>
 		</div>
 		<div>
@@ -76,8 +77,8 @@ Plans: <span class="v">pro ($5.00 every month)</span></pre>
 		<div class="card">
 			<h3>1% + $0.05</h3>
 			<p class="muted">
-				Per payment, nothing else. USDC on Arc Mainnet for production; Arc Testnet for sandbox
-				testing.
+				Per payment, nothing else. A year of membership costs ten months. USDC on Arc; the sandbox
+				runs on Arc Testnet.
 			</p>
 		</div>
 	</section>

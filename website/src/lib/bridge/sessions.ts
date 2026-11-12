@@ -83,7 +83,10 @@ export class Bridge extends EventTarget {
 	prompt: ConnectPrompt | undefined;
 
 	#saved: Saved[] = load();
-	#live = new Map<string, { connection: ReturnType<typeof connect>; wallet: ReferenceWallet; store: WalletStore }>();
+	#live = new Map<
+		string,
+		{ connection: ReturnType<typeof connect>; wallet: ReferenceWallet; store: WalletStore }
+	>();
 
 	constructor(provider: Eip1193Provider, accounts: string[], chain: string) {
 		super();
@@ -161,7 +164,12 @@ export class Bridge extends EventTarget {
 					this.#askConnect(saved, params, offered, origin, cancelled),
 				approve: async (request: Request) => {
 					// The wallet app asks the user itself; the bridge shows what is happening.
-					this.#log({ at: Date.now(), session: saved.id, origin: request.origin, method: request.method });
+					this.#log({
+						at: Date.now(),
+						session: saved.id,
+						origin: request.origin,
+						method: request.method
+					});
 					return true;
 				}
 			}
@@ -195,8 +203,14 @@ export class Bridge extends EventTarget {
 		if (!approved) return [];
 		// The wallet app's own connection prompt, if it has not connected this page yet.
 		try {
-			const accounts = (await this.signer.provider.request({ method: 'eth_requestAccounts' })) as string[];
-			this.signer.accounts.splice(0, this.signer.accounts.length, ...accounts.map((a) => a.toLowerCase()));
+			const accounts = (await this.signer.provider.request({
+				method: 'eth_requestAccounts'
+			})) as string[];
+			this.signer.accounts.splice(
+				0,
+				this.signer.accounts.length,
+				...accounts.map((a) => a.toLowerCase())
+			);
 			this.signer.chain = await currentChain(this.signer.provider);
 			for (const live of this.#live.values()) live.store.chains.eip155 = this.signer.chain;
 		} catch {
@@ -206,7 +220,11 @@ export class Bridge extends EventTarget {
 	}
 
 	#accountsChanged(list: string[]): void {
-		this.signer.accounts.splice(0, this.signer.accounts.length, ...list.map((a) => a.toLowerCase()));
+		this.signer.accounts.splice(
+			0,
+			this.signer.accounts.length,
+			...list.map((a) => a.toLowerCase())
+		);
 		for (const { wallet } of this.#live.values()) {
 			// No account left: the wallet app disconnected this page; the sessions stay, unapproved (core §4.2).
 			if (this.signer.accounts.length === 0) wallet.revoke();

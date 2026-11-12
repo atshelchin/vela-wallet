@@ -7,11 +7,13 @@ import { sveltekit } from '@sveltejs/kit/vite';
 export default defineConfig(({ mode, command }) => {
 	const env = loadEnv(mode, process.cwd(), 'PUBLIC_');
 	const environment = env.PUBLIC_SUB3_ENVIRONMENT ?? (command === 'serve' ? 'local' : 'production');
+	// Only the isolated Anvil stack (npm run dev -- --anvil) has unlocked accounts behind /__local/rpc.
+	const anvil = environment === 'local' && env.PUBLIC_SUB3_LOCAL_CHAIN === 'anvil';
 	// The API and relay this build talks to: api.sub3.dev, or a local `wrangler dev` (PUBLIC_SUB3_API).
 	const api = new URL(
 		env.PUBLIC_SUB3_API ??
 			(command === 'serve' || environment === 'local'
-				? 'http://127.0.0.1:8789'
+				? 'http://127.0.0.1:8317'
 				: environment === 'sandbox'
 					? 'https://sub3-api-testnet.atshelchin.workers.dev'
 					: 'https://api.sub3.dev')
@@ -29,7 +31,7 @@ export default defineConfig(({ mode, command }) => {
 				if (!request.url?.startsWith('/__local/rpc')) return next();
 				// Prevent other websites from submitting transactions to unlocked development accounts.
 				if (
-					environment !== 'local' ||
+					!anvil ||
 					request.method !== 'POST' ||
 					request.headers.origin !== `http://${request.headers.host}` ||
 					!request.headers['content-type']?.startsWith('application/json')
@@ -46,8 +48,10 @@ export default defineConfig(({ mode, command }) => {
 	return {
 		envPrefix: ['VITE_', 'PUBLIC_'],
 		server: {
+			// The contract ABI lives in the repository's interfaces/ (imported by src/lib/contract.ts).
+			fs: { allow: ['../interfaces'] },
 			proxy:
-				command === 'serve' && environment === 'local'
+				command === 'serve' && anvil
 					? { '/__local/rpc': { target: 'http://127.0.0.1:8547', rewrite: () => '/' } }
 					: undefined
 		},
@@ -70,7 +74,8 @@ export default defineConfig(({ mode, command }) => {
 						'default-src': ['self'],
 						'script-src': ['self', 'wasm-unsafe-eval'],
 						'style-src': ['self', 'unsafe-inline'],
-						'img-src': ['self', 'data:', 'https:'],
+						// Verified merchant logos come from the API (https:, or a local API over http).
+						'img-src': ['self', 'data:', 'https:', api.origin as HostSource],
 						'connect-src': ['self', ...apiSources],
 						'font-src': ['self'],
 						'object-src': ['none'],

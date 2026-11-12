@@ -2,7 +2,7 @@
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
-	import { SANDBOX, LOCAL } from '#lib/config.ts';
+	import { SANDBOX, LOCAL, LOCAL_ANVIL } from '#lib/config.ts';
 
 	let { children }: LayoutProps = $props();
 </script>
@@ -15,7 +15,9 @@
 
 {#if LOCAL}
 	<aside class="sandbox" aria-label="Local development">
-		Local development · Local API and test chain · No real payments.
+		{LOCAL_ANVIL
+			? 'Local development · Anvil chain, mock USDC · No real payments.'
+			: 'Local development · Arc Testnet, test USDC · No real payments.'}
 	</aside>
 {:else if SANDBOX}
 	<aside class="sandbox" aria-label="Sandbox environment">

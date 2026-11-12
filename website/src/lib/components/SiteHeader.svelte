@@ -1,12 +1,13 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Logo from './Logo.svelte';
 </script>
 
 <header class="site">
-	<a href="/" class="home" aria-label="sub3 home"><Logo size={24} /></a>
+	<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
 	<nav>
-		<a href="/llms.txt">llms.txt</a>
-		<a class="button primary" href="/dashboard">Dashboard</a>
+		<a href={resolve('/llms.txt')}>llms.txt</a>
+		<a class="button primary" href={resolve('/dashboard')}>Dashboard</a>
 	</nav>
 </header>
 

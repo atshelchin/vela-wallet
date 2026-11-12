@@ -1,4 +1,13 @@
-// One isolated local stack. Public Arc deployments never run through this script.
+// The local development stack: the API on 8317 and the site on 5317.
+//
+//   npm run dev                 Arc Testnet, with the local-development contract in deployments/local.json (its own
+//                               contract and EOA treasury, separate from the sandbox). Use a real wallet with test
+//                               USDC (https://faucet.circle.com). The RPC is ARC_TESTNET_RPC_URL from the
+//                               environment or contracts/.env, else the public endpoint.
+//   npm run dev -- --anvil      An isolated Anvil chain on 8547 with a mock USDC, a freshly deployed contract and the
+//                               demo merchant; for automated end-to-end tests and offline work. Never touches a
+//                               public chain.
+//   --services                  API (and Anvil) only, no Vite.  npm run dev:fund -- 0x…  funds a wallet on Anvil.
 import { spawn } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -6,14 +15,24 @@ import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { createPublicClient, createWalletClient, http, isAddress, parseEther } from 'viem';
+import {
+	createPublicClient,
+	createWalletClient,
+	http,
+	isAddress,
+	keccak256,
+	parseEther,
+	toBytes
+} from 'viem';
 
+const ANVIL = process.argv.includes('--anvil');
+const SERVICES = process.argv.includes('--services');
 const website = fileURLToPath(new URL('..', import.meta.url));
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const local = join(root, '.local');
 const rpc = 'http://127.0.0.1:8547';
-const api = 'http://127.0.0.1:8789';
-const site = 'http://localhost:5173';
+const api = 'http://127.0.0.1:8317';
+const site = 'http://localhost:5317';
 const children = [];
 let stopping = false;
 
@@ -73,6 +92,67 @@ async function ready(url, child, jsonRpc = false) {
 	}
 	throw Error(`Local service did not become ready: ${url}`);
 }
+/** The demo merchant and product of a fresh local deployment: one item of each kind. */
+const DEMO = {
+	handle: 'demo',
+	key: 'app',
+	name: 'Demo App',
+	items: [
+		{
+			kind: 1,
+			level: 1,
+			price: 5_000_000n,
+			credits: 0n,
+			active: true,
+			key: 'basic',
+			name: 'Basic'
+		},
+		{ kind: 1, level: 2, price: 20_000_000n, credits: 0n, active: true, key: 'pro', name: 'Pro' },
+		{
+			kind: 2,
+			level: 0,
+			price: 99_000_000n,
+			credits: 0n,
+			active: true,
+			key: 'forever',
+			name: 'Forever'
+		},
+		{
+			kind: 3,
+			level: 0,
+			price: 5_000_000n,
+			credits: 1000n,
+			active: true,
+			key: 'credits',
+			name: '1,000 credits'
+		}
+	]
+};
+
+/** Registers @demo (paying the $20 fee with freshly minted mock USDC) and creates demo/app. */
+async function seed({ wallet, client, account, token, contract, tokenAbi, abi }) {
+	const write = async (address, contractAbi, functionName, args) => {
+		const hash = await wallet.writeContract({
+			address,
+			abi: contractAbi,
+			functionName,
+			args,
+			chain: null
+		});
+		const receipt = await client.waitForTransactionReceipt({ hash });
+		if (receipt.status !== 'success') throw Error(`${functionName} failed`);
+	};
+	await write(token, tokenAbi, 'mint', [account, 1_000_000_000n]);
+	await write(token, tokenAbi, 'approve', [contract, 100_000_000n]);
+	await write(contract, abi, 'registerMerchant', [DEMO.handle, '', account]);
+	await write(contract, abi, 'createProduct', [
+		keccak256(toBytes(DEMO.handle)),
+		DEMO.key,
+		DEMO.name,
+		DEMO.items
+	]);
+}
+
 function shutdown(code = 0) {
 	if (stopping) return;
 	stopping = true;
@@ -83,6 +163,138 @@ function shutdown(code = 0) {
 process.on('SIGINT', () => shutdown());
 process.on('SIGTERM', () => shutdown());
 
+async function anvilStack(client) {
+	const anvil = start(
+		'anvil',
+		[
+			'--host',
+			'127.0.0.1',
+			'--port',
+			'8547',
+			'--chain-id',
+			'31337',
+			'--silent',
+			'--state',
+			join(local, 'anvil.json'),
+			'--state-interval',
+			'1'
+		],
+		root,
+		{ RUST_LOG: 'warn' }
+	);
+	await ready(rpc, anvil, true);
+	const [account, treasury] = await client.request({ method: 'eth_accounts' });
+	const wallet = createWalletClient({ account, transport: http(rpc) });
+	const artifact = async (name) =>
+		JSON.parse(await readFile(join(root, `contracts/out/${name}.sol/${name}.json`), 'utf8'));
+	const tokenArtifact = await artifact('MockStablecoin');
+	const checkoutArtifact = await artifact('Sub3Checkout');
+	const version = createHash('sha256')
+		.update(tokenArtifact.bytecode.object + checkoutArtifact.bytecode.object)
+		.digest('hex');
+	let info;
+	try {
+		info = JSON.parse(await readFile(join(local, 'deployment.json'), 'utf8'));
+	} catch {
+		/* first run */
+	}
+	if (!info || info.version !== version || !(await client.getCode({ address: info.contract }))) {
+		async function deploy(artifact, args) {
+			const hash = await wallet.deployContract({
+				abi: artifact.abi,
+				bytecode: artifact.bytecode.object,
+				args,
+				chain: null
+			});
+			return (await client.waitForTransactionReceipt({ hash })).contractAddress;
+		}
+		const token = await deploy(tokenArtifact, [6]);
+		// INTERFACES.md §1.1: constructor(treasury); the treasury (here Anvil account #1) then sets the token once.
+		const contract = await deploy(checkoutArtifact, [treasury]);
+		const asTreasury = createWalletClient({ account: treasury, transport: http(rpc) });
+		await client.waitForTransactionReceipt({
+			hash: await asTreasury.writeContract({
+				address: contract,
+				abi: checkoutArtifact.abi,
+				functionName: 'initialize',
+				args: [token],
+				chain: null
+			})
+		});
+		await seed({
+			wallet,
+			client,
+			account,
+			token,
+			contract,
+			tokenAbi: tokenArtifact.abi,
+			abi: checkoutArtifact.abi
+		});
+		info = {
+			version,
+			token,
+			contract,
+			merchant: DEMO.handle,
+			product: `${DEMO.handle}/${DEMO.key}`
+		};
+		await writeFile(join(local, 'deployment.json'), JSON.stringify(info, null, 2));
+	}
+	const network = {
+		id: 31337,
+		name: 'Local Anvil',
+		symbol: 'mUSDC',
+		token: info.token,
+		decimals: 6,
+		contract: info.contract,
+		explorer: '',
+		confirmations: 1,
+		wallet: {
+			chainId: '0x7a69',
+			chainName: 'sub3 Local Anvil',
+			nativeCurrency: { name: 'Local ETH', symbol: 'ETH', decimals: 18 },
+			rpcUrls: [rpc]
+		}
+	};
+	return { network, rpcUrl: rpc, contract: info.contract, product: info.product };
+}
+
+/** Arc Testnet with the local-development contract (deployments/local.json); the network parameters are the
+ *  sandbox's (server/wrangler.toml [env.testnet.vars]) with this contract. */
+async function testnetStack() {
+	const deployment = JSON.parse(await readFile(join(root, 'deployments/local.json'), 'utf8'));
+	if (!deployment.address) throw Error('deployments/local.json has no contract address');
+	const toml = await readFile(join(root, 'server/wrangler.toml'), 'utf8');
+	const sandbox = /NETWORK\s*=\s*'''([\s\S]*?)'''/.exec(
+		toml.slice(toml.indexOf('[env.testnet.vars]'))
+	);
+	if (!sandbox) throw Error('No sandbox NETWORK in server/wrangler.toml');
+	const network = {
+		...JSON.parse(sandbox[1]),
+		contract: deployment.address,
+		token: deployment.token,
+		decimals: deployment.decimals
+	};
+	let rpcUrl = process.env.ARC_TESTNET_RPC_URL;
+	if (!rpcUrl) {
+		try {
+			const env = await readFile(join(root, 'contracts/.env'), 'utf8');
+			rpcUrl = /^ARC_TESTNET_RPC_URL=(.+)$/m
+				.exec(env)?.[1]
+				?.trim()
+				.replace(/^["']|["']$/g, '');
+		} catch {
+			/* no contracts/.env */
+		}
+	}
+	rpcUrl ||= network.wallet.rpcUrls[0];
+	const client = createPublicClient({ transport: http(rpcUrl) });
+	if ((await client.getChainId()) !== network.id)
+		throw Error(`The Arc Testnet RPC endpoint is not chain ${network.id}`); // never print it: it may hold a key
+	if (!(await client.getCode({ address: deployment.address })))
+		throw Error(`No contract at ${deployment.address} on ${network.name}`);
+	return { network, rpcUrl, contract: deployment.address, product: undefined };
+}
+
 try {
 	await mkdir(local, { recursive: true });
 	const client = createPublicClient({ transport: http(rpc) });
@@ -92,12 +304,12 @@ try {
 		const info = JSON.parse(await readFile(join(local, 'deployment.json'), 'utf8'));
 		if ((await client.getChainId()) !== 31337)
 			throw Error('Faucet only accepts the local Anvil chain');
-		const setup = await fetch(api + '/v1/chains', { signal: AbortSignal.timeout(3000) }).then((r) =>
-			r.json()
+		const setup = await fetch(api + '/v1/network', { signal: AbortSignal.timeout(3000) }).then(
+			(r) => r.json()
 		);
 		if (
 			setup.environment !== 'local' ||
-			setup.chains?.[0]?.contract?.toLowerCase() !== info.contract.toLowerCase()
+			setup.contract?.toLowerCase() !== info.contract.toLowerCase()
 		) {
 			throw Error('Start this project’s local API before using its faucet');
 		}
@@ -120,82 +332,19 @@ try {
 		await client.waitForTransactionReceipt({ hash });
 		console.log(`Funded ${address} with local gas and 10,000 mock USDC.`);
 	} else {
-		await Promise.all([free(8547), free(8789)]);
-		await run('forge', ['build'], join(root, 'contracts'));
+		await Promise.all(ANVIL ? [free(8547), free(8317)] : [free(8317)]);
+		if (ANVIL) await run('forge', ['build'], join(root, 'contracts'));
 		await run('worker-build', ['--release'], join(root, 'server'));
-		const anvil = start(
-			'anvil',
-			[
-				'--host',
-				'127.0.0.1',
-				'--port',
-				'8547',
-				'--chain-id',
-				'31337',
-				'--silent',
-				'--state',
-				join(local, 'anvil.json'),
-				'--state-interval',
-				'1'
-			],
-			root,
-			{ RUST_LOG: 'warn' }
-		);
-		await ready(rpc, anvil, true);
-		const [account, treasury] = await client.request({ method: 'eth_accounts' });
-		const wallet = createWalletClient({ account, transport: http(rpc) });
-		const artifact = async (name) =>
-			JSON.parse(await readFile(join(root, `contracts/out/${name}.sol/${name}.json`), 'utf8'));
-		const tokenArtifact = await artifact('MockStablecoin');
-		const checkoutArtifact = await artifact('Sub3Checkout');
-		const version = createHash('sha256')
-			.update(tokenArtifact.bytecode.object + checkoutArtifact.bytecode.object)
-			.digest('hex');
-		let info;
+		let keys;
 		try {
-			info = JSON.parse(await readFile(join(local, 'deployment.json'), 'utf8'));
+			keys = JSON.parse(await readFile(join(local, 'keys.json'), 'utf8'));
 		} catch {
-			/* first run */
+			keys = { auth: randomBytes(32).toString('hex'), seed: randomBytes(32).toString('hex') };
+			await writeFile(join(local, 'keys.json'), JSON.stringify(keys), { mode: 0o600 });
 		}
-		if (!info || info.version !== version || !(await client.getCode({ address: info.contract }))) {
-			async function deploy(artifact, args) {
-				const hash = await wallet.deployContract({
-					abi: artifact.abi,
-					bytecode: artifact.bytecode.object,
-					args,
-					chain: null
-				});
-				return (await client.waitForTransactionReceipt({ hash })).contractAddress;
-			}
-			const token = await deploy(tokenArtifact, [6]);
-			const contract = await deploy(checkoutArtifact, [token, treasury, account]);
-			let keys;
-			try {
-				keys = JSON.parse(await readFile(join(local, 'keys.json'), 'utf8'));
-			} catch {
-				keys = { auth: randomBytes(32).toString('hex'), seed: randomBytes(32).toString('hex') };
-				await writeFile(join(local, 'keys.json'), JSON.stringify(keys), { mode: 0o600 });
-			}
-			info = { version, token, contract };
-			await writeFile(join(local, 'deployment.json'), JSON.stringify(info, null, 2));
-		}
-		const keys = JSON.parse(await readFile(join(local, 'keys.json'), 'utf8'));
-		const chain = {
-			id: 31337,
-			name: 'Local Anvil',
-			symbol: 'mUSDC',
-			token: info.token,
-			contract: info.contract,
-			creditPacks: true,
-			memberships: true,
-			purchaseConfirmations: 1,
-			wallet: {
-				chainId: '0x7a69',
-				chainName: 'sub3 Local Anvil',
-				nativeCurrency: { name: 'Local ETH', symbol: 'ETH', decimals: 18 },
-				rpcUrls: [rpc]
-			}
-		};
+		const { network, rpcUrl, contract, product } = ANVIL
+			? await anvilStack(client)
+			: await testnetStack();
 		const config = join(local, 'wrangler.json');
 		// Match the repository's pinned runtime; a newer date may exceed the installed workerd version.
 		const workerSource = await readFile(join(root, 'server/wrangler.toml'), 'utf8');
@@ -213,8 +362,8 @@ try {
 					vars: {
 						SUB3_ENVIRONMENT: 'local',
 						SITE_ORIGIN: site,
-						RPC_31337: rpc,
-						CHAINS: JSON.stringify([chain]),
+						[`RPC_${network.id}`]: rpcUrl,
+						NETWORK: JSON.stringify(network),
 						AUTH_SECRET: keys.auth,
 						JWT_KEYS: JSON.stringify([{ kid: 'local', seed: keys.seed }])
 					}
@@ -234,7 +383,7 @@ try {
 				'--ip',
 				'127.0.0.1',
 				'--port',
-				'8789',
+				'8317',
 				'--inspector-port',
 				'0',
 				'--log-level',
@@ -242,16 +391,30 @@ try {
 			],
 			local
 		);
-		await ready(api + '/v1/chains', worker);
+		await ready(api + '/v1/network', worker);
 		console.log(
-			`\nsub3 local API: ${api}\nLocal RPC: ${rpc}\nContract: ${info.contract}\nTo fund your wallet: npm run dev:fund -- 0xYourWalletAddress\n`
+			[
+				'',
+				`sub3 local API: ${api} (${network.name}, chain ${network.id})`,
+				`Contract: ${contract}`,
+				product
+					? `Demo product: ${product} — ${site}/checkout?product=${product}&item=pro`
+					: `Register a merchant at ${site}/dashboard (test USDC: https://faucet.circle.com).`,
+				ANVIL ? 'To fund your wallet: npm run dev:fund -- 0xYourWalletAddress' : '',
+				''
+			].join('\n')
 		);
-		if (process.argv[2] !== '--services') {
+		if (!SERVICES) {
 			start(
 				join(website, 'node_modules/.bin/vite'),
-				['dev', '--host', 'localhost', '--port', '5173', '--strictPort'],
+				['dev', '--host', 'localhost', '--port', '5317', '--strictPort'],
 				website,
-				{ PUBLIC_SUB3_ENVIRONMENT: 'local', PUBLIC_SUB3_API: api, PUBLIC_SUB3_SITE: site }
+				{
+					PUBLIC_SUB3_ENVIRONMENT: 'local',
+					PUBLIC_SUB3_API: api,
+					PUBLIC_SUB3_SITE: site,
+					PUBLIC_SUB3_LOCAL_CHAIN: ANVIL ? 'anvil' : 'arc-testnet'
+				}
 			);
 		}
 	}

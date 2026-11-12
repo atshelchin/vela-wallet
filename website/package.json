@@ -18,7 +18,8 @@
 		"gen": "wrangler types",
 		"dev:web": "vite dev",
 		"dev:services": "node scripts/dev.mjs --services",
-		"dev:fund": "node scripts/dev.mjs --fund"
+		"dev:anvil": "node scripts/dev.mjs --anvil",
+		"dev:fund": "node scripts/dev.mjs --fund --anvil"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

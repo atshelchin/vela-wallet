@@ -1,47 +1,56 @@
-// Explicit public source list. Never expose .env files, databases or arbitrary filesystem paths.
-import source0 from '../../../../examples/README.md?raw';
-import source1 from '../../../../examples/frameworks.md?raw';
-import source2 from '../../../../examples/node/README.md?raw';
-import source3 from '../../../../examples/node/.env.example?raw';
-import source4 from '../../../../examples/node/package.json?raw';
-import source5 from '../../../../examples/node/package-lock.json?raw';
-import source6 from '../../../../examples/node/config.mjs?raw';
-import source7 from '../../../../examples/node/server.mjs?raw';
-import source8 from '../../../../examples/node/sub3.mjs?raw';
-import source9 from '../../../../examples/node/ledger.mjs?raw';
-import source10 from '../../../../examples/node/public/index.html?raw';
-import source11 from '../../../../examples/node/public/app.js?raw';
-import source12 from '../../../../examples/node/public/sub3.js?raw';
-import source13 from '../../../../examples/node/test/http.test.mjs?raw';
-import source14 from '../../../../examples/node/test/ledger.test.mjs?raw';
-import source15 from '../../../../examples/node/test/ledger-worker.mjs?raw';
-
-import source16 from '../../../../examples/create-product.md?raw';
-import source17 from '../../../../examples/node/product.mjs?raw';
-import source18 from '../../../../examples/node/create-product.mjs?raw';
-import source19 from '../../../../examples/node/product.local.json?raw';
-import source20 from '../../../../examples/node/test/product.test.mjs?raw';
+// Explicit public source list, served at /examples/<path>. Never expose .env files, databases or arbitrary paths.
+import readme from '../../../../examples/README.md?raw';
+import createProduct from '../../../../examples/create-product.md?raw';
+import frameworks from '../../../../examples/frameworks.md?raw';
+import cliPackage from '../../../../examples/cli/package.json?raw';
+import cliTest from '../../../../examples/cli/sub3.test.mjs?raw';
+import nodeReadme from '../../../../examples/node/README.md?raw';
+import nodeEnv from '../../../../examples/node/.env.example?raw';
+import nodePackage from '../../../../examples/node/package.json?raw';
+import nodeConfig from '../../../../examples/node/config.mjs?raw';
+import nodeServer from '../../../../examples/node/server.mjs?raw';
+import nodeSub3 from '../../../../examples/node/sub3.mjs?raw';
+import nodeLedger from '../../../../examples/node/ledger.mjs?raw';
+import nodeSqlite from '../../../../examples/node/sqlite.mjs?raw';
+import nodeAppRoutes from '../../../../examples/node/app.mjs?raw';
+import nodeLogo from '../../../../examples/node/public/logo.svg?raw';
+import cloudflareReadme from '../../../../examples/cloudflare/README.md?raw';
+import cloudflareWrangler from '../../../../examples/cloudflare/wrangler.jsonc?raw';
+import cloudflareWorker from '../../../../examples/cloudflare/worker.mjs?raw';
+import cloudflarePackage from '../../../../examples/cloudflare/package.json?raw';
+import nodeIndex from '../../../../examples/node/public/index.html?raw';
+import nodeApp from '../../../../examples/node/public/app.js?raw';
+import nodeBrowser from '../../../../examples/node/public/sub3.js?raw';
+import nodeHttpTest from '../../../../examples/node/test/http.test.mjs?raw';
+import nodeLedgerTest from '../../../../examples/node/test/ledger.test.mjs?raw';
+import nodeLedgerWorker from '../../../../examples/node/test/ledger-worker.mjs?raw';
+import { cli } from './cli';
 
 export const sources: Record<string, string> = {
-	'README.md': source0,
-	'create-product.md': source16,
-	'node/product.mjs': source17,
-	'node/create-product.mjs': source18,
-	'node/product.local.json': source19,
-	'node/test/product.test.mjs': source20,
-	'frameworks.md': source1,
-	'node/README.md': source2,
-	'node/.env.example': source3,
-	'node/package.json': source4,
-	'node/package-lock.json': source5,
-	'node/config.mjs': source6,
-	'node/server.mjs': source7,
-	'node/sub3.mjs': source8,
-	'node/ledger.mjs': source9,
-	'node/public/index.html': source10,
-	'node/public/app.js': source11,
-	'node/public/sub3.js': source12,
-	'node/test/http.test.mjs': source13,
-	'node/test/ledger.test.mjs': source14,
-	'node/test/ledger-worker.mjs': source15
+	'README.md': readme,
+	'create-product.md': createProduct,
+	'frameworks.md': frameworks,
+	'cli/sub3.mjs': cli,
+	'cli/package.json': cliPackage,
+	'cli/sub3.test.mjs': cliTest,
+	'node/README.md': nodeReadme,
+	'node/.env.example': nodeEnv,
+	'node/package.json': nodePackage,
+	'node/config.mjs': nodeConfig,
+	'node/sub3.mjs': nodeSub3,
+	'node/ledger.mjs': nodeLedger,
+	'node/sqlite.mjs': nodeSqlite,
+	'node/app.mjs': nodeAppRoutes,
+	'node/server.mjs': nodeServer,
+	'node/public/sub3.js': nodeBrowser,
+	'node/public/app.js': nodeApp,
+	'node/public/index.html': nodeIndex,
+	'node/public/logo.svg': nodeLogo,
+	'node/test/http.test.mjs': nodeHttpTest,
+	'node/test/ledger.test.mjs': nodeLedgerTest,
+	'node/test/ledger-worker.mjs': nodeLedgerWorker,
+	'cloudflare/README.md': cloudflareReadme,
+	'cloudflare/wrangler.jsonc': cloudflareWrangler,
+	'cloudflare/worker.mjs': cloudflareWorker,
+	'cloudflare/package.json': cloudflarePackage
 };

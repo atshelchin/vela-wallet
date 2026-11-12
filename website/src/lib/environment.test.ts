@@ -14,14 +14,14 @@ test('a sandbox site refuses a production API before exposing payment networks',
 			new Response(
 				JSON.stringify({
 					environment: 'production',
-					chains: [{ chainId: 'eip155:5042' }]
+					chainId: 5042
 				})
 			)
 		)
 	);
 	vi.resetModules();
-	const { chains } = await import('./api');
-	await expect(chains()).rejects.toThrow('The site and API environments do not match.');
+	const { network } = await import('./api');
+	await expect(network()).rejects.toThrow('The site and API environments do not match.');
 });
 
 test('a production site refuses a sandbox API', async () => {
@@ -32,14 +32,14 @@ test('a production site refuses a sandbox API', async () => {
 			new Response(
 				JSON.stringify({
 					environment: 'sandbox',
-					chains: [{ chainId: 'eip155:5042002' }]
+					chainId: 5042002
 				})
 			)
 		)
 	);
 	vi.resetModules();
-	const { chains } = await import('./api');
-	await expect(chains()).rejects.toThrow('The site and API environments do not match.');
+	const { network } = await import('./api');
+	await expect(network()).rejects.toThrow('The site and API environments do not match.');
 });
 
 test('sandbox selects its own default URLs and rejects an invalid environment', async () => {
@@ -59,7 +59,7 @@ test('sandbox selects its own default URLs and rejects an invalid environment', 
 });
 
 test.each([
-	{ dev: true, environment: 'local', api: 'http://127.0.0.1:8789' },
+	{ dev: true, environment: 'local', api: 'http://127.0.0.1:8317' },
 	{ dev: false, environment: 'production', api: 'https://api.sub3.dev' }
 ])('defaults to $environment when DEV=$dev', async ({ dev, environment, api }) => {
 	vi.stubEnv('DEV', dev);
@@ -72,7 +72,7 @@ test.each([
 	expect(config.API).toBe(api);
 });
 
-test('a failed network request can be retried and only live deployments are selectable', async () => {
+test('a failed network request can be retried', async () => {
 	vi.stubEnv('PUBLIC_SUB3_ENVIRONMENT', 'sandbox');
 	const fetch = vi
 		.fn()
@@ -81,17 +81,47 @@ test('a failed network request can be retried and only live deployments are sele
 			new Response(
 				JSON.stringify({
 					environment: 'sandbox',
-					chains: [
-						{ chainId: 'eip155:5042002', live: true },
-						{ chainId: 'eip155:5042', live: false }
-					]
+					chainId: 5042002,
+					name: 'Arc Testnet',
+					decimals: 6
 				})
 			)
 		);
 	vi.stubGlobal('fetch', fetch);
 	vi.resetModules();
-	const { liveChains } = await import('./api');
-	await expect(liveChains()).rejects.toThrow('Failed to fetch');
-	await expect(liveChains()).resolves.toEqual([{ chainId: 'eip155:5042002', live: true }]);
+	const { network } = await import('./api');
+	await expect(network()).rejects.toThrow('Failed to fetch');
+	await expect(network()).resolves.toMatchObject({ chainId: 5042002 });
 	expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('API errors keep their machine-readable code', async () => {
+	vi.stubGlobal(
+		'fetch',
+		vi.fn().mockResolvedValue(
+			new Response(JSON.stringify({ error: 'no such product', code: 'unknown_product' }), {
+				status: 404
+			})
+		)
+	);
+	vi.resetModules();
+	const { product, ApiError } = await import('./api');
+	const error = await product('acme/app').catch((e) => e);
+	expect(error).toBeInstanceOf(ApiError);
+	expect(error).toMatchObject({ status: 404, code: 'unknown_product', message: 'no such product' });
+});
+
+test('without decimals from the API, the token is asked; 6 is never assumed', async () => {
+	vi.stubEnv('PUBLIC_SUB3_ENVIRONMENT', 'sandbox');
+	const fetch = vi
+		.fn()
+		.mockResolvedValueOnce(
+			new Response(JSON.stringify({ environment: 'sandbox', chainId: 56, token: '0x01' }))
+		)
+		.mockResolvedValueOnce(new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x12' })));
+	vi.stubGlobal('fetch', fetch);
+	vi.resetModules();
+	const { network } = await import('./api');
+	await expect(network()).resolves.toMatchObject({ decimals: 18 });
+	expect(String(fetch.mock.calls[1][0])).toContain('/v1/rpc/56');
 });

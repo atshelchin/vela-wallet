@@ -1,73 +1,89 @@
 <script lang="ts">
-	// sub3.dev/checkout?product=0x…&plan=pro[&periods=1][&user=0x…][&return=…]
-	// Pays for a plan from the user's wallet. Price and payee come from the chain, not from the link.
+	// sub3.dev/checkout?product=acme/app&item=pro[&units=1][&user=0x…][&return=…] (INTERFACES.md §3.3)
+	// Pays for an item from the user's wallet. Price, payee and the action (purchase, renewal, upgrade) come from the
+	// chain, never from the link.
 	import { onMount } from 'svelte';
 	import type { Address, Hex } from 'viem';
 	import ConnectWallet from '#lib/components/ConnectWallet.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import PaymentAsset from '#lib/components/PaymentAsset.svelte';
+	import SiteIdentity from '#lib/components/SiteIdentity.svelte';
 	import PhoneStatus from '#lib/components/PhoneStatus.svelte';
 	import { siteContext, type SiteContext } from '#lib/dapp/site.ts';
 	import type { WalletLink } from '#lib/dapp/link.ts';
 	import {
-		offers,
-		balanceOn,
 		pay,
+		orderPaid,
 		existingOrderId,
 		orderIdFor,
 		forgetOrderId,
 		PaidElsewhere,
-		type Offer,
 		type Step
 	} from '#lib/dapp/pay.ts';
-	import { reader, sub3Abi } from '#lib/contract.ts';
+	import { balanceOf, getItem, membershipOf, orderOf } from '#lib/contract.ts';
 	import {
-		purchase,
-		membership,
-		status as fetchStatus,
-		chainNumber,
-		type Status,
-		type Membership
+		access as fetchAccess,
+		network,
+		product as fetchProduct,
+		type Access,
+		type Item,
+		type Network,
+		siteDeclaration,
+		type Product,
+		type SiteDeclaration
 	} from '#lib/api.ts';
-	import { periodLabel, planIdOf, quote, shortAddress, usd } from '#lib/format.ts';
+	import {
+		decide,
+		parseUnits,
+		paymentCall,
+		type Action,
+		type CheckoutResult
+	} from '#lib/checkout.ts';
+	import { ACTION_NAME, date, isAddress, quote, shortAddress, usd } from '#lib/format.ts';
 	import { friendly } from '#lib/errors.ts';
 
 	let site: SiteContext | undefined = $state();
-	let available: Offer[] = $state([]);
+	let net: Network | undefined = $state();
+	let prod: Product | undefined = $state();
+	let declaration: SiteDeclaration | undefined = $state();
+	let merchantLogoFailed = $state(false);
+	const explorerBase = $derived(net?.explorer.replace(/\/$/, '') ?? '');
+	let item: Item | undefined = $state();
+	let fixedUnits: number | null = $state(null);
+	let units = $state(1);
 	let link: WalletLink | undefined = $state();
-	let balances: Record<string, bigint> = $state({});
-	let balancesLoaded = $state(false);
-	let current: Status | undefined = $state();
-	let currentMembership: Membership | undefined = $state();
-	let membershipReady = $state(false);
+	let balance: bigint | undefined = $state();
+	let accessState: Access | null | undefined = $state();
 	let acknowledged = $state(false);
-	let chosen = $state('');
-	let periods = $state(1);
 	let step: Step | 'idle' | 'done' = $state('idle');
-	let paidTx: Hex | undefined = $state();
-	let paidUntil = $state(0);
-	let paidCredits = $state('0');
+	let paid: { action: Action; until?: number; credits?: bigint; tx?: Hex } | undefined = $state();
 	let recoverable = $state(false);
 	let error = $state('');
 	let loading = $state(true);
 
 	const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
-	const productId = params.get('product') ?? '';
-	const planParam = params.get('plan') ?? '';
+	const productParam = params.get('product') ?? '';
+	const itemParam = params.get('item') ?? '';
+	const userParam = (params.get('user') ?? '').toLowerCase();
 
 	onMount(async () => {
 		try {
 			site = await siteContext();
-			if (!/^0x[0-9a-fA-F]{64}$/.test(productId) || !planParam)
-				throw new Error('This link names no product or plan.');
-			const requested = Number(params.get('quantity') ?? params.get('periods') ?? 1);
-			if (!Number.isInteger(requested) || requested < 1 || requested > 120)
-				throw new Error('Quantity or periods must be a whole number from 1 to 120.');
-			periods = requested;
-			available = await offers(productId, planParam);
-			if (available.length === 0) throw new Error('This plan is not on sale.');
-			if (available[0].plan.period === 0 && BigInt(available[0].plan.creditsPerPack ?? '0') === 0n)
-				periods = 1;
-			chosen = available[0].chain.chainId;
+			if (!productParam || !itemParam) throw new Error('This link names no product or item.');
+			if (userParam && !isAddress(userParam))
+				throw new Error('The user in this link is not an address.');
+			const [n, p] = await Promise.all([network(), fetchProduct(productParam)]);
+			net = n;
+			prod = p;
+			// The product's logo comes from the opening site's own sub3.json; failure just leaves no logo.
+			siteDeclaration(site.origin, p.merchant.handle)
+				.then((d) => (declaration = d))
+				.catch(() => undefined);
+			const wanted = itemParam.toLowerCase();
+			item = p.items.find((i) => i.key === itemParam || i.itemId.toLowerCase() === wanted);
+			if (!item) throw new Error(`${p.product} has no item “${itemParam}”.`);
+			fixedUnits = parseUnits(params.get('units'), item.kind);
+			units = fixedUnits ?? 1;
 		} catch (e) {
 			error = friendly(e);
 		} finally {
@@ -75,102 +91,51 @@
 		}
 	});
 
-	const offer = $derived(available.find((o) => o.chain.chainId === chosen) ?? available[0]);
-	const price = $derived(offer ? BigInt(offer.plan.priceUnits) : 0n);
-	const split = $derived(offer ? quote(price, periods) : undefined);
-	const creditsPerPack = $derived(BigInt(offer?.plan.creditsPerPack ?? '0'));
-	const isCredit = $derived(creditsPerPack > 0n);
-	const lifetime = $derived(offer?.plan.period === 0 && !isCredit);
-	const isMembership = $derived(!!offer?.product.membership && !isCredit);
-	const upgrading = $derived(
-		isMembership &&
-			!!currentMembership?.active &&
-			currentMembership.planId.toLowerCase() !== offer?.plan.planId.toLowerCase() &&
-			(offer?.plan.tier ?? 0) > currentMembership.tier
+	const payer = $derived(link?.accounts[0]?.toLowerCase());
+	const beneficiary = $derived(userParam || payer || '');
+	const forSomeoneElse = $derived(!!payer && beneficiary !== payer);
+	const decision = $derived(
+		item && beneficiary && accessState !== undefined
+			? decide(item, accessState, payer, beneficiary)
+			: undefined
 	);
-	const blockedChange = $derived(
-		isMembership &&
-			!!currentMembership?.active &&
-			((currentMembership.planId.toLowerCase() !== offer?.plan.planId.toLowerCase() &&
-				!upgrading) ||
-				(currentMembership.planId.toLowerCase() === offer?.plan.planId.toLowerCase() &&
-					currentMembership.period !== offer?.plan.period))
+	const action = $derived(decision && 'action' in decision ? decision.action : undefined);
+	const membership = $derived(accessState?.membership ?? null);
+	const currentTier = $derived(
+		membership
+			? prod?.items.find((i) => i.itemId.toLowerCase() === membership.tierId.toLowerCase())
+			: undefined
 	);
-	const beneficiary = $derived((params.get('user') ?? link?.accounts[0] ?? '').toLowerCase());
-	const forSomeoneElse = $derived(!!link && beneficiary !== link.accounts[0]);
-	const enough = (o: Offer) =>
-		(balances[o.chain.chainId] ?? 0n) >= quote(BigInt(o.plan.priceUnits), periods).total;
+	const price = $derived(item ? BigInt(item.priceUnits) : 0n);
+	// Every amount is in the token's units (Network.decimals); amounts render only once the network is loaded.
+	const dec = $derived(net?.decimals ?? 6);
+	const split = $derived(item && net ? quote(item.kind, price, units, dec) : undefined);
+	const credits = $derived(item ? BigInt(item.credits) * BigInt(units) : 0n);
+	const enough = $derived(balance !== undefined && !!split && balance >= split.total);
 	const canPay = $derived(
-		!!offer &&
-			!!split &&
-			(recoverable ||
-				(offer.plan.active &&
-					!blockedChange &&
-					(!isMembership || membershipReady) &&
-					(!upgrading || (acknowledged && !forSomeoneElse)) &&
-					enough(offer)))
+		!!split &&
+			!!link &&
+			(recoverable || (!!action && enough && (action !== 'upgrade' || acknowledged)))
 	);
-	const testnet = $derived(
-		offer?.chain.testnet ?? offer?.chain.name.toLowerCase().includes('testnet') ?? false
-	);
+	// Not the action: a payment that went through turns a purchase into a renewal, and its retry must find the order.
 	const orderKey = $derived(
-		offer && link
-			? `${offer.chain.chainId}:${offer.chain.contract}:${link.accounts[0]}:${productId}:${planIdOf(planParam)}:${beneficiary}:${periods}`
+		net && prod && item && payer
+			? `${net.chainId}:${net.contract}:${payer}:${prod.productId}:${item.itemId}:${beneficiary}:${units}`.toLowerCase()
 			: ''
 	);
-	const quantities = $derived(
-		[...new Set([...(isCredit ? [1, 2, 5, 10] : [1, 3, 6, 12]), periods])].sort((a, b) => a - b)
-	);
+	const tierChoices = $derived(item?.kind === 'tier' && fixedUnits === null ? [1, 12] : []);
+	const packChoices = $derived(item?.kind === 'pack' && fixedUnits === null ? [1, 2, 5, 10] : []);
 
-	$effect(() => {
-		if (lifetime || upgrading) periods = 1;
-	});
-	$effect(() => {
-		void beneficiary;
-		void currentMembership?.revision;
-		void chosen;
-		acknowledged = false;
-	});
-
-	// Recovery must remain available after reload even if the successful payment spent the wallet's balance.
-	$effect(() => {
-		const selected = offer;
-		const payer = link?.accounts[0] as Address | undefined;
-		const order = existingOrderId(orderKey);
-		recoverable = false;
-		if (!selected || !payer || !order) return;
-		let cancelled = false;
-		reader(selected.chain)
-			.readContract({
-				address: selected.chain.contract!,
-				abi: sub3Abi,
-				functionName: 'orderUsed',
-				args: [payer, order]
-			})
-			.then((used) => {
-				if (!cancelled) recoverable = used;
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	// Wallet account changes must refresh the forfeiture disclosure before another upgrade can be authorized.
+	// The beneficiary's membership and lifetime items, from the latest block.
 	$effect(() => {
 		const user = beneficiary;
-		const selected = offer;
-		if (!link || !isMembership || !selected || !user) return;
-		void selected.chain.chainId;
-		membershipReady = false;
-		currentMembership = undefined;
+		const p = prod;
+		if (!user || !p) return;
+		accessState = undefined;
 		let cancelled = false;
-		membership(productId, user, 'latest')
-			.then((value) => {
-				if (!cancelled) {
-					currentMembership = value;
-					membershipReady = true;
-				}
+		fetchAccess(p.product, user, 'latest')
+			.then((a) => {
+				if (!cancelled) accessState = a;
 			})
 			.catch((e) => {
 				if (!cancelled) error = friendly(e);
@@ -180,53 +145,86 @@
 		};
 	});
 
+	// A new beneficiary, membership or action must be acknowledged again before an upgrade.
+	$effect(() => {
+		void beneficiary;
+		void membership?.revision;
+		void action;
+		acknowledged = false;
+	});
+
+	// Recovery must remain available after reload even if the successful payment spent the wallet's balance.
+	$effect(() => {
+		const n = net;
+		const who = payer as Address | undefined;
+		const order = existingOrderId(orderKey);
+		recoverable = false;
+		if (!n || !who || !order) return;
+		let cancelled = false;
+		orderPaid(n, who, order)
+			.then((used) => {
+				if (!cancelled) recoverable = used;
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	});
+
 	async function linked(l: WalletLink) {
 		link = l;
 		error = '';
-		const user = l.accounts[0] as Address;
-		const entries = await Promise.all(
-			available.map(
-				async (o) => [o.chain.chainId, await balanceOn(o, user).catch(() => 0n)] as const
-			)
-		);
-		balances = Object.fromEntries(entries);
-		balancesLoaded = true;
-		// Prefer the network the wallet is on, then any with enough funds.
-		chosen = (
-			available.find((o) => o.chain.chainId === l.chain && enough(o)) ??
-			available.find(enough) ??
-			available[0]
-		).chain.chainId;
-		if (!isCredit && !isMembership)
-			current = await fetchStatus(productId, planParam, beneficiary).catch(() => undefined);
+		if (net) balance = await balanceOf(net, l.accounts[0] as Address).catch(() => undefined);
+	}
+
+	async function reload() {
+		if (!prod || !item) return;
+		const fresh = await fetchProduct(prod.product).catch(() => undefined);
+		if (fresh) {
+			prod = fresh;
+			item = fresh.items.find((i) => i.itemId === item!.itemId) ?? item;
+		}
+		if (beneficiary)
+			accessState = await fetchAccess(prod.product, beneficiary, 'latest').catch(() => accessState);
 	}
 
 	async function submit() {
-		if (!link || !offer || !site) return;
+		if (!link || !net || !prod || !item || !site || !payer) return;
+		if (!action && !recoverable) return;
 		error = '';
-		const payingOffer = offer;
-		const payer = link.accounts[0];
-		const user = beneficiary;
-		const quantity = periods;
+		const n = net;
+		const p = prod;
+		const it = item;
+		const who = payer as Address;
+		const user = beneficiary as Address;
+		const count = it.kind === 'lifetime' ? 1 : units;
 		const key = orderKey;
-		const credit = isCredit;
-		const member = isMembership;
-		const upgradeRevision =
-			upgrading && currentMembership ? BigInt(currentMembership.revision) : undefined;
 		const context = site;
 		const orderId = orderIdFor(key);
-		const notBefore = current?.active && !current.lifetime ? BigInt(current.expiresAt) : 0n;
+		const revision = membership ? Number(membership.revision) : undefined;
 		try {
 			step = 'switching';
 			let hash: Hex | undefined;
 			try {
-				hash = await pay(link, payingOffer, {
-					productId: productId as Hex,
-					periods: quantity,
-					beneficiary: user as Address,
-					notBefore,
+				// The product page may be a few seconds old (cached): check the terms on chain before asking the wallet,
+				// so that a price changed meanwhile is shown, not paid. The contract checks them again (expected*).
+				const live = await getItem(n, p.productId, it.itemId);
+				if (!live.active) throw new Error('ItemInactive');
+				if (live.price !== BigInt(it.priceUnits) || live.credits !== BigInt(it.credits))
+					throw new Error('TermsChanged');
+				const call = paymentCall({
+					action: action ?? 'purchase',
+					item: it,
+					productId: p.productId,
+					units: count,
+					beneficiary: user,
 					orderId,
-					upgradeRevision,
+					revision
+				});
+				hash = await pay(link, n, {
+					data: call.data,
+					total: call.total,
+					orderId,
 					onstep: (s) => (step = s)
 				});
 			} catch (e) {
@@ -234,122 +232,46 @@
 			}
 			step = 'confirming';
 			recoverable = true;
-			if (credit) {
-				const proof = await purchase(
-					payingOffer.chain.chainId,
-					payer,
-					orderId,
-					payingOffer.chain.contract!
-				);
-				if (
-					proof.productId.toLowerCase() !== productId.toLowerCase() ||
-					proof.planId.toLowerCase() !== payingOffer.plan.planId.toLowerCase() ||
-					proof.user.toLowerCase() !== user ||
-					proof.quantity !== quantity ||
-					proof.contract.toLowerCase() !== payingOffer.chain.contract!.toLowerCase() ||
-					proof.payer.toLowerCase() !== payer.toLowerCase() ||
-					proof.orderId.toLowerCase() !== orderId.toLowerCase()
-				) {
-					throw new Error('The purchase proof does not match this checkout.');
-				}
-				paidCredits = proof.credits;
-				paidTx = hash;
-				step = 'done';
-				forgetOrderId(key);
-				setTimeout(
-					() =>
-						context.deliver({
-							type: 'credits',
-							productId,
-							planId: payingOffer.plan.planId,
-							user,
-							chainId: payingOffer.chain.chainId,
-							contract: payingOffer.chain.contract,
-							payer,
-							orderId,
-							txHash: hash ?? null
-						}),
-					1800
-				);
-				return;
+			const o = await orderOf(n, who, orderId);
+			if (
+				o.paidAt === 0 ||
+				o.productId.toLowerCase() !== p.productId.toLowerCase() ||
+				o.itemId.toLowerCase() !== it.itemId.toLowerCase() ||
+				o.beneficiary.toLowerCase() !== user ||
+				o.units !== count
+			)
+				throw new Error('The order on chain does not match this checkout.');
+			const done = ACTION_NAME[o.action] ?? 'purchase';
+			let until: number | undefined;
+			if (it.kind === 'tier') {
+				const [m] = await membershipOf(n, p.productId, user);
+				until = Number(m.end);
 			}
-			if (member) {
-				const proof = await reader(payingOffer.chain).readContract({
-					address: payingOffer.chain.contract!,
-					abi: sub3Abi,
-					functionName: 'membershipOrderOf',
-					args: [payer as Address, orderId]
-				});
-				if (
-					proof.productId.toLowerCase() !== productId.toLowerCase() ||
-					proof.beneficiary.toLowerCase() !== user ||
-					proof.planId.toLowerCase() !== payingOffer.plan.planId.toLowerCase()
-				)
-					throw new Error('The membership order does not match this checkout.');
-				const after = await membership(productId, user, 'latest');
-				paidUntil = after.paidThrough;
-				paidTx = hash;
-				step = 'done';
-				forgetOrderId(key);
-				setTimeout(
-					() =>
-						context.deliver({
-							type: 'membership',
-							productId,
-							planId: proof.planId,
-							user,
-							chainId: payingOffer.chain.chainId,
-							contract: payingOffer.chain.contract,
-							payer,
-							orderId,
-							txHash: hash ?? null,
-							action: proof.action === 3 ? 'upgrade' : proof.action === 2 ? 'renewal' : 'purchase'
-						}),
-					1800
-				);
-				return;
-			}
-			const after = await fetchStatus(
-				productId,
-				planParam,
-				user,
-				hash ? { chain: String(chainNumber(payingOffer.chain.chainId)), hash } : undefined
-			);
-			paidTx = hash;
-			paidUntil = after.expiresAt;
+			paid = { action: done, until, credits: o.credits, tx: hash };
 			step = 'done';
 			forgetOrderId(key);
-			const result = {
-				productId,
-				planId: payingOffer.plan.planId,
+			const result: CheckoutResult = {
+				type: it.kind,
+				action: done,
+				product: p.product,
+				productId: p.productId,
+				item: it.key,
+				itemId: it.itemId,
 				user,
-				chainId: payingOffer.chain.chainId,
+				payer: who,
+				orderId,
+				units: count,
 				txHash: hash ?? null,
-				active: after.active,
-				expiresAt: after.expiresAt
+				chainId: n.chainId,
+				contract: n.contract
 			};
 			// Let the user see that it worked before the window goes back to the site.
 			setTimeout(() => context.deliver(result), 1800);
 		} catch (e) {
 			step = 'idle';
 			error = friendly(e);
-			if (/changed/.test(error))
-				available = await offers(productId, planParam).catch(() => available);
-			if (member)
-				currentMembership = await membership(productId, user, 'latest').catch(
-					() => currentMembership
-				);
+			await reload();
 		}
-	}
-
-	function expiry(seconds: number, forever = false): string {
-		return forever
-			? 'forever'
-			: new Date(seconds * 1000).toLocaleDateString(undefined, {
-					year: 'numeric',
-					month: 'short',
-					day: 'numeric'
-				});
 	}
 
 	const STEPS: [Step, string][] = [
@@ -365,6 +287,21 @@
 		paying: 'Confirm the payment in your wallet.',
 		confirming: 'Waiting for the network to confirm…'
 	};
+	const unitLabel = (n: number) =>
+		item?.kind === 'pack'
+			? `${n} ${n === 1 ? 'pack' : 'packs'}`
+			: n === 12
+				? '12 months'
+				: `${n} ${n === 1 ? 'month' : 'months'}`;
+	const payLabel = $derived(
+		recoverable
+			? 'Check payment'
+			: action === 'upgrade'
+				? `Pay $${split ? usd(split.total, dec) : ''} and upgrade now`
+				: action === 'renewal'
+					? `Pay $${split ? usd(split.total, dec) : ''} to renew`
+					: `Pay $${split ? usd(split.total, dec) : ''}`
+	);
 </script>
 
 <svelte:head><title>Checkout · sub3</title></svelte:head>
@@ -378,7 +315,7 @@
 			<div class="skeleton" style="height:32px;width:70%"></div>
 			<div class="skeleton" style="height:90px"></div>
 		</div>
-	{:else if step === 'done' && offer}
+	{:else if step === 'done' && item && paid}
 		<div class="card raised stack done">
 			<div class="check" aria-hidden="true">
 				<svg viewBox="0 0 24 24"
@@ -392,102 +329,195 @@
 					/></svg
 				>
 			</div>
-			<h2>Paid</h2>
+			<h2>
+				{paid.action === 'upgrade' ? 'Upgraded' : paid.action === 'renewal' ? 'Renewed' : 'Paid'}
+			</h2>
 			<p class="muted">
-				{#if isCredit}
-					Payment received for {paidCredits} credits. {site?.origin} will verify the purchase and add
-					them to your balance after network confirmation.
+				{#if item.kind === 'pack'}
+					{paid.credits?.toString()} credits purchased. {site?.origin} adds them after network confirmation.
+				{:else if item.kind === 'lifetime'}
+					{item.name} is yours for good.
 				{:else}
-					{offer.plan.name} is active {lifetime ? 'forever' : `until ${expiry(paidUntil)}`}.
-					Returning to
-					<span class="origin">{site?.origin}</span>…
+					{item.name} is active until {date(paid.until ?? 0)}.
 				{/if}
+				Returning to <span class="origin">{site?.origin}</span>…
 			</p>
-			{#if paidTx && offer.chain.explorer}
+			{#if paid.tx && net?.explorer}
 				<a
 					class="small muted"
-					href="{offer.chain.explorer}/tx/{paidTx}"
+					href="{net.explorer}/tx/{paid.tx}"
 					target="_blank"
 					rel="external noreferrer">View transaction ↗</a
 				>
 			{/if}
 		</div>
-	{:else if offer && site}
-		<div class="card raised">
-			<div class="pill site"><span class="dot on"></span>{site.origin}</div>
-			<h2 class="product">{offer.product.name || 'Untitled product'}</h2>
-			<div class="plan row between">
-				<div>
-					<strong>{offer.plan.name || 'Plan'}</strong>
-					<div class="muted small">
-						{isCredit
-							? `${creditsPerPack * BigInt(periods)} credits · ${periods} ${periods === 1 ? 'pack' : 'packs'}`
-							: periodLabel(offer.plan.period)}
+	{:else if prod && item && site && net}
+		<div class="card raised order">
+			<section class="step">
+				<SiteIdentity
+					origin={site.origin}
+					merchant={prod.merchant.handle}
+					site={declaration}
+					title={prod.name || prod.product}
+				/>
+				<div class="item row between">
+					<div>
+						<strong>{item.name || item.key}</strong>
+						<div class="muted small">
+							{#if item.kind === 'tier'}
+								${item.price} per month{units === 12 ? ' · billed yearly' : ''}
+							{:else if item.kind === 'pack'}
+								{credits.toString()} credits · {unitLabel(units)}
+							{:else}
+								One-time payment, yours for good
+							{/if}
+						</div>
 					</div>
+					<div class="price">${split ? usd(split.total, dec) : item.price}</div>
 				</div>
-				<div class="price">${split ? usd(split.total) : offer.plan.price}</div>
-			</div>
 
-			{#if !lifetime && !upgrading}
-				<div class="periods" role="radiogroup" aria-label={isCredit ? 'Packs' : 'Periods'}>
-					{#each quantities as n (n)}
-						<button
-							role="radio"
-							aria-checked={periods === n}
-							class:selected={periods === n}
-							onclick={() => (periods = n)}
-							disabled={step !== 'idle'}>{n}×</button
+				{#if tierChoices.length && step === 'idle' && !(decision && 'blocked' in decision)}
+					<div class="choices two" role="radiogroup" aria-label="Billing">
+						{#each tierChoices as n (n)}
+							{@const option = quote('tier', price, n, dec)}
+							<button
+								role="radio"
+								aria-checked={units === n}
+								class:selected={units === n}
+								onclick={() => (units = n)}
+							>
+								<span>{n === 12 ? '12 months' : '1 month'}</span>
+								<span class="small muted"
+									>${usd(option.total, dec)}{n === 12
+										? ` · save $${usd(price * 2n, dec)}`
+										: ''}</span
+								>
+							</button>
+						{/each}
+					</div>
+				{:else if packChoices.length && step === 'idle'}
+					<div class="choices four" role="radiogroup" aria-label="Packs">
+						{#each packChoices as n (n)}
+							<button
+								role="radio"
+								aria-checked={units === n}
+								class:selected={units === n}
+								onclick={() => (units = n)}>{n}×</button
+							>
+						{/each}
+					</div>
+				{/if}
+				{#if action === 'renewal' && membership}
+					<p class="hint small">Renewal: the new time is added after {date(membership.end)}.</p>
+				{/if}
+			</section>
+
+			<section class="step">
+				{#if split}
+					<dl class="split small">
+						<div>
+							<dt class="payee">
+								To
+								{#if prod.merchant.verified && !merchantLogoFailed}
+									<img
+										src={prod.merchant.verified.logo}
+										alt=""
+										width="16"
+										height="16"
+										onerror={() => (merchantLogoFailed = true)}
+									/>
+								{/if}
+								<strong>@{prod.merchant.handle}</strong>
+								{#if explorerBase}
+									<a
+										class="address mono"
+										href="{explorerBase}/address/{prod.merchant.payTo}"
+										target="_blank"
+										rel="external noreferrer"
+										title="View {prod.merchant.payTo} on {net.name}"
+										>{shortAddress(prod.merchant.payTo)} ↗</a
+									>
+								{:else}
+									<span class="address mono" title={prod.merchant.payTo}
+										>{shortAddress(prod.merchant.payTo)}</span
+									>
+								{/if}
+							</dt>
+							<dd>${usd(split.net, dec)}</dd>
+						</div>
+						<div>
+							<dt>sub3 fee (1% + $0.05)</dt>
+							<dd>${usd(split.fee, dec)}</dd>
+						</div>
+						<div>
+							<dt>Network fee</dt>
+							<dd>from your wallet</dd>
+						</div>
+						<div class="total">
+							<dt>Total</dt>
+							<dd>${usd(split.total, dec)} {net.symbol}</dd>
+						</div>
+					</dl>
+				{/if}
+			</section>
+
+			<section class="step">
+				<h3>
+					Pay with
+					{#if net.explorer}
+						<a
+							class="contract mono"
+							href="{explorerBase}/address/{net.token}"
+							target="_blank"
+							rel="external noreferrer"
+							title="{net.symbol} contract {net.token}">{shortAddress(net.token)} ↗</a
 						>
-					{/each}
-				</div>
-			{/if}
-
-			{#if split}
-				<dl class="split small">
-					<div>
-						<dt>sub3 fee (1% + $0.05)</dt>
-						<dd>${usd(split.fee)}</dd>
-					</div>
-					<div>
-						<dt>To {shortAddress(offer.product.payTo)}</dt>
-						<dd>${usd(split.net)}</dd>
-					</div>
-					<div>
-						<dt>Network fee</dt>
-						<dd>from your wallet</dd>
-					</div>
-				</dl>
-			{/if}
+					{/if}
+				</h3>
+				<PaymentAsset options={[net]} />
+			</section>
 		</div>
 
-		{#if !offer.plan.active}<p class="notice">
-				This plan is no longer on sale. Already paid? Connect the same wallet to check your payment.
-			</p>{/if}
-		{#if blockedChange}<p class="notice">
-				You can choose this plan after your current paid term ends on {expiry(
-					currentMembership!.paidThrough
-				)}.
-			</p>{/if}
-		{#if upgrading}
-			<div class="card stack second">
-				<strong>Start {offer.plan.name} now</strong>
-				<p class="small">
-					Pay the full price for a new period starting now. Your current plan's remaining paid time
-					(through {expiry(currentMembership!.paidThrough)}) and unused subscription allowance will
-					end. No refund or credit will be issued. Credits purchased separately will remain
-					available.
+		{#if decision && 'blocked' in decision}
+			{#if decision.blocked === 'owned'}
+				<p class="notice">You already own {item.name}. Nothing to pay.</p>
+			{:else if decision.blocked === 'inactive'}
+				<p class="notice">
+					{item.name} is no longer on sale. Already paid? Your purchase stays valid.
 				</p>
-				<label class="row small"
-					><input type="checkbox" bind:checked={acknowledged} style="width:auto" />I understand and
-					want to start the new plan now.</label
+			{:else}
+				<p class="notice">
+					{forSomeoneElse ? 'This account has' : 'You have'}
+					{currentTier?.name ?? membership?.tier} until {date(decision.until)}.
+					{#if decision.higher}
+						Only the account holder can upgrade it now; otherwise you can switch to {item.name} after
+						{date(decision.until)}.
+					{:else}
+						You can switch to {item.name} after {date(decision.until)}.
+					{/if}
+				</p>
+			{/if}
+		{/if}
+
+		{#if action === 'upgrade' && membership}
+			<div class="card stack second forfeit" role="alert">
+				<strong>Upgrade to {item.name} now: your current time is forfeited</strong>
+				<p class="small">
+					{item.name} starts now, at full price. Your current {currentTier?.name ?? membership.tier} membership,
+					paid through <strong>{date(membership.end)}</strong>, ends immediately. The remaining time
+					and any unused allowance are lost, with no refund or credit.
+				</p>
+				<label class="row small ack"
+					><input type="checkbox" bind:checked={acknowledged} />I understand that my remaining time
+					through {date(membership.end)} is forfeited.</label
 				>
-				{#if forSomeoneElse}<p class="small error">
-						Only the receiving account can upgrade its current plan. Connect that wallet.
-					</p>{/if}
 			</div>
 		{/if}
 
 		<div class="card stack second">
+			<h3 class="wallet-title">
+				{link ? 'Paying from' : 'Pay from'}
+			</h3>
 			{#if !link}
 				<ConnectWallet origin={site.origin} purpose="pay" onlinked={linked} />
 			{:else}
@@ -495,58 +525,32 @@
 					<span class="muted">Paying from</span>
 					<span class="mono">{shortAddress(link.accounts[0])}</span>
 				</div>
+				<div class="row between small">
+					<span class="muted">{net.name}</span>
+					<span class="mono" class:warn={balance !== undefined && !enough}
+						>{balance === undefined ? '…' : `${usd(balance, dec)} ${net.symbol}`}</span
+					>
+				</div>
 				{#if forSomeoneElse}
 					<p class="notice warn small">
 						You are paying for another address: <span class="mono">{shortAddress(beneficiary)}</span
 						>
 					</p>
 				{/if}
-				{#if !isCredit && current?.active}
-					<p class="notice small">
-						Active {current.lifetime
-							? 'forever'
-							: `until ${expiry(current.expiresAt)}`}{current.lifetime
-							? '.'
-							: '. The new time starts after that.'}
-					</p>
-				{/if}
 
-				<div class="networks" role="radiogroup" aria-label="Network">
-					{#each available as o (o.chain.chainId)}
-						<button
-							role="radio"
-							aria-checked={chosen === o.chain.chainId}
-							class="network"
-							class:selected={chosen === o.chain.chainId}
-							onclick={() => (chosen = o.chain.chainId)}
-							disabled={step !== 'idle'}
-						>
-							<span>{o.chain.name}</span>
-							<span class="balance" class:short={balancesLoaded && !enough(o)}>
-								{balancesLoaded ? `${usd(balances[o.chain.chainId] ?? 0n)} ${o.chain.symbol}` : '…'}
-							</span>
-						</button>
-					{/each}
-				</div>
-
-				{#if !recoverable && balancesLoaded && split && !enough(offer)}
+				{#if !recoverable && action && balance !== undefined && !enough}
 					<p class="small warn">
-						Not enough {offer.chain.symbol} on {offer.chain.name}.
-						{#if testnet}Get test funds at
+						Not enough {net.symbol} on {net.name}.
+						{#if net.testnet}Get test funds at
 							<a href="https://faucet.circle.com" target="_blank" rel="noreferrer"
 								>faucet.circle.com</a
-							>.{:else}Choose another network or add funds.{/if}
+							>.{:else}Add funds and try again.{/if}
 					</p>
 				{/if}
 
 				{#if step === 'idle'}
-					<button class="primary large block" onclick={submit} disabled={!canPay}>
-						{recoverable
-							? 'Check payment'
-							: upgrading
-								? `Pay $${split ? usd(split.total) : ''} and start now`
-								: `Pay $${split ? usd(split.total) : ''}`}
-					</button>
+					<button class="primary large block" onclick={submit} disabled={!canPay}>{payLabel}</button
+					>
 				{:else}
 					<ol class="progress" aria-label="Progress">
 						{#each STEPS as [s, label], i (s)}
@@ -559,14 +563,25 @@
 		</div>
 
 		{#if step === 'idle'}
-			<button class="ghost block cancel" onclick={() => site?.cancel('cancelled')}>Cancel</button>
+			<button
+				class="ghost block cancel"
+				onclick={() =>
+					site?.cancel(
+						decision && 'blocked' in decision && decision.blocked === 'owned'
+							? 'already_owned'
+							: 'cancelled'
+					)}
+				>{decision && 'blocked' in decision && decision.blocked === 'owned'
+					? 'Back to the site'
+					: 'Cancel'}</button
+			>
 		{/if}
 	{/if}
 
 	{#if error}<p class="error">{error}</p>{/if}
 	{#if site}<PhoneStatus {link} origin={site.origin} onrelink={(l) => (link = l)} />{/if}
 	<p class="foot small faint">
-		Payments go straight to the seller's wallet. sub3 never holds funds.
+		Payments go straight to the merchant's wallet. sub3 never holds funds.
 	</p>
 </main>
 
@@ -576,39 +591,110 @@
 		justify-content: center;
 		padding: 8px 0 20px;
 	}
-	.site {
-		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		font-family: var(--mono);
-	}
-	.product {
-		margin: 14px 0 16px;
-		font-size: 1.15rem;
-	}
-	.plan {
-		padding: 14px 0;
+	.item {
+		margin-top: 16px;
+		padding-top: 16px;
 		border-top: 1px solid var(--line);
-		border-bottom: 1px solid var(--line);
 	}
 	.price {
 		font-size: 1.75rem;
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}
-	.periods {
+	.choices {
 		display: grid;
-		grid-template-columns: repeat(4, 1fr);
 		gap: 6px;
 		margin-top: 14px;
 	}
-	.periods button {
+	.choices.two {
+		grid-template-columns: 1fr 1fr;
+	}
+	.choices.two button {
+		height: auto;
+		padding: 12px 14px;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	.choices.four {
+		grid-template-columns: repeat(4, 1fr);
+	}
+	.choices.four button {
 		height: 34px;
 		font-size: 0.86rem;
 	}
 	.selected {
-		border-color: var(--text) !important;
+		border-color: var(--selected) !important;
 		background: var(--surface-2);
+	}
+	.order {
+		padding: 0;
+		overflow: hidden;
+	}
+	.step {
+		padding: 18px 20px;
+	}
+	.step + .step {
+		border-top: 1px solid var(--line);
+	}
+	.step h3,
+	.wallet-title {
+		display: flex;
+		align-items: baseline;
+		margin: 0 0 10px;
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.contract,
+	.address {
+		color: var(--faint);
+		text-decoration: none;
+	}
+	.contract {
+		margin-left: auto;
+		font-size: 11px;
+	}
+	.contract:hover,
+	.address:hover {
+		color: var(--text);
+		text-decoration: underline;
+	}
+	.hint {
+		margin: 10px 0 0;
+		color: var(--muted);
+	}
+	.step > .split:first-child {
+		margin: 0;
+		padding: 0;
+	}
+	.payee {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 6px;
+	}
+	.payee img {
+		width: 16px;
+		height: 16px;
+		border-radius: 4px;
+		object-fit: contain;
+	}
+	.payee strong {
+		font-weight: 500;
+		color: var(--text);
+	}
+	.payee .address {
+		font-size: 11px;
+	}
+	.split .total {
+		padding-top: 8px;
+		border-top: 1px dashed var(--line);
+		font-weight: 600;
+	}
+	.split .total dt,
+	.split .total dd {
+		color: var(--text);
 	}
 	.split {
 		margin: 14px 0 0;
@@ -618,6 +704,7 @@
 	.split div {
 		display: flex;
 		justify-content: space-between;
+		gap: 8px;
 		color: var(--muted);
 	}
 	.split dd {
@@ -626,21 +713,23 @@
 	.second {
 		margin-top: 12px;
 	}
-	.networks {
-		display: grid;
-		gap: 6px;
+	.forfeit {
+		border-color: var(--warn);
+		background: color-mix(in srgb, var(--warn) 8%, var(--surface));
 	}
-	.network {
-		justify-content: space-between;
-		height: 48px;
+	.forfeit p {
+		margin: 0;
 	}
-	.balance {
-		font-family: var(--mono);
-		font-size: 0.85em;
-		color: var(--muted);
+	.ack {
+		align-items: flex-start;
+		gap: 8px;
+		color: var(--text);
+		font-weight: 500;
 	}
-	.balance.short {
-		color: var(--warn);
+	.ack input {
+		width: auto;
+		height: auto;
+		margin-top: 3px;
 	}
 	.progress {
 		list-style: none;

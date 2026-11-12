@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { ensureChain } from './dapp/pay';
 import { evm } from './walletpair/networks/evm';
 import type { WalletLink } from './dapp/link';
-import type { ChainInfo } from './api';
+import type { Network } from './api';
 const metadata = {
 	chainId: '0x7a69',
 	chainName: 'Local Anvil',
@@ -20,14 +20,14 @@ test('phone requests retain HTTPS validation and explain a computer-local networ
 		request
 	} as WalletLink;
 	const chain = {
-		chainId: 'eip155:31337',
+		environment: 'local',
+		chainId: 31337,
 		name: 'Local Anvil',
 		symbol: 'mUSDC',
 		token: '0x0000000000000000000000000000000000000001',
-		contract: null,
-		live: true,
+		contract: '0x0000000000000000000000000000000000000002',
 		addEthereumChain: metadata
-	} as ChainInfo;
+	} as unknown as Network;
 	await expect(ensureChain(link, chain)).rejects.toThrow('Local test wallet');
 	expect(request).not.toHaveBeenCalled();
 });

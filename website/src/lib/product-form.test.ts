@@ -1,43 +1,88 @@
 import { expect, test } from 'vitest';
-import { draftIssues, draftPlans, newPlan, type ProductDraft } from './product-form';
-import type { ChainInfo } from './api';
-const chains = [{ chainId: 'eip155:31337', memberships: true, creditPacks: true }] as ChainInfo[];
+import {
+	draftKey,
+	handleIssue,
+	itemInput,
+	itemIssues,
+	newItem,
+	productIssues,
+	urlIssue,
+	type ProductDraft
+} from './product-form';
+import { isValidKey } from './format';
+
 const form = (): ProductDraft => ({
+	key: '',
 	name: 'My app',
-	payTo: `0x${'11'.repeat(20)}`,
-	chains: ['eip155:31337'],
-	plans: [
-		{ ...newPlan(), name: 'Basic', price: '5' },
-		{ ...newPlan(2), name: 'Pro', price: '10' },
-		{ ...newPlan(), name: 'Credits', type: 'credits', price: '1', credits: '1000' }
+	items: [
+		{ ...newItem('tier', 1), name: 'Basic', price: '5' },
+		{ ...newItem('tier', 2), name: 'Pro', price: '20' },
+		{ ...newItem('lifetime'), name: 'Forever', price: '99' },
+		{ ...newItem('pack'), name: 'Credits', price: '1', credits: '1000' }
 	]
 });
-test('subscription levels and pack amounts build distinct contract fields', () => {
+
+test('the three kinds build the contract fields they need and nothing else', () => {
 	const draft = form();
-	expect(draftIssues(draft, chains)).toEqual([]);
-	expect(draftPlans(draft).map((p) => [p.tier, p.credits, p.period])).toEqual([
-		[1, 0n, 2592000],
-		[2, 0n, 2592000],
-		[0, 1000n, 0]
+	expect(productIssues(draft, 6)).toEqual([]);
+	expect(
+		draft.items.map((d) => itemInput(d, 6)).map((i) => [i.kind, i.level, i.price, i.credits, i.key])
+	).toEqual([
+		[1, 1, 5_000_000n, 0n, 'basic'],
+		[1, 2, 20_000_000n, 0n, 'pro'],
+		[2, 0, 99_000_000n, 0n, 'forever'],
+		[3, 0, 1_000_000n, 1000n, 'credits']
 	]);
 });
-test('custom keys resolve ambiguous names without changing display names', () => {
-	const draft = form();
-	draft.plans[0].name = '入门';
-	draft.plans[1].name = '高级';
-	expect(draftIssues(draft, chains).some((e) => e.startsWith('Plan keys'))).toBe(true);
-	draft.plans[0].key = 'basic';
-	draft.plans[1].key = 'pro';
-	expect(draftIssues(draft, chains)).toEqual([]);
+
+test('keys follow the contract rule', () => {
+	expect(isValidKey('pro')).toBe(true);
+	expect(isValidKey('pro-2')).toBe(true);
+	expect(isValidKey('-pro')).toBe(false);
+	expect(isValidKey('pro-')).toBe(false);
+	expect(isValidKey('Pro')).toBe(false);
+	expect(isValidKey('pro_plan')).toBe(false);
+	expect(isValidKey('a'.repeat(33))).toBe(false);
+	expect(handleIssue('ab')).not.toBeNull();
+	expect(handleIssue('acme')).toBeNull();
+	expect(handleIssue('a'.repeat(32))).toBeNull();
 });
-test('lifetime mixing and invalid credit values are rejected before the wallet', () => {
+
+test('names that make no key need a custom one; duplicates are rejected', () => {
 	const draft = form();
-	draft.plans[1].type = 'lifetime';
-	draft.plans[2].credits = '-1';
-	expect(draftIssues(draft, chains)).toEqual(
-		expect.arrayContaining([
-			expect.stringContaining('Lifetime access'),
-			expect.stringContaining('positive whole number')
-		])
+	draft.items[0].name = '入门';
+	expect(draftKey(draft.items[0])).toBe('');
+	expect(productIssues(draft, 6).some((e) => e.includes('key must be'))).toBe(true);
+	draft.items[0].key = 'pro';
+	expect(productIssues(draft, 6)).toContain('Item keys must be unique within the product.');
+	draft.items[0].key = 'basic';
+	expect(productIssues(draft, 6)).toEqual([]);
+});
+
+test('invalid prices, levels and credits are caught before the wallet', () => {
+	expect(itemIssues({ ...newItem('tier'), name: 'X', price: '0.05' }, 6)[0]).toMatch(
+		/at least \$0.10/
 	);
+	expect(itemIssues({ ...newItem('tier'), name: 'X', price: '1', level: '0' }, 6)[0]).toMatch(
+		/level/
+	);
+	expect(itemIssues({ ...newItem('pack'), name: 'X', price: '1', credits: '-1' }, 6)[0]).toMatch(
+		/credits/
+	);
+});
+
+test('merchant websites must be https to be verifiable', () => {
+	expect(urlIssue('')).toBeNull();
+	expect(urlIssue('https://acme.com')).toBeNull();
+	expect(urlIssue('http://acme.com')).toMatch(/https/);
+	expect(urlIssue('http://localhost:3300')).toMatch(/https/);
+	expect(urlIssue('http://localhost:3300', true)).toBeNull();
+	expect(urlIssue('http://acme.com', true)).toMatch(/https/);
+	expect(urlIssue('acme.com')).toMatch(/full website/);
+});
+
+test('prices are parsed in the token’s units', () => {
+	const draft = { ...newItem('tier'), name: 'Pro', price: '5' };
+	expect(itemInput(draft, 18).price).toBe(5n * 10n ** 18n);
+	expect(itemIssues({ ...draft, price: '0.05' }, 18)[0]).toMatch(/at least \$0.10/);
 });

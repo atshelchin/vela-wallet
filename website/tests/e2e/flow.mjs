@@ -1,94 +1,105 @@
-// End-to-end test of sub3's hosted pages, as a developer and a user would go through them:
+// End-to-end test of sub3's hosted pages on an isolated local stack, as a merchant and a user go through them:
 //
-//   1. Dashboard: the developer connects a browser wallet and creates a product on chain.
-//   2. A developer's site (another origin) signs a user in through sub3.dev/login, with the docs' popup helper.
-//      The user's "phone" is a second browser context that opens the QR code's link (sub3.dev/connect) with an
-//      injected wallet; the session goes over the real relay.
-//   3. The same site opens sub3.dev/checkout; the phone approves and pays; the site sees the plan active.
+//   1. Dashboard: the merchant registers @e2e ($20) and creates e2e/app with two tiers, a lifetime item and a pack.
+//   2. A site on another origin signs the user in through /login (popup, merchant=e2e).
+//   3. Checkout: buy a tier, renew it for a year, upgrade (forfeiture acknowledged), see a downgrade refused, buy
+//      packs, buy the lifetime item and see it refused the second time. Every result is checked against the API.
+//   4. The dashboard shows the payments.
 //
-// Wallets are mock EIP-1193 providers whose requests go to anvil's unlocked accounts (from Node, so that the pages'
-// content security policy is not involved, as with a real wallet).
+// Wallets are mock EIP-1193 providers whose requests go to Anvil's unlocked accounts, from Node.
 //
-// Needs: anvil on :8547 with Sub3Checkout and the stablecoin deployed and the user funded; the API on :8788
-// (server/, wrangler dev) pointing at them; the site on :4173 (wrangler dev of a build with
-// PUBLIC_SUB3_API=http://127.0.0.1:8788).
+// Needs anvil, a built contract (cd contracts && forge build), a built server (cd server && worker-build --release)
+// and Playwright Chromium. Nothing remote is written.
 //
-//   node tests/e2e/flow.mjs
+//   cd website && node tests/e2e/flow.mjs
 
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { createPublicClient, createWalletClient, http } from 'viem';
 
-const SITE = process.env.SUB3_SITE ?? 'http://127.0.0.1:4173';
-const API = process.env.SUB3_API ?? 'http://127.0.0.1:8788';
-const ANVIL = process.env.ANVIL ?? 'http://127.0.0.1:8547';
-const DEV_ACCOUNT = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8'; // anvil #1: the developer
-const USER_ACCOUNT = '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc'; // anvil #2: the user
-const APP_PORT = 5199;
-const APP = `http://127.0.0.1:${APP_PORT}`;
-
+const root = fileURLToPath(new URL('../../..', import.meta.url));
+const dir = await realpath(await mkdtemp(join(tmpdir(), 'sub3-flow-')));
+const children = [];
+const logs = [];
+let browser;
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
-async function anvil(method, params) {
-	const response = await fetch(ANVIL, {
-		method: 'POST',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+function start(cmd, args, cwd, extraEnv = {}) {
+	const child = spawn(cmd, args, {
+		cwd,
+		detached: true,
+		stdio: ['ignore', 'pipe', 'pipe'],
+		env: { ...process.env, WRANGLER_SEND_METRICS: 'false', ...extraEnv }
 	});
-	const body = await response.json();
-	if (body.error) throw Object.assign(new Error(body.error.message), { code: body.error.code });
-	return body.result;
+	children.push(child);
+	child.stdout.on('data', (s) => logs.push(String(s)));
+	child.stderr.on('data', (s) => logs.push(String(s)));
+	return child;
+}
+async function freePort() {
+	const server = createServer().listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const port = server.address().port;
+	await new Promise((done) => server.close(done));
+	return port;
+}
+async function ready(url, child, rpc = false) {
+	for (let i = 0; i < 300; i++) {
+		if (child.exitCode !== null) throw new Error(logs.join(''));
+		const ok = await fetch(
+			url,
+			rpc
+				? {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] })
+					}
+				: undefined
+		)
+			.then((r) => r.ok)
+			.catch(() => false);
+		if (ok) return;
+		await new Promise((done) => setTimeout(done, 100));
+	}
+	throw new Error(`Timed out: ${url}\n${logs.join('')}`);
 }
 
 /** Injects an EIP-1193 wallet for `account` into every page of `context`, announced with EIP-6963. */
-async function injectWallet(context, account, name) {
+async function injectWallet(context, client, account, name) {
 	await context.exposeBinding('__wallet', async (_source, method, params) => {
-		switch (method) {
-			case 'eth_requestAccounts':
-			case 'eth_accounts':
+		try {
+			if (method === 'eth_requestAccounts' || method === 'eth_accounts')
 				return { result: [account] };
-			case 'eth_chainId':
-				return { result: '0x7a69' };
-			case 'wallet_switchEthereumChain':
+			if (method === 'wallet_getCapabilities')
+				return { error: { code: 4200, message: 'Unsupported' } };
+			if (method === 'wallet_switchEthereumChain')
 				return params?.[0]?.chainId === '0x7a69'
 					? { result: null }
 					: { error: { code: 4902, message: 'Unrecognized chain' } };
-			case 'wallet_getCapabilities':
-				return { error: { code: 4200, message: 'Unsupported' } };
-			case 'personal_sign':
-			case 'eth_signTypedData_v4':
-			case 'eth_sendTransaction':
-				log(`  ${name} wallet: ${method}`);
-				try {
-					return { result: await anvil(method, params) };
-				} catch (e) {
-					return { error: { code: e.code ?? -32603, message: e.message } };
-				}
-			default:
-				try {
-					return { result: await anvil(method, params) };
-				} catch (e) {
-					return { error: { code: e.code ?? -32603, message: e.message } };
-				}
+			return { result: await client.request({ method, params }) };
+		} catch (e) {
+			return { error: { code: e.code ?? -32603, message: e.details ?? e.message } };
 		}
 	});
 	await context.addInitScript(
 		({ walletName }) => {
-			const listeners = {};
 			const provider = {
-				isMock: true,
 				async request({ method, params }) {
 					const answer = await window.__wallet(method, params);
 					if (answer.error)
 						throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
 					return answer.result;
 				},
-				on(event, fn) {
-					(listeners[event] ??= []).push(fn);
-				},
-				removeListener(event, fn) {
-					listeners[event] = (listeners[event] ?? []).filter((f) => f !== fn);
-				}
+				on() {},
+				removeListener() {}
 			};
 			window.ethereum = provider;
 			const info = { uuid: crypto.randomUUID(), name: walletName, icon: '', rdns: 'dev.sub3.test' };
@@ -103,196 +114,370 @@ async function injectWallet(context, account, name) {
 	);
 }
 
-/** A developer's site on another origin, using the docs' sub3Popup helper as written. */
-function startApp() {
-	const guide = readFileSync(new URL('../../src/lib/docs/integration.md', import.meta.url), 'utf8');
-	const helper = /```js\n(\/\/ Opens a sub3 page as a popup[\s\S]*?\n})\n/
-		.exec(guide)[1]
-		.replace("'https://sub3.dev'", JSON.stringify(SITE));
-	const html = `<!doctype html><meta charset="utf-8"><title>Example app</title>
-<button id="login">Sign in</button> <button id="buy">Buy pro</button>
-<pre id="out"></pre>
+/** A merchant's site on another origin, opening sub3 pages as popups (INTERFACES.md §3.1). */
+function appHtml(site) {
+	return `<!doctype html><meta charset="utf-8"><title>Example app</title><pre id="out"></pre>
 <script>
-${helper}
-const out = (k, v) => { document.getElementById('out').textContent += k + ' ' + JSON.stringify(v) + '\\n'; window[k] = v; };
-document.getElementById('login').onclick = () => sub3Popup('/login').then((r) => out('session', r), (e) => out('loginError', e.message));
-document.getElementById('buy').onclick = () => sub3Popup('/checkout?' + new URLSearchParams({ product: window.PRODUCT, plan: 'pro' }))
-  .then((r) => out('paid', r), (e) => out('payError', e.message));
-</script>`;
-	const server = createServer((req, res) => {
-		res.writeHead(200, { 'content-type': 'text/html' });
-		res.end(html);
-	});
-	return new Promise((resolve) => server.listen(APP_PORT, '127.0.0.1', () => resolve(server)));
-}
-
-async function main() {
-	const browser = await chromium.launch({ headless: process.env.HEADED ? false : true });
-	const app = await startApp();
-	const failures = [];
-	const watch = (page, who) => {
-		page.on('pageerror', (e) => failures.push(`${who}: ${e.message}`));
-		page.on('console', (m) => m.type() === 'error' && log(`  [${who} console] ${m.text()}`));
-	};
-	try {
-		// --- 1. The developer creates a product in the dashboard, with a browser wallet ---
-		log('1. dashboard: create a product');
-		const devContext = await browser.newContext();
-		await injectWallet(devContext, DEV_ACCOUNT, 'Dev Wallet');
-		const dashboard = await devContext.newPage();
-		watch(dashboard, 'dashboard');
-		await dashboard.goto(`${SITE}/dashboard`);
-		await dashboard.getByRole('button', { name: /Dev Wallet/ }).click();
-		await dashboard.getByRole('button', { name: 'New product' }).click();
-		const productName = `E2E App ${Date.now() % 100000}`;
-		await dashboard.locator('#name').fill(productName);
-		await dashboard.getByRole('button', { name: 'Create product', exact: true }).click();
-		await dashboard
-			.locator('button.product')
-			.filter({ hasText: productName })
-			.waitFor({ timeout: 60_000 });
-		await dashboard.locator('button.product').filter({ hasText: productName }).click();
-		const productId = (await dashboard.locator('code.break').textContent()).trim();
-		const prompt = await dashboard.locator('pre.prompt').textContent();
-		log('   product', productId);
-		if (!prompt.includes(productId) || !prompt.includes('pro'))
-			failures.push('dashboard prompt is missing the product or plan');
-
-		// --- 2. A site signs a user in; the user's phone joins from the QR code ---
-		log('2. login from another origin, phone over WalletPair');
-		const desktop = await browser.newContext();
-		const site = await desktop.newPage();
-		watch(site, 'app');
-		await site.goto(APP);
-		await site.evaluate((id) => (window.PRODUCT = id), productId);
-		const [loginPopup] = await Promise.all([desktop.waitForEvent('page'), site.click('#login')]);
-		watch(loginPopup, 'login');
-		await loginPopup.getByRole('button', { name: /Phone wallet/ }).click();
-		const pairing = await loginPopup.locator('.qr').getAttribute('data-value', { timeout: 20_000 });
-		log('   QR', pairing.slice(0, 60) + '…');
-
-		const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
-		await injectWallet(phoneContext, USER_ACCOUNT, 'Phone Wallet');
-		const phone = await phoneContext.newPage();
-		watch(phone, 'phone');
-		await phone.goto(pairing);
-		await phone
-			.getByText('wants to use your wallet')
-			.waitFor({ timeout: 30_000 })
-			.catch(async (e) => {
-				log(
-					'   phone page says:',
-					(await phone.locator('main').innerText()).replace(/\n+/g, ' | ')
-				);
-				throw e;
-			});
-		if ((await phone.evaluate(() => location.hash)) !== '')
-			failures.push('the invite stayed in the bridge URL');
-		const shown = await phone.locator('.card .origin').first().textContent();
-		if (shown !== APP)
-			failures.push(`the phone showed ${shown}, not the site's real origin ${APP}`);
-		await phone.getByRole('button', { name: 'Connect' }).click();
-
-		await site.waitForFunction(() => window.session || window.loginError, null, {
-			timeout: 60_000
-		});
-		const session = await site.evaluate(() => window.session);
-		if (!session)
-			throw new Error('login failed: ' + (await site.evaluate(() => window.loginError)));
-		log('   signed in as', session.address);
-		const claims = JSON.parse(Buffer.from(session.token.split('.')[1], 'base64url'));
-		if (claims.aud !== APP || claims.sub !== USER_ACCOUNT)
-			failures.push(`token claims ${JSON.stringify(claims)}`);
-
-		// --- 3. Checkout: the phone pays ---
-		log('3. checkout, paid from the phone');
-		const before = await (
-			await fetch(`${API}/v1/status?product=${productId}&plan=pro&user=${USER_ACCOUNT}`)
-		).json();
-		// The developer's site reads the status from the browser too (CORS), cached or not.
-		for (let i = 0; i < 2; i++) {
-			const fromBrowser = await site.evaluate(
-				(url) =>
-					fetch(url).then(
-						(r) => r.ok,
-						() => false
-					), // a CORS refusal rejects the fetch
-				`${API}/v1/status?product=${productId}&plan=pro&user=${USER_ACCOUNT}`
-			);
-			if (!fromBrowser) failures.push(`status is not readable from a browser (attempt ${i + 1})`);
-		}
-		if (before.active) failures.push('active before paying');
-		const [payPopup] = await Promise.all([desktop.waitForEvent('page'), site.click('#buy')]);
-		watch(payPopup, 'checkout');
-		await payPopup.getByText(productName).waitFor({ timeout: 30_000 });
-		await payPopup.getByRole('button', { name: /Phone wallet/ }).click();
-		// The session is already approved and the site allowed: no new prompt on the phone.
-		await payPopup.getByRole('button', { name: /^Pay \$/ }).click({ timeout: 60_000 });
-		await site.waitForFunction(() => window.paid || window.payError, null, { timeout: 120_000 });
-		const paid = await site.evaluate(() => window.paid);
-		if (!paid) throw new Error('payment failed: ' + (await site.evaluate(() => window.payError)));
-		log('   paid', paid.txHash, 'active', paid.active, 'until', paid.expiresAt);
-
-		const after = await (
-			await fetch(
-				`${API}/v1/status?product=${productId}&plan=pro&user=${USER_ACCOUNT}&fresh=${Date.now()}`
-			)
-		).json();
-		if (!after.active) failures.push('not active after paying');
-
-		// --- 4. The phone page is closed by accident while a payment waits for it; the user reopens it ---
-		log(
-			'4. renewal with the phone page closed: the site shows how to resume, the phone reopens sub3 connect'
-		);
-		await phone.close();
-		await site.evaluate(() => (window.paid = undefined));
-		const [renewPopup] = await Promise.all([desktop.waitForEvent('page'), site.click('#buy')]);
-		watch(renewPopup, 'renewal');
-		await renewPopup.getByRole('button', { name: /Phone wallet/ }).click({ timeout: 30_000 });
-		// Connecting waits for the phone: the checkout says so and offers a code to reopen sub3 connect.
-		await renewPopup.getByText('Reopen sub3 connect on your phone').waitFor({ timeout: 30_000 });
-		const resumeUrl = await renewPopup.locator('.qr').last().getAttribute('data-value');
-		if (resumeUrl !== `${SITE}/connect`) failures.push(`resume code points at ${resumeUrl}`);
-		const phoneAgain = await phoneContext.newPage(); // same wallet app: its storage still holds the session
-		watch(phoneAgain, 'phone (reopened)');
-		await phoneAgain.goto(resumeUrl);
-		await renewPopup.getByRole('button', { name: /^Pay \$/ }).waitFor({ timeout: 60_000 });
-		// Now close it again mid-payment: the pill turns offline and the panel offers the way back.
-		await phoneAgain.close();
-		await renewPopup.getByRole('button', { name: /^Pay \$/ }).click();
-		await renewPopup.getByText('Your phone is not connected').waitFor({ timeout: 30_000 });
-		log('   offline panel shown while the payment waits');
-		const phoneThird = await phoneContext.newPage();
-		watch(phoneThird, 'phone (third)');
-		await phoneThird.goto(resumeUrl);
-		await site.waitForFunction(() => window.paid || window.payError, null, { timeout: 120_000 });
-		const renewed = await site.evaluate(() => window.paid);
-		if (!renewed)
-			throw new Error('renewal failed: ' + (await site.evaluate(() => window.payError)));
-		if (!(renewed.expiresAt > paid.expiresAt))
-			failures.push(`renewal did not extend: ${renewed.expiresAt} <= ${paid.expiresAt}`);
-		log('   renewed after resuming; active until', renewed.expiresAt);
-
-		// The dashboard sees the payments.
-		await dashboard.reload();
-		await dashboard.getByRole('button', { name: /Dev Wallet/ }).click();
-		await dashboard
-			.locator('.product', { hasText: productName })
-			.getByText('2 payments')
-			.waitFor({ timeout: 30_000 });
-		log('   dashboard shows the payment');
-	} finally {
-		await browser.close();
-		app.close();
+const SITE = ${JSON.stringify(site)};
+window.sub3Popup = (path) => new Promise((resolve, reject) => {
+	const popup = window.open(SITE + path, 'sub3', 'width=460,height=760');
+	function listen(event) {
+		if (event.origin !== SITE || event.source !== popup) return;
+		const m = event.data || {};
+		if (m.type === 'sub3:ready') popup.postMessage({ type: 'sub3:hello' }, SITE);
+		else if (m.type === 'sub3:result') { window.removeEventListener('message', listen); resolve(m.result); }
+		else if (m.type === 'sub3:cancel') { window.removeEventListener('message', listen); reject(new Error(m.reason)); }
 	}
-	if (failures.length) {
-		console.error('FAILED:\n- ' + failures.join('\n- '));
-		process.exit(1);
-	}
-	log('all end-to-end checks passed');
-}
-
-main().catch((e) => {
-	console.error(e);
-	process.exit(1);
+	window.addEventListener('message', listen);
 });
+</script>`;
+}
+
+try {
+	const [rpcPort, apiPort, sitePort, appPort] = await Promise.all([
+		freePort(),
+		freePort(),
+		freePort(),
+		freePort()
+	]);
+	const rpcUrl = `http://127.0.0.1:${rpcPort}`;
+	const api = `http://127.0.0.1:${apiPort}`;
+	const site = `http://127.0.0.1:${sitePort}`;
+	const app = `http://127.0.0.1:${appPort}`;
+
+	// --- chain ---
+	const anvil = start('anvil', ['--port', String(rpcPort), '--silent'], dir);
+	await ready(rpcUrl, anvil, true);
+	const client = createPublicClient({ transport: http(rpcUrl) });
+	const [deployer, dev, user, treasury] = await client.request({ method: 'eth_accounts' });
+	const wallet = createWalletClient({ account: deployer, transport: http(rpcUrl) });
+	const artifact = async (name) =>
+		JSON.parse(await readFile(resolve(root, `contracts/out/${name}.sol/${name}.json`), 'utf8'));
+	const tokenArtifact = await artifact('MockStablecoin');
+	const checkoutArtifact = await artifact('Sub3Checkout');
+	const deploy = async (a, args) => {
+		const hash = await wallet.deployContract({
+			abi: a.abi,
+			bytecode: a.bytecode.object,
+			args,
+			chain: null
+		});
+		return (await client.waitForTransactionReceipt({ hash })).contractAddress;
+	};
+	const token = await deploy(tokenArtifact, [6]);
+	// INTERFACES.md §1.1: constructor(treasury); the treasury then sets the token once.
+	const contract = await deploy(checkoutArtifact, [treasury]);
+	const asTreasury = createWalletClient({ account: treasury, transport: http(rpcUrl) });
+	await client.waitForTransactionReceipt({
+		hash: await asTreasury.writeContract({
+			address: contract,
+			abi: checkoutArtifact.abi,
+			functionName: 'initialize',
+			args: [token],
+			chain: null
+		})
+	});
+	for (const to of [dev, user]) {
+		const hash = await wallet.writeContract({
+			address: token,
+			abi: tokenArtifact.abi,
+			functionName: 'mint',
+			args: [to, 1_000_000_000n],
+			chain: null
+		});
+		await client.waitForTransactionReceipt({ hash });
+	}
+
+	// --- API and site ---
+	const config = join(dir, 'wrangler.json');
+	const workerSource = await readFile(resolve(root, 'server/wrangler.toml'), 'utf8');
+	const compatibilityDate = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(workerSource)[1];
+	await writeFile(
+		config,
+		JSON.stringify({
+			name: 'sub3-flow-local',
+			main: resolve(root, 'server/build/worker/shim.mjs'),
+			compatibility_date: compatibilityDate,
+			durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'Room' }] },
+			migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }],
+			vars: {
+				SUB3_ENVIRONMENT: 'local',
+				SITE_ORIGIN: site,
+				RPC_31337: rpcUrl,
+				NETWORK: JSON.stringify({
+					id: 31337,
+					name: 'Local Anvil',
+					symbol: 'mUSDC',
+					token,
+					decimals: 6,
+					contract,
+					explorer: '',
+					confirmations: 1,
+					wallet: {
+						chainId: '0x7a69',
+						chainName: 'Local Anvil',
+						nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 },
+						rpcUrls: [rpcUrl]
+					}
+				}),
+				AUTH_SECRET: randomBytes(32).toString('hex'),
+				JWT_KEYS: JSON.stringify([{ kid: 'flow', seed: randomBytes(32).toString('hex') }])
+			}
+		})
+	);
+	const worker = start(
+		resolve(root, 'website/node_modules/.bin/wrangler'),
+		[
+			'dev',
+			'--config',
+			config,
+			'--local',
+			'--ip',
+			'127.0.0.1',
+			'--port',
+			String(apiPort),
+			'--inspector-port',
+			'0',
+			'--log-level',
+			'error'
+		],
+		dir
+	);
+	await ready(`${api}/v1/network`, worker);
+	const vite = start(
+		resolve(root, 'website/node_modules/.bin/vite'),
+		['dev', '--host', '127.0.0.1', '--port', String(sitePort), '--strictPort'],
+		resolve(root, 'website'),
+		{
+			PUBLIC_SUB3_ENVIRONMENT: 'local',
+			PUBLIC_SUB3_API: api,
+			PUBLIC_SUB3_SITE: site,
+			SUB3_KIT_OUT_DIR: join(dir, 'svelte-kit')
+		}
+	);
+	await ready(site, vite);
+	const appServer = createServer((_req, res) => {
+		res.writeHead(200, { 'content-type': 'text/html' });
+		res.end(appHtml(site));
+	});
+	await new Promise((done) => appServer.listen(appPort, '127.0.0.1', done));
+	children.push({ pid: -1, kill: () => appServer.close() });
+
+	const getJson = async (path) => {
+		const response = await fetch(`${api}${path}`);
+		const body = await response.json();
+		assert(response.ok, `${path}: ${JSON.stringify(body)}`);
+		return body;
+	};
+	browser = await chromium.launch({ headless: !process.env.HEADED });
+	const failures = [];
+	const watch = (page, who) => page.on('pageerror', (e) => failures.push(`${who}: ${e.message}`));
+
+	// --- 1. dashboard ---
+	log('1. dashboard: register @e2e and create e2e/app');
+	const devContext = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+	devContext.setDefaultTimeout(60_000);
+	await injectWallet(devContext, client, dev, 'Dev Wallet');
+	const dashboard = await devContext.newPage();
+	watch(dashboard, 'dashboard');
+	await dashboard.goto(`${site}/dashboard`);
+	await dashboard.getByRole('button', { name: /Dev Wallet/ }).click();
+	await dashboard.getByRole('button', { name: 'Register a merchant' }).first().click();
+	await dashboard.locator('#handle').fill('e2e');
+	await dashboard.getByRole('button', { name: /^Pay \$20\.00 and register/ }).click();
+	await dashboard.getByRole('heading', { name: '@e2e' }).waitFor({ timeout: 60_000 });
+	await dashboard.getByRole('button', { name: 'New product' }).click();
+	await dashboard.locator('#product-name').fill('E2E App');
+	await dashboard.locator('#product-key').fill('app');
+	async function addItem({ kind, name, key, price, level, credits }) {
+		await dashboard.getByRole('button', { name: '+ Add item' }).click();
+		const dialog = dashboard.locator('dialog');
+		await dialog.locator('#item-kind').selectOption(kind);
+		await dialog.locator('#item-name').fill(name);
+		await dialog.locator('#item-key').fill(key);
+		await dialog.locator('#item-price').fill(price);
+		if (level) await dialog.locator('#item-level').fill(level);
+		if (credits) await dialog.locator('#item-credits').fill(credits);
+		await dialog.getByRole('button', { name: 'Add item' }).click();
+	}
+	// The form starts with "Pro" (tier, level 1, $5); key it explicitly.
+	await dashboard.getByRole('button', { name: 'Edit' }).first().click();
+	await dashboard.locator('dialog #item-key').fill('pro');
+	await dashboard.locator('dialog').getByRole('button', { name: 'Add item' }).click();
+	await addItem({ kind: 'tier', name: 'Max', key: 'max', price: '20', level: '2' });
+	await addItem({ kind: 'lifetime', name: 'Forever', key: 'forever', price: '99' });
+	await addItem({ kind: 'pack', name: 'Credits', key: 'credits', price: '1', credits: '1000' });
+	await dashboard.getByRole('button', { name: 'Create product' }).click();
+	await dashboard.getByRole('heading', { name: 'E2E App' }).waitFor({ timeout: 60_000 });
+	const prompt = await dashboard.locator('pre.prompt').textContent();
+	if (!prompt.includes('e2e/app') || !prompt.includes('/llms.txt'))
+		failures.push(`prompt: ${prompt}`);
+	const product = await getJson('/v1/products/e2e/app');
+	assert.deepEqual(
+		product.items.map((i) => [i.key, i.kind, i.level, i.priceUnits, i.credits]),
+		[
+			['pro', 'tier', 1, '5000000', '0'],
+			['max', 'tier', 2, '20000000', '0'],
+			['forever', 'lifetime', 0, '99000000', '0'],
+			['credits', 'pack', 0, '1000000', '1000']
+		]
+	);
+
+	// --- 2. login ---
+	log('2. login from another origin');
+	const userContext = await browser.newContext();
+	userContext.setDefaultTimeout(60_000);
+	await injectWallet(userContext, client, user, 'User Wallet');
+	const page = await userContext.newPage();
+	watch(page, 'app');
+	await page.goto(app);
+	async function popup(path, act) {
+		const [win] = await Promise.all([
+			userContext.waitForEvent('page'),
+			page.evaluate((p) => {
+				window.__result = window.__error = undefined;
+				window.sub3Popup(p).then(
+					(r) => (window.__result = r),
+					(e) => (window.__error = e.message)
+				);
+			}, path)
+		]);
+		watch(win, path);
+		await act(win);
+		await page.waitForFunction(() => window.__result || window.__error, null, {
+			timeout: 120_000
+		});
+		const [result, error] = await page.evaluate(() => [window.__result, window.__error]);
+		if (error) throw new Error(`${path}: ${error}`);
+		return result;
+	}
+	const session = await popup('/login?merchant=e2e', async (win) => {
+		// The app's origin is not e2e's verified domain: only the origin is shown.
+		await win.getByText(app).first().waitFor();
+		if (await win.getByText('@e2e').count())
+			failures.push('login vouched for an unverified merchant');
+		await win.getByRole('button', { name: /User Wallet/ }).click();
+	});
+	assert.equal(session.address.toLowerCase(), user.toLowerCase());
+	assert(session.token && session.expiresAt);
+
+	// --- 3. checkout ---
+	const access = () => getJson(`/v1/access?product=e2e/app&user=${user}&view=latest`);
+	async function checkout(query, before = async () => {}) {
+		return popup(`/checkout?${query}`, async (win) => {
+			await win.getByText('@e2e').first().waitFor({ timeout: 30_000 });
+			await win.getByText('domain not verified').waitFor();
+			await win.getByRole('button', { name: /User Wallet/ }).click();
+			await before(win);
+			await win.getByRole('button', { name: /^Pay \$/ }).click({ timeout: 30_000 });
+		});
+	}
+	const verify = async (result, expected) => {
+		assert.deepEqual(
+			{ type: result.type, action: result.action, item: result.item, units: result.units },
+			expected
+		);
+		assert.equal(result.product, 'e2e/app');
+		assert.equal(result.chainId, 31337);
+		const order = await getJson(`/v1/orders/${result.payer}/${result.orderId}`);
+		assert.equal(order.kind, expected.type);
+		assert.equal(order.action, expected.action);
+		assert.equal(order.user.toLowerCase(), user.toLowerCase());
+		return order;
+	};
+
+	log('3a. buy pro for a month');
+	await verify(await checkout('product=e2e/app&item=pro'), {
+		type: 'tier',
+		action: 'purchase',
+		item: 'pro',
+		units: 1
+	});
+	assert.equal((await access()).membership.tier, 'pro');
+
+	log('3b. renew pro for a year (12 months cost 10)');
+	const renewal = await verify(await checkout('product=e2e/app&item=pro&units=12'), {
+		type: 'tier',
+		action: 'renewal',
+		item: 'pro',
+		units: 12
+	});
+	assert.equal(renewal.amountUnits, '50000000');
+
+	log('3c. upgrade to max, acknowledging the forfeiture');
+	const upgraded = await checkout('product=e2e/app&item=max', async (win) => {
+		await win.getByText('your current time is forfeited').waitFor();
+		const pay = win.getByRole('button', { name: /^Pay \$/ });
+		if (await pay.isEnabled()) failures.push('upgrade payable before the acknowledgement');
+		await win.getByRole('checkbox').check();
+	});
+	await verify(upgraded, { type: 'tier', action: 'upgrade', item: 'max', units: 1 });
+	const afterUpgrade = await access();
+	assert.equal(afterUpgrade.membership.tier, 'max');
+	assert.equal(afterUpgrade.membership.generation, '2');
+
+	log('3d. a lower tier waits for the end');
+	const [blocked] = await Promise.all([
+		userContext.waitForEvent('page'),
+		page.evaluate(() => {
+			window.sub3Popup('/checkout?product=e2e/app&item=pro').catch(() => {});
+		})
+	]);
+	await blocked.getByRole('button', { name: /User Wallet/ }).click();
+	await blocked.getByText(/You can switch to Pro after/).waitFor({ timeout: 30_000 });
+	await blocked.getByRole('button', { name: 'Cancel' }).click();
+
+	log('3e. buy three credit packs');
+	const packs = await verify(await checkout('product=e2e/app&item=credits&units=3'), {
+		type: 'pack',
+		action: 'purchase',
+		item: 'credits',
+		units: 3
+	});
+	assert.equal(packs.credits, '3000');
+
+	log('3f. buy the lifetime item once');
+	await verify(await checkout('product=e2e/app&item=forever'), {
+		type: 'lifetime',
+		action: 'purchase',
+		item: 'forever',
+		units: 1
+	});
+	assert.deepEqual((await access()).lifetime, ['forever']);
+	const [owned] = await Promise.all([
+		userContext.waitForEvent('page'),
+		page.evaluate(() => {
+			window.sub3Popup('/checkout?product=e2e/app&item=forever').catch(() => {});
+		})
+	]);
+	await owned.getByRole('button', { name: /User Wallet/ }).click();
+	await owned.getByText('You already own Forever').waitFor({ timeout: 30_000 });
+	await owned.getByRole('button', { name: 'Back to the site' }).click();
+
+	const orders = await getJson(`/v1/orders?product=e2e/app&user=${user}`);
+	assert.equal(orders.total, '5');
+
+	// --- 4. dashboard ---
+	log('4. the dashboard shows the payments');
+	await dashboard.reload();
+	await dashboard.getByRole('button', { name: /Dev Wallet/ }).click();
+	await dashboard.getByText('5 payments').first().waitFor({ timeout: 30_000 });
+
+	if (failures.length) throw new Error('FAILED:\n- ' + failures.join('\n- '));
+	log('all end-to-end checks passed');
+} catch (error) {
+	console.error(logs.join('').slice(-6000));
+	console.error(error);
+	process.exitCode = 1;
+} finally {
+	await browser?.close();
+	for (const child of children.reverse()) {
+		try {
+			if (child.pid === -1) child.kill();
+			else process.kill(-child.pid, 'SIGTERM');
+		} catch {
+			/* already stopped */
+		}
+	}
+	await rm(dir, { recursive: true, force: true });
+}

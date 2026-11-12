@@ -26,7 +26,7 @@ const VERIFICATION_CACHE_SECONDS: u32 = 600;
 /// A failed check is kept only briefly, so that a site that was slow or just deployed is checked again soon.
 const FAILED_VERIFICATION_CACHE_SECONDS: u32 = 60;
 /// How long a merchant's website may take to answer a verification.
-const VERIFICATION_TIMEOUT_MS: u64 = 3_000;
+const VERIFICATION_TIMEOUT_MS: u64 = 5_000;
 /// Browsers may keep a verified logo for a day.
 const LOGO_MAX_AGE: u32 = 86_400;
 /// Largest JSON-RPC body the proxy accepts.

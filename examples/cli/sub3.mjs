@@ -354,10 +354,9 @@ export async function checkWellKnown(handle, url, fetchImpl = fetch, local = fal
 		problems.push(`"logo" is missing. Use a path such as "/logo.png".`);
 	else if (/^https?:\/\//.test(logo)) {
 		logoUrl = new URL(logo);
-		if (logoUrl.origin !== site.origin)
-			problems.push(
-				`The logo must be on ${domain}, not ${logoUrl.host}: sub3 only shows a logo the merchant's own site serves.`
-			);
+		// Any HTTPS host is fine (a CDN, the brand's main site); plain HTTP only on the site itself (local).
+		if (logoUrl.protocol !== 'https:' && logoUrl.origin !== site.origin)
+			problems.push(`The logo ${logo} must be served over https://.`);
 	} else if (logo.startsWith('/') && !logo.startsWith('//')) logoUrl = new URL(logo, site.origin);
 	else
 		problems.push(

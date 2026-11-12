@@ -521,14 +521,15 @@ The same rules apply to both:
    Exception: only in local development (`SUB3_ENVIRONMENT=local`) are `http://localhost[:port]` and
    `http://127.0.0.1[:port]` also accepted, so developers can preview their logo before deploying. Sandbox and
    production accept HTTPS only.
-2. sub3 reads `https://<domain>/.well-known/sub3.json` (it must answer 200 within 3 seconds, at most 16 KB):
+2. sub3 reads `https://<domain>/.well-known/sub3.json` (it and the logo must answer 200 within 5 seconds; the file at most 16 KB):
    ```json
    { "merchant": "acme", "logo": "/logo.png" }
    ```
 3. Verification passes only if all of these hold:
    - `merchant` equals the handle.
-   - `logo` resolves, relative to the `sub3.json` URL, to the same origin: a path such as `/logo.png`, or an
-     absolute `https://<domain>/…` URL.
+   - `logo` resolves, relative to the `sub3.json` URL, to an `https` URL: a path such as `/logo.png`, or a logo on
+     any other HTTPS host (a CDN, the brand's main site). Plain `http` only on the site's own origin, which happens
+     only in local development.
    - The logo answers 200 with a `png`, `jpeg`, `webp` or `svg` content type and is at most 256 KB.
 4. A passed check is cached for 10 minutes, a failed one for 1 minute. Changing the merchant `url` is checked again at once.
 

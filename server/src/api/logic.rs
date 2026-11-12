@@ -332,7 +332,8 @@ pub fn verification_site(url: &str, local: bool) -> Option<(Url, String)> {
 }
 
 /// Checks a `/.well-known/sub3.json` body for `handle` on the site `origin`; the absolute logo URL if it vouches
-/// for it. The logo must be a relative path or an absolute URL on the same origin.
+/// for it. The logo may be anywhere over HTTPS (a relative reference resolves against the site); plain HTTP only
+/// on the site's own origin, which happens only in local development.
 pub fn check_manifest(handle: &str, origin: &Url, body: &[u8]) -> Option<Url> {
     let manifest: serde_json::Value = serde_json::from_slice(body).ok()?;
     if manifest.get("merchant")?.as_str()? != handle {
@@ -344,7 +345,8 @@ pub fn check_manifest(handle: &str, origin: &Url, body: &[u8]) -> Option<Url> {
     }
     let base = origin.join("/.well-known/sub3.json").ok()?;
     let resolved = base.join(logo).ok()?;
-    (resolved.origin() == origin.origin()).then_some(resolved)
+    let ok = resolved.scheme() == "https" || resolved.origin() == origin.origin();
+    ok.then_some(resolved)
 }
 
 /// The accepted logo media type for a `Content-Type` header: png, jpeg, webp or svg.
@@ -611,7 +613,11 @@ mod tests {
         };
         assert_eq!(on_local("/logo.svg").unwrap().as_str(), "http://localhost:3300/logo.svg");
         assert!(on_local("http://localhost:3301/logo.svg").is_none());
-        assert!(on_local("https://getvela.app/vela-logo.png").is_none());
+        assert!(on_local("http://example.com/logo.svg").is_none());
+        assert_eq!(
+            on_local("https://getvela.app/vela-logo.png").unwrap().as_str(),
+            "https://getvela.app/vela-logo.png"
+        );
 
         let acme = verification_site("https://acme.com", false).unwrap().0;
         let check = |body: serde_json::Value| check_manifest("acme", &acme, body.to_string().as_bytes());
@@ -627,15 +633,16 @@ mod tests {
             check(json!({"merchant": "acme", "logo": "logo.png"})).unwrap().as_str(),
             "https://acme.com/.well-known/logo.png"
         );
+        // A logo may live on another HTTPS host (a CDN, the main site of the brand).
+        for logo in ["https://cdn.example/l.png", "//cdn.example/l.png", "https://sub.acme.com/logo.png"] {
+            assert!(check(json!({"merchant": "acme", "logo": logo})).is_some(), "{logo}");
+        }
         for bad in [
             json!({"merchant": "other", "logo": "/logo.png"}),
             json!({"merchant": "acme"}),
             json!({"merchant": "acme", "logo": ""}),
-            json!({"merchant": "acme", "logo": "https://evil.com/logo.png"}),
-            json!({"merchant": "acme", "logo": "//evil.com/logo.png"}),
             json!({"merchant": "acme", "logo": "http://acme.com/logo.png"}),
-            json!({"merchant": "acme", "logo": "https://sub.acme.com/logo.png"}),
-            json!({"merchant": "acme", "logo": "https://acme.com:444/logo.png"}),
+            json!({"merchant": "acme", "logo": "http://cdn.example/logo.png"}),
             json!({"merchant": "acme", "logo": "data:image/png;base64,AAAA"}),
             json!(["acme"]),
         ] {

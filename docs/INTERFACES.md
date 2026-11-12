@@ -364,12 +364,25 @@ lifetime items). Example for a $10/month tier, 12 months:
 
 | Parameter | Returns |
 |---|---|
-| None | Global: `{ "merchants": 1, "products": 1, "revenue": "…", "revenueUnits": "…", "fees": "…", "feesUnits": "…", "payments": 0, "customers": 0 }` |
+| None | Global: `{ "merchants": 1, "products": 1, "revenue": "…", "revenueUnits": "…", "fees": "…", "feesUnits": "…", "payments": 0, "customers": 0, "registrationFees": "…", "registrationFeesUnits": "…", "blockNumber": 123 }` |
 | `merchant` | The same revenue, fee, payment and customer fields for the merchant, plus its number of `products` |
 | `product` | The same revenue, fee, payment and customer fields for the product, plus `items: [ { "key", "revenue", "revenueUnits", "payments", "customers" } ]` |
 
 `revenue` is what payers paid (the merchant received `revenue − fees`); `customers` counts distinct beneficiaries.
-Merchant registration fees are not included.
+Merchant registration fees are not included in `revenue` or `fees`; the global answer gives them separately
+(`registrationFees` = merchants × `merchantFee()`) and names the block it was read at (`blockNumber`).
+
+**`GET /v1/stats/merchants?offset=0&limit=20&order=newest`**: every merchant with its statistics, a page at a time
+(`limit` 1–50, default 20; `order` `newest` (default) or `oldest`), all read at `blockNumber`:
+
+```json
+{ "total": 45, "offset": 0, "limit": 20, "order": "newest", "blockNumber": 123,
+  "merchants": [ { "number": 45, "handle": "acme", "merchantId": "0x…", "url": "https://acme.com",
+                   "registeredAt": 1800000000, "products": 2, "revenue": "…", "revenueUnits": "…",
+                   "fees": "…", "feesUnits": "…", "payments": 0, "customers": 0 } ] }
+```
+
+`number` is the merchant's place in registration order (1 = the first). Statistics answers are cached for 10 seconds.
 
 ### 2.8 Sign-in and RPC
 
@@ -608,6 +621,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-12 | Additive: `/v1/stats` gives `registrationFees` and `blockNumber`; new `GET /v1/stats/merchants` (paged, per merchant) for the public statistics page at `/stats` |
 | 2026-11-12 | **v2.0.0: frozen.** Sub3Checkout `0x5F7c…dF7` on Arc Mainnet and Arc Testnet; API v1 at https://sub3.dev and https://sub3.dev/sandbox. From here on only the changes §0 allows |
 | 2026-11-12 | `/checkout` also works when opened directly (a shared link): no site to return to, the merchant's verified domain shown instead |
 | 2026-11-12 | One domain: the sandbox moved from `sandbox.sub3.dev` and `api-sandbox.sub3.dev` to `https://sub3.dev/sandbox`, and the production API from `api.sub3.dev` to `https://sub3.dev` (`/v1`, `/relay`, `/.well-known/jwks.json` under each base). The sandbox's token issuer is `https://sub3.dev/sandbox`. Sub3Checkout deployed at `0x5F7c…dF7` on Arc Mainnet and Arc Testnet |

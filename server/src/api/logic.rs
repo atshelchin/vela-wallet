@@ -208,6 +208,17 @@ pub fn scale(decimals: u8) -> u128 {
 
 /// Formats token units as dollars with at least two decimals. With 6 decimals: 5000000 → "5.00",
 /// 123456 → "0.123456"; with 18: 5000000000000000000 → "5.00".
+/// The slice of a list of `total` entries (in contract order) that page `offset`/`limit` covers, as (start, count).
+/// Newest first counts pages from the end of the list.
+pub fn page_window(total: u64, offset: u64, limit: u64, newest_first: bool) -> (u64, u64) {
+    if offset >= total {
+        return (0, 0);
+    }
+    let count = limit.min(total - offset);
+    let start = if newest_first { total - offset - count } else { offset };
+    (start, count)
+}
+
 pub fn format_usd(units: u128, decimals: u8) -> String {
     let unit = 10u128.pow(u32::from(decimals));
     let fraction = format!("{:0width$}", units % unit, width = usize::from(decimals));
@@ -425,6 +436,20 @@ pub mod rpc {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn page_windows() {
+        use super::page_window;
+        // Oldest first: plain offset and limit.
+        assert_eq!(page_window(45, 0, 20, false), (0, 20));
+        assert_eq!(page_window(45, 40, 20, false), (40, 5));
+        // Newest first: the first page is the end of the list.
+        assert_eq!(page_window(45, 0, 20, true), (25, 20));
+        assert_eq!(page_window(45, 20, 20, true), (5, 20));
+        assert_eq!(page_window(45, 40, 20, true), (0, 5));
+        assert_eq!(page_window(45, 45, 20, true), (0, 0));
+        assert_eq!(page_window(0, 0, 20, true), (0, 0));
+    }
+
     use super::*;
     use serde_json::json;
 

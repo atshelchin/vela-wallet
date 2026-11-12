@@ -18,6 +18,7 @@
 			<a href={resolve('/llms.txt')}>llms.txt</a>
 			<a href={resolve('/examples.txt')}>Examples</a>
 			<a href={resolve('/dashboard')}>Dashboard</a>
+			<a href={resolve('/stats')}>Stats</a>
 			<a href={DEMO_SITE} rel="external">Demo</a>
 			{#if ENVIRONMENT === 'production'}
 				<a href={SANDBOX_SITE} rel="external">Try it on the sandbox first</a>

@@ -21,8 +21,10 @@ pub use scope::Scope;
 /// Merchants, products and quotes change only when their owner sends a transaction; a short cache keeps edits
 /// visible quickly.
 const PRODUCT_CACHE_SECONDS: u32 = 10;
-/// Statistics change with every payment; nobody needs them to the second.
-const STATS_CACHE_SECONDS: u32 = 30;
+/// Statistics change with every payment; the public statistics page refreshes every 10 seconds.
+const STATS_CACHE_SECONDS: u32 = 10;
+/// The most merchants `/v1/stats/merchants` returns at once.
+const MAX_STATS_PAGE: u64 = 50;
 /// How long a merchant domain verification (§4), passed or failed, is reused.
 const VERIFICATION_CACHE_SECONDS: u32 = 600;
 /// A failed check is kept only briefly, so that a site that was slow or just deployed is checked again soon.
@@ -110,6 +112,9 @@ async fn route(mut req: Request, env: &Scope<'_>, path: &str) -> Result<Response
         (Method::Get, ["v1", "orders", payer, order_id]) => order(env, payer, order_id).await,
         (Method::Get, ["v1", "quote"]) => cached(&key, PRODUCT_CACHE_SECONDS, || quote(env, &url)).await,
         (Method::Get, ["v1", "stats"]) => cached(&key, STATS_CACHE_SECONDS, || stats(env, &url)).await,
+        (Method::Get, ["v1", "stats", "merchants"]) => {
+            cached(&key, STATS_CACHE_SECONDS, || merchant_stats(env, &url)).await
+        }
         (Method::Post, ["v1", "auth", "nonce"]) => auth_nonce(env),
         (Method::Post, ["v1", "auth", "verify"]) => {
             let body = req.text().await?;
@@ -624,6 +629,89 @@ async fn quote(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
 }
 
 /// Revenue, fees, payments and customers, with amounts as display strings and units.
+/// §2.7 `GET /v1/stats/merchants?offset=0&limit=20&order=newest`: every merchant with its statistics, a page at a
+/// time, read at one block. `number` is the merchant's place in registration order (1 = the first ever).
+async fn merchant_stats(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
+    let number = |name: &str, default: u64| -> Result<u64, ApiError> {
+        query(url, name).map_or(Ok(default), |v| {
+            v.parse::<u64>().map_err(|_| ApiError::bad_request(&format!("{name} must be a whole number")))
+        })
+    };
+    let offset = number("offset", 0)?;
+    let limit = number("limit", 20)?.clamp(1, MAX_STATS_PAGE);
+    let newest = match query(url, "order").as_deref() {
+        None | Some("newest") => true,
+        Some("oldest") => false,
+        Some(_) => return Err(ApiError::bad_request("order must be newest or oldest")),
+    };
+    let network = chains::load(env)?;
+    let block = chains::head(&network).await?;
+    let at = format!("0x{block:x}");
+    let first = chains::calls_at(
+        &network,
+        &[encode(Sub3Checkout::allMerchantsCall { offset: U256::ZERO, limit: U256::ZERO })],
+        &at,
+    )
+    .await?;
+    let total = decode::<Sub3Checkout::allMerchantsCall>(&first[0])?.total.saturating_to::<u64>();
+    let (start, count) = logic::page_window(total, offset, limit, newest);
+    let mut ids = if count == 0 {
+        vec![]
+    } else {
+        let page = chains::calls_at(
+            &network,
+            &[encode(Sub3Checkout::allMerchantsCall { offset: U256::from(start), limit: U256::from(count) })],
+            &at,
+        )
+        .await?;
+        decode::<Sub3Checkout::allMerchantsCall>(&page[0])?.page
+    };
+    let mut numbers: Vec<u64> = (start + 1..=start + ids.len() as u64).collect();
+    if newest {
+        ids.reverse();
+        numbers.reverse();
+    }
+    let calls: Vec<Bytes> = ids
+        .iter()
+        .flat_map(|id| {
+            [
+                encode(Sub3Checkout::getMerchantCall { merchantId: *id }),
+                encode(Sub3Checkout::merchantStatsCall { merchantId: *id }),
+                encode(Sub3Checkout::productsOfCall { merchantId: *id, offset: U256::ZERO, limit: U256::ZERO }),
+            ]
+        })
+        .collect();
+    let data = if calls.is_empty() { vec![] } else { chains::calls_at(&network, &calls, &at).await? };
+    let merchants = data
+        .chunks(3)
+        .zip(ids.iter().zip(&numbers))
+        .map(|(raw, (id, n))| {
+            let merchant = decode::<Sub3Checkout::getMerchantCall>(&raw[0])?;
+            let stats = decode::<Sub3Checkout::merchantStatsCall>(&raw[1])?;
+            let products = decode::<Sub3Checkout::productsOfCall>(&raw[2])?.total.saturating_to::<u64>();
+            let mut fields = stats_fields(&stats, network.decimals);
+            fields.insert("number".into(), json!(n));
+            fields.insert("handle".into(), json!(merchant.handle));
+            fields.insert("merchantId".into(), json!(id));
+            fields.insert("url".into(), json!(merchant.url));
+            fields.insert("registeredAt".into(), json!(merchant.registeredAt.to::<u64>()));
+            fields.insert("products".into(), json!(products));
+            Ok(Value::Object(fields))
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    Ok(json_response(
+        &json!({
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "order": if newest { "newest" } else { "oldest" },
+            "blockNumber": block,
+            "merchants": merchants,
+        }),
+        200,
+    ))
+}
+
 fn stats_fields(stats: &Sub3Checkout::Stats, decimals: u8) -> Map<String, Value> {
     let revenue: u128 = stats.revenue.to();
     let fees: u128 = stats.fees.to();
@@ -647,11 +735,25 @@ async fn stats(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
     let value = match (query(url, "merchant"), query(url, "product")) {
         (Some(_), Some(_)) => return Err(ApiError::bad_request("give merchant or product, not both")),
         (None, None) => {
-            let data = chains::calls(&network, &[encode(Sub3Checkout::globalStatsCall {})]).await?;
+            // Read at one block, which the answer names, so that anyone can check it at that block.
+            let block = chains::head(&network).await?;
+            let data = chains::calls_at(
+                &network,
+                &[encode(Sub3Checkout::globalStatsCall {}), encode(Sub3Checkout::merchantFeeCall {})],
+                &format!("0x{block:x}"),
+            )
+            .await?;
             let global = decode::<Sub3Checkout::globalStatsCall>(&data[0])?;
+            let merchant_fee: u128 = decode::<Sub3Checkout::merchantFeeCall>(&data[1])?.to();
+            let merchants = global.merchants.saturating_to::<u64>();
             let mut fields = stats_fields(&global.totals, network.decimals);
-            fields.insert("merchants".into(), json!(global.merchants.saturating_to::<u64>()));
+            fields.insert("merchants".into(), json!(merchants));
             fields.insert("products".into(), json!(global.products.saturating_to::<u64>()));
+            // Every merchant paid the registration fee once (Paid events of kind Registration; not in `revenue`).
+            let registrations = merchant_fee.saturating_mul(merchants as u128);
+            fields.insert("registrationFees".into(), json!(logic::format_usd(registrations, network.decimals)));
+            fields.insert("registrationFeesUnits".into(), json!(registrations.to_string()));
+            fields.insert("blockNumber".into(), json!(block));
             Value::Object(fields)
         }
         (Some(handle), None) => {

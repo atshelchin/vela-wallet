@@ -144,6 +144,36 @@ export interface Stats {
 		payments: number;
 		customers: number;
 	}[];
+	/** Global only: merchants × merchantFee(), and the block the answer was read at. */
+	registrationFees?: string;
+	registrationFeesUnits?: string;
+	blockNumber?: number;
+}
+
+/** One merchant in `GET /v1/stats/merchants` (§2.7). */
+export interface MerchantStats {
+	/** Place in registration order: 1 is the first merchant ever. */
+	number: number;
+	handle: string;
+	merchantId: string;
+	url: string;
+	registeredAt: number;
+	products: number;
+	revenue: string;
+	revenueUnits: string;
+	fees: string;
+	feesUnits: string;
+	payments: number;
+	customers: number;
+}
+
+export interface MerchantStatsPage {
+	total: number;
+	offset: number;
+	limit: number;
+	order: 'newest' | 'oldest';
+	blockNumber: number;
+	merchants: MerchantStats[];
 }
 
 /** An API error: `{error, code}` (§2). `code` is machine-readable, e.g. "unknown_product" or "unavailable". */
@@ -262,6 +292,10 @@ export const quote = (productRef: string, item: string, units: number) =>
 
 export const stats = (scope: { merchant?: string; product?: string } = {}) =>
 	call<Stats>(`/v1/stats?${q(scope)}`);
+
+export const merchantStats = (
+	page: { offset?: number; limit?: number; order?: 'newest' | 'oldest' } = {}
+) => call<MerchantStatsPage>(`/v1/stats/merchants?${q(page)}`);
 
 export function authNonce() {
 	return call<{ nonce: string; issuedAt: string; expiresAt?: string; domain: string; uri: string }>(

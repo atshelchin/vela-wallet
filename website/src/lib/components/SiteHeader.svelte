@@ -15,6 +15,11 @@
 		>
 		<a class="secondary" href={resolve('/spec')}>Spec</a>
 		<a class="secondary" href={resolve('/llms.txt')}>llms.txt</a>
+		<a
+			class="secondary"
+			href={resolve('/stats')}
+			aria-current={page.route.id === '/stats' ? 'page' : undefined}>Stats</a
+		>
 		<a class="button primary" href={resolve('/dashboard')}>Dashboard</a>
 	</nav>
 </header>
@@ -58,6 +63,16 @@
 		}
 	}
 	@media (max-width: 480px) {
+		/* Phones: the logo, the network switch and Dashboard; Docs is in the footer. */
+		.left {
+			gap: 10px;
+		}
+		nav a:not(.button) {
+			display: none;
+		}
+		.left :global(.switch a) {
+			padding: 4px 10px;
+		}
 		nav {
 			gap: 14px;
 		}

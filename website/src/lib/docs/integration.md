@@ -1,5 +1,7 @@
 # sub3: wallet sign-in and stablecoin payments for any app
 
+People: the step-by-step guide is at https://sub3.dev/docs, and the frozen specification at https://sub3.dev/spec.
+
 > The integration guide for coding agents and the people working with them. No SDK, no API key, no webhooks:
 > hosted pages to open and a public HTTP API to read, so it works in any language and framework.
 
@@ -17,7 +19,7 @@
 
 The one sentence a developer gives their coding agent:
 
-> Add sub3 to this app for my product `acme/app`, following https://sub3.dev/llms.txt.
+> Add sub3 to this app for my product acme/app, following https://sub3.dev/llms.txt.
 
 Agents: the product (`handle/key`) is the only thing you need from the developer. Ask for it if it is missing;
 never invent one. Read what it sells from `GET https://api.sub3.dev/v1/products/acme/app`.

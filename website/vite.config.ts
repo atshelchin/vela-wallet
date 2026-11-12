@@ -48,8 +48,9 @@ export default defineConfig(({ mode, command }) => {
 	return {
 		envPrefix: ['VITE_', 'PUBLIC_'],
 		server: {
-			// The contract ABI lives in the repository's interfaces/ (imported by src/lib/contract.ts).
-			fs: { allow: ['../interfaces'] },
+			// The contract ABI lives in the repository's interfaces/ (src/lib/contract.ts, /abi.json), the specification
+			// in docs/ (src/lib/spec.ts, /spec).
+			fs: { allow: ['../interfaces', '../docs'] },
 			proxy:
 				command === 'serve' && anvil
 					? { '/__local/rpc': { target: 'http://127.0.0.1:8547', rewrite: () => '/' } }

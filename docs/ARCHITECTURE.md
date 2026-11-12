@@ -86,7 +86,7 @@ sub3 是链上的极简 Stripe：
 ## 6. 目录
 
 ```text
-docs/            INTERFACES.md（冻结清单）· ARCHITECTURE.md（本文）· history/（旧设计、评审记录）
+docs/            INTERFACES.md（sub3 Specification v1，英文冻结清单；网站 /spec、/spec.md 直接渲染它）· ARCHITECTURE.md（本文）· history/（旧设计、评审记录）
 interfaces/abi/  Sub3Checkout.v2.json —— ABI 唯一来源，server / website / examples 都从这里读
 deployments/     <chainId>.json —— 每个环境的地址、salt、部署交易
 contracts/       Solidity + Foundry（src/ script/ test/）

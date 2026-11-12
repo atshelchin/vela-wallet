@@ -73,7 +73,7 @@ for (const [, name] of interfaces.matchAll(/`([a-z][A-Za-z]+)\(/g)) {
 	if (!names.has(name) && !['keccak256', 'bytes', 'abi'].includes(name))
 		problems.push(`docs/INTERFACES.md names ${name}(), which is not in the ABI`);
 }
-for (const event of ['Paid', 'MembershipChanged', 'MerchantRegistered', 'ProductCreated', 'ItemSet'])
+for (const event of ['Paid', 'MembershipChanged', 'MerchantRegistered', 'ProductCreated', 'ItemSet', 'Initialized'])
 	if (!names.has(event)) problems.push(`ABI lacks event ${event}`);
 
 if (problems.length) {

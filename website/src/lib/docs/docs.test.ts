@@ -6,7 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import raw from './integration.md?raw';
+import humanRaw from './human.md?raw';
 import { localize } from './guide';
+import { localizeHuman, render, slug } from './human';
+import { promptFor } from './prompt';
 import { cli, serveCli } from './cli';
 import { sources } from './examples';
 
@@ -37,8 +40,34 @@ function snippets(markdown: string) {
 	return found;
 }
 
+/** True if `code` is in `file` verbatim, or verbatim at one deeper indentation (an excerpt from a function). */
+function quotes(file: string, code: string): boolean {
+	if (file.includes(code)) return true;
+	return ['\t', '\t\t', '\t\t\t'].some((indent) =>
+		file.includes(
+			code
+				.split('\n')
+				.map((line) => (line ? indent + line : line))
+				.join('\n')
+		)
+	);
+}
+
 describe('llms.txt', () => {
 	const blocks = snippets(raw);
+
+	it('gives the one sentence the home page and the dashboard show', () => {
+		expect(raw).toContain(`\n> ${promptFor('acme/app', 'https://sub3.dev')}\n`);
+		expect(promptFor('acme/app', 'https://sub3.dev')).toBe(
+			'Add sub3 to this app for my product acme/app, following https://sub3.dev/llms.txt.'
+		);
+	});
+
+	it('points people to the guide and the specification first', () => {
+		const firstText = raw.split('\n').find((line, i) => i > 0 && line.trim());
+		expect(firstText).toContain('https://sub3.dev/docs');
+		expect(firstText).toContain('https://sub3.dev/spec');
+	});
 
 	it('quotes only code that exists verbatim in a tested example file', () => {
 		expect(blocks.length).toBeGreaterThanOrEqual(12);
@@ -89,6 +118,63 @@ describe('llms.txt', () => {
 		expect(sandbox).not.toContain('"chainId": 5042,');
 		expect(sandbox.indexOf('> NOTE')).toBeLessThan(sandbox.indexOf('## Which call'));
 		expect(sandbox.indexOf('> NOTE')).toBeGreaterThan(sandbox.indexOf('The one sentence'));
+	});
+});
+
+describe('/docs (human.md)', () => {
+	const blocks = snippets(humanRaw);
+
+	it('quotes only code that exists in a tested example file', () => {
+		expect(blocks.length).toBeGreaterThanOrEqual(6);
+		for (const block of blocks) {
+			expect(
+				block.source,
+				`code block at line ${block.line} needs a "From [\`path\`](…)" line`
+			).toBeTruthy();
+			const file = readFileSync(join(examples, block.source!), 'utf8');
+			expect(
+				quotes(file, block.code),
+				`human.md line ${block.line} differs from examples/${block.source}`
+			).toBe(true);
+		}
+	});
+
+	it('links only to example files that are served', () => {
+		for (const [, path] of humanRaw.matchAll(/https:\/\/sub3\.dev\/examples\/([^)\s]+)/g))
+			expect(Object.keys(sources), path).toContain(path);
+	});
+
+	it('has the seven steps, with stable anchors and copyable code', () => {
+		const { title, html, toc } = render(humanRaw);
+		expect(title).toBe('Add sub3 to your app');
+		expect(toc.map((h) => h.id)).toEqual([
+			'what-you-ll-build',
+			'register-your-handle-and-create-a-product',
+			'show-your-logo',
+			'add-sign-in',
+			'add-checkout-buttons',
+			'check-access-on-your-server',
+			'sell-credit-packs',
+			'go-live',
+			'next'
+		]);
+		for (const { id } of toc)
+			expect(html).toContain(`<h2 id="${id}"><a class="anchor" href="#${id}">`);
+		expect(html.split('<button type="button" class="copy"').length - 1).toBe(
+			humanRaw.split('\n').filter((line) => /^```\w/.test(line)).length
+		);
+		expect(html).toContain('&lt;token&gt;'); // inline code is escaped
+		expect(slug('1. Register your handle')).toBe('register-your-handle');
+	});
+
+	it("uses this deployment's URLs, except where it names a network on purpose", () => {
+		const text = localizeHuman(humanRaw, { api: 'https://api.test', site: 'https://site.test' });
+		expect(text).not.toMatch(/%[A-Z_]+%/);
+		expect(text).toContain('https://site.test/dashboard');
+		expect(text).toContain('https://api.test/.well-known/jwks.json');
+		expect(text).toContain('https://sub3-testnet.atshelchin.workers.dev');
+		// "Go live" names production itself, wherever the guide is served.
+		expect(text).toContain('`https://sub3.dev` and `https://api.sub3.dev`');
 	});
 });
 

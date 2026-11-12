@@ -287,7 +287,7 @@ fn site_query(env: &Env, url: &Url) -> Result<(String, String), ApiError> {
     Ok((site.origin().ascii_serialization(), handle))
 }
 
-/// §2.3a `GET /v1/sites?origin=…&merchant=…`: whether the site that opened a hosted page declares itself the
+/// §2.2a `GET /v1/sites?origin=…&merchant=…`: whether the site that opened a hosted page declares itself the
 /// merchant's (its own `/.well-known/sub3.json` names the handle), and its logo. The browser reports the origin, so
 /// a site cannot claim another's; a site can claim any merchant, but payments still go to that merchant on chain.
 async fn site_declaration(env: &Env, url: &Url, api: &str) -> Result<Response, ApiError> {

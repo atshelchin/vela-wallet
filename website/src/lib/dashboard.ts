@@ -144,10 +144,8 @@ export const setItemData = (productId: Hex, item: ItemInput) =>
 
 // --- integration ---
 
-/** The one-line prompt a developer gives their coding agent. */
-export function promptFor(product: string, site: string): string {
-	return `Integrate sub3 product ${product} into this app following ${site}/llms.txt`;
-}
+/** The one-line prompt a developer gives their coding agent (the same sentence llms.txt documents). */
+export { promptFor } from './docs/prompt';
 
 /** The domain a merchant website can be verified on: the host of an https:// url (in local development also
  *  http://localhost or 127.0.0.1, with its port), or null. */

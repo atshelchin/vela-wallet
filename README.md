@@ -18,7 +18,7 @@ holds funds and has no owner.
 
 | Path | What |
 |---|---|
-| [docs/INTERFACES.md](docs/INTERFACES.md) | **Everything external parties rely on, and what may never change.** Read before changing any interface |
+| [docs/INTERFACES.md](docs/INTERFACES.md) | **sub3 Specification v1: everything external parties rely on, and what may never change.** Served at https://sub3.dev/spec (and `/spec.md`, ABI at `/abi.json`). Read before changing any interface |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design, reasons, directory map, how to make common changes (Chinese) |
 | `contracts/` | `Sub3Checkout` (Solidity, Foundry) — [contracts/README.md](contracts/README.md) |
 | `interfaces/abi/` | The contract ABI; the only copy server, website and examples use |

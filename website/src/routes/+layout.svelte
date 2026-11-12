@@ -2,9 +2,14 @@
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
+	import { page } from '$app/state';
+	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import { SANDBOX, LOCAL, LOCAL_ANVIL } from '#lib/config.ts';
 
 	let { children }: LayoutProps = $props();
+
+	// The hosted sign-in and checkout pages (often in a popup) and the wallet bridge stay as they are: no footer.
+	const bare = $derived(['/checkout', '/login', '/connect'].includes(page.route.id ?? ''));
 </script>
 
 <svelte:head>
@@ -26,6 +31,10 @@
 {/if}
 
 {@render children()}
+
+{#if !bare}
+	<SiteFooter />
+{/if}
 
 <style>
 	.sandbox {

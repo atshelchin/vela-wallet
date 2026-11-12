@@ -1,8 +1,9 @@
 # sub3 examples
 
-Start with the integration guide, `/llms.txt` on any sub3 site (source:
-[website/src/lib/docs/integration.md](../website/src/lib/docs/integration.md)). Every code block in it is copied
-from these files, and a test keeps them identical.
+Start with a guide: `/docs` on any sub3 site, step by step for people (source:
+[website/src/lib/docs/human.md](../website/src/lib/docs/human.md)), or `/llms.txt`, the whole integration in one
+file for coding agents (source: [website/src/lib/docs/integration.md](../website/src/lib/docs/integration.md)).
+Every code block in them is copied from these files, and a test keeps them identical.
 
 | Path                                   | What                                                                                                            | Tests                 |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------- |

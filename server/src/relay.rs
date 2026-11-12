@@ -9,10 +9,10 @@
 
 use std::cell::{Cell, RefCell, RefMut};
 
+use serde::{Deserialize, Serialize};
 use sub3_pair::RoomId;
 use sub3_pair::relay::{self, Action, Conn, Incoming};
 use sub3_pair::wire::{self, Role, close};
-use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 use worker::*;
 

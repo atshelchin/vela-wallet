@@ -1,40 +1,31 @@
-//! The parts of Sub3Checkout the API reads (`contracts/src/Sub3Checkout.sol`).
+//! Rust bindings of Sub3Checkout v2 (`contracts/src/Sub3Checkout.sol`), generated from the frozen ABI JSON
+//! (`interfaces/abi/Sub3Checkout.v2.json`) so that signatures never drift from the contract.
 
 use alloy_sol_types::sol;
 
-sol! {
-    interface ISub3Checkout {
-        struct Membership { bytes32 planId; uint64 generation; uint64 revision; uint64 anchor; uint64 end; uint32 period; uint32 tier; }
-        struct MembershipOrder { bytes32 productId; bytes32 planId; address beneficiary; uint64 generation; uint64 revision; uint64 blockNumber; uint8 action; }
-        struct CreditOrder { address payer; bytes32 orderId; }
-        struct CreditPurchase {
-            bytes32 productId;
-            bytes32 planId;
-            address beneficiary;
-            uint48 paidAt;
-            uint16 quantity;
-            uint96 price;
-            uint96 creditsPerPack;
-            uint64 blockNumber;
-        }
-        function getProduct(bytes32 productId)
-            external view returns (address owner, address pendingOwner, address payTo, string name, address creator, bytes32 salt);
-        function planIdsOf(bytes32 productId) external view returns (bytes32[] ids);
-        function getPlan(bytes32 productId, bytes32 planId)
-            external view returns (uint96 price, uint32 period, bool active, string name);
-        function subscriptionOf(bytes32 productId, bytes32 planId, address user)
-            external view returns (uint64 start, uint64 end);
-        function creditsPerPack(bytes32 productId, bytes32 planId) external view returns (uint96 credits);
-        function creditPurchaseOf(address payer, bytes32 orderId) external view returns (CreditPurchase purchase);
-        function creditOrdersOf(bytes32 productId, address user, uint256 offset, uint256 limit)
-            external view returns (CreditOrder[] page, uint256 total);
-        function membershipEnabled(bytes32 productId) external view returns (bool);
-        function planTier(bytes32 productId, bytes32 planId) external view returns (uint32);
-        function membershipOf(bytes32 productId, address user) external view returns (Membership);
-        function membershipOrderOf(address payer, bytes32 orderId) external view returns (MembershipOrder);
-    }
+// Named like the contract, so that its structs (`Sub3Checkout.Merchant`, …) land in the same module as the calls.
+sol!(
+    #[allow(clippy::too_many_arguments)]
+    Sub3Checkout,
+    "../interfaces/abi/Sub3Checkout.v2.json"
+);
 
+sol! {
     interface IERC1271 {
         function isValidSignature(bytes32 hash, bytes signature) external view returns (bytes4 magic);
     }
+}
+#[allow(dead_code)]
+fn _probe(
+    m: Sub3Checkout::Merchant,
+    i: Sub3Checkout::Item,
+    o: Sub3Checkout::Order,
+    s: Sub3Checkout::Stats,
+    r: Sub3Checkout::Receipt,
+) {
+    let _: u8 = i.kind;
+    let _ = o.kind;
+    let _ = s.revenue;
+    let _ = r.order;
+    let _ = m.registeredAt;
 }

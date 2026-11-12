@@ -30,8 +30,8 @@ async function launch(environment, chainId, seed) {
             JWT_KEYS: JSON.stringify([{ kid: 'test', seed: seed.repeat(32) }]),
             // Public environments must ignore authentication-only overrides for other networks.
             AUTH_CHAINS: '[1,5042,5042002]',
-            CHAINS: JSON.stringify([{ id: chainId, name: 'Arc', symbol: 'USDC',
-                token: '0x3600000000000000000000000000000000000000', contract: '' }]) }
+            NETWORK: JSON.stringify({ id: chainId, name: 'Arc', symbol: 'USDC',
+                token: '0x3600000000000000000000000000000000000000', contract: '', confirmations: 1 }) }
     }));
     const worker = spawn(resolve(root, 'website/node_modules/.bin/wrangler'), ['dev', '--config', config,
         '--local', '--port', String(port), '--inspector-port', '0', '--log-level', 'error'], {
@@ -62,9 +62,10 @@ try {
     for (const [run, environment, chainId, otherChain] of [
         [production, 'production', 5042, 5042002], [sandbox, 'sandbox', 5042002, 5042]
     ]) {
-        const info = await fetch(`${run.api}/v1/chains`).then((r) => r.json());
+        const info = await fetch(`${run.api}/v1/network`).then((r) => r.json());
         assert.equal(info.environment, environment);
-        assert.deepEqual(info.chains.map((c) => c.chainId), [`eip155:${chainId}`]);
+        assert.equal(info.chainId, chainId);
+        assert.equal(info.contract, null);
         const valid = await signIn(run, chainId);
         assert.equal(valid.status, 200, JSON.stringify(valid));
         const claims = JSON.parse(Buffer.from(valid.body.token.split('.')[1], 'base64url'));
@@ -72,7 +73,10 @@ try {
         assert.equal((await signIn(run, otherChain)).status, 400);
         assert.equal((await signIn(run, 1)).status, 400);
         assert.equal((await fetch(`${run.api}/v1/rpc/${otherChain}`, { method: 'POST', body: '{}' })).status, 404);
-        assert.equal((await fetch(`${run.api}/v1/purchases?chain=${otherChain}&payer=${account.address}&order=0x${'01'.repeat(32)}`)).status, 404);
+        // Without a deployed contract, chain reads are unknown (502 unavailable), never "not paid".
+        const order = await fetch(`${run.api}/v1/orders/${account.address}/0x${'01'.repeat(32)}`);
+        assert.equal(order.status, 502);
+        assert.equal((await order.json()).code, 'unavailable');
         run.token = valid.body.token;
     }
     const jwks = await fetch(`${production.api}/.well-known/jwks.json`).then((r) => r.json());
@@ -80,9 +84,9 @@ try {
     assert.equal(verify(null, Buffer.from(`${h}.${p}`), createPublicKey({ key: jwks.keys[0], format: 'jwk' }),
         Buffer.from(s, 'base64url')), false);
     const invalid = await launch('production', 5042002, '09');
-    assert.equal((await fetch(`${invalid.api}/v1/chains`)).status, 500);
+    assert.equal((await fetch(`${invalid.api}/v1/network`)).status, 500);
     assert.equal((await signIn(invalid, 5042002)).status, 500);
-    console.log('PASS: Arc-only environment config, EOA chain isolation, ignored foreign auth overrides, RPC/purchase isolation and distinct JWT issuers/keys');
+    console.log('PASS: Arc-only environment config, EOA chain isolation, ignored foreign auth overrides, RPC isolation, unavailable reads without a contract and distinct JWT issuers/keys');
 } finally {
     for (const run of runs.reverse()) {
         try { process.kill(-run.worker.pid, 'SIGTERM'); } catch { /* already stopped */ }

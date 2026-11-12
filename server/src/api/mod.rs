@@ -1,52 +1,36 @@
-//! The public HTTP API: free, unauthenticated, read-only, without a database. Every answer comes from the chains.
+//! The public HTTP API (docs/INTERFACES.md §2): free, unauthenticated, read-only, without a database. Every answer
+//! comes from the Sub3Checkout v2 contract on the deployment's one network.
 
 mod abi;
 pub mod auth;
 mod chains;
 pub mod logic;
 
-use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
-use alloy_sol_types::{SolCall, SolValue};
-use futures_util::future::join_all;
-use serde_json::{Value, json};
-use worker::{Cache, Env, Method, Request, Response, Url};
+use alloy_primitives::{Address, B256, Bytes, U256};
+use alloy_sol_types::SolCall;
+use futures_util::future::{Either, join, join3, select};
+use serde_json::{Map, Value, json};
+use worker::{Cache, Env, Fetch, Headers, Method, Request, RequestInit, Response, Url};
 
-use abi::ISub3Checkout;
-use chains::Chain;
+use abi::Sub3Checkout;
+use chains::Network;
+pub use logic::ApiError;
 
-/// How long status answers may be cached (a query after a payment refreshes them).
-const CACHE_SECONDS: u32 = 30;
-/// Products change only when their owner sends a transaction; a short cache keeps edits visible quickly.
+/// Merchants, products and quotes change only when their owner sends a transaction; a short cache keeps edits
+/// visible quickly.
 const PRODUCT_CACHE_SECONDS: u32 = 10;
+/// Statistics change with every payment; nobody needs them to the second.
+const STATS_CACHE_SECONDS: u32 = 30;
+/// How long a merchant domain verification (§4), passed or failed, is reused.
+const VERIFICATION_CACHE_SECONDS: u32 = 600;
+/// How long a merchant's website may take to answer a verification.
+const VERIFICATION_TIMEOUT_MS: u64 = 3_000;
+/// Browsers may keep a verified logo for a day.
+const LOGO_MAX_AGE: u32 = 86_400;
 /// Largest JSON-RPC body the proxy accepts.
 const MAX_RPC_BODY: usize = 64 * 1024;
-
-#[derive(Debug)]
-pub struct ApiError {
-    pub status: u16,
-    pub message: String,
-}
-
-impl ApiError {
-    pub fn bad_request(message: &str) -> Self {
-        ApiError { status: 400, message: message.to_string() }
-    }
-    pub fn not_found(message: &str) -> Self {
-        ApiError { status: 404, message: message.to_string() }
-    }
-    pub fn unavailable(message: &str) -> Self {
-        ApiError { status: 502, message: message.to_string() }
-    }
-    pub fn internal(message: &str) -> Self {
-        ApiError { status: 500, message: message.to_string() }
-    }
-}
-
-impl From<worker::Error> for ApiError {
-    fn from(error: worker::Error) -> Self {
-        ApiError::internal(&error.to_string())
-    }
-}
+/// Page size for reading the contract's lists.
+const PAGE: u64 = 100;
 
 pub async fn handle(req: Request, env: &Env) -> Response {
     let path = req.path();
@@ -60,9 +44,13 @@ pub async fn handle(req: Request, env: &Env) -> Response {
             if error.status >= 500 {
                 worker::console_error!("{} {} -> {}: {}", method, path, error.status, error.message);
             }
-            json_response(&json!({ "error": error.message }), error.status)
+            error_response(&error)
         }
     }
+}
+
+fn error_response(error: &ApiError) -> Response {
+    json_response(&json!({ "error": error.message, "code": error.code }), error.status)
 }
 
 /// Per-address rate limits (Cloudflare's rate limiting bindings, when configured): reads are generous, the RPC
@@ -82,7 +70,7 @@ async fn limit(req: &Request, env: &Env) -> Option<Response> {
     if outcome.success {
         return None;
     }
-    let mut response = json_response(&json!({ "error": "too many requests; slow down" }), 429);
+    let mut response = error_response(&ApiError::rate_limited());
     let _ = response.headers_mut().set("Retry-After", "60");
     Some(response)
 }
@@ -90,33 +78,35 @@ async fn limit(req: &Request, env: &Env) -> Option<Response> {
 async fn route(mut req: Request, env: &Env) -> Result<Response, ApiError> {
     let url = req.url()?;
     let path = url.path().to_string();
+    let key = url.to_string();
+    let origin = url.origin().ascii_serialization();
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     match (req.method(), segments.as_slice()) {
         (Method::Get, [""]) => Ok(Response::ok("sub3 api\n")?),
-        (Method::Get, ["v1", "chains"]) => chains_info(env),
-        (Method::Get, ["v1", "quote"]) => quote(&url),
+        (Method::Get, ["v1", "network"]) => network_info(env),
+        (Method::Get, ["v1", "merchants"]) => merchants_of(env, &url).await,
+        (Method::Get, ["v1", "merchants", handle]) => {
+            cached(&key, PRODUCT_CACHE_SECONDS, || merchant(env, handle, &origin)).await
+        }
+        (Method::Get, ["v1", "merchants", handle, "logo"]) => logo(env, handle).await,
+        (Method::Get, ["v1", "sites"]) => site_declaration(env, &url, &origin).await,
+        (Method::Get, ["v1", "sites", "logo"]) => site_logo(env, &url).await,
+        (Method::Get, ["v1", "merchants", handle, "products"]) => {
+            cached(&key, PRODUCT_CACHE_SECONDS, || merchant_products(env, handle)).await
+        }
         (Method::Get, ["v1", "products", id]) => {
-            cached(&url.to_string(), false, PRODUCT_CACHE_SECONDS, || product(env, id)).await
+            let id = logic::bytes32(id).ok_or_else(|| ApiError::bad_request("expected /v1/products/{handle}/{key}"))?;
+            cached(&key, PRODUCT_CACHE_SECONDS, || product(env, id, &origin)).await
         }
-        (Method::Get, ["v1", "status"]) => {
-            if chains::load(env)?.iter().any(|c| c.memberships) {
-                let mut response = status(env, &url).await?;
-                response.headers_mut().set("Cache-Control", "no-store")?;
-                return Ok(response);
-            }
-            // One cache entry per (product, plan, user); a query after a payment (tx=) refreshes it, so that the
-            // developer's own check right after the checkout already sees the payment.
-            let key = status_cache_key(&url);
-            cached(&key, query(&url, "tx").is_some(), CACHE_SECONDS, || status(env, &url)).await
+        (Method::Get, ["v1", "products", handle, product_key]) => {
+            let id = logic::product_from_parts(handle, product_key)?;
+            cached(&key, PRODUCT_CACHE_SECONDS, || product(env, id, &origin)).await
         }
-        (Method::Get, ["v1", "purchases"]) => {
-            if query(&url, "order").is_some() {
-                purchase(env, &url).await
-            } else {
-                purchase_history(env, &url).await
-            }
-        }
-        (Method::Get, ["v1", "membership"]) => membership(env, &url).await,
+        (Method::Get, ["v1", "access"]) => access(env, &url).await,
+        (Method::Get, ["v1", "orders"]) => orders(env, &url).await,
+        (Method::Get, ["v1", "orders", payer, order_id]) => order(env, payer, order_id).await,
+        (Method::Get, ["v1", "quote"]) => cached(&key, PRODUCT_CACHE_SECONDS, || quote(env, &url)).await,
+        (Method::Get, ["v1", "stats"]) => cached(&key, STATS_CACHE_SECONDS, || stats(env, &url)).await,
         (Method::Post, ["v1", "auth", "nonce"]) => auth_nonce(env),
         (Method::Post, ["v1", "auth", "verify"]) => {
             let body = req.text().await?;
@@ -131,503 +121,607 @@ async fn route(mut req: Request, env: &Env) -> Result<Response, ApiError> {
     }
 }
 
-// --- handlers ---
+// --- reading the contract ---
 
-fn chains_info(env: &Env) -> Result<Response, ApiError> {
-    let chains = chains::load(env)?;
-    let list: Vec<Value> = chains
-        .iter()
-        .map(|c| {
-            json!({
-                "chainId": c.caip2(),
-                "name": c.name,
-                "symbol": c.symbol,
-                "token": c.token,
-                "contract": c.contract,
-                "live": c.live(),
-                "explorer": c.explorer,
-                "addEthereumChain": c.wallet,
-                "creditPacks": c.credit_packs,
-                "memberships": c.memberships,
-                "purchaseConfirmations": c.purchase_confirmations.max(1),
-                "legacyContracts": c.legacy_contracts,
-                "legacyCreditContracts": c.legacy_credit_contracts,
-                "testnet": c.id == 5042002,
-            })
-        })
-        .collect();
-    let environment = env.var("SUB3_ENVIRONMENT").ok().map(|v| v.to_string()).unwrap_or_else(|| "local".into());
-    Ok(json_response(&json!({ "environment": environment, "chains": list }), 200))
+fn encode<C: SolCall>(call: C) -> Bytes {
+    call.abi_encode().into()
 }
 
-fn quote(url: &Url) -> Result<Response, ApiError> {
-    let price = query(url, "price")
-        .and_then(|p| logic::parse_usd(&p))
-        .ok_or_else(|| ApiError::bad_request("price must be a dollar amount such as 5.00"))?;
-    let periods = match query(url, "periods") {
-        None => 1,
-        Some(p) => p.parse::<u16>().map_err(|_| ApiError::bad_request("periods must be 1 to 120"))?,
-    };
-    let q = logic::quote(price, periods).map_err(|e| match e {
-        logic::QuoteError::PriceTooLow => ApiError::bad_request("the minimum price is 0.10"),
-        logic::QuoteError::InvalidPeriods => ApiError::bad_request("periods must be 1 to 120"),
-        logic::QuoteError::PaymentOverflow => ApiError::bad_request("payment amount is too large"),
-    })?;
+fn decode<C: SolCall>(data: &[u8]) -> Result<C::Return, ApiError> {
+    C::abi_decode_returns(data).map_err(|_| unexpected())
+}
+
+fn unexpected() -> ApiError {
+    ApiError::unavailable("unexpected answer from the contract")
+}
+
+/// A product with its merchant and all its items, read at one block.
+struct ProductData {
+    id: B256,
+    product: Sub3Checkout::Product,
+    merchant: Sub3Checkout::Merchant,
+    items: Vec<(B256, Sub3Checkout::Item)>,
+}
+
+impl ProductData {
+    /// `handle/key`.
+    fn name(&self) -> String {
+        format!("{}/{}", self.merchant.handle, self.product.key)
+    }
+
+    fn item(&self, id: B256) -> Option<&Sub3Checkout::Item> {
+        self.items.iter().find(|(i, _)| *i == id).map(|(_, item)| item)
+    }
+}
+
+async fn read_product(network: &Network, id: B256, block: &str) -> Result<ProductData, ApiError> {
+    let first = chains::calls_at(
+        network,
+        &[
+            encode(Sub3Checkout::getProductCall { productId: id }),
+            encode(Sub3Checkout::itemIdsOfCall { productId: id }),
+        ],
+        block,
+    )
+    .await?;
+    let product = decode::<Sub3Checkout::getProductCall>(&first[0])?;
+    if product.createdAt.is_zero() {
+        return Err(ApiError::unknown_product());
+    }
+    let ids = decode::<Sub3Checkout::itemIdsOfCall>(&first[1])?;
+    let mut calls = vec![encode(Sub3Checkout::getMerchantCall { merchantId: product.merchantId })];
+    calls.extend(ids.iter().map(|item| encode(Sub3Checkout::getItemCall { productId: id, itemId: *item })));
+    let second = chains::calls_at(network, &calls, block).await?;
+    let merchant = decode::<Sub3Checkout::getMerchantCall>(&second[0])?;
+    let items = ids
+        .iter()
+        .zip(&second[1..])
+        .map(|(item, data)| Ok((*item, decode::<Sub3Checkout::getItemCall>(data)?)))
+        .collect::<Result<_, ApiError>>()?;
+    Ok(ProductData { id, product, merchant, items })
+}
+
+/// A registered merchant, or 404 `unknown_merchant`.
+fn registered(merchant: Sub3Checkout::Merchant) -> Result<Sub3Checkout::Merchant, ApiError> {
+    if merchant.registeredAt.is_zero() { Err(ApiError::unknown_merchant()) } else { Ok(merchant) }
+}
+
+/// Every id of one of the contract's paged lists (`merchantsOf`, `productsOf`): the first page tells the total,
+/// the other pages are read in one batch.
+async fn all_ids(
+    network: &Network,
+    page: impl Fn(u64) -> Bytes,
+    decode_page: impl Fn(&[u8]) -> Result<(Vec<B256>, U256), ApiError>,
+) -> Result<Vec<B256>, ApiError> {
+    let first = chains::calls(network, &[page(0)]).await?;
+    let (mut ids, total) = decode_page(&first[0])?;
+    let total: u64 = total.saturating_to();
+    let rest: Vec<Bytes> = (1..total.div_ceil(PAGE)).map(|p| page(p * PAGE)).collect();
+    if !rest.is_empty() {
+        for data in chains::calls(network, &rest).await? {
+            ids.extend(decode_page(&data)?.0);
+        }
+    }
+    Ok(ids)
+}
+
+// --- handlers ---
+
+/// §2.1: the network and contract of this environment.
+fn network_info(env: &Env) -> Result<Response, ApiError> {
+    let network = chains::load(env)?;
+    let environment = env.var("SUB3_ENVIRONMENT").ok().map(|v| v.to_string()).unwrap_or_else(|| "local".into());
+    let mut response = json_response(
+        &json!({
+            "environment": environment,
+            "chainId": network.id,
+            "name": network.name,
+            "token": network.token,
+            "symbol": network.symbol,
+            "decimals": network.decimals,
+            "contract": network.contract,
+            "explorer": network.explorer,
+            "addEthereumChain": network.wallet,
+            "confirmations": network.required_confirmations(),
+            "testnet": network.id == 5042002,
+        }),
+        200,
+    );
+    response.headers_mut().set("Cache-Control", "public, max-age=60")?;
+    Ok(response)
+}
+
+/// §2.2 `GET /v1/merchants/{handle}`.
+async fn merchant(env: &Env, handle: &str, origin: &str) -> Result<Response, ApiError> {
+    let handle = logic::parse_handle(handle)?;
+    let network = chains::load(env)?;
+    let id = logic::merchant_id(&handle);
+    let data = chains::calls(&network, &[encode(Sub3Checkout::getMerchantCall { merchantId: id })]).await?;
+    let merchant = registered(decode::<Sub3Checkout::getMerchantCall>(&data[0])?)?;
+    Ok(json_response(&merchant_json(id, &merchant, origin, is_local(env)).await, 200))
+}
+
+/// A merchant as §2.2 shows it, with its domain verification (never an error: a failure is `verified: null`).
+async fn merchant_json(id: B256, merchant: &Sub3Checkout::Merchant, origin: &str, local: bool) -> Value {
+    let verified = verification(&merchant.handle, &merchant.url, false, local)
+        .await
+        .map(|v| json!({ "domain": v.domain, "logo": format!("{origin}/v1/merchants/{}/logo", merchant.handle) }));
+    json!({
+        "handle": merchant.handle,
+        "merchantId": id,
+        "owner": merchant.owner,
+        "pendingOwner": merchant.pendingOwner,
+        "payTo": merchant.payTo,
+        "url": merchant.url,
+        "registeredAt": merchant.registeredAt.to::<u64>(),
+        "verified": verified,
+    })
+}
+
+/// §2.2 `GET /v1/merchants/{handle}/logo`: the verified logo's bytes, or 404.
+async fn logo(env: &Env, handle: &str) -> Result<Response, ApiError> {
+    let handle = logic::parse_handle(handle)?;
+    let network = chains::load(env)?;
+    let id = logic::merchant_id(&handle);
+    let data = chains::calls(&network, &[encode(Sub3Checkout::getMerchantCall { merchantId: id })]).await?;
+    let merchant = registered(decode::<Sub3Checkout::getMerchantCall>(&data[0])?)?;
+    let verified = verification(&merchant.handle, &merchant.url, true, is_local(env))
+        .await
+        .ok_or_else(|| ApiError::not_found("this merchant has no verified logo"))?;
+    let mut response = Response::from_bytes(verified.logo)?;
+    let headers = response.headers_mut();
+    headers.set("Content-Type", &verified.content_type)?;
+    headers.set("Cache-Control", &format!("public, max-age={LOGO_MAX_AGE}"))?;
+    // An SVG served from the API's origin must not run scripts or load anything.
+    headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")?;
+    headers.set("X-Content-Type-Options", "nosniff")?;
+    Ok(response)
+}
+
+/// The site (origin) and merchant handle of a `/v1/sites` request.
+fn site_query(env: &Env, url: &Url) -> Result<(String, String), ApiError> {
+    let handle = logic::parse_handle(&required(url, "merchant")?)?;
+    let origin = required(url, "origin")?;
+    let (site, _) = logic::verification_site(&origin, is_local(env))
+        .ok_or_else(|| ApiError::bad_request("origin must be an https origin"))?;
+    Ok((site.origin().ascii_serialization(), handle))
+}
+
+/// §2.3a `GET /v1/sites?origin=…&merchant=…`: whether the site that opened a hosted page declares itself the
+/// merchant's (its own `/.well-known/sub3.json` names the handle), and its logo. The browser reports the origin, so
+/// a site cannot claim another's; a site can claim any merchant, but payments still go to that merchant on chain.
+async fn site_declaration(env: &Env, url: &Url, api: &str) -> Result<Response, ApiError> {
+    let (origin, handle) = site_query(env, url)?;
+    let verified = verification(&handle, &origin, false, is_local(env)).await;
+    let logo = verified.as_ref().map(|_| {
+        let mut logo = Url::parse(&format!("{api}/v1/sites/logo")).expect("api origin");
+        logo.query_pairs_mut().append_pair("origin", &origin).append_pair("merchant", &handle);
+        logo.to_string()
+    });
     Ok(json_response(
         &json!({
-            "price": logic::format_usd(price),
-            "periods": periods,
-            "total": logic::format_usd(q.total),
-            "fee": logic::format_usd(q.fee),
-            "net": logic::format_usd(q.net),
-            "units": { "price": price.to_string(), "total": q.total.to_string(), "fee": q.fee.to_string(), "net": q.net.to_string() },
+            "origin": origin,
+            "merchant": handle,
+            "verified": verified.is_some(),
+            "domain": verified.as_ref().map(|v| v.domain.clone()),
+            "logo": logo,
         }),
         200,
     ))
 }
 
-/// A product as each chain it is registered on knows it.
-async fn product(env: &Env, id: &str) -> Result<Response, ApiError> {
-    let product_id =
-        logic::product_id(id).ok_or_else(|| ApiError::bad_request("product id must be 32 bytes of hex"))?;
-    let chains = chains::load(env)?;
-    let live: Vec<&Chain> = chains.iter().filter(|c| c.live()).collect();
-    let results = join_all(live.iter().map(|c| product_on(c, product_id))).await;
-
-    let mut on_chains = serde_json::Map::new();
-    let mut found = false;
-    let mut unavailable = false;
-    for (chain, result) in live.iter().zip(results) {
-        let value = match result {
-            Ok(Some(p)) => {
-                found = true;
-                p
-            }
-            Ok(None) => Value::Null,
-            Err(e) => {
-                unavailable = true;
-                json!({ "error": e.message })
-            }
-        };
-        on_chains.insert(chain.caip2(), value);
-    }
-    if !found {
-        if unavailable {
-            return Err(ApiError::unavailable("could not read the product; retry later"));
-        }
-        return Err(ApiError::not_found("no such product on any chain"));
-    }
-    Ok(json_response(&json!({ "product": product_id, "chains": on_chains }), 200))
-}
-
-async fn product_on(chain: &Chain, product_id: B256) -> Result<Option<Value>, ApiError> {
-    let first = chains::calls(
-        chain,
-        &[
-            ISub3Checkout::getProductCall { productId: product_id }.abi_encode().into(),
-            ISub3Checkout::planIdsOfCall { productId: product_id }.abi_encode().into(),
-        ],
-    )
-    .await?;
-    let product = ISub3Checkout::getProductCall::abi_decode_returns(&first[0]).map_err(decode_error)?;
-    if product.owner == Address::ZERO {
-        return Ok(None);
-    }
-    let ids = ISub3Checkout::planIdsOfCall::abi_decode_returns(&first[1]).map_err(decode_error)?;
-    let membership_mode = if chain.memberships {
-        let mode =
-            chains::calls(chain, &[ISub3Checkout::membershipEnabledCall { productId: product_id }.abi_encode().into()])
-                .await?;
-        ISub3Checkout::membershipEnabledCall::abi_decode_returns(&mode[0]).map_err(decode_error)?
-    } else {
-        false
-    };
-    let plan_calls: Vec<Bytes> = ids
-        .iter()
-        .map(|plan_id| ISub3Checkout::getPlanCall { productId: product_id, planId: *plan_id }.abi_encode().into())
-        .collect();
-    let plans = if plan_calls.is_empty() { vec![] } else { chains::calls(chain, &plan_calls).await? };
-    let credit_calls: Vec<Bytes> = ids
-        .iter()
-        .map(|id| ISub3Checkout::creditsPerPackCall { productId: product_id, planId: *id }.abi_encode().into())
-        .collect();
-    let credits = if chain.credit_packs && !credit_calls.is_empty() {
-        chains::calls(chain, &credit_calls).await?
-    } else {
-        vec![]
-    };
-    let mut list = Vec::new();
-    let tiers = if membership_mode && !ids.is_empty() {
-        let calls: Vec<Bytes> = ids
-            .iter()
-            .map(|id| ISub3Checkout::planTierCall { productId: product_id, planId: *id }.abi_encode().into())
-            .collect();
-        chains::calls(chain, &calls).await?
-    } else {
-        vec![]
-    };
-    for (i, (plan_id, data)) in ids.iter().zip(plans).enumerate() {
-        let plan = ISub3Checkout::getPlanCall::abi_decode_returns(&data).map_err(decode_error)?;
-        let price: u128 = plan.price.to();
-        let per_pack: u128 = if chain.credit_packs {
-            ISub3Checkout::creditsPerPackCall::abi_decode_returns(&credits[i]).map_err(decode_error)?.to()
-        } else {
-            0
-        };
-        list.push(json!({
-            "planId": plan_id,
-            "name": plan.name,
-            "price": logic::format_usd(price),
-            "priceUnits": price.to_string(),
-            "period": plan.period,
-            "active": plan.active,
-            "type": if per_pack == 0 { "subscription" } else { "credits" },
-            "creditsPerPack": per_pack.to_string(),
-            "tier": if membership_mode { ISub3Checkout::planTierCall::abi_decode_returns(&tiers[i]).map_err(decode_error)? } else { 0 },
-        }));
-    }
-    Ok(Some(json!({
-        "name": product.name,
-        "membership": membership_mode,
-        "owner": product.owner,
-        "payTo": product.payTo,
-        "creator": product.creator,
-        "salt": product.salt,
-        "plans": list,
-        "token": chain.token,
-        "symbol": chain.symbol,
-        "contract": chain.contract,
-    })))
-}
-
-fn no_store(value: &Value) -> Result<Response, ApiError> {
-    let mut response = json_response(value, 200);
-    response.headers_mut().set("Cache-Control", "no-store")?;
+/// `GET /v1/sites/logo?origin=…&merchant=…`: that site's logo, when the site declares itself the merchant's.
+async fn site_logo(env: &Env, url: &Url) -> Result<Response, ApiError> {
+    let (origin, handle) = site_query(env, url)?;
+    let verified = verification(&handle, &origin, true, is_local(env))
+        .await
+        .ok_or_else(|| ApiError::not_found("this site does not declare this merchant"))?;
+    let mut response = Response::from_bytes(verified.logo)?;
+    let headers = response.headers_mut();
+    headers.set("Content-Type", &verified.content_type)?;
+    headers.set("Cache-Control", &format!("public, max-age={LOGO_MAX_AGE}"))?;
+    headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")?;
+    headers.set("X-Content-Type-Options", "nosniff")?;
     Ok(response)
 }
 
-async fn head(chain: &Chain) -> Result<u64, ApiError> {
-    let value = chains::send(chain, &json!({"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]})).await?;
-    hex_number(value.get("result")).ok_or_else(|| ApiError::unavailable("could not read block number"))
+/// §2.2 `GET /v1/merchants/{handle}/products`.
+async fn merchant_products(env: &Env, handle: &str) -> Result<Response, ApiError> {
+    let handle = logic::parse_handle(handle)?;
+    let network = chains::load(env)?;
+    let id = logic::merchant_id(&handle);
+    let (merchant, ids) = join(
+        chains::calls(&network, &[encode(Sub3Checkout::getMerchantCall { merchantId: id })]),
+        all_ids(
+            &network,
+            |offset| {
+                encode(Sub3Checkout::productsOfCall {
+                    merchantId: id,
+                    offset: U256::from(offset),
+                    limit: U256::from(PAGE),
+                })
+            },
+            |data| decode::<Sub3Checkout::productsOfCall>(data).map(|r| (r.page, r.total)),
+        ),
+    )
+    .await;
+    registered(decode::<Sub3Checkout::getMerchantCall>(&merchant?[0])?)?;
+    let ids = ids?;
+    let calls: Vec<Bytes> = ids.iter().map(|p| encode(Sub3Checkout::getProductCall { productId: *p })).collect();
+    let data = if calls.is_empty() { vec![] } else { chains::calls(&network, &calls).await? };
+    let products = ids
+        .iter()
+        .zip(data)
+        .map(|(id, data)| {
+            let p = decode::<Sub3Checkout::getProductCall>(&data)?;
+            Ok(json!({ "key": p.key, "productId": id, "name": p.name }))
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    Ok(json_response(&json!({ "products": products }), 200))
 }
 
-fn hex_number(value: Option<&Value>) -> Option<u64> {
-    value?.as_str()?.strip_prefix("0x").and_then(|h| u64::from_str_radix(h, 16).ok())
-}
-
-/// Only configured deployments can supply proofs, including old credit contracts after a migration.
-fn purchase_chain(chains: &[Chain], url: &Url) -> Result<Chain, ApiError> {
-    let chain_id = query(url, "chain").ok_or_else(|| ApiError::bad_request("chain is required"))?;
-    let mut chain = find_chain(chains, &chain_id)?.clone();
-    if let Some(address) = query(url, "contract") {
-        let address = logic::address(&address).ok_or_else(|| ApiError::bad_request("invalid contract"))?;
-        if chain.contract != Some(address)
-            && !chain.legacy_contracts.contains(&address)
-            && !chain.legacy_credit_contracts.contains(&address)
-        {
-            return Err(ApiError::bad_request("untrusted contract"));
-        }
-        chain.contract = Some(address);
-        // The explicit old address is already allowlisted. Older subscription-only ABIs fail closed on read.
-        chain.credit_packs = true;
-    }
-    if !chain.credit_packs {
-        return Err(ApiError::bad_request("credit packs are not supported on this deployment"));
-    }
-    Ok(chain)
-}
-
-fn purchase_value(chain: &Chain, payer: Address, order: B256, p: &ISub3Checkout::CreditPurchase, block: u64) -> Value {
-    let confirmations = logic::confirmations(block, p.blockNumber);
-    let price: u128 = p.price.to();
-    let credits: u128 = p.creditsPerPack.to();
-    json!({
-        "chainId": chain.caip2(), "contract": chain.contract, "payer": payer, "orderId": order,
-        "productId": p.productId, "planId": p.planId, "user": p.beneficiary,
-        "quantity": p.quantity, "creditsPerPack": credits.to_string(),
-        "credits": (credits * u128::from(p.quantity)).to_string(),
-        "amountUnits": (price * u128::from(p.quantity)).to_string(), "paidAt": p.paidAt.to::<u64>(),
-        "blockNumber": p.blockNumber, "confirmations": confirmations,
-        "requiredConfirmations": chain.purchase_confirmations.max(1),
-        "confirmed": confirmations >= chain.purchase_confirmations.max(1),
-    })
-}
-
-async fn purchase(env: &Env, url: &Url) -> Result<Response, ApiError> {
-    let chain = purchase_chain(&chains::load(env)?, url)?;
-    let payer = query(url, "payer")
-        .and_then(|p| logic::address(&p))
-        .ok_or_else(|| ApiError::bad_request("payer must be an address"))?;
-    let order = query(url, "order")
-        .and_then(|p| logic::product_id(&p))
-        .filter(|p| *p != B256::ZERO)
-        .ok_or_else(|| ApiError::bad_request("order must be a nonzero bytes32"))?;
-    let data =
-        chains::calls(&chain, &[ISub3Checkout::creditPurchaseOfCall { payer, orderId: order }.abi_encode().into()])
-            .await?;
-    let p = ISub3Checkout::creditPurchaseOfCall::abi_decode_returns(&data[0]).map_err(decode_error)?;
-    if p.beneficiary == Address::ZERO {
-        return Err(ApiError::not_found("credit purchase not found"));
-    }
-    no_store(&purchase_value(&chain, payer, order, &p, head(&chain).await?))
-}
-
-/// One HTTP request returns a page of verifiable receipts; clients persist nextOffset and retry pending orders.
-async fn purchase_history(env: &Env, url: &Url) -> Result<Response, ApiError> {
-    let chain = purchase_chain(&chains::load(env)?, url)?;
-    let product = query(url, "product")
-        .and_then(|p| logic::product_id(&p))
-        .ok_or_else(|| ApiError::bad_request("product must be bytes32"))?;
-    let user = query(url, "user")
-        .and_then(|u| logic::address(&u))
-        .ok_or_else(|| ApiError::bad_request("user must be an address"))?;
-    let offset = query(url, "offset")
-        .unwrap_or_else(|| "0".into())
-        .parse::<u64>()
-        .map_err(|_| ApiError::bad_request("invalid offset"))?;
-    let limit = query(url, "limit")
-        .unwrap_or_else(|| "50".into())
-        .parse::<u64>()
-        .ok()
-        .filter(|n| (1..=100).contains(n))
-        .ok_or_else(|| ApiError::bad_request("limit must be 1 to 100"))?;
-    let data = chains::calls(
-        &chain,
-        &[ISub3Checkout::creditOrdersOfCall {
-            productId: product,
-            user,
-            offset: U256::from(offset),
-            limit: U256::from(limit),
-        }
-        .abi_encode()
-        .into()],
+/// §2.2 `GET /v1/merchants?owner=0x…`: the handles an address owns.
+async fn merchants_of(env: &Env, url: &Url) -> Result<Response, ApiError> {
+    let owner = required_address(url, "owner")?;
+    let network = chains::load(env)?;
+    let ids = all_ids(
+        &network,
+        |offset| encode(Sub3Checkout::merchantsOfCall { owner, offset: U256::from(offset), limit: U256::from(PAGE) }),
+        |data| decode::<Sub3Checkout::merchantsOfCall>(data).map(|r| (r.page, r.total)),
     )
     .await?;
-    let history = ISub3Checkout::creditOrdersOfCall::abi_decode_returns(&data[0]).map_err(decode_error)?;
-    let block = head(&chain).await?;
-    let calls: Vec<Bytes> = history
-        .page
+    let calls: Vec<Bytes> = ids.iter().map(|m| encode(Sub3Checkout::getMerchantCall { merchantId: *m })).collect();
+    let data = if calls.is_empty() { vec![] } else { chains::calls(&network, &calls).await? };
+    let handles = data
         .iter()
-        .map(|o| ISub3Checkout::creditPurchaseOfCall { payer: o.payer, orderId: o.orderId }.abi_encode().into())
-        .collect();
-    let mut records = Vec::new();
-    for chunk in calls.chunks(32) {
-        records.extend(chains::calls(&chain, chunk).await?);
-    }
-    let mut purchases = Vec::new();
-    for (order, data) in history.page.iter().zip(records) {
-        let p = ISub3Checkout::creditPurchaseOfCall::abi_decode_returns(&data).map_err(decode_error)?;
-        if p.productId != product || p.beneficiary != user {
-            return Err(ApiError::unavailable("inconsistent purchase history"));
-        }
-        purchases.push(purchase_value(&chain, order.payer, order.orderId, &p, block));
-    }
-    let orders: Vec<_> = history.page.iter().map(|o| json!({"payer": o.payer, "orderId": o.orderId})).collect();
-    no_store(&json!({ "chainId": chain.caip2(), "contract": chain.contract, "productId": product, "user": user,
-        "offset": offset, "limit": limit, "total": history.total.to_string(), "orders": orders,
-        "purchases": purchases, "nextOffset": (U256::from(offset) + U256::from(history.page.len())).min(history.total).to_string(),
+        .map(|d| decode::<Sub3Checkout::getMerchantCall>(d).map(|m| m.handle))
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    no_store(&json!({ "merchants": handles }))
+}
+
+fn item_json(id: B256, item: &Sub3Checkout::Item, decimals: u8) -> Result<Value, ApiError> {
+    let kind = logic::kind_name(item.kind).ok_or_else(unexpected)?;
+    let price: u128 = item.price.to();
+    Ok(json!({
+        "key": item.key,
+        "itemId": id,
+        "kind": kind,
+        "name": item.name,
+        "active": item.active,
+        "level": item.level,
+        "price": logic::format_usd(price, decimals),
+        "priceUnits": price.to_string(),
+        "credits": item.credits.to::<u128>().to_string(),
     }))
 }
 
-async fn membership(env: &Env, url: &Url) -> Result<Response, ApiError> {
-    let chains = chains::load(env)?;
-    let chain =
-        chains.iter().find(|c| c.live()).ok_or_else(|| ApiError::unavailable("membership network is unavailable"))?;
-    if !chain.memberships {
-        return Err(ApiError::bad_request("this deployment does not support memberships"));
-    }
-    let product = query(url, "product")
-        .and_then(|p| logic::product_id(&p))
-        .ok_or_else(|| ApiError::bad_request("product must be bytes32"))?;
-    let user = query(url, "user")
-        .and_then(|u| logic::address(&u))
-        .ok_or_else(|| ApiError::bad_request("user must be an address"))?;
+/// §2.3 `GET /v1/products/{handle}/{key}` and `/v1/products/0x<productId>`.
+async fn product(env: &Env, id: B256, origin: &str) -> Result<Response, ApiError> {
+    let network = chains::load(env)?;
+    let data = read_product(&network, id, "latest").await?;
+    let items =
+        data.items.iter().map(|(id, item)| item_json(*id, item, network.decimals)).collect::<Result<Vec<_>, _>>()?;
+    let merchant = merchant_json(data.product.merchantId, &data.merchant, origin, is_local(env)).await;
+    Ok(json_response(
+        &json!({
+            "product": data.name(),
+            "productId": data.id,
+            "key": data.product.key,
+            "name": data.product.name,
+            "merchant": merchant,
+            "items": items,
+            "chainId": network.id,
+            "contract": network.contract,
+            "token": network.token,
+        }),
+        200,
+    ))
+}
+
+/// §2.4 `GET /v1/access`: a user's membership and lifetime items, at the confirmed block by default.
+async fn access(env: &Env, url: &Url) -> Result<Response, ApiError> {
+    let product = logic::parse_product(&required(url, "product")?)?;
+    let user = required_address(url, "user")?;
     let latest = match query(url, "view").as_deref() {
         None | Some("confirmed") => false,
         Some("latest") => true,
         _ => return Err(ApiError::bad_request("view must be confirmed or latest")),
     };
-    let head = head(chain).await?;
-    let block = if latest { head } else { head.saturating_sub(chain.purchase_confirmations.max(1) - 1) };
+    let network = chains::load(env)?;
+    let contract = network.contract()?;
+    let block = logic::read_block(chains::head(&network).await?, network.required_confirmations(), latest);
     let tag = format!("0x{block:x}");
-    let raw_block =
-        chains::send(chain, &json!({"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":[tag, false]}))
-            .await?;
-    let block_time = hex_number(raw_block.get("result").and_then(|b| b.get("timestamp")))
-        .ok_or_else(|| ApiError::unavailable("could not read confirmed block"))?;
-    let at = block_time.max(now());
-    let data = chains::calls_at(
-        chain,
-        &[
-            ISub3Checkout::membershipEnabledCall { productId: product }.abi_encode().into(),
-            ISub3Checkout::membershipOfCall { productId: product, user }.abi_encode().into(),
-        ],
-        &tag,
-    )
-    .await?;
-    if !ISub3Checkout::membershipEnabledCall::abi_decode_returns(&data[0]).map_err(decode_error)? {
-        return Err(ApiError::bad_request("this product has independent plans; use status, not membership"));
-    }
-    // A new deployment cannot silently discard a user's still-paid legacy subscription.
-    for address in &chain.legacy_contracts {
-        let mut old = chain.clone();
-        old.contract = Some(*address);
-        let ids =
-            chains::calls(&old, &[ISub3Checkout::planIdsOfCall { productId: product }.abi_encode().into()]).await?;
-        let ids = ISub3Checkout::planIdsOfCall::abi_decode_returns(&ids[0]).map_err(decode_error)?;
-        let calls: Vec<Bytes> = ids
+    let (data, block_time) = join(read_product(&network, product, &tag), chains::block_time(&network, block)).await;
+    let data = data?;
+    // A confirmed block can be a little old; never count time that has already passed as still paid.
+    let at = block_time?.max(now());
+
+    let lifetimes: Vec<&(B256, Sub3Checkout::Item)> =
+        data.items.iter().filter(|(_, item)| item.kind == logic::KIND_LIFETIME).collect();
+    let mut calls = vec![encode(Sub3Checkout::membershipOfCall { productId: product, user })];
+    calls.extend(
+        lifetimes
             .iter()
-            .map(|plan| {
-                ISub3Checkout::subscriptionOfCall { productId: product, planId: *plan, user }.abi_encode().into()
+            .map(|(id, _)| encode(Sub3Checkout::ownsLifetimeCall { productId: product, itemId: *id, user })),
+    );
+    let results = chains::calls_at(&network, &calls, &tag).await?;
+
+    let m = decode::<Sub3Checkout::membershipOfCall>(&results[0])?.m;
+    let membership = if m.tierId == B256::ZERO {
+        Value::Null
+    } else {
+        let tier = data.item(m.tierId).ok_or_else(unexpected)?;
+        let cycle = logic::cycle(m.start, m.end, at).map(|c| {
+            json!({
+                "id": logic::cycle_id(network.id, contract, product, user, m.generation.into(), c.index),
+                "index": c.index.to_string(),
+                "start": c.start,
+                "end": c.end,
             })
-            .collect();
-        for chunk in calls.chunks(32) {
-            for raw in chains::calls(&old, chunk).await? {
-                let sub = ISub3Checkout::subscriptionOfCall::abi_decode_returns(&raw).map_err(decode_error)?;
-                if sub.end > at {
-                    return Err(ApiError {
-                        status: 409,
-                        message: "legacy paid time remains; explicit migration is required".into(),
-                    });
-                }
-            }
+        });
+        json!({
+            "active": logic::is_active(m.start, m.end, at),
+            "tier": tier.key,
+            "tierId": m.tierId,
+            "level": tier.level,
+            "start": m.start,
+            "end": m.end,
+            "generation": m.generation.to_string(),
+            "revision": m.revision.to_string(),
+            "cycle": cycle,
+        })
+    };
+    let mut lifetime = Vec::new();
+    for ((_, item), data) in lifetimes.iter().zip(&results[1..]) {
+        if decode::<Sub3Checkout::ownsLifetimeCall>(data)? {
+            lifetime.push(item.key.clone());
         }
     }
-    let m = ISub3Checkout::membershipOfCall::abi_decode_returns(&data[1]).map_err(decode_error)?;
-    let active = m.anchor <= at && at < m.end && m.period > 0;
-    let index = if active { (at - m.anchor) / u64::from(m.period) } else { 0 };
-    let start = if active { m.anchor + index * u64::from(m.period) } else { 0 };
-    let end = if active { (start + u64::from(m.period)).min(m.end) } else { 0 };
-    let cycle = active.then(|| {
-        keccak256(
-            (U256::from(chain.id), chain.contract.unwrap(), product, user, U256::from(m.generation), U256::from(index))
-                .abi_encode(),
-        )
-    });
-    no_store(&json!({ "productId": product, "user": user, "chainId": chain.caip2(), "contract": chain.contract,
-        "active": active, "planId": m.planId, "tier": m.tier, "generation": m.generation.to_string(),
-        "revision": m.revision.to_string(), "anchor": m.anchor, "paidThrough": m.end, "period": m.period,
-        "cycleId": cycle, "cycleIndex": index.to_string(), "cycleStart": start, "cycleEnd": end,
-        "blockNumber": block, "observedAt": at, "confirmed": !latest, "checkedAt": now(),
+    no_store(&json!({
+        "product": data.name(),
+        "productId": product,
+        "user": user,
+        "membership": membership,
+        "lifetime": lifetime,
+        "chainId": network.id,
+        "contract": contract,
+        "blockNumber": block,
+        "confirmed": !latest,
+        "checkedAt": now(),
     }))
 }
 
-/// Whether `user` holds a running subscription to the plan, across all chains.
-async fn status(env: &Env, url: &Url) -> Result<Response, ApiError> {
-    let product_id = query(url, "product")
-        .and_then(|p| logic::product_id(&p))
-        .ok_or_else(|| ApiError::bad_request("product must be 32 bytes of hex"))?;
-    let plan_text = query(url, "plan").ok_or_else(|| ApiError::bad_request("plan is required"))?;
-    let plan_id = logic::plan_id(&plan_text).ok_or_else(|| ApiError::bad_request("invalid plan"))?;
-    let user = query(url, "user")
-        .and_then(|u| logic::address(&u))
-        .ok_or_else(|| ApiError::bad_request("user must be an address"))?;
-    let chains = chains::load(env)?;
+/// An order as §2.5 shows it.
+fn order_json(
+    network: &Network,
+    product: &ProductData,
+    payer: Address,
+    order_id: B256,
+    order: &Sub3Checkout::Order,
+    head: u64,
+) -> Result<Value, ApiError> {
+    let item = product.item(order.itemId).ok_or_else(unexpected)?;
+    let amount: u128 = order.amount.to();
+    let confirmations = logic::confirmations(head, order.blockNumber);
+    let required = network.required_confirmations();
+    Ok(json!({
+        "payer": payer,
+        "orderId": order_id,
+        "product": product.name(),
+        "productId": order.productId,
+        "item": item.key,
+        "itemId": order.itemId,
+        "kind": logic::kind_name(order.kind).ok_or_else(unexpected)?,
+        "action": logic::action_name(order.action).ok_or_else(unexpected)?,
+        "user": order.beneficiary,
+        "units": order.units,
+        "credits": order.credits.to::<u128>().to_string(),
+        "amount": logic::format_usd(amount, network.decimals),
+        "amountUnits": amount.to_string(),
+        "paidAt": order.paidAt.to::<u64>(),
+        "blockNumber": order.blockNumber,
+        "generation": order.generation.to_string(),
+        "revision": order.revision.to_string(),
+        "confirmations": confirmations,
+        "requiredConfirmations": required,
+        "confirmed": confirmations >= required,
+        "chainId": network.id,
+        "contract": network.contract,
+    }))
+}
 
-    if let Some(chain) = chains.iter().find(|c| c.live() && c.memberships) {
-        let mode =
-            chains::calls(chain, &[ISub3Checkout::membershipEnabledCall { productId: product_id }.abi_encode().into()])
-                .await?;
-        if ISub3Checkout::membershipEnabledCall::abi_decode_returns(&mode[0]).map_err(decode_error)? {
-            let mut response = membership(env, url).await?;
-            let m: Value = response.json().await?;
-            let matches = m["planId"] == json!(plan_id);
-            return no_store(&json!({"product": product_id, "planId": plan_id, "plan": plan_text, "user": user,
-                "active": matches && m["active"] == true, "expiresAt": if matches { m["paidThrough"].as_u64().unwrap_or(0) } else { 0 },
-                "lifetime": false, "partial": false, "chains": {}, "legacyChains": {}, "membership": m }));
-        }
+/// §2.5 `GET /v1/orders/{payer}/{orderId}`.
+async fn order(env: &Env, payer: &str, order_id: &str) -> Result<Response, ApiError> {
+    let payer = logic::address(payer).ok_or_else(|| ApiError::bad_request("payer must be an address"))?;
+    let order_id = logic::bytes32(order_id)
+        .filter(|id| *id != B256::ZERO)
+        .ok_or_else(|| ApiError::bad_request("orderId must be a nonzero bytes32"))?;
+    let network = chains::load(env)?;
+    let (data, head) = join(
+        chains::calls(&network, &[encode(Sub3Checkout::orderOfCall { payer, orderId: order_id })]),
+        chains::head(&network),
+    )
+    .await;
+    let order = decode::<Sub3Checkout::orderOfCall>(&data?[0])?;
+    if order.paidAt.is_zero() {
+        return Err(ApiError::unknown_order());
     }
+    let product = read_product(&network, order.productId, "latest").await?;
+    no_store(&order_json(&network, &product, payer, order_id, &order, head?)?)
+}
 
-    // After a payment: wait for its receipt, so that the answer includes it.
-    if let Some(tx) = query(url, "tx") {
-        let chain_id = query(url, "chain").ok_or_else(|| ApiError::bad_request("tx needs chain"))?;
-        let chain = find_chain(&chains, &chain_id)?;
-        let valid = tx.len() == 66 && tx.starts_with("0x") && tx[2..].bytes().all(|b| b.is_ascii_hexdigit());
-        if !valid {
-            return Err(ApiError::bad_request("tx must be a transaction hash"));
-        }
-        chains::wait_for_receipt(chain, &tx, 20).await?;
-    }
+/// §2.5 `GET /v1/orders?product&user[&offset&limit]`: every order with `user` as beneficiary, whoever paid.
+async fn orders(env: &Env, url: &Url) -> Result<Response, ApiError> {
+    let product = logic::parse_product(&required(url, "product")?)?;
+    let user = required_address(url, "user")?;
+    let offset = match query(url, "offset") {
+        None => 0,
+        Some(o) => o.parse::<u64>().map_err(|_| ApiError::bad_request("offset must be a number"))?,
+    };
+    let limit = match query(url, "limit") {
+        None => 50,
+        Some(l) => l
+            .parse::<u64>()
+            .ok()
+            .filter(|n| (1..=100).contains(n))
+            .ok_or_else(|| ApiError::bad_request("limit must be 1 to 100"))?,
+    };
+    let network = chains::load(env)?;
+    let page = encode(Sub3Checkout::ordersOfCall {
+        productId: product,
+        user,
+        offset: U256::from(offset),
+        limit: U256::from(limit),
+    });
+    let (page, data, head) =
+        join3(chains::calls(&network, &[page]), read_product(&network, product, "latest"), chains::head(&network))
+            .await;
+    let data = data?;
+    let page = decode::<Sub3Checkout::ordersOfCall>(&page?[0])?;
+    let head = head?;
+    let list = page
+        .page
+        .iter()
+        .map(|r| order_json(&network, &data, r.payer, r.orderId, &r.order, head))
+        .collect::<Result<Vec<_>, _>>()?;
+    let next = (U256::from(offset) + U256::from(page.page.len())).min(page.total);
+    no_store(&json!({
+        "total": page.total.to_string(),
+        "offset": offset,
+        "limit": limit,
+        "nextOffset": next.to_string(),
+        "orders": list,
+    }))
+}
 
-    let live: Vec<&Chain> = chains.iter().filter(|c| c.live()).collect();
-    let call: Bytes =
-        ISub3Checkout::subscriptionOfCall { productId: product_id, planId: plan_id, user }.abi_encode().into();
-    let mut deployments = Vec::new();
-    for chain in &live {
-        deployments.push(((*chain).clone(), false));
-        for address in &chain.legacy_contracts {
-            let mut old = (*chain).clone();
-            old.contract = Some(*address);
-            deployments.push((old, true));
-        }
-    }
-    let results = join_all(deployments.iter().map(|(c, _)| chains::calls(c, std::slice::from_ref(&call)))).await;
-
-    let now = now();
-    let mut intervals = Vec::new();
-    let mut per_chain = serde_json::Map::new();
-    let mut partial = false;
-    let mut legacy = serde_json::Map::new();
-    for ((chain, is_legacy), result) in deployments.iter().zip(results) {
-        let value = match result
-            .and_then(|r| ISub3Checkout::subscriptionOfCall::abi_decode_returns(&r[0]).map_err(decode_error))
-        {
-            Ok(sub) if sub.end == 0 => Value::Null,
-            Ok(sub) => {
-                intervals.push((sub.start, sub.end));
-                json!({ "start": sub.start, "end": sub.end })
-            }
-            Err(e) => {
-                partial = true;
-                json!({ "error": e.message })
-            }
-        };
-        if *is_legacy {
-            legacy.insert(format!("{}:{}", chain.caip2(), chain.contract.unwrap()), value);
-        } else {
-            per_chain.insert(chain.caip2(), value);
-        }
-    }
-    let expires_at = logic::merged_expiry(now, &intervals);
+/// §2.6 `GET /v1/quote?product&item[&units]`.
+async fn quote(env: &Env, url: &Url) -> Result<Response, ApiError> {
+    let product = logic::parse_product(&required(url, "product")?)?;
+    let item = logic::parse_item(&required(url, "item")?)?;
+    let units = match query(url, "units") {
+        None => 1,
+        Some(u) => u.parse::<u16>().map_err(|_| ApiError::bad_request("units must be 1 to 120"))?,
+    };
+    let network = chains::load(env)?;
+    let data = read_product(&network, product, "latest").await?;
+    let item = data.item(item).ok_or_else(ApiError::unknown_item)?;
+    let q = logic::quote(item.kind, item.price.to(), units, network.decimals)?;
     Ok(json_response(
         &json!({
-            "product": product_id,
-            "plan": plan_text,
-            "planId": plan_id,
-            "user": user,
-            "active": expires_at > now,
-            "expiresAt": expires_at,
-            "lifetime": expires_at == logic::LIFETIME,
-            "chains": per_chain,
-            "legacyChains": legacy,
-            "partial": partial,
-            "checkedAt": now,
+            "units": units,
+            "total": logic::format_usd(q.total, network.decimals),
+            "fee": logic::format_usd(q.fee, network.decimals),
+            "net": logic::format_usd(q.net, network.decimals),
+            "totalUnits": q.total.to_string(),
+            "feeUnits": q.fee.to_string(),
+            "netUnits": q.net.to_string(),
         }),
         200,
     ))
 }
 
+/// Revenue, fees, payments and customers, with amounts as display strings and units.
+fn stats_fields(stats: &Sub3Checkout::Stats, decimals: u8) -> Map<String, Value> {
+    let revenue: u128 = stats.revenue.to();
+    let fees: u128 = stats.fees.to();
+    let value = json!({
+        "revenue": logic::format_usd(revenue, decimals),
+        "revenueUnits": revenue.to_string(),
+        "fees": logic::format_usd(fees, decimals),
+        "feesUnits": fees.to_string(),
+        "payments": stats.payments,
+        "customers": stats.customers,
+    });
+    match value {
+        Value::Object(map) => map,
+        _ => unreachable!(),
+    }
+}
+
+/// §2.7 `GET /v1/stats[?merchant=acme | ?product=acme/app]`.
+async fn stats(env: &Env, url: &Url) -> Result<Response, ApiError> {
+    let network = chains::load(env)?;
+    let value = match (query(url, "merchant"), query(url, "product")) {
+        (Some(_), Some(_)) => return Err(ApiError::bad_request("give merchant or product, not both")),
+        (None, None) => {
+            let data = chains::calls(&network, &[encode(Sub3Checkout::globalStatsCall {})]).await?;
+            let global = decode::<Sub3Checkout::globalStatsCall>(&data[0])?;
+            let mut fields = stats_fields(&global.totals, network.decimals);
+            fields.insert("merchants".into(), json!(global.merchants.saturating_to::<u64>()));
+            fields.insert("products".into(), json!(global.products.saturating_to::<u64>()));
+            Value::Object(fields)
+        }
+        (Some(handle), None) => {
+            let id = logic::merchant_id(&logic::parse_handle(&handle)?);
+            let data = chains::calls(
+                &network,
+                &[
+                    encode(Sub3Checkout::getMerchantCall { merchantId: id }),
+                    encode(Sub3Checkout::merchantStatsCall { merchantId: id }),
+                    encode(Sub3Checkout::productsOfCall { merchantId: id, offset: U256::ZERO, limit: U256::ZERO }),
+                ],
+            )
+            .await?;
+            registered(decode::<Sub3Checkout::getMerchantCall>(&data[0])?)?;
+            let mut fields = stats_fields(&decode::<Sub3Checkout::merchantStatsCall>(&data[1])?, network.decimals);
+            let products = decode::<Sub3Checkout::productsOfCall>(&data[2])?.total;
+            fields.insert("products".into(), json!(products.saturating_to::<u64>()));
+            Value::Object(fields)
+        }
+        (None, Some(product)) => {
+            let product = logic::parse_product(&product)?;
+            let data = read_product(&network, product, "latest").await?;
+            let mut calls = vec![encode(Sub3Checkout::productStatsCall { productId: product })];
+            calls.extend(
+                data.items
+                    .iter()
+                    .map(|(id, _)| encode(Sub3Checkout::itemStatsCall { productId: product, itemId: *id })),
+            );
+            let results = chains::calls(&network, &calls).await?;
+            let mut fields = stats_fields(&decode::<Sub3Checkout::productStatsCall>(&results[0])?, network.decimals);
+            let items = data
+                .items
+                .iter()
+                .zip(&results[1..])
+                .map(|((_, item), raw)| {
+                    let s = decode::<Sub3Checkout::itemStatsCall>(raw)?;
+                    let revenue: u128 = s.revenue.to();
+                    Ok(json!({
+                        "key": item.key,
+                        "revenue": logic::format_usd(revenue, network.decimals),
+                        "revenueUnits": revenue.to_string(),
+                        "payments": s.payments,
+                        "customers": s.customers,
+                    }))
+                })
+                .collect::<Result<Vec<_>, ApiError>>()?;
+            fields.insert("items".into(), Value::Array(items));
+            Value::Object(fields)
+        }
+    };
+    Ok(json_response(&value, 200))
+}
+
 /// Forwards a read-only JSON-RPC request to the chain, for the hosted pages (WalletPair EVM §3).
 async fn rpc(env: &Env, chain_id: &str, body: &str) -> Result<Response, ApiError> {
     if body.len() > MAX_RPC_BODY {
-        return Err(ApiError { status: 413, message: "request too large".into() });
+        return Err(ApiError::too_large("request too large"));
     }
-    let chains = chains::load(env)?;
-    let chain = find_chain(&chains, chain_id)?;
-    let contract = chain.contract.ok_or_else(|| ApiError::not_found("sub3 is not deployed on this chain"))?;
+    let network = chains::load(env)?;
+    if chain_id.strip_prefix("eip155:").unwrap_or(chain_id) != network.id.to_string() {
+        return Err(ApiError::not_found("unknown chain"));
+    }
+    let contract = network.contract.ok_or_else(|| ApiError::not_found("sub3 is not deployed on this chain"))?;
     let request: Value = serde_json::from_str(body).map_err(|_| ApiError::bad_request("invalid JSON"))?;
-    let mut allowed = vec![contract, chain.token];
-    allowed.extend_from_slice(&chain.legacy_contracts);
-    allowed.extend_from_slice(&chain.legacy_credit_contracts);
-    logic::rpc::check(&request, &allowed).map_err(|r| match r {
-        logic::rpc::Rejection::Method(m) => ApiError { status: 403, message: format!("method {m} is not allowed") },
+    logic::rpc::check(&request, &[contract, network.token]).map_err(|r| match r {
+        logic::rpc::Rejection::Method(m) => ApiError::forbidden(&format!("method {m} is not allowed")),
         logic::rpc::Rejection::Target => {
-            ApiError { status: 403, message: "eth_call may only target the sub3 contract or the stablecoin".into() }
+            ApiError::forbidden("eth_call may only target the sub3 contract or the stablecoin")
         }
         logic::rpc::Rejection::TooMany => ApiError::bad_request("at most 32 requests per batch"),
         logic::rpc::Rejection::Malformed => ApiError::bad_request("not a JSON-RPC request"),
     })?;
-    let answer = chains::send(chain, &request).await?;
+    let answer = chains::send(&network, &request).await?;
     Ok(json_response(&answer, 200))
 }
 
@@ -660,7 +754,7 @@ async fn auth_verify(env: &Env, body: &str) -> Result<Response, ApiError> {
     let secret = secret(env, "AUTH_SECRET")?;
     let keys =
         auth::Keys::parse(&secret_string(env, "JWT_KEYS")?).ok_or_else(|| ApiError::internal("JWT_KEYS is invalid"))?;
-    let unauthorized = |e: auth::AuthError| ApiError { status: 401, message: e.message() };
+    let unauthorized = |e: auth::AuthError| ApiError::unauthorized(&e.message());
 
     let sign_in = auth::parse(&body.message).map_err(unauthorized)?;
     let now = now();
@@ -705,7 +799,103 @@ fn jwks(env: &Env) -> Result<Response, ApiError> {
     Ok(response)
 }
 
+// --- merchant domain verification (§4) ---
+
+/// A passed verification: the merchant's domain and its logo.
+struct Verified {
+    domain: String,
+    content_type: String,
+    /// Empty unless asked for.
+    logo: Vec<u8>,
+}
+
+/// Whether `url`'s domain vouches for `handle`. The result, passed or failed, is kept in Cloudflare's cache for
+/// VERIFICATION_CACHE_SECONDS, keyed by handle and url so that a changed url is checked again at once. The cache
+/// entry carries the logo, which the logo endpoint serves. Never fails: any problem means "not verified".
+async fn verification(handle: &str, url: &str, with_logo: bool, local: bool) -> Option<Verified> {
+    let (site, domain) = logic::verification_site(url, local)?;
+    let key =
+        format!("https://cache.sub3.internal/v1/verification/{handle}/{}", alloy_primitives::keccak256(url.as_bytes()));
+    let cache = Cache::default();
+    if let Ok(Some(mut hit)) = cache.get(&key, false).await {
+        let header = |name: &str| hit.headers().get(name).ok().flatten();
+        if header("X-Sub3-Verified").as_deref() != Some("1") {
+            return None;
+        }
+        let domain = header("X-Sub3-Domain")?;
+        let content_type = header("Content-Type")?;
+        let logo = if with_logo { hit.bytes().await.ok()? } else { Vec::new() };
+        return Some(Verified { domain, content_type, logo });
+    }
+
+    let attempt = std::pin::pin!(verify_domain(handle, &site, &domain));
+    let timeout = std::pin::pin!(chains::sleep_ms(VERIFICATION_TIMEOUT_MS));
+    let result = match select(attempt, timeout).await {
+        Either::Left((result, _)) => result,
+        Either::Right(_) => None,
+    };
+    if let Some(entry) = verification_entry(result.as_ref()) {
+        let _ = cache.put(&key, entry).await;
+    }
+    result.map(|v| Verified { logo: if with_logo { v.logo } else { Vec::new() }, ..v })
+}
+
+fn verification_entry(result: Option<&Verified>) -> Option<Response> {
+    let mut entry = match result {
+        Some(v) => {
+            let mut entry = Response::from_bytes(v.logo.clone()).ok()?;
+            let headers = entry.headers_mut();
+            headers.set("X-Sub3-Verified", "1").ok()?;
+            headers.set("X-Sub3-Domain", &v.domain).ok()?;
+            headers.set("Content-Type", &v.content_type).ok()?;
+            entry
+        }
+        None => {
+            let mut entry = Response::empty().ok()?;
+            entry.headers_mut().set("X-Sub3-Verified", "0").ok()?;
+            entry
+        }
+    };
+    entry.headers_mut().set("Cache-Control", &format!("public, max-age={VERIFICATION_CACHE_SECONDS}")).ok()?;
+    Some(entry)
+}
+
+/// Reads `<site>/.well-known/sub3.json` and the logo it names, and checks both.
+async fn verify_domain(handle: &str, site: &Url, domain: &str) -> Option<Verified> {
+    let manifest_url = site.join("/.well-known/sub3.json").ok()?;
+    let (_, manifest) = fetch_limited(manifest_url.as_str(), logic::MAX_MANIFEST_BYTES).await?;
+    let logo_url = logic::check_manifest(handle, site, &manifest)?;
+    let (content_type, logo) = fetch_limited(logo_url.as_str(), logic::MAX_LOGO_BYTES).await?;
+    let content_type = logic::image_type(&content_type)?;
+    Some(Verified { domain: domain.to_string(), content_type: content_type.to_string(), logo })
+}
+
+/// GETs `url`; its Content-Type and body, if it answered 200 with at most `max` bytes.
+async fn fetch_limited(url: &str, max: usize) -> Option<(String, Vec<u8>)> {
+    let headers = Headers::new();
+    headers.set("User-Agent", "sub3-verifier (+https://sub3.dev)").ok()?;
+    let mut init = RequestInit::new();
+    init.with_method(Method::Get).with_headers(headers);
+    let request = Request::new_with_init(url, &init).ok()?;
+    let mut response = Fetch::Request(request).send().await.ok()?;
+    if response.status_code() != 200 {
+        return None;
+    }
+    let length = response.headers().get("Content-Length").ok().flatten().and_then(|l| l.parse::<usize>().ok());
+    if length.is_some_and(|l| l > max) {
+        return None;
+    }
+    let content_type = response.headers().get("Content-Type").ok().flatten().unwrap_or_default();
+    let body = response.bytes().await.ok()?;
+    (body.len() <= max).then_some((content_type, body))
+}
+
 // --- helpers ---
+
+/// Local development (`SUB3_ENVIRONMENT=local`): merchant sites on http://localhost may be verified.
+fn is_local(env: &Env) -> bool {
+    env.var("SUB3_ENVIRONMENT").map(|v| v.to_string() == "local").unwrap_or(false)
+}
 
 /// The site the hosted pages run on: `SITE_ORIGIN`, https://sub3.dev by default.
 fn site(env: &Env) -> Result<auth::Site, ApiError> {
@@ -716,7 +906,7 @@ fn site(env: &Env) -> Result<auth::Site, ApiError> {
 }
 
 fn now() -> u64 {
-    (worker::Date::now().as_millis() / 1000) as u64
+    worker::Date::now().as_millis() / 1000
 }
 
 fn secret(env: &Env, name: &str) -> Result<String, ApiError> {
@@ -727,17 +917,18 @@ fn secret_string(env: &Env, name: &str) -> Result<String, ApiError> {
     env.secret(name).map(|s| s.to_string()).map_err(|_| ApiError::internal(&format!("{name} is not configured")))
 }
 
-fn find_chain<'a>(chains: &'a [Chain], id: &str) -> Result<&'a Chain, ApiError> {
-    let id = id.strip_prefix("eip155:").unwrap_or(id);
-    chains.iter().find(|c| c.id.to_string() == id && c.live()).ok_or_else(|| ApiError::not_found("unknown chain"))
-}
-
 fn query(url: &Url, name: &str) -> Option<String> {
     url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned())
 }
 
-fn decode_error(_: alloy_sol_types::Error) -> ApiError {
-    ApiError::unavailable("unexpected answer from the contract")
+fn required(url: &Url, name: &str) -> Result<String, ApiError> {
+    query(url, name).ok_or_else(|| ApiError::bad_request(&format!("{name} is required")))
+}
+
+fn required_address(url: &Url, name: &str) -> Result<Address, ApiError> {
+    query(url, name)
+        .and_then(|a| logic::address(&a))
+        .ok_or_else(|| ApiError::bad_request(&format!("{name} must be an address")))
 }
 
 fn json_response(value: &Value, status: u16) -> Response {
@@ -745,25 +936,20 @@ fn json_response(value: &Value, status: u16) -> Response {
     response.with_status(status)
 }
 
-fn status_cache_key(url: &Url) -> String {
-    let part = |name: &str| query(url, name).unwrap_or_default().to_lowercase();
-    format!(
-        "https://cache.sub3.internal/v1/status?product={}&plan={}&user={}",
-        part("product"),
-        query(url, "plan").unwrap_or_default(),
-        part("user")
-    )
+fn no_store(value: &Value) -> Result<Response, ApiError> {
+    let mut response = json_response(value, 200);
+    response.headers_mut().set("Cache-Control", "no-store")?;
+    Ok(response)
 }
 
-/// Serves a GET from Cloudflare's cache when it has a fresh copy (unless `refresh`); caches successful answers.
-async fn cached<F, Fut>(key: &str, refresh: bool, seconds: u32, compute: F) -> Result<Response, ApiError>
+/// Serves a GET from Cloudflare's cache when it has a fresh copy; caches successful JSON answers for `seconds`.
+async fn cached<F, Fut>(key: &str, seconds: u32, compute: F) -> Result<Response, ApiError>
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<Response, ApiError>>,
 {
     let cache = Cache::default();
-    let hit = if refresh { None } else { cache.get(key, false).await.ok().flatten() };
-    if let Some(mut hit) = hit {
+    if let Ok(Some(mut hit)) = cache.get(key, false).await {
         // A cached response's headers cannot be changed; copy it so that CORS headers can be added.
         let body = hit.bytes().await?;
         let mut copy = Response::from_bytes(body)?;

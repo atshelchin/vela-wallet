@@ -8,7 +8,7 @@ API=${1:-http://127.0.0.1:8788}
 KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
 ADDR=$(cast wallet address $KEY)
 SITE=https://app.example
-CHAIN_ID=${CHAIN_ID:-$(curl -sf "$API/v1/chains" | node -e 'process.stdin.on("data",d=>console.log(JSON.parse(d).chains[0].chainId.split(":")[1]))')}
+CHAIN_ID=${CHAIN_ID:-$(curl -sf "$API/v1/network" | node -e 'process.stdin.on("data",d=>console.log(JSON.parse(d).chainId))')}
 
 N=$(curl -sf -X POST "$API/v1/auth/nonce")
 NONCE=$(echo "$N" | node -e 'process.stdin.on("data",d=>console.log(JSON.parse(d).nonce))')

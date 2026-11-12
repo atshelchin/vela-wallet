@@ -36,22 +36,19 @@ enabled = true
 tag = "v1"
 new_sqlite_classes = ["Room"]
 
-# Only Arc Mainnet is accepted by the production environment.
-# Official network parameters: https://docs.arc.io/arc/references/connect-to-arc
-# After deploying the new contract, enable creditPacks: true and memberships: true and set purchaseConfirmations.
-# legacyContracts keeps old subscriptions; legacyCreditContracts enables discovery of old credit receipts.
-# Never enable new capabilities on an old ABI; membership products should use fresh IDs until explicit migration.
-# Keep old deployments in legacyContracts while their subscriptions must remain usable.
+# NETWORK is the one network this environment serves (docs/INTERFACES.md §8); it must agree with
+# deployments/<chainId>.json. `contract` is the Sub3Checkout v2 address, empty until it is deployed (then nothing is
+# read from the chain). `decimals` is the token's, 6 to 18 (Arc's USDC ERC-20 interface has 6); every amount is in its
+# units. `confirmations` is the depth at which /v1/access and /v1/orders count a payment as confirmed.
+# Production accepts only Arc Mainnet. Official network parameters: https://docs.arc.io/arc/references/connect-to-arc
 # RPC endpoints are secrets: RPC_5042 in production, RPC_5042002 in the sandbox.
 [vars]
 SUB3_ENVIRONMENT = "production"
-CHAINS = '''
-[
-  { "id": 5042, "name": "Arc", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "contract": "",
-    "explorer": "https://explorer.arc.io",
-    "wallet": { "chainId": "0x13b2", "chainName": "Arc", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
-                "rpcUrls": ["https://rpc.mainnet.arc.io"], "blockExplorerUrls": ["https://explorer.arc.io"] } }
-]
+NETWORK = '''
+{ "id": 5042, "name": "Arc", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
+  "contract": "", "explorer": "https://explorer.arc.io", "confirmations": 1,
+  "wallet": { "chainId": "0x13b2", "chainName": "Arc", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+              "rpcUrls": ["https://rpc.mainnet.arc.io"], "blockExplorerUrls": ["https://explorer.arc.io"] } }
 '''
 
 # Sandbox (Arc Testnet only): `wrangler deploy --env testnet` (for example as api-testnet.sub3.dev). Secrets are per environment:
@@ -85,11 +82,11 @@ simple = { limit = 120, period = 60 }
 [env.testnet.vars]
 SUB3_ENVIRONMENT = "sandbox"
 SITE_ORIGIN = "https://sub3-testnet.atshelchin.workers.dev"
-CHAINS = '''
-[
-  { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000",
-    "contract": "0xCC327d39B93510595acdcf32a17e4ec6cb61A418", "explorer": "https://explorer.testnet.arc.io",
-    "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
-                "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
-]
+# The contract must be set to the Sub3Checkout v2 address after its deployment (deployments/5042002.json). Never set
+# it to the retired pre-v2 contract 0xCC327d39B93510595acdcf32a17e4ec6cb61A418: the API reads only the v2 ABI.
+NETWORK = '''
+{ "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
+  "contract": "", "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
+  "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+              "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
 '''

@@ -205,4 +205,3 @@ fn close_reason(reason: CloseReason) -> &'static str {
         CloseReason::ClosedByPeer => "closed-by-peer",
     }
 }
-

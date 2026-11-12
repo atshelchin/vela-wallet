@@ -236,7 +236,12 @@ pub fn is_origin(text: &str) -> bool {
 /// RFC 3339 / ISO 8601 time with seconds, such as `2026-10-27T12:00:00Z` or `…00.123+08:00`, as Unix seconds.
 pub fn parse_time(text: &str) -> Option<u64> {
     let b = text.as_bytes();
-    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || (b[10] != b'T' && b[10] != b't') || b[13] != b':' || b[16] != b':'
+    if b.len() < 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || (b[10] != b'T' && b[10] != b't')
+        || b[13] != b':'
+        || b[16] != b':'
     {
         return None;
     }
@@ -351,7 +356,8 @@ impl Keys {
             "exp": now + TOKEN_LIFETIME,
             "jti": hex::encode(&keccak256(format!("{address:#x}{audience}{now}").as_bytes())[..16]),
         });
-        let signing_input = format!("{}.{}", base64url(header.to_string().as_bytes()), base64url(claims.to_string().as_bytes()));
+        let signing_input =
+            format!("{}.{}", base64url(header.to_string().as_bytes()), base64url(claims.to_string().as_bytes()));
         let signature = key.sign(signing_input.as_bytes());
         format!("{signing_input}.{}", base64url(&signature.to_bytes()))
     }
@@ -390,7 +396,13 @@ mod tests {
         assert_eq!(parse_time("2026-10-27T15:06:40.123Z"), Some(NOW));
         assert_eq!(parse_time("2026-10-27T23:06:40+08:00"), Some(NOW));
         assert_eq!(parse_time("2000-02-29T00:00:00Z"), Some(951_782_400));
-        for bad in ["2026-10-27", "2026-10-27 13:46:40Z", "2026-13-01T00:00:00Z", "2026-10-27T15:06:40", "2026-10-27T15:06:40+0800"] {
+        for bad in [
+            "2026-10-27",
+            "2026-10-27 13:46:40Z",
+            "2026-13-01T00:00:00Z",
+            "2026-10-27T15:06:40",
+            "2026-10-27T15:06:40+0800",
+        ] {
             assert_eq!(parse_time(bad), None, "{bad}");
         }
     }
@@ -420,10 +432,21 @@ mod tests {
 
     #[test]
     fn origins() {
-        for good in ["https://app.example", "http://localhost:5173", "https://a-b.c.example:8443", "http://127.0.0.1:3000"] {
+        for good in
+            ["https://app.example", "http://localhost:5173", "https://a-b.c.example:8443", "http://127.0.0.1:3000"]
+        {
             assert!(is_origin(good), "{good}");
         }
-        for bad in ["https://app.example/", "https://App.example", "ftp://x.example", "app.example", "https://", "https://a.example:", "https://a.example/path", "javascript://x"] {
+        for bad in [
+            "https://app.example/",
+            "https://App.example",
+            "ftp://x.example",
+            "app.example",
+            "https://",
+            "https://a.example:",
+            "https://a.example/path",
+            "javascript://x",
+        ] {
             assert!(!is_origin(bad), "{bad}");
         }
     }
@@ -496,23 +519,37 @@ mod tests {
         let good = message(&Site::production(), address, "https://app.example", 1, &nonce, "2026-10-27T15:06:40Z");
 
         let wrong_domain = good.replacen("sub3.dev wants", "evil.example wants", 1);
-        assert_eq!(check(&Site::production(), &parse(&wrong_domain).unwrap(), SECRET, NOW), Err(AuthError::WrongDomain));
+        assert_eq!(
+            check(&Site::production(), &parse(&wrong_domain).unwrap(), SECRET, NOW),
+            Err(AuthError::WrongDomain)
+        );
         let lowercase = good.replace(&address.to_checksum(None), &format!("{address:#x}"));
         assert!(matches!(parse(&lowercase), Err(AuthError::Malformed(_))));
         let no_site = good.replace("Resources:\n- https://app.example", "");
         assert!(matches!(parse(no_site.trim_end()), Err(AuthError::Malformed(_))));
         let path_site = good.replace("- https://app.example", "- https://app.example/x");
         assert!(matches!(parse(&path_site), Err(AuthError::Malformed(_))));
-        let old = message(&Site::production(), address, "https://app.example", 1, &new_nonce(SECRET, NOW - 600, [4; 12]), "2026-10-27T14:56:40Z");
+        let old = message(
+            &Site::production(),
+            address,
+            "https://app.example",
+            1,
+            &new_nonce(SECRET, NOW - 600, [4; 12]),
+            "2026-10-27T14:56:40Z",
+        );
         assert_eq!(check(&Site::production(), &parse(&old).unwrap(), SECRET, NOW), Err(AuthError::BadNonce));
-        let expiring = format!("{}\nExpiration Time: 2026-10-27T15:06:41Z", good.replace("\nResources:\n- https://app.example", ""))
-            + "\nResources:\n- https://app.example";
+        let expiring = format!(
+            "{}\nExpiration Time: 2026-10-27T15:06:41Z",
+            good.replace("\nResources:\n- https://app.example", "")
+        ) + "\nResources:\n- https://app.example";
         assert_eq!(check(&Site::production(), &parse(&expiring).unwrap(), SECRET, NOW + 2), Err(AuthError::Expired));
     }
 
     #[test]
     fn tokens_verify_with_the_published_key() {
-        let keys = Keys::parse(r#"[{"kid":"k1","seed":"0707070707070707070707070707070707070707070707070707070707070707"}]"#).unwrap();
+        let keys =
+            Keys::parse(r#"[{"kid":"k1","seed":"0707070707070707070707070707070707070707070707070707070707070707"}]"#)
+                .unwrap();
         let (address, _) = wallet();
         let token = keys.token("https://sub3.dev", address, "https://app.example", NOW);
         let parts: Vec<&str> = token.split('.').collect();

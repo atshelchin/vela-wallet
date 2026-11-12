@@ -54,8 +54,8 @@ try {
             JWT_KEYS: JSON.stringify([{ kid: 'test', seed: '07'.repeat(32) }]),
             AUTH_CHAINS: '[1,10,137]', RPC_1: `${rpcUrl}/ethereum`,
             RPC_5042002: `${rpcUrl}/arc`, RPC_137: `${rpcUrl}/unavailable`,
-            CHAINS: JSON.stringify([{ id: 5042002, name: 'Arc Testnet', symbol: 'USDC',
-                token: `0x${'00'.repeat(20)}` }])
+            NETWORK: JSON.stringify({ id: 5042002, name: 'Arc Testnet', symbol: 'USDC',
+                token: `0x${'00'.repeat(20)}` })
         }
     }));
     worker = spawn(resolve(root, 'website/node_modules/.bin/wrangler'), [
@@ -96,8 +96,8 @@ try {
     assert.deepEqual(requests.splice(0), []);
     assert.equal((await verify(137)).status, 502); // RPC outage, not a rejected signature.
     assert.deepEqual(requests.splice(0), ['/unavailable']);
-    const chains = await fetch(`${api}/v1/chains`).then((r) => r.json());
-    assert.deepEqual(chains.chains.map((c) => c.chainId), ['eip155:5042002']);
+    const network = await fetch(`${api}/v1/network`).then((r) => r.json());
+    assert.equal(network.chainId, 5042002);
     // Retain the existing EOA, JWT/JWKS and tamper-rejection coverage.
     const eoa = spawn('sh', [resolve(root, 'server/tests/auth.e2e.sh'), api], {
         env: { ...process.env, CHAIN_ID: '5042002' }, stdio: ['ignore', 'pipe', 'pipe']

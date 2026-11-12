@@ -21,7 +21,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 sub3-pair = { path = "pair", default-features = false }
 alloy-primitives = { version = "1", default-features = false, features = ["std", "serde", "k256"] }
-alloy-sol-types = { version = "1", default-features = false, features = ["std"] }
+alloy-sol-types = { version = "1", default-features = false, features = ["std", "json"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 getrandom = { version = "0.4", features = ["wasm_js"] }

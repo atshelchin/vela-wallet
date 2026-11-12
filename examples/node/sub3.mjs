@@ -6,7 +6,7 @@ import { creditOrder, ordersSeen, problem, setOrdersSeen } from './ledger.mjs';
 // GET a sub3 API path. A 404 keeps its status and code. A 429, a 5xx or a network failure becomes 503:
 // the answer is unknown, which must never be treated as "not paid".
 export async function sub3(config, path, params = {}) {
-	const url = new URL(path, config.api);
+	const url = new URL(config.api + path); // the API may have a path: https://sub3.dev/sandbox
 	url.search = new URLSearchParams(params);
 	let response;
 	try {
@@ -37,7 +37,7 @@ const INVALID = new Set([
 // (sign in again); failing to fetch sub3's keys is a 503 (keep the user signed in and retry).
 export async function verifySession(config, token) {
 	if (!keys.has(config.api))
-		keys.set(config.api, createRemoteJWKSet(new URL('/.well-known/jwks.json', config.api)));
+		keys.set(config.api, createRemoteJWKSet(new URL(`${config.api}/.well-known/jwks.json`)));
 	try {
 		const { payload } = await jwtVerify(token, keys.get(config.api), {
 			algorithms: ['EdDSA'],

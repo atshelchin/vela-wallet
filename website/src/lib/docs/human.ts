@@ -5,7 +5,7 @@ import { Marked, Renderer, type Tokens } from 'marked';
 import raw from './human.md?raw';
 import { localize } from './guide';
 import { API, SITE, LOCAL, LOCAL_ANVIL } from '../config';
-import { PRODUCTION_API, PRODUCTION_SITE, SANDBOX_SITE } from './sites';
+import { PRODUCTION_SITE, SANDBOX_SITE } from './sites';
 
 export interface Heading {
 	id: string;
@@ -50,7 +50,6 @@ export function localizeHuman(source: string, local?: { api: string; site: strin
 		: source;
 	return text
 		.replaceAll('%PRODUCTION_SITE%', PRODUCTION_SITE)
-		.replaceAll('%PRODUCTION_API%', PRODUCTION_API)
 		.replaceAll('%SANDBOX_SITE%', SANDBOX_SITE);
 }
 

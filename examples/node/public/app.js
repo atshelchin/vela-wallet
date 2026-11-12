@@ -56,7 +56,7 @@ function tierAction(item) {
 	return `After ${new Date(account.end * 1000).toLocaleDateString()}`;
 }
 
-const options = () => ({ site: config.site, redirect: $('redirect').checked });
+const options = () => ({ site: config.site, redirect: !$('popup').checked });
 
 // Sign in from a click. merchant=acme lets the page show your site's logo (from its /.well-known/sub3.json).
 async function signIn() {
@@ -240,8 +240,9 @@ async function run(task) {
 	}
 }
 
-$('redirect').checked = localStorage.getItem('redirect') === 'true';
-$('redirect').onchange = () => localStorage.setItem('redirect', String($('redirect').checked));
+// Redirects by default; a popup keeps the app's page open, where the browser allows it.
+$('popup').checked = localStorage.getItem('popup') === 'true';
+$('popup').onchange = () => localStorage.setItem('popup', String($('popup').checked));
 $('signin').onclick = () =>
 	run(async () => {
 		await signIn();

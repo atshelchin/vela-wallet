@@ -12,8 +12,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::Sha256;
 
-/// The site the hosted login page runs on (the `SITE_ORIGIN` variable): sign-in messages are for its host, their URI
-/// is its /login page, and it issues the tokens. https://sub3.dev in production.
+/// The site the hosted login page runs on (the `SITE` variable): sign-in messages are for its host, their URI is its
+/// /login page, and it issues the tokens. https://sub3.dev in production, https://sub3.dev/sandbox in the sandbox:
+/// the same host, so the URI and the issuer (and the signing keys) are what keep the two apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Site {
     pub domain: String,
@@ -22,12 +23,21 @@ pub struct Site {
 }
 
 impl Site {
-    pub fn new(origin: &str) -> Option<Site> {
-        if !is_origin(origin) {
+    /// `base` is an origin, or an origin and one lowercase path segment (`https://sub3.dev/sandbox`).
+    pub fn new(base: &str) -> Option<Site> {
+        let (scheme, rest) = base.split_once("://")?;
+        let (host, path) = rest.find('/').map_or((rest, ""), |i| rest.split_at(i));
+        if !is_origin(&format!("{scheme}://{host}")) {
             return None;
         }
-        let domain = origin.split_once("://")?.1.to_string();
-        Some(Site { domain, uri: format!("{origin}/login"), issuer: origin.to_string() })
+        let segment = path.strip_prefix('/').unwrap_or("");
+        let path_ok = path.is_empty()
+            || (!segment.is_empty()
+                && segment.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+        if !path_ok {
+            return None;
+        }
+        Some(Site { domain: host.to_string(), uri: format!("{base}/login"), issuer: base.to_string() })
     }
 
     pub fn production() -> Site {
@@ -422,11 +432,21 @@ mod tests {
         assert_eq!(site.uri, "https://sub3-testnet.example.workers.dev/login");
         assert_eq!(Site::new("http://127.0.0.1:4173").unwrap().domain, "127.0.0.1:4173");
         assert!(Site::new("https://sub3.dev/").is_none());
+        assert!(Site::new("https://sub3.dev/a/b").is_none());
+        assert!(Site::new("https://sub3.dev/Sandbox").is_none());
+        let sandbox = Site::new("https://sub3.dev/sandbox").unwrap();
+        assert_eq!(sandbox.domain, "sub3.dev");
+        assert_eq!(sandbox.uri, "https://sub3.dev/sandbox/login");
+        assert_eq!(sandbox.issuer, "https://sub3.dev/sandbox");
         // a message for one site is refused by another
         let (address, _) = wallet();
         let nonce = new_nonce(SECRET, NOW, [9; 12]);
         let text = message(&site, address, "https://app.example", 1, &nonce, "2026-10-27T15:06:40Z");
         assert_eq!(check(&site, &parse(&text).unwrap(), SECRET, NOW), Ok(()));
+        assert_eq!(check(&Site::production(), &parse(&text).unwrap(), SECRET, NOW), Err(AuthError::WrongDomain));
+        // Same host, other environment: a sandbox sign-in is not a production one.
+        let text = message(&sandbox, address, "https://app.example", 5042002, &nonce, "2026-10-27T15:06:40Z");
+        assert_eq!(check(&sandbox, &parse(&text).unwrap(), SECRET, NOW), Ok(()));
         assert_eq!(check(&Site::production(), &parse(&text).unwrap(), SECRET, NOW), Err(AuthError::WrongDomain));
     }
 

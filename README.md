@@ -23,8 +23,8 @@ holds funds and has no owner.
 | `contracts/` | `Sub3Checkout` (Solidity, Foundry) — [contracts/README.md](contracts/README.md) |
 | `interfaces/abi/` | The contract ABI; the only copy server, website and examples use |
 | `deployments/` | Address and settings per public chain |
-| `server/` | API and the PeerConnect v1 relay, one Cloudflare Worker (Rust) — `api.sub3.dev` |
-| `website/` | Hosted `/login`, `/checkout`, `/connect`; merchant `/dashboard`; `/llms.txt` (SvelteKit) — `sub3.dev` |
+| `server/` | The one Cloudflare Worker (Rust) behind `sub3.dev`: the API, the PeerConnect v1 relay and the website's files, for production at `/` and the sandbox under `/sandbox` |
+| `website/` | Hosted `/login`, `/checkout`, `/connect`; merchant `/dashboard`; `/llms.txt` (SvelteKit, fully prerendered) |
 | `examples/` | The management CLI (`/sub3.mjs`) and a runnable Node integration — [examples/README.md](examples/README.md) |
 | `tools/indexer/` | Rebuilds statistics from events and reconciles them with the contract |
 | `scripts/check-interfaces.mjs` | Checks ABI usage, deployment records and server config agree |
@@ -83,25 +83,29 @@ CI runs every suite in the first table.
 
 ## Environments and deployment
 
-| Environment | Chain | Site / API |
-|---|---|---|
-| local | Arc Testnet (5042002), own contract `0x8B21…AaA0` | http://localhost:5317, http://127.0.0.1:8317 |
-| production | Arc Mainnet (5042) | https://sub3.dev, https://api.sub3.dev |
-| sandbox | Arc Testnet (5042002) | https://sandbox.sub3.dev, https://api-sandbox.sub3.dev |
+| Environment | Chain | Base URL (pages and API) | Who it is for |
+|---|---|---|---|
+| production | Arc Mainnet (5042) | https://sub3.dev | everyone, real money |
+| sandbox | Arc Testnet (5042002) | https://sub3.dev/sandbox | integrators, test USDC; always the same code as production |
+| staging | Arc Testnet (5042002), the sandbox's contract | https://staging.sub3.dev/sandbox | us: the next release, before it ships |
+| local | Arc Testnet (5042002), own contract `0x8B21…AaA0` | http://localhost:5317 (API http://127.0.0.1:8317) | development |
 
-Environments never share contracts, sessions, orders or credits. The v2 contract is deployed only for local
-development so far; sandbox and production (`deployments/5042002.json`, `5042.json`) have `address: null`; the old testnet contract `0xCC32…A418` has the previous ABI and is
-retired.
+`Sub3Checkout` is `0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7` on Arc Mainnet and Arc Testnet alike (CREATE2,
+same treasury Safe). One Worker serves production and the sandbox from the same build; each has its own network,
+sign-in keys and sessions, and a sandbox purchase never unlocks anything in production. Retired testnet contracts
+are listed in [deployments/README.md](deployments/README.md).
 
-1. **Contract.** `cd contracts && forge script script/Deploy.s.sol --rpc-url <chain> --broadcast --private-key …`.
-   It deploys through the CREATE2 factory `0x4e59…956C` with salt `sub3.checkout.v2`; the only constructor argument
-   is the treasury Safe, so the address is the same on every chain. The script prints the `initialize(token)`
-   transaction for the Safe to submit; nothing can be bought before it.
-2. **Record it** in `deployments/<chainId>.json` and in `NETWORK` of `server/wrangler.toml`, then run
-   `node scripts/check-interfaces.mjs`.
-3. **API.** Secrets `RPC_<chainId>`, `AUTH_SECRET`, `JWT_KEYS`; `cd server && wrangler deploy` (`--env testnet` for
-   the sandbox).
-4. **Site.** `cd website && npx vite build` (sandbox: `PUBLIC_SUB3_ENVIRONMENT=sandbox`) and deploy with Wrangler.
+1. **Contract (a new chain).** [tools/deployer](tools/deployer/README.md): a local page that creates the treasury
+   Safe if the chain lacks it, deploys through the CREATE2 factory `0x4e59…956C` with salt `sub3.checkout.v2`, has
+   the Safe call `initialize(token)` and verifies the source on Blockscout. (`forge script script/Deploy.s.sol` does
+   the deployment from the command line.)
+2. **Record it** in `deployments/<chainId>.json` and in `server/wrangler.toml` (`NETWORK` for production,
+   `SANDBOX_NETWORK` for the sandbox and staging), then run `node scripts/check-interfaces.mjs`.
+3. **Secrets**, once per Worker (`wrangler secret put`, in `server/`): `RPC_5042`, `RPC_5042002`, `AUTH_SECRET`,
+   `JWT_KEYS`, `SANDBOX_AUTH_SECRET`, `SANDBOX_JWT_KEYS`. Staging (`--env staging`) needs `RPC_5042002` and the two
+   `SANDBOX_` ones, of its own.
+4. **Deploy.** `cd website && npm run deploy:staging`, test https://staging.sub3.dev/sandbox, then
+   `npm run deploy`. Each builds the sites from the same checkout and deploys the Worker with them.
 5. Register the reserved handle `sub3` for sub3 itself.
 
 Official Arc parameters: [Connect to Arc](https://docs.arc.io/arc/references/connect-to-arc).

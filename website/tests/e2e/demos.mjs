@@ -80,6 +80,8 @@ try {
 	const page = await context.newPage();
 	page.on('pageerror', (error) => errors.push(error.message));
 	await page.goto(origin);
+	// The example redirects by default; this test drives the hosted pages as popups (its "popup" setting).
+	await page.getByLabel('Open sub3 in a popup instead').check();
 
 	console.log('Sign in through the hosted page; the backend verifies the JWT');
 	const login = context.waitForEvent('page');

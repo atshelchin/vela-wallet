@@ -1,7 +1,9 @@
-//! api.sub3.dev: the sub3 HTTP API and the PeerConnect v1 relay, in one Cloudflare Worker.
+//! sub3.dev in one Cloudflare Worker: the website (static assets), the HTTP API and the PeerConnect v1 relay, for
+//! production at `/` and the sandbox under `/sandbox` (docs/INTERFACES.md §8).
 //!
-//! - `/relay/v1/<room id>`: the relay (`relay`), one Durable Object per room.
-//! - `/v1/…`: the API (`api`), read-only and without a database: every answer comes from the chains.
+//! - `[/sandbox]/v1/…`, `[/sandbox]/.well-known/jwks.json`: the API (`api`), read-only and without a database.
+//! - `[/sandbox]/relay/v1/<room id>`: the relay (`relay`), one Durable Object per room.
+//! - anything else: the website's files (`ASSETS`); Cloudflare serves those before the Worker runs.
 
 pub mod api;
 mod relay;
@@ -11,7 +13,7 @@ use worker::*;
 
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
-    let path = req.path();
+    let (scope, path) = api::Scope::of(&env, &req.path());
     if path.starts_with("/relay/") {
         // New connections per address are limited too, so that knowing a room id is not enough to crowd it out.
         if let Ok(limiter) = env.rate_limiter("LIMIT_RELAY") {
@@ -25,10 +27,26 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             None => Response::error("not found\n", 404),
         };
     }
-    if req.method() == Method::Options {
-        return with_cors(Response::empty()?.with_status(204));
+    if path.starts_with("/v1/") || path == "/.well-known/jwks.json" {
+        if req.method() == Method::Options {
+            return with_cors(Response::empty()?.with_status(204));
+        }
+        if !scope.served() {
+            return with_cors(Response::error("this environment is not served here\n", 404)?);
+        }
+        return with_cors(api::handle(req, &scope, &path).await);
     }
-    with_cors(api::handle(req, &env).await)
+    // A deployment that serves only the sandbox (staging) sends its root there.
+    if !scope.is_sandbox() && !scope.served() && path == "/" {
+        let mut url = req.url()?;
+        url.set_path(api::scope::SANDBOX_PREFIX);
+        return Response::redirect_with_status(url, 302);
+    }
+    // Not an API path and no file matched: the site's own 404 (or nothing, in local development without assets).
+    match env.assets("ASSETS") {
+        Ok(assets) => assets.fetch_request(req).await,
+        Err(_) => Response::error("not found\n", 404),
+    }
 }
 
 /// Every API answer is public: any page may read it.

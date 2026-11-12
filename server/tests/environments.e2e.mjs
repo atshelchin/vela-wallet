@@ -26,7 +26,7 @@ async function launch(environment, chainId, seed) {
         main: resolve(root, 'server/build/worker/shim.mjs'), compatibility_date: '2026-05-01',
         durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'Room' }] },
         migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }],
-        vars: { SUB3_ENVIRONMENT: environment, SITE_ORIGIN: site, AUTH_SECRET: 'local-test-only',
+        vars: { SUB3_ENVIRONMENT: environment, SITE: site, AUTH_SECRET: 'local-test-only',
             JWT_KEYS: JSON.stringify([{ kid: 'test', seed: seed.repeat(32) }]),
             // Public environments must ignore authentication-only overrides for other networks.
             AUTH_CHAINS: '[1,5042,5042002]',

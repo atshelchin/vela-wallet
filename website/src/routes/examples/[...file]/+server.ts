@@ -1,5 +1,9 @@
 import { sources } from '#lib/docs/examples.ts';
-import type { RequestHandler } from './$types';
+import type { EntryGenerator, RequestHandler } from './$types';
+
+// Every example is a file known at build time: the site is fully static, served as assets.
+export const prerender = true;
+export const entries: EntryGenerator = () => Object.keys(sources).map((file) => ({ file }));
 
 export const GET: RequestHandler = ({ params }) => {
 	const key = params.file || 'README.md';

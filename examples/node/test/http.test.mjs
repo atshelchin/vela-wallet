@@ -207,3 +207,26 @@ test('the rules name no item keys: they work for any product as created in the d
 	const ended = entitlements({ membership: { ...tier('monthly', 1), end: t - 1 }, lifetime: [] });
 	assert.equal(ended.paid, false);
 });
+
+test('configuration accepts every public environment, whose base URLs may have a path', () => {
+	for (const [environment, base] of [
+		['production', 'https://sub3.dev'],
+		['sandbox', 'https://sub3.dev/sandbox']
+	]) {
+		const config = configuration({
+			SUB3_ENVIRONMENT: environment,
+			SUB3_PRODUCT: 'acme/app',
+			APP_ORIGIN: 'https://app.example'
+		});
+		assert.equal(config.site, base);
+		assert.equal(config.api, base);
+	}
+	for (const bad of [
+		{ APP_ORIGIN: 'https://app.example/' },
+		{ APP_ORIGIN: 'https://app.example/path' },
+		{ SUB3_SITE: 'https://sub3.dev/sandbox/' }
+	])
+		assert.throws(() =>
+			configuration({ SUB3_PRODUCT: 'acme/app', APP_ORIGIN: 'https://app.example', ...bad })
+		);
+});

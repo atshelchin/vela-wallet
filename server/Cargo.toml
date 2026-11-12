@@ -10,7 +10,7 @@ rust-version = "1.91"
 
 [package]
 name = "sub3-server"
-description = "api.sub3.dev: the sub3 HTTP API and the PeerConnect v1 relay, in one Cloudflare Worker"
+description = "sub3.dev in one Cloudflare Worker: the HTTP API, the PeerConnect v1 relay and the website, for production and the sandbox"
 version.workspace = true
 edition.workspace = true
 publish = false

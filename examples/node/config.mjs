@@ -27,12 +27,12 @@ export function entitlements(access, now = Math.floor(Date.now() / 1000)) {
 
 const SITES = {
 	production: 'https://sub3.dev',
-	sandbox: 'https://sandbox.sub3.dev',
+	sandbox: 'https://sub3.dev/sandbox',
 	local: 'http://localhost:5317'
 };
 const APIS = {
-	production: 'https://api.sub3.dev',
-	sandbox: 'https://api-sandbox.sub3.dev',
+	production: 'https://sub3.dev',
+	sandbox: 'https://sub3.dev/sandbox',
 	local: 'http://127.0.0.1:8317'
 };
 
@@ -52,10 +52,11 @@ export function configuration(env = process.env) {
 		api: env.SUB3_API ?? APIS[environment],
 		database: env.DATABASE ?? `./${environment}-${product.replace('/', '-')}.sqlite`
 	};
+	// Your origin is exact (scheme, host, port); sub3's base URLs may have a path (https://sub3.dev/sandbox).
 	for (const url of [config.origin, config.site, config.api]) {
 		const parsed = new URL(url);
-		if (parsed.origin !== url)
-			throw new Error(`${url}: use an origin without a path or trailing slash`);
+		const exact = url === config.origin ? parsed.origin : parsed.origin + parsed.pathname.replace(/\/$/, '');
+		if (exact !== url) throw new Error(`${url}: no trailing slash, query or fragment; APP_ORIGIN has no path`);
 		if (parsed.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(parsed.hostname))
 			throw new Error(`${url}: use HTTPS outside localhost`);
 	}

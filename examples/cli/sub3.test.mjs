@@ -174,7 +174,8 @@ test('urls, addresses and environments', () => {
 	assert.equal(checkAddress(`0x${'ab'.repeat(20)}`).toLowerCase(), `0x${'ab'.repeat(20)}`);
 	assert.throws(() => checkAddress(`0x${'0'.repeat(40)}`), /non-zero/);
 	assert.throws(() => checkAddress('0x1234'), UsageError);
-	assert.equal(apiFrom({}), 'https://api.sub3.dev');
+	assert.equal(apiFrom({}), 'https://sub3.dev');
+	assert.equal(apiFrom({ SUB3_ENVIRONMENT: 'sandbox' }), 'https://sub3.dev/sandbox');
 	assert.equal(apiFrom({ SUB3_ENVIRONMENT: 'local' }), 'http://127.0.0.1:8317');
 	assert.equal(apiFrom({ SUB3_API: 'http://localhost:9/' }), 'http://localhost:9');
 	assert.throws(() => apiFrom({ SUB3_ENVIRONMENT: 'mainnet' }), UsageError);

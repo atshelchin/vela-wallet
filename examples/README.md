@@ -7,7 +7,7 @@ integration in one file for coding agents (source:
 from these files, and a test keeps them identical.
 
 Before any code, **you create your handle and product in the dashboard** with your own wallet, on the sandbox
-first: https://sandbox.sub3.dev/dashboard (free test USDC from https://faucet.circle.com). That decides where the
+first: https://sub3.dev/sandbox/dashboard (free test USDC from https://faucet.circle.com). That decides where the
 money goes, so do it yourself even when a coding agent writes the code; agents only write the integration. Build
 and test against the sandbox (`SUB3_ENVIRONMENT=sandbox`, the examples' default). When it works, create the same
 handle and product on https://sub3.dev/dashboard and set `SUB3_ENVIRONMENT=production`. Handles are registered

@@ -17,10 +17,10 @@ The one sentence a developer gives their coding agent:
   handle a private key** or seed phrase.
 - **The product (`handle/key`) is the only thing you need from the developer.** Ask for it if it is missing;
   never invent one. **`acme/app` in this guide is a placeholder**, not a product to use.
-- **First request, before any code:** `GET https://api-sandbox.sub3.dev/v1/products/<handle>/<key>` with the
+- **First request, before any code:** `GET https://sub3.dev/sandbox/v1/products/<handle>/<key>` with the
   developer's product. It lists the tiers, lifetime items and packs with their keys, levels and prices.
 - **If it answers `unknown_product` (or `unknown_merchant`), STOP writing code.** Tell the developer to create the
-  product in the sandbox dashboard first, https://sandbox.sub3.dev/dashboard, and wait. Do not work around it,
+  product in the sandbox dashboard first, https://sub3.dev/sandbox/dashboard, and wait. Do not work around it,
   mock it, or fall back to `acme/app`.
 - **Never invent items.** Read keys, names and prices from that answer at runtime; if the items do not fit what
   the developer asked for, say so (section 2).
@@ -34,16 +34,17 @@ What it is:
 - **Merchant and products.** A merchant registers a permanent handle (`acme`, $20 once). Its products are
   `handle/key` (`acme/app`), and each product sells **tiers** (monthly subscriptions with a level), **lifetime**
   items (bought once, owned forever) and **credit packs** (bought repeatedly; you keep the balance).
-- **Your app** opens the hosted `/login` and `/checkout` pages in a popup (or redirects to them), then asks the API
+- **Your app** sends the user to the hosted `/login` and `/checkout` pages (or opens them in a popup), then asks the API
   one question, `GET /v1/access`. If you sell packs, you also credit each receipt from `GET /v1/orders` exactly
   once.
-- **Two networks, one guide.** This guide is the same for both. The URLs in it are production's unless they say
-  otherwise; on the sandbox, use the sandbox site and API.
+- **Two networks, one guide, one domain.** This guide is the same for both. Each network has one base URL for
+  its hosted pages and its API alike; the URLs in this guide are production's unless they say otherwise, and on
+  the sandbox they start with `https://sub3.dev/sandbox` instead.
 
-| Network        | Chain                                 | Site                       | API                            | Dashboard                          |
-| -------------- | ------------------------------------- | -------------------------- | ------------------------------ | ---------------------------------- |
-| **Sandbox**    | Arc Testnet (5042002), test USDC free | `https://sandbox.sub3.dev` | `https://api-sandbox.sub3.dev` | https://sandbox.sub3.dev/dashboard |
-| **Production** | Arc Mainnet (5042), real USDC         | `https://sub3.dev`         | `https://api.sub3.dev`         | https://sub3.dev/dashboard         |
+| Network        | Chain                                 | Base URL (pages and API)   | Dashboard                          |
+| -------------- | ------------------------------------- | -------------------------- | ---------------------------------- |
+| **Sandbox**    | Arc Testnet (5042002), test USDC free | `https://sub3.dev/sandbox` | https://sub3.dev/sandbox/dashboard |
+| **Production** | Arc Mainnet (5042), real USDC         | `https://sub3.dev`         | https://sub3.dev/dashboard         |
 
 - **Source.** Every code block below is copied from a tested, runnable example: https://sub3.dev/examples.txt.
 
@@ -53,7 +54,7 @@ What it is:
 
 | To…                                                       | Use                                                               |
 | --------------------------------------------------------- | ----------------------------------------------------------------- |
-| sign a user in                                            | `https://sub3.dev/login` (popup or redirect), then verify the JWT |
+| sign a user in                                            | `https://sub3.dev/login` (redirect or popup), then verify the JWT |
 | sell a tier, a lifetime item or a pack                    | a `https://sub3.dev/checkout?product=acme/app&item=pro` link      |
 | check what a user may use (tier, level, lifetime, cycle)  | `GET /v1/access` — the only entitlement check                     |
 | give credits for packs, and recover lost checkout results | `GET /v1/orders?product=…&user=…`                                 |
@@ -66,7 +67,7 @@ itself: it is a receipt, and your backend adds its credits to a balance it keeps
 
 ## 1. Sandbox first, then production
 
-1. **The human creates the handle and the product on the sandbox**, at https://sandbox.sub3.dev/dashboard, with
+1. **The human creates the handle and the product on the sandbox**, at https://sub3.dev/sandbox/dashboard, with
    their own wallet and test USDC from https://faucet.circle.com.
 2. **You build against the sandbox.** One setting picks the network; everything else (site, API, JWT issuer)
    follows from it. In the examples it is `SUB3_ENVIRONMENT`, default `sandbox`.
@@ -76,12 +77,12 @@ From [`node/config.mjs`](https://sub3.dev/examples/node/config.mjs):
 ```js
 const SITES = {
 	production: 'https://sub3.dev',
-	sandbox: 'https://sandbox.sub3.dev',
+	sandbox: 'https://sub3.dev/sandbox',
 	local: 'http://localhost:5317'
 };
 const APIS = {
-	production: 'https://api.sub3.dev',
-	sandbox: 'https://api-sandbox.sub3.dev',
+	production: 'https://sub3.dev',
+	sandbox: 'https://sub3.dev/sandbox',
 	local: 'http://127.0.0.1:8317'
 };
 ```
@@ -143,11 +144,12 @@ wallet) and signs a message; no transaction, no cost. The result is `{ address, 
 From [`node/public/sub3.js`](https://sub3.dev/examples/node/public/sub3.js), the browser helper for both hosted pages:
 
 ```js
-// Opens `path` on the sub3 site and resolves with its result. Call it from a click handler (popup blockers).
-// With { redirect: true } the page navigates instead and the result comes back in the URL fragment.
-export function openSub3(path, { site, redirect = false } = {}) {
+// Opens `path` on the sub3 site. By default the page navigates there, and the result comes back in the URL
+// fragment (read it with readSub3Result after the return). With { redirect: false } it opens in a popup instead
+// and resolves with the result; call it from a click handler then (popup blockers).
+export function openSub3(path, { site, redirect = true } = {}) {
 	const origin = new URL(site).origin;
-	const url = new URL(path, origin);
+	const url = new URL(site.replace(/\/$/, '') + path); // keeps the site's path: https://sub3.dev/sandbox/login
 	if (redirect) {
 		url.searchParams.set('return', location.origin + location.pathname + location.search);
 		location.assign(url.href);
@@ -179,7 +181,7 @@ From [`node/public/app.js`](https://sub3.dev/examples/node/public/app.js), where
 token to the backend:
 
 ```js
-const options = () => ({ site: config.site, redirect: $('redirect').checked });
+const options = () => ({ site: config.site, redirect: !$('popup').checked });
 
 // Sign in from a click. merchant=acme lets the page show your site's logo (from its /.well-known/sub3.json).
 async function signIn() {
@@ -193,10 +195,11 @@ async function signIn() {
 your origin from the browser, and results are posted only to that origin. **Do not** serve the opening page with
 `Cross-Origin-Opener-Policy: same-origin`; `same-origin-allow-popups` is fine.
 
-**Redirect instead of a popup:** `openSub3(path, { site, redirect: true })` sends the user to
-`…/login?return=<your URL>`. sub3 returns to that URL with `#sub3=<base64url JSON>` or `#sub3_error=<reason>`.
-The fragment replaces any `#hash` the URL had, so a hash-routed single-page app should use the popup, or a path
-route (not a `#/route`) as `return`:
+**Redirect (the default) or popup:** `openSub3(path, { site })` sends the user to `…/login?return=<your URL>`.
+sub3 returns to that URL with `#sub3=<base64url JSON>` or `#sub3_error=<reason>`.
+The fragment replaces any `#hash` the URL had, so a hash-routed single-page app should use a path route (not a `#/route`) as `return`, or
+the popup (`{ site, redirect: false }`), which keeps the app's page open but is blocked or cramped in some
+browsers:
 
 From [`node/public/sub3.js`](https://sub3.dev/examples/node/public/sub3.js):
 
@@ -218,9 +221,9 @@ fragment in a small local page.
 
 **Verify the token on your server** and use `sub` (the lowercase address) as the user id. Send it from the browser
 as `Authorization: Bearer <token>`. The token is an EdDSA JWT valid for 7 days; check it against
-`https://api.sub3.dev/.well-known/jwks.json` (on the sandbox, `https://api-sandbox.sub3.dev/.well-known/jwks.json`;
+`https://sub3.dev/.well-known/jwks.json` (on the sandbox, `https://sub3.dev/sandbox/.well-known/jwks.json`;
 keys rotate by `kid`) with the algorithm pinned to `EdDSA`, `iss` = the network's site (`https://sub3.dev`, or
-`https://sandbox.sub3.dev` on the sandbox) and `aud` = your origin exactly (scheme, host, port; no path or
+`https://sub3.dev/sandbox` on the sandbox) and `aud` = your origin exactly (scheme, host, port; no path or
 trailing slash).
 
 From [`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs) (`npm install jose`):
@@ -241,7 +244,7 @@ const INVALID = new Set([
 // (sign in again); failing to fetch sub3's keys is a 503 (keep the user signed in and retry).
 export async function verifySession(config, token) {
 	if (!keys.has(config.api))
-		keys.set(config.api, createRemoteJWKSet(new URL('/.well-known/jwks.json', config.api)));
+		keys.set(config.api, createRemoteJWKSet(new URL(`${config.api}/.well-known/jwks.json`)));
 	try {
 		const { payload } = await jwtVerify(token, keys.get(config.api), {
 			algorithms: ['EdDSA'],
@@ -374,7 +377,7 @@ export async function afterCheckout(config, db, user, { payer, orderId }) {
 
 ## 5. Access: tiers, allowance cycles, upgrades, lifetime
 
-`GET https://api.sub3.dev/v1/access?product=acme/app&user=0x…` answers everything about one user and product:
+`GET https://sub3.dev/v1/access?product=acme/app&user=0x…` answers everything about one user and product:
 
 ```json
 { "product": "acme/app", "productId": "0x…", "user": "0x…",
@@ -401,7 +404,7 @@ read it fresh right after a checkout. From [`node/sub3.mjs`](https://sub3.dev/ex
 // GET a sub3 API path. A 404 keeps its status and code. A 429, a 5xx or a network failure becomes 503:
 // the answer is unknown, which must never be treated as "not paid".
 export async function sub3(config, path, params = {}) {
-	const url = new URL(path, config.api);
+	const url = new URL(config.api + path); // the API may have a path: https://sub3.dev/sandbox
 	url.search = new URLSearchParams(params);
 	let response;
 	try {
@@ -603,7 +606,7 @@ address, a preview URL and a custom domain are different origins, so sign-in wor
 
 ## 9. API reference
 
-Base URL: `https://api.sub3.dev` on production, `https://api-sandbox.sub3.dev` on the sandbox. All endpoints are public `GET`s unless noted.
+Base URL: `https://sub3.dev` on production, `https://sub3.dev/sandbox` on the sandbox. All endpoints are public `GET`s unless noted.
 Clients must ignore unknown fields: fields may be added, never renamed or removed.
 
 - `product` is `acme/app` or the `0x` productId; `item` is a key (`pro`) or the `0x` itemId. Addresses are
@@ -648,7 +651,7 @@ user and refresh it after a checkout; cache `/v1/products` for a minute.
 	"payTo": "0x…",
 	"url": "https://acme.com",
 	"registeredAt": 1800000000,
-	"verified": { "domain": "acme.com", "logo": "https://api.sub3.dev/v1/merchants/acme/logo" }
+	"verified": { "domain": "acme.com", "logo": "https://sub3.dev/v1/merchants/acme/logo" }
 }
 ```
 

@@ -27,9 +27,9 @@ A product, such as `acme/app`, can sell three kinds of items:
 **Sandbox first.** Build and test everything on the [sandbox](%SANDBOX_SITE%): it runs on Arc Testnet with free
 test USDC from https://faucet.circle.com, and nothing there touches real money. When it works end to end, you
 create the same handle and product on [sub3.dev](%PRODUCTION_SITE%) and switch one setting (step 7). In the
-examples that setting is `SUB3_ENVIRONMENT`: `sandbox` (the default) uses `%SANDBOX_SITE%` and
-`https://api-sandbox.sub3.dev`, `production` uses `%PRODUCTION_SITE%` and `%PRODUCTION_API%`. The URLs in the
-steps below are production's.
+examples that setting is `SUB3_ENVIRONMENT`: `sandbox` (the default) uses `%SANDBOX_SITE%`, `production` uses
+`%PRODUCTION_SITE%`; each is the base URL of both the hosted pages and the API. The URLs in the steps below are
+production's; on the sandbox they start with `%SANDBOX_SITE%` instead.
 
 ## 1. Create your handle and product in the dashboard
 
@@ -98,13 +98,14 @@ The Node example serves the file from [`node/app.mjs`](https://sub3.dev/examples
 ## 3. Add sign-in
 
 Copy [`node/public/sub3.js`](https://sub3.dev/examples/node/public/sub3.js) into your frontend. Its `openSub3`
-opens a hosted page as a popup (or a redirect) and resolves with the page's result. Call it from a click, or the
-browser blocks the popup.
+sends the user to a hosted page, which brings them back to your page with the result; `readSub3Result()` reads
+it. With `redirect: false` it opens the page in a popup instead and resolves with the result; call it from a click
+then, or the browser blocks the popup.
 
 From [`node/public/app.js`](https://sub3.dev/examples/node/public/app.js):
 
 ```js
-const options = () => ({ site: config.site, redirect: $('redirect').checked });
+const options = () => ({ site: config.site, redirect: !$('popup').checked });
 
 // Sign in from a click. merchant=acme lets the page show your site's logo (from its /.well-known/sub3.json).
 async function signIn() {
@@ -114,12 +115,12 @@ async function signIn() {
 ```
 
 The user connects a wallet and signs a message; it costs nothing. The result is `{ address, token, expiresAt }`.
-With `redirect: true` the user comes back to your page instead, and `readSub3Result()` reads the result from
-the URL when the page loads. The result arrives in the URL fragment and replaces any `#hash`, so an app with
-hash routing (`#/page`) should use the popup.
+The user comes back to your page, and `readSub3Result()` reads the result from the URL when the page loads. The
+result arrives in the URL fragment and replaces any `#hash`, so an app with hash routing (`#/page`) should use
+the popup.
 
 Send the token to your server as `Authorization: Bearer <token>` and verify it there. It is an EdDSA JWT, valid
-for 7 days, signed with the keys at `https://api.sub3.dev/.well-known/jwks.json`. From
+for 7 days, signed with the keys at `https://sub3.dev/.well-known/jwks.json`. From
 [`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs) (`npm install jose`):
 
 ```js
@@ -185,7 +186,7 @@ export async function afterCheckout(config, db, user, { payer, orderId }) {
 
 ## 5. Check access on your server
 
-Before anything paid, your server asks `GET https://api.sub3.dev/v1/access?product=acme/app&user=0x…`. It is the
+Before anything paid, your server asks `GET https://sub3.dev/v1/access?product=acme/app&user=0x…`. It is the
 only entitlement check, and the answer holds everything about one user and product:
 
 ```json
@@ -287,8 +288,8 @@ carries over: going live means doing step 1 again on production and switching on
 2. **Create the same handle and product on production.** In the [production dashboard](%PRODUCTION_SITE%/dashboard),
    register the same handle and create the product with the same product key and item keys. This costs the real
    $20.
-3. **Switch your app.** Set `SUB3_ENVIRONMENT=production`, which points it at `%PRODUCTION_SITE%` and
-   `%PRODUCTION_API%`. Nothing else in the code changes. Serve it over HTTPS with your real origin as the token
+3. **Switch your app.** Set `SUB3_ENVIRONMENT=production`, which points it at `%PRODUCTION_SITE%` instead of
+   `%SANDBOX_SITE%`. Nothing else in the code changes. Serve it over HTTPS with your real origin as the token
    audience (`APP_ORIGIN`). Sign-in works only on that exact origin: a preview URL, a `workers.dev` address and
    a custom domain are different origins, so serve one and turn off or redirect the others.
 4. **Keep them apart.** Never share sessions, ledgers or databases between the sandbox and production: a sandbox

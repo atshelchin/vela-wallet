@@ -4,7 +4,8 @@
 // sub3.dev serves many sites from one WalletPair session, so every request carries the site's origin (core §3.1),
 // and a site may use the session only once this browser's user allowed it (core §8, Origins).
 
-import { BRIDGE_PATH, RELAY } from '../config';
+import { asset, resolve } from '$app/paths';
+import { RELAY } from '../config';
 import type { Eip1193Provider, ProviderDetail } from '../eip6963';
 import { CallError, WalletPairClient } from '../walletpair/client';
 import { chainOf } from '../walletpair/networks/evm';
@@ -150,9 +151,11 @@ function createPhoneSession({ connect, Room }: Transport): PhoneSession {
 	client.addEventListener('state', () => events.dispatchEvent(new Event('change')));
 	client.addEventListener('pending', () => events.dispatchEvent(new Event('change')));
 
+	// This environment's bridge page: https://sub3.dev/connect, https://sub3.dev/sandbox/connect.
+	const bridge = () => `${location.origin}${resolve('/connect')}`;
 	const pairingUrl = () => {
 		const invite = connection.room.paired ? undefined : connection.room.invite;
-		return invite ? `${location.origin}${BRIDGE_PATH}#${encodeURIComponent(invite)}` : undefined;
+		return invite ? `${bridge()}#${encodeURIComponent(invite)}` : undefined;
 	};
 
 	const session: PhoneSession = {
@@ -169,11 +172,12 @@ function createPhoneSession({ connect, Room }: Transport): PhoneSession {
 			return client.pendingIds.length;
 		},
 		get resumeUrl() {
-			return `${location.origin}${BRIDGE_PATH}`;
+			return bridge();
 		},
 		async open(origin) {
 			// WalletPair takes only https: (or data:) icons (core §4.1); local development serves http.
-			const icon = location.protocol === 'https:' ? `${location.origin}/favicon.svg` : undefined;
+			const icon =
+				location.protocol === 'https:' ? `${location.origin}${asset('favicon.svg')}` : undefined;
 			await client.connect(
 				{ name: 'sub3', url: 'https://sub3.dev', ...(icon ? { icon } : {}) },
 				['eip155'],

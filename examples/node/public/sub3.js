@@ -10,11 +10,12 @@ export function checkoutPath(product, item, { units, user } = {}) {
 	return `/checkout?${params}`;
 }
 
-// Opens `path` on the sub3 site and resolves with its result. Call it from a click handler (popup blockers).
-// With { redirect: true } the page navigates instead and the result comes back in the URL fragment.
-export function openSub3(path, { site, redirect = false } = {}) {
+// Opens `path` on the sub3 site. By default the page navigates there, and the result comes back in the URL
+// fragment (read it with readSub3Result after the return). With { redirect: false } it opens in a popup instead
+// and resolves with the result; call it from a click handler then (popup blockers).
+export function openSub3(path, { site, redirect = true } = {}) {
 	const origin = new URL(site).origin;
-	const url = new URL(path, origin);
+	const url = new URL(site.replace(/\/$/, '') + path); // keeps the site's path: https://sub3.dev/sandbox/login
 	if (redirect) {
 		url.searchParams.set('return', location.origin + location.pathname + location.search);
 		location.assign(url.href);

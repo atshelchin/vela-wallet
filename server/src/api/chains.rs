@@ -1,10 +1,11 @@
 //! The network a deployment serves (the `NETWORK` variable), and reading from it over JSON-RPC.
 
+use super::Scope;
 use alloy_primitives::{Address, Bytes};
 use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use worker::{Env, Fetch, Headers, Method, Request, RequestInit};
+use worker::{Fetch, Headers, Method, Request, RequestInit};
 
 use super::ApiError;
 
@@ -60,7 +61,7 @@ impl Network {
     }
 }
 
-pub fn load(env: &Env) -> Result<Network, ApiError> {
+pub fn load(env: &Scope<'_>) -> Result<Network, ApiError> {
     let text = env.var("NETWORK").map_err(|_| ApiError::internal("NETWORK is not configured"))?.to_string();
     let mut network: Network =
         serde_json::from_str(&text).map_err(|e| ApiError::internal(&format!("NETWORK is invalid: {e}")))?;
@@ -82,7 +83,7 @@ pub fn load(env: &Env) -> Result<Network, ApiError> {
     Ok(network)
 }
 
-fn rpc_urls(env: &Env, id: u64) -> Vec<String> {
+fn rpc_urls(env: &Scope<'_>, id: u64) -> Vec<String> {
     env.secret(&format!("RPC_{id}"))
         .ok()
         .map(|s| s.to_string())
@@ -121,7 +122,7 @@ fn validate_environment(network: &Network, environment: Option<&str>) -> Result<
     Ok(())
 }
 
-pub fn check_sign_in_chain(env: &Env, id: u64) -> Result<(), ApiError> {
+pub fn check_sign_in_chain(env: &Scope<'_>, id: u64) -> Result<(), ApiError> {
     let network = load(env)?;
     // Public deployments use exactly their own Arc chain, including for smart-account verification.
     let public =
@@ -136,7 +137,7 @@ pub struct AuthRpc {
     pub urls: Vec<String>,
 }
 
-pub fn auth_rpc(env: &Env, id: u64) -> Result<AuthRpc, ApiError> {
+pub fn auth_rpc(env: &Scope<'_>, id: u64) -> Result<AuthRpc, ApiError> {
     check_sign_in_chain(env, id)?;
     let urls = rpc_urls(env, id);
     if urls.is_empty() {

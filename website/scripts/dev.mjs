@@ -259,14 +259,12 @@ async function anvilStack(client) {
 }
 
 /** Arc Testnet with the local-development contract (deployments/local.json); the network parameters are the
- *  sandbox's (server/wrangler.toml [env.testnet.vars]) with this contract. */
+ *  sandbox's (server/wrangler.toml SANDBOX_NETWORK) with this contract. */
 async function testnetStack() {
 	const deployment = JSON.parse(await readFile(join(root, 'deployments/local.json'), 'utf8'));
 	if (!deployment.address) throw Error('deployments/local.json has no contract address');
 	const toml = await readFile(join(root, 'server/wrangler.toml'), 'utf8');
-	const sandbox = /NETWORK\s*=\s*'''([\s\S]*?)'''/.exec(
-		toml.slice(toml.indexOf('[env.testnet.vars]'))
-	);
+	const sandbox = /^SANDBOX_NETWORK\s*=\s*'''([\s\S]*?)'''/m.exec(toml);
 	if (!sandbox) throw Error('No sandbox NETWORK in server/wrangler.toml');
 	const network = {
 		...JSON.parse(sandbox[1]),
@@ -361,7 +359,7 @@ try {
 					migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }],
 					vars: {
 						SUB3_ENVIRONMENT: 'local',
-						SITE_ORIGIN: site,
+						SITE: site,
 						[`RPC_${network.id}`]: rpcUrl,
 						NETWORK: JSON.stringify(network),
 						AUTH_SECRET: keys.auth,

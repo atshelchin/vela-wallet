@@ -33,7 +33,7 @@ sub3 是链上的极简 Stripe：
  └───────────────┬──────────────────────────────────────────────┬────────────────────────────┘
                  │ HTTPS                                         │ WebSocket
                  ▼                                               ▼
- ┌──────────────────────────────── server/（api.sub3.dev，Rust Worker）─────────────────────────┐
+ ┌──────────────────────────────── server/（sub3.dev，Rust Worker）─────────────────────────────┐
  │ /v1/*  只读 HTTP API（access / orders / products / merchants / stats / quote / auth / rpc）  │
  │ /relay/v1/<room>  两人房间 relay（PeerConnect v1，一个房间一个 Durable Object）              │
  └───────────────┬──────────────────────────────────────────────────────────────────────────┘
@@ -47,14 +47,19 @@ sub3 是链上的极简 Stripe：
 
 **环境**
 
-| 环境 | 链 | 用途 |
-|---|---|---|
-| production | Arc 主网（5042） | 正式 |
-| sandbox | Arc 测试网（5042002） | 隔离沙盒 |
-| local | Arc 测试网（单独的一份合约，treasury 是测试 EOA，见 `deployments/local.json`） | 本地开发：`npm run dev` |
-| （测试用） | 本地 Anvil | 自动化 e2e 测试：`npm run dev -- --anvil`，从不接触公共链 |
+| 环境 | 链 | 地址 | 用途 |
+|---|---|---|---|
+| production | Arc 主网（5042） | https://sub3.dev | 正式 |
+| sandbox | Arc 测试网（5042002） | https://sub3.dev/sandbox | 给接入方测试；代码永远和 production 是同一份 |
+| staging | Arc 测试网（用 sandbox 的合约） | https://staging.sub3.dev/sandbox | 给我们自己：下一个版本发布前先在这里验证 |
+| local | Arc 测试网（单独的一份合约，treasury 是测试 EOA，见 `deployments/local.json`） | http://localhost:5317 | 本地开发：`npm run dev` |
+| （测试用） | 本地 Anvil | | 自动化 e2e 测试：`npm run dev -- --anvil`，从不接触公共链 |
 
-三者的合约、会话、订单完全隔离，任何数据都不跨环境共享。
+production 和 sandbox 由**同一个 Worker、同一次构建**提供：`server/src/lib.rs` 按路径前缀 `/sandbox` 区分环境
+（`server/src/api/scope.rs`），sandbox 读 `SANDBOX_` 开头的变量和密钥（网络、站点、登录签名密钥），所以 sandbox
+的会话永远不会被当成 production 的。网站全部预渲染，`website/scripts/build-sites.mjs` 用同一份代码构建两次
+（sandbox 的 base 是 `/sandbox`）合并成 Worker 的静态文件。合约地址在所有链上相同（`0x5F7c…dF7`）；会话、订单、
+积分绝不跨环境共享。
 
 ## 4. 合约要点
 
@@ -104,7 +109,8 @@ scripts/         仓库级检查（check-interfaces.mjs：ABI、部署地址与�
 | 合约 | 部署前随便改。改完运行 `forge inspect Sub3Checkout abi --json > ../interfaces/abi/Sub3Checkout.v2.json`，同步 INTERFACES.md，CI 会对比 ABI。上主网后只能出 v3 |
 | HTTP API | 只增不改（INTERFACES.md §0）。新增字段后同步 INTERFACES.md、`website/src/lib/api.ts` 和 `integration.md` |
 | 接入文档 | `website/src/lib/docs/integration.md` 就是 `/llms.txt`。其中的代码片段必须与 `examples/` 里的文件逐字一致，有测试校验 |
-| 部署 | `contracts/script/Deploy.s.sol`（CREATE2）→ 写入 `deployments/<chainId>.json` → 更新 `server/wrangler.toml` 的 `NETWORK.contract` → 运行 `node scripts/check-interfaces.mjs` |
+| 部署合约 | `tools/deployer`（网页，EIP-6963 钱包、Safe 初始化、Blockscout 验证）或 `contracts/script/Deploy.s.sol`（CREATE2）→ 写入 `deployments/<chainId>.json` → 更新 `server/wrangler.toml` 的 `NETWORK` / `SANDBOX_NETWORK` → 运行 `node scripts/check-interfaces.mjs` |
+| 发布 | `cd website && npm run deploy:staging`，在 https://staging.sub3.dev/sandbox 验证，再 `npm run deploy`（网站和 API 一起，两个环境一起） |
 | 更换 treasury | 不改合约，在 Safe 内部更换签名人 |
 
 ## 8. 风险

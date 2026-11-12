@@ -65,9 +65,9 @@ describe('llms.txt', () => {
 
 	it('names https://sub3.dev/llms.txt on production and the sandbox, and the local site locally', () => {
 		expect(guideSite('production', 'https://sub3.dev')).toBe('https://sub3.dev');
-		expect(guideSite('sandbox', 'https://sandbox.sub3.dev')).toBe('https://sub3.dev');
+		expect(guideSite('sandbox', 'https://sub3.dev/sandbox')).toBe('https://sub3.dev');
 		expect(guideSite('local', 'http://localhost:5317')).toBe('http://localhost:5317');
-		expect(promptFor('acme/app', guideSite('sandbox', 'https://sandbox.sub3.dev'))).toBe(
+		expect(promptFor('acme/app', guideSite('sandbox', 'https://sub3.dev/sandbox'))).toBe(
 			'Add sub3 to this app for my product acme/app, following https://sub3.dev/llms.txt.'
 		);
 	});
@@ -77,8 +77,8 @@ describe('llms.txt', () => {
 		expect(top).toContain('Do not\n  register merchants');
 		expect(top).toMatch(/never ask for, read or\s+handle a private key/);
 		expect(top).toContain('`unknown_product`');
-		expect(top).toContain('https://sandbox.sub3.dev/dashboard');
-		expect(top).toContain('GET https://api-sandbox.sub3.dev/v1/products/<handle>/<key>');
+		expect(top).toContain('https://sub3.dev/sandbox/dashboard');
+		expect(top).toContain('GET https://sub3.dev/sandbox/v1/products/<handle>/<key>');
 		expect(top).toContain('**`acme/app` in this guide is a placeholder**');
 		expect(top).toContain('STOP writing code');
 		expect(top).toContain('**Never invent items.**');
@@ -88,8 +88,7 @@ describe('llms.txt', () => {
 		for (const text of [
 			'`SUB3_ENVIRONMENT=sandbox`',
 			'`SUB3_ENVIRONMENT` to `production` only',
-			'https://sandbox.sub3.dev',
-			'https://api-sandbox.sub3.dev',
+			'https://sub3.dev/sandbox/dashboard',
 			'https://sub3.dev/dashboard',
 			'register the production handle early'
 		])
@@ -113,20 +112,19 @@ describe('llms.txt', () => {
 		// Wherever production is named, its own URLs are there, and the sandbox's where the sandbox is named.
 		for (const line of lines.filter((l) => /^\| \*\*Production\*\*/.test(l))) {
 			expect(line).toContain('`https://sub3.dev`');
-			expect(line).toContain('`https://api.sub3.dev`');
-			expect(line).not.toContain('sandbox.sub3.dev');
+			expect(line).not.toContain('sandbox');
 		}
 		for (const line of lines.filter((l) => /^\| \*\*Sandbox\*\*/.test(l))) {
-			expect(line).toContain('`https://sandbox.sub3.dev`');
-			expect(line).toContain('`https://api-sandbox.sub3.dev`');
+			expect(line).toContain('`https://sub3.dev/sandbox`');
 		}
 		expect(sandbox).toContain(
-			'Base URL: `https://api.sub3.dev` on production, `https://api-sandbox.sub3.dev` on the sandbox.'
+			'Base URL: `https://sub3.dev` on production, `https://sub3.dev/sandbox` on the sandbox.'
 		);
 		// The bugs a sandbox copy once had: production described with the sandbox's addresses.
-		expect(sandbox).not.toMatch(/Production[^\n]*https:\/\/(api-)?sandbox\.sub3\.dev/);
-		expect(sandbox).not.toMatch(/https:\/\/api-sandbox\.sub3\.dev` \(the sandbox has its own\)/);
-		expect(sandbox).toMatch(/https:\/\/sandbox\.sub3\.dev`? on the sandbox/);
+		expect(sandbox).not.toMatch(/Production[^\n]*https:\/\/sub3\.dev\/sandbox/);
+		expect(sandbox).toMatch(/https:\/\/sub3\.dev\/sandbox`? on the sandbox/);
+		// No host from before the sandbox moved under sub3.dev.
+		expect(sandbox).not.toMatch(/(api|api-sandbox|sandbox)\.sub3\.dev/);
 	});
 
 	it('maps requests to item kinds, gives the paywall recipe, testing and deployment notes', () => {
@@ -161,7 +159,10 @@ describe('llms.txt', () => {
 		const served = serveGuide(raw, 'local', local);
 		expect(served).toContain('http://localhost:5317/llms.txt');
 		expect(served).toContain('> NOTE');
-		expect(served).toContain('https://sandbox.sub3.dev/dashboard');
+		expect(served).toContain('https://sub3.dev/sandbox/dashboard');
+		// API paths go to the local API, pages to the local site.
+		expect(served).toContain('http://127.0.0.1:8317/v1/access');
+		expect(served).not.toContain('http://localhost:5317/v1/');
 	});
 
 	it('points people to the guide and the specification first', () => {
@@ -213,8 +214,8 @@ describe('llms.txt', () => {
 			chainId: 5042002,
 			note: '> NOTE\n\n'
 		});
-		expect(local).not.toContain('https://sub3.dev');
-		expect(local).not.toContain('https://api.sub3.dev');
+		expect(local).not.toMatch(/https:\/\/sub3\.dev(?!\/sandbox)/);
+		expect(local).toContain('https://api.test/.well-known/jwks.json');
 		expect(local).toContain('https://site.test/llms.txt');
 		expect(local).not.toContain('"chainId": 5042,');
 		expect(local.indexOf('> NOTE')).toBeLessThan(local.indexOf('## Which call'));
@@ -281,7 +282,7 @@ describe('/docs (human.md)', () => {
 	it('is the same on production and the sandbox, naming both networks', () => {
 		const text = localizeHuman(humanRaw);
 		expect(text).not.toMatch(/%[A-Z_]+%/);
-		expect(text).toContain('https://sandbox.sub3.dev/dashboard');
+		expect(text).toContain('https://sub3.dev/sandbox/dashboard');
 		expect(text).toContain('https://sub3.dev/dashboard');
 		expect(text).toContain('`SUB3_ENVIRONMENT=production`');
 	});
@@ -291,9 +292,11 @@ describe('/docs (human.md)', () => {
 		expect(text).not.toMatch(/%[A-Z_]+%/);
 		expect(text).toContain('https://site.test/llms.txt');
 		expect(text).toContain('https://api.test/.well-known/jwks.json');
-		expect(text).toContain('https://sandbox.sub3.dev/dashboard');
+		expect(text).toContain('https://sub3.dev/sandbox/dashboard');
 		// "Go live" names production itself, wherever the guide is served.
-		expect(text).toContain('`https://sub3.dev` and\n   `https://api.sub3.dev`');
+		expect(text).toContain(
+			'points it at `https://sub3.dev` instead of\n   `https://sub3.dev/sandbox`'
+		);
 	});
 });
 

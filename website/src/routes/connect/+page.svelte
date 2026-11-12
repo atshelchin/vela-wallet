@@ -3,7 +3,7 @@
 	// forwards every request to the wallet app, which holds the keys and asks the user.
 	import { onMount } from 'svelte';
 	import { discoverProviders, type ProviderDetail } from '#lib/eip6963.ts';
-	import { Bridge, describe, inviteFromHash, type SessionView } from '#lib/bridge/sessions.ts';
+	import type { Bridge, SessionView } from '#lib/bridge/sessions.ts';
 	import { currentChain } from '#lib/bridge/injected.ts';
 	import Logo from '#lib/components/Logo.svelte';
 	import OpenInWallet from '#lib/components/OpenInWallet.svelte';
@@ -17,11 +17,25 @@
 	let invite: string | null = null;
 	let copyLink = $state('');
 	let error = $state('');
+	// The bridge runs its transport in WebAssembly. It is loaded here rather than with the page, so that a wallet
+	// browser without WebAssembly (iPhone Lockdown Mode, some embedded browsers) gets a reason, not a blank error.
+	let bridgeModule: typeof import('#lib/bridge/sessions.ts') | undefined = $state.raw();
+	let failed = $state('');
 
 	onMount(async () => {
 		// The invite is a bearer credential until paired: keep it out of the address bar and history.
 		copyLink = location.href; // Preserve the complete invite URL for the explicit wallet handoff.
-		invite = inviteFromHash(location.hash);
+		try {
+			bridgeModule = await import('#lib/bridge/sessions.ts');
+		} catch (e) {
+			console.error(e);
+			failed =
+				typeof WebAssembly === 'undefined'
+					? 'This browser cannot run WebAssembly, which sub3 connect needs. iPhone Lockdown Mode turns it off for websites. Copy the link into another wallet app, or sign in with a browser wallet on your computer.'
+					: `sub3 connect could not start in this browser: ${(e as Error)?.message ?? e}. Copy the link into another wallet app, or sign in with a browser wallet on your computer.`;
+			return;
+		}
+		invite = bridgeModule.inviteFromHash(location.hash);
 		if (invite) {
 			history.replaceState(null, '', location.pathname);
 		}
@@ -41,7 +55,7 @@
 			const accounts =
 				((await detail.provider.request({ method: 'eth_accounts' })) as string[]) ?? [];
 			const chain = await currentChain(detail.provider);
-			const b = new Bridge(
+			const b = new bridgeModule!.Bridge(
 				detail.provider,
 				accounts.map((a) => a.toLowerCase()),
 				chain
@@ -112,7 +126,12 @@
 <main class="narrow stack">
 	<div class="row brand"><Logo size={24} /><span class="muted">connect</span></div>
 
-	{#if !discovered}
+	{#if failed}
+		<div class="card stack">
+			<p class="error">{failed}</p>
+			<OpenInWallet url={copyLink} compact />
+		</div>
+	{:else if !discovered}
 		<p class="muted">Looking for your wallet…</p>
 	{:else if providers.length === 0}
 		<div class="card stack">
@@ -171,7 +190,8 @@
 				{#each activity as a (a.at + a.method)}
 					<div class="small">
 						<span class="mono">{new Date(a.at).toLocaleTimeString()}</span>
-						{describe(a.method)} — <span class="origin">{a.origin ?? ''}</span>
+						{bridgeModule?.describe(a.method) ?? a.method} —
+						<span class="origin">{a.origin ?? ''}</span>
 						<span class="muted">· confirm in your wallet</span>
 					</div>
 				{/each}

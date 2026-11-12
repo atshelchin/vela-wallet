@@ -1,4 +1,4 @@
-// Build the Worker first: ../website/node_modules/.bin/wrangler deploy --dry-run --env testnet
+// Build the Worker first: ../website/node_modules/.bin/wrangler deploy --dry-run --env staging
 // Then: node tests/auth-smart-account.e2e.mjs
 // Runs locally with isolated configuration and mock RPCs; no wallet keys or remote writes.
 import assert from 'node:assert/strict';
@@ -50,7 +50,7 @@ try {
         durable_objects: { bindings: [{ name: 'ROOMS', class_name: 'Room' }] },
         migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }],
         vars: {
-            SITE_ORIGIN: 'https://login.example', AUTH_SECRET: 'local-regression-only',
+            SITE: 'https://login.example', AUTH_SECRET: 'local-regression-only',
             JWT_KEYS: JSON.stringify([{ kid: 'test', seed: '07'.repeat(32) }]),
             AUTH_CHAINS: '[1,10,137]', RPC_1: `${rpcUrl}/ethereum`,
             RPC_5042002: `${rpcUrl}/arc`, RPC_137: `${rpcUrl}/unavailable`,

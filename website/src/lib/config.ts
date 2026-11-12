@@ -1,4 +1,5 @@
-// Where the sub3 API and relay live. Override for local development with PUBLIC_SUB3_API (e.g. http://127.0.0.1:8317).
+// Where the sub3 API and relay live: under the site itself (https://sub3.dev, the sandbox at https://sub3.dev/sandbox),
+// which one Worker serves. Override for local development with PUBLIC_SUB3_API (e.g. http://127.0.0.1:8317).
 
 // Local Vite development uses the local API by default; production builds stay on mainnet.
 const configuredEnvironment =
@@ -18,22 +19,20 @@ export const API: string =
 	(import.meta.env.DEV || LOCAL
 		? 'http://127.0.0.1:8317'
 		: SANDBOX
-			? 'https://api-sandbox.sub3.dev'
-			: 'https://api.sub3.dev');
+			? 'https://sub3.dev/sandbox'
+			: 'https://sub3.dev');
 
 /** The PeerConnect relay, mounted under the API's /relay. */
 export const RELAY: string = `${API.replace(/^http/, 'ws')}/relay`;
 
-/** The bridge page a wallet's dApp browser opens from the QR code. */
-export const BRIDGE_PATH = '/connect';
-
 export const SITE_NAME = 'sub3';
 
-/** This deployment's site (PUBLIC_SUB3_SITE): https://sub3.dev, or a test deployment. */
+/** This deployment's site (PUBLIC_SUB3_SITE): https://sub3.dev, https://sub3.dev/sandbox, or a test deployment. Its
+ *  path is the build's base (vite.config.ts). */
 export const SITE: string =
 	(import.meta.env.PUBLIC_SUB3_SITE as string | undefined) ??
 	(import.meta.env.DEV || LOCAL
 		? 'http://localhost:5317'
 		: SANDBOX
-			? 'https://sandbox.sub3.dev'
+			? 'https://sub3.dev/sandbox'
 			: 'https://sub3.dev');

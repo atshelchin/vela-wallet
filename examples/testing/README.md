@@ -67,4 +67,4 @@ The Node example's tests ([`../node/test/http.test.mjs`](../node/test/http.test.
 sessions, the access cache, allowance cycles, upgrades, lifetime items and credit packs credited once.
 
 The fake checks nothing on chain. Before going live, also try the real thing once on the sandbox
-(https://sandbox.sub3.dev, free test USDC from https://faucet.circle.com).
+(https://sub3.dev/sandbox, free test USDC from https://faucet.circle.com).

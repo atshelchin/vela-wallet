@@ -1,6 +1,6 @@
 # Advanced: automate setup from the command line
 
-**The recommended way is the dashboard**: create your handle and product at https://sandbox.sub3.dev/dashboard
+**The recommended way is the dashboard**: create your handle and product at https://sub3.dev/sandbox/dashboard
 first, then the same on https://sub3.dev/dashboard when you go live. Do it yourself, with your own wallet: it
 decides where the money goes and who controls it. This page is for people who want to script the same setup.
 

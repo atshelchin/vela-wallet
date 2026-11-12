@@ -49,8 +49,9 @@ test('sandbox selects its own default URLs and rejects an invalid environment', 
 	vi.stubEnv('PUBLIC_SUB3_SITE', undefined);
 	vi.resetModules();
 	const config = await import('./config');
-	expect(config.API).toBe('https://api-sandbox.sub3.dev');
-	expect(config.SITE).toBe('https://sandbox.sub3.dev');
+	expect(config.API).toBe('https://sub3.dev/sandbox');
+	expect(config.SITE).toBe('https://sub3.dev/sandbox');
+	expect(config.RELAY).toBe('wss://sub3.dev/sandbox/relay');
 	vi.stubEnv('PUBLIC_SUB3_ENVIRONMENT', 'sandobx');
 	vi.resetModules();
 	await expect(import('./config')).rejects.toThrow(
@@ -60,7 +61,7 @@ test('sandbox selects its own default URLs and rejects an invalid environment', 
 
 test.each([
 	{ dev: true, environment: 'local', api: 'http://127.0.0.1:8317' },
-	{ dev: false, environment: 'production', api: 'https://api.sub3.dev' }
+	{ dev: false, environment: 'production', api: 'https://sub3.dev' }
 ])('defaults to $environment when DEV=$dev', async ({ dev, environment, api }) => {
 	vi.stubEnv('DEV', dev);
 	vi.stubEnv('PUBLIC_SUB3_ENVIRONMENT', undefined);

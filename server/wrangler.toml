@@ -1,14 +1,24 @@
-name = "sub3-api"
+# sub3.dev: the website, the API and the relay in one Worker, for production at / and the sandbox under /sandbox
+# (src/lib.rs, docs/INTERFACES.md §8). Deploy with `npm run deploy` (website/scripts/deploy.mjs): it builds both
+# sites from the same commit into assets/, then runs `wrangler deploy`.
+name = "sub3"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-05-01"
+routes = [{ pattern = "sub3.dev", custom_domain = true }]
 
 [build]
 command = "worker-build --release"
 
+# The website's files: the production build at /, the sandbox build under /sandbox/. Cloudflare serves a matching
+# file before the Worker runs; everything else (the API, the relay, 404s) reaches the Worker.
+[assets]
+directory = "assets/production"
+binding = "ASSETS"
+
 [durable_objects]
 bindings = [{ name = "ROOMS", class_name = "Room" }]
 
-# Per-address rate limits (period is 10 or 60 seconds). Bindings are not inherited: [env.testnet] repeats them.
+# Per-address rate limits (period is 10 or 60 seconds). Bindings are not inherited: [env.staging] repeats them.
 [[ratelimits]]
 name = "LIMIT_READ"
 namespace_id = "3001"
@@ -36,58 +46,71 @@ enabled = true
 tag = "v1"
 new_sqlite_classes = ["Room"]
 
-# NETWORK is the one network this environment serves (docs/INTERFACES.md §8); it must agree with
-# deployments/<chainId>.json. `contract` is the Sub3Checkout v2 address, empty until it is deployed (then nothing is
-# read from the chain). `decimals` is the token's, 6 to 18 (Arc's USDC ERC-20 interface has 6); every amount is in its
-# units. `confirmations` is the depth at which /v1/access and /v1/orders count a payment as confirmed.
-# Production accepts only Arc Mainnet. Official network parameters: https://docs.arc.io/arc/references/connect-to-arc
-# RPC endpoints are secrets: RPC_5042 in production, RPC_5042002 in the sandbox.
+# NETWORK is the network production serves, SANDBOX_NETWORK the sandbox's (docs/INTERFACES.md §8); each must agree
+# with deployments/<chainId>.json. `contract` is the Sub3Checkout v2 address, the same on every chain. `decimals` is the
+# token's, 6 to 18 (Arc's USDC ERC-20 interface has 6); every amount is in its units. `confirmations` is the depth at
+# which /v1/access and /v1/orders count a payment as confirmed. Production accepts only Arc Mainnet, the sandbox only
+# Arc Testnet. Official network parameters: https://docs.arc.io/arc/references/connect-to-arc
+#
+# Secrets (wrangler secret put): RPC_5042 and RPC_5042002 (RPC endpoints, per chain); AUTH_SECRET and JWT_KEYS for
+# production; SANDBOX_AUTH_SECRET and SANDBOX_JWT_KEYS for the sandbox. Never reuse a production secret in the sandbox:
+# the separate keys are what keep a sandbox session from passing as a production one.
 [vars]
 SUB3_ENVIRONMENT = "production"
+SITE = "https://sub3.dev"
 NETWORK = '''
 { "id": 5042, "name": "Arc", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
-  "contract": "", "explorer": "https://explorer.arc.io", "confirmations": 1,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "explorer": "https://explorer.arc.io", "confirmations": 1,
   "wallet": { "chainId": "0x13b2", "chainName": "Arc", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
               "rpcUrls": ["https://rpc.mainnet.arc.io"], "blockExplorerUrls": ["https://explorer.arc.io"] } }
 '''
+SANDBOX_SITE = "https://sub3.dev/sandbox"
+SANDBOX_NETWORK = '''
+{ "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
+  "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+              "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
+'''
 
-# Sandbox (Arc Testnet only): `wrangler deploy --env testnet` (for example as api-testnet.sub3.dev). Secrets are per environment:
-# `wrangler secret put RPC_5042002 --env testnet`, and AUTH_SECRET and JWT_KEYS likewise.
-[env.testnet]
-name = "sub3-api-testnet"
-routes = [{ pattern = "api-sandbox.sub3.dev", custom_domain = true }]
+# Staging (staging.sub3.dev): the next release, tested before it ships. It serves only the sandbox, at
+# https://staging.sub3.dev/sandbox, on the sandbox's contract, with its own secrets: RPC_5042002,
+# SANDBOX_AUTH_SECRET and SANDBOX_JWT_KEYS (`wrangler secret put … --env staging`). `npm run deploy:staging`.
+[env.staging]
+name = "sub3-staging"
+routes = [{ pattern = "staging.sub3.dev", custom_domain = true }]
 
-[env.testnet.durable_objects]
+[env.staging.assets]
+directory = "assets/staging"
+binding = "ASSETS"
+
+[env.staging.durable_objects]
 bindings = [{ name = "ROOMS", class_name = "Room" }]
 
-[[env.testnet.ratelimits]]
+[[env.staging.ratelimits]]
 name = "LIMIT_READ"
-namespace_id = "3101"
+namespace_id = "3201"
 simple = { limit = 600, period = 60 }
 
-[[env.testnet.ratelimits]]
+[[env.staging.ratelimits]]
 name = "LIMIT_RPC"
-namespace_id = "3102"
+namespace_id = "3202"
 simple = { limit = 300, period = 60 }
 
-[[env.testnet.ratelimits]]
+[[env.staging.ratelimits]]
 name = "LIMIT_AUTH"
-namespace_id = "3103"
+namespace_id = "3203"
 simple = { limit = 60, period = 60 }
 
-[[env.testnet.ratelimits]]
+[[env.staging.ratelimits]]
 name = "LIMIT_RELAY"
-namespace_id = "3104"
+namespace_id = "3204"
 simple = { limit = 120, period = 60 }
 
-[env.testnet.vars]
-SUB3_ENVIRONMENT = "sandbox"
-SITE_ORIGIN = "https://sandbox.sub3.dev"
-# The contract is the sandbox's Sub3Checkout v2 (deployments/5042002.json). Never set it to the retired pre-v2
-# contract 0xCC327d39B93510595acdcf32a17e4ec6cb61A418: the API reads only the v2 ABI.
-NETWORK = '''
+[env.staging.vars]
+SANDBOX_SITE = "https://staging.sub3.dev/sandbox"
+SANDBOX_NETWORK = '''
 { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
-  "contract": "0xaBc3a2898E289679300e4112cf357Ff215b3ba32", "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
   "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
               "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
 '''

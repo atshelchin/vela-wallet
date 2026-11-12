@@ -9,17 +9,25 @@ export default defineConfig(({ mode, command }) => {
 	const environment = env.PUBLIC_SUB3_ENVIRONMENT ?? (command === 'serve' ? 'local' : 'production');
 	// Only the isolated Anvil stack (npm run dev -- --anvil) has unlocked accounts behind /__local/rpc.
 	const anvil = environment === 'local' && env.PUBLIC_SUB3_LOCAL_CHAIN === 'anvil';
-	// The API and relay this build talks to: api.sub3.dev, or a local `wrangler dev` (PUBLIC_SUB3_API).
-	const api = new URL(
-		env.PUBLIC_SUB3_API ??
-			(command === 'serve' || environment === 'local'
-				? 'http://127.0.0.1:8317'
+	// Where this build is served, and the API it talks to. Production is https://sub3.dev and the sandbox
+	// https://sub3.dev/sandbox: the same Worker serves both, the site and its API (/v1, /relay) under the same base.
+	// PUBLIC_SUB3_SITE and PUBLIC_SUB3_API override them (staging, local `wrangler dev`).
+	const local = command === 'serve' || environment === 'local';
+	const site = new URL(
+		env.PUBLIC_SUB3_SITE ??
+			(local
+				? 'http://localhost:5317'
 				: environment === 'sandbox'
-					? 'https://api-sandbox.sub3.dev'
-					: 'https://api.sub3.dev')
+					? 'https://sub3.dev/sandbox'
+					: 'https://sub3.dev')
 	);
+	const api = new URL(
+		env.PUBLIC_SUB3_API ?? (local ? 'http://127.0.0.1:8317' : site.href.replace(/\/$/, ''))
+	);
+	// The site's path is the build's base: '' for https://sub3.dev, '/sandbox' for the sandbox.
+	const base = site.pathname.replace(/\/$/, '') as '' | `/${string}`;
 	const ws = `${api.protocol === 'https:' ? 'wss:' : 'ws:'}//${api.host}`;
-	// CSP host sources, e.g. https://api.sub3.dev and wss://api.sub3.dev (typed as Kit's CSP source strings).
+	// CSP host sources, e.g. https://sub3.dev and wss://sub3.dev (typed as Kit's CSP source strings).
 	type HostSource = `${string}://${string}.${string}`;
 	const apiSources = [api.origin, ws] as HostSource[];
 
@@ -67,6 +75,7 @@ export default defineConfig(({ mode, command }) => {
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
 				adapter: adapter(),
+				paths: { base },
 				// sub3.dev's pages talk to the user's wallet: no script but our own, and nothing to connect to but the
 				// API and relay. 'wasm-unsafe-eval' lets the transport compile its WebAssembly.
 				csp: {

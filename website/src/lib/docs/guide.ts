@@ -18,14 +18,16 @@ const localNote = LOCAL_ANVIL
 
 `;
 
-/** Replace production URLs, hosts and chain IDs; insert the environment note before the first rule. */
+/** Replace production URLs, hosts and chain IDs; insert the environment note before the first rule. Production's
+ *  API paths (/v1/…, the JWKS) go to the local API, its other URLs to the local site; the sandbox's URLs
+ *  (https://sub3.dev/sandbox…) stay, because they name the sandbox on purpose. */
 export function localize(
 	source: string,
 	{ api, site, chainId, note }: { api: string; site: string; chainId: number; note: string }
 ): string {
 	const text = source
-		.replaceAll('https://api.sub3.dev', api)
-		.replaceAll('https://sub3.dev', site)
+		.replace(/https:\/\/sub3\.dev(?=\/v1\/|\/\.well-known\/jwks\.json)/g, api)
+		.replace(/https:\/\/sub3\.dev(?!\/sandbox)/g, site)
 		.replaceAll('`sub3.dev`', '`' + new URL(site).host + '`')
 		.replaceAll('"chainId": 5042,', `"chainId": ${chainId},`);
 	// The note goes in after the replacements: it points at production on purpose.

@@ -1,5 +1,5 @@
-// The two public sub3 networks, for links that must point at a specific one whatever this deployment is.
+// The two public sub3 networks, for links that must point at a specific one whatever this deployment is. Each is
+// one base URL for its hosted pages and its API (the same Worker serves both, docs/INTERFACES.md §8).
 export const PRODUCTION_SITE = 'https://sub3.dev';
-export const PRODUCTION_API = 'https://api.sub3.dev';
 /** The sandbox: Arc Testnet with free test USDC (deployments/5042002.json). */
-export const SANDBOX_SITE = 'https://sandbox.sub3.dev';
+export const SANDBOX_SITE = 'https://sub3.dev/sandbox';

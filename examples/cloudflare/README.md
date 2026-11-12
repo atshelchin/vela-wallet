@@ -11,7 +11,7 @@ Durable Object per environment and product, so receipts are credited once and cr
 
 ## Deploy
 
-1. Create your handle and product yourself **in the sandbox dashboard**, https://sandbox.sub3.dev/dashboard, with
+1. Create your handle and product yourself **in the sandbox dashboard**, https://sub3.dev/sandbox/dashboard, with
    your own wallet (free test USDC from https://faucet.circle.com). Any item keys work: the app reads them from
    the API.
 2. Set `SUB3_PRODUCT` and `APP_ORIGIN` in `wrangler.jsonc`. `APP_ORIGIN` is the one origin users sign in on,

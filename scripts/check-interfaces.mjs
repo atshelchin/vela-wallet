@@ -14,19 +14,32 @@ const read = (path) => readFile(join(root, path), 'utf8');
 
 // 1. deployments vs wrangler.toml
 const toml = await read('server/wrangler.toml');
-function network(section) {
-	// The NETWORK value of [vars] (production) or [env.testnet.vars] (sandbox), a JSON object in a ''' string.
-	const start = section === 'production' ? toml.indexOf('[vars]') : toml.indexOf('[env.testnet.vars]');
+// A NETWORK-like variable of a wrangler.toml section, a JSON object in a ''' string.
+function variable(section, name) {
+	const start = toml.indexOf(section);
 	if (start < 0) return undefined;
-	const match = /NETWORK\s*=\s*'''([\s\S]*?)'''/.exec(toml.slice(start));
+	const end = toml.indexOf('\n[', start + section.length);
+	const body = toml.slice(start, end < 0 ? undefined : end);
+	const match = new RegExp(`^${name}\\s*=\\s*'''([\\s\\S]*?)'''`, 'm').exec(body);
 	if (!match) return undefined;
 	try {
 		return JSON.parse(match[1]);
 	} catch (e) {
-		problems.push(`server/wrangler.toml ${section} NETWORK is not valid JSON: ${e.message}`);
+		problems.push(`server/wrangler.toml ${section} ${name} is not valid JSON: ${e.message}`);
 	}
 }
-for (const file of (await readdir(join(root, 'deployments'))).filter((f) => f.endsWith('.json'))) {
+// Production is NETWORK and the sandbox SANDBOX_NETWORK, both in [vars] (one Worker serves both); staging serves the
+// sandbox too and must read the same contract.
+function network(environment) {
+	if (environment === 'production') return variable('[vars]', 'NETWORK');
+	const sandbox = variable('[vars]', 'SANDBOX_NETWORK');
+	const staging = variable('[env.staging.vars]', 'SANDBOX_NETWORK');
+	if (sandbox && JSON.stringify(sandbox) !== JSON.stringify(staging))
+		problems.push('server/wrangler.toml: [env.staging.vars] SANDBOX_NETWORK differs from the sandbox one in [vars]');
+	return sandbox;
+}
+// <chainId>.json and local.json; treasury-safe.json is the Safe's creation record, not a deployment of sub3.
+for (const file of (await readdir(join(root, 'deployments'))).filter((f) => /^(\d+|local)\.json$/.test(f))) {
 	const d = JSON.parse(await read(`deployments/${file}`));
 	// Local development gets its NETWORK from this file (website/scripts/dev.mjs), not from wrangler.toml.
 	if (d.environment === 'local') continue;

@@ -3,6 +3,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
 	import { page } from '$app/state';
+	import { asset } from '$app/paths';
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import { SANDBOX, LOCAL, LOCAL_ANVIL } from '#lib/config.ts';
 	import { PRODUCTION_SITE } from '#lib/docs/sites.ts';
@@ -15,7 +16,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} type="image/svg+xml" />
-	<link rel="apple-touch-icon" href="/brand/sub3-180.png" />
+	<link rel="apple-touch-icon" href={asset('brand/sub3-180.png')} />
 	<meta name="theme-color" content="#18181b" />
 </svelte:head>
 

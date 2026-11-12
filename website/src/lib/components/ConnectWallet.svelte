@@ -206,13 +206,8 @@
 	<div class="phone stack">
 		{#if pairingUrl}
 			<Qr value={pairingUrl} size={232} />
-			<ol class="how small">
-				<li>Open your wallet app on your phone.</li>
-				<li>Tap its scanner and scan this code.</li>
-				<li>Confirm in the page that opens.</li>
-			</ol>
 			<p class="small muted">
-				Scan with your wallet app. Used your phone’s camera? Open the link in your wallet’s browser.
+				Scan with the scanner in your wallet app, or copy the link into its browser.
 			</p>
 			<OpenInWallet url={pairingUrl} compact />
 		{:else}
@@ -272,16 +267,6 @@
 	}
 	.phone {
 		text-align: center;
-	}
-	.how {
-		text-align: left;
-		color: var(--muted);
-		margin: 16px auto 0;
-		padding-left: 20px;
-		max-width: 260px;
-	}
-	.how li {
-		margin: 2px 0;
 	}
 	.waiting {
 		display: flex;

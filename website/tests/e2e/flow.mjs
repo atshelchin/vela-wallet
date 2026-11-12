@@ -202,7 +202,7 @@ try {
 			migrations: [{ tag: 'v1', new_sqlite_classes: ['Room'] }],
 			vars: {
 				SUB3_ENVIRONMENT: 'local',
-				SITE_ORIGIN: site,
+				SITE: site,
 				RPC_31337: rpcUrl,
 				NETWORK: JSON.stringify({
 					id: 31337,

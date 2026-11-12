@@ -14,7 +14,7 @@ A plain Node server and page (Node 22.13+, one dependency: `jose`). It shows eve
 
 ## Run it
 
-Create your handle and product first, yourself, in the sandbox dashboard: https://sandbox.sub3.dev/dashboard
+Create your handle and product first, yourself, in the sandbox dashboard: https://sub3.dev/sandbox/dashboard
 (free test USDC from https://faucet.circle.com). Give it a tier or two, a lifetime item or a credit pack; any
 keys work. Then:
 

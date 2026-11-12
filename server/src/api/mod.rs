@@ -1,20 +1,22 @@
 //! The public HTTP API (docs/INTERFACES.md §2): free, unauthenticated, read-only, without a database. Every answer
-//! comes from the Sub3Checkout v2 contract on the deployment's one network.
+//! comes from the Sub3Checkout v2 contract on the scope's network (production, or the sandbox under /sandbox).
 
 mod abi;
 pub mod auth;
 mod chains;
 pub mod logic;
+pub mod scope;
 
 use alloy_primitives::{Address, B256, Bytes, U256};
 use alloy_sol_types::SolCall;
 use futures_util::future::{Either, join, join3, select};
 use serde_json::{Map, Value, json};
-use worker::{Cache, Env, Fetch, Headers, Method, Request, RequestInit, Response, Url};
+use worker::{Cache, Fetch, Headers, Method, Request, RequestInit, Response, Url};
 
 use abi::Sub3Checkout;
 use chains::Network;
 pub use logic::ApiError;
+pub use scope::Scope;
 
 /// Merchants, products and quotes change only when their owner sends a transaction; a short cache keeps edits
 /// visible quickly.
@@ -34,13 +36,13 @@ const MAX_RPC_BODY: usize = 64 * 1024;
 /// Page size for reading the contract's lists.
 const PAGE: u64 = 100;
 
-pub async fn handle(req: Request, env: &Env) -> Response {
-    let path = req.path();
+/// Answers an API request; `path` is the request's path within its scope (without `/sandbox`).
+pub async fn handle(req: Request, env: &Scope<'_>, path: &str) -> Response {
     let method = req.method();
-    if let Some(limited) = limit(&req, env).await {
+    if let Some(limited) = limit(&req, env, path).await {
         return limited;
     }
-    match route(req, env).await {
+    match route(req, env, path).await {
         Ok(response) => response,
         Err(error) => {
             if error.status >= 500 {
@@ -57,8 +59,7 @@ fn error_response(error: &ApiError) -> Response {
 
 /// Per-address rate limits (Cloudflare's rate limiting bindings, when configured): reads are generous, the RPC
 /// proxy less so, and sign-in least. Without the bindings (local development) nothing is limited.
-async fn limit(req: &Request, env: &Env) -> Option<Response> {
-    let path = req.path();
+async fn limit(req: &Request, env: &Scope<'_>, path: &str) -> Option<Response> {
     let binding = if path.starts_with("/v1/rpc/") {
         "LIMIT_RPC"
     } else if path.starts_with("/v1/auth/") {
@@ -66,7 +67,7 @@ async fn limit(req: &Request, env: &Env) -> Option<Response> {
     } else {
         "LIMIT_READ"
     };
-    let limiter = env.rate_limiter(binding).ok()?;
+    let limiter = env.env().rate_limiter(binding).ok()?;
     let address = req.headers().get("CF-Connecting-IP").ok().flatten().unwrap_or_default();
     let outcome = limiter.limit(address).await.ok()?;
     if outcome.success {
@@ -77,14 +78,14 @@ async fn limit(req: &Request, env: &Env) -> Option<Response> {
     Some(response)
 }
 
-async fn route(mut req: Request, env: &Env) -> Result<Response, ApiError> {
+async fn route(mut req: Request, env: &Scope<'_>, path: &str) -> Result<Response, ApiError> {
     let url = req.url()?;
-    let path = url.path().to_string();
+    // The full URL keys the cache, so production and the sandbox never share an entry.
     let key = url.to_string();
-    let origin = url.origin().ascii_serialization();
+    // Where this scope's API answers: https://sub3.dev, https://sub3.dev/sandbox (links in answers start here).
+    let origin = format!("{}{}", url.origin().ascii_serialization(), env.base());
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     match (req.method(), segments.as_slice()) {
-        (Method::Get, [""]) => Ok(Response::ok("sub3 api\n")?),
         (Method::Get, ["v1", "network"]) => network_info(env),
         (Method::Get, ["v1", "merchants"]) => merchants_of(env, &url).await,
         (Method::Get, ["v1", "merchants", handle]) => {
@@ -210,7 +211,7 @@ async fn all_ids(
 // --- handlers ---
 
 /// §2.1: the network and contract of this environment.
-fn network_info(env: &Env) -> Result<Response, ApiError> {
+fn network_info(env: &Scope<'_>) -> Result<Response, ApiError> {
     let network = chains::load(env)?;
     let environment = env.var("SUB3_ENVIRONMENT").ok().map(|v| v.to_string()).unwrap_or_else(|| "local".into());
     let mut response = json_response(
@@ -234,7 +235,7 @@ fn network_info(env: &Env) -> Result<Response, ApiError> {
 }
 
 /// §2.2 `GET /v1/merchants/{handle}`.
-async fn merchant(env: &Env, handle: &str, origin: &str) -> Result<Response, ApiError> {
+async fn merchant(env: &Scope<'_>, handle: &str, origin: &str) -> Result<Response, ApiError> {
     let handle = logic::parse_handle(handle)?;
     let network = chains::load(env)?;
     let id = logic::merchant_id(&handle);
@@ -261,7 +262,7 @@ async fn merchant_json(id: B256, merchant: &Sub3Checkout::Merchant, origin: &str
 }
 
 /// §2.2 `GET /v1/merchants/{handle}/logo`: the verified logo's bytes, or 404.
-async fn logo(env: &Env, handle: &str) -> Result<Response, ApiError> {
+async fn logo(env: &Scope<'_>, handle: &str) -> Result<Response, ApiError> {
     let handle = logic::parse_handle(handle)?;
     let network = chains::load(env)?;
     let id = logic::merchant_id(&handle);
@@ -281,7 +282,7 @@ async fn logo(env: &Env, handle: &str) -> Result<Response, ApiError> {
 }
 
 /// The site (origin) and merchant handle of a `/v1/sites` request.
-fn site_query(env: &Env, url: &Url) -> Result<(String, String), ApiError> {
+fn site_query(env: &Scope<'_>, url: &Url) -> Result<(String, String), ApiError> {
     let handle = logic::parse_handle(&required(url, "merchant")?)?;
     let origin = required(url, "origin")?;
     let (site, _) = logic::verification_site(&origin, is_local(env))
@@ -292,7 +293,7 @@ fn site_query(env: &Env, url: &Url) -> Result<(String, String), ApiError> {
 /// §2.2a `GET /v1/sites?origin=…&merchant=…`: whether the site that opened a hosted page declares itself the
 /// merchant's (its own `/.well-known/sub3.json` names the handle), and its logo. The browser reports the origin, so
 /// a site cannot claim another's; a site can claim any merchant, but payments still go to that merchant on chain.
-async fn site_declaration(env: &Env, url: &Url, api: &str) -> Result<Response, ApiError> {
+async fn site_declaration(env: &Scope<'_>, url: &Url, api: &str) -> Result<Response, ApiError> {
     let (origin, handle) = site_query(env, url)?;
     let verified = verification(&handle, &origin, false, is_local(env)).await;
     let logo = verified.as_ref().map(|_| {
@@ -313,7 +314,7 @@ async fn site_declaration(env: &Env, url: &Url, api: &str) -> Result<Response, A
 }
 
 /// `GET /v1/sites/logo?origin=…&merchant=…`: that site's logo, when the site declares itself the merchant's.
-async fn site_logo(env: &Env, url: &Url) -> Result<Response, ApiError> {
+async fn site_logo(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
     let (origin, handle) = site_query(env, url)?;
     let verified = verification(&handle, &origin, true, is_local(env))
         .await
@@ -328,7 +329,7 @@ async fn site_logo(env: &Env, url: &Url) -> Result<Response, ApiError> {
 }
 
 /// §2.2 `GET /v1/merchants/{handle}/products`.
-async fn merchant_products(env: &Env, handle: &str) -> Result<Response, ApiError> {
+async fn merchant_products(env: &Scope<'_>, handle: &str) -> Result<Response, ApiError> {
     let handle = logic::parse_handle(handle)?;
     let network = chains::load(env)?;
     let id = logic::merchant_id(&handle);
@@ -363,7 +364,7 @@ async fn merchant_products(env: &Env, handle: &str) -> Result<Response, ApiError
 }
 
 /// §2.2 `GET /v1/merchants?owner=0x…`: the handles an address owns.
-async fn merchants_of(env: &Env, url: &Url) -> Result<Response, ApiError> {
+async fn merchants_of(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
     let owner = required_address(url, "owner")?;
     let network = chains::load(env)?;
     let ids = all_ids(
@@ -398,7 +399,7 @@ fn item_json(id: B256, item: &Sub3Checkout::Item, decimals: u8) -> Result<Value,
 }
 
 /// §2.3 `GET /v1/products/{handle}/{key}` and `/v1/products/0x<productId>`.
-async fn product(env: &Env, id: B256, origin: &str) -> Result<Response, ApiError> {
+async fn product(env: &Scope<'_>, id: B256, origin: &str) -> Result<Response, ApiError> {
     let network = chains::load(env)?;
     let data = read_product(&network, id, "latest").await?;
     let items =
@@ -421,7 +422,7 @@ async fn product(env: &Env, id: B256, origin: &str) -> Result<Response, ApiError
 }
 
 /// §2.4 `GET /v1/access`: a user's membership and lifetime items, at the confirmed block by default.
-async fn access(env: &Env, url: &Url) -> Result<Response, ApiError> {
+async fn access(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
     let product = logic::parse_product(&required(url, "product")?)?;
     let user = required_address(url, "user")?;
     let latest = match query(url, "view").as_deref() {
@@ -533,7 +534,7 @@ fn order_json(
 }
 
 /// §2.5 `GET /v1/orders/{payer}/{orderId}`.
-async fn order(env: &Env, payer: &str, order_id: &str) -> Result<Response, ApiError> {
+async fn order(env: &Scope<'_>, payer: &str, order_id: &str) -> Result<Response, ApiError> {
     let payer = logic::address(payer).ok_or_else(|| ApiError::bad_request("payer must be an address"))?;
     let order_id = logic::bytes32(order_id)
         .filter(|id| *id != B256::ZERO)
@@ -553,7 +554,7 @@ async fn order(env: &Env, payer: &str, order_id: &str) -> Result<Response, ApiEr
 }
 
 /// §2.5 `GET /v1/orders?product&user[&offset&limit]`: every order with `user` as beneficiary, whoever paid.
-async fn orders(env: &Env, url: &Url) -> Result<Response, ApiError> {
+async fn orders(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
     let product = logic::parse_product(&required(url, "product")?)?;
     let user = required_address(url, "user")?;
     let offset = match query(url, "offset") {
@@ -597,7 +598,7 @@ async fn orders(env: &Env, url: &Url) -> Result<Response, ApiError> {
 }
 
 /// §2.6 `GET /v1/quote?product&item[&units]`.
-async fn quote(env: &Env, url: &Url) -> Result<Response, ApiError> {
+async fn quote(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
     let product = logic::parse_product(&required(url, "product")?)?;
     let item = logic::parse_item(&required(url, "item")?)?;
     let units = match query(url, "units") {
@@ -641,7 +642,7 @@ fn stats_fields(stats: &Sub3Checkout::Stats, decimals: u8) -> Map<String, Value>
 }
 
 /// §2.7 `GET /v1/stats[?merchant=acme | ?product=acme/app]`.
-async fn stats(env: &Env, url: &Url) -> Result<Response, ApiError> {
+async fn stats(env: &Scope<'_>, url: &Url) -> Result<Response, ApiError> {
     let network = chains::load(env)?;
     let value = match (query(url, "merchant"), query(url, "product")) {
         (Some(_), Some(_)) => return Err(ApiError::bad_request("give merchant or product, not both")),
@@ -705,7 +706,7 @@ async fn stats(env: &Env, url: &Url) -> Result<Response, ApiError> {
 }
 
 /// Forwards a read-only JSON-RPC request to the chain, for the hosted pages (WalletPair EVM §3).
-async fn rpc(env: &Env, chain_id: &str, body: &str) -> Result<Response, ApiError> {
+async fn rpc(env: &Scope<'_>, chain_id: &str, body: &str) -> Result<Response, ApiError> {
     if body.len() > MAX_RPC_BODY {
         return Err(ApiError::too_large("request too large"));
     }
@@ -728,7 +729,7 @@ async fn rpc(env: &Env, chain_id: &str, body: &str) -> Result<Response, ApiError
 }
 
 /// A nonce for a sign-in message, and the server's time for its `Issued At`.
-fn auth_nonce(env: &Env) -> Result<Response, ApiError> {
+fn auth_nonce(env: &Scope<'_>) -> Result<Response, ApiError> {
     let secret = secret(env, "AUTH_SECRET")?;
     let now = now();
     let mut random = [0u8; 12];
@@ -746,7 +747,7 @@ fn auth_nonce(env: &Env) -> Result<Response, ApiError> {
 }
 
 /// Checks a signed sign-in message and issues a session token for the site it names.
-async fn auth_verify(env: &Env, body: &str) -> Result<Response, ApiError> {
+async fn auth_verify(env: &Scope<'_>, body: &str) -> Result<Response, ApiError> {
     #[derive(serde::Deserialize)]
     struct Body {
         message: String,
@@ -784,7 +785,13 @@ async fn auth_verify(env: &Env, body: &str) -> Result<Response, ApiError> {
 }
 
 /// Whether `account` accepts `signature` for `hash` (ERC-1271) on the signed chain only.
-async fn erc1271(env: &Env, chain_id: u64, account: Address, hash: B256, signature: &str) -> Result<bool, ApiError> {
+async fn erc1271(
+    env: &Scope<'_>,
+    chain_id: u64,
+    account: Address,
+    hash: B256,
+    signature: &str,
+) -> Result<bool, ApiError> {
     let Ok(signature) = signature.parse::<Bytes>() else { return Ok(false) };
     let chain = chains::auth_rpc(env, chain_id)?;
     let call: Bytes = abi::IERC1271::isValidSignatureCall { hash, signature }.abi_encode().into();
@@ -793,7 +800,7 @@ async fn erc1271(env: &Env, chain_id: u64, account: Address, hash: B256, signatu
         .is_some_and(|r| r.len() >= 4 && r[..4] == [0x16, 0x26, 0xba, 0x7e]))
 }
 
-fn jwks(env: &Env) -> Result<Response, ApiError> {
+fn jwks(env: &Scope<'_>) -> Result<Response, ApiError> {
     let keys =
         auth::Keys::parse(&secret_string(env, "JWT_KEYS")?).ok_or_else(|| ApiError::internal("JWT_KEYS is invalid"))?;
     let mut response = json_response(&keys.jwks(), 200);
@@ -896,15 +903,17 @@ async fn fetch_limited(url: &str, max: usize) -> Option<(String, Vec<u8>)> {
 // --- helpers ---
 
 /// Local development (`SUB3_ENVIRONMENT=local`): merchant sites on http://localhost may be verified.
-fn is_local(env: &Env) -> bool {
+fn is_local(env: &Scope<'_>) -> bool {
     env.var("SUB3_ENVIRONMENT").map(|v| v.to_string() == "local").unwrap_or(false)
 }
 
-/// The site the hosted pages run on: `SITE_ORIGIN`, https://sub3.dev by default.
-fn site(env: &Env) -> Result<auth::Site, ApiError> {
-    match env.var("SITE_ORIGIN") {
-        Ok(origin) => auth::Site::new(&origin.to_string()).ok_or_else(|| ApiError::internal("SITE_ORIGIN is invalid")),
-        Err(_) => Ok(auth::Site::production()),
+/// The site the hosted pages run on: `SITE` (`SANDBOX_SITE`), https://sub3.dev by default for production. The
+/// sandbox must name its own, so that its sign-ins and tokens are never production's.
+fn site(env: &Scope<'_>) -> Result<auth::Site, ApiError> {
+    match env.var("SITE") {
+        Ok(site) => auth::Site::new(&site).ok_or_else(|| ApiError::internal("SITE is invalid")),
+        Err(_) if !env.is_sandbox() => Ok(auth::Site::production()),
+        Err(_) => Err(ApiError::internal("SANDBOX_SITE is not configured")),
     }
 }
 
@@ -912,11 +921,11 @@ fn now() -> u64 {
     worker::Date::now().as_millis() / 1000
 }
 
-fn secret(env: &Env, name: &str) -> Result<String, ApiError> {
+fn secret(env: &Scope<'_>, name: &str) -> Result<String, ApiError> {
     secret_string(env, name)
 }
 
-fn secret_string(env: &Env, name: &str) -> Result<String, ApiError> {
+fn secret_string(env: &Scope<'_>, name: &str) -> Result<String, ApiError> {
     env.secret(name).map(|s| s.to_string()).map_err(|_| ApiError::internal(&format!("{name} is not configured")))
 }
 

@@ -103,7 +103,9 @@ are listed in [deployments/README.md](deployments/README.md).
    `SANDBOX_NETWORK` for the sandbox and staging), then run `node scripts/check-interfaces.mjs`.
 3. **Secrets**, once per Worker (`wrangler secret put`, in `server/`): `RPC_5042`, `RPC_5042002`, `AUTH_SECRET`,
    `JWT_KEYS`, `SANDBOX_AUTH_SECRET`, `SANDBOX_JWT_KEYS`. Staging (`--env staging`) needs `RPC_5042002` and the two
-   `SANDBOX_` ones, of its own.
+   `SANDBOX_` ones, of its own. `RPC_<chainId>` is a comma-separated list, tried in order, with Arc's public RPC
+   added last by the Worker: Alchemy first (`https://arc-mainnet.g.alchemy.com/v2/<key>`,
+   `https://arc-testnet.g.alchemy.com/v2/<key>`; the key is `alchemy_key` in the root `.env`, never committed).
 4. **Deploy.** `cd website && npm run deploy:staging`, test https://staging.sub3.dev/sandbox, then
    `npm run deploy`. Each builds the sites from the same checkout and deploys the Worker with them.
 5. Register the reserved handle `sub3` for sub3 itself.

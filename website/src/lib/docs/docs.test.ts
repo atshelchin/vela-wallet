@@ -172,7 +172,7 @@ describe('/docs (human.md)', () => {
 		expect(text).not.toMatch(/%[A-Z_]+%/);
 		expect(text).toContain('https://site.test/dashboard');
 		expect(text).toContain('https://api.test/.well-known/jwks.json');
-		expect(text).toContain('https://sub3-testnet.atshelchin.workers.dev');
+		expect(text).toContain('https://sandbox.sub3.dev');
 		// "Go live" names production itself, wherever the guide is served.
 		expect(text).toContain('`https://sub3.dev` and `https://api.sub3.dev`');
 	});

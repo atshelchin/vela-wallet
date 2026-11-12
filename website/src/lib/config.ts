@@ -18,7 +18,7 @@ export const API: string =
 	(import.meta.env.DEV || LOCAL
 		? 'http://127.0.0.1:8317'
 		: SANDBOX
-			? 'https://sub3-api-testnet.atshelchin.workers.dev'
+			? 'https://api-sandbox.sub3.dev'
 			: 'https://api.sub3.dev');
 
 /** The PeerConnect relay, mounted under the API's /relay. */
@@ -35,5 +35,5 @@ export const SITE: string =
 	(import.meta.env.DEV || LOCAL
 		? 'http://localhost:5317'
 		: SANDBOX
-			? 'https://sub3-testnet.atshelchin.workers.dev'
+			? 'https://sandbox.sub3.dev'
 			: 'https://sub3.dev');

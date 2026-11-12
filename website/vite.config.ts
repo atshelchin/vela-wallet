@@ -15,7 +15,7 @@ export default defineConfig(({ mode, command }) => {
 			(command === 'serve' || environment === 'local'
 				? 'http://127.0.0.1:8317'
 				: environment === 'sandbox'
-					? 'https://sub3-api-testnet.atshelchin.workers.dev'
+					? 'https://api-sandbox.sub3.dev'
 					: 'https://api.sub3.dev')
 	);
 	const ws = `${api.protocol === 'https:' ? 'wss:' : 'ws:'}//${api.host}`;

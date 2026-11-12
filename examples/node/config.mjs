@@ -23,12 +23,12 @@ export function entitlements(access, now = Math.floor(Date.now() / 1000)) {
 
 const SITES = {
 	production: 'https://sub3.dev',
-	sandbox: 'https://sub3-testnet.atshelchin.workers.dev',
+	sandbox: 'https://sandbox.sub3.dev',
 	local: 'http://localhost:5317'
 };
 const APIS = {
 	production: 'https://api.sub3.dev',
-	sandbox: 'https://sub3-api-testnet.atshelchin.workers.dev',
+	sandbox: 'https://api-sandbox.sub3.dev',
 	local: 'http://127.0.0.1:8317'
 };
 

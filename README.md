@@ -87,7 +87,7 @@ CI runs every suite in the first table.
 |---|---|---|
 | local | Arc Testnet (5042002), own contract `0x8B21…AaA0` | http://localhost:5317, http://127.0.0.1:8317 |
 | production | Arc Mainnet (5042) | https://sub3.dev, https://api.sub3.dev |
-| sandbox | Arc Testnet (5042002) | https://sub3-testnet.atshelchin.workers.dev, https://sub3-api-testnet.atshelchin.workers.dev |
+| sandbox | Arc Testnet (5042002) | https://sandbox.sub3.dev, https://api-sandbox.sub3.dev |
 
 Environments never share contracts, sessions, orders or credits. The v2 contract is deployed only for local
 development so far; sandbox and production (`deployments/5042002.json`, `5042.json`) have `address: null`; the old testnet contract `0xCC32…A418` has the previous ABI and is

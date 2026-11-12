@@ -28,7 +28,9 @@ contract Deploy is Script {
     address internal constant SUB3_TREASURY = 0xEf33771897CadcA768DE0e267dE4c328EBA0f7De;
     uint256 internal constant SAFE_THRESHOLD = 2;
     uint256 internal constant SAFE_OWNERS = 3;
-    bytes32 internal constant SALT = keccak256("sub3.checkout.v2");
+    /// The salt of this contract version. SALT_SUFFIX (e.g. "sandbox") gives an environment its own contract when
+    /// it shares the treasury with another one: the salt is then keccak256("sub3.checkout.v2.sandbox").
+    string internal constant SALT_LABEL = "sub3.checkout.v2";
 
     function token(uint256 chainId) internal view returns (address) {
         if (chainId == 5042 || chainId == 5042002) return 0x3600000000000000000000000000000000000000;
@@ -53,12 +55,14 @@ contract Deploy is Script {
         require(stablecoin.code.length > 0, "Deploy: stablecoin has no code on this chain");
         require(CREATE2_FACTORY.code.length > 0, "Deploy: no CREATE2 factory on this chain");
 
+        string memory suffix = vm.envOr("SALT_SUFFIX", string(""));
+        bytes32 salt = keccak256(bytes(bytes(suffix).length == 0 ? SALT_LABEL : string.concat(SALT_LABEL, ".", suffix)));
         bytes32 initCode = keccak256(abi.encodePacked(type(Sub3Checkout).creationCode, abi.encode(treasury)));
-        checkout = Sub3Checkout(vm.computeCreate2Address(SALT, initCode, CREATE2_FACTORY));
+        checkout = Sub3Checkout(vm.computeCreate2Address(salt, initCode, CREATE2_FACTORY));
 
         vm.startBroadcast();
         (, address broadcaster,) = vm.readCallers();
-        if (address(checkout).code.length == 0) new Sub3Checkout{salt: SALT}(treasury);
+        if (address(checkout).code.length == 0) new Sub3Checkout{salt: salt}(treasury);
         bool initialized = address(checkout.token()) != address(0);
         // The treasury sets the token. A Safe does it in its own transaction; an EOA treasury (local, testnets) here.
         if (!initialized && broadcaster == treasury) {

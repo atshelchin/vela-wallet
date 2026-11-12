@@ -3,14 +3,14 @@
   "chainId": 5042002,
   "name": "Arc Testnet",
   "abi": "interfaces/abi/Sub3Checkout.v2.json",
-  "salt": "sub3.checkout.v2",
-  "initialized": false,
-  "address": null,
+  "salt": "sub3.checkout.v2.sandbox",
+  "initialized": true,
+  "address": "0xaBc3a2898E289679300e4112cf357Ff215b3ba32",
   "token": "0x3600000000000000000000000000000000000000",
   "decimals": 6,
-  "treasury": "0xEf33771897CadcA768DE0e267dE4c328EBA0f7De",
-  "deployTx": null,
-  "block": null,
-  "api": "https://sub3-api-testnet.atshelchin.workers.dev",
-  "site": "https://sub3-testnet.atshelchin.workers.dev"
+  "treasury": "0xE66a3464D54353582Fa323215ce3E88Bb209d623",
+  "deployTx": "0xf8526be33d51217310bb070b00045ebb4483fe5b0a9bd88fe07a794549d2f8dd",
+  "block": 72015177,
+  "api": "https://api-sandbox.sub3.dev",
+  "site": "https://sandbox.sub3.dev"
 }

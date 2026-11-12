@@ -47,7 +47,15 @@ export class Ledger extends DurableObject {
 export default {
 	fetch(request, env) {
 		// Only /api/* and /.well-known/sub3.json reach the Worker (assets.run_worker_first); the rest is static.
-		const ledger = env.LEDGER.get(env.LEDGER.idFromName(scopeOf(configuration(env))));
+		const config = configuration(env);
+		if (new URL(request.url).pathname === '/.well-known/sub3.json') {
+			// Answered here, not by the Durable Object: sub3 checks it with a short timeout.
+			return Response.json(
+				{ merchant: config.product.split('/')[0], logo: '/logo.svg' },
+				{ headers: { 'Cache-Control': 'public, max-age=300' } }
+			);
+		}
+		const ledger = env.LEDGER.get(env.LEDGER.idFromName(scopeOf(config)));
 		return ledger.fetch(request);
 	}
 };

@@ -49,8 +49,8 @@ test('sandbox selects its own default URLs and rejects an invalid environment', 
 	vi.stubEnv('PUBLIC_SUB3_SITE', undefined);
 	vi.resetModules();
 	const config = await import('./config');
-	expect(config.API).toBe('https://sub3-api-testnet.atshelchin.workers.dev');
-	expect(config.SITE).toBe('https://sub3-testnet.atshelchin.workers.dev');
+	expect(config.API).toBe('https://api-sandbox.sub3.dev');
+	expect(config.SITE).toBe('https://sandbox.sub3.dev');
 	vi.stubEnv('PUBLIC_SUB3_ENVIRONMENT', 'sandobx');
 	vi.resetModules();
 	await expect(import('./config')).rejects.toThrow(

@@ -23,6 +23,8 @@ const PRODUCT_CACHE_SECONDS: u32 = 10;
 const STATS_CACHE_SECONDS: u32 = 30;
 /// How long a merchant domain verification (§4), passed or failed, is reused.
 const VERIFICATION_CACHE_SECONDS: u32 = 600;
+/// A failed check is kept only briefly, so that a site that was slow or just deployed is checked again soon.
+const FAILED_VERIFICATION_CACHE_SECONDS: u32 = 60;
 /// How long a merchant's website may take to answer a verification.
 const VERIFICATION_TIMEOUT_MS: u64 = 3_000;
 /// Browsers may keep a verified logo for a day.
@@ -809,8 +811,8 @@ struct Verified {
     logo: Vec<u8>,
 }
 
-/// Whether `url`'s domain vouches for `handle`. The result, passed or failed, is kept in Cloudflare's cache for
-/// VERIFICATION_CACHE_SECONDS, keyed by handle and url so that a changed url is checked again at once. The cache
+/// Whether `url`'s domain vouches for `handle`. The result is kept in Cloudflare's cache (VERIFICATION_CACHE_SECONDS
+/// when passed, FAILED_VERIFICATION_CACHE_SECONDS when failed), keyed by handle and url so that a changed url is checked again at once. The cache
 /// entry carries the logo, which the logo endpoint serves. Never fails: any problem means "not verified".
 async fn verification(handle: &str, url: &str, with_logo: bool, local: bool) -> Option<Verified> {
     let (site, domain) = logic::verification_site(url, local)?;
@@ -856,7 +858,8 @@ fn verification_entry(result: Option<&Verified>) -> Option<Response> {
             entry
         }
     };
-    entry.headers_mut().set("Cache-Control", &format!("public, max-age={VERIFICATION_CACHE_SECONDS}")).ok()?;
+    let seconds = if result.is_some() { VERIFICATION_CACHE_SECONDS } else { FAILED_VERIFICATION_CACHE_SECONDS };
+    entry.headers_mut().set("Cache-Control", &format!("public, max-age={seconds}")).ok()?;
     Some(entry)
 }
 

@@ -11,7 +11,7 @@ Durable Object per environment and product, so receipts are credited once and cr
 
 ## Deploy
 
-1. Create your merchant and product **on the sandbox** (https://sub3-testnet.atshelchin.workers.dev/dashboard, or
+1. Create your merchant and product **on the sandbox** (https://sandbox.sub3.dev/dashboard, or
    the CLI with `SUB3_ENVIRONMENT=sandbox`).
 2. Set `SUB3_PRODUCT` and `APP_ORIGIN` (your Worker's `https://…workers.dev` origin, exactly) in `wrangler.jsonc`.
    If your item keys differ from `basic`/`pro`/`forever`, edit `../node/config.mjs`.

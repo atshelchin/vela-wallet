@@ -180,7 +180,7 @@ Base URL:
 | Environment | URL |
 |---|---|
 | Production | `https://api.sub3.dev` |
-| Sandbox | The `api` field of `deployments/5042002.json` (currently `https://sub3-api-testnet.atshelchin.workers.dev`) |
+| Sandbox | The `api` field of `deployments/5042002.json` (currently `https://api-sandbox.sub3.dev`) |
 
 This document uses the production URLs (`https://api.sub3.dev`, `https://sub3.dev`); in the sandbox, replace them with
 the `api` and `site` values of `deployments/5042002.json`.
@@ -423,7 +423,7 @@ Site:
 | Environment | URL |
 |---|---|
 | Production | `https://sub3.dev` |
-| Sandbox | The `site` field of `deployments/5042002.json` (currently `https://sub3-testnet.atshelchin.workers.dev`) |
+| Sandbox | The `site` field of `deployments/5042002.json` (currently `https://sandbox.sub3.dev`) |
 
 ### 3.1 How pages are opened, and how results come back
 
@@ -530,7 +530,7 @@ The same rules apply to both:
    - `logo` resolves, relative to the `sub3.json` URL, to the same origin: a path such as `/logo.png`, or an
      absolute `https://<domain>/…` URL.
    - The logo answers 200 with a `png`, `jpeg`, `webp` or `svg` content type and is at most 256 KB.
-4. Results, passed or failed, are cached for 10 minutes. Changing the merchant `url` is checked again at once.
+4. A passed check is cached for 10 minutes, a failed one for 1 minute. Changing the merchant `url` is checked again at once.
 
 Why not just read `/logo.png`: an impostor could set its url to someone else's website and borrow their logo. Only
 whoever controls the domain can place `sub3.json` there, so the file is required.

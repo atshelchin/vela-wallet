@@ -55,6 +55,7 @@ NETWORK = '''
 # `wrangler secret put RPC_5042002 --env testnet`, and AUTH_SECRET and JWT_KEYS likewise.
 [env.testnet]
 name = "sub3-api-testnet"
+routes = [{ pattern = "api-sandbox.sub3.dev", custom_domain = true }]
 
 [env.testnet.durable_objects]
 bindings = [{ name = "ROOMS", class_name = "Room" }]
@@ -81,12 +82,12 @@ simple = { limit = 120, period = 60 }
 
 [env.testnet.vars]
 SUB3_ENVIRONMENT = "sandbox"
-SITE_ORIGIN = "https://sub3-testnet.atshelchin.workers.dev"
-# The contract must be set to the Sub3Checkout v2 address after its deployment (deployments/5042002.json). Never set
-# it to the retired pre-v2 contract 0xCC327d39B93510595acdcf32a17e4ec6cb61A418: the API reads only the v2 ABI.
+SITE_ORIGIN = "https://sandbox.sub3.dev"
+# The contract is the sandbox's Sub3Checkout v2 (deployments/5042002.json). Never set it to the retired pre-v2
+# contract 0xCC327d39B93510595acdcf32a17e4ec6cb61A418: the API reads only the v2 ABI.
 NETWORK = '''
 { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
-  "contract": "", "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
+  "contract": "0xaBc3a2898E289679300e4112cf357Ff215b3ba32", "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
   "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
               "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
 '''

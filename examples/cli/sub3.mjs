@@ -37,12 +37,12 @@ import abi from '../../interfaces/abi/Sub3Checkout.v2.json' with { type: 'json' 
 const DEFAULT_ENVIRONMENT = 'production';
 export const APIS = {
 	production: 'https://api.sub3.dev',
-	sandbox: 'https://sub3-api-testnet.atshelchin.workers.dev',
+	sandbox: 'https://api-sandbox.sub3.dev',
 	local: 'http://127.0.0.1:8317'
 };
 const SITES = {
 	production: 'https://sub3.dev',
-	sandbox: 'https://sub3-testnet.atshelchin.workers.dev',
+	sandbox: 'https://sandbox.sub3.dev',
 	local: 'http://localhost:5317'
 };
 

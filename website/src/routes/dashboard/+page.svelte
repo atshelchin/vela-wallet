@@ -406,10 +406,8 @@
 
 <main class="page stack">
 	<header class="top">
-		<div class="row left">
-			<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
-			<EnvironmentSwitch />
-		</div>
+		<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
+		<div class="network"><EnvironmentSwitch /></div>
 		{#if link}
 			<div class="row account">
 				{#if link.kind === 'local'}<span class="pill">Local test wallet</span>{/if}
@@ -965,21 +963,42 @@
 </main>
 
 <style>
-	.home {
-		color: var(--text);
-		display: inline-flex;
-	}
 	.top {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		height: 72px;
-	}
-	.left {
 		gap: 16px;
+		min-height: 72px;
+	}
+	.home {
+		color: var(--text);
+		display: inline-flex;
+		flex: none;
 	}
 	.account {
 		gap: 6px;
+		margin-left: auto;
+		flex-wrap: nowrap;
+	}
+	/* Phones: the logo and the wallet on the first line, the network switch across the second. */
+	@media (max-width: 600px) {
+		.top {
+			flex-wrap: wrap;
+			row-gap: 12px;
+			min-height: 0;
+			padding: 14px 0 8px;
+		}
+		.network {
+			order: 3;
+			flex: 1 0 100%;
+		}
+		.network :global(.switch) {
+			display: flex;
+		}
+		.network :global(.switch a) {
+			flex: 1;
+			text-align: center;
+			padding: 6px 12px;
+		}
 	}
 	.globals {
 		margin: 0;

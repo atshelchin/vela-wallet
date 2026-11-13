@@ -1,0 +1,7 @@
+{
+  "name": "signthis.dev",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "packageManager": "bun@1.4.4"
+}

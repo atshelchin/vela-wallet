@@ -5,7 +5,13 @@ import { env } from 'cloudflare:workers';
 import type { RequestHandler } from './$types';
 import { pass, unavailable } from '#lib/server/proxy.ts';
 
-const METHODS = new Set(['eth_getCode', 'eth_getStorageAt', 'eth_call', 'eth_chainId']);
+const METHODS = new Set([
+	'eth_getCode',
+	'eth_getStorageAt',
+	'eth_call',
+	'eth_chainId',
+	'eth_getBlockByNumber'
+]);
 
 /** Chain ID → Alchemy network (`https://<network>.g.alchemy.com/v2/<key>`). */
 const ALCHEMY: Record<string, string> = {

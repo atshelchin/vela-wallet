@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import Findings from '#lib/components/Findings.svelte';
+	import Rendering from '#lib/components/Rendering.svelte';
 	import { createInspect, InspectEvent } from '#lib/core/inspect.ts';
 
 	const inspect = await createInspect();
@@ -67,10 +68,26 @@
 					<option value="TrustChannel">no: trust Sourcify's or Blockscout's verification</option>
 				</select>
 			</label>
-			{#if view.settings_error}
-				<p class="error-text" role="alert">{view.settings_error}</p>
-			{/if}
 		</fieldset>
+
+		<fieldset>
+			<legend>ERC-7730 descriptors</legend>
+			<label>
+				ERC-8176 auditors you trust (addresses, optional)
+				<input
+					spellcheck="false"
+					placeholder="0x…, 0x…"
+					value={view.auditors}
+					oninput={(e) => inspect.dispatch(InspectEvent.auditorsChanged(e.currentTarget.value))}
+				/>
+			</label>
+			<p class="muted hint">
+				No auditor is trusted by default. Without one, every descriptor is shown as a preview.
+			</p>
+		</fieldset>
+		{#if view.settings_error}
+			<p class="error-text" role="alert">{view.settings_error}</p>
+		{/if}
 
 		<div class="actions">
 			<button disabled={!view.can_inspect}>Inspect</button>
@@ -119,6 +136,30 @@
 							risks={contract.risks}
 							inferences={contract.inferences}
 							factsTitle="Facts established for this contract"
+							level={4}
+						/>
+					{/if}
+				</section>
+			{/each}
+
+			{#each report.readable as section, i (i)}
+				<section class="contract" data-testid="readable" aria-label={section.title}>
+					<h3>ERC-7730 · {section.title}</h3>
+					{#if section.status.kind === 'NoChain'}
+						<p class="muted">
+							Not rendered: the request names no chain. Enter a chain ID above and inspect again.
+						</p>
+					{:else if section.status.kind === 'Pending'}
+						<p role="status" data-testid="progress">{section.status.step}</p>
+					{:else}
+						{#if section.display}
+							<Rendering display={section.display} />
+						{/if}
+						<Findings
+							facts={section.facts}
+							risks={section.risks}
+							inferences={section.inferences}
+							factsTitle="Facts about the descriptor"
 							level={4}
 						/>
 					{/if}
@@ -177,5 +218,9 @@
 	}
 	.muted {
 		color: #666;
+	}
+	.hint {
+		margin: 0;
+		font-size: 0.9rem;
 	}
 </style>

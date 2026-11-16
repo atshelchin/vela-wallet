@@ -16,6 +16,7 @@ use facet::Facet;
 use super::{
     Slot,
     contracts::{self, ContractSection},
+    rendering::ReadableSection,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,9 +28,10 @@ use crate::sign_request::{
 
 /// Shown with every result. Classification is not a safety check.
 pub const SCOPE: &str = "This is a classification, not a safety check. It identifies what kind \
-     of signature is requested, what the request literally contains and, for contract calls, \
-     where the called code's sources and ABI come from. Calldata is not decoded and nothing is \
-     simulated, so an empty risk list does not mean the request is safe.";
+     of signature is requested, what the request literally contains, where called code's sources \
+     and ABI come from and, where the ERC-7730 registry has a descriptor, how that descriptor's \
+     author describes the request. Nothing is simulated, so an empty risk list does not mean the \
+     request is safe.";
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Report {
@@ -42,6 +44,8 @@ pub struct Report {
     pub inferences: Vec<Finding>,
     /// One section per called contract: where its sources and ABI come from.
     pub contracts: Vec<ContractSection>,
+    /// One section per call or typed message: its ERC-7730 rendering.
+    pub readable: Vec<ReadableSection>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -105,6 +109,7 @@ pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
         risks: r.risks,
         inferences: r.inferences,
         contracts: slots.iter().map(contracts::section).collect(),
+        readable: Vec::new(),
     }
 }
 
@@ -317,8 +322,9 @@ impl Builder {
             } => self.inference(
                 format!("{prefix}contract call"),
                 format!(
-                    "Calls function {selector} on {}. The calldata is not decoded here; the \
-                     contract check below identifies the function where it can.",
+                    "Calls function {selector} on {}. The contract check below identifies the \
+                     function where it can, and the ERC-7730 section renders the arguments where \
+                     a descriptor exists.",
                     to.unwrap_or("the recipient")
                 ),
             ),
@@ -454,9 +460,10 @@ impl Builder {
             ),
         }
         self.inference(
-            "The account's own call is not decoded",
+            "The account's own call is interpreted by its code",
             "callData is interpreted by the smart account's code, which varies by account \
-             implementation; what it would execute is not known yet.",
+             implementation; it is rendered below only if the ERC-7730 registry describes \
+             that account.",
         );
     }
 }

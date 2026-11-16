@@ -1,6 +1,6 @@
 /**
  * Shell adapter for `elume_core::inspect`. Classification, the contract
- * checks and the sorting of their results into facts, risks and inferences
+ * checks, ERC-7730 rendering and ERC-8176 attestation checks, and the sorting of their results into facts, risks and inferences
  * all happen in the core; this file only moves bytes and performs the I/O
  * the core asks for (effects.ts, solc.ts).
  */
@@ -14,11 +14,15 @@ import { InspectCore, loadCore } from './wasm.ts';
 export type {
 	CompileMode,
 	ContractSection,
+	DisplayRow,
+	DisplayView,
 	ErrorView,
 	Fact,
 	Finding,
+	ReadableSection,
 	Report,
 	ResultView,
+	Standing,
 	ViewModel as InspectView
 } from './generated/inspect/inspect.ts';
 
@@ -27,6 +31,7 @@ export const InspectEvent = {
 	chainChanged: I.eventChainChanged,
 	rpcChanged: I.eventRpcChanged,
 	compileModeChanged: I.eventCompileModeChanged,
+	auditorsChanged: I.eventAuditorsChanged,
 	inspect: I.eventInspect,
 	clear: I.eventClear
 };

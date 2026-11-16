@@ -42,9 +42,39 @@ The shell only performs the effects:
 
 | Effect    | Browser                                                     | Worker (secret)                           |
 |-----------|-------------------------------------------------------------|-------------------------------------------|
-| `Http`    | `fetch` (Sourcify, Blockscout, 4byte)                       |                                           |
+| `Http`    | `fetch` (Sourcify, Blockscout, 4byte, ERC-7730 registry)    |                                           |
 | `Rpc`     | `fetch` to your or a public RPC                             | `/api/rpc/{chain}` → Alchemy (`alchemy_key`) |
 | `Compile` | solc in a worker, sha256-checked (`src/lib/core/solc.ts`)   |                                           |
+
+## ERC-7730 clear signing
+
+`elume_core::clear_signing` is elume's own Rust port of the reference
+implementation (`@ethereum-sourcify/clear-signing` 0.3, which onay uses), and
+`elume_core::readable` supplies it over the same effects:
+
+- descriptors and indexes come from the official registry on GitHub
+  (`ethereum/clear-signing-erc7730-registry`), never from
+  ethereum-data.getvela.app;
+- a rendering is the descriptor author's account. ERC-8176 attestations are
+  checked only for auditors the user lists (none by default): signature,
+  descriptor hash, expiry against the latest mainnet block, and EAS revocation;
+- when the registry has nothing, ERC-20 `transfer` / `approve` are rendered with a bundled template, chosen by selector
+  alone and reported as an inference;
+- a call to a proxy is rendered again with descriptors bound to the
+  implementation once the contract check finds it.
+
+The port is checked differentially against the reference: every real
+transaction and typed message in the registry's tests and every attestation in
+its `sigs/` (3898 cases at registry commit `3bebbd0`). A curated subset is
+committed as `clear_signing/fixtures/reference_cases.json`; the full run is:
+
+```sh
+git clone https://github.com/ethereum/clear-signing-erc7730-registry reg
+npm pack @ethereum-sourcify/clear-signing@0.3.0   # unpack; npm install in it
+node rust/tools/erc7730-oracle.mjs <package dir> reg cases.jsonl
+ELUME_7730_REGISTRY=reg ELUME_7730_CASES=cases.jsonl \
+  cargo test -p elume-core differential -- --ignored --nocapture
+```
 
 ## The rule
 

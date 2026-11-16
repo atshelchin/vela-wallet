@@ -5,8 +5,11 @@
 //! InputChanged / ChainChanged / RpcChanged / CompileModeChanged ─► inputs updated
 //!                                    (an earlier result is kept, marked stale)
 //! Inspect ─► classify(input) ─► report | error
-//!         └► one contract_source::check per called contract, concurrently;
-//!            progress and results arrive as CheckStep / CheckDone
+//!         ├► one contract_source::check per called contract, concurrently;
+//!         │  progress and results arrive as CheckStep / CheckDone
+//!         └► the ERC-7730 registry index (IndexLoaded), then one rendering
+//!            per call or typed message (ReadDone); a call to a proxy is
+//!            rendered again once its check names the implementation
 //! Clear   ─► back to empty
 //! ```
 //!
@@ -14,6 +17,8 @@
 //! - [`crate::sign_request::classify`] decides what kind of request it is;
 //! - [`crate::contract_source::check`] establishes where a called contract's
 //!   sources and ABI come from (the first analysis step for contract calls);
+//! - [`crate::readable`] renders a request as its ERC-7730 descriptor
+//!   describes it, and checks the descriptor's ERC-8176 attestations;
 //! - [`report`] and [`contracts`] sort what those established into verified
 //!   facts, potential risks and uncertain inferences, with the words to say it;
 //! - the shell performs effects and renders the [`ViewModel`].
@@ -21,7 +26,12 @@
 //! Nothing in the view is, or may read as, a verdict that a request is safe.
 
 mod contracts;
+#[cfg(test)]
+mod flow_tests;
+mod rendering;
 mod report;
+
+use std::sync::Arc;
 
 use crux_core::{
     App, Command,
@@ -31,12 +41,17 @@ use crux_core::{
 use facet::Facet;
 use serde::{Deserialize, Serialize};
 
+use crate::clear_signing::{self as cs, DescriptorSource, Index, value};
 use crate::contract_source::{
-    self, CompileMode, CompileRequest, ContractCheck, HttpGet, RpcCall, Settings, Step,
+    self, CompileMode, CompileRequest, ContractCheck, HttpGet, ProxyView, RpcCall, Settings, Step,
 };
-use crate::sign_request::{CallKind, Classified, ClassifyError, SignRequest, classify};
+use crate::readable::{self, Live, Readable};
+use crate::sign_request::{
+    CallKind, Classified, ClassifyError, SignRequest, TypedDataVersion, classify,
+};
 
 pub use contracts::{ContractSection, SectionStatus};
+pub use rendering::{DisplayRow, DisplayView, ReadableSection, Standing};
 pub use report::{ErrorView, Fact, Finding, Report, SCOPE};
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -49,6 +64,9 @@ pub enum Event {
     RpcChanged(String),
     /// Compile in the browser, or trust Sourcify's / Blockscout's verification.
     CompileModeChanged(CompileMode),
+    /// The ERC-8176 auditors whose attestations the user trusts: addresses,
+    /// separated by commas or whitespace (empty: none).
+    AuditorsChanged(String),
     Inspect,
     Clear,
 
@@ -67,7 +85,40 @@ pub enum Event {
         index: usize,
         check: Box<ContractCheck>,
     },
+    #[serde(skip)]
+    #[facet(skip)]
+    IndexLoaded {
+        run: u64,
+        #[facet(opaque)]
+        index: Shared<Result<Index, String>>,
+    },
+    #[serde(skip)]
+    #[facet(skip)]
+    ReadDone {
+        run: u64,
+        index: usize,
+        #[facet(opaque)]
+        readable: Shared<Readable>,
+        /// The implementation the rendering was made with, for a proxy.
+        implementation: Option<String>,
+    },
 }
+
+/// A core-internal payload, compared by identity.
+#[derive(Debug)]
+pub struct Shared<T>(Arc<T>);
+
+impl<T> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+impl<T> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl<T> Eq for Shared<T> {}
 
 #[effect(facet_typegen)]
 pub enum Effect {
@@ -83,7 +134,8 @@ pub struct ViewModel {
     pub chain: String,
     pub rpc: String,
     pub compile_mode: CompileMode,
-    /// Why the chain or RPC field cannot be used, if it cannot.
+    pub auditors: String,
+    /// Why the chain, RPC or auditors field cannot be used, if it cannot.
     pub settings_error: Option<String>,
     pub can_inspect: bool,
     /// An input changed since the shown result was produced.
@@ -112,6 +164,7 @@ struct Inputs {
     chain: String,
     rpc: String,
     compile_mode: CompileMode,
+    auditors: String,
 }
 
 impl Default for Inputs {
@@ -121,6 +174,7 @@ impl Default for Inputs {
             chain: String::new(),
             rpc: String::new(),
             compile_mode: CompileMode::Browser,
+            auditors: String::new(),
         }
     }
 }
@@ -130,6 +184,34 @@ struct Inspection {
     inputs: Inputs,
     outcome: Result<Classified, ClassifyError>,
     slots: Vec<Slot>,
+    /// The registry index: `None` while it loads.
+    index: Option<Result<Arc<Index>, String>>,
+    readings: Vec<Reading>,
+}
+
+/// One call or typed message to render with its ERC-7730 descriptor.
+#[derive(Debug, Clone)]
+pub(crate) struct Reading {
+    pub label: String,
+    pub target: Target,
+    pub state: ReadState,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Target {
+    Call(cs::Tx),
+    Typed(cs::TypedData),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum ReadState {
+    NoChain,
+    Waiting,
+    Running,
+    Done {
+        readable: Shared<Readable>,
+        implementation: Option<String>,
+    },
 }
 
 /// One called contract and where its check is.
@@ -165,6 +247,7 @@ impl App for Inspect {
             Event::ChainChanged(chain) => model.inputs.chain = chain,
             Event::RpcChanged(rpc) => model.inputs.rpc = rpc,
             Event::CompileModeChanged(mode) => model.inputs.compile_mode = mode,
+            Event::AuditorsChanged(auditors) => model.inputs.auditors = auditors,
             Event::Inspect => return inspect(model),
             Event::Clear => {
                 // Keep the settings; a new run number drops checks still in flight.
@@ -190,6 +273,37 @@ impl App for Inspect {
                     return Command::done();
                 };
                 slot.state = SlotState::Done(check);
+                return render().and(Command::all(schedule(model)));
+            }
+            Event::IndexLoaded { run, index } => {
+                let Some(last) = model.last.as_mut().filter(|_| run == model.run) else {
+                    return Command::done();
+                };
+                last.index = Some(match &*index.0 {
+                    Ok(index) => Ok(Arc::new(index.clone())),
+                    Err(reason) => Err(reason.clone()),
+                });
+                return render().and(Command::all(schedule(model)));
+            }
+            Event::ReadDone {
+                run,
+                index,
+                readable,
+                implementation,
+            } => {
+                let Some(reading) = model
+                    .last
+                    .as_mut()
+                    .filter(|_| run == model.run)
+                    .and_then(|last| last.readings.get_mut(index))
+                else {
+                    return Command::done();
+                };
+                reading.state = ReadState::Done {
+                    readable,
+                    implementation,
+                };
+                return render().and(Command::all(schedule(model)));
             }
         }
         render()
@@ -202,6 +316,7 @@ impl App for Inspect {
             chain: inputs.chain.clone(),
             rpc: inputs.rpc.clone(),
             compile_mode: inputs.compile_mode,
+            auditors: inputs.auditors.clone(),
             settings_error: settings_error(inputs),
             can_inspect: !inputs.request.trim().is_empty() && settings_error(inputs).is_none(),
             stale: model
@@ -213,8 +328,20 @@ impl App for Inspect {
                 Some(Inspection {
                     outcome: Ok(classified),
                     slots,
+                    index,
+                    readings,
                     ..
-                }) => ResultView::Classified(report::report(classified, slots)),
+                }) => {
+                    let index = index
+                        .as_ref()
+                        .map(|i| i.as_ref().map(|_| ()).map_err(String::as_str));
+                    let mut report = report::report(classified, slots);
+                    report.readable = readings
+                        .iter()
+                        .map(|r| rendering::section(r, index))
+                        .collect();
+                    ResultView::Classified(report)
+                }
                 Some(Inspection {
                     outcome: Err(error),
                     ..
@@ -271,12 +398,223 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             });
         }));
     }
+    let readings = outcome
+        .as_ref()
+        .map_or_else(|_| Vec::new(), |c| readings(c, fallback));
+    if readings
+        .iter()
+        .any(|r| !matches!(r.state, ReadState::NoChain))
+    {
+        commands.push(Command::new(move |ctx| async move {
+            let index = readable::load_index(&ctx).await;
+            ctx.send_event(Event::IndexLoaded {
+                run,
+                index: Shared(Arc::new(index)),
+            });
+        }));
+    }
     model.last = Some(Inspection {
         inputs,
         outcome,
         slots,
+        index: None,
+        readings,
     });
     Command::all(commands)
+}
+
+/// Starts each rendering that can start: once the index is in, and again
+/// for a proxy whose implementation the check found after a first rendering
+/// without it found no registry descriptor.
+fn schedule(model: &mut Model) -> Vec<Command<Effect, Event>> {
+    let run = model.run;
+    let Some(last) = model.last.as_mut() else {
+        return Vec::new();
+    };
+    let Some(Ok(index)) = &last.index else {
+        return Vec::new();
+    };
+    let implementations: Vec<(u64, String, String)> = last
+        .slots
+        .iter()
+        .filter_map(|slot| match &slot.state {
+            SlotState::Done(check) => match &check.proxy {
+                ProxyView::Proxy { implementation, .. } => Some((
+                    slot.chain_id?,
+                    slot.address.to_ascii_lowercase(),
+                    implementation.to_ascii_lowercase(),
+                )),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    let auditors = auditors(&last.inputs.auditors).unwrap_or_default();
+    let mut commands = Vec::new();
+    for (i, reading) in last.readings.iter_mut().enumerate() {
+        let implementation = match &reading.target {
+            Target::Call(tx) => implementations
+                .iter()
+                .find(|(chain, proxy, _)| *chain == tx.chain_id && *proxy == tx.to)
+                .map(|(.., implementation)| implementation.clone()),
+            Target::Typed(_) => None,
+        };
+        let start = match &reading.state {
+            ReadState::Waiting => true,
+            ReadState::Done {
+                readable,
+                implementation: None,
+            } => {
+                implementation.is_some()
+                    && !matches!(readable.0.source, Some(DescriptorSource::Registry { .. }))
+            }
+            _ => false,
+        };
+        if !start {
+            continue;
+        }
+        reading.state = ReadState::Running;
+        let chain_id = match &reading.target {
+            Target::Call(tx) => Some(tx.chain_id),
+            Target::Typed(td) => td.domain.get("chainId").and_then(value::chain_id),
+        };
+        let settings = Settings {
+            user_rpcs: user_rpc(&last.inputs.rpc)
+                .zip(chain_id)
+                .map(|(url, chain)| (chain, url))
+                .into_iter()
+                .collect(),
+            ..Settings::default()
+        };
+        let (target, index, implementations, auditors) = (
+            reading.target.clone(),
+            index.clone(),
+            implementations.clone(),
+            auditors.clone(),
+        );
+        commands.push(Command::new(move |ctx| async move {
+            let live = Live::new(&ctx, &settings);
+            let readable = match &target {
+                Target::Call(tx) => {
+                    live.format_call(&index, tx, &implementations, &auditors)
+                        .await
+                }
+                Target::Typed(td) => live.format_typed(&index, td, &auditors).await,
+            };
+            ctx.send_event(Event::ReadDone {
+                run,
+                index: i,
+                readable: Shared(Arc::new(readable)),
+                implementation,
+            });
+        }));
+    }
+    commands
+}
+
+/// What to render with ERC-7730: every call with calldata, a user
+/// operation's call data (to its account), and v3/v4 typed data.
+fn readings(classified: &Classified, fallback: Option<u64>) -> Vec<Reading> {
+    let call = |label: String,
+                chain: Option<u64>,
+                to: &str,
+                data: Option<&str>,
+                value: Option<&str>,
+                from: Option<&str>| {
+        let data = value::decode_hex(data?).filter(|d| d.len() >= 4)?;
+        let chain = chain.or(fallback);
+        let to = to.to_ascii_lowercase();
+        Some(Reading {
+            label,
+            state: if chain.is_some() {
+                ReadState::Waiting
+            } else {
+                ReadState::NoChain
+            },
+            target: Target::Call(cs::Tx {
+                chain_id: chain.unwrap_or_default(),
+                to,
+                data,
+                value: value.and_then(value::parse_bigint),
+                from: from.map(str::to_ascii_lowercase),
+            }),
+        })
+    };
+    match &classified.request {
+        SignRequest::Transaction(tx) => tx
+            .to
+            .as_deref()
+            .and_then(|to| {
+                call(
+                    "Transaction".into(),
+                    tx.chain_id,
+                    to,
+                    tx.data.as_deref(),
+                    tx.value.as_deref(),
+                    tx.from.as_deref(),
+                )
+            })
+            .into_iter()
+            .collect(),
+        SignRequest::Calls(batch) => batch
+            .calls
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                call(
+                    format!("Call {}", i + 1),
+                    batch.chain_id,
+                    c.to.as_deref()?,
+                    c.data.as_deref(),
+                    c.value.as_deref(),
+                    batch.from.as_deref(),
+                )
+            })
+            .collect(),
+        SignRequest::UserOperation(op) => call(
+            "User operation call data".into(),
+            op.chain_id,
+            &op.sender,
+            Some(&op.call_data),
+            None,
+            Some(&op.sender),
+        )
+        .into_iter()
+        .collect(),
+        SignRequest::TypedData(td) if td.version != TypedDataVersion::V1 => {
+            let Ok(json) = serde_json::from_str::<serde_json::Value>(&td.json) else {
+                return Vec::new();
+            };
+            vec![Reading {
+                label: "Typed data".into(),
+                state: ReadState::Waiting,
+                target: Target::Typed(cs::TypedData {
+                    account: td.signer.to_ascii_lowercase(),
+                    types: json.get("types").cloned().unwrap_or_default(),
+                    primary_type: json
+                        .get("primaryType")
+                        .and_then(|p| p.as_str())
+                        .unwrap_or_default()
+                        .to_owned(),
+                    domain: json.get("domain").cloned().unwrap_or_default(),
+                    message: json.get("message").cloned().unwrap_or_default(),
+                }),
+            }]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The auditors field as addresses.
+fn auditors(text: &str) -> Result<Vec<String>, String> {
+    text.split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|a| !a.is_empty())
+        .map(|a| {
+            value::address(a)
+                .map(|bytes| value::checksum(&bytes))
+                .ok_or_else(|| format!("\"{a}\" is not an auditor address"))
+        })
+        .collect()
 }
 
 /// The contracts a request calls: what the analysis has to identify.
@@ -361,7 +699,10 @@ fn settings_error(inputs: &Inputs) -> Option<String> {
         || rpc.starts_with("https://")
         || rpc.starts_with("http://localhost")
         || rpc.starts_with("http://127.0.0.1");
-    (!valid).then(|| "The RPC must be an https:// URL (or http://localhost).".to_owned())
+    if !valid {
+        return Some("The RPC must be an https:// URL (or http://localhost).".to_owned());
+    }
+    auditors(&inputs.auditors).err()
 }
 
 #[cfg(test)]

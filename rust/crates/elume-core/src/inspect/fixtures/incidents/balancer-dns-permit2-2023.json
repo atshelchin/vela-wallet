@@ -30,5 +30,10 @@
       "0xa7A13659692239c143daE313a0116D5b5C18d26C",
       "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"PermitBatch\":[{\"name\":\"details\",\"type\":\"PermitDetails[]\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"sigDeadline\",\"type\":\"uint256\"}],\"PermitDetails\":[{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"amount\",\"type\":\"uint160\"},{\"name\":\"expiration\",\"type\":\"uint48\"},{\"name\":\"nonce\",\"type\":\"uint48\"}]},\"primaryType\":\"PermitBatch\",\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\"},\"message\":{\"details\":[{\"token\":\"0xba100000625a3754423978a60c9317c58a424e3D\",\"amount\":\"146150163733090291820368483271628301965593254297\",\"expiration\":\"1725925387772\",\"nonce\":\"0\"},{\"token\":\"0x6B175474E89094C44Da98b954EedeAC495271d0F\",\"amount\":\"146150163733090291820368483271628301965593254297\",\"expiration\":\"1725925387772\",\"nonce\":\"0\"},{\"token\":\"0x15b7c0c907e4C6b9AdaAaabC300C08991D6CEA05\",\"amount\":\"146150163733090291820368483271628301965593254297\",\"expiration\":\"1725925387772\",\"nonce\":\"0\"},{\"token\":\"0xAf5191B0De278C7286d6C7CC6ab6BB8A73bA2Cd6\",\"amount\":\"146150163733090291820368483271628301965593254297\",\"expiration\":\"1725925387772\",\"nonce\":\"0\"}],\"spender\":\"0x00006DEAcd9ad19dB3d81F8410EA2B45eA570000\",\"sigDeadline\":\"1725925387772\"}}"
     ]
+  },
+  "observed_at_block": {
+    "chain_findings": [
+      "The spender has no code"
+    ]
   }
 }

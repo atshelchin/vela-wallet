@@ -144,6 +144,10 @@ a simulation is speculative and repeated: run on what is known, with
 anything missing read as empty and recorded; fetch everything recorded at
 once; run again, until a run needs nothing new. Only that run counts.
 
+- **State at a chosen block.** By default the latest; Inspect's "state at
+  block" setting reads (and pins) another block instead, for the simulation
+  and a signature's chain reads, to see a request as it would have run
+  then. Contract checks still read current code and sources.
 - **Pinned state.** Every account, code and storage read names one block by
   hash (EIP-1898), across every round, probe and RPC failover; `BLOCKHASH`
   answers come from walking that block's parent hashes. Rules follow the
@@ -713,6 +717,53 @@ to be Seaport's (1.1 and 1.4 are now canonical, after the on-chain check),
 the SafeTx format covers Safe 1.1.1, a DELEGATECALL whose data reads as a
 token call is flagged, and Radiant's ownership transfer and every plain
 transaction showed nothing before the permission scan.
+
+### Historical replay: the whole product at each incident's block
+
+`inspect/incident_replay.rs` runs each corpus request through Inspect whole,
+with its "state at block" set to the block before the incident: the
+simulation and the signature's chain reads pinned to that block's hash, every
+RPC answer recorded from an archive node
+(`ELUME_RECORD_INCIDENTS=1 cargo test -p elume-core record_incident_replays -- --ignored`,
+`fixtures/incidents/replay/`) and replayed deterministically by
+`incident_replays`. Each recording also holds the incident transaction's own
+state diff (`prestateTracer`, diff mode), against which every storage value
+the simulation changed is compared.
+
+All 22 replay. What they show at their own block, asserted per fixture
+(`observed_at_block`):
+
+- **Bybit** and **WazirX**: the SafeTx DELEGATECALL, emulated, changes the
+  Safe's slot 0, its implementation: from the Safe 1.1.1 singleton to
+  `0xbdd0…9516` (Bybit), from the 1.3.0 singleton to `0xef27…5fc6` (WazirX),
+  the values the chain recorded; the risk "The Safe's implementation
+  changes".
+- **spWETH, PEPE/APU and Balancer** permits: "The spender has no code" at the
+  block before (spWETH's spender was created in the drain transaction).
+- **Approvals** (`approve`, `increaseAllowance`, the EIP-7702 batch): the
+  simulation reads each allowance back ("Grants an allowance").
+- **Every typed-data case**: the domain computed here equals the contract's
+  own at that block; Safe, token and Permit2 nonces and Seaport counters are
+  the current ones.
+- **Every simulated case** (14: Safe transactions and plain transactions)
+  succeeds, as the mined transaction did, and each of its 28 storage changes
+  equals the chain's value after the incident transaction.
+
+Three kinds of claim stay apart, in the fixtures and in the test's output:
+the reconstruction is verified against the chain (`rebuild_verification`);
+that the transaction belongs to the incident rests on sources
+(`attribution`, printed with each case); and what Inspect shows at the block
+is an observation, simulated or read on chain, on state an RPC returned
+(`observed_at_block`), not proven.
+
+Limits of this replay: contract checks are not part of it (they read current
+code and sources; their requests go unanswered here); the request runs at
+the block before, not at its position in the incident's block; the signer
+of a Safe transaction is shown as its first owner (which owners signed is not
+established); and Radiant and Venus run under Ethereum's rules on chains
+whose own rules are not modelled (the output says so). As with the corpus,
+this shows what Inspect would have shown for these requests, not that it
+detects or prevents attacks.
 
 ## Calldata decoding: differential fuzzing
 

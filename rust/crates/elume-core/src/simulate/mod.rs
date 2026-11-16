@@ -369,12 +369,13 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
     settings: &Settings,
     chain_id: u64,
     calls: &[Call],
+    at: Option<u64>,
     progress: impl Fn(Progress) -> Ev,
 ) -> Simulation {
     let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
     ctx.send_event(progress(Progress::ReadingBlock));
     let mut sim = Simulation::new();
-    let latest = match block(ctx, &rpcs, json!(["latest", false]), "eth_getBlockByNumber").await {
+    let latest = match block(ctx, &rpcs, block_params(at), "eth_getBlockByNumber").await {
         Ok((header, rpc)) => {
             sim.rpc = Some(rpc);
             header
@@ -399,6 +400,14 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
     };
     pinned(ctx, &rpcs, chain_id, calls, &env, &mut sim, &progress, true).await;
     sim
+}
+
+/// `eth_getBlockByNumber`'s parameters for a chosen block, or the latest.
+fn block_params(at: Option<u64>) -> Value {
+    match at {
+        Some(n) => json!([format!("0x{n:x}"), false]),
+        None => json!(["latest", false]),
+    }
 }
 
 /// What [`read`] found, all on the state of one block, every read pinned to
@@ -429,11 +438,12 @@ pub async fn read<Eff: CheckEffects, Ev: Send + 'static>(
     chain_id: u64,
     calls: &[Call],
     accounts: &[[u8; 20]],
+    at: Option<u64>,
     progress: impl Fn(Progress) -> Ev,
 ) -> Result<StateRead, String> {
     let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
     ctx.send_event(progress(Progress::ReadingBlock));
-    let (latest, rpc) = block(ctx, &rpcs, json!(["latest", false]), "eth_getBlockByNumber")
+    let (latest, rpc) = block(ctx, &rpcs, block_params(at), "eth_getBlockByNumber")
         .await
         .map_err(|e| format!("the latest block could not be read: {e}"))?;
     let env = Env {

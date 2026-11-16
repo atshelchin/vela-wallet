@@ -28,5 +28,6 @@
       "0xf47841F562689AD85363B41C235D61136C0Ccf26",
       "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"PermitBatch\":[{\"name\":\"details\",\"type\":\"PermitDetails[]\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"sigDeadline\",\"type\":\"uint256\"}],\"PermitDetails\":[{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"amount\",\"type\":\"uint160\"},{\"name\":\"expiration\",\"type\":\"uint48\"},{\"name\":\"nonce\",\"type\":\"uint48\"}]},\"primaryType\":\"PermitBatch\",\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\"},\"message\":{\"details\":[{\"token\":\"0x046EeE2cc3188071C02BfC1745A6b17c656e3f3d\",\"amount\":\"1461501637330902918203684832716283019655932542975\",\"expiration\":\"281474976710655\",\"nonce\":\"0\"}],\"spender\":\"0x000063462F15d2fECC44D7b4B7f9295B75170000\",\"sigDeadline\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
     ]
-  }
+  },
+  "observed_at_block": {}
 }

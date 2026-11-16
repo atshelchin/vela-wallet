@@ -27,8 +27,10 @@
   "request": {
     "method": "eth_signTypedData_v4",
     "params": [
-      "0x0000000000000000000000000000000000000000",
+      "0x20340c2a71055FD2887D9A71054100FF7F425BE5",
       "{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":56,\"verifyingContract\":\"0xE4714D6BD9a6c0F6194C1aa8602850b0a1cE1416\"},\"message\":{\"to\":\"0x63764769dA006395515c3f8afF9c91A809eF6607\",\"value\":\"0\",\"data\":\"0xf2fde38b00000000000000000000000057ba8957ed2ff2e7ae38f4935451e81ce1eefbf5\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"127\"}}"
     ]
-  }
+  },
+  "signer_note": "The request is shown signed by the Safe's first owner at the block before the incident; which owners actually signed is not established here.",
+  "observed_at_block": {}
 }

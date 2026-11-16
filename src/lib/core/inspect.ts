@@ -47,6 +47,7 @@ export const InspectEvent = {
 	rpcChanged: I.eventRpcChanged,
 	compileModeChanged: I.eventCompileModeChanged,
 	auditorsChanged: I.eventAuditorsChanged,
+	atBlockChanged: I.eventAtBlockChanged,
 	inspect: I.eventInspect,
 	clear: I.eventClear
 };

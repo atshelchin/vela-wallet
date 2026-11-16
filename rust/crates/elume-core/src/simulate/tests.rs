@@ -941,7 +941,7 @@ fn drive(node: &Node, calls: Vec<Call>) -> Simulation {
         ..Settings::default()
     };
     let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
-        let sim = simulate(&ctx, &settings, 1, &calls, Event::Progress).await;
+        let sim = simulate(&ctx, &settings, 1, &calls, None, Event::Progress).await;
         ctx.send_event(Event::Done(Box::new(sim)));
     });
     let mut events = Vec::new();
@@ -985,7 +985,7 @@ fn drive_read(node: &Node, calls: Vec<Call>, accounts: Vec<[u8; 20]>) -> Result<
         ..Settings::default()
     };
     let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
-        let r = read(&ctx, &settings, 1, &calls, &accounts, Event::Progress).await;
+        let r = read(&ctx, &settings, 1, &calls, &accounts, None, Event::Progress).await;
         ctx.send_event(Event::Read(Box::new(r)));
     });
     let mut events = Vec::new();

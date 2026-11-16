@@ -48,6 +48,15 @@
 				/>
 			</label>
 			<label>
+				State at block (optional; empty: the latest)
+				<input
+					inputmode="numeric"
+					placeholder="latest"
+					value={view.at_block}
+					oninput={(e) => inspect.dispatch(InspectEvent.atBlockChanged(e.currentTarget.value))}
+				/>
+			</label>
+			<label>
 				Your RPC for that chain (optional)
 				<input
 					type="url"

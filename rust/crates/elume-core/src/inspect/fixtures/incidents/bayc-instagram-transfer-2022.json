@@ -35,5 +35,6 @@
         "nonce": "0x25f"
       }
     ]
-  }
+  },
+  "observed_at_block": {}
 }

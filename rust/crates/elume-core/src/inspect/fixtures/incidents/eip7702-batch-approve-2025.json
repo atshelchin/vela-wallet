@@ -35,5 +35,10 @@
         "nonce": "0x2d8"
       }
     ]
+  },
+  "observed_at_block": {
+    "heuristics": [
+      "Grants an allowance"
+    ]
   }
 }

@@ -79,6 +79,10 @@ pub enum Event {
     /// The ERC-8176 auditors whose attestations the user trusts: addresses,
     /// separated by commas or whitespace (empty: none).
     AuditorsChanged(String),
+    /// Read state at this block instead of the latest (empty: the latest),
+    /// for the simulation and the signature's chain reads: to see a request
+    /// as it would have run then.
+    AtBlockChanged(String),
     Inspect,
     Clear,
 
@@ -175,6 +179,8 @@ pub struct ViewModel {
     pub rpc: String,
     pub compile_mode: CompileMode,
     pub auditors: String,
+    /// The block to read state at (empty: the latest).
+    pub at_block: String,
     /// Why the chain, RPC or auditors field cannot be used, if it cannot.
     pub settings_error: Option<String>,
     pub can_inspect: bool,
@@ -207,6 +213,7 @@ struct Inputs {
     rpc: String,
     compile_mode: CompileMode,
     auditors: String,
+    at_block: String,
 }
 
 impl Default for Inputs {
@@ -217,6 +224,7 @@ impl Default for Inputs {
             rpc: String::new(),
             compile_mode: CompileMode::Browser,
             auditors: String::new(),
+            at_block: String::new(),
         }
     }
 }
@@ -365,6 +373,7 @@ impl App for Inspect {
             Event::RpcChanged(rpc) => model.inputs.rpc = rpc,
             Event::CompileModeChanged(mode) => model.inputs.compile_mode = mode,
             Event::AuditorsChanged(auditors) => model.inputs.auditors = auditors,
+            Event::AtBlockChanged(block) => model.inputs.at_block = block,
             Event::Inspect => return inspect(model),
             Event::Clear => {
                 // Keep the settings; a new run number drops checks still in flight.
@@ -464,6 +473,7 @@ impl App for Inspect {
             rpc: inputs.rpc.clone(),
             compile_mode: inputs.compile_mode,
             auditors: inputs.auditors.clone(),
+            at_block: inputs.at_block.clone(),
             settings_error: settings_error(inputs),
             can_inspect: !inputs.request.trim().is_empty() && settings_error(inputs).is_none(),
             stale: model
@@ -562,6 +572,8 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
     let run = model.run;
     let outcome = classify(&inputs.request);
     let fallback = parse_chain(&inputs.chain).ok().flatten();
+    // State at a chosen block, or the latest.
+    let at = parse_block(&inputs.at_block).ok().flatten();
     let slots = outcome
         .as_ref()
         .map_or_else(|_| Vec::new(), |c| targets(c, fallback));
@@ -615,13 +627,14 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             ..Settings::default()
         };
         commands.push(Command::new(move |ctx| async move {
-            let simulation = simulate::simulate(&ctx, &settings, chain_id, &calls, |progress| {
-                Event::SimulationStep {
-                    run,
-                    progress: Shared(Arc::new(progress)),
-                }
-            })
-            .await;
+            let simulation =
+                simulate::simulate(&ctx, &settings, chain_id, &calls, at, |progress| {
+                    Event::SimulationStep {
+                        run,
+                        progress: Shared(Arc::new(progress)),
+                    }
+                })
+                .await;
             ctx.send_event(Event::SimulationDone {
                 run,
                 simulation: Shared(Arc::new(simulation)),
@@ -653,6 +666,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
                 plan.chain_id,
                 &plan.calls,
                 &plan.accounts,
+                at,
                 |progress| Event::SignatureReadStep {
                     run,
                     progress: Shared(Arc::new(progress)),
@@ -1343,8 +1357,25 @@ fn user_rpc(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
+/// `""` is the latest block; otherwise a block number, decimal or `0x` hex.
+fn parse_block(text: &str) -> Result<Option<u64>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    match text.strip_prefix("0x") {
+        Some(hex) => u64::from_str_radix(hex, 16),
+        None => text.parse::<u64>(),
+    }
+    .map(Some)
+    .map_err(|_| format!("\"{text}\" is not a block number"))
+}
+
 fn settings_error(inputs: &Inputs) -> Option<String> {
     if let Err(error) = parse_chain(&inputs.chain) {
+        return Some(error);
+    }
+    if let Err(error) = parse_block(&inputs.at_block) {
         return Some(error);
     }
     let rpc = inputs.rpc.trim();
@@ -1557,6 +1588,8 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod incident_replay;
 #[cfg(test)]
 mod incident_tests;
 #[cfg(test)]

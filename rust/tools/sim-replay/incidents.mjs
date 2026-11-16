@@ -64,6 +64,7 @@ const safeAbi = new Interface([
 	'function execTransaction(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,bytes signatures)',
 	'function nonce() view returns (uint256)',
 	'function VERSION() view returns (string)',
+	'function getOwners() view returns (address[])',
 	'event ExecutionSuccess(bytes32 txHash, uint256 payment)',
 	'event ExecutionFailure(bytes32 txHash, uint256 payment)'
 ]);
@@ -83,6 +84,9 @@ async function safe(incident) {
 	const nonce = safeAbi.decodeFunctionResult('nonce', await call(tx.to, safeAbi.encodeFunctionData('nonce'), parent))[0];
 	const version = safeAbi.decodeFunctionResult('VERSION', await call(tx.to, safeAbi.encodeFunctionData('VERSION'), parent))[0];
 	const [to, value, data, operation, safeTxGas, baseGas, gasPrice, gasToken, refundReceiver] = parsed.args;
+	// The request is shown as one owner would see it: the Safe's first owner
+	// at the block before (which owners actually signed is not established).
+	const owners = safeAbi.decodeFunctionResult('getOwners', await call(tx.to, safeAbi.encodeFunctionData('getOwners'), parent))[0];
 	// Safe 1.3.0 and later sign (chainId, verifyingContract); earlier
 	// versions only verifyingContract (as their own code says: the rebuilt
 	// hash is checked against the one the Safe emitted).
@@ -137,7 +141,7 @@ async function safe(incident) {
 	return {
 		request: {
 			method: 'eth_signTypedData_v4',
-			params: [incident.signer ?? '0x0000000000000000000000000000000000000000', JSON.stringify({ types, primaryType: 'SafeTx', domain, message })]
+			params: [owners[0], JSON.stringify({ types, primaryType: 'SafeTx', domain, message })]
 		},
 		digest,
 		rebuild_verification: `the SafeTx hash rebuilt here (${digest}) is the txHash the Safe ${tx.to} (version ${version}) emitted in ${incident.tx} (${emitted.name})`,

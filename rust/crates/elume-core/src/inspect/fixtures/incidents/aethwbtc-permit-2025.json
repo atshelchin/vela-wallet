@@ -30,5 +30,6 @@
       "0x0d18D7C855668EB1Ba06005b199838F38E00D7e3",
       "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Permit\":[{\"name\":\"owner\",\"type\":\"address\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"nonce\",\"type\":\"uint256\"},{\"name\":\"deadline\",\"type\":\"uint256\"}]},\"primaryType\":\"Permit\",\"domain\":{\"name\":\"Aave Ethereum WBTC\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0x5Ee5bf7ae06D1Be5997A1A72006FE6C607eC6DE8\"},\"message\":{\"owner\":\"0x0d18D7C855668EB1Ba06005b199838F38E00D7e3\",\"spender\":\"0x000070cd7C2477b752Ffae2dEe94E924D2fc0000\",\"value\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"nonce\":\"0\",\"deadline\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
     ]
-  }
+  },
+  "observed_at_block": {}
 }

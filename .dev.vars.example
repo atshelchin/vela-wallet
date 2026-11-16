@@ -1,0 +1,6 @@
+# Local secrets for `vite dev` / `wrangler dev`. Copy to .dev.vars (or put them
+# in .env; both are gitignored). In production: `wrangler secret put <NAME>`.
+
+# Alchemy API key: elume's private RPC (/api/rpc/{chain}). Optional; without
+# it the core falls through to the user's RPC or the built-in public ones.
+alchemy_key=

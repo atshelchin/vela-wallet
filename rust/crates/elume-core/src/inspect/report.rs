@@ -12,6 +12,11 @@
 //! An empty risk list means "nothing found at this stage", and [`SCOPE`] says so.
 
 use facet::Facet;
+
+use super::{
+    Slot,
+    contracts::{self, ContractSection},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::sign_request::{
@@ -22,9 +27,9 @@ use crate::sign_request::{
 
 /// Shown with every result. Classification is not a safety check.
 pub const SCOPE: &str = "This is a classification, not a safety check. It identifies what kind \
-     of signature is requested and what the request literally contains. Nothing has been \
-     decoded, simulated or checked against the chain, so an empty risk list does not mean the \
-     request is safe.";
+     of signature is requested, what the request literally contains and, for contract calls, \
+     where the called code's sources and ABI come from. Calldata is not decoded and nothing is \
+     simulated, so an empty risk list does not mean the request is safe.";
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Report {
@@ -35,6 +40,8 @@ pub struct Report {
     pub facts: Vec<Fact>,
     pub risks: Vec<Finding>,
     pub inferences: Vec<Finding>,
+    /// One section per called contract: where its sources and ABI come from.
+    pub contracts: Vec<ContractSection>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -55,7 +62,7 @@ pub struct ErrorView {
     pub detail: String,
 }
 
-pub(super) fn report(classified: &Classified) -> Report {
+pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
     let mut r = Builder::default();
     r.fact("Method", classified.method.name());
 
@@ -97,6 +104,7 @@ pub(super) fn report(classified: &Classified) -> Report {
         facts: r.facts,
         risks: r.risks,
         inferences: r.inferences,
+        contracts: slots.iter().map(contracts::section).collect(),
     }
 }
 
@@ -309,8 +317,8 @@ impl Builder {
             } => self.inference(
                 format!("{prefix}contract call"),
                 format!(
-                    "Calls function {selector} on {}. The selector has not been decoded, so \
-                     which function it is, and what it does, is not known yet.",
+                    "Calls function {selector} on {}. The calldata is not decoded here; the \
+                     contract check below identifies the function where it can.",
                     to.unwrap_or("the recipient")
                 ),
             ),
@@ -515,7 +523,7 @@ mod tests {
     use crate::sign_request::classify;
 
     fn report_of(input: &str) -> Report {
-        report(&classify(input).expect("classifies"))
+        report(&classify(input).expect("classifies"), &[])
     }
 
     fn titles(findings: &[Finding]) -> Vec<&str> {

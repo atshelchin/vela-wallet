@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import Findings from '#lib/components/Findings.svelte';
 	import { createInspect, InspectEvent } from '#lib/core/inspect.ts';
 
 	const inspect = await createInspect();
@@ -30,6 +31,47 @@
 			value={view.input}
 			oninput={(e) => inspect.dispatch(InspectEvent.inputChanged(e.currentTarget.value))}
 		></textarea>
+
+		<fieldset>
+			<legend>Contract checks</legend>
+			<label>
+				Chain ID, if the request has none
+				<input
+					inputmode="numeric"
+					placeholder="1"
+					value={view.chain}
+					oninput={(e) => inspect.dispatch(InspectEvent.chainChanged(e.currentTarget.value))}
+				/>
+			</label>
+			<label>
+				Your RPC for that chain (optional)
+				<input
+					type="url"
+					placeholder="https://…"
+					value={view.rpc}
+					oninput={(e) => inspect.dispatch(InspectEvent.rpcChanged(e.currentTarget.value))}
+				/>
+			</label>
+			<label>
+				Verify sources
+				<select
+					value={view.compile_mode.kind}
+					onchange={(e) =>
+						inspect.dispatch(
+							InspectEvent.compileModeChanged({
+								kind: e.currentTarget.value as 'Browser' | 'TrustChannel'
+							})
+						)}
+				>
+					<option value="Browser">by compiling them in this browser</option>
+					<option value="TrustChannel">no: trust Sourcify's or Blockscout's verification</option>
+				</select>
+			</label>
+			{#if view.settings_error}
+				<p class="error-text" role="alert">{view.settings_error}</p>
+			{/if}
+		</fieldset>
+
 		<div class="actions">
 			<button disabled={!view.can_inspect}>Inspect</button>
 			<button type="button" onclick={() => inspect.dispatch(InspectEvent.clear())}>Clear</button>
@@ -38,7 +80,8 @@
 
 	{#if view.stale}
 		<p class="stale" role="status">
-			The request changed after this result was produced. Inspect again to update it.
+			The request or the settings changed after this result was produced. Inspect again to update
+			it.
 		</p>
 	{/if}
 
@@ -52,44 +95,35 @@
 		<section aria-labelledby="classification" data-testid="report">
 			<h2 id="classification">Classification: {report.kind}</h2>
 			<p class="scope" data-testid="scope">{report.scope}</p>
+			<div data-testid="request">
+				<Findings
+					facts={report.facts}
+					risks={report.risks}
+					inferences={report.inferences}
+					factsTitle="Facts read from the request"
+				/>
+			</div>
 
-			<section aria-labelledby="facts-title" data-testid="facts">
-				<h3 id="facts-title">Facts read from the request</h3>
-				<dl>
-					{#each report.facts as fact, i (i)}
-						<dt>{fact.label}</dt>
-						<dd><code>{fact.value}</code></dd>
-					{/each}
-				</dl>
-			</section>
-
-			<section aria-labelledby="risks-title" data-testid="risks">
-				<h3 id="risks-title">Potential risks</h3>
-				{#if report.risks.length === 0}
-					<p class="muted">
-						None found at this stage. That is not a finding that the request is safe.
-					</p>
-				{:else}
-					<ul>
-						{#each report.risks as risk, i (i)}
-							<li><strong>{risk.title}</strong>: {risk.detail}</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
-
-			<section aria-labelledby="inferences-title" data-testid="inferences">
-				<h3 id="inferences-title">Inferences (uncertain)</h3>
-				{#if report.inferences.length === 0}
-					<p class="muted">None.</p>
-				{:else}
-					<ul>
-						{#each report.inferences as inference, i (i)}
-							<li><strong>{inference.title}</strong>: {inference.detail}</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
+			{#each report.contracts as contract, i (i)}
+				<section class="contract" data-testid="contract" aria-label={contract.title}>
+					<h3>{contract.title}</h3>
+					{#if contract.status.kind === 'NoChain'}
+						<p class="muted">
+							Not checked: the request names no chain. Enter a chain ID above and inspect again.
+						</p>
+					{:else if contract.status.kind === 'Pending'}
+						<p role="status" data-testid="progress">{contract.status.step}</p>
+					{:else}
+						<Findings
+							facts={contract.facts}
+							risks={contract.risks}
+							inferences={contract.inferences}
+							factsTitle="Facts established for this contract"
+							level={4}
+						/>
+					{/if}
+				</section>
+			{/each}
 		</section>
 	{/if}
 </main>
@@ -108,6 +142,15 @@
 		box-sizing: border-box;
 		font-family: ui-monospace, monospace;
 	}
+	fieldset {
+		display: grid;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+	}
+	fieldset label {
+		display: grid;
+		gap: 0.125rem;
+	}
 	.actions {
 		display: flex;
 		gap: 0.5rem;
@@ -124,18 +167,13 @@
 		border-left: 4px solid #b00020;
 		padding-left: 0.75rem;
 	}
-	[data-testid='risks'] h3 {
-		color: #8a5a00;
-	}
-	dl {
-		display: grid;
-		grid-template-columns: max-content 1fr;
-		gap: 0.25rem 1rem;
-	}
-	dd {
+	.error-text {
+		color: #b00020;
 		margin: 0;
-		overflow-wrap: anywhere;
-		white-space: pre-wrap;
+	}
+	.contract {
+		border-top: 1px solid #ccc;
+		margin-top: 1.5rem;
 	}
 	.muted {
 		color: #666;

@@ -1,0 +1,245 @@
+// End to end: a contract call through the whole source check, in the
+// production build (workerd) and a real browser. Outside APIs are served from
+// real recordings (Sourcify, Blockscout, 4byte, eth_getCode / storage on
+// mainnet), so these are deterministic; they verify sources by trusting the
+// channel, since compiling needs solc from the network. The tests that run
+// solc in the browser against the real chain are opt-in (ELUME_E2E_NETWORK=1).
+import { expect, test, type Page } from '@playwright/test';
+import { fixture, inspect, json, network, paste, rpc, word } from './e2e-helpers.ts';
+
+const ROUTER = '0x7a250d5630b4cf539739df2c5dacb4c659f2488d';
+const USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
+const ZEPPELINOS = '0x7050c9e0f4ca769c69bd3a8ef740bc37934f8e2c036e5a723fd8ee048ed3f8c3';
+const SWAP = `0x38ed1739${'00'.repeat(32)}`;
+const call = (to: string, data: string, chainId?: string) => ({
+	method: 'eth_sendTransaction',
+	params: [{ to, data, ...(chainId ? { chainId } : {}) }]
+});
+const swapOn = (chainId?: string) => call(ROUTER, SWAP, chainId);
+
+const PUBLIC_RPC = 'ethereum-rpc.publicnode.com';
+const SOURCIFY = 'sourcify.dev';
+const BLOCKSCOUT = 'eth.blockscout.com';
+const FOUR_BYTE = 'api.4byte.sourcify.dev';
+
+const routerCode = () => fixture('router_code.hex').trim();
+const proxies = () => JSON.parse(fixture('proxies.json'));
+
+const contract = (page: Page) => page.getByTestId('contract');
+const section = (page: Page, part: 'facts' | 'risks' | 'inferences') =>
+	contract(page).getByTestId(part);
+const fact = (page: Page, label: string) =>
+	section(page, 'facts').locator(`dt:text-is("${label}") + dd`);
+
+async function trustChannel(page: Page) {
+	await page.getByLabel('Verify sources').selectOption('TrustChannel');
+}
+
+async function inspectTrusting(page: Page, request: unknown) {
+	await paste(page, request);
+	await trustChannel(page);
+	await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+}
+
+test('Sourcify sources, trusted: the ABI and function are the channel’s claim', async ({
+	page
+}) => {
+	await network(page, {
+		[PUBLIC_RPC]: rpc(() => routerCode()),
+		[SOURCIFY]: (route) => json(route, fixture('sourcify_router.json'))
+	});
+	await page.goto('/inspect');
+	await inspectTrusting(page, swapOn('0x1'));
+
+	await expect(contract(page).getByRole('heading', { level: 3 })).toHaveText(
+		`Called contract: ${ROUTER} on chain 1`
+	);
+	// elume's private RPC answers "not configured" here: the public one answered.
+	await expect(fact(page, 'Bytecode')).toHaveText(
+		'21943 bytes, as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)'
+	);
+	await expect(fact(page, 'Source channels')).toHaveText(
+		'Sourcify: says verified (match) · Blockscout: not asked'
+	);
+	await expect(fact(page, 'ABI')).toHaveText(
+		'as Sourcify serves it, not reproduced (24 functions)'
+	);
+	await expect(fact(page, 'Proxy')).toHaveText(
+		'no: the code has no DELEGATECALL, so it runs only its own code'
+	);
+	await expect(section(page, 'facts').locator('dt:text-is("Called function")')).toHaveCount(0);
+	await expect(section(page, 'inferences')).toContainText('Not compiled locally');
+	await expect(section(page, 'inferences')).toContainText("Sourcify's verification (match)");
+	await expect(section(page, 'inferences')).toContainText("Called function, per Sourcify's ABI");
+});
+
+test('a ZeppelinOS proxy: the implementation is read, checked, and holds the function', async ({
+	page
+}) => {
+	const usdc = proxies().usdc;
+	await network(page, {
+		[PUBLIC_RPC]: rpc(
+			(address) => (address === ROUTER ? routerCode() : usdc.code),
+			({ method, params }) =>
+				method === 'eth_getStorageAt' && params[1] === ZEPPELINOS ? word(ROUTER) : undefined
+		),
+		// The proxy has no sources here; its implementation (the router, standing in) does.
+		[SOURCIFY]: (route, url) =>
+			url.pathname.includes(ROUTER)
+				? json(route, fixture('sourcify_router.json'))
+				: json(route, fixture('sourcify_404.json'), 404),
+		[BLOCKSCOUT]: (route) => json(route, { message: 'Not found' }, 404)
+	});
+	await page.goto('/inspect');
+	await inspectTrusting(page, call(USDC, SWAP, '0x1'));
+
+	await expect(fact(page, 'Proxy')).toHaveText(`ZeppelinOS proxy: runs the code of ${ROUTER}`);
+	await expect(fact(page, 'Proxy read from')).toContainText(
+		'storage slot org.zeppelinos.proxy.implementation'
+	);
+	await expect(fact(page, 'Implementation · Source channels')).toHaveText(
+		'Sourcify: says verified (match) · Blockscout: not asked'
+	);
+	await expect(section(page, 'risks')).toContainText('No verified sources');
+	await expect(section(page, 'risks')).toContainText('Upgradeable proxy');
+	await expect(section(page, 'inferences')).toContainText(
+		"swapExactTokensForTokens(uint256,uint256,address[],address,uint256), from the implementation's ABI"
+	);
+});
+
+test('no sources anywhere: a risk, and a database guess for the function', async ({ page }) => {
+	await network(page, {
+		[PUBLIC_RPC]: rpc(() => routerCode()),
+		[SOURCIFY]: (route) => json(route, fixture('sourcify_404.json'), 404),
+		[BLOCKSCOUT]: (route) => json(route, { message: 'Not found' }, 404),
+		[FOUR_BYTE]: (route) => json(route, fixture('four_byte.json'))
+	});
+	await page.goto('/inspect');
+	await inspect(page, swapOn('0x1'));
+
+	await expect(fact(page, 'Source channels')).toHaveText(
+		'Sourcify: not verified · Blockscout: not verified'
+	);
+	await expect(section(page, 'risks')).toContainText('No verified sources');
+	await expect(fact(page, 'ABI')).toHaveText('none');
+	await expect(section(page, 'inferences')).toContainText(
+		'Called function, probably swapExactTokensForTokens(uint256,uint256,address[],address,uint256)'
+	);
+	await expect(section(page, 'inferences')).toContainText('can share a selector');
+});
+
+test('elume’s private RPC is asked before the public one, and named', async ({ page }) => {
+	await network(page, { '/api/rpc/1': rpc(() => '0x') });
+	await page.goto('/inspect');
+	await inspect(page, swapOn('0x1'));
+	await expect(fact(page, 'Bytecode')).toHaveText(
+		"none, as returned by elume's RPC service (not proven)"
+	);
+	await expect(section(page, 'inferences')).toContainText('Not a contract');
+});
+
+test('public RPCs come from the chain directory: one that refuses is skipped', async ({ page }) => {
+	await network(page, {
+		'ethereum-data.getvela.app': (route) =>
+			json(route, {
+				chainId: 56,
+				rpc: [
+					'https://tracker.example',
+					'https://refuses.example',
+					'https://bsc-rpc.publicnode.com'
+				],
+				rpcTracking: { 'https://tracker.example': 'yes' }
+			}),
+		'refuses.example': (route) => route.abort('failed'),
+		'bsc-rpc.publicnode.com': rpc(() => '0x')
+	});
+	await page.goto('/inspect');
+	await inspect(page, swapOn('0x38'));
+	await expect(fact(page, 'Bytecode')).toHaveText(
+		'none, as returned by public RPC (bsc-rpc.publicnode.com) (not proven)'
+	);
+});
+
+test('without a chain the check waits; with one it runs', async ({ page }) => {
+	await network(page, { 'base-rpc.publicnode.com': rpc(() => '0x') });
+	await page.goto('/inspect');
+	await inspect(page, swapOn());
+	await expect(contract(page)).toContainText('Not checked: the request names no chain.');
+
+	await page.getByLabel('Chain ID, if the request has none').fill('8453');
+	await expect(page.getByText('The request or the settings changed')).toBeVisible();
+	await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+	await expect(contract(page).getByRole('heading', { level: 3 })).toHaveText(
+		`Called contract: ${ROUTER} on chain 8453`
+	);
+	await expect(fact(page, 'Bytecode')).toContainText('public RPC (base-rpc.publicnode.com)');
+});
+
+test('the user’s RPC is asked first and named', async ({ page }) => {
+	await network(page, { 'rpc.example': rpc(() => '0x') });
+	await page.goto('/inspect');
+	await paste(page, swapOn('0x1'));
+	await page.getByLabel('Your RPC for that chain (optional)').fill('https://rpc.example/key');
+	await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+	await expect(fact(page, 'Bytecode')).toHaveText(
+		'none, as returned by your RPC (rpc.example) (not proven)'
+	);
+});
+
+test('a bad RPC URL blocks inspecting', async ({ page }) => {
+	await network(page);
+	await page.goto('/inspect');
+	await paste(page, swapOn('0x1'));
+	await page.getByLabel('Your RPC for that chain (optional)').fill('ftp://rpc.example');
+	await expect(page.getByRole('alert')).toHaveText(
+		'The RPC must be an https:// URL (or http://localhost).'
+	);
+	await expect(page.getByRole('button', { name: 'Inspect', exact: true })).toBeDisabled();
+});
+
+// ---------------------------------------------------------------------------
+// Against the real chain, compiling in the browser (opt-in)
+// ---------------------------------------------------------------------------
+
+test.describe('in the browser, against the real chain', () => {
+	test.skip(!process.env.ELUME_E2E_NETWORK, 'needs the network: set ELUME_E2E_NETWORK=1');
+	test.setTimeout(240_000);
+	const slow = { timeout: 200_000 };
+
+	test('a plain contract: Uniswap V2 router', async ({ page }) => {
+		await page.goto('/inspect');
+		await inspect(page, swapOn('0x1'));
+		await expect(fact(page, 'Local compile')).toContainText('reproduced the code on chain', slow);
+		await expect(fact(page, 'Called function')).toContainText('swapExactTokensForTokens(');
+	});
+
+	test('a ZeppelinOS proxy: USDC and its implementation', async ({ page }) => {
+		await page.goto('/inspect');
+		const transfer = `0xa9059cbb${'00'.repeat(64)}`;
+		await inspect(page, call(USDC, transfer, '0x1'));
+		await expect(fact(page, 'Called function')).toContainText(
+			"transfer(address,uint256) (hashed here from the implementation's reproduced ABI)",
+			slow
+		);
+		await expect(fact(page, 'Proxy')).toContainText('ZeppelinOS proxy');
+		await expect(fact(page, 'Implementation · Local compile')).toContainText('reproduced');
+	});
+
+	test('a factory with an embedded contract: Uniswap V2 factory', async ({ page }) => {
+		await page.goto('/inspect');
+		const createPair = `0xc9c65396${'00'.repeat(64)}`;
+		await inspect(page, call('0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f', createPair, '0x1'));
+		await expect(fact(page, 'Filled in from the chain')).toContainText(
+			'2 metadata sections, located by a second compile',
+			slow
+		);
+		await expect(fact(page, 'Called function')).toContainText('createPair(address,address)');
+	});
+
+	test('a diamond: the LI.FI facet for the called selector', async ({ page }) => {
+		await page.goto('/inspect');
+		await inspect(page, call('0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae', '0x52ef6b2c', '0x1'));
+		await expect(fact(page, 'Called function')).toContainText('facetAddresses()', slow);
+		await expect(fact(page, 'Proxy')).toContainText('EIP-2535 diamond');
+	});
+});

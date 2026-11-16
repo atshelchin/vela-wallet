@@ -9,5 +9,9 @@
 		"directory": ".svelte-kit/cloudflare"
 	},
 	"workers_dev": true,
-	"preview_urls": true
+	"preview_urls": true,
+	// Only listed secrets reach the Worker, and `wrangler types` types exactly
+	// these (not whatever a local .dev.vars/.env holds). See .dev.vars.example.
+	// A missing one is tolerated at runtime: its endpoint answers 503.
+	"secrets": { "required": ["alchemy_key"] }
 }

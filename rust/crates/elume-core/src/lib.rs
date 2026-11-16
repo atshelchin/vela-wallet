@@ -10,6 +10,7 @@
 //! Adding an app: a module with its `App`, then one `bridge!` line in
 //! `elume-core-wasm` and one `register_app` line in `elume-typegen`.
 
+pub mod contract_source;
 pub mod inspect;
 pub mod sign_request;
 pub mod waitlist;

@@ -1,14 +1,19 @@
 /**
- * Shell adapter for `elume_core::inspect`. Classification, and the sorting of
- * its results into facts, risks and inferences, happen in the core; this file
- * only moves bytes. The app needs no I/O: its only effect is Render.
+ * Shell adapter for `elume_core::inspect`. Classification, the contract
+ * checks and the sorting of their results into facts, risks and inferences
+ * all happen in the core; this file only moves bytes and performs the I/O
+ * the core asks for (effects.ts, solc.ts).
  */
 import { BincodeDeserializer, BincodeSerializer } from './generated/inspect/bincode/index.ts';
 import * as I from './generated/inspect/inspect.ts';
+import { httpGet, rpc } from './effects.ts';
+import { compile } from './solc.ts';
 import { Shell, encodeWith, type Codec } from './shell.svelte.ts';
 import { InspectCore, loadCore } from './wasm.ts';
 
 export type {
+	CompileMode,
+	ContractSection,
 	ErrorView,
 	Fact,
 	Finding,
@@ -19,19 +24,30 @@ export type {
 
 export const InspectEvent = {
 	inputChanged: I.eventInputChanged,
+	chainChanged: I.eventChainChanged,
+	rpcChanged: I.eventRpcChanged,
+	compileModeChanged: I.eventCompileModeChanged,
 	inspect: I.eventInspect,
 	clear: I.eventClear
 };
 
 export type InspectShell = Shell<I.Event, I.Effect, I.ViewModel>;
 
+const bincode = () => new BincodeSerializer();
 const codec: Codec<I.Event, I.Effect, I.ViewModel> = {
-	encodeEvent: encodeWith(() => new BincodeSerializer(), I.serializeEvent),
+	encodeEvent: encodeWith(bincode, I.serializeEvent),
 	decodeRequests: (bytes) => I.Requests.deserialize(new BincodeDeserializer(bytes)).value,
 	decodeView: (bytes) => I.ViewModel.deserialize(new BincodeDeserializer(bytes))
 };
+const http = encodeWith(bincode, I.serializeHttpResponse);
+const rpcOut = encodeWith(bincode, I.serializeRpcResponse);
+const compileOut = encodeWith(bincode, I.serializeCompileResponse);
 
 export async function createInspect(): Promise<InspectShell> {
 	await loadCore();
-	return new Shell(new InspectCore(), codec, {});
+	return new Shell(new InspectCore(), codec, {
+		Http: ({ value }) => httpGet(value.url).then(http),
+		Rpc: ({ value }) => rpc(value).then(rpcOut),
+		Compile: ({ value }) => compile(value).then(compileOut)
+	});
 }

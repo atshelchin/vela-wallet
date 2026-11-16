@@ -2,6 +2,7 @@
 // What the core decides is unit-tested in Rust; these tests prove a pasted
 // request reaches the classifier and every part of its answer reaches the page.
 import { expect, test, type Page } from '@playwright/test';
+import { inspect, network } from './e2e-helpers.ts';
 
 const ALICE = '0x1111111111111111111111111111111111111111';
 const HASH = '0x8c3b3b1d1c7e0e6f8a5b2d4e6f8a0b2c4d6e8f0a1b3c5d7e9f0a2b4c6d8e0f1a';
@@ -9,22 +10,10 @@ const HASH = '0x8c3b3b1d1c7e0e6f8a5b2d4e6f8a0b2c4d6e8f0a1b3c5d7e9f0a2b4c6d8e0f1a
 const hex = (text: string) =>
 	'0x' + [...new TextEncoder().encode(text)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** Fills the request box once the page is hydrated (the button enabling proves the core saw it), then inspects. */
-async function inspect(page: Page, request: unknown) {
-	const text = typeof request === 'string' ? request : JSON.stringify(request);
-	const box = page.getByLabel('JSON-RPC request');
-	const button = page.getByRole('button', { name: 'Inspect', exact: true });
-	await expect(async () => {
-		await box.fill(text);
-		await expect(button).toBeEnabled({ timeout: 500 });
-	}).toPass();
-	await button.click();
-}
-
 const report = (page: Page) => page.getByTestId('report');
-const facts = (page: Page) => page.getByTestId('facts');
-const risks = (page: Page) => page.getByTestId('risks');
-const inferences = (page: Page) => page.getByTestId('inferences');
+const facts = (page: Page) => page.getByTestId('request').getByTestId('facts');
+const risks = (page: Page) => page.getByTestId('request').getByTestId('risks');
+const inferences = (page: Page) => page.getByTestId('request').getByTestId('inferences');
 
 async function expectScope(page: Page) {
 	await expect(page.getByTestId('scope')).toContainText(
@@ -36,6 +25,8 @@ async function expectScope(page: Page) {
 const fact = (page: Page, label: string) => facts(page).locator(`dt:text-is("${label}") + dd`);
 
 test.beforeEach(async ({ page }) => {
+	// No real network: contract calls start checks, which find nothing here.
+	await network(page);
 	await page.goto('/inspect');
 });
 
@@ -68,7 +59,7 @@ test('a token transfer: facts, no risks found, a hedged inference', async ({ pag
 		'None found at this stage. That is not a finding that the request is safe.'
 	);
 	await expect(inferences(page)).toContainText('contract call');
-	await expect(inferences(page)).toContainText('has not been decoded');
+	await expect(inferences(page)).toContainText('The calldata is not decoded here');
 });
 
 test('typed data without a chain ID is a potential risk', async ({ page }) => {
@@ -206,13 +197,15 @@ test('editing marks the result stale; Clear resets', async ({ page }) => {
 	await expect(report(page)).toBeVisible();
 
 	await page.getByLabel('JSON-RPC request').fill('{}');
-	await expect(page.getByText('The request changed after this result was produced.')).toBeVisible();
+	await expect(
+		page.getByText('The request or the settings changed after this result was produced.')
+	).toBeVisible();
 	await expect(report(page)).toBeVisible();
 
 	await page.getByRole('button', { name: 'Clear' }).click();
 	await expect(page.getByLabel('JSON-RPC request')).toHaveValue('');
 	await expect(report(page)).toHaveCount(0);
-	await expect(page.getByText('The request changed')).toHaveCount(0);
+	await expect(page.getByText('The request or the settings changed')).toHaveCount(0);
 });
 
 test('a classification never reads as a safety verdict', async ({ page }) => {

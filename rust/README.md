@@ -21,6 +21,31 @@ The same wasm runs in two places:
   the server build imports the `.wasm` file and wrangler uploads it as a
   `CompiledWasm` module. In `vite dev` and vitest it is compiled from disk.
 
+## Contract source checks
+
+`elume_core::contract_source` decides, for each contract a request calls,
+where its ABI comes from and how far to trust it (see the module docs):
+
+- code via RPC: yours → elume's private RPC (Alchemy) → public RPCs from the
+  chain directory at ethereum-data.getvela.app (HTTPS, no key placeholders,
+  non-tracking first, trackers dropped) → built-in publicnode as a fallback;
+- sources from Sourcify → Blockscout (first hit wins);
+- a local solc compile in the browser compared with the code on chain
+  (factories with embedded contracts get a second, edited compile, as
+  Sourcify does), or, if set to, the channel's verification taken on its word;
+- proxies resolved statically (EIP-1167/7511, EIP-1967 and beacon, EIP-1822,
+  ZeppelinOS, EIP-2535 diamond facet, Safe, EIP-897), cross-checked with the
+  channel's proxy claim, and the implementation checked the same way;
+- 4byte.sourcify.dev when no ABI has the selector.
+
+The shell only performs the effects:
+
+| Effect    | Browser                                                     | Worker (secret)                           |
+|-----------|-------------------------------------------------------------|-------------------------------------------|
+| `Http`    | `fetch` (Sourcify, Blockscout, 4byte)                       |                                           |
+| `Rpc`     | `fetch` to your or a public RPC                             | `/api/rpc/{chain}` → Alchemy (`alchemy_key`) |
+| `Compile` | solc in a worker, sha256-checked (`src/lib/core/solc.ts`)   |                                           |
+
 ## The rule
 
 If it decides something about the business (validation, state transitions,

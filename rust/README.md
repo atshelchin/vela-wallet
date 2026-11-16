@@ -67,6 +67,14 @@ implementation (`@ethereum-sourcify/clear-signing` 0.3, which onay uses), and
 - a call to a proxy is rendered again with descriptors bound to the
   implementation once the contract check finds it.
 
+Each rendering is also cross-checked (`elume_core::crosscheck`) against a
+strict decoding of the same bytes: the descriptor's format key must have the
+verified ABI's types, every value it read must be the strict decoder's value
+at that path, and arguments it neither shows nor marks `visible: never` are
+listed as a risk. Over the registry's own test cases (`crosscheck_the_registry`,
+same environment as below): 3490 renderings, no misread value, 202 renderings
+(60 descriptors) leaving arguments unshown.
+
 The port is checked differentially against the reference: every real
 transaction and typed message in the registry's tests and every attestation in
 its `sigs/` (3898 cases at registry commit `3bebbd0`). A curated subset is
@@ -79,6 +87,25 @@ node rust/tools/erc7730-oracle.mjs <package dir> reg cases.jsonl
 ELUME_7730_REGISTRY=reg ELUME_7730_CASES=cases.jsonl \
   cargo test -p elume-core differential -- --ignored --nocapture
 ```
+
+## Calldata decoding: differential fuzzing
+
+`elume_core::calldata` is fuzzed against viem and ethers
+(`rust/tools/abi-fuzz`, versions pinned in its `package.json`): random types
+and values both libraries encode byte for byte must decode cleanly to the same
+values; damaged encodings that elume decodes without an anomaly must read the
+same as every library that accepts them. A seeded subset is committed
+(`calldata/fixtures/abi_fuzz.jsonl`); a full run:
+
+```sh
+(cd rust/tools/abi-fuzz && npm install)
+node rust/tools/abi-fuzz/fuzz.mjs <seed> 10000 cases.jsonl
+ELUME_ABI_FUZZ_CASES=cases.jsonl cargo test -p elume-core abi_fuzz -- --ignored --nocapture
+```
+
+Seeds 1–6: 53,000 canonical and 130,704 damaged encodings, no disagreement.
+The only cases where elume rejects what a library accepts are truncated words
+viem reads partially.
 
 ## The rule
 

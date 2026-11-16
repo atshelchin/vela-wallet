@@ -78,11 +78,19 @@ struct MessagePaths<'a> {
     message: &'a Value,
     container: Container,
     metadata: Option<&'a Value>,
+    /// Every message value read, for the audit.
+    reads: Mutex<Vec<(String, Arg)>>,
 }
 
 impl MessagePaths<'_> {
     fn get(&self, path: &str) -> Option<&Value> {
+        self.locate(path).map(|(value, _)| value)
+    }
+
+    /// The value at `path`, and the path with negative indices made absolute.
+    fn locate(&self, path: &str) -> Option<(&Value, String)> {
         let mut current = self.message;
+        let mut absolute = Vec::new();
         for segment in path.split('.') {
             if !(current.is_object() || current.is_array()) {
                 return None;
@@ -91,12 +99,15 @@ impl MessagePaths<'_> {
                 let items = current.as_array()?;
                 let i: i64 = index.parse().ok()?;
                 let i = if i < 0 { i + items.len() as i64 } else { i };
-                current = items.get(usize::try_from(i).ok()?)?;
+                let i = usize::try_from(i).ok()?;
+                current = items.get(i)?;
+                absolute.push(format!("[{i}]"));
             } else {
                 current = current.as_object()?.get(segment)?;
+                absolute.push(segment.to_owned());
             }
         }
-        Some(current)
+        Some((current, absolute.join(".")))
     }
 }
 
@@ -108,7 +119,12 @@ impl Paths for MessagePaths<'_> {
         if path.starts_with("$.") {
             return spec::metadata_value(self.metadata, path).and_then(value::from_json);
         }
-        value::from_json(self.get(strip_root(path))?)
+        let (json, absolute) = self.locate(strip_root(path))?;
+        let arg = value::from_json(json)?;
+        if let Ok(mut reads) = self.reads.lock() {
+            reads.push((absolute, arg.clone()));
+        }
+        Some(arg)
     }
 
     fn length(&self, path: &str) -> usize {
@@ -129,7 +145,9 @@ pub(crate) async fn format(
             "Descriptor context does not match the typed data domain",
         )]);
     }
-    let format = encode_type(&typed.primary_type, &typed.types)
+    let key = encode_type(&typed.primary_type, &typed.types);
+    let format = key
+        .as_deref()
         .and_then(|key| descriptor.pointer("/display/formats")?.get(key).cloned());
     let Some(format) = format else {
         return DisplayModel::warnings(vec![warn(
@@ -155,6 +173,7 @@ pub(crate) async fn format(
             chain_id,
         },
         metadata: descriptor.get("metadata"),
+        reads: Mutex::new(Vec::new()),
     };
     let empty = Map::new();
     let definitions = descriptor
@@ -162,6 +181,7 @@ pub(crate) async fn format(
         .and_then(Value::as_object)
         .unwrap_or(&empty);
     let rendered = Mutex::new(HashMap::new());
+    let hidden = Mutex::new(Vec::new());
     let ctx = Ctx {
         definitions,
         scope: Scope::new(&paths),
@@ -170,6 +190,7 @@ pub(crate) async fn format(
         engine,
         depth: 0,
         rendered: &rendered,
+        hidden: &hidden,
     };
     let items = match fields::apply(&format, &ctx).await {
         Ok(items) => items,
@@ -189,6 +210,11 @@ pub(crate) async fn format(
         metadata: spec::display_metadata(descriptor),
         raw_calldata_fallback: None,
         warnings,
+        audit: super::Audit {
+            format: key,
+            reads: paths.reads.into_inner().unwrap_or_default(),
+            hidden: hidden.into_inner().unwrap_or_default(),
+        },
     }
 }
 

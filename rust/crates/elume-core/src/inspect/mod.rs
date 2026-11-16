@@ -342,7 +342,22 @@ impl App for Inspect {
                     let mut report = report::report(classified, slots);
                     report.readable = readings
                         .iter()
-                        .map(|r| rendering::section(r, index))
+                        .map(|r| {
+                            let abi = match &r.target {
+                                Target::Call(tx) => slots
+                                    .iter()
+                                    .find(|s| {
+                                        s.chain_id == Some(tx.chain_id)
+                                            && s.address.eq_ignore_ascii_case(&tx.to)
+                                    })
+                                    .and_then(|s| match &s.state {
+                                        SlotState::Done(check) => arguments::abi_function(check),
+                                        _ => None,
+                                    }),
+                                Target::Typed(_) => None,
+                            };
+                            rendering::section(r, index, abi.as_ref())
+                        })
                         .collect();
                     ResultView::Classified(report)
                 }

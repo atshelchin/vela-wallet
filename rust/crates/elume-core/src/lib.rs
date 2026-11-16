@@ -13,6 +13,7 @@
 pub mod calldata;
 pub mod clear_signing;
 pub mod contract_source;
+pub mod crosscheck;
 pub mod inspect;
 pub mod readable;
 pub mod sign_request;

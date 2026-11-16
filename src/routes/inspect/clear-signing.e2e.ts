@@ -114,6 +114,10 @@ test('a registry descriptor no trusted auditor attested is shown as a preview', 
 		'registry/walletconnect/calldata-wct.json in the official registry'
 	);
 	await expect(part(page, 'risks')).toContainText('Descriptor not attested');
+	// Cross-checked against a strict decoding of the same bytes.
+	await expect(fact(page, 'Coverage')).toHaveText(
+		'every argument of the call is shown or marked hidden by the descriptor'
+	);
 	await expect(part(page, 'inferences')).toContainText("This is the descriptor author's account");
 	// The rendering is not a verdict.
 	await expect(page.getByTestId('scope')).toContainText('not a safety check');

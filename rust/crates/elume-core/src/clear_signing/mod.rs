@@ -104,6 +104,24 @@ pub struct DisplayModel {
     pub raw_calldata_fallback: Option<RawFallback>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<Warning>,
+    /// What the rendering read: elume's, for cross-checks; not in the
+    /// reference's JSON.
+    #[serde(skip)]
+    pub audit: Audit,
+}
+
+/// What a rendering read from the request, so it can be checked against a
+/// strict decoding of the same bytes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Audit {
+    /// The format key that rendered it: a function signature with names
+    /// (calldata) or an encoded type (EIP-712).
+    pub format: Option<String>,
+    /// Every calldata or message value read, by absolute path
+    /// (`legs.[0].amount`), with the value read.
+    pub reads: Vec<(String, value::Arg)>,
+    /// Paths of fields the descriptor marks `visible: never` (`[]` for any index).
+    pub hidden: Vec<String>,
 }
 
 impl DisplayModel {

@@ -1,0 +1,10 @@
+{
+	"name": "elume-abi-fuzz",
+	"private": true,
+	"type": "module",
+	"description": "Differential fuzzing of elume_core::calldata against viem and ethers (see rust/README.md)",
+	"dependencies": {
+		"ethers": "6.17.0",
+		"viem": "2.57.20"
+	}
+}

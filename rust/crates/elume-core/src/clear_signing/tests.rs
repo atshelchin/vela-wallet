@@ -276,3 +276,90 @@ fn the_reference_cases_committed_as_fixtures() {
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
+
+/// Every real test transaction and message in the registry, rendered and
+/// cross-checked against a strict decoding (`crate::crosscheck`): what the
+/// registry's descriptors misread, leave out, or hide.
+#[test]
+#[ignore = "needs a registry clone and generated cases"]
+fn crosscheck_the_registry() {
+    let (Ok(registry), Ok(cases)) = (
+        std::env::var("ELUME_7730_REGISTRY"),
+        std::env::var("ELUME_7730_CASES"),
+    ) else {
+        panic!("set ELUME_7730_REGISTRY and ELUME_7730_CASES");
+    };
+    let registry = Local(PathBuf::from(registry));
+    let read = |f: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(registry.0.join(f)).unwrap()).unwrap()
+    };
+    let index = Index::parse(
+        &read(registry::CALLDATA_INDEX),
+        &read(registry::EIP712_INDEX),
+    )
+    .unwrap();
+    let engine = Engine {
+        index: &index,
+        registry: &registry,
+        external: &Fakes,
+        implementations: &[],
+        erc20_template: false,
+    };
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut examples: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut note = |what: &'static str, example: String| {
+        *counts.entry(what).or_default() += 1;
+        let list = examples.entry(what).or_default();
+        if list.len() < 6 || std::env::var_os("ELUME_CROSSCHECK_ALL").is_some() {
+            list.push(example);
+        }
+    };
+    for line in std::fs::read_to_string(cases).unwrap().lines() {
+        let case: Value = serde_json::from_str(line).unwrap();
+        let file = case["file"].as_str().unwrap_or_default().to_owned();
+        let report = match case["kind"].as_str() {
+            Some("calldata") => {
+                let tx = tx_of(&case["input"]);
+                let (model, _) = block_on(engine.format(&tx));
+                if !model.rendered() {
+                    continue;
+                }
+                crate::crosscheck::calldata(&model.audit, &tx.data, None)
+            }
+            Some("typed") => {
+                let typed = typed_of(&case["input"]);
+                let (model, _) = block_on(engine.format_typed(&typed));
+                if !model.rendered() {
+                    continue;
+                }
+                crate::crosscheck::typed(&model.audit, &typed.message)
+            }
+            _ => continue,
+        };
+        note("rendered", file.clone());
+        if let Some(e) = &report.not_strict {
+            note("not strict", format!("{file}: {e}"));
+        }
+        if !report.misread.is_empty() {
+            note("misread", format!("{file}: {:?}", report.misread));
+        }
+        if !report.unshown.is_empty() {
+            note("unshown", format!("{file}: {:?}", report.unshown));
+        }
+        if !report.hidden.is_empty() {
+            note("hidden", format!("{file}: {:?}", report.hidden));
+        }
+    }
+    println!("{counts:?}");
+    for (what, list) in &examples {
+        if *what != "rendered" {
+            for e in list {
+                println!("{what}: {}", e.chars().take(300).collect::<String>());
+            }
+        }
+    }
+    assert!(
+        !counts.contains_key("misread"),
+        "the descriptor engine misread values"
+    );
+}

@@ -41,6 +41,8 @@ struct CalldataPaths<'a> {
     decoded: Decoded,
     container: Container,
     metadata: Option<&'a Value>,
+    /// Every calldata value read, for the audit.
+    reads: Mutex<Vec<(String, Arg)>>,
 }
 
 impl CalldataPaths<'_> {
@@ -75,10 +77,12 @@ impl Paths for CalldataPaths<'_> {
         if path.starts_with("$.") {
             return spec::metadata_value(self.metadata, path).and_then(value::from_json);
         }
-        self.decoded
-            .values
-            .get(&self.absolute(strip_root(path))?)
-            .cloned()
+        let key = self.absolute(strip_root(path))?;
+        let arg = self.decoded.values.get(&key).cloned()?;
+        if let Ok(mut reads) = self.reads.lock() {
+            reads.push((key, arg.clone()));
+        }
+        Some(arg)
     }
 
     fn length(&self, path: &str) -> usize {
@@ -88,15 +92,15 @@ impl Paths for CalldataPaths<'_> {
     }
 }
 
-/// The format whose key's selector is `selector`.
-fn find_format(descriptor: &Value, selector: [u8; 4]) -> Option<(abi::Signature, &Value)> {
+/// The format whose key's selector is `selector`, with its key.
+fn find_format(descriptor: &Value, selector: [u8; 4]) -> Option<(&str, abi::Signature, &Value)> {
     descriptor
         .pointer("/display/formats")?
         .as_object()?
         .iter()
         .find_map(|(key, spec)| {
             let signature = abi::parse_signature(key)?;
-            (signature.selector == selector).then_some((signature, spec))
+            (signature.selector == selector).then_some((key.as_str(), signature, spec))
         })
 }
 
@@ -132,7 +136,7 @@ pub(crate) async fn format(
     }
 
     let selector_hex = value::hex(&selector);
-    let Some((signature, format)) = find_format(descriptor, selector) else {
+    let Some((key, signature, format)) = find_format(descriptor, selector) else {
         return fallback(vec![warn(
             "NO_FORMAT_MATCH",
             format!("No format match for selector {selector_hex}"),
@@ -154,6 +158,7 @@ pub(crate) async fn format(
             chain_id: Some(tx.chain_id),
         },
         metadata: descriptor.get("metadata"),
+        reads: Mutex::new(Vec::new()),
     };
     let empty = Map::new();
     let definitions = descriptor
@@ -161,6 +166,7 @@ pub(crate) async fn format(
         .and_then(Value::as_object)
         .unwrap_or(&empty);
     let rendered = Mutex::new(HashMap::new());
+    let hidden = Mutex::new(Vec::new());
     let ctx = Ctx {
         definitions,
         scope: Scope::new(&paths),
@@ -169,6 +175,7 @@ pub(crate) async fn format(
         engine,
         depth,
         rendered: &rendered,
+        hidden: &hidden,
     };
     let items = match fields::apply(format, &ctx).await {
         Ok(items) => items,
@@ -189,5 +196,10 @@ pub(crate) async fn format(
         metadata: spec::display_metadata(descriptor),
         raw_calldata_fallback: None,
         warnings,
+        audit: super::Audit {
+            format: Some(key.to_owned()),
+            reads: paths.reads.into_inner().unwrap_or_default(),
+            hidden: hidden.into_inner().unwrap_or_default(),
+        },
     }
 }

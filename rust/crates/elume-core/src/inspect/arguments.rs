@@ -60,24 +60,14 @@ pub(super) fn call(data: Option<&[u8]>, check: &ContractCheck, out: &mut Out) ->
     let args = &data[4..];
     match &check.function {
         FunctionView::FromAbi {
-            signature,
-            in_implementation,
+            in_implementation, ..
         } => {
             let source = if *in_implementation {
                 check.implementation.as_ref().unwrap_or(&check.contract)
             } else {
                 &check.contract
             };
-            let function = source
-                .abi
-                .json
-                .as_deref()
-                .and_then(|json| serde_json::from_str(json).ok())
-                .and_then(|abi: serde_json::Value| {
-                    let selector = check.selector.as_deref()?;
-                    calldata::function_from_abi(find_entry(&abi, selector)?).ok()
-                })
-                .or_else(|| calldata::parse_signature(signature).ok())?;
+            let function = abi_function(check)?;
             let standing = if source.abi.origin == AbiOrigin::LocalCompile {
                 AbiStanding::Reproduced
             } else {
@@ -115,6 +105,31 @@ pub(super) fn call(data: Option<&[u8]>, check: &ContractCheck, out: &mut Out) ->
         FunctionView::FromDatabase { candidates, .. } => database(candidates, args, out),
         FunctionView::NoSelector | FunctionView::Unidentified { .. } => None,
     }
+}
+
+/// The called function as the verified ABI (reproduced or a channel's) has it.
+pub(super) fn abi_function(check: &ContractCheck) -> Option<Function> {
+    let FunctionView::FromAbi {
+        signature,
+        in_implementation,
+    } = &check.function
+    else {
+        return None;
+    };
+    let source = if *in_implementation {
+        check.implementation.as_ref().unwrap_or(&check.contract)
+    } else {
+        &check.contract
+    };
+    source
+        .abi
+        .json
+        .as_deref()
+        .and_then(|json| serde_json::from_str(json).ok())
+        .and_then(|abi: serde_json::Value| {
+            calldata::function_from_abi(find_entry(&abi, check.selector.as_deref()?)?).ok()
+        })
+        .or_else(|| calldata::parse_signature(signature).ok())
 }
 
 fn database(candidates: &[SignatureView], args: &[u8], out: &mut Out) -> Option<CallView> {
@@ -164,6 +179,12 @@ fn view(function: &Function, decoded: &Decoded, standing: AbiStanding, out: &mut
         out.risk(
             "The calldata is not encoded canonically",
             format!("{at}: {}.", anomaly.detail),
+        );
+    }
+    for notice in &decoded.notices {
+        out.risk(
+            "A string argument may not read as what it holds",
+            format!("`{}`: {}.", notice.path, notice.detail),
         );
     }
     if decoded.anomalies.len() > LISTED {

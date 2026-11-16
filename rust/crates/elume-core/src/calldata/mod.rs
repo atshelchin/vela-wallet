@@ -8,9 +8,11 @@
 //!   nesting past [`MAX_DEPTH`], or more than [`BUDGET`] values;
 //! - **anomalies** are encodings a contract may accept but no honest encoder
 //!   produces, reported instead of smoothed over: dirty high bits or padding,
-//!   an offset into the head, bytes read by two arguments (aliasing), bytes no
-//!   argument reads (appended or hidden data), invalid UTF-8, and invisible or
-//!   direction-changing characters in strings.
+//!   an offset into the head, bytes read by two arguments (aliasing), and
+//!   bytes no argument reads (appended or hidden data);
+//! - **notices** are about content, in bytes that may be encoded perfectly:
+//!   strings that are not valid UTF-8, or hold invisible or
+//!   direction-changing characters, so they may not read as what they hold.
 //!
 //! A decoding is only as good as the parameter types it was given; where the
 //! types come from (a reproduced ABI, a channel's ABI, a signature database)
@@ -18,6 +20,8 @@
 
 pub mod types;
 
+#[cfg(test)]
+mod differential;
 #[cfg(test)]
 mod tests;
 
@@ -40,7 +44,7 @@ pub enum Value {
     Bool(bool),
     FixedBytes(Vec<u8>),
     Bytes(Vec<u8>),
-    /// Valid UTF-8 as is; otherwise lossily, with an anomaly.
+    /// Valid UTF-8 as is; otherwise lossily, with a notice.
     Str(String),
     /// An external function pointer: address and selector.
     Function([u8; 24]),
@@ -59,7 +63,10 @@ pub struct Anomaly {
 pub struct Decoded {
     /// One value per parameter.
     pub values: Vec<Value>,
+    /// Encodings no honest encoder produces.
     pub anomalies: Vec<Anomaly>,
+    /// Content that may not read as what it holds (well encoded or not).
+    pub notices: Vec<Anomaly>,
 }
 
 /// Decodes `args` (the calldata after its 4-byte selector) as `params`.
@@ -71,6 +78,7 @@ pub fn decode(params: &[Param], args: &[u8]) -> Result<Decoded, String> {
         data: args,
         reads: Vec::new(),
         anomalies: Vec::new(),
+        notices: Vec::new(),
         budget: BUDGET,
     };
     let items: Vec<(&Kind, String)> = params
@@ -83,6 +91,7 @@ pub fn decode(params: &[Param], args: &[u8]) -> Result<Decoded, String> {
     Ok(Decoded {
         values,
         anomalies: d.anomalies,
+        notices: d.notices,
     })
 }
 
@@ -105,6 +114,7 @@ struct Decoder<'a> {
     /// Byte ranges read, to find aliasing and unread bytes.
     reads: Vec<(usize, usize)>,
     anomalies: Vec<Anomaly>,
+    notices: Vec<Anomaly>,
     budget: usize,
 }
 
@@ -239,10 +249,10 @@ impl<'a> Decoder<'a> {
         let text = match std::str::from_utf8(content) {
             Ok(text) => text.to_owned(),
             Err(_) => {
-                self.anomaly(
-                    path,
-                    "it is not valid UTF-8; invalid bytes are shown as \u{fffd}",
-                );
+                self.notices.push(Anomaly {
+                    path: path.to_owned(),
+                    detail: "it is not valid UTF-8; invalid bytes are shown as \u{fffd}".into(),
+                });
                 String::from_utf8_lossy(content).into_owned()
             }
         };
@@ -252,13 +262,13 @@ impl<'a> Decoder<'a> {
             .map(|c| format!("U+{:04X}", c as u32))
             .collect();
         if !hidden.is_empty() {
-            self.anomaly(
-                path,
-                format!(
+            self.notices.push(Anomaly {
+                path: path.to_owned(),
+                detail: format!(
                     "it contains invisible or direction-changing characters ({}), which can make it read differently from what it holds",
                     dedup(hidden).join(", ")
                 ),
-            );
+            });
         }
         Ok(Value::Str(text))
     }

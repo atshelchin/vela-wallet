@@ -199,6 +199,17 @@ fn a_registry_descriptor_without_trusted_auditors_is_a_preview() {
             .starts_with("registry/walletconnect/calldata-wct.json")
     }));
     assert!(titles(&section.risks).contains(&"Descriptor not attested"));
+    // Cross-checked against a strict decoding of the same bytes.
+    let coverage = section
+        .facts
+        .iter()
+        .find(|f| f.label == "Coverage")
+        .expect("coverage fact");
+    assert_eq!(
+        coverage.value,
+        "every argument of the call is shown or marked hidden by the descriptor"
+    );
+    assert!(!titles(&section.risks).contains(&"The rendering shows a value the bytes do not hold"));
     assert!(titles(&section.inferences).contains(&"What the descriptor says this does"));
 }
 

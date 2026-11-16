@@ -18,9 +18,11 @@ use serde::{Deserialize, Serialize};
 use super::contracts::SectionStatus;
 use super::report::{Fact, Finding};
 use super::{ReadState, Reading, Target};
+use crate::calldata::Function;
 use crate::clear_signing::{
     DescriptorSource, DisplayField, DisplayItem, DisplayModel, attest::Attestation,
 };
+use crate::crosscheck;
 use crate::readable::Readable;
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -97,7 +99,12 @@ impl Out {
 }
 
 /// `index`: `None` while loading, `Some(Err)` when the registry is unreachable.
-pub(super) fn section(reading: &Reading, index: Option<Result<(), &str>>) -> ReadableSection {
+/// `abi`: the called function as the verified ABI has it, when known.
+pub(super) fn section(
+    reading: &Reading,
+    index: Option<Result<(), &str>>,
+    abi: Option<&Function>,
+) -> ReadableSection {
     let title = title(reading);
     let pending = |step: &str| ReadableSection {
         title: title.clone(),
@@ -132,7 +139,15 @@ pub(super) fn section(reading: &Reading, index: Option<Result<(), &str>>) -> Rea
             pending("Rendering with the registry's descriptor…")
         }
         ReadState::Done { readable, .. } => {
-            let (display, out) = describe(&readable.0);
+            let check = match &reading.target {
+                Target::Call(tx) => crosscheck::calldata(&readable.0.model.audit, &tx.data, abi),
+                Target::Typed(td) => crosscheck::typed(&readable.0.model.audit, &td.message),
+            };
+            let (display, out) = describe(
+                &readable.0,
+                &check,
+                matches!(reading.target, Target::Typed(_)),
+            );
             done(title, display, out)
         }
     }
@@ -171,7 +186,11 @@ const CONTRADICTIONS: &[&str] = &[
     "ARGUMENT_TYPE_MISMATCH",
 ];
 
-fn describe(readable: &Readable) -> (Option<DisplayView>, Out) {
+fn describe(
+    readable: &Readable,
+    check: &crosscheck::Report,
+    typed: bool,
+) -> (Option<DisplayView>, Out) {
     let mut out = Out::default();
     let model = &readable.model;
     match &readable.source {
@@ -216,6 +235,7 @@ fn describe(readable: &Readable) -> (Option<DisplayView>, Out) {
     if !model.rendered() {
         return (None, out);
     }
+    cross_checked(check, typed, &mut out);
     let standing = match (&readable.source, &readable.attestation) {
         (Some(DescriptorSource::Erc20Template), _) => Standing::Template,
         (_, Attestation::Attested { .. }) => Standing::Attested,
@@ -370,5 +390,73 @@ fn field(f: &DisplayField, depth: u32, rows: &mut Vec<DisplayRow>) {
             }),
         });
         flatten(display, depth + 2, rows);
+    }
+}
+
+/// The rendering against a strict decoding of the same request.
+fn cross_checked(check: &crosscheck::Report, typed: bool, out: &mut Out) {
+    let list = |paths: &[String]| {
+        paths
+            .iter()
+            .map(|p| format!("`{p}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if let Some((key, abi)) = &check.key_differs {
+        out.risk(
+            "The descriptor reads the call with other types than the ABI",
+            format!(
+                "Its format key is {key}, the verified ABI's function is {abi}: the same selector with \
+                 other types, so the descriptor shows these bytes as something they are not."
+            ),
+        );
+    }
+    if let Some(reason) = &check.not_strict {
+        out.risk(
+            "The rendering rests on bytes that do not decode strictly",
+            format!("Read strictly with the descriptor's format key, {reason}."),
+        );
+    }
+    for (path, shown, strict) in &check.misread {
+        out.risk(
+            "The rendering shows a value the bytes do not hold",
+            format!(
+                "`{path}`: the descriptor engine read {shown}, a strict decoding reads {strict}."
+            ),
+        );
+    }
+    let whole = if typed { "message" } else { "call" };
+    if !check.unshown.is_empty() {
+        out.risk(
+            "Arguments this rendering does not show",
+            format!(
+                "{} {} in the {whole} but neither shown nor marked hidden by the descriptor{}.",
+                list(&check.unshown),
+                if check.unshown.len() == 1 {
+                    "is"
+                } else {
+                    "are"
+                },
+                if typed {
+                    ""
+                } else {
+                    "; the decoded arguments in the contract check show every one"
+                }
+            ),
+        );
+    } else {
+        out.fact(
+            "Coverage",
+            format!("every argument of the {whole} is shown or marked hidden by the descriptor"),
+        );
+    }
+    if !check.hidden.is_empty() {
+        out.inference(
+            "Arguments the descriptor hides on purpose",
+            format!(
+                "{}: marked never visible by the descriptor's author, who judged them not worth showing.",
+                list(&check.hidden)
+            ),
+        );
     }
 }

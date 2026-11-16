@@ -348,11 +348,9 @@ fn strings_that_hide_what_they_say() {
     let args = bytes(&[w(0x20), w(rtl.len() as u64), text(rtl)]);
     let d = decode(&f.params, &args).unwrap();
     assert_eq!(d.values, [s(rtl)]);
-    assert!(
-        d.anomalies[0].detail.contains("U+202E"),
-        "{:?}",
-        d.anomalies
-    );
+    // Encoded perfectly: a notice about content, not an encoding anomaly.
+    assert!(d.anomalies.is_empty());
+    assert!(d.notices[0].detail.contains("U+202E"), "{:?}", d.notices);
 
     let args = decode_hex(&format!(
         "{}{}{}",
@@ -363,7 +361,7 @@ fn strings_that_hide_what_they_say() {
     .unwrap();
     let d = decode(&f.params, &args).unwrap();
     assert_eq!(d.values, [s("\u{fffd}\u{fffd}")]);
-    assert!(d.anomalies[0].detail.contains("not valid UTF-8"));
+    assert!(d.notices[0].detail.contains("not valid UTF-8"));
 }
 
 #[test]

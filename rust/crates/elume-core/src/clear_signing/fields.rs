@@ -43,13 +43,18 @@ impl<'a> Scope<'a> {
         }
     }
 
-    pub fn resolve(&self, path: &str) -> Option<Resolved> {
-        let full = match &self.prefix {
+    /// `path` under this scope's prefix.
+    pub fn full(&self, path: &str) -> String {
+        match &self.prefix {
             Some(prefix) if !path.starts_with("@.") && !path.starts_with("$.") => {
                 format!("{prefix}.{}", strip_root(path))
             }
             _ => path.to_owned(),
-        };
+        }
+    }
+
+    pub fn resolve(&self, path: &str) -> Option<Resolved> {
+        let full = self.full(path);
         match parse_byte_slice(&full) {
             None => self.base.value(&full).map(Resolved::Arg),
             Some((base, start, end)) => {
@@ -107,6 +112,8 @@ pub(crate) struct Ctx<'a> {
     pub depth: usize,
     /// Rendered values by path, for `interpolatedIntent`.
     pub rendered: &'a Mutex<HashMap<String, String>>,
+    /// Paths of fields hidden with `visible: never`, for the audit.
+    pub hidden: &'a Mutex<Vec<String>>,
 }
 
 impl<'a> Ctx<'a> {
@@ -119,6 +126,13 @@ impl<'a> Ctx<'a> {
             engine: self.engine,
             depth: self.depth,
             rendered: self.rendered,
+            hidden: self.hidden,
+        }
+    }
+
+    fn hide(&self, path: Option<&str>) {
+        if let (Some(path), Ok(mut hidden)) = (path, self.hidden.lock()) {
+            hidden.push(strip_root(&self.scope.full(path)).to_owned());
         }
     }
 
@@ -153,6 +167,7 @@ pub(crate) async fn apply(format: &Value, ctx: &Ctx<'_>) -> Outcome<Vec<DisplayI
             }
             Item::Field(field) if field.path.as_deref().is_some_and(|p| p.contains(".[]")) => {
                 if field.never_visible() {
+                    ctx.hide(field.path.as_deref());
                     continue;
                 }
                 fields.push(DisplayItem::Group(array_field(&field, ctx).await?));
@@ -477,6 +492,7 @@ async fn single(spec: &FieldSpec, ctx: &Ctx<'_>) -> Outcome<Option<DisplayField>
     let merged = spec::merge_definitions(spec, ctx.definitions)
         .map_err(|m| vec![warn("DEFINITIONS_RESOLUTION_ERROR", m)])?;
     if merged.never_visible() {
+        ctx.hide(merged.path.as_deref());
         return Ok(None);
     }
     let merged = resolve_map_params(merged, ctx).map_err(|w| vec![w])?;

@@ -26,7 +26,9 @@ use super::{JoinOutcome, normalize_email};
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum Event {
-    Join { email: String },
+    Join {
+        email: String,
+    },
 
     /// The store's answer. Core-internal.
     #[serde(skip)]
@@ -138,7 +140,12 @@ mod tests {
     use crate::waitlist::EmailError;
 
     fn join(model: &mut Model, email: &str) -> Command<Effect, Event> {
-        JoinRequest.update(Event::Join { email: email.into() }, model)
+        JoinRequest.update(
+            Event::Join {
+                email: email.into(),
+            },
+            model,
+        )
     }
 
     #[test]
@@ -146,7 +153,10 @@ mod tests {
         let mut model = Model::default();
         let mut cmd = join(&mut model, "not-an-email");
         let effects: Vec<_> = cmd.effects().collect();
-        assert!(effects.len() == 1 && effects[0].is_render(), "only a render, no Store");
+        assert!(
+            effects.len() == 1 && effects[0].is_render(),
+            "only a render, no Store"
+        );
         assert_eq!(
             JoinRequest.view(&model).outcome,
             Some(JoinOutcome::Rejected(EmailError::Malformed))

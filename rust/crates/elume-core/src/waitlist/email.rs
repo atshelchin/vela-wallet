@@ -49,7 +49,9 @@ pub fn normalize_email(raw: &str) -> Result<String, EmailError> {
     let (local, domain) = email.split_once('@').ok_or(EmailError::Malformed)?;
     if local.is_empty()
         || local.len() > MAX_LOCAL_LEN
-        || local.chars().any(|c| c.is_whitespace() || c.is_control() || c == '@')
+        || local
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '@')
         || !is_domain(domain)
     {
         return Err(EmailError::Malformed);
@@ -75,7 +77,10 @@ mod tests {
 
     #[test]
     fn normalizes_case_and_whitespace() {
-        assert_eq!(normalize_email("  Ada@Example.COM "), Ok("ada@example.com".into()));
+        assert_eq!(
+            normalize_email("  Ada@Example.COM "),
+            Ok("ada@example.com".into())
+        );
     }
 
     #[test]

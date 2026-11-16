@@ -14,6 +14,7 @@ facet_typegen = ["crux_core/facet_typegen"]
 crux_core = { workspace = true }
 facet = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 crux_core = { workspace = true, features = ["testing"] }

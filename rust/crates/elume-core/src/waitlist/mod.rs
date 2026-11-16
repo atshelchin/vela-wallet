@@ -317,7 +317,12 @@ mod tests {
             let _ = app.update(Event::Answered(outcome), &mut model);
 
             let view = app.view(&model);
-            assert_eq!(view.status, StatusView::Failed { message: message.into() });
+            assert_eq!(
+                view.status,
+                StatusView::Failed {
+                    message: message.into()
+                }
+            );
             assert!(view.can_submit);
 
             let _ = app.update(Event::EmailChanged("ada@example.org".into()), &mut model);

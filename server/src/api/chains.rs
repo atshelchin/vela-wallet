@@ -302,6 +302,13 @@ pub async fn call_to(chain: &AuthRpc, to: Address, data: &Bytes) -> Result<Optio
     signature_result(&send_rpc(chain.id, &chain.urls, &request).await?)
 }
 
+/// A call with no `to` (ERC-6492's deployless validator) on the signed chain. A revert rejects the signature; an RPC
+/// failure is unavailable.
+pub async fn deployless_call(chain: &AuthRpc, data: &Bytes) -> Result<Option<Bytes>, ApiError> {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [{ "data": data }, "latest"] });
+    signature_result(&send_rpc(chain.id, &chain.urls, &request).await?)
+}
+
 fn signature_result(answer: &Value) -> Result<Option<Bytes>, ApiError> {
     if answer.get("error").is_some_and(|error| {
         error.get("code").and_then(Value::as_i64) == Some(3)

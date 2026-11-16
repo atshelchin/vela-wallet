@@ -58,6 +58,11 @@ USDC, a fresh contract and the merchant `@demo` with `demo/app` (tiers `basic`/`
 git-ignored `.local/`. After changing `server/pair`,
 rebuild the browser transport with `server/pair-wasm/build.sh` and commit `website/src/lib/pair/`.
 
+`npm run dev -- --anvil --fork <rpc-url>` does the same on a local fork of a real chain, keeping its chain id (e.g.
+`https://rpc.gnosischain.com`, chain 100): the chain's own smart-account contracts are there, so a passkey wallet such
+as Vela pays sub3 locally against a local bundler. `node scripts/dev.mjs --fund 0x… --fork <rpc-url>` funds a wallet
+on it.
+
 ## Tests
 
 CI runs every suite in the first table.
@@ -80,6 +85,7 @@ CI runs every suite in the first table.
 | The Node example in a browser, with its ledger | `node website/tests/e2e/demos.mjs` | `npm run dev -- --anvil` running, Playwright |
 | Environments, sign-in, smart accounts | `cd server && node tests/environments.e2e.mjs`, `node tests/auth-smart-account.e2e.mjs` | built Worker |
 | Relay | `cd server && node tests/relay.e2e.mjs ws://127.0.0.1:8317/relay` | API running |
+| The Vela web wallet (Vela Connect): sign-in with a deployed Safe (ERC-1271) and one not deployed yet (ERC-6492), and a batched checkout that deploys it | `cd website && VELA_WALLET=http://localhost:4173 node tests/e2e/vela.mjs` | `npm run dev -- --anvil --fork https://rpc.gnosischain.com` with `PUBLIC_VELA_WALLET` set, both fixture accounts funded, Vela's web wallet and its local relay (`scripts/onchain/multisig-fork/relay.py` in the Vela repository) — see the file's header |
 
 ## Environments and deployment
 

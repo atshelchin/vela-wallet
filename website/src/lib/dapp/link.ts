@@ -17,7 +17,7 @@ const ROOM_KEY = 'sub3.dapp.room.v1';
 const SITES_KEY = 'sub3.dapp.sites.v1';
 
 export interface WalletLink {
-	kind: 'phone' | 'browser' | 'local';
+	kind: 'phone' | 'browser' | 'local' | 'vela';
 	/** Lowercase addresses, preferred first. */
 	accounts: string[];
 	/** CAIP-2, e.g. "eip155:8453". */
@@ -25,6 +25,13 @@ export interface WalletLink {
 	request(method: string, params?: unknown[]): Promise<unknown>;
 	/** The phone session behind a phone link: its connection state, for reconnecting. */
 	phone?: PhoneSession;
+	/**
+	 * A wallet in a window of its own (Vela): opens it again, or brings it forward, before a request. Call it
+	 * synchronously at the start of the click that leads to one — a window opened later is blocked.
+	 */
+	prepare?(): void;
+	/** Closes the wallet's own window once the flow is done (Vela). */
+	close?(): void;
 }
 
 export class WalletRequestError extends Error {

@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Gets a WalletLink for `origin`: a phone over WalletPair (QR code), or a wallet in this browser.
+	// Gets a WalletLink for `origin`: Vela (a passkey wallet in a window of its own, nothing to install), a phone over
+	// WalletPair (QR code), or a wallet in this browser.
 	import { onMount } from 'svelte';
 	import Qr from './Qr.svelte';
 	import { LOCAL_ANVIL } from '../config';
@@ -15,6 +16,7 @@
 		type WalletLink
 	} from '../dapp/link';
 	import { friendly } from '../errors';
+	import { openVela, velaLink } from '../dapp/vela';
 
 	let {
 		origin,
@@ -104,6 +106,24 @@
 		void openPhone();
 	}
 
+	/** Vela opens in a window of its own: synchronously, in this click, or the browser blocks it. */
+	function useVela() {
+		error = '';
+		const vela = openVela();
+		if (!vela) {
+			error = 'Your browser blocked the Vela window. Allow pop-ups for this site and try again.';
+			return;
+		}
+		busy = true;
+		velaLink(vela)
+			.then(onlinked)
+			.catch((e) => {
+				vela.close();
+				error = friendly(e);
+			})
+			.finally(() => (busy = false));
+	}
+
 	async function useBrowser(detail: ProviderDetail) {
 		error = '';
 		busy = true;
@@ -130,6 +150,23 @@
 	<p class="small muted" role="status">Looking for your wallet…</p>
 {:else if mode === 'choose' && mobile && browserWallets.length === 0}
 	<div class="stack">
+		<div class="options">
+			<button class="option" onclick={useVela} disabled={busy}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"
+					><circle cx="9" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="1.6" /><path
+						d="M12.5 12.5 20 20m-3-3 2-2m-4.5-.5 2-2"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linecap="round"
+					/></svg
+				>
+				<span>
+					<strong>Vela</strong>
+					<small>A passkey wallet in your browser. Nothing to install.</small>
+				</span>
+			</button>
+		</div>
 		<OpenInWallet url={currentUrl} onretry={detectWallets} />
 		<button class="link small" onclick={usePhone} disabled={busy}
 			>Use a wallet on another device</button
@@ -147,6 +184,21 @@
 					></span
 				></button
 			>{/if}
+		<button class="option" onclick={useVela} disabled={busy}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"
+				><circle cx="9" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="1.6" /><path
+					d="M12.5 12.5 20 20m-3-3 2-2m-4.5-.5 2-2"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+				/></svg
+			>
+			<span>
+				<strong>Vela</strong>
+				<small>A passkey wallet in your browser. Nothing to install.</small>
+			</span>
+		</button>
 		<button class="option" onclick={usePhone} disabled={busy}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"
 				><rect

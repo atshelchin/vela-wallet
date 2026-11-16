@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,9 @@ const signature = '0x1234567890'; // Opaque contract signature, not ECDSA.
 const abi = [{ type: 'function', name: 'isValidSignature', stateMutability: 'view',
     inputs: [{ type: 'bytes32', name: 'hash' }, { type: 'bytes', name: 'signature' }], outputs: [{ type: 'bytes4' }] }];
 const magic = `0x1626ba7e${'00'.repeat(28)}`;
+// ERC-6492: an account not deployed yet. The server runs the reference validator as a call with no `to`.
+const wrapped = `0x${'ab'.repeat(96)}${'6492'.repeat(16)}`;
+const validator = readFileSync(resolve(fileURLToPath(new URL('..', import.meta.url)), 'src/api/erc6492-validator.hex'), 'utf8').trim();
 const requests = [];
 let expectedData;
 const rpc = createServer(async (req, res) => {
@@ -26,6 +30,16 @@ const rpc = createServer(async (req, res) => {
     requests.push(req.url);
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/unavailable') { res.writeHead(503).end('{}'); return; }
+    const call = input.method === 'eth_call' ? input.params[0] : null;
+    if (call && call.to === undefined) {
+        // The validator's constructor, given (account, hash, signature): 1 for the wrapped signature of `account`.
+        const data = String(call.data).toLowerCase();
+        const args = data.slice(2 + validator.length);
+        const ok = req.url === '/ethereum' && data.startsWith(`0x${validator}`)
+            && args.slice(24, 64) === account.slice(2).toLowerCase() && args.includes(wrapped.slice(2));
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: input.id, result: ok ? '0x01' : '0x00' }));
+        return;
+    }
     const valid = req.url === '/ethereum' && input.method === 'eth_call'
         && input.params[0].to.toLowerCase() === account.toLowerCase() && input.params[0].data === expectedData;
     res.end(JSON.stringify({ jsonrpc: '2.0', id: input.id, ...(valid
@@ -67,7 +81,8 @@ try {
     let ready = false;
     for (let i = 0; i < 100; i++) {
         if (worker.exitCode !== null) throw new Error(logs);
-        if (await fetch(api).then((r) => r.ok).catch(() => false)) { ready = true; break; }
+        // `/` is the website, which this Worker serves without its files: ask the API.
+        if (await fetch(`${api}/v1/network`).then((r) => r.ok).catch(() => false)) { ready = true; break; }
         await new Promise((done) => setTimeout(done, 100));
     }
     assert(ready, logs);
@@ -87,6 +102,13 @@ try {
     assert.deepEqual(requests.splice(0), ['/ethereum']);
     assert.equal((await verify(5042002)).status, 401);
     assert.deepEqual(requests.splice(0), ['/arc']); // Never accept a signature via another chain.
+    // A smart account not deployed yet (ERC-6492): valid through the deployless validator on the signed chain only.
+    const counterfactual = await verify(1, wrapped);
+    assert.equal(counterfactual.status, 200, JSON.stringify(counterfactual));
+    assert.equal(counterfactual.body.address.toLowerCase(), account.toLowerCase());
+    assert.deepEqual(requests.splice(0), ['/ethereum']);
+    assert.equal((await verify(5042002, wrapped)).status, 401);
+    assert.deepEqual(requests.splice(0), ['/arc']);
     assert.equal((await verify(1, '0xbad0')).status, 401);
     assert.deepEqual(requests.splice(0), ['/ethereum']);
     assert.equal((await verify(8453)).status, 400); // Unsupported chain.
@@ -107,7 +129,7 @@ try {
     eoa.stderr.on('data', (data) => { eoaOutput += data; });
     const [code] = await once(eoa, 'exit');
     assert.equal(code, 0, eoaOutput);
-    console.log('Passed: ERC-1271 chain routing, invalid signatures, unsupported chains, missing RPC, RPC outage, checkout isolation, EOA and JWT regressions.');
+    console.log('Passed: ERC-1271 and ERC-6492 chain routing, invalid signatures, unsupported chains, missing RPC, RPC outage, checkout isolation, EOA and JWT regressions.');
 } catch (error) {
     console.error(logs);
     throw error;

@@ -226,6 +226,41 @@ pub fn recover(hash: B256, signature: &str) -> Option<Address> {
     signature.recover_address_from_prehash(&hash).ok()
 }
 
+// --- ERC-6492: signatures of smart accounts not deployed yet ---
+
+/// The 32 bytes an ERC-6492 signature ends with (`0x6492` sixteen times).
+const ERC6492_SUFFIX: [u8; 32] = [
+    0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64,
+    0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92, 0x64, 0x92,
+];
+
+/// The ERC-6492 reference validator's creation code (`ValidateSigOffchain`), exactly as viem 2.38.0 ships it as
+/// `erc6492SignatureValidatorByteCode` (sha256 of the 0x-prefixed hex: 037d6b69…6ea4). Its constructor takes
+/// `(address signer, bytes32 hash, bytes signature)` and returns one byte, 1 when the signature is valid: it deploys
+/// the account through the factory named in an ERC-6492 wrapper, then asks it (ERC-1271). Run as an `eth_call` with no
+/// `to`, nothing is ever deployed.
+const ERC6492_VALIDATOR: &str = include_str!("erc6492-validator.hex");
+
+/// Whether `signature` is ERC-6492-wrapped: a smart account that may not be deployed on the chain yet.
+pub fn is_erc6492(signature: &str) -> bool {
+    hex::decode(signature).is_ok_and(|bytes| bytes.len() > 32 && bytes[bytes.len() - 32..] == ERC6492_SUFFIX)
+}
+
+/// The deployless `eth_call` data that checks `signature` by `account` over `hash` (ERC-6492), or `None` for a
+/// signature that is not hex.
+pub fn erc6492_call(account: Address, hash: B256, signature: &str) -> Option<alloy_primitives::Bytes> {
+    use alloy_sol_types::SolValue;
+    let signature = alloy_primitives::Bytes::from(hex::decode(signature).ok()?);
+    let mut data = hex::decode(ERC6492_VALIDATOR.trim()).ok()?;
+    data.extend((account, hash, signature).abi_encode_params());
+    Some(data.into())
+}
+
+/// What the validator answers for a valid signature: 1, as one byte or one word.
+pub fn erc6492_valid(answer: &[u8]) -> bool {
+    matches!(answer.split_last(), Some((1, rest)) if rest.iter().all(|b| *b == 0))
+}
+
 /// `scheme://host[:port]` with an http(s) scheme, no path, lowercase host.
 pub fn is_origin(text: &str) -> bool {
     let Some((scheme, rest)) = text.split_once("://") else { return false };
@@ -397,6 +432,44 @@ mod tests {
     fn signer() -> SigningKey {
         // any 32-byte secp256k1 key; the wallet side of the tests
         SigningKey::from_bytes(&[7u8; 32])
+    }
+
+    #[test]
+    fn erc6492() {
+        let suffix = "6492".repeat(16);
+        let wrapped = format!("0x{}{suffix}", "ab".repeat(96));
+        assert!(is_erc6492(&wrapped));
+        assert!(!is_erc6492(&format!("0x{}", "ab".repeat(65))));
+        assert!(!is_erc6492(&format!("0x{suffix}"))); // nothing before the suffix
+        assert!(!is_erc6492("0xzz"));
+
+        let account: Address = "0xD400866e00B055B20752a826CD5C89b811de130b".parse().unwrap();
+        let hash = signed_hash("hello");
+        let data = erc6492_call(account, hash, &wrapped).unwrap();
+        let code = hex::decode(ERC6492_VALIDATOR.trim()).unwrap();
+        assert_eq!(code.len(), 1684);
+        assert_eq!(&data[..code.len()], code.as_slice());
+        // (address, bytes32, bytes): the address and hash words, the offset of the bytes (3 words in), its length.
+        let args = &data[code.len()..];
+        assert_eq!(&args[12..32], account.as_slice());
+        assert_eq!(&args[32..64], hash.as_slice());
+        assert_eq!(args[95], 96);
+        assert_eq!(args[127] as usize, 96 + 32);
+        assert!(erc6492_call(account, hash, "0xzz").is_none());
+        // Byte for byte what viem's verifyMessage sends for the same inputs (encodeDeployData over its
+        // erc6492SignatureValidatorByteCode), so the two can only agree.
+        assert_eq!(data.len(), 1940);
+        assert_eq!(keccak256(&data).to_string(), "0x7984bed3ee7e453e6ef150bd2efbaa742551221759404e2124c5c37d99a08165");
+
+        assert!(erc6492_valid(&[1]));
+        assert!(erc6492_valid(&{
+            let mut word = [0u8; 32];
+            word[31] = 1;
+            word
+        }));
+        assert!(!erc6492_valid(&[0]));
+        assert!(!erc6492_valid(&[]));
+        assert!(!erc6492_valid(&[1, 1]));
     }
 
     #[test]

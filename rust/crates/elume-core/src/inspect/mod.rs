@@ -46,6 +46,7 @@ use crate::clear_signing::{self as cs, DescriptorSource, Index, value};
 use crate::contract_source::{
     self, CompileMode, CompileRequest, ContractCheck, HttpGet, ProxyView, RpcCall, Settings, Step,
 };
+use crate::nested;
 use crate::readable::{self, Live, Readable};
 use crate::sign_request::{
     CallKind, Classified, ClassifyError, SignRequest, TypedDataVersion, classify,
@@ -225,6 +226,10 @@ pub(crate) struct Slot {
     pub selector: Option<String>,
     /// The calldata, selector included.
     pub data: Option<Vec<u8>>,
+    /// How many forwarding calls deep.
+    pub depth: u32,
+    /// Its forwarded calls have been added.
+    pub expanded: bool,
     pub state: SlotState,
 }
 
@@ -277,7 +282,7 @@ impl App for Inspect {
                     return Command::done();
                 };
                 slot.state = SlotState::Done(check);
-                return render().and(Command::all(schedule(model)));
+                return render().and(Command::all(expand(model)));
             }
             Event::IndexLoaded { run, index } => {
                 let Some(last) = model.last.as_mut().filter(|_| run == model.run) else {
@@ -391,32 +396,12 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         .map_or_else(|_| Vec::new(), |c| targets(c, fallback));
 
     let mut commands = vec![render()];
-    for (index, slot) in slots.iter().enumerate() {
-        let Some(chain_id) = slot.chain_id else {
-            continue;
-        };
-        let settings = Settings {
-            user_rpcs: user_rpc(&inputs.rpc)
-                .map(|url| (chain_id, url))
-                .into_iter()
-                .collect(),
-            compile: inputs.compile_mode,
-            ..Settings::default()
-        };
-        let (address, selector) = (slot.address.clone(), slot.selector.clone());
-        commands.push(Command::new(move |ctx| async move {
-            let check =
-                contract_source::check(&ctx, &settings, chain_id, address, selector, |step| {
-                    Event::CheckStep { run, index, step }
-                })
-                .await;
-            ctx.send_event(Event::CheckDone {
-                run,
-                index,
-                check: Box::new(check),
-            });
-        }));
-    }
+    commands.extend(
+        slots
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| start_check(&inputs, run, index, slot)),
+    );
     let readings = outcome
         .as_ref()
         .map_or_else(|_| Vec::new(), |c| readings(c, fallback));
@@ -440,6 +425,107 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         readings,
     });
     Command::all(commands)
+}
+
+/// The contract check of one slot, if it has a chain.
+fn start_check(
+    inputs: &Inputs,
+    run: u64,
+    index: usize,
+    slot: &Slot,
+) -> Option<Command<Effect, Event>> {
+    let chain_id = slot.chain_id?;
+    let settings = Settings {
+        user_rpcs: user_rpc(&inputs.rpc)
+            .map(|url| (chain_id, url))
+            .into_iter()
+            .collect(),
+        compile: inputs.compile_mode,
+        ..Settings::default()
+    };
+    let (address, selector) = (slot.address.clone(), slot.selector.clone());
+    Some(Command::new(move |ctx| async move {
+        let check = contract_source::check(&ctx, &settings, chain_id, address, selector, |step| {
+            Event::CheckStep { run, index, step }
+        })
+        .await;
+        ctx.send_event(Event::CheckDone {
+            run,
+            index,
+            check: Box::new(check),
+        });
+    }))
+}
+
+/// Adds the calls each checked slot forwards ([`crate::nested`]) as slots of
+/// their own, with a rendering each: a call to the contract itself reuses its
+/// check, any other target gets one. Bounded by [`nested::MAX_DEPTH`] and
+/// [`nested::MAX_CALLS`]. Then starts what can start.
+fn expand(model: &mut Model) -> Vec<Command<Effect, Event>> {
+    let run = model.run;
+    let mut commands = Vec::new();
+    if let Some(last) = model.last.as_mut() {
+        while let Some(i) = last
+            .slots
+            .iter()
+            .position(|s| !s.expanded && matches!(s.state, SlotState::Done(_)))
+        {
+            last.slots[i].expanded = true;
+            let parent = last.slots[i].clone();
+            let SlotState::Done(check) = &parent.state else {
+                continue;
+            };
+            if parent.depth >= nested::MAX_DEPTH {
+                continue;
+            }
+            let Some(forwarding) = arguments::forwarded(parent.data.as_deref(), check) else {
+                continue;
+            };
+            for (k, call) in forwarding.calls.iter().enumerate() {
+                if last.slots.len() >= nested::MAX_CALLS || call.data.len() < 4 {
+                    continue;
+                }
+                let address = match call.target {
+                    nested::Target::Itself => parent.address.to_ascii_lowercase(),
+                    nested::Target::Address(a) => value::hex(&a),
+                };
+                let itself = address.eq_ignore_ascii_case(&parent.address);
+                let slot = Slot {
+                    label: format!("{} › call {}", parent.label, k + 1),
+                    chain_id: parent.chain_id,
+                    address: address.clone(),
+                    selector: Some(value::hex(&call.data[..4])),
+                    data: Some(call.data.clone()),
+                    depth: parent.depth + 1,
+                    expanded: false,
+                    state: match parent.chain_id {
+                        None => SlotState::NoChain,
+                        Some(_) if itself => SlotState::Done(check.clone()),
+                        Some(_) => SlotState::Running(Step::ReadingCode),
+                    },
+                };
+                if matches!(slot.state, SlotState::Running(_)) {
+                    commands.extend(start_check(&last.inputs, run, last.slots.len(), &slot));
+                }
+                if let Some(chain_id) = parent.chain_id {
+                    last.readings.push(Reading {
+                        label: slot.label.clone(),
+                        target: Target::Call(cs::Tx {
+                            chain_id,
+                            to: address,
+                            data: call.data.clone(),
+                            value: call.value.clone().map(num_bigint::BigInt::from),
+                            from: Some(parent.address.to_ascii_lowercase()),
+                        }),
+                        state: ReadState::Waiting,
+                    });
+                }
+                last.slots.push(slot);
+            }
+        }
+    }
+    commands.extend(schedule(model));
+    commands
 }
 
 /// Starts each rendering that can start: once the index is in, and again
@@ -650,6 +736,8 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
             address: address.to_owned(),
             selector,
             data: data.and_then(value::decode_hex),
+            depth: 0,
+            expanded: false,
             state: match chain_id {
                 Some(_) => SlotState::Running(Step::ReadingCode),
                 None => SlotState::NoChain,

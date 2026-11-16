@@ -88,6 +88,31 @@ ELUME_7730_REGISTRY=reg ELUME_7730_CASES=cases.jsonl \
   cargo test -p elume-core differential -- --ignored --nocapture
 ```
 
+## Calls inside calls
+
+`elume_core::nested` reads what a decoded call asks its contract to run next,
+never by recursing on selector-looking bytes, always through an explicit
+schema:
+
+- forwarding functions, keyed by exact signature, with which arguments are
+  target, value, data and operation: multicall (three variants), Multicall
+  aggregate / tryAggregate / aggregate3 / aggregate3Value, smart-account
+  `execute` / `executeBatch` (three layouts), ERC-7579 / ERC-7821
+  `execute(bytes32,bytes)` by mode (single, batch, delegatecall, try), Safe
+  `execTransaction` and module execution; MultiSend's packed transactions only
+  when the verified sources name the contract MultiSend(CallOnly);
+- Universal Router plans, only when the verified sources name the contract
+  UniversalRouter: commands and input layouts from Uniswap's `Commands.sol`
+  (v1.6.0 and main) and dispatchers, V4 actions from v4-periphery's
+  `Actions.sol`. Codes whose meaning changed between versions are read only
+  when the ABI shows v2 (`poolManager()`).
+
+Each forwarded call becomes a section of its own (a self-call reuses the
+contract's check, any other target gets one, to depth 4 and 24 calls), with
+its arguments decoded and its ERC-7730 rendering. Delegatecalls, schema
+mismatches and uninterpreted commands are risks; "the contract forwards
+these" is an inference by signature.
+
 ## Calldata decoding: differential fuzzing
 
 `elume_core::calldata` is fuzzed against viem and ethers

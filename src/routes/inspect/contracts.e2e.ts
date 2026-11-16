@@ -176,6 +176,63 @@ test('arguments are decoded by name with the channel’s ABI, and dirty bytes ar
 	);
 });
 
+test('a forwarded call gets a section of its own, decoded with its own ABI', async ({ page }) => {
+	// The recorded router answer, its ABI extended with an account's
+	// execute and a token's transfer, served for every address.
+	const answer = JSON.parse(fixture('sourcify_router.json'));
+	answer.abi.push(
+		{
+			type: 'function',
+			name: 'execute',
+			stateMutability: 'nonpayable',
+			outputs: [],
+			inputs: [
+				{ name: 'dest', type: 'address' },
+				{ name: 'value', type: 'uint256' },
+				{ name: 'func', type: 'bytes' }
+			]
+		},
+		{
+			type: 'function',
+			name: 'transfer',
+			stateMutability: 'nonpayable',
+			outputs: [{ name: '', type: 'bool' }],
+			inputs: [
+				{ name: 'to', type: 'address' },
+				{ name: 'value', type: 'uint256' }
+			]
+		}
+	);
+	await network(page, {
+		[PUBLIC_RPC]: rpc(() => routerCode()),
+		[SOURCIFY]: (route) => json(route, answer)
+	});
+	await page.goto('/inspect');
+	const word = (hex: string) => hex.padStart(64, '0');
+	const transfer = '0xa9059cbb' + word('33'.repeat(20)) + word((5_000_000).toString(16));
+	const execute =
+		'0xb61d27f6' +
+		[USDC.slice(2), '0', '60', (68).toString(16)].map(word).join('') +
+		transfer.slice(2).padEnd(192, '0');
+	await inspectTrusting(page, call(ROUTER, execute, '0x1'));
+
+	const outer = contract(page).first();
+	const nested = outer.getByTestId('nested');
+	await expect(nested).toContainText('smart-account execute');
+	await expect(nested.getByTestId('nested-item')).toContainText(
+		'call to 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+	);
+	await expect(nested.getByTestId('nested-item')).toContainText('calls 0xa9059cbb');
+	await expect(outer.getByTestId('inferences')).toContainText(
+		'What the call forwards, by its signature'
+	);
+
+	const inner = page.getByRole('region', { name: `Called contract › call 1: ${USDC} on chain 1` });
+	const args = inner.getByTestId('arguments');
+	await expect(args.getByTestId('function')).toHaveText('transfer(address,uint256)');
+	await expect(args.locator('tbody tr').nth(1)).toContainText('5000000');
+});
+
 test('public RPCs come from the chain directory: one that refuses is skipped', async ({ page }) => {
 	await network(page, {
 		'ethereum-data.getvela.app': (route) =>

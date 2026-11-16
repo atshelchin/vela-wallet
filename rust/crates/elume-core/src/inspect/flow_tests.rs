@@ -342,3 +342,350 @@ fn messages_get_no_rendering() {
     );
     assert!(report.readable.is_empty());
 }
+
+// --- Nested calls ----------------------------------------------------------
+
+mod nested_calls {
+    use super::*;
+    use crate::contract_source::{
+        AbiOrigin, AbiView, CodeView, CompileView, ContractCheck, FunctionView, Language,
+        ProxyClaimView, ProxyView, RpcUsed, SourceChannel, SourceCheck, SourceView,
+        bytecode::Match,
+    };
+
+    const ACCOUNT: &str = "0x5000000000000000000000000000000000000005";
+    const USDC: &str = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
+
+    /// A check that reproduced `name`'s sources, with this ABI.
+    fn checked(
+        address: &str,
+        selector: &str,
+        signature: &str,
+        name: &str,
+        abi: Value,
+    ) -> Box<ContractCheck> {
+        Box::new(ContractCheck {
+            chain_id: 1,
+            address: address.into(),
+            selector: Some(selector.into()),
+            contract: SourceCheck {
+                address: address.into(),
+                code: CodeView::Contract {
+                    bytes: 1000,
+                    rpc: RpcUsed::Private,
+                },
+                channels: Vec::new(),
+                source: Some(SourceView {
+                    channel: SourceChannel::Sourcify,
+                    language: Language::Solidity,
+                    compiler_version: "0.8.23+commit.f704f362".into(),
+                    contract: format!("src/{name}.sol:{name}"),
+                    claim: "exact_match".into(),
+                }),
+                compile: CompileView::Reproduced {
+                    version: "0.8.23+commit.f704f362".into(),
+                    matched: Match::Perfect,
+                    libraries: Vec::new(),
+                    immutables: 0,
+                    metadata_sections: 1,
+                },
+                abi: AbiView {
+                    origin: AbiOrigin::LocalCompile,
+                    channel: Some(SourceChannel::Sourcify),
+                    json: Some(abi.to_string()),
+                    functions: 1,
+                },
+            },
+            proxy: ProxyView::NoDelegation,
+            proxy_claim: ProxyClaimView::None,
+            implementation: None,
+            function: FunctionView::FromAbi {
+                signature: signature.into(),
+                in_implementation: false,
+            },
+        })
+    }
+
+    fn function(name: &str, inputs: Value) -> Value {
+        json!([{ "type": "function", "name": name, "inputs": inputs, "outputs": [], "stateMutability": "nonpayable" }])
+    }
+
+    /// `execute(USDC, 0, transfer(RECIPIENT, 5e6))` on a SimpleAccount.
+    fn request() -> String {
+        let transfer = format!("a9059cbb{:0>64}{:064x}", &RECIPIENT[2..], 5_000_000);
+        let data = format!(
+            "0xb61d27f6{:0>64}{:064x}{:064x}{:064x}{transfer}{}",
+            &USDC[2..],
+            0,
+            0x60,
+            68,
+            "0".repeat(56)
+        );
+        json!({ "method": "eth_sendTransaction", "params": [{ "to": ACCOUNT, "data": data, "chainId": "0x1" }] })
+            .to_string()
+    }
+
+    #[test]
+    fn a_forwarded_call_gets_its_own_check_and_decoding() {
+        let mut model = Model::default();
+        let _ = Inspect.update(Event::InputChanged(request()), &mut model);
+        let _ = Inspect.update(Event::Inspect, &mut model);
+        let run = model.run;
+
+        let account = checked(
+            ACCOUNT,
+            "0xb61d27f6",
+            "execute(address,uint256,bytes)",
+            "SimpleAccount",
+            function(
+                "execute",
+                json!([{ "name": "dest", "type": "address" }, { "name": "value", "type": "uint256" }, { "name": "func", "type": "bytes" }]),
+            ),
+        );
+        let mut cmd = Inspect.update(
+            Event::CheckDone {
+                run,
+                index: 0,
+                check: account,
+            },
+            &mut model,
+        );
+        // The forwarded call's target gets a check of its own.
+        assert!(
+            cmd.effects()
+                .any(|e| matches!(e, Effect::Http(_) | Effect::Rpc(_)))
+        );
+        let slots = &model.last.as_ref().unwrap().slots;
+        assert_eq!(slots.len(), 2);
+        assert_eq!(slots[1].label, "Called contract › call 1");
+        assert_eq!(slots[1].address, USDC);
+
+        let ResultView::Classified(report) = Inspect.view(&model).result else {
+            panic!()
+        };
+        let call = report.contracts[0].call.as_ref().expect("decoded");
+        let nested = call.nested.as_ref().expect("forwarding");
+        assert!(nested.schema.starts_with("smart-account execute"));
+        assert_eq!(nested.items[0].label, "Call 1");
+        assert!(
+            nested.items[0].summary.contains("calls 0xa9059cbb"),
+            "{}",
+            nested.items[0].summary
+        );
+        assert!(
+            report.contracts[0]
+                .inferences
+                .iter()
+                .any(|f| f.title == "What the call forwards, by its signature")
+        );
+        // A rendering is queued for the inner call too.
+        assert_eq!(report.readable.len(), 2);
+
+        let token = checked(
+            USDC,
+            "0xa9059cbb",
+            "transfer(address,uint256)",
+            "FiatTokenV2_2",
+            function(
+                "transfer",
+                json!([{ "name": "to", "type": "address" }, { "name": "value", "type": "uint256" }]),
+            ),
+        );
+        let _ = Inspect.update(
+            Event::CheckDone {
+                run,
+                index: 1,
+                check: token,
+            },
+            &mut model,
+        );
+        let ResultView::Classified(report) = Inspect.view(&model).result else {
+            panic!()
+        };
+        let inner = report.contracts[1].call.as_ref().expect("inner decoded");
+        let rows: Vec<(&str, &str)> = inner
+            .rows
+            .iter()
+            .map(|r| (r.name.as_str(), r.value.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("to", "0x3000000000000000000000000000000000000003"),
+                ("value", "5000000")
+            ]
+        );
+        assert!(
+            report.contracts[1]
+                .title
+                .starts_with("Called contract › call 1: ")
+        );
+    }
+
+    #[test]
+    fn universal_router_commands_are_read_from_its_table() {
+        // execute(commands = [WRAP_ETH, SWEEP], inputs, deadline).
+        let wrap = format!("{:064x}{:064x}", 2, 1000);
+        let sweep = format!("{:0>64}{:064x}{:064x}", "cc".repeat(20), 1, 0);
+        let words = [
+            format!("{:064x}", 0x60),
+            format!("{:064x}", 0xa0),
+            format!("{:064x}", 1_900_000_000u64),
+            format!("{:064x}", 2),
+            format!("0b04{}", "0".repeat(60)),
+            format!("{:064x}", 2),
+            format!("{:064x}", 0x40),
+            format!("{:064x}", 0xa0),
+            format!("{:064x}", 64),
+            wrap,
+            format!("{:064x}", 96),
+            sweep,
+        ];
+        let data = format!("0x3593564c{}", words.concat());
+        let request = json!({ "method": "eth_sendTransaction", "params": [{ "to": ACCOUNT, "data": data, "chainId": "0x1" }] });
+        let mut model = Model::default();
+        let _ = Inspect.update(Event::InputChanged(request.to_string()), &mut model);
+        let _ = Inspect.update(Event::Inspect, &mut model);
+        let abi = json!([
+            { "type": "function", "name": "execute", "inputs": [
+                { "name": "commands", "type": "bytes" }, { "name": "inputs", "type": "bytes[]" }, { "name": "deadline", "type": "uint256" }
+            ], "outputs": [], "stateMutability": "payable" },
+            { "type": "function", "name": "poolManager", "inputs": [], "outputs": [{ "name": "", "type": "address" }], "stateMutability": "view" }
+        ]);
+        let router = checked(
+            ACCOUNT,
+            "0x3593564c",
+            "execute(bytes,bytes[],uint256)",
+            "UniversalRouter",
+            abi,
+        );
+        let run = model.run;
+        let _ = Inspect.update(
+            Event::CheckDone {
+                run,
+                index: 0,
+                check: router,
+            },
+            &mut model,
+        );
+        let ResultView::Classified(report) = Inspect.view(&model).result else {
+            panic!()
+        };
+        let section = &report.contracts[0];
+        let nested = section
+            .call
+            .as_ref()
+            .unwrap()
+            .nested
+            .as_ref()
+            .expect("plan");
+        let labels: Vec<&str> = nested.items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, ["1. WRAP_ETH", "2. SWEEP"]);
+        assert!(
+            nested.items[0]
+                .notes
+                .iter()
+                .any(|n| n.contains("ADDRESS_THIS")),
+            "{:?}",
+            nested.items[0].notes
+        );
+        assert!(
+            nested.items[1]
+                .notes
+                .iter()
+                .any(|n| n.contains("MSG_SENDER"))
+        );
+        let wrap_rows: Vec<(&str, &str)> = nested.items[0]
+            .rows
+            .iter()
+            .map(|r| (r.name.as_str(), r.value.as_str()))
+            .collect();
+        assert_eq!(
+            wrap_rows,
+            [
+                ("recipient", "0x0000000000000000000000000000000000000002"),
+                ("amount", "1000")
+            ]
+        );
+        let universal = section
+            .inferences
+            .iter()
+            .find(|f| f.title == "Universal Router commands")
+            .unwrap();
+        assert!(universal.detail.contains("router v2"));
+        assert!(section.risks.is_empty(), "{:?}", section.risks);
+        // Commands are not calls: no forwarded slots.
+        assert_eq!(model.last.as_ref().unwrap().slots.len(), 1);
+    }
+
+    #[test]
+    fn a_safe_delegatecall_is_a_risk() {
+        // execTransaction(to, 0, data, operation 1, …): a delegatecall.
+        let words = [
+            format!("{:0>64}", "77".repeat(20)),
+            format!("{:064x}", 0),
+            format!("{:064x}", 0x140),
+            format!("{:064x}", 1),
+            format!("{:064x}", 0),
+            format!("{:064x}", 0),
+            format!("{:064x}", 0),
+            format!("{:064x}", 0),
+            format!("{:064x}", 0),
+            format!("{:064x}", 0x180),
+            format!("{:064x}", 4),
+            format!("12345678{}", "0".repeat(56)),
+            format!("{:064x}", 0),
+        ];
+        let data = format!("0x6a761202{}", words.concat());
+        let request = json!({ "method": "eth_sendTransaction", "params": [{ "to": ACCOUNT, "data": data, "chainId": "0x1" }] });
+        let mut model = Model::default();
+        let _ = Inspect.update(Event::InputChanged(request.to_string()), &mut model);
+        let _ = Inspect.update(Event::Inspect, &mut model);
+        let inputs = json!([
+            { "name": "to", "type": "address" }, { "name": "value", "type": "uint256" }, { "name": "data", "type": "bytes" },
+            { "name": "operation", "type": "uint8" }, { "name": "safeTxGas", "type": "uint256" }, { "name": "baseGas", "type": "uint256" },
+            { "name": "gasPrice", "type": "uint256" }, { "name": "gasToken", "type": "address" },
+            { "name": "refundReceiver", "type": "address" }, { "name": "signatures", "type": "bytes" }
+        ]);
+        let safe = checked(
+            ACCOUNT,
+            "0x6a761202",
+            "execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)",
+            "Safe",
+            function("execTransaction", inputs),
+        );
+        let run = model.run;
+        let _ = Inspect.update(
+            Event::CheckDone {
+                run,
+                index: 0,
+                check: safe,
+            },
+            &mut model,
+        );
+        let ResultView::Classified(report) = Inspect.view(&model).result else {
+            panic!()
+        };
+        let risks = &report.contracts[0].risks;
+        assert!(
+            risks
+                .iter()
+                .any(|r| r.title == "A forwarded call runs another contract's code as this one"),
+            "{risks:?}"
+        );
+        let nested = report.contracts[0]
+            .call
+            .as_ref()
+            .unwrap()
+            .nested
+            .as_ref()
+            .unwrap();
+        assert!(
+            nested.items[0]
+                .summary
+                .starts_with("delegatecall to 0x7777"),
+            "{}",
+            nested.items[0].summary
+        );
+    }
+}

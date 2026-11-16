@@ -22,6 +22,8 @@ export type {
 	DisplayView,
 	ErrorView,
 	Fact,
+	NestedItem,
+	NestedView,
 	Finding,
 	ReadableSection,
 	Report,

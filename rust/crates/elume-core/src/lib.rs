@@ -15,6 +15,7 @@ pub mod clear_signing;
 pub mod contract_source;
 pub mod crosscheck;
 pub mod inspect;
+pub mod nested;
 pub mod readable;
 pub mod sign_request;
 pub mod waitlist;

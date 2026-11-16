@@ -112,7 +112,9 @@ pub(super) fn section(slot: &Slot) -> ContractSection {
     };
     let mut out = out;
     let call = match &slot.state {
-        SlotState::Done(check) => arguments::call(slot.data.as_deref(), check, &mut out),
+        SlotState::Done(check) => {
+            arguments::call(slot.data.as_deref(), check, &slot.label, &mut out)
+        }
         _ => None,
     };
     ContractSection {
@@ -690,7 +692,7 @@ mod tests {
 
     fn decoded(check: &ContractCheck, data: &[u8]) -> (Option<arguments::CallView>, Out) {
         let mut out = Out::default();
-        let call = arguments::call(Some(data), check, &mut out);
+        let call = arguments::call(Some(data), check, "Called contract", &mut out);
         (call, out)
     }
 

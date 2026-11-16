@@ -1,0 +1,39 @@
+{
+  "id": "curve-dns-approve-2022",
+  "name": "Curve front-end hijack (unlimited approval)",
+  "date": "2022-08-09",
+  "chain": "Ethereum",
+  "loss": "about $570 thousand",
+  "sources": [
+    "https://blog.solidityscan.com/curve-finance-dns-hijack-vulnerability-explained-8ca16283224e"
+  ],
+  "what_happened": "An unlimited USDC approval to the attacker's contract.",
+  "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by the published attacker address and date: re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the transaction 0x13f39959a34403267d3ad54ec1a4eca929b08b9b67376635fc9974c38651d2c9 itself, as mined in block 15309722 (status 0x1)",
+  "kind": "transaction",
+  "tx": "0x13f39959a34403267d3ad54ec1a4eca929b08b9b67376635fc9974c38651d2c9",
+  "block": 15309722,
+  "digest": null,
+  "decisive": [
+    "Grants an unlimited token allowance"
+  ],
+  "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+  "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+      {
+        "from": "0x45470961fb25789654fcfc391baf77019051ef78",
+        "to": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "value": "0x0",
+        "data": "0x095ea7b30000000000000000000000009eb5f8e83359bb5013f3d8eee60bdce5654e8881ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "chainId": "0x1",
+        "nonce": "0x0"
+      }
+    ]
+  }
+}

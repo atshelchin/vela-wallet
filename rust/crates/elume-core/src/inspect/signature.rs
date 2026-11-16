@@ -33,6 +33,9 @@ pub struct SignatureSection {
     /// What the signature lets someone do, one entry per permission.
     pub grants: Vec<Grant>,
     pub risks: Vec<Finding>,
+    /// What the call a signature approves does (assets it sends): effects,
+    /// not risk indicators.
+    pub effects: Vec<Finding>,
     /// What cannot be told from the request.
     pub unknowns: Vec<Finding>,
     /// What was read on chain about it, kept apart; `None` until the view
@@ -67,6 +70,8 @@ const WITNESS_STUB: &str = "PermitWitnessTransferFrom(TokenPermissions permitted
 pub(crate) const PERMIT2: &str = "0x000000000022d473030f116ddee9f6b43ac78ba3";
 const SEAPORT_16: &str = "0x0000000000000068f116a894984e2db1123eb395";
 const SEAPORT_15: &str = "0x00000000000000adc04c56bf30ac9d3c0aaf14dc";
+const SEAPORT_14: &str = "0x00000000000001ad428e4906ae43d8f9852d0dd6";
+const SEAPORT_11: &str = "0x00000000006c3852cbef3e08e8df289169ede581";
 const COW_SETTLEMENT: &str = "0x9008d19f58aabd9ed0d60971565aa8510560ab41";
 const ONEINCH_ROUTER: &str = "0x111111125421ca6dc452d289314280a0f8842a65";
 
@@ -142,7 +147,7 @@ impl Format {
             Self::Permit2Witness => {
                 "Permit2 one-time transfer with a witness (PermitWitnessTransferFrom)"
             }
-            Self::SafeTx => "Safe transaction (SafeTx, Safe 1.3.0 and later)",
+            Self::SafeTx => "Safe transaction (SafeTx, Safe 1.1.1 and later)",
             Self::Seaport => "Seaport order (OrderComponents)",
             Self::Cow => "CoW Protocol order",
             Self::OneInch => "1inch limit order (v4)",
@@ -161,8 +166,8 @@ impl Format {
             Self::Permit2Witness => {
                 "Permit2's deployed code (the type's fixed start; the witness type is the spender's)"
             }
-            Self::SafeTx => "the Safe 1.3.0 and 1.4.1 singletons' deployed code",
-            Self::Seaport => "Seaport 1.5's and 1.6's deployed code",
+            Self::SafeTx => "the Safe 1.1.1, 1.3.0 and 1.4.1 singletons' deployed code",
+            Self::Seaport => "Seaport 1.1's, 1.4's, 1.5's and 1.6's deployed code",
             Self::Cow => "CoW Protocol's settlement contract's deployed code",
             Self::OneInch => "1inch's AggregationRouterV6's deployed code",
         }
@@ -279,6 +284,7 @@ struct Out {
     facts: Vec<Fact>,
     grants: Vec<Grant>,
     risks: Vec<Finding>,
+    effects: Vec<Finding>,
     unknowns: Vec<Finding>,
     /// The domain's fields that are signed (declared in its type).
     domain_fields: Vec<String>,
@@ -339,6 +345,7 @@ impl Out {
             facts: self.facts,
             grants: self.grants,
             risks: self.risks,
+            effects: self.effects,
             unknowns: self.unknowns,
             chain: None,
         }
@@ -862,6 +869,16 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
     );
 }
 
+/// Token functions whose selectors read as harmless calls (selectors computed).
+const TOKEN_CALLS: [&str; 6] = [
+    "transfer(address,uint256)",
+    "transferFrom(address,address,uint256)",
+    "approve(address,uint256)",
+    "setApprovalForAll(address,bool)",
+    "safeTransferFrom(address,address,uint256)",
+    "safeTransferFrom(address,address,uint256,uint256,bytes)",
+];
+
 /// Safe's own owner-and-module functions, by signature (selectors computed).
 const SAFE_SELF_CALLS: [&str; 9] = [
     "addOwnerWithThreshold(address,uint256)",
@@ -958,13 +975,30 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
                 String::new()
             }
         ),
-        "the Safe at the verifying address is a Safe 1.3.0 or later, as published",
+        "the Safe at the verifying address is a Safe 1.1.1 or later, as published",
     );
     if delegate {
         s.signed_risk(
             "DELEGATECALL",
             format!("The code at {to} would run as the Safe itself, with full control of its storage and assets."),
         );
+        // A token call's selector on a DELEGATECALL: what reads as a transfer
+        // or an approval runs the target's own code as the Safe (Bybit's
+        // stolen signatures, February 2025, had this shape).
+        if let Some(sel) = &selector
+            && let Some(name) = TOKEN_CALLS
+                .iter()
+                .find(|sig| value::hex(&keccak(sig.as_bytes())[..4]) == *sel)
+        {
+            s.signed_risk(
+                "A DELEGATECALL that reads as a token call",
+                format!(
+                    "The data is {name}, which reads as an ordinary token call, but with DELEGATECALL it is {to}'s \
+                     own code that runs, as the Safe: whatever that code does with the name {name}, it can rewrite \
+                     the Safe's storage (its owners, its implementation) or move its assets."
+                ),
+            );
+        }
     }
     if to == safe
         && let Some(sel) = &selector
@@ -976,6 +1010,13 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
             "Changes the Safe itself",
             format!("The transaction calls the Safe's own {name}: it changes who controls the Safe or what can act for it."),
         );
+    }
+    // What the Safe's own call grants (an approval, an ownership change…).
+    if !delegate && let (Some(target), Some(safe_at)) = (value::address(&to), value::address(&safe))
+    {
+        let scan = super::permissions::scan(target, &raw, Some(safe_at));
+        s.risks.extend(scan.risks);
+        s.effects.extend(scan.effects);
     }
     if gas_price > BigUint::default() {
         s.signed_risk(
@@ -1094,7 +1135,12 @@ fn seaport_item(item: &Value, consideration: bool) -> String {
 fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
     let canonical = expect_contract(
         domain,
-        &[(SEAPORT_16, "Seaport 1.6"), (SEAPORT_15, "Seaport 1.5")],
+        &[
+            (SEAPORT_16, "Seaport 1.6"),
+            (SEAPORT_15, "Seaport 1.5"),
+            (SEAPORT_14, "Seaport 1.4"),
+            (SEAPORT_11, "Seaport 1.1"),
+        ],
         "Seaport",
         s,
     );
@@ -2515,6 +2561,8 @@ mod on_chain {
             (PERMIT2, "Permit2"),
             (SEAPORT_16, "Seaport 1.6"),
             (SEAPORT_15, "Seaport 1.5"),
+            (SEAPORT_14, "Seaport 1.4"),
+            (SEAPORT_11, "Seaport 1.1"),
             (COW_SETTLEMENT, "CoW GPv2Settlement"),
             (ONEINCH_ROUTER, "1inch AggregationRouterV6"),
         ] {

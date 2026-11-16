@@ -30,6 +30,7 @@ mod contracts;
 mod evidence;
 #[cfg(test)]
 mod flow_tests;
+mod permissions;
 mod rendering;
 mod report;
 mod signature;
@@ -1542,6 +1543,8 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod incident_tests;
 #[cfg(test)]
 mod review_probes;
 #[cfg(test)]

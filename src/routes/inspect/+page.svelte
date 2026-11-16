@@ -119,6 +119,7 @@
 				<Findings
 					facts={report.facts}
 					risks={report.risks}
+					effects={report.effects}
 					inferences={report.inferences}
 					factsTitle="Facts read from the request"
 				/>

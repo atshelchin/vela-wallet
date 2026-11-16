@@ -389,8 +389,8 @@ fn describe(
                 p.out.fact(
                     "Effect",
                     if reverts_whole {
-                        "the Safe's execution reverts as a whole (safeTxGas and gasPrice are 0): nothing happens, \
-                         and the nonce stays unused"
+                        "the Safe's execution reverts as a whole (safeTxGas and gasPrice are 0, as Safe 1.3.0 and \
+                         1.4.1 rule it: GS013; older Safes may differ): nothing happens, and the nonce stays unused"
                     } else {
                         "the Safe marks the transaction failed (ExecutionFailure): the call's effects are undone, \
                          but the nonce is used and any gas refund is still paid"

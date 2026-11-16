@@ -95,6 +95,15 @@
 		</section>
 	{/if}
 
+	{#if section.effects.length > 0}
+		{@render findings(
+			'Effects of the approved call (what it does, not a risk in itself)',
+			section.effects,
+			'',
+			'effects'
+		)}
+	{/if}
+
 	{@render findings(
 		'What cannot be determined here',
 		section.unknowns,

@@ -1,0 +1,32 @@
+{
+  "id": "rlb-permit2-2025",
+  "name": "Permit2 phishing (RLB)",
+  "date": "2025-01-03",
+  "chain": "Ethereum",
+  "loss": "about $1 million",
+  "sources": [],
+  "what_happened": "A Permit2 PermitBatch with the largest values to a drainer.",
+  "attribution": {
+    "status": "weak",
+    "recheck": true,
+    "detail": "weak: only month, token, signature type and rough size match the reported case",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the signature Permit2 accepted in 0xe086c670b619b5ffbaa8463ff795c3aa628398bb585d232f6bbaff5a4cd6add4 recovers to the owner 0xf47841F562689AD85363B41C235D61136C0Ccf26 over the PermitBatch digest rebuilt here (0xda8216b592ca8a8f3b5846a4c2b4bac784d9994b11d16b4a6fe2a80159bde46c)",
+  "kind": "permit2",
+  "tx": "0xe086c670b619b5ffbaa8463ff795c3aa628398bb585d232f6bbaff5a4cd6add4",
+  "block": 21544487,
+  "digest": "0xda8216b592ca8a8f3b5846a4c2b4bac784d9994b11d16b4a6fe2a80159bde46c",
+  "decisive": [
+    "Unlimited Permit2 allowance",
+    "The allowance never expires"
+  ],
+  "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+  "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+      "0xf47841F562689AD85363B41C235D61136C0Ccf26",
+      "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"PermitBatch\":[{\"name\":\"details\",\"type\":\"PermitDetails[]\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"sigDeadline\",\"type\":\"uint256\"}],\"PermitDetails\":[{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"amount\",\"type\":\"uint160\"},{\"name\":\"expiration\",\"type\":\"uint48\"},{\"name\":\"nonce\",\"type\":\"uint48\"}]},\"primaryType\":\"PermitBatch\",\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\"},\"message\":{\"details\":[{\"token\":\"0x046EeE2cc3188071C02BfC1745A6b17c656e3f3d\",\"amount\":\"1461501637330902918203684832716283019655932542975\",\"expiration\":\"281474976710655\",\"nonce\":\"0\"}],\"spender\":\"0x000063462F15d2fECC44D7b4B7f9295B75170000\",\"sigDeadline\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
+    ]
+  }
+}

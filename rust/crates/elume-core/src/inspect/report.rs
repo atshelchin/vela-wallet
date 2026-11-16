@@ -17,6 +17,7 @@ use super::evidence::Basis;
 use super::{
     Slot,
     contracts::{self, ContractSection},
+    permissions,
     rendering::ReadableSection,
     signature::{self, SignatureSection},
     simulation::SimulationSection,
@@ -46,6 +47,9 @@ pub struct Report {
     pub scope: String,
     pub facts: Vec<Fact>,
     pub risks: Vec<Finding>,
+    /// What the request does, read from it (assets it sends): effects, not
+    /// risk indicators, and each an inference resting on a selector.
+    pub effects: Vec<Finding>,
     pub inferences: Vec<Finding>,
     /// One section per called contract: where its sources and ABI come from.
     pub contracts: Vec<ContractSection>,
@@ -120,6 +124,7 @@ pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
         scope: SCOPE.to_owned(),
         facts: r.facts,
         risks: r.risks,
+        effects: r.effects,
         inferences: r.inferences,
         contracts: slots.iter().map(contracts::section).collect(),
         readable: Vec::new(),
@@ -171,6 +176,7 @@ pub(super) fn error(error: &ClassifyError) -> ErrorView {
 struct Builder {
     facts: Vec<Fact>,
     risks: Vec<Finding>,
+    effects: Vec<Finding>,
     inferences: Vec<Finding>,
 }
 
@@ -249,6 +255,21 @@ impl Builder {
         });
     }
 
+    /// Permission-granting calls in the data (allowances, ownership,
+    /// upgrades…), by selector: inferences, each saying so.
+    fn permissions(&mut self, to: Option<&str>, data: Option<&str>, sender: Option<&str>) {
+        let (Some(to), Some(data)) = (
+            to.and_then(value::address),
+            data.and_then(value::decode_hex),
+        ) else {
+            return;
+        };
+        let sender = sender.and_then(value::address);
+        let scan = permissions::scan(to, &data, sender);
+        self.risks.extend(scan.risks);
+        self.effects.extend(scan.effects);
+    }
+
     fn calldata_facts(&mut self, data: Option<&str>) {
         match data {
             None => self.fact("Calldata", "none"),
@@ -303,6 +324,7 @@ impl Builder {
             self.deployment_address(tx);
         }
         self.call_kind_inference(None, &tx.kind, tx.to.as_deref());
+        self.permissions(tx.to.as_deref(), tx.data.as_deref(), tx.from.as_deref());
         let (name, detail) = match tx.tx_type {
             TxType::Unspecified => (
                 "not stated",
@@ -373,6 +395,11 @@ impl Builder {
                 ),
             );
             self.call_kind_inference(Some(n), &call.kind, call.to.as_deref());
+            self.permissions(
+                call.to.as_deref(),
+                call.data.as_deref(),
+                batch.from.as_deref(),
+            );
         }
     }
 
@@ -520,6 +547,7 @@ impl Builder {
         }
         self.opt_fact("Paymaster", op.paymaster.as_deref());
         self.calldata_facts(Some(op.call_data.as_str()).filter(|d| d.len() > 2));
+        self.permissions(Some(&op.sender), Some(&op.call_data), Some(&op.sender));
 
         match (op.entry_point.as_deref(), op.entry_point_version) {
             (Some(_), Some(version)) => self.inference(

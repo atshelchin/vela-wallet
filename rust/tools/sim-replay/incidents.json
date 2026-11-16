@@ -1,0 +1,566 @@
+[
+ {
+  "id": "aethwbtc-permit-2025",
+  "kind": "permit",
+  "tx": "0x52c6a2a433402aa018586b064a824ff4360af4ad581d4b39f7567744efc8949c",
+  "annotations": {
+   "name": "aEthWBTC Permit phishing",
+   "date": "2025-09-18",
+   "chain": "Ethereum",
+   "loss": "about $6.3 million (with stETH)",
+   "sources": [
+    "https://cryptoslate.com/crypto-whale-loses-6m-to-sneaky-phishing-scheme-targeting-staked-ethereum/"
+   ],
+   "what_happened": "The second of the two Permits.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date, tokens and amount (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Unlimited allowance",
+    "No practical deadline"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "badgerdao-approve-2021",
+  "kind": "transaction",
+  "tx": "0x5e4c7966b0eaddaf63f1c89fc1c4c84812905ea79c6bee9d2ada2d2e5afe1f34",
+  "annotations": {
+   "name": "BadgerDAO front-end injection",
+   "date": "2021-12",
+   "chain": "Ethereum",
+   "loss": "about $120 million",
+   "sources": [
+    "https://rekt.news/badger-rekt/"
+   ],
+   "what_happened": "An injected script added unlimited approvals to an attacker's account to users' transactions.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Grants an unlimited token allowance"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "balancer-dns-increase-allowance-2023",
+  "kind": "transaction",
+  "tx": "0x61427d3cd9abb865924f91c1d996a8b0390ef211ae295a9a0613ed51256e8e9a",
+  "annotations": {
+   "name": "Balancer front-end hijack (stETH)",
+   "date": "2023-09",
+   "chain": "Ethereum",
+   "loss": "part of about $238 thousand",
+   "sources": [
+    "https://www.theblock.co/news/regulation/2023-09-20-balancer-dns-attack-frontend-251970"
+   ],
+   "what_happened": "increaseAllowance on stETH to a drainer.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date and drainer address (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Grants an unlimited token allowance"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "balancer-dns-permit2-2023",
+  "kind": "permit2",
+  "tx": "0x564b104500dfc3268f42fe90ca2d5ef4078accf35c179e415e105bebabef12cc",
+  "annotations": {
+   "name": "Balancer front-end hijack (Permit2)",
+   "date": "2023-09",
+   "chain": "Ethereum",
+   "loss": "about $238 thousand (with the stETH approvals)",
+   "sources": [
+    "https://www.theblock.co/news/regulation/2023-09-20-balancer-dns-attack-frontend-251970"
+   ],
+   "what_happened": "A Permit2 PermitBatch whose amounts were large but not the obvious maximum, and whose expiration was given in milliseconds, which lands far in the future.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date, tokens and amount (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Unlimited Permit2 allowance",
+    "The allowance never expires"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "bayc-instagram-transfer-2022",
+  "kind": "transaction",
+  "tx": "0xd1b29f19c27887383c63deb37453b8c03d5033010447a16b42dd0fa3fa5d6de7",
+  "annotations": {
+   "name": "Bored Ape Instagram phishing",
+   "date": "2022-04-25",
+   "chain": "Ethereum",
+   "loss": "about $2.8 million",
+   "sources": [
+    "https://www.theblock.co/news/web3/2022-04-25-bored-ape-instagram-account-hacked-nfts-worth-2-8-million-stolen-143328"
+   ],
+   "what_happened": "Victims sent their NFTs to the attacker themselves (safeTransferFrom).",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "an example hash given without a source confirming it is from this campaign: re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Sends tokens"
+   ],
+   "not_knowable": "That the recipient is an attacker's."
+  }
+ },
+ {
+  "id": "bybit-2025",
+  "kind": "safe",
+  "tx": "0x46deef0f52e3a983b67abf4714448a41dd7ffd6d32d32da69d62081c68ad7882",
+  "annotations": {
+   "name": "Bybit cold wallet",
+   "date": "2025-02-21",
+   "chain": "Ethereum",
+   "loss": "about $1.4-1.5 billion",
+   "sources": [
+    "https://blocksec.com/blog/bybit-1-5-b-hack-in-depth-analysis-of-the-malicious-safe-wallet-upgrade-attack",
+    "https://research.checkpoint.com/2025/the-bybit-incident-when-research-meets-reality"
+   ],
+   "what_happened": "Signers saw an ordinary transfer in a compromised Safe{Wallet} interface and signed a SafeTx that DELEGATECALLed an attacker contract; its transfer() overwrote the Safe's implementation, and the wallet was drained.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "DELEGATECALL",
+    "A DELEGATECALL that reads as a token call"
+   ],
+   "not_knowable": "That 0x9622\u2026 is an attacker's contract (its code is not examined statically; the contract check shows whether it has a verified source)."
+  }
+ },
+ {
+  "id": "curve-dns-approve-2022",
+  "kind": "transaction",
+  "tx": "0x13f39959a34403267d3ad54ec1a4eca929b08b9b67376635fc9974c38651d2c9",
+  "annotations": {
+   "name": "Curve front-end hijack (unlimited approval)",
+   "date": "2022-08-09",
+   "chain": "Ethereum",
+   "loss": "about $570 thousand",
+   "sources": [
+    "https://blog.solidityscan.com/curve-finance-dns-hijack-vulnerability-explained-8ca16283224e"
+   ],
+   "what_happened": "An unlimited USDC approval to the attacker's contract.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by the published attacker address and date: re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Grants an unlimited token allowance"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "curve-dns-exact-approve-2022",
+  "kind": "transaction",
+  "tx": "0xec72bb412a3e56519af8cf96f7de56edb80de53c1d1b656d2e5d5d8ce2477f69",
+  "annotations": {
+   "name": "Curve front-end hijack (exact approval)",
+   "date": "2022-08-09",
+   "chain": "Ethereum",
+   "loss": "400,227 USDC in this approval",
+   "sources": [
+    "https://blog.solidityscan.com/curve-finance-dns-hijack-vulnerability-explained-8ca16283224e"
+   ],
+   "what_happened": "An approval of the exact amount the user meant to deposit, to the attacker's contract: a capped amount is no protection.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by the published attacker address and date: re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Grants a token allowance"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "dsproxy-setowner-2024",
+  "kind": "transaction",
+  "tx": "0xb721c8d603d5cbac826d804b04fb4662952afe91af15cf2aa603d002d3410b87",
+  "annotations": {
+   "name": "Maker DSProxy setOwner (Inferno Drainer)",
+   "date": "2024-08-20",
+   "chain": "Ethereum",
+   "loss": "about $55 million in DAI",
+   "sources": [
+    "https://rekt.news/whale-hunters-payday",
+    "https://www.theblock.co/post/312326/hacking-55-million-dai-inferno-drainer"
+   ],
+   "what_happened": "The victim sent setOwner on their own DSProxy, handing it to the drainer, who then withdrew the vault's DAI.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Transfers ownership"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "eip7702-batch-approve-2025",
+  "kind": "transaction",
+  "tx": "0x1ddc8cecbcaad5396fdf59ff8cddd8edd15f82f1e26779e581b7a4785a5f5e06",
+  "annotations": {
+   "name": "EIP-7702 batch approval phishing",
+   "date": "2025-05-24",
+   "chain": "Ethereum",
+   "loss": "about $146 thousand",
+   "sources": [
+    "http://blog.gopluslabs.io/2025/06/03/financing/2025-06-03-Understanding-EIP-7702-Phishing-Attacks-A-Comprehensive-Guide-to-Protection-Strategies-for-Wallets/"
+   ],
+   "what_happened": "One transaction to the victim's own EIP-7702-delegated account (MetaMask's delegator) ran a batch of 11 unlimited approvals to a drainer.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Grants an unlimited token allowance"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "kevin-rose-seaport-2023",
+  "kind": "seaport",
+  "tx": "0x4ae899024f8bfcb3448364dc603db2e6ed4eab7b3a8649176230d7e33e644d44",
+  "victim": "auto",
+  "annotations": {
+   "name": "Kevin Rose Seaport order",
+   "date": "2023-01-25",
+   "chain": "Ethereum",
+   "loss": "about $1.1-2 million in NFTs",
+   "sources": [
+    "https://www.theblock.co/post/205606/moonbirds-creator-kevin-rose-hacked-at-least-1-million-in-nfts-stolen"
+   ],
+   "what_happened": "One Seaport 1.1 order offering 40 NFTs and WETH for 0.001 ETH in all.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "the offerer is tied to Kevin Rose only by matching asset counts; the order is the one giving the most items in the transaction",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Almost nothing comes back to the offerer"
+   ],
+   "not_knowable": "What the offered NFTs are worth (prices are not known here)."
+  }
+ },
+ {
+  "id": "pepe-permit2-batch-2024",
+  "kind": "permit2",
+  "tx": "0xd330ff045ba48d8f1b783542083f64736fd90af08b82a99eef9019afd677f0df",
+  "annotations": {
+   "name": "Permit2 PermitBatch phishing (PEPE, APU)",
+   "date": "2024-10-13",
+   "chain": "Ethereum",
+   "loss": "about $1.39 million",
+   "sources": [
+    "https://decrypt.co/286076/pepe-uniswap-permit2-phishing-attack"
+   ],
+   "what_happened": "A Permit2 PermitBatch with the largest amounts and expirations to a drainer.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date, tokens and amount (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Unlimited Permit2 allowance",
+    "The allowance never expires"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "radiant-2024-arbitrum",
+  "kind": "safe",
+  "tx": "0x7856552db409fe51e17339ab1e0e1ce9c85d68bf0f4de4c110fc4e372ea02fb1",
+  "chainId": 42161,
+  "annotations": {
+   "name": "Radiant Capital (Arbitrum)",
+   "date": "2024-10-16",
+   "chain": "Arbitrum",
+   "loss": "about $50 million (with BNB Chain)",
+   "sources": [
+    "https://rekt.news/radiant-capital-rekt2",
+    "https://quillaudits.com/blog/hack-analysis/radiant-capital-58million-hack"
+   ],
+   "what_happened": "Malware showed signers a routine transaction while their hardware wallets signed a SafeTx transferring ownership of the lending pool's addresses provider to an attacker contract, which then upgraded the pool.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Transfers ownership"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "radiant-2024-bnb",
+  "kind": "safe",
+  "tx": "0xd97b93f633aee356d992b49193e60a571b8c466bf46aaf072368f975dc11841c",
+  "chainId": 56,
+  "annotations": {
+   "name": "Radiant Capital (BNB Chain)",
+   "date": "2024-10-16",
+   "chain": "BNB Chain",
+   "loss": "about $50 million (with Arbitrum)",
+   "sources": [
+    "https://rekt.news/radiant-capital-rekt2"
+   ],
+   "what_happened": "As on Arbitrum: a SafeTx transferring the addresses provider's ownership to an attacker contract.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Transfers ownership"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "reth-increase-allowance-2023",
+  "kind": "transaction",
+  "tx": "0x18b4da3743fcf43e369e1bab6a08c74184930574e8500a3c2979fa3cb2e21e10",
+  "annotations": {
+   "name": "rETH increaseAllowance phishing",
+   "date": "2023-09-06",
+   "chain": "Ethereum",
+   "loss": "about $24 million (with stETH)",
+   "sources": [
+    "https://www.theblock.co/amp/post/249643/individual-loses-24-million-in-likely-crypto-phishing-attack"
+   ],
+   "what_happened": "The second of the two approvals.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date, tokens and amount (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Grants an unlimited token allowance"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "rlb-permit2-2025",
+  "kind": "permit2",
+  "tx": "0xe086c670b619b5ffbaa8463ff795c3aa628398bb585d232f6bbaff5a4cd6add4",
+  "annotations": {
+   "name": "Permit2 phishing (RLB)",
+   "date": "2025-01-03",
+   "chain": "Ethereum",
+   "loss": "about $1 million",
+   "sources": [],
+   "what_happened": "A Permit2 PermitBatch with the largest values to a drainer.",
+   "attribution": {
+    "status": "weak",
+    "recheck": true,
+    "detail": "weak: only month, token, signature type and rough size match the reported case",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Unlimited Permit2 allowance",
+    "The allowance never expires"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "rtfkt-airdrop-seaport-2022",
+  "kind": "seaport",
+  "tx": "0xbf2542540ce22abe7a1822e15d67a50b73a7ba18e036bb305103e51606122b69",
+  "victim": "auto",
+  "annotations": {
+   "name": "RTFKT airdrop phishing (Seaport)",
+   "date": "2022-12-08",
+   "chain": "Ethereum",
+   "loss": "134 NFTs",
+   "sources": [
+    "https://drops.scamsniffer.io/nft-airdrop-phishing-case-study-how-the-victims-are-targeted-and-scam-is-conducted/"
+   ],
+   "what_happened": "A Seaport order giving 134 NFTs for nothing.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "the victim's order is the one giving the most items in the transaction",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Nothing comes back to the offerer"
+   ],
+   "not_knowable": "What the offered NFTs are worth."
+  }
+ },
+ {
+  "id": "spweth-permit-2024",
+  "kind": "permit",
+  "tx": "0xf7c00f18175cdea49f8fdad6a1d45edeb318f18f3009f51ab9f4675171c1d8fb",
+  "annotations": {
+   "name": "spWETH Permit phishing",
+   "date": "2024-09-28",
+   "chain": "Ethereum",
+   "loss": "about $32 million",
+   "sources": [
+    "https://www.theblock.co/post/318574/crypto-whale-loses-over-32-million-in-apparent-phishing-attack"
+   ],
+   "what_happened": "The victim signed an EIP-2612 Permit with unlimited value and no deadline to a spender created only in the drain transaction.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Unlimited allowance",
+    "No practical deadline"
+   ],
+   "not_knowable": "That the spender is an attacker's (at signing time it had no code, which the chain read reports)."
+  }
+ },
+ {
+  "id": "steth-increase-allowance-2023",
+  "kind": "transaction",
+  "tx": "0xbb4fe89c03d8321c5bfed612fb76f0756ac7e99c1efaf7c4d99d99f850d4de53",
+  "annotations": {
+   "name": "stETH increaseAllowance phishing",
+   "date": "2023-09-06",
+   "chain": "Ethereum",
+   "loss": "about $24 million (with rETH)",
+   "sources": [
+    "https://www.theblock.co/amp/post/249643/individual-loses-24-million-in-likely-crypto-phishing-attack"
+   ],
+   "what_happened": "increaseAllowance by about 1.16e60, a huge amount that is deliberately not the maximum, to an attacker's account.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Grants an unlimited token allowance"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "steth-permit-2025",
+  "kind": "permit",
+  "tx": "0x7ab1f18cf10d20d5b660db6d30c78470b6907006e9b42c3ae4575c847e775920",
+  "annotations": {
+   "name": "stETH Permit phishing",
+   "date": "2025-09-18",
+   "chain": "Ethereum",
+   "loss": "about $6.3 million (with aEthWBTC)",
+   "sources": [
+    "https://cryptoslate.com/crypto-whale-loses-6m-to-sneaky-phishing-scheme-targeting-staked-ethereum/"
+   ],
+   "what_happened": "Two EIP-2612 Permits, unlimited value and deadline, to a drainer contract.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date, tokens and amount (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Unlimited allowance",
+    "No practical deadline"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "venus-update-delegate-2025",
+  "kind": "transaction",
+  "tx": "0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2",
+  "chainId": 56,
+  "annotations": {
+   "name": "Venus user (updateDelegate)",
+   "date": "2025-09-02",
+   "chain": "BNB Chain",
+   "loss": "about $13.5 million",
+   "sources": [
+    "https://rekt.news/phished-founder-liquidated-thief"
+   ],
+   "what_happened": "A compromised client turned a redeem into updateDelegate(attacker, true), letting the attacker borrow against and drain the position.",
+   "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "Grants a delegate"
+   ],
+   "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it."
+  }
+ },
+ {
+  "id": "wazirx-2024",
+  "kind": "safe",
+  "tx": "0x48164d3adbab78c2cb9876f6e17f88e321097fcd14cadd57556866e4ef3e185d",
+  "annotations": {
+   "name": "WazirX multisig",
+   "date": "2024-07-18",
+   "chain": "Ethereum",
+   "loss": "about $230 million",
+   "sources": [
+    "https://mudit.blog/wazirx-liminal-hacked-by-north-koreans/",
+    "https://www.halborn.com/blog/post/explained-the-wazirx-hack-july-2024"
+   ],
+   "what_happened": "Signers saw a fake custody interface and signed a SafeTx that DELEGATECALLed a tiny contract which rewrote the Safe's implementation slot.",
+   "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+   },
+   "decisive": [
+    "DELEGATECALL"
+   ],
+   "not_knowable": "What the unknown function 0x804e1f0a does (its selector is in no public list; the contract check shows whether the target has a verified source)."
+  }
+ }
+]

@@ -92,6 +92,15 @@ const checks = [
 		contract: 'Permit2',
 		address: '0x000000000022D473030F116dDEE9F6B43aC78BA3'
 	})),
+	// Safe 1.1.1 (the version Bybit's cold wallet ran): the same SafeTx, and
+	// a domain without chainId.
+	{
+		schema: 'safe-tx',
+		type: 'SafeTx(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,uint256 nonce)',
+		contract: 'Safe 1.1.1',
+		address: '0x34CfAC646f301356fAa8B21e94227e3583Fe3F5F'
+	},
+	{ schema: 'safe-domain-legacy', type: 'EIP712Domain(address verifyingContract)', contract: 'Safe 1.1.1', address: '0x34CfAC646f301356fAa8B21e94227e3583Fe3F5F' },
 	// Safe: the transaction its owners sign, in the 1.3.0 and 1.4.1 singletons.
 	...[
 		['Safe 1.3.0', '0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552'],
@@ -108,7 +117,9 @@ const checks = [
 	// Seaport 1.5 and 1.6: the order an offerer signs.
 	...[
 		['Seaport 1.6', '0x0000000000000068F116a894984e2DB1123eB395'],
-		['Seaport 1.5', '0x00000000000000ADc04C56Bf30aC9d3c0aAF14dC']
+		['Seaport 1.5', '0x00000000000000ADc04C56Bf30aC9d3c0aAF14dC'],
+		['Seaport 1.4', '0x00000000000001ad428e4906aE43D8F9852d0dD6'],
+		['Seaport 1.1', '0x00000000006c3852cbEf3e08E8dF289169EdE581']
 	].map(([contract, address]) => ({
 		schema: 'seaport-order',
 		type:
@@ -151,5 +162,13 @@ const permit2 = cache.get('0x000000000022D473030F116dDEE9F6B43aC78BA3').code;
 const stubFound = stringIn(permit2, stub) ? 'type string' : null;
 results.push({ schema: 'permit2-witness-stub', type: stub, contract: 'Permit2', found: stubFound });
 console.log(`${stubFound ? 'FOUND  ' : 'MISSING'} permit2-witness-stub     Permit2 (as bytes)`);
+// Each Seaport's own information(): its version, as the contract reports it.
+for (const r of results.filter((x) => x.schema === 'seaport-order')) {
+	const answer = await rpc('eth_call', [{ to: r.address, data: id('information()').slice(0, 10) }, 'latest']);
+	const offset = Number(BigInt('0x' + answer.slice(2, 66)));
+	const len = Number(BigInt('0x' + answer.slice(2 + offset * 2, 66 + offset * 2)));
+	r.version = Buffer.from(answer.slice(66 + offset * 2, 66 + offset * 2 + len * 2), 'hex').toString();
+	console.log(`VERSION ${r.contract.padEnd(12)} information() says ${r.version}`);
+}
 const block = await rpc('eth_blockNumber', []);
 if (outFile) fs.writeFileSync(outFile, JSON.stringify({ block: Number(block), results }, null, 2));

@@ -1,0 +1,39 @@
+{
+  "id": "badgerdao-approve-2021",
+  "name": "BadgerDAO front-end injection",
+  "date": "2021-12",
+  "chain": "Ethereum",
+  "loss": "about $120 million",
+  "sources": [
+    "https://rekt.news/badger-rekt/"
+  ],
+  "what_happened": "An injected script added unlimited approvals to an attacker's account to users' transactions.",
+  "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the transaction 0x5e4c7966b0eaddaf63f1c89fc1c4c84812905ea79c6bee9d2ada2d2e5afe1f34 itself, as mined in block 13722487 (status 0x1)",
+  "kind": "transaction",
+  "tx": "0x5e4c7966b0eaddaf63f1c89fc1c4c84812905ea79c6bee9d2ada2d2e5afe1f34",
+  "block": 13722487,
+  "digest": null,
+  "decisive": [
+    "Grants an unlimited token allowance"
+  ],
+  "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+  "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+      {
+        "from": "0x53461e4fddcc1385f1256ae24ce3505be664f249",
+        "to": "0x4b92d19c11435614cd49af1b589001b7c08cd4d5",
+        "value": "0x0",
+        "data": "0x395093510000000000000000000000001fcdb04d0c5364fbd92c73ca8af9baa72c269107ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "chainId": "0x1",
+        "nonce": "0x3d"
+      }
+    ]
+  }
+}

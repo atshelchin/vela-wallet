@@ -11,12 +11,15 @@
 	let {
 		facts,
 		risks,
+		effects = [],
 		inferences,
 		factsTitle,
 		level = 3
 	}: {
 		facts: Fact[];
 		risks: Finding[];
+		/** What the request does (assets it sends): effects, not risk indicators. */
+		effects?: Finding[];
 		inferences: Finding[];
 		factsTitle: string;
 		level?: 3 | 4;
@@ -51,6 +54,20 @@
 		</ul>
 	{/if}
 </section>
+
+{#if effects.length > 0}
+	<section data-testid="effects">
+		<svelte:element this={heading}>Effects (what the request does)</svelte:element>
+		<ul>
+			{#each effects as effect, i (i)}
+				<li>
+					<strong>{effect.title}</strong>: {effect.detail}
+					<Provenance basis={effect.basis} />
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <section data-testid="inferences">
 	<svelte:element this={heading}>Inferences (uncertain)</svelte:element>

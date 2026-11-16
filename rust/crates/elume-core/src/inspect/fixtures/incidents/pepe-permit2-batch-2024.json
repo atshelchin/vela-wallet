@@ -1,0 +1,34 @@
+{
+  "id": "pepe-permit2-batch-2024",
+  "name": "Permit2 PermitBatch phishing (PEPE, APU)",
+  "date": "2024-10-13",
+  "chain": "Ethereum",
+  "loss": "about $1.39 million",
+  "sources": [
+    "https://decrypt.co/286076/pepe-uniswap-permit2-phishing-attack"
+  ],
+  "what_happened": "A Permit2 PermitBatch with the largest amounts and expirations to a drainer.",
+  "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date, tokens and amount (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the signature Permit2 accepted in 0xd330ff045ba48d8f1b783542083f64736fd90af08b82a99eef9019afd677f0df recovers to the owner 0xb0b866410A22501c0e6c2B2eB6A91b3322E440c7 over the PermitBatch digest rebuilt here (0xdd96b949c71a930abffef52d58cd97d38296fd6a5db531411db5dd763eb640a3)",
+  "kind": "permit2",
+  "tx": "0xd330ff045ba48d8f1b783542083f64736fd90af08b82a99eef9019afd677f0df",
+  "block": 20957741,
+  "digest": "0xdd96b949c71a930abffef52d58cd97d38296fd6a5db531411db5dd763eb640a3",
+  "decisive": [
+    "Unlimited Permit2 allowance",
+    "The allowance never expires"
+  ],
+  "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+  "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+      "0xb0b866410A22501c0e6c2B2eB6A91b3322E440c7",
+      "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"PermitBatch\":[{\"name\":\"details\",\"type\":\"PermitDetails[]\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"sigDeadline\",\"type\":\"uint256\"}],\"PermitDetails\":[{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"amount\",\"type\":\"uint160\"},{\"name\":\"expiration\",\"type\":\"uint48\"},{\"name\":\"nonce\",\"type\":\"uint48\"}]},\"primaryType\":\"PermitBatch\",\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\"},\"message\":{\"details\":[{\"token\":\"0x6982508145454Ce325dDbE47a25d4ec3d2311933\",\"amount\":\"1461501637330902918203684832716283019655932542975\",\"expiration\":\"281474976710655\",\"nonce\":\"0\"},{\"token\":\"0x594DaaD7D77592a2b97b725A7AD59D7E188b5bFa\",\"amount\":\"1461501637330902918203684832716283019655932542975\",\"expiration\":\"281474976710655\",\"nonce\":\"0\"}],\"spender\":\"0xD8AEce4A8fff379b3085A9849577292201b467BC\",\"sigDeadline\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
+    ]
+  }
+}

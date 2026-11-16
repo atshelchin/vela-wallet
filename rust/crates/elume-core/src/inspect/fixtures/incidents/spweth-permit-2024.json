@@ -1,0 +1,34 @@
+{
+  "id": "spweth-permit-2024",
+  "name": "spWETH Permit phishing",
+  "date": "2024-09-28",
+  "chain": "Ethereum",
+  "loss": "about $32 million",
+  "sources": [
+    "https://www.theblock.co/post/318574/crypto-whale-loses-over-32-million-in-apparent-phishing-attack"
+  ],
+  "what_happened": "The victim signed an EIP-2612 Permit with unlimited value and no deadline to a spender created only in the drain transaction.",
+  "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the permit's v,r,s in 0xf7c00f18175cdea49f8fdad6a1d45edeb318f18f3009f51ab9f4675171c1d8fb recover to the owner 0xAA1582084c4f588eF9BE86F5eA1a919F86A3eE57 over the digest rebuilt here (0x2237563ea7c2dcbc1cb72897efbdc19e70ee7b153029d5d093a62748a4e3933d), whose domain equals Spark WETH's own DOMAIN_SEPARATOR() at block 20847273",
+  "kind": "permit",
+  "tx": "0xf7c00f18175cdea49f8fdad6a1d45edeb318f18f3009f51ab9f4675171c1d8fb",
+  "block": 20847274,
+  "digest": "0x2237563ea7c2dcbc1cb72897efbdc19e70ee7b153029d5d093a62748a4e3933d",
+  "decisive": [
+    "Unlimited allowance",
+    "No practical deadline"
+  ],
+  "not_knowable": "That the spender is an attacker's (at signing time it had no code, which the chain read reports).",
+  "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+      "0xAA1582084c4f588eF9BE86F5eA1a919F86A3eE57",
+      "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Permit\":[{\"name\":\"owner\",\"type\":\"address\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"nonce\",\"type\":\"uint256\"},{\"name\":\"deadline\",\"type\":\"uint256\"}]},\"primaryType\":\"Permit\",\"domain\":{\"name\":\"Spark WETH\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0x59cD1C87501baa753d0B5B5Ab5D8416A45cD71DB\"},\"message\":{\"owner\":\"0xAA1582084c4f588eF9BE86F5eA1a919F86A3eE57\",\"spender\":\"0x33FFF906795804FB77B0b11DfFcf275cAe08016C\",\"value\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"nonce\":\"0\",\"deadline\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
+    ]
+  }
+}

@@ -36,7 +36,9 @@ test('starts empty, with nothing to inspect', async ({ page }) => {
 	await expect(report(page)).toHaveCount(0);
 });
 
-test('a token transfer: facts, no risks found, a hedged inference', async ({ page }) => {
+test('a token transfer: facts, the transfer as an effect (not a risk), a hedged inference', async ({
+	page
+}) => {
 	await inspect(page, {
 		method: 'eth_sendTransaction',
 		params: [
@@ -55,9 +57,15 @@ test('a token transfer: facts, no risks found, a hedged inference', async ({ pag
 	await expect(fact(page, 'To')).toHaveText('0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48');
 	await expect(fact(page, 'Function selector')).toHaveText('0xa9059cbb');
 	await expect(fact(page, 'Chain ID')).toHaveText('1');
+	// What the call does, by its selector: an effect (not a risk), an
+	// inference that says so.
 	await expect(risks(page)).toContainText(
 		'None found at this stage. That is not a finding that the request is safe.'
 	);
+	const effects = page.getByTestId('request').getByTestId('effects');
+	await expect(effects).toContainText('Sends tokens');
+	await expect(effects).toContainText('to 0x2222222222222222222222222222222222222222');
+	await expect(effects).toContainText('identified by its 4-byte selector');
 	await expect(inferences(page)).toContainText('contract call');
 	await expect(inferences(page)).toContainText('decodes its arguments where it can');
 });

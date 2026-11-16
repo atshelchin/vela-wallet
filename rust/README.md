@@ -524,12 +524,14 @@ shows about it, and what stays unknown, each with its basis
   signed**.
 - **The format**, recognized only by its exact `encodeType`: EIP-2612 and
   DAI permits; Permit2 `PermitSingle`, `PermitBatch`, `PermitTransferFrom`,
-  `PermitBatchTransferFrom` and witness transfers; Safe's `SafeTx` (1.3.0+);
-  Seaport's `OrderComponents`; CoW Protocol's and 1inch v4's orders. Each
-  typehash was **found in the deployed code** of a contract that verifies it
-  (Ethereum mainnet, block 26,428,042; `rust/tools/sim-replay/typehashes.mjs`,
-  17/17 checks, results in `inspect/fixtures/typehashes.json`; a test ties
-  every format constant to those results). Anything else is "not a format
+  `PermitBatchTransferFrom` and witness transfers; Safe's `SafeTx` (1.1.1
+  and later); Seaport's `OrderComponents` (1.1, 1.4, 1.5, 1.6); CoW
+  Protocol's and 1inch v4's orders. Each typehash was **found in the
+  deployed code** of a contract that verifies it (Ethereum mainnet;
+  `rust/tools/sim-replay/typehashes.mjs`, 21/21 checks, each Seaport's own
+  `information()` reporting its version; results in
+  `inspect/fixtures/typehashes.json`; a test ties every format constant and
+  canonical address to those results). Anything else is "not a format
   elume recognizes": its fields are shown, never interpreted.
 - **Permissions granted.** Each grant's values are *verified* (read from the
   signed message); what they let someone do is an *inference* that names
@@ -567,6 +569,26 @@ shows about it, and what stays unknown, each with its basis
   0 a failing call reverts the whole execution and leaves the nonce unused,
   otherwise the Safe records the failure and uses the nonce. DELEGATECALL is
   not simulated.
+
+**Permissions a call grants, and what it does** (`inspect/permissions.rs`),
+from the request alone, for transactions, batch calls, user operations'
+`callData` and a Safe transaction's call. Two kinds, kept apart in the
+output:
+
+- **risk indicators**: control handed to someone: allowances (`approve`,
+  `increaseAllowance`; unlimited in effect from 2^128 raw units), approval
+  for a whole collection, ownership and admin changes, upgrades, delegates
+  (`updateDelegate`), roles;
+- **effects**: what the request does that is not a grant: assets sent to
+  another address. An effect is a fact about the request, not in itself a
+  risk.
+
+Calls are followed through multicalls, smart-account `execute`/
+`executeBatch`, ERC-7579 batches and Safe `execTransaction` (never through a
+DELEGATECALL, whose data is not the target's own function). Each is found by
+exact signature, decoded strictly, and is an *inference* that says it rests
+on the 4-byte selector; who the spender, operator, new owner or recipient is,
+is named, not judged.
 
 **Evidence.**
 
@@ -606,14 +628,81 @@ shows about it, and what stays unknown, each with its basis
   list (a *claim*); on another chain, that the contract there is the same
   deployment is not checked beyond its own domain separator.
 - Formats not listed are not interpreted, including UniswapX and other
-  Permit2 witness orders (the witness is shown, its meaning is not),
-  older Safe `SafeTx` (with `dataGas`), Seaport 1.4 and earlier, and
-  permits inside transactions (`permit()` calldata).
+  Permit2 witness orders (the witness is shown, its meaning is not), Safe
+  `SafeTx` before 1.1 (with `dataGas`), Seaport 1.0 and 1.2-1.3 (not
+  checked on chain), and permits inside transactions (`permit()` calldata).
+- The permission scan reads a fixed list of function signatures; a
+  permission granted by any other function, or by code a DELEGATECALL runs,
+  is not listed (the contract check and the simulation are the other
+  sources).
 - A grant describes what the published contract does; a contract at the
   verifying address that behaves otherwise is not detected, except through
   its domain separator and the answers it gives.
 - Off-chain orders are not simulated: what a fill would do depends on who
   fills it and when.
+
+### Historical attacks: a regression corpus
+
+`inspect/fixtures/incidents/` holds the requests victims were asked to sign in
+22 documented incidents, rebuilt from chain data by
+`rust/tools/sim-replay/incidents.mjs`; test
+`each_incident_surfaces_what_its_signers_needed_to_see`.
+
+**What 22/22 means, and what it does not.** In each of these 22
+reconstructed requests, what Inspect shows from the request alone includes
+the fact the fixture names as decisive (an unlimited allowance, a
+DELEGATECALL, an ownership transfer…), and the digest it computes equals the
+one the chain recorded. It does **not** mean that elume detects attacks or
+prevents them: elume explains a request; it does not block it, judge it, or
+know who is behind an address. The decisive facts were chosen for these
+cases, after the fact; a new attack can rest on a fact elume does not
+surface, and an ordinary request can show the same indicators.
+
+**Two separate claims per case:**
+
+- *rebuild verification* (`rebuild_verification`): that the fixture is
+  exactly the request that was signed and used, proven against the chain: a
+  Safe transaction's hash equals the one the Safe emitted; a permit's or
+  Permit2 signature recovers to the signer over the rebuilt digest (whose
+  domain is the token's own); a Seaport order hashes to an order Seaport
+  fulfilled and its signature recovers to the offerer; a plain transaction
+  is the mined one. All 22 are verified this way.
+- *attribution* (`attribution`): that this transaction belongs to the
+  incident named. That rests on sources, not on cryptography: `published`
+  (a source published the hash, confirmed on chain; 10 cases), `matched`
+  (found by date, tokens and amounts, or the victim's order chosen as the
+  one giving the most items, not published by a source; 11 cases, each
+  `recheck: true`), `weak` (RLB: only month, token, signature type and rough
+  size match; `recheck: true`).
+
+| Incident (attribution) | Request | Decisive fact surfaced |
+|---|---|---|
+| Bybit, Feb 2025, Safe 1.1.1 (published) | SafeTx | DELEGATECALL; a DELEGATECALL that reads as a token call (risk indicators) |
+| WazirX, Jul 2024 (published) | SafeTx | DELEGATECALL |
+| Radiant, Oct 2024, Arbitrum and BNB Chain (published) | SafeTx | transfers ownership of the addresses provider |
+| spWETH Permit, Sep 2024 (published); stETH and aEthWBTC Permits, Sep 2025 (matched) | EIP-2612 | unlimited allowance; no practical deadline |
+| PEPE/APU, Oct 2024 (matched); Balancer front end, Sep 2023 (matched); RLB, Jan 2025 (weak) | Permit2 batch | unlimited; never expires (Balancer's expiration in milliseconds included) |
+| Kevin Rose, Jan 2023; RTFKT airdrop, Dec 2022 (matched) | Seaport 1.1 | almost nothing / nothing comes back to the offerer |
+| Maker DSProxy, Aug 2024 (published) | `setOwner` | transfers ownership |
+| stETH, Sep 2023, BadgerDAO, Dec 2021 (published); rETH, Curve, Balancer (matched) | `approve`, `increaseAllowance` | unlimited token allowance (stETH's 1.16e60, deliberately not the maximum, included) |
+| Curve, Aug 2022, exact amount (matched) | `approve` | a token allowance, its spender named |
+| EIP-7702 batch, May 2025 (published) | ERC-7579 batch on a delegated account | 11 unlimited allowances |
+| Bored Ape Instagram, Apr 2022 (matched) | `safeTransferFrom` | sends tokens, the recipient named (an **effect**: the request does what the victim was told it would) |
+| Venus user, Sep 2025, BNB Chain (matched) | `updateDelegate` | grants a delegate |
+
+What the request alone cannot tell is recorded per case (`not_knowable`):
+that a spender, owner or recipient is an attacker's, what an unknown target's
+code does, what NFTs are worth. These tests use the request alone: chain
+reads, contract checks and simulation run on live state, not on each
+incident's block, and are not part of them. Cases with no on-chain hash
+(Galxe, Premint, Blur private listings, `eth_sign` and `personal_sign`
+thefts, UniswapX phishing) are not in the corpus.
+
+Building the corpus also corrected elume: Seaport 1.1 orders were said not
+to be Seaport's (1.1 and 1.4 are now canonical, after the on-chain check),
+the SafeTx format covers Safe 1.1.1, a DELEGATECALL whose data reads as a
+token call is flagged, and Radiant's ownership transfer and every plain
+transaction showed nothing before the permission scan.
 
 ## Calldata decoding: differential fuzzing
 

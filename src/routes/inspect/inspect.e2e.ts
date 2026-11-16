@@ -59,7 +59,7 @@ test('a token transfer: facts, no risks found, a hedged inference', async ({ pag
 		'None found at this stage. That is not a finding that the request is safe.'
 	);
 	await expect(inferences(page)).toContainText('contract call');
-	await expect(inferences(page)).toContainText('the ERC-7730 section renders the arguments');
+	await expect(inferences(page)).toContainText('decodes its arguments where it can');
 });
 
 test('typed data without a chain ID is a potential risk', async ({ page }) => {

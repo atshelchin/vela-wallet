@@ -138,6 +138,44 @@ test('elume’s private RPC is asked before the public one, and named', async ({
 	await expect(section(page, 'inferences')).toContainText('Not a contract');
 });
 
+test('arguments are decoded by name with the channel’s ABI, and dirty bytes are risks', async ({
+	page
+}) => {
+	await network(page, {
+		[PUBLIC_RPC]: rpc(() => routerCode()),
+		[SOURCIFY]: (route) => json(route, fixture('sourcify_router.json'))
+	});
+	await page.goto('/inspect');
+	const word = (hex: string) => hex.padStart(64, '0');
+	const swap =
+		'0x38ed1739' +
+		[
+			(1_000_000).toString(16),
+			'5',
+			'a0',
+			'ff' + '22'.repeat(20), // a nonzero byte above `to`
+			(1_700_000_000).toString(16),
+			'2',
+			'aa'.repeat(20),
+			'bb'.repeat(20)
+		]
+			.map(word)
+			.join('');
+	await inspectTrusting(page, call(ROUTER, swap, '0x1'));
+
+	const args = contract(page).getByTestId('arguments');
+	await expect(args).toHaveAttribute('data-standing', 'Channel');
+	await expect(args.getByTestId('function')).toHaveText(
+		'swapExactTokensForTokens(uint256,uint256,address[],address,uint256)'
+	);
+	await expect(args.locator('tr', { hasText: 'amountIn' })).toContainText('1000000');
+	await expect(args.locator('tr', { hasText: 'path' }).first()).toContainText('2 items');
+	await expect(section(page, 'inferences')).toContainText("Arguments, per Sourcify's ABI");
+	await expect(section(page, 'risks')).toContainText(
+		'`to`: the 12 bytes above the address are not zero'
+	);
+});
+
 test('public RPCs come from the chain directory: one that refuses is skipped', async ({ page }) => {
 	await network(page, {
 		'ethereum-data.getvela.app': (route) =>

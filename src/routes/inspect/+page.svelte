@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import Arguments from '#lib/components/Arguments.svelte';
 	import Findings from '#lib/components/Findings.svelte';
 	import Rendering from '#lib/components/Rendering.svelte';
 	import { createInspect, InspectEvent } from '#lib/core/inspect.ts';
@@ -131,6 +132,9 @@
 					{:else if contract.status.kind === 'Pending'}
 						<p role="status" data-testid="progress">{contract.status.step}</p>
 					{:else}
+						{#if contract.call}
+							<Arguments call={contract.call} />
+						{/if}
 						<Findings
 							facts={contract.facts}
 							risks={contract.risks}

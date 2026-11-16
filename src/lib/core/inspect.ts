@@ -1,6 +1,7 @@
 /**
  * Shell adapter for `elume_core::inspect`. Classification, the contract
- * checks, ERC-7730 rendering and ERC-8176 attestation checks, and the sorting of their results into facts, risks and inferences
+ * checks, argument decoding, ERC-7730 rendering, ERC-8176 attestation
+ * checks and the sorting of their results into facts, risks and inferences
  * all happen in the core; this file only moves bytes and performs the I/O
  * the core asks for (effects.ts, solc.ts).
  */
@@ -12,6 +13,9 @@ import { Shell, encodeWith, type Codec } from './shell.svelte.ts';
 import { InspectCore, loadCore } from './wasm.ts';
 
 export type {
+	AbiStanding,
+	ArgRow,
+	CallView,
 	CompileMode,
 	ContractSection,
 	DisplayRow,

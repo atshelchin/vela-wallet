@@ -36,7 +36,11 @@ where its ABI comes from and how far to trust it (see the module docs):
 - proxies resolved statically (EIP-1167/7511, EIP-1967 and beacon, EIP-1822,
   ZeppelinOS, EIP-2535 diamond facet, Safe, EIP-897), cross-checked with the
   channel's proxy claim, and the implementation checked the same way;
-- 4byte.sourcify.dev when no ABI has the selector.
+- 4byte.sourcify.dev when no ABI has the selector;
+- the arguments decoded strictly (`elume_core::calldata`) with that ABI or
+  signature: out-of-bounds offsets and oversized arrays are errors, and
+  non-canonical encodings (dirty bits or padding, offsets into the head,
+  aliased or unread bytes, invisible or bidi characters in strings) are risks.
 
 The shell only performs the effects:
 

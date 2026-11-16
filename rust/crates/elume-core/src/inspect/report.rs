@@ -29,8 +29,8 @@ use crate::sign_request::{
 /// Shown with every result. Classification is not a safety check.
 pub const SCOPE: &str = "This is a classification, not a safety check. It identifies what kind \
      of signature is requested, what the request literally contains, where called code's sources \
-     and ABI come from and, where the ERC-7730 registry has a descriptor, how that descriptor's \
-     author describes the request. Nothing is simulated, so an empty risk list does not mean the \
+     and ABI come from, what the call's arguments are under that ABI and, where the ERC-7730 \
+     registry has a descriptor, how that descriptor's author describes the request. Nothing is simulated, so an empty risk list does not mean the \
      request is safe.";
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -323,8 +323,8 @@ impl Builder {
                 format!("{prefix}contract call"),
                 format!(
                     "Calls function {selector} on {}. The contract check below identifies the \
-                     function where it can, and the ERC-7730 section renders the arguments where \
-                     a descriptor exists.",
+                     function and decodes its arguments where it can; the ERC-7730 section shows \
+                     how a descriptor describes them, where one exists.",
                     to.unwrap_or("the recipient")
                 ),
             ),

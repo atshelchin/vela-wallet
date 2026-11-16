@@ -41,6 +41,12 @@ fn canonical_type(param: &Value) -> Option<String> {
 /// The function in `abi` with this selector, as its canonical signature.
 #[must_use]
 pub fn find_function(abi: &Value, selector: &str) -> Option<String> {
+    find_entry(abi, selector).and_then(signature)
+}
+
+/// The ABI entry of the function with this selector.
+#[must_use]
+pub fn find_entry<'a>(abi: &'a Value, selector: &str) -> Option<&'a Value> {
     abi.as_array()?
         .iter()
         // Old ABIs leave out "type" for functions.
@@ -51,8 +57,7 @@ pub fn find_function(abi: &Value, selector: &str) -> Option<String> {
                 .unwrap_or("function")
                 == "function"
         })
-        .filter_map(signature)
-        .find(|sig| selector_of(sig) == selector)
+        .find(|entry| signature(entry).is_some_and(|sig| selector_of(&sig) == selector))
 }
 
 #[cfg(test)]

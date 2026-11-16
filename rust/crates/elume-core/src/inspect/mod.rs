@@ -25,6 +25,7 @@
 //!
 //! Nothing in the view is, or may read as, a verdict that a request is safe.
 
+mod arguments;
 mod contracts;
 #[cfg(test)]
 mod flow_tests;
@@ -50,6 +51,7 @@ use crate::sign_request::{
     CallKind, Classified, ClassifyError, SignRequest, TypedDataVersion, classify,
 };
 
+pub use arguments::{AbiStanding, ArgRow, CallView};
 pub use contracts::{ContractSection, SectionStatus};
 pub use rendering::{DisplayRow, DisplayView, ReadableSection, Standing};
 pub use report::{ErrorView, Fact, Finding, Report, SCOPE};
@@ -221,6 +223,8 @@ pub(crate) struct Slot {
     pub chain_id: Option<u64>,
     pub address: String,
     pub selector: Option<String>,
+    /// The calldata, selector included.
+    pub data: Option<Vec<u8>>,
     pub state: SlotState,
 }
 
@@ -619,13 +623,18 @@ fn auditors(text: &str) -> Result<Vec<String>, String> {
 
 /// The contracts a request calls: what the analysis has to identify.
 fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
-    let slot = |label: String, chain: Option<u64>, address: &str, selector: Option<String>| {
+    let slot = |label: String,
+                chain: Option<u64>,
+                address: &str,
+                selector: Option<String>,
+                data: Option<&str>| {
         let chain_id = chain.or(fallback);
         Slot {
             label,
             chain_id,
             address: address.to_owned(),
             selector,
+            data: data.and_then(value::decode_hex),
             state: match chain_id {
                 Some(_) => SlotState::Running(Step::ReadingCode),
                 None => SlotState::NoChain,
@@ -640,6 +649,7 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
                     tx.chain_id,
                     to,
                     selector.clone(),
+                    tx.data.as_deref(),
                 )]
             }
             _ => Vec::new(),
@@ -654,6 +664,7 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
                     batch.chain_id,
                     to,
                     selector.clone(),
+                    call.data.as_deref(),
                 )),
                 _ => None,
             })
@@ -663,6 +674,7 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
             op.chain_id,
             &op.sender,
             op.selector.clone(),
+            Some(&op.call_data),
         )],
         SignRequest::TypedData(_) | SignRequest::Message(_) | SignRequest::RawSign(_) => Vec::new(),
     }

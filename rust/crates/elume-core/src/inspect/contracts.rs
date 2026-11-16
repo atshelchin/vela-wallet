@@ -14,6 +14,7 @@
 use facet::Facet;
 use serde::{Deserialize, Serialize};
 
+use super::arguments::{self, CallView};
 use super::report::{Fact, Finding};
 use super::{Slot, SlotState};
 use crate::contract_source::{
@@ -29,6 +30,8 @@ pub struct ContractSection {
     pub facts: Vec<Fact>,
     pub risks: Vec<Finding>,
     pub inferences: Vec<Finding>,
+    /// The call's arguments, decoded with the function's parameter types.
+    pub call: Option<CallView>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -65,26 +68,26 @@ impl Role {
 }
 
 #[derive(Default)]
-struct Out {
-    facts: Vec<Fact>,
-    risks: Vec<Finding>,
-    inferences: Vec<Finding>,
+pub(super) struct Out {
+    pub facts: Vec<Fact>,
+    pub risks: Vec<Finding>,
+    pub inferences: Vec<Finding>,
 }
 
 impl Out {
-    fn fact(&mut self, label: impl Into<String>, value: impl Into<String>) {
+    pub(super) fn fact(&mut self, label: impl Into<String>, value: impl Into<String>) {
         self.facts.push(Fact {
             label: label.into(),
             value: value.into(),
         });
     }
-    fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    pub(super) fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>) {
         self.risks.push(Finding {
             title: title.into(),
             detail: detail.into(),
         });
     }
-    fn inference(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    pub(super) fn inference(&mut self, title: impl Into<String>, detail: impl Into<String>) {
         self.inferences.push(Finding {
             title: title.into(),
             detail: detail.into(),
@@ -107,12 +110,18 @@ pub(super) fn section(slot: &Slot) -> ContractSection {
         ),
         SlotState::Done(check) => (SectionStatus::Done, describe(check)),
     };
+    let mut out = out;
+    let call = match &slot.state {
+        SlotState::Done(check) => arguments::call(slot.data.as_deref(), check, &mut out),
+        _ => None,
+    };
     ContractSection {
         title,
         status,
         facts: out.facts,
         risks: out.risks,
         inferences: out.inferences,
+        call,
     }
 }
 
@@ -653,6 +662,148 @@ mod tests {
                 in_implementation: false,
             },
         }
+    }
+
+    fn router_abi() -> String {
+        let output: serde_json::Value = serde_json::from_str(include_str!(
+            "../contract_source/fixtures/router_solc_output.json"
+        ))
+        .unwrap();
+        output["contracts"]["UniswapV2Router02.sol"]["UniswapV2Router02"]["abi"].to_string()
+    }
+
+    /// swapExactTokensForTokens(1e6, 5, [0xaa…, 0xbb…], 0x22…, 1.7e9).
+    fn swap_calldata() -> Vec<u8> {
+        let words = [
+            "38ed1739".to_owned(),
+            format!("{:064x}", 1_000_000),
+            format!("{:064x}", 5),
+            format!("{:064x}", 0xa0),
+            format!("{:0>64}", "22".repeat(20)),
+            format!("{:064x}", 1_700_000_000),
+            format!("{:064x}", 2),
+            format!("{:0>64}", "aa".repeat(20)),
+            format!("{:0>64}", "bb".repeat(20)),
+        ];
+        crate::clear_signing::value::decode_hex(&words.concat()).unwrap()
+    }
+
+    fn decoded(check: &ContractCheck, data: &[u8]) -> (Option<arguments::CallView>, Out) {
+        let mut out = Out::default();
+        let call = arguments::call(Some(data), check, &mut out);
+        (call, out)
+    }
+
+    #[test]
+    fn a_reproduced_abi_decodes_arguments_by_name_as_facts() {
+        let mut c = check();
+        c.contract.abi.json = Some(router_abi());
+        let (call, out) = decoded(&c, &swap_calldata());
+        let call = call.expect("decoded");
+        assert_eq!(call.standing, arguments::AbiStanding::Reproduced);
+        let rows: Vec<(&str, &str)> = call
+            .rows
+            .iter()
+            .map(|r| (r.name.as_str(), r.value.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("amountIn", "1000000"),
+                ("amountOutMin", "5"),
+                ("path", "2 items"),
+                ("[0]", "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa"),
+                ("[1]", "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB"),
+                ("to", "0x2222222222222222222222222222222222222222"),
+                ("deadline", "1700000000"),
+            ]
+        );
+        assert!(value(&out, "Arguments").contains("reproduce the code on chain"));
+        assert!(out.risks.is_empty(), "{:?}", out.risks);
+    }
+
+    #[test]
+    fn a_channel_abi_is_its_claim() {
+        let mut c = check();
+        c.contract.abi.json = Some(router_abi());
+        c.contract.abi.origin = AbiOrigin::ChannelClaim;
+        let (call, out) = decoded(&c, &swap_calldata());
+        assert_eq!(call.unwrap().standing, arguments::AbiStanding::Channel);
+        assert!(titles(&out.inferences).contains(&"Arguments, per Sourcify's ABI"));
+    }
+
+    #[test]
+    fn calldata_that_does_not_fit_is_a_risk() {
+        let mut c = check();
+        c.contract.abi.json = Some(router_abi());
+        let (call, out) = decoded(&c, &swap_calldata()[..40]);
+        assert!(call.is_none());
+        assert_eq!(
+            titles(&out.risks),
+            ["The calldata does not fit the function"]
+        );
+    }
+
+    #[test]
+    fn dirty_encodings_are_risks() {
+        let mut c = check();
+        c.contract.abi.json = Some(router_abi());
+        let mut data = swap_calldata();
+        data[4 + 3 * 32] = 0x01; // above `to`'s 20 bytes
+        data.extend([0xde, 0xad]);
+        let (call, out) = decoded(&c, &data);
+        assert!(call.is_some());
+        let details: Vec<&str> = out.risks.iter().map(|r| r.detail.as_str()).collect();
+        assert!(
+            details
+                .iter()
+                .any(|d| d.starts_with("`to`: the 12 bytes above the address")),
+            "{details:?}"
+        );
+        assert!(
+            details
+                .iter()
+                .any(|d| d.starts_with("The call: 2 bytes of the calldata belong to no argument"))
+        );
+    }
+
+    #[test]
+    fn database_signatures_decode_without_names_and_collisions_are_risks() {
+        let mut c = check();
+        c.contract.abi = AbiView {
+            origin: AbiOrigin::None,
+            channel: None,
+            json: None,
+            functions: 0,
+        };
+        // Two signatures that both read two words.
+        c.function = FunctionView::FromDatabase {
+            candidates: vec![
+                SignatureView {
+                    signature: "a(uint256,uint256)".into(),
+                    seen_verified: false,
+                },
+                SignatureView {
+                    signature: "b(address,bytes32)".into(),
+                    seen_verified: true,
+                },
+                SignatureView {
+                    signature: "c(string)".into(),
+                    seen_verified: false,
+                },
+            ],
+            abi_lacks_it: false,
+        };
+        let data =
+            crate::clear_signing::value::decode_hex(&format!("12345678{:064x}{:064x}", 7, 9))
+                .unwrap();
+        let (call, out) = decoded(&c, &data);
+        let call = call.unwrap();
+        assert_eq!(call.standing, arguments::AbiStanding::Database);
+        // Both fit cleanly; the one seen in verified contracts is shown.
+        assert_eq!(call.signature, "b(address,bytes32)");
+        assert_eq!(call.rows[0].name, "#1");
+        assert!(titles(&out.risks).contains(&"More than one signature fits these bytes"));
     }
 
     #[test]

@@ -47,8 +47,12 @@ test('a transfer is simulated: who loses and gains what, and what that rests on'
 	await expect(changes.locator('tbody tr').first()).toContainText('(you)');
 	await expect(changes.locator('tbody tr').first()).toContainText('-1');
 	await expect(changes.locator('tbody tr').nth(1)).toContainText('+1');
-	await expect(changes.locator('tbody tr').first()).toContainText(
-		'account balance in the simulated state'
+	// Each value says how it is known.
+	await expect(changes.locator('tbody tr').first().getByTestId('basis')).toContainText(
+		"simulated: the account's balance, on the state of block 256"
+	);
+	await expect(sim.getByTestId('facts').getByTestId('basis').first()).toContainText(
+		'RPC, not proven'
 	);
 	await expect(sim.getByTestId('facts')).toContainText('every read is pinned to that hash');
 	await expect(sim.getByTestId('facts')).toContainText('block 257');

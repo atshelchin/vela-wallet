@@ -273,6 +273,44 @@ fn an_auditor_with_no_attestation_leaves_a_risk() {
     assert!(risk.detail.contains("has published no attestation"));
 }
 
+/// The view carries evidence, never a verdict: no field, anywhere in a
+/// report, is a safety flag or a score.
+#[test]
+fn nothing_in_a_report_reads_as_a_verdict() {
+    fn keys(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::Object(map) => {
+                for (k, v) in map {
+                    out.push(k.to_ascii_lowercase());
+                    keys(v, out);
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|v| keys(v, out)),
+            _ => {}
+        }
+    }
+    let report = inspect(&transfer(WCT), CYFRIN, Registry::Up);
+    let mut all = Vec::new();
+    keys(&serde_json::to_value(&report).unwrap(), &mut all);
+    for word in ["verdict", "safe", "score", "trusted", "danger"] {
+        assert!(
+            !all.iter().any(|k| k.contains(word)),
+            "a field named like `{word}`: {all:?}"
+        );
+    }
+    // And every fact and finding says what it rests on.
+    let sections = report
+        .readable
+        .iter()
+        .map(|r| (&r.facts, [&r.risks, &r.inferences]));
+    for (facts, findings) in sections {
+        assert!(!facts.is_empty());
+        for f in findings.into_iter().flatten() {
+            assert!(!matches!(&f.basis, Basis::Verified { how } if how.is_empty()));
+        }
+    }
+}
+
 #[test]
 fn the_erc20_template_is_an_inference_by_selector() {
     let report = inspect(&transfer(UNKNOWN_TOKEN), "", Registry::Up);
@@ -703,6 +741,8 @@ mod simulation {
     const FEE: &str = "0x7474747474747474747474747474747474747474";
     const FAKE: &str = "0x7373737373737373737373737373737373737373";
     const REVERTS: &str = "0x7272727272727272727272727272727272727272";
+    /// Calls 0x64 (ArbSys on Arbitrum; an ordinary empty account on Ethereum).
+    const CALLS_ARBSYS: &str = "0x8181818181818181818181818181818181818181";
     const ENTRY_POINT: &str = "0x0000000071727de22e5e9d8baf0edac6f37da032";
 
     /// address → (balance, code); storage: (address, slot) → word.
@@ -720,6 +760,10 @@ mod simulation {
                 (FEE.into(), ("0x0".into(), hex(&fee_token()))),
                 (FAKE.into(), ("0x0".into(), hex(&fake_token()))),
                 (REVERTS.into(), ("0x0".into(), hex(&reverter()))),
+                (
+                    CALLS_ARBSYS.into(),
+                    ("0x0".into(), "0x6000600060006000600060645af100".into()),
+                ),
             ]),
             // The signer holds 100 of the fee token (balances at slot = holder).
             storage: BTreeMap::from([((FEE.into(), hex(&slot)), format!("0x{:064x}", 100))]),
@@ -782,10 +826,18 @@ mod simulation {
                     match effect {
                         Effect::Render(_) => {}
                         Effect::Http(mut r) => {
-                            let out = if r.operation.url.contains("/chains/") {
+                            let out = if let Some(chain) = r
+                                .operation
+                                .url
+                                .split("/chains/eip155-")
+                                .nth(1)
+                                .and_then(|c| c.trim_end_matches(".json").parse::<u64>().ok())
+                            {
+                                // The chain asked about, with one public RPC of its own.
                                 HttpResponse::Ok {
                                     status: 200,
-                                    body: json!({ "chainId": 1, "rpc": [] }).to_string(),
+                                    body: json!({ "chainId": chain, "rpc": [format!("https://rpc.chain-{chain}.example")] })
+                                        .to_string(),
                                 }
                             } else {
                                 HttpResponse::Ok {
@@ -856,9 +908,24 @@ mod simulation {
         );
         let me = &sim.observed[0];
         assert!(me.signer);
-        assert_eq!(
-            (me.change.as_str(), me.basis.as_str()),
-            ("-10", "the token's balanceOf, before and after")
+        assert_eq!(me.change.as_str(), "-10");
+        // Observed: computed by the simulation, through the token's balanceOf.
+        assert!(
+            matches!(&me.basis, Basis::Simulated { on } if on.starts_with("the token's balanceOf")),
+            "{:?}",
+            me.basis
+        );
+        // Reported: the token's own claim.
+        assert!(
+            sim.movements
+                .iter()
+                .all(|m| m.basis == Basis::claim("the token's own event"))
+        );
+        // Not modelled: inconclusive, never a fact.
+        assert!(
+            sim.unsupported
+                .iter()
+                .all(|u| matches!(u.basis, Basis::Inconclusive { .. }))
         );
         assert!(
             sim.observed
@@ -952,6 +1019,78 @@ mod simulation {
         assert!(unsupported.contains(&"Validation not run"));
         let sim = run(&op("0x8dd7712f"));
         assert!(sim.skipped.as_deref().unwrap().contains("executeUserOp"));
+    }
+
+    /// Validation is not run, and on mainnet accounts that depend on it
+    /// reverted in the approximation though their operations succeeded: a
+    /// failing call is inconclusive, never shown as the operation failing.
+    #[test]
+    fn a_user_operation_that_fails_in_the_approximation_is_inconclusive() {
+        let op = |sender: &str| {
+            json!({ "method": "eth_sendUserOperation", "params": [{
+                "sender": sender, "nonce": "0x0", "callData": "0x12345678",
+                "callGasLimit": "0x10000", "verificationGasLimit": "0x10000", "preVerificationGas": "0x1",
+                "maxFeePerGas": "0x1", "maxPriorityFeePerGas": "0x1", "signature": "0x"
+            }, ENTRY_POINT] })
+        };
+        let sim = run(&op(REVERTS));
+        let outcome = sim.facts.iter().find(|f| f.label == "Outcome").unwrap();
+        assert!(
+            outcome.value.ends_with("(in the approximation)"),
+            "{}",
+            outcome.value
+        );
+        assert!(matches!(outcome.basis, Basis::Inconclusive { .. }));
+        assert_eq!(titles(&sim.risks), ["The simulation is inconclusive"]);
+        assert!(sim.risks[0].detail.contains("validateUserOp"));
+        assert!(!titles(&sim.risks).contains(&"The request fails in simulation"));
+        assert!(titles(&sim.unsupported).contains(&"A failing operation is still included"));
+
+        // A success says what it is: an approximation, validation not run.
+        let sim = run(&op(SIGNER));
+        let outcome = sim.facts.iter().find(|f| f.label == "Outcome").unwrap();
+        assert_eq!(outcome.value, "succeeds");
+        assert!(
+            matches!(&outcome.basis, Basis::Simulated { on } if on.contains("validation was not run")),
+            "{:?}",
+            outcome.basis
+        );
+    }
+
+    #[test]
+    fn a_chain_specific_precompile_makes_the_run_inconclusive() {
+        let request = json!({ "method": "eth_sendTransaction", "params": [{
+            "from": SIGNER, "to": CALLS_ARBSYS, "data": "0x12345678", "chainId": "0xa4b1"
+        }] });
+        let sim = run(&request);
+        assert_eq!(
+            fact(&sim, "Outcome"),
+            Some("inconclusive: neither a success nor a failure")
+        );
+        assert_eq!(titles(&sim.risks), ["The simulation is inconclusive"]);
+        assert!(
+            sim.risks[0]
+                .detail
+                .contains("0x0000000000000000000000000000000000000064")
+        );
+        assert!(matches!(sim.risks[0].basis, Basis::Inconclusive { .. }));
+        // No effects are shown, and nothing reads as a failure or a success.
+        assert!(sim.observed.is_empty() && sim.movements.is_empty() && sim.heuristics.is_empty());
+        let rules = sim
+            .facts
+            .iter()
+            .find(|f| f.label == "Chain rules")
+            .expect("chain rules fact");
+        assert!(rules.value.contains("not validated"));
+        assert!(matches!(rules.basis, Basis::Inconclusive { .. }));
+
+        // The same call on Ethereum: an ordinary account, a success.
+        let mainnet = json!({ "method": "eth_sendTransaction", "params": [{
+            "from": SIGNER, "to": CALLS_ARBSYS, "data": "0x12345678", "chainId": "0x1"
+        }] });
+        let sim = run(&mainnet);
+        assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
+        assert!(fact(&sim, "Chain rules").is_none());
     }
 
     #[test]

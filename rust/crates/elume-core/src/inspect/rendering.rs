@@ -16,6 +16,7 @@ use facet::Facet;
 use serde::{Deserialize, Serialize};
 
 use super::contracts::SectionStatus;
+use super::evidence::Basis;
 use super::report::{Fact, Finding};
 use super::{ReadState, Reading, Target};
 use crate::calldata::Function;
@@ -78,22 +79,25 @@ struct Out {
 }
 
 impl Out {
-    fn fact(&mut self, label: impl Into<String>, value: impl Into<String>) {
+    fn fact(&mut self, label: impl Into<String>, value: impl Into<String>, basis: Basis) {
         self.facts.push(Fact {
             label: label.into(),
             value: value.into(),
+            basis,
         });
     }
-    fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>, basis: Basis) {
         self.risks.push(Finding {
             title: title.into(),
             detail: detail.into(),
+            basis,
         });
     }
     fn inference(&mut self, title: impl Into<String>, detail: impl Into<String>) {
         self.inferences.push(Finding {
             title: title.into(),
             detail: detail.into(),
+            basis: Basis::Inference,
         });
     }
 }
@@ -129,6 +133,7 @@ pub(super) fn section(
                 format!(
                     "{reason}. Without it nothing here is rendered as a descriptor describes it."
                 ),
+                Basis::inconclusive(reason.to_string()),
             );
             return done(title, None, out);
         }
@@ -196,9 +201,9 @@ fn describe(
     match &readable.source {
         None => {
             let reason = model.warnings.first().map_or("", |w| w.message.as_str());
-            out.fact("ERC-7730 descriptor", format!("none found: {reason}"));
+            out.fact("ERC-7730 descriptor", format!("none found: {reason}"), Basis::claim("the official ERC-7730 registry"));
             for w in model.warnings.iter().skip(1) {
-                out.fact("Calldata", w.message.clone());
+                out.fact("Calldata", w.message.clone(), Basis::request());
             }
             return (None, out);
         }
@@ -213,6 +218,7 @@ fn describe(
                 } else {
                     format!("{path} in the official registry")
                 },
+                Basis::claim("the official ERC-7730 registry"),
             );
             attestation(&readable.attestation, &mut out);
         }
@@ -226,9 +232,17 @@ fn describe(
 
     for w in &model.warnings {
         if CONTRADICTIONS.contains(&w.code.as_str()) {
-            out.risk("The request contradicts its descriptor", w.message.clone());
+            out.risk(
+                "The request contradicts its descriptor",
+                w.message.clone(),
+                Basis::verified("checked here, the request against the descriptor"),
+            );
         } else {
-            out.risk("The rendering is incomplete", w.message.clone());
+            out.risk(
+                "The rendering is incomplete",
+                w.message.clone(),
+                Basis::verified("checked here, the request against the descriptor"),
+            );
         }
     }
 
@@ -296,19 +310,23 @@ fn attestation(attestation: &Attestation, out: &mut Out) {
                 "{auditor} attested this descriptor (UID {uid}): the signature recovers to the auditor, \
                  covers the hash of the descriptor as rendered here, and is not revoked on EAS"
             ),
+            Basis::verified("signature and hash checked here; EAS revocation as an RPC returned it"),
         ),
         Attestation::NoTrustedAuditors => out.risk(
             "Descriptor not attested",
             "You trust no auditor, so whether anyone vouches for this descriptor was not checked. \
              Treat the rendering as a preview: add an auditor's address to check its attestations.",
+            Basis::inconclusive("no auditor is trusted"),
         ),
         Attestation::NotAttested { reasons } => out.risk(
             "No auditor you trust attested this descriptor",
             format!("{}. Treat the rendering as a preview.", reasons.join("; ")),
+            Basis::verified("each trusted auditor's attestation checked here"),
         ),
         Attestation::Unchecked { reason } => out.risk(
             "The attestation could not be checked",
             format!("{reason}. Treat the rendering as a preview."),
+            Basis::inconclusive(reason.clone()),
         ),
     }
 }
@@ -409,12 +427,14 @@ fn cross_checked(check: &crosscheck::Report, typed: bool, out: &mut Out) {
                 "Its format key is {key}, the verified ABI's function is {abi}: the same selector with \
                  other types, so the descriptor shows these bytes as something they are not."
             ),
+            cross_checked_basis(),
         );
     }
     if let Some(reason) = &check.not_strict {
         out.risk(
             "The rendering rests on bytes that do not decode strictly",
             format!("Read strictly with the descriptor's format key, {reason}."),
+            cross_checked_basis(),
         );
     }
     for (path, shown, strict) in &check.misread {
@@ -423,6 +443,7 @@ fn cross_checked(check: &crosscheck::Report, typed: bool, out: &mut Out) {
             format!(
                 "`{path}`: the descriptor engine read {shown}, a strict decoding reads {strict}."
             ),
+            cross_checked_basis(),
         );
     }
     let whole = if typed { "message" } else { "call" };
@@ -443,11 +464,13 @@ fn cross_checked(check: &crosscheck::Report, typed: bool, out: &mut Out) {
                     "; the decoded arguments in the contract check show every one"
                 }
             ),
+            cross_checked_basis(),
         );
     } else {
         out.fact(
             "Coverage",
             format!("every argument of the {whole} is shown or marked hidden by the descriptor"),
+            cross_checked_basis(),
         );
     }
     if !check.hidden.is_empty() {
@@ -459,4 +482,9 @@ fn cross_checked(check: &crosscheck::Report, typed: bool, out: &mut Out) {
             ),
         );
     }
+}
+
+/// Found by checking the rendering against a strict decoding of the same request.
+fn cross_checked_basis() -> Basis {
+    Basis::verified("cross-checked here against a strict decoding of the request")
 }

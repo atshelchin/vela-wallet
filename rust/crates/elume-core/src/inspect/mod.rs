@@ -27,6 +27,7 @@
 
 mod arguments;
 mod contracts;
+mod evidence;
 #[cfg(test)]
 mod flow_tests;
 mod rendering;
@@ -58,6 +59,7 @@ use crate::simulate::{self, Simulation};
 
 pub use arguments::{AbiStanding, ArgRow, CallView};
 pub use contracts::{ContractSection, SectionStatus};
+pub use evidence::Basis;
 pub use rendering::{DisplayRow, DisplayView, ReadableSection, Standing};
 pub use report::{ErrorView, Fact, Finding, Report, SCOPE};
 pub use simulation::{ChangeRow, SimulationSection};

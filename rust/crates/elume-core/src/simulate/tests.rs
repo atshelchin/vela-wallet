@@ -22,6 +22,8 @@ const SPRAWL: [u8; 20] = [0x75; 20];
 const CHASER: [u8; 20] = [0x76; 20];
 const HASHER: [u8; 20] = [0x77; 20];
 
+/// A post-Osaka block, so the rules are today's (rules follow the block).
+const STATE_NUMBER: u64 = 24_000_000;
 const STATE_HASH: [u8; 32] = [0xaa; 32];
 const PARENT_HASH: [u8; 32] = [0xbb; 32];
 const GRANDPARENT_HASH: [u8; 32] = [0xcc; 32];
@@ -106,9 +108,9 @@ fn chaser() -> Vec<u8> {
     code
 }
 
-/// Returns BLOCKHASH(0xff): the state block's parent.
+/// Returns BLOCKHASH(STATE_NUMBER - 1 = 0x016e35ff): the state block's parent.
 fn hasher() -> Vec<u8> {
-    decode_hex("0x60ff4060005260206000f3").unwrap()
+    decode_hex("0x63016e35ff4060005260206000f3").unwrap()
 }
 
 /// Reverts with `Error("nope")`.
@@ -177,15 +179,17 @@ fn full() -> Prestate {
 fn env() -> Env {
     Env {
         state: Header {
-            number: 0x100,
+            number: STATE_NUMBER,
             hash: STATE_HASH,
             parent_hash: PARENT_HASH,
             ..Header::default()
         },
-        number: 0x101,
+        number: STATE_NUMBER + 1,
         timestamp: 1_800_000_000,
         gas_limit: 30_000_000,
         stop_on_failure: true,
+        max_rounds: MAX_ROUNDS,
+        max_reads: MAX_READS,
         ..Env::default()
     }
 }
@@ -360,6 +364,212 @@ fn standard_and_non_standard_events() {
     assert_eq!(unrecognized(&logs), 2);
 }
 
+// --- Chain-specific execution: inconclusive, never success or failure ----------
+
+/// Calls `target` with no data and stops.
+fn caller_of(target: u8) -> Vec<u8> {
+    vec![
+        0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x60, target, 0x5a, 0xf1, 0x00,
+    ]
+}
+
+fn on_chain(chain_id: u64, pre: &Prestate, to: [u8; 20]) -> CallResult {
+    let (outcome, needs) = evm::run(
+        pre,
+        &env(),
+        chain_id,
+        &[call(to, BigUint::default(), &[])],
+        &[],
+    );
+    assert!(needs.is_empty(), "{needs:?}");
+    outcome.calls[0].clone()
+}
+
+#[test]
+fn a_chain_specific_precompile_is_inconclusive() {
+    let mut pre = full();
+    let arbsys = {
+        let mut a = [0u8; 20];
+        a[19] = 0x64;
+        a
+    };
+    let marker = {
+        let mut a = [0u8; 20];
+        a[19] = 0x6c;
+        a
+    };
+    pre.accounts.insert(arbsys, AccountState::default());
+    // Arbitrum's precompile accounts carry the single byte 0xfe.
+    pre.accounts.insert(
+        marker,
+        AccountState {
+            code: vec![0xfe],
+            ..AccountState::default()
+        },
+    );
+    let (calls_arbsys, calls_marker) = ([0x81; 20], [0x82; 20]);
+    pre.accounts.insert(
+        calls_arbsys,
+        AccountState {
+            code: caller_of(0x64),
+            ..AccountState::default()
+        },
+    );
+    pre.accounts.insert(
+        calls_marker,
+        AccountState {
+            code: caller_of(0x6c),
+            ..AccountState::default()
+        },
+    );
+
+    // On Arbitrum, both are neither a success nor a failure.
+    for to in [calls_arbsys, calls_marker] {
+        let result = on_chain(42161, &pre, to);
+        assert!(
+            matches!(&result, CallResult::Inconclusive { reason } if reason.contains("chain 42161")),
+            "{result:?}"
+        );
+    }
+    // Calling the marker account directly too.
+    assert!(matches!(
+        on_chain(42161, &pre, marker),
+        CallResult::Inconclusive { .. }
+    ));
+    // On Ethereum, 0x64 is an ordinary empty account: the call succeeds.
+    assert!(matches!(
+        on_chain(1, &pre, calls_arbsys),
+        CallResult::Success { .. }
+    ));
+    // Ethereum's own precompiles are not suspect anywhere (0x02 = SHA-256).
+    let calls_sha = [0x83; 20];
+    pre.accounts.insert(
+        calls_sha,
+        AccountState {
+            code: caller_of(0x02),
+            ..AccountState::default()
+        },
+    );
+    let mut sha = [0u8; 20];
+    sha[19] = 2;
+    pre.accounts.insert(sha, AccountState::default());
+    assert!(matches!(
+        on_chain(42161, &pre, calls_sha),
+        CallResult::Success { .. }
+    ));
+}
+
+// --- EIP-7702 -------------------------------------------------------------------
+
+/// RLP of a byte string.
+fn rlp_bytes(b: &[u8]) -> Vec<u8> {
+    match b {
+        [x] if *x < 0x80 => vec![*x],
+        _ => {
+            let mut out = vec![0x80 + u8::try_from(b.len()).unwrap()];
+            out.extend(b);
+            out
+        }
+    }
+}
+
+/// RLP of an unsigned integer: big-endian, no leading zeros.
+fn rlp_uint(n: u64) -> Vec<u8> {
+    let bytes = n.to_be_bytes();
+    let first = bytes.iter().position(|b| *b != 0).unwrap_or(8);
+    rlp_bytes(&bytes[first..])
+}
+
+/// An authorization for `delegate`, signed by `key`, as EIP-7702 defines it:
+/// keccak(0x05 ‖ rlp([chain_id, address, nonce])).
+fn authorize(
+    key: &k256::ecdsa::SigningKey,
+    chain_id: u64,
+    delegate: [u8; 20],
+    nonce: u64,
+) -> Authorization {
+    let mut payload = rlp_uint(chain_id);
+    payload.extend(rlp_bytes(&delegate));
+    payload.extend(rlp_uint(nonce));
+    let mut message = vec![0x05, 0xc0 + u8::try_from(payload.len()).unwrap()];
+    message.extend(payload);
+    let (signature, recovery) = key.sign_prehash_recoverable(&keccak(&message)).unwrap();
+    let (r, s) = signature.split_bytes();
+    Authorization {
+        chain_id: BigUint::from(chain_id),
+        address: delegate,
+        nonce,
+        y_parity: recovery.to_byte(),
+        r: r.into(),
+        s: s.into(),
+    }
+}
+
+fn authority_of(key: &k256::ecdsa::SigningKey) -> [u8; 20] {
+    let point = key.verifying_key().to_encoded_point(false);
+    keccak(&point.as_bytes()[1..])[12..].try_into().unwrap()
+}
+
+#[test]
+fn eip7702_authorizations_apply_only_as_the_eip_says() {
+    let key = k256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap();
+    let authority = authority_of(&key);
+    let mut pre = full();
+    pre.accounts.insert(
+        authority,
+        AccountState {
+            balance: eth(1),
+            nonce: 4,
+            code: Vec::new(),
+        },
+    );
+    let designation = {
+        let mut code = vec![0xef, 0x01, 0x00];
+        code.extend(TOKEN);
+        code
+    };
+    let with = |auth: Authorization| Call {
+        from: FROM,
+        to: Some(authority),
+        data: vec![1, 2, 3, 4],
+        authorizations: vec![auth],
+        ..Call::default()
+    };
+    let run_one = |pre: &Prestate, c: Call| {
+        let (outcome, needs) = evm::run(pre, &env(), 1, &[c], &[]);
+        assert!(needs.is_empty(), "{needs:?}");
+        outcome
+    };
+
+    // Chain 1, the authority's nonce: delegated; the call then runs the
+    // delegate's code (the emitter: a Transfer from the caller).
+    let applied = run_one(&pre, with(authorize(&key, 1, TOKEN, 4)));
+    let d = &applied.diffs[0].accounts[&authority];
+    assert_eq!(d.code.as_deref(), Some(&designation[..]));
+    assert_eq!(d.nonce, Some((4, 5)));
+    assert_eq!(movements(&applied.logs).len(), 1, "the delegate's code ran");
+
+    // Chain ID 0 is valid on every chain.
+    let anywhere = run_one(&pre, with(authorize(&key, 0, TOKEN, 4)));
+    assert_eq!(
+        anywhere.diffs[0].accounts[&authority].code.as_deref(),
+        Some(&designation[..])
+    );
+
+    // Another chain, or a stale nonce: skipped, and the transaction still runs.
+    for skipped in [authorize(&key, 10, TOKEN, 4), authorize(&key, 1, TOKEN, 3)] {
+        let outcome = run_one(&pre, with(skipped));
+        assert!(outcome.succeeded(), "{:?}", outcome.calls);
+        assert!(
+            !outcome.diffs[0]
+                .accounts
+                .get(&authority)
+                .is_some_and(|d| d.code.is_some())
+        );
+        assert!(outcome.logs.is_empty(), "no delegation, no code ran");
+    }
+}
+
 // --- The driver, against a scripted node --------------------------------------
 
 #[effect]
@@ -375,7 +585,7 @@ enum Event {
     Done(Box<Simulation>),
 }
 
-/// A node serving the latest block (0x100) and its parents, answering state
+/// A node serving the latest block (STATE_NUMBER) and its parents, answering state
 /// reads only when they name that block's hash.
 struct Node {
     state: Prestate,
@@ -433,10 +643,10 @@ impl Node {
         };
         match method {
             "eth_getBlockByNumber" if params[0] == "latest" => {
-                ok(header(0x100, STATE_HASH, PARENT_HASH))
+                ok(header(STATE_NUMBER, STATE_HASH, PARENT_HASH))
             }
             "eth_getBlockByHash" if params[0] == hex(&PARENT_HASH) => {
-                ok(header(0xff, PARENT_HASH, GRANDPARENT_HASH))
+                ok(header(STATE_NUMBER - 1, PARENT_HASH, GRANDPARENT_HASH))
             }
             "eth_getBalance" | "eth_getTransactionCount" | "eth_getCode" if !pinned(1) => unknown,
             "eth_getStorageAt" if !pinned(2) => unknown,
@@ -519,7 +729,7 @@ fn every_state_read_is_pinned_to_one_block_hash() {
     assert!(report.outcome.succeeded(), "{:?}", report.outcome.calls);
     assert_eq!(
         (sim.state_block, sim.state_hash, sim.run_block),
-        (0x100, STATE_HASH, 0x101)
+        (STATE_NUMBER, STATE_HASH, STATE_NUMBER + 1)
     );
     let log = node.log.borrow();
     // "latest" exactly once: the block everything else is pinned to.
@@ -650,22 +860,12 @@ fn a_token_without_balance_of_is_not_readable() {
 
 // --- Historical replay: simulations against what mainnet recorded --------------
 
-/// What replaying recorded blocks gave.
-#[derive(Default)]
-struct Replayed {
-    compared: usize,
-    matched: usize,
-    /// Transactions whose status, gas used or logs differ from the receipt.
-    mismatches: Vec<String>,
-    /// Blocks whose replay did not complete, with why.
-    incomplete: Vec<(u64, String)>,
-    /// Reads the recording lacks.
-    needs: BTreeSet<String>,
-    /// Recorded answers the replay used.
-    used: BTreeSet<String>,
-}
+use std::collections::BTreeMap;
 
-fn recorded_answers(jsonl: &str) -> std::collections::BTreeMap<String, Value> {
+/// Recorded RPC answers, by `"{method} {params}"`.
+type Answers = BTreeMap<String, Value>;
+
+fn recorded_answers(jsonl: &str) -> Answers {
     jsonl
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
@@ -673,196 +873,1087 @@ fn recorded_answers(jsonl: &str) -> std::collections::BTreeMap<String, Value> {
         .collect()
 }
 
-/// Replays each case (a block's leading transactions) on its parent's state,
-/// answering RPC from `recorded`, and compares every transaction with its receipt.
-fn replay_cases(cases: &Value, recorded: &std::collections::BTreeMap<String, Value>) -> Replayed {
-    let mut out = Replayed::default();
-    let needs = RefCell::new(BTreeSet::new());
-    let used = RefCell::new(BTreeSet::new());
-    let hexbytes = |v: &Value| decode_hex(v.as_str().unwrap_or("0x")).unwrap_or_default();
-    let address = |v: &Value| -> Option<[u8; 20]> {
+fn hexbytes(v: &Value) -> Vec<u8> {
+    decode_hex(v.as_str().unwrap_or("0x")).unwrap_or_default()
+}
+
+fn address_of(v: &Value) -> Option<[u8; 20]> {
+    v.as_str()
+        .and_then(decode_hex)
+        .and_then(|b| b.try_into().ok())
+}
+
+fn quantity_of(v: &Value) -> BigUint {
+    BigUint::parse_bytes(
         v.as_str()
-            .and_then(decode_hex)
-            .and_then(|b| b.try_into().ok())
+            .unwrap_or("0x0")
+            .trim_start_matches("0x")
+            .as_bytes(),
+        16,
+    )
+    .unwrap_or_default()
+}
+
+/// A 32-byte hex word, left-padded.
+fn word32(v: &Value) -> [u8; 32] {
+    let n = BigUint::parse_bytes(
+        v.as_str()
+            .unwrap_or("0x0")
+            .trim_start_matches("0x")
+            .as_bytes(),
+        16,
+    )
+    .unwrap_or_default()
+    .to_bytes_be();
+    let mut w = [0u8; 32];
+    w[32 - n.len()..].copy_from_slice(&n);
+    w
+}
+
+/// Our diff against a `prestateTracer` diff (`{pre, post}`): `post` holds the
+/// changed fields, `pre` the touched accounts before; a slot in `pre` but not
+/// in `post` was cleared. Returns what differs.
+fn compare_state(ours: &StateDiff, traced: &Value) -> Vec<String> {
+    use std::collections::BTreeMap;
+    let addr = |k: &str| -> [u8; 20] { decode_hex(k).unwrap().try_into().unwrap() };
+    let quantity = |v: &Value| -> BigUint {
+        match v {
+            Value::Number(n) => BigUint::from(n.as_u64().unwrap_or_default()),
+            v => BigUint::parse_bytes(
+                v.as_str()
+                    .unwrap_or("0x0")
+                    .trim_start_matches("0x")
+                    .as_bytes(),
+                16,
+            )
+            .unwrap_or_default(),
+        }
     };
-    let number = |v: &Value| {
-        BigUint::parse_bytes(v.as_str().unwrap().trim_start_matches("0x").as_bytes(), 16).unwrap()
-    };
-    for case in cases.as_array().unwrap() {
-        let calls: Vec<Call> = case["txs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| Call {
-                from: address(&t["from"]).unwrap(),
-                to: address(&t["to"]),
-                value: number(&t["value"]),
-                data: hexbytes(&t["input"]),
-                gas: u64::try_from(number(&t["gas"])).ok(),
-                gas_price: u128::try_from(number(&t["gasPrice"])).ok(),
-                access_list: t["accessList"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|item| {
-                        (
-                            address(&item["address"]).unwrap(),
-                            item["storageKeys"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .map(|k| hexbytes(k).try_into().unwrap())
-                                .collect(),
-                        )
-                    })
-                    .collect(),
-            })
-            .collect();
-        let block: [u8; 32] = hexbytes(&case["blockHash"]).try_into().unwrap();
-        let settings = Settings {
-            private_rpc: false,
-            ..Settings::default()
-        };
-        let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
-            let sim = replay(&ctx, &settings, 1, &calls, block, Event::Progress).await;
-            ctx.send_event(Event::Done(Box::new(sim)));
-        });
-        let mut events = Vec::new();
-        loop {
-            events.extend(cmd.events());
-            let effects: Vec<Effect> = cmd.effects().collect();
-            if effects.is_empty() {
-                break;
-            }
-            for effect in effects {
-                match effect {
-                    Effect::Http(mut r) => r
-                        .resolve(HttpResponse::Ok {
-                            status: 200,
-                            body: json!({ "chainId": 1, "rpc": [] }).to_string(),
-                        })
-                        .unwrap(),
-                    Effect::Rpc(mut r) => {
-                        let key = format!("{} {}", r.operation.method, r.operation.params);
-                        let out = match recorded.get(&key) {
-                            Some(answer) => {
-                                used.borrow_mut().insert(key);
-                                match answer.get("error") {
-                                    Some(error) => RpcResponse::Error {
-                                        code: error["code"].as_i64().unwrap_or(-1),
-                                        message: error["message"]
-                                            .as_str()
-                                            .unwrap_or_default()
-                                            .into(),
-                                    },
-                                    None => RpcResponse::Result {
-                                        json: answer["result"].to_string(),
-                                    },
-                                }
-                            }
-                            None => {
-                                needs.borrow_mut().insert(key);
-                                RpcResponse::Failed {
-                                    reason: "not recorded".into(),
-                                }
-                            }
-                        };
-                        r.resolve(out).unwrap();
-                    }
-                    Effect::Compile(_) => panic!("no compile"),
-                }
+    type Fields = (
+        Option<BigUint>,
+        Option<u64>,
+        Option<Vec<u8>>,
+        BTreeMap<[u8; 32], [u8; 32]>,
+    );
+    let mut expected: BTreeMap<[u8; 20], Fields> = BTreeMap::new();
+    let (pre, post) = (traced["pre"].as_object(), traced["post"].as_object());
+    for (k, after) in post.into_iter().flatten() {
+        let before = &traced["pre"][k];
+        let e = expected.entry(addr(k)).or_default();
+        if let Some(b) = after.get("balance")
+            && quantity(b) != quantity(&before["balance"])
+        {
+            e.0 = Some(quantity(b));
+        }
+        if let Some(n) = after.get("nonce") {
+            let n = u64::try_from(quantity(n)).unwrap_or_default();
+            if Some(n) != u64::try_from(quantity(&before["nonce"])).ok() {
+                e.1 = Some(n);
             }
         }
-        events.extend(cmd.events());
-        let sim = events
-            .into_iter()
-            .find_map(|e| match e {
-                Event::Done(s) => Some(*s),
-                Event::Progress(_) => None,
-            })
-            .unwrap();
-        let report = match sim.result {
-            Ok(report) => report,
-            Err(e) => {
-                out.incomplete
-                    .push((case["number"].as_u64().unwrap_or_default(), e));
-                continue;
-            }
-        };
-        for (i, (result, receipt)) in report
-            .outcome
-            .calls
-            .iter()
-            .zip(case["receipts"].as_array().unwrap())
-            .enumerate()
-        {
-            out.compared += 1;
-            let tx = case["txs"][i]["hash"].as_str().unwrap_or_default();
-            let status = receipt["status"] == "0x1";
-            let gas = u64::try_from(number(&receipt["gasUsed"])).unwrap();
-            let want_logs: Vec<Log> = receipt["logs"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|l| Log {
-                    address: address(&l["address"]).unwrap(),
-                    topics: l["topics"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|t| hexbytes(t).try_into().unwrap())
-                        .collect(),
-                    data: hexbytes(&l["data"]),
-                })
-                .collect();
-            let (ok, got_gas, logs) = match result {
-                CallResult::Success { gas_used, logs, .. } => (true, *gas_used, logs.clone()),
-                CallResult::Revert { gas_used, .. } | CallResult::Halt { gas_used, .. } => {
-                    (false, *gas_used, Vec::new())
-                }
-                CallResult::Invalid(e) => {
-                    out.mismatches.push(format!("{tx}: refused: {e}"));
-                    continue;
-                }
-                CallResult::NotRun => unreachable!("replay does not stop"),
-            };
-            let mut diffs = Vec::new();
-            if ok != status {
-                diffs.push(format!("status {ok} vs {status}"));
-            }
-            if got_gas != gas {
-                diffs.push(format!("gas {got_gas} vs {gas}"));
-            }
-            if logs != want_logs {
-                diffs.push(format!(
-                    "logs differ ({} vs {})",
-                    logs.len(),
-                    want_logs.len()
-                ));
-            }
-            if diffs.is_empty() {
-                out.matched += 1;
-            } else {
-                out.mismatches.push(format!(
-                    "{tx} (block {}, index {i}): {}",
-                    case["number"],
-                    diffs.join(", ")
-                ));
+        if let Some(c) = after.get("code") {
+            e.2 = Some(decode_hex(c.as_str().unwrap_or("0x")).unwrap_or_default());
+        }
+        for (slot, v) in after["storage"].as_object().into_iter().flatten() {
+            e.3.insert(word32(&json!(slot)), word32(v));
+        }
+    }
+    for (k, before) in pre.into_iter().flatten() {
+        for (slot, v) in before["storage"].as_object().into_iter().flatten() {
+            let in_post = traced["post"][k]["storage"].get(slot).is_some();
+            if !in_post && word32(v) != [0u8; 32] {
+                expected
+                    .entry(addr(k))
+                    .or_default()
+                    .3
+                    .insert(word32(&json!(slot)), [0u8; 32]);
             }
         }
     }
-    out.needs = needs.into_inner();
-    out.used = used.into_inner();
-    out
+    expected.retain(|_, e| e.0.is_some() || e.1.is_some() || e.2.is_some() || !e.3.is_empty());
+    let got: BTreeMap<[u8; 20], Fields> = ours
+        .accounts
+        .iter()
+        .map(|(a, d)| {
+            (
+                *a,
+                (
+                    d.balance.as_ref().map(|(_, after)| after.clone()),
+                    d.nonce.map(|(_, after)| after),
+                    d.code.clone(),
+                    d.storage
+                        .iter()
+                        .map(|(k, (_, after))| (*k, *after))
+                        .collect(),
+                ),
+            )
+        })
+        .collect();
+    let mut differences = Vec::new();
+    for a in expected.keys().chain(got.keys()).collect::<BTreeSet<_>>() {
+        let (e, g) = (expected.get(a), got.get(a));
+        if e != g {
+            let field = match (e, g) {
+                (Some(e), Some(g)) if e.0 != g.0 => "balance",
+                (Some(e), Some(g)) if e.1 != g.1 => "nonce",
+                (Some(e), Some(g)) if e.2 != g.2 => "code",
+                (Some(_), Some(_)) => "storage",
+                (Some(_), None) => "changed on chain, not in the replay",
+                (None, Some(_)) => "changed in the replay, not on chain",
+                (None, None) => unreachable!(),
+            };
+            differences.push(format!("{} {field}", hex(a)));
+        }
+    }
+    differences
 }
 
-/// Replays recorded mainnet blocks (rust/tools/sim-replay) and compares every
-/// transaction's status, gas used and logs with its receipt. Reads the
-/// recording lacks are written to `needs.jsonl` for the recorder to fetch.
-/// With `ELUME_REPLAY_KEEP=<block>`, that block's case and the answers its
-/// replay used are written to `fixtures/replay_<block>/`.
-///
-///   node rust/tools/sim-replay/record.mjs <dir>
+fn call_of(t: &Value) -> Call {
+    Call {
+        from: address_of(&t["from"]).unwrap(),
+        to: address_of(&t["to"]),
+        value: quantity_of(&t["value"]),
+        data: hexbytes(&t["input"]),
+        gas: u64::try_from(quantity_of(&t["gas"])).ok(),
+        gas_price: u128::try_from(quantity_of(&t["gasPrice"])).ok(),
+        access_list: t["accessList"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|item| {
+                (
+                    address_of(&item["address"]).unwrap(),
+                    item["storageKeys"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(word32)
+                        .collect(),
+                )
+            })
+            .collect(),
+        authorizations: t["authorizationList"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|a| Authorization {
+                chain_id: quantity_of(&a["chainId"]),
+                address: address_of(&a["address"]).unwrap(),
+                nonce: u64::try_from(quantity_of(&a["nonce"])).unwrap(),
+                y_parity: u8::try_from(quantity_of(&a["yParity"])).unwrap(),
+                r: word32(&a["r"]),
+                s: word32(&a["s"]),
+            })
+            .collect(),
+    }
+}
+
+fn receipt_logs(receipt: &Value) -> Vec<Log> {
+    receipt["logs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| Log {
+            address: address_of(&l["address"]).unwrap(),
+            topics: l["topics"].as_array().unwrap().iter().map(word32).collect(),
+            data: hexbytes(&l["data"]),
+        })
+        .collect()
+}
+
+/// Replays `calls` in block `block` on its parent's state, answering RPC from
+/// `recorded`; reads it lacks go to `needs`, answers it used to `used`.
+fn run_replay(
+    calls: Vec<Call>,
+    block: [u8; 32],
+    recorded: &Answers,
+    needs: &RefCell<BTreeSet<String>>,
+    used: &RefCell<BTreeSet<String>>,
+) -> Simulation {
+    let settings = Settings {
+        private_rpc: false,
+        ..Settings::default()
+    };
+    let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
+        let sim = replay(&ctx, &settings, 1, &calls, block, Event::Progress).await;
+        ctx.send_event(Event::Done(Box::new(sim)));
+    });
+    let mut events = Vec::new();
+    loop {
+        events.extend(cmd.events());
+        let effects: Vec<Effect> = cmd.effects().collect();
+        if effects.is_empty() {
+            break;
+        }
+        for effect in effects {
+            match effect {
+                Effect::Http(mut r) => r
+                    .resolve(HttpResponse::Ok {
+                        status: 200,
+                        body: json!({ "chainId": 1, "rpc": [] }).to_string(),
+                    })
+                    .unwrap(),
+                Effect::Rpc(mut r) => {
+                    let key = format!("{} {}", r.operation.method, r.operation.params);
+                    let out = match recorded.get(&key) {
+                        Some(answer) => {
+                            used.borrow_mut().insert(key);
+                            match answer.get("error") {
+                                Some(error) => RpcResponse::Error {
+                                    code: error["code"].as_i64().unwrap_or(-1),
+                                    message: error["message"].as_str().unwrap_or_default().into(),
+                                },
+                                None => RpcResponse::Result {
+                                    json: answer["result"].to_string(),
+                                },
+                            }
+                        }
+                        None => {
+                            needs.borrow_mut().insert(key);
+                            RpcResponse::Failed {
+                                reason: "not recorded".into(),
+                            }
+                        }
+                    };
+                    r.resolve(out).unwrap();
+                }
+                Effect::Compile(_) => panic!("no compile"),
+            }
+        }
+    }
+    events.extend(cmd.events());
+    events
+        .into_iter()
+        .find_map(|e| match e {
+            Event::Done(s) => Some(*s),
+            Event::Progress(_) => None,
+        })
+        .unwrap()
+}
+
+/// How one replayed transaction compares with what the chain recorded:
+/// `Ok(state_compared)` when status, gas and logs match (and the state
+/// diff, where traced), else what differs.
+fn compare_tx(
+    result: &CallResult,
+    receipt: &Value,
+    diff: &StateDiff,
+    traced: &Value,
+) -> Result<bool, String> {
+    let (ok, gas, logs) = match result {
+        CallResult::Success { gas_used, logs, .. } => (true, *gas_used, logs.clone()),
+        CallResult::Revert { gas_used, .. } | CallResult::Halt { gas_used, .. } => {
+            (false, *gas_used, Vec::new())
+        }
+        CallResult::Invalid(e) => return Err(format!("refused: {e}")),
+        CallResult::NotRun => return Err("not run".into()),
+        CallResult::Inconclusive { reason } => return Err(format!("inconclusive: {reason}")),
+    };
+    let mut diffs = Vec::new();
+    if ok != (receipt["status"] == "0x1") {
+        diffs.push(format!("status {ok} vs {}", receipt["status"]));
+    }
+    let want = u64::try_from(quantity_of(&receipt["gasUsed"])).unwrap();
+    if gas != want {
+        diffs.push(format!("gas {gas} vs {want}"));
+    }
+    let want_logs = receipt_logs(receipt);
+    if logs != want_logs {
+        diffs.push(format!(
+            "logs differ ({} vs {})",
+            logs.len(),
+            want_logs.len()
+        ));
+    }
+    if !traced.is_null() {
+        let state = compare_state(diff, traced);
+        if !state.is_empty() {
+            diffs.push(format!("state differs: {}", state.join("; ")));
+        }
+    }
+    if diffs.is_empty() {
+        Ok(!traced.is_null())
+    } else {
+        Err(diffs.join(", "))
+    }
+}
+
+/// One case's outcome for its target transaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Verdict {
+    /// Status, gas and logs match; `bool`: the state diff was traced and matches too.
+    Matched(bool),
+    Mismatch(String),
+    Incomplete(String),
+}
+
+impl Verdict {
+    fn label(&self) -> String {
+        match self {
+            Self::Matched(_) => "matched".into(),
+            Self::Mismatch(d) => format!("mismatch: {d}"),
+            Self::Incomplete(d) => format!("incomplete: {d}"),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct Tally {
+    targets: usize,
+    matched: usize,
+    state_compared: usize,
+    state_matched: usize,
+    mismatched: usize,
+    incomplete: usize,
+    /// Transactions before a target, compared on receipts.
+    context: usize,
+    context_matched: usize,
+}
+
+/// One case: the target and every transaction before it in the block.
+fn replay_case(
+    case: &Value,
+    recorded: &Answers,
+    needs: &RefCell<BTreeSet<String>>,
+    used: &RefCell<BTreeSet<String>>,
+) -> (Verdict, usize, usize) {
+    let txs = case["txs"].as_array().unwrap();
+    let target = case["target"]
+        .as_u64()
+        .map_or(txs.len() - 1, |t| usize::try_from(t).unwrap());
+    let block: [u8; 32] = hexbytes(&case["blockHash"]).try_into().unwrap();
+    let sim = run_replay(
+        txs.iter().map(call_of).collect(),
+        block,
+        recorded,
+        needs,
+        used,
+    );
+    let report = match sim.result {
+        Ok(report) => report,
+        Err(e) => return (Verdict::Incomplete(e), 0, 0),
+    };
+    let receipts = case["receipts"].as_array().unwrap();
+    let (mut context, mut context_matched) = (0, 0);
+    let mut verdict = Verdict::Incomplete("no target".into());
+    for (i, result) in report.outcome.calls.iter().enumerate() {
+        let traced = &txs[i]["stateDiff"];
+        let compared = compare_tx(result, &receipts[i], &report.outcome.diffs[i], traced);
+        if i == target {
+            verdict = match compared {
+                Ok(state) => Verdict::Matched(state),
+                Err(e) if e.starts_with("inconclusive") => Verdict::Incomplete(e),
+                Err(e) => Verdict::Mismatch(format!(
+                    "{}: {e}",
+                    txs[i]["hash"].as_str().unwrap_or_default()
+                )),
+            };
+        } else {
+            context += 1;
+            context_matched += usize::from(compared.is_ok());
+        }
+    }
+    (verdict, context, context_matched)
+}
+
+// --- ERC-4337: elume's approximation against what handleOps did ---------------
+
+/// One user operation: elume's approximation (the EntryPoint calling the
+/// account with its callData) against the bundle's actual execution.
+#[derive(Debug, Default)]
+struct OpTally {
+    ops: usize,
+    /// Deploying the account, or executeUserOp call data: not approximated.
+    skipped: usize,
+    /// The approximation needed state the bundle never read.
+    incomplete: usize,
+    compared: usize,
+    success_agrees: usize,
+    /// The approximation's logs are exactly how the op's execution began.
+    logs_agree: usize,
+    notes: Vec<String>,
+}
+
+fn user_operation_event() -> [u8; 32] {
+    keccak(b"UserOperationEvent(bytes32,address,address,uint256,bool,uint256,uint256)")
+}
+
+/// The operations a handleOps call carries: (sender, nonce, initCode, callData, callGasLimit).
+/// A user operation: sender, nonce, initCode, callData, callGasLimit.
+type UserOp = ([u8; 20], BigUint, Vec<u8>, Vec<u8>, u64);
+
+fn user_ops(input: &[u8]) -> Vec<UserOp> {
+    use crate::calldata::{Value as V, decode, parse_signature};
+    let layouts = [
+        // v0.7 / v0.8: PackedUserOperation
+        "handleOps((address,uint256,bytes,bytes,bytes32,uint256,bytes32,bytes,bytes)[],address)",
+        // v0.6: UserOperation
+        "handleOps((address,uint256,bytes,bytes,uint256,uint256,uint256,uint256,uint256,bytes,bytes)[],address)",
+    ];
+    for (packed, layout) in layouts.iter().enumerate().map(|(i, l)| (i == 0, l)) {
+        let f = parse_signature(layout).unwrap();
+        if input.get(..4) != Some(&f.selector()[..]) {
+            continue;
+        }
+        let Ok(d) = decode(&f.params, &input[4..]) else {
+            return Vec::new();
+        };
+        let Some(V::Array(ops)) = d.values.first() else {
+            return Vec::new();
+        };
+        return ops
+            .iter()
+            .filter_map(|op| {
+                let V::Tuple(f) = op else { return None };
+                let (V::Address(sender), V::Uint(nonce), V::Bytes(init), V::Bytes(data)) =
+                    (&f[0], &f[1], &f[2], &f[3])
+                else {
+                    return None;
+                };
+                let gas = if packed {
+                    // accountGasLimits: verificationGasLimit (high 16 bytes) | callGasLimit (low 16).
+                    let V::FixedBytes(limits) = &f[4] else {
+                        return None;
+                    };
+                    u64::try_from(BigUint::from_bytes_be(&limits[16..])).unwrap_or(u64::MAX)
+                } else {
+                    let V::Uint(g) = &f[4] else { return None };
+                    u64::try_from(g.clone()).unwrap_or(u64::MAX)
+                };
+                Some((*sender, nonce.clone(), init.clone(), data.clone(), gas))
+            })
+            .collect();
+    }
+    Vec::new()
+}
+
+fn measure_4337(
+    case: &Value,
+    recorded: &Answers,
+    needs: &RefCell<BTreeSet<String>>,
+    used: &RefCell<BTreeSet<String>>,
+    tally: &mut OpTally,
+) {
+    let txs = case["txs"].as_array().unwrap();
+    let target = usize::try_from(case["target"].as_u64().unwrap()).unwrap();
+    let bundle = &txs[target];
+    let entry_point = address_of(&bundle["to"]).unwrap();
+    let block: [u8; 32] = hexbytes(&case["blockHash"]).try_into().unwrap();
+    let receipt = &case["receipts"][target];
+    let logs = receipt_logs(receipt);
+    let ops = user_ops(&hexbytes(&bundle["input"]));
+    if ops.is_empty() {
+        tally.notes.push(format!(
+            "{}: handleOps layout not recognized",
+            bundle["hash"]
+        ));
+        return;
+    }
+    let mut calls: Vec<Call> = txs[..target].iter().map(call_of).collect();
+    let mut approximated = Vec::new();
+    // As Inspect's plan for a user operation: no gas limit (callGasLimit is
+    // not applied there), so what is measured is what the product runs.
+    for (sender, nonce, init, data, _call_gas) in &ops {
+        tally.ops += 1;
+        if !init.is_empty() || data.starts_with(&[0x8d, 0xd7, 0x71, 0x2f]) {
+            tally.skipped += 1;
+            continue;
+        }
+        approximated.push((*sender, nonce.clone(), calls.len()));
+        calls.push(Call {
+            from: entry_point,
+            to: Some(*sender),
+            data: data.clone(),
+            gas_price: u128::try_from(quantity_of(&bundle["gasPrice"])).ok(),
+            ..Call::default()
+        });
+    }
+    if approximated.is_empty() {
+        return;
+    }
+    let sim = run_replay(calls, block, recorded, needs, used);
+    let Ok(report) = sim.result else {
+        tally
+            .notes
+            .push(format!("{}: approximation incomplete", bundle["hash"]));
+        return;
+    };
+    // The actual outcome of each op: its UserOperationEvent, and the logs
+    // emitted since the previous op's event (or the bundle's start).
+    let event = user_operation_event();
+    let mut window_start = 0;
+    let mut actual: Vec<([u8; 20], BigUint, bool, Vec<Log>)> = Vec::new();
+    for (i, log) in logs.iter().enumerate() {
+        if log.address == entry_point && log.topics.first() == Some(&event) && log.topics.len() == 4
+        {
+            let sender: [u8; 20] = log.topics[2][12..].try_into().unwrap();
+            let nonce = BigUint::from_bytes_be(&log.data[..32]);
+            let success = log.data[63] == 1;
+            actual.push((sender, nonce, success, logs[window_start..i].to_vec()));
+            window_start = i + 1;
+        }
+    }
+    for (sender, nonce, index) in approximated {
+        let Some((_, _, success, window)) =
+            actual.iter().find(|(s, n, ..)| *s == sender && *n == nonce)
+        else {
+            tally.notes.push(format!(
+                "{}: no UserOperationEvent for {}",
+                bundle["hash"],
+                hex(&sender)
+            ));
+            continue;
+        };
+        tally.compared += 1;
+        let (ours_ok, ours_logs) = match &report.outcome.calls[index] {
+            CallResult::Success { logs, .. } => (true, logs.clone()),
+            _ => (false, Vec::new()),
+        };
+        if ours_ok == *success {
+            tally.success_agrees += 1;
+        } else {
+            tally.notes.push(format!(
+                "{} op of {}: approximation {}, actual {}",
+                bundle["hash"],
+                hex(&sender),
+                if ours_ok { "succeeds" } else { "fails" },
+                if *success { "succeeded" } else { "failed" }
+            ));
+        }
+        // The account's own logs come first in its window (before postOp, fees).
+        let own: Vec<&Log> = window.iter().filter(|l| l.address != entry_point).collect();
+        // Only where the outcome agrees: a failed approximation has no logs,
+        // which would trivially be a prefix of anything.
+        if ours_ok == *success
+            && own.len() >= ours_logs.len()
+            && own.iter().zip(&ours_logs).all(|(a, b)| *a == b)
+        {
+            tally.logs_agree += 1;
+        } else if ours_ok == *success {
+            tally.notes.push(format!(
+                "{} op of {}: logs differ ({} approximated, {} in the window)",
+                bundle["hash"],
+                hex(&sender),
+                ours_logs.len(),
+                own.len()
+            ));
+        }
+    }
+}
+
+// --- Trace samples: one transaction, at its own position --------------------------
+
+/// The state a transaction read at its position, from a `prestateTracer` trace.
+fn prestate_of(trace: &Value) -> Prestate {
+    let mut pre = Prestate::default();
+    for (address, account) in trace.as_object().into_iter().flatten() {
+        let a: [u8; 20] = decode_hex(address).unwrap().try_into().unwrap();
+        let nonce = match &account["nonce"] {
+            Value::Number(n) => n.as_u64().unwrap_or_default(),
+            Value::Null => 0,
+            v => u64::try_from(quantity_of(v)).unwrap_or_default(),
+        };
+        pre.accounts.insert(
+            a,
+            AccountState {
+                balance: quantity_of(&account["balance"]),
+                nonce,
+                code: hexbytes(&account["code"]),
+            },
+        );
+        for (slot, value) in account["storage"].as_object().into_iter().flatten() {
+            pre.storage.insert((a, word32(&json!(slot))), word32(value));
+        }
+    }
+    pre
+}
+
+/// The prestate of a trace sample. A non-diff `prestateTracer` leaves out
+/// accounts that did not exist before the transaction (a fresh recipient, a
+/// sponsored EIP-7702 authority); the same node's diff trace lists them in
+/// `pre` as empty. Only those are added, and only when the diff says they
+/// were empty (no code, nonce 0, balance 0): any other gap stays a gap, and
+/// the replay stays incomplete. Returns how many accounts were added.
+fn trace_prestate(case: &Value) -> (Prestate, usize) {
+    let mut pre = prestate_of(&case["prestate"]);
+    let mut added = 0;
+    for (address, account) in case["stateDiff"]["pre"].as_object().into_iter().flatten() {
+        let a: [u8; 20] = decode_hex(address).unwrap().try_into().unwrap();
+        if pre.accounts.contains_key(&a) {
+            continue;
+        }
+        let empty = quantity_of(&account["balance"]) == BigUint::default()
+            && (account["nonce"].is_null() || account["nonce"] == json!(0))
+            && hexbytes(&account["code"]).is_empty()
+            && account["storage"]
+                .as_object()
+                .is_none_or(serde_json::Map::is_empty);
+        if empty {
+            pre.accounts.insert(a, AccountState::default());
+            added += 1;
+        }
+    }
+    (pre, added)
+}
+
+/// The block the transaction ran in, from its header, with real fees.
+fn env_of(header: &Value) -> Env {
+    let number = u64::try_from(quantity_of(&header["number"])).unwrap();
+    Env {
+        state: Header {
+            number: number - 1,
+            hash: word32(&header["parentHash"]),
+            ..Header::default()
+        },
+        number,
+        timestamp: u64::try_from(quantity_of(&header["timestamp"])).unwrap(),
+        gas_limit: u64::try_from(quantity_of(&header["gasLimit"])).unwrap(),
+        coinbase: address_of(&header["miner"]).unwrap(),
+        prevrandao: word32(&header["mixHash"]),
+        basefee: u64::try_from(quantity_of(&header["baseFeePerGas"])).unwrap_or_default(),
+        charge_fees: true,
+        stop_on_failure: false,
+        max_rounds: 0,
+        max_reads: 0,
+    }
+}
+
+/// Each dimension compared on its own: `None` when it matches, else what differs.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Dimensions {
+    status: Option<String>,
+    gas: Option<String>,
+    logs: Option<String>,
+    state: Option<String>,
+}
+
+impl Dimensions {
+    fn all_match(&self) -> bool {
+        self.status.is_none() && self.gas.is_none() && self.logs.is_none() && self.state.is_none()
+    }
+    fn describe(&self) -> String {
+        [
+            ("status", &self.status),
+            ("gas", &self.gas),
+            ("logs", &self.logs),
+            ("state", &self.state),
+        ]
+        .iter()
+        .filter_map(|(k, v)| v.as_ref().map(|v| format!("{k}: {v}")))
+        .collect::<Vec<_>>()
+        .join("; ")
+    }
+}
+
+/// A trace sample's outcome. Mismatch, incomplete and inconclusive are
+/// different things and are never merged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TraceVerdict {
+    Compared(Dimensions),
+    /// The engine needed state the trace does not hold.
+    Incomplete(String),
+    /// The engine reached what it reports as not modelled.
+    Inconclusive(String),
+}
+
+impl TraceVerdict {
+    fn label(&self) -> String {
+        match self {
+            Self::Compared(d) if d.all_match() => "matched".into(),
+            Self::Compared(d) => format!("mismatch: {}", d.describe()),
+            Self::Incomplete(r) => format!("incomplete: {r}"),
+            Self::Inconclusive(r) => format!("inconclusive: {r}"),
+        }
+    }
+}
+
+fn replay_trace(case: &Value) -> TraceVerdict {
+    let (pre, _) = trace_prestate(case);
+    let env = env_of(&case["header"]);
+    let (outcome, needs) = evm::run(&pre, &env, 1, &[call_of(&case["tx"])], &[]);
+    if let Some(first) = needs.iter().next() {
+        return TraceVerdict::Incomplete(format!(
+            "the traced prestate lacks {} item(s), e.g. {first:?}",
+            needs.len()
+        ));
+    }
+    let receipt = &case["receipt"];
+    let mut d = Dimensions::default();
+    let (ok, gas, logs) = match &outcome.calls[0] {
+        CallResult::Success { gas_used, logs, .. } => (true, *gas_used, logs.clone()),
+        CallResult::Revert { gas_used, .. } | CallResult::Halt { gas_used, .. } => {
+            (false, *gas_used, Vec::new())
+        }
+        CallResult::Inconclusive { reason } => return TraceVerdict::Inconclusive(reason.clone()),
+        CallResult::Invalid(e) => {
+            // The chain included it; refusing it is a status mismatch.
+            d.status = Some(format!("refused: {e}"));
+            return TraceVerdict::Compared(d);
+        }
+        CallResult::NotRun => unreachable!(),
+    };
+    let chain_ok = receipt["status"] == "0x1";
+    if ok != chain_ok {
+        d.status = Some(format!("{ok} vs {chain_ok}"));
+    }
+    let want_gas = u64::try_from(quantity_of(&receipt["gasUsed"])).unwrap();
+    if gas != want_gas {
+        d.gas = Some(format!("{gas} vs {want_gas}"));
+    }
+    let want_logs = receipt_logs(receipt);
+    if logs != want_logs {
+        d.logs = Some(format!("{} vs {} logs", logs.len(), want_logs.len()));
+    }
+    let state = compare_state(&outcome.diffs[0], &case["stateDiff"]);
+    if !state.is_empty() {
+        d.state = Some(state.join(", "));
+    }
+    TraceVerdict::Compared(d)
+}
+
+/// elume's ERC-4337 approximation for each op of a handleOps sample, on the
+/// bundle's own prestate, against the op's UserOperationEvent and logs.
+/// `assumed`: storage to add to the prestate (`account → slot → value`), for
+/// the exploratory pass of [`replay_corpus`]; empty for the strict one.
+fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
+    let tx = &case["tx"];
+    let hash = tx["hash"].as_str().unwrap_or_default();
+    let entry_point = address_of(&tx["to"]).unwrap();
+    let ops = user_ops(&hexbytes(&tx["input"]));
+    if ops.is_empty() {
+        tally
+            .notes
+            .push(format!("{hash}: handleOps layout not recognized"));
+        return;
+    }
+    let mut calls = Vec::new();
+    let mut approximated = Vec::new();
+    // As Inspect's plan for a user operation: no gas limit (callGasLimit is
+    // not applied there), so what is measured is what the product runs.
+    for (sender, nonce, init, data, _call_gas) in &ops {
+        tally.ops += 1;
+        if !init.is_empty() || data.starts_with(&[0x8d, 0xd7, 0x71, 0x2f]) {
+            tally.skipped += 1;
+            continue;
+        }
+        approximated.push((*sender, nonce.clone(), calls.len()));
+        calls.push(Call {
+            from: entry_point,
+            to: Some(*sender),
+            data: data.clone(),
+            gas_price: u128::try_from(quantity_of(&tx["gasPrice"])).ok(),
+            ..Call::default()
+        });
+    }
+    if approximated.is_empty() {
+        return;
+    }
+    let mut pre = trace_prestate(case).0;
+    for (account, slots) in assumed.as_object().into_iter().flatten() {
+        let a: [u8; 20] = decode_hex(account).unwrap().try_into().unwrap();
+        for (slot, value) in slots.as_object().into_iter().flatten() {
+            pre.storage
+                .entry((a, word32(&json!(slot))))
+                .or_insert_with(|| word32(value));
+        }
+    }
+    let (outcome, needs) = evm::run(&pre, &env_of(&case["header"]), 1, &calls, &[]);
+    if !needs.is_empty() {
+        // Skipping validation can read state the bundle itself never did.
+        tally.incomplete += approximated.len();
+        tally.notes.push(format!(
+            "{hash}: the approximation read state outside the bundle's prestate ({} item(s), e.g. {})",
+            needs.len(),
+            needs.iter().next().map_or_else(String::new, |n| match n {
+                Need::Account(a) => format!("account {}", hex(a)),
+                Need::Storage(a, slot) => format!("slot {} of {}", hex(slot), hex(a)),
+                Need::BlockHash(n) => format!("block hash {n}"),
+            })
+        ));
+        return;
+    }
+    let logs = receipt_logs(&case["receipt"]);
+    let event = user_operation_event();
+    let mut window_start = 0;
+    let mut actual: Vec<([u8; 20], BigUint, bool, Vec<Log>)> = Vec::new();
+    for (i, log) in logs.iter().enumerate() {
+        if log.address == entry_point && log.topics.first() == Some(&event) && log.topics.len() == 4
+        {
+            let sender: [u8; 20] = log.topics[2][12..].try_into().unwrap();
+            actual.push((
+                sender,
+                BigUint::from_bytes_be(&log.data[..32]),
+                log.data[63] == 1,
+                logs[window_start..i].to_vec(),
+            ));
+            window_start = i + 1;
+        }
+    }
+    for (sender, nonce, index) in approximated {
+        let Some((_, _, success, window)) =
+            actual.iter().find(|(s, n, ..)| *s == sender && *n == nonce)
+        else {
+            tally.notes.push(format!(
+                "{hash}: no UserOperationEvent for {}",
+                hex(&sender)
+            ));
+            continue;
+        };
+        tally.compared += 1;
+        let (ours_ok, ours_logs) = match &outcome.calls[index] {
+            CallResult::Success { logs, .. } => (true, logs.clone()),
+            _ => (false, Vec::new()),
+        };
+        if ours_ok == *success {
+            tally.success_agrees += 1;
+        } else {
+            let how = match &outcome.calls[index] {
+                CallResult::Revert { output, .. } => format!(
+                    " (reverts with {})",
+                    if output.is_empty() {
+                        "no data".to_owned()
+                    } else {
+                        hex(&output[..output.len().min(68)])
+                    }
+                ),
+                CallResult::Halt { reason, .. } => format!(" (halts: {reason})"),
+                other => format!(" ({other:?})"),
+            };
+            tally.notes.push(format!(
+                "{hash} op of {}: approximation {}{}, actual {}",
+                hex(&sender),
+                if ours_ok { "succeeds" } else { "fails" },
+                if ours_ok { String::new() } else { how },
+                if *success { "succeeded" } else { "failed" }
+            ));
+        }
+        let own: Vec<&Log> = window.iter().filter(|l| l.address != entry_point).collect();
+        // Only where the outcome agrees: a failed approximation has no logs,
+        // which would trivially be a prefix of anything.
+        if ours_ok == *success
+            && own.len() >= ours_logs.len()
+            && own.iter().zip(&ours_logs).all(|(a, b)| *a == b)
+        {
+            tally.logs_agree += 1;
+        } else if ours_ok == *success {
+            tally.notes.push(format!(
+                "{hash} op of {}: logs differ ({} approximated, {} in the op's window)",
+                hex(&sender),
+                ours_logs.len(),
+                own.len()
+            ));
+        }
+    }
+}
+
+/// Per category: what was sampled, and how each dimension compares.
+#[derive(Debug, Default, serde::Serialize)]
+struct Coverage {
+    target: u64,
+    sampled: usize,
+    /// Blob transactions found but not replayed.
+    unsupported: u64,
+    compared: usize,
+    status_match: usize,
+    gas_match: usize,
+    logs_match: usize,
+    state_match: usize,
+    all_match: usize,
+    mismatch: usize,
+    incomplete: usize,
+    inconclusive: usize,
+}
+
+/// Replays a trace corpus (rust/tools/sim-replay/corpus.mjs) and reports
+/// coverage per category, each dimension (status, gas, logs, state)
+/// separately, with its denominator; writes `coverage.json`. With
+/// `ELUME_REPLAY_KEEP=1`, every sample that is not a full match is kept as a
+/// fixture.
+#[test]
+#[ignore = "needs a corpus (rust/tools/sim-replay/corpus.mjs)"]
+fn replay_corpus() {
+    let dir =
+        std::path::PathBuf::from(std::env::var("ELUME_CORPUS_DIR").expect("set ELUME_CORPUS_DIR"));
+    let sampling: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("sampling.json")).unwrap_or("{}".into()),
+    )
+    .unwrap();
+    let keep = std::env::var_os("ELUME_REPLAY_KEEP").is_some();
+    let mut coverage: BTreeMap<String, Coverage> = BTreeMap::new();
+    let mut ops = OpTally::default();
+    // Exploratory, never mixed into the strict tally: storage the
+    // approximation read and the bundle never did, answered by an RPC at the
+    // block boundaries (ELUME_4337_ASSUME=<file>, `account → slot → value`).
+    let assumed: Value = std::env::var_os("ELUME_4337_ASSUME").map_or(Value::Null, |f| {
+        serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()
+    });
+    let mut ops_assumed = OpTally::default();
+    let mut lines = Vec::new();
+    let mut empty_from_diff = Vec::new();
+    for line in std::fs::read_to_string(dir.join("cases.jsonl"))
+        .unwrap()
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+    {
+        let case: Value = serde_json::from_str(line).unwrap();
+        let category = case["category"].as_str().unwrap().to_owned();
+        let c = coverage.entry(category.clone()).or_default();
+        c.sampled += 1;
+        let verdict = replay_trace(&case);
+        let added = trace_prestate(&case).1;
+        if added > 0 {
+            empty_from_diff.push(format!(
+                "{} {category}: {added} account(s) absent from the prestate, empty in the diff's pre",
+                case["tx"]["hash"].as_str().unwrap_or_default()
+            ));
+        }
+        match &verdict {
+            TraceVerdict::Compared(d) => {
+                c.compared += 1;
+                c.status_match += usize::from(d.status.is_none());
+                c.gas_match += usize::from(d.gas.is_none());
+                c.logs_match += usize::from(d.logs.is_none());
+                c.state_match += usize::from(d.state.is_none());
+                if d.all_match() {
+                    c.all_match += 1;
+                } else {
+                    c.mismatch += 1;
+                }
+            }
+            TraceVerdict::Incomplete(_) => c.incomplete += 1,
+            TraceVerdict::Inconclusive(_) => c.inconclusive += 1,
+        }
+        if verdict.label() != "matched" {
+            lines.push(format!(
+                "{} {category} {}: {}",
+                case["tx"]["hash"].as_str().unwrap_or_default(),
+                case["number"],
+                verdict.label()
+            ));
+            if keep {
+                keep_fixture(&case, &BTreeMap::new(), &BTreeSet::new(), &verdict.label());
+            }
+        }
+        if category == "4337-handleOps" {
+            measure_4337_trace(&case, &json!({}), &mut ops);
+            if !assumed.is_null() {
+                measure_4337_trace(&case, &assumed, &mut ops_assumed);
+            }
+        }
+    }
+    for (category, c) in &mut coverage {
+        c.target = sampling[category]["target"].as_u64().unwrap_or_default();
+        c.unsupported = sampling[category]["unsupported"]
+            .as_u64()
+            .unwrap_or_default();
+    }
+    for (category, s) in sampling.as_object().into_iter().flatten() {
+        if s.get("target").is_some() && !coverage.contains_key(category) {
+            coverage.insert(
+                category.clone(),
+                Coverage {
+                    target: s["target"].as_u64().unwrap_or_default(),
+                    ..Coverage::default()
+                },
+            );
+        }
+    }
+    for l in &lines {
+        println!("NOT MATCHED {l}");
+    }
+    for l in &empty_from_diff {
+        println!("EMPTY FROM DIFF {l}");
+    }
+    println!(
+        "category         target sampled compared  status    gas   logs  state  all | mismatch incomplete inconclusive unsupported"
+    );
+    for (category, c) in &coverage {
+        println!(
+            "{category:<16} {:>6} {:>7} {:>8} {:>7} {:>6} {:>6} {:>6} {:>4} | {:>8} {:>10} {:>12} {:>11}",
+            c.target,
+            c.sampled,
+            c.compared,
+            c.status_match,
+            c.gas_match,
+            c.logs_match,
+            c.state_match,
+            c.all_match,
+            c.mismatch,
+            c.incomplete,
+            c.inconclusive,
+            c.unsupported
+        );
+    }
+    println!(
+        "ERC-4337 ops {}: not approximated {} (deploy / executeUserOp), incomplete {}, compared {}: success agrees {}, account logs agree (where success agrees) {}",
+        ops.ops, ops.skipped, ops.incomplete, ops.compared, ops.success_agrees, ops.logs_agree
+    );
+    for n in &ops.notes {
+        println!("ERC-4337 {n}");
+    }
+    if !assumed.is_null() {
+        println!(
+            "ERC-4337 EXPLORATORY (assumed storage, not from the traces) ops {}: incomplete {}, compared {}: success agrees {}, account logs agree (where success agrees) {}",
+            ops_assumed.ops,
+            ops_assumed.incomplete,
+            ops_assumed.compared,
+            ops_assumed.success_agrees,
+            ops_assumed.logs_agree
+        );
+        for n in &ops_assumed.notes {
+            println!("ERC-4337 EXPLORATORY {n}");
+        }
+    }
+    std::fs::write(
+        dir.join("coverage.json"),
+        serde_json::to_string_pretty(&json!({ "categories": coverage, "erc4337": {
+            "ops": ops.ops, "skipped": ops.skipped, "incomplete": ops.incomplete, "compared": ops.compared,
+            "success_agrees": ops.success_agrees, "logs_agree": ops.logs_agree, "notes": ops.notes
+        }}))
+        .unwrap(),
+    )
+    .unwrap();
+}
+
+// --- The tests ------------------------------------------------------------------
+
+fn fixtures_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/simulate/fixtures/replay")
+}
+
+/// Writes a case, the answers it used and its outcome as a compressed fixture.
+fn keep_fixture(case: &Value, recorded: &Answers, used: &BTreeSet<String>, outcome: &str) {
+    use std::io::Write;
+    let name = format!(
+        "{}_{}_{}.json.gz",
+        case["category"].as_str().unwrap_or("block"),
+        case["number"],
+        case["target"]
+            .as_u64()
+            .or_else(|| case["index"].as_u64())
+            .unwrap_or_default()
+    );
+    let fixture = json!({
+        "case": case,
+        "outcome": outcome,
+        "answers": used.iter().map(|k| json!({ "key": k, "answer": recorded[k] })).collect::<Vec<_>>(),
+    });
+    std::fs::create_dir_all(fixtures_dir()).unwrap();
+    let mut gz = flate2::write::GzEncoder::new(
+        std::fs::File::create(fixtures_dir().join(name)).unwrap(),
+        flate2::Compression::best(),
+    );
+    gz.write_all(fixture.to_string().as_bytes()).unwrap();
+    gz.finish().unwrap();
+}
+
+/// Replays a recorded corpus (rust/tools/sim-replay: `corpus.mjs` then
+/// `record.mjs`) and reports, per category, how the target transactions
+/// compare with what the chain recorded (status, gas, logs, and the state
+/// diff where traced), plus elume's ERC-4337 approximation against each
+/// handleOps bundle. Reads the recording lacks go to `needs.jsonl`. With
+/// `ELUME_REPLAY_KEEP=1`, every mismatch and incomplete case is kept as a
+/// fixture in `simulate/fixtures/replay/`.
 #[test]
 #[ignore = "needs a recording (rust/tools/sim-replay)"]
 fn replay_mainnet_history() {
@@ -872,91 +1963,182 @@ fn replay_mainnet_history() {
         serde_json::from_str(&std::fs::read_to_string(dir.join("cases.json")).unwrap()).unwrap();
     let recorded =
         recorded_answers(&std::fs::read_to_string(dir.join("rpc.jsonl")).unwrap_or_default());
-    let keep = std::env::var("ELUME_REPLAY_KEEP")
+    let keep = std::env::var_os("ELUME_REPLAY_KEEP").is_some();
+    // ELUME_REPLAY_EXPORT=<block>: that block's case and the answers it used,
+    // as the plain fixture `fixtures/replay_<block>/`.
+    if let Some(block) = std::env::var("ELUME_REPLAY_EXPORT")
         .ok()
-        .and_then(|b| b.parse::<u64>().ok());
-    if let Some(block) = keep {
-        let case: Vec<&Value> = cases
+        .and_then(|b| b.parse::<u64>().ok())
+    {
+        let case = cases
             .as_array()
             .unwrap()
             .iter()
-            .filter(|c| c["number"] == block)
-            .collect();
-        assert_eq!(case.len(), 1, "no case for block {block}");
-        let alone = json!(case);
-        let replayed = replay_cases(&alone, &recorded);
+            .find(|c| c["number"] == block)
+            .expect("no such block");
+        let (needs, used) = (RefCell::new(BTreeSet::new()), RefCell::new(BTreeSet::new()));
+        let mut every = case.clone();
+        let n = every["txs"].as_array().unwrap().len();
+        for t in 0..n {
+            every["target"] = json!(t);
+            replay_case(&every, &recorded, &needs, &used);
+        }
+        assert!(needs.borrow().is_empty(), "record the block fully first");
         let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("src/simulate/fixtures/replay_{block}"));
         std::fs::create_dir_all(&out).unwrap();
-        std::fs::write(out.join("cases.json"), alone.to_string()).unwrap();
+        std::fs::write(out.join("cases.json"), json!([case]).to_string()).unwrap();
         std::fs::write(
             out.join("rpc.jsonl"),
-            replayed
-                .used
+            used.borrow()
                 .iter()
                 .map(|k| format!("{}\n", json!({ "key": k, "answer": recorded[k] })))
                 .collect::<String>(),
         )
         .unwrap();
-        println!(
-            "KEPT block {block}: {} recorded answers",
-            replayed.used.len()
-        );
+        println!("EXPORTED block {block}: {} answers", used.borrow().len());
         return;
     }
-    let replayed = replay_cases(&cases, &recorded);
+    let needs = RefCell::new(BTreeSet::new());
+    let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
+    let mut ops = OpTally::default();
+    let mut lines = Vec::new();
+    for case in cases.as_array().unwrap() {
+        let used = RefCell::new(BTreeSet::new());
+        let (verdict, context, context_matched) = replay_case(case, &recorded, &needs, &used);
+        if case["category"] == "4337-handleOps" {
+            measure_4337(case, &recorded, &needs, &used, &mut ops);
+        }
+        let category = case["category"].as_str().unwrap_or("block").to_owned();
+        let t = tallies.entry(category.clone()).or_default();
+        t.targets += 1;
+        t.context += context;
+        t.context_matched += context_matched;
+        match &verdict {
+            Verdict::Matched(state) => {
+                t.matched += 1;
+                t.state_compared += usize::from(*state);
+                t.state_matched += usize::from(*state);
+            }
+            Verdict::Mismatch(d) => {
+                t.mismatched += 1;
+                t.state_compared += usize::from(d.contains("state differs"));
+                lines.push(format!("MISMATCH {category} block {}: {d}", case["number"]));
+            }
+            Verdict::Incomplete(d) => {
+                t.incomplete += 1;
+                lines.push(format!(
+                    "INCOMPLETE {category} block {}: {d}",
+                    case["number"]
+                ));
+            }
+        }
+        if keep && !matches!(verdict, Verdict::Matched(_)) && needs.borrow().is_empty() {
+            keep_fixture(case, &recorded, &used.borrow(), &verdict.label());
+        }
+    }
+    let needs = needs.into_inner();
     std::fs::write(
         dir.join("needs.jsonl"),
-        replayed
-            .needs
+        needs
             .iter()
             .map(|k| format!("{}\n", json!(k)))
             .collect::<String>(),
     )
     .unwrap();
-    if !replayed.needs.is_empty() {
-        println!("NEEDS {} reads not recorded yet", replayed.needs.len());
+    if !needs.is_empty() {
+        println!("NEEDS {} reads not recorded yet", needs.len());
         return;
     }
-    for f in &replayed.mismatches {
-        println!("MISMATCH {f}");
-    }
-    for (block, why) in &replayed.incomplete {
-        println!("INCOMPLETE block {block}: {why}");
+    for l in &lines {
+        println!("{l}");
     }
     println!(
-        "REPLAYED {} of {} transactions match their receipts",
-        replayed.matched, replayed.compared
+        "CATEGORY            targets matched mismatch incomplete  state(match/traced)  context(match/all)"
     );
+    let (mut all, mut ok) = (0, 0);
+    for (c, t) in &tallies {
+        all += t.targets;
+        ok += t.matched;
+        println!(
+            "CATEGORY {c:<18} {:>4} {:>7} {:>8} {:>10}  {:>8}/{:<8}  {:>6}/{}",
+            t.targets,
+            t.matched,
+            t.mismatched,
+            t.incomplete,
+            t.state_matched,
+            t.state_compared,
+            t.context_matched,
+            t.context
+        );
+    }
+    println!("REPLAYED {ok} of {all} target transactions match their receipts");
+    println!(
+        "ERC4337 ops {}: skipped {} (deploy / executeUserOp), compared {}: success agrees {}, logs agree {}",
+        ops.ops, ops.skipped, ops.compared, ops.success_agrees, ops.logs_agree
+    );
+    for n in &ops.notes {
+        println!("ERC4337 {n}");
+    }
     assert!(
-        replayed.mismatches.is_empty(),
-        "{} mismatches",
-        replayed.mismatches.len()
+        !lines.iter().any(|l| l.starts_with("MISMATCH")),
+        "mismatches (see above)"
     );
 }
 
-/// Mainnet block 26415552's first 8 transactions (MEV bundles touching many
-/// pools): their replay needs more than [`MAX_ROUNDS`] rounds of reads. Kept
-/// as a regression case: the replay must stay explicitly incomplete for that
-/// reason, never succeed on missing state — or, if a change lets it complete,
-/// match all 8 receipts exactly.
+/// Every kept mismatch and incomplete replay: its outcome must not change,
+/// except by becoming a full match (then update the fixture). A fixture kept
+/// as `matched` must stay so, with every transaction before its target too:
+/// mainnet block 26415552's first 8 transactions (MEV bundles), which needed
+/// more than a request's 64 rounds of reads, replay within a replay's budget
+/// and match all 8 receipts.
 #[test]
-fn the_round_limited_mainnet_block_stays_explicit() {
-    let cases: Value =
-        serde_json::from_str(include_str!("fixtures/replay_26415552/cases.json")).unwrap();
-    let recorded = recorded_answers(include_str!("fixtures/replay_26415552/rpc.jsonl"));
-    let replayed = replay_cases(&cases, &recorded);
-    assert!(replayed.mismatches.is_empty(), "{:?}", replayed.mismatches);
-    match replayed.incomplete.as_slice() {
-        [] => assert_eq!(
-            (replayed.matched, replayed.compared),
-            (8, 8),
-            "completed: all 8 must match"
-        ),
-        [(26_415_552, why)] => assert!(
-            why.contains(&format!("after {MAX_ROUNDS} rounds")),
-            "incomplete for another reason (re-record if the engine now reads more): {why}"
-        ),
-        other => panic!("{other:?}"),
+fn replay_regression_fixtures() {
+    use std::io::Read;
+    let mut fixtures = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(fixtures_dir()) {
+        for entry in entries.flatten() {
+            let mut text = String::new();
+            flate2::read::GzDecoder::new(std::fs::File::open(entry.path()).unwrap())
+                .read_to_string(&mut text)
+                .unwrap();
+            let fixture: Value = serde_json::from_str(&text).unwrap();
+            let answers = fixture["answers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| (a["key"].as_str().unwrap().to_owned(), a["answer"].clone()))
+                .collect();
+            fixtures.push((
+                entry.file_name().to_string_lossy().into_owned(),
+                fixture["case"].clone(),
+                answers,
+                fixture["outcome"].as_str().unwrap().to_owned(),
+            ));
+        }
+    }
+    for (name, case, answers, expected) in fixtures {
+        let (needs, used) = (RefCell::new(BTreeSet::new()), RefCell::new(BTreeSet::new()));
+        if case["kind"] == "trace" {
+            let verdict = replay_trace(&case);
+            let now = verdict.label();
+            assert!(
+                now == expected || now == "matched",
+                "{name}: was `{expected}`, now `{now}`"
+            );
+            continue;
+        }
+        let (verdict, context, context_matched) = replay_case(&case, &answers, &needs, &used);
+        let now = verdict.label();
+        assert!(
+            now == expected || matches!(verdict, Verdict::Matched(_)),
+            "{name}: was `{expected}`, now `{now}`"
+        );
+        if expected == "matched" {
+            assert_eq!(
+                context_matched, context,
+                "{name}: a transaction before the target no longer matches"
+            );
+        }
     }
 }

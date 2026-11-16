@@ -47,6 +47,10 @@ use crate::contract_source::{
 pub const MAX_ROUNDS: u32 = 64;
 /// State reads before a simulation gives up.
 pub const MAX_READS: usize = 3000;
+/// A [`replay`]'s budgets: it validates execution against what the chain
+/// recorded, so it may read far more than a request's simulation.
+pub const REPLAY_MAX_ROUNDS: u32 = 2000;
+pub const REPLAY_MAX_READS: usize = 400_000;
 /// `balanceOf` reads to compare a token's balances with its events.
 pub const MAX_BALANCE_PROBES: usize = 48;
 
@@ -61,6 +65,38 @@ pub struct Call {
     /// Charged only in [`replay`].
     pub gas_price: Option<u128>,
     pub access_list: Vec<([u8; 20], Vec<[u8; 32]>)>,
+    /// EIP-7702 authorizations, as signed: revm recovers each authority and
+    /// applies the delegation only where chain ID and nonce match.
+    pub authorizations: Vec<Authorization>,
+}
+
+/// A signed EIP-7702 authorization.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Authorization {
+    pub chain_id: BigUint,
+    pub address: [u8; 20],
+    pub nonce: u64,
+    pub y_parity: u8,
+    pub r: [u8; 32],
+    pub s: [u8; 32],
+}
+
+/// What one call changed in the state: per account, each field that differs
+/// after the call from before it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StateDiff {
+    pub accounts: BTreeMap<[u8; 20], AccountDiff>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AccountDiff {
+    /// (before, after)
+    pub balance: Option<(BigUint, BigUint)>,
+    pub nonce: Option<(u64, u64)>,
+    /// The code after, when it changed (a deployment, an EIP-7702 delegation).
+    pub code: Option<Vec<u8>>,
+    /// Slot → (before, after), for slots whose value changed.
+    pub storage: BTreeMap<[u8; 32], ([u8; 32], [u8; 32])>,
 }
 
 /// A block, as its header gives it.
@@ -91,6 +127,9 @@ pub struct Env {
     pub charge_fees: bool,
     /// Stop at the first call that does not succeed (a request's batch).
     pub stop_on_failure: bool,
+    /// Rounds of reads and reads in all before the simulation gives up.
+    pub max_rounds: u32,
+    pub max_reads: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -137,6 +176,11 @@ pub enum CallResult {
     Invalid(String),
     /// An earlier call in the batch did not succeed.
     NotRun,
+    /// The run reached what Ethereum's rules cannot model on this chain (a
+    /// chain-specific precompile): neither a success nor a failure.
+    Inconclusive {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,6 +200,8 @@ pub struct Outcome {
     pub gas_used: u64,
     /// Each probe's return data; `None` when it did not succeed.
     pub probes: Vec<Option<Vec<u8>>>,
+    /// Each call's state changes, in order (empty for one that did not run).
+    pub diffs: Vec<StateDiff>,
 }
 
 impl Outcome {
@@ -259,6 +305,8 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
         basefee: 0,
         charge_fees: false,
         stop_on_failure: true,
+        max_rounds: MAX_ROUNDS,
+        max_reads: MAX_READS,
         state: latest,
     };
     pinned(ctx, &rpcs, chain_id, calls, &env, &mut sim, &progress, true).await;
@@ -313,6 +361,8 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
         basefee: target.basefee,
         charge_fees: true,
         stop_on_failure: false,
+        max_rounds: REPLAY_MAX_ROUNDS,
+        max_reads: REPLAY_MAX_READS,
         state: parent,
     };
     pinned(
@@ -443,15 +493,16 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
                 return Ok(outcome);
             }
             self.sim.rounds += 1;
-            if self.sim.rounds > MAX_ROUNDS {
+            let (max_rounds, max_reads) = (self.env.max_rounds, self.env.max_reads);
+            if self.sim.rounds > max_rounds {
                 return Err(format!(
-                    "it still needed more state after {MAX_ROUNDS} rounds of reads, so it is incomplete; \
+                    "it still needed more state after {max_rounds} rounds of reads, so it is incomplete; \
                      the calls touch too much to simulate here"
                 ));
             }
-            if self.sim.reads + needs.len() > MAX_READS {
+            if self.sim.reads + needs.len() > max_reads {
                 return Err(format!(
-                    "it needs more than {MAX_READS} state reads, so it is incomplete; too much to simulate here"
+                    "it needs more than {max_reads} state reads, so it is incomplete; too much to simulate here"
                 ));
             }
             self.ctx.send_event((self.progress)(Progress::Running {

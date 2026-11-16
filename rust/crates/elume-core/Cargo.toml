@@ -29,3 +29,5 @@ getrandom = { version = "0.2", features = ["js"] }
 
 [dev-dependencies]
 crux_core = { workspace = true, features = ["testing"] }
+# Compressed replay fixtures (simulate/fixtures/replay).
+flate2 = "1"

@@ -21,6 +21,28 @@ The same wasm runs in two places:
   the server build imports the `.wasm` file and wrangler uploads it as a
   `CompiledWasm` module. In `vite dev` and vitest it is compiled from disk.
 
+## Evidence
+
+Every value Inspect reports carries a basis (`inspect::Basis`) that says how
+it is known, shown next to it in words:
+
+| Basis | Meaning | Examples |
+|---|---|---|
+| verified | established here | fields read from the request; a local compile that reproduces the code; selectors hashed here; strict ABI decoding; an ERC-8176 signature checked here |
+| RPC | an RPC's answer, not proven | bytecode, proxy slots, the block a simulation is pinned to |
+| claim | a third party's word | Sourcify / Blockscout answers and ABIs, 4byte, the ERC-7730 registry, a token's own events |
+| simulated | computed here by revm, on state an RPC returned | each call's outcome, balance changes, `balanceOf` / `allowance()` read back |
+| inference | concluded from other evidence; the text says what it rests on | a call's kind by its shape, forwarding by signature |
+| inconclusive | could not be established, and why | unreadable code, no trusted auditor, a chain-specific precompile, semantics not modelled |
+
+Rules: a fact never interprets; a claim is never shown as verified; no basis
+and no claim becomes a verdict (a test fails if a report ever grows a field
+named like a verdict, a score or "safe"); what cannot be established is
+inconclusive, not a guess and not a failure. Decoded argument tables,
+ERC-7730 renderings and nested-call views carry one standing for the whole
+view (reproduced ABI, channel ABI, database signature; attested, preview,
+template; by signature), not one per row.
+
 ## Contract source checks
 
 `elume_core::contract_source` decides, for each contract a request calls,
@@ -141,29 +163,157 @@ once; run again, until a run needs nothing new. Only that run counts.
 - **Requests.** Transactions need a sender. `wallet_sendCalls` runs as the
   account's own calls; a failing atomic batch (or one that does not say)
   shows nothing taking effect. User operations run as the EntryPoint calling
-  the account, without validation, prefund or paymaster; `executeUserOp`
+  the account, without validation, prefund or paymaster, and a call that
+  fails there is inconclusive (see the results below); `executeUserOp`
   call data, account deployment and EIP-7702 authorizations are not
   simulated yet.
 
-Checked against mainnet's own record (`replay_mainnet_history`):
-`rust/tools/sim-replay/record.mjs` takes recent post-Osaka blocks, records
-their leading transactions, receipts and every state read the replay asks
-for (by block hash, from an archive node; `alchemy_key` from `.env`), and the
-test replays each block on its parent's state with real fees, comparing every
-transaction's status, gas used and logs with its receipt:
+### Replay corpus: what is validated, and how
+
+Simulations are checked against what Ethereum mainnet recorded, two ways.
+Tooling in `rust/tools/sim-replay` (`npm install` there once; `alchemy_key`
+from `.env` for an archive node that serves state by block hash and traces).
+
+**1. Trace corpus by category** (`corpus.mjs`, test `replay_corpus`) — tests
+execution, one transaction at a time, at any position in its block:
 
 ```sh
-node rust/tools/sim-replay/record.mjs <dir> [blocks] [shift]
-ELUME_REPLAY_DIR=<dir> cargo test -p elume-core replay_mainnet_history -- --ignored --nocapture
+node rust/tools/sim-replay/corpus.mjs <dir> --target 6 --blocks 2000   # resumable; progress on stderr
+ELUME_CORPUS_DIR=<dir> cargo test -p elume-core replay_corpus -- --ignored --nocapture
+ELUME_CORPUS_DIR=<dir> ELUME_REPLAY_KEEP=1 cargo test …   # keeps every sample that is not a full match
 ```
 
-Mainnet replays (2026-11-16): 100 of 100 transactions in 14 post-Osaka blocks
-matched their receipts on status, gas used and every log. One more block
-(26415552, 8 MEV transactions) needs more than 64 rounds of reads and is
-reported incomplete; it is kept as a regression fixture
-(`simulate/fixtures/replay_26415552`, `the_round_limited_mainnet_block_stays_explicit`):
-it must stay explicitly incomplete for that reason, or, if it ever completes,
-match all 8 receipts.
+- **Sampling.** A fixed range of post-Osaka blocks (`config.json`), explicit
+  targets per category, samples appended as found (`cases.jsonl`) with a
+  checkpoint to resume from. Rare categories are found through their logs
+  (ERC-4337 `UserOperationEvent` from an EntryPoint, Safe
+  `ExecutionSuccess`/`ExecutionFailure`, bridge contracts), the rest by
+  scanning every transaction of each block (EIP-7702 type 4, multicall,
+  router, aggregator, ETH and ERC-20 transfers). A transaction counts for a
+  category only if it is that category's own (a Safe executed through
+  another contract is not a `safe` sample). A category that cannot reach its
+  target in the range is reported short (`sampling.json`), never filled with
+  something else; blob transactions are counted as unsupported, not replayed.
+  Categories are sampling labels from address and selector lists, not claims
+  about the contracts.
+- **Each sample is self-contained**: the transaction, its receipt, its
+  block's header, the exact state it read at its position
+  (`debug_traceTransaction`, `prestateTracer`) and what it changed (the same
+  tracer in diff mode). The replay is pure: no RPC; if the engine needs state
+  the trace lacks, the sample is incomplete, never filled in. One exception,
+  narrow and reported: the non-diff `prestateTracer` leaves out accounts that
+  did not exist before the transaction (a fresh ETH recipient, a sponsored
+  EIP-7702 authority). Such an account is taken from the same trace's diff
+  `pre` only when it is listed there as empty (balance 0, nonce 0, no code,
+  no storage); the run prints each sample that relied on this (`EMPTY FROM
+  DIFF`). Any other gap stays a gap.
+- **What it validates, and what not.** That revm, as elume runs it, turns the
+  recorded prestate into the recorded result: status, gas used, every log,
+  and the state diff (balances, nonces, code, changed storage), each
+  reported separately with its denominator, and mismatch, incomplete and
+  inconclusive kept apart. The prestate is the node's account of the chain;
+  how elume itself reads state is validated by the block replays below.
+- **ERC-4337.** For each `handleOps` sample, each operation is run with
+  elume's approximation, exactly as Inspect plans it (the EntryPoint calling
+  the account with its `callData`, no gas limit) on the bundle's prestate,
+  and compared with its `UserOperationEvent` (success) and, where success
+  agrees, the account's logs in its window (a failed run has no logs, which
+  would trivially agree). Operations that deploy their account or use
+  `executeUserOp` are counted as not approximated; an approximation that
+  needs state the bundle never read is counted as incomplete. An optional
+  exploratory pass (`ELUME_4337_ASSUME=<file>`, `account → slot → value`)
+  supplies such state from elsewhere and is printed separately, never in the
+  strict tally.
+
+**2. Block replays** (`record.mjs`, test `replay_mainnet_history`) — tests the
+whole path a request's simulation takes: every state read over RPC, pinned to
+the parent block's hash, the leading transactions of a block replayed in
+order. They run with their own budgets (2000 rounds, 400k reads), since a
+replay validates execution and is not cut short like a request's simulation
+(64 rounds, 3000 reads).
+
+**Fixtures.** Every mismatch, incomplete or inconclusive replay kept with
+`ELUME_REPLAY_KEEP=1` lands in `simulate/fixtures/replay/` (compressed);
+`replay_regression_fixtures` fails if an outcome changes, except by becoming
+a full match, and requires a fixture kept as matched to stay so.
+
+**EIP-7702** is also checked by a unit test that signs authorizations and
+checks the EIP's rules: applied with a matching chain ID and nonce, chain ID 0
+valid on every chain, another chain or a stale nonce skipped without failing
+the transaction.
+
+### Replay results (Ethereum mainnet, November 2026)
+
+These are the denominators, not a claim of general correctness: 54 trace
+samples and 108 block-replayed transactions are a small corpus, the trace
+samples come from 16 consecutive blocks (26,426,900–26,426,915, about three
+minutes of chain), and a category is a sampling label. A full match on this
+corpus shows the engine reproduces these transactions, nothing more. Other
+chains are not validated at all.
+
+**Trace corpus** (range 26,424,916–26,426,915, target 6 per category; every
+target met; one blob transaction found for `multicall` and not replayed;
+sampling took 343 RPC requests and about 50 minutes):
+
+| Category | Sampled | Compared | Status | Gas | Logs | State | Mismatch | Incomplete | Inconclusive |
+|---|---|---|---|---|---|---|---|---|---|
+| 4337-handleOps | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| 7702 (type 4) | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| aggregator | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| bridge | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| erc20 | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| eth-transfer | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| multicall | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| router | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| safe | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+
+Four samples (2 `eth-transfer`, 2 `7702`) were first incomplete: each
+touched an account absent from its prestate trace. In every case the diff
+trace lists that account as empty before the transaction (the fresh
+recipient; for type 4, the sponsored authority, which the transaction
+delegates). With the rule above they compare and match; all four are kept as
+fixtures, now required to stay matched.
+
+**EIP-7702 authorizations** are validated here only as far as these samples
+go: 6 type-4 transactions whose delegations, nonces and resulting state match
+the chain's diff, including two that delegate a sponsored, previously empty
+authority. Invalid authorizations (wrong chain, stale nonce) are covered only
+by the unit test, not by mainnet samples.
+
+**ERC-4337 approximation** against the 6 bundles' 7 operations (all
+EntryPoint v0.7, none deploying or using `executeUserOp`):
+
+- Strict, on the traces alone: 1 compared, and it agrees (success and the
+  account's logs). The other 6 are incomplete: the approximation read a
+  storage slot of the account (`0xa77908bf…17a4`) that the real bundle never
+  read at all. All 6 are EIP-7702-delegated EOAs with the same delegate
+  (`0xd2e28229…30fb`), sponsored by the same paymaster.
+- Exploratory, with that slot read as zero (an RPC's answer at the parent
+  block and at the end of the bundle's block, not at the bundle's position):
+  7 compared, **1 agrees; 6 revert in the approximation although the real
+  operations succeeded** (custom error `0x33d7b3d6`; the only signature
+  4byte lists is `InvalidERC4337Flag()`, a claim). This is consistent with
+  the account checking state its own validation sets, which the
+  approximation does not run (an inference: the delegate's code was not
+  analysed).
+- Before this measurement, the corpus applied `callGasLimit` as the
+  transaction's gas limit, unlike Inspect; the one compared operation then
+  reverted (intrinsic gas left the account less than it asked for). The
+  measurement now runs Inspect's own plan.
+
+What follows for the product: a failing call in a user operation's
+approximation is **inconclusive**, never shown as the operation failing
+(test `a_user_operation_that_fails_in_the_approximation_is_inconclusive`),
+and a success is labelled as an approximation with validation not run. A
+success is still not proof: an account whose validation would fail, or whose
+execution depends on validation, can succeed here and fail on chain.
+
+**Block replays:** 14 blocks between 25,518,552 and 26,425,725; in each, the
+transactions from the start of the block up to a target, every read over the
+RPC pinned to the parent's hash. 108 of 108 transactions (14 targets, 94
+before them) match their receipts on status, gas and logs; state diffs are
+not traced in this mode. Block 26,415,552 (8 MEV transactions that once hit
+the 64-round limit) is kept as a fixture.
 
 ### Known limitations
 
@@ -192,8 +342,11 @@ What a simulation does not model, each also stated in Inspect's output:
   `callData`: `msg.sender` is right, `tx.origin` is the EntryPoint rather than
   the bundler, and `callGasLimit` is not applied. Not run: `validateUserOp`
   (signature, nonce), the prefund to the EntryPoint (a balance change not
-  shown), the paymaster, and `postOp`. A reverting call is still included and
-  pays fees on chain. Not simulated at all: operations that deploy their
+  shown), the paymaster, and `postOp`. Because accounts can depend on what
+  validation sets (measured on mainnet, above), a call that fails in the
+  approximation is shown as inconclusive, not as a failure; a success is
+  labelled an approximation. A reverting call is still included and pays
+  fees on chain. Not simulated at all: operations that deploy their
   account (`initCode` / factory), and `callData` starting with
   `executeUserOp` (the EntryPoint passes the whole packed operation and its
   hash instead).
@@ -204,6 +357,12 @@ What a simulation does not model, each also stated in Inspect's output:
   `allowance()`, `symbol()` and `decimals()`: the state is read through their
   code. Movements and balances are compared, and disagreements flagged, for
   up to 48 holders; non-standard events are counted, not interpreted.
+- **Chain-specific execution is inconclusive.** On any chain but Ethereum, a
+  call into a low address that is no Ethereum precompile, or into an account
+  whose code is the single byte `0xfe` (Arbitrum's precompile marker), makes
+  that call inconclusive: neither a success nor a failure, and no effects
+  shown. Every non-Ethereum simulation also states that the chain's own rules
+  are not modelled and the chain is not validated.
 - **Limits.** More than 64 rounds or 3000 state reads make a simulation
   incomplete (said, never shown as a result). Replays skip block-start system
   calls (EIP-4788 beacon root, EIP-2935 block hashes) and blob transactions.

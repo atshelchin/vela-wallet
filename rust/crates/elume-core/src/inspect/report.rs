@@ -13,6 +13,7 @@
 
 use facet::Facet;
 
+use super::evidence::Basis;
 use super::{
     Slot,
     contracts::{self, ContractSection},
@@ -56,12 +57,16 @@ pub struct Report {
 pub struct Fact {
     pub label: String,
     pub value: String,
+    /// How the value is known.
+    pub basis: Basis,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub title: String,
     pub detail: String,
+    /// What the finding rests on.
+    pub basis: Basis,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -162,10 +167,12 @@ struct Builder {
 const NOT_SET: &str = "not set";
 
 impl Builder {
+    /// Every fact here is read from the request itself.
     fn fact(&mut self, label: impl Into<String>, value: impl Into<String>) {
         self.facts.push(Fact {
             label: label.into(),
             value: value.into(),
+            basis: Basis::request(),
         });
     }
 
@@ -180,13 +187,16 @@ impl Builder {
         self.inferences.push(Finding {
             title: title.into(),
             detail: detail.into(),
+            basis: Basis::Inference,
         });
     }
 
+    /// A property of the request as written (its shape, its fields).
     fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>) {
         self.risks.push(Finding {
             title: title.into(),
             detail: detail.into(),
+            basis: Basis::request(),
         });
     }
 
@@ -508,6 +518,7 @@ fn note_finding(note: &Note) -> Finding {
     Finding {
         title: title.to_owned(),
         detail: detail.to_owned(),
+        basis: Basis::request(),
     }
 }
 

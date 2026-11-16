@@ -20,6 +20,7 @@ use num_bigint::{BigInt, BigUint};
 use serde::{Deserialize, Serialize};
 
 use super::contracts::{Out, SectionStatus};
+use super::evidence::Basis;
 use super::report::{Fact, Finding};
 use super::{SimKind, SimPhase, SimPlan, SimState};
 use crate::clear_signing::value;
@@ -54,8 +55,8 @@ pub struct ChangeRow {
     pub change: String,
     /// The token contract, for a token.
     pub token: Option<String>,
-    /// How it was read: the account's balance, or the token's `balanceOf`.
-    pub basis: String,
+    /// How it was read: the account's balance, or the token's `balanceOf`, in the simulated state.
+    pub basis: Basis,
 }
 
 /// One movement a token's event reports.
@@ -69,6 +70,8 @@ pub struct MovementRow {
     pub to: String,
     pub amount: String,
     pub involves_signer: bool,
+    /// Always the token's own claim: an event it chose to emit.
+    pub basis: Basis,
 }
 
 #[derive(Default)]
@@ -78,20 +81,28 @@ struct Parts {
     movements: Vec<MovementRow>,
     heuristics: Vec<Finding>,
     unsupported: Vec<Finding>,
+    /// The state the simulation ran on, in words, for its bases.
+    on: String,
 }
 
 impl Parts {
-    fn heuristic(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    fn heuristic(&mut self, title: impl Into<String>, detail: impl Into<String>, basis: Basis) {
         self.heuristics.push(Finding {
             title: title.into(),
             detail: detail.into(),
+            basis,
         });
     }
     fn unsupported(&mut self, title: impl Into<String>, detail: impl Into<String>) {
         self.unsupported.push(Finding {
             title: title.into(),
             detail: detail.into(),
+            basis: Basis::inconclusive("not modelled by this simulation"),
         });
+    }
+    /// Computed by the simulation, on its pinned state.
+    fn simulated(&self, how: &str) -> Basis {
+        Basis::simulated(format!("{how}, on {}", self.on))
     }
 }
 
@@ -170,20 +181,28 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
                     "{}. Nothing is shown rather than a partial result.",
                     capitalize(reason)
                 ),
+                Basis::inconclusive(reason.clone()),
             );
             return;
         }
         Ok(report) => report,
     };
     let outcome = &report.outcome;
+    let rpc = sim.rpc.as_ref().map_or_else(|| "an RPC".into(), rpc_name);
+    p.on = format!(
+        "the state of block {} ({}) as {rpc} returned it",
+        sim.state_block,
+        value::hex(&sim.state_hash)
+    );
     p.out.fact(
         "State read at",
         format!(
             "block {} (hash {}), as returned by {} (not proven); every read is pinned to that hash",
             sim.state_block,
             value::hex(&sim.state_hash),
-            sim.rpc.as_ref().map_or_else(|| "an RPC".into(), rpc_name),
+            rpc,
         ),
+        Basis::rpc(rpc.clone()),
     );
     p.out.fact(
         "Run in",
@@ -194,11 +213,19 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
             if sim.rounds == 1 { "" } else { "s" },
             sim.reads
         ),
+        Basis::verified("this simulation's own setting"),
     );
+    let gas = p.simulated("receipt-style gas used, refunds applied");
     p.out
-        .fact("Gas used (simulated)", outcome.gas_used.to_string());
+        .fact("Gas used (simulated)", outcome.gas_used.to_string(), gas);
 
-    // Each call's outcome.
+    // Each call's outcome. A user operation's call that fails here does not
+    // show the operation fails: its validation was not run, and accounts can
+    // depend on state their validation sets, so it is inconclusive.
+    let user_op = kind == SimKind::UserOperation;
+    let user_op_failure = |r: &CallResult| {
+        user_op && matches!(r, CallResult::Revert { .. } | CallResult::Halt { .. })
+    };
     let several = outcome.calls.len() > 1;
     let failed = outcome
         .calls
@@ -215,30 +242,81 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
             CallResult::Revert { output, .. } => format!("reverts: {}", revert_reason(output)),
             CallResult::Halt { reason, .. } => format!("halts ({reason}), using all its gas"),
             CallResult::Invalid(reason) => format!("refused before it runs: {reason}"),
-            CallResult::NotRun => "not run: an earlier call failed".to_owned(),
+            CallResult::NotRun => "not run: an earlier call did not succeed".to_owned(),
+            CallResult::Inconclusive { .. } => {
+                "inconclusive: neither a success nor a failure".to_owned()
+            }
         };
-        p.out.fact(which, text);
+        let (text, basis) = match result {
+            CallResult::Inconclusive { reason } => (text, Basis::inconclusive(reason.clone())),
+            r if user_op_failure(r) => (
+                format!("{text} (in the approximation)"),
+                Basis::inconclusive(USER_OP_FAILURE),
+            ),
+            _ if user_op => (
+                text,
+                p.simulated(
+                    "this call's result, approximated: the account's validation was not run",
+                ),
+            ),
+            _ => (text, p.simulated("this call's result")),
+        };
+        p.out.fact(which, text, basis);
+    }
+    if chain_id != 1 {
+        p.out.fact(
+            "Chain rules",
+            format!(
+                "Ethereum's {} rules; chain {chain_id}'s own (fees, precompiles, system transactions) are not \
+                 modelled, and this chain is not validated",
+                capitalize(&format!("{:?}", simulate::spec(chain_id, sim.run_block)).to_ascii_lowercase())
+            ),
+            Basis::inconclusive(format!("simulation not validated for chain {chain_id}")),
+        );
     }
 
-    // What the failure means for what takes effect.
+    // A run that met what Ethereum's rules cannot model shows no effects at all.
+    let inconclusive: Vec<&str> = outcome
+        .calls
+        .iter()
+        .filter_map(|c| match c {
+            CallResult::Inconclusive { reason } => Some(reason.as_str()),
+            c if user_op_failure(c) => Some(USER_OP_FAILURE),
+            _ => None,
+        })
+        .collect();
     let mut discard = false;
-    if let Some(k) = failed {
+    if let Some(reason) = inconclusive.first() {
+        discard = true;
+        p.out.risk(
+            "The simulation is inconclusive",
+            format!(
+                "{}. Neither a success nor a failure can be shown, so no effects are.",
+                capitalize(reason)
+            ),
+            Basis::inconclusive((*reason).to_owned()),
+        );
+    } else if let Some(k) = failed {
         let which = if several {
             format!("Call {}", k + 1)
         } else {
             "The request".into()
         };
+        let basis = p.simulated("this call's result");
         p.out.risk(
             "The request fails in simulation",
             format!("{which} does not succeed (see the facts)."),
+            basis,
         );
         match kind {
             SimKind::Transaction => {}
             SimKind::Batch { atomic: Some(true) } => {
                 discard = true;
+                let basis = p.simulated("the failing call, and atomicRequired as the request states it");
                 p.out.fact(
                     "Effect",
                     "the batch is atomic, so it reverts as a whole: none of its calls takes effect",
+                    basis,
                 );
             }
             SimKind::Batch { atomic: None } => {
@@ -246,6 +324,7 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
                 p.out.fact(
                     "Effect",
                     "taken as atomic, so nothing is shown as taking effect (the request does not say)",
+                    Basis::Inference,
                 );
                 p.unsupported(
                     "Atomicity not stated",
@@ -261,11 +340,9 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
                     k + 1
                 ),
             ),
-            SimKind::UserOperation => p.unsupported(
-                "A failing operation is still included",
-                "When the account's call reverts, the EntryPoint still includes the operation and the account (or \
-                 its paymaster) still pays its fees; only the call's effects are undone.",
-            ),
+            // A user operation's failing call is inconclusive (above); a
+            // refused one has no validation to blame.
+            SimKind::UserOperation => {}
         }
     }
 
@@ -319,7 +396,7 @@ fn observed(report: &Report, chain_id: u64, signer: [u8; 20], p: &mut Parts) {
                 asset: native.into(),
                 change: signed(&value::with_decimals(delta, 18)),
                 token: None,
-                basis: "account balance in the simulated state".into(),
+                basis: p.simulated("the account's balance"),
             },
         ));
     }
@@ -339,7 +416,7 @@ fn observed(report: &Report, chain_id: u64, signer: [u8; 20], p: &mut Parts) {
                 asset: symbol(report, &b.token),
                 change: signed(&amount(report, &b.token, &delta)),
                 token: Some(value::checksum(&b.token)),
-                basis: "the token's balanceOf, before and after".into(),
+                basis: p.simulated("the token's balanceOf, before and after"),
             },
         ));
     }
@@ -361,6 +438,7 @@ fn event_rows(report: &Report, signer: [u8; 20], p: &mut Parts) {
                     to: a(to),
                     amount,
                     involves_signer: *from == signer || *to == signer,
+                    basis: Basis::claim("the token's own event"),
                 }
             };
         p.movements.push(match &m {
@@ -508,6 +586,7 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
             (Some(before), Some(after)) => {
                 let read = BigInt::from(after.clone()) - BigInt::from(before.clone());
                 if read != reported {
+                    let basis = p.simulated("the token's balanceOf against its events");
                     p.heuristic(
                         "A token's events and its balances disagree",
                         format!(
@@ -519,6 +598,7 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                             value::checksum(&b.holder),
                             signed(&amount(report, &b.token, &read)),
                         ),
+                        basis,
                     );
                 }
             }
@@ -530,6 +610,7 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                     value::checksum(&b.token),
                     value::checksum(&b.holder)
                 ),
+                Basis::inconclusive("balanceOf does not answer a single word"),
             ),
             _ => {}
         }
@@ -549,11 +630,16 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                     .iter()
                     .find(|g| g.token == *token && g.owner == *owner && g.grantee == *spender)
                     .and_then(|g| g.after.clone());
-                let (now, basis) = match &read {
-                    Some(n) => (n.clone(), "allowance() read after the calls"),
+                let (now, basis, evidence) = match &read {
+                    Some(n) => (
+                        n.clone(),
+                        "allowance() read after the calls",
+                        p.simulated("allowance() read after the calls"),
+                    ),
                     None => (
                         event.clone(),
                         "the Approval event only: allowance() did not answer",
+                        Basis::claim("the token's own Approval event"),
                     ),
                 };
                 if now == BigUint::default() {
@@ -571,6 +657,7 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                         value::checksum(spender),
                         symbol(report, token)
                     ),
+                    evidence,
                 );
             }
             Movement::Operator {
@@ -587,6 +674,11 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                 if read == Some(false) {
                     continue;
                 }
+                let evidence = if read == Some(true) {
+                    p.simulated("isApprovedForAll() read after the calls")
+                } else {
+                    Basis::claim("the token's own ApprovalForAll event")
+                };
                 p.heuristic(
                     "Lets another address move all your tokens of a collection",
                     format!(
@@ -599,6 +691,7 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                             "the ApprovalForAll event only"
                         }
                     ),
+                    evidence,
                 );
             }
             Movement::NftApproval {
@@ -614,6 +707,7 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                         value::checksum(approved),
                         value::checksum(token)
                     ),
+                    Basis::claim("the token's own Approval event"),
                 );
             }
             _ => {}
@@ -626,10 +720,12 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
         && mine.iter().any(|r| r.change.starts_with('-'))
         && !mine.iter().any(|r| r.change.starts_with('+'))
     {
+        let basis = p.simulated("your observed balance changes");
         p.heuristic(
             "Assets leave your account and nothing comes back",
             "In the observed state your account only loses assets (gas aside). That is what a payment or a gift \
              looks like, and also what a drainer looks like: check where they go.",
+            basis,
         );
     }
 }
@@ -677,6 +773,11 @@ fn unsupported(report: &Report, chain_id: u64, block: u64, kind: SimKind, p: &mu
                  is any paymaster: the prefund is a balance change not shown, and an operation that fails validation \
                  never executes at all.",
             );
+            p.unsupported(
+                "A failing operation is still included",
+                "When the account's call reverts, the EntryPoint still includes the operation and the account (or \
+                 its paymaster) still pays its fees; only the call's effects are undone.",
+            );
         }
     }
     let unread = unrecognized(&report.outcome.logs);
@@ -702,6 +803,14 @@ fn unsupported(report: &Report, chain_id: u64, block: u64, kind: SimKind, p: &mu
         );
     }
 }
+
+/// Why a user operation whose call fails in the approximation is
+/// inconclusive. Measured on mainnet (rust/README.md, "Replay corpus"):
+/// accounts that check state their own validation sets revert here although
+/// their real operations succeed.
+const USER_OP_FAILURE: &str = "the account's call fails in this approximation, but its validation (validateUserOp) \
+     was not run, and an account can depend on state its validation sets: on sampled mainnet operations, such \
+     accounts failed here although their real operations succeeded";
 
 fn signed(text: &str) -> String {
     if text.starts_with('-') || text == "0" {

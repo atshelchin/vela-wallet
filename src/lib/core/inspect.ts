@@ -14,6 +14,7 @@ import { InspectCore, loadCore } from './wasm.ts';
 
 export type {
 	AbiStanding,
+	Basis,
 	ArgRow,
 	CallView,
 	ChangeRow,

@@ -6,20 +6,25 @@ use std::{cell::RefCell, collections::BTreeSet, convert::Infallible};
 
 use num_bigint::{BigInt, BigUint};
 use revm::{
-    Context, ExecuteCommitEvm, MainBuilder, MainContext,
+    Context, InspectCommitEvm, InspectEvm, MainBuilder, MainContext,
     bytecode::Bytecode,
     context::{
         TxEnv,
         result::ExecutionResult,
         transaction::{AccessList, AccessListItem},
+        transaction::{Authorization as RevmAuthorization, SignedAuthorization},
     },
     database::CacheDB,
+    database_interface::DatabaseCommit,
     database_interface::DatabaseRef,
+    inspector::Inspector,
+    interpreter::{CallInputs, CallOutcome},
+    precompile::{PrecompileSpecId, Precompiles},
     primitives::{Address, B256, Bytes, TxKind, U256, hardfork::SpecId},
     state::AccountInfo,
 };
 
-use super::{Call, CallResult, Env, Log, Need, Outcome, Prestate};
+use super::{AccountDiff, Call, CallResult, Env, Log, Need, Outcome, Prestate, StateDiff};
 
 /// EIP-7825 (Osaka): the most gas one transaction may have.
 pub(super) const TX_GAS_CAP: u64 = 1 << 24;
@@ -43,6 +48,50 @@ pub fn spec(chain_id: u64, block: u64) -> SpecId {
     .into_iter()
     .find(|(from, _)| block >= *from)
     .map_or(SpecId::ISTANBUL, |(_, spec)| spec)
+}
+
+/// Every code address a transaction's frames ran, top level included.
+#[derive(Default)]
+struct Frames(Vec<Address>);
+
+impl<CTX> Inspector<CTX> for Frames {
+    fn call(&mut self, _: &mut CTX, inputs: &mut CallInputs) -> Option<CallOutcome> {
+        self.0.push(inputs.bytecode_address);
+        None
+    }
+}
+
+/// Why a run cannot be trusted under Ethereum's rules on `chain_id`: a frame
+/// that ran a chain-specific precompile (or what may be one). Ethereum's rules
+/// would run it as an empty account (a silent success) or as the 0xfe marker
+/// (a halt): neither is what that chain does.
+fn chain_specific(
+    pre: &Prestate,
+    chain_id: u64,
+    spec: SpecId,
+    frames: &[Address],
+) -> Option<String> {
+    if chain_id == 1 {
+        return None;
+    }
+    let precompiles = Precompiles::new(PrecompileSpecId::from_spec_id(spec));
+    for address in frames {
+        let bytes = address.into_array();
+        if pre.accounts.get(&bytes).is_some_and(|a| a.code == [0xfe]) {
+            return Some(format!(
+                "it runs {address}, whose code is the single byte 0xfe: on chain {chain_id} that marks a \
+                 chain-specific precompile, which Ethereum's rules cannot run"
+            ));
+        }
+        let low = bytes[..18].iter().all(|b| *b == 0) && *address != Address::ZERO;
+        if low && !precompiles.contains(address) {
+            return Some(format!(
+                "it calls {address}, which is no Ethereum precompile; on chain {chain_id} it may be a \
+                 chain-specific one (Arbitrum's ArbSys is 0x64), which this simulation does not model"
+            ));
+        }
+    }
+    None
 }
 
 struct Speculative<'a> {
@@ -141,8 +190,76 @@ fn tx(call: &Call, env: &Env, chain_id: u64) -> TxEnv {
             0
         })
         .access_list(access_list)
+        .authorization_list_signed(
+            call.authorizations
+                .iter()
+                .map(|a| {
+                    SignedAuthorization::new_unchecked(
+                        RevmAuthorization {
+                            chain_id: U256::from_be_slice(&a.chain_id.to_bytes_be()),
+                            address: Address::from(a.address),
+                            nonce: a.nonce,
+                        },
+                        a.y_parity,
+                        U256::from_be_bytes(a.r),
+                        U256::from_be_bytes(a.s),
+                    )
+                })
+                .collect(),
+        )
         .chain_id(Some(chain_id))
         .build_fill()
+}
+
+/// What `state` (one transaction's, not yet committed) changes in `db`.
+fn diff_of(db: &CacheDB<Speculative<'_>>, state: &revm::state::EvmState) -> StateDiff {
+    let mut diff = StateDiff::default();
+    for (address, account) in state {
+        if !account.is_touched() {
+            continue;
+        }
+        let before = db
+            .cache
+            .accounts
+            .get(address)
+            .map(|a| a.info.clone())
+            .unwrap_or_default();
+        let after = &account.info;
+        let mut d = AccountDiff::default();
+        if before.balance != after.balance {
+            d.balance = Some((
+                BigUint::from_bytes_be(&before.balance.to_be_bytes::<32>()),
+                BigUint::from_bytes_be(&after.balance.to_be_bytes::<32>()),
+            ));
+        }
+        if before.nonce != after.nonce {
+            d.nonce = Some((before.nonce, after.nonce));
+        }
+        if before.code_hash != after.code_hash {
+            d.code = Some(
+                after
+                    .code
+                    .as_ref()
+                    .map(|c| c.original_bytes().to_vec())
+                    .unwrap_or_default(),
+            );
+        }
+        for (slot, value) in &account.storage {
+            if value.original_value != value.present_value {
+                d.storage.insert(
+                    slot.to_be_bytes::<32>(),
+                    (
+                        value.original_value.to_be_bytes::<32>(),
+                        value.present_value.to_be_bytes::<32>(),
+                    ),
+                );
+            }
+        }
+        if d != AccountDiff::default() {
+            diff.accounts.insert(address.into_array(), d);
+        }
+    }
+    diff
 }
 
 /// Runs `calls` in order, each on the state the previous one left, then
@@ -158,10 +275,11 @@ pub(super) fn run(
         pre,
         needs: RefCell::new(BTreeSet::new()),
     });
+    let rules = spec(chain_id, env.number);
     let mut evm = Context::mainnet()
         .with_db(db)
         .modify_cfg_chained(|cfg| {
-            cfg.spec = spec(chain_id, env.number);
+            cfg.spec = rules;
             cfg.chain_id = chain_id;
             cfg.disable_nonce_check = true;
             cfg.disable_base_fee = !env.charge_fees;
@@ -175,16 +293,34 @@ pub(super) fn run(
             block.beneficiary = Address::from(env.coinbase);
             block.prevrandao = Some(B256::from(env.prevrandao));
         })
-        .build_mainnet();
+        .build_mainnet_with_inspector(Frames::default());
 
     let mut outcome = Outcome::default();
     let mut stopped = false;
     for call in calls {
         if stopped {
             outcome.calls.push(CallResult::NotRun);
+            outcome.diffs.push(StateDiff::default());
             continue;
         }
-        let result = match evm.transact_commit(tx(call, env, chain_id)) {
+        evm.inspector.0.clear();
+        let executed = evm.inspect_tx(tx(call, env, chain_id)).map(|done| {
+            let diff = diff_of(&evm.ctx.journaled_state.database, &done.state);
+            evm.ctx.journaled_state.database.commit(done.state);
+            (done.result, diff)
+        });
+        if let Some(reason) = chain_specific(pre, chain_id, rules, &evm.inspector.0) {
+            outcome.calls.push(CallResult::Inconclusive { reason });
+            outcome.diffs.push(StateDiff::default());
+            stopped = env.stop_on_failure;
+            continue;
+        }
+        let (executed, diff) = match executed {
+            Ok((result, diff)) => (Ok(result), diff),
+            Err(e) => (Err(e), StateDiff::default()),
+        };
+        outcome.diffs.push(diff);
+        let result = match executed {
             Err(e) => CallResult::Invalid(e.to_string()),
             Ok(ExecutionResult::Success {
                 gas, logs, output, ..
@@ -243,7 +379,7 @@ pub(super) fn run(
     outcome.balances.sort();
 
     for probe in probes {
-        let answer = match evm.transact_commit(tx(probe, env, chain_id)) {
+        let answer = match evm.inspect_tx_commit(tx(probe, env, chain_id)) {
             Ok(ExecutionResult::Success { output, .. }) => Some(output.data().to_vec()),
             _ => None,
         };

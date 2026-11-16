@@ -58,6 +58,13 @@ test('Sourcify sources, trusted: the ABI and function are the channel’s claim'
 	await expect(fact(page, 'Bytecode')).toHaveText(
 		'21943 bytes, as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)'
 	);
+	// Its provenance: the RPC's word, not proven; the sources: Sourcify's claim.
+	await expect(
+		section(page, 'facts').locator('dt:text-is("Bytecode") + dd + dd').getByTestId('basis')
+	).toHaveText('RPC, not proven: public RPC (ethereum-rpc.publicnode.com)');
+	await expect(
+		section(page, 'facts').locator('dt:text-is("Sources") + dd + dd').getByTestId('basis')
+	).toHaveText('claim: Sourcify');
 	await expect(fact(page, 'Source channels')).toHaveText(
 		'Sourcify: says verified (match) · Blockscout: not asked'
 	);

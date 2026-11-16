@@ -15,6 +15,7 @@ use facet::Facet;
 use serde::{Deserialize, Serialize};
 
 use super::arguments::{self, CallView};
+use super::evidence::Basis;
 use super::report::{Fact, Finding};
 use super::{Slot, SlotState};
 use crate::contract_source::{
@@ -75,22 +76,35 @@ pub(super) struct Out {
 }
 
 impl Out {
-    pub(super) fn fact(&mut self, label: impl Into<String>, value: impl Into<String>) {
+    pub(super) fn fact(
+        &mut self,
+        label: impl Into<String>,
+        value: impl Into<String>,
+        basis: Basis,
+    ) {
         self.facts.push(Fact {
             label: label.into(),
             value: value.into(),
+            basis,
         });
     }
-    pub(super) fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    pub(super) fn risk(
+        &mut self,
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        basis: Basis,
+    ) {
         self.risks.push(Finding {
             title: title.into(),
             detail: detail.into(),
+            basis,
         });
     }
     pub(super) fn inference(&mut self, title: impl Into<String>, detail: impl Into<String>) {
         self.inferences.push(Finding {
             title: title.into(),
             detail: detail.into(),
+            basis: Basis::Inference,
         });
     }
 }
@@ -160,7 +174,11 @@ fn step_text(step: &Step) -> String {
 
 fn describe(check: &ContractCheck) -> Out {
     let mut out = Out::default();
-    out.fact("Selector", check.selector.as_deref().unwrap_or("none"));
+    out.fact(
+        "Selector",
+        check.selector.as_deref().unwrap_or("none"),
+        Basis::request(),
+    );
     if !describe_source(&check.contract, Role::Contract, &mut out) {
         return out;
     }
@@ -169,12 +187,13 @@ fn describe(check: &ContractCheck) -> Out {
         && !describe_source(implementation, Role::Implementation, &mut out)
     {
         out.risk(
-                "The implementation has no code",
-                format!(
-                    "The proxy points to {}, where there is no code: calls to the proxy would do nothing, or revert.",
-                    implementation.address
-                ),
-            );
+            "The implementation has no code",
+            format!(
+                "The proxy points to {}, where there is no code: calls to the proxy would do nothing, or revert.",
+                implementation.address
+            ),
+            code_basis(implementation),
+        );
     }
     describe_function(check, &mut out);
     out
@@ -190,11 +209,13 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
                 "{bytes} bytes, as returned by {} (not proven)",
                 rpc_name(rpc)
             ),
+            Basis::rpc(rpc_name(rpc)),
         ),
         CodeView::NoCode { rpc } => {
             out.fact(
                 label("Bytecode"),
                 format!("none, as returned by {} (not proven)", rpc_name(rpc)),
+                Basis::rpc(rpc_name(rpc)),
             );
             if role == Role::Contract {
                 out.inference(
@@ -216,6 +237,7 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
                     "the account runs the code of {delegate}: {bytes} bytes, as returned by {} (not proven)",
                     rpc_name(rpc)
                 ),
+                Basis::rpc(rpc_name(rpc)),
             );
             out.inference(
                 "Checked through the delegate",
@@ -230,6 +252,7 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
                  Add an RPC for this chain to check it.",
                 attempts.join("; ")
             ),
+            Basis::inconclusive("no RPC returned the code"),
         ),
     }
 
@@ -241,6 +264,7 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
             .map(|a| format!("{}: {}", a.channel.name(), outcome_text(&a.outcome)))
             .collect::<Vec<_>>()
             .join(" · "),
+        Basis::claim("each channel's own answer"),
     );
 
     let channel = check
@@ -257,6 +281,7 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
                 language_name(source.language),
                 source.compiler_version
             ),
+            Basis::claim(source.channel.name()),
         ),
         None => describe_missing_sources(check, role, out),
     }
@@ -278,6 +303,7 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
                         Match::Partial => "match, except the metadata",
                     }
                 ),
+                Basis::verified("compiled here and compared with the code the RPC returned"),
             );
             let mut taken = Vec::new();
             if !libraries.is_empty() {
@@ -292,7 +318,11 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
                 ));
             }
             if !taken.is_empty() {
-                out.fact(label("Filled in from the chain"), taken.join("; "));
+                out.fact(
+                    label("Filled in from the chain"),
+                    taken.join("; "),
+                    code_basis(check),
+                );
             }
             if *matched == Match::Partial {
                 out.inference(
@@ -308,10 +338,12 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
                 "{channel} says these sources are verified, but solc {version} in the browser compiled \
                  them into other code ({reason}). Its ABI is only a claim."
             ),
+            Basis::verified("compiled here and compared with the code the RPC returned"),
         ),
         CompileView::Failed { reason } => out.risk(
             role.title("Not verified locally"),
             format!("The sources could not be compiled here: {reason}. {channel}'s ABI is only a claim."),
+            Basis::inconclusive(format!("the sources could not be compiled here: {reason}")),
         ),
         CompileView::NotAttempted { reason } if check.source.is_some() => out.inference(
             role.title("Not compiled locally"),
@@ -337,6 +369,7 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
             ),
             AbiOrigin::None => "none".into(),
         },
+        abi_basis(check),
     );
     true
 }
@@ -347,6 +380,7 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
         ProxyView::NoDelegation => out.fact(
             "Proxy",
             "no: the code has no DELEGATECALL, so it runs only its own code",
+            Basis::verified("scanned here, in the code the RPC returned"),
         ),
         ProxyView::Unrecognized => out.inference(
             "Not a recognized proxy",
@@ -358,6 +392,7 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
         ProxyView::Unreadable { reason } => out.risk(
             "Proxy not checked",
             format!("Whether this is a proxy could not be read: {reason}."),
+            Basis::inconclusive(reason.clone()),
         ),
         ProxyView::Proxy {
             kind,
@@ -375,13 +410,19 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
                     ),
                     _ => format!("{}: runs the code of {implementation}", kind_name(kind)),
                 },
+                Basis::rpc(evidence.clone()),
             );
-            out.fact("Proxy read from", evidence.clone());
+            out.fact(
+                "Proxy read from",
+                evidence.clone(),
+                Basis::rpc(evidence.clone()),
+            );
             if *upgradeable {
                 out.risk(
                     "Upgradeable proxy",
                     "The code that runs is stored in the proxy, so whoever controls it can switch \
                      it to other code at any time. What follows describes it as it is now.",
+                    Basis::rpc(evidence.clone()),
                 );
             }
         }
@@ -391,6 +432,7 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
         ProxyClaimView::Agrees { channel, kind } => out.fact(
             format!("{}'s proxy detection", channel.name()),
             format!("agrees ({kind})"),
+            Basis::claim(channel.name()),
         ),
         ProxyClaimView::Differs {
             channel,
@@ -412,6 +454,7 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
                         implementations.join(", ")
                     }
                 ),
+                Basis::claim(channel.name()),
             );
         }
     }
@@ -441,6 +484,7 @@ fn describe_missing_sources(check: &SourceCheck, role: Role, out: &mut Out) {
             format!(
                 "No channel that answered has sources for this code, so what it does cannot be read.{rest}"
             ),
+            Basis::claim("each channel's own answer"),
         );
     } else {
         out.inference(
@@ -465,6 +509,7 @@ fn describe_function(check: &ContractCheck, out: &mut Out) {
                 "Selector {selector} is not in the ABI above. The call may reach code this check \
                  did not identify (a custom proxy, or a fallback function)."
             ),
+            abi_basis(check.implementation.as_ref().unwrap_or(&check.contract)),
         );
     };
     let selector = check.selector.as_deref().unwrap_or("?");
@@ -488,6 +533,7 @@ fn describe_function(check: &ContractCheck, out: &mut Out) {
                 AbiOrigin::LocalCompile => out.fact(
                     "Called function",
                     format!("{signature} (hashed here from {whose} reproduced ABI)"),
+                    Basis::verified("hashed here from the reproduced ABI"),
                 ),
                 _ => out.inference(
                     format!(
@@ -538,11 +584,35 @@ fn describe_function(check: &ContractCheck, out: &mut Out) {
             if *abi_lacks_it {
                 lacks(out, selector);
             }
-            out.inference(
-                "Called function unknown",
-                format!("{}.", capitalize(reason)),
+            out.fact(
+                "Called function",
+                "unknown",
+                Basis::inconclusive(capitalize(reason)),
             );
         }
+    }
+}
+
+/// How a source check's code is known: the RPC that returned it.
+fn code_basis(check: &SourceCheck) -> Basis {
+    match &check.code {
+        CodeView::Contract { rpc, .. }
+        | CodeView::NoCode { rpc }
+        | CodeView::Delegated { rpc, .. } => Basis::rpc(rpc_name(rpc)),
+        CodeView::Unreadable { .. } => Basis::inconclusive("no RPC returned the code"),
+    }
+}
+
+/// How an ABI is known: reproduced here, or a channel's word.
+fn abi_basis(check: &SourceCheck) -> Basis {
+    match check.abi.origin {
+        AbiOrigin::LocalCompile => {
+            Basis::verified("from sources compiled here that reproduce the code")
+        }
+        AbiOrigin::ChannelClaim => {
+            Basis::claim(check.abi.channel.map_or("the channel", SourceChannel::name))
+        }
+        AbiOrigin::None => Basis::inconclusive("no ABI was found"),
     }
 }
 
@@ -806,6 +876,56 @@ mod tests {
         assert_eq!(call.signature, "b(address,bytes32)");
         assert_eq!(call.rows[0].name, "#1");
         assert!(titles(&out.risks).contains(&"More than one signature fits these bytes"));
+    }
+
+    fn basis<'a>(out: &'a Out, label: &str) -> &'a Basis {
+        &out.facts
+            .iter()
+            .find(|f| f.label == label)
+            .unwrap_or_else(|| panic!("no {label}: {:?}", out.facts))
+            .basis
+    }
+
+    #[test]
+    fn every_contract_fact_says_how_it_is_known() {
+        let out = describe(&check());
+        assert_eq!(basis(&out, "Selector"), &Basis::request());
+        assert_eq!(
+            basis(&out, "Bytecode"),
+            &Basis::rpc("public RPC (ethereum-rpc.publicnode.com)")
+        );
+        assert_eq!(
+            basis(&out, "Source channels"),
+            &Basis::claim("each channel's own answer")
+        );
+        assert_eq!(basis(&out, "Sources"), &Basis::claim("Sourcify"));
+        assert!(matches!(
+            basis(&out, "Local compile"),
+            Basis::Verified { .. }
+        ));
+        assert!(matches!(basis(&out, "ABI"), Basis::Verified { .. }));
+        assert!(matches!(
+            basis(&out, "Called function"),
+            Basis::Verified { .. }
+        ));
+        assert!(out.inferences.iter().all(|f| f.basis == Basis::Inference));
+
+        // A channel's ABI, not reproduced: a claim, never verified.
+        let mut c = check();
+        c.contract.abi.origin = AbiOrigin::ChannelClaim;
+        assert_eq!(basis(&describe(&c), "ABI"), &Basis::claim("Sourcify"));
+
+        // Nothing identifies the function: inconclusive, not a guess.
+        c.function = FunctionView::Unidentified {
+            reason: "no ABI has it and 4byte knows no signature".into(),
+            abi_lacks_it: false,
+        };
+        let out = describe(&c);
+        assert_eq!(value(&out, "Called function"), "unknown");
+        assert!(matches!(
+            basis(&out, "Called function"),
+            Basis::Inconclusive { .. }
+        ));
     }
 
     #[test]

@@ -5,6 +5,7 @@
 	in the core (elume_core::inspect); this only renders it.
 -->
 <script lang="ts">
+	import Provenance from '#lib/components/Provenance.svelte';
 	import type { Fact, Finding } from '#lib/core/inspect.ts';
 
 	let {
@@ -32,6 +33,7 @@
 			{#each facts as fact, i (i)}
 				<dt>{fact.label}</dt>
 				<dd><code>{fact.value}</code></dd>
+				<dd class="provenance"><Provenance basis={fact.basis} /></dd>
 			{/each}
 		</dl>
 	{/if}
@@ -44,7 +46,7 @@
 	{:else}
 		<ul>
 			{#each risks as risk, i (i)}
-				<li><strong>{risk.title}</strong>: {risk.detail}</li>
+				<li><strong>{risk.title}</strong>: {risk.detail} <Provenance basis={risk.basis} /></li>
 			{/each}
 		</ul>
 	{/if}
@@ -57,7 +59,10 @@
 	{:else}
 		<ul>
 			{#each inferences as inference, i (i)}
-				<li><strong>{inference.title}</strong>: {inference.detail}</li>
+				<li>
+					<strong>{inference.title}</strong>: {inference.detail}
+					<Provenance basis={inference.basis} />
+				</li>
 			{/each}
 		</ul>
 	{/if}
@@ -69,7 +74,7 @@
 	}
 	dl {
 		display: grid;
-		grid-template-columns: max-content 1fr;
+		grid-template-columns: max-content 1fr minmax(8rem, max-content);
 		gap: 0.25rem 1rem;
 	}
 	dd {

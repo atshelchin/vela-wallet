@@ -6,6 +6,7 @@
 	decided in the core; this only lays it out.
 -->
 <script lang="ts">
+	import Provenance from '#lib/components/Provenance.svelte';
 	import type { Finding, SimulationSection } from '#lib/core/inspect.ts';
 
 	let { section }: { section: SimulationSection } = $props();
@@ -19,7 +20,7 @@
 		{:else}
 			<ul>
 				{#each items as item, i (i)}
-					<li><strong>{item.title}</strong>: {item.detail}</li>
+					<li><strong>{item.title}</strong>: {item.detail} <Provenance basis={item.basis} /></li>
 				{/each}
 			</ul>
 		{/if}
@@ -43,6 +44,7 @@
 				{#each section.facts as fact, i (i)}
 					<dt>{fact.label}</dt>
 					<dd><code>{fact.value}</code></dd>
+					<dd class="provenance"><Provenance basis={fact.basis} /></dd>
 				{/each}
 			</dl>
 		</section>
@@ -69,7 +71,7 @@
 									{#if row.token}<span class="muted"><code>{row.token}</code></span>{/if}
 								</td>
 								<td><code class:out={row.change.startsWith('-')}>{row.change}</code></td>
-								<td class="muted">{row.basis}</td>
+								<td><Provenance basis={row.basis} /></td>
 							</tr>
 						{/each}
 					</tbody>
@@ -84,7 +86,10 @@
 			{:else}
 				<table>
 					<thead>
-						<tr><th>Event</th><th>Asset</th><th>From</th><th>To</th><th>Amount</th></tr>
+						<tr
+							><th>Event</th><th>Asset</th><th>From</th><th>To</th><th>Amount</th><th>Read from</th
+							></tr
+						>
 					</thead>
 					<tbody>
 						{#each section.movements as row, i (i)}
@@ -94,6 +99,7 @@
 								<td><code>{row.from}</code></td>
 								<td><code>{row.to}</code></td>
 								<td><code>{row.amount}</code></td>
+								<td><Provenance basis={row.basis} /></td>
 							</tr>
 						{/each}
 					</tbody>
@@ -146,7 +152,7 @@
 	}
 	dl {
 		display: grid;
-		grid-template-columns: max-content 1fr;
+		grid-template-columns: max-content 1fr minmax(8rem, max-content);
 		gap: 0.25rem 1rem;
 	}
 	dd {

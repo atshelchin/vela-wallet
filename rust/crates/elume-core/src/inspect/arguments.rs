@@ -15,6 +15,7 @@ use facet::Facet;
 use serde::{Deserialize, Serialize};
 
 use super::contracts::Out;
+use super::evidence::Basis;
 use crate::calldata::{self, Decoded, Function, Kind, Param, Value};
 use crate::clear_signing::value;
 use crate::contract_source::{
@@ -107,6 +108,7 @@ pub(super) fn call(
                             "Read as {}: {reason}. A contract decoding it this way reverts; the arguments cannot be shown.",
                             function.signature()
                         ),
+                        strict(),
                     );
                     return None;
                 }
@@ -115,6 +117,7 @@ pub(super) fn call(
                 AbiStanding::Reproduced => out.fact(
                     "Arguments",
                     "decoded here with the ABI of the sources that reproduce the code on chain (names from those sources)",
+                    Basis::verified("decoded strictly here, with the reproduced ABI"),
                 ),
                 _ => out.inference(
                     format!(
@@ -212,6 +215,7 @@ fn database(candidates: &[SignatureView], args: &[u8], out: &mut Out) -> Option<
                  the first is shown.",
                 fits.iter().map(|(f, ..)| f.signature()).collect::<Vec<_>>().join(", ")
             ),
+            Basis::verified("each candidate decoded strictly here"),
         );
     }
     let (function, decoded, _) = &fits[0];
@@ -233,12 +237,14 @@ fn view(function: &Function, decoded: &Decoded, standing: AbiStanding, out: &mut
         out.risk(
             "The calldata is not encoded canonically",
             format!("{at}: {}.", anomaly.detail),
+            strict(),
         );
     }
     for notice in &decoded.notices {
         out.risk(
             "A string argument may not read as what it holds",
             format!("`{}`: {}.", notice.path, notice.detail),
+            strict(),
         );
     }
     if decoded.anomalies.len() > LISTED {
@@ -248,6 +254,7 @@ fn view(function: &Function, decoded: &Decoded, standing: AbiStanding, out: &mut
                 "…and {} more such encodings.",
                 decoded.anomalies.len() - LISTED
             ),
+            strict(),
         );
     }
     let mut rows = Vec::new();
@@ -421,6 +428,7 @@ fn interpret(
         out.risk(
             "The forwarded calls do not fit their schema",
             format!("{}.", capitalize(problem)),
+            Basis::verified("read here from the decoded arguments, by the forwarding schema"),
         );
     }
     let items = forwarding
@@ -453,6 +461,8 @@ fn forwarded_item(call: &nested::InnerCall, k: usize, label: &str, out: &mut Out
                  so it can do anything this contract can.",
                 k + 1
             ),
+            // The bytes say "operation 1"; that it is a delegatecall is the schema's reading.
+            Basis::Inference,
         );
     }
     let data = match call.data.len() {
@@ -488,6 +498,7 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
         out.risk(
             "The router plan is malformed",
             format!("{}.", capitalize(problem)),
+            strict(),
         );
     }
     for (i, command) in plan.commands.iter().enumerate() {
@@ -514,6 +525,7 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
                     out.risk(
                         "A router command's input is not encoded canonically",
                         format!("{number}. {name}: {}.", anomaly.detail),
+                        strict(),
                     );
                 }
                 item.summary = "input decoded with the command's layout".into();
@@ -555,6 +567,7 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
                 out.risk(
                     "A router command is not interpreted",
                     format!("{number}. {name} (byte 0x{:02x}): {reason}.", command.byte),
+                    Basis::inconclusive(reason.clone()),
                 );
             }
             Input::Malformed(reason) => {
@@ -562,11 +575,17 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
                 out.risk(
                     "A router command's input does not decode",
                     format!("{number}. {name}: {reason}. The router would revert, or read it differently."),
+                    strict(),
                 );
             }
         }
         items.push(item);
     }
+}
+
+/// Established by decoding the request's own bytes strictly, here.
+fn strict() -> Basis {
+    Basis::verified("decoded strictly here, from the request's bytes")
 }
 
 fn capitalize(text: &str) -> String {

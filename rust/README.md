@@ -120,18 +120,96 @@ builds for wasm) against state read over the same RPCs as the contract
 checks. revm's database is synchronous and state arrives through effects, so
 a simulation is speculative and repeated: run on what is known, with
 anything missing read as empty and recorded; fetch everything recorded at
-once; run again, until a run needs nothing new (at most 24 rounds and 3000
-reads). All state is read at the latest block and the calls run in the next
-one, with fee, nonce and EIP-3607 checks off and gas capped at EIP-7825's 2²⁴.
+once; run again, until a run needs nothing new. Only that run counts.
 
-What it shows: success or the revert reason, native-coin changes from the
-state, token movements from the tokens' standard events (ERC-20, ERC-721,
-ERC-1155, WETH) with symbols and decimals read from the same state, and
-allowances or operators the signer grants (risks). Batches run as the
-account's own calls; user operations as the EntryPoint calling the account
-(validation and paymaster not run). Not yet: EIP-7702 authorizations, account
-deployment, and chains whose rules differ from Ethereum's (simulated with
-Ethereum's latest, said so).
+- **Pinned state.** Every account, code and storage read names one block by
+  hash (EIP-1898), across every round, probe and RPC failover; `BLOCKHASH`
+  answers come from walking that block's parent hashes. Rules follow the
+  block (revm's mainnet activation table; other chains get Ethereum's latest,
+  and say so).
+- **Never a partial success.** A failed read, more than 64 rounds or more
+  than 3000 reads makes the simulation incomplete, and nothing is shown
+  rather than a result computed on missing state.
+- **Kept apart in the output:** facts (where it ran, each call's outcome);
+  observed state changes (native balances from the state, token balances by
+  `balanceOf` before and after); token movements as events report them;
+  observed problems; heuristics (allowances and operators, read back with
+  `allowance()` / `isApprovedForAll()` where the token answers; assets
+  leaving with nothing back; events that disagree with balances, as
+  fee-on-transfer, rebasing or lying tokens show); and the execution
+  semantics not modelled.
+- **Requests.** Transactions need a sender. `wallet_sendCalls` runs as the
+  account's own calls; a failing atomic batch (or one that does not say)
+  shows nothing taking effect. User operations run as the EntryPoint calling
+  the account, without validation, prefund or paymaster; `executeUserOp`
+  call data, account deployment and EIP-7702 authorizations are not
+  simulated yet.
+
+Checked against mainnet's own record (`replay_mainnet_history`):
+`rust/tools/sim-replay/record.mjs` takes recent post-Osaka blocks, records
+their leading transactions, receipts and every state read the replay asks
+for (by block hash, from an archive node; `alchemy_key` from `.env`), and the
+test replays each block on its parent's state with real fees, comparing every
+transaction's status, gas used and logs with its receipt:
+
+```sh
+node rust/tools/sim-replay/record.mjs <dir> [blocks] [shift]
+ELUME_REPLAY_DIR=<dir> cargo test -p elume-core replay_mainnet_history -- --ignored --nocapture
+```
+
+Mainnet replays (2026-11-16): 100 of 100 transactions in 14 post-Osaka blocks
+matched their receipts on status, gas used and every log. One more block
+(26415552, 8 MEV transactions) needs more than 64 rounds of reads and is
+reported incomplete; it is kept as a regression fixture
+(`simulate/fixtures/replay_26415552`, `the_round_limited_mainnet_block_stays_explicit`):
+it must stay explicitly incomplete for that reason, or, if it ever completes,
+match all 8 receipts.
+
+### Known limitations
+
+What a simulation does not model, each also stated in Inspect's output:
+
+- **Unverified RPC state.** Every read is pinned to one block hash, so the
+  state is consistent, but it is what the RPC answered: not checked against
+  the block's state root (no `eth_getProof`). A dishonest or broken RPC can
+  make a simulation show anything. The output names the RPC and says "not
+  proven".
+- **Not the chain the request will meet.** State is read at the latest block;
+  the request runs in a later one, after other transactions. Block time is
+  assumed (+12 s), coinbase and randomness are the latest block's, no gas fee
+  is charged (`GASPRICE` and `BASEFEE` read 0) and the nonce is not checked.
+  Other chains run with Ethereum's latest rules (L2 rules such as OP Stack's
+  are not modelled).
+- **Smart-account batches (`wallet_sendCalls`).** Each call runs as its own
+  transaction from the account, so `msg.sender` and `tx.origin` are the
+  account. A smart account, or a wallet using EIP-7702, actually runs a batch
+  through its own code, where `tx.origin` is whoever submits it and that code
+  can add checks, fees or effects not shown. Capabilities (paymasters…) are
+  not run. A failing batch that is atomic, or does not say, shows nothing
+  taking effect; a non-atomic one shows the calls before the failure, and
+  whether the wallet sends the rest is the wallet's choice.
+- **User operations.** Run as the EntryPoint calling the account with its
+  `callData`: `msg.sender` is right, `tx.origin` is the EntryPoint rather than
+  the bundler, and `callGasLimit` is not applied. Not run: `validateUserOp`
+  (signature, nonce), the prefund to the EntryPoint (a balance change not
+  shown), the paymaster, and `postOp`. A reverting call is still included and
+  pays fees on chain. Not simulated at all: operations that deploy their
+  account (`initCode` / factory), and `callData` starting with
+  `executeUserOp` (the EntryPoint passes the whole packed operation and its
+  hash instead).
+- **EIP-7702.** Transactions carrying authorizations are not simulated: the
+  request has no signed authorization to apply. A call to an account already
+  delegated runs its delegate's code, as the chain does.
+- **Tokens.** Events are the tokens' own account, and so are `balanceOf`,
+  `allowance()`, `symbol()` and `decimals()`: the state is read through their
+  code. Movements and balances are compared, and disagreements flagged, for
+  up to 48 holders; non-standard events are counted, not interpreted.
+- **Limits.** More than 64 rounds or 3000 state reads make a simulation
+  incomplete (said, never shown as a result). Replays skip block-start system
+  calls (EIP-4788 beacon root, EIP-2935 block hashes) and blob transactions.
+- **Not simulated by nature.** Off-chain signatures (`personal_sign`,
+  EIP-712: permits, orders) change nothing until someone submits them; what
+  they grant has to be explained, not simulated.
 
 ## Calldata decoding: differential fuzzing
 

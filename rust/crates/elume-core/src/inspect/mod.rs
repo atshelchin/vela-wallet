@@ -238,8 +238,11 @@ pub(crate) enum SimPlan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SimKind {
     Transaction,
-    /// wallet_sendCalls, run as calls sent by the account.
-    Batch,
+    /// wallet_sendCalls, run as calls sent by the account; `atomic` as the
+    /// request states it (`atomicRequired`), `None` when it does not.
+    Batch {
+        atomic: Option<bool>,
+    },
     /// A user operation, run as the EntryPoint calling the account.
     UserOperation,
 }
@@ -875,6 +878,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     value: amount(tx.value.as_deref()),
                     data: data(tx.data.as_deref()),
                     gas: gas(tx.gas.as_deref()),
+                    ..simulate::Call::default()
                 }],
                 kind: SimKind::Transaction,
             })
@@ -897,14 +901,16 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     to: Some(to),
                     value: amount(call.value.as_deref()),
                     data: data(call.data.as_deref()),
-                    gas: None,
+                    ..simulate::Call::default()
                 });
             }
             Some(SimPlan::Calls {
                 chain_id: batch.chain_id.or(fallback),
                 signer: from,
                 calls,
-                kind: SimKind::Batch,
+                kind: SimKind::Batch {
+                    atomic: batch.atomic_required,
+                },
             })
         }
         SignRequest::UserOperation(op) => {
@@ -914,6 +920,15 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
             if op.deploys_account {
                 return Some(SimPlan::Unsupported(
                     "the operation deploys its account first, which is not simulated yet".into(),
+                ));
+            }
+            // EntryPoint v0.7+: callData starting with executeUserOp is not
+            // forwarded as is; the account gets executeUserOp(packedOp, hash).
+            if op.call_data.to_ascii_lowercase().starts_with("0x8dd7712f") {
+                return Some(SimPlan::Unsupported(
+                    "the callData uses executeUserOp, which the EntryPoint calls with the whole packed operation \
+                     and its hash, not as given; that is not simulated yet"
+                        .into(),
                 ));
             }
             let Some(entry_point) = op.entry_point.as_deref().and_then(address) else {
@@ -929,7 +944,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     to: Some(sender),
                     value: BigUint::default(),
                     data: data(Some(&op.call_data)),
-                    gas: None,
+                    ..simulate::Call::default()
                 }],
                 kind: SimKind::UserOperation,
             })

@@ -198,6 +198,14 @@ pub fn movements(logs: &[Log]) -> Vec<Movement> {
     out
 }
 
+/// Logs that are no standard event this reads (or a malformed one).
+#[must_use]
+pub fn unrecognized(logs: &[Log]) -> usize {
+    logs.iter()
+        .filter(|l| movements(std::slice::from_ref(l)).is_empty())
+        .count()
+}
+
 /// Tokens whose amounts are shown: those with ERC-20 movements or allowances.
 pub(super) fn tokens(movements: &[Movement]) -> BTreeSet<[u8; 20]> {
     movements

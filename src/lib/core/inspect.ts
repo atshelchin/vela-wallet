@@ -26,6 +26,7 @@ export type {
 	NestedItem,
 	NestedView,
 	Finding,
+	MovementRow,
 	ReadableSection,
 	Report,
 	ResultView,

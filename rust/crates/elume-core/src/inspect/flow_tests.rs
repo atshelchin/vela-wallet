@@ -696,69 +696,64 @@ mod simulation {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::clear_signing::value::{hex, keccak};
+    use crate::clear_signing::value::{checksum, hex};
+    use crate::simulate::tests::{TO as RECIPIENT_OF_TOKENS, fake_token, fee_token, reverter};
 
     const SIGNER: &str = "0x1111111111111111111111111111111111111111";
-    const SPENDER: [u8; 20] = [0x44; 20];
-    const DRAIN: [u8; 20] = [0x55; 20];
-    const TOKEN_AT: &str = "0x7070707070707070707070707070707070707070";
+    const FEE: &str = "0x7474747474747474747474747474747474747474";
+    const FAKE: &str = "0x7373737373737373737373737373737373737373";
+    const REVERTS: &str = "0x7272727272727272727272727272727272727272";
+    const ENTRY_POINT: &str = "0x0000000071727de22e5e9d8baf0edac6f37da032";
 
-    /// Any call: Approval(caller, SPENDER, max), then Transfer(caller, DRAIN, 7).
-    fn drainer() -> Vec<u8> {
-        // PUSH32 max; PUSH1 0; MSTORE
-        let mut code = vec![0x7f];
-        code.extend([0xff; 32]);
-        code.extend([0x60, 0x00, 0x52]);
-        // PUSH20 SPENDER; CALLER; PUSH32 Approval; PUSH1 32; PUSH1 0; LOG3
-        code.push(0x73);
-        code.extend(SPENDER);
-        code.push(0x33);
-        code.push(0x7f);
-        code.extend(keccak(b"Approval(address,address,uint256)"));
-        code.extend([0x60, 0x20, 0x60, 0x00, 0xa3]);
-        // PUSH1 7; PUSH1 0; MSTORE; PUSH20 DRAIN; CALLER; PUSH32 Transfer; PUSH1 32; PUSH1 0; LOG3; STOP
-        code.extend([0x60, 0x07, 0x60, 0x00, 0x52]);
-        code.push(0x73);
-        code.extend(DRAIN);
-        code.push(0x33);
-        code.push(0x7f);
-        code.extend(keccak(b"Transfer(address,address,uint256)"));
-        code.extend([0x60, 0x20, 0x60, 0x00, 0xa3, 0x00]);
-        code
+    /// address → (balance, code); storage: (address, slot) → word.
+    struct Chain {
+        accounts: BTreeMap<String, (String, String)>,
+        storage: BTreeMap<(String, String), String>,
     }
 
-    fn chain() -> BTreeMap<String, (String, String)> {
-        // address → (balance, code)
-        BTreeMap::from([
-            (
-                SIGNER.to_owned(),
-                ("0xde0b6b3a7640000".to_owned(), "0x".to_owned()),
-            ),
-            (TOKEN_AT.to_owned(), ("0x0".to_owned(), hex(&drainer()))),
-        ])
+    fn chain() -> Chain {
+        let mut slot = [0u8; 32];
+        slot[12..].copy_from_slice(&[0x11; 20]);
+        Chain {
+            accounts: BTreeMap::from([
+                (SIGNER.into(), ("0xde0b6b3a7640000".into(), "0x".into())),
+                (FEE.into(), ("0x0".into(), hex(&fee_token()))),
+                (FAKE.into(), ("0x0".into(), hex(&fake_token()))),
+                (REVERTS.into(), ("0x0".into(), hex(&reverter()))),
+            ]),
+            // The signer holds 100 of the fee token (balances at slot = holder).
+            storage: BTreeMap::from([((FEE.into(), hex(&slot)), format!("0x{:064x}", 100))]),
+        }
     }
 
-    fn answer(method: &str, params: &Value) -> RpcResponse {
+    fn answer(chain: &Chain, method: &str, params: &Value) -> RpcResponse {
         let ok = |v: Value| RpcResponse::Result {
             json: v.to_string(),
         };
-        let chain = chain();
+        let arg = |i: usize| params[i].as_str().unwrap_or_default().to_ascii_lowercase();
         let account = |i: usize| {
-            let a = params[i].as_str().unwrap_or_default().to_ascii_lowercase();
             chain
-                .get(&a)
+                .accounts
+                .get(&arg(i))
                 .cloned()
                 .unwrap_or(("0x0".into(), "0x".into()))
         };
         match method {
             "eth_getBlockByNumber" => ok(json!({
-                "number": "0x100", "timestamp": "0x6b49d200", "gasLimit": "0x2aea540",
-                "miner": hex(&[0u8; 20]), "mixHash": hex(&[0u8; 32]), "hash": hex(&[1u8; 32])
+                "number": "0x100", "hash": hex(&[1u8; 32]), "parentHash": hex(&[2u8; 32]),
+                "timestamp": "0x6b49d200", "gasLimit": "0x2aea540",
+                "miner": hex(&[0u8; 20]), "mixHash": hex(&[0u8; 32]), "baseFeePerGas": "0x1"
             })),
             "eth_getBalance" => ok(json!(account(0).0)),
             "eth_getTransactionCount" => ok(json!("0x0")),
             "eth_getCode" => ok(json!(account(0).1)),
-            "eth_getStorageAt" => ok(json!(hex(&[0u8; 32]))),
+            "eth_getStorageAt" => ok(json!(
+                chain
+                    .storage
+                    .get(&(arg(0), arg(1)))
+                    .cloned()
+                    .unwrap_or_else(|| hex(&[0u8; 32]))
+            )),
             _ => RpcResponse::Error {
                 code: 3,
                 message: "execution reverted".into(),
@@ -766,9 +761,12 @@ mod simulation {
         }
     }
 
-    fn run(request: &str) -> Report {
+    fn run(request: &Value) -> SimulationSection {
+        let chain = chain();
         let mut model = Model::default();
-        let _ = Inspect.update(Event::InputChanged(request.into()), &mut model);
+        let _ = Inspect.update(Event::InputChanged(request.to_string()), &mut model);
+        // User operations carry no chain: the chain field gives it.
+        let _ = Inspect.update(Event::ChainChanged("1".into()), &mut model);
         let mut pending = vec![Inspect.update(Event::Inspect, &mut model)];
         while let Some(mut cmd) = pending.pop() {
             loop {
@@ -799,7 +797,8 @@ mod simulation {
                         }
                         Effect::Rpc(mut r) => {
                             let params: Value = serde_json::from_str(&r.operation.params).unwrap();
-                            r.resolve(answer(&r.operation.method, &params)).unwrap();
+                            r.resolve(answer(&chain, &r.operation.method, &params))
+                                .unwrap();
                         }
                         Effect::Compile(mut r) => r
                             .resolve(CompileResponse::Unavailable {
@@ -811,66 +810,157 @@ mod simulation {
             }
         }
         match Inspect.view(&model).result {
-            ResultView::Classified(report) => report,
+            ResultView::Classified(report) => report.simulation.expect("a simulation section"),
             other => panic!("{other:?}"),
         }
     }
 
+    fn tx(to: &str) -> Value {
+        json!({ "method": "eth_sendTransaction", "params": [{
+            "from": SIGNER, "to": to, "data": "0x12345678", "chainId": "0x1"
+        }] })
+    }
+
+    fn batch(atomic: Option<bool>) -> Value {
+        let mut params = json!({
+            "version": "2.0.0", "from": SIGNER, "chainId": "0x1",
+            "calls": [{ "to": FEE, "data": "0x12345678" }, { "to": REVERTS, "data": "0x" }]
+        });
+        if let Some(atomic) = atomic {
+            params["atomicRequired"] = json!(atomic);
+        }
+        json!({ "method": "wallet_sendCalls", "params": [params] })
+    }
+
+    fn titles(f: &[Finding]) -> Vec<&str> {
+        f.iter().map(|x| x.title.as_str()).collect()
+    }
+
+    fn fact<'a>(sim: &'a SimulationSection, label: &str) -> Option<&'a str> {
+        sim.facts
+            .iter()
+            .find(|f| f.label == label)
+            .map(|f| f.value.as_str())
+    }
+
     #[test]
-    fn a_simulation_shows_changes_allowances_and_what_it_cannot_promise() {
-        let request = json!({ "method": "eth_sendTransaction", "params": [{
-            "from": SIGNER, "to": TOKEN_AT, "data": "0x12345678", "chainId": "0x1"
-        }] });
-        let report = run(&request.to_string());
-        let sim = report.simulation.expect("simulated");
+    fn observed_state_and_reported_events_are_kept_apart() {
+        // A fee-on-transfer token: 10 leave the signer, 7 arrive, the event says 7.
+        let sim = run(&tx(FEE));
         assert_eq!(sim.status, SectionStatus::Done);
-        let fact = |label: &str| {
-            sim.facts
-                .iter()
-                .find(|f| f.label == label)
-                .map(|f| f.value.as_str())
-        };
-        assert_eq!(fact("Outcome (simulated)"), Some("succeeds"));
+        assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
         assert!(
-            fact("Simulated")
+            fact(&sim, "State read at")
                 .unwrap()
-                .starts_with("in block 257 on the state of block 256")
+                .contains(&hex(&[1u8; 32]))
         );
-        // The signer first: 7 tokens out (no symbol or decimals: the code answers neither).
-        let first = &sim.changes[0];
-        assert!(first.signer);
-        assert_eq!(first.change, "-7");
-        assert!(sim.changes.iter().any(|r| r.account
-            == crate::clear_signing::value::checksum(&DRAIN)
-            && r.change == "+7"));
-        let titles: Vec<&str> = sim.risks.iter().map(|r| r.title.as_str()).collect();
-        assert!(titles.contains(&"Grants an allowance"), "{titles:?}");
+        let me = &sim.observed[0];
+        assert!(me.signer);
+        assert_eq!(
+            (me.change.as_str(), me.basis.as_str()),
+            ("-10", "the token's balanceOf, before and after")
+        );
         assert!(
-            sim.risks
+            sim.observed
                 .iter()
-                .any(|r| r.detail.contains("an unlimited amount"))
+                .any(|r| r.account == checksum(&RECIPIENT_OF_TOKENS) && r.change == "+7")
         );
-        assert!(titles.contains(&"Assets leave your account and nothing comes back"));
-        let inferences: Vec<&str> = sim.inferences.iter().map(|r| r.title.as_str()).collect();
-        assert!(inferences.contains(&"What a simulation cannot promise"));
-        assert!(inferences.contains(&"Token movements are the tokens' own logs"));
+        let [m] = sim.movements.as_slice() else {
+            panic!("{:?}", sim.movements)
+        };
+        assert_eq!((m.event.as_str(), m.amount.as_str()), ("Transfer", "7"));
+        let heuristics = titles(&sim.heuristics);
+        assert!(
+            heuristics.contains(&"A token's events and its balances disagree"),
+            "{heuristics:?}"
+        );
+        assert!(heuristics.contains(&"Assets leave your account and nothing comes back"));
+        assert!(sim.risks.is_empty(), "{:?}", sim.risks);
+        assert!(titles(&sim.unsupported).contains(&"Fees, nonce and block"));
+    }
+
+    #[test]
+    fn events_the_state_does_not_honour_show_as_events_only() {
+        let sim = run(&tx(FAKE));
+        // The Transfer is reported, but nothing in the state moved.
+        assert_eq!(sim.movements.len(), 1);
+        assert!(sim.observed.is_empty(), "{:?}", sim.observed);
+        let mismatch = sim
+            .heuristics
+            .iter()
+            .find(|h| h.title == "A token's events and its balances disagree")
+            .unwrap();
+        assert!(
+            mismatch.detail.contains("balanceOf changes by 0"),
+            "{}",
+            mismatch.detail
+        );
+        assert!(
+            !titles(&sim.heuristics).contains(&"Assets leave your account and nothing comes back")
+        );
+    }
+
+    #[test]
+    fn a_failing_atomic_batch_shows_nothing_taking_effect() {
+        for atomic in [Some(true), None] {
+            let sim = run(&batch(atomic));
+            assert_eq!(fact(&sim, "Call 1"), Some("succeeds"));
+            assert!(
+                fact(&sim, "Call 2")
+                    .unwrap()
+                    .starts_with("reverts: Error(\"nope\")")
+            );
+            assert!(
+                sim.observed.is_empty() && sim.movements.is_empty(),
+                "{atomic:?}: {:?}",
+                sim.observed
+            );
+            assert!(fact(&sim, "Effect").is_some());
+            assert_eq!(titles(&sim.risks), ["The request fails in simulation"]);
+        }
+        assert!(titles(&run(&batch(None)).unsupported).contains(&"Atomicity not stated"));
+    }
+
+    #[test]
+    fn a_failing_non_atomic_batch_shows_what_ran() {
+        let sim = run(&batch(Some(false)));
+        assert!(
+            sim.observed.iter().any(|r| r.signer && r.change == "-10"),
+            "{:?}",
+            sim.observed
+        );
+        assert!(titles(&sim.unsupported).contains(&"Calls after a failure"));
+        assert!(titles(&sim.unsupported).contains(&"Batch execution context"));
+    }
+
+    #[test]
+    fn user_operations_say_what_is_not_run() {
+        let op = |call_data: &str| {
+            json!({ "method": "eth_sendUserOperation", "params": [{
+                "sender": SIGNER, "nonce": "0x0", "callData": call_data,
+                "callGasLimit": "0x10000", "verificationGasLimit": "0x10000", "preVerificationGas": "0x1",
+                "maxFeePerGas": "0x1", "maxPriorityFeePerGas": "0x1", "signature": "0x"
+            }, ENTRY_POINT] })
+        };
+        let sim = run(&op("0x"));
+        assert!(sim.skipped.is_none(), "{:?}", sim.skipped);
+        let unsupported = titles(&sim.unsupported);
+        assert!(
+            unsupported.contains(&"User operation execution context"),
+            "{unsupported:?}"
+        );
+        assert!(unsupported.contains(&"Validation not run"));
+        let sim = run(&op("0x8dd7712f"));
+        assert!(sim.skipped.as_deref().unwrap().contains("executeUserOp"));
     }
 
     #[test]
     fn without_a_sender_there_is_no_simulation() {
-        let request = json!({ "method": "eth_sendTransaction", "params": [{ "to": TOKEN_AT, "data": "0x12345678", "chainId": "0x1" }] });
-        let sim = run(&request.to_string()).simulation.expect("section");
+        let request = json!({ "method": "eth_sendTransaction", "params": [{ "to": FEE, "data": "0x12345678", "chainId": "0x1" }] });
+        let sim = run(&request);
         assert_eq!(
             sim.skipped.as_deref(),
             Some("the transaction names no sender (from), and a simulation needs one")
         );
-    }
-
-    #[test]
-    fn messages_are_not_simulated() {
-        let report = run(
-            r#"{"method":"personal_sign","params":["0x68656c6c6f","0x1111111111111111111111111111111111111111"]}"#,
-        );
-        assert!(report.simulation.is_none());
     }
 }

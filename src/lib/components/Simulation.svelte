@@ -1,15 +1,30 @@
 <!--
 	@component
-	A simulation of the request: what running it on current state changes.
-	What it rests on, and what it cannot promise, is decided in the core and
-	shown with it.
+	A simulation of the request, in parts that never mix: observed state
+	changes, what token events report, observed problems, heuristics, and the
+	execution semantics the simulation does not model. Which is which is
+	decided in the core; this only lays it out.
 -->
 <script lang="ts">
-	import Findings from '#lib/components/Findings.svelte';
-	import type { SimulationSection } from '#lib/core/inspect.ts';
+	import type { Finding, SimulationSection } from '#lib/core/inspect.ts';
 
 	let { section }: { section: SimulationSection } = $props();
 </script>
+
+{#snippet findings(title: string, items: Finding[], empty: string, testid: string)}
+	<section data-testid={testid}>
+		<h4>{title}</h4>
+		{#if items.length === 0}
+			<p class="muted">{empty}</p>
+		{:else}
+			<ul>
+				{#each items as item, i (i)}
+					<li><strong>{item.title}</strong>: {item.detail}</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/snippet}
 
 <section class="simulation" data-testid="simulation" aria-labelledby="simulation-title">
 	<h3 id="simulation-title">Simulation</h3>
@@ -22,37 +37,88 @@
 	{:else if section.status.kind === 'Pending'}
 		<p role="status" data-testid="progress">{section.status.step}</p>
 	{:else}
-		{#if section.changes.length > 0}
-			<table data-testid="changes">
-				<caption>Changes, as simulated</caption>
-				<thead>
-					<tr><th>Account</th><th>Asset</th><th>Change</th></tr>
-				</thead>
-				<tbody>
-					{#each section.changes as row, i (i)}
-						<tr class:signer={row.signer}>
-							<td
-								><code>{row.account}</code>{#if row.signer}<strong> (you)</strong>{/if}</td
-							>
-							<td>
-								{row.asset}
-								{#if row.token}<span class="muted"><code>{row.token}</code></span>{/if}
-							</td>
-							<td><code class:out={row.change.startsWith('-')}>{row.change}</code></td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		{:else}
-			<p class="muted">No balance or token changes in simulation.</p>
-		{/if}
-		<Findings
-			facts={section.facts}
-			risks={section.risks}
-			inferences={section.inferences}
-			factsTitle="Facts about the simulation"
-			level={4}
-		/>
+		<section data-testid="facts">
+			<h4>How it ran</h4>
+			<dl>
+				{#each section.facts as fact, i (i)}
+					<dt>{fact.label}</dt>
+					<dd><code>{fact.value}</code></dd>
+				{/each}
+			</dl>
+		</section>
+
+		{@render findings('Problems observed', section.risks, 'None observed in this run.', 'risks')}
+
+		<section data-testid="observed">
+			<h4>State changes (observed in the simulated state)</h4>
+			{#if section.observed.length === 0}
+				<p class="muted">No balance changes observed.</p>
+			{:else}
+				<table>
+					<thead>
+						<tr><th>Account</th><th>Asset</th><th>Change</th><th>Read from</th></tr>
+					</thead>
+					<tbody>
+						{#each section.observed as row, i (i)}
+							<tr class:signer={row.signer}>
+								<td
+									><code>{row.account}</code>{#if row.signer}<strong> (you)</strong>{/if}</td
+								>
+								<td>
+									{row.asset}
+									{#if row.token}<span class="muted"><code>{row.token}</code></span>{/if}
+								</td>
+								<td><code class:out={row.change.startsWith('-')}>{row.change}</code></td>
+								<td class="muted">{row.basis}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+		</section>
+
+		<section data-testid="movements">
+			<h4>Token movements (as the tokens' events report them)</h4>
+			{#if section.movements.length === 0}
+				<p class="muted">No standard token events.</p>
+			{:else}
+				<table>
+					<thead>
+						<tr><th>Event</th><th>Asset</th><th>From</th><th>To</th><th>Amount</th></tr>
+					</thead>
+					<tbody>
+						{#each section.movements as row, i (i)}
+							<tr class:signer={row.involves_signer}>
+								<td>{row.event}</td>
+								<td>{row.asset} <span class="muted"><code>{row.token}</code></span></td>
+								<td><code>{row.from}</code></td>
+								<td><code>{row.to}</code></td>
+								<td><code>{row.amount}</code></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+		</section>
+
+		{@render findings(
+			'Heuristics (patterns worth a look, not findings)',
+			section.heuristics,
+			'No pattern matched. That is not a finding that the request is safe.',
+			'heuristics'
+		)}
+		{@render findings(
+			'Not simulated, or approximated',
+			section.unsupported,
+			'Nothing beyond the limits stated below.',
+			'unsupported'
+		)}
+		{@render findings(
+			'What a simulation cannot promise',
+			section.inferences,
+			'None.',
+			'inferences'
+		)}
 	{/if}
 </section>
 
@@ -64,10 +130,6 @@
 	table {
 		border-collapse: collapse;
 		width: 100%;
-	}
-	caption {
-		text-align: left;
-		font-weight: 600;
 	}
 	th,
 	td {
@@ -81,6 +143,15 @@
 	}
 	tr.signer {
 		background: #f4f4f4;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 0.25rem 1rem;
+	}
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
 	}
 	.out {
 		color: #8a5a00;

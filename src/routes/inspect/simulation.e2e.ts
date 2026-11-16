@@ -14,11 +14,13 @@ const node = rpc(
 			case 'eth_getBlockByNumber':
 				return {
 					number: '0x100',
+					hash: `0x${'01'.repeat(32)}`,
+					parentHash: `0x${'02'.repeat(32)}`,
+					baseFeePerGas: '0x1',
 					timestamp: '0x6b49d200',
 					gasLimit: '0x2aea540',
 					miner: `0x${'00'.repeat(20)}`,
-					mixHash: `0x${'00'.repeat(32)}`,
-					hash: `0x${'01'.repeat(32)}`
+					mixHash: `0x${'00'.repeat(32)}`
 				} as unknown as string;
 			case 'eth_getBalance':
 				return String(call.params[0]).toLowerCase() === SIGNER ? '0x1bc16d674ec80000' : '0x0';
@@ -41,14 +43,20 @@ test('a transfer is simulated: who loses and gains what, and what that rests on'
 	});
 
 	const sim = page.getByTestId('simulation');
-	const changes = sim.getByTestId('changes');
+	const changes = sim.getByTestId('observed');
 	await expect(changes.locator('tbody tr').first()).toContainText('(you)');
 	await expect(changes.locator('tbody tr').first()).toContainText('-1');
 	await expect(changes.locator('tbody tr').nth(1)).toContainText('+1');
-	await expect(sim.getByTestId('facts')).toContainText('in block 257 on the state of block 256');
-	await expect(sim.getByTestId('risks')).toContainText(
+	await expect(changes.locator('tbody tr').first()).toContainText(
+		'account balance in the simulated state'
+	);
+	await expect(sim.getByTestId('facts')).toContainText('every read is pinned to that hash');
+	await expect(sim.getByTestId('facts')).toContainText('block 257');
+	await expect(sim.getByTestId('risks')).toContainText('None observed');
+	await expect(sim.getByTestId('heuristics')).toContainText(
 		'Assets leave your account and nothing comes back'
 	);
+	await expect(sim.getByTestId('unsupported')).toContainText('Fees, nonce and block');
 	await expect(sim.getByTestId('inferences')).toContainText('What a simulation cannot promise');
 });
 

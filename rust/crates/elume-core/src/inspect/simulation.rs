@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::contracts::{Out, SectionStatus};
 use super::evidence::Basis;
 use super::report::{Fact, Finding};
+use super::safe_exec::{self, NotRun, SafeRun};
 use super::{SimKind, SimPhase, SimPlan, SimState};
 use crate::clear_signing::value;
 use crate::contract_source::rpc_name;
@@ -183,9 +184,26 @@ pub(super) fn section(sim: &SimState) -> SimulationSection {
             );
         }
         SimPhase::Done(simulation) => &simulation.0,
+        SimPhase::Refused => {
+            let mut parts = Parts::default();
+            if let Some(Ok(run)) = sim.safe.as_ref().map(|s| &*s.0) {
+                refused(run, &mut parts);
+            }
+            let mut section = empty(SectionStatus::Done, None);
+            section.facts = parts.out.facts;
+            section.risks = parts.out.risks;
+            section.inferences = parts.out.inferences;
+            return section;
+        }
     };
+    let safe = sim.safe.as_ref().map(|s| &*s.0);
+    let run = match safe {
+        Some(Ok(run)) => Some(run),
+        _ => None,
+    };
+    let calls = run.map_or(calls, |r| std::slice::from_ref(&r.call));
     let mut parts = Parts::default();
-    describe(simulation, chain_id, signer, kind, calls, &mut parts);
+    describe(simulation, chain_id, signer, kind, calls, safe, &mut parts);
     SimulationSection {
         status: SectionStatus::Done,
         skipped: None,
@@ -217,8 +235,43 @@ fn describe(
     signer: [u8; 20],
     kind: SimKind,
     calls: &[simulate::Call],
+    safe: Option<&Result<SafeRun, NotRun>>,
     p: &mut Parts,
 ) {
+    let run = match safe {
+        Some(Ok(run)) => Some(run),
+        _ => None,
+    };
+    match safe {
+        Some(Err(NotRun::Unread(reason))) => p.out.fact(
+            "Not run through the Safe",
+            format!(
+                "The Safe's state could not be read, so its own execTransaction was not run: {reason}. The call \
+                 is emulated instead (see below): the Safe's checks are not part of it."
+            ),
+            Basis::inconclusive(reason.clone()),
+        ),
+        Some(Err(NotRun::NotASafe(reason))) => {
+            p.out.fact(
+                "Not run through the Safe",
+                format!(
+                    "{} is not run as a Safe: it {reason}. The call is emulated instead (see below).",
+                    value::checksum(&signer)
+                ),
+                Basis::simulated("the account's answers to a Safe's view functions"),
+            );
+            p.out.risk(
+                "The account does not answer as a Safe",
+                format!(
+                    "{} {reason}. A Safe transaction signed for it executes only if it is a Safe, or works like \
+                     one: the effects below are the call emulated as if a Safe made it, not shown to happen.",
+                    value::checksum(&signer)
+                ),
+                Basis::simulated("the account's answers to a Safe's view functions"),
+            );
+        }
+        _ => {}
+    }
     let report = match &sim.result {
         Err(reason) => {
             p.out.risk(
@@ -264,6 +317,9 @@ fn describe(
     let gas = p.simulated("receipt-style gas used, refunds applied");
     p.out
         .fact("Gas used (simulated)", outcome.gas_used.to_string(), gas);
+    if let Some(run) = run {
+        safe_facts(run, p);
+    }
 
     // Each call's outcome. A user operation's call that fails here does not
     // show the operation fails: its validation was not run, and accounts can
@@ -356,6 +412,8 @@ fn describe(
             ),
             Basis::inconclusive(reason.clone()),
         );
+    } else if let (Some(run), Some(result)) = (run, outcome.calls.first()) {
+        discard = safe_outcome(run, result, p);
     } else if let Some(k) = failed {
         let which = if several {
             format!("Call {}", k + 1)
@@ -422,7 +480,7 @@ fn describe(
 
     if !discard {
         if let SimKind::SafeTx { .. } = kind {
-            safe_storage(report, signer, p);
+            safe_storage(report, signer, run, p);
         }
         creations(report, kind, p);
         observed(report, chain_id, signer, p);
@@ -442,6 +500,7 @@ fn describe(
         kind,
         factory_caller,
         execute_user_op,
+        run,
         p,
     );
 
@@ -822,6 +881,7 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn unsupported(
     report: &Report,
     chain_id: u64,
@@ -829,14 +889,15 @@ fn unsupported(
     kind: SimKind,
     factory_caller: Option<[u8; 20]>,
     execute_user_op: bool,
+    run: Option<&SafeRun>,
     p: &mut Parts,
 ) {
     let rules = format!("{:?}", simulate::spec(chain_id, block));
     p.unsupported(
         "Fees, nonce and block",
         format!(
-            "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the nonce \
-             is not checked; the block's time (+12 s), coinbase and randomness are taken from the latest block. Rules: \
+            "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the \
+             sender's account nonce is not checked; the block's time (+12 s), coinbase and randomness are taken from the latest block. Rules: \
              {}{}.",
             capitalize(&rules.to_ascii_lowercase()),
             if chain_id == 1 {
@@ -848,6 +909,30 @@ fn unsupported(
     );
     match kind {
         SimKind::Transaction => {}
+        SimKind::SafeTx { refund, .. } if run.is_some() => {
+            p.unsupported(
+                "Safe execution context",
+                "Run as the signer calling the Safe's execTransaction, so the Safe's own code makes the call as on \
+                 chain (msg.sender is the Safe; a DELEGATECALL runs the target's code in the Safe's own context). The \
+                 signer stands in for whoever executes it: tx.origin and execTransaction's caller are the signer \
+                 here, and a guard that restricts executors can decide differently for another one.",
+            );
+            p.unsupported(
+                "Approvals given as approved hashes",
+                "The owners' approvals are supplied as Safe's approved-hash signatures (v = 1); the real transaction \
+                 carries their own signatures. The Safe's checks treat both alike; a guard that inspects the \
+                 signature bytes sees different bytes here.",
+            );
+            if refund {
+                p.unsupported(
+                    "The gas refund, at a gas price of 0",
+                    "This transaction sets a gas price, so the Safe pays a gas refund, and its code for that runs \
+                     here. But GASPRICE reads 0 in this simulation: a refund in ETH (paid at the lower of the \
+                     signed gas price and the transaction's) pays nothing here and is shown too low; a refund in a \
+                     gas token is paid as on chain.",
+                );
+            }
+        }
         SimKind::SafeTx { refund, delegate, .. } => {
             if delegate {
                 p.unsupported(
@@ -1156,7 +1241,7 @@ const SAFE_SLOT_0: &str = "the Safe proxy's implementation (masterCopy), its fir
 
 /// The Safe's own storage after the call, slot by slot; slot 0 changing is
 /// the Safe running other code from then on.
-fn safe_storage(report: &Report, safe: [u8; 20], p: &mut Parts) {
+fn safe_storage(report: &Report, safe: [u8; 20], run: Option<&SafeRun>, p: &mut Parts) {
     let Some(diff) = report
         .outcome
         .diffs
@@ -1166,14 +1251,31 @@ fn safe_storage(report: &Report, safe: [u8; 20], p: &mut Parts) {
         return;
     };
     let basis = p.simulated("the Safe's storage after the call");
-    for (slot, (before, after)) in &diff.storage {
+    // A slot the run assumed (an approval) is not chain state: what the Safe
+    // does with it (1.1.1 clears an approved hash as it uses it) is not an
+    // effect of the transaction.
+    let assumed = |slot: &[u8; 32]| {
+        run.is_some_and(|r| {
+            r.assume
+                .iter()
+                .any(|a| a.account == safe && a.slot == *slot)
+        })
+    };
+    for (slot, (before, after)) in diff.storage.iter().filter(|(slot, _)| !assumed(slot)) {
         let slot_zero = slot.iter().all(|b| *b == 0);
+        let nonce = slot[..31].iter().all(|b| *b == 0) && slot[31] == 5;
         p.storage.push(StorageRow {
             account: value::hex(&safe),
             slot: value::hex(slot),
             before: value::hex(before),
             after: value::hex(after),
-            meaning: slot_zero.then(|| SAFE_SLOT_0.to_owned()),
+            meaning: if slot_zero {
+                Some(SAFE_SLOT_0.to_owned())
+            } else if nonce {
+                Some(SAFE_NONCE.to_owned())
+            } else {
+                None
+            },
             basis: basis.clone(),
         });
         if slot_zero {
@@ -1204,4 +1306,182 @@ fn capitalize(text: &str) -> String {
     chars
         .next()
         .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+/// What a Safe keeps in slot 5 (Safe 1.1.1 to 1.4.1).
+const SAFE_NONCE: &str = "the Safe's nonce (Safe 1.1.1 to 1.4.1 keep it in slot 5)";
+
+/// What the Safe's state, read at the block, says about executing it.
+fn safe_facts(run: &SafeRun, p: &mut Parts) {
+    let read = |what: &str| Basis::simulated(format!("{what}, run on {}", run.on));
+    let list = |owners: &[[u8; 20]]| {
+        owners
+            .iter()
+            .map(value::checksum)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    p.out.fact(
+        "Owners and threshold",
+        format!(
+            "{} of {} owners must approve{}: {}",
+            run.threshold,
+            run.owners.len(),
+            run.version
+                .as_ref()
+                .map_or_else(String::new, |v| format!(" (Safe {v})")),
+            list(&run.owners)
+        ),
+        read("the Safe's getOwners and getThreshold"),
+    );
+    p.out.fact(
+        "Executor",
+        format!(
+            "{}, the signer, standing in for whoever executes it; {}",
+            value::checksum(&run.executor),
+            if run.executor_is_owner {
+                "an owner, so its own approval counts by sending the transaction"
+            } else {
+                "not an owner of this Safe"
+            }
+        ),
+        read("the Safe's getOwners"),
+    );
+    if !run.executor_is_owner {
+        p.out.risk(
+            "The signer is not an owner of this Safe",
+            format!(
+                "{} is not among the Safe's owners, so a signature from it does not count toward the threshold. The \
+                 run below assumes {} owners approve instead.",
+                value::checksum(&run.executor),
+                run.threshold
+            ),
+            read("the Safe's getOwners"),
+        );
+    }
+    if run.assumed.is_empty() {
+        p.out.fact(
+            "Approvals",
+            "no other approval is needed: the threshold is 1 and the signer is an owner",
+            read("the Safe's getOwners and getThreshold"),
+        );
+    } else {
+        p.out.inference(
+            "Approvals assumed",
+            format!(
+                "The run assumes {} approve this exact transaction (its hash, the signing digest): written into \
+                 the Safe's approvedHashes for it, nothing else about the Safe changed (a Safe that clears an \
+                 approval as it uses it does so here too; those writes are not shown as changes). Without enough \
+                 approvals the Safe does not execute it at all. Which owners approve does not change what it does, \
+                 unless a guard checks who they are.",
+                list(&run.assumed)
+            ),
+        );
+    }
+    if run.queued == BigUint::default() {
+        p.out.fact(
+            "Nonce",
+            format!("{}, the Safe's next: it can execute now", run.nonce),
+            read("the Safe's nonce()"),
+        );
+    } else {
+        p.out.inference(
+            "Earlier transactions assumed executed",
+            format!(
+                "The Safe is at nonce {}; this transaction's is {} ahead, so the {} transaction{} queued before it \
+                 must execute first. The run sets the Safe's nonce to this one's and assumes nothing else: what those \
+                 transactions change is not simulated.",
+                run.nonce,
+                run.queued,
+                run.queued,
+                if run.queued == BigUint::from(1u8) { "" } else { "s" }
+            ),
+        );
+    }
+    let guards = run
+        .version
+        .as_deref()
+        .is_none_or(|v| !(v.starts_with("1.0") || v.starts_with("1.1") || v.starts_with("1.2")));
+    let (guard, basis) = match (guards, run.guard_read, run.guard) {
+        (false, ..) => (
+            "none: this Safe version has no guards".to_owned(),
+            read("the Safe's VERSION()"),
+        ),
+        (true, true, Some(g)) => (
+            format!(
+                "{}: its checks before and after the call run in this simulation",
+                value::checksum(&g)
+            ),
+            read("the Safe's guard slot"),
+        ),
+        (true, true, None) => ("none set".to_owned(), read("the Safe's guard slot")),
+        (true, false, _) => (
+            "not read (getStorageAt did not answer); a guard, if any, still runs in this simulation".to_owned(),
+            Basis::inconclusive("the guard slot could not be read"),
+        ),
+    };
+    p.out.fact("Guard", guard, basis);
+}
+
+/// execTransaction's own result: whether the Safe executes the transaction,
+/// and whether its call succeeds. Returns whether no effects are to be shown.
+fn safe_outcome(run: &SafeRun, result: &CallResult, p: &mut Parts) -> bool {
+    match result {
+        CallResult::Success { output, .. } => {
+            // execTransaction returns whether the Safe's call succeeded.
+            if output.len() == 32 && output[31] == 0 && output.iter().all(|b| *b == 0) {
+                let basis = p.simulated("execTransaction's return value");
+                p.out.risk(
+                    "The Safe executes it, but its call fails",
+                    "The Safe marks the transaction failed (ExecutionFailure): the call's effects are undone, but the \
+                     nonce is used and any gas refund is still paid (shown below).",
+                    basis,
+                );
+            }
+            false
+        }
+        CallResult::Revert { output, .. } => {
+            let reason = revert_reason(output);
+            let meaning = safe_exec::refusal(&reason).map_or_else(
+                || {
+                    if run.guard.is_some() {
+                        " (not one of the Safe's own errors: its guard, or the call itself, may have refused it)"
+                            .to_owned()
+                    } else {
+                        String::new()
+                    }
+                },
+                |m| format!(": {m}"),
+            );
+            let basis = p.simulated("execTransaction's result");
+            p.out.risk(
+                "The Safe would not execute it as signed",
+                format!(
+                    "execTransaction reverts with {reason}{meaning}. Nothing happens, and the nonce stays unused; no \
+                     effects are shown."
+                ),
+                basis,
+            );
+            true
+        }
+        // Halts, refusals and inconclusive runs are reported with the
+        // call's outcome above.
+        _ => true,
+    }
+}
+
+/// The Safe's state refuses it before any run: what was read, and why.
+fn refused(run: &SafeRun, p: &mut Parts) {
+    p.on = run.on.clone();
+    p.out
+        .fact("State read at", run.on.clone(), Basis::rpc(run.on.clone()));
+    safe_facts(run, p);
+    p.out.risk(
+        "The Safe would not execute it as signed",
+        format!(
+            "{} Nothing was simulated, and no effects are shown.",
+            run.refused.as_deref().unwrap_or_default()
+        ),
+        Basis::simulated(format!("the Safe's own view functions, run on {}", run.on)),
+    );
 }

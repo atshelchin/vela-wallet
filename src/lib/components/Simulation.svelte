@@ -166,7 +166,7 @@
 			'unsupported'
 		)}
 		{@render findings(
-			'What a simulation cannot promise',
+			'Assumptions, and what a simulation cannot promise',
 			section.inferences,
 			'None.',
 			'inferences'

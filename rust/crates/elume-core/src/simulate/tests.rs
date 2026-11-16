@@ -941,7 +941,7 @@ fn drive(node: &Node, calls: Vec<Call>) -> Simulation {
         ..Settings::default()
     };
     let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
-        let sim = simulate(&ctx, &settings, 1, &calls, None, Event::Progress).await;
+        let sim = simulate(&ctx, &settings, 1, &calls, &[], None, Event::Progress).await;
         ctx.send_event(Event::Done(Box::new(sim)));
     });
     let mut events = Vec::new();

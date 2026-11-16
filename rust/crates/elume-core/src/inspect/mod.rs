@@ -33,6 +33,7 @@ mod flow_tests;
 mod permissions;
 mod rendering;
 mod report;
+mod safe_exec;
 mod signature;
 mod simulation;
 
@@ -131,6 +132,13 @@ pub enum Event {
         run: u64,
         #[facet(opaque)]
         simulation: Shared<Simulation>,
+    },
+    #[serde(skip)]
+    #[facet(skip)]
+    SafeRead {
+        run: u64,
+        #[facet(opaque)]
+        safe: Shared<Result<safe_exec::SafeRun, safe_exec::NotRun>>,
     },
     #[serde(skip)]
     #[facet(skip)]
@@ -255,6 +263,10 @@ struct ChainReads {
 pub(crate) struct SimState {
     pub plan: SimPlan,
     pub phase: SimPhase,
+    /// For a SafeTx: the Safe's state at the block and the run through its
+    /// own `execTransaction`; `Err` when that path could not be run (and
+    /// the emulation in the plan's calls is run instead), with why.
+    pub safe: Option<Shared<Result<safe_exec::SafeRun, safe_exec::NotRun>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -306,6 +318,9 @@ pub(crate) enum SimPhase {
     Waiting,
     Running(simulate::Progress),
     Done(Shared<Simulation>),
+    /// The Safe's state refuses the SafeTx before any run (`SimState::safe`
+    /// says why): nothing is simulated.
+    Refused,
 }
 
 /// One call or typed message to render with its ERC-7730 descriptor.
@@ -441,6 +456,14 @@ impl App for Inspect {
             Event::SimulationDone { run, simulation } => {
                 if let Some(sim) = sim_of(model, run) {
                     sim.phase = SimPhase::Done(simulation);
+                }
+            }
+            Event::SafeRead { run, safe } => {
+                if let Some(sim) = sim_of(model, run) {
+                    if matches!(&*safe.0, Ok(r) if r.refused.is_some()) {
+                        sim.phase = SimPhase::Refused;
+                    }
+                    sim.safe = Some(safe);
                 }
             }
             Event::SignatureReadStep { run, progress } => {
@@ -607,18 +630,28 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         .map(|plan| SimState {
             plan,
             phase: SimPhase::Waiting,
+            safe: None,
         });
+    // A SafeTx runs through the Safe's own execTransaction, from the signer.
+    let safe_tx = match outcome.as_ref().map(|c| &c.request) {
+        Ok(SignRequest::TypedData(td)) => {
+            signature::safe_call(&td.json).zip(value::address(&td.signer))
+        }
+        _ => None,
+    };
     if let Some(SimState {
         plan:
             SimPlan::Calls {
                 chain_id: Some(chain_id),
                 calls,
+                kind,
                 ..
             },
         ..
     }) = &simulation
     {
         let (chain_id, calls) = (*chain_id, calls.clone());
+        let safe_tx = safe_tx.filter(|_| matches!(kind, SimKind::SafeTx { .. }));
         let settings = Settings {
             user_rpcs: user_rpc(&inputs.rpc)
                 .map(|url| (chain_id, url))
@@ -627,14 +660,32 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             ..Settings::default()
         };
         commands.push(Command::new(move |ctx| async move {
-            let simulation =
-                simulate::simulate(&ctx, &settings, chain_id, &calls, at, |progress| {
-                    Event::SimulationStep {
+            let step = |progress| Event::SimulationStep {
+                run,
+                progress: Shared(Arc::new(progress)),
+            };
+            let (calls, assume, at) = match safe_tx {
+                None => (calls, Vec::new(), at),
+                Some((call, executor)) => {
+                    let reads = safe_exec::reads(&call);
+                    let decided = simulate::read(&ctx, &settings, chain_id, &reads, &[], at, &step)
+                        .await
+                        .map_err(safe_exec::NotRun::Unread)
+                        .and_then(|read| safe_exec::decide(&call, executor, &read));
+                    ctx.send_event(Event::SafeRead {
                         run,
-                        progress: Shared(Arc::new(progress)),
+                        safe: Shared(Arc::new(decided.clone())),
+                    });
+                    match decided {
+                        Ok(r) if r.refused.is_some() => return,
+                        // On the state the Safe was read on.
+                        Ok(r) => (vec![r.call], r.assume, Some(r.block)),
+                        Err(_) => (calls, Vec::new(), at),
                     }
-                })
-                .await;
+                }
+            };
+            let simulation =
+                simulate::simulate(&ctx, &settings, chain_id, &calls, &assume, at, &step).await;
             ctx.send_event(Event::SimulationDone {
                 run,
                 simulation: Shared(Arc::new(simulation)),

@@ -1271,6 +1271,10 @@ mod simulation {
             sim.observed
         );
         assert!(titles(&sim.unsupported).contains(&"Safe execution context"));
+        // The harness's "Safe" is a plain account: not run through a Safe's
+        // execTransaction, and said to be no Safe.
+        assert!(fact(&sim, "Not run through the Safe").is_some());
+        assert!(titles(&sim.risks).contains(&"The account does not answer as a Safe"));
 
         // A failing call: with safeTxGas and gasPrice 0, the whole execution
         // reverts (Safe's GS013); otherwise the Safe records the failure.

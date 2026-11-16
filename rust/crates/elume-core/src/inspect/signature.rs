@@ -1043,8 +1043,8 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
     if delegate {
         s.unknown(
             "What the delegatecall does beyond one run",
-            "Code run by DELEGATECALL acts as the Safe itself. The simulation runs it once, emulated, on the \
-             current state; what that code does in other states, or later through what it changed, is not known.",
+            "Code run by DELEGATECALL acts as the Safe itself. The simulation runs it once, on one block's \
+             state; what that code does in other states, or later through what it changed, is not known.",
         );
     }
 }
@@ -1063,6 +1063,15 @@ pub(crate) struct SafeCall {
     pub reverts_whole: bool,
     /// A gas price is set: the Safe also pays a gas refund.
     pub refund: bool,
+    /// The remaining fields, as signed, for executing it through the Safe.
+    pub safe_tx_gas: BigUint,
+    pub base_gas: BigUint,
+    pub gas_price: BigUint,
+    pub gas_token: [u8; 20],
+    pub refund_receiver: [u8; 20],
+    pub nonce: BigUint,
+    /// The signing digest: the SafeTx hash the Safe checks approvals against.
+    pub digest: [u8; 32],
 }
 
 /// The call a recognized SafeTx makes, when its digest can be computed.
@@ -1090,6 +1099,13 @@ pub(crate) fn safe_call(json: &str) -> Option<SafeCall> {
         reverts_whole: uint(&m["safeTxGas"]) == BigUint::default()
             && uint(&m["gasPrice"]) == BigUint::default(),
         refund: uint(&m["gasPrice"]) > BigUint::default(),
+        safe_tx_gas: uint(&m["safeTxGas"]),
+        base_gas: uint(&m["baseGas"]),
+        gas_price: uint(&m["gasPrice"]),
+        gas_token: address_of(&m["gasToken"])?,
+        refund_receiver: address_of(&m["refundReceiver"])?,
+        nonce: uint(&m["nonce"]),
+        digest: hashes.digest,
     })
 }
 

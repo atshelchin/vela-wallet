@@ -234,6 +234,15 @@ pub struct Prestate {
     pub ancestors: BTreeMap<u64, ([u8; 32], [u8; 32])>,
 }
 
+/// A storage value a simulation assumes in place of the chain's: a stated
+/// premise of the run (another owner's approval, say), never a read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Assumed {
+    pub account: [u8; 20],
+    pub slot: [u8; 32],
+    pub value: [u8; 32],
+}
+
 /// State a run read that the prestate lacks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Need {
@@ -369,6 +378,7 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
     settings: &Settings,
     chain_id: u64,
     calls: &[Call],
+    assume: &[Assumed],
     at: Option<u64>,
     progress: impl Fn(Progress) -> Ev,
 ) -> Simulation {
@@ -398,7 +408,10 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
         max_reads: MAX_READS,
         state: latest,
     };
-    pinned(ctx, &rpcs, chain_id, calls, &env, &mut sim, &progress, true).await;
+    pinned(
+        ctx, &rpcs, chain_id, calls, assume, &env, &mut sim, &progress, true,
+    )
+    .await;
     sim
 }
 
@@ -542,7 +555,15 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
         state: parent,
     };
     pinned(
-        ctx, &rpcs, chain_id, calls, &env, &mut sim, &progress, false,
+        ctx,
+        &rpcs,
+        chain_id,
+        calls,
+        &[],
+        &env,
+        &mut sim,
+        &progress,
+        false,
     )
     .await;
     sim
@@ -570,6 +591,7 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
     rpcs: &Rpcs,
     chain_id: u64,
     calls: &[Call],
+    assume: &[Assumed],
     env: &Env,
     sim: &mut Simulation,
     progress: &impl Fn(Progress) -> Ev,
@@ -581,6 +603,10 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
     let mut pre = Prestate::default();
     pre.ancestors
         .insert(env.state.number, (env.state.hash, env.state.parent_hash));
+    // Assumed values stand in for the chain's: never read over RPC.
+    for a in assume {
+        pre.storage.insert((a.account, a.slot), a.value);
+    }
     let mut s = Session {
         ctx,
         rpcs,

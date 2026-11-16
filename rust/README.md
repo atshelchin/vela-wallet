@@ -567,22 +567,50 @@ shows about it, and what stays unknown, each with its basis
   token's own *claim*), whether the spender has code, and deadlines against
   the block's time. A failed read shows nothing but why. What the chain
   answered is removed from the unknowns; the rest stays listed.
-- **A Safe transaction** is also simulated as the Safe calling its target
-  (not its signatures, threshold, nonce, guard or refund), its target is
-  contract-checked and its calldata decoded; with `safeTxGas` and `gasPrice`
-  0 a failing call reverts the whole execution and leaves the nonce unused,
-  otherwise the Safe records the failure and uses the nonce (Safe 1.3.0 and
-  1.4.1's rule, GS013; older Safes may differ). A **DELEGATECALL** is
-  *emulated*: the Safe is called with the target's code in place of its
-  own, for that one call, so the code runs with the Safe's address, storage
-  and balance (`simulate::Call::code_of`; the Safe's code is restored after).
-  It differs from the real execution in what the output says: the caller
-  that code sees is the signer, standing in for the executor; reading the
-  Safe's own code from inside (`EXTCODESIZE`/`EXTCODECOPY` of its address)
-  gives the target's; the Safe's checks, guard and refund are not run. The
-  Safe's storage changes are listed, and slot 0 changing (a Safe proxy's
-  implementation, per its published source) is a risk: "The Safe's
-  implementation changes".
+- **A Safe transaction** is also simulated through the Safe's own
+  `execTransaction` (`inspect/safe_exec.rs`), sent by the signer (standing
+  in for whoever executes it), on the state of one block: the Safe's
+  signature checks, threshold, nonce, guard (before and after the call) and
+  refund code run as on chain, and a DELEGATECALL runs the target's code in
+  the Safe's own context. First the Safe's `getOwners`, `getThreshold`,
+  `nonce`, `VERSION`, its guard slot and its own `getTransactionHash` are
+  read at that block. Nothing is simulated, and the Safe "would not execute
+  it as signed", when the Safe computes a different hash for the
+  transaction (its domain, chain or version differs) or its nonce is
+  already used. Otherwise the other owners' approvals are **assumed**, and
+  named: written as Safe's approved hashes (`v = 1` signatures,
+  `approvedHashes[owner][hash]`, slot 8) for exactly this transaction's
+  hash, the executor's own approval counting by sending it. A nonce ahead
+  of the Safe's is run with the Safe's nonce set to it, the queued
+  transactions before it assumed executed, their effects not simulated.
+  When `execTransaction` reverts (an owner's approval missing, a guard
+  refusing, GS013's whole-execution revert), it "would not execute it as
+  signed" and no effects are shown; when it returns false, the Safe marks
+  the transaction failed (the nonce used, any refund paid). A signer that
+  is not an owner is flagged; its signature does not count, and the run
+  assumes enough owners' approvals instead. The Safe's storage changes are
+  listed (slot 0, its implementation, changing is the risk "The Safe's
+  implementation changes"; slot 5 is its nonce); writes to the assumed
+  approvals (Safe 1.1.1 clears an approved hash as it uses it) are not
+  shown as changes. Remaining limits, in the output: the executor is the
+  signer (a guard restricting executors can decide differently); a guard
+  sees approved-hash signatures, not the owners' real ones; GASPRICE reads 0,
+  so a refund in ETH pays nothing here. Checked against real Safes: the
+  slots (nonce 5, threshold 4, owner count 3) against their view functions
+  on Safe 1.1.1 and 1.3.0, the guard slot's constant in the deployed 1.3.0
+  and 1.4.1 code, and the four Safe incidents below run through
+  `execTransaction` with their checks passing;
+  `safe_execution_path_decides_what_can_execute` varies WazirX's recorded
+  Safe (a used nonce, a nonce
+  ahead, a domain the Safe does not use, a non-owner signer, a guard that
+  reverts, one that allows it), each either executing or refused with no
+  effects. When the account does not answer as a Safe, the call is
+  *emulated* instead, with the risk "The account does not answer as a
+  Safe" (a SafeTx signed for it executes only if it works like one): the
+  Safe calling its target, or for a DELEGATECALL the Safe called with the
+  target's code in place of its own (`simulate::Call::code_of`), its checks,
+  guard and refund not run; the same emulation, without that risk, when the
+  Safe's state could not be read.
 
 **Permissions a call grants, and what it does** (`inspect/permissions.rs`),
 from the request alone, for transactions, batch calls, user operations'
@@ -733,11 +761,15 @@ the simulation changed is compared.
 All 22 replay. What they show at their own block, asserted per fixture
 (`observed_at_block`):
 
-- **Bybit** and **WazirX**: the SafeTx DELEGATECALL, emulated, changes the
-  Safe's slot 0, its implementation: from the Safe 1.1.1 singleton to
-  `0xbdd0…9516` (Bybit), from the 1.3.0 singleton to `0xef27…5fc6` (WazirX),
-  the values the chain recorded; the risk "The Safe's implementation
-  changes".
+- **Bybit**, **WazirX** and **Radiant** (Arbitrum, BNB): each SafeTx runs
+  through the Safe's own `execTransaction` (Bybit Safe 1.1.1, 3 of 6
+  owners; WazirX 1.3.0, 4 of 6; Radiant 1.3.0, 3 of 11), the other owners'
+  approvals assumed and named, its checks passing. Bybit's and WazirX's
+  DELEGATECALL changes the Safe's slot 0, its implementation: from the Safe
+  1.1.1 singleton to `0xbdd0…9516` (Bybit), from the 1.3.0 singleton to
+  `0xef27…5fc6` (WazirX), the values the chain recorded; the risk "The
+  Safe's implementation changes". Each Safe's nonce goes up by one, as on
+  chain.
 - **spWETH, PEPE/APU and Balancer** permits: "The spender has no code" at the
   block before (spWETH's spender was created in the drain transaction).
 - **Approvals** (`approve`, `increaseAllowance`, the EIP-7702 batch): the
@@ -746,7 +778,7 @@ All 22 replay. What they show at their own block, asserted per fixture
   own at that block; Safe, token and Permit2 nonces and Seaport counters are
   the current ones.
 - **Every simulated case** (14: Safe transactions and plain transactions)
-  succeeds, as the mined transaction did, and each of its 28 storage changes
+  succeeds, as the mined transaction did, and each of its 32 storage changes
   equals the chain's value after the incident transaction.
 
 Three kinds of claim stay apart, in the fixtures and in the test's output:

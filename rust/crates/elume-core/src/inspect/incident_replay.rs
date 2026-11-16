@@ -52,7 +52,7 @@ fn key(method: &str, params: &str, chain_id: u64) -> String {
 fn drive(
     incident: &Value,
     answer: &mut dyn FnMut(u64, &str, &str) -> RpcResponse,
-) -> (Report, Option<Simulation>) {
+) -> (Report, Option<Simulation>, Option<safe_exec::SafeRun>) {
     let chain = incident["chainId"].as_u64().unwrap_or(1);
     let at = incident["block"].as_u64().unwrap() - 1;
     let mut model = Model::default();
@@ -110,8 +110,14 @@ fn drive(
             SimPhase::Done(sim) => Some((*sim.0).clone()),
             _ => None,
         });
+    let safe = model
+        .last
+        .as_ref()
+        .and_then(|l| l.simulation.as_ref())
+        .and_then(|s| s.safe.as_ref())
+        .and_then(|s| s.0.as_ref().as_ref().ok().cloned());
     match Inspect.view(&model).result {
-        ResultView::Classified(report) => (report, simulation),
+        ResultView::Classified(report) => (report, simulation, safe),
         other => panic!("{}: {other:?}", incident["id"]),
     }
 }
@@ -243,7 +249,17 @@ fn record_incident_replays() {
 /// Each recorded incident through the whole product, from its recording:
 /// the incident, the report, the simulation as run, and the incident
 /// transaction's own state diff (prestateTracer, diff mode).
-pub(super) fn replayed() -> Vec<(Value, Report, Option<Simulation>, Value)> {
+/// One replayed incident: the incident, the report, the simulation as run,
+/// the Safe run (for a SafeTx), and the chain's own state diff.
+pub(super) type Replayed = (
+    Value,
+    Report,
+    Option<Simulation>,
+    Option<safe_exec::SafeRun>,
+    Value,
+);
+
+pub(super) fn replayed() -> Vec<Replayed> {
     let mut out = Vec::new();
     for incident in incidents() {
         let id = incident["id"].as_str().unwrap();
@@ -265,9 +281,9 @@ pub(super) fn replayed() -> Vec<(Value, Report, Option<Simulation>, Value)> {
                 from_json,
             )
         };
-        let (report, simulation) = drive(&incident, &mut replay);
+        let (report, simulation, safe) = drive(&incident, &mut replay);
         let chain_diff = recorded["chain_diff"]["result"].clone();
-        out.push((incident, report, simulation, chain_diff));
+        out.push((incident, report, simulation, safe, chain_diff));
     }
     out
 }
@@ -277,7 +293,11 @@ pub(super) fn replayed() -> Vec<(Value, Report, Option<Simulation>, Value)> {
 /// the transaction. (agree, later, notes): `later` counts values the chain
 /// shows changed again or not at all, which the incident's own later steps
 /// (a drain, the allowance spent) explain; they are not agreement.
-fn compare(simulation: &Simulation, chain_diff: &Value) -> (usize, usize, Vec<String>) {
+fn compare(
+    simulation: &Simulation,
+    chain_diff: &Value,
+    safe: Option<&safe_exec::SafeRun>,
+) -> (usize, usize, Vec<String>) {
     let (mut agree, mut later, mut notes) = (0, 0, Vec::new());
     let Ok(report) = &simulation.result else {
         return (0, 0, vec!["no simulation result".into()]);
@@ -289,6 +309,14 @@ fn compare(simulation: &Simulation, chain_diff: &Value) -> (usize, usize, Vec<St
     for (account, d) in &diff.accounts {
         let a = crate::clear_signing::value::hex(account);
         for (slot, (_, after)) in &d.storage {
+            // Assumed approvals are the run's premise, not chain state.
+            if safe.is_some_and(|r| {
+                r.assume
+                    .iter()
+                    .any(|x| x.account == *account && x.slot == *slot)
+            }) {
+                continue;
+            }
             let slot_hex = crate::clear_signing::value::hex(slot);
             let find = |side: &Value| {
                 side.as_object()
@@ -332,7 +360,7 @@ fn incident_replays() {
     let replays = replayed();
     assert_eq!(replays.len(), 22, "every incident has a recording");
     let mut table = Vec::new();
-    for (incident, report, simulation, chain_diff) in replays {
+    for (incident, report, simulation, safe, chain_diff) in replays {
         let id = incident["id"].as_str().unwrap();
         let titles = |f: &[Finding]| f.iter().map(|x| x.title.clone()).collect::<Vec<_>>();
         let expect = |k: &str| -> Vec<String> {
@@ -400,7 +428,38 @@ fn incident_replays() {
                 .map(|f| f.value.clone())
                 .unwrap_or_default();
             assert_eq!(outcome, "succeeds", "{id}: the mined transaction succeeded");
-            let (agree, differ, notes) = compare(simulation.as_ref().unwrap(), &chain_diff);
+            if incident["kind"] == "safe" {
+                // Run through the Safe's own execTransaction, never the
+                // emulation: its checks passed, with the approvals assumed.
+                let label = |l: &str| {
+                    sim.facts
+                        .iter()
+                        .find(|f| f.label == l)
+                        .map(|f| f.value.clone())
+                };
+                assert!(
+                    label("Not run through the Safe").is_none(),
+                    "{id}: {:?}",
+                    label("Not run through the Safe")
+                );
+                let owners = label("Owners and threshold")
+                    .unwrap_or_else(|| panic!("{id}: not run through the Safe"));
+                seen.push(format!(
+                    "executed through execTransaction ({})",
+                    owners.split(':').next().unwrap_or_default()
+                ));
+                if let Some(n) = label("Nonce") {
+                    seen.push(format!("nonce {n}"));
+                }
+                assert!(
+                    sim.inferences
+                        .iter()
+                        .any(|i| i.title == "Approvals assumed"),
+                    "{id}: the approvals it rests on are not named"
+                );
+            }
+            let (agree, differ, notes) =
+                compare(simulation.as_ref().unwrap(), &chain_diff, safe.as_ref());
             assert_eq!(differ, 0, "{id}: {notes:?}");
             seen.push(format!("{agree} storage value(s) as the chain recorded"));
             for want in expect("simulation_risks") {
@@ -425,5 +484,187 @@ fn incident_replays() {
     }
     for line in &table {
         println!("REPLAY {line}");
+    }
+}
+
+/// The recorded answers for one incident.
+fn recorded_answers(id: &str) -> serde_json::Map<String, Value> {
+    let file = std::fs::File::open(format!("{}/{id}.json.gz", replay_dir())).unwrap();
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(file)
+        .read_to_string(&mut text)
+        .unwrap();
+    let recorded: Value = serde_json::from_str(&text).unwrap();
+    recorded["answers"].as_object().unwrap().clone()
+}
+
+/// The incident with its SafeTx changed by `edit` (message, domain) and,
+/// optionally, signed by someone else.
+fn variant(id: &str, signer: Option<&str>, edit: impl Fn(&mut Value)) -> Value {
+    let mut incident = incidents().into_iter().find(|i| i["id"] == id).unwrap();
+    let mut typed: Value =
+        serde_json::from_str(incident["request"]["params"][1].as_str().unwrap()).unwrap();
+    edit(&mut typed);
+    incident["request"]["params"][1] = Value::String(typed.to_string());
+    if let Some(s) = signer {
+        incident["request"]["params"][0] = Value::String(s.into());
+    }
+    incident
+}
+
+/// Whether the Safe's execution path, run for real, changes what is shown:
+/// the nonce, the hash, who executes, and a guard, each varied on the
+/// recorded state of a real Safe (WazirX's, Safe 1.3.0, 4 of 6). Every
+/// variant either shows effects the Safe would carry out, or says it would
+/// not execute and shows none.
+#[test]
+fn safe_execution_path_decides_what_can_execute() {
+    const ID: &str = "wazirx-2024";
+    const SAFE: &str = "0x27fd43babfbe83a81d14665b1a6fb8030a60c9b4";
+    const STRANGER: &str = "0x00000000000000000000000000000000000a11ce";
+    const GUARD: &str = "0x6a7d000000000000000000000000000000006a7d";
+    let guard_slot = crate::clear_signing::value::hex(&safe_exec::GUARD_SLOT);
+    let answers = recorded_answers(ID);
+
+    // Recorded answers, with a guard installed (`guard_code`) and empty
+    // accounts for the addresses the recording never read.
+    let run = |incident: &Value, guard_code: Option<&str>| {
+        let mut answer = |chain: u64, method: &str, params: &str| {
+            let p: Value = serde_json::from_str(params).unwrap();
+            let who = p[0].as_str().unwrap_or_default().to_ascii_lowercase();
+            let result = |v: Value| RpcResponse::Result {
+                json: v.to_string(),
+            };
+            if let Some(code) = guard_code {
+                if method == "eth_getStorageAt" && who == SAFE && p[1] == guard_slot.as_str() {
+                    return result(json!(format!("0x{:0>64}", &GUARD[2..])));
+                }
+                if who == GUARD {
+                    return match method {
+                        "eth_getCode" => result(json!(code)),
+                        _ => result(json!("0x0")),
+                    };
+                }
+            }
+            if who == STRANGER {
+                return match method {
+                    "eth_getCode" => result(json!("0x")),
+                    _ => result(json!("0x0")),
+                };
+            }
+            answers.get(&key(method, params, chain)).map_or(
+                RpcResponse::Failed {
+                    reason: format!("not recorded: {method} {params}"),
+                },
+                from_json,
+            )
+        };
+        let (report, _, safe) = drive(incident, &mut answer);
+        let sim = report.simulation.expect("a simulation section");
+        let titles = |f: &[Finding]| f.iter().map(|x| x.title.clone()).collect::<Vec<_>>();
+        for r in sim
+            .risks
+            .iter()
+            .filter(|r| r.title.starts_with("The Safe would not"))
+        {
+            println!("SAFE PATH   └ {}", r.detail);
+        }
+        (
+            sim.clone(),
+            titles(&sim.risks),
+            titles(&sim.inferences),
+            safe,
+        )
+    };
+    let refused = "The Safe would not execute it as signed";
+    let label = |sim: &super::simulation::SimulationSection, l: &str| {
+        sim.facts
+            .iter()
+            .find(|f| f.label == l)
+            .map(|f| f.value.clone())
+    };
+    let mut table = Vec::new();
+
+    // As signed: executes; the implementation changes.
+    let original = variant(ID, None, |_| {});
+    let (sim, risks, inferences, _) = run(&original, None);
+    assert!(
+        risks.contains(&"The Safe's implementation changes".into()),
+        "{risks:?}"
+    );
+    assert!(!risks.contains(&refused.into()));
+    assert!(inferences.contains(&"Approvals assumed".into()));
+    assert!(label(&sim, "Guard").is_some_and(|g| g == "none set"));
+    table.push("as signed: executes, implementation changes");
+
+    // A used nonce: refused before any run, no effects.
+    let stale = variant(ID, None, |t| t["message"]["nonce"] = json!("1717"));
+    let (sim, risks, _, safe) = run(&stale, None);
+    assert!(risks.contains(&refused.into()), "{risks:?}");
+    assert!(safe.unwrap().refused.unwrap().contains("already used"));
+    assert!(sim.storage.is_empty() && sim.observed.is_empty() && sim.movements.is_empty());
+    assert!(!risks.contains(&"The Safe's implementation changes".into()));
+    table.push("nonce already used: would not execute, no effects");
+
+    // A nonce ahead: executes once the queued transaction has, assumed.
+    let ahead = variant(ID, None, |t| t["message"]["nonce"] = json!("1719"));
+    let (_, risks, inferences, safe) = run(&ahead, None);
+    assert!(
+        inferences.contains(&"Earlier transactions assumed executed".into()),
+        "{inferences:?}"
+    );
+    assert!(
+        risks.contains(&"The Safe's implementation changes".into()),
+        "{risks:?}"
+    );
+    assert_eq!(safe.unwrap().queued, 1u8.into());
+    table.push("nonce one ahead: executes, the queued one assumed executed (named)");
+
+    // A domain the Safe does not compute (no chainId, as Safe 1.1.1
+    // signs): the signature does not authorize it, refused.
+    let other_domain = variant(ID, None, |t| {
+        t["types"]["EIP712Domain"] = json!([{ "name": "verifyingContract", "type": "address" }]);
+        t["domain"] = json!({ "verifyingContract": t["domain"]["verifyingContract"] });
+    });
+    let (_, risks, _, safe) = run(&other_domain, None);
+    assert!(risks.contains(&refused.into()), "{risks:?}");
+    assert!(safe.unwrap().refused.unwrap().contains("The Safe computes"));
+    table.push("domain the Safe does not use: would not execute (hash differs)");
+
+    // Executed by a non-owner: its signature does not count; four owners'
+    // approvals are assumed instead, and the effect is the same.
+    let stranger = variant(ID, Some(STRANGER), |_| {});
+    let (_, risks, _, safe) = run(&stranger, None);
+    let safe = safe.unwrap();
+    assert!(
+        risks.contains(&"The signer is not an owner of this Safe".into()),
+        "{risks:?}"
+    );
+    assert!(
+        risks.contains(&"The Safe's implementation changes".into()),
+        "{risks:?}"
+    );
+    assert_eq!(safe.assumed.len(), 4);
+    table.push("signed by a non-owner: flagged; executes only with 4 assumed approvals");
+
+    // A guard that refuses: the Safe would not execute it.
+    let (sim, risks, _, _) = run(&original, Some("0x60006000fd"));
+    assert!(risks.contains(&refused.into()), "{risks:?}");
+    assert!(!risks.contains(&"The Safe's implementation changes".into()));
+    assert!(sim.storage.is_empty());
+    assert!(label(&sim, "Guard").is_some_and(|g| g.to_ascii_lowercase().starts_with(GUARD)));
+    table.push("a guard that reverts: would not execute, no effects");
+
+    // A guard that allows it: executes, with the guard run.
+    let (_, risks, _, _) = run(&original, Some("0x00"));
+    assert!(!risks.contains(&refused.into()), "{risks:?}");
+    assert!(
+        risks.contains(&"The Safe's implementation changes".into()),
+        "{risks:?}"
+    );
+    table.push("a guard that allows it: executes, guard run");
+
+    for line in table {
+        println!("SAFE PATH {line}");
     }
 }

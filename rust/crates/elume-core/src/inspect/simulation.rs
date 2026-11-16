@@ -410,7 +410,18 @@ fn describe(
     let factory_caller = deploys_account
         .then(|| calls.first().map(|c| c.from))
         .flatten();
-    unsupported(report, chain_id, sim.run_block, kind, factory_caller, p);
+    let execute_user_op = calls
+        .last()
+        .is_some_and(|c| c.data.starts_with(&[0x8d, 0xd7, 0x71, 0x2f]));
+    unsupported(
+        report,
+        chain_id,
+        sim.run_block,
+        kind,
+        factory_caller,
+        execute_user_op,
+        p,
+    );
 
     p.out.inference(
         "What a simulation cannot promise",
@@ -795,6 +806,7 @@ fn unsupported(
     block: u64,
     kind: SimKind,
     factory_caller: Option<[u8; 20]>,
+    execute_user_op: bool,
     p: &mut Parts,
 ) {
     let rules = format!("{:?}", simulate::spec(chain_id, block));
@@ -862,6 +874,14 @@ fn unsupported(
                          a failure.",
                         factory_caller.map_or_else(|| "a contract".into(), |a| value::hex(&a))
                     ),
+                );
+            }
+            if execute_user_op {
+                p.unsupported(
+                    "executeUserOp",
+                    "The callData starts with executeUserOp, so the account is called with the whole operation and \
+                     its hash, computed here as the EntryPoint does; its signature field is the request's (empty for \
+                     an operation still to be signed).",
                 );
             }
             p.unsupported(

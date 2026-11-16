@@ -1023,8 +1023,20 @@ mod simulation {
             "{unsupported:?}"
         );
         assert!(unsupported.contains(&"Validation not run"));
+        assert!(!unsupported.contains(&"executeUserOp"));
+        // executeUserOp: the account gets the whole operation and its hash.
         let sim = run(&op("0x8dd7712f"));
-        assert!(sim.skipped.as_deref().unwrap().contains("executeUserOp"));
+        assert!(sim.skipped.is_none(), "{:?}", sim.skipped);
+        assert!(titles(&sim.unsupported).contains(&"executeUserOp"));
+        // For an unknown EntryPoint, the hash cannot be computed.
+        let mut unknown = op("0x8dd7712f");
+        unknown["params"][1] = json!(FEE);
+        let sim = run(&unknown);
+        assert!(
+            sim.skipped.as_deref().unwrap().contains("executeUserOp"),
+            "{:?}",
+            sim.skipped
+        );
     }
 
     /// Validation is not run, and on mainnet accounts that depend on it

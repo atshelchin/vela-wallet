@@ -15,6 +15,7 @@ pub mod clear_signing;
 pub mod contract_source;
 pub mod crosscheck;
 pub mod eip712;
+pub mod erc4337;
 pub mod inspect;
 pub mod nested;
 pub mod readable;

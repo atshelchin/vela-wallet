@@ -116,8 +116,10 @@ pub enum Strategy {
     Blind,
 }
 
+/// One request per inspection: its variants' sizes do not matter.
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
+#[allow(clippy::large_enum_variant)]
 pub enum SignRequest {
     Transaction(Transaction),
     Calls(CallBatch),
@@ -350,8 +352,24 @@ pub struct UserOperation {
     /// (0x7702 then zeros): the sender is an EIP-7702 account, not deployed;
     /// `factory_data`, if any, is a call the EntryPoint makes to initialize it.
     pub eip7702_marker: bool,
+    /// The operation as an EntryPoint v0.7+ packs it (what an account
+    /// receives with `executeUserOp`); `None` for v0.6, Safe's SafeOp, or
+    /// when a field it needs is missing.
+    pub packed: Option<PackedFields>,
     pub paymaster: Option<String>,
     pub chain_id: Option<u64>,
+}
+
+/// A v0.7+ operation's packed fields, as 0x-hex.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PackedFields {
+    pub init_code: String,
+    pub account_gas_limits: String,
+    pub pre_verification_gas: String,
+    pub gas_fees: String,
+    pub paymaster_and_data: String,
+    /// `"0x"` when the request carries none (an operation still to sign).
+    pub signature: String,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

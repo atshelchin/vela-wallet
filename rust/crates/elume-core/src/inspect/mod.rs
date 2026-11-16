@@ -957,6 +957,71 @@ fn readings(classified: &Classified, fallback: Option<u64>) -> Vec<Reading> {
     }
 }
 
+/// The call an EntryPoint v0.7+ makes for callData starting with
+/// `executeUserOp`: `executeUserOp(packedOp, userOpHash)`, the hash computed
+/// as that EntryPoint version does (checked against each EntryPoint's own
+/// getUserOpHash, `erc4337`).
+fn execute_user_op_call(
+    op: &crate::sign_request::UserOperation,
+    entry_point: [u8; 20],
+    chain_id: Option<u64>,
+) -> Result<Vec<u8>, String> {
+    use crate::erc4337::{PackedOp, execute_user_op, user_op_hash_v07, user_op_hash_v08};
+    use crate::sign_request::EntryPointVersion as V;
+    let unsupported = |why: &str| {
+        format!(
+            "the callData uses executeUserOp, which the EntryPoint calls with the whole packed operation and its \
+             hash; {why}"
+        )
+    };
+    let Some(version) = op.entry_point_version.filter(|v| *v != V::V06) else {
+        return Err(unsupported(
+            "the EntryPoint is not a known v0.7 or later deployment",
+        ));
+    };
+    let Some(p) = &op.packed else {
+        return Err(unsupported(
+            "the request lacks fields the account would receive",
+        ));
+    };
+    let Some(chain_id) = chain_id else {
+        return Err(unsupported("its hash needs the chain, and none is known"));
+    };
+    let bytes = |h: &str| value::decode_hex(h).unwrap_or_default();
+    let word = |h: &str| -> Option<[u8; 32]> { value::decode_hex(h)?.try_into().ok() };
+    let (Some(sender), Some(account_gas_limits), Some(gas_fees)) = (
+        value::address(&op.sender),
+        word(&p.account_gas_limits),
+        word(&p.gas_fees),
+    ) else {
+        return Err(unsupported("its packed fields are malformed"));
+    };
+    let uint = |h: &str| {
+        value::parse_bigint(h)
+            .and_then(|n| n.to_biguint())
+            .unwrap_or_default()
+    };
+    let packed = PackedOp {
+        sender,
+        nonce: uint(&op.nonce),
+        init_code: bytes(&p.init_code),
+        call_data: bytes(&op.call_data),
+        account_gas_limits,
+        pre_verification_gas: uint(&p.pre_verification_gas),
+        gas_fees,
+        paymaster_and_data: bytes(&p.paymaster_and_data),
+        signature: bytes(&p.signature),
+    };
+    let hash = match version {
+        V::V07 => Some(user_op_hash_v07(&packed, entry_point, chain_id)),
+        _ => user_op_hash_v08(&packed, entry_point, chain_id),
+    }
+    .ok_or_else(|| {
+        unsupported("an EIP-7702 sender's hash covers its delegate, which is not read here")
+    })?;
+    Ok(execute_user_op(&packed, hash))
+}
+
 /// The contract a canonical EntryPoint has call factories: its first
 /// creation (`CREATE` at nonce 1). Checked on Ethereum mainnet (November
 /// 2026) for v0.6 to v0.9: each EntryPoint's nonce is 2 and its code embeds
@@ -1059,20 +1124,20 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                         .into(),
                 ));
             }
-            // EntryPoint v0.7+: callData starting with executeUserOp is not
-            // forwarded as is; the account gets executeUserOp(packedOp, hash).
-            if op.call_data.to_ascii_lowercase().starts_with("0x8dd7712f") {
-                return Some(SimPlan::Unsupported(
-                    "the callData uses executeUserOp, which the EntryPoint calls with the whole packed operation \
-                     and its hash, not as given; that is not simulated yet"
-                        .into(),
-                ));
-            }
             let Some(entry_point) = op.entry_point.as_deref().and_then(address) else {
                 return Some(SimPlan::Unsupported(
                     "the request does not name the EntryPoint, which calls the account".into(),
                 ));
             };
+            // EntryPoint v0.7+: callData starting with executeUserOp is not
+            // forwarded as is; the account gets executeUserOp(packedOp, hash).
+            let mut call_data = data(Some(&op.call_data));
+            if op.call_data.to_ascii_lowercase().starts_with("0x8dd7712f") {
+                match execute_user_op_call(op, entry_point, op.chain_id.or(fallback)) {
+                    Ok(d) => call_data = d,
+                    Err(reason) => return Some(SimPlan::Unsupported(reason)),
+                }
+            }
             let mut calls = Vec::new();
             if op.deploys_account {
                 // The EntryPoint has its SenderCreator call the factory; a
@@ -1099,7 +1164,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                 from: entry_point,
                 to: Some(sender),
                 value: BigUint::default(),
-                data: data(Some(&op.call_data)),
+                data: call_data,
                 ..simulate::Call::default()
             });
             Some(SimPlan::Calls {
@@ -1281,6 +1346,41 @@ fn settings_error(inputs: &Inputs) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A v0.7 bundler request, packed and hashed here, gives the account
+    /// exactly the call the EntryPoint makes: the fixture's executeUserOp,
+    /// whose hash is EntryPoint v0.7's own getUserOpHash on mainnet.
+    #[test]
+    fn execute_user_op_from_a_bundler_request_matches_the_chain() {
+        let f: serde_json::Value =
+            serde_json::from_str(include_str!("../erc4337/fixtures/user_op_hashes.json")).unwrap();
+        let case = &f["cases"][1];
+        let op = &case["op"];
+        let init = op["initCode"].as_str().unwrap();
+        let pm = op["paymasterAndData"].as_str().unwrap();
+        let limits = op["accountGasLimits"].as_str().unwrap();
+        let fees = op["gasFees"].as_str().unwrap();
+        let half = |h: &str, high: bool| format!("0x{}", if high { &h[2..34] } else { &h[34..] });
+        let request = serde_json::json!({ "method": "eth_sendUserOperation", "params": [{
+            "sender": op["sender"], "nonce": format!("0x{:x}", op["nonce"].as_str().unwrap().parse::<u128>().unwrap()),
+            "factory": &init[..42], "factoryData": format!("0x{}", &init[42..]),
+            "callData": op["callData"],
+            "verificationGasLimit": half(limits, true), "callGasLimit": half(limits, false),
+            "preVerificationGas": format!("0x{:x}", op["preVerificationGas"].as_u64().unwrap()),
+            "maxPriorityFeePerGas": half(fees, true), "maxFeePerGas": half(fees, false),
+            "paymaster": &pm[..42],
+            "paymasterVerificationGasLimit": format!("0x{}", &pm[42..74]),
+            "paymasterPostOpGasLimit": format!("0x{}", &pm[74..106]),
+            "signature": op["signature"]
+        }, f["entryPoints"]["0.7"]] });
+        let classified = crate::sign_request::classify(&request.to_string()).unwrap();
+        let crate::sign_request::SignRequest::UserOperation(op) = &classified.request else {
+            panic!()
+        };
+        let entry_point = value::address(f["entryPoints"]["0.7"].as_str().unwrap()).unwrap();
+        let data = execute_user_op_call(op, entry_point, Some(1)).unwrap();
+        assert_eq!(value::hex(&data), case["executeUserOp"].as_str().unwrap());
+    }
 
     fn inspect_input(input: &str) -> (Model, ViewModel, Command<Effect, Event>) {
         let mut model = Model::default();

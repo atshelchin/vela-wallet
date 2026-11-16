@@ -165,9 +165,10 @@ once; run again, until a run needs nothing new. Only that run counts.
   shows nothing taking effect. User operations run as the EntryPoint calling
   the account, without validation, prefund or paymaster, and a call that
   fails there is inconclusive (see the results below); one that deploys its
-  account first has the factory called as the EntryPoint would. Not
-  simulated yet: `executeUserOp` call data, EntryPoint v0.8's EIP-7702
-  `initCode` marker with an initialization call, and EIP-7702
+  account first has the factory called as the EntryPoint would, and one
+  whose `callData` uses `executeUserOp` gets the whole operation and its
+  hash, as the EntryPoint passes them. Not simulated yet: EntryPoint v0.8's
+  EIP-7702 `initCode` marker with an initialization call, and EIP-7702
   authorizations.
 
 ### Contract creation
@@ -403,14 +404,26 @@ How it got there, kept as 18 fixtures, all now required to stay matched:
   hold it; with the fix undone, `replay_regression_fixtures` fails.
 
 **ERC-4337 account deployment** against the 6 `4337-deploy` bundles' 6
-operations: 3 approximated, 3 not (their `callData` uses `executeUserOp`).
-Of the 3: deployment agrees 3/3 (the factory, called from the SenderCreator,
-creates the sender and the chain's `AccountDeployed` names it), success
-agrees 3/3, execution logs agree 3/3. Three operations is a thin
-denominator: it shows the factory path works for these factories (all
-EntryPoint v0.7), not for factories in general; a factory that checks more
-than its caller, or needs the verification gas limit, can behave otherwise,
-and Inspect then says inconclusive, not failed. The six exploratory reverts
+operations: all 6 approximated, 3 of them through `executeUserOp` (the
+account called with the whole packed operation and its `userOpHash`, as
+the EntryPoint calls it). Deployment agrees 6/6 (the factory, called from
+the SenderCreator, creates the sender and the chain's `AccountDeployed`
+names it), success agrees 6/6, execution logs agree 6/6. Six operations is a
+thin denominator: it shows the factory and `executeUserOp` paths work for
+these accounts and factories (all EntryPoint v0.7), not in general; a factory
+that checks more than its caller, or needs the verification gas limit, can
+behave otherwise, and Inspect then says inconclusive, not failed.
+
+**`userOpHash`** (`crate::erc4337`, which builds the `executeUserOp` call):
+equal to each canonical EntryPoint's own `getUserOpHash` (v0.6, v0.7, v0.8,
+v0.9; an `eth_call` on Ethereum mainnet, `erc4337/fixtures/user_op_hashes.json`
+from `rust/tools/sim-replay/user-op-hashes.mjs`) for two test operations,
+one with initCode, paymaster and signature; the `executeUserOp` calldata is
+byte for byte ethers'; a bundler request packed here gives exactly that
+calldata; and in the corpora, every v0.7+ operation's hash computed here is
+the one its `UserOperationEvent` reports (11/11). An EIP-7702 sender's v0.8
+hash covers its delegate's address, read from the chain, and is not
+computed here. The six exploratory reverts
 above remain exploratory: they rest on a slot value an RPC gave at block
 boundaries, and are not counted as confirmed simulation failures.
 
@@ -456,10 +469,14 @@ What a simulation does not model, each also stated in Inspect's output:
   fees on chain. Account deployment is approximated (the factory called from
   the assumed SenderCreator, without the verification gas limit, the
   EntryPoint's AA10/AA14/AA15 checks applied, any failure inconclusive).
-  simulated at all: `callData` starting with `executeUserOp` (the EntryPoint
-  passes the whole packed operation and its hash instead), the EIP-7702
-  `initCode` marker with an initialization call, and operations for an
-  EntryPoint that is not a canonical deployment when they deploy.
+  `callData` starting with `executeUserOp` is run as the EntryPoint runs it:
+  the account gets the whole packed operation and its hash, computed here
+  (the request's signature field, empty for an operation still to sign).
+  Not simulated at all: `executeUserOp` for EntryPoint v0.6, an unknown
+  EntryPoint, a request without the fields to pack, or an EIP-7702 sender
+  under v0.8+ (its hash needs the delegate); Safe's `SafeOp` signing route;
+  the EIP-7702 `initCode` marker with an initialization call; and deploying
+  operations for an EntryPoint that is not a canonical deployment.
 - **Contract creation.** A deployment's address is exact only for the nonce
   it is computed from (the request's, or the RPC's current one, as said); a
   `CREATE` inside a call depends on its creator's nonce when it runs. What

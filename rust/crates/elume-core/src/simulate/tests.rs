@@ -1542,6 +1542,12 @@ struct OpTally {
     /// call; and how many agree with the chain on whether it was deployed.
     deploys: usize,
     deploys_agree: usize,
+    /// userOpHash computed here, against the UserOperationEvent's.
+    hashes: usize,
+    hashes_agree: usize,
+    /// Operations whose callData starts with executeUserOp, approximated
+    /// with the call the EntryPoint makes.
+    execute_user_op: usize,
     /// The approximation's logs are exactly how the op's execution began.
     logs_agree: usize,
     notes: Vec<String>,
@@ -1554,6 +1560,55 @@ fn user_operation_event() -> [u8; 32] {
 /// The operations a handleOps call carries: (sender, nonce, initCode, callData, callGasLimit).
 /// A user operation: sender, nonce, initCode, callData, callGasLimit.
 type UserOp = ([u8; 20], BigUint, Vec<u8>, Vec<u8>, u64);
+
+/// The packed operations of a v0.7+ `handleOps` call, whole.
+fn packed_ops(input: &[u8]) -> Vec<crate::erc4337::PackedOp> {
+    use crate::calldata::{Value as V, decode, parse_signature};
+    let f = parse_signature(
+        "handleOps((address,uint256,bytes,bytes,bytes32,uint256,bytes32,bytes,bytes)[],address)",
+    )
+    .unwrap();
+    if input.get(..4) != Some(&f.selector()[..]) {
+        return Vec::new();
+    }
+    let Ok(d) = decode(&f.params, &input[4..]) else {
+        return Vec::new();
+    };
+    let Some(V::Array(ops)) = d.values.first() else {
+        return Vec::new();
+    };
+    ops.iter()
+        .filter_map(|op| {
+            let V::Tuple(f) = op else { return None };
+            let bytes = |v: &V| match v {
+                V::Bytes(b) => Some(b.clone()),
+                _ => None,
+            };
+            let word = |v: &V| match v {
+                V::FixedBytes(b) => b.clone().try_into().ok(),
+                _ => None,
+            };
+            let uint = |v: &V| match v {
+                V::Uint(n) => Some(n.clone()),
+                _ => None,
+            };
+            let V::Address(sender) = &f[0] else {
+                return None;
+            };
+            Some(crate::erc4337::PackedOp {
+                sender: *sender,
+                nonce: uint(&f[1])?,
+                init_code: bytes(&f[2])?,
+                call_data: bytes(&f[3])?,
+                account_gas_limits: word(&f[4])?,
+                pre_verification_gas: uint(&f[5])?,
+                gas_fees: word(&f[6])?,
+                paymaster_and_data: bytes(&f[7])?,
+                signature: bytes(&f[8])?,
+            })
+        })
+        .collect()
+}
 
 fn user_ops(input: &[u8]) -> Vec<UserOp> {
     use crate::calldata::{Value as V, decode, parse_signature};
@@ -2032,7 +2087,36 @@ fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
         m[..2].copy_from_slice(&[0x77, 0x02]);
         m
     };
-    for (sender, nonce, init, data, _call_gas) in &ops {
+    let packed = packed_ops(&hexbytes(&tx["input"]));
+    let v07 = address_of(&json!("0x0000000071727de22e5e9d8baf0edac6f37da032")).unwrap();
+    let user_op_hash = |op: &crate::erc4337::PackedOp| {
+        if entry_point == v07 {
+            Some(crate::erc4337::user_op_hash_v07(op, entry_point, 1))
+        } else {
+            crate::erc4337::user_op_hash_v08(op, entry_point, 1)
+        }
+    };
+    // Each operation's hash, against the one the chain's event reports.
+    let event = user_operation_event();
+    let receipt = receipt_logs(&case["receipt"]);
+    for op in &packed {
+        let Some(h) = user_op_hash(op) else { continue };
+        tally.hashes += 1;
+        if receipt.iter().any(|l| {
+            l.address == entry_point
+                && l.topics.first() == Some(&event)
+                && l.topics.get(1) == Some(&h)
+        }) {
+            tally.hashes_agree += 1;
+        } else {
+            tally.notes.push(format!(
+                "{hash} op of {}: userOpHash {} is in no UserOperationEvent",
+                hex(&op.sender),
+                hex(&h)
+            ));
+        }
+    }
+    for (i, (sender, nonce, init, data, _call_gas)) in ops.iter().enumerate() {
         tally.ops += 1;
         let deploys = init.len() >= 20 && init[..20] != marker;
         if !init.is_empty() && !deploys {
@@ -2043,13 +2127,23 @@ fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
             ));
             continue;
         }
+        // executeUserOp: the EntryPoint passes the account the whole
+        // operation and its hash instead of the callData as given.
+        let mut data = data.clone();
         if data.starts_with(&[0x8d, 0xd7, 0x71, 0x2f]) {
-            tally.skipped += 1;
-            tally.notes.push(format!(
-                "{hash} op of {}: not approximated (executeUserOp)",
-                hex(sender)
-            ));
-            continue;
+            let Some((op, h)) = packed
+                .get(i)
+                .and_then(|op| user_op_hash(op).map(|h| (op, h)))
+            else {
+                tally.skipped += 1;
+                tally.notes.push(format!(
+                    "{hash} op of {}: not approximated (executeUserOp, no hash)",
+                    hex(sender)
+                ));
+                continue;
+            };
+            tally.execute_user_op += 1;
+            data = crate::erc4337::execute_user_op(op, h);
         }
         let deploy = deploys.then(|| {
             calls.push(Call {
@@ -2382,7 +2476,7 @@ fn replay_corpus() {
         );
     }
     println!(
-        "ERC-4337 ops {}: not approximated {} (EIP-7702 marker / executeUserOp), incomplete {}, compared {}: success agrees {}, account logs agree (where success agrees) {}; deploying {}: deployment agrees {}",
+        "ERC-4337 ops {}: not approximated {} (EIP-7702 marker / executeUserOp without hash), incomplete {}, compared {}: success agrees {}, account logs agree (where success agrees) {}; deploying {}: deployment agrees {}; executeUserOp approximated {}; userOpHash agrees {}/{}",
         ops.ops,
         ops.skipped,
         ops.incomplete,
@@ -2390,7 +2484,10 @@ fn replay_corpus() {
         ops.success_agrees,
         ops.logs_agree,
         ops.deploys,
-        ops.deploys_agree
+        ops.deploys_agree,
+        ops.execute_user_op,
+        ops.hashes_agree,
+        ops.hashes
     );
     for n in &ops.notes {
         println!("ERC-4337 {n}");

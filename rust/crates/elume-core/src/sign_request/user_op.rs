@@ -16,7 +16,9 @@ use super::hex::{
     address, address_str, as_object, byte_len, bytes, field, invalid, opt_address,
     opt_nonempty_bytes, quantity, selector,
 };
-use super::{ClassifyError, EntryPointVersion, TypedData, UserOpSource, UserOperation};
+use super::{
+    ClassifyError, EntryPointVersion, PackedFields, TypedData, UserOpSource, UserOperation,
+};
 
 /// The canonical EntryPoint deployments (same address on every chain).
 pub const ENTRY_POINTS: [(&str, EntryPointVersion); 4] = [
@@ -92,12 +94,76 @@ pub(super) fn parse_bundler(params: &[Value]) -> Result<UserOperation, ClassifyE
         nonce: required_quantity(op, "nonce")?,
         selector: selector(&call_data),
         call_data,
+        packed: if v06_shape {
+            None
+        } else {
+            packed_v07(op, &init)
+        },
         deploys_account: init.deploys,
         factory: init.factory,
         factory_data: init.data,
         eip7702_marker: init.marker,
         paymaster,
         chain_id: None,
+    })
+}
+
+/// Two quantities, each at most 16 bytes, packed into one 32-byte word.
+fn pack16(op: &Map<String, Value>, high: &str, low: &str) -> Option<String> {
+    let half = |k: &str| -> Option<String> {
+        let q = quantity(field(op, k)?, k).ok()?;
+        let digits = q.trim_start_matches("0x");
+        (digits.len() <= 32).then(|| format!("{digits:0>32}"))
+    };
+    Some(format!("0x{}{}", half(high)?, half(low)?))
+}
+
+/// The v0.7 bundler shape, packed as the EntryPoint packs it.
+fn packed_v07(op: &Map<String, Value>, init: &Init) -> Option<PackedFields> {
+    let init_code = match (&init.factory, &init.data) {
+        (Some(f), Some(d)) => format!("{f}{}", d.trim_start_matches("0x")),
+        _ => "0x".into(),
+    };
+    let paymaster_and_data = match opt_address(op, "paymaster").ok()? {
+        Some(p) => format!(
+            "{p}{}{}",
+            pack16(
+                op,
+                "paymasterVerificationGasLimit",
+                "paymasterPostOpGasLimit"
+            )?
+            .trim_start_matches("0x"),
+            opt_nonempty_bytes(op, "paymasterData")
+                .ok()?
+                .unwrap_or_default()
+                .trim_start_matches("0x")
+        ),
+        None => "0x".into(),
+    };
+    let pre = quantity(field(op, "preVerificationGas")?, "preVerificationGas").ok()?;
+    Some(PackedFields {
+        init_code,
+        account_gas_limits: pack16(op, "verificationGasLimit", "callGasLimit")?,
+        pre_verification_gas: pre,
+        gas_fees: pack16(op, "maxPriorityFeePerGas", "maxFeePerGas")?,
+        paymaster_and_data,
+        signature: opt_nonempty_bytes(op, "signature")
+            .ok()?
+            .unwrap_or_else(|| "0x".into()),
+    })
+}
+
+/// EntryPoint v0.8's PackedUserOperation message, already packed.
+fn packed_typed(message: &Map<String, Value>) -> Option<PackedFields> {
+    let b = |k: &str| field(message, k).and_then(|v| bytes(v, k).ok());
+    Some(PackedFields {
+        init_code: b("initCode")?,
+        account_gas_limits: b("accountGasLimits")?,
+        pre_verification_gas: quantity(field(message, "preVerificationGas")?, "preVerificationGas")
+            .ok()?,
+        gas_fees: b("gasFees")?,
+        paymaster_and_data: b("paymasterAndData")?,
+        signature: "0x".into(),
     })
 }
 
@@ -131,6 +197,9 @@ pub(super) fn from_typed_data(
         nonce: required_quantity(message, "nonce")?,
         selector: selector(&call_data),
         call_data,
+        packed: (sender_key == "sender")
+            .then(|| packed_typed(message))
+            .flatten(),
         deploys_account: init.deploys,
         factory: init.factory,
         factory_data: init.data,

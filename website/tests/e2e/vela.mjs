@@ -18,6 +18,9 @@
 //   - Vela's web wallet (app-web/vela-wallet: `bun run dev`, or its preview) at VELA_WALLET.
 //
 //   cd website && VELA_WALLET=http://localhost:4173 node tests/e2e/vela.mjs
+//
+// The first run on a fresh fork is slow (minutes): anvil fetches the forked chain's state slot by slot as the bundle
+// executes. Set DEBUG=1 to see both windows' consoles.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -214,6 +217,14 @@ try {
 		await page.getByRole('button', { name: /^Vela/ }).click();
 		const vela = await opened;
 		vela.on('pageerror', (e) => log('Vela page error:', e.message));
+		if (process.env.DEBUG) {
+			vela.on('console', (m) => log('[vela]', m.text().slice(0, 200)));
+			page.on('console', (m) => log('[sub3]', m.text().slice(0, 200)));
+			page.on(
+				'request',
+				(r) => r.url().includes(':8547') && log('[sub3 rpc]', r.postData()?.slice(0, 120))
+			);
+		}
 		// Connected already: answered without a card.
 		const pay = page.getByRole('button', { name: /^Pay \$/ });
 		await pay.waitFor({ timeout: 60_000 });
@@ -231,7 +242,9 @@ try {
 		// One approval for approve + pay, in Vela's sheet.
 		await holdPress(vela.getByTestId('signing-confirm'));
 		const done = page.getByRole('button', { name: /^Back to / });
-		await done.waitFor({ timeout: 180_000 });
+		// On a cold fork, anvil executes the bundle while fetching the chain's state from its public RPC one slot at a
+		// time: the first payment can take minutes to mine. A warm fork mines it in a second.
+		await done.waitFor({ timeout: 300_000 });
 		log('checkout paid; sub3 shows the result');
 		assert.notEqual(
 			await rpc('eth_getCode', [ACCOUNTS.counterfactual.address, 'latest']),

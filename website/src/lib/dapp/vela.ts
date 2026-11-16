@@ -29,6 +29,7 @@ class VelaWindow {
 	readonly origin = new URL(VELA_WALLET).origin;
 	private window: Window | null = null;
 	private ready = false;
+	private sawReady = false;
 	private readonly waiting = new Map<string, Waiting>();
 	private next = 1;
 	private readyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -36,6 +37,8 @@ class VelaWindow {
 
 	constructor() {
 		this.onMessage = this.onMessage.bind(this);
+		// Leaving this page closes Vela: nothing is asked of the person for a page that is gone.
+		window.addEventListener('pagehide', () => this.window?.close());
 	}
 
 	/** Open Vela, or bring it forward. Call synchronously in a click. `false`: the browser blocked it. */
@@ -44,10 +47,16 @@ class VelaWindow {
 			this.window.focus();
 			return true;
 		}
-		const opened = window.open(`${this.origin}/dapp`, 'vela-connect', 'popup,width=420,height=720');
+		// A name of its own: no other page can re-point this window by name.
+		const opened = window.open(
+			`${this.origin}/dapp`,
+			`vela-${crypto.randomUUID()}`,
+			'popup,width=420,height=720'
+		);
 		if (!opened) return false;
 		this.window = opened;
 		this.ready = false;
+		this.sawReady = false;
 		window.addEventListener('message', this.onMessage);
 		this.readyTimer = setTimeout(() => {
 			if (!this.ready) this.end(new WalletRequestError(4900, 'Vela did not open. Try again.'));
@@ -101,9 +110,18 @@ class VelaWindow {
 		};
 		if (!message || message.vela !== 1) return;
 		if (message.type === 'ready') {
+			// Ready again after a reload (the person created a wallet): what is unanswered is sent again — but never a
+			// payment, which may have gone out before the reload: it is unknown, and the order id is checked on chain.
+			const again = this.sawReady;
 			this.ready = true;
+			this.sawReady = true;
 			clearTimeout(this.readyTimer);
-			for (const id of this.waiting.keys()) this.post(id);
+			for (const [id, waiting] of this.waiting) {
+				if (again && SENDING.has(waiting.method)) {
+					this.waiting.delete(id);
+					waiting.reject(new WalletRequestError(-32603, OUTCOME_UNKNOWN, waiting.method));
+				} else this.post(id);
+			}
 			return;
 		}
 		if (message.type !== 'response' || !message.id) return;

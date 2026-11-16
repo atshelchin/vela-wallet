@@ -14,17 +14,21 @@ use revm::{
         transaction::{AccessList, AccessListItem},
         transaction::{Authorization as RevmAuthorization, SignedAuthorization},
     },
+    context_interface::CreateScheme,
     database::CacheDB,
     database_interface::DatabaseCommit,
     database_interface::DatabaseRef,
     inspector::Inspector,
-    interpreter::{CallInputs, CallOutcome},
+    interpreter::{CallInputs, CallOutcome, CreateInputs, CreateOutcome},
     precompile::{PrecompileSpecId, Precompiles},
     primitives::{Address, B256, Bytes, TxKind, U256, hardfork::SpecId},
     state::AccountInfo,
 };
 
-use super::{AccountDiff, Call, CallResult, Env, Log, Need, Outcome, Prestate, StateDiff};
+use super::{
+    AccountDiff, Call, CallResult, Creation, CreationResult, Env, Log, Need, Outcome, Prestate,
+    Scheme, StateDiff,
+};
 
 /// EIP-7825 (Osaka): the most gas one transaction may have.
 pub(super) const TX_GAS_CAP: u64 = 1 << 24;
@@ -50,14 +54,105 @@ pub fn spec(chain_id: u64, block: u64) -> SpecId {
     .map_or(SpecId::ISTANBUL, |(_, spec)| spec)
 }
 
-/// Every code address a transaction's frames ran, top level included.
+/// What a transaction's frames did, top level included: every code address
+/// a call ran, and every creation.
 #[derive(Default)]
-struct Frames(Vec<Address>);
+struct Frames {
+    code: Vec<Address>,
+    creations: Vec<Creation>,
+    /// The creations whose frames are open, innermost last.
+    open: Vec<usize>,
+    depth: usize,
+    /// Accounts that ran SELFDESTRUCT.
+    destroyed: Vec<Address>,
+}
+
+impl Frames {
+    fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
 
 impl<CTX> Inspector<CTX> for Frames {
     fn call(&mut self, _: &mut CTX, inputs: &mut CallInputs) -> Option<CallOutcome> {
-        self.0.push(inputs.bytecode_address);
+        self.code.push(inputs.bytecode_address);
+        self.depth += 1;
         None
+    }
+
+    fn call_end(&mut self, _: &mut CTX, _: &CallInputs, _: &mut CallOutcome) {
+        self.depth = self.depth.saturating_sub(1);
+    }
+
+    fn create(&mut self, _: &mut CTX, inputs: &mut CreateInputs) -> Option<CreateOutcome> {
+        let scheme = match inputs.scheme() {
+            CreateScheme::Create2 { salt } => Scheme::Create2 {
+                salt: salt.to_be_bytes::<32>(),
+            },
+            // Custom schemes are never set by Ethereum's rules.
+            _ => Scheme::Create,
+        };
+        // CREATE2's address needs no nonce, so it is known even when the
+        // creation fails before deriving it (a collision). CREATE's is not
+        // computed here: `created_address` caches what it is first given.
+        let address = matches!(scheme, Scheme::Create2 { .. })
+            .then(|| inputs.created_address(0).into_array());
+        self.open.push(self.creations.len());
+        self.creations.push(Creation {
+            creator: inputs.caller().into_array(),
+            scheme,
+            value: BigUint::from_bytes_be(&inputs.value().to_be_bytes::<32>()),
+            init_code_hash: inputs.init_code_hash().0,
+            init_code_len: inputs.init_code().len(),
+            address,
+            depth: self.depth,
+            result: CreationResult::Failed("not finished".into()),
+            kept: false,
+            destroyed: false,
+            code: Vec::new(),
+        });
+        self.depth += 1;
+        None
+    }
+
+    fn selfdestruct(&mut self, contract: Address, _: Address, _: U256) {
+        self.destroyed.push(contract);
+    }
+
+    fn create_end(&mut self, _: &mut CTX, _: &CreateInputs, outcome: &mut CreateOutcome) {
+        self.depth = self.depth.saturating_sub(1);
+        let Some(i) = self.open.pop() else { return };
+        let creation = &mut self.creations[i];
+        let result = outcome.result.result;
+        creation.result = match outcome.address {
+            // No address derived, or none taken: the init code never ran.
+            None => CreationResult::Failed(format!("{result:?}")),
+            Some(_) if result.is_ok() => CreationResult::Created,
+            Some(_) if result.is_revert() => CreationResult::Reverted,
+            Some(_) => CreationResult::Halted(format!("{result:?}")),
+        };
+        if let Some(address) = outcome.address {
+            creation.address = Some(address.into_array());
+        }
+    }
+}
+
+/// Which creations are still there after the call: the account was created
+/// in this call (its nonce went from 0, as EIP-161 sets a new contract's).
+/// One that is not, and ran SELFDESTRUCT, was destroyed in the transaction
+/// that created it (EIP-6780).
+fn settle(creations: &mut [Creation], diff: &StateDiff, destroyed: &[Address]) {
+    for c in creations {
+        let account = c.address.and_then(|a| diff.accounts.get(&a));
+        c.kept = c.result == CreationResult::Created
+            && account.is_some_and(|d| d.nonce.is_some_and(|(before, _)| before == 0));
+        if c.kept {
+            c.code = account.and_then(|d| d.code.clone()).unwrap_or_default();
+        }
+        c.destroyed = !c.kept
+            && c.result == CreationResult::Created
+            && c.address
+                .is_some_and(|a| destroyed.contains(&Address::from(a)));
     }
 }
 
@@ -224,7 +319,14 @@ fn diff_of(db: &CacheDB<Speculative<'_>>, state: &revm::state::EvmState) -> Stat
             .get(address)
             .map(|a| a.info.clone())
             .unwrap_or_default();
-        let after = &account.info;
+        // A destroyed account is gone after the transaction (EIP-6780: one
+        // created in it), whatever revm still holds in its info.
+        let gone = AccountInfo::default();
+        let after = if account.is_selfdestructed() {
+            &gone
+        } else {
+            &account.info
+        };
         let mut d = AccountDiff::default();
         if before.balance != after.balance {
             d.balance = Some((
@@ -301,17 +403,19 @@ pub(super) fn run(
         if stopped {
             outcome.calls.push(CallResult::NotRun);
             outcome.diffs.push(StateDiff::default());
+            outcome.created.push(Vec::new());
             continue;
         }
-        evm.inspector.0.clear();
+        evm.inspector.clear();
         let executed = evm.inspect_tx(tx(call, env, chain_id)).map(|done| {
             let diff = diff_of(&evm.ctx.journaled_state.database, &done.state);
             evm.ctx.journaled_state.database.commit(done.state);
             (done.result, diff)
         });
-        if let Some(reason) = chain_specific(pre, chain_id, rules, &evm.inspector.0) {
+        if let Some(reason) = chain_specific(pre, chain_id, rules, &evm.inspector.code) {
             outcome.calls.push(CallResult::Inconclusive { reason });
             outcome.diffs.push(StateDiff::default());
+            outcome.created.push(Vec::new());
             stopped = env.stop_on_failure;
             continue;
         }
@@ -319,6 +423,9 @@ pub(super) fn run(
             Ok((result, diff)) => (Ok(result), diff),
             Err(e) => (Err(e), StateDiff::default()),
         };
+        let mut creations = std::mem::take(&mut evm.inspector.creations);
+        settle(&mut creations, &diff, &evm.inspector.destroyed);
+        outcome.created.push(creations);
         outcome.diffs.push(diff);
         let result = match executed {
             Err(e) => CallResult::Invalid(e.to_string()),

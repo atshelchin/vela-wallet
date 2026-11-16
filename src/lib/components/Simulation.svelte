@@ -107,6 +107,27 @@
 			{/if}
 		</section>
 
+		{#if section.created.length > 0}
+			<section data-testid="created">
+				<h4>Contracts created (as the simulation ran them)</h4>
+				<table>
+					<thead>
+						<tr><th>Address</th><th>How</th><th>Result</th><th>Read from</th></tr>
+					</thead>
+					<tbody>
+						{#each section.created as row, i (i)}
+							<tr class:kept={row.kept}>
+								<td><code>{row.address ?? 'not derived'}</code></td>
+								<td>{row.how}</td>
+								<td>{row.result}</td>
+								<td><Provenance basis={row.basis} /></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
+		{/if}
+
 		{@render findings(
 			'Heuristics (patterns worth a look, not findings)',
 			section.heuristics,

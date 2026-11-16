@@ -337,8 +337,19 @@ pub struct UserOperation {
     pub nonce: String,
     pub call_data: String,
     pub selector: Option<String>,
-    /// The operation deploys `sender` first (`initCode` / `factory`).
+    /// The operation deploys `sender` first (`initCode` / `factory`, not
+    /// the EIP-7702 marker).
     pub deploys_account: bool,
+    /// The factory `initCode` names (its first 20 bytes), or `factory`;
+    /// the EIP-7702 marker too, which names none.
+    pub factory: Option<String>,
+    /// What the EntryPoint's SenderCreator calls the factory with (the rest
+    /// of `initCode`, or `factoryData`); `Some("0x")` when empty.
+    pub factory_data: Option<String>,
+    /// `initCode` / `factory` is EntryPoint v0.8+'s EIP-7702 marker
+    /// (0x7702 then zeros): the sender is an EIP-7702 account, not deployed;
+    /// `factory_data`, if any, is a call the EntryPoint makes to initialize it.
+    pub eip7702_marker: bool,
     pub paymaster: Option<String>,
     pub chain_id: Option<u64>,
 }

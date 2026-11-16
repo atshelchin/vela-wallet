@@ -398,7 +398,43 @@ fn bundler_v06_shape() {
     assert_eq!(op.source, UserOpSource::Bundler);
     assert_eq!(op.entry_point_version, Some(EntryPointVersion::V06));
     assert!(op.deploys_account);
+    assert_eq!(
+        op.factory.as_deref(),
+        Some("0x9406cc6185a346906296840746125a0e44976454")
+    );
+    assert_eq!(op.factory_data.as_deref(), Some("0x5fbfb9cf0000"));
     assert_eq!(op.paymaster, None);
+}
+
+#[test]
+fn the_eip7702_marker_deploys_nothing() {
+    let c = ok(rpc(
+        "eth_sendUserOperation",
+        json!([{
+            "sender": "0x3333333333333333333333333333333333333333",
+            "nonce": "0x0",
+            "factory": "0x7702000000000000000000000000000000000000",
+            "callData": "0x"
+        }, "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"]),
+    ));
+    let SignRequest::UserOperation(op) = c.request else {
+        panic!()
+    };
+    assert!(op.eip7702_marker);
+    assert!(!op.deploys_account);
+    assert_eq!(op.factory_data.as_deref(), Some("0x"));
+}
+
+#[test]
+fn an_init_code_shorter_than_an_address_is_refused() {
+    let e = err(rpc(
+        "eth_sendUserOperation",
+        json!([{
+            "sender": "0x3333333333333333333333333333333333333333", "nonce": "0x0",
+            "initCode": "0x1234", "callData": "0x", "paymasterAndData": "0x"
+        }, "0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789"]),
+    ));
+    assert!(e.to_string().contains("initCode"), "{e}");
 }
 
 #[test]
@@ -420,6 +456,12 @@ fn bundler_v07_shape() {
     };
     assert_eq!(op.entry_point_version, Some(EntryPointVersion::V07));
     assert!(op.deploys_account);
+    assert_eq!(
+        op.factory.as_deref(),
+        Some("0x91e60e0613810449d098b0b5ec8b51a0fe8c8985")
+    );
+    assert_eq!(op.factory_data.as_deref(), Some("0x5fbfb9cf"));
+    assert!(!op.eip7702_marker);
     assert_eq!(
         op.paymaster.as_deref(),
         Some("0x4444444444444444444444444444444444444444")

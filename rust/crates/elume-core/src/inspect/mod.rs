@@ -245,8 +245,18 @@ pub(crate) enum SimKind {
     Batch {
         atomic: Option<bool>,
     },
-    /// A user operation, run as the EntryPoint calling the account.
-    UserOperation,
+    /// A transaction with no recipient: its data is init code, and the
+    /// contract's address follows from the sender's nonce (`nonce` as the
+    /// request sets it, if it does).
+    Deployment {
+        nonce: Option<u64>,
+    },
+    /// A user operation, run as the EntryPoint calling the account; when it
+    /// `deploys` the account, the first call is the factory's, from the
+    /// EntryPoint's SenderCreator.
+    UserOperation {
+        deploys: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -839,6 +849,14 @@ fn readings(classified: &Classified, fallback: Option<u64>) -> Vec<Reading> {
     }
 }
 
+/// The contract a canonical EntryPoint has call factories: its first
+/// creation (`CREATE` at nonce 1). Checked on Ethereum mainnet (November
+/// 2026) for v0.6 to v0.9: each EntryPoint's nonce is 2 and its code embeds
+/// this address.
+pub(crate) fn sender_creator(entry_point: [u8; 20]) -> [u8; 20] {
+    simulate::create_address(entry_point, 1)
+}
+
 /// What a request is simulated as: transactions (from a sender), batches
 /// (as the account's own calls), user operations (as the EntryPoint calling
 /// the account). `None` for what is not a transaction (messages, typed data).
@@ -871,6 +889,13 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                 None => None,
                 Some(to) => Some(address(to)?),
             };
+            let kind = if to.is_none() {
+                SimKind::Deployment {
+                    nonce: gas(tx.nonce.as_deref()),
+                }
+            } else {
+                SimKind::Transaction
+            };
             Some(SimPlan::Calls {
                 chain_id: tx.chain_id.or(fallback),
                 signer: from,
@@ -882,7 +907,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     gas: gas(tx.gas.as_deref()),
                     ..simulate::Call::default()
                 }],
-                kind: SimKind::Transaction,
+                kind,
             })
         }
         SignRequest::Calls(batch) => {
@@ -919,9 +944,11 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
             let Some(sender) = address(&op.sender) else {
                 return Some(SimPlan::Unsupported("the sender is not an address".into()));
             };
-            if op.deploys_account {
+            if op.eip7702_marker && op.factory_data.as_deref().is_some_and(|d| d.len() > 2) {
                 return Some(SimPlan::Unsupported(
-                    "the operation deploys its account first, which is not simulated yet".into(),
+                    "initCode is EntryPoint v0.8's EIP-7702 marker with an initialization call, which the \
+                     EntryPoint makes to the sender before validation; that is not simulated yet"
+                        .into(),
                 ));
             }
             // EntryPoint v0.7+: callData starting with executeUserOp is not
@@ -938,17 +965,42 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     "the request does not name the EntryPoint, which calls the account".into(),
                 ));
             };
+            let mut calls = Vec::new();
+            if op.deploys_account {
+                // The EntryPoint has its SenderCreator call the factory; a
+                // factory may accept no other caller.
+                let Some(creator) = op.entry_point_version.map(|_| sender_creator(entry_point))
+                else {
+                    return Some(SimPlan::Unsupported(
+                        "the operation deploys its account, and the EntryPoint is not a known deployment, so \
+                         the contract it has call the factory (its SenderCreator) is unknown"
+                            .into(),
+                    ));
+                };
+                let Some(factory) = op.factory.as_deref().and_then(address) else {
+                    return Some(SimPlan::Unsupported("the factory is not an address".into()));
+                };
+                calls.push(simulate::Call {
+                    from: creator,
+                    to: Some(factory),
+                    data: data(op.factory_data.as_deref()),
+                    ..simulate::Call::default()
+                });
+            }
+            calls.push(simulate::Call {
+                from: entry_point,
+                to: Some(sender),
+                value: BigUint::default(),
+                data: data(Some(&op.call_data)),
+                ..simulate::Call::default()
+            });
             Some(SimPlan::Calls {
                 chain_id: op.chain_id.or(fallback),
                 signer: sender,
-                calls: vec![simulate::Call {
-                    from: entry_point,
-                    to: Some(sender),
-                    value: BigUint::default(),
-                    data: data(Some(&op.call_data)),
-                    ..simulate::Call::default()
-                }],
-                kind: SimKind::UserOperation,
+                calls,
+                kind: SimKind::UserOperation {
+                    deploys: op.deploys_account,
+                },
             })
         }
         _ => None,

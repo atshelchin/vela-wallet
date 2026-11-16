@@ -20,6 +20,7 @@ export type {
 	ChangeRow,
 	CompileMode,
 	ContractSection,
+	CreationRow,
 	DisplayRow,
 	DisplayView,
 	ErrorView,

@@ -459,6 +459,202 @@ fn a_chain_specific_precompile_is_inconclusive() {
     ));
 }
 
+// --- Contract creation ----------------------------------------------------------
+
+/// Returns 42: PUSH1 0x2a PUSH1 0 MSTORE PUSH1 32 PUSH1 0 RETURN.
+const RUNTIME: &str = "602a60005260206000f3";
+const FACTORY: [u8; 20] = [0x78; 20];
+const TWICE: [u8; 20] = [0x79; 20];
+const UNDOES: [u8; 20] = [0x7a; 20];
+const CATCHES: [u8; 20] = [0x7b; 20];
+
+fn code(text: &str) -> Vec<u8> {
+    decode_hex(&format!("0x{text}")).unwrap()
+}
+
+/// Init code that deploys [`RUNTIME`]: PUSH10 it, MSTORE, RETURN its 10 bytes.
+fn init() -> Vec<u8> {
+    code(&format!("69{RUNTIME}600052600a6016f3"))
+}
+
+/// Factories over their calldata (as init code), CREATE2 with salt 7.
+fn creation_chain() -> Prestate {
+    let copy = "366000600037"; // CALLDATACOPY(0, 0, CALLDATASIZE)
+    let create2 = "60073660006000f5"; // CREATE2(0, 0, CALLDATASIZE, 7)
+    let ret = "60005260206000f3"; // return the top of the stack
+    let undoes = &value::hex(&UNDOES)[2..];
+    let mut pre = full();
+    for (a, c) in [
+        (FACTORY, format!("{copy}{create2}{ret}")),
+        // The same CREATE2 twice: the second collides.
+        (TWICE, format!("{copy}{create2}50{create2}{ret}")),
+        // CREATE2, then revert.
+        (UNDOES, format!("{copy}{create2}5060006000fd")),
+        // CALL UNDOES with the calldata, ignore its revert, succeed.
+        (
+            CATCHES,
+            format!("{copy}60006000366000600073{undoes}5af15000"),
+        ),
+    ] {
+        pre.accounts.insert(
+            a,
+            AccountState {
+                code: code(&c),
+                ..AccountState::default()
+            },
+        );
+    }
+    // Where they create, read (empty) before anything is created there.
+    for deployer in [FACTORY, TWICE, UNDOES] {
+        pre.accounts.insert(
+            create2_address(deployer, word(7), keccak(&init())),
+            AccountState::default(),
+        );
+    }
+    pre.accounts
+        .insert(create_address(FROM, 3), AccountState::default());
+    pre
+}
+
+#[test]
+fn creation_addresses_follow_their_definitions() {
+    // The widely cited CREATE example (sender 0x6ac7…dbf0, nonces 0 to 3).
+    let sender: [u8; 20] = decode_hex("0x6ac7ea33f8831ea9dcc53393aaa88b25a785dbf0")
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let expected = [
+        "0xcd234a471b72ba2f1ccf0a70fcaba648a5eecd8d",
+        "0x343c43a37d37dff08ae8c4a11544c718abb4fcf8",
+        "0xf778b86fa74e846c4f0a1fbd1335fe81c00a0c91",
+        "0xfffd933a0bc612844eaf0c6fe3e5b8e9b6c1d19c",
+    ];
+    for (nonce, want) in expected.iter().enumerate() {
+        assert_eq!(value::hex(&create_address(sender, nonce as u64)), *want);
+    }
+    // EIP-1014's own examples 0 and 1.
+    let zero = keccak(&[0x00]);
+    assert_eq!(
+        value::hex(&create2_address([0; 20], [0; 32], zero)),
+        "0x4d1a2e2bb4f88f0250f26ffff098b0b30b26bf38"
+    );
+    let mut deadbeef = [0u8; 20];
+    deadbeef[..4].copy_from_slice(&[0xde, 0xad, 0xbe, 0xef]);
+    assert_eq!(
+        value::hex(&create2_address(deadbeef, [0; 32], zero)),
+        "0xb928f69bb1d91cd65274e3c79d8986362984fda3"
+    );
+}
+
+#[test]
+fn a_deployment_creates_at_the_senders_nonce() {
+    let deploy = Call {
+        from: FROM,
+        to: None,
+        data: init(),
+        ..Call::default()
+    };
+    let (outcome, needs) = run(&creation_chain(), &[deploy]);
+    assert!(needs.is_empty(), "{needs:?}");
+    assert!(outcome.succeeded(), "{:?}", outcome.calls);
+    let [c] = outcome.created[0].as_slice() else {
+        panic!("{:?}", outcome.created)
+    };
+    assert_eq!(c.scheme, Scheme::Create);
+    assert_eq!((c.creator, c.depth), (FROM, 0));
+    assert_eq!(c.address, Some(create_address(FROM, 3)));
+    assert_eq!(c.result, CreationResult::Created);
+    assert!(c.kept);
+    assert_eq!(c.code, code(RUNTIME));
+    assert_eq!(c.init_code_hash, keccak(&init()));
+
+    // Init code that reverts: the address is derived, nothing is created.
+    let deploy = Call {
+        from: FROM,
+        to: None,
+        data: code("60006000fd"),
+        ..Call::default()
+    };
+    let (outcome, _) = run(&creation_chain(), &[deploy]);
+    let [c] = outcome.created[0].as_slice() else {
+        panic!()
+    };
+    assert_eq!(c.result, CreationResult::Reverted);
+    assert_eq!(c.address, Some(create_address(FROM, 3)));
+    assert!(!c.kept && c.code.is_empty());
+}
+
+/// A constructor that destroys its own contract (CALLER SELFDESTRUCT):
+/// created and gone in the same transaction (EIP-6780), so nothing remains,
+/// as mainnet recorded for three deployments in the corpus.
+#[test]
+fn a_contract_destroyed_by_its_constructor_is_not_kept() {
+    let deploy = Call {
+        from: FROM,
+        to: None,
+        data: code("33ff"),
+        ..Call::default()
+    };
+    let (outcome, needs) = run(&creation_chain(), &[deploy]);
+    assert!(needs.is_empty(), "{needs:?}");
+    assert!(outcome.succeeded(), "{:?}", outcome.calls);
+    let [c] = outcome.created[0].as_slice() else {
+        panic!()
+    };
+    assert_eq!(c.result, CreationResult::Created);
+    assert!(!c.kept && c.destroyed);
+    let at = create_address(FROM, 3);
+    assert!(
+        !outcome.diffs[0].accounts.contains_key(&at),
+        "{:?}",
+        outcome.diffs[0].accounts.get(&at)
+    );
+}
+
+#[test]
+fn create2_is_recorded_kept_undone_or_colliding() {
+    let at = |deployer| Some(create2_address(deployer, word(7), keccak(&init())));
+    let created = |to| {
+        let (outcome, needs) = run(&creation_chain(), &[call(to, BigUint::default(), &init())]);
+        assert!(needs.is_empty(), "{needs:?}");
+        (outcome.calls[0].clone(), outcome.created[0].clone())
+    };
+
+    let (result, c) = created(FACTORY);
+    assert!(matches!(result, CallResult::Success { .. }));
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].scheme, Scheme::Create2 { salt: word(7) });
+    assert_eq!((c[0].creator, c[0].depth), (FACTORY, 1));
+    assert_eq!(c[0].address, at(FACTORY));
+    assert!(c[0].kept);
+    assert_eq!(c[0].code, code(RUNTIME));
+
+    // The second CREATE2 at the same address collides: it never runs.
+    let (_, c) = created(TWICE);
+    assert_eq!(c.len(), 2);
+    assert!(c[0].kept);
+    assert!(
+        matches!(&c[1].result, CreationResult::Failed(r) if r.contains("Collision")),
+        "{:?}",
+        c[1].result
+    );
+    assert_eq!(c[1].address, at(TWICE));
+    assert!(!c[1].kept);
+
+    // Created in its own frame, then undone by the revert after it.
+    let (result, c) = created(UNDOES);
+    assert!(matches!(result, CallResult::Revert { .. }));
+    assert_eq!(c[0].result, CreationResult::Created);
+    assert!(!c[0].kept);
+
+    // Undone though the transaction succeeds: the caller ignored the revert.
+    let (result, c) = created(CATCHES);
+    assert!(matches!(result, CallResult::Success { .. }));
+    assert_eq!((c[0].creator, c[0].depth), (UNDOES, 2));
+    assert_eq!(c[0].result, CreationResult::Created);
+    assert!(!c[0].kept && !c[0].destroyed);
+}
+
 // --- EIP-7702 -------------------------------------------------------------------
 
 /// RLP of a byte string.
@@ -1269,6 +1465,10 @@ struct OpTally {
     incomplete: usize,
     compared: usize,
     success_agrees: usize,
+    /// Operations that deploy their account, approximated with the factory
+    /// call; and how many agree with the chain on whether it was deployed.
+    deploys: usize,
+    deploys_agree: usize,
     /// The approximation's logs are exactly how the op's execution began.
     logs_agree: usize,
     notes: Vec<String>,
@@ -1473,10 +1673,36 @@ fn prestate_of(trace: &Value) -> Prestate {
 /// sponsored EIP-7702 authority); the same node's diff trace lists them in
 /// `pre` as empty. Only those are added, and only when the diff says they
 /// were empty (no code, nonce 0, balance 0): any other gap stays a gap, and
-/// the replay stays incomplete. Returns how many accounts were added.
+/// the replay stays incomplete. The same holds for a creation's target the
+/// chain itself recorded (the receipt's contractAddress, a CREATE/CREATE2
+/// frame's address): geth drops it from both traces' `pre` when it was
+/// empty, so absent from both, it was. Returns how many accounts were added.
 fn trace_prestate(case: &Value) -> (Prestate, usize) {
+    fn creation_targets(call: &Value, out: &mut Vec<[u8; 20]>) {
+        if call["type"] == "CREATE" || call["type"] == "CREATE2" {
+            out.extend(address_of(&call["to"]).filter(|a| *a != [0; 20]));
+        }
+        for c in call["calls"].as_array().into_iter().flatten() {
+            creation_targets(c, out);
+        }
+    }
     let mut pre = prestate_of(&case["prestate"]);
     let mut added = 0;
+    let listed_in_diff_pre = |a: [u8; 20]| {
+        case["stateDiff"]["pre"]
+            .as_object()
+            .is_some_and(|m| m.keys().any(|k| address_of(&json!(k)) == Some(a)))
+    };
+    let mut targets: Vec<[u8; 20]> = address_of(&case["receipt"]["contractAddress"])
+        .into_iter()
+        .collect();
+    creation_targets(&case["calls"], &mut targets);
+    for a in targets {
+        if !pre.accounts.contains_key(&a) && !listed_in_diff_pre(a) {
+            pre.accounts.insert(a, AccountState::default());
+            added += 1;
+        }
+    }
     for (address, account) in case["stateDiff"]["pre"].as_object().into_iter().flatten() {
         let a: [u8; 20] = decode_hex(address).unwrap().try_into().unwrap();
         if pre.accounts.contains_key(&a) {
@@ -1525,11 +1751,18 @@ struct Dimensions {
     gas: Option<String>,
     logs: Option<String>,
     state: Option<String>,
+    /// `None` when not compared (no call trace in the sample) or matching.
+    created: Option<String>,
+    created_compared: bool,
 }
 
 impl Dimensions {
     fn all_match(&self) -> bool {
-        self.status.is_none() && self.gas.is_none() && self.logs.is_none() && self.state.is_none()
+        self.status.is_none()
+            && self.gas.is_none()
+            && self.logs.is_none()
+            && self.state.is_none()
+            && self.created.is_none()
     }
     fn describe(&self) -> String {
         [
@@ -1537,6 +1770,7 @@ impl Dimensions {
             ("gas", &self.gas),
             ("logs", &self.logs),
             ("state", &self.state),
+            ("created", &self.created),
         ]
         .iter()
         .filter_map(|(k, v)| v.as_ref().map(|v| format!("{k}: {v}")))
@@ -1608,7 +1842,95 @@ fn replay_trace(case: &Value) -> TraceVerdict {
     if !state.is_empty() {
         d.state = Some(state.join(", "));
     }
+    if !case["calls"].is_null() {
+        d.created_compared = true;
+        d.created = compare_creations(&outcome.created[0], &case["calls"], receipt);
+    }
     TraceVerdict::Compared(d)
+}
+
+/// The engine's creations against the chain's own CREATE/CREATE2 frames
+/// (`callTracer`, depth first, as the engine records them): the same
+/// attempts, by the same creators, at the same addresses, the same ones
+/// surviving (the frame and every caller succeeded); and the receipt's
+/// contractAddress for a deployment. `None` when all agree.
+fn compare_creations(ours: &[Creation], calls: &Value, receipt: &Value) -> Option<String> {
+    /// A chain frame: CREATE or CREATE2, creator, address, survived.
+    type Frame = (String, [u8; 20], Option<[u8; 20]>, bool);
+    fn walk(call: &Value, callers_ok: bool, out: &mut Vec<Frame>) {
+        let ok = callers_ok && call["error"].is_null();
+        let kind = call["type"].as_str().unwrap_or_default().to_owned();
+        if kind == "CREATE" || kind == "CREATE2" {
+            out.push((
+                kind,
+                address_of(&call["from"]).unwrap_or_default(),
+                address_of(&call["to"]).filter(|a| *a != [0; 20]),
+                ok,
+            ));
+        }
+        for c in call["calls"].as_array().into_iter().flatten() {
+            walk(c, ok, out);
+        }
+    }
+    fn destroyed(call: &Value, callers_ok: bool, out: &mut Vec<[u8; 20]>) {
+        let ok = callers_ok && call["error"].is_null();
+        if ok && call["type"] == "SELFDESTRUCT" {
+            out.extend(address_of(&call["from"]));
+        }
+        for c in call["calls"].as_array().into_iter().flatten() {
+            destroyed(c, ok, out);
+        }
+    }
+    let mut chain = Vec::new();
+    walk(calls, true, &mut chain);
+    let mut gone = Vec::new();
+    destroyed(calls, true, &mut gone);
+    // A creation destroyed in the same transaction does not survive (EIP-6780).
+    for (_, _, to, ok) in &mut chain {
+        if to.is_some_and(|a| gone.contains(&a)) {
+            *ok = false;
+        }
+    }
+    let mut problems = Vec::new();
+    if chain.len() != ours.len() {
+        problems.push(format!(
+            "{} creations vs {} on chain",
+            ours.len(),
+            chain.len()
+        ));
+    }
+    for (i, (c, (kind, from, to, ok))) in ours.iter().zip(&chain).enumerate() {
+        let our_kind = match c.scheme {
+            Scheme::Create => "CREATE",
+            Scheme::Create2 { .. } => "CREATE2",
+        };
+        if our_kind != kind || c.creator != *from {
+            problems.push(format!(
+                "creation {i}: {our_kind} by {} vs {kind} by {}",
+                hex(&c.creator),
+                hex(from)
+            ));
+        }
+        if let (Some(a), Some(b)) = (c.address, to)
+            && a != *b
+        {
+            problems.push(format!("creation {i}: at {} vs {}", hex(&a), hex(b)));
+        }
+        if c.kept != *ok {
+            problems.push(format!("creation {i}: kept {} vs {ok} on chain", c.kept));
+        }
+    }
+    if let Some(want) = address_of(&receipt["contractAddress"]) {
+        let top = ours.iter().find(|c| c.depth == 0).and_then(|c| c.address);
+        if top != Some(want) {
+            problems.push(format!(
+                "deployed at {} vs receipt {}",
+                top.map_or_else(|| "none".into(), |a| hex(&a)),
+                hex(&want)
+            ));
+        }
+    }
+    (!problems.is_empty()).then(|| problems.join("; "))
 }
 
 /// elume's ERC-4337 approximation for each op of a handleOps sample, on the
@@ -1629,19 +1951,47 @@ fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
     let mut calls = Vec::new();
     let mut approximated = Vec::new();
     // As Inspect's plan for a user operation: no gas limit (callGasLimit is
-    // not applied there), so what is measured is what the product runs.
+    // not applied there), and a deploying one first has the EntryPoint's
+    // SenderCreator call the factory, so what is measured is what the
+    // product runs.
+    let marker = {
+        let mut m = [0u8; 20];
+        m[..2].copy_from_slice(&[0x77, 0x02]);
+        m
+    };
     for (sender, nonce, init, data, _call_gas) in &ops {
         tally.ops += 1;
-        if !init.is_empty() || data.starts_with(&[0x8d, 0xd7, 0x71, 0x2f]) {
+        let deploys = init.len() >= 20 && init[..20] != marker;
+        if !init.is_empty() && !deploys {
             tally.skipped += 1;
+            tally.notes.push(format!(
+                "{hash} op of {}: not approximated (EIP-7702 initCode marker)",
+                hex(sender)
+            ));
             continue;
         }
-        approximated.push((*sender, nonce.clone(), calls.len()));
+        if data.starts_with(&[0x8d, 0xd7, 0x71, 0x2f]) {
+            tally.skipped += 1;
+            tally.notes.push(format!(
+                "{hash} op of {}: not approximated (executeUserOp)",
+                hex(sender)
+            ));
+            continue;
+        }
+        let deploy = deploys.then(|| {
+            calls.push(Call {
+                from: crate::inspect::sender_creator(entry_point),
+                to: Some(init[..20].try_into().unwrap()),
+                data: init[20..].to_vec(),
+                ..Call::default()
+            });
+            calls.len() - 1
+        });
+        approximated.push((*sender, nonce.clone(), calls.len(), deploy));
         calls.push(Call {
             from: entry_point,
             to: Some(*sender),
             data: data.clone(),
-            gas_price: u128::try_from(quantity_of(&tx["gasPrice"])).ok(),
             ..Call::default()
         });
     }
@@ -1657,7 +2007,12 @@ fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
                 .or_insert_with(|| word32(value));
         }
     }
-    let (outcome, needs) = evm::run(&pre, &env_of(&case["header"]), 1, &calls, &[]);
+    // As Inspect runs it: no fees charged (the SenderCreator holds no ETH).
+    let env = Env {
+        charge_fees: false,
+        ..env_of(&case["header"])
+    };
+    let (outcome, needs) = evm::run(&pre, &env, 1, &calls, &[]);
     if !needs.is_empty() {
         // Skipping validation can read state the bundle itself never did.
         tally.incomplete += approximated.len();
@@ -1689,7 +2044,54 @@ fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
             window_start = i + 1;
         }
     }
-    for (sender, nonce, index) in approximated {
+    let deployed = account_deployed_event();
+    for (sender, nonce, index, deploy) in approximated {
+        if let Some(d) = deploy {
+            // As Inspect checks it: the factory call succeeds, returns the
+            // sender, and leaves code there.
+            tally.deploys += 1;
+            let returned = match &outcome.calls[d] {
+                CallResult::Success { output, .. } if output.len() >= 32 => Some(&output[12..32]),
+                _ => None,
+            };
+            // Validation (the factory included) runs before any execution, so
+            // the factory's logs are wherever validation put them: in order
+            // among the receipt's.
+            let factory_logs = match &outcome.calls[d] {
+                CallResult::Success { logs, .. } => logs.clone(),
+                _ => Vec::new(),
+            };
+            let ours = returned == Some(&sender[..])
+                && outcome.created[d]
+                    .iter()
+                    .any(|c| c.kept && c.address == Some(sender) && !c.code.is_empty());
+            if ours && !in_order(&factory_logs, &logs) {
+                tally.notes.push(format!(
+                    "{hash} op of {}: the factory's {} log(s) are not all on chain, in order",
+                    hex(&sender),
+                    factory_logs.len()
+                ));
+            }
+            let chain = logs.iter().any(|l| {
+                l.address == entry_point
+                    && l.topics.first() == Some(&deployed)
+                    && l.topics.get(2).is_some_and(|t| t[12..] == sender)
+            });
+            if ours == chain {
+                tally.deploys_agree += 1;
+            } else {
+                tally.notes.push(format!(
+                    "{hash} op of {}: the approximation {} the account, the chain {} (factory call: {})",
+                    hex(&sender),
+                    if ours { "deploys" } else { "does not deploy" },
+                    if chain { "did" } else { "did not" },
+                    match &outcome.calls[d] {
+                        CallResult::Success { .. } => "succeeds".to_owned(),
+                        other => format!("{other:?}").chars().take(120).collect(),
+                    }
+                ));
+            }
+        }
         let Some((_, _, success, window)) =
             actual.iter().find(|(s, n, ..)| *s == sender && *n == nonce)
         else {
@@ -1730,10 +2132,16 @@ fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
         let own: Vec<&Log> = window.iter().filter(|l| l.address != entry_point).collect();
         // Only where the outcome agrees: a failed approximation has no logs,
         // which would trivially be a prefix of anything.
-        if ours_ok == *success
-            && own.len() >= ours_logs.len()
-            && own.iter().zip(&ours_logs).all(|(a, b)| *a == b)
-        {
+        // A deploying op's window starts with validation's logs (the
+        // factory's, the paymaster's): its execution's logs come after, in
+        // order; otherwise they come first.
+        let agree = if deploy.is_some() {
+            let own: Vec<Log> = own.iter().map(|l| (*l).clone()).collect();
+            in_order(&ours_logs, &own)
+        } else {
+            own.len() >= ours_logs.len() && own.iter().zip(&ours_logs).all(|(a, b)| *a == b)
+        };
+        if ours_ok == *success && agree {
             tally.logs_agree += 1;
         } else if ours_ok == *success {
             tally.notes.push(format!(
@@ -1744,6 +2152,16 @@ fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
             ));
         }
     }
+}
+
+/// `ours` appears in `chain` in order (not necessarily adjacent).
+fn in_order(ours: &[Log], chain: &[Log]) -> bool {
+    let mut rest = chain.iter();
+    ours.iter().all(|l| rest.any(|c| c == l))
+}
+
+fn account_deployed_event() -> [u8; 32] {
+    keccak(b"AccountDeployed(bytes32,address,address,address)")
 }
 
 /// Per category: what was sampled, and how each dimension compares.
@@ -1758,6 +2176,9 @@ struct Coverage {
     gas_match: usize,
     logs_match: usize,
     state_match: usize,
+    /// Samples with a call trace, whose creations are compared.
+    created_compared: usize,
+    created_match: usize,
     all_match: usize,
     mismatch: usize,
     incomplete: usize,
@@ -1803,7 +2224,7 @@ fn replay_corpus() {
         let added = trace_prestate(&case).1;
         if added > 0 {
             empty_from_diff.push(format!(
-                "{} {category}: {added} account(s) absent from the prestate, empty in the diff's pre",
+                "{} {category}: {added} account(s) absent from the prestate, empty in the diff's pre or a creation's target",
                 case["tx"]["hash"].as_str().unwrap_or_default()
             ));
         }
@@ -1814,6 +2235,8 @@ fn replay_corpus() {
                 c.gas_match += usize::from(d.gas.is_none());
                 c.logs_match += usize::from(d.logs.is_none());
                 c.state_match += usize::from(d.state.is_none());
+                c.created_compared += usize::from(d.created_compared);
+                c.created_match += usize::from(d.created_compared && d.created.is_none());
                 if d.all_match() {
                     c.all_match += 1;
                 } else {
@@ -1834,7 +2257,7 @@ fn replay_corpus() {
                 keep_fixture(&case, &BTreeMap::new(), &BTreeSet::new(), &verdict.label());
             }
         }
-        if category == "4337-handleOps" {
+        if category == "4337-handleOps" || category == "4337-deploy" {
             measure_4337_trace(&case, &json!({}), &mut ops);
             if !assumed.is_null() {
                 measure_4337_trace(&case, &assumed, &mut ops_assumed);
@@ -1865,11 +2288,11 @@ fn replay_corpus() {
         println!("EMPTY FROM DIFF {l}");
     }
     println!(
-        "category         target sampled compared  status    gas   logs  state  all | mismatch incomplete inconclusive unsupported"
+        "category         target sampled compared  status    gas   logs  state created  all | mismatch incomplete inconclusive unsupported"
     );
     for (category, c) in &coverage {
         println!(
-            "{category:<16} {:>6} {:>7} {:>8} {:>7} {:>6} {:>6} {:>6} {:>4} | {:>8} {:>10} {:>12} {:>11}",
+            "{category:<16} {:>6} {:>7} {:>8} {:>7} {:>6} {:>6} {:>6} {:>7} {:>4} | {:>8} {:>10} {:>12} {:>11}",
             c.target,
             c.sampled,
             c.compared,
@@ -1877,6 +2300,7 @@ fn replay_corpus() {
             c.gas_match,
             c.logs_match,
             c.state_match,
+            format!("{}/{}", c.created_match, c.created_compared),
             c.all_match,
             c.mismatch,
             c.incomplete,
@@ -1885,8 +2309,15 @@ fn replay_corpus() {
         );
     }
     println!(
-        "ERC-4337 ops {}: not approximated {} (deploy / executeUserOp), incomplete {}, compared {}: success agrees {}, account logs agree (where success agrees) {}",
-        ops.ops, ops.skipped, ops.incomplete, ops.compared, ops.success_agrees, ops.logs_agree
+        "ERC-4337 ops {}: not approximated {} (EIP-7702 marker / executeUserOp), incomplete {}, compared {}: success agrees {}, account logs agree (where success agrees) {}; deploying {}: deployment agrees {}",
+        ops.ops,
+        ops.skipped,
+        ops.incomplete,
+        ops.compared,
+        ops.success_agrees,
+        ops.logs_agree,
+        ops.deploys,
+        ops.deploys_agree
     );
     for n in &ops.notes {
         println!("ERC-4337 {n}");

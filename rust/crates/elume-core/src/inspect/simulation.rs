@@ -38,6 +38,8 @@ pub struct SimulationSection {
     pub facts: Vec<Fact>,
     pub observed: Vec<ChangeRow>,
     pub movements: Vec<MovementRow>,
+    /// Contracts the calls created, or tried to.
+    pub created: Vec<CreationRow>,
     pub risks: Vec<Finding>,
     pub heuristics: Vec<Finding>,
     pub unsupported: Vec<Finding>,
@@ -56,6 +58,21 @@ pub struct ChangeRow {
     /// The token contract, for a token.
     pub token: Option<String>,
     /// How it was read: the account's balance, or the token's `balanceOf`, in the simulated state.
+    pub basis: Basis,
+}
+
+/// One contract creation a call attempted, as the simulation ran it.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CreationRow {
+    /// `None` when the creation failed before an address was derived.
+    pub address: Option<String>,
+    /// `CREATE` or `CREATE2`, by whom, with what salt and init code.
+    pub how: String,
+    /// Created, undone, or not created and why.
+    pub result: String,
+    /// The contract is there when the calls end.
+    pub kept: bool,
+    /// How the address and the result are known.
     pub basis: Basis,
 }
 
@@ -79,6 +96,7 @@ struct Parts {
     out: Out,
     observed: Vec<ChangeRow>,
     movements: Vec<MovementRow>,
+    created: Vec<CreationRow>,
     heuristics: Vec<Finding>,
     unsupported: Vec<Finding>,
     /// The state the simulation ran on, in words, for its bases.
@@ -113,20 +131,21 @@ pub(super) fn section(sim: &SimState) -> SimulationSection {
         facts: Vec::new(),
         observed: Vec::new(),
         movements: Vec::new(),
+        created: Vec::new(),
         risks: Vec::new(),
         heuristics: Vec::new(),
         unsupported: Vec::new(),
         inferences: Vec::new(),
     };
-    let (chain_id, signer, kind) = match &sim.plan {
+    let (chain_id, signer, kind, calls) = match &sim.plan {
         SimPlan::Unsupported(reason) => return empty(SectionStatus::Done, Some(reason.clone())),
         SimPlan::Calls { chain_id: None, .. } => return empty(SectionStatus::NoChain, None),
         SimPlan::Calls {
             chain_id: Some(chain_id),
             signer,
             kind,
-            ..
-        } => (*chain_id, *signer, *kind),
+            calls,
+        } => (*chain_id, *signer, *kind, calls.as_slice()),
     };
     let simulation = match &sim.phase {
         SimPhase::Waiting => {
@@ -148,13 +167,14 @@ pub(super) fn section(sim: &SimState) -> SimulationSection {
         SimPhase::Done(simulation) => &simulation.0,
     };
     let mut parts = Parts::default();
-    describe(simulation, chain_id, signer, kind, &mut parts);
+    describe(simulation, chain_id, signer, kind, calls, &mut parts);
     SimulationSection {
         status: SectionStatus::Done,
         skipped: None,
         facts: parts.out.facts,
         observed: parts.observed,
         movements: parts.movements,
+        created: parts.created,
         risks: parts.out.risks,
         heuristics: parts.heuristics,
         unsupported: parts.unsupported,
@@ -172,7 +192,14 @@ fn step(progress: &Progress) -> String {
     }
 }
 
-fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p: &mut Parts) {
+fn describe(
+    sim: &Simulation,
+    chain_id: u64,
+    signer: [u8; 20],
+    kind: SimKind,
+    calls: &[simulate::Call],
+    p: &mut Parts,
+) {
     let report = match &sim.result {
         Err(reason) => {
             p.out.risk(
@@ -222,9 +249,16 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
     // Each call's outcome. A user operation's call that fails here does not
     // show the operation fails: its validation was not run, and accounts can
     // depend on state their validation sets, so it is inconclusive.
-    let user_op = kind == SimKind::UserOperation;
-    let user_op_failure = |r: &CallResult| {
-        user_op && matches!(r, CallResult::Revert { .. } | CallResult::Halt { .. })
+    let user_op = matches!(kind, SimKind::UserOperation { .. });
+    let deploys_account = kind == SimKind::UserOperation { deploys: true };
+    let user_op_failure = |i: usize, r: &CallResult| {
+        (user_op && matches!(r, CallResult::Revert { .. } | CallResult::Halt { .. })).then_some(
+            if deploys_account && i == 0 {
+                FACTORY_FAILURE
+            } else {
+                USER_OP_FAILURE
+            },
+        )
     };
     let several = outcome.calls.len() > 1;
     let failed = outcome
@@ -232,10 +266,11 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
         .iter()
         .position(|c| !matches!(c, CallResult::Success { .. }));
     for (i, result) in outcome.calls.iter().enumerate() {
-        let which = if several {
-            format!("Call {}", i + 1)
-        } else {
-            "Outcome".into()
+        let which = match (deploys_account, i) {
+            (true, 0) => "Factory call".into(),
+            (true, _) => "Account's call".into(),
+            _ if several => format!("Call {}", i + 1),
+            _ => "Outcome".into(),
         };
         let text = match result {
             CallResult::Success { .. } => "succeeds".to_owned(),
@@ -249,9 +284,9 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
         };
         let (text, basis) = match result {
             CallResult::Inconclusive { reason } => (text, Basis::inconclusive(reason.clone())),
-            r if user_op_failure(r) => (
+            r if user_op_failure(i, r).is_some() => (
                 format!("{text} (in the approximation)"),
-                Basis::inconclusive(USER_OP_FAILURE),
+                Basis::inconclusive(user_op_failure(i, r).unwrap_or_default()),
             ),
             _ if user_op => (
                 text,
@@ -276,15 +311,21 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
     }
 
     // A run that met what Ethereum's rules cannot model shows no effects at all.
-    let inconclusive: Vec<&str> = outcome
+    let mut inconclusive: Vec<String> = outcome
         .calls
         .iter()
-        .filter_map(|c| match c {
-            CallResult::Inconclusive { reason } => Some(reason.as_str()),
-            c if user_op_failure(c) => Some(USER_OP_FAILURE),
-            _ => None,
+        .enumerate()
+        .filter_map(|(i, c)| match c {
+            CallResult::Inconclusive { reason } => Some(reason.clone()),
+            c => user_op_failure(i, c).map(str::to_owned),
         })
         .collect();
+    if deploys_account && matches!(outcome.calls.first(), Some(CallResult::Success { .. })) {
+        inconclusive.extend(account_not_deployed(report, signer));
+    }
+    if let SimKind::Deployment { nonce } = kind {
+        deployment_address(report, signer, nonce, &mut inconclusive, p);
+    }
     let mut discard = false;
     if let Some(reason) = inconclusive.first() {
         discard = true;
@@ -294,7 +335,7 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
                 "{}. Neither a success nor a failure can be shown, so no effects are.",
                 capitalize(reason)
             ),
-            Basis::inconclusive((*reason).to_owned()),
+            Basis::inconclusive(reason.clone()),
         );
     } else if let Some(k) = failed {
         let which = if several {
@@ -309,7 +350,7 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
             basis,
         );
         match kind {
-            SimKind::Transaction => {}
+            SimKind::Transaction | SimKind::Deployment { .. } => {}
             SimKind::Batch { atomic: Some(true) } => {
                 discard = true;
                 let basis = p.simulated("the failing call, and atomicRequired as the request states it");
@@ -342,16 +383,20 @@ fn describe(sim: &Simulation, chain_id: u64, signer: [u8; 20], kind: SimKind, p:
             ),
             // A user operation's failing call is inconclusive (above); a
             // refused one has no validation to blame.
-            SimKind::UserOperation => {}
+            SimKind::UserOperation { .. } => {}
         }
     }
 
     if !discard {
+        creations(report, kind, p);
         observed(report, chain_id, signer, p);
         event_rows(report, signer, p);
         heuristics(report, signer, p);
     }
-    unsupported(report, chain_id, sim.run_block, kind, p);
+    let factory_caller = deploys_account
+        .then(|| calls.first().map(|c| c.from))
+        .flatten();
+    unsupported(report, chain_id, sim.run_block, kind, factory_caller, p);
 
     p.out.inference(
         "What a simulation cannot promise",
@@ -730,7 +775,14 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
     }
 }
 
-fn unsupported(report: &Report, chain_id: u64, block: u64, kind: SimKind, p: &mut Parts) {
+fn unsupported(
+    report: &Report,
+    chain_id: u64,
+    block: u64,
+    kind: SimKind,
+    factory_caller: Option<[u8; 20]>,
+    p: &mut Parts,
+) {
     let rules = format!("{:?}", simulate::spec(chain_id, block));
     p.unsupported(
         "Fees, nonce and block",
@@ -748,6 +800,11 @@ fn unsupported(report: &Report, chain_id: u64, block: u64, kind: SimKind, p: &mu
     );
     match kind {
         SimKind::Transaction => {}
+        SimKind::Deployment { .. } => p.unsupported(
+            "The new contract is not examined",
+            "Its code is shown by size only: what it does, and whether it matches any published source, is not \
+             checked here.",
+        ),
         SimKind::Batch { .. } => {
             p.unsupported(
                 "Batch execution context",
@@ -761,7 +818,21 @@ fn unsupported(report: &Report, chain_id: u64, block: u64, kind: SimKind, p: &mu
                 "Capabilities the request asks for (a paymaster, for instance) are not run.",
             );
         }
-        SimKind::UserOperation => {
+        SimKind::UserOperation { deploys } => {
+            if deploys {
+                p.unsupported(
+                    "Account deployment approximated",
+                    format!(
+                        "The factory is called with its data by {}, taken to be the EntryPoint's SenderCreator (its \
+                         first contract; checked on Ethereum mainnet for the canonical EntryPoints, not on other \
+                         chains), so tx.origin is that contract and no verification gas limit applies. The \
+                         EntryPoint's own checks are applied to the result (the sender must not exist yet, and the \
+                         factory must create it and return its address); a run that breaks one is inconclusive, not \
+                         a failure.",
+                        factory_caller.map_or_else(|| "a contract".into(), |a| value::hex(&a))
+                    ),
+                );
+            }
             p.unsupported(
                 "User operation execution context",
                 "The account is called by the EntryPoint (msg.sender, as for a real operation), but tx.origin is the \
@@ -811,6 +882,189 @@ fn unsupported(report: &Report, chain_id: u64, block: u64, kind: SimKind, p: &mu
 const USER_OP_FAILURE: &str = "the account's call fails in this approximation, but its validation (validateUserOp) \
      was not run, and an account can depend on state its validation sets: on sampled mainnet operations, such \
      accounts failed here although their real operations succeeded";
+
+/// Why a deploying user operation's factory call that fails here is
+/// inconclusive.
+const FACTORY_FAILURE: &str = "the factory's call fails in this approximation (a real EntryPoint would reject the \
+     operation, AA13), but it ran without the operation's verification gas limit and before any validation, so this \
+     does not show the operation fails";
+
+/// After a factory call that succeeded: the EntryPoint's own checks on it
+/// (AA10, AA14, AA15), each a reason the run is inconclusive.
+fn account_not_deployed(report: &Report, sender: [u8; 20]) -> Option<String> {
+    let sender_hex = value::hex(&sender);
+    let returned = match report.outcome.calls.first() {
+        Some(CallResult::Success { output, .. }) if output.len() >= 32 => {
+            output[..12].iter().all(|b| *b == 0).then(|| {
+                let mut a = [0u8; 20];
+                a.copy_from_slice(&output[12..32]);
+                a
+            })
+        }
+        _ => None,
+    };
+    let created = report
+        .outcome
+        .created
+        .first()
+        .and_then(|c| c.iter().find(|c| c.kept && c.address == Some(sender)));
+    match (returned, created) {
+        (None, _) => Some(format!(
+            "the factory returned no address, where the EntryPoint expects the sender {sender_hex} (AA13 or AA14 \
+             on chain, if the factory behaves the same there)"
+        )),
+        (Some(r), _) if r != sender => Some(format!(
+            "the factory returned {}, not the sender {sender_hex}: a real EntryPoint rejects that (AA14), if the \
+             factory behaves the same there",
+            value::hex(&r)
+        )),
+        (_, None) => Some(format!(
+            "the factory created no account at the sender {sender_hex} in this run: the account may exist already \
+             (a real EntryPoint then rejects the operation, AA10), or the factory deploys it some other way"
+        )),
+        (_, Some(c)) if c.code.is_empty() => Some(format!(
+            "the factory created the sender {sender_hex} with no code: a real EntryPoint rejects that (AA15)"
+        )),
+        _ => None,
+    }
+}
+
+/// A deployment's address: from the request's nonce when it sets one (and
+/// then the run must have used it), else from the sender's nonce as the RPC
+/// reports it.
+fn deployment_address(
+    report: &Report,
+    sender: [u8; 20],
+    nonce: Option<u64>,
+    inconclusive: &mut Vec<String>,
+    p: &mut Parts,
+) {
+    let top = report
+        .outcome
+        .created
+        .first()
+        .and_then(|c| c.iter().find(|c| c.depth == 0));
+    let ran_at = top.and_then(|c| c.address);
+    match nonce {
+        Some(n) => {
+            let at = simulate::create_address(sender, n);
+            p.out.fact(
+                "Contract address",
+                format!("{} (if the transaction is included)", value::hex(&at)),
+                Basis::verified(format!(
+                    "computed here from the sender and the request's nonce {n}: keccak(rlp([sender, nonce]))"
+                )),
+            );
+            if ran_at.is_some_and(|a| a != at) {
+                inconclusive.push(format!(
+                    "the request's nonce {n} is not the sender's current nonce (as the RPC reports it): the \
+                     transaction can only run after the sender's other transactions, or never if nonce {n} is \
+                     used already, so it was not run on the state it will meet"
+                ));
+            }
+        }
+        None => {
+            if let Some(a) = ran_at {
+                let basis = p.simulated(
+                    "CREATE at the sender's current nonce, as the RPC reports it; the wallet sets the nonce, and \
+                     any transaction from the sender included first moves the contract to another address",
+                );
+                p.out.fact(
+                    "Contract address",
+                    format!("{} (at the sender's current nonce)", value::hex(&a)),
+                    basis,
+                );
+            }
+        }
+    }
+}
+
+/// Every creation the calls attempted, and how each is known.
+fn creations(report: &Report, kind: SimKind, p: &mut Parts) {
+    const MAX_ROWS: usize = 64;
+    let all: Vec<&simulate::Creation> = report.outcome.created.iter().flatten().collect();
+    for c in all.iter().take(MAX_ROWS) {
+        let creator = value::hex(&c.creator);
+        let top = c.depth == 0 && matches!(kind, SimKind::Deployment { .. });
+        let mut how = match &c.scheme {
+            simulate::Scheme::Create if top => {
+                format!("CREATE by the transaction itself, from {creator}")
+            }
+            simulate::Scheme::Create => format!("CREATE by {creator}"),
+            simulate::Scheme::Create2 { salt } => {
+                format!("CREATE2 by {creator}, salt {}", value::hex(salt))
+            }
+        };
+        how.push_str(&format!(
+            "; init code {} bytes, keccak {}",
+            c.init_code_len,
+            value::hex(&c.init_code_hash)
+        ));
+        if c.value > BigUint::default() {
+            how.push_str(&format!("; sends {} wei", c.value));
+        }
+        let result = match &c.result {
+            simulate::CreationResult::Created if c.kept && c.code.is_empty() => {
+                "created, with no code".to_owned()
+            }
+            simulate::CreationResult::Created if c.kept => {
+                format!("created: {} bytes of code", c.code.len())
+            }
+            simulate::CreationResult::Created if c.destroyed => {
+                "destroyed: created, then removed by its own SELFDESTRUCT in the same transaction"
+                    .to_owned()
+            }
+            simulate::CreationResult::Created => {
+                "undone: created, then reverted by a caller".to_owned()
+            }
+            simulate::CreationResult::Reverted => "not created: the init code reverts".to_owned(),
+            simulate::CreationResult::Halted(r) => {
+                format!("not created: the init code halts ({r})")
+            }
+            simulate::CreationResult::Failed(r) if r.contains("Collision") => {
+                "not created: the address already has code or a nonce (a collision)".to_owned()
+            }
+            simulate::CreationResult::Failed(r) => format!("not created: it never runs ({r})"),
+        };
+        let basis = match (&c.scheme, c.address) {
+            (simulate::Scheme::Create2 { salt }, Some(a))
+                if a != simulate::create2_address(c.creator, *salt, c.init_code_hash) =>
+            {
+                Basis::inconclusive(
+                    "the engine's address differs from CREATE2's definition, recomputed here from the creator, salt \
+                     and init code hash",
+                )
+            }
+            (simulate::Scheme::Create2 { .. }, _) => p.simulated(
+                "this creation; its CREATE2 address is recomputed here from the creator, salt and init code hash, \
+                 and depends on no nonce",
+            ),
+            (simulate::Scheme::Create, _) if top => p.simulated(
+                "this creation, at the sender's nonce this simulation used (see the contract address fact)",
+            ),
+            (simulate::Scheme::Create, _) => p.simulated(&format!(
+                "this creation; its CREATE address follows from {creator}'s nonce when it runs, which a \
+                 transaction run first can change"
+            )),
+        };
+        p.created.push(CreationRow {
+            address: c.address.map(|a| value::hex(&a)),
+            how,
+            result,
+            kept: c.kept,
+            basis,
+        });
+    }
+    if all.len() > MAX_ROWS {
+        p.unsupported(
+            "Not every creation is listed",
+            format!(
+                "The calls attempt {} creations; the first {MAX_ROWS} are listed.",
+                all.len()
+            ),
+        );
+    }
+}
 
 fn signed(text: &str) -> String {
     if text.starts_with('-') || text == "0" {

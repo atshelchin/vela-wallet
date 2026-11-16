@@ -69,14 +69,16 @@ pub(super) fn parse_bundler(params: &[Value]) -> Result<UserOperation, ClassifyE
         _ => {}
     }
 
-    let (deploys_account, paymaster) = if v06_shape {
+    let (init, paymaster) = if v06_shape {
         (
-            opt_nonempty_bytes(op, "initCode")?.is_some(),
+            Init::of(opt_nonempty_bytes(op, "initCode")?)?,
             paymaster_of(opt_nonempty_bytes(op, "paymasterAndData")?)?,
         )
     } else {
+        let factory = opt_address(op, "factory")?;
+        let data = opt_nonempty_bytes(op, "factoryData")?;
         (
-            opt_address(op, "factory")?.is_some(),
+            Init::new(factory.map(|f| (f, data.unwrap_or_else(|| "0x".into())))),
             opt_address(op, "paymaster")?,
         )
     };
@@ -90,7 +92,10 @@ pub(super) fn parse_bundler(params: &[Value]) -> Result<UserOperation, ClassifyE
         nonce: required_quantity(op, "nonce")?,
         selector: selector(&call_data),
         call_data,
-        deploys_account,
+        deploys_account: init.deploys,
+        factory: init.factory,
+        factory_data: init.data,
+        eip7702_marker: init.marker,
         paymaster,
         chain_id: None,
     })
@@ -118,6 +123,7 @@ pub(super) fn from_typed_data(
     };
 
     let call_data = required_bytes(message, "callData")?;
+    let init = Init::of(opt_nonempty_bytes(message, "initCode")?)?;
     Ok(Some(UserOperation {
         entry_point_version: entry_point.as_deref().and_then(entry_point_version),
         entry_point,
@@ -125,11 +131,54 @@ pub(super) fn from_typed_data(
         nonce: required_quantity(message, "nonce")?,
         selector: selector(&call_data),
         call_data,
-        deploys_account: opt_nonempty_bytes(message, "initCode")?.is_some(),
+        deploys_account: init.deploys,
+        factory: init.factory,
+        factory_data: init.data,
+        eip7702_marker: init.marker,
         paymaster: paymaster_of(opt_nonempty_bytes(message, "paymasterAndData")?)?,
         chain_id: domain.chain_id,
         source: UserOpSource::TypedData(typed.clone()),
     }))
+}
+
+/// EntryPoint v0.8+: `initCode` starting with this marks an EIP-7702
+/// sender (no deployment). The constant is in v0.8's and v0.9's deployed
+/// code on Ethereum mainnet (checked November 2026), not in v0.6's or v0.7's.
+const EIP7702_MARKER: &str = "0x7702000000000000000000000000000000000000";
+
+/// What `initCode` (or `factory` and `factoryData`) asks of the EntryPoint.
+struct Init {
+    deploys: bool,
+    factory: Option<String>,
+    data: Option<String>,
+    marker: bool,
+}
+
+impl Init {
+    fn new(factory: Option<(String, String)>) -> Self {
+        let marker = factory.as_ref().is_some_and(|(f, _)| f == EIP7702_MARKER);
+        let (factory, data) = factory.unzip();
+        Self {
+            deploys: factory.is_some() && !marker,
+            factory,
+            data,
+            marker,
+        }
+    }
+
+    /// `initCode`: the factory's address, then the data it is called with.
+    fn of(init_code: Option<String>) -> Result<Self, ClassifyError> {
+        let split = init_code
+            .map(|hex| {
+                if byte_len(&hex) < 20 {
+                    Err(invalid("`initCode` is shorter than a factory address"))
+                } else {
+                    Ok((hex[..42].to_owned(), format!("0x{}", &hex[42..])))
+                }
+            })
+            .transpose()?;
+        Ok(Self::new(split))
+    }
 }
 
 /// `paymasterAndData` starts with the paymaster's address.

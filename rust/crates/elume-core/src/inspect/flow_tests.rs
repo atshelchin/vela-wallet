@@ -744,6 +744,11 @@ mod simulation {
     /// Calls 0x64 (ArbSys on Arbitrum; an ordinary empty account on Ethereum).
     const CALLS_ARBSYS: &str = "0x8181818181818181818181818181818181818181";
     const ENTRY_POINT: &str = "0x0000000071727de22e5e9d8baf0edac6f37da032";
+    /// CREATE2 (salt 7) of its calldata as init code; returns the address.
+    const FACTORY: &str = "0x7575757575757575757575757575757575757575";
+    const FACTORY_CODE: &str = "0x36600060003760073660006000f560005260206000f3";
+    /// Deploys code that returns 42.
+    const ACCOUNT_INIT: &str = "0x69602a60005260206000f3600052600a6016f3";
 
     /// address → (balance, code); storage: (address, slot) → word.
     struct Chain {
@@ -760,6 +765,7 @@ mod simulation {
                 (FEE.into(), ("0x0".into(), hex(&fee_token()))),
                 (FAKE.into(), ("0x0".into(), hex(&fake_token()))),
                 (REVERTS.into(), ("0x0".into(), hex(&reverter()))),
+                (FACTORY.into(), ("0x0".into(), FACTORY_CODE.into())),
                 (
                     CALLS_ARBSYS.into(),
                     ("0x0".into(), "0x6000600060006000600060645af100".into()),
@@ -1054,6 +1060,153 @@ mod simulation {
             matches!(&outcome.basis, Basis::Simulated { on } if on.contains("validation was not run")),
             "{:?}",
             outcome.basis
+        );
+    }
+
+    fn deploy(nonce: Option<&str>) -> Value {
+        let mut tx = json!({ "from": SIGNER, "data": ACCOUNT_INIT, "chainId": "0x1" });
+        if let Some(n) = nonce {
+            tx["nonce"] = json!(n);
+        }
+        json!({ "method": "eth_sendTransaction", "params": [tx] })
+    }
+
+    fn addr(text: &str) -> [u8; 20] {
+        crate::clear_signing::value::address(text).unwrap()
+    }
+
+    #[test]
+    fn a_deployment_shows_its_contract_and_how_its_address_is_known() {
+        // The node reports nonce 0 for the signer.
+        let at = hex(&simulate::create_address(addr(SIGNER), 0));
+        let sim = run(&deploy(Some("0x0")));
+        assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
+        let f = sim
+            .facts
+            .iter()
+            .find(|f| f.label == "Contract address")
+            .unwrap();
+        assert_eq!(f.value, format!("{at} (if the transaction is included)"));
+        assert!(matches!(f.basis, Basis::Verified { .. }));
+        let [row] = sim.created.as_slice() else {
+            panic!("{:?}", sim.created)
+        };
+        assert_eq!(row.address.as_deref(), Some(at.as_str()));
+        assert!(row.kept);
+        assert_eq!(row.result, "created: 10 bytes of code");
+        assert!(row.how.starts_with("CREATE by the transaction itself"));
+        assert!(titles(&sim.unsupported).contains(&"The new contract is not examined"));
+
+        // No nonce in the request: the address is the current nonce's, and says so.
+        let sim = run(&deploy(None));
+        let f = sim
+            .facts
+            .iter()
+            .find(|f| f.label == "Contract address")
+            .unwrap();
+        assert_eq!(f.value, format!("{at} (at the sender's current nonce)"));
+        assert!(
+            matches!(&f.basis, Basis::Simulated { on } if on.contains("the wallet sets the nonce")),
+            "{:?}",
+            f.basis
+        );
+
+        // Another nonce than the sender's: not run on the state it will meet.
+        let sim = run(&deploy(Some("0x5")));
+        assert_eq!(titles(&sim.risks), ["The simulation is inconclusive"]);
+        assert!(
+            sim.risks[0].detail.contains("nonce 5"),
+            "{}",
+            sim.risks[0].detail
+        );
+        assert!(sim.created.is_empty() && sim.observed.is_empty());
+        let f = sim
+            .facts
+            .iter()
+            .find(|f| f.label == "Contract address")
+            .unwrap();
+        assert_eq!(
+            f.value,
+            format!(
+                "{} (if the transaction is included)",
+                hex(&simulate::create_address(addr(SIGNER), 5))
+            )
+        );
+    }
+
+    fn deploying_op(sender: &str, entry_point: &str) -> Value {
+        json!({ "method": "eth_sendUserOperation", "params": [{
+            "sender": sender, "nonce": "0x0", "factory": FACTORY, "factoryData": ACCOUNT_INIT,
+            "callData": "0x12345678",
+            "callGasLimit": "0x10000", "verificationGasLimit": "0x10000", "preVerificationGas": "0x1",
+            "maxFeePerGas": "0x1", "maxPriorityFeePerGas": "0x1", "signature": "0x"
+        }, entry_point] })
+    }
+
+    #[test]
+    fn a_user_operation_deploys_its_account_through_the_entry_points_rules() {
+        let init = crate::clear_signing::value::decode_hex(ACCOUNT_INIT).unwrap();
+        let mut salt = [0u8; 32];
+        salt[31] = 7;
+        let sender = hex(&simulate::create2_address(
+            addr(FACTORY),
+            salt,
+            crate::clear_signing::value::keccak(&init),
+        ));
+        let sim = run(&deploying_op(&sender, ENTRY_POINT));
+        assert!(
+            sim.risks
+                .iter()
+                .all(|r| r.title != "The simulation is inconclusive"),
+            "{:?}",
+            sim.risks
+        );
+        assert_eq!(fact(&sim, "Factory call"), Some("succeeds"));
+        assert_eq!(fact(&sim, "Account's call"), Some("succeeds"));
+        let [row] = sim.created.as_slice() else {
+            panic!("{:?}", sim.created)
+        };
+        assert_eq!(row.address.as_deref(), Some(sender.as_str()));
+        assert!(row.kept && row.how.starts_with("CREATE2 by"));
+        assert!(
+            matches!(&row.basis, Basis::Simulated { on } if on.contains("recomputed here")),
+            "{:?}",
+            row.basis
+        );
+        let notes = titles(&sim.unsupported);
+        assert!(
+            notes.contains(&"Account deployment approximated"),
+            "{notes:?}"
+        );
+        let note = sim
+            .unsupported
+            .iter()
+            .find(|f| f.title == "Account deployment approximated")
+            .unwrap();
+        // v0.7's SenderCreator, as checked on mainnet.
+        assert!(
+            note.detail
+                .contains("0xefc2c1444ebcc4db75e7613d20c6a62ff67a167c"),
+            "{}",
+            note.detail
+        );
+
+        // A sender the factory does not create: inconclusive (AA14), not a failure.
+        let sim = run(&deploying_op(RECIPIENT, ENTRY_POINT));
+        assert_eq!(titles(&sim.risks), ["The simulation is inconclusive"]);
+        assert!(
+            sim.risks[0].detail.contains("AA14"),
+            "{}",
+            sim.risks[0].detail
+        );
+        assert!(sim.created.is_empty());
+
+        // An unknown EntryPoint: whose SenderCreator would call the factory is unknown.
+        let sim = run(&deploying_op(&sender, FEE));
+        assert!(
+            sim.skipped.as_deref().unwrap().contains("SenderCreator"),
+            "{:?}",
+            sim.skipped
         );
     }
 

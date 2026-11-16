@@ -164,9 +164,55 @@ once; run again, until a run needs nothing new. Only that run counts.
   account's own calls; a failing atomic batch (or one that does not say)
   shows nothing taking effect. User operations run as the EntryPoint calling
   the account, without validation, prefund or paymaster, and a call that
-  fails there is inconclusive (see the results below); `executeUserOp`
-  call data, account deployment and EIP-7702 authorizations are not
-  simulated yet.
+  fails there is inconclusive (see the results below); one that deploys its
+  account first has the factory called as the EntryPoint would. Not
+  simulated yet: `executeUserOp` call data, EntryPoint v0.8's EIP-7702
+  `initCode` marker with an initialization call, and EIP-7702
+  authorizations.
+
+### Contract creation
+
+Every creation a request attempts is recorded by the engine (an inspector on
+revm's create frames): `CREATE` or `CREATE2`, the creator, the salt, the init
+code's size and hash, the address, and how its frame ended. Whether the
+contract is still there when the calls end is decided from the call's final
+state, never from the frame alone: a creation can succeed and then be undone
+by a caller that reverts, or destroyed by its own `SELFDESTRUCT` in the same
+transaction (EIP-6780). Inspect lists each one as **created** (with its code
+size), **undone**, **destroyed**, or **not created** (the init code reverts or
+halts, or the address is taken: a collision), each with its basis:
+
+- **A deployment** (a transaction with no recipient; `CREATE` by the
+  transaction itself). The address follows from the sender and the nonce,
+  `keccak(rlp([sender, nonce]))`. When the request sets the nonce, the
+  request report shows the address, *verified* (computed here, before any
+  RPC); when it does not, the report says the address is *inconclusive*, and
+  the simulation shows it at the sender's current nonce as the RPC reports
+  it, saying that the wallet sets the nonce and that any transaction from the
+  sender included first moves the contract elsewhere. If the request's nonce
+  is not the sender's current one, the transaction cannot run on the state
+  read, and the simulation is inconclusive.
+- **`CREATE2`** (a factory, a deterministic deployer). The address follows
+  from the creator, the salt and the init code's hash, whatever any nonce; it
+  is recomputed here independently of revm, and a disagreement would make the
+  row inconclusive. That the creation *happens* is still the simulation's
+  result, on the state it read.
+- **`CREATE` inside a call.** The address follows from the creating
+  contract's nonce when it runs, which a transaction included first can
+  change; the row says so.
+- **ERC-4337 account deployment.** The EntryPoint's SenderCreator calls the
+  factory with its data, then the EntryPoint requires the sender to have had
+  no code (AA10), the factory to return the sender (AA14) and leave code there
+  (AA15). Inspect runs the factory from the SenderCreator (taken to be each
+  canonical EntryPoint's first contract, `CREATE` at nonce 1: checked on
+  Ethereum mainnet for v0.6 to v0.9, whose nonces are 2 and whose code embeds
+  that address; not checked on other chains), then applies those checks. A
+  factory call that fails, returns another address, or creates nothing at the
+  sender makes the simulation **inconclusive**, citing the rule, never a
+  failure: the factory ran without the verification gas limit and before any
+  validation. An unknown EntryPoint is not simulated (its SenderCreator is
+  unknown).
+- What the new contract's code does is not examined; its size is shown.
 
 ### Replay corpus: what is validated, and how
 
@@ -184,12 +230,19 @@ ELUME_CORPUS_DIR=<dir> ELUME_REPLAY_KEEP=1 cargo test …   # keeps every sample
 ```
 
 - **Sampling.** A fixed range of post-Osaka blocks (`config.json`), explicit
-  targets per category, samples appended as found (`cases.jsonl`) with a
-  checkpoint to resume from. Rare categories are found through their logs
-  (ERC-4337 `UserOperationEvent` from an EntryPoint, Safe
-  `ExecutionSuccess`/`ExecutionFailure`, bridge contracts), the rest by
-  scanning every transaction of each block (EIP-7702 type 4, multicall,
-  router, aggregator, ETH and ERC-20 transfers). A transaction counts for a
+  targets per category (`--categories` picks them), samples appended as
+  found (`cases.jsonl`) with a checkpoint to resume from. Rare categories are
+  found through their logs (ERC-4337 `UserOperationEvent` from an EntryPoint,
+  `AccountDeployed` for `4337-deploy`, Safe
+  `ExecutionSuccess`/`ExecutionFailure`, bridge contracts, and for `create2`
+  the events of known CREATE2 factories: Safe's `ProxyCreation`, Uniswap's
+  `PoolCreated`/`PairCreated`, CreateX), the rest by scanning every
+  transaction of each block (deployments for `create`, the
+  deterministic-deployment proxy, EIP-7702 type 4, multicall, router,
+  aggregator, ETH and ERC-20 transfers). A creation category counts a sample
+  only if the chain's own call trace confirms it (a `CREATE` at the top, a
+  `CREATE2` frame, a creation in the bundle); a candidate it does not
+  confirm is counted as rejected, not relabelled. A transaction counts for a
   category only if it is that category's own (a Safe executed through
   another contract is not a `safe` sample). A category that cannot reach its
   target in the range is reported short (`sampling.json`), never filled with
@@ -199,28 +252,42 @@ ELUME_CORPUS_DIR=<dir> ELUME_REPLAY_KEEP=1 cargo test …   # keeps every sample
 - **Each sample is self-contained**: the transaction, its receipt, its
   block's header, the exact state it read at its position
   (`debug_traceTransaction`, `prestateTracer`) and what it changed (the same
-  tracer in diff mode). The replay is pure: no RPC; if the engine needs state
+  tracer in diff mode), and, in corpora sampled since contract creation was
+  added, the chain's call frames (`callTracer`) and the receipt's
+  `contractAddress`. The replay is pure: no RPC; if the engine needs state
   the trace lacks, the sample is incomplete, never filled in. One exception,
   narrow and reported: the non-diff `prestateTracer` leaves out accounts that
   did not exist before the transaction (a fresh ETH recipient, a sponsored
   EIP-7702 authority). Such an account is taken from the same trace's diff
   `pre` only when it is listed there as empty (balance 0, nonce 0, no code,
-  no storage); the run prints each sample that relied on this (`EMPTY FROM
+  no storage). Likewise a creation's target that the chain recorded (the
+  receipt's `contractAddress`, a CREATE/CREATE2 frame's address) and that
+  neither trace lists: geth drops a creation target from both when it was
+  empty. The run prints each sample that relied on either (`EMPTY FROM
   DIFF`). Any other gap stays a gap.
 - **What it validates, and what not.** That revm, as elume runs it, turns the
   recorded prestate into the recorded result: status, gas used, every log,
-  and the state diff (balances, nonces, code, changed storage), each
-  reported separately with its denominator, and mismatch, incomplete and
-  inconclusive kept apart. The prestate is the node's account of the chain;
+  the state diff (balances, nonces, code, changed storage), and, where the
+  sample has call frames, the creations: the same attempts in the same order,
+  by the same creators, at the same addresses, the same ones surviving (the
+  frame and its callers succeeded, and no `SELFDESTRUCT` removed it), and the
+  receipt's `contractAddress`. Each is reported separately with its
+  denominator, and mismatch, incomplete and inconclusive kept apart. The prestate is the node's account of the chain;
   how elume itself reads state is validated by the block replays below.
 - **ERC-4337.** For each `handleOps` sample, each operation is run with
   elume's approximation, exactly as Inspect plans it (the EntryPoint calling
   the account with its `callData`, no gas limit) on the bundle's prestate,
   and compared with its `UserOperationEvent` (success) and, where success
   agrees, the account's logs in its window (a failed run has no logs, which
-  would trivially agree). Operations that deploy their account or use
-  `executeUserOp` are counted as not approximated; an approximation that
-  needs state the bundle never read is counted as incomplete. An optional
+  would trivially agree). An operation that deploys its account is run as
+  Inspect runs it (the factory from the SenderCreator first, no fees) and
+  its deployment is compared with the bundle's `AccountDeployed` event, the
+  check being Inspect's own (the factory returns the sender and leaves code
+  there); its execution's logs are compared in order within its window,
+  after validation's. Operations using `executeUserOp` or the EIP-7702
+  `initCode` marker are counted as not approximated, each with its reason; an
+  approximation that needs state the bundle never read is counted as
+  incomplete. An optional
   exploratory pass (`ELUME_4337_ASSUME=<file>`, `account → slot → value`)
   supplies such state from elsewhere and is printed separately, never in the
   strict tally.
@@ -308,6 +375,45 @@ and a success is labelled as an approximation with validation not run. A
 success is still not proof: an account whose validation would fail, or whose
 execution depends on validation, can succeed here and fail on chain.
 
+**Creation corpus** (range 26,420,601–26,427,800, one day; target 6 per
+category; every target met, no candidate rejected by its trace; 141 RPC
+requests, about a minute). The samples come from 18 blocks between
+26,427,354 and 26,427,798, about an hour and a half of the range's newest
+end, since targets were met early. `created` compares every creation with
+the chain's own frames:
+
+| Category | Sampled | Compared | Status | Gas | Logs | State | Created | Mismatch | Incomplete | Inconclusive |
+|---|---|---|---|---|---|---|---|---|---|---|
+| create | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| create2 | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+| 4337-deploy | 6 | 6 | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 | 0 | 0 | 0 |
+
+How it got there, kept as 18 fixtures, all now required to stay matched:
+
+- All 18 were first incomplete: the created contract's own address was in
+  neither prestate trace (geth drops an empty creation target). The rule
+  above admits exactly those.
+- Three `create` samples were then **mismatches that exposed a bug**: their
+  constructors end in `SELFDESTRUCT`, so nothing remains (EIP-6780), but the
+  engine reported the destroyed account in its state changes, and Inspect
+  would have shown "created: N bytes of code" for a contract that does not
+  exist afterwards. Status, gas and logs matched; the state diff now treats a
+  destroyed account as gone, and Inspect says "destroyed". A unit test
+  (`a_contract_destroyed_by_its_constructor_is_not_kept`) and the fixtures
+  hold it; with the fix undone, `replay_regression_fixtures` fails.
+
+**ERC-4337 account deployment** against the 6 `4337-deploy` bundles' 6
+operations: 3 approximated, 3 not (their `callData` uses `executeUserOp`).
+Of the 3: deployment agrees 3/3 (the factory, called from the SenderCreator,
+creates the sender and the chain's `AccountDeployed` names it), success
+agrees 3/3, execution logs agree 3/3. Three operations is a thin
+denominator: it shows the factory path works for these factories (all
+EntryPoint v0.7), not for factories in general; a factory that checks more
+than its caller, or needs the verification gas limit, can behave otherwise,
+and Inspect then says inconclusive, not failed. The six exploratory reverts
+above remain exploratory: they rest on a slot value an RPC gave at block
+boundaries, and are not counted as confirmed simulation failures.
+
 **Block replays:** 14 blocks between 25,518,552 and 26,425,725; in each, the
 transactions from the start of the block up to a target, every read over the
 RPC pinned to the parent's hash. 108 of 108 transactions (14 targets, 94
@@ -327,7 +433,8 @@ What a simulation does not model, each also stated in Inspect's output:
 - **Not the chain the request will meet.** State is read at the latest block;
   the request runs in a later one, after other transactions. Block time is
   assumed (+12 s), coinbase and randomness are the latest block's, no gas fee
-  is charged (`GASPRICE` and `BASEFEE` read 0) and the nonce is not checked.
+  is charged (`GASPRICE` and `BASEFEE` read 0) and the nonce is not checked,
+  except for a deployment, whose address depends on it (above).
   Other chains run with Ethereum's latest rules (L2 rules such as OP Stack's
   are not modelled).
 - **Smart-account batches (`wallet_sendCalls`).** Each call runs as its own
@@ -346,10 +453,18 @@ What a simulation does not model, each also stated in Inspect's output:
   validation sets (measured on mainnet, above), a call that fails in the
   approximation is shown as inconclusive, not as a failure; a success is
   labelled an approximation. A reverting call is still included and pays
-  fees on chain. Not simulated at all: operations that deploy their
-  account (`initCode` / factory), and `callData` starting with
-  `executeUserOp` (the EntryPoint passes the whole packed operation and its
-  hash instead).
+  fees on chain. Account deployment is approximated (the factory called from
+  the assumed SenderCreator, without the verification gas limit, the
+  EntryPoint's AA10/AA14/AA15 checks applied, any failure inconclusive). Not
+  simulated at all: `callData` starting with `executeUserOp` (the EntryPoint
+  passes the whole packed operation and its hash instead), the EIP-7702
+  `initCode` marker with an initialization call, and operations for an
+  EntryPoint that is not a canonical deployment when they deploy.
+- **Contract creation.** A deployment's address is exact only for the nonce
+  it is computed from (the request's, or the RPC's current one, as said); a
+  `CREATE` inside a call depends on its creator's nonce when it runs. What
+  the created code does is not examined. More than 64 creations in one
+  request are counted, not all listed.
 - **EIP-7702.** Transactions carrying authorizations are not simulated: the
   request has no signed authorization to apply. A call to an account already
   delegated runs its delegate's code, as the chain does.

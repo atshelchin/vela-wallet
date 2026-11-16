@@ -25,7 +25,7 @@ const node = rpc(
 			case 'eth_getBalance':
 				return String(call.params[0]).toLowerCase() === SIGNER ? '0x1bc16d674ec80000' : '0x0';
 			case 'eth_getTransactionCount':
-				return '0x5';
+				return String(call.params[0]).toLowerCase() === SIGNER ? '0x5' : '0x0';
 			default:
 				return undefined;
 		}
@@ -73,5 +73,37 @@ test('without a sender, the simulation says why it did not run', async ({ page }
 	});
 	await expect(page.getByTestId('simulation').getByTestId('skipped')).toHaveText(
 		'Not simulated: the transaction names no sender (from), and a simulation needs one.'
+	);
+});
+
+test('a deployment shows its contract, and its address is computed from the nonce', async ({
+	page
+}) => {
+	await network(page, { 'ethereum-rpc.publicnode.com': node });
+	await page.goto('/inspect');
+	await inspect(page, {
+		method: 'eth_sendTransaction',
+		// Init code deploying 10 bytes; the node reports nonce 5 for the signer.
+		params: [
+			{
+				from: SIGNER,
+				data: '0x69602a60005260206000f3600052600a6016f3',
+				nonce: '0x5',
+				chainId: '0x1'
+			}
+		]
+	});
+	const sim = page.getByTestId('simulation');
+	const created = sim.getByTestId('created');
+	const row = created.locator('tbody tr').first();
+	await expect(row).toContainText('0xa0bcb2140dce5cf8dd708c6c2174248b8e4279c0');
+	await expect(row).toContainText('CREATE by the transaction itself');
+	await expect(row).toContainText('created: 10 bytes of code');
+	await expect(row.getByTestId('basis')).toContainText('simulated');
+	await expect(sim.getByTestId('facts')).toContainText(
+		'0xa0bcb2140dce5cf8dd708c6c2174248b8e4279c0 (if the transaction is included)'
+	);
+	await expect(sim.getByTestId('facts')).toContainText(
+		"computed here from the sender and the request's nonce 5"
 	);
 });

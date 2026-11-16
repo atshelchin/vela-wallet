@@ -22,6 +22,7 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::clear_signing::value;
 use crate::sign_request::{
     CallBatch, CallKind, Classified, ClassifyError, Domain, EntryPointVersion, Message,
     MessageContent, Note, RawSign, SignMethod, SignRequest, Transaction, TxType, TypedData,
@@ -200,6 +201,45 @@ impl Builder {
         });
     }
 
+    /// Where a deployment creates its contract: fixed by the sender and the
+    /// nonce (CREATE), so known here only when the request sets both.
+    fn deployment_address(&mut self, tx: &Transaction) {
+        let sender = tx.from.as_deref().and_then(value::address);
+        let nonce = tx
+            .nonce
+            .as_deref()
+            .and_then(value::parse_bigint)
+            .and_then(|n| u64::try_from(n).ok());
+        let (text, basis) = match (sender, nonce) {
+            (Some(sender), Some(nonce)) => (
+                format!(
+                    "{} (if the transaction is included)",
+                    value::hex(&crate::simulate::create_address(sender, nonce))
+                ),
+                Basis::verified(format!(
+                    "computed here from the request's sender and nonce {nonce}: keccak(rlp([sender, nonce]))"
+                )),
+            ),
+            (None, _) => (
+                "unknown: the request names no sender".to_owned(),
+                Basis::inconclusive("CREATE's address follows from the sender and its nonce"),
+            ),
+            (Some(_), None) => (
+                "unknown: it depends on the nonce, which the request leaves to the wallet"
+                    .to_owned(),
+                Basis::inconclusive(
+                    "CREATE's address follows from the sender's nonce when the transaction is included; the \
+                     simulation below shows it at the current nonce",
+                ),
+            ),
+        };
+        self.facts.push(Fact {
+            label: "Contract address".into(),
+            value: text,
+            basis,
+        });
+    }
+
     fn calldata_facts(&mut self, data: Option<&str>) {
         match data {
             None => self.fact("Calldata", "none"),
@@ -250,6 +290,9 @@ impl Builder {
             );
         }
 
+        if tx.kind == CallKind::Deployment {
+            self.deployment_address(tx);
+        }
         self.call_kind_inference(None, &tx.kind, tx.to.as_deref());
         let (name, detail) = match tx.tx_type {
             TxType::Unspecified => (
@@ -449,10 +492,23 @@ impl Builder {
             "Deploys the account first",
             if op.deploys_account {
                 "yes (initCode / factory is set)"
+            } else if op.eip7702_marker {
+                "no: initCode is the EIP-7702 marker (EntryPoint v0.8+), so the sender is an EIP-7702 account"
             } else {
                 "no"
             },
         );
+        if op.deploys_account {
+            self.opt_fact("Factory", op.factory.as_deref());
+            if let Some(data) = &op.factory_data {
+                self.fact("Factory data", byte_count(data));
+            }
+            self.inference(
+                "Where the account is deployed is the factory's choice",
+                "The EntryPoint calls the factory and requires it to create exactly the sender named here; \
+                 whether it does depends on the factory's code, which the simulation below runs.",
+            );
+        }
         self.opt_fact("Paymaster", op.paymaster.as_deref());
         self.calldata_facts(Some(op.call_data.as_str()).filter(|d| d.len() > 2));
 
@@ -563,6 +619,37 @@ mod tests {
     }
 
     const PERMIT_NO_CHAIN: &str = r#"{"method":"eth_signTypedData_v4","params":["0x1111111111111111111111111111111111111111",{"types":{"EIP712Domain":[{"name":"name","type":"string"}],"Permit":[{"name":"owner","type":"address"}]},"primaryType":"Permit","domain":{"name":"USD Coin"},"message":{"owner":"0x1111111111111111111111111111111111111111"}}]}"#;
+
+    /// CREATE's address is fixed by the sender and the nonce: computed when
+    /// the request sets both, inconclusive when it leaves the nonce open.
+    #[test]
+    fn a_deployment_says_where_it_creates_only_when_the_request_fixes_it() {
+        let deploy = |nonce: &str| {
+            report_of(&format!(
+                r#"{{"method":"eth_sendTransaction","params":[{{"from":"0x6ac7ea33f8831ea9dcc53393aaa88b25a785dbf0","data":"0x6000"{nonce}}}]}}"#
+            ))
+        };
+        let r = deploy(r#","nonce":"0x1""#);
+        assert_eq!(
+            fact(&r, "Contract address"),
+            "0x343c43a37d37dff08ae8c4a11544c718abb4fcf8 (if the transaction is included)"
+        );
+        let f = r
+            .facts
+            .iter()
+            .find(|f| f.label == "Contract address")
+            .unwrap();
+        assert!(matches!(f.basis, Basis::Verified { .. }));
+
+        let r = deploy("");
+        assert!(fact(&r, "Contract address").starts_with("unknown"));
+        let f = r
+            .facts
+            .iter()
+            .find(|f| f.label == "Contract address")
+            .unwrap();
+        assert!(matches!(f.basis, Basis::Inconclusive { .. }));
+    }
 
     #[test]
     fn every_report_carries_the_scope_and_no_verdict() {

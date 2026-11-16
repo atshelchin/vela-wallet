@@ -81,6 +81,87 @@ pub struct Authorization {
     pub s: [u8; 32],
 }
 
+/// The address `CREATE` gives a contract created by `sender` at `nonce`:
+/// the last 20 bytes of keccak(rlp([sender, nonce])).
+#[must_use]
+pub fn create_address(sender: [u8; 20], nonce: u64) -> [u8; 20] {
+    let bytes = nonce.to_be_bytes();
+    let first = bytes.iter().position(|b| *b != 0).unwrap_or(8);
+    let nonce = match &bytes[first..] {
+        [] => vec![0x80],
+        [x] if *x < 0x80 => vec![*x],
+        rest => [&[0x80 + u8::try_from(rest.len()).unwrap_or(8)], rest].concat(),
+    };
+    let mut rlp = vec![0xc0 + u8::try_from(21 + nonce.len()).unwrap_or(0), 0x94];
+    rlp.extend(sender);
+    rlp.extend(nonce);
+    tail(value::keccak(&rlp))
+}
+
+/// The address `CREATE2` gives: the last 20 bytes of
+/// keccak(0xff ‖ deployer ‖ salt ‖ keccak(init code)), whatever any nonce.
+#[must_use]
+pub fn create2_address(deployer: [u8; 20], salt: [u8; 32], init_code_hash: [u8; 32]) -> [u8; 20] {
+    tail(value::keccak(
+        &[&[0xff][..], &deployer, &salt, &init_code_hash].concat(),
+    ))
+}
+
+fn tail(hash: [u8; 32]) -> [u8; 20] {
+    let mut out = [0u8; 20];
+    out.copy_from_slice(&hash[12..]);
+    out
+}
+
+/// How a contract was created: by `CREATE` (its address follows from the
+/// creator's nonce) or `CREATE2` (from the creator, a salt and the init
+/// code's hash, whatever the nonce).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scheme {
+    Create,
+    Create2 { salt: [u8; 32] },
+}
+
+/// How a creation's own frame ended. Whether the contract is still there when
+/// the call ends is [`Creation::kept`], not this.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CreationResult {
+    /// The init code ran and returned the code to deploy.
+    Created,
+    /// The init code reverted.
+    Reverted,
+    /// The init code halted (out of gas, invalid code, code too large…).
+    Halted(String),
+    /// The init code never ran: the creator lacked the value, the call stack
+    /// was too deep, or the address was already taken (a collision).
+    Failed(String),
+}
+
+/// One contract creation a call attempted, top level or nested, in the order
+/// they began.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Creation {
+    pub creator: [u8; 20],
+    pub scheme: Scheme,
+    pub value: BigUint,
+    pub init_code_hash: [u8; 32],
+    pub init_code_len: usize,
+    /// As the engine derived it; `None` for a `CREATE` that failed before an
+    /// address was derived.
+    pub address: Option<[u8; 20]>,
+    /// 0 for the transaction itself.
+    pub depth: usize,
+    pub result: CreationResult,
+    /// The contract is there when the call ends: created, and not undone by a
+    /// caller that reverted, nor destroyed in the same transaction.
+    pub kept: bool,
+    /// Created, then destroyed by its own SELFDESTRUCT in the same
+    /// transaction (EIP-6780), so not kept.
+    pub destroyed: bool,
+    /// Its code when kept (empty init code output deploys no code).
+    pub code: Vec<u8>,
+}
+
 /// What one call changed in the state: per account, each field that differs
 /// after the call from before it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -202,6 +283,8 @@ pub struct Outcome {
     pub probes: Vec<Option<Vec<u8>>>,
     /// Each call's state changes, in order (empty for one that did not run).
     pub diffs: Vec<StateDiff>,
+    /// Each call's contract creations, in order (empty for one that did not run).
+    pub created: Vec<Vec<Creation>>,
 }
 
 impl Outcome {

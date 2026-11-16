@@ -18,7 +18,16 @@
 // resume. Progress (blocks, transactions, logs, RPC requests, samples per
 // category, elapsed time) is printed every few seconds, unbuffered.
 //
-// usage: node rust/tools/sim-replay/corpus.mjs <dir> [--target 6] [--blocks 2000]
+// Contract creation: every sample also carries the chain's own call frames
+// (`callTracer`) and the receipt's contractAddress, so creations are compared
+// with what the chain recorded. `create` (a deployment: no recipient) is
+// found by the block scan; `create2` through the events of known CREATE2
+// factories (and the deterministic-deployment proxy), and counts only if its
+// trace has a CREATE2 frame; `4337-deploy` through EntryPoint
+// AccountDeployed events. A candidate whose trace does not confirm its
+// category is rejected and counted, never relabelled.
+//
+// usage: node rust/tools/sim-replay/corpus.mjs <dir> [--target 6] [--blocks 2000] [--categories a,b,c]
 import fs from 'node:fs';
 import path from 'node:path';
 import { id } from 'ethers';
@@ -29,6 +38,10 @@ if (!dir) throw new Error('usage: corpus.mjs <dir> [--target N] [--blocks N]');
 const flag = (name, fallback) => {
 	const i = args.indexOf(`--${name}`);
 	return i > 0 ? Number(args[i + 1]) : fallback;
+};
+const text = (name) => {
+	const i = args.indexOf(`--${name}`);
+	return i > 0 ? args[i + 1] : undefined;
 };
 fs.mkdirSync(dir, { recursive: true });
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -117,10 +130,38 @@ const SAFE = selector('execTransaction(address,uint256,bytes,uint8,uint256,uint2
 const SAFE_EVENTS = [id('ExecutionSuccess(bytes32,uint256)'), id('ExecutionFailure(bytes32,uint256)')];
 const USER_OPERATION_EVENT = id('UserOperationEvent(bytes32,address,address,uint256,bool,uint256,uint256)');
 const ERC20 = set(selector('transfer(address,uint256)'), selector('approve(address,uint256)'));
+const ACCOUNT_DEPLOYED = id('AccountDeployed(bytes32,address,address,address)');
+// Events of factories that deploy with CREATE2 (a sampling hint only: the
+// trace decides). Safe ProxyFactory 1.3/1.4.1, Uniswap V3 and V2, CreateX.
+const CREATE2_EVENTS = [
+	id('ProxyCreation(address,address)'),
+	id('PoolCreated(address,address,uint24,int24,address)'),
+	id('PairCreated(address,address,address,uint256)'),
+	id('ContractCreation(address,bytes32)'),
+	id('ContractCreation(address)')
+];
+// Arachnid's deterministic-deployment proxy: CREATE2 of its calldata.
+const CREATE2_PROXY = '0x4e59b44847b379578588920ca78fbf26c0b4956c';
+
+/** The frames of a callTracer trace, depth first, each with whether it and every caller succeeded. */
+function frames(call, out = [], callersOk = true) {
+	const ok = callersOk && !call.error;
+	out.push({ type: call.type, from: call.from, to: call.to, ok });
+	for (const c of call.calls ?? []) frames(c, out, ok);
+	return out;
+}
+// Whether a sample's own trace confirms its category.
+const CONFIRM = {
+	create: (calls) => calls.type === 'CREATE',
+	create2: (calls) => calls.type !== 'CREATE' && frames(calls).some((f) => f.type === 'CREATE2'),
+	'4337-deploy': (calls) => frames(calls).some((f) => f.type === 'CREATE' || f.type === 'CREATE2')
+};
 
 function category(tx) {
 	const to = (tx.to ?? '').toLowerCase();
 	const sel = (tx.input ?? '0x').slice(0, 10).toLowerCase();
+	if (!tx.to) return 'create';
+	if (to === CREATE2_PROXY) return 'create2';
 	if (tx.type === '0x4') return '7702';
 	if (ENTRY_POINTS.has(to)) return '4337-handleOps';
 	if (sel === SAFE) return 'safe';
@@ -141,15 +182,22 @@ const OSAKA = 23_935_694;
 if (!fs.existsSync(configFile)) {
 	const latest = Number(await rpc('eth_blockNumber', []));
 	const target = flag('target', 6);
+	const categories = text('categories')?.split(',') ?? [
+		'7702',
+		'4337-handleOps',
+		'safe',
+		'bridge',
+		'multicall',
+		'router',
+		'aggregator',
+		'eth-transfer',
+		'erc20'
+	];
 	const config = {
 		// A fixed range, so the corpus can be rebuilt: [from - blocks + 1, from].
 		from: latest - 64,
 		blocks: flag('blocks', 2000),
-		targets: Object.fromEntries(
-			['7702', '4337-handleOps', 'safe', 'bridge', 'multicall', 'router', 'aggregator', 'eth-transfer', 'erc20'].map(
-				(c) => [c, target]
-			)
-		)
+		targets: Object.fromEntries(categories.map((c) => [c, target]))
 	};
 	if (config.from - config.blocks < OSAKA) throw new Error('the range reaches before Osaka');
 	fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
@@ -157,7 +205,8 @@ if (!fs.existsSync(configFile)) {
 const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
 const checkpoint = fs.existsSync(checkpointFile)
 	? JSON.parse(fs.readFileSync(checkpointFile, 'utf8'))
-	: { logsCursor: {}, scanCursor: config.from, seen: [], unsupported: {} };
+	: { logsCursor: {}, scanCursor: config.from, seen: [], unsupported: {}, rejected: {} };
+checkpoint.rejected ??= {};
 const seen = new Set(checkpoint.seen);
 const lowest = config.from - config.blocks + 1;
 // Diversity: within a category, one sample per block and per sender, so a
@@ -181,7 +230,8 @@ const save = () => {
 	checkpoint.seen = [...seen];
 	fs.writeFileSync(checkpointFile, JSON.stringify(checkpoint));
 };
-const full = (c) => found[c] >= config.targets[c];
+// A category not asked for counts as full: never sampled.
+const full = (c) => !(c in config.targets) || found[c] >= config.targets[c];
 
 /// Records one transaction as a sample of `c`, everything it needs included.
 async function sample(c, tx) {
@@ -190,6 +240,13 @@ async function sample(c, tx) {
 	if (!['0x0', '0x1', '0x2', '0x4'].includes(tx.type)) {
 		// Blob transactions are not replayed: counted, not substituted.
 		checkpoint.unsupported[c] = (checkpoint.unsupported[c] ?? 0) + 1;
+		save();
+		return;
+	}
+	const calls = await rpc('debug_traceTransaction', [tx.hash, { tracer: 'callTracer' }]);
+	if (CONFIRM[c] && !CONFIRM[c](calls)) {
+		// Its own trace does not show this category: counted, not relabelled.
+		checkpoint.rejected[c] = (checkpoint.rejected[c] ?? 0) + 1;
 		save();
 		return;
 	}
@@ -224,11 +281,13 @@ async function sample(c, tx) {
 			receipt: {
 				status: receipt.status,
 				gasUsed: receipt.gasUsed,
+				contractAddress: receipt.contractAddress ?? null,
 				logs: receipt.logs.map((l) => ({ address: l.address, topics: l.topics, data: l.data }))
 			},
 			header: headerOnly,
 			prestate,
-			stateDiff
+			stateDiff,
+			calls
 		}) + '\n'
 	);
 	found[c]++;
@@ -239,11 +298,20 @@ async function sample(c, tx) {
 }
 
 // --- Discovery 1: logs, for categories that leave one ---------------------------------
+// `accept`: which transactions a category takes from its logs (default: the
+// ones whose own shape is that category's).
 const byLogs = [
 	{ c: '4337-handleOps', filter: { address: [...ENTRY_POINTS], topics: [USER_OPERATION_EVENT] } },
+	{
+		c: '4337-deploy',
+		filter: { address: [...ENTRY_POINTS], topics: [ACCOUNT_DEPLOYED] },
+		accept: (tx) => category(tx) === '4337-handleOps'
+	},
 	{ c: 'safe', filter: { topics: [SAFE_EVENTS] } },
-	{ c: 'bridge', filter: { address: [...BRIDGES] } }
-];
+	{ c: 'bridge', filter: { address: [...BRIDGES] } },
+	// Any transaction that made one of these factories create (the trace confirms).
+	{ c: 'create2', filter: { topics: [CREATE2_EVENTS] }, accept: (tx) => Boolean(tx.to) }
+].filter(({ c }) => c in config.targets);
 // Spread across the range: chunks of 100 blocks, 400 apart, then the gaps,
 // so samples come from the whole range, not only its newest end.
 const CHUNK = 100;
@@ -255,7 +323,7 @@ for (let offset = 0; offset < STRIDE; offset += CHUNK) {
 		chunks.push([Math.max(lowest, top - CHUNK + 1), top]);
 	}
 }
-for (const { c, filter } of byLogs) {
+for (const { c, filter, accept = (tx) => category(tx) === c } of byLogs) {
 	phase = `logs ${c}`;
 	let next = typeof checkpoint.logsCursor[c] === 'number' && checkpoint.logsCursor[c] < chunks.length ? checkpoint.logsCursor[c] : 0;
 	for (; next < chunks.length && !full(c); next++) {
@@ -287,7 +355,7 @@ for (const { c, filter } of byLogs) {
 			// The log alone does not decide: the transaction must be one of this
 			// category's own (a Safe called through another contract is not a
 			// direct execTransaction, so it is not a 'safe' sample).
-			if (category(tx) === c) await sample(c, tx);
+			if (accept(tx)) await sample(c, tx);
 		}
 		checkpoint.logsCursor[c] = next + 1;
 		save();
@@ -314,12 +382,18 @@ progress();
 const report = Object.fromEntries(
 	Object.entries(config.targets).map(([c, t]) => [
 		c,
-		{ target: t, found: found[c], unsupported: checkpoint.unsupported[c] ?? 0, short: Math.max(0, t - found[c]) }
+		{
+			target: t,
+			found: found[c],
+			unsupported: checkpoint.unsupported[c] ?? 0,
+			rejected: checkpoint.rejected[c] ?? 0,
+			short: Math.max(0, t - found[c])
+		}
 	])
 );
 fs.writeFileSync(path.join(dir, 'sampling.json'), JSON.stringify({ range: [lowest, config.from], ...report }, null, 2));
 for (const [c, r] of Object.entries(report)) {
 	process.stderr.write(
-		`${c}: ${r.found}/${r.target}${r.short ? ` — SHORT by ${r.short} in blocks ${lowest}..${config.from}` : ''}${r.unsupported ? ` (${r.unsupported} blob transactions skipped)` : ''}\n`
+		`${c}: ${r.found}/${r.target}${r.short ? ` — SHORT by ${r.short} in blocks ${lowest}..${config.from}` : ''}${r.unsupported ? ` (${r.unsupported} blob transactions skipped)` : ''}${r.rejected ? ` (${r.rejected} candidates rejected by their trace)` : ''}\n`
 	);
 }

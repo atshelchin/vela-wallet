@@ -10,7 +10,10 @@ const METHODS = new Set([
 	'eth_getStorageAt',
 	'eth_call',
 	'eth_chainId',
-	'eth_getBlockByNumber'
+	'eth_getBlockByNumber',
+	// Simulation reads (elume_core::simulate).
+	'eth_getBalance',
+	'eth_getTransactionCount'
 ]);
 
 /** Chain ID → Alchemy network (`https://<network>.g.alchemy.com/v2/<key>`). */

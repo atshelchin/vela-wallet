@@ -31,8 +31,11 @@ mod contracts;
 mod flow_tests;
 mod rendering;
 mod report;
+mod simulation;
 
 use std::sync::Arc;
+
+use num_bigint::BigUint;
 
 use crux_core::{
     App, Command,
@@ -51,11 +54,13 @@ use crate::readable::{self, Live, Readable};
 use crate::sign_request::{
     CallKind, Classified, ClassifyError, SignRequest, TypedDataVersion, classify,
 };
+use crate::simulate::{self, Simulation};
 
 pub use arguments::{AbiStanding, ArgRow, CallView};
 pub use contracts::{ContractSection, SectionStatus};
 pub use rendering::{DisplayRow, DisplayView, ReadableSection, Standing};
 pub use report::{ErrorView, Fact, Finding, Report, SCOPE};
+pub use simulation::{ChangeRow, SimulationSection};
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
@@ -105,6 +110,20 @@ pub enum Event {
         /// The implementation the rendering was made with, for a proxy.
         implementation: Option<String>,
     },
+    #[serde(skip)]
+    #[facet(skip)]
+    SimulationStep {
+        run: u64,
+        #[facet(opaque)]
+        progress: Shared<simulate::Progress>,
+    },
+    #[serde(skip)]
+    #[facet(skip)]
+    SimulationDone {
+        run: u64,
+        #[facet(opaque)]
+        simulation: Shared<Simulation>,
+    },
 }
 
 /// A core-internal payload, compared by identity.
@@ -146,6 +165,8 @@ pub struct ViewModel {
     pub result: ResultView,
 }
 
+// A view model, built once per render: boxing would only change the shell's types.
+#[allow(clippy::large_enum_variant)]
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum ResultView {
@@ -190,6 +211,44 @@ struct Inspection {
     /// The registry index: `None` while it loads.
     index: Option<Result<Arc<Index>, String>>,
     readings: Vec<Reading>,
+    /// `None` when the request is not something a simulation can run.
+    simulation: Option<SimState>,
+}
+
+/// What a request is simulated as, and how far it is.
+#[derive(Debug, Clone)]
+pub(crate) struct SimState {
+    pub plan: SimPlan,
+    pub phase: SimPhase,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SimPlan {
+    /// The calls, who signs, and what approximation they rest on.
+    Calls {
+        chain_id: Option<u64>,
+        signer: [u8; 20],
+        calls: Vec<simulate::Call>,
+        kind: SimKind,
+    },
+    /// A transaction-like request this cannot simulate, and why.
+    Unsupported(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SimKind {
+    Transaction,
+    /// wallet_sendCalls, run as calls sent by the account.
+    Batch,
+    /// A user operation, run as the EntryPoint calling the account.
+    UserOperation,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SimPhase {
+    Waiting,
+    Running(simulate::Progress),
+    Done(Shared<Simulation>),
 }
 
 /// One call or typed message to render with its ERC-7730 descriptor.
@@ -314,6 +373,18 @@ impl App for Inspect {
                 };
                 return render().and(Command::all(schedule(model)));
             }
+            Event::SimulationStep { run, progress } => {
+                if let Some(sim) = sim_of(model, run)
+                    && !matches!(sim.phase, SimPhase::Done(_))
+                {
+                    sim.phase = SimPhase::Running((*progress.0).clone());
+                }
+            }
+            Event::SimulationDone { run, simulation } => {
+                if let Some(sim) = sim_of(model, run) {
+                    sim.phase = SimPhase::Done(simulation);
+                }
+            }
         }
         render()
     }
@@ -345,6 +416,11 @@ impl App for Inspect {
                         .as_ref()
                         .map(|i| i.as_ref().map(|_| ()).map_err(String::as_str));
                     let mut report = report::report(classified, slots);
+                    report.simulation = model
+                        .last
+                        .as_ref()
+                        .and_then(|l| l.simulation.as_ref())
+                        .map(simulation::section);
                     report.readable = readings
                         .iter()
                         .map(|r| {
@@ -373,6 +449,13 @@ impl App for Inspect {
             },
         }
     }
+}
+
+fn sim_of(model: &mut Model, run: u64) -> Option<&mut SimState> {
+    if run != model.run {
+        return None;
+    }
+    model.last.as_mut()?.simulation.as_mut()
 }
 
 fn slot_of(model: &mut Model, run: u64, index: usize) -> Option<&mut Slot> {
@@ -417,12 +500,53 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             });
         }));
     }
+    let simulation = outcome
+        .as_ref()
+        .ok()
+        .and_then(|c| simulation_plan(c, fallback))
+        .map(|plan| SimState {
+            plan,
+            phase: SimPhase::Waiting,
+        });
+    if let Some(SimState {
+        plan:
+            SimPlan::Calls {
+                chain_id: Some(chain_id),
+                calls,
+                ..
+            },
+        ..
+    }) = &simulation
+    {
+        let (chain_id, calls) = (*chain_id, calls.clone());
+        let settings = Settings {
+            user_rpcs: user_rpc(&inputs.rpc)
+                .map(|url| (chain_id, url))
+                .into_iter()
+                .collect(),
+            ..Settings::default()
+        };
+        commands.push(Command::new(move |ctx| async move {
+            let simulation = simulate::simulate(&ctx, &settings, chain_id, &calls, |progress| {
+                Event::SimulationStep {
+                    run,
+                    progress: Shared(Arc::new(progress)),
+                }
+            })
+            .await;
+            ctx.send_event(Event::SimulationDone {
+                run,
+                simulation: Shared(Arc::new(simulation)),
+            });
+        }));
+    }
     model.last = Some(Inspection {
         inputs,
         outcome,
         slots,
         index: None,
         readings,
+        simulation,
     });
     Command::all(commands)
 }
@@ -707,6 +831,110 @@ fn readings(classified: &Classified, fallback: Option<u64>) -> Vec<Reading> {
             }]
         }
         _ => Vec::new(),
+    }
+}
+
+/// What a request is simulated as: transactions (from a sender), batches
+/// (as the account's own calls), user operations (as the EntryPoint calling
+/// the account). `None` for what is not a transaction (messages, typed data).
+fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<SimPlan> {
+    let address = |a: &str| value::address(a);
+    let amount = |v: Option<&str>| {
+        v.and_then(value::parse_bigint)
+            .and_then(|n| n.to_biguint())
+            .unwrap_or_default()
+    };
+    let gas = |g: Option<&str>| {
+        g.and_then(value::parse_bigint)
+            .and_then(|n| u64::try_from(n).ok())
+    };
+    let data = |d: Option<&str>| d.and_then(value::decode_hex).unwrap_or_default();
+    match &classified.request {
+        SignRequest::Transaction(tx) => {
+            let Some(from) = tx.from.as_deref().and_then(address) else {
+                return Some(SimPlan::Unsupported(
+                    "the transaction names no sender (from), and a simulation needs one".into(),
+                ));
+            };
+            if !tx.authorizations.is_empty() {
+                return Some(SimPlan::Unsupported(
+                    "EIP-7702 authorizations are not simulated yet: the request carries no signed authorization to apply"
+                        .into(),
+                ));
+            }
+            let to = match tx.to.as_deref() {
+                None => None,
+                Some(to) => Some(address(to)?),
+            };
+            Some(SimPlan::Calls {
+                chain_id: tx.chain_id.or(fallback),
+                signer: from,
+                calls: vec![simulate::Call {
+                    from,
+                    to,
+                    value: amount(tx.value.as_deref()),
+                    data: data(tx.data.as_deref()),
+                    gas: gas(tx.gas.as_deref()),
+                }],
+                kind: SimKind::Transaction,
+            })
+        }
+        SignRequest::Calls(batch) => {
+            let Some(from) = batch.from.as_deref().and_then(address) else {
+                return Some(SimPlan::Unsupported(
+                    "the batch names no account (from), and a simulation needs one".into(),
+                ));
+            };
+            let mut calls = Vec::new();
+            for call in &batch.calls {
+                let Some(to) = call.to.as_deref().and_then(address) else {
+                    return Some(SimPlan::Unsupported(
+                        "a call in the batch has no target".into(),
+                    ));
+                };
+                calls.push(simulate::Call {
+                    from,
+                    to: Some(to),
+                    value: amount(call.value.as_deref()),
+                    data: data(call.data.as_deref()),
+                    gas: None,
+                });
+            }
+            Some(SimPlan::Calls {
+                chain_id: batch.chain_id.or(fallback),
+                signer: from,
+                calls,
+                kind: SimKind::Batch,
+            })
+        }
+        SignRequest::UserOperation(op) => {
+            let Some(sender) = address(&op.sender) else {
+                return Some(SimPlan::Unsupported("the sender is not an address".into()));
+            };
+            if op.deploys_account {
+                return Some(SimPlan::Unsupported(
+                    "the operation deploys its account first, which is not simulated yet".into(),
+                ));
+            }
+            let Some(entry_point) = op.entry_point.as_deref().and_then(address) else {
+                return Some(SimPlan::Unsupported(
+                    "the request does not name the EntryPoint, which calls the account".into(),
+                ));
+            };
+            Some(SimPlan::Calls {
+                chain_id: op.chain_id.or(fallback),
+                signer: sender,
+                calls: vec![simulate::Call {
+                    from: entry_point,
+                    to: Some(sender),
+                    value: BigUint::default(),
+                    data: data(Some(&op.call_data)),
+                    gas: None,
+                }],
+                kind: SimKind::UserOperation,
+            })
+        }
+        _ => None,
     }
 }
 

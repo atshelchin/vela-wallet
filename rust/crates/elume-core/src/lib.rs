@@ -18,4 +18,5 @@ pub mod inspect;
 pub mod nested;
 pub mod readable;
 pub mod sign_request;
+pub mod simulate;
 pub mod waitlist;

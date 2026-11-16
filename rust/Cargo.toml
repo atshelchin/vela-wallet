@@ -28,6 +28,15 @@ num-bigint = "0.4"
 num-traits = "0.2"
 k256 = { version = "0.13", default-features = false, features = ["ecdsa", "arithmetic"] }
 wasm-bindgen = "0.2"
+# The EVM, for simulation. No C code (secp256k1, c-kzg, blst): every
+# precompile in pure Rust (k256, arkworks, aurora modexp) so it builds for
+# wasm32. The optional_* switches let a simulation skip fee, nonce and
+# EIP-3607 checks that would only stop it from showing what a call does.
+revm = { version = "43.0.3", default-features = false, features = [
+    "std",
+    "optional_no_base_fee",
+    "optional_eip3607",
+] }
 
 [profile.release]
 opt-level = "z"

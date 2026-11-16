@@ -3,6 +3,7 @@
 	import Arguments from '#lib/components/Arguments.svelte';
 	import Findings from '#lib/components/Findings.svelte';
 	import Rendering from '#lib/components/Rendering.svelte';
+	import Simulation from '#lib/components/Simulation.svelte';
 	import { createInspect, InspectEvent } from '#lib/core/inspect.ts';
 
 	const inspect = await createInspect();
@@ -121,6 +122,10 @@
 					factsTitle="Facts read from the request"
 				/>
 			</div>
+
+			{#if report.simulation}
+				<Simulation section={report.simulation} />
+			{/if}
 
 			{#each report.contracts as contract, i (i)}
 				<section class="contract" data-testid="contract" aria-label={contract.title}>

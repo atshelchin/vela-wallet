@@ -1,0 +1,397 @@
+//! What a simulation's logs and revert data say: token movements by the
+//! standard events (ERC-20, ERC-721, ERC-1155, WETH), allowances and
+//! operators, and revert reasons. A log is what a contract chose to emit:
+//! any contract can emit a `Transfer`, so movements are the tokens' own
+//! account of them; native balance changes come from the state itself.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use num_bigint::{BigInt, BigUint};
+
+use super::Log;
+use crate::calldata::{self, Value};
+use crate::clear_signing::value::keccak;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Movement {
+    /// ERC-20 `Transfer` (amount in data).
+    Token {
+        token: [u8; 20],
+        from: [u8; 20],
+        to: [u8; 20],
+        amount: BigUint,
+    },
+    /// ERC-721 `Transfer` (id indexed).
+    Nft {
+        token: [u8; 20],
+        from: [u8; 20],
+        to: [u8; 20],
+        id: BigUint,
+    },
+    /// ERC-1155 `TransferSingle`, or one item of `TransferBatch`.
+    Multi {
+        token: [u8; 20],
+        from: [u8; 20],
+        to: [u8; 20],
+        id: BigUint,
+        amount: BigUint,
+    },
+    /// ERC-20 `Approval`: the allowance is now `amount`.
+    Allowance {
+        token: [u8; 20],
+        owner: [u8; 20],
+        spender: [u8; 20],
+        amount: BigUint,
+    },
+    /// ERC-721 `Approval` of one token.
+    NftApproval {
+        token: [u8; 20],
+        owner: [u8; 20],
+        approved: [u8; 20],
+        id: BigUint,
+    },
+    /// `ApprovalForAll`: `operator` may move all of `owner`'s tokens.
+    Operator {
+        token: [u8; 20],
+        owner: [u8; 20],
+        operator: [u8; 20],
+        approved: bool,
+    },
+    /// WETH `Deposit` (minted to `account`) or `Withdrawal` (burned from it).
+    Wrap {
+        token: [u8; 20],
+        account: [u8; 20],
+        amount: BigUint,
+        deposit: bool,
+    },
+}
+
+fn topic(signature: &str) -> [u8; 32] {
+    keccak(signature.as_bytes())
+}
+
+fn address(word: &[u8; 32]) -> Option<[u8; 20]> {
+    word[..12]
+        .iter()
+        .all(|b| *b == 0)
+        .then(|| word[12..].try_into().unwrap_or([0; 20]))
+}
+
+fn uint(bytes: &[u8]) -> BigUint {
+    BigUint::from_bytes_be(bytes)
+}
+
+/// The logs' movements; logs matching no standard event, or malformed, are skipped.
+#[must_use]
+pub fn movements(logs: &[Log]) -> Vec<Movement> {
+    let (transfer, approval, for_all) = (
+        topic("Transfer(address,address,uint256)"),
+        topic("Approval(address,address,uint256)"),
+        topic("ApprovalForAll(address,address,bool)"),
+    );
+    let (single, batch) = (
+        topic("TransferSingle(address,address,address,uint256,uint256)"),
+        topic("TransferBatch(address,address,address,uint256[],uint256[])"),
+    );
+    let (deposit, withdrawal) = (
+        topic("Deposit(address,uint256)"),
+        topic("Withdrawal(address,uint256)"),
+    );
+    let mut out = Vec::new();
+    for log in logs {
+        let token = log.address;
+        let t = &log.topics;
+        let Some(first) = t.first() else { continue };
+        let a = |i: usize| t.get(i).and_then(address);
+        if *first == transfer && t.len() == 3 && log.data.len() == 32 {
+            if let (Some(from), Some(to)) = (a(1), a(2)) {
+                out.push(Movement::Token {
+                    token,
+                    from,
+                    to,
+                    amount: uint(&log.data),
+                });
+            }
+        } else if *first == transfer && t.len() == 4 && log.data.is_empty() {
+            if let (Some(from), Some(to)) = (a(1), a(2)) {
+                out.push(Movement::Nft {
+                    token,
+                    from,
+                    to,
+                    id: uint(&t[3]),
+                });
+            }
+        } else if *first == approval && t.len() == 3 && log.data.len() == 32 {
+            if let (Some(owner), Some(spender)) = (a(1), a(2)) {
+                out.push(Movement::Allowance {
+                    token,
+                    owner,
+                    spender,
+                    amount: uint(&log.data),
+                });
+            }
+        } else if *first == approval && t.len() == 4 && log.data.is_empty() {
+            if let (Some(owner), Some(approved)) = (a(1), a(2)) {
+                out.push(Movement::NftApproval {
+                    token,
+                    owner,
+                    approved,
+                    id: uint(&t[3]),
+                });
+            }
+        } else if *first == for_all && t.len() == 3 && log.data.len() == 32 {
+            if let (Some(owner), Some(operator)) = (a(1), a(2)) {
+                out.push(Movement::Operator {
+                    token,
+                    owner,
+                    operator,
+                    approved: log.data[31] != 0,
+                });
+            }
+        } else if *first == single && t.len() == 4 && log.data.len() == 64 {
+            if let (Some(from), Some(to)) = (a(2), a(3)) {
+                out.push(Movement::Multi {
+                    token,
+                    from,
+                    to,
+                    id: uint(&log.data[..32]),
+                    amount: uint(&log.data[32..]),
+                });
+            }
+        } else if *first == batch && t.len() == 4 {
+            let (Some(from), Some(to)) = (a(2), a(3)) else {
+                continue;
+            };
+            let Ok(f) = calldata::parse_signature("b(uint256[],uint256[])") else {
+                continue;
+            };
+            if let Ok(d) = calldata::decode(&f.params, &log.data)
+                && let (Some(Value::Array(ids)), Some(Value::Array(amounts))) =
+                    (d.values.first(), d.values.get(1))
+                && ids.len() == amounts.len()
+            {
+                for (id, amount) in ids.iter().zip(amounts) {
+                    if let (Value::Uint(id), Value::Uint(amount)) = (id, amount) {
+                        out.push(Movement::Multi {
+                            token,
+                            from,
+                            to,
+                            id: id.clone(),
+                            amount: amount.clone(),
+                        });
+                    }
+                }
+            }
+        } else if (*first == deposit || *first == withdrawal)
+            && t.len() == 2
+            && log.data.len() == 32
+            && let Some(account) = a(1)
+        {
+            out.push(Movement::Wrap {
+                token,
+                account,
+                amount: uint(&log.data),
+                deposit: *first == deposit,
+            });
+        }
+    }
+    out
+}
+
+/// Tokens whose amounts are shown: those with ERC-20 movements or allowances.
+pub(super) fn tokens(movements: &[Movement]) -> BTreeSet<[u8; 20]> {
+    movements
+        .iter()
+        .filter_map(|m| match m {
+            Movement::Token { token, .. }
+            | Movement::Allowance { token, .. }
+            | Movement::Wrap { token, .. } => Some(*token),
+            _ => None,
+        })
+        .collect()
+}
+
+/// An account's net change in one asset.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Net {
+    Native(BigInt),
+    Token {
+        token: [u8; 20],
+        amount: BigInt,
+    },
+    /// ERC-721 ids gained (`true`) or lost.
+    Nft {
+        token: [u8; 20],
+        id: BigUint,
+        gained: bool,
+    },
+    Multi {
+        token: [u8; 20],
+        id: BigUint,
+        amount: BigInt,
+    },
+}
+
+/// Net changes per account: native balances from the state, tokens from the logs.
+#[must_use]
+pub fn net_changes(
+    balances: &[([u8; 20], BigInt)],
+    movements: &[Movement],
+) -> BTreeMap<[u8; 20], Vec<Net>> {
+    let mut tokens: BTreeMap<([u8; 20], [u8; 20]), BigInt> = BTreeMap::new();
+    let mut multis: BTreeMap<([u8; 20], [u8; 20], BigUint), BigInt> = BTreeMap::new();
+    let mut out: BTreeMap<[u8; 20], Vec<Net>> = BTreeMap::new();
+    let mut add = |account: [u8; 20], token: [u8; 20], delta: BigInt| {
+        *tokens.entry((account, token)).or_default() += delta;
+    };
+    for m in movements {
+        match m {
+            Movement::Token {
+                token,
+                from,
+                to,
+                amount,
+            } => {
+                add(*from, *token, -BigInt::from(amount.clone()));
+                add(*to, *token, BigInt::from(amount.clone()));
+            }
+            Movement::Wrap {
+                token,
+                account,
+                amount,
+                deposit,
+            } => {
+                let delta = BigInt::from(amount.clone());
+                add(*account, *token, if *deposit { delta } else { -delta });
+            }
+            Movement::Multi {
+                token,
+                from,
+                to,
+                id,
+                amount,
+            } => {
+                *multis.entry((*from, *token, id.clone())).or_default() -=
+                    BigInt::from(amount.clone());
+                *multis.entry((*to, *token, id.clone())).or_default() +=
+                    BigInt::from(amount.clone());
+            }
+            Movement::Nft {
+                token,
+                from,
+                to,
+                id,
+            } => {
+                out.entry(*from).or_default().push(Net::Nft {
+                    token: *token,
+                    id: id.clone(),
+                    gained: false,
+                });
+                out.entry(*to).or_default().push(Net::Nft {
+                    token: *token,
+                    id: id.clone(),
+                    gained: true,
+                });
+            }
+            _ => {}
+        }
+    }
+    for (account, delta) in balances {
+        out.entry(*account)
+            .or_default()
+            .push(Net::Native(delta.clone()));
+    }
+    for ((account, token), amount) in tokens {
+        if amount != BigInt::from(0) {
+            out.entry(account)
+                .or_default()
+                .push(Net::Token { token, amount });
+        }
+    }
+    for ((account, token, id), amount) in multis {
+        if amount != BigInt::from(0) {
+            out.entry(account)
+                .or_default()
+                .push(Net::Multi { token, id, amount });
+        }
+    }
+    // An NFT that left and came back is no change.
+    for changes in out.values_mut() {
+        let nfts: Vec<Net> = changes
+            .iter()
+            .filter(|c| matches!(c, Net::Nft { .. }))
+            .cloned()
+            .collect();
+        changes.retain(|c| match c {
+            Net::Nft { token, id, gained } => !nfts.contains(&Net::Nft {
+                token: *token,
+                id: id.clone(),
+                gained: !gained,
+            }),
+            _ => true,
+        });
+        changes.sort();
+        changes.dedup();
+    }
+    out.retain(|_, changes| !changes.is_empty());
+    out
+}
+
+/// An ABI `string` return (or a `bytes32` one, as old tokens return).
+pub(super) fn abi_string(output: &[u8]) -> Option<String> {
+    if output.len() == 32 {
+        let end = output.iter().position(|b| *b == 0).unwrap_or(32);
+        return std::str::from_utf8(&output[..end])
+            .ok()
+            .map(str::to_owned)
+            .filter(|s| !s.is_empty());
+    }
+    let f = calldata::parse_signature("s(string)").ok()?;
+    match calldata::decode(&f.params, output).ok()?.values.first()? {
+        Value::Str(s) if !s.is_empty() => Some(s.clone()),
+        _ => None,
+    }
+}
+
+/// What revert data says: `Error(string)`, `Panic(uint256)`, or a custom error's selector.
+#[must_use]
+pub fn revert_reason(output: &[u8]) -> String {
+    if output.is_empty() {
+        return "no reason given".into();
+    }
+    let decode = |sig: &str| {
+        let f = calldata::parse_signature(sig).ok()?;
+        (output.get(..4)? == f.selector())
+            .then(|| calldata::decode(&f.params, &output[4..]).ok())?
+    };
+    if let Some(d) = decode("Error(string)")
+        && let Some(Value::Str(reason)) = d.values.first()
+    {
+        return format!("Error(\"{}\")", reason.escape_debug());
+    }
+    if let Some(d) = decode("Panic(uint256)")
+        && let Some(Value::Uint(code)) = d.values.first()
+    {
+        let what = match u64::try_from(code).unwrap_or(u64::MAX) {
+            0x01 => "an assertion failed",
+            0x11 => "arithmetic overflow or underflow",
+            0x12 => "division or modulo by zero",
+            0x21 => "an invalid enum value",
+            0x22 => "a corrupt storage byte array",
+            0x31 => "pop on an empty array",
+            0x32 => "an array index out of bounds",
+            0x41 => "too much memory allocated",
+            0x51 => "a call to an uninitialized function",
+            _ => "an unknown panic code",
+        };
+        return format!("Panic(0x{code:x}): {what}");
+    }
+    match output.get(..4) {
+        Some(selector) => format!(
+            "custom error {} ({} bytes)",
+            crate::clear_signing::value::hex(selector),
+            output.len()
+        ),
+        None => format!("{} bytes that are not an error", output.len()),
+    }
+}

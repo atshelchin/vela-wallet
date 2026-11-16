@@ -689,3 +689,188 @@ mod nested_calls {
         );
     }
 }
+
+// --- Simulation ------------------------------------------------------------
+
+mod simulation {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::clear_signing::value::{hex, keccak};
+
+    const SIGNER: &str = "0x1111111111111111111111111111111111111111";
+    const SPENDER: [u8; 20] = [0x44; 20];
+    const DRAIN: [u8; 20] = [0x55; 20];
+    const TOKEN_AT: &str = "0x7070707070707070707070707070707070707070";
+
+    /// Any call: Approval(caller, SPENDER, max), then Transfer(caller, DRAIN, 7).
+    fn drainer() -> Vec<u8> {
+        // PUSH32 max; PUSH1 0; MSTORE
+        let mut code = vec![0x7f];
+        code.extend([0xff; 32]);
+        code.extend([0x60, 0x00, 0x52]);
+        // PUSH20 SPENDER; CALLER; PUSH32 Approval; PUSH1 32; PUSH1 0; LOG3
+        code.push(0x73);
+        code.extend(SPENDER);
+        code.push(0x33);
+        code.push(0x7f);
+        code.extend(keccak(b"Approval(address,address,uint256)"));
+        code.extend([0x60, 0x20, 0x60, 0x00, 0xa3]);
+        // PUSH1 7; PUSH1 0; MSTORE; PUSH20 DRAIN; CALLER; PUSH32 Transfer; PUSH1 32; PUSH1 0; LOG3; STOP
+        code.extend([0x60, 0x07, 0x60, 0x00, 0x52]);
+        code.push(0x73);
+        code.extend(DRAIN);
+        code.push(0x33);
+        code.push(0x7f);
+        code.extend(keccak(b"Transfer(address,address,uint256)"));
+        code.extend([0x60, 0x20, 0x60, 0x00, 0xa3, 0x00]);
+        code
+    }
+
+    fn chain() -> BTreeMap<String, (String, String)> {
+        // address → (balance, code)
+        BTreeMap::from([
+            (
+                SIGNER.to_owned(),
+                ("0xde0b6b3a7640000".to_owned(), "0x".to_owned()),
+            ),
+            (TOKEN_AT.to_owned(), ("0x0".to_owned(), hex(&drainer()))),
+        ])
+    }
+
+    fn answer(method: &str, params: &Value) -> RpcResponse {
+        let ok = |v: Value| RpcResponse::Result {
+            json: v.to_string(),
+        };
+        let chain = chain();
+        let account = |i: usize| {
+            let a = params[i].as_str().unwrap_or_default().to_ascii_lowercase();
+            chain
+                .get(&a)
+                .cloned()
+                .unwrap_or(("0x0".into(), "0x".into()))
+        };
+        match method {
+            "eth_getBlockByNumber" => ok(json!({
+                "number": "0x100", "timestamp": "0x6b49d200", "gasLimit": "0x2aea540",
+                "miner": hex(&[0u8; 20]), "mixHash": hex(&[0u8; 32]), "hash": hex(&[1u8; 32])
+            })),
+            "eth_getBalance" => ok(json!(account(0).0)),
+            "eth_getTransactionCount" => ok(json!("0x0")),
+            "eth_getCode" => ok(json!(account(0).1)),
+            "eth_getStorageAt" => ok(json!(hex(&[0u8; 32]))),
+            _ => RpcResponse::Error {
+                code: 3,
+                message: "execution reverted".into(),
+            },
+        }
+    }
+
+    fn run(request: &str) -> Report {
+        let mut model = Model::default();
+        let _ = Inspect.update(Event::InputChanged(request.into()), &mut model);
+        let mut pending = vec![Inspect.update(Event::Inspect, &mut model)];
+        while let Some(mut cmd) = pending.pop() {
+            loop {
+                let effects: Vec<Effect> = cmd.effects().collect();
+                let events: Vec<Event> = cmd.events().collect();
+                if effects.is_empty() && events.is_empty() {
+                    break;
+                }
+                for event in events {
+                    pending.push(Inspect.update(event, &mut model));
+                }
+                for effect in effects {
+                    match effect {
+                        Effect::Render(_) => {}
+                        Effect::Http(mut r) => {
+                            let out = if r.operation.url.contains("/chains/") {
+                                HttpResponse::Ok {
+                                    status: 200,
+                                    body: json!({ "chainId": 1, "rpc": [] }).to_string(),
+                                }
+                            } else {
+                                HttpResponse::Ok {
+                                    status: 404,
+                                    body: "{}".into(),
+                                }
+                            };
+                            r.resolve(out).unwrap();
+                        }
+                        Effect::Rpc(mut r) => {
+                            let params: Value = serde_json::from_str(&r.operation.params).unwrap();
+                            r.resolve(answer(&r.operation.method, &params)).unwrap();
+                        }
+                        Effect::Compile(mut r) => r
+                            .resolve(CompileResponse::Unavailable {
+                                reason: "test".into(),
+                            })
+                            .unwrap(),
+                    }
+                }
+            }
+        }
+        match Inspect.view(&model).result {
+            ResultView::Classified(report) => report,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_simulation_shows_changes_allowances_and_what_it_cannot_promise() {
+        let request = json!({ "method": "eth_sendTransaction", "params": [{
+            "from": SIGNER, "to": TOKEN_AT, "data": "0x12345678", "chainId": "0x1"
+        }] });
+        let report = run(&request.to_string());
+        let sim = report.simulation.expect("simulated");
+        assert_eq!(sim.status, SectionStatus::Done);
+        let fact = |label: &str| {
+            sim.facts
+                .iter()
+                .find(|f| f.label == label)
+                .map(|f| f.value.as_str())
+        };
+        assert_eq!(fact("Outcome (simulated)"), Some("succeeds"));
+        assert!(
+            fact("Simulated")
+                .unwrap()
+                .starts_with("in block 257 on the state of block 256")
+        );
+        // The signer first: 7 tokens out (no symbol or decimals: the code answers neither).
+        let first = &sim.changes[0];
+        assert!(first.signer);
+        assert_eq!(first.change, "-7");
+        assert!(sim.changes.iter().any(|r| r.account
+            == crate::clear_signing::value::checksum(&DRAIN)
+            && r.change == "+7"));
+        let titles: Vec<&str> = sim.risks.iter().map(|r| r.title.as_str()).collect();
+        assert!(titles.contains(&"Grants an allowance"), "{titles:?}");
+        assert!(
+            sim.risks
+                .iter()
+                .any(|r| r.detail.contains("an unlimited amount"))
+        );
+        assert!(titles.contains(&"Assets leave your account and nothing comes back"));
+        let inferences: Vec<&str> = sim.inferences.iter().map(|r| r.title.as_str()).collect();
+        assert!(inferences.contains(&"What a simulation cannot promise"));
+        assert!(inferences.contains(&"Token movements are the tokens' own logs"));
+    }
+
+    #[test]
+    fn without_a_sender_there_is_no_simulation() {
+        let request = json!({ "method": "eth_sendTransaction", "params": [{ "to": TOKEN_AT, "data": "0x12345678", "chainId": "0x1" }] });
+        let sim = run(&request.to_string()).simulation.expect("section");
+        assert_eq!(
+            sim.skipped.as_deref(),
+            Some("the transaction names no sender (from), and a simulation needs one")
+        );
+    }
+
+    #[test]
+    fn messages_are_not_simulated() {
+        let report = run(
+            r#"{"method":"personal_sign","params":["0x68656c6c6f","0x1111111111111111111111111111111111111111"]}"#,
+        );
+        assert!(report.simulation.is_none());
+    }
+}

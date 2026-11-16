@@ -47,7 +47,7 @@ The shell only performs the effects:
 | Effect    | Browser                                                     | Worker (secret)                           |
 |-----------|-------------------------------------------------------------|-------------------------------------------|
 | `Http`    | `fetch` (Sourcify, Blockscout, 4byte, ERC-7730 registry)    |                                           |
-| `Rpc`     | `fetch` to your or a public RPC                             | `/api/rpc/{chain}` → Alchemy (`alchemy_key`) |
+| `Rpc`     | `fetch` to your or a public RPC (checks and simulation)     | `/api/rpc/{chain}` → Alchemy (`alchemy_key`) |
 | `Compile` | solc in a worker, sha256-checked (`src/lib/core/solc.ts`)   |                                           |
 
 ## ERC-7730 clear signing
@@ -112,6 +112,26 @@ contract's check, any other target gets one, to depth 4 and 24 calls), with
 its arguments decoded and its ERC-7730 rendering. Delegatecalls, schema
 mismatches and uninterpreted commands are risks; "the contract forwards
 these" is an inference by signature.
+
+## Simulation
+
+`elume_core::simulate` runs a request in revm 43 (pure-Rust precompiles, so it
+builds for wasm) against state read over the same RPCs as the contract
+checks. revm's database is synchronous and state arrives through effects, so
+a simulation is speculative and repeated: run on what is known, with
+anything missing read as empty and recorded; fetch everything recorded at
+once; run again, until a run needs nothing new (at most 24 rounds and 3000
+reads). All state is read at the latest block and the calls run in the next
+one, with fee, nonce and EIP-3607 checks off and gas capped at EIP-7825's 2²⁴.
+
+What it shows: success or the revert reason, native-coin changes from the
+state, token movements from the tokens' standard events (ERC-20, ERC-721,
+ERC-1155, WETH) with symbols and decimals read from the same state, and
+allowances or operators the signer grants (risks). Batches run as the
+account's own calls; user operations as the EntryPoint calling the account
+(validation and paymaster not run). Not yet: EIP-7702 authorizations, account
+deployment, and chains whose rules differ from Ethereum's (simulated with
+Ethereum's latest, said so).
 
 ## Calldata decoding: differential fuzzing
 

@@ -1,6 +1,6 @@
 /**
  * Shell adapter for `elume_core::inspect`. Classification, the contract
- * checks, argument decoding, ERC-7730 rendering, ERC-8176 attestation
+ * checks, argument decoding, simulation, ERC-7730 rendering, ERC-8176 attestation
  * checks and the sorting of their results into facts, risks and inferences
  * all happen in the core; this file only moves bytes and performs the I/O
  * the core asks for (effects.ts, solc.ts).
@@ -16,6 +16,7 @@ export type {
 	AbiStanding,
 	ArgRow,
 	CallView,
+	ChangeRow,
 	CompileMode,
 	ContractSection,
 	DisplayRow,
@@ -28,6 +29,7 @@ export type {
 	ReadableSection,
 	Report,
 	ResultView,
+	SimulationSection,
 	Standing,
 	ViewModel as InspectView
 } from './generated/inspect/inspect.ts';

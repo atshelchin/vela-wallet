@@ -17,6 +17,7 @@ use super::{
     Slot,
     contracts::{self, ContractSection},
     rendering::ReadableSection,
+    simulation::SimulationSection,
 };
 use serde::{Deserialize, Serialize};
 
@@ -29,9 +30,10 @@ use crate::sign_request::{
 /// Shown with every result. Classification is not a safety check.
 pub const SCOPE: &str = "This is a classification, not a safety check. It identifies what kind \
      of signature is requested, what the request literally contains, where called code's sources \
-     and ABI come from, what the call's arguments are under that ABI and, where the ERC-7730 \
-     registry has a descriptor, how that descriptor's author describes the request. Nothing is simulated, so an empty risk list does not mean the \
-     request is safe.";
+     and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor \
+     describes the request where the registry has one, and what running it on current state \
+     changes where it can be simulated. A simulation shows that state at that block, not the \
+     chain the request will meet, so an empty risk list does not mean the request is safe.";
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Report {
@@ -46,6 +48,8 @@ pub struct Report {
     pub contracts: Vec<ContractSection>,
     /// One section per call or typed message: its ERC-7730 rendering.
     pub readable: Vec<ReadableSection>,
+    /// What running the request against current state does, when it can be run.
+    pub simulation: Option<SimulationSection>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -110,6 +114,7 @@ pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
         inferences: r.inferences,
         contracts: slots.iter().map(contracts::section).collect(),
         readable: Vec::new(),
+        simulation: None,
     }
 }
 

@@ -70,3 +70,6 @@ bridge!(WaitlistCore => elume_core::waitlist::Waitlist);
 
 // The server's join use case, run by the Worker inside the remote function.
 bridge!(WaitlistJoinCore => elume_core::waitlist::join::JoinRequest);
+
+// Paste a signature request, see its classification.
+bridge!(InspectCore => elume_core::inspect::Inspect);

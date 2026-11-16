@@ -1,6 +1,6 @@
 import init, { initSync } from './generated/wasm/elume_core_wasm.js';
 
-export { WaitlistCore, WaitlistJoinCore } from './generated/wasm/elume_core_wasm.js';
+export { InspectCore, WaitlistCore, WaitlistJoinCore } from './generated/wasm/elume_core_wasm.js';
 
 let ready: Promise<void> | undefined;
 

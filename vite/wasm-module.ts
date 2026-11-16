@@ -70,10 +70,12 @@ export function wasmModule(): Plugin {
 		renderChunk(code, chunk) {
 			if (!code.includes(PLACEHOLDER)) return null;
 			const from = path.posix.dirname(chunk.fileName);
-			return code.replaceAll(/__WASM_MODULE__\/([\w.-]+\.wasm)/g, (_, name: string) => {
+			const rewritten = code.replaceAll(/__WASM_MODULE__\/([\w.-]+\.wasm)/g, (_, name: string) => {
 				const rel = path.posix.relative(from, name);
 				return rel.startsWith('.') ? rel : `./${rel}`;
 			});
+			// Only an import specifier changes, on its own line: the existing map stays valid.
+			return { code: rewritten, map: null };
 		},
 
 		writeBundle(options) {

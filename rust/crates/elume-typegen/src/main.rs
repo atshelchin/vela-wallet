@@ -27,6 +27,10 @@ fn main() -> ExitCode {
             .register_app::<waitlist::join::JoinRequest>()?
             .build()?
             .typescript(&Config::builder("waitlist_join", out.join("waitlist_join")).build())?;
+        TypeRegistry::new()
+            .register_app::<elume_core::inspect::Inspect>()?
+            .build()?
+            .typescript(&Config::builder("inspect", out.join("inspect")).build())?;
         Ok(())
     })();
 

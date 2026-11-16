@@ -68,6 +68,11 @@ pub struct Call {
     /// EIP-7702 authorizations, as signed: revm recovers each authority and
     /// applies the delegation only where chain ID and nonce match.
     pub authorizations: Vec<Authorization>,
+    /// Run `to` with this account's code instead of its own, for this call
+    /// only: a DELEGATECALL from `to`, emulated (the code of `code_of` runs
+    /// with `to`'s address, storage and balance; `from` is the caller it
+    /// sees). `to`'s own code is restored after the call.
+    pub code_of: Option<[u8; 20]>,
 }
 
 /// A signed EIP-7702 authorization.

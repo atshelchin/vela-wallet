@@ -107,6 +107,31 @@
 			{/if}
 		</section>
 
+		{#if section.storage.length > 0}
+			<section data-testid="storage">
+				<h4>Storage changes (in the simulated state)</h4>
+				<table>
+					<thead>
+						<tr
+							><th>Slot</th><th>Before</th><th>After</th><th>What it holds</th><th>Read from</th
+							></tr
+						>
+					</thead>
+					<tbody>
+						{#each section.storage as row, i (i)}
+							<tr>
+								<td><code>{row.slot}</code></td>
+								<td><code>{row.before}</code></td>
+								<td><code>{row.after}</code></td>
+								<td>{row.meaning ?? 'not known'}</td>
+								<td><Provenance basis={row.basis} /></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
+		{/if}
+
 		{#if section.created.length > 0}
 			<section data-testid="created">
 				<h4>Contracts created (as the simulation ran them)</h4>

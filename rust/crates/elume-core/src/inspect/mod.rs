@@ -288,6 +288,8 @@ pub(crate) enum SimKind {
         reverts_whole: bool,
         /// A gas price is set: the Safe also pays a refund, not simulated.
         refund: bool,
+        /// A DELEGATECALL, emulated: the target's code runs as the Safe.
+        delegate: bool,
     },
 }
 
@@ -1181,26 +1183,38 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
         // executed, run as the Safe calling its target.
         SignRequest::TypedData(td) => {
             let call = signature::safe_call(&td.json)?;
-            if call.delegate {
-                return Some(SimPlan::Unsupported(
-                    "the Safe transaction is a DELEGATECALL, whose code would run as the Safe itself; that is \
-                     not simulated yet"
-                        .into(),
-                ));
-            }
-            Some(SimPlan::Calls {
-                chain_id: call.chain_id.or(fallback),
-                signer: call.safe,
-                calls: vec![simulate::Call {
+            // A DELEGATECALL runs the target's code as the Safe: emulated by
+            // calling the Safe with the target's code in place of its own,
+            // from the signer, standing in for whoever executes it (the
+            // caller that code sees). No value moves with a delegatecall.
+            let planned = if call.delegate {
+                let Some(executor) = value::address(&td.signer) else {
+                    return Some(SimPlan::Unsupported("the signer is not an address".into()));
+                };
+                simulate::Call {
+                    from: executor,
+                    to: Some(call.safe),
+                    data: call.data,
+                    code_of: Some(call.to),
+                    ..simulate::Call::default()
+                }
+            } else {
+                simulate::Call {
                     from: call.safe,
                     to: Some(call.to),
                     value: call.value,
                     data: call.data,
                     ..simulate::Call::default()
-                }],
+                }
+            };
+            Some(SimPlan::Calls {
+                chain_id: call.chain_id.or(fallback),
+                signer: call.safe,
+                calls: vec![planned],
                 kind: SimKind::SafeTx {
                     reverts_whole: call.reverts_whole,
                     refund: call.refund,
+                    delegate: call.delegate,
                 },
             })
         }

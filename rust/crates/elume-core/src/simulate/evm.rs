@@ -407,11 +407,39 @@ pub(super) fn run(
             continue;
         }
         evm.inspector.clear();
+        // A DELEGATECALL, emulated: `to` runs `code_of`'s code for this call.
+        let restore = match (call.code_of, call.to) {
+            (Some(code_of), Some(to)) => {
+                let db = &mut evm.ctx.journaled_state.database;
+                let code = db
+                    .load_account(Address::from(code_of))
+                    .map(|a| a.info.code.clone().unwrap_or_default())
+                    .unwrap_or_default();
+                let account = db
+                    .load_account(Address::from(to))
+                    .expect("the speculative database never fails");
+                let own = (account.info.code.clone(), account.info.code_hash);
+                account.info.code_hash = code.hash_slow();
+                account.info.code = Some(code);
+                Some((to, own))
+            }
+            _ => None,
+        };
         let executed = evm.inspect_tx(tx(call, env, chain_id)).map(|done| {
             let diff = diff_of(&evm.ctx.journaled_state.database, &done.state);
             evm.ctx.journaled_state.database.commit(done.state);
             (done.result, diff)
         });
+        if let Some((to, (code, code_hash))) = restore
+            && let Ok(account) = evm
+                .ctx
+                .journaled_state
+                .database
+                .load_account(Address::from(to))
+        {
+            account.info.code = code;
+            account.info.code_hash = code_hash;
+        }
         if let Some(reason) = chain_specific(pre, chain_id, rules, &evm.inspector.code) {
             outcome.calls.push(CallResult::Inconclusive { reason });
             outcome.diffs.push(StateDiff::default());

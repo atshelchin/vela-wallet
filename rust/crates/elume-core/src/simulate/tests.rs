@@ -655,6 +655,72 @@ fn create2_is_recorded_kept_undone_or_colliding() {
     assert!(!c[0].kept && !c[0].destroyed);
 }
 
+// --- DELEGATECALL, emulated ------------------------------------------------------
+
+#[test]
+fn a_delegatecall_runs_the_targets_code_as_the_account_and_then_restores_it() {
+    const SAFE: [u8; 20] = [0x5a; 20];
+    const ATTACKER: [u8; 20] = [0xa7; 20];
+    // The Safe-like account returns its slot 0 (where a Safe proxy keeps its
+    // implementation): PUSH0 SLOAD PUSH1 0 MSTORE PUSH1 32 PUSH1 0 RETURN.
+    let safe_code = code("5f5460005260206000f3");
+    // The attacker's code writes its first argument into slot 0, whatever
+    // the function: PUSH1 4 CALLDATALOAD PUSH0 SSTORE STOP.
+    let attacker_code = code("6004355f5500");
+    let mut pre = creation_chain();
+    pre.accounts.insert(
+        SAFE,
+        AccountState {
+            code: safe_code.clone(),
+            ..AccountState::default()
+        },
+    );
+    pre.accounts.insert(
+        ATTACKER,
+        AccountState {
+            code: attacker_code,
+            ..AccountState::default()
+        },
+    );
+    pre.storage.insert((SAFE, word(0)), word(0x1111));
+    pre.storage.insert((ATTACKER, word(0)), word(0));
+    let new_impl = word(0xbdd0);
+    // transfer(newImpl, 0), as Bybit's data read.
+    let data = [
+        keccak(b"transfer(address,uint256)")[..4].to_vec(),
+        new_impl.to_vec(),
+        word(0).to_vec(),
+    ]
+    .concat();
+    let delegate = Call {
+        from: FROM,
+        to: Some(SAFE),
+        data,
+        code_of: Some(ATTACKER),
+        ..Call::default()
+    };
+    let read_back = Call {
+        from: FROM,
+        to: Some(SAFE),
+        ..Call::default()
+    };
+    let (outcome, needs) = run(&pre, &[delegate, read_back]);
+    assert!(needs.is_empty(), "{needs:?}");
+    assert!(outcome.succeeded(), "{:?}", outcome.calls);
+    let safe = &outcome.diffs[0].accounts[&SAFE];
+    // The Safe's storage changed: slot 0 now holds the attacker's value.
+    assert_eq!(safe.storage[&word(0)], (word(0x1111), new_impl));
+    // Its code did not (the emulation is not a code change).
+    assert_eq!(safe.code, None);
+    // The attacker's own storage is untouched: its code ran as the Safe.
+    assert!(!outcome.diffs[0].accounts.contains_key(&ATTACKER));
+    // The next call runs the Safe's own code again, and reads the new slot 0.
+    let CallResult::Success { output, .. } = &outcome.calls[1] else {
+        panic!()
+    };
+    assert_eq!(output, &new_impl.to_vec());
+}
+
 // --- EIP-7702 -------------------------------------------------------------------
 
 /// RLP of a byte string.
@@ -1314,6 +1380,7 @@ fn call_of(t: &Value) -> Call {
                 s: word32(&a["s"]),
             })
             .collect(),
+        code_of: None,
     }
 }
 

@@ -744,6 +744,8 @@ mod simulation {
     /// Calls 0x64 (ArbSys on Arbitrum; an ordinary empty account on Ethereum).
     const CALLS_ARBSYS: &str = "0x8181818181818181818181818181818181818181";
     const ENTRY_POINT: &str = "0x0000000071727de22e5e9d8baf0edac6f37da032";
+    /// A contract that overwrites slot 0 with its first argument.
+    const OVERWRITES: &str = "0x9622942296229422962294229622942296229422";
     /// CREATE2 (salt 7) of its calldata as init code; returns the address.
     const FACTORY: &str = "0x7575757575757575757575757575757575757575";
     const FACTORY_CODE: &str = "0x36600060003760073660006000f560005260206000f3";
@@ -766,13 +768,25 @@ mod simulation {
                 (FAKE.into(), ("0x0".into(), hex(&fake_token()))),
                 (REVERTS.into(), ("0x0".into(), hex(&reverter()))),
                 (FACTORY.into(), ("0x0".into(), FACTORY_CODE.into())),
+                // Writes its first argument into slot 0, whatever the
+                // function (no PUSH0: the harness block predates it):
+                // PUSH1 4 CALLDATALOAD PUSH1 0 SSTORE STOP.
+                (OVERWRITES.into(), ("0x0".into(), "0x60043560005500".into())),
                 (
                     CALLS_ARBSYS.into(),
                     ("0x0".into(), "0x6000600060006000600060645af100".into()),
                 ),
             ]),
             // The signer holds 100 of the fee token (balances at slot = holder).
-            storage: BTreeMap::from([((FEE.into(), hex(&slot)), format!("0x{:064x}", 100))]),
+            // The signer holds 100 of the fee token; the signer's slot 0
+            // (as a Safe, its implementation) holds 0x…1111.
+            storage: BTreeMap::from([
+                ((FEE.into(), hex(&slot)), format!("0x{:064x}", 100)),
+                (
+                    (SIGNER.into(), hex(&[0u8; 32])),
+                    format!("0x{:064x}", 0x1111),
+                ),
+            ]),
         }
     }
 
@@ -1268,10 +1282,36 @@ mod simulation {
         assert!(titles(&sim.unsupported).contains(&"The gas refund is not simulated"));
         let sim = run(&safe_tx(FEE, "0", 0));
         assert!(!titles(&sim.unsupported).contains(&"The gas refund is not simulated"));
+    }
 
-        // A delegatecall is not simulated.
-        let sim = run(&safe_tx(FEE, "0", 1));
-        assert!(sim.skipped.as_deref().unwrap().contains("DELEGATECALL"));
+    /// Bybit's shape: a DELEGATECALL whose data reads as a token transfer,
+    /// to code that overwrites the Safe's slot 0. Emulated, it shows the
+    /// Safe's implementation changing.
+    #[test]
+    fn a_safe_delegatecall_is_simulated_as_the_target_running_as_the_safe() {
+        let mut request = safe_tx(OVERWRITES, "0", 1);
+        let mut typed: Value =
+            serde_json::from_str(request["params"][1].as_str().unwrap()).unwrap();
+        // transfer(0x…bdd0, 0)
+        typed["message"]["data"] = json!(format!("0xa9059cbb{:064x}{:064x}", 0xbdd0, 0));
+        request["params"][1] = json!(typed.to_string());
+        let sim = run(&request);
+        assert!(sim.skipped.is_none(), "{:?}", sim.skipped);
+        assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
+        let [row] = sim.storage.as_slice() else {
+            panic!("{:?}", sim.storage)
+        };
+        assert_eq!(row.slot, hex(&[0u8; 32]));
+        assert_eq!(row.after, format!("0x{:064x}", 0xbdd0));
+        assert!(row.meaning.as_deref().unwrap().contains("implementation"));
+        assert!(titles(&sim.risks).contains(&"The Safe's implementation changes"));
+        let risk = sim
+            .risks
+            .iter()
+            .find(|r| r.title == "The Safe's implementation changes")
+            .unwrap();
+        assert!(matches!(risk.basis, Basis::Simulated { .. }));
+        assert!(titles(&sim.unsupported).contains(&"DELEGATECALL, emulated"));
     }
 
     #[test]

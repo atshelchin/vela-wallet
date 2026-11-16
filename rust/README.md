@@ -567,8 +567,18 @@ shows about it, and what stays unknown, each with its basis
   (not its signatures, threshold, nonce, guard or refund), its target is
   contract-checked and its calldata decoded; with `safeTxGas` and `gasPrice`
   0 a failing call reverts the whole execution and leaves the nonce unused,
-  otherwise the Safe records the failure and uses the nonce. DELEGATECALL is
-  not simulated.
+  otherwise the Safe records the failure and uses the nonce (Safe 1.3.0 and
+  1.4.1's rule, GS013; older Safes may differ). A **DELEGATECALL** is
+  *emulated*: the Safe is called with the target's code in place of its
+  own, for that one call, so the code runs with the Safe's address, storage
+  and balance (`simulate::Call::code_of`; the Safe's code is restored after).
+  It differs from the real execution in what the output says: the caller
+  that code sees is the signer, standing in for the executor; reading the
+  Safe's own code from inside (`EXTCODESIZE`/`EXTCODECOPY` of its address)
+  gives the target's; the Safe's checks, guard and refund are not run. The
+  Safe's storage changes are listed, and slot 0 changing (a Safe proxy's
+  implementation, per its published source) is a risk: "The Safe's
+  implementation changes".
 
 **Permissions a call grants, and what it does** (`inspect/permissions.rs`),
 from the request alone, for transactions, batch calls, user operations'

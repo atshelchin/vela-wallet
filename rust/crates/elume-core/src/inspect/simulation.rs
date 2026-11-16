@@ -40,6 +40,9 @@ pub struct SimulationSection {
     pub movements: Vec<MovementRow>,
     /// Contracts the calls created, or tried to.
     pub created: Vec<CreationRow>,
+    /// Storage the calls changed in the account the request is about (a
+    /// Safe's own storage, for a Safe transaction).
+    pub storage: Vec<StorageRow>,
     pub risks: Vec<Finding>,
     pub heuristics: Vec<Finding>,
     pub unsupported: Vec<Finding>,
@@ -58,6 +61,19 @@ pub struct ChangeRow {
     /// The token contract, for a token.
     pub token: Option<String>,
     /// How it was read: the account's balance, or the token's `balanceOf`, in the simulated state.
+    pub basis: Basis,
+}
+
+/// One storage slot a call changed, read from the simulated state.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct StorageRow {
+    pub account: String,
+    pub slot: String,
+    pub before: String,
+    pub after: String,
+    /// What the slot holds, when known (a Safe proxy's slot 0: its
+    /// implementation).
+    pub meaning: Option<String>,
     pub basis: Basis,
 }
 
@@ -97,6 +113,7 @@ struct Parts {
     observed: Vec<ChangeRow>,
     movements: Vec<MovementRow>,
     created: Vec<CreationRow>,
+    storage: Vec<StorageRow>,
     heuristics: Vec<Finding>,
     unsupported: Vec<Finding>,
     /// The state the simulation ran on, in words, for its bases.
@@ -132,6 +149,7 @@ pub(super) fn section(sim: &SimState) -> SimulationSection {
         observed: Vec::new(),
         movements: Vec::new(),
         created: Vec::new(),
+        storage: Vec::new(),
         risks: Vec::new(),
         heuristics: Vec::new(),
         unsupported: Vec::new(),
@@ -175,6 +193,7 @@ pub(super) fn section(sim: &SimState) -> SimulationSection {
         observed: parts.observed,
         movements: parts.movements,
         created: parts.created,
+        storage: parts.storage,
         risks: parts.out.risks,
         heuristics: parts.heuristics,
         unsupported: parts.unsupported,
@@ -402,6 +421,9 @@ fn describe(
     }
 
     if !discard {
+        if let SimKind::SafeTx { .. } = kind {
+            safe_storage(report, signer, p);
+        }
         creations(report, kind, p);
         observed(report, chain_id, signer, p);
         event_rows(report, signer, p);
@@ -826,7 +848,17 @@ fn unsupported(
     );
     match kind {
         SimKind::Transaction => {}
-        SimKind::SafeTx { refund, .. } => {
+        SimKind::SafeTx { refund, delegate, .. } => {
+            if delegate {
+                p.unsupported(
+                    "DELEGATECALL, emulated",
+                    "The target's code is run as the Safe (its address, storage and balance) by calling the Safe with \
+                     that code in place of its own, for this one call. Where it differs from the real execution: the \
+                     caller the code sees is the signer, standing in for whoever executes it; the Safe's own code, \
+                     read from inside the call (EXTCODESIZE, EXTCODECOPY of its own address), is the target's here \
+                     and the Safe proxy's on chain; and the Safe's checks, guard and refund around it are not run.",
+                );
+            }
             if refund {
                 p.unsupported(
                     "The gas refund is not simulated",
@@ -1114,6 +1146,48 @@ fn creations(report: &Report, kind: SimKind, p: &mut Parts) {
                 all.len()
             ),
         );
+    }
+}
+
+/// What a Safe proxy keeps in slot 0: its implementation (masterCopy /
+/// singleton), as its published source declares it first.
+const SAFE_SLOT_0: &str = "the Safe proxy's implementation (masterCopy), its first storage variable in the published \
+                           source";
+
+/// The Safe's own storage after the call, slot by slot; slot 0 changing is
+/// the Safe running other code from then on.
+fn safe_storage(report: &Report, safe: [u8; 20], p: &mut Parts) {
+    let Some(diff) = report
+        .outcome
+        .diffs
+        .first()
+        .and_then(|d| d.accounts.get(&safe))
+    else {
+        return;
+    };
+    let basis = p.simulated("the Safe's storage after the call");
+    for (slot, (before, after)) in &diff.storage {
+        let slot_zero = slot.iter().all(|b| *b == 0);
+        p.storage.push(StorageRow {
+            account: value::hex(&safe),
+            slot: value::hex(slot),
+            before: value::hex(before),
+            after: value::hex(after),
+            meaning: slot_zero.then(|| SAFE_SLOT_0.to_owned()),
+            basis: basis.clone(),
+        });
+        if slot_zero {
+            p.out.risk(
+                "The Safe's implementation changes",
+                format!(
+                    "Slot 0, where a Safe proxy keeps its implementation, goes from {} to {}: from then on the Safe \
+                     runs that address's code, which decides who controls the Safe and what it holds.",
+                    value::hex(&before[12..]),
+                    value::hex(&after[12..])
+                ),
+                p.simulated("the Safe's storage after the call"),
+            );
+        }
     }
 }
 

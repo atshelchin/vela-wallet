@@ -1042,8 +1042,9 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
     );
     if delegate {
         s.unknown(
-            "What the delegatecall does",
-            "Code run by DELEGATECALL acts as the Safe itself; it is not simulated here.",
+            "What the delegatecall does beyond one run",
+            "Code run by DELEGATECALL acts as the Safe itself. The simulation runs it once, emulated, on the \
+             current state; what that code does in other states, or later through what it changed, is not known.",
         );
     }
 }

@@ -37,6 +37,7 @@ export type {
 	SignatureSection,
 	SimulationSection,
 	Standing,
+	StorageRow,
 	ViewModel as InspectView
 } from './generated/inspect/inspect.ts';
 

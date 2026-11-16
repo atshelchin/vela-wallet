@@ -455,7 +455,7 @@ What a simulation does not model, each also stated in Inspect's output:
   labelled an approximation. A reverting call is still included and pays
   fees on chain. Account deployment is approximated (the factory called from
   the assumed SenderCreator, without the verification gas limit, the
-  EntryPoint's AA10/AA14/AA15 checks applied, any failure inconclusive). Not
+  EntryPoint's AA10/AA14/AA15 checks applied, any failure inconclusive).
   simulated at all: `callData` starting with `executeUserOp` (the EntryPoint
   passes the whole packed operation and its hash instead), the EIP-7702
   `initCode` marker with an initialization call, and operations for an
@@ -483,7 +483,120 @@ What a simulation does not model, each also stated in Inspect's output:
   calls (EIP-4788 beacon root, EIP-2935 block hashes) and blob transactions.
 - **Not simulated by nature.** Off-chain signatures (`personal_sign`,
   EIP-712: permits, orders) change nothing until someone submits them; what
-  they grant has to be explained, not simulated.
+  they grant is explained instead (see "Off-chain signatures"), except a
+  Safe transaction, whose call is simulated as the Safe would make it.
+
+## Off-chain signatures (EIP-712)
+
+For typed data, Inspect says what is signed, what it permits, what the chain
+shows about it, and what stays unknown, each with its basis
+(`inspect/signature.rs`, `crate::eip712`):
+
+- **What is signed.** The digest a wallet signs, its domain separator and
+  message hash, *computed here*. The hashing is strict: a missing field, a
+  value out of its type's range, a wrong-length `bytesN` or fixed array, a
+  bare `uint`/`int`, an undefined type, a JSON number beyond 2^53 − 1
+  (JavaScript rounds it), hex with anything but hex digits, a type or field
+  name outside `[A-Za-z0-9_]` (MetaMask splits type names at anything else;
+  a field name with commas could forge another type's `encodeType`), no
+  declared `EIP712Domain` type (MetaMask then signs an empty domain, ethers
+  and viem a derived one), and nesting beyond 32 levels or 8 array
+  dimensions are refused ("cannot be computed unambiguously", and nothing is
+  interpreted), since wallets built on different libraries would sign
+  different digests. Message fields no type declares are listed as **not
+  signed**.
+- **The format**, recognized only by its exact `encodeType`: EIP-2612 and
+  DAI permits; Permit2 `PermitSingle`, `PermitBatch`, `PermitTransferFrom`,
+  `PermitBatchTransferFrom` and witness transfers; Safe's `SafeTx` (1.3.0+);
+  Seaport's `OrderComponents`; CoW Protocol's and 1inch v4's orders. Each
+  typehash was **found in the deployed code** of a contract that verifies it
+  (Ethereum mainnet, block 26,428,042; `rust/tools/sim-replay/typehashes.mjs`,
+  17/17 checks, results in `inspect/fixtures/typehashes.json`; a test ties
+  every format constant to those results). Anything else is "not a format
+  elume recognizes": its fields are shown, never interpreted.
+- **Permissions granted.** Each grant's values are *verified* (read from the
+  signed message); what they let someone do is an *inference* that names
+  what it rests on ("if the verifying contract is Permit2, as published").
+  The meanings come from the protocols' published sources, quoted when this
+  was written: Permit2's `expiration = 0` (this block only), unlimited
+  `uint160` max, nonce rules, and that a signature transfer does **not sign
+  the recipient**; EIP-2612 replacing the allowance, which outlives the
+  deadline; DAI's `allowed`/`expiry 0`; Safe's GS013 rule and
+  self-authorized functions; Seaport's item and order types; CoW's
+  `receiver = 0`; 1inch's maker-traits layout (from its `master` branch, not
+  checked against the deployed router, so those rows are inferences).
+- **Risks read from the message**: unlimited amounts (2^128 raw units or
+  more: one below the maximum is no limit), no deadline or none before 2100,
+  allowances that never expire, a format whose domain names another contract than the
+  canonical one, no chain ID, an owner other than the signer, DELEGATECALL,
+  a Safe changing its own owners, threshold, modules, guard or fallback
+  handler, gas refunds (with `baseGas`, the minimum `baseGas × gasPrice`,
+  and who is paid: a token refund is not capped by the executor's gas
+  price), a Seaport order that pays the offerer nothing or under 0.001 ETH
+  in native coin (amounts in wei and ETH; what tokens are worth is listed as
+  unknown), a CoW or 1inch order paying another address, and a verifying
+  contract or chain ID that the domain names but its type does not sign.
+- **Read from the chain** (*RPC, not proven*; the latest block, every read
+  pinned to its hash, calls run in revm as `eth_call` would): the contract's
+  own domain separator against the one computed here, nonces and counters
+  (current, already used, or later), Permit2 approvals and allowances, Safe
+  owners, threshold, nonce and version, token symbols and decimals (the
+  token's own *claim*), whether the spender has code, and deadlines against
+  the block's time. A failed read shows nothing but why. What the chain
+  answered is removed from the unknowns; the rest stays listed.
+- **A Safe transaction** is also simulated as the Safe calling its target
+  (not its signatures, threshold, nonce, guard or refund), its target is
+  contract-checked and its calldata decoded; with `safeTxGas` and `gasPrice`
+  0 a failing call reverts the whole execution and leaves the nonce unused,
+  otherwise the Safe records the failure and uses the nonce. DELEGATECALL is
+  not simulated.
+
+**Evidence.**
+
+- Hashing: the EIP's own example; 27,000 differential cases against ethers
+  and viem (`rust/tools/abi-fuzz/eip712.mjs`, seeds 1–6): 19,331 both hash
+  identically and elume matches every one; 6,543 both refuse and elume
+  refuses every one; 1,126 where the libraries disagree with each other
+  (ethers hashes a missing `bool` as false and the string `"maybe"` as true;
+  viem accepts fixed arrays of the wrong length) and elume refuses every
+  one. A 300-case subset is committed and always runs.
+- An independent adversarial review (a separate agent given the code, not
+  this summary) found 13 ways the explanation could mislead, reproduced
+  them, and compared digests with MetaMask's own `@metamask/eth-sig-util`
+  8.2.0: a Seaport listing for 1 wei with no risk, a Safe drained through
+  its gas refund shown as a no-op, digests MetaMask would not sign (no
+  declared domain type, `$` in type names, JSON numbers beyond 2^53, `+`
+  and `_` in hex), one-below-maximum amounts and times escaping the
+  "unlimited" and "never expires" risks, unsigned verifying contracts and
+  chain IDs shown as binding, a forged `encodeType` through a field name,
+  a Safe 1.5 `setModuleGuard` self-call, a crash on deeply nested array
+  types, and an impostor labelled Permit2 in the chain view. Each is fixed
+  and kept as a regression test (`inspect/review_probes.rs`); on every probe
+  input, the digest elume shows now equals MetaMask's (and viem's, and
+  ethers' where ethers honours the declared domain), or elume refuses.
+- Fourteen realistic and hostile requests (`inspect/fixtures/signatures/`),
+  each digest equal to ethers' (`digests.json`), each with its expected
+  grants, risks and unknowns.
+- Live, through the app against Ethereum mainnet (November 2026): the domain
+  separator computed here equals the contract's own for USDC (EIP-2612),
+  Permit2, Seaport 1.6, CoW Protocol and a real Safe 1.4.1; that Safe's
+  owners, threshold and nonce, and USDC's and Permit2's nonces, read as
+  expected.
+
+**Limitations.**
+
+- Validated on Ethereum mainnet only. The canonical addresses are elume's
+  list (a *claim*); on another chain, that the contract there is the same
+  deployment is not checked beyond its own domain separator.
+- Formats not listed are not interpreted, including UniswapX and other
+  Permit2 witness orders (the witness is shown, its meaning is not),
+  older Safe `SafeTx` (with `dataGas`), Seaport 1.4 and earlier, and
+  permits inside transactions (`permit()` calldata).
+- A grant describes what the published contract does; a contract at the
+  verifying address that behaves otherwise is not detected, except through
+  its domain separator and the answers it gives.
+- Off-chain orders are not simulated: what a fill would do depends on who
+  fills it and when.
 
 ## Calldata decoding: differential fuzzing
 

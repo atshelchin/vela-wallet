@@ -1,0 +1,19 @@
+{
+  "cow_receiver_other.json": "0x235813b618ad830882aac52677e28ab0c6d8f9a7e31f694e5f0832d33bcd0dc2",
+  "dai_permit.json": "0xc99099b0645571459d1a0874c1856ca243972a060831e88e4c8087b1fede40cb",
+  "eip2612_usdc_unlimited.json": "0x73d4007c4414ae372f2d0385c577ad030c8f3083fc1e7be7216e7da9fd3a2df8",
+  "missing_field.json": {
+    "refused": "invalid BigNumberish value"
+  },
+  "oneinch_order.json": "0x73efe0f34b7c6dcd4d5ecda35f0d11af5229bf89c74ca42c3daf9120d20c80ad",
+  "permit2_batch.json": "0xa2993ac284538f25844a64c7a9b158bb802bd6934c895b8f73d00c7c2c16b8f5",
+  "permit2_single.json": "0x1ffa5e33b9447ad1988677fae33d5b32332d2dc4dabebdebd939b6ebdee44360",
+  "permit2_single_wrong_contract.json": "0x98dc6c3a8216f1a1a26873eaeacb38aad948a2c420fa88bd64211322ec924fca",
+  "permit2_transfer.json": "0x83b926ac6ff9ec6f3150cef447b649be074d1bb2a6b018a7ca7bc347aab50aed",
+  "permit2_witness.json": "0x0fd3ee5873211845e6cbb5b062e4aee9cf685aa4fe6d84fe14f5842418b0eb23",
+  "safe_change_threshold.json": "0x8efccb985e4f0084e55acd3f17e0bca5f85333ff2c60a4694c888fc2550ea24e",
+  "safe_delegatecall.json": "0xb08e29a9a94a66fed8b19f5f2d7a604a97e6b80ac610d2b98389954e5587845e",
+  "seaport_listing.json": "0x6c91e1542ad674e37fbfb0b6e7c3730e3ac6832086e032f4df91e89be4ba75e0",
+  "seaport_nothing_back.json": "0x137afd4d42ea484e4a641e8c8b8f883a690eec217bba2d0d9da980400569c075",
+  "unknown_with_unsigned_field.json": "0xfd93055fbe7e1dbe8e9171a96a524fda09caec41355718a25c445b8a5f8e17b6"
+}

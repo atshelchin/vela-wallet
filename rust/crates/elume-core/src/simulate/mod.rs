@@ -33,7 +33,7 @@ use crux_core::command::CommandContext;
 use num_bigint::{BigInt, BigUint};
 use serde_json::{Value, json};
 
-pub use effects::{Movement, Net, movements, net_changes, revert_reason, unrecognized};
+pub use effects::{Movement, Net, abi_string, movements, net_changes, revert_reason, unrecognized};
 pub use evm::spec;
 
 use crate::clear_signing::value;
@@ -394,6 +394,84 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
     };
     pinned(ctx, &rpcs, chain_id, calls, &env, &mut sim, &progress, true).await;
     sim
+}
+
+/// What [`read`] found, all on the state of one block, every read pinned to
+/// its hash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StateRead {
+    pub block: u64,
+    pub hash: [u8; 32],
+    pub timestamp: u64,
+    pub rpc: Option<RpcUsed>,
+    /// Each read-only call's return data, in order; `None` when it reverted
+    /// or failed.
+    pub answers: Vec<Option<Vec<u8>>>,
+    /// Each account asked for, in order (an absent one is empty).
+    pub accounts: Vec<AccountState>,
+}
+
+/// Read-only calls (run in revm, as `eth_call` would, on state read over
+/// RPC) and whole accounts, on the latest block's state, every read pinned
+/// to its hash. No transaction is simulated.
+///
+/// # Errors
+/// The block could not be read, a state read failed, or a limit was hit:
+/// never a partial answer.
+pub async fn read<Eff: CheckEffects, Ev: Send + 'static>(
+    ctx: &CommandContext<Eff, Ev>,
+    settings: &Settings,
+    chain_id: u64,
+    calls: &[Call],
+    accounts: &[[u8; 20]],
+    progress: impl Fn(Progress) -> Ev,
+) -> Result<StateRead, String> {
+    let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
+    ctx.send_event(progress(Progress::ReadingBlock));
+    let (latest, rpc) = block(ctx, &rpcs, json!(["latest", false]), "eth_getBlockByNumber")
+        .await
+        .map_err(|e| format!("the latest block could not be read: {e}"))?;
+    let env = Env {
+        number: latest.number + 1,
+        timestamp: latest.timestamp + 12,
+        gas_limit: latest.gas_limit,
+        coinbase: latest.coinbase,
+        prevrandao: latest.prevrandao,
+        basefee: 0,
+        charge_fees: false,
+        stop_on_failure: false,
+        max_rounds: MAX_ROUNDS,
+        max_reads: MAX_READS,
+        state: latest.clone(),
+    };
+    let mut pre = Prestate::default();
+    pre.ancestors
+        .insert(latest.number, (latest.hash, latest.parent_hash));
+    let needs: BTreeSet<Need> = accounts.iter().map(|a| Need::Account(*a)).collect();
+    fetch(ctx, &rpcs, &mut pre, &needs, &latest).await?;
+    let mut sim = Simulation::new();
+    let outcome = Session {
+        ctx,
+        rpcs: &rpcs,
+        chain_id,
+        env: &env,
+        pre: &mut pre,
+        sim: &mut sim,
+        progress: &progress,
+    }
+    .converge(&[], calls)
+    .await?;
+    Ok(StateRead {
+        block: latest.number,
+        hash: latest.hash,
+        timestamp: latest.timestamp,
+        rpc: Some(rpc),
+        answers: outcome.probes,
+        accounts: accounts
+            .iter()
+            .map(|a| pre.accounts.get(a).cloned().unwrap_or_default())
+            .collect(),
+    })
 }
 
 /// Replays `calls` in the block with hash `block`, on its parent's state,

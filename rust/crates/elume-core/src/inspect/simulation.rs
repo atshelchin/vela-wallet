@@ -384,6 +384,20 @@ fn describe(
             // A user operation's failing call is inconclusive (above); a
             // refused one has no validation to blame.
             SimKind::UserOperation { .. } => {}
+            SimKind::SafeTx { reverts_whole, .. } => {
+                discard = true;
+                p.out.fact(
+                    "Effect",
+                    if reverts_whole {
+                        "the Safe's execution reverts as a whole (safeTxGas and gasPrice are 0): nothing happens, \
+                         and the nonce stays unused"
+                    } else {
+                        "the Safe marks the transaction failed (ExecutionFailure): the call's effects are undone, \
+                         but the nonce is used and any gas refund is still paid"
+                    },
+                    Basis::Inference,
+                );
+            }
         }
     }
 
@@ -800,6 +814,23 @@ fn unsupported(
     );
     match kind {
         SimKind::Transaction => {}
+        SimKind::SafeTx { refund, .. } => {
+            if refund {
+                p.unsupported(
+                    "The gas refund is not simulated",
+                    "This transaction sets a gas price, so executing it also makes the Safe pay a gas refund (its \
+                     minimum and receiver are in the signature section above); that payment is not among the \
+                     changes shown here.",
+                );
+            }
+            p.unsupported(
+            "Safe execution context",
+            "Run as the Safe calling the target directly: msg.sender is the Safe, as on chain; tx.origin is the Safe \
+             here rather than whoever executes it. Not run: the owners' signatures and the threshold, the nonce \
+             check, a guard's checks before and after the call, and any gas refund (gasPrice). The Safe's code \
+             itself is not run either; the call is made as Safe 1.3.0 and 1.4.1 make it (their published source).",
+            );
+        }
         SimKind::Deployment { .. } => p.unsupported(
             "The new contract is not examined",
             "Its code is shown by size only: what it does, and whether it matches any published source, is not \

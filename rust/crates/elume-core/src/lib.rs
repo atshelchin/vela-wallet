@@ -14,6 +14,7 @@ pub mod calldata;
 pub mod clear_signing;
 pub mod contract_source;
 pub mod crosscheck;
+pub mod eip712;
 pub mod inspect;
 pub mod nested;
 pub mod readable;

@@ -18,6 +18,7 @@ use super::{
     Slot,
     contracts::{self, ContractSection},
     rendering::ReadableSection,
+    signature::{self, SignatureSection},
     simulation::SimulationSection,
 };
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,8 @@ pub struct Report {
     pub readable: Vec<ReadableSection>,
     /// What running the request against current state does, when it can be run.
     pub simulation: Option<SimulationSection>,
+    /// For typed data: the digest signed, and what the signature permits.
+    pub signature: Option<SignatureSection>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -121,6 +124,12 @@ pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
         contracts: slots.iter().map(contracts::section).collect(),
         readable: Vec::new(),
         simulation: None,
+        signature: match &classified.request {
+            SignRequest::TypedData(td) if td.version != TypedDataVersion::V1 => {
+                Some(signature::section(&td.json, &td.signer))
+            }
+            _ => None,
+        },
     }
 }
 

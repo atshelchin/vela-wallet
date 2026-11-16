@@ -1210,6 +1210,58 @@ mod simulation {
         );
     }
 
+    fn safe_tx(to: &str, gas_price: &str, operation: u8) -> Value {
+        let typed = json!({
+            "types": {
+                "EIP712Domain": [{ "name": "chainId", "type": "uint256" }, { "name": "verifyingContract", "type": "address" }],
+                "SafeTx": [
+                    { "name": "to", "type": "address" }, { "name": "value", "type": "uint256" },
+                    { "name": "data", "type": "bytes" }, { "name": "operation", "type": "uint8" },
+                    { "name": "safeTxGas", "type": "uint256" }, { "name": "baseGas", "type": "uint256" },
+                    { "name": "gasPrice", "type": "uint256" }, { "name": "gasToken", "type": "address" },
+                    { "name": "refundReceiver", "type": "address" }, { "name": "nonce", "type": "uint256" }
+                ]
+            },
+            "primaryType": "SafeTx",
+            // The Safe is the harness's funded account.
+            "domain": { "chainId": 1, "verifyingContract": SIGNER },
+            "message": {
+                "to": to, "value": "0", "data": "0x12345678", "operation": operation,
+                "safeTxGas": "0", "baseGas": "0", "gasPrice": gas_price,
+                "gasToken": "0x0000000000000000000000000000000000000000",
+                "refundReceiver": "0x0000000000000000000000000000000000000000", "nonce": "0"
+            }
+        });
+        json!({ "method": "eth_signTypedData_v4", "params": [RECIPIENT, typed.to_string()] })
+    }
+
+    #[test]
+    fn a_safe_transaction_is_simulated_as_the_safe_calling_its_target() {
+        let sim = run(&safe_tx(FEE, "0", 0));
+        assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
+        assert!(
+            sim.observed.iter().any(|r| r.signer && r.change == "-10"),
+            "the Safe's own balance: {:?}",
+            sim.observed
+        );
+        assert!(titles(&sim.unsupported).contains(&"Safe execution context"));
+
+        // A failing call: with safeTxGas and gasPrice 0, the whole execution
+        // reverts (Safe's GS013); otherwise the Safe records the failure.
+        let sim = run(&safe_tx(REVERTS, "0", 0));
+        assert!(fact(&sim, "Effect").unwrap().contains("reverts as a whole"));
+        let sim = run(&safe_tx(REVERTS, "1", 0));
+        assert!(fact(&sim, "Effect").unwrap().contains("the nonce is used"));
+        // A gas price set: the refund is said not to be simulated.
+        assert!(titles(&sim.unsupported).contains(&"The gas refund is not simulated"));
+        let sim = run(&safe_tx(FEE, "0", 0));
+        assert!(!titles(&sim.unsupported).contains(&"The gas refund is not simulated"));
+
+        // A delegatecall is not simulated.
+        let sim = run(&safe_tx(FEE, "0", 1));
+        assert!(sim.skipped.as_deref().unwrap().contains("DELEGATECALL"));
+    }
+
     #[test]
     fn a_chain_specific_precompile_makes_the_run_inconclusive() {
         let request = json!({ "method": "eth_sendTransaction", "params": [{

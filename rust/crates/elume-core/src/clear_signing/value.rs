@@ -144,7 +144,8 @@ pub fn address(s: &str) -> Option<[u8; 20]> {
 #[must_use]
 pub fn decode_hex(s: &str) -> Option<Vec<u8>> {
     let s = s.strip_prefix("0x").unwrap_or(s);
-    if !s.len().is_multiple_of(2) {
+    // Hex digits only: `u8::from_str_radix` alone accepts a leading `+`.
+    if !s.len().is_multiple_of(2) || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     (0..s.len())

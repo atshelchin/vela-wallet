@@ -32,6 +32,7 @@ mod evidence;
 mod flow_tests;
 mod rendering;
 mod report;
+mod signature;
 mod simulation;
 
 use std::sync::Arc;
@@ -126,6 +127,20 @@ pub enum Event {
         #[facet(opaque)]
         simulation: Shared<Simulation>,
     },
+    #[serde(skip)]
+    #[facet(skip)]
+    SignatureReadStep {
+        run: u64,
+        #[facet(opaque)]
+        progress: Shared<simulate::Progress>,
+    },
+    #[serde(skip)]
+    #[facet(skip)]
+    SignatureReadDone {
+        run: u64,
+        #[facet(opaque)]
+        read: Shared<Result<simulate::StateRead, String>>,
+    },
 }
 
 /// A core-internal payload, compared by identity.
@@ -215,6 +230,15 @@ struct Inspection {
     readings: Vec<Reading>,
     /// `None` when the request is not something a simulation can run.
     simulation: Option<SimState>,
+    /// For typed data in a known format: what is read on chain about it.
+    chain_reads: Option<ChainReads>,
+}
+
+#[derive(Debug, Clone)]
+struct ChainReads {
+    plan: signature::ChainPlan,
+    step: Option<String>,
+    read: Option<Shared<Result<simulate::StateRead, String>>>,
 }
 
 /// What a request is simulated as, and how far it is.
@@ -256,6 +280,13 @@ pub(crate) enum SimKind {
     /// EntryPoint's SenderCreator.
     UserOperation {
         deploys: bool,
+    },
+    /// A SafeTx, run as the Safe calling its target; `reverts_whole`: a
+    /// failing call reverts the whole execution (safeTxGas and gasPrice 0).
+    SafeTx {
+        reverts_whole: bool,
+        /// A gas price is set: the Safe also pays a refund, not simulated.
+        refund: bool,
     },
 }
 
@@ -400,6 +431,24 @@ impl App for Inspect {
                     sim.phase = SimPhase::Done(simulation);
                 }
             }
+            Event::SignatureReadStep { run, progress } => {
+                if let Some(reads) = reads_of(model, run)
+                    && reads.read.is_none()
+                {
+                    reads.step = Some(match &*progress.0 {
+                        simulate::Progress::ReadingBlock => "Reading the latest block…".into(),
+                        simulate::Progress::Running { round, reads } => {
+                            format!("Reading state: round {round}, {reads} reads so far…")
+                        }
+                        simulate::Progress::ReadingBalances => "Reading balances…".into(),
+                    });
+                }
+            }
+            Event::SignatureReadDone { run, read } => {
+                if let Some(reads) = reads_of(model, run) {
+                    reads.read = Some(read);
+                }
+            }
         }
         render()
     }
@@ -436,6 +485,20 @@ impl App for Inspect {
                         .as_ref()
                         .and_then(|l| l.simulation.as_ref())
                         .map(simulation::section);
+                    if let Some(sig) = report.signature.as_mut() {
+                        let reads = model.last.as_ref().and_then(|l| l.chain_reads.as_ref());
+                        let chain = match reads {
+                            Some(r) => signature::chain_view(
+                                &r.plan,
+                                r.read.as_ref().map(|x| &*x.0),
+                                r.step.clone(),
+                            ),
+                            None => signature::chain_skipped(sig),
+                        };
+                        // What the chain answered is no longer unknown.
+                        sig.unknowns.retain(|u| !chain.answered.contains(&u.title));
+                        sig.chain = Some(chain);
+                    }
                     report.readable = readings
                         .iter()
                         .map(|r| {
@@ -464,6 +527,13 @@ impl App for Inspect {
             },
         }
     }
+}
+
+fn reads_of(model: &mut Model, run: u64) -> Option<&mut ChainReads> {
+    if run != model.run {
+        return None;
+    }
+    model.last.as_mut()?.chain_reads.as_mut()
 }
 
 fn sim_of(model: &mut Model, run: u64) -> Option<&mut SimState> {
@@ -555,6 +625,43 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             });
         }));
     }
+    let chain_reads = match outcome.as_ref().map(|c| &c.request) {
+        Ok(SignRequest::TypedData(td)) => signature::chain_plan(&td.json, &td.signer, fallback),
+        _ => None,
+    }
+    .map(|plan| ChainReads {
+        plan,
+        step: None,
+        read: None,
+    });
+    if let Some(reads) = &chain_reads {
+        let plan = reads.plan.clone();
+        let settings = Settings {
+            user_rpcs: user_rpc(&inputs.rpc)
+                .map(|url| (plan.chain_id, url))
+                .into_iter()
+                .collect(),
+            ..Settings::default()
+        };
+        commands.push(Command::new(move |ctx| async move {
+            let read = simulate::read(
+                &ctx,
+                &settings,
+                plan.chain_id,
+                &plan.calls,
+                &plan.accounts,
+                |progress| Event::SignatureReadStep {
+                    run,
+                    progress: Shared(Arc::new(progress)),
+                },
+            )
+            .await;
+            ctx.send_event(Event::SignatureReadDone {
+                run,
+                read: Shared(Arc::new(read)),
+            });
+        }));
+    }
     model.last = Some(Inspection {
         inputs,
         outcome,
@@ -562,6 +669,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         index: None,
         readings,
         simulation,
+        chain_reads,
     });
     Command::all(commands)
 }
@@ -1003,6 +1111,33 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                 },
             })
         }
+        // A Safe transaction an owner signs: what the Safe would do once
+        // executed, run as the Safe calling its target.
+        SignRequest::TypedData(td) => {
+            let call = signature::safe_call(&td.json)?;
+            if call.delegate {
+                return Some(SimPlan::Unsupported(
+                    "the Safe transaction is a DELEGATECALL, whose code would run as the Safe itself; that is \
+                     not simulated yet"
+                        .into(),
+                ));
+            }
+            Some(SimPlan::Calls {
+                chain_id: call.chain_id.or(fallback),
+                signer: call.safe,
+                calls: vec![simulate::Call {
+                    from: call.safe,
+                    to: Some(call.to),
+                    value: call.value,
+                    data: call.data,
+                    ..simulate::Call::default()
+                }],
+                kind: SimKind::SafeTx {
+                    reverts_whole: call.reverts_whole,
+                    refund: call.refund,
+                },
+            })
+        }
         _ => None,
     }
 }
@@ -1076,7 +1211,33 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
             op.selector.clone(),
             Some(&op.call_data),
         )],
-        SignRequest::TypedData(_) | SignRequest::Message(_) | SignRequest::RawSign(_) => Vec::new(),
+        SignRequest::TypedData(td) => {
+            let mut slots = Vec::new();
+            let domain = td.domain.as_ref();
+            if let Some(contract) = domain.and_then(|d| d.verifying_contract.as_deref()) {
+                slots.push(slot(
+                    "Verifying contract".into(),
+                    domain.and_then(|d| d.chain_id),
+                    contract,
+                    None,
+                    None,
+                ));
+            }
+            if let Some(call) = signature::safe_call(&td.json)
+                && !call.data.is_empty()
+            {
+                let data = value::hex(&call.data);
+                slots.push(slot(
+                    "Safe transaction target".into(),
+                    call.chain_id,
+                    &value::hex(&call.to),
+                    (call.data.len() >= 4).then(|| data[..10].to_owned()),
+                    Some(&data),
+                ));
+            }
+            slots
+        }
+        SignRequest::Message(_) | SignRequest::RawSign(_) => Vec::new(),
     }
 }
 
@@ -1280,3 +1441,8 @@ mod tests {
         assert_eq!(view.result, ResultView::Empty);
     }
 }
+
+#[cfg(test)]
+mod review_probes;
+#[cfg(test)]
+mod signature_tests;

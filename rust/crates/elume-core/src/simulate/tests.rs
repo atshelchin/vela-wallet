@@ -779,6 +779,7 @@ pub enum Effect {
 enum Event {
     Progress(#[allow(dead_code)] Progress),
     Done(Box<Simulation>),
+    Read(Box<Result<StateRead, String>>),
 }
 
 /// A node serving the latest block (STATE_NUMBER) and its parents, answering state
@@ -906,9 +907,81 @@ fn drive(node: &Node, calls: Vec<Call>) -> Simulation {
         .into_iter()
         .find_map(|e| match e {
             Event::Done(s) => Some(*s),
-            Event::Progress(_) => None,
+            _ => None,
         })
         .expect("finishes")
+}
+
+/// [`read`] against the scripted node.
+fn drive_read(node: &Node, calls: Vec<Call>, accounts: Vec<[u8; 20]>) -> Result<StateRead, String> {
+    let settings = Settings {
+        private_rpc: false,
+        ..Settings::default()
+    };
+    let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
+        let r = read(&ctx, &settings, 1, &calls, &accounts, Event::Progress).await;
+        ctx.send_event(Event::Read(Box::new(r)));
+    });
+    let mut events = Vec::new();
+    loop {
+        events.extend(cmd.events());
+        let effects: Vec<Effect> = cmd.effects().collect();
+        if effects.is_empty() {
+            break;
+        }
+        for effect in effects {
+            match effect {
+                Effect::Http(mut r) => r
+                    .resolve(HttpResponse::Ok {
+                        status: 200,
+                        body: json!({ "chainId": 1, "rpc": [] }).to_string(),
+                    })
+                    .unwrap(),
+                Effect::Rpc(mut r) => {
+                    let params: Value = serde_json::from_str(&r.operation.params).unwrap();
+                    let out = node.answer(&r.operation.method, &params);
+                    r.resolve(out).unwrap();
+                }
+                Effect::Compile(_) => panic!("no compile in a read"),
+            }
+        }
+    }
+    events.extend(cmd.events());
+    events
+        .into_iter()
+        .find_map(|e| match e {
+            Event::Read(r) => Some(*r),
+            _ => None,
+        })
+        .expect("finishes")
+}
+
+#[test]
+fn state_reads_are_pinned_and_never_partial() {
+    let node = Node::new();
+    let r = drive_read(
+        &node,
+        vec![call(READER, BigUint::default(), &[])],
+        vec![TOKEN, TO],
+    )
+    .expect("read");
+    assert_eq!((r.block, r.hash), (STATE_NUMBER, STATE_HASH));
+    assert_eq!(r.answers, [Some(word(42).to_vec())]);
+    assert_eq!(r.accounts[0].code, emitter());
+    assert!(r.accounts[1].code.is_empty());
+    let pin = json!({ "blockHash": hex(&STATE_HASH) });
+    for (method, params) in node.log.borrow().iter() {
+        let arg = match method.as_str() {
+            "eth_getStorageAt" => &params[2],
+            "eth_getBalance" | "eth_getTransactionCount" | "eth_getCode" => &params[1],
+            _ => continue,
+        };
+        assert_eq!(arg, &pin, "{method} {params}");
+    }
+    // A failed read is an error, never an answer computed without it.
+    let mut node = Node::new();
+    node.fail = Some(("eth_getStorageAt", 0));
+    assert!(drive_read(&node, vec![call(READER, BigUint::default(), &[])], vec![]).is_err());
 }
 
 #[test]
@@ -1322,7 +1395,7 @@ fn run_replay(
         .into_iter()
         .find_map(|e| match e {
             Event::Done(s) => Some(*s),
-            Event::Progress(_) => None,
+            _ => None,
         })
         .unwrap()
 }

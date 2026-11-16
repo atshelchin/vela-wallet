@@ -3,6 +3,7 @@
 	import Arguments from '#lib/components/Arguments.svelte';
 	import Findings from '#lib/components/Findings.svelte';
 	import Rendering from '#lib/components/Rendering.svelte';
+	import Signature from '#lib/components/Signature.svelte';
 	import Simulation from '#lib/components/Simulation.svelte';
 	import { createInspect, InspectEvent } from '#lib/core/inspect.ts';
 
@@ -122,6 +123,10 @@
 					factsTitle="Facts read from the request"
 				/>
 			</div>
+
+			{#if report.signature}
+				<Signature section={report.signature} />
+			{/if}
 
 			{#if report.simulation}
 				<Simulation section={report.simulation} />

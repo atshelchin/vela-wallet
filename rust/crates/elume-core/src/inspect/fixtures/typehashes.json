@@ -1,0 +1,155 @@
+{
+  "block": 26428042,
+  "results": [
+    {
+      "schema": "eip2612-permit",
+      "type": "Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)",
+      "contract": "USDC",
+      "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "typehash": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9",
+      "implementation": "0x43506849d7c04f9138d1a2050bbf3a0c054402dd",
+      "found": "typehash"
+    },
+    {
+      "schema": "eip2612-permit",
+      "type": "Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)",
+      "contract": "UNI",
+      "address": "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984",
+      "typehash": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9",
+      "implementation": null,
+      "found": "type string"
+    },
+    {
+      "schema": "eip2612-permit",
+      "type": "Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)",
+      "contract": "AAVE",
+      "address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
+      "typehash": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9",
+      "implementation": "0x5d4aa78b08bc7c530e21bf7447988b1be7991322",
+      "found": "typehash"
+    },
+    {
+      "schema": "dai-permit",
+      "type": "Permit(address holder,address spender,uint256 nonce,uint256 expiry,bool allowed)",
+      "contract": "DAI",
+      "address": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "typehash": "0xea2aa0a1be11a07ed86d755c93467f4f82362b452371d1ba94d1715123511acb",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "permit2-single",
+      "type": "PermitSingle(PermitDetails details,address spender,uint256 sigDeadline)PermitDetails(address token,uint160 amount,uint48 expiration,uint48 nonce)",
+      "contract": "Permit2",
+      "address": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "typehash": "0xf3841cd1ff0085026a6327b620b67997ce40f282c88a8e905a7a5626e310f3d0",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "permit2-batch",
+      "type": "PermitBatch(PermitDetails[] details,address spender,uint256 sigDeadline)PermitDetails(address token,uint160 amount,uint48 expiration,uint48 nonce)",
+      "contract": "Permit2",
+      "address": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "typehash": "0xaf1b0d30d2cab0380e68f0689007e3254993c596f2fdd0aaa7f4d04f79440863",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "permit2-transfer",
+      "type": "PermitTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline)TokenPermissions(address token,uint256 amount)",
+      "contract": "Permit2",
+      "address": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "typehash": "0x939c21a48a8dbe3a9a2404a1d46691e4d39f6583d6ec6b35714604c986d80106",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "permit2-batch-transfer",
+      "type": "PermitBatchTransferFrom(TokenPermissions[] permitted,address spender,uint256 nonce,uint256 deadline)TokenPermissions(address token,uint256 amount)",
+      "contract": "Permit2",
+      "address": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "typehash": "0xfcf35f5ac6a2c28868dc44c302166470266239195f02b0ee408334829333b766",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "safe-tx",
+      "type": "SafeTx(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,uint256 nonce)",
+      "contract": "Safe 1.3.0",
+      "address": "0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552",
+      "typehash": "0xbb8310d486368db6bd6f849402fdd73ad53d316b5a4b2644ad6efe0f941286d8",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "safe-domain",
+      "type": "EIP712Domain(uint256 chainId,address verifyingContract)",
+      "contract": "Safe 1.3.0",
+      "address": "0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552",
+      "typehash": "0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "safe-tx",
+      "type": "SafeTx(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,uint256 nonce)",
+      "contract": "Safe 1.4.1",
+      "address": "0x41675C099F32341bf84BFc5382aF534df5C7461a",
+      "typehash": "0xbb8310d486368db6bd6f849402fdd73ad53d316b5a4b2644ad6efe0f941286d8",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "safe-domain",
+      "type": "EIP712Domain(uint256 chainId,address verifyingContract)",
+      "contract": "Safe 1.4.1",
+      "address": "0x41675C099F32341bf84BFc5382aF534df5C7461a",
+      "typehash": "0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "seaport-order",
+      "type": "OrderComponents(address offerer,address zone,OfferItem[] offer,ConsiderationItem[] consideration,uint8 orderType,uint256 startTime,uint256 endTime,bytes32 zoneHash,uint256 salt,bytes32 conduitKey,uint256 counter)ConsiderationItem(uint8 itemType,address token,uint256 identifierOrCriteria,uint256 startAmount,uint256 endAmount,address recipient)OfferItem(uint8 itemType,address token,uint256 identifierOrCriteria,uint256 startAmount,uint256 endAmount)",
+      "contract": "Seaport 1.6",
+      "address": "0x0000000000000068F116a894984e2DB1123eB395",
+      "typehash": "0xfa445660b7e21515a59617fcd68910b487aa5808b8abda3d78bc85df364b2c2f",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "seaport-order",
+      "type": "OrderComponents(address offerer,address zone,OfferItem[] offer,ConsiderationItem[] consideration,uint8 orderType,uint256 startTime,uint256 endTime,bytes32 zoneHash,uint256 salt,bytes32 conduitKey,uint256 counter)ConsiderationItem(uint8 itemType,address token,uint256 identifierOrCriteria,uint256 startAmount,uint256 endAmount,address recipient)OfferItem(uint8 itemType,address token,uint256 identifierOrCriteria,uint256 startAmount,uint256 endAmount)",
+      "contract": "Seaport 1.5",
+      "address": "0x00000000000000ADc04C56Bf30aC9d3c0aAF14dC",
+      "typehash": "0xfa445660b7e21515a59617fcd68910b487aa5808b8abda3d78bc85df364b2c2f",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "cow-order",
+      "type": "Order(address sellToken,address buyToken,address receiver,uint256 sellAmount,uint256 buyAmount,uint32 validTo,bytes32 appData,uint256 feeAmount,string kind,bool partiallyFillable,string sellTokenBalance,string buyTokenBalance)",
+      "contract": "CoW GPv2Settlement",
+      "address": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41",
+      "typehash": "0xd5a25ba2e97094ad7d83dc28a6572da797d6b3e7fc6663bd93efb789fc17e489",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "1inch-order",
+      "type": "Order(uint256 salt,address maker,address receiver,address makerAsset,address takerAsset,uint256 makingAmount,uint256 takingAmount,uint256 makerTraits)",
+      "contract": "1inch AggregationRouterV6",
+      "address": "0x111111125421cA6dc452d289314280a0f8842A65",
+      "typehash": "0x3af21ec5a20011b88d3b7b4ed7c806cef05a5980cf34974bcd53566a131f7e4c",
+      "implementation": null,
+      "found": "typehash"
+    },
+    {
+      "schema": "permit2-witness-stub",
+      "type": "PermitWitnessTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline,",
+      "contract": "Permit2",
+      "found": "type string"
+    }
+  ]
+}

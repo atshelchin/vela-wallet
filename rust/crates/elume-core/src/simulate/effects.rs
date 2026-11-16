@@ -346,7 +346,7 @@ pub fn net_changes(
 }
 
 /// An ABI `string` return (or a `bytes32` one, as old tokens return).
-pub(super) fn abi_string(output: &[u8]) -> Option<String> {
+pub fn abi_string(output: &[u8]) -> Option<String> {
     if output.len() == 32 {
         let end = output.iter().position(|b| *b == 0).unwrap_or(32);
         return std::str::from_utf8(&output[..end])

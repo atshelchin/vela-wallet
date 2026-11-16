@@ -8,16 +8,18 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vite dev",
-		"build": "wrangler types --check && vite build",
+		"dev": "node scripts/build-core.mjs --dev && vite dev",
+		"build": "wrangler types --check && node scripts/build-core.mjs && vite build",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "wrangler types --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check": "wrangler types --check && node scripts/build-core.mjs && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"test:unit": "vitest",
-		"test": "npm run test:unit -- --run && npm run test:e2e",
+		"core:build": "node scripts/build-core.mjs",
+		"core:test": "cargo test --manifest-path rust/Cargo.toml --workspace",
+		"test:unit": "node scripts/build-core.mjs && vitest",
+		"test": "npm run core:test && npm run test:unit -- --run && npm run test:e2e",
 		"test:e2e": "playwright install && playwright test",
 		"gen": "wrangler types"
 	},

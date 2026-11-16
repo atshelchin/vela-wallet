@@ -1,0 +1,13 @@
+//! elume.dev's business rules and business state.
+//!
+//! Every app here is a Crux [`App`](crux_core::App): `update` is the only place
+//! state changes, `view` is the only thing the shell renders, and every bit of
+//! I/O leaves as an effect the shell performs and answers. Nothing in this crate
+//! touches the network, storage, the clock or JavaScript, which is what lets the
+//! same rules run in the browser and in the Cloudflare Worker, and be tested
+//! here with plain `cargo test`.
+//!
+//! Adding an app: a module with its `App`, then one `bridge!` line in
+//! `elume-core-wasm` and one `register_app` line in `elume-typegen`.
+
+pub mod waitlist;

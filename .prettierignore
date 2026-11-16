@@ -7,3 +7,6 @@ bun.lockb
 
 # Miscellaneous
 /static/
+/rust/
+/src/lib/core/generated/
+/worker-configuration.d.ts

@@ -1,0 +1,11 @@
+[package]
+name = "elume-typegen"
+description = "Generates the shell's TypeScript types from elume-core (crux facet_typegen)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+elume-core = { workspace = true, features = ["facet_typegen"] }
+crux_core = { workspace = true, features = ["facet_typegen"] }

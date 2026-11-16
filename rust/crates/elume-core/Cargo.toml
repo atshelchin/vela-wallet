@@ -1,0 +1,19 @@
+[package]
+name = "elume-core"
+description = "elume.dev business rules and state, as Crux apps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Turns on `#[effect(facet_typegen)]`'s Export impl. Only elume-typegen enables it.
+facet_typegen = ["crux_core/facet_typegen"]
+
+[dependencies]
+crux_core = { workspace = true }
+facet = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+crux_core = { workspace = true, features = ["testing"] }

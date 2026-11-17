@@ -139,7 +139,7 @@
 		</div>
 	{:else if !bridge}
 		<div class="card stack">
-			<p>Choose the wallet to use:</p>
+			<h2>Choose your wallet</h2>
 			{#each providers as p (p.info.uuid)}
 				<button class="block" onclick={() => start(p)}>
 					{#if p.info.icon}<img src={p.info.icon} alt="" width="20" height="20" />{/if}
@@ -150,49 +150,55 @@
 	{:else}
 		{#if prompt}
 			<div class="card stack">
-				<p>
-					<span class="origin">{prompt.origin ?? prompt.params.url ?? 'A website'}</span> wants to use
-					your wallet through sub3.
-				</p>
+				<h2>
+					Connect to <span class="origin">{prompt.origin ?? prompt.params.url ?? 'a website'}</span
+					>?
+				</h2>
 				<p class="muted small">
-					Only continue if you are looking at this site on your computer right now. The site name is
-					what the site says about itself.
+					Approve only if you are using this site on your computer right now. The name is what the
+					site says about itself.
 				</p>
 				<div class="row">
 					<button class="primary" onclick={() => prompt.answer(true)}>Connect</button>
 					<button onclick={() => prompt.answer(false)}>Decline</button>
 				</div>
 			</div>
-		{/if}
-
-		<div class="card stack">
-			<h3>Sessions</h3>
-			{#if sessions.length === 0}
-				<p class="muted">No computer is connected. Scan a sub3 QR code to connect one.</p>
-			{/if}
-			{#each sessions as s (s.id)}
-				<div class="row session">
-					<div class="grow">
-						<div class="origin">{s.dapp?.origin ?? 'New session'}</div>
-						<div class="small muted">
-							{stateLabel(s.state)}{s.approved ? '' : ' · not approved'}
+		{:else if sessions.length === 0}
+			<div class="card stack">
+				<h2>Nothing connected</h2>
+				<p class="muted">
+					On your computer, choose <em>Phone wallet</em> on sub3 and scan its code with your phone’s camera.
+				</p>
+			</div>
+		{:else}
+			<div class="card stack">
+				<h2>{sessions.some((s) => s.state === 'connected') ? 'Connected' : 'Connecting…'}</h2>
+				<p class="muted">
+					Keep this page open and use the site on your computer. Each request appears here, in your
+					wallet, to approve.
+				</p>
+				{#each sessions as s (s.id)}
+					<div class="row session">
+						<div class="grow">
+							<div class="origin">{s.dapp?.origin ?? 'Your computer'}</div>
+							<div class="small muted">
+								{stateLabel(s.state)}{s.approved ? '' : ' · not approved yet'}
+							</div>
 						</div>
+						<button class="small" onclick={() => bridge?.end(s.id)}>Disconnect</button>
 					</div>
-					<button onclick={() => bridge?.end(s.id)}>End</button>
-				</div>
-			{/each}
-			<p class="muted small">Keep this page open while you use the site on your computer.</p>
-		</div>
+				{/each}
+			</div>
+		{/if}
 
 		{#if activity.length}
 			<div class="card stack">
-				<h3>Requests</h3>
+				<h3>Recent requests</h3>
 				{#each activity as a (a.at + a.method)}
 					<div class="small">
 						<span class="mono">{new Date(a.at).toLocaleTimeString()}</span>
 						{bridgeModule?.describe(a.method) ?? a.method} —
 						<span class="origin">{a.origin ?? ''}</span>
-						<span class="muted">· confirm in your wallet</span>
 					</div>
 				{/each}
 			</div>
@@ -214,5 +220,14 @@
 	}
 	.session {
 		justify-content: space-between;
+	}
+	h2 {
+		font-size: 1.25rem;
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	em {
+		font-style: normal;
+		color: var(--text);
 	}
 </style>

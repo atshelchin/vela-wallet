@@ -18,6 +18,7 @@
 	import { friendly } from '../errors';
 	import { openVela, velaLink } from '../dapp/vela';
 	import VelaMark from './VelaMark.svelte';
+	import PhoneMark from './PhoneMark.svelte';
 
 	/** Where the Vela option opens (wallet.getvela.app): what tells it from Vela's extension, which is installed. */
 	const VELA_HOST = new URL(VELA_WALLET).host;
@@ -90,19 +91,32 @@
 		await openPhone();
 	}
 
+	/** The phone wait in progress; one the person left ("Choose another wallet") is ignored when it ends. */
+	let phoneAttempt = 0;
+
 	async function openPhone() {
 		mode = 'phone';
 		busy = true;
 		error = '';
+		const attempt = ++phoneAttempt;
 		try {
 			const link = await session!.open(origin);
+			if (attempt !== phoneAttempt) return;
 			allowSite(origin);
 			onlinked(link);
 		} catch (e) {
-			error = friendly(e);
+			if (attempt === phoneAttempt) error = friendly(e);
 		} finally {
-			busy = false;
+			if (attempt === phoneAttempt) busy = false;
 		}
+	}
+
+	/** Back to the list: the wait for the phone is left (it kept every option disabled before). */
+	function chooseAnother() {
+		phoneAttempt++;
+		busy = false;
+		error = '';
+		mode = 'choose';
 	}
 
 	function pairAnother() {
@@ -210,26 +224,10 @@
 			</span>
 		</button>
 		<button class="option" onclick={usePhone} disabled={busy}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"
-				><rect
-					x="6"
-					y="2.5"
-					width="12"
-					height="19"
-					rx="3"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.6"
-				/><path
-					d="M10.5 18.5h3"
-					stroke="currentColor"
-					stroke-width="1.6"
-					stroke-linecap="round"
-				/></svg
-			>
+			<PhoneMark />
 			<span>
 				<strong>Phone wallet</strong>
-				<small>Scan a QR code with MetaMask, Coinbase, Trust, OKX…</small>
+				<small>MetaMask or Coinbase Wallet on your phone. Scan a QR code.</small>
 			</span>
 		</button>
 	</div>
@@ -240,16 +238,19 @@
 		</p>
 		<div class="row">
 			<button class="primary" onclick={openPhone}>Allow</button>
-			<button onclick={() => (mode = 'choose')}>Back</button>
+			<button onclick={chooseAnother}>Back</button>
 		</div>
 	</div>
 {:else}
 	<div class="phone stack">
 		{#if pairingUrl}
+			<strong>Scan with your phone’s camera</strong>
 			<Qr value={pairingUrl} size={232} />
-			<p class="small muted">
-				Scan with the scanner in your wallet app, or copy the link into its browser.
-			</p>
+			<ol class="steps small muted">
+				<li>Point your phone’s camera at the code and open the link.</li>
+				<li>On that page, tap <em>Open in MetaMask</em> or <em>Open in Coinbase Wallet</em>.</li>
+				<li>Approve in your wallet. This page continues by itself.</li>
+			</ol>
 			<OpenInWallet url={pairingUrl} compact />
 		{:else}
 			<div class="waiting">
@@ -263,14 +264,14 @@
 					<p class="small muted">
 						{transport === 'connected'
 							? 'Confirm the request in your wallet app.'
-							: 'Your phone was paired before. Scan this with your wallet app to pick up where you left off.'}
+							: 'Your phone was paired before. Scan this with your phone’s camera to pick up where you left off.'}
 					</p>
 				</div>
 			</div>
 			{#if transport !== 'connected' && session}<Qr value={session.resumeUrl} size={168} />{/if}
 			<button class="link small" onclick={pairAnother}>Use a different phone</button>
 		{/if}
-		<button class="link small" onclick={() => (mode = 'choose')}>Choose another wallet</button>
+		<button class="link small" onclick={chooseAnother}>Choose another wallet</button>
 	</div>
 {/if}
 
@@ -320,6 +321,19 @@
 	}
 	.phone {
 		text-align: center;
+		justify-items: center;
+	}
+	.steps {
+		text-align: left;
+		margin: 0;
+		padding-left: 1.2em;
+		display: grid;
+		gap: 4px;
+		max-width: 36ch;
+	}
+	.steps em {
+		font-style: normal;
+		color: var(--text);
 	}
 	.waiting {
 		display: flex;

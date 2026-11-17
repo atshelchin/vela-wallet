@@ -1,5 +1,8 @@
 <script lang="ts">
+	// A page that needs a wallet, open in a phone browser with none: it opens in a wallet app's own browser (a link per
+	// app), or — any other wallet — the link is copied and pasted there. `compact`: the copy alone (beside a QR code).
 	import { tick } from 'svelte';
+	import { WALLET_APPS } from '../dapp/wallet-apps';
 
 	let {
 		url,
@@ -43,10 +46,18 @@
 				<path d="M3 8h18M16 12h5v4h-5a2 2 0 0 1 0-4Z" />
 			</svg>
 		</div>
-		<h3>Open in your wallet</h3>
-		<p class="muted">Copy this link, then paste it into your wallet app’s browser to continue.</p>
+		<h3>Open in your wallet app</h3>
+		<p class="muted">This page works inside your wallet app. Tap your wallet:</p>
+		<div class="apps">
+			{#each WALLET_APPS as app (app.name)}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another app's universal link -->
+				<a class="button primary block" href={url ? app.link(url) : undefined}>Open in {app.name}</a
+				>
+			{/each}
+		</div>
+		<p class="small muted other">Another wallet? Copy the link and paste it into its browser.</p>
 	{/if}
-	<button class="copy" class:primary={!compact} onclick={copy} disabled={!url}>
+	<button class="copy" class:small={!compact} onclick={copy} disabled={!url}>
 		<svg
 			viewBox="0 0 24 24"
 			fill="none"
@@ -73,8 +84,6 @@
 			value={url}
 			rows="3"
 			onfocus={(event) => event.currentTarget.select()}></textarea>
-	{:else if !compact && !copied}
-		<button class="text-action small" onclick={selectLink}>Copy manually</button>
 	{/if}
 	{#if onretry}<button class="text-action small" onclick={onretry}
 			>Already in your wallet? Check again</button
@@ -111,9 +120,18 @@
 		margin: 0;
 		max-width: 34ch;
 	}
-	.copy {
+	.apps {
+		display: grid;
+		gap: 8px;
 		width: 100%;
+	}
+	.apps a {
 		min-height: 48px;
+	}
+	.other {
+		margin-top: 4px;
+	}
+	.copy {
 		gap: 8px;
 	}
 	.copy svg {

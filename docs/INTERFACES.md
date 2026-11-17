@@ -403,7 +403,8 @@ Session tokens (JWT):
 - `sub` = the lowercase address.
 - Valid for 7 days (`exp` = `iat` + 7 days).
 
-Signatures are checked as plain wallet signatures, or with ERC-1271 for smart accounts, on this environment's chain.
+Signatures are checked as plain wallet signatures, with ERC-1271 for smart accounts, or with ERC-6492 for smart accounts
+not deployed on the chain yet (a new passkey wallet's first sign-in), on this environment's chain.
 
 **SIWE message template 🧊**: `server/src/api/auth.rs` is authoritative, and `website/src/lib/siwe.ts` must match it
 byte for byte:
@@ -470,7 +471,8 @@ Parameters: `?[return=…][&merchant=acme]` (`return` is needed for redirects on
 - If `merchant` is given and the opening site's `/.well-known/sub3.json` names that merchant (§4), the page shows the
   site's logo; otherwise only its origin.
 - Result: `{ "address", "token", "expiresAt", "siwe": { "message", "signature" } }`. `token` is the session token
-  (§2.8); `siwe` is the signed sign-in message, for integrators that verify the signature themselves.
+  (§2.8); `siwe` is the signed sign-in message, for integrators that verify the signature themselves:
+  use an ERC-6492-aware verifier (viem's `verifyMessage`), since the account may not be deployed yet.
 
 ### 3.3 `/checkout`
 
@@ -621,6 +623,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-17 | Additive: sign-in also accepts ERC-6492 signatures (smart accounts not deployed yet), checked with the ERC-6492 reference validator as a deployless call on the signed chain. The hosted pages offer the Vela web wallet (Vela Connect) beside browser and phone wallets |
 | 2026-11-12 | Additive: `/v1/stats` gives `registrationFees` and `blockNumber`; new `GET /v1/stats/merchants` (paged, per merchant) for the public statistics page at `/stats` |
 | 2026-11-12 | **v2.0.0: frozen.** Sub3Checkout `0x5F7c…dF7` on Arc Mainnet and Arc Testnet; API v1 at https://sub3.dev and https://sub3.dev/sandbox. From here on only the changes §0 allows |
 | 2026-11-12 | `/checkout` also works when opened directly (a shared link): no site to return to, the merchant's verified domain shown instead |

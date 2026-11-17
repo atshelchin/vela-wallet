@@ -869,7 +869,11 @@ async fn auth_verify(env: &Scope<'_>, body: &str) -> Result<Response, ApiError> 
     let hash = auth::signed_hash(&body.message);
     let valid = match auth::recover(hash, &body.signature) {
         Some(signer) if signer == sign_in.address => true,
-        // SIWE requires resolving a smart account on the chain named in the signed message.
+        // SIWE requires resolving a smart account on the chain named in the signed message: one that may not be
+        // deployed there yet (ERC-6492, a new passkey wallet's first sign-in), else a deployed one (ERC-1271).
+        _ if auth::is_erc6492(&body.signature) => {
+            erc6492(env, sign_in.chain_id, sign_in.address, hash, &body.signature).await?
+        }
         _ => erc1271(env, sign_in.chain_id, sign_in.address, hash, &body.signature).await?,
     };
     if !valid {
@@ -900,6 +904,21 @@ async fn erc1271(
     Ok(chains::call_to(&chain, account, &call)
         .await?
         .is_some_and(|r| r.len() >= 4 && r[..4] == [0x16, 0x26, 0xba, 0x7e]))
+}
+
+/// Whether `account` accepts the ERC-6492 `signature` for `hash` on the signed chain only: the reference validator, run
+/// as an `eth_call` with no `to`, deploys the account in the call's own state if it is not there yet and asks it
+/// (ERC-1271). Nothing is ever deployed on chain.
+async fn erc6492(
+    env: &Scope<'_>,
+    chain_id: u64,
+    account: Address,
+    hash: B256,
+    signature: &str,
+) -> Result<bool, ApiError> {
+    let Some(data) = auth::erc6492_call(account, hash, signature) else { return Ok(false) };
+    let chain = chains::auth_rpc(env, chain_id)?;
+    Ok(chains::deployless_call(&chain, &data).await?.is_some_and(|r| auth::erc6492_valid(&r)))
 }
 
 fn jwks(env: &Scope<'_>) -> Result<Response, ApiError> {

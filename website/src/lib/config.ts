@@ -36,3 +36,9 @@ export const SITE: string =
 		: SANDBOX
 			? 'https://sub3.dev/sandbox'
 			: 'https://sub3.dev');
+
+/** The Vela web wallet (Vela Connect, the "Vela" wallet option): https://wallet.getvela.app, or a local Vela in
+ *  development (PUBLIC_VELA_WALLET, default http://localhost:5173 — Vela's own `bun run dev`). */
+export const VELA_WALLET: string =
+	(import.meta.env.PUBLIC_VELA_WALLET as string | undefined) ??
+	(import.meta.env.DEV || LOCAL ? 'http://localhost:5173' : 'https://wallet.getvela.app');

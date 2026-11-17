@@ -7,6 +7,11 @@
 //   npm run dev -- --anvil      An isolated Anvil chain on 8547 with a mock USDC, a freshly deployed contract and the
 //                               demo merchant; for automated end-to-end tests and offline work. Never touches a
 //                               public chain.
+//   npm run dev -- --anvil --fork <rpc-url>
+//                               The same, on a local fork of a real chain (its chain id kept): the chain's own contracts
+//                               are there — a smart-account wallet's factory, EntryPoint and passkey verifiers — so a
+//                               wallet such as Vela, pointed at the fork and a local bundler, pays sub3 locally. Writes
+//                               only to the fork.
 //   --services                  API (and Anvil) only, no Vite.  npm run dev:fund -- 0x…  funds a wallet on Anvil.
 import { spawn } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
@@ -25,7 +30,15 @@ import {
 	toBytes
 } from 'viem';
 
-const ANVIL = process.argv.includes('--anvil');
+const FORK = (() => {
+	const at = process.argv.indexOf('--fork');
+	return at === -1 ? undefined : process.argv[at + 1];
+})();
+if (FORK !== undefined && !/^https?:\/\//.test(FORK))
+	throw Error('Usage: --anvil --fork <rpc-url>');
+const ANVIL = process.argv.includes('--anvil') || FORK !== undefined;
+/** A fork keeps its own deployment record, so switching between the two never redeploys the other. */
+const DEPLOYMENT = FORK ? 'deployment-fork.json' : 'deployment.json';
 const SERVICES = process.argv.includes('--services');
 const website = fileURLToPath(new URL('..', import.meta.url));
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -166,23 +179,37 @@ process.on('SIGTERM', () => shutdown());
 async function anvilStack(client) {
 	const anvil = start(
 		'anvil',
-		[
-			'--host',
-			'127.0.0.1',
-			'--port',
-			'8547',
-			'--chain-id',
-			'31337',
-			'--silent',
-			'--state',
-			join(local, 'anvil.json'),
-			'--state-interval',
-			'1'
-		],
+		FORK
+			? // The P-256 precompile (passkey signatures) exists from Osaka. A fork starts fresh each time.
+				[
+					'--host',
+					'127.0.0.1',
+					'--port',
+					'8547',
+					'--fork-url',
+					FORK,
+					'--hardfork',
+					'osaka',
+					'--silent'
+				]
+			: [
+					'--host',
+					'127.0.0.1',
+					'--port',
+					'8547',
+					'--chain-id',
+					'31337',
+					'--silent',
+					'--state',
+					join(local, 'anvil.json'),
+					'--state-interval',
+					'1'
+				],
 		root,
 		{ RUST_LOG: 'warn' }
 	);
 	await ready(rpc, anvil, true);
+	const chainId = await client.getChainId();
 	const [account, treasury] = await client.request({ method: 'eth_accounts' });
 	const wallet = createWalletClient({ account, transport: http(rpc) });
 	const artifact = async (name) =>
@@ -194,7 +221,7 @@ async function anvilStack(client) {
 		.digest('hex');
 	let info;
 	try {
-		info = JSON.parse(await readFile(join(local, 'deployment.json'), 'utf8'));
+		info = JSON.parse(await readFile(join(local, DEPLOYMENT), 'utf8'));
 	} catch {
 		/* first run */
 	}
@@ -232,16 +259,17 @@ async function anvilStack(client) {
 		});
 		info = {
 			version,
+			chainId,
 			token,
 			contract,
 			merchant: DEMO.handle,
 			product: `${DEMO.handle}/${DEMO.key}`
 		};
-		await writeFile(join(local, 'deployment.json'), JSON.stringify(info, null, 2));
+		await writeFile(join(local, DEPLOYMENT), JSON.stringify(info, null, 2));
 	}
 	const network = {
-		id: 31337,
-		name: 'Local Anvil',
+		id: chainId,
+		name: FORK ? `Local fork (chain ${chainId})` : 'Local Anvil',
 		symbol: 'mUSDC',
 		token: info.token,
 		decimals: 6,
@@ -249,8 +277,8 @@ async function anvilStack(client) {
 		explorer: '',
 		confirmations: 1,
 		wallet: {
-			chainId: '0x7a69',
-			chainName: 'sub3 Local Anvil',
+			chainId: `0x${chainId.toString(16)}`,
+			chainName: FORK ? `sub3 Local fork (chain ${chainId})` : 'sub3 Local Anvil',
 			nativeCurrency: { name: 'Local ETH', symbol: 'ETH', decimals: 18 },
 			rpcUrls: [rpc]
 		}
@@ -299,9 +327,9 @@ try {
 	if (process.argv[2] === '--fund') {
 		const address = process.argv[3];
 		if (!isAddress(address ?? '')) throw Error('Usage: npm run dev:fund -- 0xYourWalletAddress');
-		const info = JSON.parse(await readFile(join(local, 'deployment.json'), 'utf8'));
-		if ((await client.getChainId()) !== 31337)
-			throw Error('Faucet only accepts the local Anvil chain');
+		const info = JSON.parse(await readFile(join(local, DEPLOYMENT), 'utf8'));
+		if ((await client.getChainId()) !== (info.chainId ?? 31337))
+			throw Error('Faucet only accepts the local Anvil chain (pass --fork <rpc-url> for a fork)');
 		const setup = await fetch(api + '/v1/network', { signal: AbortSignal.timeout(3000) }).then(
 			(r) => r.json()
 		);

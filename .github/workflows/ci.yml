@@ -42,7 +42,7 @@ jobs:
           node-version: 22
       - run: node scripts/check-interfaces.mjs
       - run: node server/pair/test-vectors/verify.mjs
-      - run: node --test tools/indexer/test
+      - run: node --test tools/indexer/test/*.test.mjs
 
   examples:
     name: Examples and CLI
@@ -95,5 +95,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: npx svelte-kit sync && npx svelte-check --tsconfig ./tsconfig.json
       - run: npx prettier --check . && npx eslint .
+      - run: npx playwright install --with-deps chromium
       - run: npx vitest --run
       - run: npx vite build

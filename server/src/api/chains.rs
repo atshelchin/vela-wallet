@@ -302,6 +302,34 @@ pub async fn call_to(chain: &AuthRpc, to: Address, data: &Bytes) -> Result<Optio
     signature_result(&send_rpc(chain.id, &chain.urls, &request).await?)
 }
 
+/// Gas for one ERC-6492 check: the account's factory deploys it (a Safe proxy and its setup), then it verifies the
+/// signature (a passkey's P-256 check without the precompile costs the most). The factory call is the signer's to
+/// choose, so it is capped: nobody makes a sign-in cost the RPC its whole call budget.
+const ERC6492_GAS: u64 = 5_000_000;
+
+/// A call with no `to` (ERC-6492's deployless validator) on the signed chain. Any execution failure — a revert, out of
+/// gas, an invalid opcode — rejects the signature; only an RPC that cannot be reached is unavailable.
+pub async fn deployless_call(chain: &AuthRpc, data: &Bytes) -> Result<Option<Bytes>, ApiError> {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "eth_call",
+        "params": [{ "data": data, "gas": format!("0x{ERC6492_GAS:x}") }, "latest"] });
+    deployless_result(&send_rpc(chain.id, &chain.urls, &request).await?)
+}
+
+fn deployless_result(answer: &Value) -> Result<Option<Bytes>, ApiError> {
+    if answer.get("error").is_some_and(|error| {
+        error.get("code").and_then(Value::as_i64) == Some(3)
+            || error.get("message").and_then(Value::as_str).is_some_and(|message| {
+                let message = message.to_ascii_lowercase();
+                ["revert", "out of gas", "gas required exceeds", "execution", "invalid opcode", "stack"]
+                    .iter()
+                    .any(|word| message.contains(word))
+            })
+    }) {
+        return Ok(None);
+    }
+    signature_result(answer)
+}
+
 fn signature_result(answer: &Value) -> Result<Option<Bytes>, ApiError> {
     if answer.get("error").is_some_and(|error| {
         error.get("code").and_then(Value::as_i64) == Some(3)
@@ -331,6 +359,26 @@ mod auth_tests {
     fn network(id: u64, token: Address) -> Network {
         serde_json::from_value(json!({"id": id, "name": "Arc", "symbol": "USDC", "token": token, "contract": ""}))
             .unwrap()
+    }
+
+    #[test]
+    fn deployless_failures() {
+        let error = |code: i64, message: &str| json!({"jsonrpc":"2.0","id":1,"error":{"code":code,"message":message}});
+        for (code, message) in [
+            (3, "execution reverted"),
+            (-32000, "out of gas"),
+            (-32000, "gas required exceeds allowance (5000000)"),
+            (-32015, "VM execution error"),
+            (-32000, "invalid opcode: INVALID"),
+        ] {
+            assert_eq!(deployless_result(&error(code, message)).unwrap(), None, "{message}");
+        }
+        // Not an answer about the signature: the RPC could not say.
+        assert_eq!(deployless_result(&error(-32005, "rate limited")).unwrap_err().status, 502);
+        assert_eq!(
+            deployless_result(&json!({"jsonrpc":"2.0","id":1,"result":"0x01"})).unwrap(),
+            Some(Bytes::from(vec![1u8]))
+        );
     }
 
     #[test]

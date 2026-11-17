@@ -65,6 +65,8 @@
 				address
 			])) as string;
 			const session = await authVerify(message, signature);
+			// Vela's window has done its part (Vela Connect: the site closes it).
+			link.close?.();
 			step = 'done';
 			const result = {
 				address: session.address,

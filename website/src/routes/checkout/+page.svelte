@@ -220,6 +220,8 @@
 	async function submit() {
 		if (!link || !net || !prod || !item || !site || !payer) return;
 		if (!action && !recoverable) return;
+		// A wallet in a window of its own (Vela) opens again, or comes forward, now — in the click, before any await.
+		link.prepare?.();
 		error = '';
 		const n = net;
 		const p = prod;
@@ -278,6 +280,7 @@
 			}
 			paid = { action: done, until, credits: o.credits, tx: hash };
 			step = 'done';
+			link?.close?.();
 			forgetOrderId(key);
 			const result: CheckoutResult = {
 				type: it.kind,

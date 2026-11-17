@@ -1,8 +1,9 @@
 <script lang="ts">
-	// Gets a WalletLink for `origin`: a phone over WalletPair (QR code), or a wallet in this browser.
+	// Gets a WalletLink for `origin`: Vela (a passkey wallet in a window of its own, nothing to install), a phone over
+	// WalletPair (QR code), or a wallet in this browser.
 	import { onMount } from 'svelte';
 	import Qr from './Qr.svelte';
-	import { LOCAL_ANVIL } from '../config';
+	import { LOCAL_ANVIL, VELA_WALLET } from '../config';
 	import { localWallet } from '../dapp/local';
 	import OpenInWallet from './OpenInWallet.svelte';
 	import { discoverProviders, type ProviderDetail } from '../eip6963';
@@ -15,6 +16,12 @@
 		type WalletLink
 	} from '../dapp/link';
 	import { friendly } from '../errors';
+	import { openVela, velaLink } from '../dapp/vela';
+	import VelaMark from './VelaMark.svelte';
+	import PhoneMark from './PhoneMark.svelte';
+
+	/** Where the Vela option opens (wallet.getvela.app): what tells it from Vela's extension, which is installed. */
+	const VELA_HOST = new URL(VELA_WALLET).host;
 
 	let {
 		origin,
@@ -84,24 +91,55 @@
 		await openPhone();
 	}
 
+	/** The phone wait in progress; one the person left ("Choose another wallet") is ignored when it ends. */
+	let phoneAttempt = 0;
+
 	async function openPhone() {
 		mode = 'phone';
 		busy = true;
 		error = '';
+		const attempt = ++phoneAttempt;
 		try {
 			const link = await session!.open(origin);
+			if (attempt !== phoneAttempt) return;
 			allowSite(origin);
 			onlinked(link);
 		} catch (e) {
-			error = friendly(e);
+			if (attempt === phoneAttempt) error = friendly(e);
 		} finally {
-			busy = false;
+			if (attempt === phoneAttempt) busy = false;
 		}
+	}
+
+	/** Back to the list: the wait for the phone is left (it kept every option disabled before). */
+	function chooseAnother() {
+		phoneAttempt++;
+		busy = false;
+		error = '';
+		mode = 'choose';
 	}
 
 	function pairAnother() {
 		watch(session!.reset());
 		void openPhone();
+	}
+
+	/** Vela opens in a window of its own: synchronously, in this click, or the browser blocks it. */
+	function useVela() {
+		error = '';
+		const vela = openVela();
+		if (!vela) {
+			error = 'Your browser blocked the Vela window. Allow pop-ups for this site and try again.';
+			return;
+		}
+		busy = true;
+		velaLink(vela)
+			.then(onlinked)
+			.catch((e) => {
+				vela.close();
+				error = friendly(e);
+			})
+			.finally(() => (busy = false));
 	}
 
 	async function useBrowser(detail: ProviderDetail) {
@@ -130,6 +168,15 @@
 	<p class="small muted" role="status">Looking for your wallet…</p>
 {:else if mode === 'choose' && mobile && browserWallets.length === 0}
 	<div class="stack">
+		<div class="options">
+			<button class="option" onclick={useVela} disabled={busy}>
+				<VelaMark />
+				<span>
+					<strong>Vela Wallet <em class="tag">Web</em></strong>
+					<small>Opens {VELA_HOST} in a new window. Nothing to install.</small>
+				</span>
+			</button>
+		</div>
 		<OpenInWallet url={currentUrl} onretry={detectWallets} />
 		<button class="link small" onclick={usePhone} disabled={busy}
 			>Use a wallet on another device</button
@@ -147,29 +194,7 @@
 					></span
 				></button
 			>{/if}
-		<button class="option" onclick={usePhone} disabled={busy}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"
-				><rect
-					x="6"
-					y="2.5"
-					width="12"
-					height="19"
-					rx="3"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.6"
-				/><path
-					d="M10.5 18.5h3"
-					stroke="currentColor"
-					stroke-width="1.6"
-					stroke-linecap="round"
-				/></svg
-			>
-			<span>
-				<strong>Phone wallet</strong>
-				<small>Scan a QR code with MetaMask, Coinbase, Trust, OKX…</small>
-			</span>
-		</button>
+		<!-- Installed wallets first: one click, no window. -->
 		{#each browserWallets as wallet (wallet.info.uuid)}
 			<button class="option" onclick={() => useBrowser(wallet)} disabled={busy}>
 				{#if wallet.info.icon}<img src={wallet.info.icon} alt="" width="24" height="24" />{:else}
@@ -186,11 +211,25 @@
 						/><path d="M2.5 9h19" stroke="currentColor" stroke-width="1.6" /></svg
 					>{/if}
 				<span>
-					<strong>{wallet.info.name}</strong>
-					<small>Wallet in this browser</small>
+					<strong>{wallet.info.name} <em class="tag">Extension</em></strong>
+					<small>Installed in this browser</small>
 				</span>
 			</button>
 		{/each}
+		<button class="option" onclick={useVela} disabled={busy}>
+			<VelaMark />
+			<span>
+				<strong>Vela Wallet <em class="tag">Web</em></strong>
+				<small>Opens {VELA_HOST} in a new window. Nothing to install.</small>
+			</span>
+		</button>
+		<button class="option" onclick={usePhone} disabled={busy}>
+			<PhoneMark />
+			<span>
+				<strong>Phone wallet</strong>
+				<small>MetaMask or Coinbase Wallet on your phone. Scan a QR code.</small>
+			</span>
+		</button>
 	</div>
 {:else if mode === 'consent'}
 	<div class="stack">
@@ -199,16 +238,15 @@
 		</p>
 		<div class="row">
 			<button class="primary" onclick={openPhone}>Allow</button>
-			<button onclick={() => (mode = 'choose')}>Back</button>
+			<button onclick={chooseAnother}>Back</button>
 		</div>
 	</div>
 {:else}
 	<div class="phone stack">
 		{#if pairingUrl}
+			<strong>Scan with your phone’s camera</strong>
 			<Qr value={pairingUrl} size={232} />
-			<p class="small muted">
-				Scan with the scanner in your wallet app, or copy the link into its browser.
-			</p>
+			<p class="small muted">Then open the link in your wallet app and approve there.</p>
 			<OpenInWallet url={pairingUrl} compact />
 		{:else}
 			<div class="waiting">
@@ -222,14 +260,14 @@
 					<p class="small muted">
 						{transport === 'connected'
 							? 'Confirm the request in your wallet app.'
-							: 'Your phone was paired before. Scan this with your wallet app to pick up where you left off.'}
+							: 'Your phone was paired before. Scan this with your phone’s camera to pick up where you left off.'}
 					</p>
 				</div>
 			</div>
 			{#if transport !== 'connected' && session}<Qr value={session.resumeUrl} size={168} />{/if}
 			<button class="link small" onclick={pairAnother}>Use a different phone</button>
 		{/if}
-		<button class="link small" onclick={() => (mode = 'choose')}>Choose another wallet</button>
+		<button class="link small" onclick={chooseAnother}>Choose another wallet</button>
 	</div>
 {/if}
 
@@ -256,6 +294,18 @@
 		color: var(--muted);
 		border-radius: 6px;
 	}
+	.tag {
+		font-style: normal;
+		font-size: 0.72rem;
+		font-weight: 500;
+		letter-spacing: 0.02em;
+		padding: 1px 6px;
+		margin-left: 4px;
+		border-radius: 999px;
+		border: 1px solid var(--line-strong);
+		color: var(--muted);
+		vertical-align: 2px;
+	}
 	.option span {
 		display: flex;
 		flex-direction: column;
@@ -267,6 +317,7 @@
 	}
 	.phone {
 		text-align: center;
+		justify-items: center;
 	}
 	.waiting {
 		display: flex;

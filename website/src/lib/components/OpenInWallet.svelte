@@ -1,4 +1,6 @@
 <script lang="ts">
+	// A page that needs a wallet, open in a phone browser with none: its link is copied and pasted into the wallet
+	// app's browser. `compact`: the copy alone (beside a QR code).
 	import { tick } from 'svelte';
 
 	let {
@@ -37,14 +39,8 @@
 
 <div class="handoff" class:compact>
 	{#if !compact}
-		<div class="wallet-icon" aria-hidden="true">
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-				<rect x="3" y="5" width="18" height="15" rx="3" />
-				<path d="M3 8h18M16 12h5v4h-5a2 2 0 0 1 0-4Z" />
-			</svg>
-		</div>
-		<h3>Open in your wallet</h3>
-		<p class="muted">Copy this link, then paste it into your wallet app’s browser to continue.</p>
+		<h3>Open this page in your wallet app</h3>
+		<p class="muted">Copy the link, then paste it into your wallet app’s browser.</p>
 	{/if}
 	<button class="copy" class:primary={!compact} onclick={copy} disabled={!url}>
 		<svg
@@ -73,8 +69,6 @@
 			value={url}
 			rows="3"
 			onfocus={(event) => event.currentTarget.select()}></textarea>
-	{:else if !compact && !copied}
-		<button class="text-action small" onclick={selectLink}>Copy manually</button>
 	{/if}
 	{#if onretry}<button class="text-action small" onclick={onretry}
 			>Already in your wallet? Check again</button
@@ -90,19 +84,6 @@
 		width: 100%;
 		min-width: 0;
 	}
-	.wallet-icon {
-		width: 44px;
-		height: 44px;
-		display: grid;
-		place-items: center;
-		background: var(--surface-2);
-		border: 1px solid var(--line);
-		border-radius: 12px;
-	}
-	.wallet-icon svg {
-		width: 25px;
-		height: 25px;
-	}
 	h3 {
 		font-size: 1.125rem;
 		margin: 0;
@@ -112,9 +93,11 @@
 		max-width: 34ch;
 	}
 	.copy {
+		gap: 8px;
+	}
+	.copy.primary {
 		width: 100%;
 		min-height: 48px;
-		gap: 8px;
 	}
 	.copy svg {
 		width: 18px;

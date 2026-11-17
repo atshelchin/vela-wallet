@@ -152,6 +152,9 @@
 
 	async function linked(l: WalletLink) {
 		link = l;
+		// A wallet in a window of its own (Vela) is closed between actions: each action opens it again (`wallet()`),
+		// so no finished window is left over the dashboard.
+		l.close?.();
 		if (!reg.payTo) reg.payTo = l.accounts[0];
 		await netReady;
 		await refresh();
@@ -213,12 +216,20 @@
 			error = friendly(e);
 		} finally {
 			busy = '';
+			link?.close?.();
 		}
 		await refresh();
 		return ok;
 	}
 
 	const tx = (data: `0x${string}`) => send(link!, net!, net!.contract, data);
+
+	/**
+	 * A wallet in a window of its own (Vela) is opened again, or brought forward, here: synchronously, in the click —
+	 * after an `await` the browser blocks the window. Every handler that goes on to ask the wallet calls this once
+	 * its own checks have passed and before its first `await`.
+	 */
+	const wallet = () => link?.prepare?.();
 
 	async function openMerchant(m: MerchantSummary) {
 		merchant = m;
@@ -256,11 +267,12 @@
 	async function register() {
 		if (!link || !net) return;
 		regAttempted = true;
+		reg.handle = reg.handle.trim().toLowerCase();
+		if (regIssues.length) return;
+		wallet();
 		fee ??= await merchantFee(net).catch(() => undefined);
 		if (fee === undefined) return void (error = 'Could not read the registration fee. Try again.');
 		const amount = fee;
-		reg.handle = reg.handle.trim().toLowerCase();
-		if (regIssues.length) return;
 		const n = net;
 		const wanted = reg.handle;
 		try {
@@ -289,6 +301,7 @@
 		if (!merchant) return;
 		const issue = payToIssue(settings.payTo) ?? urlIssue(settings.url.trim(), LOCAL);
 		if (issue) return void (error = issue);
+		wallet();
 		await run('Saving merchant settings', () =>
 			tx(setMerchantData(merchant!.merchantId, settings.payTo as Address, settings.url.trim()))
 		);
@@ -297,6 +310,7 @@
 	async function startTransfer(to: string) {
 		if (!merchant) return;
 		if (!isAddress(to)) return void (error = 'Enter the new owner’s address.');
+		wallet();
 		await run(to === ZERO_ADDRESS ? 'Cancelling the transfer' : 'Starting the transfer', () =>
 			tx(transferMerchantData(merchant!.merchantId, to as Address))
 		);
@@ -306,6 +320,8 @@
 	async function accept() {
 		if (!net) return;
 		const wanted = acceptHandle.trim().toLowerCase().replace(/^@/, '');
+		if (!wanted) return;
+		wallet();
 		const record = await findMerchant(net, wanted).catch(() => null);
 		if (!record) return void (error = `@${wanted} is not registered.`);
 		if (record.pendingOwner.toLowerCase() !== me.toLowerCase())
@@ -329,6 +345,7 @@
 		if (!merchant) return;
 		productAttempted = true;
 		if (formIssues.length) return;
+		wallet();
 		const key = productKey(productForm);
 		const ok = await run(`Creating ${handle}/${key}`, () =>
 			tx(
@@ -349,6 +366,7 @@
 
 	async function renameProduct() {
 		if (!detail || !rename.trim()) return;
+		wallet();
 		await run('Renaming the product', () => tx(setProductData(detail!.productId, rename.trim())));
 	}
 
@@ -362,6 +380,7 @@
 			return;
 		}
 		if (!detail) return;
+		wallet();
 		await run(target.creating ? `Adding ${draft.name}` : `Saving ${draft.name}`, () =>
 			tx(setItemData(detail!.productId, itemInput(draft, dec)))
 		);
@@ -369,6 +388,7 @@
 
 	async function toggleItem(item: ItemSummary) {
 		if (!detail) return;
+		wallet();
 		const draft = { ...draftFromItem(item, dec), active: !item.active };
 		await run(item.active ? `Stopping sales of ${item.name}` : `Selling ${item.name}`, () =>
 			tx(setItemData(detail!.productId, itemInput(draft, dec)))

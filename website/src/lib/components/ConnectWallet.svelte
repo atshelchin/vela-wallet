@@ -17,6 +17,7 @@
 	} from '../dapp/link';
 	import { friendly } from '../errors';
 	import { openVela, velaLink } from '../dapp/vela';
+	import VelaMark from './VelaMark.svelte';
 
 	let {
 		origin,
@@ -152,17 +153,9 @@
 	<div class="stack">
 		<div class="options">
 			<button class="option" onclick={useVela} disabled={busy}>
-				<svg viewBox="0 0 24 24" aria-hidden="true"
-					><circle cx="9" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="1.6" /><path
-						d="M12.5 12.5 20 20m-3-3 2-2m-4.5-.5 2-2"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.6"
-						stroke-linecap="round"
-					/></svg
-				>
+				<VelaMark />
 				<span>
-					<strong>Vela</strong>
+					<strong>Vela Wallet</strong>
 					<small>A passkey wallet in your browser. Nothing to install.</small>
 				</span>
 			</button>
@@ -185,17 +178,9 @@
 				></button
 			>{/if}
 		<button class="option" onclick={useVela} disabled={busy}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"
-				><circle cx="9" cy="10" r="4" fill="none" stroke="currentColor" stroke-width="1.6" /><path
-					d="M12.5 12.5 20 20m-3-3 2-2m-4.5-.5 2-2"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.6"
-					stroke-linecap="round"
-				/></svg
-			>
+			<VelaMark />
 			<span>
-				<strong>Vela</strong>
+				<strong>Vela Wallet</strong>
 				<small>A passkey wallet in your browser. Nothing to install.</small>
 			</span>
 		</button>

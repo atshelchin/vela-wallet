@@ -35,10 +35,15 @@ export interface WalletLink {
 }
 
 export class WalletRequestError extends Error {
+	/**
+	 * @param forPerson `message` is already written for the person (e.g. "Vela was closed."), not the wallet's own
+	 *   words: shown as it is instead of the generic text for `code`.
+	 */
 	constructor(
 		readonly code: number,
 		message: string,
-		readonly method?: string
+		readonly method?: string,
+		readonly forPerson = false
 	) {
 		super(message);
 	}

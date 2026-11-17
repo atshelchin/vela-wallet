@@ -8,8 +8,9 @@
 // closed with a payment unanswered is "may have happened" (OUTCOME_UNKNOWN), so the order id is checked on chain
 // before anything is retried (pay.ts).
 
+import { caip2, network } from '../api';
 import { VELA_WALLET } from '../config';
-import { chainOf } from '../walletpair/networks/evm';
+import { chainIdOf, chainOf } from '../walletpair/networks/evm';
 import { OUTCOME_UNKNOWN } from '../walletpair/wallet';
 import { browserState } from './browser-state.svelte';
 import { WalletRequestError, type WalletLink } from './link';
@@ -59,7 +60,8 @@ class VelaWindow {
 		this.sawReady = false;
 		window.addEventListener('message', this.onMessage);
 		this.readyTimer = setTimeout(() => {
-			if (!this.ready) this.end(new WalletRequestError(4900, 'Vela did not open. Try again.'));
+			if (!this.ready)
+				this.end(new WalletRequestError(4900, 'Vela did not open. Try again.', undefined, true));
 		}, READY_TIMEOUT_MS);
 		this.closedTimer = setInterval(() => {
 			if (this.window?.closed) this.end();
@@ -74,7 +76,12 @@ class VelaWindow {
 	request(method: string, params: unknown[] = []): Promise<unknown> {
 		if (!this.isOpen)
 			return Promise.reject(
-				new WalletRequestError(4900, 'Vela was closed. Open it again.', method)
+				new WalletRequestError(
+					4900,
+					'The Vela window was closed. Try again: it opens again.',
+					method,
+					true
+				)
 			);
 		const id = `s${this.next++}`;
 		return new Promise((resolve, reject) => {
@@ -145,7 +152,7 @@ class VelaWindow {
 				reason ??
 					(SENDING.has(method)
 						? new WalletRequestError(-32603, OUTCOME_UNKNOWN, method)
-						: new WalletRequestError(4001, 'Vela was closed.', method))
+						: new WalletRequestError(4001, 'You closed Vela before confirming.', method, true))
 			);
 		}
 		this.waiting.clear();
@@ -162,6 +169,15 @@ export function openVela(): VelaWindow | undefined {
 
 /** Connects the Vela window `vela` (opened in the click) and returns its WalletLink. */
 export async function velaLink(vela: VelaWindow): Promise<WalletLink> {
+	// sub3's network first, so the person connects ON it: Vela's connect card names the network the site is on, and
+	// a network in Vela's other space (a testnet while Vela shows mainnets) is offered as a switch before the card,
+	// not after it. Declined or unreadable: connect anyway; a payment asks again (ensureChain).
+	const net = await network().catch(() => undefined);
+	if (net) {
+		await vela
+			.request('wallet_switchEthereumChain', [{ chainId: chainIdOf(caip2(net)) }])
+			.catch(() => {});
+	}
 	const accounts = ((await vela.request('eth_requestAccounts')) as string[]).map((a) =>
 		a.toLowerCase()
 	);

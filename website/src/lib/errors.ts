@@ -109,6 +109,7 @@ export function contractErrorName(error: unknown): string | undefined {
 
 export function friendly(error: unknown): string {
 	if (error instanceof WalletRequestError) {
+		if (error.forPerson) return error.message;
 		// 4902 can also mean a known network is outside the wallet's active network space.
 		// Preserve the wallet's explanation and recovery steps instead of calling it unknown.
 		if (error.code === 4902 && error.message.trim()) return error.message;

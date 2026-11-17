@@ -1,8 +1,7 @@
 <script lang="ts">
-	// A page that needs a wallet, open in a phone browser with none: it opens in a wallet app's own browser (a link per
-	// app), or — any other wallet — the link is copied and pasted there. `compact`: the copy alone (beside a QR code).
+	// A page that needs a wallet, open in a phone browser with none: its link is copied and pasted into the wallet
+	// app's browser. `compact`: the copy alone (beside a QR code).
 	import { tick } from 'svelte';
-	import { WALLET_APPS } from '../dapp/wallet-apps';
 
 	let {
 		url,
@@ -40,24 +39,10 @@
 
 <div class="handoff" class:compact>
 	{#if !compact}
-		<div class="wallet-icon" aria-hidden="true">
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-				<rect x="3" y="5" width="18" height="15" rx="3" />
-				<path d="M3 8h18M16 12h5v4h-5a2 2 0 0 1 0-4Z" />
-			</svg>
-		</div>
-		<h3>Open in your wallet app</h3>
-		<p class="muted">This page works inside your wallet app. Tap your wallet:</p>
-		<div class="apps">
-			{#each WALLET_APPS as app (app.name)}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another app's universal link -->
-				<a class="button primary block" href={url ? app.link(url) : undefined}>Open in {app.name}</a
-				>
-			{/each}
-		</div>
-		<p class="small muted other">Another wallet? Copy the link and paste it into its browser.</p>
+		<h3>Open this page in your wallet app</h3>
+		<p class="muted">Copy the link, then paste it into your wallet app’s browser.</p>
 	{/if}
-	<button class="copy" class:small={!compact} onclick={copy} disabled={!url}>
+	<button class="copy" class:primary={!compact} onclick={copy} disabled={!url}>
 		<svg
 			viewBox="0 0 24 24"
 			fill="none"
@@ -99,19 +84,6 @@
 		width: 100%;
 		min-width: 0;
 	}
-	.wallet-icon {
-		width: 44px;
-		height: 44px;
-		display: grid;
-		place-items: center;
-		background: var(--surface-2);
-		border: 1px solid var(--line);
-		border-radius: 12px;
-	}
-	.wallet-icon svg {
-		width: 25px;
-		height: 25px;
-	}
 	h3 {
 		font-size: 1.125rem;
 		margin: 0;
@@ -120,19 +92,12 @@
 		margin: 0;
 		max-width: 34ch;
 	}
-	.apps {
-		display: grid;
-		gap: 8px;
-		width: 100%;
-	}
-	.apps a {
-		min-height: 48px;
-	}
-	.other {
-		margin-top: 4px;
-	}
 	.copy {
 		gap: 8px;
+	}
+	.copy.primary {
+		width: 100%;
+		min-height: 48px;
 	}
 	.copy svg {
 		width: 18px;

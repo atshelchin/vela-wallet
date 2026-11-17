@@ -246,11 +246,7 @@
 		{#if pairingUrl}
 			<strong>Scan with your phone’s camera</strong>
 			<Qr value={pairingUrl} size={232} />
-			<ol class="steps small muted">
-				<li>Point your phone’s camera at the code and open the link.</li>
-				<li>On that page, tap <em>Open in MetaMask</em> or <em>Open in Coinbase Wallet</em>.</li>
-				<li>Approve in your wallet. This page continues by itself.</li>
-			</ol>
+			<p class="small muted">Then open the link in your wallet app and approve there.</p>
 			<OpenInWallet url={pairingUrl} compact />
 		{:else}
 			<div class="waiting">
@@ -322,18 +318,6 @@
 	.phone {
 		text-align: center;
 		justify-items: center;
-	}
-	.steps {
-		text-align: left;
-		margin: 0;
-		padding-left: 1.2em;
-		display: grid;
-		gap: 4px;
-		max-width: 36ch;
-	}
-	.steps em {
-		font-style: normal;
-		color: var(--text);
 	}
 	.waiting {
 		display: flex;

@@ -3,7 +3,7 @@
 	// WalletPair (QR code), or a wallet in this browser.
 	import { onMount } from 'svelte';
 	import Qr from './Qr.svelte';
-	import { LOCAL_ANVIL } from '../config';
+	import { LOCAL_ANVIL, VELA_WALLET } from '../config';
 	import { localWallet } from '../dapp/local';
 	import OpenInWallet from './OpenInWallet.svelte';
 	import { discoverProviders, type ProviderDetail } from '../eip6963';
@@ -18,6 +18,9 @@
 	import { friendly } from '../errors';
 	import { openVela, velaLink } from '../dapp/vela';
 	import VelaMark from './VelaMark.svelte';
+
+	/** Where the Vela option opens (wallet.getvela.app): what tells it from Vela's extension, which is installed. */
+	const VELA_HOST = new URL(VELA_WALLET).host;
 
 	let {
 		origin,
@@ -155,8 +158,8 @@
 			<button class="option" onclick={useVela} disabled={busy}>
 				<VelaMark />
 				<span>
-					<strong>Vela Wallet</strong>
-					<small>A passkey wallet in your browser. Nothing to install.</small>
+					<strong>Vela Wallet <em class="tag">Web</em></strong>
+					<small>Opens {VELA_HOST} in a new window. Nothing to install.</small>
 				</span>
 			</button>
 		</div>
@@ -177,11 +180,33 @@
 					></span
 				></button
 			>{/if}
+		<!-- Installed wallets first: one click, no window. -->
+		{#each browserWallets as wallet (wallet.info.uuid)}
+			<button class="option" onclick={() => useBrowser(wallet)} disabled={busy}>
+				{#if wallet.info.icon}<img src={wallet.info.icon} alt="" width="24" height="24" />{:else}
+					<svg viewBox="0 0 24 24" aria-hidden="true"
+						><rect
+							x="2.5"
+							y="4.5"
+							width="19"
+							height="15"
+							rx="2.5"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.6"
+						/><path d="M2.5 9h19" stroke="currentColor" stroke-width="1.6" /></svg
+					>{/if}
+				<span>
+					<strong>{wallet.info.name} <em class="tag">Extension</em></strong>
+					<small>Installed in this browser</small>
+				</span>
+			</button>
+		{/each}
 		<button class="option" onclick={useVela} disabled={busy}>
 			<VelaMark />
 			<span>
-				<strong>Vela Wallet</strong>
-				<small>A passkey wallet in your browser. Nothing to install.</small>
+				<strong>Vela Wallet <em class="tag">Web</em></strong>
+				<small>Opens {VELA_HOST} in a new window. Nothing to install.</small>
 			</span>
 		</button>
 		<button class="option" onclick={usePhone} disabled={busy}>
@@ -207,27 +232,6 @@
 				<small>Scan a QR code with MetaMask, Coinbase, Trust, OKX…</small>
 			</span>
 		</button>
-		{#each browserWallets as wallet (wallet.info.uuid)}
-			<button class="option" onclick={() => useBrowser(wallet)} disabled={busy}>
-				{#if wallet.info.icon}<img src={wallet.info.icon} alt="" width="24" height="24" />{:else}
-					<svg viewBox="0 0 24 24" aria-hidden="true"
-						><rect
-							x="2.5"
-							y="4.5"
-							width="19"
-							height="15"
-							rx="2.5"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.6"
-						/><path d="M2.5 9h19" stroke="currentColor" stroke-width="1.6" /></svg
-					>{/if}
-				<span>
-					<strong>{wallet.info.name}</strong>
-					<small>Wallet in this browser</small>
-				</span>
-			</button>
-		{/each}
 	</div>
 {:else if mode === 'consent'}
 	<div class="stack">
@@ -292,6 +296,18 @@
 		flex: none;
 		color: var(--muted);
 		border-radius: 6px;
+	}
+	.tag {
+		font-style: normal;
+		font-size: 0.72rem;
+		font-weight: 500;
+		letter-spacing: 0.02em;
+		padding: 1px 6px;
+		margin-left: 4px;
+		border-radius: 999px;
+		border: 1px solid var(--line-strong);
+		color: var(--muted);
+		vertical-align: 2px;
 	}
 	.option span {
 		display: flex;

@@ -23,11 +23,13 @@
 
 mod effects;
 mod evm;
+mod position;
 
 #[cfg(test)]
 pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use crux_core::command::CommandContext;
 use num_bigint::{BigInt, BigUint};
@@ -35,6 +37,7 @@ use serde_json::{Value, json};
 
 pub use effects::{Movement, Net, abi_string, movements, net_changes, revert_reason, unrecognized};
 pub use evm::spec;
+pub use position::{At, Overlay, Position, fold, position};
 
 use crate::clear_signing::value;
 use crate::contract_source::{
@@ -216,6 +219,9 @@ pub struct Env {
     /// Rounds of reads and reads in all before the simulation gives up.
     pub max_rounds: u32,
     pub max_reads: usize,
+    /// Just before a transaction: what the transactions before it in its
+    /// block changed, laid over [`Env::state`].
+    pub before: Option<Arc<Position>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -232,6 +238,25 @@ pub struct Prestate {
     pub storage: BTreeMap<([u8; 20], [u8; 32]), [u8; 32]>,
     /// Ancestors of the state block, by number: (hash, parent hash).
     pub ancestors: BTreeMap<u64, ([u8; 32], [u8; 32])>,
+    /// Accounts deleted since the state block: their storage reads as empty.
+    pub cleared: BTreeSet<[u8; 20]>,
+}
+
+impl Prestate {
+    /// Empty but for the state block and, just before a transaction, what
+    /// the transactions before it left.
+    fn at(env: &Env) -> Self {
+        let mut pre = Self::default();
+        pre.ancestors
+            .insert(env.state.number, (env.state.hash, env.state.parent_hash));
+        if let Some(Ok(o)) = env.before.as_ref().map(|p| &p.before) {
+            pre.accounts
+                .extend(o.accounts.iter().map(|(a, s)| (*a, s.clone())));
+            pre.storage.extend(o.storage.iter().map(|(k, v)| (*k, *v)));
+            pre.cleared.clone_from(&o.cleared);
+        }
+        pre
+    }
 }
 
 /// A storage value a simulation assumes in place of the chain's: a stated
@@ -362,6 +387,8 @@ pub struct Simulation {
     pub rounds: u32,
     /// State items read over RPC.
     pub reads: usize,
+    /// Just before a transaction: where, and what was laid over the state.
+    pub position: Option<Arc<Position>>,
     pub result: Result<Report, String>,
 }
 
@@ -372,41 +399,29 @@ pub enum Progress {
     ReadingBalances,
 }
 
-/// Simulates `calls` on `chain_id` in the block after the latest.
+/// Simulates `calls` on `chain_id`: in the block after the latest or a
+/// chosen one, or in a transaction's block just before it ([`At`]).
 pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
     ctx: &CommandContext<Eff, Ev>,
     settings: &Settings,
     chain_id: u64,
     calls: &[Call],
     assume: &[Assumed],
-    at: Option<u64>,
+    at: &At,
     progress: impl Fn(Progress) -> Ev,
 ) -> Simulation {
     let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
     ctx.send_event(progress(Progress::ReadingBlock));
     let mut sim = Simulation::new();
-    let latest = match block(ctx, &rpcs, block_params(at), "eth_getBlockByNumber").await {
-        Ok((header, rpc)) => {
-            sim.rpc = Some(rpc);
-            header
+    let env = match place(ctx, &rpcs, chain_id, at, true).await {
+        Ok((env, rpc)) => {
+            sim.rpc = rpc;
+            env
         }
         Err(e) => {
-            sim.result = Err(format!("the latest block could not be read: {e}"));
+            sim.result = Err(e);
             return sim;
         }
-    };
-    let env = Env {
-        number: latest.number + 1,
-        timestamp: latest.timestamp + 12,
-        gas_limit: latest.gas_limit,
-        coinbase: latest.coinbase,
-        prevrandao: latest.prevrandao,
-        basefee: 0,
-        charge_fees: false,
-        stop_on_failure: true,
-        max_rounds: MAX_ROUNDS,
-        max_reads: MAX_READS,
-        state: latest,
     };
     pinned(
         ctx, &rpcs, chain_id, calls, assume, &env, &mut sim, &progress, true,
@@ -415,11 +430,65 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
     sim
 }
 
+/// Seconds assumed between a block and the next: Ethereum's slot; on
+/// other chains, whose blocks come every second or faster, one.
+#[must_use]
+pub fn block_time(chain_id: u64) -> u64 {
+    if chain_id == 1 { 12 } else { 1 }
+}
+
+/// The state to read and the block to run in, for a request: fee, nonce
+/// and EIP-3607 checks off. After a block, the next block is assumed
+/// [`block_time`] later; just before a transaction, its own block's header.
+async fn place<Eff: CheckEffects, Ev: Send + 'static>(
+    ctx: &CommandContext<Eff, Ev>,
+    rpcs: &Rpcs,
+    chain_id: u64,
+    at: &At,
+    stop_on_failure: bool,
+) -> Result<(Env, Option<RpcUsed>), String> {
+    let base = |state: Header| Env {
+        number: state.number + 1,
+        timestamp: state.timestamp + block_time(chain_id),
+        gas_limit: state.gas_limit,
+        coinbase: state.coinbase,
+        prevrandao: state.prevrandao,
+        basefee: 0,
+        charge_fees: false,
+        stop_on_failure,
+        max_rounds: MAX_ROUNDS,
+        max_reads: MAX_READS,
+        before: None,
+        state,
+    };
+    if let At::Before(p) = at {
+        return Ok((
+            Env {
+                number: p.block.number,
+                timestamp: p.block.timestamp,
+                gas_limit: p.block.gas_limit,
+                coinbase: p.block.coinbase,
+                prevrandao: p.block.prevrandao,
+                before: Some(p.clone()),
+                ..base(p.parent.clone())
+            },
+            p.rpc.clone(),
+        ));
+    }
+    let (state, rpc) = block(ctx, rpcs, block_params(at), "eth_getBlockByNumber")
+        .await
+        .map_err(|e| match at {
+            At::Block(n) => format!("block {n} could not be read: {e}"),
+            _ => format!("the latest block could not be read: {e}"),
+        })?;
+    Ok((base(state), Some(rpc)))
+}
+
 /// `eth_getBlockByNumber`'s parameters for a chosen block, or the latest.
-fn block_params(at: Option<u64>) -> Value {
+fn block_params(at: &At) -> Value {
     match at {
-        Some(n) => json!([format!("0x{n:x}"), false]),
-        None => json!(["latest", false]),
+        At::Block(n) => json!([format!("0x{n:x}"), false]),
+        _ => json!(["latest", false]),
     }
 }
 
@@ -436,6 +505,8 @@ pub struct StateRead {
     pub answers: Vec<Option<Vec<u8>>>,
     /// Each account asked for, in order (an absent one is empty).
     pub accounts: Vec<AccountState>,
+    /// Just before a transaction: where, and what was laid over the state.
+    pub position: Option<Arc<Position>>,
 }
 
 /// Read-only calls (run in revm, as `eth_call` would, on state read over
@@ -451,30 +522,14 @@ pub async fn read<Eff: CheckEffects, Ev: Send + 'static>(
     chain_id: u64,
     calls: &[Call],
     accounts: &[[u8; 20]],
-    at: Option<u64>,
+    at: &At,
     progress: impl Fn(Progress) -> Ev,
 ) -> Result<StateRead, String> {
     let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
     ctx.send_event(progress(Progress::ReadingBlock));
-    let (latest, rpc) = block(ctx, &rpcs, block_params(at), "eth_getBlockByNumber")
-        .await
-        .map_err(|e| format!("the latest block could not be read: {e}"))?;
-    let env = Env {
-        number: latest.number + 1,
-        timestamp: latest.timestamp + 12,
-        gas_limit: latest.gas_limit,
-        coinbase: latest.coinbase,
-        prevrandao: latest.prevrandao,
-        basefee: 0,
-        charge_fees: false,
-        stop_on_failure: false,
-        max_rounds: MAX_ROUNDS,
-        max_reads: MAX_READS,
-        state: latest.clone(),
-    };
-    let mut pre = Prestate::default();
-    pre.ancestors
-        .insert(latest.number, (latest.hash, latest.parent_hash));
+    let (env, rpc) = place(ctx, &rpcs, chain_id, at, false).await?;
+    let latest = env.state.clone();
+    let mut pre = Prestate::at(&env);
     let needs: BTreeSet<Need> = accounts.iter().map(|a| Need::Account(*a)).collect();
     fetch(ctx, &rpcs, &mut pre, &needs, &latest).await?;
     let mut sim = Simulation::new();
@@ -493,12 +548,13 @@ pub async fn read<Eff: CheckEffects, Ev: Send + 'static>(
         block: latest.number,
         hash: latest.hash,
         timestamp: latest.timestamp,
-        rpc: Some(rpc),
+        rpc,
         answers: outcome.probes,
         accounts: accounts
             .iter()
             .map(|a| pre.accounts.get(a).cloned().unwrap_or_default())
             .collect(),
+        position: env.before.clone(),
     })
 }
 
@@ -552,6 +608,7 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
         stop_on_failure: false,
         max_rounds: REPLAY_MAX_ROUNDS,
         max_reads: REPLAY_MAX_READS,
+        before: None,
         state: parent,
     };
     pinned(
@@ -570,6 +627,15 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
 }
 
 impl Simulation {
+    /// A simulation that could not start, and why.
+    #[must_use]
+    pub fn failed(reason: String) -> Self {
+        Self {
+            result: Err(reason),
+            ..Self::new()
+        }
+    }
+
     fn new() -> Self {
         Self {
             state_block: 0,
@@ -578,6 +644,7 @@ impl Simulation {
             rpc: None,
             rounds: 0,
             reads: 0,
+            position: None,
             result: Err("not run".into()),
         }
     }
@@ -600,9 +667,8 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
     sim.state_block = env.state.number;
     sim.state_hash = env.state.hash;
     sim.run_block = env.number;
-    let mut pre = Prestate::default();
-    pre.ancestors
-        .insert(env.state.number, (env.state.hash, env.state.parent_hash));
+    sim.position.clone_from(&env.before);
+    let mut pre = Prestate::at(env);
     // Assumed values stand in for the chain's: never read over RPC.
     for a in assume {
         pre.storage.insert((a.account, a.slot), a.value);
@@ -942,6 +1008,16 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
     state: &Header,
 ) -> Result<(), String> {
     let pin = at(state);
+    // A deleted account's storage is empty: nothing to read.
+    let (cleared, needs): (BTreeSet<Need>, BTreeSet<Need>) = needs
+        .iter()
+        .partition(|n| matches!(n, Need::Storage(a, _) if pre.cleared.contains(a)));
+    for n in &cleared {
+        if let Need::Storage(a, slot) = n {
+            pre.storage.insert((*a, *slot), [0; 32]);
+        }
+    }
+    let needs = &needs;
     let reads = needs
         .iter()
         .filter(|n| !matches!(n, Need::BlockHash(_)))

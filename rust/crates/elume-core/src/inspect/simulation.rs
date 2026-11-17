@@ -288,32 +288,60 @@ fn describe(
     };
     let outcome = &report.outcome;
     let rpc = sim.rpc.as_ref().map_or_else(|| "an RPC".into(), rpc_name);
-    p.on = format!(
-        "the state of block {} ({}) as {rpc} returned it",
-        sim.state_block,
-        value::hex(&sim.state_hash)
+    let rounds = format!(
+        "after {} round{} of reads ({} state items)",
+        sim.rounds,
+        if sim.rounds == 1 { "" } else { "s" },
+        sim.reads
     );
-    p.out.fact(
-        "State read at",
-        format!(
-            "block {} (hash {}), as returned by {} (not proven); every read is pinned to that hash",
-            sim.state_block,
-            value::hex(&sim.state_hash),
-            rpc,
-        ),
-        Basis::rpc(rpc.clone()),
-    );
-    p.out.fact(
-        "Run in",
-        format!(
-            "block {}, after {} round{} of reads ({} state items)",
-            sim.run_block,
-            sim.rounds,
-            if sim.rounds == 1 { "" } else { "s" },
-            sim.reads
-        ),
-        Basis::verified("this simulation's own setting"),
-    );
+    match sim.position.as_deref() {
+        None => {
+            p.on = format!(
+                "the state of block {} ({}) as {rpc} returned it",
+                sim.state_block,
+                value::hex(&sim.state_hash)
+            );
+            p.out.fact(
+                "State read at",
+                format!(
+                    "block {} (hash {}), as returned by {} (not proven); every read is pinned to that hash",
+                    sim.state_block,
+                    value::hex(&sim.state_hash),
+                    rpc,
+                ),
+                Basis::rpc(rpc.clone()),
+            );
+            p.out.fact(
+                "Run in",
+                format!(
+                    "block {} (its time assumed {} second{} after block {}), {rounds}",
+                    sim.run_block,
+                    simulate::block_time(chain_id),
+                    if simulate::block_time(chain_id) == 1 {
+                        ""
+                    } else {
+                        "s"
+                    },
+                    sim.state_block
+                ),
+                Basis::verified("this simulation's own setting"),
+            );
+        }
+        Some(pos) => {
+            p.on = pos.words(&rpc);
+            for (label, text, basis) in position_facts(pos, &rpc) {
+                p.out.fact(label, text, basis);
+            }
+            p.out.fact(
+                "Run in",
+                format!(
+                    "block {}, with its own header (time, gas limit, fee recipient), {rounds}",
+                    sim.run_block
+                ),
+                Basis::rpc(rpc.clone()),
+            );
+        }
+    }
     let gas = p.simulated("receipt-style gas used, refunds applied");
     p.out
         .fact("Gas used (simulated)", outcome.gas_used.to_string(), gas);
@@ -374,15 +402,8 @@ fn describe(
         p.out.fact(which, text, basis);
     }
     if chain_id != 1 {
-        p.out.fact(
-            "Chain rules",
-            format!(
-                "Ethereum's {} rules; chain {chain_id}'s own (fees, precompiles, system transactions) are not \
-                 modelled, and this chain is not validated",
-                capitalize(&format!("{:?}", simulate::spec(chain_id, sim.run_block)).to_ascii_lowercase())
-            ),
-            Basis::inconclusive(format!("simulation not validated for chain {chain_id}")),
-        );
+        let (text, basis) = chain_rules(chain_id, sim.run_block);
+        p.out.fact("Chain rules", text, basis);
     }
 
     // A run that met what Ethereum's rules cannot model shows no effects at all.
@@ -497,6 +518,7 @@ fn describe(
         report,
         chain_id,
         sim.run_block,
+        sim.position.is_some(),
         kind,
         factory_caller,
         execute_user_op,
@@ -886,6 +908,8 @@ fn unsupported(
     report: &Report,
     chain_id: u64,
     block: u64,
+    // Just before a transaction: run in that transaction's own block.
+    placed: bool,
     kind: SimKind,
     factory_caller: Option<[u8; 20]>,
     execute_user_op: bool,
@@ -893,12 +917,19 @@ fn unsupported(
     p: &mut Parts,
 ) {
     let rules = format!("{:?}", simulate::spec(chain_id, block));
+    let header = if placed {
+        "the block's time, coinbase and randomness are its own header's".to_owned()
+    } else {
+        format!(
+            "the block's time (+{} s), coinbase and randomness are taken from the block the state was read at",
+            simulate::block_time(chain_id)
+        )
+    };
     p.unsupported(
         "Fees, nonce and block",
         format!(
             "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the \
-             sender's account nonce is not checked; the block's time (+12 s), coinbase and randomness are taken from the latest block. Rules: \
-             {}{}.",
+             sender's account nonce is not checked; {header}. Rules: {}{}.",
             capitalize(&rules.to_ascii_lowercase()),
             if chain_id == 1 {
                 String::new()
@@ -1299,6 +1330,97 @@ fn signed(text: &str) -> String {
     } else {
         format!("+{text}")
     }
+}
+
+/// What rules a simulation on a chain other than Ethereum runs by, and how
+/// far they were checked there. Arbitrum One and BNB Chain: sampled
+/// transactions replayed against their own traces (rust/tools/sim-replay
+/// chains.mjs, November 2026; README); other chains: not checked.
+fn chain_rules(chain_id: u64, block: u64) -> (String, Basis) {
+    let spec = capitalize(&format!("{:?}", simulate::spec(chain_id, block)).to_ascii_lowercase());
+    let checked = |name: &str, n: u32, not: &str| {
+        (
+            format!(
+                "Ethereum's {spec} rules. Replayed against {name}'s own traces, {n} recent sampled transactions \
+                 (November 2026) each gave the chain's status, execution gas, logs and state changes, fees aside. \
+                 Not modelled: {not}. Older blocks ran under the rules of their time, which were not checked."
+            ),
+            Basis::Inference,
+        )
+    };
+    match chain_id {
+        42161 => checked(
+            "Arbitrum One",
+            35,
+            "ArbOS's fees (L1 data, which a simulation here does not charge) and its own accounts; Arbitrum's \
+             precompiles (ArbSys at 0x64 and the others: a call to one makes the run inconclusive); and \
+             block.number, BLOCKHASH and PREVRANDAO, which read Ethereum's meanings here, not Arbitrum's",
+        ),
+        56 => checked(
+            "BNB Chain",
+            38,
+            "where fees are credited (the chain's system address; a simulation here charges none) and BNB \
+             Chain's system transactions",
+        ),
+        _ => (
+            format!(
+                "Ethereum's {spec} rules; chain {chain_id}'s own (fees, precompiles, system transactions) are not \
+                 modelled, and this chain is not validated"
+            ),
+            Basis::inconclusive(format!("simulation not validated for chain {chain_id}")),
+        ),
+    }
+}
+
+/// Where state just before a transaction comes from, as facts: the
+/// block it starts from, and what of the block's earlier transactions is
+/// laid over it (or that it is not, and why).
+pub(crate) fn position_facts(
+    pos: &simulate::Position,
+    rpc: &str,
+) -> Vec<(&'static str, String, Basis)> {
+    let tx = value::hex(&pos.tx);
+    let mut out = vec![(
+        "State read at",
+        format!(
+            "just before transaction {tx}, number {} in block {}: block {}'s state (hash {}), as returned by {rpc} \
+             (not proven); every read is pinned to that hash",
+            pos.index + 1,
+            pos.block.number,
+            pos.parent.number,
+            value::hex(&pos.parent.hash)
+        ),
+        Basis::rpc(rpc.to_owned()),
+    )];
+    match &pos.before {
+        Ok(_) if pos.index == 0 => {}
+        Ok(o) => out.push((
+            "Earlier in the block",
+            format!(
+                "what the {} transaction{} before it changed ({} accounts, {} storage slots), laid over that \
+                 state: from the node's own trace of block {} (debug_traceBlockByHash, prestateTracer), each \
+                 transaction's starting state checked against what the ones before it left; not run here",
+                o.transactions,
+                if o.transactions == 1 { "" } else { "s" },
+                o.accounts.len(),
+                o.storage.len(),
+                pos.block.number
+            ),
+            Basis::rpc(format!("{rpc}, its trace of block {}", pos.block.number)),
+        )),
+        Err(reason) => out.push((
+            "Earlier in the block",
+            format!(
+                "not applied: the {} transaction{} before it in block {} are missing from this state ({reason}); \
+                 whatever they changed, this does not see",
+                pos.index,
+                if pos.index == 1 { "" } else { "s" },
+                pos.block.number
+            ),
+            Basis::inconclusive(format!("the state before transaction {tx}: {reason}")),
+        )),
+    }
+    out
 }
 
 fn capitalize(text: &str) -> String {

@@ -608,6 +608,7 @@ fn chain_view_does_not_call_an_impostor_permit2() {
         timestamp: 1_700_000_000,
         rpc: None,
         answers,
+        position: None,
         accounts: plan
             .accounts
             .iter()

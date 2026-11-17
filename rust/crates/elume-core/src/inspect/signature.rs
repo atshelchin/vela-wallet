@@ -1983,25 +1983,52 @@ pub(crate) fn chain_view(
         .rpc
         .as_ref()
         .map_or_else(|| "an RPC".into(), crate::contract_source::rpc_name);
-    let basis = Basis::rpc(format!(
-        "read on chain {} at block {} ({}) from {rpc}, every read pinned to that hash; calls run in revm as \
-         eth_call would; not proven",
-        plan.chain_id,
-        read.block,
-        value::hex(&read.hash)
-    ));
-    let mut out = |label: String, value: String| {
-        v.facts.push(Fact {
-            label,
-            value,
+    let basis = Basis::rpc(match read.position.as_deref() {
+        Some(pos) => format!(
+            "read on chain {} on {}, every read pinned to that hash; calls run in revm as eth_call would; not \
+             proven",
+            plan.chain_id,
+            pos.words(&rpc)
+        ),
+        None => format!(
+            "read on chain {} at block {} ({}) from {rpc}, every read pinned to that hash; calls run in revm as \
+             eth_call would; not proven",
+            plan.chain_id,
+            read.block,
+            value::hex(&read.hash)
+        ),
+    });
+    match read.position.as_deref() {
+        Some(pos) => {
+            v.facts.push(Fact {
+                label: "Read at".into(),
+                value: format!(
+                    "just before transaction {}, number {} in block {} on chain {}",
+                    value::hex(&pos.tx),
+                    pos.index + 1,
+                    pos.block.number,
+                    plan.chain_id
+                ),
+                basis: basis.clone(),
+            });
+            // The block's earlier transactions: applied from the trace, or not.
+            for (label, value, basis) in super::simulation::position_facts(pos, &rpc)
+                .into_iter()
+                .skip(1)
+            {
+                v.facts.push(Fact {
+                    label: label.into(),
+                    value,
+                    basis,
+                });
+            }
+        }
+        None => v.facts.push(Fact {
+            label: "Read at".into(),
+            value: format!("block {} on chain {}", read.block, plan.chain_id),
             basis: basis.clone(),
-        })
-    };
-    out(
-        "Read at".into(),
-        format!("block {} on chain {}", read.block, plan.chain_id),
-    );
-
+        }),
+    }
     // Tokens first, so amounts can be shown in their units.
     let mut tokens: Vec<([u8; 20], Option<String>, Option<u32>)> = Vec::new();
     for (r, a) in plan.reads.iter().zip(&read.answers) {
@@ -2308,6 +2335,7 @@ mod tests {
             timestamp: 1_790_000_000,
             rpc: None,
             answers: plan.reads.iter().map(answer).collect(),
+            position: None,
             accounts: plan
                 .roles
                 .iter()

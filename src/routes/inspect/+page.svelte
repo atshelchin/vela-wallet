@@ -48,10 +48,9 @@
 				/>
 			</label>
 			<label>
-				State at block (optional; empty: the latest)
+				State at a block, or just before a transaction (optional; empty: the latest)
 				<input
-					inputmode="numeric"
-					placeholder="latest"
+					placeholder="latest, a block number, or a transaction hash"
 					value={view.at_block}
 					oninput={(e) => inspect.dispatch(InspectEvent.atBlockChanged(e.currentTarget.value))}
 				/>

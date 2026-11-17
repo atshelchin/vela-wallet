@@ -1342,8 +1342,14 @@ mod simulation {
             .iter()
             .find(|f| f.label == "Chain rules")
             .expect("chain rules fact");
-        assert!(rules.value.contains("not validated"));
-        assert!(matches!(rules.basis, Basis::Inconclusive { .. }));
+        // Arbitrum: checked by replay, its precompiles named as not modelled.
+        assert!(
+            rules.value.contains("Arbitrum One's own traces"),
+            "{}",
+            rules.value
+        );
+        assert!(rules.value.contains("ArbSys at 0x64"));
+        assert!(matches!(rules.basis, Basis::Inference));
 
         // The same call on Ethereum: an ordinary account, a success.
         let mainnet = json!({ "method": "eth_sendTransaction", "params": [{

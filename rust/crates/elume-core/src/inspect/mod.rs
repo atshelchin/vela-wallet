@@ -81,8 +81,9 @@ pub enum Event {
     /// separated by commas or whitespace (empty: none).
     AuditorsChanged(String),
     /// Read state at this block instead of the latest (empty: the latest),
-    /// for the simulation and the signature's chain reads: to see a request
-    /// as it would have run then.
+    /// or, given a transaction hash, just before that transaction in its
+    /// block: for the simulation and the signature's chain reads, to see a
+    /// request as it would have run then.
     AtBlockChanged(String),
     Inspect,
     Clear,
@@ -125,6 +126,14 @@ pub enum Event {
         run: u64,
         #[facet(opaque)]
         progress: Shared<simulate::Progress>,
+    },
+    /// Core-internal: the transaction "state at" names, placed in its block.
+    #[serde(skip)]
+    #[facet(skip)]
+    PositionRead {
+        run: u64,
+        #[facet(opaque)]
+        position: Shared<Result<simulate::Position, String>>,
     },
     #[serde(skip)]
     #[facet(skip)]
@@ -249,6 +258,14 @@ struct Inspection {
     simulation: Option<SimState>,
     /// For typed data in a known format: what is read on chain about it.
     chain_reads: Option<ChainReads>,
+}
+
+/// What "state at" names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AtInput {
+    Block(u64),
+    /// Just before this transaction, in its block.
+    Before([u8; 32]),
 }
 
 #[derive(Debug, Clone)]
@@ -453,6 +470,16 @@ impl App for Inspect {
                     sim.phase = SimPhase::Running((*progress.0).clone());
                 }
             }
+            Event::PositionRead { run, position } => {
+                let Some(last) = model.last.as_ref().filter(|_| run == model.run) else {
+                    return Command::done();
+                };
+                let at = match &*position.0 {
+                    Ok(p) => Ok(simulate::At::Before(Arc::new(p.clone()))),
+                    Err(e) => Err(e.clone()),
+                };
+                return render().and(Command::all(state_reads(last, run, at)));
+            }
             Event::SimulationDone { run, simulation } => {
                 if let Some(sim) = sim_of(model, run) {
                     sim.phase = SimPhase::Done(simulation);
@@ -595,7 +622,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
     let run = model.run;
     let outcome = classify(&inputs.request);
     let fallback = parse_chain(&inputs.chain).ok().flatten();
-    // State at a chosen block, or the latest.
+    // State at a chosen block, just before a chosen transaction, or the latest.
     let at = parse_block(&inputs.at_block).ok().flatten();
     let slots = outcome
         .as_ref()
@@ -632,8 +659,87 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             phase: SimPhase::Waiting,
             safe: None,
         });
+    let chain_reads = match outcome.as_ref().map(|c| &c.request) {
+        Ok(SignRequest::TypedData(td)) => signature::chain_plan(&td.json, &td.signer, fallback),
+        _ => None,
+    }
+    .map(|plan| ChainReads {
+        plan,
+        step: None,
+        read: None,
+    });
+    model.last = Some(Inspection {
+        inputs,
+        outcome,
+        slots,
+        index: None,
+        readings,
+        simulation,
+        chain_reads,
+    });
+    let Some(last) = model.last.as_ref() else {
+        return Command::all(commands);
+    };
+    match at {
+        // Placed first, once: every read then starts from that same state.
+        Some(AtInput::Before(tx)) => commands.extend(state_chain(last).map(|chain_id| {
+            let settings = Settings {
+                user_rpcs: user_rpc(&last.inputs.rpc)
+                    .map(|url| (chain_id, url))
+                    .into_iter()
+                    .collect(),
+                ..Settings::default()
+            };
+            Command::new(move |ctx| async move {
+                let position = simulate::position(&ctx, &settings, chain_id, tx).await;
+                ctx.send_event(Event::PositionRead {
+                    run,
+                    position: Shared(Arc::new(position)),
+                });
+            })
+        })),
+        Some(AtInput::Block(n)) => {
+            commands.extend(state_reads(last, run, Ok(simulate::At::Block(n))))
+        }
+        None => commands.extend(state_reads(last, run, Ok(simulate::At::Latest))),
+    }
+    Command::all(commands)
+}
+
+/// The chain the simulation, or else the signature's chain reads, run on.
+fn state_chain(last: &Inspection) -> Option<u64> {
+    match &last.simulation {
+        Some(SimState {
+            plan: SimPlan::Calls {
+                chain_id: Some(c), ..
+            },
+            ..
+        }) => Some(*c),
+        _ => last.chain_reads.as_ref().map(|r| r.plan.chain_id),
+    }
+}
+
+/// The simulation (through the Safe first, for a SafeTx) and the
+/// signature's chain reads, on the state `at` names; `Err`: why that state
+/// cannot be had, which each then reports.
+fn state_reads(
+    last: &Inspection,
+    run: u64,
+    at: Result<simulate::At, String>,
+) -> Vec<Command<Effect, Event>> {
+    let mut commands = Vec::new();
+    let inputs = &last.inputs;
+    // A position is on one chain; on any other, it names nothing.
+    let at_on = |chain_id: u64| match &at {
+        Ok(simulate::At::Before(p)) if p.chain_id != chain_id => Err(format!(
+            "transaction {} is on chain {}, not chain {chain_id}",
+            value::hex(&p.tx),
+            p.chain_id
+        )),
+        other => other.clone(),
+    };
     // A SafeTx runs through the Safe's own execTransaction, from the signer.
-    let safe_tx = match outcome.as_ref().map(|c| &c.request) {
+    let safe_tx = match last.outcome.as_ref().map(|c| &c.request) {
         Ok(SignRequest::TypedData(td)) => {
             signature::safe_call(&td.json).zip(value::address(&td.signer))
         }
@@ -648,7 +754,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
                 ..
             },
         ..
-    }) = &simulation
+    }) = &last.simulation
     {
         let (chain_id, calls) = (*chain_id, calls.clone());
         let safe_tx = safe_tx.filter(|_| matches!(kind, SimKind::SafeTx { .. }));
@@ -659,7 +765,18 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
                 .collect(),
             ..Settings::default()
         };
+        let at = at_on(chain_id);
         commands.push(Command::new(move |ctx| async move {
+            let at = match at {
+                Ok(at) => at,
+                Err(reason) => {
+                    ctx.send_event(Event::SimulationDone {
+                        run,
+                        simulation: Shared(Arc::new(Simulation::failed(reason))),
+                    });
+                    return;
+                }
+            };
             let step = |progress| Event::SimulationStep {
                 run,
                 progress: Shared(Arc::new(progress)),
@@ -668,40 +785,39 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
                 None => (calls, Vec::new(), at),
                 Some((call, executor)) => {
                     let reads = safe_exec::reads(&call);
-                    let decided = simulate::read(&ctx, &settings, chain_id, &reads, &[], at, &step)
-                        .await
-                        .map_err(safe_exec::NotRun::Unread)
-                        .and_then(|read| safe_exec::decide(&call, executor, &read));
+                    let decided =
+                        simulate::read(&ctx, &settings, chain_id, &reads, &[], &at, &step)
+                            .await
+                            .map_err(safe_exec::NotRun::Unread)
+                            .and_then(|read| safe_exec::decide(&call, executor, &read));
                     ctx.send_event(Event::SafeRead {
                         run,
                         safe: Shared(Arc::new(decided.clone())),
                     });
                     match decided {
                         Ok(r) if r.refused.is_some() => return,
-                        // On the state the Safe was read on.
-                        Ok(r) => (vec![r.call], r.assume, Some(r.block)),
+                        // On the state the Safe was read on: the latest
+                        // becomes the block it was.
+                        Ok(r) => {
+                            let at = match at {
+                                simulate::At::Latest => simulate::At::Block(r.block),
+                                at => at,
+                            };
+                            (vec![r.call], r.assume, at)
+                        }
                         Err(_) => (calls, Vec::new(), at),
                     }
                 }
             };
             let simulation =
-                simulate::simulate(&ctx, &settings, chain_id, &calls, &assume, at, &step).await;
+                simulate::simulate(&ctx, &settings, chain_id, &calls, &assume, &at, &step).await;
             ctx.send_event(Event::SimulationDone {
                 run,
                 simulation: Shared(Arc::new(simulation)),
             });
         }));
     }
-    let chain_reads = match outcome.as_ref().map(|c| &c.request) {
-        Ok(SignRequest::TypedData(td)) => signature::chain_plan(&td.json, &td.signer, fallback),
-        _ => None,
-    }
-    .map(|plan| ChainReads {
-        plan,
-        step: None,
-        read: None,
-    });
-    if let Some(reads) = &chain_reads {
+    if let Some(reads) = &last.chain_reads {
         let plan = reads.plan.clone();
         let settings = Settings {
             user_rpcs: user_rpc(&inputs.rpc)
@@ -710,36 +826,33 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
                 .collect(),
             ..Settings::default()
         };
+        let at = at_on(plan.chain_id);
         commands.push(Command::new(move |ctx| async move {
-            let read = simulate::read(
-                &ctx,
-                &settings,
-                plan.chain_id,
-                &plan.calls,
-                &plan.accounts,
-                at,
-                |progress| Event::SignatureReadStep {
-                    run,
-                    progress: Shared(Arc::new(progress)),
-                },
-            )
-            .await;
+            let read = match at {
+                Ok(at) => {
+                    simulate::read(
+                        &ctx,
+                        &settings,
+                        plan.chain_id,
+                        &plan.calls,
+                        &plan.accounts,
+                        &at,
+                        |progress| Event::SignatureReadStep {
+                            run,
+                            progress: Shared(Arc::new(progress)),
+                        },
+                    )
+                    .await
+                }
+                Err(reason) => Err(reason),
+            };
             ctx.send_event(Event::SignatureReadDone {
                 run,
                 read: Shared(Arc::new(read)),
             });
         }));
     }
-    model.last = Some(Inspection {
-        inputs,
-        outcome,
-        slots,
-        index: None,
-        readings,
-        simulation,
-        chain_reads,
-    });
-    Command::all(commands)
+    commands
 }
 
 /// The contract check of one slot, if it has a chain.
@@ -1409,17 +1522,26 @@ fn user_rpc(text: &str) -> Option<String> {
 }
 
 /// `""` is the latest block; otherwise a block number, decimal or `0x` hex.
-fn parse_block(text: &str) -> Result<Option<u64>, String> {
+fn parse_block(text: &str) -> Result<Option<AtInput>, String> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
     }
+    let not = || format!("\"{text}\" is not a block number or a transaction hash");
     match text.strip_prefix("0x") {
-        Some(hex) => u64::from_str_radix(hex, 16),
-        None => text.parse::<u64>(),
+        // 32 bytes: a transaction hash.
+        Some(hex) if hex.len() == 64 => value::decode_hex(text)
+            .and_then(|b| b.try_into().ok())
+            .map(|h| Some(AtInput::Before(h)))
+            .ok_or_else(not),
+        Some(hex) => u64::from_str_radix(hex, 16)
+            .map(|n| Some(AtInput::Block(n)))
+            .map_err(|_| not()),
+        None => text
+            .parse::<u64>()
+            .map(|n| Some(AtInput::Block(n)))
+            .map_err(|_| not()),
     }
-    .map(Some)
-    .map_err(|_| format!("\"{text}\" is not a block number"))
 }
 
 fn settings_error(inputs: &Inputs) -> Option<String> {
@@ -1443,6 +1565,26 @@ fn settings_error(inputs: &Inputs) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn state_at_takes_a_block_or_a_transaction() {
+        assert_eq!(parse_block(""), Ok(None));
+        assert_eq!(
+            parse_block(" 20331564 "),
+            Ok(Some(AtInput::Block(20_331_564)))
+        );
+        assert_eq!(parse_block("0x10"), Ok(Some(AtInput::Block(16))));
+        let tx = format!("0x{}", "ab".repeat(32));
+        assert_eq!(parse_block(&tx), Ok(Some(AtInput::Before([0xab; 32]))));
+        for bad in ["latest", "0xzz", &format!("0x{}", "g".repeat(64)), "-1"] {
+            assert!(
+                parse_block(bad)
+                    .unwrap_err()
+                    .contains("not a block number or a transaction hash"),
+                "{bad}"
+            );
+        }
+    }
 
     /// A v0.7 bundler request, packed and hashed here, gives the account
     /// exactly the call the EntryPoint makes: the fixture's executeUserOp,

@@ -145,12 +145,17 @@ pub(crate) fn decide(
 
     let mut run = SafeRun {
         block: read.block,
-        on: format!(
-            "the state of block {} ({}) as {} returned it",
-            read.block,
-            value::hex(&read.hash),
-            read.rpc.as_ref().map_or_else(|| "an RPC".into(), rpc_name)
-        ),
+        on: {
+            let rpc = read.rpc.as_ref().map_or_else(|| "an RPC".into(), rpc_name);
+            match read.position.as_deref() {
+                Some(pos) => pos.words(&rpc),
+                None => format!(
+                    "the state of block {} ({}) as {rpc} returned it",
+                    read.block,
+                    value::hex(&read.hash)
+                ),
+            }
+        },
         version,
         owners: owners.clone(),
         threshold,

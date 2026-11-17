@@ -144,15 +144,28 @@ a simulation is speculative and repeated: run on what is known, with
 anything missing read as empty and recorded; fetch everything recorded at
 once; run again, until a run needs nothing new. Only that run counts.
 
-- **State at a chosen block.** By default the latest; Inspect's "state at
-  block" setting reads (and pins) another block instead, for the simulation
-  and a signature's chain reads, to see a request as it would have run
-  then. Contract checks still read current code and sources.
+- **State at a chosen block, or just before a transaction.** By default the
+  latest; Inspect's "state at" setting reads (and pins) another block
+  instead, for the simulation and a signature's chain reads, to see a
+  request as it would have run then. Given a transaction hash, the state is
+  the one that transaction started from: its parent block's state, read
+  over RPC and pinned to that hash, with what the block's earlier
+  transactions changed laid over it, and the calls run in the transaction's
+  own block, with its header. Those changes come from the node's trace of
+  the block (`debug_traceBlockByHash`, `prestateTracer` in diff mode,
+  `simulate::position`), not from running them here; each transaction's
+  recorded starting state is checked against what the ones before it left,
+  and a trace that disagrees with itself is refused. A node that does not
+  trace blocks leaves the state at the block's start, and every view says
+  which transactions are missing from it (inconclusive), never that it is
+  the state just before. The position is placed once, and the Safe read,
+  the simulation and the chain reads all start from it. Contract checks
+  still read current code and sources.
 - **Pinned state.** Every account, code and storage read names one block by
   hash (EIP-1898), across every round, probe and RPC failover; `BLOCKHASH`
   answers come from walking that block's parent hashes. Rules follow the
   block (revm's mainnet activation table; other chains get Ethereum's latest,
-  and say so).
+  and say so, with what was checked on that chain: see "Other chains").
 - **Never a partial success.** A failed read, more than 64 rounds or more
   than 3000 reads makes the simulation incomplete, and nothing is shown
   rather than a result computed on missing state.
@@ -304,6 +317,29 @@ order. They run with their own budgets (2000 rounds, 400k reads), since a
 replay validates execution and is not cut short like a request's simulation
 (64 rounds, 3000 reads).
 
+**3. Other chains** (`chains.mjs`, tests `replay_corpus` and
+`other_chains_replay_as_their_traces_record`) — the trace corpus's format,
+sampled uniformly from another chain (random blocks in a fixed range, one
+random transaction each; the chain's own system transaction types and blob
+transactions counted as unsupported), to measure how far Ethereum's rules,
+as elume runs them, reproduce that chain:
+
+```sh
+node rust/tools/sim-replay/chains.mjs <dir> --chain 42161 --target 40 --blocks 200000
+ELUME_CORPUS_DIR=<dir> cargo test -p elume-core replay_corpus -- --ignored --nocapture
+```
+
+Fees are each chain's own accounting and are set aside, every other
+dimension compared: on Arbitrum, gas is compared without `gasUsedForL1`
+(gas charged for L1 data, which no EVM execution spends), ArbOS's network
+fee account, its state account and the coinbase are not compared, and the
+sender's balance is, with exactly that L1 fee (`gasUsedForL1` at the price)
+taken off; on BNB Chain, the validator and the system address `0xff…fe` are
+not compared, because the archive node's traces credit the fee to the
+system address for some transactions and to no one for others (14 and 20 of
+40; the sender pays in both). The two corpora are kept in
+`simulate/fixtures/chains/`.
+
 **Fixtures.** Every mismatch, incomplete or inconclusive replay kept with
 `ELUME_REPLAY_KEEP=1` lands in `simulate/fixtures/replay/` (compressed);
 `replay_regression_fixtures` fails if an outcome changes, except by becoming
@@ -438,6 +474,23 @@ before them) match their receipts on status, gas and logs; state diffs are
 not traced in this mode. Block 26,415,552 (8 MEV transactions that once hit
 the 64-round limit) is kept as a fixture.
 
+**Other chains** (40 transactions each, November 2026; Ethereum's Osaka
+rules; fees set aside as above):
+
+| chain | blocks | compared | status | gas | logs | state | inconclusive | incomplete |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Arbitrum One | 524,687,038–524,875,554 | 35 | 35 | 35 | 35 | 35 | 2 | 3 |
+| BNB Chain | 133,819,273–134,008,670 | 38 | 38 | 38 | 38 | 38 | 0 | 2 |
+
+The two inconclusive Arbitrum transactions call ArbSys (`0x64`), which is
+reported as such rather than run; the incomplete ones read what their trace
+does not hold (an ancestor's block hash, an account the chain never
+touched). What this does not cover, and Inspect says: Arbitrum's
+precompiles, `block.number`, `BLOCKHASH` and `PREVRANDAO` (Ethereum's
+meanings here, not Arbitrum's), ArbOS's and BNB Chain's fee accounting and
+system transactions, and older blocks of either chain, which ran under the
+rules of their time. Other chains are not checked.
+
 ### Known limitations
 
 What a simulation does not model, each also stated in Inspect's output:
@@ -449,11 +502,13 @@ What a simulation does not model, each also stated in Inspect's output:
   proven".
 - **Not the chain the request will meet.** State is read at the latest block;
   the request runs in a later one, after other transactions. Block time is
-  assumed (+12 s), coinbase and randomness are the latest block's, no gas fee
+  assumed (+12 s on Ethereum, +1 s elsewhere), coinbase and randomness are
+  the latest block's (just before a transaction: its block's own), no gas fee
   is charged (`GASPRICE` and `BASEFEE` read 0) and the nonce is not checked,
   except for a deployment, whose address depends on it (above).
   Other chains run with Ethereum's latest rules (L2 rules such as OP Stack's
-  are not modelled).
+  are not modelled; what was checked on Arbitrum One and BNB Chain is under
+  "Other chains").
 - **Smart-account batches (`wallet_sendCalls`).** Each call runs as its own
   transaction from the account, so `msg.sender` and `tx.origin` are the
   account. A smart account, or a wallet using EIP-7702, actually runs a batch
@@ -497,8 +552,9 @@ What a simulation does not model, each also stated in Inspect's output:
   call into a low address that is no Ethereum precompile, or into an account
   whose code is the single byte `0xfe` (Arbitrum's precompile marker), makes
   that call inconclusive: neither a success nor a failure, and no effects
-  shown. Every non-Ethereum simulation also states that the chain's own rules
-  are not modelled and the chain is not validated.
+  shown. Every non-Ethereum simulation also states the rules it ran by and
+  how far they were checked on that chain: by replay on Arbitrum One and
+  BNB Chain (with what is still not modelled), not at all elsewhere.
 - **Limits.** More than 64 rounds or 3000 state reads make a simulation
   incomplete (said, never shown as a result). Replays skip block-start system
   calls (EIP-4788 beacon root, EIP-2935 block hashes) and blob transactions.
@@ -746,17 +802,39 @@ the SafeTx format covers Safe 1.1.1, a DELEGATECALL whose data reads as a
 token call is flagged, and Radiant's ownership transfer and every plain
 transaction showed nothing before the permission scan.
 
-### Historical replay: the whole product at each incident's block
+### Historical replay: the whole product at each incident's own position
 
 `inspect/incident_replay.rs` runs each corpus request through Inspect whole,
-with its "state at block" set to the block before the incident: the
-simulation and the signature's chain reads pinned to that block's hash, every
-RPC answer recorded from an archive node
+with its "state at" set to the incident transaction: the state it started
+from, its parent block's (every read pinned to that hash) with the block's
+earlier transactions laid over it from the node's trace. Every RPC answer is
+recorded from an archive node
 (`ELUME_RECORD_INCIDENTS=1 cargo test -p elume-core record_incident_replays -- --ignored`,
-`fixtures/incidents/replay/`) and replayed deterministically by
+`fixtures/incidents/replay/`; the block's trace kept up to the incident
+transaction, each contract's code stored once; a request the node did not
+answer fails the recording) and replayed deterministically by
 `incident_replays`. Each recording also holds the incident transaction's own
 state diff (`prestateTracer`, diff mode), against which every storage value
-the simulation changed is compared.
+the simulation changed is compared, and the state it started from as the
+node gives it (`prestateTracer`), and is also run at the block's start, for
+comparison.
+
+**The exact position, checked** (`exact_position_matches_the_nodes_prestate`).
+Every incident transaction comes after others in its block (index 8 to 282;
+Bybit's is number 117 of 202). For each, the state Inspect builds is
+checked against the node's own account of what the transaction started
+from: 228 values (accounts and storage slots) that the fold of the earlier
+transactions holds or that Inspect read from the parent block, all the
+node's. Then the drift of "the block before": of 594 reads a block-start
+replay made, 7 had changed earlier in the block, all native balances (the block's fee
+recipient, its header's `miner`, in five incidents; in Kevin Rose's, WETH's
+and `0x0000a26b…a719`'s), and none of the 22 reports changes between
+the two places: no finding, fact, effect or storage value. A small corpus:
+this says the block's start was close enough for these requests, not that
+it is in general, which is why the exact position is what is replayed. A
+node that does not trace blocks (`an_untraced_block_says_what_it_misses`)
+leaves the state at the block's start, said as inconclusive with the number
+of transactions missing.
 
 All 22 replay. What they show at their own block, asserted per fixture
 (`observed_at_block`):
@@ -789,11 +867,12 @@ is an observation, simulated or read on chain, on state an RPC returned
 (`observed_at_block`), not proven.
 
 Limits of this replay: contract checks are not part of it (they read current
-code and sources; their requests go unanswered here); the request runs at
-the block before, not at its position in the incident's block; the signer
+code and sources; their requests go unanswered here); the block's earlier
+transactions are taken from the node's trace, not run here; the signer
 of a Safe transaction is shown as its first owner (which owners signed is not
 established); and Radiant and Venus run under Ethereum's rules on chains
-whose own rules are not modelled (the output says so). As with the corpus,
+whose rules then were not checked (the sampled check of Arbitrum One and BNB
+Chain is of recent blocks; the output says so). As with the corpus,
 this shows what Inspect would have shown for these requests, not that it
 detects or prevents attacks.
 

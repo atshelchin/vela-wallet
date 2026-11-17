@@ -1,7 +1,9 @@
 //! The historical-attack corpus through the whole product, at each
-//! incident's own block: Inspect with its state set to the block before the
-//! incident (the simulation and the signature's chain reads pinned to that
-//! block's hash), every RPC answer recorded from an archive node.
+//! incident's own place in the chain: Inspect with its state set to just
+//! before the incident transaction in its block (the parent block's state,
+//! pinned to its hash, with what the block's earlier transactions changed
+//! from the node's trace), and, for comparison, to the block's start; every
+//! RPC answer recorded from an archive node.
 //!
 //!   ELUME_RECORD_INCIDENTS=1 cargo test -p elume-core record_incident_replays -- --ignored
 //!     (reads `alchemy_key` from .env, never prints it; writes
@@ -9,8 +11,8 @@
 //!   cargo test -p elume-core incident_replays -- --nocapture
 //!
 //! Not part of the replay: contract checks (they read the current code and
-//! sources; their HTTP is answered "not found" here), and what happened
-//! later in the incident's block.
+//! sources; their HTTP is answered "not found" here). The block's trace is
+//! recorded up to the incident transaction: nothing reads what follows it.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -47,21 +49,34 @@ fn key(method: &str, params: &str, chain_id: u64) -> String {
     format!("{chain_id} {method} {params}")
 }
 
-/// Inspect, whole, on `incident`'s request at the block before it; RPCs
-/// answered by `answer`. Also the simulation as run, when there was one.
+/// Where a replay puts the state.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Place {
+    /// Just before the incident transaction, in its block.
+    Exact,
+    /// At the start of its block: the block before's state.
+    BlockStart,
+}
+
+/// Inspect, whole, on `incident`'s request at `place`; RPCs answered by
+/// `answer`. Also the simulation as run, when there was one.
 fn drive(
     incident: &Value,
+    place: Place,
     answer: &mut dyn FnMut(u64, &str, &str) -> RpcResponse,
 ) -> (Report, Option<Simulation>, Option<safe_exec::SafeRun>) {
     let chain = incident["chainId"].as_u64().unwrap_or(1);
-    let at = incident["block"].as_u64().unwrap() - 1;
+    let at = match place {
+        Place::Exact => incident["tx"].as_str().unwrap().to_owned(),
+        Place::BlockStart => (incident["block"].as_u64().unwrap() - 1).to_string(),
+    };
     let mut model = Model::default();
     let _ = Inspect.update(
         Event::InputChanged(incident["request"].to_string()),
         &mut model,
     );
     let _ = Inspect.update(Event::ChainChanged(chain.to_string()), &mut model);
-    let _ = Inspect.update(Event::AtBlockChanged(at.to_string()), &mut model);
+    let _ = Inspect.update(Event::AtBlockChanged(at), &mut model);
     let mut pending = vec![Inspect.update(Event::Inspect, &mut model)];
     while let Some(mut cmd) = pending.pop() {
         loop {
@@ -147,7 +162,12 @@ fn live(chain_id: u64, method: &str, params: &str) -> RpcResponse {
             .args([
                 "-s",
                 "--max-time",
-                "30",
+                // A block's trace runs to megabytes.
+                if method == "debug_traceBlockByHash" {
+                    "300"
+                } else {
+                    "30"
+                },
                 "-X",
                 "POST",
                 "-H",
@@ -226,22 +246,52 @@ fn record_incident_replays() {
             answers.insert(key(method, params, chain), to_json(&r));
             r
         };
-        let _ = drive(&incident, &mut recording);
-        // What the incident's own transaction changed, for comparison.
+        let _ = drive(&incident, Place::Exact, &mut recording);
+        let _ = drive(&incident, Place::BlockStart, &mut recording);
+        // A request the node never answered is not a recording: run again.
+        let unanswered: Vec<&String> = answers
+            .iter()
+            .filter(|(_, v)| v.get("failed").is_some())
+            .map(|(k, _)| k)
+            .collect();
+        assert!(
+            unanswered.is_empty(),
+            "{id}: the archive node did not answer {unanswered:?}; record it again"
+        );
         let chain = incident["chainId"].as_u64().unwrap_or(1);
-        let params = json!([incident["tx"], { "tracer": "prestateTracer", "tracerConfig": { "diffMode": true } }]).to_string();
-        let chain_diff = to_json(&live(chain, "debug_traceTransaction", &params));
+        // The block's trace, up to and with the incident transaction: what
+        // follows it is never read.
+        let tx_key = key(
+            "eth_getTransactionByHash",
+            &json!([incident["tx"]]).to_string(),
+            chain,
+        );
+        let index = answers[&tx_key]["result"]["transactionIndex"]
+            .as_str()
+            .and_then(|h| usize::from_str_radix(h.trim_start_matches("0x"), 16).ok())
+            .expect("the transaction's index");
+        for (k, v) in &mut answers {
+            if k.contains(" debug_traceBlockByHash ")
+                && let Some(entries) = v.get_mut("result").and_then(Value::as_array_mut)
+            {
+                entries.truncate(index + 1);
+            }
+        }
+        // What the incident's own transaction changed, for comparison, and
+        // the state it started from, as the node gives it.
+        let tracer = |diff: bool| {
+            json!([incident["tx"], { "tracer": "prestateTracer", "tracerConfig": { "diffMode": diff } }]).to_string()
+        };
+        let chain_diff = to_json(&live(chain, "debug_traceTransaction", &tracer(true)));
+        let chain_prestate = to_json(&live(chain, "debug_traceTransaction", &tracer(false)));
         let recorded = json!({
             "at_block": incident["block"].as_u64().unwrap() - 1,
+            "index": index,
             "answers": answers,
-            "chain_diff": chain_diff
+            "chain_diff": chain_diff,
+            "chain_prestate": chain_prestate
         });
-        let mut gz = flate2::write::GzEncoder::new(
-            std::fs::File::create(format!("{}/{id}.json.gz", replay_dir())).unwrap(),
-            flate2::Compression::best(),
-        );
-        gz.write_all(recorded.to_string().as_bytes()).unwrap();
-        gz.finish().unwrap();
+        write_recording(&id, recorded);
         println!("recorded {id}: {} answers", answers.len());
     }
 }
@@ -260,18 +310,87 @@ pub(super) type Replayed = (
 );
 
 pub(super) fn replayed() -> Vec<Replayed> {
+    replayed_at(Place::Exact)
+}
+
+/// The recording of one incident.
+fn recording(id: &str) -> Option<Value> {
+    let file = std::fs::File::open(format!("{}/{id}.json.gz", replay_dir())).ok()?;
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(file)
+        .read_to_string(&mut text)
+        .unwrap();
+    let mut recorded: Value = serde_json::from_str(&text).unwrap();
+    if let Some(Value::Array(codes)) = recorded.as_object_mut().and_then(|m| m.remove("codes")) {
+        codes_in(&mut recorded, &mut |code| {
+            if let Some(i) = code.strip_prefix('@').and_then(|n| n.parse::<usize>().ok()) {
+                *code = codes[i].as_str().unwrap().to_owned();
+            }
+        });
+    }
+    Some(recorded)
+}
+
+/// Every `"code"` string in `v`, wherever it is (traces list each
+/// account's code under that key).
+fn codes_in(v: &mut Value, f: &mut dyn FnMut(&mut String)) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                match x {
+                    Value::String(code) if k == "code" => f(code),
+                    _ => codes_in(x, f),
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| codes_in(x, f)),
+        _ => {}
+    }
+}
+
+/// Writes a recording, each contract's code stored once (`codes`) and
+/// referred to as `@<index>`: a block's trace repeats the code of every
+/// contract each transaction touched. [`recording`] restores it exactly.
+fn write_recording(id: &str, mut recorded: Value) {
+    let mut codes: Vec<String> = Vec::new();
+    let mut index: BTreeMap<String, usize> = BTreeMap::new();
+    codes_in(&mut recorded, &mut |code| {
+        if code.len() > 2 {
+            let i = *index.entry(code.clone()).or_insert_with(|| {
+                codes.push(code.clone());
+                codes.len() - 1
+            });
+            *code = format!("@{i}");
+        }
+    });
+    recorded["codes"] = json!(codes);
+    let mut gz = flate2::write::GzEncoder::new(
+        std::fs::File::create(format!("{}/{id}.json.gz", replay_dir())).unwrap(),
+        flate2::Compression::best(),
+    );
+    gz.write_all(recorded.to_string().as_bytes()).unwrap();
+    gz.finish().unwrap();
+}
+
+/// Rewrites every recording in the current encoding (no new answers).
+#[test]
+#[ignore = "rewrites fixtures"]
+fn repack_incident_replays() {
+    for incident in incidents() {
+        let id = incident["id"].as_str().unwrap();
+        if let Some(r) = recording(id) {
+            write_recording(id, r);
+        }
+    }
+}
+
+fn replayed_at(place: Place) -> Vec<Replayed> {
     let mut out = Vec::new();
     for incident in incidents() {
         let id = incident["id"].as_str().unwrap();
-        let path = format!("{}/{id}.json.gz", replay_dir());
-        let Ok(file) = std::fs::File::open(&path) else {
+        let Some(recorded) = recording(id) else {
             continue;
         };
-        let mut text = String::new();
-        flate2::read::GzDecoder::new(file)
-            .read_to_string(&mut text)
-            .unwrap();
-        let recorded: Value = serde_json::from_str(&text).unwrap();
         let answers = recorded["answers"].as_object().unwrap().clone();
         let mut replay = |chain: u64, method: &str, params: &str| {
             answers.get(&key(method, params, chain)).map_or(
@@ -281,7 +400,7 @@ pub(super) fn replayed() -> Vec<Replayed> {
                 from_json,
             )
         };
-        let (report, simulation, safe) = drive(&incident, &mut replay);
+        let (report, simulation, safe) = drive(&incident, place, &mut replay);
         let chain_diff = recorded["chain_diff"]["result"].clone();
         out.push((incident, report, simulation, safe, chain_diff));
     }
@@ -393,9 +512,9 @@ fn incident_replays() {
                 .unwrap_or_default();
             assert!(
                 read_at.starts_with(&format!(
-                    "block {} ",
-                    incident["block"].as_u64().unwrap() - 1
-                )),
+                    "just before transaction {}, number ",
+                    incident["tx"].as_str().unwrap().to_ascii_lowercase()
+                )) && read_at.contains(&format!(" in block {} ", incident["block"])),
                 "{id}: {read_at}"
             );
             let domain = chain
@@ -428,6 +547,14 @@ fn incident_replays() {
                 .map(|f| f.value.clone())
                 .unwrap_or_default();
             assert_eq!(outcome, "succeeds", "{id}: the mined transaction succeeded");
+            // Run in the incident's own block, and said so.
+            assert!(
+                sim.unsupported
+                    .iter()
+                    .any(|u| u.title == "Fees, nonce and block"
+                        && u.detail.contains("its own header's")),
+                "{id}: the block's header is not named as the transaction's own"
+            );
             if incident["kind"] == "safe" {
                 // Run through the Safe's own execTransaction, never the
                 // emulation: its checks passed, with the approvals assumed.
@@ -489,13 +616,10 @@ fn incident_replays() {
 
 /// The recorded answers for one incident.
 fn recorded_answers(id: &str) -> serde_json::Map<String, Value> {
-    let file = std::fs::File::open(format!("{}/{id}.json.gz", replay_dir())).unwrap();
-    let mut text = String::new();
-    flate2::read::GzDecoder::new(file)
-        .read_to_string(&mut text)
-        .unwrap();
-    let recorded: Value = serde_json::from_str(&text).unwrap();
-    recorded["answers"].as_object().unwrap().clone()
+    recording(id).unwrap()["answers"]
+        .as_object()
+        .unwrap()
+        .clone()
 }
 
 /// The incident with its SafeTx changed by `edit` (message, domain) and,
@@ -559,7 +683,7 @@ fn safe_execution_path_decides_what_can_execute() {
                 from_json,
             )
         };
-        let (report, _, safe) = drive(incident, &mut answer);
+        let (report, _, safe) = drive(incident, Place::Exact, &mut answer);
         let sim = report.simulation.expect("a simulation section");
         let titles = |f: &[Finding]| f.iter().map(|x| x.title.clone()).collect::<Vec<_>>();
         for r in sim
@@ -667,4 +791,329 @@ fn safe_execution_path_decides_what_can_execute() {
     for line in table {
         println!("SAFE PATH {line}");
     }
+}
+
+/// What a report says, flattened, without the lines that only name where
+/// its state was read: to see what the place changes.
+fn said(report: &Report) -> Vec<String> {
+    const PLACE: [&str; 3] = ["State read at", "Run in", "Earlier in the block"];
+    let mut out = Vec::new();
+    if let Some(chain) = report.signature.as_ref().and_then(|s| s.chain.as_ref()) {
+        for f in chain
+            .facts
+            .iter()
+            .filter(|f| f.label != "Read at" && !PLACE.contains(&f.label.as_str()))
+        {
+            out.push(format!("chain fact {}: {}", f.label, f.value));
+        }
+        for f in &chain.findings {
+            out.push(format!("chain finding {}", f.title));
+        }
+    }
+    if let Some(sim) = &report.simulation {
+        for f in sim
+            .facts
+            .iter()
+            .filter(|f| !PLACE.contains(&f.label.as_str()))
+        {
+            out.push(format!("sim fact {}: {}", f.label, f.value));
+        }
+        for r in &sim.observed {
+            out.push(format!("observed {} {} {}", r.account, r.asset, r.change));
+        }
+        for m in &sim.movements {
+            out.push(format!(
+                "movement {} {} {} -> {} {}",
+                m.event, m.asset, m.from, m.to, m.amount
+            ));
+        }
+        for r in &sim.storage {
+            out.push(format!(
+                "storage {} {}: {} -> {}",
+                r.account, r.slot, r.before, r.after
+            ));
+        }
+        for (kind, list) in [
+            ("risk", &sim.risks),
+            ("heuristic", &sim.heuristics),
+            ("unsupported", &sim.unsupported),
+            ("inference", &sim.inferences),
+        ] {
+            for f in list {
+                out.push(format!("{kind} {}", f.title));
+            }
+        }
+    }
+    out
+}
+
+/// The state just before each incident transaction, as Inspect builds it
+/// (the parent block's state, with the block's earlier transactions laid
+/// over it from the node's trace), against the node's own account of that
+/// state (`prestateTracer` on the incident transaction): every value the
+/// transaction started from that the trace's fold holds, and every one that
+/// Inspect read from the parent block, must be the node's. Then how far
+/// "the block before" drifts: the reads a block-start replay made that the
+/// block's earlier transactions had changed, and what the report says
+/// differently at the two places.
+#[test]
+fn exact_position_matches_the_nodes_prestate() {
+    use crate::clear_signing::value::{decode_hex, hex};
+    let word = |v: &str| {
+        let b = decode_hex(v).unwrap();
+        let mut w = [0u8; 32];
+        w[32 - b.len()..].copy_from_slice(&b);
+        w
+    };
+    let exact: BTreeMap<String, Replayed> = replayed_at(Place::Exact)
+        .into_iter()
+        .map(|r| (r.0["id"].as_str().unwrap().to_owned(), r))
+        .collect();
+    let start: BTreeMap<String, Replayed> = replayed_at(Place::BlockStart)
+        .into_iter()
+        .map(|r| (r.0["id"].as_str().unwrap().to_owned(), r))
+        .collect();
+    assert_eq!(exact.len(), 22);
+    let (mut all_checked, mut all_drift, mut all_reads, mut changed_reports) = (0, 0, 0, 0);
+    for (id, (incident, report, ..)) in &exact {
+        let recorded = recording(id).unwrap();
+        let chain = incident["chainId"].as_u64().unwrap_or(1);
+        let index = usize::try_from(recorded["index"].as_u64().unwrap()).unwrap();
+        let answers = recorded["answers"].as_object().unwrap();
+        let trace = answers
+            .iter()
+            .find(|(k, _)| k.starts_with(&format!("{chain} debug_traceBlockByHash ")))
+            .map(|(_, v)| v["result"].as_array().unwrap().clone())
+            .unwrap_or_else(|| panic!("{id}: no block trace recorded"));
+        let overlay = crate::simulate::fold(&trace[..index]).unwrap();
+        // The parent block's hash, as the reads are pinned to it.
+        let parent = answers
+            .iter()
+            .find(|(k, v)| {
+                k.starts_with(&format!("{chain} eth_getBlockByHash "))
+                    && v["result"]["number"]
+                        .as_str()
+                        .and_then(|n| u64::from_str_radix(&n[2..], 16).ok())
+                        == Some(incident["block"].as_u64().unwrap() - 1)
+            })
+            .map(|(_, v)| v["result"]["hash"].as_str().unwrap().to_owned())
+            .unwrap_or_else(|| panic!("{id}: no parent block recorded"));
+        let pin = json!({ "blockHash": parent });
+        let read = |method: &str, params: Value| -> Option<String> {
+            answers
+                .get(&key(method, &params.to_string(), chain))
+                .and_then(|v| v["result"].as_str().map(str::to_ascii_lowercase))
+        };
+        // Every value the node says the transaction started from.
+        let prestate = recorded["chain_prestate"]["result"].as_object().unwrap();
+        let (mut by_fold, mut by_parent, mut unread, mut wrong) = (0, 0, 0, Vec::new());
+        let quantity = |s: &str| {
+            num_bigint::BigUint::parse_bytes(s.trim_start_matches("0x").as_bytes(), 16)
+                .unwrap_or_default()
+        };
+        for (addr, acc) in prestate {
+            let a: [u8; 20] = decode_hex(addr).unwrap().try_into().unwrap();
+            let balance = quantity(acc["balance"].as_str().unwrap_or("0x0"));
+            let nonce = acc["nonce"].as_u64().unwrap_or(0);
+            let code = acc["code"]
+                .as_str()
+                .map_or_else(Vec::new, |c| decode_hex(c).unwrap());
+            if let Some(o) = overlay.accounts.get(&a) {
+                by_fold += 1;
+                if (o.balance.clone(), o.nonce, o.code.clone())
+                    != (balance.clone(), nonce, code.clone())
+                {
+                    wrong.push(format!("{addr} account (fold)"));
+                }
+            } else if let Some(b) = read("eth_getBalance", json!([hex(&a), pin])) {
+                by_parent += 1;
+                let n =
+                    read("eth_getTransactionCount", json!([hex(&a), pin])).map(|n| quantity(&n));
+                if quantity(&b) != balance || n != Some(nonce.into()) {
+                    wrong.push(format!("{addr} account (parent read)"));
+                }
+            } else {
+                unread += 1;
+            }
+            for (slot, v) in acc["storage"].as_object().into_iter().flatten() {
+                let (s, v) = (word(slot), word(v.as_str().unwrap()));
+                if let Some(o) = overlay
+                    .storage
+                    .get(&(a, s))
+                    .copied()
+                    .or_else(|| overlay.cleared.contains(&a).then_some([0; 32]))
+                {
+                    by_fold += 1;
+                    if o != v {
+                        wrong.push(format!("{addr} slot {slot} (fold)"));
+                    }
+                } else if let Some(x) = read("eth_getStorageAt", json!([hex(&a), hex(&s), pin])) {
+                    by_parent += 1;
+                    if word(&x) != v {
+                        wrong.push(format!("{addr} slot {slot} (parent read)"));
+                    }
+                } else {
+                    unread += 1;
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{id}: not the node's prestate: {wrong:?}");
+        all_checked += by_fold + by_parent;
+
+        // Drift: reads pinned to the parent that the earlier transactions
+        // had changed by the time the incident transaction ran (only a
+        // block-start run reads those; the exact run takes them from the fold).
+        let (mut reads, mut drift) = (0, Vec::new());
+        for (k, v) in answers {
+            let Some(rest) = k.strip_prefix(&format!("{chain} ")) else {
+                continue;
+            };
+            let Some((method, params)) = rest.split_once(' ') else {
+                continue;
+            };
+            let p: Value = serde_json::from_str(params).unwrap();
+            if p.as_array().and_then(|a| a.last()) != Some(&pin) {
+                continue;
+            }
+            let Some(x) = v["result"].as_str() else {
+                continue;
+            };
+            let Some(a) = p[0]
+                .as_str()
+                .and_then(decode_hex)
+                .and_then(|b| <[u8; 20]>::try_from(b).ok())
+            else {
+                continue;
+            };
+            reads += 1;
+            let now = match method {
+                "eth_getStorageAt" => {
+                    let s = word(p[1].as_str().unwrap());
+                    overlay
+                        .storage
+                        .get(&(a, s))
+                        .copied()
+                        .or_else(|| overlay.cleared.contains(&a).then_some([0; 32]))
+                        .map(|o| (o != word(x)).then(|| format!("{} slot {}", hex(&a), hex(&s))))
+                }
+                "eth_getBalance" => overlay
+                    .accounts
+                    .get(&a)
+                    .map(|o| (o.balance != quantity(x)).then(|| format!("{} balance", hex(&a)))),
+                "eth_getTransactionCount" => overlay.accounts.get(&a).map(|o| {
+                    (num_bigint::BigUint::from(o.nonce) != quantity(x))
+                        .then(|| format!("{} nonce", hex(&a)))
+                }),
+                "eth_getCode" => overlay.accounts.get(&a).map(|o| {
+                    (o.code != decode_hex(x).unwrap_or_default())
+                        .then(|| format!("{} code", hex(&a)))
+                }),
+                _ => None,
+            };
+            if let Some(Some(d)) = now {
+                drift.push(d);
+            }
+        }
+        all_reads += reads;
+        all_drift += drift.len();
+
+        // What the report says differently at the block's start.
+        let here = said(report);
+        let there = said(&start[id].1);
+        let only_exact: Vec<&String> = here.iter().filter(|l| !there.contains(l)).collect();
+        let only_start: Vec<&String> = there.iter().filter(|l| !here.contains(l)).collect();
+        if !only_exact.is_empty() || !only_start.is_empty() {
+            changed_reports += 1;
+        }
+        println!(
+            "POSITION {id:<38} tx {} of block {}: {} earlier transactions folded ({} accounts, {} slots); \
+             prestate: {by_fold} from the fold, {by_parent} from parent reads, all the node's ({unread} not read); \
+             drift: {} of {reads} parent reads changed earlier in the block{}",
+            index + 1,
+            incident["block"],
+            overlay.transactions,
+            overlay.accounts.len(),
+            overlay.storage.len(),
+            drift.len(),
+            if drift.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", drift.join(", "))
+            }
+        );
+        for l in only_start {
+            println!("POSITION   └ block start only: {l}");
+        }
+        for l in only_exact {
+            println!("POSITION   └ exact only:       {l}");
+        }
+    }
+    println!(
+        "POSITION total: {all_checked} prestate values checked, all the node's; {all_drift} of {all_reads} \
+         block-start reads stale; {changed_reports} of 22 reports differ"
+    );
+}
+
+/// A node that does not trace blocks: the state is the block's start, and
+/// every view says the earlier transactions are missing from it, as an
+/// uncertainty, never as the state just before the transaction.
+#[test]
+fn an_untraced_block_says_what_it_misses() {
+    let id = "wazirx-2024";
+    let incident = incidents().into_iter().find(|i| i["id"] == id).unwrap();
+    let answers = recorded_answers(id);
+    let mut answer = |chain: u64, method: &str, params: &str| {
+        if method == "debug_traceBlockByHash" {
+            return RpcResponse::Error {
+                code: -32601,
+                message: "the method debug_traceBlockByHash does not exist".into(),
+            };
+        }
+        // Without the trace, the run reads what the trace would have
+        // supplied (the block's fee recipient): unrecorded, so answered as
+        // an empty account. This checks what the views say, not values.
+        answers.get(&key(method, params, chain)).map_or_else(
+            || match method {
+                "eth_getCode" => RpcResponse::Result {
+                    json: "\"0x\"".into(),
+                },
+                "eth_getBalance" | "eth_getTransactionCount" | "eth_getStorageAt" => {
+                    RpcResponse::Result {
+                        json: "\"0x0\"".into(),
+                    }
+                }
+                _ => RpcResponse::Failed {
+                    reason: "not recorded".into(),
+                },
+            },
+            from_json,
+        )
+    };
+    let (report, simulation, _) = drive(&incident, Place::Exact, &mut answer);
+    let sim = report.simulation.unwrap();
+    let earlier = sim
+        .facts
+        .iter()
+        .find(|f| f.label == "Earlier in the block")
+        .expect("the earlier transactions are named");
+    assert!(
+        earlier
+            .value
+            .starts_with("not applied: the 21 transactions before it"),
+        "{}",
+        earlier.value
+    );
+    assert!(
+        matches!(earlier.basis, Basis::Inconclusive { .. }),
+        "{:?}",
+        earlier.basis
+    );
+    let position = simulation.unwrap().position.unwrap();
+    assert!(position.before.is_err());
+    // The run still happens, on the block's start, and says so.
+    assert!(
+        sim.facts
+            .iter()
+            .any(|f| f.label == "Outcome" && f.value == "succeeds")
+    );
 }

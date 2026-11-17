@@ -941,7 +941,16 @@ fn drive(node: &Node, calls: Vec<Call>) -> Simulation {
         ..Settings::default()
     };
     let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
-        let sim = simulate(&ctx, &settings, 1, &calls, &[], None, Event::Progress).await;
+        let sim = simulate(
+            &ctx,
+            &settings,
+            1,
+            &calls,
+            &[],
+            &At::Latest,
+            Event::Progress,
+        )
+        .await;
         ctx.send_event(Event::Done(Box::new(sim)));
     });
     let mut events = Vec::new();
@@ -985,7 +994,16 @@ fn drive_read(node: &Node, calls: Vec<Call>, accounts: Vec<[u8; 20]>) -> Result<
         ..Settings::default()
     };
     let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
-        let r = read(&ctx, &settings, 1, &calls, &accounts, None, Event::Progress).await;
+        let r = read(
+            &ctx,
+            &settings,
+            1,
+            &calls,
+            &accounts,
+            &At::Latest,
+            Event::Progress,
+        )
+        .await;
         ctx.send_event(Event::Read(Box::new(r)));
     });
     let mut events = Vec::new();
@@ -1936,6 +1954,7 @@ fn env_of(header: &Value) -> Env {
         stop_on_failure: false,
         max_rounds: 0,
         max_reads: 0,
+        before: None,
     }
 }
 
@@ -1996,10 +2015,46 @@ impl TraceVerdict {
     }
 }
 
+/// BNB Chain's system address, where it credits transaction fees.
+const BNB_SYSTEM: [u8; 20] = {
+    let mut a = [0xff; 20];
+    a[19] = 0xfe;
+    a
+};
+
 fn replay_trace(case: &Value) -> TraceVerdict {
-    let (pre, _) = trace_prestate(case);
+    let (mut pre, _) = trace_prestate(case);
     let env = env_of(&case["header"]);
-    let (outcome, needs) = evm::run(&pre, &env, 1, &[call_of(&case["tx"])], &[]);
+    // A sample from another chain (chains.mjs) names it.
+    let chain_id = case["chainId"].as_u64().unwrap_or(1);
+    // BNB Chain's fee recipient is not compared: its archive node's traces
+    // credit the fee to the system address for some transactions and to no
+    // one for others (the sender still pays), so they cannot validate it.
+    // The validator's account, which the replay credits, is given empty
+    // where the trace never read it. Everything else is compared.
+    //
+    // Arbitrum's fee accounting is ArbOS's, not the EVM's: the base fee goes
+    // to its network fee account, L1 data pricing lives in ArbOS's state,
+    // and the sender also pays for L1 data (`gasUsedForL1` at the price).
+    // Those accounts are not compared; the sender's balance is, with that
+    // L1 fee taken off the replay's.
+    let addr = |h: &str| -> [u8; 20] { decode_hex(h).unwrap().try_into().unwrap() };
+    let (unpaid, l1_fee): (Vec<[u8; 20]>, BigUint) = match chain_id {
+        56 => {
+            pre.accounts.entry(env.coinbase).or_default();
+            (vec![env.coinbase, BNB_SYSTEM], BigUint::default())
+        }
+        42161 => (
+            vec![
+                env.coinbase,
+                addr("0xa4b00000000000000000000000000000000000f6"),
+                addr("0xa4b05fffffffffffffffffffffffffffffffffff"),
+            ],
+            quantity_of(&case["receipt"]["gasUsedForL1"]) * quantity_of(&case["tx"]["gasPrice"]),
+        ),
+        _ => (Vec::new(), BigUint::default()),
+    };
+    let (outcome, needs) = evm::run(&pre, &env, chain_id, &[call_of(&case["tx"])], &[]);
     if let Some(first) = needs.iter().next() {
         return TraceVerdict::Incomplete(format!(
             "the traced prestate lacks {} item(s), e.g. {first:?}",
@@ -2025,7 +2080,13 @@ fn replay_trace(case: &Value) -> TraceVerdict {
     if ok != chain_ok {
         d.status = Some(format!("{ok} vs {chain_ok}"));
     }
-    let want_gas = u64::try_from(quantity_of(&receipt["gasUsed"])).unwrap();
+    // Arbitrum's gasUsed includes gas charged for L1 data (`gasUsedForL1`),
+    // which no EVM execution spends: compared without it.
+    let want_gas = u64::try_from(quantity_of(&receipt["gasUsed"])).unwrap()
+        - receipt
+            .get("gasUsedForL1")
+            .filter(|v| !v.is_null())
+            .map_or(0, |v| u64::try_from(quantity_of(v)).unwrap());
     if gas != want_gas {
         d.gas = Some(format!("{gas} vs {want_gas}"));
     }
@@ -2033,7 +2094,27 @@ fn replay_trace(case: &Value) -> TraceVerdict {
     if logs != want_logs {
         d.logs = Some(format!("{} vs {} logs", logs.len(), want_logs.len()));
     }
-    let state = compare_state(&outcome.diffs[0], &case["stateDiff"]);
+    let mut ours = outcome.diffs[0].clone();
+    if l1_fee > BigUint::default()
+        && let Some(sender) = address_of(&case["tx"]["from"])
+        && let Some((_, after)) = ours
+            .accounts
+            .get_mut(&sender)
+            .and_then(|d| d.balance.as_mut())
+    {
+        *after -= &l1_fee;
+    }
+    let mut traced = case["stateDiff"].clone();
+    for a in &unpaid {
+        ours.accounts.remove(a);
+        let k = hex(a);
+        for side in ["pre", "post"] {
+            if let Some(m) = traced[side].as_object_mut() {
+                m.retain(|x, _| !x.eq_ignore_ascii_case(&k));
+            }
+        }
+    }
+    let state = compare_state(&ours, &traced);
     if !state.is_empty() {
         d.state = Some(state.join(", "));
     }
@@ -2808,5 +2889,53 @@ fn replay_regression_fixtures() {
                 "{name}: a transaction before the target no longer matches"
             );
         }
+    }
+}
+
+/// Ethereum's rules, as elume runs them, on Arbitrum One and BNB Chain:
+/// 40 transactions sampled uniformly from each (rust/tools/sim-replay
+/// chains.mjs; `fixtures/chains/`), replayed on their traced prestate and
+/// compared with what each chain recorded, every dimension apart. Fees are
+/// the chains' own accounting (ArbOS's accounts and L1 data fee; BNB's
+/// system address) and are set aside as `replay_trace` says; everything
+/// else must match. The counts here are the ones Inspect's "Chain rules"
+/// fact states: a change to either must change both.
+#[test]
+fn other_chains_replay_as_their_traces_record() {
+    use std::io::Read;
+    for (name, want_matched, want_inconclusive) in [("arbitrum-one", 35, 2), ("bnb-chain", 38, 0)] {
+        let path = format!(
+            "{}/src/simulate/fixtures/chains/{name}.jsonl.gz",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap())
+            .read_to_string(&mut text)
+            .unwrap();
+        let (mut matched, mut mismatched, mut incomplete, mut inconclusive) = (0, Vec::new(), 0, 0);
+        for line in text.lines().filter(|l| !l.is_empty()) {
+            let case: Value = serde_json::from_str(line).unwrap();
+            match replay_trace(&case) {
+                TraceVerdict::Compared(d) if d.all_match() => matched += 1,
+                TraceVerdict::Compared(d) => {
+                    mismatched.push(format!("{}: {}", case["tx"]["hash"], d.describe()))
+                }
+                TraceVerdict::Incomplete(_) => incomplete += 1,
+                TraceVerdict::Inconclusive(r) => {
+                    // Only Arbitrum's precompiles, named.
+                    assert!(r.contains("chain-specific precompile"), "{name}: {r}");
+                    inconclusive += 1;
+                }
+            }
+        }
+        assert!(mismatched.is_empty(), "{name}: {mismatched:?}");
+        assert_eq!(
+            (matched, inconclusive),
+            (want_matched, want_inconclusive),
+            "{name}"
+        );
+        println!(
+            "CHAINS {name}: {matched} matched in full, {inconclusive} inconclusive, {incomplete} incomplete (the trace lacks what the replay reads), of 40"
+        );
     }
 }

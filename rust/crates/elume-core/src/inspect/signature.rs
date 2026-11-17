@@ -2257,6 +2257,27 @@ pub(crate) fn chain_view(
                 ),
                 basis: basis.clone(),
             });
+            // Safe's own contracts, by their code.
+            if let Some(d) = super::safe_deployments::by_code(code) {
+                v.facts.push(Fact {
+                    label: format!("{role}, by its code"),
+                    value: format!(
+                        "{}: its code is that of the published {} deployment ({}){}",
+                        d.describe(),
+                        d.kind,
+                        d.address,
+                        if value::hex(a) == d.address {
+                            ", and this is that address"
+                        } else {
+                            ", deployed again here"
+                        }
+                    ),
+                    basis: Basis::verified(
+                        "the code's keccak256, computed here, equals the hash safe-deployments publishes for that \
+                         deployment (each checked against its code on Ethereum mainnet, November 2026)",
+                    ),
+                });
+            }
         }
     }
 
@@ -2298,6 +2319,41 @@ pub(crate) fn chain_view(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn multisend_batches_are_read_call_by_call() {
+        // Two packed calls: a CALL to 0x…11 with 4 bytes, a DELEGATECALL to 0x…22 with none.
+        let mut packed = vec![0u8];
+        packed.extend([0u8; 19]);
+        packed.push(0x11);
+        packed.extend([0u8; 32]);
+        let mut len = [0u8; 32];
+        len[31] = 4;
+        packed.extend(len);
+        packed.extend([0xaa; 4]);
+        packed.push(1);
+        packed.extend([0u8; 19]);
+        packed.push(0x22);
+        packed.extend([0u8; 64]);
+        let mut data = vec![0x8d, 0x80, 0xff, 0x0a];
+        let mut w = [0u8; 32];
+        w[31] = 0x20;
+        data.extend(w);
+        let mut n = [0u8; 32];
+        n[31] = u8::try_from(packed.len()).unwrap();
+        data.extend(n);
+        data.extend(&packed);
+        data.resize(data.len().div_ceil(32) * 32 + 4, 0);
+        let ops = super::multisend_ops(&data).unwrap();
+        let mut a = [0u8; 20];
+        a[19] = 0x11;
+        let mut b = [0u8; 20];
+        b[19] = 0x22;
+        assert_eq!(ops, vec![(0, a, Some([0xaa; 4])), (1, b, None)]);
+        assert!(super::multisend_ops(&[0x12, 0x34, 0x56, 0x78]).is_none());
+        // A call whose data runs past the end is not a batch.
+        let cut = &data[..data.len() - 40];
+        assert!(super::multisend_ops(cut).is_none());
+    }
     use super::*;
 
     const SIGNER: &str = "0x1111111111111111111111111111111111111111";
@@ -2624,4 +2680,157 @@ mod on_chain {
             );
         }
     }
+}
+
+/// What one of Safe's own libraries does when a Safe DELEGATECALLs it, as
+/// it is published to be used; `None` for a contract not meant for it.
+fn library_role(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "MultiSendCallOnly" => {
+            "runs the batch's calls one after another, each from the Safe, and refuses the whole batch if any of \
+             them is a DELEGATECALL"
+        }
+        "MultiSend" => "runs the batch's calls one after another, each from the Safe",
+        "SignMessageLib" => {
+            "marks a message as signed by the Safe (for EIP-1271 checks), in the Safe's storage"
+        }
+        "CreateCall" => "deploys a contract, with the Safe as its deployer",
+        "SafeMigration" => {
+            "switches the Safe to another published Safe singleton, and may set its fallback handler"
+        }
+        "SafeToL2Migration" => "switches the Safe to the L2 version of its singleton",
+        _ => return None,
+    })
+}
+
+/// MultiSend's packed calls in `data` (a `multiSend(bytes)` call): each
+/// call's operation and target; `None` if it is not one.
+/// One MultiSend call: operation, target, selector.
+type Packed = (u8, [u8; 20], Option<[u8; 4]>);
+
+fn multisend_ops(data: &[u8]) -> Option<Vec<Packed>> {
+    if data.get(..4) != Some(&[0x8d, 0x80, 0xff, 0x0a][..]) {
+        return None;
+    }
+    let word = |at: usize| -> Option<usize> {
+        let w = data.get(4 + at..4 + at + 32)?;
+        if w[..24].iter().any(|b| *b != 0) {
+            return None;
+        }
+        usize::try_from(u64::from_be_bytes(w[24..].try_into().ok()?)).ok()
+    };
+    let offset = word(0)?;
+    let length = word(offset)?;
+    let packed = data.get(4 + offset + 32..4 + offset + 32 + length)?;
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < packed.len() {
+        let head = packed.get(at..at + 85)?;
+        let n = usize::try_from(BigUint::from_bytes_be(&head[53..85])).ok()?;
+        let selector = (n >= 4)
+            .then(|| packed.get(at + 85..at + 89).and_then(|s| s.try_into().ok()))
+            .flatten();
+        out.push((head[0], head[1..21].try_into().ok()?, selector));
+        at += 85 + n;
+        if at > packed.len() {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+/// A SafeTx DELEGATECALLing one of Safe's own libraries, recognized by its
+/// code read on chain: the request-only "DELEGATECALL" risk becomes an
+/// effect saying which library it is and what it does. Not for a MultiSend
+/// whose batch itself holds a DELEGATECALL (that code is not identified),
+/// nor before the chain has answered.
+pub(crate) fn explain_library(
+    sig: &mut SignatureSection,
+    plan: &ChainPlan,
+    read: &simulate::StateRead,
+    call: &SafeCall,
+) {
+    if !call.delegate {
+        return;
+    }
+    let Some(code) = plan
+        .roles
+        .iter()
+        .position(|r| r == "The call's target")
+        .and_then(|i| read.accounts.get(i))
+        .map(|a| &a.code)
+    else {
+        return;
+    };
+    let Some(d) = super::safe_deployments::by_code(code) else {
+        return;
+    };
+    let Some(role) = library_role(d.name) else {
+        return;
+    };
+    let mut detail = format!(
+        "The target's code is {} (its hash is the one safe-deployments publishes): a library Safe publishes to be \
+         DELEGATECALLed, which {role}. It runs as the Safe, so what it does is done by the Safe itself.",
+        d.describe()
+    );
+    if d.name == "MultiSend" || d.name == "MultiSendCallOnly" {
+        let Some(ops) = multisend_ops(&call.data) else {
+            return;
+        };
+        if d.name == "MultiSend" && ops.iter().any(|(op, ..)| *op == 1) {
+            // A DELEGATECALL inside the batch runs code not identified here.
+            return;
+        }
+        detail.push_str(&format!(
+            " The batch holds {} call{}, none a DELEGATECALL; the simulation shows what they do.",
+            ops.len(),
+            if ops.len() == 1 { "" } else { "s" }
+        ));
+        // Calls in the batch to the Safe's own management, as if direct.
+        let mut names: Vec<&str> = Vec::new();
+        for (_, target, selector) in &ops {
+            if *target != call.safe {
+                continue;
+            }
+            if let Some(name) = selector.and_then(|sel| {
+                SAFE_SELF_CALLS
+                    .iter()
+                    .find(|f| keccak(f.as_bytes())[..4] == sel)
+            }) && !names.contains(name)
+            {
+                names.push(name);
+            }
+        }
+        if !names.is_empty()
+            && !sig
+                .risks
+                .iter()
+                .any(|r| r.title == "Changes the Safe itself")
+        {
+            sig.risks.push(Finding {
+                title: "Changes the Safe itself".into(),
+                detail: format!(
+                    "{} in the batch {} to the Safe's own {}: {} who controls the Safe or what can act for it.",
+                    if names.len() == 1 { "A call" } else { "Calls" },
+                    if names.len() == 1 { "is" } else { "are" },
+                    names.join(", "),
+                    if names.len() == 1 { "it changes" } else { "they change" }
+                ),
+                basis: signed(),
+            });
+        }
+    }
+    let before = sig.risks.len();
+    sig.risks.retain(|r| r.title != "DELEGATECALL");
+    if sig.risks.len() == before {
+        return;
+    }
+    sig.effects.push(Finding {
+        title: format!("DELEGATECALL to {}", d.describe()),
+        detail,
+        basis: Basis::verified(
+            "the target's code, read on chain, hashed here and found among Safe's published deployments \
+             (safe-deployments, each checked against mainnet); the call's operation read from the signed message",
+        ),
+    });
 }

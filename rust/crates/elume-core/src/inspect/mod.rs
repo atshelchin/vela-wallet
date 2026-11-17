@@ -33,6 +33,7 @@ mod flow_tests;
 mod permissions;
 mod rendering;
 mod report;
+mod safe_deployments;
 mod safe_exec;
 mod signature;
 mod simulation;
@@ -141,6 +142,9 @@ pub enum Event {
         run: u64,
         #[facet(opaque)]
         simulation: Shared<Simulation>,
+        /// For a Safe run that changed its implementation: what it runs now.
+        #[facet(opaque)]
+        implementation: Option<Shared<safe_exec::Implementation>>,
     },
     #[serde(skip)]
     #[facet(skip)]
@@ -284,6 +288,8 @@ pub(crate) struct SimState {
     /// own `execTransaction`; `Err` when that path could not be run (and
     /// the emulation in the plan's calls is run instead), with why.
     pub safe: Option<Shared<Result<safe_exec::SafeRun, safe_exec::NotRun>>>,
+    /// The implementation the Safe run left, when it changed it.
+    pub implementation: Option<Shared<safe_exec::Implementation>>,
 }
 
 #[derive(Debug, Clone)]
@@ -480,9 +486,14 @@ impl App for Inspect {
                 };
                 return render().and(Command::all(state_reads(last, run, at)));
             }
-            Event::SimulationDone { run, simulation } => {
+            Event::SimulationDone {
+                run,
+                simulation,
+                implementation,
+            } => {
                 if let Some(sim) = sim_of(model, run) {
                     sim.phase = SimPhase::Done(simulation);
+                    sim.implementation = implementation;
                 }
             }
             Event::SafeRead { run, safe } => {
@@ -561,6 +572,13 @@ impl App for Inspect {
                         // What the chain answered is no longer unknown.
                         sig.unknowns.retain(|u| !chain.answered.contains(&u.title));
                         sig.chain = Some(chain);
+                        // A DELEGATECALL to Safe's own library, known by its code.
+                        if let (Some(r), SignRequest::TypedData(td)) = (reads, &classified.request)
+                            && let Some(Ok(read)) = r.read.as_ref().map(|x| &*x.0)
+                            && let Some(call) = signature::safe_call(&td.json)
+                        {
+                            signature::explain_library(sig, &r.plan, read, &call);
+                        }
                     }
                     report.readable = readings
                         .iter()
@@ -658,6 +676,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             plan,
             phase: SimPhase::Waiting,
             safe: None,
+            implementation: None,
         });
     let chain_reads = match outcome.as_ref().map(|c| &c.request) {
         Ok(SignRequest::TypedData(td)) => signature::chain_plan(&td.json, &td.signer, fallback),
@@ -773,6 +792,7 @@ fn state_reads(
                     ctx.send_event(Event::SimulationDone {
                         run,
                         simulation: Shared(Arc::new(Simulation::failed(reason))),
+                        implementation: None,
                     });
                     return;
                 }
@@ -781,6 +801,7 @@ fn state_reads(
                 run,
                 progress: Shared(Arc::new(progress)),
             };
+            let mut through: Option<[u8; 20]> = None;
             let (calls, assume, at) = match safe_tx {
                 None => (calls, Vec::new(), at),
                 Some((call, executor)) => {
@@ -803,6 +824,7 @@ fn state_reads(
                                 simulate::At::Latest => simulate::At::Block(r.block),
                                 at => at,
                             };
+                            through = r.call.to;
                             (vec![r.call], r.assume, at)
                         }
                         Err(_) => (calls, Vec::new(), at),
@@ -811,9 +833,29 @@ fn state_reads(
             };
             let simulation =
                 simulate::simulate(&ctx, &settings, chain_id, &calls, &assume, &at, &step).await;
+            // Through the Safe, a changed implementation: its code, as the
+            // run left it or as it was at the run's state.
+            let implementation =
+                match through.and_then(|safe| safe_exec::new_implementation(&simulation, safe)) {
+                    None => None,
+                    Some((address, Some(code))) => Some(safe_exec::Implementation {
+                        address,
+                        code: Ok(code),
+                    }),
+                    Some((address, None)) => {
+                        let read =
+                            simulate::read(&ctx, &settings, chain_id, &[], &[address], &at, &step)
+                                .await;
+                        Some(safe_exec::Implementation {
+                            address,
+                            code: read.map(|r| r.accounts[0].code.clone()),
+                        })
+                    }
+                };
             ctx.send_event(Event::SimulationDone {
                 run,
                 simulation: Shared(Arc::new(simulation)),
+                implementation: implementation.map(|i| Shared(Arc::new(i))),
             });
         }));
     }
@@ -1781,6 +1823,8 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod benign_replay;
 #[cfg(test)]
 mod incident_replay;
 #[cfg(test)]

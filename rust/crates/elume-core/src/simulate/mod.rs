@@ -47,7 +47,7 @@ use crate::contract_source::{
 
 /// Rounds of reads before a simulation gives up converging. Each round is one
 /// batch of reads; [`MAX_READS`] bounds what they cost.
-pub const MAX_ROUNDS: u32 = 64;
+pub const MAX_ROUNDS: u32 = 160;
 /// State reads before a simulation gives up.
 pub const MAX_READS: usize = 3000;
 /// A [`replay`]'s budgets: it validates execution against what the chain
@@ -238,25 +238,34 @@ pub struct Prestate {
     pub storage: BTreeMap<([u8; 20], [u8; 32]), [u8; 32]>,
     /// Ancestors of the state block, by number: (hash, parent hash).
     pub ancestors: BTreeMap<u64, ([u8; 32], [u8; 32])>,
-    /// Accounts deleted since the state block: their storage reads as empty.
-    pub cleared: BTreeSet<[u8; 20]>,
+    /// Just before a transaction: what the block's earlier transactions
+    /// left, consulted before any read over RPC.
+    pub before: Option<Arc<Position>>,
 }
 
 impl Prestate {
     /// Empty but for the state block and, just before a transaction, what
-    /// the transactions before it left.
+    /// the transactions before it left (taken as the run needs it).
     fn at(env: &Env) -> Self {
         let mut pre = Self::default();
         pre.ancestors
             .insert(env.state.number, (env.state.hash, env.state.parent_hash));
-        if let Some(Ok(o)) = env.before.as_ref().map(|p| &p.before) {
-            pre.accounts
-                .extend(o.accounts.iter().map(|(a, s)| (*a, s.clone())));
-            pre.storage.extend(o.storage.iter().map(|(k, v)| (*k, *v)));
-            pre.cleared.clone_from(&o.cleared);
-        }
+        pre.before.clone_from(&env.before);
         pre
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Accounts whose state a run took from a block's earlier transactions:
+    /// for recordings to keep just those of a block's trace.
+    static CONSULTED: std::cell::RefCell<BTreeSet<[u8; 20]>> = const { std::cell::RefCell::new(BTreeSet::new()) };
+}
+
+/// The accounts taken from earlier transactions since the last call.
+#[cfg(test)]
+pub(crate) fn take_consulted() -> BTreeSet<[u8; 20]> {
+    CONSULTED.with(|c| std::mem::take(&mut *c.borrow_mut()))
 }
 
 /// A storage value a simulation assumes in place of the chain's: a stated
@@ -1008,15 +1017,38 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
     state: &Header,
 ) -> Result<(), String> {
     let pin = at(state);
-    // A deleted account's storage is empty: nothing to read.
-    let (cleared, needs): (BTreeSet<Need>, BTreeSet<Need>) = needs
+    // What the block's earlier transactions left answers first: an account
+    // or slot they changed, or a slot of an account they deleted (empty).
+    let before = pre.before.clone();
+    let overlay = before.as_deref().and_then(|p| p.before.as_ref().ok());
+    let needs: BTreeSet<Need> = needs
         .iter()
-        .partition(|n| matches!(n, Need::Storage(a, _) if pre.cleared.contains(a)));
-    for n in &cleared {
-        if let Need::Storage(a, slot) = n {
-            pre.storage.insert((*a, *slot), [0; 32]);
-        }
-    }
+        .filter(|n| {
+            let Some(o) = overlay else { return true };
+            let answered = match **n {
+                Need::Account(a) => o.accounts.get(&a).map(|s| {
+                    pre.accounts.insert(a, s.clone());
+                    a
+                }),
+                Need::Storage(a, slot) => o
+                    .storage
+                    .get(&(a, slot))
+                    .copied()
+                    .or_else(|| o.cleared.contains(&a).then_some([0; 32]))
+                    .map(|v| {
+                        pre.storage.insert((a, slot), v);
+                        a
+                    }),
+                Need::BlockHash(_) => None,
+            };
+            #[cfg(test)]
+            if let Some(a) = answered {
+                CONSULTED.with(|c| c.borrow_mut().insert(a));
+            }
+            answered.is_none()
+        })
+        .copied()
+        .collect();
     let needs = &needs;
     let reads = needs
         .iter()

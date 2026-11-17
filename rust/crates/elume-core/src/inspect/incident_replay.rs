@@ -45,13 +45,13 @@ fn replay_dir() -> String {
     )
 }
 
-fn key(method: &str, params: &str, chain_id: u64) -> String {
+pub(super) fn key(method: &str, params: &str, chain_id: u64) -> String {
     format!("{chain_id} {method} {params}")
 }
 
 /// Where a replay puts the state.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Place {
+pub(super) enum Place {
     /// Just before the incident transaction, in its block.
     Exact,
     /// At the start of its block: the block before's state.
@@ -60,7 +60,7 @@ enum Place {
 
 /// Inspect, whole, on `incident`'s request at `place`; RPCs answered by
 /// `answer`. Also the simulation as run, when there was one.
-fn drive(
+pub(super) fn drive(
     incident: &Value,
     place: Place,
     answer: &mut dyn FnMut(u64, &str, &str) -> RpcResponse,
@@ -138,7 +138,7 @@ fn drive(
 }
 
 /// Answers from an archive node, through curl (the key from .env).
-fn live(chain_id: u64, method: &str, params: &str) -> RpcResponse {
+pub(super) fn live(chain_id: u64, method: &str, params: &str) -> RpcResponse {
     let network = match chain_id {
         1 => "eth-mainnet",
         42161 => "arb-mainnet",
@@ -198,7 +198,7 @@ fn live(chain_id: u64, method: &str, params: &str) -> RpcResponse {
     }
 }
 
-fn to_json(r: &RpcResponse) -> Value {
+pub(super) fn to_json(r: &RpcResponse) -> Value {
     match r {
         RpcResponse::Result { json } => {
             json!({ "result": serde_json::from_str::<Value>(json).unwrap() })
@@ -210,7 +210,7 @@ fn to_json(r: &RpcResponse) -> Value {
     }
 }
 
-fn from_json(v: &Value) -> RpcResponse {
+pub(super) fn from_json(v: &Value) -> RpcResponse {
     if let Some(r) = v.get("result") {
         RpcResponse::Result {
             json: r.to_string(),
@@ -315,7 +315,12 @@ pub(super) fn replayed() -> Vec<Replayed> {
 
 /// The recording of one incident.
 fn recording(id: &str) -> Option<Value> {
-    let file = std::fs::File::open(format!("{}/{id}.json.gz", replay_dir())).ok()?;
+    read_recording(&format!("{}/{id}.json.gz", replay_dir()))
+}
+
+/// A recording written by [`write_recording_in`], its codes restored.
+pub(super) fn read_recording(path: &str) -> Option<Value> {
+    let file = std::fs::File::open(path).ok()?;
     let mut text = String::new();
     flate2::read::GzDecoder::new(file)
         .read_to_string(&mut text)
@@ -351,7 +356,11 @@ fn codes_in(v: &mut Value, f: &mut dyn FnMut(&mut String)) {
 /// Writes a recording, each contract's code stored once (`codes`) and
 /// referred to as `@<index>`: a block's trace repeats the code of every
 /// contract each transaction touched. [`recording`] restores it exactly.
-fn write_recording(id: &str, mut recorded: Value) {
+fn write_recording(id: &str, recorded: Value) {
+    write_recording_in(&replay_dir(), id, recorded);
+}
+
+pub(super) fn write_recording_in(dir: &str, id: &str, mut recorded: Value) {
     let mut codes: Vec<String> = Vec::new();
     let mut index: BTreeMap<String, usize> = BTreeMap::new();
     codes_in(&mut recorded, &mut |code| {
@@ -365,7 +374,7 @@ fn write_recording(id: &str, mut recorded: Value) {
     });
     recorded["codes"] = json!(codes);
     let mut gz = flate2::write::GzEncoder::new(
-        std::fs::File::create(format!("{}/{id}.json.gz", replay_dir())).unwrap(),
+        std::fs::File::create(format!("{dir}/{id}.json.gz")).unwrap(),
         flate2::Compression::best(),
     );
     gz.write_all(recorded.to_string().as_bytes()).unwrap();
@@ -412,7 +421,7 @@ fn replayed_at(place: Place) -> Vec<Replayed> {
 /// the transaction. (agree, later, notes): `later` counts values the chain
 /// shows changed again or not at all, which the incident's own later steps
 /// (a drain, the allowance spent) explain; they are not agreement.
-fn compare(
+pub(super) fn compare(
     simulation: &Simulation,
     chain_diff: &Value,
     safe: Option<&safe_exec::SafeRun>,
@@ -686,11 +695,10 @@ fn safe_execution_path_decides_what_can_execute() {
         let (report, _, safe) = drive(incident, Place::Exact, &mut answer);
         let sim = report.simulation.expect("a simulation section");
         let titles = |f: &[Finding]| f.iter().map(|x| x.title.clone()).collect::<Vec<_>>();
-        for r in sim
-            .risks
-            .iter()
-            .filter(|r| r.title.starts_with("The Safe would not"))
-        {
+        for r in sim.risks.iter().filter(|r| {
+            r.title.starts_with("The Safe would not")
+                || r.title.starts_with("The Safe's execution fails")
+        }) {
             println!("SAFE PATH   └ {}", r.detail);
         }
         (
@@ -771,13 +779,18 @@ fn safe_execution_path_decides_what_can_execute() {
     assert_eq!(safe.assumed.len(), 4);
     table.push("signed by a non-owner: flagged; executes only with 4 assumed approvals");
 
-    // A guard that refuses: the Safe would not execute it.
+    // A guard that refuses: execution fails here (a guard can decide by who
+    // executes, so this is not a refusal of what is signed).
     let (sim, risks, _, _) = run(&original, Some("0x60006000fd"));
-    assert!(risks.contains(&refused.into()), "{risks:?}");
+    assert!(
+        risks.contains(&"The Safe's execution fails when run here".into()),
+        "{risks:?}"
+    );
+    assert!(!risks.contains(&refused.into()), "{risks:?}");
     assert!(!risks.contains(&"The Safe's implementation changes".into()));
     assert!(sim.storage.is_empty());
     assert!(label(&sim, "Guard").is_some_and(|g| g.to_ascii_lowercase().starts_with(GUARD)));
-    table.push("a guard that reverts: would not execute, no effects");
+    table.push("a guard that reverts: execution fails here, no effects");
 
     // A guard that allows it: executes, with the guard run.
     let (_, risks, _, _) = run(&original, Some("0x00"));
@@ -795,7 +808,7 @@ fn safe_execution_path_decides_what_can_execute() {
 
 /// What a report says, flattened, without the lines that only name where
 /// its state was read: to see what the place changes.
-fn said(report: &Report) -> Vec<String> {
+pub(super) fn said(report: &Report) -> Vec<String> {
     const PLACE: [&str; 3] = ["State read at", "Run in", "Earlier in the block"];
     let mut out = Vec::new();
     if let Some(chain) = report.signature.as_ref().and_then(|s| s.chain.as_ref()) {
@@ -1116,4 +1129,81 @@ fn an_untraced_block_says_what_it_misses() {
             .iter()
             .any(|f| f.label == "Outcome" && f.value == "succeeds")
     );
+}
+
+/// Safe's published deployments, against the code the recordings hold:
+/// wherever a recording has the code at one of their addresses (an
+/// `eth_getCode` answer, or an account in a block's trace), its hash is
+/// the one the table gives.
+#[test]
+fn safe_deployments_match_the_recorded_code() {
+    use crate::clear_signing::value::{decode_hex, hex, keccak};
+    use std::collections::BTreeSet;
+    let table: BTreeMap<&str, &str> = super::safe_deployments::DEPLOYMENTS
+        .iter()
+        .filter(|d| d.kind != "zksync")
+        .map(|d| (d.address, d.code_hash))
+        .collect();
+    let mut checked = BTreeSet::new();
+    let mut check = |address: &str, code: &str| {
+        let a = address.to_ascii_lowercase();
+        if let (Some(want), Some(bytes)) = (table.get(a.as_str()), decode_hex(code))
+            && !bytes.is_empty()
+        {
+            assert_eq!(hex(&keccak(&bytes)), *want, "{a}: not the published code");
+            checked.insert(a);
+        }
+    };
+    // The incidents' recordings and the benign corpus's.
+    let benign = format!(
+        "{}/src/inspect/fixtures/benign/replay",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut recordings: Vec<Value> = incidents()
+        .iter()
+        .filter_map(|i| recording(i["id"].as_str().unwrap()))
+        .collect();
+    recordings.extend(
+        std::fs::read_dir(&benign)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| read_recording(e.path().to_str().unwrap())),
+    );
+    for recorded in recordings {
+        for (k, v) in recorded["answers"].as_object().unwrap() {
+            let Some((_, rest)) = k.split_once(' ') else {
+                continue;
+            };
+            let Some((method, params)) = rest.split_once(' ') else {
+                continue;
+            };
+            if method == "eth_getCode"
+                && let (Some(a), Some(code)) = (
+                    serde_json::from_str::<Value>(params)
+                        .ok()
+                        .and_then(|p| p[0].as_str().map(str::to_owned)),
+                    v["result"].as_str(),
+                )
+            {
+                check(&a, code);
+            }
+            if method == "debug_traceBlockByHash" {
+                for e in v["result"].as_array().into_iter().flatten() {
+                    for side in ["pre", "post"] {
+                        for (a, acc) in e["result"][side].as_object().into_iter().flatten() {
+                            if let Some(code) = acc["code"].as_str() {
+                                check(a, code);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "SAFE DEPLOYMENTS: {} of the table's addresses found in recordings, each its published code",
+        checked.len()
+    );
+    assert!(!checked.is_empty());
 }

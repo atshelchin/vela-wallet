@@ -37,6 +37,34 @@ const EXEC_TRANSACTION: &str =
     "execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)";
 const GET_TRANSACTION_HASH: &str = "getTransactionHash(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,uint256)";
 
+/// The implementation a run left the Safe running, when it changed slot 0:
+/// its address and code (as the run left it, or read at the run's state;
+/// `Err` when it could not be read).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Implementation {
+    pub address: [u8; 20],
+    pub code: Result<Vec<u8>, String>,
+}
+
+/// Slot 0's new value, if the run changed it, and the code the run left
+/// there when the run itself set it.
+#[must_use]
+pub fn new_implementation(
+    sim: &simulate::Simulation,
+    safe: [u8; 20],
+) -> Option<([u8; 20], Option<Vec<u8>>)> {
+    let diff = sim.result.as_ref().ok()?.outcome.diffs.first()?;
+    let (before, after) = diff.accounts.get(&safe)?.storage.get(&[0u8; 32])?;
+    if before == after {
+        return None;
+    }
+    let address: [u8; 20] = after[12..].try_into().ok()?;
+    Some((
+        address,
+        diff.accounts.get(&address).and_then(|d| d.code.clone()),
+    ))
+}
+
 /// What the Safe's state says about executing a SafeTx, read at one block,
 /// and the run that follows from it.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -20,6 +20,8 @@ const FAKE: [u8; 20] = [0x73; 20];
 const FEE_TOKEN: [u8; 20] = [0x74; 20];
 const SPRAWL: [u8; 20] = [0x75; 20];
 const CHASER: [u8; 20] = [0x76; 20];
+/// Dependent reads CHASER makes, one after another: more rounds than allowed.
+const CHASE: usize = MAX_ROUNDS as usize + 10;
 const HASHER: [u8; 20] = [0x77; 20];
 
 /// A post-Osaka block, so the rules are today's (rules follow the block).
@@ -103,7 +105,7 @@ fn sprawl() -> Vec<u8> {
 /// Follows a pointer chain: slot 0 holds the next slot, 70 times over.
 fn chaser() -> Vec<u8> {
     let mut code = vec![0x60, 0x00];
-    code.extend(std::iter::repeat_n(0x54, 70));
+    code.extend(std::iter::repeat_n(0x54, CHASE));
     code.push(0x00);
     code
 }
@@ -161,7 +163,7 @@ fn chain() -> Prestate {
     }
     pre.storage.insert((READER, word(5)), word(42));
     pre.storage.insert((FEE_TOKEN, key(FROM)), word(100));
-    for i in 0..70 {
+    for i in 0..CHASE as u64 {
         pre.storage.insert((CHASER, word(i)), word(i + 1));
     }
     pre
@@ -1152,7 +1154,10 @@ fn limits_fail_the_simulation_explicitly() {
     let error = drive(&node, vec![call(CHASER, BigUint::default(), &[])])
         .result
         .expect_err("too many rounds");
-    assert!(error.contains("after 64 rounds"), "{error}");
+    assert!(
+        error.contains(&format!("after {MAX_ROUNDS} rounds")),
+        "{error}"
+    );
 }
 
 #[test]

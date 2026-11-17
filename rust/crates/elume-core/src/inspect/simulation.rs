@@ -119,6 +119,8 @@ struct Parts {
     unsupported: Vec<Finding>,
     /// The state the simulation ran on, in words, for its bases.
     on: String,
+    /// For a Safe run that changed its implementation: what it runs now.
+    implementation: Option<safe_exec::Implementation>,
 }
 
 impl Parts {
@@ -202,7 +204,10 @@ pub(super) fn section(sim: &SimState) -> SimulationSection {
         _ => None,
     };
     let calls = run.map_or(calls, |r| std::slice::from_ref(&r.call));
-    let mut parts = Parts::default();
+    let mut parts = Parts {
+        implementation: sim.implementation.as_ref().map(|i| (*i.0).clone()),
+        ..Parts::default()
+    };
     describe(simulation, chain_id, signer, kind, calls, safe, &mut parts);
     SimulationSection {
         status: SectionStatus::Done,
@@ -506,7 +511,12 @@ fn describe(
         creations(report, kind, p);
         observed(report, chain_id, signer, p);
         event_rows(report, signer, p);
-        heuristics(report, signer, p);
+        let whose = if matches!(kind, SimKind::SafeTx { .. }) {
+            &THE_SAFES
+        } else {
+            &YOURS
+        };
+        heuristics(report, signer, whose, p);
     }
     let factory_caller = deploys_account
         .then(|| calls.first().map(|c| c.from))
@@ -741,7 +751,29 @@ fn max_uint() -> BigUint {
     (BigUint::from(1u8) << 256u32) - 1u8
 }
 
-fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
+/// Whose assets a heuristic speaks of: the signer's own account, or the
+/// Safe a Safe transaction moves.
+struct Whose {
+    account: &'static str,
+    of: &'static str,
+    revoke: &'static str,
+    holds: &'static str,
+}
+
+const YOURS: Whose = Whose {
+    account: "your account",
+    of: "your",
+    revoke: "until you revoke it",
+    holds: "you hold",
+};
+const THE_SAFES: Whose = Whose {
+    account: "the Safe",
+    of: "the Safe's",
+    revoke: "until the Safe revokes it",
+    holds: "the Safe holds",
+};
+
+fn heuristics(report: &Report, signer: [u8; 20], whose: &Whose, p: &mut Parts) {
     let moves = simulate::movements(&report.outcome.logs);
     // Events against balances, token by token and holder by holder.
     let nets = net_changes(&[], &moves);
@@ -826,9 +858,11 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                 p.heuristic(
                     "Grants an allowance",
                     format!(
-                        "{} may then spend {how_much} your {} at any time, until you revoke it ({basis}).",
+                        "{} may then spend {how_much} {} {} at any time, {} ({basis}).",
                         value::checksum(spender),
-                        symbol(report, token)
+                        whose.of,
+                        symbol(report, token),
+                        whose.revoke
                     ),
                     evidence,
                 );
@@ -853,10 +887,14 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                     Basis::claim("the token's own ApprovalForAll event")
                 };
                 p.heuristic(
-                    "Lets another address move all your tokens of a collection",
                     format!(
-                        "{} becomes an operator of every token you hold in {}, now and later ({}).",
+                        "Lets another address move all {} tokens of a collection",
+                        whose.of
+                    ),
+                    format!(
+                        "{} becomes an operator of every token {} in {}, now and later ({}).",
                         value::checksum(operator),
+                        whose.holds,
                         value::checksum(token),
                         if read == Some(true) {
                             "isApprovedForAll() read after the calls"
@@ -874,7 +912,7 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
                 id,
             } if *owner == signer && *approved != [0; 20] => {
                 p.heuristic(
-                    "Lets another address move one of your tokens",
+                    format!("Lets another address move one of {} tokens", whose.of),
                     format!(
                         "{} may transfer token #{id} of {} (the Approval event).",
                         value::checksum(approved),
@@ -893,11 +931,14 @@ fn heuristics(report: &Report, signer: [u8; 20], p: &mut Parts) {
         && mine.iter().any(|r| r.change.starts_with('-'))
         && !mine.iter().any(|r| r.change.starts_with('+'))
     {
-        let basis = p.simulated("your observed balance changes");
+        let basis = p.simulated(&format!("{} observed balance changes", whose.of));
         p.heuristic(
-            "Assets leave your account and nothing comes back",
-            "In the observed state your account only loses assets (gas aside). That is what a payment or a gift \
-             looks like, and also what a drainer looks like: check where they go.",
+            format!("Assets leave {} and nothing comes back", whose.account),
+            format!(
+                "In the observed state {} only loses assets (gas aside). That is what a payment or a gift looks \
+                 like, and also what a drainer looks like: check where they go.",
+                whose.account
+            ),
             basis,
         );
     }
@@ -946,7 +987,8 @@ fn unsupported(
                 "Run as the signer calling the Safe's execTransaction, so the Safe's own code makes the call as on \
                  chain (msg.sender is the Safe; a DELEGATECALL runs the target's code in the Safe's own context). The \
                  signer stands in for whoever executes it: tx.origin and execTransaction's caller are the signer \
-                 here, and a guard that restricts executors can decide differently for another one.",
+                 here, and a guard that restricts executors can decide differently for another one. It sends no ETH \
+                 along: an executor who does adds to what the Safe holds for the call.",
             );
             p.unsupported(
                 "Approvals given as approved hashes",
@@ -1310,15 +1352,297 @@ fn safe_storage(report: &Report, safe: [u8; 20], run: Option<&SafeRun>, p: &mut 
             basis: basis.clone(),
         });
         if slot_zero {
+            implementation_change(&before[12..], &after[12..], p);
+        }
+    }
+    configuration(report, diff, run, p);
+}
+
+/// keccak256("fallback_manager.handler.address"): where a Safe keeps its
+/// fallback handler.
+const FALLBACK_SLOT: &str = "0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5";
+
+/// The Safe's configuration as its storage changed: owners and modules
+/// (linked lists in mappings at slots 2 and 1), the owner count and
+/// threshold (slots 3 and 4), the guard and the fallback handler. Read with
+/// Safe's published layout (1.1.1 to 1.4.1; the owners list and slots 3 to
+/// 5 checked against mainnet Safes). Entries are matched to the addresses
+/// the run knows (the owners read, every address in the call); one it
+/// cannot name is counted, not guessed.
+fn configuration(
+    report: &Report,
+    diff: &simulate::AccountDiff,
+    run: Option<&SafeRun>,
+    p: &mut Parts,
+) {
+    let Some(run) = run else { return };
+    let word = |n: u8| {
+        let mut w = [0u8; 32];
+        w[31] = n;
+        w
+    };
+    // Every 20 bytes of the call, at any offset (an address inside a nested
+    // call or a MultiSend batch is not word-aligned): one counts only if its
+    // own entry changed, which no other value can match.
+    // Also every address the run's events name (the Safe's own
+    // AddedOwner, EnabledModule… among them) and every contract it created.
+    let mut candidates: Vec<[u8; 20]> = run.owners.clone();
+    let mut windows = |bytes: &[u8]| {
+        for w in bytes.windows(20) {
+            if w.iter().filter(|b| **b != 0).count() >= 4 {
+                let a: [u8; 20] = w.try_into().unwrap_or_default();
+                if !candidates.contains(&a) {
+                    candidates.push(a);
+                }
+            }
+        }
+    };
+    windows(&run.call.data);
+    for log in &report.outcome.logs {
+        for t in &log.topics {
+            windows(t);
+        }
+        windows(&log.data);
+    }
+    for c in report.outcome.created.iter().flatten() {
+        if let Some(a) = c.address {
+            windows(&a);
+        }
+    }
+    let entry = |a: &[u8; 20], mapping: u8| {
+        let mut key = [0u8; 64];
+        key[12..32].copy_from_slice(a);
+        key[32..].copy_from_slice(&word(mapping));
+        value::keccak(&key)
+    };
+    let sentinel = {
+        let mut a = [0u8; 20];
+        a[19] = 1;
+        a
+    };
+    let list = |mapping: u8| {
+        let (mut added, mut removed) = (Vec::new(), Vec::new());
+        for c in candidates.iter().filter(|c| **c != sentinel) {
+            if let Some((b, a)) = diff.storage.get(&entry(c, mapping)) {
+                let (was, is) = (b.iter().any(|x| *x != 0), a.iter().any(|x| *x != 0));
+                if !was && is {
+                    added.push(value::hex(c));
+                } else if was && !is {
+                    removed.push(value::hex(c));
+                }
+            }
+        }
+        (added, removed)
+    };
+    let small = |w: &[u8; 32]| BigUint::from_bytes_be(w).to_string();
+    let address = |w: &[u8; 32]| {
+        if w.iter().all(|b| *b == 0) {
+            "none".to_owned()
+        } else {
+            let hex = value::hex(&w[12..]);
+            match super::safe_deployments::DEPLOYMENTS
+                .iter()
+                .find(|d| d.address == hex)
+            {
+                Some(d) => format!("{hex} (the published address of {})", d.describe()),
+                None => hex,
+            }
+        }
+    };
+    let basis =
+        p.simulated("the Safe's storage after the call, read with Safe's published storage layout");
+    let (added, removed) = list(2);
+    let count = diff.storage.get(&word(3));
+    if !added.is_empty() || !removed.is_empty() || count.is_some() {
+        let mut parts = Vec::new();
+        if !added.is_empty() {
+            parts.push(format!("adds {}", added.join(", ")));
+        }
+        if !removed.is_empty() {
+            parts.push(format!("removes {}", removed.join(", ")));
+        }
+        if let Some((b, a)) = count {
+            parts.push(format!("from {} to {} owners", small(b), small(a)));
+        }
+        p.out.fact("Owners change", parts.join("; "), basis.clone());
+    }
+    if let Some((b, a)) = diff.storage.get(&word(4)) {
+        p.out.fact(
+            "Threshold changes",
+            format!("from {} to {} owner approvals", small(b), small(a)),
+            basis.clone(),
+        );
+    }
+    let (enabled, disabled) = list(1);
+    if !enabled.is_empty() || !disabled.is_empty() {
+        let mut parts = Vec::new();
+        if !enabled.is_empty() {
+            parts.push(format!(
+                "enables {}: a module can execute any transaction from the Safe without the owners' approvals",
+                enabled.join(", ")
+            ));
+        }
+        if !disabled.is_empty() {
+            parts.push(format!("disables {}", disabled.join(", ")));
+        }
+        p.out
+            .fact("Modules change", parts.join("; "), basis.clone());
+    }
+    // Modules enabled and disabled again within the run: by the Safe's own
+    // events, since its storage ends as it began.
+    let safe_address = run.call.to.unwrap_or_default();
+    let event = |name: &str| value::keccak(name.as_bytes());
+    let named = |log: &simulate::Log| -> Option<[u8; 20]> {
+        let word = log
+            .topics
+            .get(1)
+            .map(|t| t.to_vec())
+            .unwrap_or_else(|| log.data.clone());
+        (word.len() >= 32)
+            .then(|| word[12..32].try_into().ok())
+            .flatten()
+    };
+    let mut during: Vec<[u8; 20]> = Vec::new();
+    for log in report
+        .outcome
+        .logs
+        .iter()
+        .filter(|l| l.address == safe_address)
+    {
+        if log.topics.first() == Some(&event("EnabledModule(address)"))
+            && let Some(m) = named(log)
+            && report.outcome.logs.iter().any(|l| {
+                l.address == safe_address
+                    && l.topics.first() == Some(&event("DisabledModule(address)"))
+                    && named(l) == Some(m)
+            })
+            && !enabled.contains(&value::hex(&m))
+            && !during.contains(&m)
+        {
+            during.push(m);
+        }
+    }
+    if !during.is_empty() {
+        p.out.fact(
+            "Modules during the run",
+            format!(
+                "enables {} and disables {} again before the end (the Safe's EnabledModule and DisabledModule \
+                 events): while this transaction runs, {} can act for the Safe without the owners' approvals; \
+                 afterwards it cannot",
+                during.iter().map(|m| value::hex(m)).collect::<Vec<_>>().join(", "),
+                if during.len() == 1 { "it" } else { "them" },
+                if during.len() == 1 { "it" } else { "they" }
+            ),
+            p.simulated("the Safe's own events in the run"),
+        );
+    }
+    if let Some((b, a)) = diff.storage.get(&safe_exec::GUARD_SLOT) {
+        p.out.fact(
+            "Guard changes",
+            format!(
+                "from {} to {}: a guard checks every transaction the owners execute, before and after it runs, and \
+                 can refuse it",
+                address(b),
+                address(a)
+            ),
+            basis.clone(),
+        );
+    }
+    if let Some((b, a)) = diff
+        .storage
+        .iter()
+        .find(|(slot, _)| value::hex(*slot) == FALLBACK_SLOT)
+        .map(|(_, v)| v)
+    {
+        p.out.fact(
+            "Fallback handler changes",
+            format!(
+                "from {} to {}: the contract that answers calls the Safe does not implement itself (EIP-1271 \
+                 signature checks among them)",
+                address(b),
+                address(a)
+            ),
+            basis,
+        );
+    }
+}
+
+/// Slot 0 of a Safe proxy changed: what it ran, and what it runs now. A
+/// published Safe singleton, recognized by its code's hash, is a fact: the
+/// Safe goes on running Safe's own code. Anything else is a risk, saying
+/// what the new code is.
+fn implementation_change(from: &[u8], to: &[u8], p: &mut Parts) {
+    use super::safe_deployments::{DEPLOYMENTS, by_code};
+    let named = |a: &[u8]| {
+        let hex = value::hex(a);
+        DEPLOYMENTS
+            .iter()
+            .find(|d| d.address == hex && d.is_singleton())
+            .map_or(hex.clone(), |d| {
+                format!("{hex} ({}, at its published address)", d.describe())
+            })
+    };
+    let code = p
+        .implementation
+        .as_ref()
+        .filter(|i| i.address[..] == *to)
+        .map(|i| i.code.clone());
+    let known = code
+        .as_ref()
+        .and_then(|c| c.as_ref().ok())
+        .and_then(|c| by_code(c));
+    let basis =
+        |p: &Parts, how: &str| p.simulated(&format!("the Safe's storage after the call; {how}"));
+    match known {
+        Some(d) if d.is_singleton() => {
+            let b = basis(
+                p,
+                "the new implementation's code hashed here and found among Safe's published deployments \
+                 (safe-deployments, each checked against mainnet)",
+            );
+            p.out.fact(
+                "Implementation changes",
+                format!(
+                    "from {} to {}: its code is {}'s, by its hash. From then on the Safe runs that version of \
+                     Safe's own code; its owners, threshold and modules stay as its storage says.",
+                    named(from),
+                    value::hex(to),
+                    d.describe()
+                ),
+                b,
+            );
+        }
+        _ => {
+            let what = match (&code, known) {
+                (_, Some(d)) => format!(
+                    "Its code is {}'s, which is not a Safe singleton: the Safe would no longer run as a Safe.",
+                    d.describe()
+                ),
+                (Some(Ok(c)), None) if c.is_empty() => {
+                    "That address has no code: the Safe would run nothing from then on, and calls to it would do \
+                     nothing."
+                        .to_owned()
+                }
+                (Some(Ok(c)), None) => format!(
+                    "Its code ({} bytes) is none of Safe's published singletons (safe-deployments, by code hash).",
+                    c.len()
+                ),
+                (Some(Err(e)), None) => format!("Its code could not be read ({e})."),
+                (None, None) => "Its code was not read.".to_owned(),
+            };
+            let b = basis(
+                p,
+                "the new implementation's code compared with Safe's published deployments",
+            );
             p.out.risk(
                 "The Safe's implementation changes",
                 format!(
                     "Slot 0, where a Safe proxy keeps its implementation, goes from {} to {}: from then on the Safe \
-                     runs that address's code, which decides who controls the Safe and what it holds.",
-                    value::hex(&before[12..]),
-                    value::hex(&after[12..])
+                     runs that address's code, which decides who controls the Safe and what it holds. {what}",
+                    named(from),
+                    value::hex(to)
                 ),
-                p.simulated("the Safe's storage after the call"),
+                b,
             );
         }
     }
@@ -1576,14 +1900,36 @@ fn safe_outcome(run: &SafeRun, result: &CallResult, p: &mut Parts) -> bool {
                 |m| format!(": {m}"),
             );
             let basis = p.simulated("execTransaction's result");
-            p.out.risk(
-                "The Safe would not execute it as signed",
-                format!(
-                    "execTransaction reverts with {reason}{meaning}. Nothing happens, and the nonce stays unused; no \
-                     effects are shown."
-                ),
-                basis,
-            );
+            // The Safe's own checks of what is signed refuse it whoever
+            // executes it; a failing call, gas, a refund or a guard can turn
+            // on what the executor chooses (who sends it, ETH sent along,
+            // gas) and on the state it meets.
+            let signed_checks = [
+                "GS001", "GS020", "GS021", "GS022", "GS023", "GS024", "GS025", "GS026",
+            ]
+            .iter()
+            .any(|c| reason.contains(c));
+            if signed_checks {
+                p.out.risk(
+                    "The Safe would not execute it as signed",
+                    format!(
+                        "execTransaction reverts with {reason}{meaning}. Nothing happens, and the nonce stays unused; \
+                         no effects are shown."
+                    ),
+                    basis,
+                );
+            } else {
+                p.out.risk(
+                    "The Safe's execution fails when run here",
+                    format!(
+                        "execTransaction reverts with {reason}{meaning}, as run here: executed by the signer, with no \
+                         ETH sent along (execTransaction is payable, and ETH an executor sends is the Safe's for the \
+                         call), on this state. Another executor, ETH sent along, more gas or a later state can make \
+                         it succeed; nothing is shown as happening."
+                    ),
+                    basis,
+                );
+            }
             true
         }
         // Halts, refusals and inconclusive runs are reported with the

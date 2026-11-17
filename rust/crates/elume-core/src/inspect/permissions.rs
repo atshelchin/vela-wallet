@@ -196,16 +196,27 @@ fn finding(
                 return None; // a revocation
             }
             (
-                if unlimited(&n) { "Grants an unlimited token allowance" } else { "Grants a token allowance" },
+                if unlimited(&n) {
+                    "Grants an unlimited token allowance"
+                } else {
+                    "Grants a token allowance"
+                },
                 format!(
-                    "{} {} the allowance of {} over the sender's tokens at {contract} by {}: it can then transfer them, \
+                    "{} the allowance of {} over the sender's tokens at {contract} {} {}: it can then transfer them, \
                      at any time, until the allowance is spent or revoked.",
-                    if matches!(kind, Kind::Allowance) { "Sets" } else { "Raises" },
-                    if matches!(kind, Kind::Allowance) { "to" } else { "" },
+                    if matches!(kind, Kind::Allowance) {
+                        "Sets"
+                    } else {
+                        "Raises"
+                    },
                     hex(&spender),
+                    if matches!(kind, Kind::Allowance) {
+                        "to"
+                    } else {
+                        "by"
+                    },
                     amount(&n)
-                )
-                .replace("  ", " "),
+                ),
             )
         }
         Kind::ApprovalForAll => {

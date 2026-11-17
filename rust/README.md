@@ -166,7 +166,7 @@ once; run again, until a run needs nothing new. Only that run counts.
   answers come from walking that block's parent hashes. Rules follow the
   block (revm's mainnet activation table; other chains get Ethereum's latest,
   and say so, with what was checked on that chain: see "Other chains").
-- **Never a partial success.** A failed read, more than 64 rounds or more
+- **Never a partial success.** A failed read, more than 160 rounds or more
   than 3000 reads makes the simulation incomplete, and nothing is shown
   rather than a result computed on missing state.
 - **Kept apart in the output:** facts (where it ran, each call's outcome);
@@ -315,7 +315,8 @@ whole path a request's simulation takes: every state read over RPC, pinned to
 the parent block's hash, the leading transactions of a block replayed in
 order. They run with their own budgets (2000 rounds, 400k reads), since a
 replay validates execution and is not cut short like a request's simulation
-(64 rounds, 3000 reads).
+(160 rounds, 3000 reads; 64 rounds until ordinary Safe transactions,
+below, were found needing up to 152).
 
 **3. Other chains** (`chains.mjs`, tests `replay_corpus` and
 `other_chains_replay_as_their_traces_record`) — the trace corpus's format,
@@ -555,7 +556,7 @@ What a simulation does not model, each also stated in Inspect's output:
   shown. Every non-Ethereum simulation also states the rules it ran by and
   how far they were checked on that chain: by replay on Arbitrum One and
   BNB Chain (with what is still not modelled), not at all elsewhere.
-- **Limits.** More than 64 rounds or 3000 state reads make a simulation
+- **Limits.** More than 160 rounds or 3000 state reads make a simulation
   incomplete (said, never shown as a result). Replays skip block-start system
   calls (EIP-4788 beacon root, EIP-2935 block hashes) and blob transactions.
 - **Not simulated by nature.** Off-chain signatures (`personal_sign`,
@@ -639,16 +640,45 @@ shows about it, and what stays unknown, each with its basis
   hash, the executor's own approval counting by sending it. A nonce ahead
   of the Safe's is run with the Safe's nonce set to it, the queued
   transactions before it assumed executed, their effects not simulated.
-  When `execTransaction` reverts (an owner's approval missing, a guard
-  refusing, GS013's whole-execution revert), it "would not execute it as
-  signed" and no effects are shown; when it returns false, the Safe marks
-  the transaction failed (the nonce used, any refund paid). A signer that
+  When `execTransaction` reverts, no effects are shown, and two cases are
+  told apart: the Safe's own checks of what is signed (GS001, GS020 to
+  GS026: approvals, owners, threshold) mean it "would not execute it as
+  signed", whoever sends it; a failing call (GS013), gas, a refund or a
+  guard mean "The Safe's execution fails when run here", with what the run
+  assumed (the signer executing, no ETH sent along: `execTransaction` is
+  payable, and an executor can add ETH the call then spends; this state)
+  and that another executor, ETH sent along or a later state can change
+  it. When it returns false, the Safe marks the transaction failed (the
+  nonce used, any refund paid). A signer that
   is not an owner is flagged; its signature does not count, and the run
   assumes enough owners' approvals instead. The Safe's storage changes are
-  listed (slot 0, its implementation, changing is the risk "The Safe's
-  implementation changes"; slot 5 is its nonce); writes to the assumed
-  approvals (Safe 1.1.1 clears an approved hash as it uses it) are not
-  shown as changes. Remaining limits, in the output: the executor is the
+  listed, and its configuration read from them with Safe's published
+  layout: "Owners change" (who is added and removed: the owners list at
+  mapping slot 2, checked against WazirX's recorded Safe), "Threshold
+  changes" (slot 4), "Modules change" (mapping slot 1; a module enabled and
+  disabled again within the run is named from the Safe's own events, as
+  able to act for the Safe while it runs), "Guard changes" and "Fallback
+  handler changes". An entry is named only for an address the run knows
+  (the owners, any address in the call or the run's events, the contracts
+  it created), never guessed. Slot 0, its implementation: a change to one
+  of Safe's published singletons, recognized by the new code's hash, is
+  the fact "Implementation changes" (Safe 1.4.1 to 1.5.0, say); a change to
+  anything else is the risk "The Safe's implementation changes", saying
+  what the new code is (none of Safe's singletons, no code at all, or not
+  read). Slot 5 is its nonce; writes to the assumed approvals (Safe 1.1.1
+  clears an approved hash as it uses it) are not shown as changes.
+  **Safe's own contracts** (`inspect/safe_deployments.rs`): the 50
+  deployments safe-deployments lists for Ethereum mainnet (versions 1.1.1 to
+  1.5.0), each published code hash checked against the code at its address
+  (50 of 50), and against the code every recording here holds
+  (`safe_deployments_match_the_recorded_code`). A DELEGATECALL to one built
+  for it (MultiSend, MultiSendCallOnly, SignMessageLib, CreateCall,
+  SafeMigration, SafeToL2Migration), recognized by the target's code read on
+  chain, becomes the effect "DELEGATECALL to Safe's …", saying what the
+  library does, in place of the request-only risk "DELEGATECALL"; not for a
+  MultiSend whose batch itself holds a DELEGATECALL. A call in such a batch
+  to the Safe's own management functions is flagged "Changes the Safe
+  itself", as a direct one is. Remaining limits, in the output: the executor is the
   signer (a guard restricting executors can decide differently); a guard
   sees approved-hash signatures, not the owners' real ones; GASPRICE reads 0,
   so a refund in ETH pays nothing here. Checked against real Safes: the
@@ -875,6 +905,72 @@ whose rules then were not checked (the sampled check of Arbitrum One and BNB
 Chain is of recent blocks; the output says so). As with the corpus,
 this shows what Inspect would have shown for these requests, not that it
 detects or prevents attacks.
+
+### Blind and negative samples: ordinary Safe transactions
+
+`inspect/benign_replay.rs` runs ordinary Safe transactions through Inspect
+whole, at each one's own position, without telling it what they are, to
+see whether it explains what they do or makes every change read as an
+attack. `rust/tools/sim-replay/safes.mjs` samples successful executions
+from mainnet (blocks 26,411,187 to 26,431,186, November 2026, and older for
+rare kinds) by category: MultiSend batches, other DELEGATECALLs, singleton
+upgrades, owner and threshold changes, modules, guards and fallback
+handlers, approvals, and plain calls; one per Safe. Each is rebuilt as the
+SafeTx an owner signed, kept only if its hash is the one the Safe emitted in
+`ExecutionSuccess` (42 candidates were not, and were dropped), signed by
+the owner behind its first signature. Recorded like the incidents, the
+block's trace kept for the accounts the run took from it (a recording is
+replayed once more before it is written, and must give the same report).
+
+```sh
+node rust/tools/sim-replay/safes.mjs <out.json> --blocks 20000 --target 4
+ELUME_RECORD_BENIGN=1 cargo test -p elume-core record_benign_replays -- --ignored
+cargo test -p elume-core benign_safe_transactions -- --nocapture
+```
+
+**What execution showed** (32 transactions, every one executed on chain):
+
+- 29 run through `execTransaction` and succeed, as on chain; all 267
+  storage values they change are the chain's.
+- 2 are too much to simulate (more than 3000 state reads: DeFi strategy
+  contracts making about 150 calls) and say so, showing nothing.
+- 1 needed what the signed message does not carry: its executor sent 5.5
+  ETH along with `execTransaction`, which the strategy spent. Run without
+  it, the call fails; that this is the run's failure and not a refusal of
+  what is signed is what the output now says (before, it said the Safe
+  "would not execute it as signed").
+- None is told "The Safe would not execute it as signed".
+
+**What it raised** (outside contract checks, which the replay does not
+answer), read one by one against what each transaction did:
+
+| raised | where | count | reading |
+| --- | --- | --- | --- |
+| nothing | any | 11 of 32 | |
+| Assets leave the Safe and nothing comes back (heuristic) | payment batches, a call | 6 | accurate: they are payments; the text says payments and drains look alike |
+| Changes the Safe itself (risk, from the message) | owner changes, a fallback handler | 5 | accurate: each changes who controls the Safe; the simulation says how ("Owners change: adds …, removes …; Threshold changes: from 3 to 5") |
+| DELEGATECALL (risk, from the message) | DeFi strategy contracts | 4 | accurate: code that is not Safe's runs as the Safe |
+| Grants a token allowance / unlimited (risk) and Grants an allowance (heuristic) | approvals, a batch | 5 | accurate: each grants one |
+| The Safe pays a gas refund (risk) | a call with a gas price | 1 | accurate |
+| A token's events and its balances disagree (heuristic) | an Aave aToken | 1 | accurate, a rounding: +0.34000041 by its event, +0.34 by `balanceOf` |
+
+None reads as a verdict, and none is wrong about what the transaction
+does. Changed by this corpus, before these numbers: the 15 DELEGATECALLs
+to Safe's own libraries (8 MultiSend batches, 4 migrations, 3 batched
+configuration changes) no longer raise "DELEGATECALL", the libraries known
+by their code; the four upgrades (Safe 1.4.1 to 1.5.0,
+through SafeMigration) read as the fact "Implementation changes" with the
+new fallback handler named, not as a risk; owner swaps name who is added,
+not only who is removed; a batched owner change is flagged as a direct one
+is, naming every management call in the batch (one swaps an owner, raises
+the threshold from 1 to 2 and enables a module, each stated); heuristics speak of "the Safe", not "your account"; a module a DeFi
+platform enables and disables within the transaction is named; the round
+limit is 160 (three needed 65, 80 and 152); and an approval's text reads
+"Sets the allowance of … to …".
+
+This is a sample of 32, chosen by category, not a measurement of how often
+any finding fires in general; the categories are labels from addresses
+and events, and what each transaction was for is not known here.
 
 ## Calldata decoding: differential fuzzing
 

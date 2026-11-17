@@ -269,9 +269,22 @@
 		regAttempted = true;
 		reg.handle = reg.handle.trim().toLowerCase();
 		if (regIssues.length) return;
+		// A payment the balance cannot cover would only fail in the wallet, after the person signed it.
+		const short = (f: bigint) =>
+			balance !== undefined && balance < f
+				? `Not enough ${net!.symbol}: the fee is $${usd(f, dec)}, your balance $${usd(balance, dec)}.`
+				: undefined;
+		if (fee !== undefined && short(fee)) return void (error = short(fee)!);
 		wallet();
 		fee ??= await merchantFee(net).catch(() => undefined);
-		if (fee === undefined) return void (error = 'Could not read the registration fee. Try again.');
+		if (fee === undefined) {
+			link.close?.();
+			return void (error = 'Could not read the registration fee. Try again.');
+		}
+		if (short(fee)) {
+			link.close?.();
+			return void (error = short(fee)!);
+		}
 		const amount = fee;
 		const n = net;
 		const wanted = reg.handle;

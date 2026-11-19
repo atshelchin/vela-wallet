@@ -41,7 +41,7 @@ pub use position::{At, Overlay, Position, fold, position};
 
 use crate::clear_signing::value;
 use crate::contract_source::{
-    CheckEffects, RpcUsed, Settings,
+    CheckEffects, RpcEndpoint, RpcUsed, Settings,
     rpcs::{RpcFailure, Rpcs},
 };
 
@@ -54,6 +54,13 @@ pub const MAX_READS: usize = 3000;
 /// recorded, so it may read far more than a request's simulation.
 pub const REPLAY_MAX_ROUNDS: u32 = 2000;
 pub const REPLAY_MAX_READS: usize = 400_000;
+/// State reads fetched in one round, the earliest a run made first.
+pub const ROUND_READS: usize = 128;
+/// Accounts and slots an access list may have read before the first run
+/// (outside [`MAX_READS`], which bounds what the runs ask for).
+pub const MAX_LISTED: usize = 1500;
+/// Calls whose access lists are asked for.
+const MAX_LISTED_CALLS: usize = 8;
 /// `balanceOf` reads to compare a token's balances with its events.
 pub const MAX_BALANCE_PROBES: usize = 48;
 
@@ -416,6 +423,9 @@ pub struct Simulation {
     pub rounds: u32,
     /// State items read over RPC.
     pub reads: usize,
+    /// Of those, read first because the node's access list for the calls
+    /// named them (`eth_createAccessList`): which state to read, never a value.
+    pub listed: usize,
     /// Just before a transaction: where, and what was laid over the state.
     pub position: Option<Arc<Position>>,
     pub result: Result<Report, String>,
@@ -482,7 +492,7 @@ async fn run<Eff: CheckEffects, Ev: Send + 'static>(
         }
     };
     pinned(
-        ctx, &rpcs, chain_id, calls, assume, &env, &mut sim, &progress, request,
+        ctx, &rpcs, chain_id, calls, assume, &env, &mut sim, &progress, request, true,
     )
     .await;
     sim
@@ -679,6 +689,9 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
         &mut sim,
         &progress,
         false,
+        // A replay reads as the request's simulation once did, a level at a
+        // time: it checks that path.
+        false,
     )
     .await;
     sim
@@ -702,6 +715,7 @@ impl Simulation {
             rpc: None,
             rounds: 0,
             reads: 0,
+            listed: 0,
             position: None,
             result: Err("not run".into()),
         }
@@ -721,6 +735,7 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
     sim: &mut Simulation,
     progress: &impl Fn(Progress) -> Ev,
     probe_tokens: bool,
+    listed: bool,
 ) {
     sim.state_block = env.state.number;
     sim.state_hash = env.state.hash;
@@ -743,6 +758,9 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
         sim,
         progress,
     };
+    if listed {
+        s.prefetch(calls, assume).await;
+    }
 
     let outcome = match s.converge(calls, &[]).await {
         Ok(outcome) => outcome,
@@ -814,6 +832,70 @@ struct Session<'s, Eff, Ev, P> {
 }
 
 impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, Eff, Ev, P> {
+    /// Before the first run: what the node's `eth_createAccessList` says
+    /// each call touches (with what the run assumes as state overrides), read
+    /// in one round, pinned like every read, so the runs start on real state
+    /// instead of finding it a level at a time (and walking paths an empty
+    /// value would take). Asked only of the user's RPC or elume's own, never
+    /// a public one: it carries the calls themselves. Only which state to read
+    /// comes from it, never a value; when it fails, nothing changes.
+    async fn prefetch(&mut self, calls: &[Call], assume: &Premises) {
+        let own = Rpcs::new(
+            self.chain_id,
+            self.rpcs
+                .endpoints
+                .iter()
+                .filter(|e| !matches!(e, RpcEndpoint::Public { .. }))
+                .cloned()
+                .collect(),
+        );
+        if own.endpoints.is_empty() {
+            return;
+        }
+        let pin = at(&self.env.state);
+        let overrides = overrides(assume);
+        // A call run with another account's code (an emulated DELEGATECALL)
+        // is not one a node can be asked about.
+        let asked: Vec<&Call> = calls
+            .iter()
+            .filter(|c| c.code_of.is_none())
+            .take(MAX_LISTED_CALLS)
+            .collect();
+        let lists = asked
+            .iter()
+            .map(|call| access_list(self.ctx, &own, call, &pin, &overrides));
+        let mut needs: Vec<Need> = Vec::new();
+        for (call, list) in asked.iter().zip(futures::future::join_all(lists).await) {
+            let Some(list) = list else { continue };
+            // The list leaves out the sender and the callee: warm already.
+            needs.push(Need::Account(call.from));
+            needs.extend(call.to.map(Need::Account));
+            needs.extend(list);
+        }
+        let known = |n: &Need| match n {
+            Need::Account(a) => self.pre.accounts.contains_key(a),
+            Need::Storage(a, s) => self.pre.storage.contains_key(&(*a, *s)),
+            Need::BlockHash(_) => true,
+        };
+        let needs: BTreeSet<Need> = needs
+            .into_iter()
+            .filter(|n| !known(n))
+            .take(MAX_LISTED)
+            .collect();
+        if needs.is_empty() {
+            return;
+        }
+        self.sim.rounds += 1;
+        self.ctx.send_event((self.progress)(Progress::Running {
+            round: self.sim.rounds,
+            reads: self.sim.reads,
+        }));
+        // A read that fails here is asked again by the run that needs it.
+        let _ = fetch(self.ctx, self.rpcs, self.pre, &needs, &self.env.state).await;
+        self.sim.reads += needs.len();
+        self.sim.listed = needs.len();
+    }
+
     /// Runs until a run needs nothing new. Any failed read, or a limit, fails.
     async fn converge(&mut self, calls: &[Call], probes: &[Call]) -> Result<Outcome, String> {
         loop {
@@ -823,13 +905,22 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
             }
             self.sim.rounds += 1;
             let (max_rounds, max_reads) = (self.env.max_rounds, self.env.max_reads);
-            if self.sim.rounds > max_rounds {
+            // The limits count what the runs asked for, never what an access
+            // list named: a list (useless, even) cannot make a simulation
+            // incomplete that would otherwise finish.
+            let listed_rounds = u32::from(self.sim.listed > 0);
+            let asked = self.sim.reads - self.sim.listed;
+            if self.sim.rounds - listed_rounds > max_rounds {
                 return Err(format!(
                     "it still needed more state after {max_rounds} rounds of reads, so it is incomplete; \
                      the calls touch too much to simulate here"
                 ));
             }
-            if self.sim.reads + needs.len() > max_reads {
+            // The earliest reads first: later ones may follow from a value
+            // read as empty (a swap walking a tick bitmap read as all zeros
+            // reads thousands of words the real bitmap never reaches).
+            let needs: BTreeSet<Need> = needs.into_iter().take(ROUND_READS).collect();
+            if asked + needs.len() > max_reads {
                 return Err(format!(
                     "it needs more than {max_reads} state reads, so it is incomplete; too much to simulate here"
                 ));
@@ -984,6 +1075,93 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
         }
         Ok(())
     }
+}
+
+/// What a run assumes, as `eth_call`-style state overrides.
+fn overrides(assume: &Premises) -> Value {
+    let mut out = serde_json::Map::new();
+    for a in &assume.accounts {
+        let entry = out
+            .entry(value::hex(&a.account))
+            .or_insert_with(|| json!({}));
+        if let Some(code) = &a.code {
+            entry["code"] = json!(value::hex(code));
+        }
+        if let Some(balance) = &a.balance {
+            entry["balance"] = json!(format!("0x{}", balance.to_str_radix(16)));
+        }
+    }
+    for a in &assume.storage {
+        let entry = out
+            .entry(value::hex(&a.account))
+            .or_insert_with(|| json!({}));
+        if entry.get("stateDiff").is_none() {
+            entry["stateDiff"] = json!({});
+        }
+        entry["stateDiff"][value::hex(&a.slot)] = json!(value::hex(&a.value));
+    }
+    Value::Object(out)
+}
+
+/// The accounts and slots `call` touches, as the node's
+/// `eth_createAccessList` lists them on the pinned state; `None` when no
+/// list came back. A node that charges for gas whatever the fee fields say
+/// (Arbitrum's) refuses a sender without the funds: asked once more with the
+/// sender's balance overridden, which only changes which state is listed.
+async fn access_list<Eff: CheckEffects, Ev: Send + 'static>(
+    ctx: &CommandContext<Eff, Ev>,
+    rpcs: &Rpcs,
+    call: &Call,
+    pin: &Value,
+    overrides: &Value,
+) -> Option<Vec<Need>> {
+    let mut tx = json!({
+        "from": value::hex(&call.from),
+        "value": format!("0x{}", call.value.to_str_radix(16)),
+        "data": value::hex(&call.data),
+    });
+    if let Some(to) = call.to {
+        tx["to"] = json!(value::hex(&to));
+    }
+    if let Some(gas) = call.gas {
+        tx["gas"] = json!(format!("0x{gas:x}"));
+    }
+    let ask = |overrides: &Value| {
+        let params = if overrides.as_object().is_some_and(|o| !o.is_empty()) {
+            json!([tx, pin, overrides])
+        } else {
+            json!([tx, pin])
+        };
+        async move { rpcs.call(ctx, "eth_createAccessList", &params).await }
+    };
+    let answer = match ask(overrides).await {
+        Ok((json, _)) => json,
+        Err(e) if e.attempts.iter().any(|a| a.contains("insufficient funds")) => {
+            let mut funded = overrides.clone();
+            let from = value::hex(&call.from);
+            if funded.get(&from).is_none() {
+                funded[&from] = json!({});
+            }
+            funded[&from]["balance"] = json!(format!("0x{:x}", u128::MAX));
+            ask(&funded).await.ok()?.0
+        }
+        Err(_) => return None,
+    };
+    let answer: Value = serde_json::from_str(&answer).ok()?;
+    let mut needs = Vec::new();
+    for entry in answer["accessList"].as_array()? {
+        let account: [u8; 20] = entry["address"]
+            .as_str()
+            .and_then(value::decode_hex)?
+            .try_into()
+            .ok()?;
+        needs.push(Need::Account(account));
+        for key in entry["storageKeys"].as_array()? {
+            let slot: [u8; 32] = key.as_str().and_then(value::decode_hex)?.try_into().ok()?;
+            needs.push(Need::Storage(account, slot));
+        }
+    }
+    Some(needs)
 }
 
 fn failure(e: &RpcFailure) -> String {

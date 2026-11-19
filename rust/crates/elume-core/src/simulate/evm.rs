@@ -191,12 +191,23 @@ fn chain_specific(
 
 struct Speculative<'a> {
     pre: &'a Prestate,
-    needs: RefCell<BTreeSet<Need>>,
+    /// What the run read that `pre` lacks, in the order first read.
+    needs: RefCell<(BTreeSet<Need>, Vec<Need>)>,
 }
 
-impl Speculative<'_> {
+impl<'a> Speculative<'a> {
+    fn new(pre: &'a Prestate) -> Self {
+        Self {
+            pre,
+            needs: RefCell::new((BTreeSet::new(), Vec::new())),
+        }
+    }
+
     fn need(&self, need: Need) {
-        self.needs.borrow_mut().insert(need);
+        let (seen, order) = &mut *self.needs.borrow_mut();
+        if seen.insert(need) {
+            order.push(need);
+        }
     }
 }
 
@@ -365,18 +376,17 @@ fn diff_of(db: &CacheDB<Speculative<'_>>, state: &revm::state::EvmState) -> Stat
 }
 
 /// Runs `calls` in order, each on the state the previous one left, then
-/// `probes` (read-only calls, each run whatever came before).
+/// `probes` (read-only calls, each run whatever came before). Also what the
+/// run read that `pre` lacks, in the order first read: what a run read after
+/// a missing value may be on a path the real value would not take.
 pub(super) fn run(
     pre: &Prestate,
     env: &Env,
     chain_id: u64,
     calls: &[Call],
     probes: &[Call],
-) -> (Outcome, BTreeSet<Need>) {
-    let db = CacheDB::new(Speculative {
-        pre,
-        needs: RefCell::new(BTreeSet::new()),
-    });
+) -> (Outcome, Vec<Need>) {
+    let db = CacheDB::new(Speculative::new(pre));
     let rules = spec(chain_id, env.number);
     let mut evm = Context::mainnet()
         .with_db(db)
@@ -520,7 +530,7 @@ pub(super) fn run(
         };
         outcome.probes.push(answer);
     }
-    let needs = evm.ctx.journaled_state.database.db.needs.borrow().clone();
+    let needs = evm.ctx.journaled_state.database.db.needs.borrow().1.clone();
     (outcome, needs)
 }
 
@@ -541,14 +551,11 @@ mod tests {
                 ..AccountState::default()
             },
         );
-        let db = Speculative {
-            pre: &pre,
-            needs: RefCell::new(BTreeSet::new()),
-        };
+        let db = Speculative::new(&pre);
         assert_eq!(db.basic_ref(Address::from([1; 20])).unwrap(), None);
         assert!(db.basic_ref(Address::from([2; 20])).unwrap().is_some());
         // Not yet read: also None, but recorded as needed.
         assert_eq!(db.basic_ref(Address::from([3; 20])).unwrap(), None);
-        assert!(db.needs.borrow().contains(&Need::Account([3; 20])));
+        assert_eq!(db.needs.borrow().1, [Need::Account([3; 20])]);
     }
 }

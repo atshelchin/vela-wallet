@@ -304,10 +304,18 @@ fn describe(
     let outcome = &report.outcome;
     let rpc = sim.rpc.as_ref().map_or_else(|| "an RPC".into(), rpc_name);
     let rounds = format!(
-        "after {} round{} of reads ({} state items)",
+        "after {} round{} of reads ({} state items{})",
         sim.rounds,
         if sim.rounds == 1 { "" } else { "s" },
-        sim.reads
+        sim.reads,
+        if sim.listed > 0 {
+            format!(
+                ", {} of them read first because the RPC's access list for the call named them",
+                sim.listed
+            )
+        } else {
+            String::new()
+        }
     );
     match sim.position.as_deref() {
         None => {

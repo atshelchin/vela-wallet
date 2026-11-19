@@ -339,10 +339,11 @@ fn benign_safe_transactions() {
     // The corpus as recorded (fixtures/benign, November 2026): a change to
     // these is a change in what Inspect says about ordinary transactions.
     assert_eq!(runs.len(), 32);
-    assert_eq!(
-        incomplete,
-        ["delegatecall-3", "module-guard-4"],
-        "incomplete"
-    );
+    // delegatecall-3 and module-guard-4 (Aave through a DELEGATECALL, and a
+    // module with a guard) once needed more than 3000 reads: a speculative
+    // run swapping across a tick bitmap read as zeros read thousands of
+    // words. Read earliest first (`simulate::ROUND_READS`), both complete,
+    // matching the chain's storage.
+    assert!(incomplete.is_empty(), "incomplete: {incomplete:?}");
     assert_eq!(executor_dependent, ["delegatecall-2"]);
 }

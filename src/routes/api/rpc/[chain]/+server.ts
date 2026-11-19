@@ -13,7 +13,10 @@ const METHODS = new Set([
 	'eth_getBlockByNumber',
 	// Simulation reads (elume_core::simulate).
 	'eth_getBalance',
-	'eth_getTransactionCount'
+	'eth_getTransactionCount',
+	// Which state a simulation reads first (never a value it uses): asked
+	// only of this RPC or the user's own, never a public one.
+	'eth_createAccessList'
 ]);
 
 /** Chain ID → Alchemy network (`https://<network>.g.alchemy.com/v2/<key>`). */

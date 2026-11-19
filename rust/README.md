@@ -69,7 +69,7 @@ The shell only performs the effects:
 | Effect    | Browser                                                     | Worker (secret)                           |
 |-----------|-------------------------------------------------------------|-------------------------------------------|
 | `Http`    | `fetch` (Sourcify, Blockscout, 4byte, ERC-7730 registry)    |                                           |
-| `Rpc`     | `fetch` to your or a public RPC (checks and simulation)     | `/api/rpc/{chain}` → Alchemy (`alchemy_key`) |
+| `Rpc`     | `fetch` to your or a public RPC (checks and simulation; the calls themselves, for an access list, only to yours) | `/api/rpc/{chain}` → Alchemy (`alchemy_key`) |
 | `Compile` | solc in a worker, sha256-checked (`src/lib/core/solc.ts`)   |                                           |
 
 ## ERC-7730 clear signing
@@ -169,6 +169,24 @@ once; run again, until a run needs nothing new. Only that run counts.
 - **Never a partial success.** A failed read, more than 160 rounds or more
   than 3000 reads makes the simulation incomplete, and nothing is shown
   rather than a result computed on missing state.
+- **What to read, and in what order.** A round fetches the reads the run
+  made earliest, at most 128 (`simulate::ROUND_READS`): what a run read
+  after a value it lacked may be on a path the real value never takes (a
+  swap walking a tick bitmap read as zeros reads thousands of empty words).
+  Across the 167 recorded requests this cut reads from 9672 to 5497, with
+  no more rounds. Before the first run, the node's `eth_createAccessList`
+  for each call (what the run assumes sent as state overrides) names the
+  accounts and slots to read in one round, so the runs start on real state
+  instead of finding it a level at a time. Run live on the 13 slowest of
+  those requests (Safe DeFi batches, user operations, delegations), each
+  gave the same report as without it, in 3 to 5 rounds instead of 32 to
+  152 (888 rounds in all to 45; 3924 reads to 2454). It is asked
+  only of your RPC or elume's own, never a public one, since it carries the
+  call itself; it says which state to read, never a value (each is read
+  pinned like any other), and a list that fails, is wrong or is missing
+  changes nothing but the reads. The round and read limits count only what
+  the runs ask for, so a list cannot make incomplete a simulation that
+  would otherwise finish. "Run in" says how many reads it named.
 - **Kept apart in the output:** facts (where it ran, each call's outcome);
   observed state changes (native balances from the state, token balances by
   `balanceOf` before and after); token movements as events report them;
@@ -1046,10 +1064,13 @@ cargo test -p elume-core benign_safe_transactions -- --nocapture
 
 **What execution showed** (32 transactions, every one executed on chain):
 
-- 29 run through `execTransaction` and succeed, as on chain; all 267
-  storage values they change are the chain's.
-- 2 are too much to simulate (more than 3000 state reads: DeFi strategy
-  contracts making about 150 calls) and say so, showing nothing.
+- 31 run through `execTransaction` and succeed, as on chain; all 410
+  storage values they change are the chain's. Two of them (DeFi strategy
+  contracts on Aave and Uniswap) were at first too much to simulate (more
+  than 3000 state reads) and said so: speculative runs swapping across a
+  tick bitmap read as zeros read thousands of words the real bitmap never
+  reaches. Reads are now fetched earliest first (see "Simulation"), and
+  they need 1017 and 425.
 - 1 needed what the signed message does not carry: its executor sent 5.5
   ETH along with `execTransaction`, which the strategy spent. Run without
   it, the call fails; that this is the run's failure and not a refusal of
@@ -1063,12 +1084,12 @@ answer), read one by one against what each transaction did:
 | raised | where | count | reading |
 | --- | --- | --- | --- |
 | nothing | any | 11 of 32 | |
-| Assets leave the Safe and nothing comes back (heuristic) | payment batches, a call | 6 | accurate: they are payments; the text says payments and drains look alike |
+| Assets leave the Safe and nothing comes back (heuristic) | payment batches, a call, a debt repayment | 7 | accurate: they are payments (one repays an Aave debt: USDC leaves, the debt shrinks); the text says payments and drains look alike |
 | Changes the Safe itself (risk, from the message) | owner changes, a fallback handler | 5 | accurate: each changes who controls the Safe; the simulation says how ("Owners change: adds …, removes …; Threshold changes: from 3 to 5") |
-| DELEGATECALL (risk, from the message) | DeFi strategy contracts | 4 | accurate: code that is not Safe's runs as the Safe |
+| DELEGATECALL (risk, from the message) | DeFi strategy contracts | 6 | accurate: code that is not Safe's runs as the Safe |
 | Grants a token allowance / unlimited (risk) and Grants an allowance (heuristic) | approvals, a batch | 5 | accurate: each grants one |
 | The Safe pays a gas refund (risk) | a call with a gas price | 1 | accurate |
-| A token's events and its balances disagree (heuristic) | an Aave aToken | 1 | accurate, a rounding: +0.34000041 by its event, +0.34 by `balanceOf` |
+| A token's events and its balances disagree (heuristic) | Aave aTokens, a debt token | 3 | accurate: their balances accrue interest (+0.34000041 by an event, +0.34 by `balanceOf`; aEthUSDT −48,289.631248 by its events, −48,291.678104 by `balanceOf`) |
 
 None reads as a verdict, and none is wrong about what the transaction
 does. Changed by this corpus, before these numbers: the 15 DELEGATECALLs

@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::clear_signing::value::{decode_hex, hex, keccak};
-use crate::contract_source::{CompileRequest, HttpGet, HttpResponse, RpcCall, RpcResponse};
+use crate::contract_source::{
+    CompileRequest, HttpGet, HttpResponse, RpcCall, RpcEndpoint, RpcResponse,
+};
 
 const FROM: [u8; 20] = [0x11; 20];
 pub(crate) const TO: [u8; 20] = [0x22; 20];
@@ -206,7 +208,7 @@ fn call(to: [u8; 20], value: BigUint, data: &[u8]) -> Call {
     }
 }
 
-fn run(pre: &Prestate, calls: &[Call]) -> (Outcome, BTreeSet<Need>) {
+fn run(pre: &Prestate, calls: &[Call]) -> (Outcome, Vec<Need>) {
     evm::run(pre, &env(), 1, calls, &[])
 }
 
@@ -857,6 +859,12 @@ struct Node {
     /// Fail every call to this method after this many succeeded.
     fail: Option<(&'static str, usize)>,
     log: RefCell<Vec<(String, Value)>>,
+    /// `eth_createAccessList`'s answer, if it has one.
+    access_list: Option<RpcResponse>,
+    /// Which endpoint each `eth_createAccessList` was sent to.
+    listed_by: RefCell<Vec<RpcEndpoint>>,
+    /// Refuse every read of this account.
+    refuse: Option<[u8; 20]>,
 }
 
 impl Node {
@@ -865,6 +873,9 @@ impl Node {
             state: chain(),
             fail: None,
             log: RefCell::new(Vec::new()),
+            access_list: None,
+            listed_by: RefCell::new(Vec::new()),
+            refuse: None,
         }
     }
 
@@ -906,7 +917,17 @@ impl Node {
             code: -32000,
             message: "unknown block".into(),
         };
+        if self.refuse.is_some_and(|a| params[0] == hex(&a)) {
+            return RpcResponse::Error {
+                code: -32000,
+                message: "upstream timeout".into(),
+            };
+        }
         match method {
+            "eth_createAccessList" => self.access_list.clone().unwrap_or(RpcResponse::Error {
+                code: -32601,
+                message: "the method eth_createAccessList does not exist".into(),
+            }),
             "eth_getBlockByNumber" if params[0] == "latest" => {
                 ok(header(STATE_NUMBER, STATE_HASH, PARENT_HASH))
             }
@@ -938,17 +959,26 @@ impl Node {
 }
 
 fn drive(node: &Node, calls: Vec<Call>) -> Simulation {
-    let settings = Settings {
-        private_rpc: false,
-        ..Settings::default()
-    };
+    drive_with(
+        node,
+        calls,
+        Settings {
+            private_rpc: false,
+            ..Settings::default()
+        },
+        Premises::default(),
+    )
+}
+
+/// [`simulate`] with these settings (which RPCs) and premises.
+fn drive_with(node: &Node, calls: Vec<Call>, settings: Settings, assume: Premises) -> Simulation {
     let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
         let sim = simulate(
             &ctx,
             &settings,
             1,
             &calls,
-            &Premises::default(),
+            &assume,
             &At::Latest,
             Event::Progress,
         )
@@ -971,6 +1001,11 @@ fn drive(node: &Node, calls: Vec<Call>) -> Simulation {
                     })
                     .unwrap(),
                 Effect::Rpc(mut r) => {
+                    if r.operation.method == "eth_createAccessList" {
+                        node.listed_by
+                            .borrow_mut()
+                            .push(r.operation.endpoint.clone());
+                    }
                     let params: Value = serde_json::from_str(&r.operation.params).unwrap();
                     let out = node.answer(&r.operation.method, &params);
                     r.resolve(out).unwrap();
@@ -1158,6 +1193,323 @@ fn limits_fail_the_simulation_explicitly() {
         error.contains(&format!("after {MAX_ROUNDS} rounds")),
         "{error}"
     );
+}
+
+/// The access list CHASER's call makes on the node: every slot it reads.
+fn chase_list() -> RpcResponse {
+    let keys: Vec<String> = (0..=CHASE as u64).map(|i| hex(&word(i))).collect();
+    RpcResponse::Result {
+        json: json!({ "accessList": [{ "address": hex(&CHASER), "storageKeys": keys }], "gasUsed": "0x1" })
+            .to_string(),
+    }
+}
+
+fn with_private_rpc() -> Settings {
+    Settings {
+        private_rpc: true,
+        ..Settings::default()
+    }
+}
+
+#[test]
+fn an_access_list_reads_first_what_would_take_too_many_rounds() {
+    // CHASER's reads depend one on the next: found a level at a time, more
+    // rounds than allowed. Its access list names them all, so the first round
+    // reads them, and the run that follows has everything.
+    let mut node = Node::new();
+    node.access_list = Some(chase_list());
+    let sim = drive_with(
+        &node,
+        vec![call(CHASER, BigUint::default(), &[])],
+        with_private_rpc(),
+        Premises::default(),
+    );
+    assert!(sim.result.is_ok(), "{:?}", sim.result);
+    assert!(sim.rounds <= 3, "{} rounds", sim.rounds);
+    assert_eq!(
+        sim.listed,
+        CHASE + 1 + 2,
+        "the listed slots, the sender and CHASER"
+    );
+    // Asked of the node with the call itself, on the pinned block.
+    let log = node.log.borrow();
+    let (_, params) = log
+        .iter()
+        .find(|(m, _)| m == "eth_createAccessList")
+        .expect("asked");
+    assert_eq!(params[0]["to"], hex(&CHASER));
+    assert_eq!(params[0]["from"], hex(&FROM));
+    assert_eq!(params[1], json!({ "blockHash": hex(&STATE_HASH) }));
+    assert_eq!(
+        params.as_array().unwrap().len(),
+        2,
+        "no overrides without premises"
+    );
+}
+
+#[test]
+fn an_access_list_is_never_asked_of_a_public_rpc() {
+    // It carries the call itself: only the user's RPC or elume's own see it.
+    let mut node = Node::new();
+    node.access_list = Some(chase_list());
+    let sim = drive(&node, vec![call(CHASER, BigUint::default(), &[])]);
+    assert!(sim.result.is_err());
+    assert_eq!(sim.listed, 0);
+    assert!(
+        !node
+            .log
+            .borrow()
+            .iter()
+            .any(|(m, _)| m == "eth_createAccessList")
+    );
+}
+
+#[test]
+fn an_access_list_goes_only_to_elumes_rpc_or_yours() {
+    // Elume's own RPC refuses it: no public RPC is tried after it.
+    let mut node = Node::new();
+    node.access_list = Some(RpcResponse::Error {
+        code: -32601,
+        message: "the method eth_createAccessList does not exist".into(),
+    });
+    let settings = Settings {
+        private_rpc: true,
+        user_rpcs: vec![(1, "https://my-node.example".into())],
+        ..Settings::default()
+    };
+    drive_with(
+        &node,
+        vec![call(TOKEN, BigUint::default(), &[1, 2, 3, 4])],
+        settings,
+        Premises::default(),
+    );
+    let asked = node.listed_by.borrow();
+    assert!(!asked.is_empty());
+    assert!(
+        asked
+            .iter()
+            .all(|e| matches!(e, RpcEndpoint::User { .. } | RpcEndpoint::Private)),
+        "{asked:?}"
+    );
+}
+
+/// A list of `n` slots of an account no call reads.
+fn useless_list(n: u64) -> RpcResponse {
+    let keys: Vec<String> = (1000..1000 + n).map(|i| hex(&word(i))).collect();
+    RpcResponse::Result {
+        json: json!({ "accessList": [{ "address": hex(&READER), "storageKeys": keys }] })
+            .to_string(),
+    }
+}
+
+#[test]
+fn an_access_list_never_makes_a_simulation_incomplete() {
+    // WIDE reads 2800 slots, EDGE follows a chain one slot a round: each
+    // within its limit, but not with a useless list's 1500 reads and round
+    // counted against it. The limits count what the runs ask for.
+    const WIDE: [u8; 20] = [0x78; 20];
+    const EDGE: [u8; 20] = [0x79; 20];
+    let mut node = Node::new();
+    node.state.accounts.insert(
+        WIDE,
+        AccountState {
+            code: decode_hex("0x60005b80545060010180610af01160025700").unwrap(),
+            ..AccountState::default()
+        },
+    );
+    let links = MAX_ROUNDS as usize - 1;
+    let mut code = vec![0x60, 0x00];
+    code.extend(std::iter::repeat_n(0x54, links));
+    code.push(0x00);
+    node.state.accounts.insert(
+        EDGE,
+        AccountState {
+            code,
+            ..AccountState::default()
+        },
+    );
+    for i in 0..links as u64 {
+        node.state.storage.insert((EDGE, word(i)), word(i + 1));
+    }
+    for target in [WIDE, EDGE] {
+        let calls = || vec![call(target, BigUint::default(), &[])];
+        let plain = drive(&node, calls());
+        assert!(plain.result.is_ok(), "{:?}", plain.result);
+        let mut listed = Node {
+            access_list: Some(useless_list(1500)),
+            ..Node::new()
+        };
+        listed.state = node.state.clone();
+        let sim = drive_with(&listed, calls(), with_private_rpc(), Premises::default());
+        assert_eq!(sim.result, plain.result);
+        assert!(sim.listed >= 1500, "{}", sim.listed);
+        if target == EDGE {
+            assert_eq!(plain.rounds, MAX_ROUNDS, "at the round limit");
+        } else {
+            assert!(plain.reads > MAX_READS - 1500, "{} reads", plain.reads);
+        }
+    }
+}
+
+#[test]
+fn a_listed_read_that_fails_is_left_to_the_runs() {
+    // The list names an account the node will not serve and no run reads:
+    // the simulation is the one without the list.
+    let calls = || vec![call(TOKEN, BigUint::default(), &[1, 2, 3, 4])];
+    let plain = drive(&Node::new(), calls());
+    let mut node = Node::new();
+    node.refuse = Some([0x99; 20]);
+    node.access_list = Some(RpcResponse::Result {
+        json: json!({ "accessList": [{ "address": hex(&[0x99; 20]), "storageKeys": [] }] })
+            .to_string(),
+    });
+    let sim = drive_with(&node, calls(), with_private_rpc(), Premises::default());
+    assert_eq!(sim.result, plain.result);
+}
+
+#[test]
+fn an_access_list_names_what_to_read_never_a_value() {
+    let calls = || vec![call(TOKEN, BigUint::default(), &[1, 2, 3, 4])];
+    let plain = drive(&Node::new(), calls());
+    // A list naming the wrong state, a list that fails, a list that is not
+    // one: the same simulation, only read differently.
+    let wrong = RpcResponse::Result {
+        json: json!({ "accessList": [
+            { "address": hex(&CHASER), "storageKeys": [hex(&word(1)), hex(&word(2))] },
+            { "address": hex(&[0x99; 20]), "storageKeys": [] }
+        ] })
+        .to_string(),
+    };
+    let failing = RpcResponse::Error {
+        code: -32000,
+        message: "execution reverted".into(),
+    };
+    let garbled = RpcResponse::Result {
+        json: json!({ "accessList": "none" }).to_string(),
+    };
+    let unsupported = RpcResponse::Error {
+        code: -32601,
+        message: "the method eth_createAccessList does not exist".into(),
+    };
+    // Part of what the call reads: the rest is found a level at a time.
+    let partial = RpcResponse::Result {
+        json: json!({ "accessList": [{ "address": hex(&TOKEN), "storageKeys": [] }] }).to_string(),
+    };
+    let unanswered = RpcResponse::Failed {
+        reason: "timed out".into(),
+    };
+    for answer in [wrong, failing, garbled, unsupported, partial, unanswered] {
+        let mut node = Node::new();
+        node.access_list = Some(answer.clone());
+        let sim = drive_with(&node, calls(), with_private_rpc(), Premises::default());
+        assert_eq!(sim.result, plain.result, "{answer:?}");
+    }
+}
+
+#[test]
+fn what_a_run_assumes_goes_with_its_access_list() {
+    let mut node = Node::new();
+    node.access_list = Some(chase_list());
+    let assume = Premises {
+        storage: vec![Assumed {
+            account: TOKEN,
+            slot: word(5),
+            value: word(1),
+        }],
+        accounts: vec![AssumedAccount {
+            account: TO,
+            code: Some(vec![0x00]),
+            balance: Some(BigUint::from(9u8)),
+        }],
+    };
+    drive_with(
+        &node,
+        vec![call(CHASER, BigUint::default(), &[])],
+        with_private_rpc(),
+        assume,
+    );
+    let log = node.log.borrow();
+    let (_, params) = log
+        .iter()
+        .find(|(m, _)| m == "eth_createAccessList")
+        .expect("asked");
+    assert_eq!(
+        params[2],
+        json!({
+            hex(&TOKEN): { "stateDiff": { hex(&word(5)): hex(&word(1)) } },
+            hex(&TO): { "code": "0x00", "balance": "0x9" }
+        })
+    );
+}
+
+#[test]
+fn a_node_that_rejects_or_ignores_overrides_changes_nothing() {
+    // What the run assumes is applied by the run, from the premises: the
+    // node's handling of the overrides only changes which state is listed.
+    let assume = || Premises {
+        storage: vec![Assumed {
+            account: READER,
+            slot: word(5),
+            value: word(7),
+        }],
+        accounts: vec![],
+    };
+    let calls = || vec![call(READER, BigUint::default(), &[])];
+    let plain = drive_with(
+        &Node::new(),
+        calls(),
+        Settings {
+            private_rpc: false,
+            ..Settings::default()
+        },
+        assume(),
+    );
+    let rejected = RpcResponse::Error {
+        code: -32602,
+        message: "too many arguments, want at most 2".into(),
+    };
+    // As if the node ran on the chain's value (42), not the assumed one.
+    let ignored = RpcResponse::Result {
+        json: json!({ "accessList": [{ "address": hex(&READER), "storageKeys": [hex(&word(5)), hex(&word(42))] }] })
+            .to_string(),
+    };
+    for answer in [rejected, ignored] {
+        let mut node = Node::new();
+        node.access_list = Some(answer.clone());
+        let sim = drive_with(&node, calls(), with_private_rpc(), assume());
+        assert_eq!(sim.result, plain.result, "{answer:?}");
+    }
+}
+
+#[test]
+fn a_node_that_charges_for_gas_is_asked_again_with_the_sender_funded() {
+    let mut node = Node::new();
+    node.access_list = Some(RpcResponse::Error {
+        code: -32000,
+        message: "err: insufficient funds for gas * price + value".into(),
+    });
+    let sim = drive_with(
+        &node,
+        vec![call(CHASER, BigUint::default(), &[])],
+        with_private_rpc(),
+        Premises::default(),
+    );
+    assert_eq!(sim.listed, 0);
+    let log = node.log.borrow();
+    let asked: Vec<&Value> = log
+        .iter()
+        .filter(|(m, _)| m == "eth_createAccessList")
+        .map(|(_, p)| p)
+        .collect();
+    // Each endpoint refused once without the funds, then once with them.
+    let funded = asked
+        .iter()
+        .filter(|p| {
+            p.get(2)
+                .is_some_and(|o| o[hex(&FROM)]["balance"].is_string())
+        })
+        .count();
+    assert!(funded >= 1, "{asked:?}");
 }
 
 #[test]
@@ -2060,7 +2412,7 @@ fn replay_trace(case: &Value) -> TraceVerdict {
         _ => (Vec::new(), BigUint::default()),
     };
     let (outcome, needs) = evm::run(&pre, &env, chain_id, &[call_of(&case["tx"])], &[]);
-    if let Some(first) = needs.iter().next() {
+    if let Some(first) = needs.first() {
         return TraceVerdict::Incomplete(format!(
             "the traced prestate lacks {} item(s), e.g. {first:?}",
             needs.len()
@@ -2339,7 +2691,7 @@ fn measure_4337_trace(case: &Value, assumed: &Value, tally: &mut OpTally) {
         tally.notes.push(format!(
             "{hash}: the approximation read state outside the bundle's prestate ({} item(s), e.g. {})",
             needs.len(),
-            needs.iter().next().map_or_else(String::new, |n| match n {
+            needs.first().map_or_else(String::new, |n| match n {
                 Need::Account(a) => format!("account {}", hex(a)),
                 Need::Storage(a, slot) => format!("slot {} of {}", hex(slot), hex(a)),
                 Need::BlockHash(n) => format!("block hash {n}"),

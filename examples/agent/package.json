@@ -1,0 +1,17 @@
+{
+	"name": "sub3-example-agent",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"scripts": {
+		"start": "node agent.mjs",
+		"test": "node --test test/*.test.mjs"
+	},
+	"dependencies": {
+		"@x402/evm": "2.31.0",
+		"@x402/fetch": "2.31.0",
+		"viem": "^2.38.0"
+	}
+}

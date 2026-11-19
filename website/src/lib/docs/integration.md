@@ -60,6 +60,7 @@ What it is:
 | give credits for packs, and recover lost checkout results | `GET /v1/orders?product=…&user=…`                                 |
 | look up the order a checkout just returned                | `GET /v1/orders/{payer}/{orderId}`                                |
 | show items and prices                                     | `GET /v1/products/acme/app`                                       |
+| let an agent buy without a browser (preview, sandbox)     | an x402 link, `GET /v1/x402/acme/app/credits?user=0x…`: section 7 |
 | register a merchant, create products and items            | not you: the human, in the dashboard (agents only write the code) |
 
 A tier grants access while it is active. A lifetime item grants access forever. A pack grants nothing by
@@ -191,7 +192,7 @@ async function signIn() {
 ```
 
 `merchant=acme` shows your site's logo when the page that opens it serves a `/.well-known/sub3.json` naming
-`acme` (section 8); otherwise the page shows only your origin. The handshake (`sub3:ready` → `sub3:hello`) lets sub3 learn
+`acme` (section 9); otherwise the page shows only your origin. The handshake (`sub3:ready` → `sub3:hello`) lets sub3 learn
 your origin from the browser, and results are posted only to that origin. **Do not** serve the opening page with
 `Cross-Origin-Opener-Policy: same-origin`; `same-origin-allow-popups` is fine.
 
@@ -568,7 +569,67 @@ export async function syncPacks(config, db, user) {
 
 Credits are decimal strings: use `BigInt`, never `Number`. Keep sandbox and production ledgers apart.
 
-## 7. Test without a wallet
+## 7. Agents as customers: x402 purchase links (preview, sandbox only)
+
+An agent with its own wallet can buy an item with no browser and no gas: sub3 hosts an
+[x402](https://www.x402.org) link for every item,
+`https://sub3.dev/sandbox/v1/x402/acme/app/credits?user=0x…[&units=1]`. The agent signs one USDC transfer and
+sub3 submits it. Items, prices and receipts are those of `/checkout`, so sections 5 and 6 work unchanged. The
+links exist only where `GET /v1/network` gives a `router`: a sandbox preview that may still change, not
+production. Upgrades stay at `/checkout`.
+
+**In your app:** when a signed-in caller runs out, answer 402 with the links, after crediting packs paid
+elsewhere, so a caller who has just paid is served on the retry. From
+[`node/sub3.mjs`](https://sub3.dev/examples/node/sub3.mjs):
+
+```js
+export async function purchaseLinks(config, items, user) {
+	const { router } = await getNetwork(config);
+	if (!router) return [];
+	return items
+		.filter((item) => item.active && item.kind === 'pack')
+		.map(({ key, name, price, credits }) => ({
+			item: key,
+			name,
+			price,
+			credits,
+			url: `${config.api}/v1/x402/${config.product}/${key}?user=${user}`
+		}));
+}
+```
+
+From [`node/app.mjs`](https://sub3.dev/examples/node/app.mjs), around the ledger's `reserve` (`take`):
+
+```js
+async function charge(config, db, user, items, take) {
+	try {
+		return take();
+	} catch (error) {
+		if (error.status !== 402) throw error;
+	}
+	const { pending } = await syncPacks(config, db, user);
+	try {
+		return take();
+	} catch (error) {
+		if (error.status !== 402) throw error;
+		const purchase = await purchaseLinks(config, await items(), user);
+		throw Object.assign(error, { details: { code: 'payment_required', pending, purchase } });
+	}
+}
+```
+
+**If you are the agent buying** (a complete one: https://sub3.dev/examples/agent/README.md):
+
+1. Sign in as your wallet, so the app knows your address: `POST /v1/auth/nonce`, sign the message (section 10),
+   `POST /v1/auth/verify`, then send the token as `Authorization: Bearer`.
+2. On the app's 402, `GET` a link whose `user` is your address with any x402 v2 client (`exact` scheme). The
+   stock `@x402/fetch` client pays at most $1 unless its owner raises the limit. To pay with USDC on a network
+   in `sources` of `/v1/network` (Base), add `&network=<chainId>`.
+3. 200 is the receipt: repeat the app's request. **Pay once per 402**: if it is still 402, wait and retry.
+   After a 502 or 202 from sub3, send the same signed payment again (an order is bought at most once). 409:
+   this user cannot buy the item now.
+
+## 8. Test without a wallet
 
 [`testing/fake-sub3.mjs`](https://sub3.dev/examples/testing/fake-sub3.mjs) is a fake sub3 API in one file (Node
 22+, no dependencies): it serves `/v1/products`, `/v1/access`, `/v1/orders` and the session keys from state your
@@ -577,7 +638,7 @@ end-to-end tests of your own routes: signed in but unpaid, paid, an upgrade, a p
 another origin, and a sub3 outage that must not read as "unpaid". How: https://sub3.dev/examples/testing/README.md.
 The Node example's tests use it. Then try the real flow once on the sandbox with test USDC.
 
-## 8. Deploy
+## 9. Deploy
 
 **Entry points.** Start from the example that matches the app, and copy its pieces:
 
@@ -604,7 +665,7 @@ address, a preview URL and a custom domain are different origins, so sign-in wor
 - **Never change the merchant's `url`** (in the dashboard or with `merchant set --url`) to make a product site
   work. The merchant's url is its identity at checkout for every app that sells under it.
 
-## 9. API reference
+## 10. API reference
 
 Base URL: `https://sub3.dev` on production, `https://sub3.dev/sandbox` on the sandbox. All endpoints are public `GET`s unless noted.
 Clients must ignore unknown fields: fields may be added, never renamed or removed.
@@ -637,8 +698,11 @@ user and refresh it after a checkout; cache `/v1/products` for a minute.
 
 ```json
 { "environment": "production|sandbox|local", "chainId": 5042, "name": "Arc", "token": "0x…", "symbol": "USDC",
-  "decimals": 6, "contract": "0x…", "explorer": "https://…", "addEthereumChain": { … }, "confirmations": 1, "testnet": false }
+  "decimals": 6, "contract": "0x…", "router": null, "sources": [], "explorer": "https://…", "addEthereumChain": { … },
+  "confirmations": 1, "testnet": false }
 ```
+
+`router` is not `null` where x402 purchase links are offered (section 7).
 
 ### `GET /v1/merchants/{handle}`
 
@@ -766,6 +830,14 @@ No parameter: totals `{ "merchants", "products", "revenue", "revenueUnits", "fee
 | `GET /.well-known/jwks.json` | the public keys for session tokens                                         |
 | `POST /v1/rpc/{chainId}`     | read-only JSON-RPC; `eth_call` only to the sub3 contract or the stablecoin |
 
+The message to sign for `/v1/auth/verify` is built by `signIn` in https://sub3.dev/examples/agent/agent.mjs.
+
+### `GET /v1/x402/{handle}/{key}/{item}?user=0x…[&units=1]` (preview, sandbox only)
+
+Without a payment: 402 with the x402 `PAYMENT-REQUIRED` header, or 409. With `PAYMENT-SIGNATURE`: 200, the
+order as above plus `transaction`; 402 with a new quote and a `code` saying why; or 202 (still
+crossing). 404 `not_found` where it is not offered.
+
 ### Hosted pages
 
 `https://sub3.dev/login?return=…[&merchant=acme]` → `{ address, token, expiresAt }`.
@@ -774,7 +846,7 @@ Popup: the page posts `{type:"sub3:ready"}` to `window.opener`; reply `{type:"su
 `{type:"sub3:result", result}` or `{type:"sub3:cancel", reason}`. Redirect: `#sub3=<base64url(JSON)>` or
 `#sub3_error=<reason>` appended to `return`.
 
-## 10. Checklist
+## 11. Checklist
 
 - [ ] The product is the developer's real `handle/key`, created by them in the dashboard; item keys come from
       `GET /v1/products/…`. Your code registers nothing and never holds a private key.
@@ -795,6 +867,7 @@ Popup: the page posts `{type:"sub3:ready"}` to `window.opener`; reply `{type:"su
       `BigInt`.
 - [ ] Lost results are recovered from `GET /v1/orders`; an order that is missing or unconfirmed stays pending and
       never prompts a second payment.
+- [ ] Agents (section 7): links only where `/v1/network` has a `router`; sync packs before a 402.
 - [ ] Sandbox and production never share sessions, ledgers or databases.
 - [ ] Prices are shown from the display strings; `*Units` are converted only with `decimals` from `/v1/network`.
 - [ ] Unknown response fields are ignored.

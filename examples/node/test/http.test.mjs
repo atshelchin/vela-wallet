@@ -16,11 +16,12 @@ async function listen(server) {
 	return `http://127.0.0.1:${server.address().port}`;
 }
 
-async function fixture() {
+async function fixture(options = {}) {
 	const sub3 = await startFakeSub3({
 		product: 'acme/app',
 		site: 'http://localhost:5317',
-		audience: 'http://localhost:3317'
+		audience: 'http://localhost:3317',
+		...options
 	});
 	const { state } = sub3;
 	const membership = (tier, level, generation, cycle) =>
@@ -53,6 +54,7 @@ async function fixture() {
 		return { status: response.status, body: await response.json() };
 	}
 	return {
+		api: sub3.api,
 		state,
 		token,
 		call,
@@ -191,6 +193,45 @@ test('packs: confirmed receipts are credited once, lost callbacks are recovered,
 		(({ allowance, credits }) => ({ allowance, credits }))((await f.call('/api/account')).body),
 		{ allowance: '0', credits: '2999' }
 	);
+});
+
+test('out of credits: the 402 offers x402 purchase links, and a pack paid elsewhere is used on the retry', async (t) => {
+	const f = await fixture({ x402: true });
+	t.after(f.close);
+	// Bob has no tier and no credits. Only active packs are offered, each for the signed-in user.
+	const short = await f.call('/api/run', { text: 'x' }, { as: bob });
+	assert.equal(short.status, 402);
+	assert.deepEqual(short.body, {
+		error: 'Not enough credits: buy a pack to continue',
+		code: 'payment_required',
+		pending: 0,
+		purchase: [
+			{
+				item: 'credits',
+				name: '1000 credits',
+				price: '5.00',
+				credits: '1000',
+				url: `${f.api}/v1/x402/acme/app/credits?user=${bob}`
+			}
+		]
+	});
+	// An agent pays the link: sub3 records the order, and nobody tells this app. While it is confirming the
+	// app says so; once confirmed, the same request is served, and the receipt is credited exactly once.
+	const paid = f.order(5, { payer: `0x${'dd'.repeat(20)}`, user: bob, confirmed: false });
+	f.state.orders.push(paid);
+	assert.equal((await f.call('/api/run', { text: 'x' }, { as: bob })).body.pending, 1);
+	paid.confirmed = true;
+	const served = await f.call('/api/run', { text: 'x' }, { as: bob });
+	assert.deepEqual(served.body.charged, { allowance: '0', credits: '1' });
+	assert.equal((await f.call('/api/refresh', {}, { as: bob })).body.credits, '999');
+});
+
+test('where sub3 offers no x402 purchases the 402 has no links', async (t) => {
+	const f = await fixture();
+	t.after(f.close);
+	const short = await f.call('/api/run', { text: 'x' }, { as: bob });
+	assert.equal(short.status, 402);
+	assert.deepEqual(short.body.purchase, []);
 });
 
 test('the rules name no item keys: they work for any product as created in the dashboard', () => {

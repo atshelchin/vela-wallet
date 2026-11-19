@@ -57,7 +57,10 @@ export function app(config) {
 			if (!error.status) console.error(error);
 			response.writeHead(error.status ?? 500, { 'Content-Type': 'application/json' });
 			response.end(
-				JSON.stringify({ error: error.status ? error.message : 'Something went wrong' })
+				JSON.stringify({
+					error: error.status ? error.message : 'Something went wrong',
+					...error.details // e.g. a 402's purchase links (app.mjs)
+				})
 			);
 		}
 	});

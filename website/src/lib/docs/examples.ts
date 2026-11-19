@@ -26,6 +26,10 @@ import nodeBrowser from '../../../../examples/node/public/sub3.js?raw';
 import nodeHttpTest from '../../../../examples/node/test/http.test.mjs?raw';
 import nodeLedgerTest from '../../../../examples/node/test/ledger.test.mjs?raw';
 import nodeLedgerWorker from '../../../../examples/node/test/ledger-worker.mjs?raw';
+import agentReadme from '../../../../examples/agent/README.md?raw';
+import agentPackage from '../../../../examples/agent/package.json?raw';
+import agentSource from '../../../../examples/agent/agent.mjs?raw';
+import agentTest from '../../../../examples/agent/test/agent.test.mjs?raw';
 import { cli } from './cli';
 
 export const sources: Record<string, string> = {
@@ -56,5 +60,9 @@ export const sources: Record<string, string> = {
 	'cloudflare/README.md': cloudflareReadme,
 	'cloudflare/wrangler.jsonc': cloudflareWrangler,
 	'cloudflare/worker.mjs': cloudflareWorker,
-	'cloudflare/package.json': cloudflarePackage
+	'cloudflare/package.json': cloudflarePackage,
+	'agent/README.md': agentReadme,
+	'agent/package.json': agentPackage,
+	'agent/agent.mjs': agentSource,
+	'agent/test/agent.test.mjs': agentTest
 };

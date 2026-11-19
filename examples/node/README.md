@@ -10,7 +10,10 @@ A plain Node server and page (Node 22.13+, one dependency: `jose`). It shows eve
   feature. Items, names and prices are read from `GET /v1/products` at runtime;
 - renewals and upgrades between tiers, with the monthly allowance tracked per `cycle.id`;
 - lifetime items, which also unlock the premium feature;
-- credit packs credited once per receipt from `GET /v1/orders`, including payments whose result was lost.
+- credit packs credited once per receipt from `GET /v1/orders`, including payments whose result was lost;
+- for agents: when credits run out, `/api/run` answers 402 with x402 purchase links (where sub3 offers them: a
+  preview on the sandbox), and a pack an agent paid for is credited on its next request. See
+  [../agent](../agent/README.md).
 
 ## Run it
 
@@ -38,7 +41,7 @@ repository root, with the local stack running: `cd website && npm run dev`) driv
 | File              | What it does                                                                                                                | Copy it?                       |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | `public/sub3.js`  | Opens `/login` and `/checkout` (popup or redirect), reads redirect results, builds checkout paths                           | Yes, into your frontend        |
-| `sub3.mjs`        | `verifySession`, `getAccess` (cached), `afterCheckout`, `creditPack`, `syncPacks`                                           | Yes, into your backend         |
+| `sub3.mjs`        | `verifySession`, `getAccess` (cached), `afterCheckout`, `creditPack`, `syncPacks`, `purchaseLinks`                          | Yes, into your backend         |
 | `config.mjs`      | What each item unlocks (`allowances`, `premium`, `actionCost`) and `entitlements(access)`; environment                      | Adapt                          |
 | `ledger.mjs`      | Once-only receipts, credits, allowance used per cycle, idempotent actions, on any synchronous SQL store                     | Port its keys and transactions |
 | `sqlite.mjs`      | The ledger on a SQLite file (`node:sqlite`); Cloudflare uses a Durable Object instead (`ledgerOn`)                          | Example                        |

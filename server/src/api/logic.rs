@@ -45,6 +45,10 @@ impl ApiError {
     pub fn unknown_order() -> Self {
         Self::new(404, "unknown_order", "no such order")
     }
+    /// 409: the request is well-formed and cannot be done as things stand (the item is not sold, already owned, …).
+    pub fn conflict(code: &'static str, message: &str) -> Self {
+        Self::new(409, code, message)
+    }
     pub fn too_large(message: &str) -> Self {
         Self::new(413, "too_large", message)
     }

@@ -188,8 +188,9 @@ This document uses the production URLs. In the sandbox every path is the same un
 sandbox's network, with its own sign-in keys. The `api` and `site` fields of `deployments/<chainId>.json` hold the
 same base URLs.
 
-The API is free, needs no API key and has no database: every answer is read from the contract. Every response allows
-any origin (`Access-Control-Allow-Origin: *`).
+The API is free, needs no API key and has no database: every answer is read from the contract. One endpoint also
+writes to the chain: x402 purchases (§2.9, a preview in the sandbox), which submit a payment the payer signed. Every
+response allows any origin (`Access-Control-Allow-Origin: *`).
 
 General conventions:
 
@@ -206,15 +207,18 @@ General conventions:
 |---|---|---|
 | 400 | `bad_request` | Fix the parameters |
 | 401 | `unauthorized` | Sign in again |
+| 202 | `crossing` | x402 purchases only: a payment made on another network has not arrived yet. Send the same payment again |
+| 402 | `payment_required`, or why a payment was not settled (§2.9) | x402 purchases only: pay the quote in the answer |
 | 403 | `forbidden` | — |
 | 404 | `unknown_merchant` / `unknown_product` / `unknown_item` / `unknown_order` / `not_found` | Treat as "does not exist" |
+| 409 | `item_inactive` / `already_owned` / `tier_mismatch` | x402 purchases only: the item cannot be bought for this user as things stand |
 | 413 | `too_large` | — |
 | 429 | `rate_limited` | Retry later; the response has a `Retry-After` header |
 | 502 | `unavailable` | Reading the chain failed, or the contract is not deployed yet. **Treat as "unknown", never as "not paid"** |
 | 500 | `internal` | — |
 
 - **Rate limits** per IP address and minute: 600 read requests, 300 RPC proxy requests, 60 sign-in requests
-  (`/v1/auth/*`), and 120 new relay connections. Server-side integrations should cache `/v1/access` results for
+  (`/v1/auth/*`), 60 x402 purchase requests (`/v1/x402/*`), and 120 new relay connections. Server-side integrations should cache `/v1/access` results for
   30–60 seconds and force a refresh after a checkout completes.
 - **Caching** (informational, ✏️): merchants, products and quotes may be up to 10 seconds old, statistics 30 seconds,
   `/v1/network` 60 seconds. `/v1/access`, `/v1/orders` and `/v1/merchants?owner=` are never cached.
@@ -225,10 +229,16 @@ The chain and contract of this environment.
 
 ```json
 { "environment": "production|sandbox|local", "chainId": 5042, "name": "Arc", "token": "0x…", "symbol": "USDC", "decimals": 6,
-  "contract": "0x…", "explorer": "https://…", "addEthereumChain": { … }, "confirmations": 1, "testnet": false }
+  "contract": "0x…", "router": null, "sources": [], "explorer": "https://…", "addEthereumChain": { … },
+  "confirmations": 1, "testnet": false }
 ```
 
 - `contract` is `null` until the contract is deployed on this chain.
+- `router` is the Sub3Router that buys for x402 payments (§2.9), or `null` where they are not offered (also where
+  a router is deployed and this environment has no relayer). An app hands out purchase links only where it is set.
+- `sources` lists the other networks an x402 purchase can be paid on (§2.9):
+  `{ "chainId": 84532, "name": "Base Sepolia", "token": "0x…", "portal": "0x…" }`, with the USDC and the Sub3Portal
+  there. Empty where there are none.
 - `addEthereumChain` is the parameter object for a wallet's `wallet_addEthereumChain`.
 - `confirmations` is the number of confirmations this environment requires (at least 1).
 
@@ -433,6 +443,117 @@ Resources:
 `eth_getTransactionCount`, `eth_getCode`. `eth_call` and `eth_estimateGas` may only target the sub3 contract or the
 stablecoin (403 `forbidden` otherwise).
 
+### 2.9 x402 purchases: `GET /v1/x402/{handle}/{product}/{item}` ✏️
+
+> **Preview.** Offered in the sandbox only, and not frozen: it may change until it is offered in production, and
+> every change is recorded in §9. The contract behind it, Sub3Router, has not had an independent review yet.
+
+`GET /v1/x402/{handle}/{product}/{item}?user=0x…[&units=1][&refund=0x…][&network=84532]`
+
+Buys an item for `user` with [x402](https://www.x402.org) (v2, scheme `exact`): the client signs a transfer of the
+stablecoin and sends no transaction. The same items as `/checkout` (§3.3), at the same price, recorded by the same
+contract; `/v1/access` and `/v1/orders` show the purchase as any other. Where it is not offered the path answers 404
+`not_found`.
+
+| Parameter | Meaning |
+|---|---|
+| `{handle}/{product}` | The product, `acme/app` |
+| `{item}` | A key (`pro`) or a `0x` itemId |
+| `user` | The beneficiary. Anyone can pay for anyone |
+| `units` | Months (tier) or packs (pack), 1–120, default 1. Ignored for lifetime items |
+| `refund` | Where the money goes if it cannot buy the order (see below). Default: `user` |
+| `network` | The chain id (or `eip155:<id>`) of the network the caller will pay on: this environment's own or one of its `sources` (§2.1). That way to pay is listed first. 400 for any other |
+
+**Without a payment** the answer is 402. Its `PAYMENT-REQUIRED` header is the x402 `PaymentRequired` object (base64
+of its JSON); the body is the same object with `error` and `code` (`payment_required`) for readers that are not
+x402 clients:
+
+```json
+{ "x402Version": 2,
+  "resource": { "url": "https://sub3.dev/sandbox/v1/x402/acme/app/credits?user=0x…", "description": "…", "mimeType": "application/json" },
+  "accepts": [ { "scheme": "exact", "network": "eip155:5042002", "asset": "0x3600…0000", "amount": "10000000",
+                 "payTo": "0x…", "maxTimeoutSeconds": 300,
+                 "extra": { "name": "USDC", "version": "2",
+                            "order": { "kind": 3, "productId": "0x…", "itemId": "0x…", "units": 1, "beneficiary": "0x…",
+                                       "expectedPrice": "10000000", "expectedCredits": "1000", "refundTo": "0x…", "salt": "0x…" } } } ] }
+```
+
+- `amount` is the order's total in token units, the same as `/v1/quote`.
+- `payTo` is the order's **deposit address**: an address derived from the whole `order` by the router
+  (`depositAddressOf(order)`), different for every order. Money there can only pay for exactly that order or go to
+  its `refundTo`; nobody, the relayer included, can use it for anything else.
+- `order` is what the payment buys. The server keeps nothing: the client sends the `accepts` entry back with its
+  payment, as x402 clients do.
+- 409 instead of 402 when the item cannot be bought for `user` at all: `item_inactive`, `already_owned` (a lifetime
+  item), `tier_mismatch` (another tier is running; an upgrade is the member's own transaction, at `/checkout`).
+
+**With a payment** (the same request with the header `PAYMENT-SIGNATURE`: the accepted requirements and an EIP-3009
+`TransferWithAuthorization` of `amount` to `payTo`, signed by the payer) the relayer submits it to the router, which
+moves the money and buys the order from Sub3Checkout in one transaction. The answer is 200 with the order as §2.5
+shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPONSE` header
+(`{ "success": true, "transaction": "0x…", "network": "eip155:…", "payer": "0x…" }`).
+
+- **Sending the same payment again is safe**: an order is bought at most once, and the answer is its receipt again
+  (`transaction` is then `null`). Do so after a 502.
+- **A payment that cannot be settled** is answered 402 with a new quote; `code` (and the `error` of the
+  `PAYMENT-REQUIRED` object) says why:
+
+| code | Meaning |
+|---|---|
+| `invalid_payment` | The signed transfer cannot be used for this order: wrong signature, amount, recipient or balance, or it is expired, used or canceled |
+| `terms_changed` | The item's price or credits changed since the quote. Nothing was moved; pay the new quote |
+| `order_mismatch` / `unsupported_payment` | The payment is for another order, x402 version, scheme, network or token than this URL quotes |
+| `factory_not_allowed` | The paying smart account does not exist yet, and its factory is not one the relayer calls |
+| `refunded` | The money had already reached the deposit address and the order could no longer be bought: it went to `refundTo` |
+| `payment_failed` / `settlement_failed` | The token refused the transfer, or the settlement did not go through; nothing was bought |
+
+- **When the money moves.** Normally the transfer and the purchase are one transaction: if the purchase is not
+  possible, nothing leaves the payer. A signed transfer can also be submitted to the token by anyone who has seen it;
+  then the money waits at the deposit address until anyone completes the order through the router, and if the order
+  cannot be bought any more it goes to `refundTo`.
+- **Who pays.** Wallets with a key and smart accounts (ERC-1271) alike. A smart account that is not deployed yet
+  (an ERC-6492 signature) is created by the relayer only through the account factories the environment lists.
+- **Not available here**: upgrades (`upgrade` is the member's own call, §1.4). Prices, the minimum price and the fee
+  are those of §1.3: this sells items, not single requests.
+- **Paying on another network.** Where `/v1/network` lists `sources`, `accepts` has one more entry for each: the
+  same `order`, to be paid with USDC on that network.
+
+  ```json
+  { "scheme": "exact", "network": "eip155:84532", "asset": "0x036C…CF7e", "amount": "10001561", "payTo": "0x…",
+    "maxTimeoutSeconds": 300,
+    "extra": { "name": "USDC", "version": "2", "order": { "…": "the same order" },
+               "transfer": { "recipient": "0x…", "maxFee": "1561", "refundTo": "0x…" } } }
+  ```
+
+  - `transfer` is the crossing: `recipient` is the order's deposit address on this environment's network, `maxFee`
+    the most Circle's CCTP may keep for carrying the money there, `refundTo` where it goes on the paying network if
+    it cannot be sent. `amount` is the order's total plus `maxFee`; what CCTP does not keep is refunded to the
+    order's `refundTo` on this environment's network.
+  - `payTo` is the crossing's deposit address at the Sub3Portal on the paying network
+    (`depositAddressOf(transfer)`). Money there can only be burned and minted to `recipient`, or go to `refundTo`.
+  - Clients pay the first entry they can and do not look at balances: without `network` this environment's own
+    network is first.
+  - The relayer submits the payment on the paying network, waits for Circle's attestation, then receives the
+    money and completes the order in one transaction here: about ten seconds in all. The answer is the same 200,
+    with `source` (`{ "network": "eip155:84532", "transaction": "0x…" }`, the payment there) beside `transaction`
+    (the purchase here); `PAYMENT-RESPONSE` names the paying network and its transaction.
+  - **202 `crossing`** when the money has left the paying network and has not arrived within the request. Nothing
+    is lost: the same payment sent again continues from wherever it stands, as it does after a 502.
+  - **Not atomic.** Once the money has left the paying network, an order that can no longer be bought (its price
+    changed, the item was deactivated) is refunded here, to the order's `refundTo`, not on the network it was
+    paid on: the answer is 402 `refunded`. Before anything moves, a changed price is answered 402 `terms_changed`.
+  - `crossing_unavailable` (402): the money cannot be sent across right now; nothing moved.
+  - An account that does not exist yet on the paying network (ERC-6492) is not created there:
+    `factory_not_allowed`. A smart account must name a `refund` address it controls on this environment's network.
+- **x402 clients.** The stock `@x402/evm` client knows Arc's USDC, and by default pays at most $1 per payment
+  unless its owner raises that limit: an item meant to be bought by any agent without configuration costs $1 or
+  less.
+- **How an app and an agent use it** (informational; `/llms.txt` section 7, `examples/agent`). The app does not
+  implement x402 and gets no callback. Where `/v1/network` names a `router`, it answers its own "out of credits"
+  with links to this endpoint whose `user` is the signed-in address, and finds the purchase through `/v1/orders`
+  like any other. The agent is known to the app by its address: it signs in without a browser through
+  `/v1/auth/nonce` and `/v1/auth/verify` (§2.8), with the same key that signs its payments.
+
 ---
 
 ## 3. Hosted pages 🧊
@@ -607,15 +728,24 @@ migrate the old data.
 
 - `deployments/<chainId>.json` (and `deployments/local.json` for local development) records
   `{ environment, chainId, name, abi, salt, initialized, address, token, decimals, treasury, deployTx, block, api, site }`.
-  `salt` is the salt's preimage (`sub3.checkout.v2`); `address` is `null` until deployed.
+  `salt` is the salt's preimage (`sub3.checkout.v2`); `address` is `null` until deployed. `router` (with `routerAbi`,
+  `routerSalt`, `routerDeployTx`, `routerBlock`) is the Sub3Router of that contract, `null` where x402 purchases
+  (§2.9) are not offered.
 - One Worker (`server/`, the `sub3` Worker on `sub3.dev`) serves the website, the API and the relay of both public
   environments, from one build: production at `/`, the sandbox under `/sandbox`. Production reads `NETWORK`, `SITE`,
   `AUTH_SECRET` and `JWT_KEYS`; the sandbox reads the same names with the prefix `SANDBOX_`. RPC endpoints are
-  per chain (`RPC_<chainId>`). The two environments never share signing keys.
+  per chain (`RPC_<chainId>`). The two environments never share signing keys. An environment whose `NETWORK` names a
+  `router` also reads `RELAYER_KEY`: the key of the wallet that pays the gas of x402 settlements (§2.9). It holds
+  little, is used for nothing else, and can only submit what a payer signed. `NETWORK.sources` and `NETWORK.cctp`
+  describe the networks a purchase can also be paid on (§2.9): the same relayer sends there too, so its wallet needs
+  that network's gas token, and `RPC_<id>` should name an endpoint for it (the public ones in `sources[].rpcs` are
+  only a fallback). `deployments/<chainId>.json` records them as `sources` (with `portalAbi`, `portalSalt`,
+  `portalDeployTx`, `portalBlock`) and `cctp`.
 - Staging (`--env staging`, `https://staging.sub3.dev/sandbox`) runs the next release on the sandbox's network and
   contract with its own secrets, before it ships to `sub3.dev`.
 - `NETWORK` and `SANDBOX_NETWORK` in `server/wrangler.toml` (and staging's `SANDBOX_NETWORK`) must agree with the
-  deployment records (chain, token, decimals, contract); `node scripts/check-interfaces.mjs` checks this in CI.
+  deployment records (chain, token, decimals, contract, router); `node scripts/check-interfaces.mjs` checks this in
+  CI.
 
 ---
 
@@ -623,6 +753,9 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | Preview (§2.9), additive: an x402 purchase can also be paid with USDC on another network, Base Sepolia in the sandbox, through the new Sub3Portal contract there (`0x58E2…FC78`; `interfaces/abi/Sub3Portal.v1.json`) and Circle's CCTP. `/v1/network` gives `sources`; the purchase takes `network`; `accepts` lists one entry per network; answers 202 `crossing` and 402 `crossing_unavailable`; a paid answer names `source` |
+| 2026-11-19 | Preview (§2.9): `/v1/network` names `router` only where purchases are really offered (a router and a relayer); the guide gained "Agents as customers" (`/llms.txt` section 7) and a reference agent (`/examples/agent/`) |
+| 2026-11-19 | Additive, **preview in the sandbox only**: x402 purchases (§2.9), `GET /v1/x402/{handle}/{product}/{item}`, through the new Sub3Router contract (`0xea8e…909f` on Arc Testnet; `interfaces/abi/Sub3Router.v1.json`); `/v1/network` gives `router`; errors 402 and 409 for that endpoint. Sub3Checkout is unchanged. Not offered in production |
 | 2026-11-17 | Additive: sign-in also accepts ERC-6492 signatures (smart accounts not deployed yet), checked with the ERC-6492 reference validator as a deployless call on the signed chain. The hosted pages offer the Vela web wallet (Vela Connect) beside browser and phone wallets |
 | 2026-11-12 | Additive: `/v1/stats` gives `registrationFees` and `blockNumber`; new `GET /v1/stats/merchants` (paged, per merchant) for the public statistics page at `/stats` |
 | 2026-11-12 | **v2.0.0: frozen.** Sub3Checkout `0x5F7c…dF7` on Arc Mainnet and Arc Testnet; API v1 at https://sub3.dev and https://sub3.dev/sandbox. From here on only the changes §0 allows |

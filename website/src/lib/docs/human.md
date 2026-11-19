@@ -308,5 +308,7 @@ carries over: going live means doing step 1 again on production and switching on
   Object ledger.
 - [Testing without a wallet](https://sub3.dev/examples/testing/README.md): a fake sub3 API for your backend's
   end-to-end tests.
+- [An agent that buys by itself](https://sub3.dev/examples/agent/README.md): a preview on the sandbox. An agent
+  with its own wallet buys a credit pack through an x402 link when your app says its credits ran out.
 - [All example files](https://sub3.dev/examples.txt), and [where the pieces go](https://sub3.dev/examples/frameworks.md)
   in React, Vue, Svelte, Next.js and other frameworks.

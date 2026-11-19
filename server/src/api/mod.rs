@@ -1,11 +1,16 @@
-//! The public HTTP API (docs/INTERFACES.md §2): free, unauthenticated, read-only, without a database. Every answer
-//! comes from the Sub3Checkout v2 contract on the scope's network (production, or the sandbox under /sandbox).
+//! The public HTTP API (docs/INTERFACES.md §2): free, unauthenticated, without a database. Every answer comes from
+//! the Sub3Checkout v2 contract on the scope's network (production, or the sandbox under /sandbox). It only reads
+//! the chain, with one exception: where a router is configured, `/v1/x402/…` submits a payer's signed payment
+//! through Sub3Router with the relayer's key (`purchase`).
 
 mod abi;
 pub mod auth;
+pub mod cctp;
 mod chains;
 pub mod logic;
+mod purchase;
 pub mod scope;
+pub mod x402;
 
 use alloy_primitives::{Address, B256, Bytes, U256};
 use alloy_sol_types::SolCall;
@@ -60,10 +65,13 @@ fn error_response(error: &ApiError) -> Response {
 }
 
 /// Per-address rate limits (Cloudflare's rate limiting bindings, when configured): reads are generous, the RPC
-/// proxy less so, and sign-in least. Without the bindings (local development) nothing is limited.
+/// proxy less so, and sign-in and x402 purchases least. Without the bindings (local development) nothing is limited.
 async fn limit(req: &Request, env: &Scope<'_>, path: &str) -> Option<Response> {
     let binding = if path.starts_with("/v1/rpc/") {
         "LIMIT_RPC"
+    } else if path.starts_with("/v1/x402/") {
+        // A settlement costs the relayer gas.
+        "LIMIT_PAY"
     } else if path.starts_with("/v1/auth/") {
         "LIMIT_AUTH"
     } else {
@@ -111,6 +119,9 @@ async fn route(mut req: Request, env: &Scope<'_>, path: &str) -> Result<Response
         (Method::Get, ["v1", "orders"]) => orders(env, &url).await,
         (Method::Get, ["v1", "orders", payer, order_id]) => order(env, payer, order_id).await,
         (Method::Get, ["v1", "quote"]) => cached(&key, PRODUCT_CACHE_SECONDS, || quote(env, &url)).await,
+        (Method::Get, ["v1", "x402", handle, product_key, item]) => {
+            purchase::purchase(&req, env, &url, handle, product_key, item).await
+        }
         (Method::Get, ["v1", "stats"]) => cached(&key, STATS_CACHE_SECONDS, || stats(env, &url)).await,
         (Method::Get, ["v1", "stats", "merchants"]) => {
             cached(&key, STATS_CACHE_SECONDS, || merchant_stats(env, &url)).await
@@ -219,6 +230,16 @@ async fn all_ids(
 fn network_info(env: &Scope<'_>) -> Result<Response, ApiError> {
     let network = chains::load(env)?;
     let environment = env.var("SUB3_ENVIRONMENT").ok().map(|v| v.to_string()).unwrap_or_else(|| "local".into());
+    // Named only where x402 purchases are really offered (`purchase`): apps decide from it whether to hand out
+    // purchase links, so a router without the key that pays its gas is not announced.
+    let router = network.router.filter(|_| env.secret("RELAYER_KEY").is_ok());
+    // The networks a purchase can also be paid on (their USDC crosses to this one), where that is set up.
+    let sources: Vec<Value> = network
+        .sources
+        .iter()
+        .filter(|_| router.is_some() && network.cctp.is_some())
+        .map(|s| json!({ "chainId": s.id, "name": s.name, "token": s.token, "portal": s.portal }))
+        .collect();
     let mut response = json_response(
         &json!({
             "environment": environment,
@@ -228,6 +249,8 @@ fn network_info(env: &Scope<'_>) -> Result<Response, ApiError> {
             "symbol": network.symbol,
             "decimals": network.decimals,
             "contract": network.contract,
+            "router": router,
+            "sources": sources,
             "explorer": network.explorer,
             "addEthereumChain": network.wallet,
             "confirmations": network.required_confirmations(),

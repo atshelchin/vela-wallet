@@ -39,6 +39,12 @@ name = "LIMIT_RELAY"
 namespace_id = "3004"
 simple = { limit = 120, period = 60 }
 
+# x402 purchases (/v1/x402/…): a settlement costs the relayer gas.
+[[ratelimits]]
+name = "LIMIT_PAY"
+namespace_id = "3005"
+simple = { limit = 60, period = 60 }
+
 [observability]
 enabled = true
 
@@ -52,9 +58,23 @@ new_sqlite_classes = ["Room"]
 # which /v1/access and /v1/orders count a payment as confirmed. Production accepts only Arc Mainnet, the sandbox only
 # Arc Testnet. Official network parameters: https://docs.arc.io/arc/references/connect-to-arc
 #
+# `router` is the Sub3Router of that contract (deployments/<chainId>.json): where it is set, /v1/x402/… sells the
+# contract's items to x402 clients, and the environment needs the secret RELAYER_KEY (SANDBOX_RELAYER_KEY), the key of
+# a wallet that holds a little USDC and pays the gas of those settlements. It can submit a payer's signed payment or
+# not, and nothing else: keep its balance low, and never use it for anything else. `factories` lists the smart account
+# factories that relayer may call for a payer whose account is not deployed yet (ERC-6492); none by default.
+# Production has no router yet: x402 purchases are offered in the sandbox only.
+#
+# `sources` lists the networks an x402 purchase can also be paid on (deployments/<chainId>.json): each names Circle's
+# USDC there, its CCTP domain and the Sub3Portal that burns it for this network; `cctp` is this network's own CCTP
+# domain, its MessageTransmitterV2 and Circle's API for fees and attestations. The same relayer sends the
+# transaction on the source network, so its wallet also needs that network's gas token there (ETH on Base). RPC
+# endpoints of a source come from the secret RPC_<id>, with `rpcs` (public endpoints) tried after it. Public
+# endpoints limit busy callers: set RPC_<id> before relying on a source.
+#
 # Secrets (wrangler secret put): RPC_5042 and RPC_5042002 (RPC endpoints, per chain); AUTH_SECRET and JWT_KEYS for
-# production; SANDBOX_AUTH_SECRET and SANDBOX_JWT_KEYS for the sandbox. Never reuse a production secret in the sandbox:
-# the separate keys are what keep a sandbox session from passing as a production one.
+# production; SANDBOX_AUTH_SECRET, SANDBOX_JWT_KEYS and SANDBOX_RELAYER_KEY for the sandbox. Never reuse a production
+# secret in the sandbox: the separate keys are what keep a sandbox session from passing as a production one.
 [vars]
 SUB3_ENVIRONMENT = "production"
 SITE = "https://sub3.dev"
@@ -67,14 +87,19 @@ NETWORK = '''
 SANDBOX_SITE = "https://sub3.dev/sandbox"
 SANDBOX_NETWORK = '''
 { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
-  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea8e5d82BFc72b3a2f4583678C97525beD2d909f",
+  "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275", "api": "https://iris-api-sandbox.circle.com" },
+  "sources": [ { "id": 84532, "name": "Base Sepolia", "domain": 6, "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                 "portal": "0x58E24bAb3594F196b28e691C6c27d06E913FFC78", "rpcs": ["https://base-sepolia-rpc.publicnode.com", "https://sepolia.base.org", "https://base-sepolia.gateway.tenderly.co"] } ],
+  "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
   "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
               "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
 '''
 
 # Staging (staging.sub3.dev): the next release, tested before it ships. It serves only the sandbox, at
 # https://staging.sub3.dev/sandbox, on the sandbox's contract, with its own secrets: RPC_5042002,
-# SANDBOX_AUTH_SECRET and SANDBOX_JWT_KEYS (`wrangler secret put … --env staging`). `npm run deploy:staging`.
+# SANDBOX_AUTH_SECRET, SANDBOX_JWT_KEYS and SANDBOX_RELAYER_KEY (`wrangler secret put … --env staging`).
+# `npm run deploy:staging`.
 [env.staging]
 name = "sub3-staging"
 routes = [{ pattern = "staging.sub3.dev", custom_domain = true }]
@@ -106,11 +131,20 @@ name = "LIMIT_RELAY"
 namespace_id = "3204"
 simple = { limit = 120, period = 60 }
 
+[[env.staging.ratelimits]]
+name = "LIMIT_PAY"
+namespace_id = "3205"
+simple = { limit = 60, period = 60 }
+
 [env.staging.vars]
 SANDBOX_SITE = "https://staging.sub3.dev/sandbox"
 SANDBOX_NETWORK = '''
 { "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
-  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea8e5d82BFc72b3a2f4583678C97525beD2d909f",
+  "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275", "api": "https://iris-api-sandbox.circle.com" },
+  "sources": [ { "id": 84532, "name": "Base Sepolia", "domain": 6, "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                 "portal": "0x58E24bAb3594F196b28e691C6c27d06E913FFC78", "rpcs": ["https://base-sepolia-rpc.publicnode.com", "https://sepolia.base.org", "https://base-sepolia.gateway.tenderly.co"] } ],
+  "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
   "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
               "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
 '''

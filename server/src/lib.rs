@@ -1,7 +1,8 @@
 //! sub3.dev in one Cloudflare Worker: the website (static assets), the HTTP API and the PeerConnect v1 relay, for
 //! production at `/` and the sandbox under `/sandbox` (docs/INTERFACES.md §8).
 //!
-//! - `[/sandbox]/v1/…`, `[/sandbox]/.well-known/jwks.json`: the API (`api`), read-only and without a database.
+//! - `[/sandbox]/v1/…`, `[/sandbox]/.well-known/jwks.json`: the API (`api`), without a database. It reads the chain;
+//!   only `/v1/x402/…` sends transactions (a payer's signed payment, through Sub3Router).
 //! - `[/sandbox]/relay/v1/<room id>`: the relay (`relay`), one Durable Object per room.
 //! - anything else: the website's files (`ASSETS`); Cloudflare serves those before the Worker runs.
 
@@ -54,7 +55,9 @@ fn with_cors(mut response: Response) -> Result<Response> {
     let headers = response.headers_mut();
     headers.set("Access-Control-Allow-Origin", "*")?;
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")?;
-    headers.set("Access-Control-Allow-Headers", "Content-Type")?;
+    // x402: a client pays with PAYMENT-SIGNATURE and reads the requirements and the settlement from the others.
+    headers.set("Access-Control-Allow-Headers", "Content-Type, PAYMENT-SIGNATURE")?;
+    headers.set("Access-Control-Expose-Headers", "PAYMENT-REQUIRED, PAYMENT-RESPONSE")?;
     headers.set("Access-Control-Max-Age", "86400")?;
     Ok(response)
 }

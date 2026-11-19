@@ -29,7 +29,7 @@ abstract contract Base is Test {
 
     function setUp() public virtual {
         vm.warp(1_800_000_000);
-        usd = new MockStablecoin(6);
+        usd = _newToken();
         checkout = new Sub3Checkout(treasury);
         vm.prank(treasury);
         checkout.initialize(IERC20(address(usd)));
@@ -48,6 +48,11 @@ abstract contract Base is Test {
         items[3] = _pack("credits", 10e6, 1000);
         vm.prank(dev);
         productId = checkout.createProduct(merchantId, "app", "App", items);
+    }
+
+    /// The chain's stablecoin; tests that need more than ERC-20 and permit deploy their own.
+    function _newToken() internal virtual returns (MockStablecoin) {
+        return new MockStablecoin(6);
     }
 
     // --- item inputs ---

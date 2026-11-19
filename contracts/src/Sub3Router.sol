@@ -35,16 +35,23 @@ contract Sub3Deposit {
 ///
 ///         A signed transfer says "move this much to that address" and nothing about what is bought. So every
 ///         order has its own deposit address, derived from the whole order: who it is for, the item, the units,
-///         the expected price, where a refund goes. Money at that address can end in two ways only: it pays for
-///         exactly that order, or it goes to the order's refund address. Anyone can make that happen and nobody
-///         can change which, so it does not matter who submits the signed transfer or in what order: a transfer
-///         submitted straight to the token by a third party is completed like any other.
+///         the expected price, where a refund goes. Money at that address can go to two places only: it pays for
+///         exactly that order, or it goes to the order's refund address. Anyone can make that happen, so a
+///         transfer submitted straight to the token by a third party is completed like any other.
+///
+///         Which of the two it is depends on whether Sub3Checkout sells the order at the moment it is tried,
+///         and whoever completes it chooses that moment: a third party who submits the signed transfer first can
+///         have the order tried when it cannot be bought (the price just changed; the beneficiary was given
+///         another tier), and then the money is refunded. So an order's refund address must be the payer's own:
+///         whoever quotes orders must see to that, and a payer must not sign for an order that refunds to
+///         someone else. An order whose refund address cannot receive the token (or has neither a beneficiary
+///         nor a refund address) can be paid for and never refunded.
 ///
 ///         The router is the payer in Sub3Checkout; memberships, lifetime items and receipts are recorded there
 ///         for the beneficiary as for any other payment, under the order id `orderIdOf(order)`. Upgrades are not
 ///         available here: Sub3Checkout lets only the beneficiary upgrade.
-/// @dev No owner, no storage, not upgradeable. It calls only the token and Sub3Checkout, and holds no tokens
-///      between transactions.
+/// @dev No owner, no storage, not upgradeable. It calls only the token and Sub3Checkout, and keeps nothing of an
+///      order between transactions. Tokens sent to the router itself belong to no order and stay there.
 contract Sub3Router {
     using SafeERC20 for IERC20;
 
@@ -92,8 +99,8 @@ contract Sub3Router {
     IERC20 public immutable token;
     bytes32 private immutable _depositCodeHash;
 
-    /// @param payer  Who signed the transfer when this call moved the money; zero when the money was already at
-    ///               the deposit address.
+    /// @param payer  Who signed the transfer this call executed; zero when it executed none. Not proof of who
+    ///               paid: money can already be at the deposit address when a transfer of any amount is executed.
     /// @param amount What the order cost.
     event Purchased(bytes32 indexed orderId, address indexed beneficiary, address indexed payer, uint256 amount);
     event Refunded(bytes32 indexed orderId, address indexed to, uint256 amount);
@@ -170,12 +177,15 @@ contract Sub3Router {
 
         uint256 spent;
         if (!paid) {
+            // What the purchase takes is measured from what the router holds now: tokens someone sent to the
+            // router itself are no part of this order, and must neither pay for it nor block it.
+            uint256 held = token.balanceOf(address(this));
             token.forceApprove(address(checkout), amount);
             (bool ok, bytes memory reason) = _purchase(order, orderId);
             token.forceApprove(address(checkout), 0);
             if (ok) {
                 purchased = true;
-                spent = amount - token.balanceOf(address(this));
+                spent = held - token.balanceOf(address(this));
                 emit Purchased(orderId, order.beneficiary, payer, spent);
             } else if (payer != address(0)) {
                 if (reason.length == 0) revert PurchaseFailed();
@@ -187,7 +197,14 @@ contract Sub3Router {
         uint256 rest = amount - spent;
         if (rest != 0) {
             address to = order.refundTo == address(0) ? order.beneficiary : order.refundTo;
-            token.safeTransfer(to, rest);
+            if (!purchased) {
+                token.safeTransfer(to, rest);
+            } else if (!token.trySafeTransfer(to, rest)) {
+                // The order is bought and what is left cannot be delivered (the refund address refuses the
+                // token). It waits at the deposit address, rather than undo the purchase for it.
+                token.safeTransfer(deposit, rest);
+                return purchased;
+            }
             emit Refunded(orderId, to, rest);
         }
     }

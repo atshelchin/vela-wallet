@@ -29,7 +29,7 @@ contract Sub3PortalDeposit {
 }
 
 /// @title Sub3Portal
-/// @notice PREVIEW: not reviewed yet, deployed on test networks only.
+/// @notice PREVIEW: deployed on test networks only.
 ///
 ///         Lets someone pay for a sub3 order with USDC on another network than the one sub3 runs on, by signing
 ///         one token transfer (EIP-3009) there, as an x402 client does. Merchants, products and orders stay on
@@ -37,23 +37,38 @@ contract Sub3PortalDeposit {
 ///
 ///         An order has a deposit address at Sub3Router on sub3's network: money there buys exactly that order or
 ///         is refunded. The portal gives every such recipient a deposit address on this network too, derived
-///         from the recipient, the most the crossing may cost and a refund address. Money at it can end in two
-///         ways only: it is burned through Circle's CCTP and minted to that recipient on sub3's network, or, if
-///         the burn is not possible, it goes to the refund address here. Anyone can make that happen and nobody
-///         can change which, so it does not matter who submits the signed transfer.
+///         from the recipient, the share of the money the crossing may cost, a refund address and the hash of a
+///         memo. Money at it can go to two places only: it is burned through Circle's CCTP and minted to that
+///         recipient on sub3's network, or, if the burn is not possible when it is tried, it goes to the refund
+///         address here. Anyone can make that happen. Which of the two it is, is decided at the moment it is
+///         tried, by CCTP: a third party can choose a moment, or be a caller, for which CCTP refuses the burn
+///         (it checks the transaction's sender against a list of its own). So the refund address must be the
+///         payer's, and a payer must not sign for a crossing that refunds to someone else. A refund address that
+///         cannot receive the token leaves the money where it is.
+///
+///         The memo says what the recipient address stands for (sub3: the order). It is logged with the burn,
+///         and it is the one the deposit address was derived from: nobody can send the money across with another
+///         memo or none. So anyone can finish the purchase on the other side from public data alone, also when
+///         the one who started it never comes back.
+///
+///         What CCTP keeps is a share of everything at the deposit address, so the allowance for it is a rate,
+///         not an amount: money added to the address by someone else does not push the fee past it.
 /// @dev No owner, no storage, not upgradeable. Anyone may receive the CCTP message on the other side
-///      (`destinationCaller` is zero), and anyone may then complete the order at the router.
+///      (`destinationCaller` is zero), and anyone may then complete the order at the router. A fast transfer is
+///      asked for; CCTP makes it a slow one when the fee allowance is below its fee or its fast allowance is used
+///      up. Tokens sent to the portal itself belong to no crossing and stay there.
 contract Sub3Portal {
     using SafeERC20 for IERC20;
 
     /// @param recipient On the destination network: where the money is minted (an order's deposit address).
-    /// @param maxFee    The most CCTP may keep of it, in token units. Part of the address, so whoever submits
-    ///                  cannot raise it.
-    /// @param refundTo  On this network: where the money goes if it cannot be burned.
+    /// @param feeRate   The most CCTP may keep, in billionths of what is burned.
+    /// @param refundTo  On this network: where the money goes if it cannot be burned. The payer's own address.
+    /// @param memoHash  keccak256 of the memo logged with the burn.
     struct Transfer {
         address recipient;
-        uint256 maxFee;
+        uint32 feeRate;
         address refundTo;
+        bytes32 memoHash;
     }
 
     /// @notice An EIP-3009 transfer authorization signed by `from`, to a transfer's deposit address.
@@ -66,8 +81,11 @@ contract Sub3Portal {
         bytes signature;
     }
 
-    /// @notice CCTP's Fast Transfer: attested after soft finality, for a fee.
+    /// @notice CCTP's Fast Transfer, which is what the portal asks for: attested after soft finality, for a fee.
     uint32 public constant FAST = 1000;
+
+    /// @notice What `Transfer.feeRate` counts in: billionths.
+    uint256 public constant FEE_UNIT = 1e9;
 
     /// @notice Least gas that must remain when the burn is called, so that it cannot be made to fail (and the
     ///         money refunded here) by sending too little gas.
@@ -78,13 +96,19 @@ contract Sub3Portal {
     uint32 public immutable destinationDomain;
     bytes32 private immutable _depositCodeHash;
 
-    /// @param payer Who signed the transfer when this call moved the money; zero when it was already there.
-    event Sent(bytes32 indexed transferId, address indexed recipient, address indexed payer, uint256 amount);
+    /// @param payer Who signed the transfer this call executed; zero when it executed none. Not proof of who
+    ///              paid: money can already be at the deposit address when a transfer of any amount is executed.
+    /// @param memo  The crossing's memo (`keccak256(memo) == transfer.memoHash`). A crossing can be burned more
+    ///              than once, if money reaches its address again: each burn is logged.
+    event Sent(
+        bytes32 indexed transferId, address indexed recipient, address indexed payer, uint256 amount, bytes memo
+    );
     event Refunded(bytes32 indexed transferId, address indexed to, uint256 amount);
 
     error NothingToSend();
     error NotEnoughGas();
     error BurnFailed();
+    error WrongMemo();
 
     constructor(IERC20 token_, ITokenMessengerV2 messenger_, uint32 destinationDomain_) {
         token = token_;
@@ -105,8 +129,12 @@ contract Sub3Portal {
     /// @notice Submit the payer's signed transfer and send the money across, in one transaction. If this call
     ///         moves the money and it cannot be burned, everything reverts and the money never leaves the payer.
     ///         If the signed transfer was already submitted by someone else, this behaves as `forward`.
+    /// @param memo The crossing's memo, logged with the burn for whoever finishes it on the other side.
     /// @return sent False when the money was refunded here instead.
-    function send(Transfer calldata transfer, Authorization calldata auth) external returns (bool sent) {
+    function send(Transfer calldata transfer, Authorization calldata auth, bytes calldata memo)
+        external
+        returns (bool sent)
+    {
         bytes32 id = transferIdOf(transfer);
         address deposit = _depositAddress(id);
         bool moved;
@@ -116,15 +144,16 @@ contract Sub3Portal {
             ) {
             moved = true;
         } catch {}
-        return _forward(transfer, id, deposit, moved ? auth.from : address(0));
+        return _forward(transfer, id, deposit, moved ? auth.from : address(0), memo);
     }
 
     /// @notice Send the money at the transfer's deposit address across; if it cannot be burned, refund it here.
     ///         Anyone can call this.
+    /// @param memo The crossing's memo, as in `send`.
     /// @return sent False when the money was refunded here instead.
-    function forward(Transfer calldata transfer) external returns (bool sent) {
+    function forward(Transfer calldata transfer, bytes calldata memo) external returns (bool sent) {
         bytes32 id = transferIdOf(transfer);
-        return _forward(transfer, id, _depositAddress(id), address(0));
+        return _forward(transfer, id, _depositAddress(id), address(0), memo);
     }
 
     // --- internals ---
@@ -134,10 +163,11 @@ contract Sub3Portal {
     }
 
     /// @param payer Non-zero when this call moved the money: then a failed burn reverts instead of refunding.
-    function _forward(Transfer calldata transfer, bytes32 id, address deposit, address payer)
+    function _forward(Transfer calldata transfer, bytes32 id, address deposit, address payer, bytes calldata memo)
         private
         returns (bool sent)
     {
+        if (keccak256(memo) != transfer.memoHash) revert WrongMemo();
         uint256 amount = token.balanceOf(deposit);
         if (amount == 0) revert NothingToSend();
 
@@ -152,10 +182,10 @@ contract Sub3Portal {
             bytes32(uint256(uint160(transfer.recipient))),
             address(token),
             bytes32(0),
-            transfer.maxFee,
+            (amount * transfer.feeRate) / FEE_UNIT + 1,
             FAST
         ) {
-            emit Sent(id, transfer.recipient, payer, amount);
+            emit Sent(id, transfer.recipient, payer, amount, memo);
             return true;
         } catch (bytes memory reason) {
             if (payer != address(0)) {

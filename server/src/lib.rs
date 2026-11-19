@@ -2,7 +2,8 @@
 //! production at `/` and the sandbox under `/sandbox` (docs/INTERFACES.md §8).
 //!
 //! - `[/sandbox]/v1/…`, `[/sandbox]/.well-known/jwks.json`: the API (`api`), without a database. It reads the chain;
-//!   only `/v1/x402/…` sends transactions (a payer's signed payment, through Sub3Router).
+//!   only `/v1/x402/…` sends transactions (a payer's signed payment, through Sub3Router), and a schedule finishes
+//!   those of them that crossed from another network and were left half-way.
 //! - `[/sandbox]/relay/v1/<room id>`: the relay (`relay`), one Durable Object per room.
 //! - anything else: the website's files (`ASSETS`); Cloudflare serves those before the Worker runs.
 
@@ -47,6 +48,23 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     match env.assets("ASSETS") {
         Ok(assets) => assets.fetch_request(req).await,
         Err(_) => Response::error("not found\n", 404),
+    }
+}
+
+/// On a schedule (`[triggers]` in wrangler.toml): x402 payments made on another network whose request stopped
+/// half-way are brought to their end, in every environment this deployment serves.
+#[event(scheduled)]
+async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+    for path in ["/", api::scope::SANDBOX_PREFIX] {
+        let (scope, _) = api::Scope::of(&env, path);
+        if !scope.served() {
+            continue;
+        }
+        match api::sweep(&scope).await {
+            Ok(0) => {}
+            Ok(finished) => console_log!("sweep {}: finished {} crossing(s)", scope.base(), finished),
+            Err(error) => console_warn!("sweep {}: {}", scope.base(), error.message),
+        }
     }
 }
 

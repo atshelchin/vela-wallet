@@ -6,6 +6,20 @@ import type { Kind } from './format';
 
 type Hex = `0x${string}`;
 
+/** A network a purchase can also be paid on: the payer signs a transfer of its USDC there (§2.9). */
+export interface SourceNetwork {
+	chainId: number;
+	name: string;
+	token: Hex;
+	symbol: string;
+	decimals: number;
+	portal: Hex;
+	/** The fixed fee for carrying a payment from there, in token units. */
+	relayFee: string;
+	explorer: string | null;
+	addEthereumChain: Record<string, unknown> | null;
+}
+
 export interface Network {
 	environment: 'production' | 'sandbox' | 'local';
 	chainId: number;
@@ -17,6 +31,8 @@ export interface Network {
 	contract: Hex;
 	/** The Sub3Router that buys for x402 payments, where they are offered. */
 	router?: Hex | null;
+	/** Other networks a purchase can be paid on (§2.1 `sources`): their USDC crosses to this one. */
+	sources?: SourceNetwork[];
 	explorer: string;
 	addEthereumChain: Record<string, unknown>;
 	confirmations: number;

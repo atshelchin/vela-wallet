@@ -244,8 +244,10 @@ The chain and contract of this environment.
 - `router` is the Sub3Router that buys for x402 payments (§2.9), or `null` where they are not offered (also where
   a router is deployed and this environment has no relayer). An app hands out purchase links only where it is set.
 - `sources` lists the other networks an x402 purchase can be paid on (§2.9):
-  `{ "chainId": 84532, "name": "Base Sepolia", "token": "0x…", "portal": "0x…" }`, with the USDC and the Sub3Portal
-  there. Empty where there are none.
+  `{ "chainId": 84532, "name": "Base Sepolia", "token": "0x…", "symbol": "USDC", "decimals": 6, "portal": "0x…",
+  "relayFee": "30000", "explorer": "https://…", "addEthereumChain": { … } }`, with the USDC and the Sub3Portal
+  there, the fixed fee for carrying a payment from there (token units), and what a wallet needs to be put on that
+  network. Empty where there are none. Test USDC for Base Sepolia also comes from https://faucet.circle.com.
 - `addEthereumChain` is the parameter object for a wallet's `wallet_addEthereumChain`.
 - `confirmations` is the number of confirmations this environment requires (at least 1).
 
@@ -447,13 +449,17 @@ Resources:
 **RPC proxy**: the body is a JSON-RPC request or a batch of at most 32, at most 64 KB. Allowed methods:
 `eth_chainId`, `eth_blockNumber`, `eth_call`, `eth_estimateGas`, `eth_getBalance`, `eth_gasPrice`,
 `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`,
-`eth_getTransactionCount`, `eth_getCode`. `eth_call` and `eth_estimateGas` may only target the sub3 contract or the
-stablecoin (403 `forbidden` otherwise).
+`eth_getTransactionCount`, `eth_getCode`. `eth_call` and `eth_estimateGas` may only target sub3's contracts
+(Sub3Checkout, and Sub3Router where there is one) or the stablecoin (403 `forbidden` otherwise). The proxy also
+serves the networks listed in `sources` (§2.1) under their own chain ids, for their USDC and the Sub3Portal there:
+the hosted checkout reads a payer's balance and account on them.
 
 ### 2.9 x402 purchases: `GET /v1/x402/{handle}/{product}/{item}` ✏️
 
 > **Preview.** Offered in the sandbox only, and not frozen: it may change until it is offered in production, and
-> every change is recorded in §9. The contract behind it, Sub3Router, has not had an independent review yet.
+> every change is recorded in §9. The contracts behind it, Sub3Router and Sub3Portal, have been reviewed once
+> (`docs/history/2026-11-19-x402-review.md`) and not audited by a third party. This section is the full description;
+> `/llms.txt` section 7 is the short one.
 
 `GET /v1/x402/{handle}/{product}/{item}?user=0x…[&units=1][&refund=0x…][&network=84532]`
 
@@ -501,7 +507,17 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
 (`{ "success": true, "transaction": "0x…", "network": "eip155:…", "payer": "0x…" }`).
 
 - **Sending the same payment again is safe**: an order is bought at most once, and the answer is its receipt again
-  (`transaction` is then `null`). Do so after a 502.
+  (`transaction` is then `null`, as is `source.transaction`, and the header's `transaction` is empty). Do so after
+  a 502 or a 202. "The same payment" is the same `PAYMENT-SIGNATURE` header: every request without one quotes a
+  new order (a new `salt`, a new `payTo`), so asking and paying again is a second purchase. A client that may need
+  to send a payment again must keep the header it sent; `examples/agent` does that around the stock client.
+- **What a 402 after a payment means.** Nothing was bought, and nothing is on its way. Only `refunded` says that
+  money moved: it is at the order's `refundTo`. A new quote may be paid after any 402.
+- **Two payers.** In `PAYMENT-RESPONSE`, `payer` is the address that signed the transfer. In the body, the order's
+  `payer` is the router, as in `/v1/orders/{payer}/{orderId}`.
+- **In `order`**: `kind` is 1 tier, 2 lifetime, 3 pack; `expectedPrice` and `expectedCredits` are per unit;
+  `salt` makes two orders for the same thing differ. `maxTimeoutSeconds` is how long the signed transfer stays
+  valid.
 - **A payment that cannot be settled** is answered 402 with a new quote; `code` (and the `error` of the
   `PAYMENT-REQUIRED` object) says why:
 
@@ -566,7 +582,9 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
     not control that address here should not pay from another network.
 - **x402 clients.** The stock `@x402/evm` client knows Arc's USDC, and by default pays at most $1 per payment
   unless its owner raises that limit: an item meant to be bought by any agent without configuration costs $1 or
-  less.
+  less. The limit is on the whole amount. Paid from another network that is the price plus the relay fee and the
+  crossing allowance, so there the item must cost about $0.96 or less; a client drops the entries above its limit
+  without saying so and pays one of the others.
 - **How an app and an agent use it** (informational; `/llms.txt` section 7, `examples/agent`). The app does not
   implement x402 and gets no callback. Where `/v1/network` names a `router`, it answers its own "out of credits"
   with links to this endpoint whose `user` is the signed-in address, and finds the purchase through `/v1/orders`
@@ -632,6 +650,17 @@ Parameters: `?product=acme/app&item=pro[&units=1][&user=0x…][&return=…]`
 starts at 1 and lets the payer choose.
 
 **`user`**: the beneficiary. Defaults to the paying wallet.
+
+**Paying from another network** (sandbox preview, where `/v1/network` lists `sources`, §2.9). "Pay with" then also
+offers USDC on each of those networks, except for an upgrade, which is the member's own transaction on this
+environment's network. Chosen, the wallet sends no transaction: it is switched to that network and signs one USDC
+transfer, which the page hands to `/v1/x402/…`; the result is the same as below, with `payer` the router and
+`txHash` the purchase on this environment's network. The total shown includes the relay fee and the crossing
+allowance. A refund, should the order no longer be buyable, arrives on this environment's network at the paying
+address, so a smart account pays this way only where the page can tell that the address is the same account on
+both networks (the same contract code at it, or a wallet whose accounts have one address everywhere), and after the
+payer confirmed it; a wallet whose address differs between the two networks is refused. A payment signed and not
+yet answered is kept in the page's session and sent again as it is ("Check payment"), never signed twice.
 
 **Opened directly** (a link someone shared, with neither an opener nor `return`): the page still sells the item. It
 shows the merchant's verified domain and logo (§4) in place of the opening site's, or its handle when it has none,
@@ -716,6 +745,7 @@ These URL paths on the site never change:
 | `/spec` | This specification as a web page |
 | `/spec.md` | This specification as Markdown (`text/markdown`) |
 | `/abi.json` | The contract ABI, `interfaces/abi/Sub3Checkout.v2.json` (`application/json`) |
+| `/router.abi.json`, `/portal.abi.json` | The ABIs of Sub3Router and Sub3Portal (§2.9, preview) |
 
 ---
 
@@ -737,6 +767,7 @@ Used by sub3.dev's own pages; integrators never read them.
 | `sub3.dapp.room.v1` | localStorage | Pairing room |
 | `sub3.dapp.sites.v1` | localStorage | Authorized sites |
 | `sub3.order.v2.<key>` | sessionStorage | Reuses the same orderId when a payment is retried, so it is never charged twice |
+| `sub3.payment.v1.<key>` | sessionStorage | A payment signed for another network and not answered yet (§3.3): sent again as it is, never signed twice |
 
 Renaming a key loses sessions, or charges twice on a retry. To change a structure, use a new version suffix and
 migrate the old data.
@@ -773,6 +804,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | Preview: `/checkout` offers paying with USDC on a network in `sources` (§3.3); `sources` entries also give `symbol`, `decimals`, `relayFee`, `explorer` and `addEthereumChain`; the RPC proxy serves those networks and accepts the router as a target; `/router.abi.json` and `/portal.abi.json`; an undeployed smart account paying from a source is created through the factories allowed there. §2.9 says what "the same payment" is, what a 402 after a payment means, and what the $1 default limit of clients covers (found by an outside test of the docs) |
 | 2026-11-19 | Preview (§2.9): a payment made on another network pays a fixed relay fee there (`transfer` gains `relayTo` and `relayFee`; `amount` includes it), so that payments which end in a refund cannot be used to spend the relayer's gas; whether the order can still be bought is asked again before the money is sent across (409 as for a quote). New Sub3Portal `0xE4b3…d6F8` on Base Sepolia |
 | 2026-11-19 | §1 corrected to match the contract (no behaviour changed; found in the review of Sub3Checkout, `docs/history/2026-11-19-x402-review.md`): before `initialize` a purchase reverts with `UnknownProduct`, not `NotInitialized`; `merchantsOf` can reorder on a transfer; `TermsChanged` covers the price and a pack's credits only; tokens sent to the contract stay there; 10 and 11 months cost as much as 12; a stranger can pay a tier for a user |
 | 2026-11-19 | Preview (§2.9), after review (`docs/history/2026-11-19-x402-review.md`): new Sub3Router `0xea3f…719d` and Sub3Portal `0xb9c9…8e30`; an order must refund to its payer (402 `refund_mismatch`); a crossing's `transfer` is `{recipient, feeRate, refundTo, memoHash}` (was `{recipient, maxFee, refundTo}`); a purchase left half-way across is finished on a schedule |

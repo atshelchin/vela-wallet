@@ -80,6 +80,16 @@ pub struct Source {
     /// networks cost gas whether the order is then bought or refunded.
     #[serde(default)]
     pub relay_fee: u64,
+    /// Smart account factories the relayer may call there when a payment is signed (ERC-6492) by an account that
+    /// does not exist on that network yet. Empty: such accounts must be deployed there before they pay.
+    #[serde(default)]
+    pub factories: Vec<Address>,
+    /// Block explorer there, and the `wallet_addEthereumChain` parameters for wallets that do not know the network:
+    /// the hosted checkout asks the payer's wallet to sign on it.
+    #[serde(default)]
+    pub explorer: Option<String>,
+    #[serde(default)]
+    pub wallet: Option<Value>,
 }
 
 fn default_confirmations() -> u64 {

@@ -37,6 +37,8 @@ const RECEIPT_POLL_MS: u64 = 400;
 const RECEIPT_WAIT_MS: u64 = 30_000;
 /// How often a transaction is signed again when another of the relayer's took its nonce first.
 const SEND_ATTEMPTS: u64 = 8;
+/// How many more times a receipt is asked for once the transaction's nonce is seen used without it.
+const DISPLACED_POLLS: u32 = 8;
 
 const TIER: u8 = 1;
 const LIFETIME: u8 = 2;
@@ -482,9 +484,25 @@ async fn settle_from(
     let Some(signature) = x402::unwrap_signature(&payment.signature) else {
         return quote(p, Some(("invalid_payment", "the signature's ERC-6492 wrapper does not decode"))).await;
     };
-    if signature.deployment.is_some() && !chains::has_code(on, payment.from).await? {
-        let why = "the paying account does not exist on the network it pays from; deploy it there first";
-        return quote(p, Some(("factory_not_allowed", why))).await;
+    // A signature from a smart account that does not exist yet on the paying network names the factory call that
+    // creates it there (ERC-6492). The relayer makes that call, in the transaction that sends the money across,
+    // for the factories this deployment accepts on that network.
+    let mut creation = None;
+    if let Some((factory, calldata)) = &signature.deployment
+        && !chains::has_code(on, payment.from).await?
+    {
+        if !source.factories.contains(factory) {
+            let why = "the paying account does not exist on the network it pays from, and its factory is not one this relayer calls there; deploy the account there first";
+            return quote(p, Some(("factory_not_allowed", why))).await;
+        }
+        // Only for an account that holds what it signed for.
+        let balance = [encode(IToken::balanceOfCall { account: payment.from })];
+        let balance = chains::calls_to(on, source.token, &balance).await?;
+        if decode::<IToken::balanceOfCall>(&balance[0])? < payment.value {
+            let why = "the paying account does not hold the amount it signed for";
+            return quote(p, Some(("invalid_payment", why))).await;
+        }
+        creation = Some((*factory, calldata.clone()));
     }
 
     // Has the money arrived here already (received by someone else, or by a request that then stopped)?
@@ -501,9 +519,41 @@ async fn settle_from(
         // The order is logged with the burn, so that the purchase can be finished from the chain alone if this
         // request never gets that far (`sweep`).
         let memo = order.abi_encode().into();
-        let call = Sub3Portal::sendCall { transfer, auth, memo }.abi_encode();
+        let send = Sub3Portal::sendCall { transfer, auth, memo }.abi_encode();
+        // With an account to create first, both calls are one transaction: an account is never created for a
+        // payment that then does not go through.
+        let together = |strict: bool| {
+            let (factory, calldata) = creation.clone().unwrap_or_default();
+            let calls = vec![
+                Call3 { target: factory, allowFailure: !strict, callData: calldata },
+                Call3 { target: source.portal, allowFailure: !strict, callData: send.clone().into() },
+            ];
+            IMulticall3::aggregate3Call { calls }.abi_encode()
+        };
+        let (target, call, gas) = match creation {
+            None => (source.portal, send.clone(), cctp::SEND_GAS),
+            Some(_) => (chains::MULTICALL3, together(true), cctp::SEND_GAS + x402::DEPLOY_GAS),
+        };
         // Tried first: it says where the payment stands, and a payment that cannot be sent costs nobody anything.
-        match chains::simulate(on, relayer, source.portal, &call, cctp::SEND_GAS).await? {
+        let tried = match creation {
+            None => chains::simulate(on, relayer, source.portal, &send, cctp::SEND_GAS).await?,
+            Some(_) => match chains::simulate(on, relayer, chains::MULTICALL3, &together(false), gas).await? {
+                Outcome::Returned(data) => {
+                    let results = <Vec<Result3>>::abi_decode(&data).map_err(|_| super::unexpected())?;
+                    let [created, sent] = results.as_slice() else { return Err(super::unexpected()) };
+                    if !created.success {
+                        let why = "the paying account could not be created on the network it pays from";
+                        return quote(p, Some(("invalid_payment", why))).await;
+                    }
+                    match sent.success {
+                        true => Outcome::Returned(sent.returnData.clone()),
+                        false => Outcome::Reverted(sent.returnData.clone()),
+                    }
+                }
+                reverted => reverted,
+            },
+        };
+        match tried {
             Outcome::Returned(data) => {
                 // Nothing has been burned yet. A crossing that can only end in a refund is not started: it would
                 // leave the payer's money on another network than it was paid on. Whether Sub3Checkout would sell
@@ -521,16 +571,23 @@ async fn settle_from(
                     return quote(p, Some(("invalid_payment", why))).await;
                 }
                 let sent = decode::<Sub3Portal::sendCall>(&data)?;
-                let (transaction, succeeded) = transact(on, key, relayer, source.portal, &call, cctp::SEND_GAS).await?;
+                let (transaction, succeeded) = transact(on, key, relayer, target, &call, gas).await?;
                 if !succeeded {
-                    return quote(p, Some(SETTLEMENT_FAILED)).await;
-                }
-                if !sent {
+                    // The transaction this request ended up waiting for failed. That is not yet "nothing moved": it
+                    // can be a second one, sent when the first seemed lost, failing because the first did the work.
+                    // What happened is read from the portal's log, never assumed.
+                    let burns = chains::find_logs(on, source.portal, Sub3Portal::Sent::SIGNATURE_HASH, id).await?;
+                    match cctp::largest_burn(&burns) {
+                        Some(found) => burn = Some(found),
+                        None => return quote(p, Some(SETTLEMENT_FAILED)).await,
+                    }
+                } else if !sent {
                     // The money was already at the crossing's deposit address and could not be burned.
                     let why = "the money could not be sent across; it went to the refund address on the network it was paid on";
                     return quote(p, Some(("refunded", why))).await;
+                } else {
+                    burn = Some(transaction);
                 }
-                burn = Some(transaction);
             }
             // Nothing to send: the signature is no good, or it was used and the money has left already. The
             // portal says which, in a log with the crossing's id.
@@ -848,13 +905,21 @@ async fn transact(
 /// Waits for the relayer's transaction `hash`, sent with `nonce`: whether it succeeded, or `None` when another of
 /// the relayer's transactions was mined with that nonce and this one never will be.
 async fn mined(network: &Network, relayer: Address, nonce: u64, hash: B256) -> Result<Option<bool>, ApiError> {
+    let mut seen_used = 0;
     for _ in 0..RECEIPT_WAIT_MS / RECEIPT_POLL_MS {
         let (status, count) = chains::sent_state(network, hash, relayer).await?;
         if status.is_some() {
             return Ok(status);
         }
         if count > nonce {
-            return Ok(None);
+            // The nonce is used and this transaction has no receipt. Another of the relayer's took it; or a node
+            // counts the transaction before it can show its receipt (endpoints behind one address, or several
+            // providers, do). Sending it again would then fail and report a payment that went through as failed:
+            // it is given up only after the receipt stayed away for a while.
+            seen_used += 1;
+            if seen_used > DISPLACED_POLLS {
+                return Ok(None);
+            }
         }
         chains::sleep_ms(RECEIPT_POLL_MS).await;
     }

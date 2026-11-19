@@ -15,7 +15,12 @@ export type Step = 'switching' | 'approving' | 'paying' | 'confirming';
 const ATOMIC_STATES = new Set(['supported', 'ready']);
 
 /** Moves the wallet to the network, adding it to the wallet first if it does not know it (EIP-3085). */
-export async function ensureChain(link: WalletLink, network: Network): Promise<void> {
+export async function ensureChain(
+	link: WalletLink,
+	network: Pick<Network, 'chainId' | 'name'> & {
+		addEthereumChain?: Record<string, unknown> | null;
+	}
+): Promise<void> {
 	const target = caip2(network);
 	if (link.chain === target) return;
 	const urls = network.addEthereumChain?.rpcUrls;

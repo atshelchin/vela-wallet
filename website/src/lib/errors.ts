@@ -37,11 +37,11 @@ export const CONTRACT_ERRORS: Record<string, string> = {
 	ZeroOrderId: 'The payment has no order id. Reload the page and try again.',
 	OrderUsed: 'This payment already went through.',
 	TierMismatch:
-		'You already have another tier running. Renew it, upgrade to a higher level, or switch after it ends.',
+		'Another tier is running for this account (someone may have just paid for it). Nothing was charged. The page now shows what can be done: renew it, upgrade to a higher level, or switch after it ends.',
 	NoActiveMembership: 'There is no running membership to upgrade. Buy the tier instead.',
 	NotAnUpgrade: 'An upgrade must be to a strictly higher level.',
 	MembershipChangedSinceQuote:
-		'Your membership changed since this page loaded. Reload and check again.',
+		'Your membership changed while you were paying, and nothing was charged. The page now shows it as it is: check it and confirm again.',
 	AlreadyOwned: 'You already own this.',
 	ERC20InsufficientBalance: 'Not enough funds on this network.',
 	ERC20InsufficientAllowance: 'The approval was not enough. Try again.'

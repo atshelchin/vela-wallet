@@ -15,6 +15,8 @@ export interface Network {
 	/** The token's decimals (6–18): every *Units amount is in these units. */
 	decimals: number;
 	contract: Hex;
+	/** The Sub3Router that buys for x402 payments, where they are offered. */
+	router?: Hex | null;
 	explorer: string;
 	addEthereumChain: Record<string, unknown>;
 	confirmations: number;

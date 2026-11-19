@@ -44,6 +44,8 @@
 		balanceUsd,
 		date,
 		isAddress,
+		longerForNoMore,
+		MAX_UNITS,
 		quote,
 		shortAddress,
 		usd
@@ -153,6 +155,8 @@
 			: ''
 	);
 	const tierChoices = $derived(item?.kind === 'tier' && fixedUnits === null ? [1, 12] : []);
+	// A link can ask for 10, 11, 22… months, which cost as much as the full year or more: the year is offered.
+	const fullYear = $derived(item?.kind === 'tier' ? longerForNoMore(units, MAX_UNITS) : null);
 	const packChoices = $derived(item?.kind === 'pack' && fixedUnits === null ? [1, 2, 5, 10] : []);
 
 	// The beneficiary's membership and lifetime items, from the latest block.
@@ -476,6 +480,17 @@
 						{/each}
 					</div>
 				{/if}
+				{#if fullYear && split && step === 'idle' && !(decision && 'blocked' in decision)}
+					{@const year = quote('tier', price, fullYear, dec)}
+					<p class="hint small">
+						{fullYear} months cost {year.total < split.total
+							? `less: $${usd(year.total, dec)}`
+							: 'the same'}.
+						<button class="textlink" onclick={() => (units = fullYear)}
+							>Get {fullYear} months</button
+						>
+					</p>
+				{/if}
 				{#if action === 'renewal' && membership}
 					<p class="hint small">Renewal: the new time is added after {date(membership.end)}.</p>
 				{/if}
@@ -758,6 +773,18 @@
 	.hint {
 		margin: 10px 0 0;
 		color: var(--muted);
+	}
+	.textlink {
+		display: inline;
+		width: auto;
+		height: auto;
+		padding: 0;
+		font: inherit;
+		color: var(--text);
+		text-decoration: underline;
+		background: none;
+		border: 0;
+		cursor: pointer;
 	}
 	.step > .split:first-child {
 		margin: 0;

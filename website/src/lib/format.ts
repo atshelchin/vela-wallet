@@ -110,6 +110,15 @@ export function billedMonths(units: number): number {
 	return units - 2 * Math.floor(units / 12);
 }
 
+/**
+ * More months of a tier for no more money, if there are: every full 12 months bill as 10, so 10 and 11 months cost
+ * as much as 12 or more (and 22 and 23 as 24, …). The next full year for such a number of months, else null.
+ */
+export function longerForNoMore(units: number, max: number): number | null {
+	const year = Math.ceil(units / 12) * 12;
+	return year > units && year <= max && billedMonths(year) <= billedMonths(units) ? year : null;
+}
+
 /** What `units` of an item cost and how it is split, as Sub3Checkout.quote: 1% rounded down plus feeFlat(). */
 export function quote(
 	kind: Kind,

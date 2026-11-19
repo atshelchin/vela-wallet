@@ -153,8 +153,15 @@ export function urlIssue(url: string, local = false): string | null {
 	return null;
 }
 
-export function payToIssue(payTo: string): string | null {
-	return isAddress(payTo) && payTo.toLowerCase() !== ZERO_ADDRESS
-		? null
-		: 'Enter a valid payout address.';
+/** Why a payout address cannot be used, or null. `contracts` are sub3's own contracts and the stablecoin on this
+ *  network: Sub3Checkout accepts them as a payout address, and nothing sent to them can ever be taken out. */
+export function payToIssue(
+	payTo: string,
+	contracts: (string | null | undefined)[] = []
+): string | null {
+	if (!isAddress(payTo) || payTo.toLowerCase() === ZERO_ADDRESS)
+		return 'Enter a valid payout address.';
+	if (contracts.some((address) => address && address.toLowerCase() === payTo.toLowerCase()))
+		return 'That is a sub3 contract or the stablecoin itself, not a wallet: payments sent there would be lost. Enter the address that should receive your payments.';
+	return null;
 }

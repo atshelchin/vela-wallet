@@ -5,6 +5,7 @@ import {
 	itemInput,
 	itemIssues,
 	newItem,
+	payToIssue,
 	productIssues,
 	urlIssue,
 	type ProductDraft
@@ -85,4 +86,18 @@ test('prices are parsed in the token’s units', () => {
 	const draft = { ...newItem('tier'), name: 'Pro', price: '5' };
 	expect(itemInput(draft, 18).price).toBe(5n * 10n ** 18n);
 	expect(itemIssues({ ...draft, price: '0.05' }, 18)[0]).toMatch(/at least \$0.10/);
+});
+
+test('a payout address is a wallet, never one of sub3’s contracts or the stablecoin', () => {
+	const contract = '0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7';
+	const token = '0x3600000000000000000000000000000000000000';
+	const wallet = '0x1111111111111111111111111111111111111111';
+	expect(payToIssue(wallet)).toBeNull();
+	expect(payToIssue(wallet, [contract, token, null, undefined])).toBeNull();
+	expect(payToIssue('0x0000000000000000000000000000000000000000')).toMatch(/valid payout/);
+	expect(payToIssue('acme')).toMatch(/valid payout/);
+	// Sub3Checkout would accept these, and nothing paid to them could ever be taken out.
+	expect(payToIssue(contract, [contract, token])).toMatch(/would be lost/);
+	expect(payToIssue(contract.toLowerCase(), [contract, token])).toMatch(/would be lost/);
+	expect(payToIssue(token, [contract, token])).toMatch(/would be lost/);
 });

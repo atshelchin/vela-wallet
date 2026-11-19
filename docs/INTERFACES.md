@@ -52,7 +52,7 @@ Policy:
 | Salt | `keccak256("sub3.checkout.v2")` |
 | Constructor arguments | Only `treasury` |
 | Address | Depends only on the salt, the bytecode and the treasury. As long as the Safe has the same address on every chain, the contract **has the same address on every chain**, whoever deploys it |
-| Initialization | After deployment the treasury (Safe) calls `initialize(token)` once to set the chain's stablecoin (6 to 18 decimals; emits `Initialized`). Until then every purchase and registration reverts with `NotInitialized` |
+| Initialization | After deployment the treasury (Safe) calls `initialize(token)` once to set the chain's stablecoin (6 to 18 decimals; emits `Initialized`). Until then nothing can be registered (`NotInitialized`) and, there being no products, nothing bought (`UnknownProduct`) |
 | Administrator | None. No owner, not upgradeable, cannot be paused. `initialize` can be called only once; after that the treasury has no privileges and only receives fees |
 | Treasury | sub3's Safe multisig, fixed at deployment; signers change inside the Safe. Before a new chain is added, the same Safe address is first deployed there with the official Safe factory and the same parameters |
 | Compiler settings | `contracts/foundry.toml` (solc 0.8.30, `via_ir`, `optimizer_runs` 200, no metadata hash). Changing any of them changes the address |
@@ -81,7 +81,7 @@ keys are 1–32 characters. **Handles and keys never change once created.**
 | `minPrice()` | $0.10, the lowest price of any item |
 | `merchantFee()` | $20 per handle, paid entirely to the treasury |
 | `MONTH` | 30 days |
-| Year | 12 months = 360 days, billed as 10 months. Every full 12 months is billed as 10, e.g. 14 months bill 12 |
+| Year | 12 months = 360 days, billed as 10 months. Every full 12 months is billed as 10, e.g. 14 months bill 12. So 10 and 11 months cost as much as 12 or more (22 and 23 as 24, …): offer the full year instead |
 | `MAX_UNITS` | 120 (at most 120 months or 120 packs in one payment) |
 | `MAX_ITEMS` | 32 items per product |
 | `MAX_NAME_LENGTH` | 64 bytes (product and item names) |
@@ -122,7 +122,9 @@ Every price is at least `minPrice()` (`PriceTooLow`).
 
 Every payment is pulled from the caller (the payer) with ERC-20 `transferFrom`, so the payer first approves the
 contract for at least the total. In the same transaction it is split between the merchant's `payTo` (total − fee) and
-the treasury (fee); the contract never holds funds.
+the treasury (fee); the contract keeps nothing of a payment. It has no way to send tokens out: tokens transferred to
+it by mistake, or paid to a merchant whose `payTo` is the contract itself (which `setMerchant` accepts), stay there
+for good.
 
 **Membership rules**
 
@@ -137,8 +139,13 @@ the treasury (fee); the contract never holds funds.
 A membership counts during `[start, end)`. Allowance cycles are the `MONTH`-long intervals from `start`, the last one
 cut at `end`. A purchase after expiry and an upgrade start a new generation; every change increases `revision`.
 
-Every payment carries `expected*` arguments (price, credits). If the merchant changed the terms since the checkout
-page was loaded, the payment reverts with `TermsChanged`. An `orderId` must be nonzero (`ZeroOrderId`) and can be used
+Every payment carries `expected*` arguments (price, credits). If the merchant changed the price, or a pack's credits,
+since the checkout page was loaded, the payment reverts with `TermsChanged`; an item deactivated meanwhile reverts
+with `ItemInactive`. A tier's level and an item's name are not part of what is checked.
+
+Anyone may pay for anyone, so a stranger can start or renew a tier for a user. That user can then only renew that
+tier, upgrade to a strictly higher level, or wait until it ends. Give every tier of a product its own level, the
+cheapest the lowest: then a tier someone else paid for can never stand in the way of a better one. An `orderId` must be nonzero (`ZeroOrderId`) and can be used
 only once per payer (`OrderUsed`), so a retried payment can never succeed twice.
 
 ### 1.5 Events (indexers depend on them, 🔒)
@@ -163,7 +170,7 @@ repeated here. Writes are listed in §1.4. Reads:
 | What a user has | `membershipOf(productId, user)`, `ownsLifetime(productId, itemId, user)`, `orderOf(payer, orderId)` |
 | Prices | `quote(productId, itemId, units)` → `(total, fee, net)` |
 | Statistics | `globalStats()`, `merchantStats(merchantId)`, `productStats(productId)`, `itemStats(productId, itemId)` |
-| Lists (paged with `offset`, `limit`; oldest first, new entries appended) | `allMerchants(offset, limit)`, `merchantsOf(owner, offset, limit)`, `allProducts(offset, limit)`, `productsOf(merchantId, offset, limit)`, `productsBoughtBy(user, offset, limit)`, `customers(productId, offset, limit)`, `payments(productId, offset, limit)`, `ordersOf(productId, user, offset, limit)` |
+| Lists (paged with `offset`, `limit`; oldest first, new entries appended. `merchantsOf` alone can reorder: when a merchant is transferred away, the owner's last entry takes its place) | `allMerchants(offset, limit)`, `merchantsOf(owner, offset, limit)`, `allProducts(offset, limit)`, `productsOf(merchantId, offset, limit)`, `productsBoughtBy(user, offset, limit)`, `customers(productId, offset, limit)`, `payments(productId, offset, limit)`, `ordersOf(productId, user, offset, limit)` |
 
 When reading:
 
@@ -761,6 +768,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | §1 corrected to match the contract (no behaviour changed; found in the review of Sub3Checkout, `docs/history/2026-11-19-x402-review.md`): before `initialize` a purchase reverts with `UnknownProduct`, not `NotInitialized`; `merchantsOf` can reorder on a transfer; `TermsChanged` covers the price and a pack's credits only; tokens sent to the contract stay there; 10 and 11 months cost as much as 12; a stranger can pay a tier for a user |
 | 2026-11-19 | Preview (§2.9), after review (`docs/history/2026-11-19-x402-review.md`): new Sub3Router `0xea3f…719d` and Sub3Portal `0xb9c9…8e30`; an order must refund to its payer (402 `refund_mismatch`); a crossing's `transfer` is `{recipient, feeRate, refundTo, memoHash}` (was `{recipient, maxFee, refundTo}`); a purchase left half-way across is finished on a schedule |
 | 2026-11-19 | Preview (§2.9), additive: an x402 purchase can also be paid with USDC on another network, Base Sepolia in the sandbox, through the new Sub3Portal contract there (`interfaces/abi/Sub3Portal.v1.json`) and Circle's CCTP. `/v1/network` gives `sources`; the purchase takes `network`; `accepts` lists one entry per network; answers 202 `crossing` and 402 `crossing_unavailable`; a paid answer names `source` |
 | 2026-11-19 | Preview (§2.9): `/v1/network` names `router` only where purchases are really offered (a router and a relayer); the guide gained "Agents as customers" (`/llms.txt` section 7) and a reference agent (`/examples/agent/`) |

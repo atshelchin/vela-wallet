@@ -13,6 +13,7 @@ import {RouterBase} from "./Router.t.sol";
 contract MockMessenger is ITokenMessengerV2 {
     uint256 public feeRate; // in billionths
     bool public paused;
+    uint256 public work; // gas the burn uses up in all, when that is more than this mock needs
     uint256 public lastMaxFee;
     uint32 public lastDomain;
     uint32 public lastFinality;
@@ -21,6 +22,10 @@ contract MockMessenger is ITokenMessengerV2 {
     function set(uint256 feeRate_, bool paused_) external {
         feeRate = feeRate_;
         paused = paused_;
+    }
+
+    function setWork(uint256 work_) external {
+        work = work_;
     }
 
     function depositForBurn(
@@ -32,6 +37,7 @@ contract MockMessenger is ITokenMessengerV2 {
         uint256 maxFee,
         uint32 minFinalityThreshold
     ) external {
+        uint256 until = gasleft() > work ? gasleft() - work : 0;
         require(!paused, "paused");
         require(maxFee < amount, "Max fee must be less than amount");
         uint256 fee = (amount * feeRate) / 1e9;
@@ -40,6 +46,7 @@ contract MockMessenger is ITokenMessengerV2 {
         (destinationDomain, destinationCaller, maxFee, minFinalityThreshold);
         require(IERC20(burnToken).transferFrom(msg.sender, address(this), amount), "burn");
         require(IERC20(burnToken).transfer(address(uint160(uint256(mintRecipient))), amount - fee), "mint");
+        while (gasleft() > until) {}
     }
 }
 
@@ -304,5 +311,78 @@ contract PortalTest is RouterBase {
         assertEq(usdc.balanceOf(relayer), 0);
         assertEq(usdc.balanceOf(transfer.recipient), BURNED - FEE);
         assertTrue(router.complete(order));
+    }
+
+    function test_a_relay_address_that_cannot_be_paid_does_not_stop_the_crossing() public {
+        // The payer's money is already at the deposit address (a third party submitted the signature) when the
+        // token blocks the address the relay fee is for. The burn must not be undone by that: the fee goes to
+        // the refund address instead.
+        Sub3Router.Order memory order = _packOrder(agent);
+        Sub3Portal.Transfer memory transfer = _transfer(order);
+        uint256 before = usdc.balanceOf(agent);
+        _submitToToken(_auth(transfer, PAID), transfer);
+        usdc.blacklist(relayer);
+
+        vm.prank(mallory); // anyone
+        assertTrue(portal.forward(transfer, abi.encode(order)));
+        assertEq(usdc.balanceOf(transfer.recipient), BURNED - FEE, "the money crossed");
+        assertEq(usdc.balanceOf(relayer), 0);
+        assertEq(before - usdc.balanceOf(agent), BURNED, "the payer has the relay fee back");
+        assertEq(usdc.balanceOf(address(portal)), 0);
+        assertTrue(router.complete(order));
+        assertTrue(_paid(order));
+    }
+
+    function test_a_relay_fee_to_no_address_goes_to_the_refund_address() public {
+        Sub3Router.Order memory order = _packOrder(agent);
+        Sub3Portal.Transfer memory transfer = _transfer(order);
+        transfer.relayTo = address(0); // the token refuses it
+        uint256 before = usdc.balanceOf(agent);
+        Sub3Portal.Authorization memory auth = _auth(transfer, PAID);
+        vm.prank(relayer);
+        assertTrue(portal.send(transfer, auth, abi.encode(order)));
+        assertEq(usdc.balanceOf(transfer.recipient), BURNED - FEE);
+        assertEq(before - usdc.balanceOf(agent), BURNED);
+        assertEq(usdc.balanceOf(address(portal)), 0);
+    }
+
+    function test_a_relay_fee_nobody_can_receive_stays_at_the_deposit_address() public {
+        Sub3Router.Order memory order = _packOrder(agent);
+        Sub3Portal.Transfer memory transfer = _transfer(order);
+        transfer.refundTo = address(0xdead);
+        address deposit = portal.depositAddressOf(transfer);
+        vm.prank(agent);
+        usdc.transfer(deposit, PAID);
+        usdc.blacklist(relayer);
+        usdc.blacklist(address(0xdead));
+
+        assertTrue(portal.forward(transfer, abi.encode(order)));
+        assertEq(usdc.balanceOf(transfer.recipient), BURNED - FEE, "the money crossed");
+        assertEq(usdc.balanceOf(deposit), RELAY_FEE, "the fee waits where the money was");
+        assertEq(usdc.balanceOf(address(portal)), 0);
+        // On its own it is not a payment, like any amount that does not exceed the fee.
+        vm.expectRevert(Sub3Portal.NothingToSend.selector);
+        portal.forward(transfer, abi.encode(order));
+    }
+
+    /// The fee cannot be turned away from the address it names by sending the call little gas: with any amount
+    /// of gas, and a burn that uses up to 450,000 of it, either nothing happens or that address is paid.
+    function testFuzz_gas_does_not_turn_the_relay_fee_away(uint256 gas, uint256 work) public {
+        gas = bound(gas, 30_000, 2_000_000);
+        messenger.setWork(bound(work, 0, 450_000));
+        Sub3Router.Order memory order = _packOrder(agent);
+        Sub3Portal.Transfer memory transfer = _transfer(order);
+        address deposit = _submitToToken(_auth(transfer, PAID), transfer);
+        uint256 before = usdc.balanceOf(agent);
+
+        vm.prank(agent); // the one who would gain
+        try portal.forward{gas: gas}(transfer, abi.encode(order)) returns (bool sent) {
+            assertTrue(sent);
+            assertEq(usdc.balanceOf(relayer), RELAY_FEE);
+            assertEq(usdc.balanceOf(agent), before);
+        } catch {
+            assertEq(usdc.balanceOf(deposit), PAID);
+            assertEq(usdc.balanceOf(relayer), 0);
+        }
     }
 }

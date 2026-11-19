@@ -60,7 +60,7 @@ What it is:
 | give credits for packs, and recover lost checkout results | `GET /v1/orders?product=…&user=…`                                 |
 | look up the order a checkout just returned                | `GET /v1/orders/{payer}/{orderId}`                                |
 | show items and prices                                     | `GET /v1/products/acme/app`                                       |
-| let an agent buy without a browser (preview, sandbox)     | an x402 link, `GET /v1/x402/acme/app/credits?user=0x…`: section 7 |
+| let an agent buy without a browser (preview)              | an x402 link, `GET /v1/x402/acme/app/credits?user=0x…`: section 7 |
 | register a merchant, create products and items            | not you: the human, in the dashboard (agents only write the code) |
 
 A tier grants access while it is active. A lifetime item grants access forever. A pack grants nothing by
@@ -569,14 +569,14 @@ export async function syncPacks(config, db, user) {
 
 Credits are decimal strings: use `BigInt`, never `Number`. Keep sandbox and production ledgers apart.
 
-## 7. Agents as customers: x402 purchase links (preview, sandbox only)
+## 7. Agents as customers: x402 purchase links (preview)
 
 An agent with its own wallet can buy an item with no browser and no gas: sub3 hosts an
 [x402](https://www.x402.org) link for every item,
 `https://sub3.dev/sandbox/v1/x402/acme/app/credits?user=0x…[&units=1]`. The agent signs one USDC transfer and
 sub3 submits it. Items, prices and receipts are those of `/checkout`, so sections 5 and 6 work unchanged. The
-links exist only where `GET /v1/network` gives a `router`: a sandbox preview that may still change, not
-production. Upgrades stay at `/checkout`.
+links exist only where `GET /v1/network` gives a `router`: a preview that may still change. Upgrades stay at
+`/checkout`.
 
 **In your app:** when a signed-in caller runs out, answer 402 with the links, after crediting packs paid
 elsewhere, so a caller who has just paid is served on the retry. From
@@ -833,7 +833,7 @@ No parameter: totals `{ "merchants", "products", "revenue", "revenueUnits", "fee
 
 The message to sign for `/v1/auth/verify` is built by `signIn` in https://sub3.dev/examples/agent/agent.mjs.
 
-### `GET /v1/x402/{handle}/{key}/{item}?user=0x…[&units=1]` (preview, sandbox only)
+### `GET /v1/x402/{handle}/{key}/{item}?user=0x…[&units=1]` (preview)
 
 Without a payment: 402 with the x402 `PAYMENT-REQUIRED` header, or 409. With `PAYMENT-SIGNATURE`: 200, the
 order as above plus `transaction`; 402 with a new quote and a `code` saying why; or 202 (still

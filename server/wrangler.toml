@@ -15,10 +15,13 @@ command = "worker-build --release"
 directory = "assets/production"
 binding = "ASSETS"
 
+# GUARD counts submitted x402 payments exactly and remembers which balance alerts were sent (src/guard.rs).
 [durable_objects]
-bindings = [{ name = "ROOMS", class_name = "Room" }]
+bindings = [{ name = "ROOMS", class_name = "Room" }, { name = "GUARD", class_name = "Guard" }]
 
 # Per-address rate limits (period is 10 or 60 seconds). Bindings are not inherited: [env.staging] repeats them.
+# These count per Cloudflare location and approximately: several times the limit can get through. Payments
+# submitted to /v1/x402/… are also counted exactly, by GUARD.
 [[ratelimits]]
 name = "LIMIT_READ"
 namespace_id = "3001"
@@ -56,6 +59,10 @@ crons = ["*/2 * * * *"]
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Guard"]
 
 # NETWORK is the network production serves, SANDBOX_NETWORK the sandbox's (docs/INTERFACES.md §8); each must agree
 # with deployments/<chainId>.json. `contract` is the Sub3Checkout v2 address, the same on every chain. `decimals` is the
@@ -100,7 +107,7 @@ SANDBOX_NETWORK = '''
   "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
   "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275", "api": "https://iris-api-sandbox.circle.com" },
   "sources": [ { "id": 84532, "name": "Base Sepolia", "domain": 6, "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-                 "portal": "0xE4b3296cf6fc5b7d4eCA657A4906B0012CDAd6F8", "relay_fee": 30000,
+                 "portal": "0x24c6d58917F79720e30151B91AF515C0058d8bf0", "relay_fee": 30000,
                  "factories": ["0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67"], "explorer": "https://sepolia.basescan.org",
                  "wallet": { "chainId": "0x14a34", "chainName": "Base Sepolia", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
                              "rpcUrls": ["https://sepolia.base.org"], "blockExplorerUrls": ["https://sepolia.basescan.org"] },
@@ -126,7 +133,7 @@ directory = "assets/staging"
 binding = "ASSETS"
 
 [env.staging.durable_objects]
-bindings = [{ name = "ROOMS", class_name = "Room" }]
+bindings = [{ name = "ROOMS", class_name = "Room" }, { name = "GUARD", class_name = "Guard" }]
 
 [[env.staging.ratelimits]]
 name = "LIMIT_READ"
@@ -160,7 +167,7 @@ SANDBOX_NETWORK = '''
   "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
   "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275", "api": "https://iris-api-sandbox.circle.com" },
   "sources": [ { "id": 84532, "name": "Base Sepolia", "domain": 6, "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-                 "portal": "0xE4b3296cf6fc5b7d4eCA657A4906B0012CDAd6F8", "relay_fee": 30000,
+                 "portal": "0x24c6d58917F79720e30151B91AF515C0058d8bf0", "relay_fee": 30000,
                  "factories": ["0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67"], "explorer": "https://sepolia.basescan.org",
                  "wallet": { "chainId": "0x14a34", "chainName": "Base Sepolia", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
                              "rpcUrls": ["https://sepolia.base.org"], "blockExplorerUrls": ["https://sepolia.basescan.org"] },

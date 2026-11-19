@@ -134,7 +134,15 @@ pub async fn purchase(
     };
     match req.headers().get(x402::PAYMENT_SIGNATURE)? {
         None => quote(&purchase, None).await,
-        Some(header) => settle(&key, &purchase, &header).await,
+        Some(header) => {
+            // A submitted payment can cost the relayer a transaction: these are counted exactly (`guard`), per
+            // address and in all. Sending the same payment again later is always safe.
+            let address = req.headers().get("CF-Connecting-IP")?.unwrap_or_default();
+            if !crate::guard::payment_allowed(env.env(), env.base(), &address).await {
+                return Err(ApiError::rate_limited());
+            }
+            settle(&key, &purchase, &header).await
+        }
     }
 }
 

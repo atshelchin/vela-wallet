@@ -29,49 +29,60 @@ contract Sub3PortalDeposit {
 }
 
 /// @title Sub3Portal
-/// @notice PREVIEW: deployed on test networks only.
-///
-///         Lets someone pay for a sub3 order with USDC on another network than the one sub3 runs on, by signing
+/// @notice Lets someone pay for a sub3 order with USDC on another network than the one sub3 runs on, by signing
 ///         one token transfer (EIP-3009) there, as an x402 client does. Merchants, products and orders stay on
 ///         sub3's network; this contract only carries the money across.
 ///
 ///         An order has a deposit address at Sub3Router on sub3's network: money there buys exactly that order or
 ///         is refunded. The portal gives every such recipient a deposit address on this network too, derived
 ///         from the recipient, the share of the money the crossing may cost, a refund address and the hash of a
-///         memo. Money at it can go to two places only: it is burned through Circle's CCTP and minted to that
-///         recipient on sub3's network, or, if the burn is not possible when it is tried, it goes to the refund
-///         address here. Anyone can make that happen. Which of the two it is, is decided at the moment it is
-///         tried, by CCTP: a third party can choose a moment, or be a caller, for which CCTP refuses the burn
-///         (it checks the transaction's sender against a list of its own). So the refund address must be the
-///         payer's, and a payer must not sign for a crossing that refunds to someone else. A refund address that
-///         cannot receive the token leaves the money where it is.
+///         memo, and a relay fee with the address it is paid to. Money at it can only go where the crossing
+///         says: it is burned through Circle's CCTP and minted to that recipient on sub3's network, less the
+///         relay fee, or, if the burn is not possible when it is tried, all of it goes to the refund address
+///         here (`send` reverts instead when it was that call that brought the money: then it never leaves the
+///         payer). Anyone who has the memo can make that happen. Which of the two it is, is decided at the
+///         moment it is tried, by CCTP: a third party can choose a moment, or be a caller, for which CCTP
+///         refuses the burn (it checks the transaction's sender against a list of its own). So the refund
+///         address must be the payer's, and a payer must not sign for a crossing that refunds to someone else.
+///         A refund address that cannot receive the token leaves the money where it is, and so does an amount
+///         that does not exceed the relay fee. One unit more than the relay fee cannot be burned (CCTP's fee
+///         allowance must be below the amount) and is refunded.
 ///
 ///         The memo says what the recipient address stands for (sub3: the order). It is logged with the burn,
 ///         and it is the one the deposit address was derived from: nobody can send the money across with another
 ///         memo or none. So anyone can finish the purchase on the other side from public data alone, also when
 ///         the one who started it never comes back.
 ///
-///         What CCTP keeps is a share of everything at the deposit address, so the allowance for it is a rate,
-///         not an amount: money added to the address by someone else does not push the fee past it.
+///         What CCTP keeps is a share of everything that is burned, which is all there is at the deposit address
+///         less the relay fee. So the allowance for it is a rate, not an amount: money added to the address by
+///         someone else does not push the fee past it.
 ///
-///         A crossing can carry a fixed relay fee, paid here to an address named in it when the money is sent
-///         across. It is part of what the deposit address is derived from, like everything else: whoever pays
-///         has seen it, and whoever submits cannot change it or its recipient.
+///         A crossing can carry a relay fee of a fixed amount, paid here to an address named in it each time
+///         money at the deposit address is sent across. It is part of what the deposit address is derived from,
+///         like everything else: whoever pays has seen it, and whoever submits cannot change it or its
+///         recipient. Paying it cannot stop a crossing: if that address cannot receive the token, the fee goes
+///         to the refund address, and if that one cannot either, it goes back to the deposit address, where it
+///         waits for the next money: with that it is sent across or refunded like any other.
 /// @dev No owner, no storage, not upgradeable. Anyone may receive the CCTP message on the other side
 ///      (`destinationCaller` is zero), and anyone may then complete the order at the router. A fast transfer is
-///      asked for; CCTP makes it a slow one when the fee allowance is below its fee or its fast allowance is used
-///      up. Tokens sent to the portal itself belong to no crossing and stay there.
+///      asked for. When the fee allowance is below CCTP's fee, or its fast allowance is used up, CCTP makes it a
+///      slow one, except on networks where it enforces a minimum fee on chain: there it refuses the burn, which
+///      is a refund here (or, in `send`, a revert). Tokens sent to the portal itself belong to no crossing and
+///      stay there.
 contract Sub3Portal {
     using SafeERC20 for IERC20;
 
     /// @param recipient On the destination network: where the money is minted (an order's deposit address).
-    /// @param feeRate   The most CCTP may keep, in billionths of what is burned.
-    /// @param refundTo  On this network: where the money goes if it cannot be burned. The payer's own address.
+    /// @param feeRate   The most CCTP may keep, in billionths of what is burned: its allowance is that share
+    ///                  rounded down, plus one unit. CCTP refuses an allowance that is not below what is burned:
+    ///                  such a burn (any with a rate of `FEE_UNIT` or more) can only be refunded.
+    /// @param refundTo  On this network: where the money goes if it cannot be burned, and the relay fee if
+    ///                  `relayTo` cannot receive it. The payer's own address.
     /// @param memoHash  keccak256 of the memo logged with the burn.
-    /// @param relayTo   Who is paid `relayFee` when the money is sent across.
+    /// @param relayTo   Who is paid `relayFee` once the money is sent across, if it can receive the token.
     /// @param relayFee  A fixed amount, in token units, for whoever carries the payment: the transaction here and
     ///                  the ones on the destination network cost gas whether the order is then bought or refunded.
-    ///                  Taken from the money before the rest is burned; nothing is taken from a refund here.
+    ///                  It is not burned, and is paid after each burn; nothing is taken from a refund here.
     struct Transfer {
         address recipient;
         uint32 feeRate;
@@ -97,8 +108,9 @@ contract Sub3Portal {
     /// @notice What `Transfer.feeRate` counts in: billionths.
     uint256 public constant FEE_UNIT = 1e9;
 
-    /// @notice Least gas that must remain when the burn is called, so that it cannot be made to fail (and the
-    ///         money refunded here) by sending too little gas.
+    /// @notice Least gas that must remain when the burn is called, so that a burn that needs less cannot be made
+    ///         to fail (and the money refunded here) by sending too little gas. CCTP's burn needs a fraction of
+    ///         it; the rest pays for the relay fee's transfer afterwards.
     uint256 public constant BURN_GAS = 500_000;
 
     IERC20 public immutable token;
@@ -139,7 +151,8 @@ contract Sub3Portal {
 
     /// @notice Submit the payer's signed transfer and send the money across, in one transaction. If this call
     ///         moves the money and it cannot be burned, everything reverts and the money never leaves the payer.
-    ///         If the signed transfer was already submitted by someone else, this behaves as `forward`.
+    ///         If the token refuses the signed transfer (as when someone else already submitted it), this behaves as
+    ///         `forward`.
     /// @param memo The crossing's memo, logged with the burn for whoever finishes it on the other side.
     /// @return sent False when the money was refunded here instead.
     function send(Transfer calldata transfer, Authorization calldata auth, bytes calldata memo)
@@ -180,7 +193,7 @@ contract Sub3Portal {
     {
         if (keccak256(memo) != transfer.memoHash) revert WrongMemo();
         uint256 amount = token.balanceOf(deposit);
-        // What does not even cover the relay fee is not a payment: it waits where it is.
+        // What does not exceed the relay fee is not a payment: it waits where it is.
         uint256 relayFee = transfer.relayFee;
         if (amount <= relayFee) revert NothingToSend();
 
@@ -199,7 +212,12 @@ contract Sub3Portal {
             (burned * transfer.feeRate) / FEE_UNIT + 1,
             FAST
         ) {
-            if (relayFee != 0) token.safeTransfer(transfer.relayTo, relayFee);
+            // The money is across: nothing about the relay fee may undo that. If the address it names cannot
+            // receive it, it goes to the refund address; if that one cannot either, back to the deposit address.
+            if (
+                relayFee != 0 && !token.trySafeTransfer(transfer.relayTo, relayFee)
+                    && !token.trySafeTransfer(transfer.refundTo, relayFee)
+            ) token.safeTransfer(deposit, relayFee);
             emit Sent(id, transfer.recipient, payer, burned, memo);
             return true;
         } catch (bytes memory reason) {

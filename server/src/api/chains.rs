@@ -38,6 +38,10 @@ pub struct Network {
     /// the order's deposit address at the router.
     #[serde(default)]
     pub sources: Vec<Source>,
+    /// Below how much of this network's gas token the relayer's balance is reported as low (`watch`), in whole
+    /// tokens ("2", "0.5"). Absent: `watch::LOW_HERE`.
+    #[serde(default)]
+    pub relayer_low: Option<String>,
     /// Block explorer, for links to transactions.
     #[serde(default)]
     pub explorer: Option<String>,
@@ -81,6 +85,9 @@ pub struct Source {
     /// share comes out of it (`cctp::crossing_charge`).
     #[serde(default)]
     pub relay_fee: u64,
+    /// As `Network.relayer_low`, for the relayer's balance there. Absent: `watch::LOW_AT_SOURCE`.
+    #[serde(default)]
+    pub relayer_low: Option<String>,
     /// Smart account factories the relayer may call there when a payment is signed (ERC-6492) by an account that
     /// does not exist on that network yet. Empty: such accounts must be deployed there before they pay.
     #[serde(default)]
@@ -159,6 +166,7 @@ pub fn source_network(env: &Scope<'_>, network: &Network, source: &Source) -> Ne
         factories: Vec::new(),
         cctp: None,
         sources: Vec::new(),
+        relayer_low: source.relayer_low.clone(),
         explorer: None,
         wallet: None,
         confirmations: 1,
@@ -487,6 +495,17 @@ pub async fn has_code(network: &Network, address: Address) -> Result<bool, ApiEr
     let code =
         answer.get("result").and_then(Value::as_str).ok_or_else(|| ApiError::unavailable("could not read code"))?;
     Ok(code.len() > 2)
+}
+
+/// What `address` holds of the network's gas token, in its smallest unit.
+pub async fn balance(network: &Network, address: Address) -> Result<u128, ApiError> {
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"eth_getBalance","params":[address, "latest"]});
+    let answer = send(network, &request).await?;
+    answer
+        .get("result")
+        .and_then(Value::as_str)
+        .and_then(|hex| u128::from_str_radix(hex.strip_prefix("0x")?, 16).ok())
+        .ok_or_else(|| ApiError::unavailable("could not read a balance"))
 }
 
 /// What the relayer needs to sign its next transaction: its nonce counting the transactions still pending, the gas

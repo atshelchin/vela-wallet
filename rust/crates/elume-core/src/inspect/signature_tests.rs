@@ -373,7 +373,7 @@ fn uniswapx_orders_filled_on_chain_read_as_their_reactor_fills_them() {
         )));
         let risks = titles(&s.risks);
         for t in [
-            "UniswapX's order format, but not UniswapX's reactor",
+            "UniswapX's order format, but not a reactor elume lists",
             "The reactor cannot fill this order as signed",
             "The order spends another address's tokens",
             "Nothing in return",
@@ -416,7 +416,7 @@ fn a_uniswapx_order_binds_only_its_own_reactor() {
     let not_the_reactor = |t: &Value| {
         let s = ux_section(t, &signer);
         assert!(
-            titles(&s.risks).contains(&"UniswapX's order format, but not UniswapX's reactor"),
+            titles(&s.risks).contains(&"UniswapX's order format, but not a reactor elume lists"),
             "{:?}",
             titles(&s.risks)
         );
@@ -502,6 +502,42 @@ fn a_uniswapx_order_the_reactor_would_reject_says_so() {
             .any(|r| r.detail.contains("DeadlineBeforeEndTime")),
         "{:?}",
         titles(&s.risks)
+    );
+    // The deployed reactor (1.1.0): a decay that ends as it starts is
+    // fillable, the input jumping to its end amount then; one that ends
+    // before it starts is rejected, whether anything decays or not.
+    let cannot = |t: &Value| {
+        titles(&ux_section(t, &signer).risks)
+            .contains(&"The reactor cannot fill this order as signed")
+    };
+    let at = w["decayStartTime"]
+        .as_str()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    let mut t = typed.clone();
+    t["message"]["witness"]["decayEndTime"] = at.to_string().into();
+    t["message"]["witness"]["inputStartAmount"] = "1".into();
+    for o in t["message"]["witness"]["outputs"].as_array_mut().unwrap() {
+        o["startAmount"] = o["endAmount"].clone();
+    }
+    assert!(!cannot(&t), "{:?}", titles(&ux_section(&t, &signer).risks));
+    let s = ux_section(&t, &signer);
+    assert!(
+        s.grants[0]
+            .meaning
+            .detail
+            .contains("the reactor takes up to")
+    );
+    let mut t = typed.clone();
+    t["message"]["witness"]["decayStartTime"] = (at + 1).to_string().into();
+    t["message"]["witness"]["decayEndTime"] = at.to_string().into();
+    assert!(cannot(&t));
+    assert!(
+        ux_section(&t, &signer)
+            .risks
+            .iter()
+            .any(|r| r.detail.contains("OrderEndTimeBeforeStartTime"))
     );
 }
 

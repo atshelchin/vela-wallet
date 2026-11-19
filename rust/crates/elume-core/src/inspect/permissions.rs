@@ -176,17 +176,34 @@ pub(super) struct Scan {
     pub risks: Vec<Finding>,
     /// What the call does that is not a grant: assets it sends.
     pub effects: Vec<Finding>,
+    /// Whose tokens each grant or transfer concerns, and who gets them
+    /// (spender, operator or recipient), with the finding's title.
+    pub touches: Vec<Touch>,
+    /// Calls with a known function's selector whose encoding was refused (an
+    /// anomaly): not read, so what they do is not known here.
+    pub unread: Vec<String>,
+}
+
+/// Tokens of `owner` granted or sent to `to`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Touch {
+    pub owner: [u8; 20],
+    pub to: [u8; 20],
+    pub title: String,
 }
 
 /// The permission-granting calls and transfers in `data`, sent to `to` by
 /// `sender`.
 pub(super) fn scan(to: [u8; 20], data: &[u8], sender: Option<[u8; 20]>) -> Scan {
     let mut out = Vec::new();
-    visit(to, data, sender, 0, "", &mut out);
+    let (mut touches, mut unread) = (Vec::new(), Vec::new());
+    visit(to, data, sender, 0, "", &mut out, &mut touches, &mut unread);
     let (effects, risks): (Vec<_>, Vec<_>) = out.into_iter().partition(|(effect, _)| *effect);
     Scan {
         risks: risks.into_iter().map(|(_, f)| f).collect(),
         effects: effects.into_iter().map(|(_, f)| f).collect(),
+        touches,
+        unread,
     }
 }
 
@@ -204,6 +221,13 @@ fn decode(signature: &str, data: &[u8]) -> Option<(calldata::Function, Vec<Value
     (d.anomalies.is_empty() || appended_only).then_some((f, d.values))
 }
 
+/// A known function's selector, but an encoding `decode` refuses.
+fn refused(signature: &str, data: &[u8]) -> bool {
+    calldata::parse_signature(signature).is_ok_and(|f| data.get(..4) == Some(&f.selector()[..]))
+        && decode(signature, data).is_none()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn visit(
     to: [u8; 20],
     data: &[u8],
@@ -211,6 +235,8 @@ fn visit(
     depth: u32,
     path: &str,
     out: &mut Vec<(bool, Finding)>,
+    touches: &mut Vec<Touch>,
+    unread: &mut Vec<String>,
 ) {
     if data.len() < 4 || depth > nested::MAX_DEPTH || out.len() >= nested::MAX_CALLS {
         return;
@@ -233,15 +259,38 @@ fn visit(
                 Target::Itself => to,
             };
             let at = format!("{path}inner call {} ({signature}), ", i + 1);
-            visit(target, &inner.data, sender, depth + 1, &at, out);
+            visit(
+                target,
+                &inner.data,
+                sender,
+                depth + 1,
+                &at,
+                out,
+                touches,
+                unread,
+            );
         }
+        return;
+    }
+    if let Some(sig) = FORWARDING
+        .iter()
+        .chain(PERMISSIONS.iter().map(|(s, _)| s))
+        .find(|s| refused(s, data))
+    {
+        unread.push(format!("{path}{sig} at {}", hex(&to)));
         return;
     }
     for (signature, kind) in PERMISSIONS {
         let Some((_, v)) = decode(signature, data) else {
             continue;
         };
-        if let Some(f) = finding(kind, signature, to, &v, sender, path) {
+        let mut touched = Vec::new();
+        if let Some(f) = finding(kind, signature, to, &v, sender, path, &mut touched) {
+            touches.extend(touched.into_iter().map(|(owner, to)| Touch {
+                owner,
+                to,
+                title: f.title.clone(),
+            }));
             out.push((
                 matches!(
                     kind,
@@ -330,14 +379,22 @@ fn finding(
     v: &[Value],
     sender: Option<[u8; 20]>,
     path: &str,
+    touched: &mut Vec<([u8; 20], [u8; 20])>,
 ) -> Option<Finding> {
     let contract = hex(&to);
+    // Tokens the sender holds, when it is known.
+    let mine = |touched: &mut Vec<([u8; 20], [u8; 20])>, to: [u8; 20]| {
+        if let Some(s) = sender {
+            touched.push((s, to));
+        }
+    };
     let (title, detail) = match kind {
         Kind::Allowance | Kind::RaiseAllowance => {
             let (spender, n) = (addr(v.first())?, uint(v.get(1))?);
             if n == BigUint::default() && matches!(kind, Kind::Allowance) {
                 return None; // a revocation
             }
+            mine(touched, spender);
             (
                 if unlimited(&n) {
                     "Grants an unlimited token allowance"
@@ -367,6 +424,7 @@ fn finding(
             if !matches!(v.get(1), Some(Value::Bool(true))) {
                 return None;
             }
+            mine(touched, operator);
             (
                 "Approval for a whole collection",
                 format!(
@@ -426,6 +484,7 @@ fn finding(
             if Some(recipient) == sender {
                 return None;
             }
+            mine(touched, recipient);
             (
                 "Sends tokens",
                 format!(
@@ -447,6 +506,7 @@ fn finding(
             if n == BigUint::default() {
                 return None;
             }
+            touched.push((owner, spender));
             (
                 if unlimited(&n) {
                     "Grants an unlimited token allowance by permit"
@@ -454,13 +514,18 @@ fn finding(
                     "Grants a token allowance by permit"
                 },
                 format!(
-                    "Sets the allowance of {} over {} tokens at {contract} to {}, with a permit {} signed (usable \
-                     until {}{}): it can then transfer them, at any time, until the allowance is spent or revoked.",
+                    "Sets the allowance of {} over {} tokens at {contract} to {}, with a permit {} signed ({}{}): \
+                     it can then transfer them, at any time, until the allowance is spent or revoked.",
                     hex(&spender),
                     whose(owner, sender),
                     amount(&n),
                     hex(&owner),
-                    super::signature::time(&until, 256),
+                    // DAI: expiry 0 means the permit never expires.
+                    if matches!(kind, Kind::DaiPermit) && until == BigUint::default() {
+                        "usable at any time: DAI's expiry 0 never expires".to_owned()
+                    } else {
+                        format!("usable until {}", super::signature::time(&until, 256))
+                    },
                     if matches!(kind, Kind::DaiPermit) {
                         "; DAI's allowed permit, unlimited"
                     } else {
@@ -471,6 +536,7 @@ fn finding(
         }
         Kind::SelfPermit | Kind::SelfPermitAllowed => {
             let token = addr(v.first())?;
+            let if_necessary = signature.contains("IfNecessary");
             let n = if matches!(kind, Kind::SelfPermit) {
                 uint(v.get(1))?
             } else {
@@ -479,6 +545,7 @@ fn finding(
             if n == BigUint::default() {
                 return None;
             }
+            mine(touched, to);
             (
                 if unlimited(&n) {
                     "Grants an unlimited token allowance by permit"
@@ -487,9 +554,15 @@ fn finding(
                 },
                 format!(
                     "Has {contract} submit the sender's signed permit (selfPermit) to the token at {}: {contract}'s \
-                     allowance over the sender's tokens there becomes {}, until spent or revoked.",
+                     allowance over the sender's tokens there becomes {}, until spent or revoked{}.",
                     hex(&token),
-                    amount(&n)
+                    amount(&n),
+                    if if_necessary {
+                        " (IfNecessary: only if the allowance is below that already; otherwise nothing is \
+                         submitted and the allowance stays as it is)"
+                    } else {
+                        ""
+                    }
                 ),
             )
         }
@@ -503,6 +576,7 @@ fn finding(
             if n == BigUint::default() {
                 return None;
             }
+            mine(touched, spender);
             (
                 if unlimited(&n) {
                     "Grants an unlimited Permit2 allowance"
@@ -540,6 +614,7 @@ fn finding(
             if all.is_empty() {
                 return None;
             }
+            touched.push((owner, spender));
             (
                 if all.iter().any(|(_, n, _)| unlimited(n)) {
                     "Grants an unlimited Permit2 allowance"
@@ -611,6 +686,7 @@ fn finding(
             if moves.is_empty() {
                 return None;
             }
+            touched.extend(moves.iter().map(|(from, _, _, r)| (*from, *r)));
             (
                 "Sends tokens",
                 format!(
@@ -644,6 +720,7 @@ fn finding(
             if from == recipient {
                 return None;
             }
+            touched.push((from, recipient));
             (
                 "Sends tokens",
                 format!(
@@ -873,6 +950,12 @@ mod tests {
         assert_eq!(
             titles(&found(TOKEN, &dai(1), Some(ME))),
             ["Grants an unlimited token allowance by permit"]
+        );
+        // DAI's expiry 0: the permit never expires, not 1970.
+        let d = &found(TOKEN, &dai(1), Some(ME))[0].detail;
+        assert!(
+            d.contains("DAI's expiry 0 never expires") && !d.contains("1970"),
+            "{d}"
         );
         assert!(found(TOKEN, &dai(0), Some(ME)).is_empty());
         // A router's selfPermit: the router is the spender.

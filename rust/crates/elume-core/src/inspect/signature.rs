@@ -1043,9 +1043,13 @@ fn ux_order(ux: Ux, w: &Value) -> UxOrder {
         ),
     };
     let mut rejected = Vec::new();
-    // ExclusiveDutchOrderReactor 1.1.0 and DutchDecayLib, as published: the
-    // signed amounts and times, checked before any fill. (V2's and V3's are
-    // the cosigner's, chosen at fill time, so not checked here.)
+    // The ExclusiveDutchOrderReactor deployed on mainnet is UniswapX 1.1.0
+    // (its code holds 1.1.0's OrderEndTimeBeforeStartTime error): its
+    // _validateOrder and DutchDecayLib at that tag, not `main`'s, which
+    // differ (1.1.0 rejects an end before the start whatever decays, and
+    // accepts an end equal to the start). The signed amounts and times,
+    // checked before any fill. (V2's and V3's are the cosigner's, chosen at
+    // fill time, so not checked here.)
     if ux == Ux::Exclusive {
         let (start, end) = (uint(&w["decayStartTime"]), uint(&w["decayEndTime"]));
         let input_decays = input_start != input_max;
@@ -1063,8 +1067,9 @@ fn ux_order(ux: Ux, w: &Value) -> UxOrder {
         if input_decays && output_decays {
             rejected.push("both its input and an output decay (InputAndOutputDecay)".to_owned());
         }
-        if (input_decays || output_decays) && end <= start {
-            rejected.push("its decay ends before it starts (EndTimeBeforeStartTime)".to_owned());
+        if end < start {
+            rejected
+                .push("its decay ends before it starts (OrderEndTimeBeforeStartTime)".to_owned());
         }
         if uint(&info["deadline"]) < end {
             rejected
@@ -1116,12 +1121,14 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
     let Some(&(_, chain_id, _)) = listed else {
         permit2_transfer(m, domain, Format::Permit2Witness, typed, s);
         s.risk(
-            "UniswapX's order format, but not UniswapX's reactor",
+            "UniswapX's order format, but not a reactor elume lists",
             format!(
-                "The witness reads as a UniswapX {order}, but the spender, {spender}, is not UniswapX's {reactor} on \
-                 {on} (elume's list of UniswapX's deployments). Permit2 does not enforce the witness: only the \
-                 spender's code decides what it does with this signature, so what the order says it pays binds \
-                 nothing. The spender can transfer up to the amount above, to an address it chooses.",
+                "The witness reads as a UniswapX {order}, but the spender, {spender}, is not in elume's list of \
+                 UniswapX's {reactor} deployments for {on} (from UniswapX's published deployments; chains whose IDs \
+                 elume does not hold with certainty are left out, so it may still be one elume does not list). \
+                 Permit2 does not enforce the witness: unless the spender is that reactor, only its code decides \
+                 what it does with this signature, so what the order says it pays binds nothing, and it can \
+                 transfer up to the amount above, to an address it chooses.",
                 order = ux.order(),
                 reactor = ux.reactor(),
                 on = chain.map_or_else(|| "a chain the domain names".to_owned(), |c| format!("chain {c}")),

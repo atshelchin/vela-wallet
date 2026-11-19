@@ -370,7 +370,43 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
         };
         for (i, h) in items.iter().enumerate() {
             match hook(phase, h, signer) {
-                Some(hook) => v.hooks.push(hook),
+                Some((hook, touches, refused)) => {
+                    // The signer's tokens granted or sent to anyone but CoW's
+                    // vault relayer, by whatever function (EIP-2612 or DAI
+                    // permits, Permit2's permit or signature transfers).
+                    for t in touches
+                        .iter()
+                        .filter(|t| t.owner == signer && t.to != VAULT_RELAYER)
+                    {
+                        v.risks.push(Finding {
+                            title: "A hook grants or sends the signer's tokens to another address than CoW's vault \
+                                    relayer"
+                                .into(),
+                            detail: format!(
+                                "The {phase} hook to {} ({}): its call gives {} the signer's tokens. A hook's grant \
+                                 of the signer's is usually a permit to CoW's vault relayer ({}), so the order can \
+                                 be filled without an approval; this one goes to another address.",
+                                hook.target,
+                                t.title,
+                                value::hex(&t.to),
+                                value::hex(&VAULT_RELAYER)
+                            ),
+                            basis: Basis::Inference,
+                        });
+                    }
+                    for r in refused {
+                        v.undetermined.push(Finding {
+                            title: "A hook's call that is not read".into(),
+                            detail: format!(
+                                "The {phase} hook to {} calls {r}, but its encoding is one no honest encoder \
+                                 writes, so it is not read here: what it grants or sends is not determined.",
+                                hook.target
+                            ),
+                            basis: Basis::inconclusive("an anomalous encoding"),
+                        });
+                    }
+                    v.hooks.push(hook);
+                }
                 None => unreadable.push(format!(
                     "{phase} hook {} is not a target, callData and gasLimit",
                     i + 1
@@ -415,32 +451,15 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
             basis: Basis::Inference,
         });
     }
-    // A permit of the signer's in a hook, to anyone but CoW's vault relayer.
-    for h in &v.hooks {
-        for f in &h.findings {
-            if f.title.contains("by permit")
-                && !f.detail.contains(&value::hex(&VAULT_RELAYER))
-                && f.detail.contains(&value::hex(&signer))
-            {
-                v.risks.push(Finding {
-                    title: "A hook submits a permit to another spender than CoW's vault relayer".into(),
-                    detail: format!(
-                        "The {} hook to {} carries a permit: {} A permit in a hook is usually the signer's own, to \
-                         CoW's vault relayer ({}), so the order can be filled without an approval; this one names \
-                         another spender.",
-                        h.phase,
-                        h.target,
-                        f.detail,
-                        value::hex(&VAULT_RELAYER)
-                    ),
-                    basis: Basis::Inference,
-                });
-            }
-        }
-    }
 }
 
-fn hook(phase: &str, h: &Value, signer: [u8; 20]) -> Option<Hook> {
+/// A hook, what of the signer's its call grants or sends (and to whom), and
+/// its calls the scan refused to read.
+fn hook(
+    phase: &str,
+    h: &Value,
+    signer: [u8; 20],
+) -> Option<(Hook, Vec<permissions::Touch>, Vec<String>)> {
     let target = value::address(h["target"].as_str()?)?;
     let data = value::decode_hex(h["callData"].as_str()?)?;
     let gas = match &h["gasLimit"] {
@@ -452,6 +471,7 @@ fn hook(phase: &str, h: &Value, signer: [u8; 20]) -> Option<Hook> {
     // against it, and the signer's permits are found by their owner.
     let scan = permissions::scan(target, &data, Some(HOOKS_TRAMPOLINES[0]));
     let me = value::hex(&signer);
+    let (touches, unread) = (scan.touches, scan.unread);
     let findings = scan
         .risks
         .into_iter()
@@ -469,7 +489,7 @@ fn hook(phase: &str, h: &Value, signer: [u8; 20]) -> Option<Hook> {
             f
         })
         .collect();
-    Some(Hook {
+    let hook = Hook {
         phase: phase.to_owned(),
         target: value::hex(&target),
         gas_limit: gas,
@@ -484,7 +504,8 @@ fn hook(phase: &str, h: &Value, signer: [u8; 20]) -> Option<Hook> {
         },
         dapp_id: h["dappId"].as_str().map(str::to_owned),
         findings,
-    })
+    };
+    Some((hook, touches, unread))
 }
 
 /// CoW's partner fee: one or several, each in basis points to a recipient.
@@ -794,18 +815,19 @@ mod tests {
             }
             value::hex(&d)
         };
-        let document = |spender: [u8; 20]| {
+        let hooked = |data: &str| {
             serde_json::json!({
                 "appCode": "a page",
                 "metadata": { "hooks": { "pre": [{
                     "target": "0x7070707070707070707070707070707070707070",
-                    "callData": permit(spender),
+                    "callData": data,
                     "gasLimit": "80000"
                 }] } },
                 "version": "1.4.0"
             })
             .to_string()
         };
+        let document = |spender: [u8; 20]| hooked(&permit(spender));
         let read = |d: &str| {
             view(
                 &keccak(d.as_bytes()),
@@ -822,11 +844,71 @@ mod tests {
                 .contains("(the signer's)")
         );
         let other = read(&document([0xa1; 20]));
-        assert_eq!(
-            titles(&other.risks),
-            ["A hook submits a permit to another spender than CoW's vault relayer"]
-        );
+        const NAMED: &str = "A hook grants or sends the signer's tokens to another address than CoW's vault relayer";
+        assert_eq!(titles(&other.risks), [NAMED]);
         assert!(other.risks[0].detail.contains(&value::hex(&[0xa1; 20])));
+        // Permit2's permit of the signer's, and a signature transfer of the
+        // signer's tokens: named the same, whatever the function.
+        let w = |b: &[u8]| {
+            let mut x = vec![0u8; 32 - b.len()];
+            x.extend(b);
+            x
+        };
+        let call = |sig: &str, parts: &[Vec<u8>]| {
+            let mut d = keccak(sig.as_bytes())[..4].to_vec();
+            for p in parts {
+                d.extend(p);
+            }
+            value::hex(&d)
+        };
+        let sig65 = [w(&[65]), vec![0x55; 65], vec![0; 31]].concat();
+        let permit2 = call(
+            "permit(address,((address,uint160,uint48,uint48),address,uint256),bytes)",
+            &[
+                w(&me),
+                w(&[0x70; 20]),
+                w(&[0xff; 20]),
+                w(&[0]),
+                w(&[1]),
+                w(&[0xa1; 20]),
+                w(&[0x74, 0, 0, 0]),
+                w(&[0x01, 0x00]),
+                sig65.clone(),
+            ],
+        );
+        assert_eq!(
+            titles(&read(&hooked(&permit2)).risks),
+            [NAMED],
+            "Permit2 permit"
+        );
+        let transfer = call(
+            "permitTransferFrom(((address,uint256),uint256,uint256),(address,uint256),address,bytes)",
+            &[
+                w(&[0x70; 20]),
+                w(&[100]),
+                w(&[1]),
+                w(&[0x74, 0, 0, 0]),
+                w(&[0xa1; 20]),
+                w(&[60]),
+                w(&me),
+                w(&[0x01, 0x00]),
+                sig65,
+            ],
+        );
+        assert_eq!(
+            titles(&read(&hooked(&transfer)).risks),
+            [NAMED],
+            "Permit2 transfer"
+        );
+        // A permit with a gap before its arguments' end is not read: said so.
+        let gapped = format!("{}{}", permit([0xa1; 20]), "00".repeat(32));
+        let mut odd = value::decode_hex(&permit([0xa1; 20])).unwrap();
+        odd[4] = 1; // a dirty address word
+        let v = read(&hooked(&value::hex(&odd)));
+        assert!(v.risks.is_empty());
+        assert_eq!(titles(&v.undetermined), ["A hook's call that is not read"]);
+        // Bytes appended after every argument: read as Solidity reads it.
+        assert_eq!(titles(&read(&hooked(&gapped)).risks), [NAMED]);
         // A hook the document does not state in CoW's format: undetermined.
         let bad =
             r#"{"metadata":{"hooks":{"pre":[{"target":"nope","callData":"0x","gasLimit":"1"}]}}}"#;

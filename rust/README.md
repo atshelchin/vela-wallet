@@ -69,7 +69,7 @@ The shell only performs the effects:
 | Effect    | Browser                                                     | Worker (secret)                           |
 |-----------|-------------------------------------------------------------|-------------------------------------------|
 | `Http`    | `fetch` (Sourcify, Blockscout, 4byte, ERC-7730 registry)    |                                           |
-| `Rpc`     | `fetch` to your or a public RPC (checks and simulation; the calls themselves, for an access list, only to yours) | `/api/rpc/{chain}` → Alchemy (`alchemy_key`) |
+| `Rpc`     | `fetch` to your or a public RPC (checks and simulation; the calls themselves, for an access list, only to yours or elume's, never a public one) | `/api/rpc/{chain}` → Alchemy (`alchemy_key`) |
 | `Compile` | solc in a worker, sha256-checked (`src/lib/core/solc.ts`)   |                                           |
 
 ## ERC-7730 clear signing
@@ -185,8 +185,9 @@ once; run again, until a run needs nothing new. Only that run counts.
   call itself; it says which state to read, never a value (each is read
   pinned like any other), and a list that fails, is wrong or is missing
   changes nothing but the reads. The round and read limits count only what
-  the runs ask for, so a list cannot make incomplete a simulation that
-  would otherwise finish. "Run in" says how many reads it named, and which
+  the runs ask for, so a list does not spend them (a list that steers the
+  runs to other reads can still meet a limit, which is then labelled
+  incomplete like any other). "Run in" says how many reads it named, and which
   RPC gave the list.
 - **Kept apart in the output:** facts (where it ran, each call's outcome);
   observed state changes (native balances from the state, token balances by
@@ -674,7 +675,7 @@ shows about it, and what stays unknown, each with its basis
   type on the domain's chain (UniswapX's published deployments, a *claim*;
   chains whose IDs elume does not hold with certainty are left out). With
   any other spender it is shown as the plain transfer it is, with the risk
-  "UniswapX's order format, but not UniswapX's reactor". An order the
+  "UniswapX's order format, but not a reactor elume lists". An order the
   reactor would reject as signed (another reactor named, a transfer that is
   not the one the reactor builds from the order, ExclusiveDutch's amount and
   time rules, a V3 curve over 16 points) is shown as not executable.
@@ -718,8 +719,11 @@ shows about it, and what stays unknown, each with its basis
   (uninterpreted). Hooks run through a HooksTrampoline CoW's services choose
   (`0x60bf…8006` in every settlement checked, an earlier one `0x01dc…0574`),
   with its permissions, not the signer's; the settlement contract does not
-  check that they ran. A hook carrying a permit of the signer's to another
-  spender than CoW's vault relayer is a risk.
+  check that they ran. A hook that grants or sends the signer's tokens to
+  another address than CoW's vault relayer (by an EIP-2612 or DAI permit,
+  Permit2's permit or a Permit2 signature transfer) is a risk; a hook call
+  with a known function's selector whose encoding is refused is
+  undetermined, not read as harmless.
 - **A Safe transaction** is also simulated through the Safe's own
   `execTransaction` (`inspect/safe_exec.rs`), sent by the signer (standing
   in for whoever executes it), on the state of one block: the Safe's

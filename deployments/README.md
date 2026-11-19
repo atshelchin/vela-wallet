@@ -20,6 +20,12 @@ account `factories` its relayer may call (a mock one, for the experiment in `too
 network. `cctp` is this network's own CCTP domain, its MessageTransmitterV2 and Circle's API. A portal belongs to no
 router: it carries money to any address on its destination network.
 
+The source of the router and of each portal is verified on Sourcify (https://sourcify.dev, a match of the deployed
+bytecode) on all four networks: `forge verify-contract <address> src/Sub3Router.sol:Sub3Router --verifier sourcify
+--chain <id> --constructor-args <abi-encoded>`, and the same for `Sub3Portal`. The explorers' own verification APIs
+(explorer.arc.io, base.blockscout.com) sit behind a bot check: there the standard JSON input
+(`forge verify-contract --show-standard-json-input …`) is uploaded by hand.
+
 `treasury-safe.json` is how the treasury Safe was created: replaying its `createProxyWithNonce` call on another chain
 creates the same Safe at the same address. `tools/deployer` does that, deploys the contract and verifies it.
 

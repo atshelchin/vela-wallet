@@ -16,3 +16,16 @@ contract MockSmartAccount {
         return signer == owner ? bytes4(0x1626ba7e) : bytes4(0xffffffff);
     }
 }
+
+/// Deploys a MockSmartAccount at an address known from its owner alone, as account factories do, so that an
+/// account can sign (ERC-6492) and be paid before it exists.
+contract MockSmartAccountFactory {
+    function deploy(address owner) external returns (address) {
+        return address(new MockSmartAccount{salt: 0}(owner));
+    }
+
+    function addressOf(address owner) external view returns (address) {
+        bytes32 codeHash = keccak256(abi.encodePacked(type(MockSmartAccount).creationCode, abi.encode(owner)));
+        return address(uint160(uint256(keccak256(abi.encodePacked(bytes1(0xff), address(this), bytes32(0), codeHash)))));
+    }
+}

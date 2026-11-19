@@ -1,0 +1,663 @@
+// The experiment: an unmodified x402 client (@x402/fetch + @x402/evm) buys sub3 items from one signature each,
+// through Sub3Router.
+//
+//   cd tools/x402-experiment && npm install
+//   node run.mjs                  a local Anvil chain with a mock USDC; touches no public network
+//   NODE_USE_ENV_PROXY=1 NO_PROXY=127.0.0.1,localhost node run.mjs --arc-testnet [--redeploy]
+//                                 Arc Testnet and its real USDC, with the keys in contracts/.env
+//
+// The local chain carries Arc Testnet's identifiers (chain id 5042002, USDC at 0x3600…0000 with the signing
+// domain "USDC" / "2"), so in both modes the client sees the same payment requirements and applies its own
+// built-in rules to them: which assets it pays without being told to, and how much at most.
+//
+// On Arc Testnet the experiment uses the local-development copy of Sub3Checkout (deployments/local.json), never
+// the public sandbox contract. One test account (TEST_KEY) plays the merchant's owner, the relayer and the
+// third party; the router and a mock account factory it deploys are remembered in .local/x402-experiment.json.
+//
+// What stands in for what:
+//   - `agent`    a fresh key that holds USDC and never sends a transaction.
+//   - the HTTP server below is a prototype of a purchase endpoint hosted by sub3 (the x402 "resource server"
+//     and its own facilitator): it quotes an order, answers 402, and settles through the router with the
+//     relayer's key. It keeps no state: the order travels in the payment requirements and comes back with
+//     the payment.
+//   - `mallory`  anyone who has seen the agent's signature and submits it straight to the token.
+//
+// Each scenario asserts what happened on chain; the script exits non-zero if any assertion fails.
+
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import {
+	ContractFunctionRevertedError,
+	createPublicClient,
+	createWalletClient,
+	encodeFunctionData,
+	formatUnits,
+	getAddress,
+	http,
+	parseAbi,
+	parseErc6492Signature,
+	parseEventLogs,
+	serializeErc6492Signature,
+	toHex
+} from 'viem';
+import { generatePrivateKey, mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
+import {
+	decodePaymentSignatureHeader,
+	encodePaymentRequiredHeader,
+	encodePaymentResponseHeader
+} from '@x402/core/http';
+import { ExactEvmScheme } from '@x402/evm';
+import { decodePaymentResponseHeader, wrapFetchWithPaymentFromConfig } from '@x402/fetch';
+
+const ARC_TESTNET = process.argv.includes('--arc-testnet');
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
+const CONTRACTS = `${REPO}contracts/`;
+const HTTP_PORT = 8650;
+const SITE = `http://127.0.0.1:${HTTP_PORT}`;
+const CHAIN_ID = 5042002; // Arc Testnet's
+const USDC = '0x3600000000000000000000000000000000000000'; // USDC's address on Arc
+const NETWORK = `eip155:${CHAIN_ID}`;
+const usd = (units) => `$${formatUnits(units, 6)}`;
+
+// --- contracts ---
+
+const build = spawnSync('forge', ['build'], { cwd: CONTRACTS, encoding: 'utf8' });
+if (build.status !== 0) throw Error(`forge build failed:\n${build.stderr}`);
+const artifact = (name, file = name) => JSON.parse(readFileSync(`${CONTRACTS}out/${file}.sol/${name}.json`, 'utf8'));
+const Checkout = artifact('Sub3Checkout');
+const Router = artifact('Sub3Router');
+const Factory = artifact('MockSmartAccountFactory', 'MockSmartAccount');
+const errorsAbi = [...Router.abi, ...Checkout.abi].filter((entry) => entry.type === 'error');
+/** What the experiment uses of USDC: ERC-20, and EIP-3009 with a bytes signature. `mint` is the mock's. */
+const tokenAbi = parseAbi([
+	'function name() view returns (string)',
+	'function version() view returns (string)',
+	'function balanceOf(address) view returns (uint256)',
+	'function allowance(address, address) view returns (uint256)',
+	'function approve(address, uint256) returns (bool)',
+	'function transfer(address, uint256) returns (bool)',
+	'function mint(address, uint256)',
+	'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)'
+]);
+
+// --- the chain and who acts on it ---
+
+let rpc;
+let node;
+let testKey;
+if (ARC_TESTNET) {
+	const env = Object.fromEntries(
+		readFileSync(`${CONTRACTS}.env`, 'utf8')
+			.split('\n')
+			.map((line) => line.match(/^\s*([A-Z0-9_]+)\s*=\s*"?([^"\s#]*)"?/))
+			.filter(Boolean)
+			.map(([, key, value]) => [key, value])
+	);
+	rpc = env.ARC_TESTNET_RPC_URL;
+	testKey = env.TEST_KEY;
+	if (!rpc || !testKey) throw Error('contracts/.env needs ARC_TESTNET_RPC_URL and TEST_KEY');
+} else {
+	rpc = 'http://127.0.0.1:8651';
+	node = spawn('anvil', ['--port', '8651', '--chain-id', String(CHAIN_ID), '--silent'], { stdio: 'ignore' });
+	process.on('exit', () => node.kill());
+}
+const chain = {
+	id: CHAIN_ID,
+	name: ARC_TESTNET ? 'Arc Testnet' : 'Local chain with Arc Testnet identifiers',
+	nativeCurrency: { name: ARC_TESTNET ? 'USDC' : 'Ether', symbol: ARC_TESTNET ? 'USDC' : 'ETH', decimals: 18 },
+	rpcUrls: { default: { http: [rpc] } }
+};
+const transport = http(rpc, { retryCount: 5 });
+const pub = createPublicClient({ chain, transport, pollingInterval: ARC_TESTNET ? 400 : 50 });
+for (let i = 0; ; i++) {
+	try {
+		if ((await pub.getChainId()) !== CHAIN_ID) throw Error('unexpected chain id');
+		break;
+	} catch (error) {
+		if (i === 50 || ARC_TESTNET) throw Error('the chain is not reachable', { cause: error });
+		await sleep(100);
+	}
+}
+const walletOf = (account) => createWalletClient({ account, chain, transport });
+
+async function send(from, address, abi, functionName, args = [], gas) {
+	const hash = await from.writeContract({ address, abi, functionName, args, gas });
+	const receipt = await pub.waitForTransactionReceipt({ hash });
+	if (receipt.status !== 'success') throw Error(`${functionName} reverted (${hash})`);
+	return receipt;
+}
+async function deploy(from, { abi, bytecode }, args = []) {
+	const hash = await from.deployContract({ abi, bytecode: bytecode.object, args });
+	return getAddress((await pub.waitForTransactionReceipt({ hash })).contractAddress);
+}
+const read = (address, abi, functionName, args = []) => pub.readContract({ address, abi, functionName, args });
+const balance = (address) => read(USDC, tokenAbi, 'balanceOf', [address]);
+const hasCode = async (address) => Boolean(address && (await pub.getCode({ address })));
+
+/** Wallet clients: the merchant's owner, the relayer, the third party, and whoever hands out USDC. */
+let dev, relayer, mallory, funder;
+let checkout, router, factory, payee, payeeAccount, fund;
+if (ARC_TESTNET) {
+	const test = walletOf(privateKeyToAccount(testKey));
+	[dev, relayer, mallory, funder] = [test, test, test, test];
+	payeeAccount = privateKeyToAccount(generatePrivateKey());
+	payee = payeeAccount.address;
+	fund = (to, amount) => send(funder, USDC, tokenAbi, 'transfer', [to, amount]);
+	checkout = getAddress(JSON.parse(readFileSync(`${REPO}deployments/local.json`, 'utf8')).address);
+	// The router and the mock account factory are deployed once and reused.
+	const stateFile = `${REPO}.local/x402-experiment.json`;
+	const saved =
+		existsSync(stateFile) && !process.argv.includes('--redeploy') ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
+	if (saved.checkout === checkout && (await hasCode(saved.router)) && (await hasCode(saved.factory))) {
+		({ router, factory } = saved);
+	} else {
+		router = await deploy(test, Router, [checkout]);
+		factory = await deploy(test, Factory);
+		mkdirSync(`${REPO}.local`, { recursive: true });
+		writeFileSync(stateFile, JSON.stringify({ chainId: CHAIN_ID, checkout, router, factory }, null, '\t'));
+	}
+} else {
+	const account = (addressIndex) =>
+		walletOf(mnemonicToAccount('test test test test test test test test test test test junk', { addressIndex }));
+	const treasury = account(0);
+	[dev, relayer, mallory, funder] = [1, 3, 4, 0].map(account);
+	payee = account(2).account.address;
+	fund = (to, amount) => send(funder, USDC, tokenAbi, 'mint', [to, amount]);
+	// The mock USDC's code, placed at USDC's address on Arc.
+	const mock = await deploy(treasury, artifact('MockUSDC'));
+	await pub.request({ method: 'anvil_setCode', params: [USDC, await pub.getCode({ address: mock })] });
+	checkout = await deploy(treasury, Checkout, [treasury.account.address]);
+	await send(treasury, checkout, Checkout.abi, 'initialize', [USDC]);
+	router = await deploy(treasury, Router, [checkout]);
+	factory = await deploy(treasury, Factory);
+	await fund(dev.account.address, 100_000_000n);
+}
+/** Account factories the relayer agrees to call for a signature from an account that does not exist yet. */
+const ALLOWED_FACTORIES = [factory];
+
+// --- the merchant and what it sells: x402lab/app ---
+
+const HANDLE = 'x402lab';
+const item = (kind, key, price, level = 0, credits = 0n) => ({
+	kind,
+	level,
+	price,
+	credits,
+	active: true,
+	key,
+	name: key
+});
+const ITEMS = {
+	pro: item(1, 'pro', 100_000n, 2), // $0.10 a month: a year costs $1
+	forever: item(2, 'forever', 500_000n),
+	credits: item(3, 'credits', 2_000_000n, 0, 1000n), // above the client's default $1 limit
+	taste: item(3, 'taste', 500_000n, 0, 50n) // below it
+};
+const merchantId = await read(checkout, Checkout.abi, 'merchantIdOf', [HANDLE]);
+const APP = await read(checkout, Checkout.abi, 'productIdOf', [HANDLE, 'app']);
+const FOREVER = await read(checkout, Checkout.abi, 'itemIdOf', ['forever']);
+const merchant = await read(checkout, Checkout.abi, 'getMerchant', [merchantId]);
+if (merchant.registeredAt === 0) {
+	await send(dev, USDC, tokenAbi, 'approve', [checkout, await read(checkout, Checkout.abi, 'merchantFee')]);
+	await send(dev, checkout, Checkout.abi, 'registerMerchant', [HANDLE, 'https://example.com', payee]);
+} else {
+	if (getAddress(merchant.owner) !== dev.account.address) throw Error(`${HANDLE} belongs to someone else`);
+	await send(dev, checkout, Checkout.abi, 'setMerchant', [merchantId, payee, 'https://example.com']);
+}
+if ((await read(checkout, Checkout.abi, 'getProduct', [APP])).createdAt === 0) {
+	await send(dev, checkout, Checkout.abi, 'createProduct', [merchantId, 'app', 'App', Object.values(ITEMS)]);
+} else {
+	for (const listed of Object.values(ITEMS)) await send(dev, checkout, Checkout.abi, 'setItem', [APP, listed]);
+}
+const totalOf = async (key, units = 1) => {
+	const itemId = await read(checkout, Checkout.abi, 'itemIdOf', [key]);
+	const [total, fee, net] = await read(checkout, Checkout.abi, 'quote', [APP, itemId, units]);
+	return { total, fee, net };
+};
+const PACK = await totalOf('credits');
+const TASTE = await totalOf('taste');
+const YEAR = await totalOf('pro', 12);
+const LIFETIME = await totalOf('forever');
+const setCreditsPrice = (price) => send(dev, checkout, Checkout.abi, 'setItem', [APP, { ...ITEMS.credits, price }]);
+
+const [tokenName, tokenVersion] = await Promise.all([read(USDC, tokenAbi, 'name'), read(USDC, tokenAbi, 'version')]);
+
+// --- the purchase endpoint (what sub3 would host) ---
+//
+//   GET /x402/{handle}/{product}/{item}?user=0x…[&units=1][&refund=0x…]
+//
+// Without a payment: quotes an order for `user` from the chain and answers 402; `payTo` is the order's
+// deposit address. With a payment: settles it through the router and answers 200 with the receipt.
+
+/** Test hook: what happens between the agent's signature arriving and the relayer's transaction. */
+let beforeSettle = async () => {};
+/** The last settlement the endpoint made, for the scenarios to inspect. */
+let lastSettlement;
+
+const orderToJson = (order) => ({
+	...order,
+	expectedPrice: order.expectedPrice.toString(),
+	expectedCredits: order.expectedCredits.toString()
+});
+const orderFromJson = (json) => ({
+	kind: Number(json.kind),
+	productId: json.productId,
+	itemId: json.itemId,
+	units: Number(json.units),
+	beneficiary: getAddress(json.beneficiary),
+	expectedPrice: BigInt(json.expectedPrice),
+	expectedCredits: BigInt(json.expectedCredits),
+	refundTo: getAddress(json.refundTo),
+	salt: json.salt
+});
+
+async function quote(resource, productId, itemId, user, units, refundTo) {
+	const listed = await read(checkout, Checkout.abi, 'getItem', [productId, itemId]);
+	const order = {
+		kind: listed.kind,
+		productId,
+		itemId,
+		units,
+		beneficiary: user,
+		expectedPrice: listed.price,
+		expectedCredits: listed.credits,
+		refundTo,
+		salt: toHex(randomBytes(32))
+	};
+	const [total] = await read(checkout, Checkout.abi, 'quote', [productId, itemId, listed.kind === 2 ? 1 : units]);
+	const payTo = await read(router, Router.abi, 'depositAddressOf', [order]);
+	return {
+		x402Version: 2,
+		resource: { url: resource, description: `${listed.name} for ${user}`, mimeType: 'application/json' },
+		accepts: [
+			{
+				scheme: 'exact',
+				network: NETWORK,
+				asset: USDC,
+				amount: total.toString(),
+				payTo,
+				maxTimeoutSeconds: 300,
+				extra: { name: tokenName, version: tokenVersion, order: orderToJson(order) }
+			}
+		]
+	};
+}
+
+async function receiptOf(order) {
+	const orderId = await read(router, Router.abi, 'orderIdOf', [order]);
+	const receipt = await read(checkout, Checkout.abi, 'orderOf', [router, orderId]);
+	return { orderId, receipt, paid: receipt.paidAt !== 0 };
+}
+
+async function settle(payment, productId, itemId, user) {
+	const order = orderFromJson(payment.accepted.extra.order);
+	const { authorization, signature } = payment.payload;
+	if (order.productId !== productId || order.itemId !== itemId || order.beneficiary !== user)
+		return { error: 'order_mismatch' };
+	const payTo = await read(router, Router.abi, 'depositAddressOf', [order]);
+	if (getAddress(authorization.to) !== payTo) return { error: 'recipient_mismatch' };
+	if ((await receiptOf(order)).paid) return { order, transaction: '' }; // a retry of a paid order
+
+	// A wallet's signature and a deployed smart account's go to the token as they are. An ERC-6492 signature
+	// is from an account that may not exist yet: it names the factory call that creates it, which the relayer
+	// sends first if the factory is one it accepts.
+	const from = getAddress(authorization.from);
+	const wrapped = parseErc6492Signature(signature);
+	if (wrapped.address && !(await hasCode(from))) {
+		if (!ALLOWED_FACTORIES.includes(getAddress(wrapped.address))) return { error: 'factory_not_allowed' };
+		const hash = await relayer.sendTransaction({ to: wrapped.address, data: wrapped.data });
+		await pub.waitForTransactionReceipt({ hash });
+	}
+
+	await beforeSettle({ authorization, signature: wrapped.signature, payTo });
+
+	const auth = {
+		from,
+		value: BigInt(authorization.value),
+		validAfter: BigInt(authorization.validAfter),
+		validBefore: BigInt(authorization.validBefore),
+		nonce: authorization.nonce,
+		signature: wrapped.signature
+	};
+	const call = { address: router, abi: [...Router.abi, ...errorsAbi], functionName: 'settle', args: [order, auth] };
+	let purchased;
+	try {
+		({ result: purchased } = await pub.simulateContract({ ...call, account: relayer.account, gas: 1_500_000n }));
+	} catch (error) {
+		const revert = error.walk?.((e) => e instanceof ContractFunctionRevertedError);
+		return { error: revert?.data?.errorName ?? revert?.reason ?? 'settlement_failed' };
+	}
+	const receipt = await send(relayer, router, Router.abi, 'settle', [order, auth], 1_500_000n);
+	lastSettlement = {
+		receipt,
+		events: parseEventLogs({ abi: [...Router.abi, ...Checkout.abi], logs: receipt.logs })
+	};
+	if (!purchased) return { error: 'refunded', transaction: receipt.transactionHash };
+	return { order, transaction: receipt.transactionHash };
+}
+
+const server = createServer(async (req, res) => {
+	const reply = (status, headers, body) => {
+		res.writeHead(status, { 'content-type': 'application/json', ...headers });
+		res.end(JSON.stringify(body));
+	};
+	try {
+		const url = new URL(req.url, SITE);
+		const [, prefix, handle, product, itemKey] = url.pathname.split('/');
+		if (prefix !== 'x402' || !url.searchParams.get('user')) return reply(404, {}, { error: 'not_found' });
+		const user = getAddress(url.searchParams.get('user'));
+		const units = Number(url.searchParams.get('units') ?? 1);
+		const refundTo = getAddress(url.searchParams.get('refund') ?? user);
+		const productId = await read(checkout, Checkout.abi, 'productIdOf', [handle, product]);
+		const itemId = await read(checkout, Checkout.abi, 'itemIdOf', [itemKey]);
+		const requote = async (error) => {
+			const required = { ...(await quote(url.href, productId, itemId, user, units, refundTo)), error };
+			reply(402, { 'PAYMENT-REQUIRED': encodePaymentRequiredHeader(required) }, error ? { error } : {});
+		};
+
+		const header = req.headers['payment-signature'];
+		if (!header) return await requote();
+		const payment = decodePaymentSignatureHeader(header);
+		const outcome = await settle(payment, productId, itemId, user);
+		if (outcome.error) return await requote(outcome.error);
+		const { orderId, receipt } = await receiptOf(outcome.order);
+		const response = {
+			success: true,
+			transaction: outcome.transaction,
+			network: NETWORK,
+			payer: payment.payload.authorization.from
+		};
+		reply(
+			200,
+			{ 'PAYMENT-RESPONSE': encodePaymentResponseHeader(response) },
+			{
+				product: `${handle}/${product}`,
+				item: itemKey,
+				user: receipt.beneficiary,
+				payer: router,
+				orderId,
+				units: receipt.units,
+				credits: receipt.credits.toString(),
+				amountUnits: receipt.amount.toString()
+			}
+		);
+	} catch (error) {
+		reply(500, {}, { error: String(error?.shortMessage ?? error?.message ?? error) });
+	}
+});
+await new Promise((resolve) => server.listen(HTTP_PORT, '127.0.0.1', resolve));
+
+// --- the agent: the stock x402 client, and a count of what it was asked to sign ---
+
+const agentAccount = privateKeyToAccount(generatePrivateKey());
+const agent = agentAccount.address;
+// Exactly what it will spend: three packs, a taste, a year of the tier and the lifetime item.
+const AGENT_FUNDS = 3n * PACK.total + TASTE.total + YEAR.total + LIFETIME.total;
+await fund(agent, AGENT_FUNDS);
+
+let signatures = 0;
+const countingSigner = {
+	address: agent,
+	signTypedData: (typedData) => {
+		signatures += 1;
+		return agentAccount.signTypedData(typedData);
+	}
+};
+let lastPaymentHeader;
+const recordingFetch = (input, init) => {
+	const request = new Request(input, init);
+	lastPaymentHeader = request.headers.get('PAYMENT-SIGNATURE') ?? lastPaymentHeader;
+	return fetch(request);
+};
+/** The client exactly as its README sets it up: no options at all. */
+const payByDefault = wrapFetchWithPaymentFromConfig(recordingFetch, {
+	schemes: [{ network: 'eip155:*', client: new ExactEvmScheme(countingSigner) }]
+});
+/** The same client, told by its owner that one payment may be up to $200 (its default is $1). */
+const pay = wrapFetchWithPaymentFromConfig(recordingFetch, {
+	schemes: [{ network: 'eip155:*', client: new ExactEvmScheme(countingSigner) }],
+	spendControls: { maxAmountPerPayment: '$200' }
+});
+const purchaseUrl = (itemKey, units = 1, user = agent) =>
+	`${SITE}/x402/${HANDLE}/app/${itemKey}?user=${user}&units=${units}`;
+
+/** The same stock client for a smart account: the account pays, a key that owns it signs. */
+async function smartAccountClient({ deployed }) {
+	const owner = privateKeyToAccount(generatePrivateKey());
+	const account = await read(factory, Factory.abi, 'addressOf', [owner.address]);
+	const creation = encodeFunctionData({ abi: Factory.abi, functionName: 'deploy', args: [owner.address] });
+	if (deployed) await send(funder, factory, Factory.abi, 'deploy', [owner.address]);
+	await fund(account, PACK.total);
+	const signer = {
+		address: account,
+		signTypedData: async (typedData) => {
+			signatures += 1;
+			const signature = await owner.signTypedData(typedData);
+			// An account that does not exist yet says how to create it (ERC-6492).
+			return deployed ? signature : serializeErc6492Signature({ address: factory, data: creation, signature });
+		}
+	};
+	const client = wrapFetchWithPaymentFromConfig(recordingFetch, {
+		schemes: [{ network: 'eip155:*', client: new ExactEvmScheme(signer) }],
+		spendControls: { maxAmountPerPayment: '$200' }
+	});
+	return { account, owner: owner.address, client };
+}
+
+// --- scenarios ---
+
+const results = [];
+let failed = false;
+function check(name, condition, detail = '') {
+	if (!condition) failed = true;
+	results.push(`    ${condition ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
+}
+async function scenario(title, run) {
+	results.push(`\n${title}`);
+	signatures = 0;
+	beforeSettle = async () => {};
+	try {
+		await run();
+	} catch (error) {
+		failed = true;
+		results.push(`    FAIL threw: ${error?.shortMessage ?? error?.message ?? error}`);
+	}
+}
+const submitToToken = ({ authorization, signature }) =>
+	send(mallory, USDC, tokenAbi, 'transferWithAuthorization', [
+		authorization.from,
+		authorization.to,
+		BigInt(authorization.value),
+		BigInt(authorization.validAfter),
+		BigInt(authorization.validBefore),
+		authorization.nonce,
+		signature
+	]);
+const ordersOf = async (user) => (await read(checkout, Checkout.abi, 'ordersOf', [APP, user, 0n, 100n]))[1];
+
+results.push(
+	`${ARC_TESTNET ? 'Arc Testnet, real USDC' : 'Local chain, mock USDC'} · @x402/fetch + @x402/evm 2.31.0`,
+	`checkout ${checkout} · router ${router}`
+);
+
+await scenario('0. The client with no configuration at all', async () => {
+	const before = await balance(agent);
+	const response = await payByDefault(purchaseUrl('taste'));
+	const body = await response.json();
+	check(
+		`it pays for a ${usd(TASTE.total)} pack on its own: Arc USDC is an asset it knows`,
+		response.status === 200 && body.credits === '50',
+		body.error ?? ''
+	);
+	check('it signed exactly once', signatures === 1, `${signatures} signature(s)`);
+	check('the agent paid the price', before - (await balance(agent)) === TASTE.total);
+	let refusal = '';
+	try {
+		await payByDefault(purchaseUrl('credits'));
+	} catch (error) {
+		refusal = error.message;
+	}
+	check(
+		`it refuses a ${usd(PACK.total)} pack: its default limit is $1 a payment`,
+		/maxAmountPerPayment|spendControls/.test(refusal)
+	);
+	check('and signs nothing for it', signatures === 1 && before - (await balance(agent)) === TASTE.total);
+});
+
+await scenario('1. A credit pack, bought with one signature', async () => {
+	const [agentBefore, payeeBefore] = await Promise.all([balance(agent), balance(payee)]);
+	const response = await pay(purchaseUrl('credits'));
+	const body = await response.json();
+	const settled = decodePaymentResponseHeader(response.headers.get('PAYMENT-RESPONSE'));
+	const paid = lastSettlement.events.find((event) => event.eventName === 'Paid');
+	check('the endpoint answered 200 with a receipt', response.status === 200 && body.credits === '1000', body.error ?? '');
+	check('the agent signed exactly once', signatures === 1, `${signatures} signature(s)`);
+	check('the agent paid the price and nothing else', agentBefore - (await balance(agent)) === PACK.total);
+	check(
+		'the merchant was paid in the same transaction, and the fee went to the treasury',
+		(await balance(payee)) - payeeBefore === PACK.net && paid?.args.amount === PACK.total && paid?.args.fee === PACK.fee,
+		`${usd(PACK.net)} + ${usd(PACK.fee)}`
+	);
+	check('the receipt in Sub3Checkout names the agent', getAddress(body.user) === agent);
+	check('nothing is left in the router', (await balance(router)) === 0n);
+	results.push(`    settlement ${settled.transaction}`, `    gas used ${lastSettlement.receipt.gasUsed}`);
+});
+
+await scenario('2. A membership and a lifetime item, one signature each', async () => {
+	const tier = await pay(purchaseUrl('pro', 12));
+	const [membership, active] = await read(checkout, Checkout.abi, 'membershipOf', [APP, agent]);
+	check(
+		'the tier is active for the agent for 360 days',
+		tier.status === 200 && active && membership.end - membership.start === 360n * 86400n
+	);
+	const lifetime = await pay(purchaseUrl('forever'));
+	check(
+		'the lifetime item is owned by the agent',
+		lifetime.status === 200 && (await read(checkout, Checkout.abi, 'ownsLifetime', [APP, FOREVER, agent]))
+	);
+	check('two purchases took two signatures', signatures === 2, `${signatures} signature(s)`);
+});
+
+await scenario('3. A third party submits the signature to the token first', async () => {
+	const before = await balance(agent);
+	const count = await ordersOf(agent);
+	let stranded;
+	beforeSettle = async (payment) => {
+		await submitToToken(payment);
+		stranded = await balance(payment.payTo);
+	};
+	const response = await pay(purchaseUrl('credits'));
+	check('the money was at the deposit address, with nothing bought', stranded === PACK.total);
+	check('the purchase still completed for the agent', response.status === 200 && (await ordersOf(agent)) === count + 1n);
+	check('the agent paid once', before - (await balance(agent)) === PACK.total && signatures === 1);
+});
+
+await scenario('4. The price changes between the quote and the settlement', async () => {
+	const before = await balance(agent);
+	const count = await ordersOf(agent);
+	beforeSettle = () => setCreditsPrice(ITEMS.credits.price + 500_000n);
+	const response = await pay(purchaseUrl('credits'));
+	const body = await response.json();
+	check('the endpoint answered 402 with the reason', response.status === 402 && body.error === 'TermsChanged', body.error);
+	check(
+		'nothing left the agent and nothing was bought',
+		(await balance(agent)) === before && (await ordersOf(agent)) === count
+	);
+	check('the agent was not asked to sign again', signatures === 1, `${signatures} signature(s)`);
+	await setCreditsPrice(ITEMS.credits.price);
+});
+
+await scenario('5. A third party submits the signature, then the price changes', async () => {
+	const before = await balance(agent);
+	const count = await ordersOf(agent);
+	beforeSettle = async (payment) => {
+		await submitToToken(payment);
+		await setCreditsPrice(ITEMS.credits.price + 500_000n);
+	};
+	const response = await pay(purchaseUrl('credits'));
+	const body = await response.json();
+	check('the endpoint answered 402: refunded', response.status === 402 && body.error === 'refunded', body.error);
+	check(
+		'the money is back with the agent and nothing was bought',
+		(await balance(agent)) === before && (await ordersOf(agent)) === count
+	);
+	await setCreditsPrice(ITEMS.credits.price);
+});
+
+await scenario('6. The same payment is sent again', async () => {
+	const response = await pay(purchaseUrl('credits'));
+	const first = await response.json();
+	const before = await balance(agent);
+	const count = await ordersOf(agent);
+	const again = await fetch(purchaseUrl('credits'), { headers: { 'PAYMENT-SIGNATURE': lastPaymentHeader } });
+	const second = await again.json();
+	check('the endpoint answered 200 with the same receipt', again.status === 200 && second.orderId === first.orderId);
+	check('nothing more was paid or bought', (await balance(agent)) === before && (await ordersOf(agent)) === count);
+});
+
+await scenario('7. The agent never sent a transaction', async () => {
+	check('its transaction count is zero', (await pub.getTransactionCount({ address: agent })) === 0);
+	check(
+		'it approved nobody',
+		(await read(USDC, tokenAbi, 'allowance', [agent, checkout])) === 0n &&
+			(await read(USDC, tokenAbi, 'allowance', [agent, router])) === 0n
+	);
+	check('it spent exactly the prices of what it bought', (await balance(agent)) === 0n, usd(AGENT_FUNDS));
+	check('no money is left in the router', (await balance(router)) === 0n);
+});
+
+await scenario('8. A smart account pays (ERC-1271)', async () => {
+	const { account, owner, client } = await smartAccountClient({ deployed: true });
+	const response = await client(purchaseUrl('credits', 1, account));
+	const body = await response.json();
+	check(
+		'the endpoint answered 200 with a receipt for the account',
+		response.status === 200 && getAddress(body.user) === account,
+		body.error ?? ''
+	);
+	check('the account paid, from one signature by its owner', (await balance(account)) === 0n && signatures === 1);
+	check(
+		'the owner key itself holds and paid nothing',
+		(await balance(owner)) === 0n && (await pub.getTransactionCount({ address: owner })) === 0
+	);
+});
+
+await scenario('9. A smart account that does not exist yet pays (ERC-6492)', async () => {
+	const { account, client } = await smartAccountClient({ deployed: false });
+	check('the account has no code before the payment', !(await hasCode(account)));
+	let stranded;
+	beforeSettle = async (payment) => {
+		await submitToToken(payment); // and a third party submits its signature first, too
+		stranded = await balance(payment.payTo);
+	};
+	const response = await client(purchaseUrl('credits', 1, account));
+	const body = await response.json();
+	check('the relayer created the account through the allowed factory', await hasCode(account));
+	check(
+		'the purchase completed for the account',
+		response.status === 200 && getAddress(body.user) === account && stranded === PACK.total,
+		body.error ?? ''
+	);
+	check('the account paid once, from one signature', (await balance(account)) === 0n && signatures === 1);
+});
+
+// On the testnet, what the merchant was paid goes back to the test account (less the gas of sending it).
+if (ARC_TESTNET) {
+	try {
+		const back = (await balance(payee)) - 100_000n;
+		if (back > 0n) await send(walletOf(payeeAccount), USDC, tokenAbi, 'transfer', [funder.account.address, back]);
+		results.push(`\nReturned ${usd(back)} from the merchant's payout address to the test account.`);
+	} catch (error) {
+		results.push(`\nCould not return the merchant's earnings: ${error?.shortMessage ?? error?.message}`);
+	}
+}
+
+console.log(results.join('\n'));
+console.log(failed ? '\nFAILED' : '\nAll scenarios passed.');
+server.close();
+node?.kill();
+process.exit(failed ? 1 : 0);

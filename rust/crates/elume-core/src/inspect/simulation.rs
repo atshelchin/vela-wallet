@@ -1965,10 +1965,8 @@ pub(crate) fn position_facts(
     let mut out = vec![(
         "State read at",
         format!(
-            "just before transaction {tx}, number {} in block {}: block {}'s state (hash {}), as returned by {rpc} \
-             (not proven); every read is pinned to that hash",
-            pos.index + 1,
-            pos.block.number,
+            "{}; block {}'s state (hash {}), as returned by {rpc} (not proven); every read is pinned to that hash",
+            pos.heading(""),
             pos.parent.number,
             value::hex(&pos.parent.hash)
         ),

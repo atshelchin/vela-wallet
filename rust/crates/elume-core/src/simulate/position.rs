@@ -92,6 +92,31 @@ impl Position {
     }
 }
 
+impl Position {
+    /// Where the state is, as the heading of a fact: just before the
+    /// transaction only when what the ones before it changed is applied
+    /// (or none came before); else the block's start, said as not that.
+    #[must_use]
+    pub fn heading(&self, chain: &str) -> String {
+        let tx = value::hex(&self.tx);
+        match &self.before {
+            Ok(_) => format!(
+                "just before transaction {tx}, number {} in block {}{chain}",
+                self.index + 1,
+                self.block.number
+            ),
+            Err(_) => format!(
+                "the start of block {}{chain}, not just before transaction {tx} (number {} in that block): \
+                 without the {} transaction{} before it",
+                self.block.number,
+                self.index + 1,
+                self.index,
+                plural(self.index)
+            ),
+        }
+    }
+}
+
 fn plural(n: u64) -> &'static str {
     if n == 1 { "" } else { "s" }
 }

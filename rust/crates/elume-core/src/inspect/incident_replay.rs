@@ -1121,6 +1121,49 @@ fn an_untraced_block_says_what_it_misses() {
         "{:?}",
         earlier.basis
     );
+    // Where the state is: never said to be just before the transaction.
+    let tx = incident["tx"].as_str().unwrap().to_ascii_lowercase();
+    let block = incident["block"].as_u64().unwrap();
+    let read_at = sim
+        .facts
+        .iter()
+        .find(|f| f.label == "State read at")
+        .expect("where the state was read");
+    assert!(
+        read_at.value.starts_with(&format!(
+            "the start of block {block}, not just before transaction {tx} (number 22 in that block): \
+             without the 21 transactions before it; block {}'s state",
+            block - 1
+        )),
+        "{}",
+        read_at.value
+    );
+    let chain = report
+        .signature
+        .as_ref()
+        .and_then(|s| s.chain.as_ref())
+        .expect("the signature's chain reads");
+    let read_at = chain
+        .facts
+        .iter()
+        .find(|f| f.label == "Read at")
+        .expect("where the chain reads were made");
+    assert!(
+        read_at.value.starts_with(&format!(
+            "the start of block {block} on chain 1, not just before"
+        )),
+        "{}",
+        read_at.value
+    );
+    // Nothing in either view claims the state just before it.
+    for f in sim.facts.iter().chain(&chain.facts) {
+        assert!(
+            !f.value.starts_with("just before") && !f.value.contains("the state just before"),
+            "{}: {}",
+            f.label,
+            f.value
+        );
+    }
     let position = simulation.unwrap().position.unwrap();
     assert!(position.before.is_err());
     // The run still happens, on the block's start, and says so.

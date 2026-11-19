@@ -2002,13 +2002,7 @@ pub(crate) fn chain_view(
         Some(pos) => {
             v.facts.push(Fact {
                 label: "Read at".into(),
-                value: format!(
-                    "just before transaction {}, number {} in block {} on chain {}",
-                    value::hex(&pos.tx),
-                    pos.index + 1,
-                    pos.block.number,
-                    plan.chain_id
-                ),
+                value: pos.heading(&format!(" on chain {}", plan.chain_id)),
                 basis: basis.clone(),
             });
             // The block's earlier transactions: applied from the trace, or not.

@@ -137,6 +137,7 @@ Arc 主网自己的 CCTP V2 已部署（域 26），并登记了上面 11 个能
 | `cross.mjs --endpoint`，本地后端 | 6 组全部通过 |
 | `cross.mjs --endpoint`，staging | 6 组全部通过，单笔 7–10 秒 |
 | `run.mjs --endpoint`，staging（同网络购买的回归） | 13 组全部通过，含 5 个 agent 同时付款 |
+| 参考 agent（只在 Base Sepolia 上有 USDC）→ 本机的示例商户 → staging | 登录、402、在 Base 上付款、重试成功，共 11.1 秒；agent 在两条链上的交易数都是 0 |
 
 六组场景：一次签名买到并可重复查询回执；第三方抢先把签名交给 USDC；别人已经替它发起跨链，后端接着办完；
 钱在路上时调价，在 Arc 上退款且重发仍答"已退款"；到账不够买的付款在花任何 gas 之前被拒绝；选项顺序与

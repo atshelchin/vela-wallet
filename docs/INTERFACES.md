@@ -196,7 +196,7 @@ sandbox's network, with its own sign-in keys. The `api` and `site` fields of `de
 same base URLs.
 
 The API is free, needs no API key and has no database: every answer is read from the contract. One endpoint also
-writes to the chain: x402 purchases (§2.9, a preview in the sandbox), which submit a payment the payer signed. Every
+writes to the chain: x402 purchases (§2.9, a preview), which submit a payment the payer signed. Every
 response allows any origin (`Access-Control-Allow-Origin: *`).
 
 General conventions:
@@ -459,8 +459,8 @@ the hosted checkout reads a payer's balance and account on them.
 
 ### 2.9 x402 purchases: `GET /v1/x402/{handle}/{product}/{item}` ✏️
 
-> **Preview.** Offered in the sandbox only, and not frozen: it may change until it is offered in production, and
-> every change is recorded in §9. The contracts behind it, Sub3Router and Sub3Portal, have been reviewed once
+> **Preview.** Offered in production (Arc, and paid from Base) and in the sandbox since 2026-11-19, and not
+> frozen yet: it may still change, and every change is recorded in §9. The contracts behind it, Sub3Router and Sub3Portal, have been reviewed once
 > (`docs/history/2026-11-19-x402-review.md`) and not audited by a third party. This section is the full description;
 > `/llms.txt` section 7 is the short one.
 
@@ -657,7 +657,7 @@ starts at 1 and lets the payer choose.
 
 **`user`**: the beneficiary. Defaults to the paying wallet.
 
-**Paying from another network** (sandbox preview, where `/v1/network` lists `sources`, §2.9). "Pay with" then also
+**Paying from another network** (preview, where `/v1/network` lists `sources`, §2.9). "Pay with" then also
 offers USDC on each of those networks, except for an upgrade, which is the member's own transaction on this
 environment's network. Chosen, the wallet sends no transaction: it is switched to that network and signs one USDC
 transfer, which the page hands to `/v1/x402/…`; the result is the same as below, with `payer` the router and
@@ -810,6 +810,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | Preview (§2.9): x402 purchases are offered in production too: Sub3Router `0xea3f…719d` on Arc, and payment from Base through Sub3Portal `0xEc97…E694` there (`deployments/5042.json`). The Sub3Portal on Base Sepolia is now `0x24c6…8bf0`: a relay fee that cannot be paid no longer undoes a crossing |
 | 2026-11-19 | Preview (§2.9): payments submitted to `/v1/x402/*` are counted exactly (30 per IP address and minute, 120 per minute in all) and answered 429 beyond that; every 429 carries `Retry-After`. The same payment can be sent again |
 | 2026-11-19 | Preview (§2.9): what paying from another network adds is a whole number of cents ($0.03): the charge now covers CCTP's allowance too, and `transfer.relayFee` is the charge less that allowance |
 | 2026-11-19 | Preview: `/checkout` offers paying with USDC on a network in `sources` (§3.3); `sources` entries also give `symbol`, `decimals`, `relayFee`, `explorer` and `addEthereumChain`; the RPC proxy serves those networks and accepts the router as a target; `/router.abi.json` and `/portal.abi.json`; an undeployed smart account paying from a source is created through the factories allowed there. §2.9 says what "the same payment" is, what a 402 after a payment means, and what the $1 default limit of clients covers (found by an outside test of the docs) |

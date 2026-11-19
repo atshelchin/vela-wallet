@@ -5,8 +5,8 @@ customer, and when the app answers that its credits ran out, it buys a pack and 
 transaction of its own and no gas: it signs a sign-in message, and to buy it signs one USDC transfer, which sub3
 submits ([x402](https://www.x402.org)).
 
-> **Preview, sandbox only.** x402 purchases are offered where `GET /v1/network` gives a `router`: today a
-> preview on the sandbox (Arc Testnet, test USDC), which may still change. They are not offered on production.
+> **Preview.** x402 purchases are offered where `GET /v1/network` gives a `router`: on production (Arc, real
+> USDC) and on the sandbox (Arc Testnet, test USDC). The interface may still change. Try it on the sandbox first.
 
 ## Run it
 

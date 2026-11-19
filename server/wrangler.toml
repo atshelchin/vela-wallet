@@ -75,7 +75,7 @@ new_sqlite_classes = ["Guard"]
 # a wallet that holds a little USDC and pays the gas of those settlements. It can submit a payer's signed payment or
 # not, and nothing else: keep its balance low, and never use it for anything else. `factories` lists the smart account
 # factories that relayer may call for a payer whose account is not deployed yet (ERC-6492); none by default.
-# Production has no router yet: x402 purchases are offered in the sandbox only.
+# Production's relayer is the secret RELAYER_KEY; it needs USDC on Arc (gas there) and ETH on Base.
 #
 # `sources` lists the networks an x402 purchase can also be paid on (deployments/<chainId>.json): each names Circle's
 # USDC there, its CCTP domain and the Sub3Portal that burns it for this network; `cctp` is this network's own CCTP
@@ -89,15 +89,24 @@ new_sqlite_classes = ["Guard"]
 # endpoints of a source come from the secret RPC_<id>, with `rpcs` (public endpoints) tried after it. Public
 # endpoints limit busy callers: set RPC_<id> before relying on a source.
 #
-# Secrets (wrangler secret put): RPC_5042 and RPC_5042002 (RPC endpoints, per chain); AUTH_SECRET and JWT_KEYS for
-# production; SANDBOX_AUTH_SECRET, SANDBOX_JWT_KEYS and SANDBOX_RELAYER_KEY for the sandbox. Never reuse a production
+# Secrets (wrangler secret put): RPC_5042, RPC_5042002, RPC_8453 and RPC_84532 (RPC endpoints, per chain);
+# AUTH_SECRET, JWT_KEYS and RELAYER_KEY for production; SANDBOX_AUTH_SECRET, SANDBOX_JWT_KEYS and SANDBOX_RELAYER_KEY
+# for the sandbox; TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, where a relayer running low on gas is reported. Never reuse a production
 # secret in the sandbox: the separate keys are what keep a sandbox session from passing as a production one.
 [vars]
 SUB3_ENVIRONMENT = "production"
 SITE = "https://sub3.dev"
 NETWORK = '''
 { "id": 5042, "name": "Arc", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
-  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "explorer": "https://explorer.arc.io", "confirmations": 1,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
+  "cctp": { "domain": 26, "transmitter": "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64", "api": "https://iris-api.circle.com" },
+  "sources": [ { "id": 8453, "name": "Base", "domain": 6, "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                 "portal": "0xEc97f59c8D533dBE3b59f6D4aBbE3A08c55eE694", "relay_fee": 30000,
+                 "factories": ["0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67"], "explorer": "https://basescan.org",
+                 "wallet": { "chainId": "0x2105", "chainName": "Base", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
+                             "rpcUrls": ["https://mainnet.base.org"], "blockExplorerUrls": ["https://basescan.org"] },
+                 "rpcs": ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.gateway.tenderly.co"] } ],
+  "explorer": "https://explorer.arc.io", "confirmations": 1,
   "wallet": { "chainId": "0x13b2", "chainName": "Arc", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
               "rpcUrls": ["https://rpc.mainnet.arc.io"], "blockExplorerUrls": ["https://explorer.arc.io"] } }
 '''

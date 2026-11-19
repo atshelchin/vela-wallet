@@ -15,10 +15,13 @@ command = "worker-build --release"
 directory = "assets/production"
 binding = "ASSETS"
 
+# GUARD counts submitted x402 payments exactly and remembers which balance alerts were sent (src/guard.rs).
 [durable_objects]
-bindings = [{ name = "ROOMS", class_name = "Room" }]
+bindings = [{ name = "ROOMS", class_name = "Room" }, { name = "GUARD", class_name = "Guard" }]
 
 # Per-address rate limits (period is 10 or 60 seconds). Bindings are not inherited: [env.staging] repeats them.
+# These count per Cloudflare location and approximately: several times the limit can get through. Payments
+# submitted to /v1/x402/… are also counted exactly, by GUARD.
 [[ratelimits]]
 name = "LIMIT_READ"
 namespace_id = "3001"
@@ -56,6 +59,10 @@ crons = ["*/2 * * * *"]
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Guard"]
 
 # NETWORK is the network production serves, SANDBOX_NETWORK the sandbox's (docs/INTERFACES.md §8); each must agree
 # with deployments/<chainId>.json. `contract` is the Sub3Checkout v2 address, the same on every chain. `decimals` is the
@@ -126,7 +133,7 @@ directory = "assets/staging"
 binding = "ASSETS"
 
 [env.staging.durable_objects]
-bindings = [{ name = "ROOMS", class_name = "Room" }]
+bindings = [{ name = "ROOMS", class_name = "Room" }, { name = "GUARD", class_name = "Guard" }]
 
 [[env.staging.ratelimits]]
 name = "LIMIT_READ"

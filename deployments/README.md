@@ -20,6 +20,11 @@ account `factories` its relayer may call (a mock one, for the experiment in `too
 network. `cctp` is this network's own CCTP domain, its MessageTransmitterV2 and Circle's API. A portal belongs to no
 router: it carries money to any address on its destination network.
 
+`deployedNotServed` (in `5042.json`) holds contracts that are on chain but that the API does not serve yet: the
+`Sub3Router` on Arc Mainnet and the `Sub3Portal` on Base, deployed 2026-11-19. They have no owner and hold nothing,
+so being there opens nothing. To open x402 purchases on mainnet, move its `router`, `cctp` and `sources` to the top
+level and give `NETWORK` in `server/wrangler.toml` the same.
+
 `treasury-safe.json` is how the treasury Safe was created: replaying its `createProxyWithNonce` call on another chain
 creates the same Safe at the same address. `tools/deployer` does that, deploys the contract and verifies it.
 

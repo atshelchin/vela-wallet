@@ -4,12 +4,15 @@
 //! - `[/sandbox]/v1/…`, `[/sandbox]/.well-known/jwks.json`: the API (`api`), without a database. It reads the chain;
 //!   only `/v1/x402/…` sends transactions (a payer's signed payment, through Sub3Router), and a schedule finishes
 //!   those of them that crossed from another network and were left half-way.
+//!   The same schedule watches the relayer's gas (`api::watch`), and `guard` counts submitted payments exactly.
 //! - `[/sandbox]/relay/v1/<room id>`: the relay (`relay`), one Durable Object per room.
 //! - anything else: the website's files (`ASSETS`); Cloudflare serves those before the Worker runs.
 
 pub mod api;
+pub mod guard;
 mod relay;
 
+pub use guard::Guard;
 pub use relay::Room;
 use worker::*;
 
@@ -52,7 +55,8 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
 }
 
 /// On a schedule (`[triggers]` in wrangler.toml): x402 payments made on another network whose request stopped
-/// half-way are brought to their end, in every environment this deployment serves.
+/// half-way are brought to their end, and the relayer's gas is checked, in every environment this deployment
+/// serves.
 #[event(scheduled)]
 async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
     for path in ["/", api::scope::SANDBOX_PREFIX] {
@@ -64,6 +68,9 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
             Ok(0) => {}
             Ok(finished) => console_log!("sweep {}: finished {} crossing(s)", scope.base(), finished),
             Err(error) => console_warn!("sweep {}: {}", scope.base(), error.message),
+        }
+        if let Err(error) = api::watch_relayer(&scope).await {
+            console_warn!("watch {}: {}", scope.base(), error.message);
         }
     }
 }

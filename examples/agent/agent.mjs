@@ -51,9 +51,10 @@ export async function signIn(api, origin, account) {
 }
 
 // Pays one x402 purchase link with the stock x402 client and returns sub3's receipt (the order). The client
-// refuses a quote above `maxPrice` dollars before it signs anything. A 502 leaves the outcome unknown, and a 202
-// says the money is on its way from another network: the same signed payment is sent again, which is safe
-// because an order is bought at most once. Never sign a new one.
+// refuses a quote above `maxPrice` dollars before it signs anything. A 502 leaves the outcome unknown, a 202
+// says the money is on its way from another network, and a 429 that sub3 takes no more payments this minute:
+// the same signed payment is sent again, which is safe because an order is bought at most once. Never sign a
+// new one.
 export async function buy(url, account, maxPrice, { wait = 2000 } = {}) {
 	let payment; // the PAYMENT-SIGNATURE header as the client sent it
 	const pay = wrapFetchWithPaymentFromConfig(
@@ -68,7 +69,7 @@ export async function buy(url, account, maxPrice, { wait = 2000 } = {}) {
 		}
 	);
 	let response = await pay(url);
-	for (let attempt = 0; [202, 502].includes(response.status) && payment && attempt < 10; attempt++) {
+	for (let attempt = 0; [202, 429, 502].includes(response.status) && payment && attempt < 10; attempt++) {
 		await sleep(wait);
 		response = await fetch(url, { headers: { 'PAYMENT-SIGNATURE': payment } });
 	}

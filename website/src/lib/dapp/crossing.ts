@@ -294,7 +294,9 @@ export async function sendPayment(
 			response = undefined;
 		}
 		if (response?.status === 200) return (await response.json()) as PaidOrder;
-		const unknown = !response || response.status === 202 || response.status >= 500;
+		// 429: sub3 is taking no more payments this minute and has done nothing with this one yet.
+		const unknown =
+			!response || response.status === 202 || response.status === 429 || response.status >= 500;
 		if (!unknown) throw await refusal(response!);
 		if (Date.now() - started > RESEND_FOR_MS)
 			throw new ApiError(

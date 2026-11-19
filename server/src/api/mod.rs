@@ -10,6 +10,7 @@ mod chains;
 pub mod logic;
 mod purchase;
 pub mod scope;
+pub mod watch;
 pub mod x402;
 
 use alloy_primitives::{Address, B256, Bytes, U256};
@@ -22,6 +23,7 @@ use abi::Sub3Checkout;
 use chains::Network;
 pub use logic::ApiError;
 pub use scope::Scope;
+pub use watch::watch_relayer;
 
 /// Merchants, products and quotes change only when their owner sends a transaction; a short cache keeps edits
 /// visible quickly.
@@ -61,7 +63,11 @@ pub async fn handle(req: Request, env: &Scope<'_>, path: &str) -> Response {
 }
 
 fn error_response(error: &ApiError) -> Response {
-    json_response(&json!({ "error": error.message, "code": error.code }), error.status)
+    let mut response = json_response(&json!({ "error": error.message, "code": error.code }), error.status);
+    if error.status == 429 {
+        let _ = response.headers_mut().set("Retry-After", "60");
+    }
+    response
 }
 
 /// Per-address rate limits (Cloudflare's rate limiting bindings, when configured): reads are generous, the RPC
@@ -90,9 +96,7 @@ async fn limit(req: &Request, env: &Scope<'_>, path: &str) -> Option<Response> {
     if outcome.success {
         return None;
     }
-    let mut response = error_response(&ApiError::rate_limited());
-    let _ = response.headers_mut().set("Retry-After", "60");
-    Some(response)
+    Some(error_response(&ApiError::rate_limited()))
 }
 
 async fn route(mut req: Request, env: &Scope<'_>, path: &str) -> Result<Response, ApiError> {

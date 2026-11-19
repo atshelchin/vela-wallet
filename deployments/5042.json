@@ -15,6 +15,29 @@
   "sources": [],
   "routerAbi": "interfaces/abi/Sub3Router.v1.json",
   "routerSalt": "sub3.router.v1",
+  "deployedNotServed": {
+    "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
+    "routerDeployTx": "0x43601cd73d7d80aa256ebd43005f61b0d3fc54ed14216c4a807dc01cf9228a5a",
+    "routerBlock": 32049528,
+    "cctp": {
+      "domain": 26,
+      "transmitter": "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64",
+      "api": "https://iris-api.circle.com"
+    },
+    "sources": [
+      {
+        "chainId": 8453,
+        "name": "Base",
+        "domain": 6,
+        "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "portal": "0xEc97f59c8D533dBE3b59f6D4aBbE3A08c55eE694",
+        "portalAbi": "interfaces/abi/Sub3Portal.v1.json",
+        "portalSalt": "sub3.portal.v1",
+        "portalDeployTx": "0xd08897012f13e4d40788ffbfc5eecf826e99d17c9ab735da0476cc04c8c605fe",
+        "portalBlock": 59498577
+      }
+    ]
+  },
   "api": "https://sub3.dev",
   "site": "https://sub3.dev"
 }

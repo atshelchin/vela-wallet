@@ -225,8 +225,11 @@ General conventions:
 | 500 | `internal` | — |
 
 - **Rate limits** per IP address and minute: 600 read requests, 300 RPC proxy requests, 60 sign-in requests
-  (`/v1/auth/*`), 60 x402 purchase requests (`/v1/x402/*`), and 120 new relay connections. Server-side integrations should cache `/v1/access` results for
-  30–60 seconds and force a refresh after a checkout completes.
+  (`/v1/auth/*`), 60 x402 purchase requests (`/v1/x402/*`), and 120 new relay connections. These are counted
+  approximately: more can get through. Payments submitted to `/v1/x402/*` (requests with `PAYMENT-SIGNATURE`) are
+  also counted exactly: 30 per IP address and minute, and 120 per minute from everyone together. A payment
+  answered 429 was not looked at: send the same one again after `Retry-After`. Server-side integrations should
+  cache `/v1/access` results for 30–60 seconds and force a refresh after a checkout completes.
 - **Caching** (informational, ✏️): merchants, products and quotes may be up to 10 seconds old, statistics 30 seconds,
   `/v1/network` 60 seconds. `/v1/access`, `/v1/orders` and `/v1/merchants?owner=` are never cached.
 
@@ -508,7 +511,7 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
 
 - **Sending the same payment again is safe**: an order is bought at most once, and the answer is its receipt again
   (`transaction` is then `null`, as is `source.transaction`, and the header's `transaction` is empty). Do so after
-  a 502 or a 202. "The same payment" is the same `PAYMENT-SIGNATURE` header: every request without one quotes a
+  a 502, a 202 or a 429. "The same payment" is the same `PAYMENT-SIGNATURE` header: every request without one quotes a
   new order (a new `salt`, a new `payTo`), so asking and paying again is a second purchase. A client that may need
   to send a payment again must keep the header it sent; `examples/agent` does that around the stock client.
 - **What a 402 after a payment means.** Nothing was bought, and nothing is on its way. Only `refunded` says that
@@ -807,6 +810,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | Preview (§2.9): payments submitted to `/v1/x402/*` are counted exactly (30 per IP address and minute, 120 per minute in all) and answered 429 beyond that; every 429 carries `Retry-After`. The same payment can be sent again |
 | 2026-11-19 | Preview (§2.9): what paying from another network adds is a whole number of cents ($0.03): the charge now covers CCTP's allowance too, and `transfer.relayFee` is the charge less that allowance |
 | 2026-11-19 | Preview: `/checkout` offers paying with USDC on a network in `sources` (§3.3); `sources` entries also give `symbol`, `decimals`, `relayFee`, `explorer` and `addEthereumChain`; the RPC proxy serves those networks and accepts the router as a target; `/router.abi.json` and `/portal.abi.json`; an undeployed smart account paying from a source is created through the factories allowed there. §2.9 says what "the same payment" is, what a 402 after a payment means, and what the $1 default limit of clients covers (found by an outside test of the docs) |
 | 2026-11-19 | Preview (§2.9): a payment made on another network pays a fixed relay fee there (`transfer` gains `relayTo` and `relayFee`; `amount` includes it), so that payments which end in a refund cannot be used to spend the relayer's gas; whether the order can still be bought is asked again before the money is sent across (409 as for a quote). New Sub3Portal `0xE4b3…d6F8` on Base Sepolia |

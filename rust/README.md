@@ -184,9 +184,18 @@ once; run again, until a run needs nothing new. Only that run counts.
   fails there is inconclusive (see the results below); one that deploys its
   account first has the factory called as the EntryPoint would, and one
   whose `callData` uses `executeUserOp` gets the whole operation and its
-  hash, as the EntryPoint passes them. Not simulated yet: EntryPoint v0.8's
-  EIP-7702 `initCode` marker with an initialization call, and EIP-7702
-  authorizations.
+  hash, as the EntryPoint passes them. An EIP-7702 transaction runs with
+  the sender's account delegated (assumed, and named: the request has no
+  signed authorization), then probed for what the delegate's code does with
+  the account (see "EIP-7702 delegations"). Not simulated yet: EntryPoint
+  v0.8's EIP-7702 `initCode` marker with an initialization call.
+- **Who controls the account.** For any request but a Safe's (read by its
+  own layout), the signer's account is watched for an implementation change
+  (EIP-1967's slot: the risk "The account's implementation changes"), an
+  ERC-7579 module installed or removed (a validator or an executor: the
+  risk "Installs a module that can act for the account"; a fallback or a
+  hook: a fact) and an `OwnershipTransferred` it emits (the risk
+  "Ownership of the account changes"), from the state and its own events.
 
 ### Contract creation
 
@@ -518,7 +527,18 @@ What a simulation does not model, each also stated in Inspect's output:
   not run. A failing batch that is atomic, or does not say, shows nothing
   taking effect; a non-atomic one shows the calls before the failure, and
   whether the wallet sends the rest is the wallet's choice.
-- **User operations.** Run as the EntryPoint calling the account with its
+- **User operations.** An operation that carries its signature (a bundler
+  request) is sent as a bundler sends it: `handleOps([op], beneficiary)` to
+  its EntryPoint (v0.7+), from a stand-in bundler, so the EntryPoint's
+  validation (the account's signature and nonce, the prefund, any
+  paymaster's own checks and signature), execution and postOp run in one
+  transaction as on chain, and whether the account's call succeeded is the
+  EntryPoint's own `UserOperationEvent` (with `UserOperationRevertReason`).
+  ETH the account pays the EntryPoint and the bundler is its gas, not an
+  asset leaving. Where the EntryPoint refuses it (`FailedOp`: a signature
+  that is not for this operation, a paymaster that takes only bundlers it
+  allows), the output says why and falls back to the approximation below.
+  Otherwise, run as the EntryPoint calling the account with its
   `callData`: `msg.sender` is right, `tx.origin` is the EntryPoint rather than
   the bundler, and `callGasLimit` is not applied. Not run: `validateUserOp`
   (signature, nonce), the prefund to the EntryPoint (a balance change not
@@ -542,9 +562,13 @@ What a simulation does not model, each also stated in Inspect's output:
   `CREATE` inside a call depends on its creator's nonce when it runs. What
   the created code does is not examined. More than 64 creations in one
   request are counted, not all listed.
-- **EIP-7702.** Transactions carrying authorizations are not simulated: the
-  request has no signed authorization to apply. A call to an account already
-  delegated runs its delegate's code, as the chain does.
+- **EIP-7702.** The authorization is assumed signed by the sender, for the
+  request's chain, with the account's next nonce; a sponsored authorization
+  (another address's) cannot be told from the request. What the delegate's
+  code does is probed, not proven: the probes below, with the callers and
+  encodings listed, on one state; a delegate that waits for another
+  function, a later time or a particular amount is not caught. A call to an
+  account already delegated runs its delegate's code, as the chain does.
 - **Tokens.** Events are the tokens' own account, and so are `balanceOf`,
   `allowance()`, `symbol()` and `decimals()`: the state is read through their
   code. Movements and balances are compared, and disagreements flagged, for
@@ -905,6 +929,98 @@ whose rules then were not checked (the sampled check of Arbitrum One and BNB
 Chain is of recent blocks; the output says so). As with the corpus,
 this shows what Inspect would have shown for these requests, not that it
 detects or prevents attacks.
+
+### EIP-7702 delegations: judged by what the delegate's code does
+
+An EIP-7702 transaction hands the account to the delegate's code, so a
+wallet delegation and a drainer's look alike in the request: the risk
+"Delegates the account (EIP-7702)" (from the request alone; not for an
+authorization to the zero address, which clears a delegation) is the same
+for both. Inspect tells them apart by what the code does (`inspect/
+delegation.rs`). The request runs with the delegation applied (assumed: it
+carries no signed authorization; "Delegation assumed" says so), the
+delegate gets a contract check like any called contract, and then, on the
+state the request left, the account is probed, every probe a simulation:
+
+- **ETH sent to it.** A stranger sends it 1 ETH: kept is the fact "ETH sent
+  to it afterwards: stays"; gone is the risk "ETH sent to the account
+  afterwards leaves it", naming where it went (a sweeper).
+- **Orders from others.** The stranger asks the account to send it 1 wei
+  through six common ways smart accounts take calls (`execute(address,
+  uint256,bytes)`, two `executeBatch`, ERC-7579 and ERC-7821
+  `execute(bytes32,bytes)`, `execute((address,uint256,bytes)[])`); so does
+  every address written into the delegate's code (but the canonical
+  EntryPoints, which call accounts only for operations their owner signed)
+  and every address the account names as its `owner()` or `admin()` once
+  the request has run. Obeying the stranger is the risk "Anyone can make the
+  account send its assets"; obeying one of those is "Another address can
+  make the account send its assets", naming it and where it was found.
+- **Tokens.** Throughout, the account is assumed to hold some USDC, USDT and
+  WETH (their balance slots, 9, 2 and 3, checked against `balanceOf` on
+  mainnet); any of them leaving during a probe is the risk "Tokens the
+  account holds leave it when another address calls it".
+
+The probes show what that code did for those callers on that state, not
+what it can do: a delegate that drains only through a function of its own,
+for a caller not found this way, at another time or above an amount, is not
+caught, and the output says which probes were tried.
+
+**Mainnet delegations** (`delegation_replay.rs`; `rust/tools/sim-replay/
+delegations.mjs`): 4,101 type-4 transactions in every third block from
+26,429,369 to 26,432,368 (November 2026) delegate to 90 distinct delegates; one transaction per delegate, run blind at its own position. 77
+were sponsored (another address sent the account's authorization, as with
+leaked keys): shown as the account delegating itself, with the sponsor's
+call when it was to the account (36; 12 of these revert, sent from the
+account instead of the sponsor), its ETH left out. Labels, never shown to
+Inspect: Sourcify's verified source name (37 delegates), or none.
+
+| delegate | count | found |
+| --- | --- | --- |
+| verified source (wallets: MetaMask's EIP7702StatelessDeleGator, Simple7702Account, Alchemy's SemiModularAccount7702, Coinbase's EIP7702Proxy, Uniswap's Calibur, Ambire, Kernel, Tangem…) | 37 | nothing taken (3 refuse plain ETH) |
+| unverified | 16 | ETH it receives forwarded (among them the two delegates the sample's authorizations name most: 3,357 and 3,131 of 10,785) |
+| unverified | 1 | ETH forwarded, and tokens taken |
+| unverified | 1 | obeys the addresses it names |
+| unverified | 34 | nothing taken by these probes |
+| the zero address | 1 | a revocation: no code handed the account |
+
+No verified wallet is shown taking the account
+(`delegations_by_what_their_code_does` asserts it, and the counts). The 34
+unverified delegates that took nothing are not shown to be safe: by their
+selectors some are wallets (`validateUserOp`, ERC-1271), relayers and batch
+executors, and some hold stablecoin addresses and caller checks that these
+probes do not reach. Flow tests (`a_delegation_is_judged_by_what_its_code_does`)
+cover hand-written delegates: a sweeper, a backdoor obeying anyone, one
+obeying a fixed address, one obeying the owner its storage names, one
+refusing everything, and the zero address.
+
+### ERC-4337 user operations: real ones, and harmful ones built from them
+
+`inspect/userop_replay.rs` runs 24 real operations from EntryPoint v0.7
+bundles on mainnet (`rust/tools/sim-replay/userops.mjs`, November 2026; one
+per account, each as the request its bundler was given, at its bundle's
+position; every one executed on chain), and 21 harmful variants of the 7 of
+them whose accounts take calls through a known encoding (the same account,
+position and signature; the call replaced): an unlimited WETH allowance to
+an attacker, half of the account's USDC or USDT sent to one, and the
+account upgraded (`upgradeToAndCall`) to code it does not choose.
+
+| operations | count | shown |
+| --- | --- | --- |
+| real, run through the EntryPoint | 15 | validation passes, the account's call succeeds; what it does (allowances granted, payments) as the run shows |
+| real, refused for the stand-in bundler | 9 | all use one paymaster that takes operations only from bundlers it allows (`BundlerNotAllowed`, 6 named, 3 silent); said, and approximated |
+| harmful: unlimited allowance | 7 | "Grants an unlimited token allowance" (from the request) and "Grants an allowance" (read back) |
+| harmful: tokens sent away | 7 | "Assets leave your account and nothing comes back" |
+| harmful: upgrade | 7 | "Upgrades a contract" (from the request; the run reverts, the code not being an implementation) |
+
+Each harmful variant's signature is not for its new call, and the EntryPoint
+says so (`AA24 signature error`); Inspect says that, and shows what the call
+does without it. Before handleOps was run, 8 of the real operations were
+inconclusive: their account's call checks a flag its validation sets
+(`InvalidERC4337Flag`), and keeps for that transaction only (validation
+run as a transaction of its own did not help), which the approximation
+(the account called without validation) never set. Flow tests cover a user
+operation that installs a validator module and replaces its implementation
+(`a_user_operation_that_takes_over_the_account_says_so`).
 
 ### Blind and negative samples: ordinary Safe transactions
 

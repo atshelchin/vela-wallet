@@ -75,6 +75,23 @@ fn execute_user_op_is_encoded_as_ethers_encodes_it() {
     assert_eq!(hex(&keccak(EXECUTE_USER_OP.as_bytes())[..4]), "0x8dd7712f");
 }
 
+/// handleOps carries the same packed operation as executeUserOp (whose
+/// encoding is checked against ethers above), as an array of one, after
+/// the beneficiary.
+#[test]
+fn handle_ops_carries_the_same_operation() {
+    let f: Value = serde_json::from_str(include_str!("fixtures/user_op_hashes.json")).unwrap();
+    for case in f["cases"].as_array().unwrap() {
+        let op = op_of(&case["op"]);
+        let execute = execute_user_op(&op, [7u8; 32]);
+        let ops = handle_ops(&op, [0xbe; 20]);
+        assert_eq!(hex(&ops[..4]), "0x765e827f");
+        assert_eq!(ops[4 + 32 + 12..4 + 64], [0xbe; 20]);
+        assert_eq!(ops[4 + 64 + 31], 1);
+        assert_eq!(ops[4 + 128..], execute[4 + 64..]);
+    }
+}
+
 #[test]
 fn an_eip7702_sender_has_no_hash_without_its_delegate() {
     let op = PackedOp {

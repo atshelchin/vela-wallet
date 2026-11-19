@@ -26,12 +26,16 @@ use super::incident_replay::{
 use super::*;
 use crate::contract_source::RpcResponse;
 
-fn dir() -> String {
-    format!("{}/src/inspect/fixtures/benign", env!("CARGO_MANIFEST_DIR"))
+/// A corpus's folder under `fixtures/`: `benign`, `delegations`.
+pub(super) fn dir(corpus: &str) -> String {
+    format!(
+        "{}/src/inspect/fixtures/{corpus}",
+        env!("CARGO_MANIFEST_DIR")
+    )
 }
 
-fn cases() -> Vec<Value> {
-    let text = std::fs::read_to_string(format!("{}/cases.json", dir())).unwrap();
+pub(super) fn cases(corpus: &str) -> Vec<Value> {
+    let text = std::fs::read_to_string(format!("{}/cases.json", dir(corpus))).unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
     v["cases"].as_array().unwrap().clone()
 }
@@ -42,12 +46,19 @@ fn record_benign_replays() {
     if std::env::var_os("ELUME_RECORD_BENIGN").is_none() {
         return;
     }
-    let out = format!("{}/replay", dir());
+    record("benign", std::env::var("ELUME_BENIGN").ok().as_deref());
+}
+
+/// Records every case of `corpus` (or only `only`) at its own position,
+/// each recording kept to what the run used and replayed once before it is
+/// written.
+pub(super) fn record(corpus: &str, only: Option<&str>) {
+    let out = format!("{}/replay", dir(corpus));
     std::fs::create_dir_all(&out).unwrap();
-    let only = std::env::var("ELUME_BENIGN").ok();
-    for case in cases() {
+    for case in cases(corpus) {
         let id = case["id"].as_str().unwrap().to_owned();
-        if only.as_deref().is_some_and(|o| o != id) {
+        // One id, or several separated by commas.
+        if only.is_some_and(|o| !o.split(',').any(|x| x == id)) {
             continue;
         }
         let mut answers: BTreeMap<String, Value> = BTreeMap::new();
@@ -130,10 +141,14 @@ pub(super) struct Run {
 }
 
 pub(super) fn runs() -> Vec<Run> {
+    runs_of("benign")
+}
+
+pub(super) fn runs_of(corpus: &str) -> Vec<Run> {
     let mut out = Vec::new();
-    for case in cases() {
+    for case in cases(corpus) {
         let id = case["id"].as_str().unwrap();
-        let Some(recorded) = read_recording(&format!("{}/replay/{id}.json.gz", dir())) else {
+        let Some(recorded) = read_recording(&format!("{}/replay/{id}.json.gz", dir(corpus))) else {
             continue;
         };
         let answers = recorded["answers"].as_object().unwrap().clone();

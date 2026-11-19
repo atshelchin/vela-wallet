@@ -306,11 +306,20 @@ impl Builder {
         }
         self.calldata_facts(tx.data.as_deref());
         for (i, auth) in tx.authorizations.iter().enumerate() {
+            let clears = auth
+                .address
+                .trim_start_matches("0x")
+                .chars()
+                .all(|c| c == '0');
             self.fact(
                 format!("Authorization {}", i + 1),
                 format!(
-                    "delegate to {} on {}",
-                    auth.address,
+                    "{} on {}",
+                    if clears {
+                        "clear the account's delegation (the zero address)".to_owned()
+                    } else {
+                        format!("delegate to {}", auth.address)
+                    },
                     match auth.chain_id {
                         Some(0) => "every chain (chain ID 0)".to_owned(),
                         Some(id) => format!("chain {id}"),

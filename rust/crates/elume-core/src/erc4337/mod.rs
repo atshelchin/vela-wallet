@@ -37,6 +37,10 @@ pub struct PackedOp {
 pub const EXECUTE_USER_OP: &str =
     "executeUserOp((address,uint256,bytes,bytes,bytes32,uint256,bytes32,bytes,bytes),bytes32)";
 
+/// What a bundler calls an EntryPoint v0.7+ with.
+pub const HANDLE_OPS: &str =
+    "handleOps((address,uint256,bytes,bytes,bytes32,uint256,bytes32,bytes,bytes)[],address)";
+
 /// The EntryPoint v0.8+ marker for an EIP-7702 sender's initCode.
 const EIP7702_MARKER: [u8; 2] = [0x77, 0x02];
 
@@ -166,6 +170,26 @@ pub fn execute_user_op(op: &PackedOp, user_op_hash: [u8; 32]) -> Vec<u8> {
     let mut data = keccak(EXECUTE_USER_OP.as_bytes())[..4].to_vec();
     data.extend(word_usize(64)); // the tuple, after the two head words
     data.extend(user_op_hash);
+    data.extend(packed_tuple(op));
+    data
+}
+
+/// The calldata a bundler sends an EntryPoint v0.7+ to run one operation:
+/// `handleOps([op], beneficiary)`.
+#[must_use]
+pub fn handle_ops(op: &PackedOp, beneficiary: [u8; 20]) -> Vec<u8> {
+    let mut data = keccak(HANDLE_OPS.as_bytes())[..4].to_vec();
+    data.extend(word_usize(64)); // the array, after the two head words
+    data.extend(word_address(beneficiary));
+    data.extend(word_usize(1)); // one operation
+    data.extend(word_usize(32)); // its tuple, after the offset word
+    data.extend(packed_tuple(op));
+    data
+}
+
+/// A PackedUserOperation's ABI tuple: its nine head words, then its tails.
+fn packed_tuple(op: &PackedOp) -> Vec<u8> {
+    let mut data = Vec::new();
     let dynamic = [
         &op.init_code,
         &op.call_data,

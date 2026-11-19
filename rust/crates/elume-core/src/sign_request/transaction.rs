@@ -23,7 +23,13 @@ pub(super) fn parse_transaction(
     let to = opt_to(tx)?;
     let data = calldata(tx)?;
     let authorizations = authorizations(tx)?;
-    if !authorizations.is_empty() {
+    // An authorization to the zero address clears a delegation: it hands
+    // the account to no code.
+    let zero = format!("0x{}", "0".repeat(40));
+    if authorizations
+        .iter()
+        .any(|a| !a.address.eq_ignore_ascii_case(&zero))
+    {
         notes.push(Note::DelegatesAccount);
     }
 

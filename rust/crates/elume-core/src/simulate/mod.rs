@@ -241,6 +241,8 @@ pub struct Prestate {
     /// Just before a transaction: what the block's earlier transactions
     /// left, consulted before any read over RPC.
     pub before: Option<Arc<Position>>,
+    /// Accounts' code or balance assumed: laid over each as it is read.
+    pub assumed_accounts: BTreeMap<[u8; 20], AssumedAccount>,
 }
 
 impl Prestate {
@@ -275,6 +277,24 @@ pub struct Assumed {
     pub account: [u8; 20],
     pub slot: [u8; 32],
     pub value: [u8; 32],
+}
+
+/// An account's code or balance a simulation assumes in place of the
+/// chain's (an EIP-7702 delegation the sender has not signed yet, ETH a
+/// probe's caller needs): a stated premise, never a read. What is not
+/// assumed (its nonce; its balance, if only its code is) is the chain's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssumedAccount {
+    pub account: [u8; 20],
+    pub code: Option<Vec<u8>>,
+    pub balance: Option<BigUint>,
+}
+
+/// Everything a run assumes.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Premises {
+    pub storage: Vec<Assumed>,
+    pub accounts: Vec<AssumedAccount>,
 }
 
 /// State a run read that the prestate lacks.
@@ -415,14 +435,43 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
     settings: &Settings,
     chain_id: u64,
     calls: &[Call],
-    assume: &[Assumed],
+    assume: &Premises,
     at: &At,
     progress: impl Fn(Progress) -> Ev,
+) -> Simulation {
+    run(ctx, settings, chain_id, calls, assume, at, progress, true).await
+}
+
+/// Runs every one of `calls` in turn, a failing one not stopping the rest,
+/// and reads no token balances: for probes that ask what a state does, call
+/// by call ([`Outcome::diffs`] holds each one's changes).
+pub async fn probe<Eff: CheckEffects, Ev: Send + 'static>(
+    ctx: &CommandContext<Eff, Ev>,
+    settings: &Settings,
+    chain_id: u64,
+    calls: &[Call],
+    assume: &Premises,
+    at: &At,
+    progress: impl Fn(Progress) -> Ev,
+) -> Simulation {
+    run(ctx, settings, chain_id, calls, assume, at, progress, false).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run<Eff: CheckEffects, Ev: Send + 'static>(
+    ctx: &CommandContext<Eff, Ev>,
+    settings: &Settings,
+    chain_id: u64,
+    calls: &[Call],
+    assume: &Premises,
+    at: &At,
+    progress: impl Fn(Progress) -> Ev,
+    request: bool,
 ) -> Simulation {
     let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
     ctx.send_event(progress(Progress::ReadingBlock));
     let mut sim = Simulation::new();
-    let env = match place(ctx, &rpcs, chain_id, at, true).await {
+    let env = match place(ctx, &rpcs, chain_id, at, request).await {
         Ok((env, rpc)) => {
             sim.rpc = rpc;
             env
@@ -433,7 +482,7 @@ pub async fn simulate<Eff: CheckEffects, Ev: Send + 'static>(
         }
     };
     pinned(
-        ctx, &rpcs, chain_id, calls, assume, &env, &mut sim, &progress, true,
+        ctx, &rpcs, chain_id, calls, assume, &env, &mut sim, &progress, request,
     )
     .await;
     sim
@@ -625,7 +674,7 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
         &rpcs,
         chain_id,
         calls,
-        &[],
+        &Premises::default(),
         &env,
         &mut sim,
         &progress,
@@ -667,7 +716,7 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
     rpcs: &Rpcs,
     chain_id: u64,
     calls: &[Call],
-    assume: &[Assumed],
+    assume: &Premises,
     env: &Env,
     sim: &mut Simulation,
     progress: &impl Fn(Progress) -> Ev,
@@ -679,8 +728,11 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
     sim.position.clone_from(&env.before);
     let mut pre = Prestate::at(env);
     // Assumed values stand in for the chain's: never read over RPC.
-    for a in assume {
+    for a in &assume.storage {
         pre.storage.insert((a.account, a.slot), a.value);
+    }
+    for a in &assume.accounts {
+        pre.assumed_accounts.insert(a.account, a.clone());
     }
     let mut s = Session {
         ctx,
@@ -1027,7 +1079,8 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
             let Some(o) = overlay else { return true };
             let answered = match **n {
                 Need::Account(a) => o.accounts.get(&a).map(|s| {
-                    pre.accounts.insert(a, s.clone());
+                    let state = assumed(pre, a, s.clone());
+                    pre.accounts.insert(a, state);
                     a
                 }),
                 Need::Storage(a, slot) => o
@@ -1100,6 +1153,7 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
     for read in futures::future::join_all(reads).await {
         match read? {
             Read::Account(a, state) => {
+                let state = assumed(pre, a, state);
                 pre.accounts.insert(a, state);
             }
             Read::Storage(a, slot, v) => {
@@ -1140,6 +1194,19 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
         }
     }
     Ok(())
+}
+
+/// An account as read, with what the run assumes of it laid over it.
+fn assumed(pre: &Prestate, a: [u8; 20], mut state: AccountState) -> AccountState {
+    if let Some(x) = pre.assumed_accounts.get(&a) {
+        if let Some(code) = &x.code {
+            state.code.clone_from(code);
+        }
+        if let Some(balance) = &x.balance {
+            state.balance.clone_from(balance);
+        }
+    }
+    state
 }
 
 enum Read {

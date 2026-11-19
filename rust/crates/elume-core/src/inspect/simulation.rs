@@ -121,6 +121,13 @@ struct Parts {
     on: String,
     /// For a Safe run that changed its implementation: what it runs now.
     implementation: Option<safe_exec::Implementation>,
+    /// For an EIP-7702 delegation: the probe run after the request.
+    probe: Option<super::delegation::ProbeRun>,
+    /// For a user operation carrying its signature: its validation.
+    validation: Option<super::UserOpValidation>,
+    /// Where gas is paid (an EntryPoint and its bundler): ETH the signer
+    /// loses up to what these gain is the fee, not an asset leaving.
+    fee_sinks: Vec<[u8; 20]>,
 }
 
 impl Parts {
@@ -166,6 +173,7 @@ pub(super) fn section(sim: &SimState) -> SimulationSection {
             signer,
             kind,
             calls,
+            ..
         } => (*chain_id, *signer, *kind, calls.as_slice()),
     };
     let simulation = match &sim.phase {
@@ -206,6 +214,8 @@ pub(super) fn section(sim: &SimState) -> SimulationSection {
     let calls = run.map_or(calls, |r| std::slice::from_ref(&r.call));
     let mut parts = Parts {
         implementation: sim.implementation.as_ref().map(|i| (*i.0).clone()),
+        probe: sim.probe.as_ref().map(|s| (*s.0).clone()),
+        validation: sim.validation.clone(),
         ..Parts::default()
     };
     describe(simulation, chain_id, signer, kind, calls, safe, &mut parts);
@@ -359,14 +369,50 @@ fn describe(
     // depend on state their validation sets, so it is inconclusive.
     let user_op = matches!(kind, SimKind::UserOperation { .. });
     let deploys_account = kind == SimKind::UserOperation { deploys: true };
+    // Run through the EntryPoint: the account's call is no approximation.
+    let through = match &p.validation {
+        Some(super::UserOpValidation::Ran { succeeded, reason }) => {
+            Some((*succeeded, reason.clone()))
+        }
+        _ => None,
+    };
+    let validated = through.as_ref().map(|_| 0usize);
+    if through.is_some()
+        && let Some(entry_point) = calls.last().map(|c| c.from)
+    {
+        p.fee_sinks = vec![entry_point, super::BUNDLER];
+    }
+    if let Some((false, reason)) = &through {
+        p.out.risk(
+            "The operation's call fails",
+            format!(
+                "The EntryPoint validates it, so it is included and pays its fees, but the account's call reverts{}: \
+                 its effects are undone.",
+                reason.as_deref().map(|r| format!(" ({r})")).unwrap_or_default()
+            ),
+            p.simulated("the EntryPoint's UserOperationEvent and UserOperationRevertReason in the run"),
+        );
+    }
+    if let Some(super::UserOpValidation::Failed(why)) = &p.validation {
+        p.out.fact(
+            "Validation",
+            format!(
+                "does not pass here: {why}. The account's call below runs without it, as an approximation (a \
+                 validation can fail here for want of what the bundler supplies: a paymaster, funds, an aggregator)"
+            ),
+            Basis::inconclusive(why.clone()),
+        );
+    }
+    let last = outcome.calls.len().saturating_sub(1);
     let user_op_failure = |i: usize, r: &CallResult| {
-        (user_op && matches!(r, CallResult::Revert { .. } | CallResult::Halt { .. })).then_some(
-            if deploys_account && i == 0 {
-                FACTORY_FAILURE
-            } else {
-                USER_OP_FAILURE
-            },
-        )
+        (user_op
+            && validated.is_none()
+            && matches!(r, CallResult::Revert { .. } | CallResult::Halt { .. }))
+        .then_some(if deploys_account && i == 0 {
+            FACTORY_FAILURE
+        } else {
+            USER_OP_FAILURE
+        })
     };
     let several = outcome.calls.len() > 1;
     let failed = outcome
@@ -375,8 +421,11 @@ fn describe(
         .position(|c| !matches!(c, CallResult::Success { .. }));
     for (i, result) in outcome.calls.iter().enumerate() {
         let which = match (deploys_account, i) {
+            _ if through.is_some() => "Through the EntryPoint".into(),
+            _ if validated == Some(i) => "Validation".into(),
             (true, 0) => "Factory call".into(),
             (true, _) => "Account's call".into(),
+            _ if validated.is_some() && i == last => "Account's call".into(),
             _ if several => format!("Call {}", i + 1),
             _ => "Outcome".into(),
         };
@@ -395,6 +444,21 @@ fn describe(
             r if user_op_failure(i, r).is_some() => (
                 format!("{text} (in the approximation)"),
                 Basis::inconclusive(user_op_failure(i, r).unwrap_or_default()),
+            ),
+            _ if through.is_some() => (
+                match &through {
+                    Some((true, _)) => {
+                        "handleOps runs it: validation passes (the account's, and any paymaster's, with the \
+                         operation's own signatures) and the account's call succeeds"
+                            .to_owned()
+                    }
+                    Some((false, reason)) => format!(
+                        "handleOps runs it: validation passes, but the account's call reverts{}",
+                        reason.as_deref().map(|r| format!(": {r}")).unwrap_or_default()
+                    ),
+                    None => text,
+                },
+                p.simulated("handleOps on the EntryPoint, from a stand-in bundler, with the operation as signed"),
             ),
             _ if user_op => (
                 text,
@@ -453,7 +517,7 @@ fn describe(
             basis,
         );
         match kind {
-            SimKind::Transaction | SimKind::Deployment { .. } => {}
+            SimKind::Transaction | SimKind::Deployment { .. } | SimKind::Delegation { .. } => {}
             SimKind::Batch { atomic: Some(true) } => {
                 discard = true;
                 let basis = p.simulated("the failing call, and atomicRequired as the request states it");
@@ -517,6 +581,9 @@ fn describe(
             &YOURS
         };
         heuristics(report, signer, whose, p);
+        if !matches!(kind, SimKind::SafeTx { .. }) {
+            account_control(report, signer, p);
+        }
     }
     let factory_caller = deploys_account
         .then(|| calls.first().map(|c| c.from))
@@ -535,6 +602,27 @@ fn describe(
         run,
         p,
     );
+    // An EIP-7702 delegation: what the delegate's code did when probed.
+    if let SimKind::Delegation { delegate } = kind
+        && let Some(probed) = p.probe.as_ref().and_then(|probe| {
+            super::delegation::read(
+                &probe.sim,
+                signer,
+                calls.len(),
+                &probe.controllers,
+                &probe.origins,
+            )
+        })
+    {
+        let basis = super::delegation::basis(&p.on);
+        for (risk, title, text) in super::delegation::findings(&probed, delegate) {
+            if risk {
+                p.out.risk(title, text, basis.clone());
+            } else {
+                p.out.fact(title, text, basis.clone());
+            }
+        }
+    }
 
     p.out.inference(
         "What a simulation cannot promise",
@@ -925,8 +1013,27 @@ fn heuristics(report: &Report, signer: [u8; 20], whose: &Whose, p: &mut Parts) {
         }
     }
 
-    // Nothing comes back, by the observed state.
-    let mine: Vec<&ChangeRow> = p.observed.iter().filter(|r| r.signer).collect();
+    // Nothing comes back, by the observed state. ETH the signer loses up to
+    // what the EntryPoint and its bundler gain is the operation's gas.
+    let gained: BigInt = report
+        .outcome
+        .balances
+        .iter()
+        .filter(|(a, d)| p.fee_sinks.contains(a) && *d > BigInt::default())
+        .map(|(_, d)| d.clone())
+        .sum();
+    let lost: BigInt = report
+        .outcome
+        .balances
+        .iter()
+        .find(|(a, _)| *a == signer)
+        .map_or_else(BigInt::default, |(_, d)| -d.clone());
+    let eth_is_fee = !p.fee_sinks.is_empty() && lost > BigInt::default() && lost <= gained;
+    let mine: Vec<&ChangeRow> = p
+        .observed
+        .iter()
+        .filter(|r| r.signer && !(eth_is_fee && r.token.is_none()))
+        .collect();
     if report.outcome.succeeded()
         && mine.iter().any(|r| r.change.starts_with('-'))
         && !mine.iter().any(|r| r.change.starts_with('+'))
@@ -981,6 +1088,23 @@ fn unsupported(
     );
     match kind {
         SimKind::Transaction => {}
+        SimKind::Delegation { delegate } if delegate == [0; 20] => p.unsupported(
+            "Revocation assumed",
+            "The request carries no signed authorization, so the run assumes the sender signs it, for this chain, \
+             with the account's next nonce: an authorization to the zero address clears the account's delegation, \
+             and it runs no code from then on. A wrong nonce or chain leaves its delegation as it was.",
+        ),
+        SimKind::Delegation { delegate } => p.unsupported(
+            "Delegation assumed",
+            format!(
+                "The request carries no signed authorization, so the run assumes the sender signs it, for this \
+                 chain, with the account's next nonce: the account runs {}'s code. A wrong nonce or chain, or a \
+                 later authorization, leaves it undelegated or delegated elsewhere. Only the request's own call and \
+                 the probes listed are run with that code; what it does for other callers, amounts or later states \
+                 is not tried.",
+                value::hex(&delegate)
+            ),
+        ),
         SimKind::SafeTx { refund, .. } if run.is_some() => {
             p.unsupported(
                 "Safe execution context",
@@ -1074,17 +1198,29 @@ fn unsupported(
                      an operation still to be signed).",
                 );
             }
-            p.unsupported(
+            if !matches!(p.validation, Some(super::UserOpValidation::Ran { .. })) {
+                p.unsupported(
                 "User operation execution context",
                 "The account is called by the EntryPoint (msg.sender, as for a real operation), but tx.origin is the \
                  EntryPoint here rather than the bundler, and callGasLimit is not applied.",
             );
-            p.unsupported(
-                "Validation not run",
-                "The account's validateUserOp (signature, nonce) and its prefund to the EntryPoint are not run, nor \
-                 is any paymaster: the prefund is a balance change not shown, and an operation that fails validation \
-                 never executes at all.",
-            );
+            }
+            if matches!(p.validation, Some(super::UserOpValidation::Ran { .. })) {
+                p.unsupported(
+                    "Run through the EntryPoint",
+                    "Sent as a bundler sends it: handleOps with this one operation, from a stand-in bundler that is \
+                     also its beneficiary, so the EntryPoint's validation (signature, nonce, prefund, paymaster), \
+                     execution and postOp run as on chain. Gas is priced with no base fee here, so the fees it pays \
+                     differ; a bundler's other operations in the same bundle are not run.",
+                );
+            } else {
+                p.unsupported(
+                    "Validation not run",
+                    "The account's validateUserOp (signature, nonce) and its prefund to the EntryPoint are not run, \
+                     nor is any paymaster: the prefund is a balance change not shown, and an operation that fails \
+                     validation never executes at all.",
+                );
+            }
             p.unsupported(
                 "A failing operation is still included",
                 "When the account's call reverts, the EntryPoint still includes the operation and the account (or \
@@ -1356,6 +1492,120 @@ fn safe_storage(report: &Report, safe: [u8; 20], run: Option<&SafeRun>, p: &mut 
         }
     }
     configuration(report, diff, run, p);
+}
+
+/// A storage slot and its (before, after).
+type SlotChange<'a> = (&'a [u8; 32], &'a ([u8; 32], [u8; 32]));
+
+/// EIP-1967's implementation slot: bytes32(uint256(keccak256(
+/// "eip1967.proxy.implementation")) - 1).
+const EIP1967_IMPLEMENTATION: &str =
+    "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
+
+/// Who controls the signer's own account, as the run changes it: its
+/// implementation (EIP-1967's slot), modules (ERC-7579's ModuleInstalled
+/// and ModuleUninstalled) and owner (OwnershipTransferred), from the state
+/// and the account's own events. A Safe's are read by its layout instead.
+fn account_control(report: &Report, account: [u8; 20], p: &mut Parts) {
+    // Every call's changes: a user operation's validation runs first.
+    let mine: Vec<SlotChange<'_>> = report
+        .outcome
+        .diffs
+        .iter()
+        .filter_map(|d| d.accounts.get(&account))
+        .flat_map(|d| d.storage.iter())
+        .collect();
+    if let Some((_, (before, after))) = mine
+        .iter()
+        .find(|(slot, _)| value::hex(*slot) == EIP1967_IMPLEMENTATION)
+    {
+        p.out.risk(
+            "The account's implementation changes",
+            format!(
+                "Its EIP-1967 implementation slot goes from {} to {}: from then on the account runs that address's \
+                 code, which decides who controls the account and what it holds.",
+                value::hex(&before[12..]),
+                value::hex(&after[12..])
+            ),
+            p.simulated("the account's storage after the calls"),
+        );
+    }
+    let topic = |s: &str| value::keccak(s.as_bytes());
+    let word = |d: &[u8], i: usize| d.get(i * 32..i * 32 + 32).map(|w| w.to_vec());
+    for log in report.outcome.logs.iter().filter(|l| l.address == account) {
+        let Some(t0) = log.topics.first() else {
+            continue;
+        };
+        if *t0 == topic("ModuleInstalled(uint256,address)")
+            || *t0 == topic("ModuleUninstalled(uint256,address)")
+        {
+            let (Some(kind), Some(module)) = (word(&log.data, 0), word(&log.data, 1)) else {
+                continue;
+            };
+            let module = value::hex(&module[12..]);
+            let installs = *t0 == topic("ModuleInstalled(uint256,address)");
+            let (what, power) = match kind.last().copied() {
+                Some(1) => (
+                    "a validator",
+                    "it can authorize operations for the account, as its owner's key does",
+                ),
+                Some(2) => (
+                    "an executor",
+                    "it can make the account call anything, without the owner",
+                ),
+                Some(3) => (
+                    "a fallback handler",
+                    "it answers calls the account does not implement",
+                ),
+                Some(4) => (
+                    "a hook",
+                    "it runs before and after the account's calls, and can refuse them",
+                ),
+                _ => (
+                    "a module",
+                    "what it may do is its type's, which is not one ERC-7579 defines",
+                ),
+            };
+            let basis = p.simulated(
+                "the account's own ModuleInstalled / ModuleUninstalled event in the run",
+            );
+            if installs && matches!(kind.last(), Some(1 | 2)) {
+                p.out.risk(
+                    "Installs a module that can act for the account",
+                    format!("{module} becomes {what} (ERC-7579): {power}."),
+                    basis,
+                );
+            } else {
+                p.out.fact(
+                    if installs {
+                        "Installs a module"
+                    } else {
+                        "Removes a module"
+                    },
+                    format!(
+                        "{module}, {what} (ERC-7579){}",
+                        if installs {
+                            format!(": {power}")
+                        } else {
+                            String::new()
+                        }
+                    ),
+                    basis,
+                );
+            }
+        } else if *t0 == topic("OwnershipTransferred(address,address)") && log.topics.len() >= 3 {
+            p.out.risk(
+                "Ownership of the account changes",
+                format!(
+                    "The account reports its owner changing from {} to {} (OwnershipTransferred): the new owner \
+                     controls it.",
+                    value::hex(&log.topics[1][12..]),
+                    value::hex(&log.topics[2][12..])
+                ),
+                p.simulated("the account's own OwnershipTransferred event in the run"),
+            );
+        }
+    }
 }
 
 /// keccak256("fallback_manager.handler.address"): where a Safe keeps its

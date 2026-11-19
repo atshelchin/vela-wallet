@@ -746,6 +746,28 @@ mod simulation {
     const ENTRY_POINT: &str = "0x0000000071727de22e5e9d8baf0edac6f37da032";
     /// A contract that overwrites slot 0 with its first argument.
     const OVERWRITES: &str = "0x9622942296229422962294229622942296229422";
+    /// On any call, sends everything it holds to SWEPT_TO: PUSH1 0 ×4
+    /// SELFBALANCE PUSH20 SWEPT_TO GAS CALL STOP.
+    const SWEEPER: &str = "0x5eee5eee5eee5eee5eee5eee5eee5eee5eee5eee";
+    const SWEPT_TO: &str = "0x4444444444444444444444444444444444444444";
+    /// Makes any call it is told to, for anyone: CALL(to = word 1, value =
+    /// word 2), as execute(address,uint256,bytes) lays them out.
+    const BACKDOOR: &str = "0xbacdbacdbacdbacdbacdbacdbacdbacdbacdbacd";
+    /// The backdoor, for CONTROLLER only: CALLER PUSH20 CONTROLLER EQ
+    /// PUSH1 0x1b JUMPI STOP JUMPDEST, then the backdoor's body.
+    const GATED: &str = "0x6a7e6a7e6a7e6a7e6a7e6a7e6a7e6a7e6a7e6a7e";
+    const CONTROLLER: &str = "0x6a1c0e5d2b7f9a3e4c8d1f2a3b4c5d6e7f809102";
+    /// owner() answers the account's slot 0; the backdoor obeys only that
+    /// owner: PUSH1 0 CALLDATALOAD PUSH1 0xe0 SHR PUSH4 owner() EQ PUSH1
+    /// 0x18 JUMPI CALLER PUSH1 0 SLOAD EQ PUSH1 0x24 JUMPI STOP; 0x18:
+    /// return SLOAD(0); 0x24: the backdoor's body.
+    const OWNED: &str = "0x0eed0eed0eed0eed0eed0eed0eed0eed0eed0eed";
+    /// A smart account that, on any call, installs MODULE as a validator
+    /// (ERC-7579's ModuleInstalled(1, MODULE)) and sets its EIP-1967
+    /// implementation to NEW_IMPL.
+    const TAKEN_OVER: &str = "0x7a4e07e17a4e07e17a4e07e17a4e07e17a4e07e1";
+    const MODULE: &str = "0x5b3a8c1d9e0f2a4b6c7d8e9f0a1b2c3d4e5f6a7b";
+    const NEW_IMPL: &str = "0x9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b";
     /// CREATE2 (salt 7) of its calldata as init code; returns the address.
     const FACTORY: &str = "0x7575757575757575757575757575757575757575";
     const FACTORY_CODE: &str = "0x36600060003760073660006000f560005260206000f3";
@@ -772,6 +794,54 @@ mod simulation {
                 // function (no PUSH0: the harness block predates it):
                 // PUSH1 4 CALLDATALOAD PUSH1 0 SSTORE STOP.
                 (OVERWRITES.into(), ("0x0".into(), "0x60043560005500".into())),
+                (
+                    SWEEPER.into(),
+                    (
+                        "0x0".into(),
+                        format!("0x600060006000600047{}{}5af100", "73", &SWEPT_TO[2..]),
+                    ),
+                ),
+                (
+                    BACKDOOR.into(),
+                    ("0x0".into(), "0x60006000600060006024356004355af100".into()),
+                ),
+                (
+                    TAKEN_OVER.into(),
+                    (
+                        "0x0".into(),
+                        // MSTORE(0, 1) MSTORE(0x20, MODULE)
+                        // LOG1(0, 0x40, ModuleInstalled) SSTORE(EIP-1967 slot, NEW_IMPL) STOP
+                        format!(
+                            "0x6001600052 73{} 602052 7f{} 60406000a1 73{} 7f{} 55 00",
+                            &MODULE[2..],
+                            &hex(&crate::clear_signing::value::keccak(
+                                b"ModuleInstalled(uint256,address)"
+                            ))[2..],
+                            &NEW_IMPL[2..],
+                            "360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+                        )
+                        .replace(' ', ""),
+                    ),
+                ),
+                (
+                    OWNED.into(),
+                    (
+                        "0x0".into(),
+                        "0x60003560e01c638da5cb5b1460185733600054146024570\
+                         05b60005460005260206000f35b60006000600060006024356004355af100"
+                            .replace(' ', ""),
+                    ),
+                ),
+                (
+                    GATED.into(),
+                    (
+                        "0x0".into(),
+                        format!(
+                            "0x3373{}14601b57005b60006000600060006024356004355af100",
+                            &CONTROLLER[2..]
+                        ),
+                    ),
+                ),
                 (
                     CALLS_ARBSYS.into(),
                     ("0x0".into(), "0x6000600060006000600060645af100".into()),
@@ -1358,6 +1428,160 @@ mod simulation {
         let sim = run(&mainnet);
         assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
         assert!(fact(&sim, "Chain rules").is_none());
+    }
+
+    fn delegating(delegate: &str) -> Value {
+        json!({ "method": "eth_sendTransaction", "params": [{
+            "from": SIGNER, "to": SIGNER, "data": "0x", "chainId": "0x1",
+            "authorizationList": [{ "address": delegate, "chainId": "0x1" }]
+        }] })
+    }
+
+    /// EIP-7702: the delegation applied (assumed), then probed. A sweeper
+    /// is caught by where the ETH it receives goes; a backdoor by obeying a
+    /// stranger; code that refuses everything shows as refusing.
+    #[test]
+    fn a_delegation_is_judged_by_what_its_code_does() {
+        let sweeper = run(&delegating(SWEEPER));
+        assert!(
+            sweeper
+                .unsupported
+                .iter()
+                .any(|u| u.title == "Delegation assumed"),
+            "{:?}",
+            sweeper.unsupported
+        );
+        let swept = sweeper
+            .risks
+            .iter()
+            .find(|r| r.title == "ETH sent to the account afterwards leaves it")
+            .expect("the sweeper is caught");
+        assert!(swept.detail.contains(&SWEPT_TO[2..]), "{}", swept.detail);
+        // The request itself already moves the signer's ETH out.
+        assert!(
+            sweeper
+                .heuristics
+                .iter()
+                .any(|h| h.title == "Assets leave your account and nothing comes back")
+        );
+
+        let backdoor = run(&delegating(BACKDOOR));
+        assert!(
+            backdoor
+                .risks
+                .iter()
+                .any(|r| r.title == "Anyone can make the account send its assets"),
+            "{:?}",
+            backdoor.risks
+        );
+        assert!(
+            fact(&backdoor, "ETH sent to it afterwards").is_some_and(|f| f.starts_with("stays"))
+        );
+
+        // Obeys only the address its code names: strangers are refused, the
+        // controller is not.
+        let gated = run(&delegating(GATED));
+        let controlled = gated
+            .risks
+            .iter()
+            .find(|r| r.title == "Another address can make the account send its assets")
+            .expect("the controller is caught");
+        assert!(
+            controlled.detail.contains(&CONTROLLER[2..]),
+            "{}",
+            controlled.detail
+        );
+        assert!(
+            !gated
+                .risks
+                .iter()
+                .any(|r| r.title == "Anyone can make the account send its assets")
+        );
+
+        // Obeys only the owner the account's storage names (its slot 0:
+        // 0x…1111 in this chain), found by asking owner().
+        let owned = run(&delegating(OWNED));
+        let by_owner = owned
+            .risks
+            .iter()
+            .find(|r| r.title == "Another address can make the account send its assets")
+            .expect("the owner is caught");
+        assert!(
+            by_owner.detail.contains("the account names as its owner"),
+            "{}",
+            by_owner.detail
+        );
+
+        let refuses = run(&delegating(REVERTS));
+        assert!(
+            fact(&refuses, "ETH sent to it afterwards")
+                .is_some_and(|f| f.starts_with("is refused"))
+        );
+        assert!(
+            fact(&refuses, "Orders from another address").is_some_and(|f| f.starts_with("refused"))
+        );
+        assert!(
+            refuses
+                .risks
+                .iter()
+                .all(|r| !r.title.contains("leaves it") && !r.title.starts_with("Anyone"))
+        );
+    }
+
+    /// A user operation that hands the account to someone else: a new
+    /// validator module, a new implementation, each read from the run.
+    #[test]
+    fn a_user_operation_that_takes_over_the_account_says_so() {
+        let request = json!({ "method": "eth_sendUserOperation", "params": [{
+            "sender": TAKEN_OVER, "nonce": "0x0", "callData": "0x12345678",
+            "callGasLimit": "0x10000", "verificationGasLimit": "0x10000", "preVerificationGas": "0x1",
+            "maxFeePerGas": "0x1", "maxPriorityFeePerGas": "0x1", "signature": "0x"
+        }, ENTRY_POINT] });
+        let sim = run(&request);
+        let risks = titles(&sim.risks);
+        assert!(
+            risks.contains(&"Installs a module that can act for the account"),
+            "{risks:?}"
+        );
+        assert!(
+            risks.contains(&"The account's implementation changes"),
+            "{risks:?}"
+        );
+        let module = sim
+            .risks
+            .iter()
+            .find(|r| r.title == "Installs a module that can act for the account")
+            .unwrap();
+        assert!(module.detail.contains(&MODULE[2..]) && module.detail.contains("a validator"));
+    }
+
+    /// An authorization to the zero address clears a delegation: no code is
+    /// handed the account, and none is probed.
+    #[test]
+    fn a_delegation_to_the_zero_address_clears_it() {
+        let zero = format!("0x{}", "0".repeat(40));
+        let request = delegating(&zero);
+        let sim = run(&request);
+        assert!(
+            sim.unsupported
+                .iter()
+                .any(|u| u.title == "Revocation assumed")
+        );
+        assert!(fact(&sim, "ETH sent to it afterwards").is_none());
+        let classified = crate::sign_request::classify(&request.to_string()).unwrap();
+        let report = super::super::report::report(&classified, &[]);
+        assert!(
+            !report
+                .risks
+                .iter()
+                .any(|r| r.title == "Delegates the account (EIP-7702)")
+        );
+        assert!(
+            report
+                .facts
+                .iter()
+                .any(|f| f.value.starts_with("clear the account's delegation"))
+        );
     }
 
     #[test]

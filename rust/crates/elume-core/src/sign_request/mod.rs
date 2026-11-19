@@ -29,7 +29,7 @@ mod hex;
 mod message;
 mod transaction;
 mod typed_data;
-mod user_op;
+pub(crate) mod user_op;
 
 #[cfg(test)]
 mod tests;

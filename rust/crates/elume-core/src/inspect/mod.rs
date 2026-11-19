@@ -27,6 +27,7 @@
 
 mod arguments;
 mod contracts;
+mod delegation;
 mod evidence;
 #[cfg(test)]
 mod flow_tests;
@@ -145,6 +146,12 @@ pub enum Event {
         /// For a Safe run that changed its implementation: what it runs now.
         #[facet(opaque)]
         implementation: Option<Shared<safe_exec::Implementation>>,
+        /// For an EIP-7702 delegation: the probes, run after the request.
+        #[facet(opaque)]
+        probe: Option<Shared<delegation::ProbeRun>>,
+        /// For a user operation carrying its signature: its validation.
+        #[facet(opaque)]
+        validation: Option<Shared<UserOpValidation>>,
     },
     #[serde(skip)]
     #[facet(skip)]
@@ -279,6 +286,25 @@ struct ChainReads {
     read: Option<Shared<Result<simulate::StateRead, String>>>,
 }
 
+/// The stand-in bundler: sends handleOps, and is its beneficiary.
+pub(crate) const BUNDLER: [u8; 20] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0b, 0xd1, 0xe5,
+];
+
+/// A user operation run through its EntryPoint (handleOps).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UserOpValidation {
+    /// Validation passed and the operation executed: whether the account's
+    /// call succeeded, and why not (its UserOperationRevertReason).
+    Ran {
+        succeeded: bool,
+        reason: Option<String>,
+    },
+    /// The EntryPoint refused it (FailedOp): why; the run shown is the
+    /// account's call alone, approximated.
+    Failed(String),
+}
+
 /// What a request is simulated as, and how far it is.
 #[derive(Debug, Clone)]
 pub(crate) struct SimState {
@@ -290,6 +316,10 @@ pub(crate) struct SimState {
     pub safe: Option<Shared<Result<safe_exec::SafeRun, safe_exec::NotRun>>>,
     /// The implementation the Safe run left, when it changed it.
     pub implementation: Option<Shared<safe_exec::Implementation>>,
+    /// For an EIP-7702 delegation: the probe run after the request.
+    pub probe: Option<Shared<delegation::ProbeRun>>,
+    /// For a user operation carrying its signature: its validation.
+    pub validation: Option<UserOpValidation>,
 }
 
 #[derive(Debug, Clone)]
@@ -300,6 +330,9 @@ pub(crate) enum SimPlan {
         signer: [u8; 20],
         calls: Vec<simulate::Call>,
         kind: SimKind,
+        /// A user operation carrying its signature: the bundler's
+        /// handleOps([op]) to the EntryPoint, and the operation's hash.
+        validation: Option<Box<(simulate::Call, [u8; 32])>>,
     },
     /// A transaction-like request this cannot simulate, and why.
     Unsupported(String),
@@ -308,6 +341,12 @@ pub(crate) enum SimPlan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SimKind {
     Transaction,
+    /// An EIP-7702 transaction: run with the sender's account delegated to
+    /// `delegate` (assumed: the request has no signed authorization), then
+    /// probed for what the delegate's code does with the account.
+    Delegation {
+        delegate: [u8; 20],
+    },
     /// wallet_sendCalls, run as calls sent by the account; `atomic` as the
     /// request states it (`atomicRequired`), `None` when it does not.
     Batch {
@@ -490,10 +529,14 @@ impl App for Inspect {
                 run,
                 simulation,
                 implementation,
+                probe,
+                validation,
             } => {
                 if let Some(sim) = sim_of(model, run) {
                     sim.phase = SimPhase::Done(simulation);
                     sim.implementation = implementation;
+                    sim.probe = probe;
+                    sim.validation = validation.map(|v| (*v.0).clone());
                 }
             }
             Event::SafeRead { run, safe } => {
@@ -677,6 +720,8 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             phase: SimPhase::Waiting,
             safe: None,
             implementation: None,
+            probe: None,
+            validation: None,
         });
     let chain_reads = match outcome.as_ref().map(|c| &c.request) {
         Ok(SignRequest::TypedData(td)) => signature::chain_plan(&td.json, &td.signer, fallback),
@@ -770,12 +815,18 @@ fn state_reads(
                 chain_id: Some(chain_id),
                 calls,
                 kind,
-                ..
+                signer,
+                validation,
             },
         ..
     }) = &last.simulation
     {
-        let (chain_id, calls) = (*chain_id, calls.clone());
+        let (chain_id, calls, signer, validation) =
+            (*chain_id, calls.clone(), *signer, validation.clone());
+        let delegate = match kind {
+            SimKind::Delegation { delegate } => Some(*delegate),
+            _ => None,
+        };
         let safe_tx = safe_tx.filter(|_| matches!(kind, SimKind::SafeTx { .. }));
         let settings = Settings {
             user_rpcs: user_rpc(&inputs.rpc)
@@ -793,6 +844,8 @@ fn state_reads(
                         run,
                         simulation: Shared(Arc::new(Simulation::failed(reason))),
                         implementation: None,
+                        probe: None,
+                        validation: None,
                     });
                     return;
                 }
@@ -831,8 +884,85 @@ fn state_reads(
                     }
                 }
             };
-            let simulation =
-                simulate::simulate(&ctx, &settings, chain_id, &calls, &assume, &at, &step).await;
+            // An EIP-7702 delegation, assumed applied to the sender.
+            let accounts = delegate.map_or_else(Vec::new, |d| {
+                vec![simulate::AssumedAccount {
+                    account: signer,
+                    code: Some(delegation::designator(d)),
+                    balance: None,
+                }]
+            });
+            let premises = simulate::Premises {
+                storage: assume,
+                accounts,
+            };
+            // A user operation with its signature: validation first, as the
+            // EntryPoint runs it; if it does not pass here, the call alone.
+            let (simulation, validated) = match validation {
+                Some(boxed) => {
+                    let (v, hash) = *boxed;
+                    let run =
+                        simulate::simulate(&ctx, &settings, chain_id, &[v], &premises, &at, &step)
+                            .await;
+                    match entry_point_outcome(&run, hash) {
+                        Ok(ran) => (run, Some(ran)),
+                        Err(why) => (
+                            simulate::simulate(
+                                &ctx, &settings, chain_id, &calls, &premises, &at, &step,
+                            )
+                            .await,
+                            Some(UserOpValidation::Failed(why)),
+                        ),
+                    }
+                }
+                None => (
+                    simulate::simulate(&ctx, &settings, chain_id, &calls, &premises, &at, &step)
+                        .await,
+                    None,
+                ),
+            };
+            // Then what the delegate does with the account, probed.
+            let probe = match delegate {
+                Some(d) if simulation.result.is_ok() && d != [0; 20] => {
+                    // The addresses its code names, and those the account
+                    // says own it once the request has run, as callers to
+                    // probe with.
+                    let mut controllers =
+                        simulate::read(&ctx, &settings, chain_id, &[], &[d], &at, &step)
+                            .await
+                            .map(|r| delegation::controllers(&r.accounts[0].code))
+                            .unwrap_or_default();
+                    let probes = delegation::premises(signer, d, chain_id);
+                    let mut asked = calls.clone();
+                    asked.extend(delegation::owner_queries(signer));
+                    let owners =
+                        simulate::probe(&ctx, &settings, chain_id, &asked, &probes, &at, &step)
+                            .await;
+                    let mut origins = vec!["its code names"; controllers.len()];
+                    for owner in delegation::owners_from(&owners, calls.len()) {
+                        if owner != signer && !controllers.contains(&owner) {
+                            controllers.push(owner);
+                            origins.push("the account names as its owner");
+                        }
+                    }
+                    let sim = simulate::probe(
+                        &ctx,
+                        &settings,
+                        chain_id,
+                        &delegation::calls(&calls, signer, &controllers),
+                        &probes,
+                        &at,
+                        &step,
+                    )
+                    .await;
+                    Some(Shared(Arc::new(delegation::ProbeRun {
+                        sim,
+                        controllers,
+                        origins,
+                    })))
+                }
+                _ => None,
+            };
             // Through the Safe, a changed implementation: its code, as the
             // run left it or as it was at the run's state.
             let implementation =
@@ -856,6 +986,8 @@ fn state_reads(
                 run,
                 simulation: Shared(Arc::new(simulation)),
                 implementation: implementation.map(|i| Shared(Arc::new(i))),
+                probe,
+                validation: validated.map(|v| Shared(Arc::new(v))),
             });
         }));
     }
@@ -1189,14 +1321,100 @@ fn execute_user_op_call(
     entry_point: [u8; 20],
     chain_id: Option<u64>,
 ) -> Result<Vec<u8>, String> {
-    use crate::erc4337::{PackedOp, execute_user_op, user_op_hash_v07, user_op_hash_v08};
-    use crate::sign_request::EntryPointVersion as V;
-    let unsupported = |why: &str| {
+    let (packed, hash) = packed_op(op, entry_point, chain_id).map_err(|why| {
         format!(
             "the callData uses executeUserOp, which the EntryPoint calls with the whole packed operation and its \
              hash; {why}"
         )
-    };
+    })?;
+    Ok(crate::erc4337::execute_user_op(&packed, hash))
+}
+
+/// What handleOps did with the operation: refused it (FailedOp), or ran
+/// it, the account's call succeeding or not by the EntryPoint's own
+/// UserOperationEvent.
+fn entry_point_outcome(run: &Simulation, hash: [u8; 32]) -> Result<UserOpValidation, String> {
+    let report = run
+        .result
+        .as_ref()
+        .map_err(|e| format!("the run did not complete ({e})"))?;
+    let topic = |s: &str| value::keccak(s.as_bytes());
+    match report.outcome.calls.first() {
+        Some(simulate::CallResult::Success { logs, .. }) => {
+            let event = logs
+                .iter()
+                .find(|l| {
+                    l.topics.first() == Some(&topic("UserOperationEvent(bytes32,address,address,uint256,bool,uint256,uint256)"))
+                        && l.topics.get(1) == Some(&hash)
+                })
+                .ok_or("handleOps emitted no UserOperationEvent for the operation")?;
+            let succeeded = event.data.get(63).is_some_and(|b| *b == 1);
+            let reason = logs
+                .iter()
+                .find(|l| {
+                    l.topics.first()
+                        == Some(&topic(
+                            "UserOperationRevertReason(bytes32,address,uint256,bytes)",
+                        ))
+                        && l.topics.get(1) == Some(&hash)
+                })
+                .and_then(|l| {
+                    // (nonce, bytes revertReason): the bytes after their offset and length.
+                    let n = usize::try_from(BigUint::from_bytes_be(l.data.get(64..96)?)).ok()?;
+                    Some(simulate::revert_reason(l.data.get(96..96 + n)?))
+                });
+            Ok(UserOpValidation::Ran { succeeded, reason })
+        }
+        Some(simulate::CallResult::Revert { output, .. }) => {
+            // FailedOp(uint256 opIndex, string reason) and
+            // FailedOpWithRevert(uint256 opIndex, string reason, bytes inner):
+            // each dynamic field found by its offset word.
+            let field = |o: &[u8], k: usize| -> Option<Vec<u8>> {
+                let at = 4 + usize::try_from(BigUint::from_bytes_be(
+                    o.get(4 + 32 * k..4 + 32 * k + 32)?,
+                ))
+                .ok()?;
+                let n = usize::try_from(BigUint::from_bytes_be(o.get(at..at + 32)?)).ok()?;
+                Some(o.get(at + 32..at + 32 + n)?.to_vec())
+            };
+            let reason = field(output, 1).and_then(|b| String::from_utf8(b).ok());
+            Err(match output.get(..4) {
+                Some([0x22, 0x02, 0x66, 0xb6]) => {
+                    format!("the EntryPoint refuses it: {}", reason.unwrap_or_else(|| "FailedOp".into()))
+                }
+                Some([0x65, 0xc8, 0xfd, 0x4d]) => format!(
+                    "the EntryPoint refuses it: {}{}",
+                    reason.unwrap_or_else(|| "FailedOpWithRevert".into()),
+                    field(output, 2)
+                        .map(|inner| match inner.get(..4) {
+                            // A paymaster that takes operations only from the
+                            // bundlers it allows: the stand-in is not one.
+                            Some([0x55, 0xd3, 0xab, 0x46]) => {
+                                " (BundlerNotAllowed: the paymaster takes operations only from bundlers it allows, \
+                                 and the stand-in bundler here is not one)"
+                                    .to_owned()
+                            }
+                            _ => format!(" ({})", simulate::revert_reason(&inner)),
+                        })
+                        .unwrap_or_default()
+                ),
+                _ => format!("handleOps reverts ({})", simulate::revert_reason(output)),
+            })
+        }
+        Some(other) => Err(format!("handleOps did not complete ({other:?})")),
+        None => Err("handleOps did not run".into()),
+    }
+}
+
+/// An operation as an EntryPoint v0.7+ packs it, and its hash.
+fn packed_op(
+    op: &crate::sign_request::UserOperation,
+    entry_point: [u8; 20],
+    chain_id: Option<u64>,
+) -> Result<(crate::erc4337::PackedOp, [u8; 32]), String> {
+    use crate::erc4337::{PackedOp, user_op_hash_v07, user_op_hash_v08};
+    use crate::sign_request::EntryPointVersion as V;
+    let unsupported = |why: &str| why.to_owned();
     let Some(version) = op.entry_point_version.filter(|v| *v != V::V06) else {
         return Err(unsupported(
             "the EntryPoint is not a known v0.7 or later deployment",
@@ -1242,7 +1460,7 @@ fn execute_user_op_call(
     .ok_or_else(|| {
         unsupported("an EIP-7702 sender's hash covers its delegate, which is not read here")
     })?;
-    Ok(execute_user_op(&packed, hash))
+    Ok((packed, hash))
 }
 
 /// The contract a canonical EntryPoint has call factories: its first
@@ -1275,10 +1493,18 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     "the transaction names no sender (from), and a simulation needs one".into(),
                 ));
             };
-            if !tx.authorizations.is_empty() {
+            // EIP-7702: the last authorization valid on this chain (chain 0:
+            // any) is the one the account ends with.
+            let chain = tx.chain_id.or(fallback);
+            let delegate = tx
+                .authorizations
+                .iter()
+                .rev()
+                .find(|a| a.chain_id == Some(0) || (a.chain_id.is_some() && a.chain_id == chain))
+                .and_then(|a| address(&a.address));
+            if !tx.authorizations.is_empty() && tx.to.is_none() {
                 return Some(SimPlan::Unsupported(
-                    "EIP-7702 authorizations are not simulated yet: the request carries no signed authorization to apply"
-                        .into(),
+                    "an EIP-7702 transaction must have a recipient (to)".into(),
                 ));
             }
             let to = match tx.to.as_deref() {
@@ -1289,6 +1515,8 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                 SimKind::Deployment {
                     nonce: gas(tx.nonce.as_deref()),
                 }
+            } else if let Some(delegate) = delegate {
+                SimKind::Delegation { delegate }
             } else {
                 SimKind::Transaction
             };
@@ -1304,6 +1532,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     ..simulate::Call::default()
                 }],
                 kind,
+                validation: None,
             })
         }
         SignRequest::Calls(batch) => {
@@ -1334,6 +1563,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                 kind: SimKind::Batch {
                     atomic: batch.atomic_required,
                 },
+                validation: None,
             })
         }
         SignRequest::UserOperation(op) => {
@@ -1390,6 +1620,24 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                 data: call_data,
                 ..simulate::Call::default()
             });
+            // With its signature, run as a bundler runs it: handleOps on the
+            // EntryPoint, validation and execution in one transaction.
+            let validation = op
+                .packed
+                .as_ref()
+                .filter(|p| p.signature.len() > 2)
+                .and_then(|_| packed_op(op, entry_point, op.chain_id.or(fallback)).ok())
+                .map(|(packed, hash)| {
+                    Box::new((
+                        simulate::Call {
+                            from: BUNDLER,
+                            to: Some(entry_point),
+                            data: crate::erc4337::handle_ops(&packed, BUNDLER),
+                            ..simulate::Call::default()
+                        },
+                        hash,
+                    ))
+                });
             Some(SimPlan::Calls {
                 chain_id: op.chain_id.or(fallback),
                 signer: sender,
@@ -1397,6 +1645,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                 kind: SimKind::UserOperation {
                     deploys: op.deploys_account,
                 },
+                validation,
             })
         }
         // A Safe transaction an owner signs: what the Safe would do once
@@ -1436,6 +1685,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     refund: call.refund,
                     delegate: call.delegate,
                 },
+                validation: None,
             })
         }
         _ => None,
@@ -1477,18 +1727,40 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
         }
     };
     match &classified.request {
-        SignRequest::Transaction(tx) => match (&tx.kind, &tx.to) {
-            (CallKind::ContractCall { selector }, Some(to)) => {
-                vec![slot(
+        SignRequest::Transaction(tx) => {
+            let mut slots = match (&tx.kind, &tx.to) {
+                (CallKind::ContractCall { selector }, Some(to)) => vec![slot(
                     "Called contract".into(),
                     tx.chain_id,
                     to,
                     selector.clone(),
                     tx.data.as_deref(),
-                )]
+                )],
+                _ => Vec::new(),
+            };
+            // Each EIP-7702 delegate: the code the account would run.
+            for auth in &tx.authorizations {
+                let zero = auth
+                    .address
+                    .trim_start_matches("0x")
+                    .chars()
+                    .all(|c| c == '0');
+                if !zero
+                    && !slots
+                        .iter()
+                        .any(|s| s.address.eq_ignore_ascii_case(&auth.address))
+                {
+                    slots.push(slot(
+                        "Delegate (EIP-7702)".into(),
+                        tx.chain_id,
+                        &auth.address,
+                        None,
+                        None,
+                    ));
+                }
             }
-            _ => Vec::new(),
-        },
+            slots
+        }
         SignRequest::Calls(batch) => batch
             .calls
             .iter()
@@ -1826,6 +2098,8 @@ mod tests {
 #[cfg(test)]
 mod benign_replay;
 #[cfg(test)]
+mod delegation_replay;
+#[cfg(test)]
 mod incident_replay;
 #[cfg(test)]
 mod incident_tests;
@@ -1833,3 +2107,5 @@ mod incident_tests;
 mod review_probes;
 #[cfg(test)]
 mod signature_tests;
+#[cfg(test)]
+mod userop_replay;

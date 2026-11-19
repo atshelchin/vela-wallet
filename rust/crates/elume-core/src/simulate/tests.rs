@@ -948,7 +948,7 @@ fn drive(node: &Node, calls: Vec<Call>) -> Simulation {
             &settings,
             1,
             &calls,
-            &[],
+            &Premises::default(),
             &At::Latest,
             Event::Progress,
         )

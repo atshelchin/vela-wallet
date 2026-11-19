@@ -21,7 +21,8 @@ bindings = [{ name = "ROOMS", class_name = "Room" }, { name = "GUARD", class_nam
 
 # Per-address rate limits (period is 10 or 60 seconds). Bindings are not inherited: [env.staging] repeats them.
 # These count per Cloudflare location and approximately: several times the limit can get through. Payments
-# submitted to /v1/x402/… are also counted exactly, by GUARD.
+# submitted to /v1/x402/… are also counted exactly, by GUARD: 30 a minute per address, and 120 a minute in all of
+# those the relayer sends a transaction for (the variables PAYMENTS_PER_ADDRESS and PAYMENTS_IN_ALL change them).
 [[ratelimits]]
 name = "LIMIT_READ"
 namespace_id = "3001"

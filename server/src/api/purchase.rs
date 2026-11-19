@@ -62,6 +62,24 @@ struct Purchase {
     prefer: Option<u64>,
     /// The wallet that submits payments and is paid the relay fee of those made on another network.
     relayer: Address,
+    /// Where the payments the relayer sends a transaction for are counted (`guard`), and whether this one was.
+    env: worker::Env,
+    scope: &'static str,
+    counted: std::cell::Cell<bool>,
+}
+
+/// Asked before the first transaction a request makes the relayer send: 429 when the relayer has sent for as
+/// many payments this minute as it does for everyone together. Payments that fail a check never get here, so
+/// they cannot keep others out. Money already on its way from another network is not held up by this.
+async fn may_spend(p: &Purchase) -> Result<(), ApiError> {
+    if p.counted.get() {
+        return Ok(());
+    }
+    if !crate::guard::spending_allowed(&p.env, p.scope).await {
+        return Err(ApiError::rate_limited());
+    }
+    p.counted.set(true);
+    Ok(())
 }
 
 pub async fn purchase(
@@ -131,12 +149,16 @@ pub async fn purchase(
         sources,
         prefer,
         relayer: x402::relayer_address(&key).ok_or_else(|| ApiError::internal("RELAYER_KEY is invalid"))?,
+        env: env.env().clone(),
+        scope: env.base(),
+        counted: std::cell::Cell::new(false),
     };
     match req.headers().get(x402::PAYMENT_SIGNATURE)? {
         None => quote(&purchase, None).await,
         Some(header) => {
             // A submitted payment can cost the relayer a transaction: these are counted exactly (`guard`), per
-            // address and in all. Sending the same payment again later is always safe.
+            // address here, and in all once one has passed every check (`may_spend`). Sending the same payment
+            // again later is always safe.
             let address = req.headers().get("CF-Connecting-IP")?.unwrap_or_default();
             if !crate::guard::payment_allowed(env.env(), env.base(), &address).await {
                 return Err(ApiError::rate_limited());
@@ -417,6 +439,7 @@ async fn settle(key: &str, p: &Purchase, header: &str) -> Result<Response, ApiEr
         ) {
             return quote(p, Some(("invalid_payment", "the paying account could not be created"))).await;
         }
+        may_spend(p).await?;
         transact(&p.network, key, relayer, *factory, calldata, x402::DEPLOY_GAS).await?;
     }
 
@@ -426,6 +449,7 @@ async fn settle(key: &str, p: &Purchase, header: &str) -> Result<Response, ApiEr
         Outcome::Returned(data) => decode::<Sub3Router::settleCall>(&data)?,
         Outcome::Reverted(data) => return quote(p, Some(x402::refusal(&data))).await,
     };
+    may_spend(p).await?;
     let (transaction, succeeded) = transact(&p.network, key, relayer, p.router, &call, x402::SETTLE_GAS).await?;
 
     // What happened is read from the contract, whatever the simulation said.
@@ -583,6 +607,7 @@ async fn settle_from(
                     return quote(p, Some(("invalid_payment", why))).await;
                 }
                 let sent = decode::<Sub3Portal::sendCall>(&data)?;
+                may_spend(p).await?;
                 let (transaction, succeeded) = transact(on, key, relayer, target, &call, gas).await?;
                 if !succeeded {
                     // The transaction this request ended up waiting for failed. That is not yet "nothing moved": it

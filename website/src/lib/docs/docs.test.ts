@@ -203,6 +203,33 @@ describe('llms.txt', () => {
 		expect(all).toContain("algorithms: ['EdDSA']");
 	});
 
+	it('says how agents buy, as a sandbox preview found through /v1/network, and how to pay only once', () => {
+		const start = raw.indexOf(
+			'## 7. Agents as customers: x402 purchase links (preview, sandbox only)'
+		);
+		const section = raw.slice(start, raw.indexOf('\n## 8. '));
+		expect(start).toBeGreaterThan(0);
+		for (const text of [
+			'`https://sub3.dev/sandbox/v1/x402/acme/app/credits?user=0x…[&units=1]`',
+			'only where `GET /v1/network` gives a `router`',
+			'not\nproduction',
+			'**Pay once per 402**',
+			'send the same signed payment again',
+			'pays at most $1',
+			'https://sub3.dev/examples/agent/README.md'
+		])
+			expect(section).toContain(text);
+		// The section never names a production purchase link.
+		expect(section).not.toMatch(/https:\/\/sub3\.dev\/v1\/x402/);
+		const all = blocks.map((b) => b.code).join('\n');
+		expect(all).toContain('function purchaseLinks');
+		expect(all).toContain('function charge');
+		// The agent itself is a tested example, served with its test.
+		expect(Object.keys(sources)).toContain('agent/agent.mjs');
+		expect(sources['agent/agent.mjs']).toContain('export async function signIn');
+		expect(sources['agent/agent.mjs']).toContain('export async function buy');
+	});
+
 	it('stays short enough to read in one fetch', () => {
 		expect(raw.split(/\s+/).length).toBeLessThan(6000);
 	});

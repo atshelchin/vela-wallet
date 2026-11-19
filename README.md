@@ -73,6 +73,7 @@ CI runs every suite in the first table.
 | API rules and transport vectors | `cd server && cargo test -p sub3-pair -p sub3-server --lib` |
 | Site: types, lint, unit (incl. ABI usage and docs snippets) | `cd website && npx svelte-check && npm run lint && npx vitest --run` |
 | Example integration | `cd examples/node && npm test` |
+| Reference agent (x402) | `cd examples/node && npm ci && cd ../agent && npm ci && npm test` |
 | CLI | `cd examples/cli && npm test` |
 | Indexer | `node --test tools/indexer/test/*.mjs` |
 | Interfaces agree | `node scripts/check-interfaces.mjs` |

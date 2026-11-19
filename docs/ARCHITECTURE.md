@@ -115,7 +115,8 @@ deployments/     <chainId>.json —— 每个环境的地址、salt、部署交�
 contracts/       Solidity + Foundry（src/ script/ test/）
 server/          Rust Worker：src/api（HTTP API）、src/relay.rs、pair/、pair-wasm/
 website/         SvelteKit：托管页、商户后台、接入文档（src/lib/docs）、scripts/dev.mjs（本地全栈）
-examples/        node/（可运行的完整接入示例）、cli/sub3.mjs（管理 CLI，也作为 /sub3.mjs 对外提供）
+examples/        node/（可运行的完整接入示例）、agent/（参考 agent：登录、遇到 402 用 x402 购买、重试）、
+                 cli/sub3.mjs（管理 CLI，也作为 /sub3.mjs 对外提供）
 tools/indexer/   事件索引器：从 Paid 等事件重建统计，并与链上统计对账
 tools/x402-experiment/  官方 x402 客户端对原型接口或真实 API 的端到端实验（本地链、Arc 测试网、staging）
 scripts/         仓库级检查（check-interfaces.mjs：ABI、部署地址与配置一致性）

@@ -233,7 +233,8 @@ The chain and contract of this environment.
 ```
 
 - `contract` is `null` until the contract is deployed on this chain.
-- `router` is the Sub3Router that buys for x402 payments (§2.9), or `null` where they are not offered.
+- `router` is the Sub3Router that buys for x402 payments (§2.9), or `null` where they are not offered (also where
+  a router is deployed and this environment has no relayer). An app hands out purchase links only where it is set.
 - `addEthereumChain` is the parameter object for a wallet's `wallet_addEthereumChain`.
 - `confirmations` is the number of confirmations this environment requires (at least 1).
 
@@ -512,6 +513,11 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
 - **x402 clients.** The stock `@x402/evm` client knows Arc's USDC, and by default pays at most $1 per payment
   unless its owner raises that limit: an item meant to be bought by any agent without configuration costs $1 or
   less.
+- **How an app and an agent use it** (informational; `/llms.txt` section 7, `examples/agent`). The app does not
+  implement x402 and gets no callback. Where `/v1/network` names a `router`, it answers its own "out of credits"
+  with links to this endpoint whose `user` is the signed-in address, and finds the purchase through `/v1/orders`
+  like any other. The agent is known to the app by its address: it signs in without a browser through
+  `/v1/auth/nonce` and `/v1/auth/verify` (§2.8), with the same key that signs its payments.
 
 ---
 
@@ -708,6 +714,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | Preview (§2.9): `/v1/network` names `router` only where purchases are really offered (a router and a relayer); the guide gained "Agents as customers" (`/llms.txt` section 7) and a reference agent (`/examples/agent/`) |
 | 2026-11-19 | Additive, **preview in the sandbox only**: x402 purchases (§2.9), `GET /v1/x402/{handle}/{product}/{item}`, through the new Sub3Router contract (`0xea8e…909f` on Arc Testnet; `interfaces/abi/Sub3Router.v1.json`); `/v1/network` gives `router`; errors 402 and 409 for that endpoint. Sub3Checkout is unchanged. Not offered in production |
 | 2026-11-17 | Additive: sign-in also accepts ERC-6492 signatures (smart accounts not deployed yet), checked with the ERC-6492 reference validator as a deployless call on the signed chain. The hosted pages offer the Vela web wallet (Vela Connect) beside browser and phone wallets |
 | 2026-11-12 | Additive: `/v1/stats` gives `registrationFees` and `blockNumber`; new `GET /v1/stats/merchants` (paged, per merchant) for the public statistics page at `/stats` |

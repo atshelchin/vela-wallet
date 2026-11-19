@@ -12,6 +12,7 @@ Create your handle and product in the dashboard first (sandbox: ${SANDBOX_SITE}/
 Runnable Node app: ${SITE}/examples/node/README.md
 Cloudflare Workers: ${SITE}/examples/cloudflare/README.md
 Testing without a wallet (fake sub3 API): ${SITE}/examples/testing/README.md
+An agent that buys by itself (x402; preview, sandbox only): ${SITE}/examples/agent/README.md
 Optional, advanced: automate setup with the CLI: ${SITE}/examples/create-product.md
 
 The Node app covers wallet sign-in (popup and redirect), checkout links, GET /v1/access with a short cache,

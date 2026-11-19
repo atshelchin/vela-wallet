@@ -229,6 +229,9 @@ async fn all_ids(
 fn network_info(env: &Scope<'_>) -> Result<Response, ApiError> {
     let network = chains::load(env)?;
     let environment = env.var("SUB3_ENVIRONMENT").ok().map(|v| v.to_string()).unwrap_or_else(|| "local".into());
+    // Named only where x402 purchases are really offered (`purchase`): apps decide from it whether to hand out
+    // purchase links, so a router without the key that pays its gas is not announced.
+    let router = network.router.filter(|_| env.secret("RELAYER_KEY").is_ok());
     let mut response = json_response(
         &json!({
             "environment": environment,
@@ -238,7 +241,7 @@ fn network_info(env: &Scope<'_>) -> Result<Response, ApiError> {
             "symbol": network.symbol,
             "decimals": network.decimals,
             "contract": network.contract,
-            "router": network.router,
+            "router": router,
             "explorer": network.explorer,
             "addEthereumChain": network.wallet,
             "confirmations": network.required_confirmations(),

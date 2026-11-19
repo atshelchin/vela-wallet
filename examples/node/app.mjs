@@ -3,10 +3,37 @@
 // (sqlite.mjs on Node, ledgerOn in a Durable Object); `header(name)` reads a lowercase request header.
 import { actionCost, allowanceFor, entitlements, premiumLevel } from './config.mjs';
 import { balances, finish, problem, reserve } from './ledger.mjs';
-import { afterCheckout, getAccess, sub3, syncPacks, verifySession } from './sub3.mjs';
+import { afterCheckout, getAccess, purchaseLinks, sub3, syncPacks, verifySession } from './sub3.mjs';
+
+// Takes what an action costs (`take` is the ledger's reserve; `items` reads the product's active items).
+// When the balance is short, packs paid for outside this page are credited first (an agent's x402 purchase,
+// another device), so a caller who has just paid is served on the retry. If it is still short, the 402 says
+// where an agent can buy more, and how many payments are still confirming: wait for those, never pay again.
+async function charge(config, db, user, items, take) {
+	try {
+		return take();
+	} catch (error) {
+		if (error.status !== 402) throw error;
+	}
+	const { pending } = await syncPacks(config, db, user);
+	try {
+		return take();
+	} catch (error) {
+		if (error.status !== 402) throw error;
+		const purchase = await purchaseLinks(config, await items(), user);
+		throw Object.assign(error, { details: { code: 'payment_required', pending, purchase } });
+	}
+}
 
 export function createApp(config, db) {
 	let catalog;
+
+	// The product's active items, from GET /v1/products, at most a minute old.
+	async function activeItems() {
+		if (!catalog || Date.now() - catalog.at > 60_000)
+			catalog = { at: Date.now(), product: await sub3(config, `/v1/products/${config.product}`) };
+		return catalog.product.items.filter((item) => item.active);
+	}
 
 	// The user's state for the page: their access, allowance left in this cycle and purchased credits.
 	// `sub3` is sub3's own answer (GET /v1/access), returned so the page can show where each number comes from.
@@ -23,11 +50,10 @@ export function createApp(config, db) {
 		if (method === 'GET' && path === '/.well-known/sub3.json')
 			return { merchant: config.product.split('/')[0], logo: '/logo.svg' };
 		if (method === 'GET' && path === '/api/config') {
-			if (!catalog || Date.now() - catalog.at > 60_000)
-				catalog = { at: Date.now(), product: await sub3(config, `/v1/products/${config.product}`) };
-			const items = catalog.product.items.filter((item) => item.active);
+			const items = await activeItems();
 			return {
 				site: config.site,
+				api: config.api, // where an agent signs in (POST /v1/auth/…); the same as `site` on sub3.dev
 				environment: config.environment,
 				// Set when one deployment serves both networks (examples/cloudflare): environment → its page.
 				...(config.networks && { networks: config.networks }),
@@ -72,7 +98,9 @@ export function createApp(config, db) {
 			const id = header('idempotency-key');
 			if (!/^[\w-]{8,100}$/.test(id ?? '')) throw problem(400, 'Send an Idempotency-Key header');
 			const input = { text: body.text, premium: body.premium === true, fail: body.fail === true };
-			const op = reserve(db, user, id, input, actionCost, can.cycle, can.allowance);
+			const op = await charge(config, db, user, activeItems, () =>
+				reserve(db, user, id, input, actionCost, can.cycle, can.allowance)
+			);
 			if (!op.fresh) {
 				if (op.state === 'reserved') throw problem(409, 'This action is still running');
 				return op.result;

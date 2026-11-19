@@ -1,5 +1,6 @@
 // Everything a backend needs from sub3: who the user is (the JWT from /login), what they may use
-// (GET /v1/access) and which credit packs they paid for (GET /v1/orders). Copy this file into any Node backend.
+// (GET /v1/access), which credit packs they paid for (GET /v1/orders) and where an agent can buy more
+// (x402 purchase links). Copy this file into any Node backend.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { creditOrder, ordersSeen, problem, setOrdersSeen } from './ledger.mjs';
 
@@ -94,6 +95,22 @@ export async function creditPack(config, db, user, order) {
 	)
 		throw problem(403, 'This order is not for this product and account');
 	return creditOrder(db, order);
+}
+
+// Where an agent can buy more credits without a browser: one x402 link per active pack, to GET with an x402
+// client (sub3 hosts them). None where sub3 does not offer x402 purchases: GET /v1/network has no `router`.
+export async function purchaseLinks(config, items, user) {
+	const { router } = await getNetwork(config);
+	if (!router) return [];
+	return items
+		.filter((item) => item.active && item.kind === 'pack')
+		.map(({ key, name, price, credits }) => ({
+			item: key,
+			name,
+			price,
+			credits,
+			url: `${config.api}/v1/x402/${config.product}/${key}?user=${user}`
+		}));
 }
 
 // Finds every order with `user` as beneficiary (GET /v1/orders, oldest first) and credits its packs once.

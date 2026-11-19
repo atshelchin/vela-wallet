@@ -66,5 +66,14 @@ test('a member gets in, a stranger does not, an outage is not "unpaid"', async (
 The Node example's tests ([`../node/test/http.test.mjs`](../node/test/http.test.mjs)) use this fake for
 sessions, the access cache, allowance cycles, upgrades, lifetime items and credit packs credited once.
 
+## With an agent
+
+`startFakeSub3({ x402: true, chainId: 5042002 })` also serves what an agent uses: sign-in by message
+(`POST /v1/auth/nonce`, `POST /v1/auth/verify`) and x402 purchase links (`GET /v1/x402/<handle>/<key>/<item>`),
+and `GET /v1/network` then names a `router`. A paid link records an order (and the membership or lifetime item)
+as a real purchase would, so your backend finds it through `/v1/orders`. The fake checks no signature and moves
+no money. Stock x402 clients pay only tokens they know, hence Arc Testnet's chain id. The reference agent's
+tests ([`../agent/test/agent.test.mjs`](../agent/test/agent.test.mjs)) run a whole purchase this way.
+
 The fake checks nothing on chain. Before going live, also try the real thing once on the sandbox
 (https://sub3.dev/sandbox, free test USDC from https://faucet.circle.com).

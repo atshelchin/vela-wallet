@@ -61,6 +61,8 @@ jobs:
       - run: npm ci && npm test
         working-directory: examples/node
       - run: npm ci && npm test
+        working-directory: examples/agent
+      - run: npm ci && npm test
         working-directory: examples/cli
 
   server:

@@ -59,7 +59,7 @@ export class Ledger extends DurableObject {
 		} catch (error) {
 			if (!error.status) console.error(error);
 			return Response.json(
-				{ error: error.status ? error.message : 'Something went wrong' },
+				{ error: error.status ? error.message : 'Something went wrong', ...error.details },
 				{ status: error.status ?? 500 }
 			);
 		}

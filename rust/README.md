@@ -700,6 +700,26 @@ shows about it, and what stays unknown, each with its basis
   token's own *claim*), whether the spender has code, and deadlines against
   the block's time. A failed read shows nothing but why. What the chain
   answered is removed from the unknowns; the rest stays listed.
+- **A CoW order's app data** (`inspect/app_data.rs`). The order signs only
+  `appData`, a hash: in CoW's format, the keccak256 of the app data
+  document's exact UTF-8 bytes (the zero hash names no document). The
+  document is read from the bytes alone, wherever they came from: one the
+  user supplies (the app data field) first, then, only if none supplied is
+  the signed one, CoW's API (`GET https://api.cow.fi/<network>/api/v1/app_data/<hash>`,
+  from the browser, sending that hash and nothing else; each request and
+  its answer are shown). Nothing from either is evidence until its hash,
+  computed here, equals the signed one: a document missing (CoW's API
+  usually gets it with the order, after signing), refused, unreadable, or
+  hashing to something else leaves hooks and fees **undetermined, never
+  "none"**; the API's `{}` for the zero hash is named as its convention,
+  not read as a document. A verified document gives its hooks (before and
+  after the trades: target, gas limit, call data, each call read by the
+  permission scan), its partner fee and its other metadata keys
+  (uninterpreted). Hooks run through a HooksTrampoline CoW's services choose
+  (`0x60bf…8006` in every settlement checked, an earlier one `0x01dc…0574`),
+  with its permissions, not the signer's; the settlement contract does not
+  check that they ran. A hook carrying a permit of the signer's to another
+  spender than CoW's vault relayer is a risk.
 - **A Safe transaction** is also simulated through the Safe's own
   `execTransaction` (`inspect/safe_exec.rs`), sent by the signer (standing
   in for whoever executes it), on the state of one block: the Safe's
@@ -822,6 +842,21 @@ is named, not judged.
   and kept as a regression test (`inspect/review_probes.rs`); on every probe
   input, the digest elume shows now equals MetaMask's (and viem's, and
   ethers' where ethers honours the declared domain), or elume refuses.
+- Ten CoW orders settled on mainnet (`rust/tools/sim-replay/cow-app-data.mjs`,
+  `fixtures/signatures/cow_app_data.json`): each rebuilt as the typed data
+  its owner signed (the signature recovers to the owner; the digest is
+  ethers'), with its app data document's bytes: hooks with a permit (both
+  the signer's own, to the vault relayer: no risk), other pre- and
+  post-hooks, none, and the zero appData. The same reading from the
+  document supplied and from CoW's API; undetermined for a 404, no answer,
+  another status, an answer without the document, another document (one
+  without hooks included), a supplied document that is not the signed one
+  (then the API's, which is, used); a pasted trailing newline accepted (the
+  bytes inside hash); a permit to another spender in a hook named; hooks not
+  in CoW's format and a document that is not JSON undetermined. Through the
+  app: the API is asked with the hash alone, not at all when the supplied
+  document verifies, and "What the app data says" leaves the unknowns only
+  once a document verifies.
 - Fourteen realistic and hostile requests (`inspect/fixtures/signatures/`),
   each digest equal to ethers' (`digests.json`), each with its expected
   grants, risks and unknowns.

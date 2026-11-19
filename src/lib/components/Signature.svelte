@@ -95,6 +95,50 @@
 		</section>
 	{/if}
 
+	{#if section.app_data}
+		{@const app = section.app_data}
+		<section data-testid="app-data">
+			<h4>The order's app data (what its signed appData hash names)</h4>
+			{#if app.requests.length > 0}
+				<h5>Asked outside for it</h5>
+				{@render facts(app.requests)}
+			{/if}
+			{#if app.status.kind === 'Pending'}
+				<p role="status" data-testid="progress">{app.status.step}</p>
+			{:else}
+				{@render facts(app.facts)}
+				{#each app.hooks as hook, i (i)}
+					<section class="grant" data-testid="hook">
+						<h5>
+							{hook.phase === 'pre' ? 'Before the trades' : 'After the trades'}: {hook.target}
+						</h5>
+						<p>
+							Gas limit {hook.gas_limit}; call data {hook.data}{#if hook.dapp_id}; from {hook.dapp_id}{/if}
+						</p>
+						{#if hook.findings.length > 0}
+							<ul>
+								{#each hook.findings as f, j (j)}
+									<li><strong>{f.title}</strong>: {f.detail} <Provenance basis={f.basis} /></li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
+				{/each}
+				{#if app.risks.length > 0}
+					{@render findings(
+						'Potential risks (read from the app data)',
+						app.risks,
+						'',
+						'app-data-risks'
+					)}
+				{/if}
+				{#if app.undetermined.length > 0}
+					{@render findings('Undetermined', app.undetermined, '', 'app-data-undetermined')}
+				{/if}
+			{/if}
+		</section>
+	{/if}
+
 	{#if section.effects.length > 0}
 		{@render findings(
 			'Effects of the approved call (what it does, not a risk in itself)',

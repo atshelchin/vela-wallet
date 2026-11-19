@@ -96,6 +96,23 @@
 				No auditor is trusted by default. Without one, every descriptor is shown as a preview.
 			</p>
 		</fieldset>
+		<fieldset>
+			<legend>CoW order app data</legend>
+			<label>
+				The app data document, if the page that asks for the signature shows it (optional)
+				<textarea
+					spellcheck="false"
+					rows="3"
+					placeholder={'{"appCode":"…","metadata":{…},"version":"…"}'}
+					value={view.app_data}
+					oninput={(e) => inspect.dispatch(InspectEvent.appDataChanged(e.currentTarget.value))}
+				></textarea>
+			</label>
+			<p class="muted hint">
+				Used only if its keccak256 is the order's signed appData. Otherwise CoW's API is asked, with
+				that hash alone, and its answer is used only if it hashes to the same.
+			</p>
+		</fieldset>
 		{#if view.settings_error}
 			<p class="error-text" role="alert">{view.settings_error}</p>
 		{/if}

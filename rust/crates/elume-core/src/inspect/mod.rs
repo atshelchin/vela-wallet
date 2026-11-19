@@ -25,6 +25,7 @@
 //!
 //! Nothing in the view is, or may read as, a verdict that a request is safe.
 
+mod app_data;
 mod arguments;
 mod contracts;
 mod delegation;
@@ -53,7 +54,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::clear_signing::{self as cs, DescriptorSource, Index, value};
 use crate::contract_source::{
-    self, CompileMode, CompileRequest, ContractCheck, HttpGet, ProxyView, RpcCall, Settings, Step,
+    self, CompileMode, CompileRequest, ContractCheck, HttpGet, HttpResponse, ProxyView, RpcCall,
+    Settings, Step,
 };
 use crate::nested;
 use crate::readable::{self, Live, Readable};
@@ -82,6 +84,10 @@ pub enum Event {
     /// The ERC-8176 auditors whose attestations the user trusts: addresses,
     /// separated by commas or whitespace (empty: none).
     AuditorsChanged(String),
+    /// A CoW order's app data document, as the page asking for the
+    /// signature holds it (empty: none): used if it hashes to the signed
+    /// appData, before CoW's API is asked.
+    AppDataChanged(String),
     /// Read state at this block instead of the latest (empty: the latest),
     /// or, given a transaction hash, just before that transaction in its
     /// block: for the simulation and the signature's chain reads, to see a
@@ -174,6 +180,14 @@ pub enum Event {
         #[facet(opaque)]
         read: Shared<Result<simulate::StateRead, String>>,
     },
+    /// Core-internal: CoW's API answered for a CoW order's app data.
+    #[serde(skip)]
+    #[facet(skip)]
+    AppDataFetched {
+        run: u64,
+        #[facet(opaque)]
+        response: Shared<HttpResponse>,
+    },
 }
 
 /// A core-internal payload, compared by identity.
@@ -207,6 +221,8 @@ pub struct ViewModel {
     pub rpc: String,
     pub compile_mode: CompileMode,
     pub auditors: String,
+    /// A CoW order's app data document, pasted (empty: none).
+    pub app_data: String,
     /// The block to read state at (empty: the latest).
     pub at_block: String,
     /// Why the chain, RPC or auditors field cannot be used, if it cannot.
@@ -241,6 +257,7 @@ struct Inputs {
     rpc: String,
     compile_mode: CompileMode,
     auditors: String,
+    app_data: String,
     at_block: String,
 }
 
@@ -252,6 +269,7 @@ impl Default for Inputs {
             rpc: String::new(),
             compile_mode: CompileMode::Browser,
             auditors: String::new(),
+            app_data: String::new(),
             at_block: String::new(),
         }
     }
@@ -269,6 +287,18 @@ struct Inspection {
     simulation: Option<SimState>,
     /// For typed data in a known format: what is read on chain about it.
     chain_reads: Option<ChainReads>,
+    /// For a CoW order: its app data document, and where it is sought.
+    app_data: Option<AppDataFetch>,
+}
+
+/// A CoW order's app data: the signed hash, and CoW's API, if asked.
+#[derive(Debug)]
+struct AppDataFetch {
+    signed: [u8; 32],
+    signer: [u8; 20],
+    /// The URL asked, or why none was.
+    url: Result<String, String>,
+    response: Option<Shared<HttpResponse>>,
 }
 
 /// What "state at" names.
@@ -450,6 +480,7 @@ impl App for Inspect {
             Event::RpcChanged(rpc) => model.inputs.rpc = rpc,
             Event::CompileModeChanged(mode) => model.inputs.compile_mode = mode,
             Event::AuditorsChanged(auditors) => model.inputs.auditors = auditors,
+            Event::AppDataChanged(doc) => model.inputs.app_data = doc,
             Event::AtBlockChanged(block) => model.inputs.at_block = block,
             Event::Inspect => return inspect(model),
             Event::Clear => {
@@ -565,6 +596,13 @@ impl App for Inspect {
                     reads.read = Some(read);
                 }
             }
+            Event::AppDataFetched { run, response } => {
+                if run == model.run
+                    && let Some(a) = model.last.as_mut().and_then(|l| l.app_data.as_mut())
+                {
+                    a.response = Some(response);
+                }
+            }
         }
         render()
     }
@@ -577,6 +615,7 @@ impl App for Inspect {
             rpc: inputs.rpc.clone(),
             compile_mode: inputs.compile_mode,
             auditors: inputs.auditors.clone(),
+            app_data: inputs.app_data.clone(),
             at_block: inputs.at_block.clone(),
             settings_error: settings_error(inputs),
             can_inspect: !inputs.request.trim().is_empty() && settings_error(inputs).is_none(),
@@ -615,6 +654,22 @@ impl App for Inspect {
                         // What the chain answered is no longer unknown.
                         sig.unknowns.retain(|u| !chain.answered.contains(&u.title));
                         sig.chain = Some(chain);
+                        if let Some(a) = model.last.as_ref().and_then(|l| l.app_data.as_ref()) {
+                            let api = match (&a.url, &a.response) {
+                                (Err(why), _) => app_data::Api::NotAsked(why.clone()),
+                                (Ok(url), None) => app_data::Api::Pending { url },
+                                (Ok(url), Some(r)) => app_data::Api::Answered {
+                                    url,
+                                    response: &r.0,
+                                },
+                            };
+                            let supplied = model.last.as_ref().map(|l| l.inputs.app_data.as_str());
+                            let view = app_data::view(&a.signed, a.signer, supplied, &api);
+                            if view.verified {
+                                sig.unknowns.retain(|u| u.title != "What the app data says");
+                            }
+                            sig.app_data = Some(view);
+                        }
                         // A DELEGATECALL to Safe's own library, known by its code.
                         if let (Some(r), SignRequest::TypedData(td)) = (reads, &classified.request)
                             && let Some(Ok(read)) = r.read.as_ref().map(|x| &*x.0)
@@ -732,6 +787,52 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         step: None,
         read: None,
     });
+    // A CoW order's app data: the document supplied here first; CoW's API
+    // only when none supplied is the signed one (the request sends the
+    // signed hash, nothing else).
+    let app_data = match outcome.as_ref().map(|c| &c.request) {
+        Ok(SignRequest::TypedData(td)) => {
+            signature::cow_app_data(&td.json, fallback).and_then(|(signed, chain)| {
+                let signer = value::address(&td.signer)?;
+                let supplied_ok = !inputs.app_data.trim().is_empty()
+                    && app_data::view(
+                        &signed,
+                        signer,
+                        Some(&inputs.app_data),
+                        &app_data::Api::NotAsked(String::new()),
+                    )
+                    .verified;
+                let url = if signed == [0; 32] {
+                    Err("the signed appData is zero: there is no document to ask for".to_owned())
+                } else if supplied_ok {
+                    Err("the app data supplied here is the signed one".to_owned())
+                } else {
+                    match chain {
+                        None => Err("the request names no chain".to_owned()),
+                        Some(c) => app_data::api_url(c, &signed)
+                            .ok_or_else(|| format!("elume does not know CoW's API for chain {c}")),
+                    }
+                };
+                Some(AppDataFetch {
+                    signed,
+                    signer,
+                    url,
+                    response: None,
+                })
+            })
+        }
+        _ => None,
+    };
+    if let Some(AppDataFetch { url: Ok(url), .. }) = &app_data {
+        let url = url.clone();
+        commands.push(Command::new(move |ctx| async move {
+            let response = ctx.request_from_shell(HttpGet { url }).await;
+            ctx.send_event(Event::AppDataFetched {
+                run,
+                response: Shared(Arc::new(response)),
+            });
+        }));
+    }
     model.last = Some(Inspection {
         inputs,
         outcome,
@@ -740,6 +841,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         readings,
         simulation,
         chain_reads,
+        app_data,
     });
     let Some(last) = model.last.as_ref() else {
         return Command::all(commands);
@@ -1941,6 +2043,118 @@ mod tests {
         let cmd = Inspect.update(Event::Inspect, &mut model);
         let view = Inspect.view(&model);
         (model, view, cmd)
+    }
+
+    /// A real CoW order with hooks (fixtures/signatures/cow_app_data.json):
+    /// its request, and its app data document.
+    fn cow_order() -> (String, String, String) {
+        let path = format!(
+            "{}/src/inspect/fixtures/signatures/cow_app_data.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let c = v["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "permit-hook-1")
+            .unwrap()
+            .clone();
+        let request = serde_json::json!({
+            "method": "eth_signTypedData_v4",
+            "params": [c["signer"], serde_json::to_string(&c["typed"]).unwrap()]
+        });
+        (
+            request.to_string(),
+            c["fullAppData"].as_str().unwrap().to_owned(),
+            c["typed"]["message"]["appData"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        )
+    }
+
+    fn app_data_view(model: &Model) -> (app_data::AppDataView, Vec<String>) {
+        let ResultView::Classified(report) = Inspect.view(model).result else {
+            panic!()
+        };
+        let sig = report.signature.unwrap();
+        (
+            sig.app_data.unwrap(),
+            sig.unknowns.into_iter().map(|u| u.title).collect(),
+        )
+    }
+
+    fn cow_requests(cmd: &mut Command<Effect, Event>) -> Vec<String> {
+        cmd.effects()
+            .filter_map(|e| match e {
+                Effect::Http(r) if r.operation.url.starts_with("https://api.cow.fi/") => {
+                    Some(r.operation.url.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_cow_orders_app_data_is_sought_and_verified() {
+        let (request, doc, hash) = cow_order();
+        // Nothing supplied: CoW's API is asked, with the signed hash alone.
+        let (mut model, _, mut cmd) = inspect_input(&request);
+        assert_eq!(
+            cow_requests(&mut cmd),
+            [format!("https://api.cow.fi/mainnet/api/v1/app_data/{hash}")]
+        );
+        let (v, unknowns) = app_data_view(&model);
+        assert!(matches!(v.status, SectionStatus::Pending { .. }) && !v.verified);
+        assert!(unknowns.contains(&"What the app data says".to_owned()));
+        // Its answer, once it hashes to the signed appData: read.
+        let run = model.run;
+        let answer = |body: String| Event::AppDataFetched {
+            run,
+            response: Shared(Arc::new(HttpResponse::Ok { status: 200, body })),
+        };
+        let _ = Inspect.update(
+            answer(serde_json::json!({ "fullAppData": doc }).to_string()),
+            &mut model,
+        );
+        let (v, unknowns) = app_data_view(&model);
+        assert!(v.verified && v.hooks.len() == 1, "{v:?}");
+        assert!(!unknowns.contains(&"What the app data says".to_owned()));
+        // Another document from the API, one without hooks: not read.
+        let _ = Inspect.update(
+            answer(r#"{"fullAppData":"{\"metadata\":{}}"}"#.into()),
+            &mut model,
+        );
+        let (v, unknowns) = app_data_view(&model);
+        assert!(!v.verified && v.hooks.is_empty());
+        assert!(unknowns.contains(&"What the app data says".to_owned()));
+        assert!(
+            v.undetermined
+                .iter()
+                .any(|u| u.title == "Whether the order has hooks")
+        );
+
+        // Supplied, and the signed one: used, and nothing is asked outside.
+        let mut model = Model::default();
+        let _ = Inspect.update(Event::InputChanged(request.clone()), &mut model);
+        let _ = Inspect.update(Event::AppDataChanged(format!("{doc}\n")), &mut model);
+        let mut cmd = Inspect.update(Event::Inspect, &mut model);
+        assert!(cow_requests(&mut cmd).is_empty());
+        let (v, _) = app_data_view(&model);
+        assert!(
+            v.verified
+                && v.requests[0]
+                    .value
+                    .starts_with("not asked: the app data supplied here is the signed one")
+        );
+        // Supplied but not the signed one: the API is asked all the same.
+        let mut model = Model::default();
+        let _ = Inspect.update(Event::InputChanged(request), &mut model);
+        let _ = Inspect.update(Event::AppDataChanged("{}".into()), &mut model);
+        let mut cmd = Inspect.update(Event::Inspect, &mut model);
+        assert_eq!(cow_requests(&mut cmd).len(), 1);
     }
 
     const ERC20_CALL: &str = r#"{"method":"eth_sendTransaction","params":[{"to":"0x7a250d5630b4cf539739df2c5dacb4c659f2488d","data":"0x38ed1739","chainId":"0x1"}]}"#;

@@ -41,6 +41,9 @@ pub struct SignatureSection {
     /// What was read on chain about it, kept apart; `None` until the view
     /// attaches it.
     pub chain: Option<ChainView>,
+    /// A CoW order's app data document, verified against the signed hash;
+    /// `None` for anything else.
+    pub app_data: Option<super::app_data::AppDataView>,
 }
 
 /// One permission: its values, then what it lets someone do.
@@ -453,6 +456,7 @@ impl Out {
             effects: self.effects,
             unknowns: self.unknowns,
             chain: None,
+            app_data: None,
         }
     }
 }
@@ -1940,8 +1944,9 @@ fn cow(m: &Msg, domain: &Value, s: &mut Out) {
     }
     s.unknown(
         "What the app data says",
-        "App data is the hash of a document kept off chain; it can carry hooks run around the settlement. Its \
-         contents are not fetched here.",
+        "App data is the hash of a document kept off chain; it can carry hooks run around the settlement and a \
+         partner fee. What it says is read only from a document whose hash, computed here, is the signed one (see \
+         the app data section).",
     );
     s.unknown(
         "Whether the tokens can move",
@@ -2188,6 +2193,23 @@ fn permit2_inline(at: [u8; 20]) -> &'static str {
 
 fn address_of(v: &Value) -> Option<[u8; 20]> {
     v.as_str().and_then(value::address)
+}
+
+/// A CoW order's signed app data and its chain (the domain's, or
+/// `fallback`), for the app data section; `None` for anything else.
+pub(crate) fn cow_app_data(json: &str, fallback: Option<u64>) -> Option<([u8; 32], Option<u64>)> {
+    let typed: Value = serde_json::from_str(json).ok()?;
+    let hashes = eip712::hash(&typed).ok()?;
+    if hashes.primary_type.as_deref().and_then(Format::of) != Some(Format::Cow) {
+        return None;
+    }
+    let raw = value::decode_hex(typed["message"]["appData"].as_str()?)?;
+    let signed: [u8; 32] = raw.try_into().ok()?;
+    let chain = typed["domain"]
+        .get("chainId")
+        .and_then(value::chain_id)
+        .or(fallback);
+    Some((signed, chain))
 }
 
 /// What to read for this typed data, on its domain's chain (or `fallback`).

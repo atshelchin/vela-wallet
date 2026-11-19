@@ -35,7 +35,9 @@ use crux_core::command::CommandContext;
 use num_bigint::{BigInt, BigUint};
 use serde_json::{Value, json};
 
-pub use effects::{Movement, Net, abi_string, movements, net_changes, revert_reason, unrecognized};
+pub use effects::{
+    Movement, Net, PERMIT2, abi_string, movements, net_changes, revert_reason, unrecognized,
+};
 pub use evm::spec;
 pub use position::{At, Overlay, Position, fold, position};
 
@@ -400,6 +402,9 @@ pub struct Report {
     pub allowances: Vec<Granted<BigUint>>,
     /// After the calls, for each `ApprovalForAll`: `isApprovedForAll(owner, operator)`.
     pub operators: Vec<Granted<bool>>,
+    /// After the calls, for each Permit2 allowance an event reports:
+    /// Permit2's `allowance(owner, token, spender)`, its amount and expiration.
+    pub permit2: Vec<Granted<(BigUint, BigUint)>>,
 }
 
 /// What a token's code answers, after the calls, about a grant its events report.
@@ -780,6 +785,7 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
         balances_truncated: false,
         allowances: Vec::new(),
         operators: Vec::new(),
+        permit2: Vec::new(),
     };
     if probe_tokens {
         ctx.send_event(progress(Progress::ReadingBalances));
@@ -1007,6 +1013,30 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
             .into_iter()
             .take(MAX_BALANCE_PROBES)
             .collect();
+        // Permit2 allowances, read back from Permit2 itself.
+        let permit2: Vec<([u8; 20], [u8; 20], [u8; 20])> = moves
+            .iter()
+            .filter_map(|m| match m {
+                Movement::Permit2Allowance {
+                    token,
+                    owner,
+                    spender,
+                    ..
+                } => Some((*token, *owner, *spender)),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .take(MAX_BALANCE_PROBES)
+            .collect();
+        let permit2_probes = permit2.iter().map(|(token, owner, spender)| {
+            let mut data = value::keccak(b"allowance(address,address,address)")[..4].to_vec();
+            for x in [owner, token, spender] {
+                data.extend([0u8; 12]);
+                data.extend(x);
+            }
+            probe_call(effects::PERMIT2, data)
+        });
         let grant_probes: Vec<Call> = grants
             .iter()
             .map(|(for_all, token, owner, grantee)| {
@@ -1017,6 +1047,7 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
                 };
                 probe_call(*token, two_addresses(selector, *owner, *grantee))
             })
+            .chain(permit2_probes)
             .collect();
 
         // Before: on the state alone, balances then metadata.
@@ -1059,6 +1090,27 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
                     after: value,
                 });
             }
+        }
+        for (k, (token, owner, spender)) in permit2.iter().enumerate() {
+            // (uint160 amount, uint48 expiration, uint48 nonce), each in range.
+            let words = after
+                .as_ref()
+                .and_then(|a| a.probes.get(balance_probes.len() + grants.len() + k))
+                .and_then(Option::as_ref)
+                .filter(|o| o.len() == 96)
+                .map(|o| {
+                    (
+                        BigUint::from_bytes_be(&o[..32]),
+                        BigUint::from_bytes_be(&o[32..64]),
+                    )
+                })
+                .filter(|(n, e)| n.bits() <= 160 && e.bits() <= 48);
+            report.permit2.push(Granted {
+                token: *token,
+                owner: *owner,
+                grantee: *spender,
+                after: words,
+            });
         }
         for (i, (token, holder)) in pairs.iter().enumerate() {
             report.balances.push(TokenBalance {

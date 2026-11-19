@@ -3301,3 +3301,34 @@ fn other_chains_replay_as_their_traces_record() {
         );
     }
 }
+
+#[test]
+fn permit2_allowance_events_count_only_from_permit2() {
+    let approval = keccak(b"Approval(address,address,address,uint160,uint48)");
+    let permit = keccak(b"Permit(address,address,address,uint160,uint48,uint48)");
+    let data = [word(5), word(1_900_000_000)].concat();
+    let at = |address: [u8; 20], first: [u8; 32], data: Vec<u8>| Log {
+        address,
+        topics: vec![first, key(FROM), key(TOKEN), key(TO)],
+        data,
+    };
+    let logs = [
+        at(PERMIT2, approval, data.clone()),
+        at(PERMIT2, permit, [data.clone(), word(3).to_vec()].concat()),
+        // The same events from anything else: not Permit2's.
+        at(TOKEN, approval, data.clone()),
+        // Malformed: a Permit's data without its nonce.
+        at(PERMIT2, permit, data.clone()),
+    ];
+    let moves = movements(&logs);
+    assert_eq!(moves.len(), 2, "{moves:?}");
+    for m in &moves {
+        assert!(matches!(
+            m,
+            Movement::Permit2Allowance { token, owner, spender, amount, expiration }
+                if *token == TOKEN && *owner == FROM && *spender == TO
+                    && *amount == BigUint::from(5u8) && *expiration == BigUint::from(1_900_000_000u32)
+        ));
+    }
+    assert_eq!(unrecognized(&logs), 2);
+}

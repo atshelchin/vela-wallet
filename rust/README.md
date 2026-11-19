@@ -192,7 +192,11 @@ once; run again, until a run needs nothing new. Only that run counts.
   observed state changes (native balances from the state, token balances by
   `balanceOf` before and after); token movements as events report them;
   observed problems; heuristics (allowances and operators, read back with
-  `allowance()` / `isApprovedForAll()` where the token answers; assets
+  `allowance()` / `isApprovedForAll()` where the token answers; Permit2
+  allowances, from Permit2's own `Approval` and `Permit` events at its
+  canonical address, read back with Permit2's `allowance(owner, token,
+  spender)`, amount and expiration; an allowance spent within the same
+  transaction, so none is left, is not one; assets
   leaving with nothing back; events that disagree with balances, as
   fee-on-transfer, rebasing or lying tokens show); and the execution
   semantics not modelled.
@@ -776,11 +780,16 @@ from the request alone, for transactions, batch calls, user operations'
 output:
 
 - **risk indicators**: control handed to someone: allowances (`approve`,
-  `increaseAllowance`; unlimited in effect from 2^128 raw units), approval
+  `increaseAllowance`; unlimited in effect from 2^128 raw units), permits
+  submitted in the call (EIP-2612's and DAI's `permit`, naming whose tokens
+  they are when the owner is not the sender; a router's `selfPermit`
+  family), Permit2 allowances (`approve`, `permit` with one or several),
+  approval
   for a whole collection, ownership and admin changes, upgrades, delegates
   (`updateDelegate`), roles;
 - **effects**: what the request does that is not a grant: assets sent to
-  another address. An effect is a fact about the request, not in itself a
+  another address, including through Permit2 (`permitTransferFrom`, with a
+  witness or not, single or batch; `transferFrom` under its allowances). An effect is a fact about the request, not in itself a
   risk.
 
 Calls are followed through multicalls, smart-account `execute`/
@@ -841,7 +850,12 @@ is named, not judged.
   a V2 or V3 order's auction times and exclusivity are the cosigner's,
   chosen when it is filled, so only their bounds are shown. Safe
   `SafeTx` before 1.1 (with `dataGas`), Seaport 1.0 and 1.2-1.3 (not
-  checked on chain), and permits inside transactions (`permit()` calldata).
+  checked on chain). Permits inside transactions are read from the call
+  where they are its own functions (directly or through the forwarding
+  calls followed); one inside a router's own encoding (Universal Router's
+  commands) is found by the simulation's Permit2 events only. A call with
+  bytes appended after every argument (a referral tag, an ERC-2771 sender)
+  is still read, as Solidity reads it; any other encoding anomaly stops it.
 - The permission scan reads a fixed list of function signatures; a
   permission granted by any other function, or by code a DELEGATECALL runs,
   is not listed (the contract check and the simulation are the other
@@ -1080,6 +1094,35 @@ run as a transaction of its own did not help), which the approximation
 (the account called without validation) never set. Flow tests cover a user
 operation that installs a validator module and replaces its implementation
 (`a_user_operation_that_takes_over_the_account_says_so`).
+
+### Permits inside transactions: what the chain recorded
+
+`inspect/permit_replay.rs` runs real transactions that set an allowance of
+their sender's through a permit or Permit2 through Inspect, at each one's
+own position. `rust/tools/sim-replay/permits.mjs` takes the most recent
+successful ones of four kinds from mainnet (blocks 26,447,272 to 26,447,783,
+November 2026, the 600 blocks scanned): Permit2's `approve` (3), Permit2's `permit` sent to Permit2
+(3, each a relayer submitting another owner's permit), a router's Permit2
+command (3, Universal Router `execute`), and a token permit inside a
+router's `multicall` (1, `selfPermit`, the multicall with 29 bytes
+appended). For each, the allowances its receipt's events set for the sender
+are kept, and compared with Inspect's.
+
+- In all 10, the allowances the run's events set are exactly the receipt's
+  (kind, token, spender, amount, expiration), and every Permit2 allowance
+  read back from Permit2 after the calls has the amount its event set.
+- Named where one is left: "Grants a Permit2 allowance" in the 6 that leave
+  one (each unlimited; five never expire, the largest uint48), read back
+  from Permit2;
+  none for the token permit, spent within the same transaction.
+- From the request alone: Permit2's `approve` and `permit` (the relayed
+  ones naming the owner's tokens as not the sender's) and the `selfPermit`
+  inside the tagged multicall, which the scan skipped before bytes appended
+  after the arguments were read as Solidity reads them. The routers'
+  Permit2 commands are not read from the request, only by the simulation.
+- Also raised, and borne out by the chain: "Assets leave your account and
+  nothing comes back" on two router swaps whose ETH went to another address,
+  and on the token permit's call, whose tokens went to another contract.
 
 ### Blind and negative samples: ordinary Safe transactions
 

@@ -792,6 +792,27 @@ fn event_rows(report: &Report, signer: [u8; 20], p: &mut Parts) {
                     amount(report, token, &BigInt::from(n.clone()))
                 },
             ),
+            Movement::Permit2Allowance {
+                token,
+                owner,
+                spender,
+                amount: n,
+                expiration,
+            } => row(
+                "Approval (Permit2)",
+                token,
+                owner,
+                spender,
+                format!(
+                    "{}, until {}",
+                    if n.bits() >= 160 && *n == (BigUint::from(1u8) << 160u32) - 1u8 {
+                        "unlimited (the largest uint160)".into()
+                    } else {
+                        amount(report, token, &BigInt::from(n.clone()))
+                    },
+                    permit2_expiry(expiration)
+                ),
+            ),
             Movement::NftApproval {
                 token,
                 owner,
@@ -859,6 +880,15 @@ fn max_uint() -> BigUint {
 
 /// Whose assets a heuristic speaks of: the signer's own account, or the
 /// Safe a Safe transaction moves.
+/// A Permit2 allowance's expiration (0 in an event: the block's own time).
+fn permit2_expiry(e: &BigUint) -> String {
+    if *e == BigUint::default() {
+        "the end of the block it is set in (expiration 0)".to_owned()
+    } else {
+        super::signature::time(e, 48)
+    }
+}
+
 struct Whose {
     account: &'static str,
     of: &'static str,
@@ -1007,6 +1037,53 @@ fn heuristics(report: &Report, signer: [u8; 20], whose: &Whose, p: &mut Parts) {
                         } else {
                             "the ApprovalForAll event only"
                         }
+                    ),
+                    evidence,
+                );
+            }
+            Movement::Permit2Allowance {
+                token,
+                owner,
+                spender,
+                amount: event,
+                expiration,
+            } if *owner == signer => {
+                let read = report
+                    .permit2
+                    .iter()
+                    .find(|g| g.token == *token && g.owner == *owner && g.grantee == *spender)
+                    .and_then(|g| g.after.clone());
+                let ((now, until), basis, evidence) = match read {
+                    Some(answer) => (
+                        answer,
+                        "Permit2's allowance() read after the calls",
+                        p.simulated("Permit2's allowance() read after the calls"),
+                    ),
+                    None => (
+                        (event.clone(), expiration.clone()),
+                        "Permit2's event only: its allowance() did not answer",
+                        Basis::claim("Permit2's own Approval or Permit event"),
+                    ),
+                };
+                if now == BigUint::default() {
+                    continue;
+                }
+                let how_much = if now == (BigUint::from(1u8) << 160u32) - 1u8 {
+                    "an unlimited amount (the largest uint160)".to_owned()
+                } else {
+                    format!("up to {} of", amount(report, token, &BigInt::from(now)))
+                };
+                p.heuristic(
+                    "Grants a Permit2 allowance",
+                    format!(
+                        "{} may then move {how_much} {} {} through Permit2, until {}, or {} ({basis}). Permit2 moves \
+                         a token only where {} has approved Permit2 on it.",
+                        value::checksum(spender),
+                        whose.of,
+                        symbol(report, token),
+                        permit2_expiry(&until),
+                        whose.revoke,
+                        whose.account
                     ),
                     evidence,
                 );

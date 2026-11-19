@@ -2104,6 +2104,8 @@ mod incident_replay;
 #[cfg(test)]
 mod incident_tests;
 #[cfg(test)]
+mod permit_replay;
+#[cfg(test)]
 mod review_probes;
 #[cfg(test)]
 mod signature_tests;

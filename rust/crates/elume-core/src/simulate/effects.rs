@@ -57,6 +57,17 @@ pub enum Movement {
         operator: [u8; 20],
         approved: bool,
     },
+    /// Permit2's `Approval` or `Permit` (AllowanceTransfer), emitted at
+    /// Permit2's canonical address: `spender` may move up to `amount` of
+    /// `owner`'s `token` through Permit2 until `expiration` (0: the block's
+    /// own time).
+    Permit2Allowance {
+        token: [u8; 20],
+        owner: [u8; 20],
+        spender: [u8; 20],
+        amount: BigUint,
+        expiration: BigUint,
+    },
     /// WETH `Deposit` (minted to `account`) or `Withdrawal` (burned from it).
     Wrap {
         token: [u8; 20],
@@ -65,6 +76,12 @@ pub enum Movement {
         deposit: bool,
     },
 }
+
+/// Permit2's canonical address, the same on every chain it is deployed to.
+pub const PERMIT2: [u8; 20] = [
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x22, 0xd4, 0x73, 0x03, 0x0f, 0x11, 0x6d, 0xde, 0xe9, 0xf6, 0xb4,
+    0x3a, 0xc7, 0x8b, 0xa3,
+];
 
 fn topic(signature: &str) -> [u8; 32] {
     keccak(signature.as_bytes())
@@ -96,6 +113,11 @@ pub fn movements(logs: &[Log]) -> Vec<Movement> {
     let (deposit, withdrawal) = (
         topic("Deposit(address,uint256)"),
         topic("Withdrawal(address,uint256)"),
+    );
+    // Permit2's AllowanceTransfer events (owner, token, spender indexed).
+    let (p2_approval, p2_permit) = (
+        topic("Approval(address,address,address,uint160,uint48)"),
+        topic("Permit(address,address,address,uint160,uint48,uint48)"),
     );
     let mut out = Vec::new();
     for log in logs {
@@ -182,6 +204,20 @@ pub fn movements(logs: &[Log]) -> Vec<Movement> {
                     }
                 }
             }
+        } else if log.address == PERMIT2
+            && ((*first == p2_approval && log.data.len() == 64)
+                || (*first == p2_permit && log.data.len() == 96))
+            && t.len() == 4
+        {
+            if let (Some(owner), Some(token), Some(spender)) = (a(1), a(2), a(3)) {
+                out.push(Movement::Permit2Allowance {
+                    token,
+                    owner,
+                    spender,
+                    amount: uint(&log.data[..32]),
+                    expiration: uint(&log.data[32..64]),
+                });
+            }
         } else if (*first == deposit || *first == withdrawal)
             && t.len() == 2
             && log.data.len() == 32
@@ -213,6 +249,7 @@ pub(super) fn tokens(movements: &[Movement]) -> BTreeSet<[u8; 20]> {
         .filter_map(|m| match m {
             Movement::Token { token, .. }
             | Movement::Allowance { token, .. }
+            | Movement::Permit2Allowance { token, .. }
             | Movement::Wrap { token, .. } => Some(*token),
             _ => None,
         })

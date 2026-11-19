@@ -536,7 +536,7 @@ fn how_much(n: &BigUint) -> String {
 }
 
 /// A Unix time as a UTC date; `never` for the largest value of its type.
-fn time(n: &BigUint, bits: u32) -> String {
+pub(super) fn time(n: &BigUint, bits: u32) -> String {
     if *n == max_of(bits) {
         return format!("never (the largest uint{bits})");
     }

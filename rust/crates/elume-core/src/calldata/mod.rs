@@ -67,6 +67,9 @@ pub struct Decoded {
     pub anomalies: Vec<Anomaly>,
     /// Content that may not read as what it holds (well encoded or not).
     pub notices: Vec<Anomaly>,
+    /// Bytes after every argument, and only there (an anomaly too, but one
+    /// that leaves the arguments as a Solidity decoder reads them).
+    pub appended: usize,
 }
 
 /// Decodes `args` (the calldata after its 4-byte selector) as `params`.
@@ -87,11 +90,12 @@ pub fn decode(params: &[Param], args: &[u8]) -> Result<Decoded, String> {
         .map(|(i, p)| (&p.kind, param_path("", p.name.as_deref(), i)))
         .collect();
     let values = d.tuple(&items, 0, 0)?;
-    d.coverage();
+    let appended = d.coverage();
     Ok(Decoded {
         values,
         anomalies: d.anomalies,
         notices: d.notices,
+        appended,
     })
 }
 
@@ -347,10 +351,13 @@ impl<'a> Decoder<'a> {
         }
     }
 
-    /// Aliasing and unread bytes, once everything is read.
-    fn coverage(&mut self) {
+    /// Aliasing and unread bytes, once everything is read; how many of the
+    /// unread bytes are appended after every argument, with no gap before.
+    fn coverage(&mut self) -> usize {
         let mut reads = std::mem::take(&mut self.reads);
         reads.sort_unstable();
+        let last = reads.iter().map(|(_, end)| *end).max().unwrap_or(0);
+        let from_start = reads.first().is_none_or(|(start, _)| *start == 0);
         let total: usize = reads.iter().map(|(a, b)| b - a).sum();
         let mut covered = 0;
         let mut current: Option<(usize, usize)> = None;
@@ -374,6 +381,12 @@ impl<'a> Decoder<'a> {
             );
         }
         let unread = self.data.len() - covered;
+        // Read without a gap from the start: what is left is a suffix.
+        let appended = if covered == last && from_start {
+            unread
+        } else {
+            0
+        };
         if unread > 0 {
             self.anomaly(
                 "",
@@ -383,6 +396,7 @@ impl<'a> Decoder<'a> {
                 ),
             );
         }
+        appended
     }
 }
 

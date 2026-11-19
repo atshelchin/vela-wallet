@@ -35,9 +35,26 @@ enum Kind {
     Role,
     Send,
     SendFrom,
+    /// EIP-2612 `permit`: an allowance with the owner's signature.
+    Permit,
+    /// DAI's `permit`: `allowed` gives an unlimited allowance.
+    DaiPermit,
+    /// A router's `selfPermit`: the sender's permit, for the router itself.
+    SelfPermit,
+    SelfPermitAllowed,
+    /// Permit2's `approve`, its `permit` with one or several allowances.
+    Permit2Approve,
+    Permit2Permit,
+    Permit2PermitBatch,
+    /// Permit2's signature transfers (with a witness or not): tokens moved.
+    Permit2Transfer,
+    Permit2BatchTransfer,
 }
 
-const PERMISSIONS: [(&str, Kind); 15] = [
+/// Permit2's canonical address.
+const PERMIT2: [u8; 20] = crate::simulate::PERMIT2;
+
+const PERMISSIONS: [(&str, Kind); 30] = [
     ("approve(address,uint256)", Kind::Allowance),
     ("increaseAllowance(address,uint256)", Kind::RaiseAllowance),
     ("setApprovalForAll(address,bool)", Kind::ApprovalForAll),
@@ -58,6 +75,67 @@ const PERMISSIONS: [(&str, Kind); 15] = [
     (
         "safeTransferFrom(address,address,uint256,uint256,bytes)",
         Kind::SendFrom,
+    ),
+    (
+        "permit(address,address,uint256,uint256,uint8,bytes32,bytes32)",
+        Kind::Permit,
+    ),
+    (
+        "permit(address,address,uint256,uint256,bool,uint8,bytes32,bytes32)",
+        Kind::DaiPermit,
+    ),
+    (
+        "selfPermit(address,uint256,uint256,uint8,bytes32,bytes32)",
+        Kind::SelfPermit,
+    ),
+    (
+        "selfPermitIfNecessary(address,uint256,uint256,uint8,bytes32,bytes32)",
+        Kind::SelfPermit,
+    ),
+    (
+        "selfPermitAllowed(address,uint256,uint256,uint8,bytes32,bytes32)",
+        Kind::SelfPermitAllowed,
+    ),
+    (
+        "selfPermitAllowedIfNecessary(address,uint256,uint256,uint8,bytes32,bytes32)",
+        Kind::SelfPermitAllowed,
+    ),
+    (
+        "approve(address,address,uint160,uint48)",
+        Kind::Permit2Approve,
+    ),
+    (
+        "permit(address,((address,uint160,uint48,uint48),address,uint256),bytes)",
+        Kind::Permit2Permit,
+    ),
+    (
+        "permit(address,((address,uint160,uint48,uint48)[],address,uint256),bytes)",
+        Kind::Permit2PermitBatch,
+    ),
+    (
+        "permitTransferFrom(((address,uint256),uint256,uint256),(address,uint256),address,bytes)",
+        Kind::Permit2Transfer,
+    ),
+    (
+        "permitWitnessTransferFrom(((address,uint256),uint256,uint256),(address,uint256),address,bytes32,string,bytes)",
+        Kind::Permit2Transfer,
+    ),
+    (
+        "permitTransferFrom(((address,uint256)[],uint256,uint256),(address,uint256)[],address,bytes)",
+        Kind::Permit2BatchTransfer,
+    ),
+    (
+        "permitWitnessTransferFrom(((address,uint256)[],uint256,uint256),(address,uint256)[],address,bytes32,string,bytes)",
+        Kind::Permit2BatchTransfer,
+    ),
+    // Permit2's allowance transfers: tokens moved under an allowance.
+    (
+        "transferFrom(address,address,uint160,address)",
+        Kind::Permit2Transfer,
+    ),
+    (
+        "transferFrom((address,address,uint160,address)[])",
+        Kind::Permit2BatchTransfer,
     ),
 ];
 
@@ -118,8 +196,12 @@ fn decode(signature: &str, data: &[u8]) -> Option<(calldata::Function, Vec<Value
         return None;
     }
     let d = calldata::decode(&f.params, &data[4..]).ok()?;
-    // Only what an honest encoder writes: an anomaly makes the reading moot.
-    d.anomalies.is_empty().then_some((f, d.values))
+    // Only what an honest encoder writes: an anomaly makes the reading moot,
+    // but for bytes appended after every argument (a referral tag, an
+    // ERC-2771 sender), which a Solidity decoder ignores: the arguments are
+    // the ones the contract reads.
+    let appended_only = d.appended > 0 && d.anomalies.len() == 1;
+    (d.anomalies.is_empty() || appended_only).then_some((f, d.values))
 }
 
 fn visit(
@@ -160,7 +242,16 @@ fn visit(
             continue;
         };
         if let Some(f) = finding(kind, signature, to, &v, sender, path) {
-            out.push((matches!(kind, Kind::Send | Kind::SendFrom), f));
+            out.push((
+                matches!(
+                    kind,
+                    Kind::Send
+                        | Kind::SendFrom
+                        | Kind::Permit2Transfer
+                        | Kind::Permit2BatchTransfer
+                ),
+                f,
+            ));
         }
         return;
     }
@@ -178,6 +269,58 @@ fn uint(v: Option<&Value>) -> Option<BigUint> {
         Some(Value::Uint(n)) => Some(n.clone()),
         _ => None,
     }
+}
+
+fn tuple(v: Option<&Value>) -> Option<&[Value]> {
+    match v {
+        Some(Value::Tuple(t)) => Some(t),
+        _ => None,
+    }
+}
+
+fn array(v: Option<&Value>) -> Option<&[Value]> {
+    match v {
+        Some(Value::Array(a)) => Some(a),
+        _ => None,
+    }
+}
+
+/// Whose tokens a permit's owner's are, beside the sender.
+fn whose(owner: [u8; 20], sender: Option<[u8; 20]>) -> String {
+    if Some(owner) == sender {
+        "the sender's".to_owned()
+    } else {
+        format!("{}'s (not the sender's)", hex(&owner))
+    }
+}
+
+/// A Permit2 expiration (0: the end of the block it is set in).
+fn expiry(e: &BigUint) -> String {
+    if *e == BigUint::default() {
+        "the end of the block it is set in (expiration 0)".to_owned()
+    } else {
+        super::signature::time(e, 48)
+    }
+}
+
+/// Permit2, or a contract called with Permit2's functions that is not it.
+fn permit2_at(to: [u8; 20]) -> String {
+    if to == PERMIT2 {
+        format!("Permit2 ({})", hex(&to))
+    } else {
+        format!(
+            "{} (with Permit2's functions, but not Permit2's canonical address)",
+            hex(&to)
+        )
+    }
+}
+
+/// One token transfer through Permit2: (from, token, amount, to).
+type Moved = ([u8; 20], [u8; 20], BigUint, [u8; 20]);
+
+/// One Permit2 allowance: (token, amount, expiration) from PermitDetails.
+fn details(d: &[Value]) -> Option<([u8; 20], BigUint, BigUint)> {
+    Some((addr(d.first())?, uint(d.get(1))?, uint(d.get(2))?))
 }
 
 fn finding(
@@ -288,6 +431,211 @@ fn finding(
                 format!(
                     "Sends {n} raw units of the token at {contract} to {}.",
                     hex(&recipient)
+                ),
+            )
+        }
+        Kind::Permit | Kind::DaiPermit => {
+            let (owner, spender) = (addr(v.first())?, addr(v.get(1))?);
+            let (n, until) = if matches!(kind, Kind::Permit) {
+                (uint(v.get(2))?, uint(v.get(3))?)
+            } else {
+                if !matches!(v.get(4), Some(Value::Bool(true))) {
+                    return None; // allowed = false: a revocation
+                }
+                ((BigUint::from(1u8) << 256u32) - 1u8, uint(v.get(3))?)
+            };
+            if n == BigUint::default() {
+                return None;
+            }
+            (
+                if unlimited(&n) {
+                    "Grants an unlimited token allowance by permit"
+                } else {
+                    "Grants a token allowance by permit"
+                },
+                format!(
+                    "Sets the allowance of {} over {} tokens at {contract} to {}, with a permit {} signed (usable \
+                     until {}{}): it can then transfer them, at any time, until the allowance is spent or revoked.",
+                    hex(&spender),
+                    whose(owner, sender),
+                    amount(&n),
+                    hex(&owner),
+                    super::signature::time(&until, 256),
+                    if matches!(kind, Kind::DaiPermit) {
+                        "; DAI's allowed permit, unlimited"
+                    } else {
+                        ""
+                    }
+                ),
+            )
+        }
+        Kind::SelfPermit | Kind::SelfPermitAllowed => {
+            let token = addr(v.first())?;
+            let n = if matches!(kind, Kind::SelfPermit) {
+                uint(v.get(1))?
+            } else {
+                (BigUint::from(1u8) << 256u32) - 1u8
+            };
+            if n == BigUint::default() {
+                return None;
+            }
+            (
+                if unlimited(&n) {
+                    "Grants an unlimited token allowance by permit"
+                } else {
+                    "Grants a token allowance by permit"
+                },
+                format!(
+                    "Has {contract} submit the sender's signed permit (selfPermit) to the token at {}: {contract}'s \
+                     allowance over the sender's tokens there becomes {}, until spent or revoked.",
+                    hex(&token),
+                    amount(&n)
+                ),
+            )
+        }
+        Kind::Permit2Approve => {
+            let (token, spender, n, e) = (
+                addr(v.first())?,
+                addr(v.get(1))?,
+                uint(v.get(2))?,
+                uint(v.get(3))?,
+            );
+            if n == BigUint::default() {
+                return None;
+            }
+            (
+                if unlimited(&n) {
+                    "Grants an unlimited Permit2 allowance"
+                } else {
+                    "Grants a Permit2 allowance"
+                },
+                format!(
+                    "Lets {} move up to {} of the sender's tokens at {} through {}, until {}. Permit2 moves a token \
+                     only where the sender has approved Permit2 on it.",
+                    hex(&spender),
+                    amount(&n),
+                    hex(&token),
+                    permit2_at(to),
+                    expiry(&e)
+                ),
+            )
+        }
+        Kind::Permit2Permit | Kind::Permit2PermitBatch => {
+            let owner = addr(v.first())?;
+            let p = tuple(v.get(1))?;
+            let spender = addr(p.get(1))?;
+            let deadline = uint(p.get(2))?;
+            let all: Vec<([u8; 20], BigUint, BigUint)> = if matches!(kind, Kind::Permit2Permit) {
+                vec![details(tuple(p.first())?)?]
+            } else {
+                array(p.first())?
+                    .iter()
+                    .map(|d| details(tuple(Some(d))?))
+                    .collect::<Option<_>>()?
+            };
+            let all: Vec<_> = all
+                .into_iter()
+                .filter(|(_, n, _)| *n != BigUint::default())
+                .collect();
+            if all.is_empty() {
+                return None;
+            }
+            (
+                if all.iter().any(|(_, n, _)| unlimited(n)) {
+                    "Grants an unlimited Permit2 allowance"
+                } else {
+                    "Grants a Permit2 allowance"
+                },
+                format!(
+                    "Submits a permit {} signed (usable until {}) to {}: {} may then move, of {} tokens, {}. Permit2 \
+                     moves a token only where its owner has approved Permit2 on it.",
+                    hex(&owner),
+                    super::signature::time(&deadline, 256),
+                    permit2_at(to),
+                    hex(&spender),
+                    whose(owner, sender),
+                    all.iter()
+                        .map(|(t, n, e)| format!(
+                            "up to {} at {} until {}",
+                            amount(n),
+                            hex(t),
+                            expiry(e)
+                        ))
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                ),
+            )
+        }
+        Kind::Permit2Transfer | Kind::Permit2BatchTransfer => {
+            // (from, token, amount, to) for each transfer.
+            let moves: Vec<Moved> = if signature.starts_with("transferFrom(") {
+                let one = |t: &[Value]| {
+                    Some((
+                        addr(t.first())?,
+                        addr(t.get(3))?,
+                        uint(t.get(2))?,
+                        addr(t.get(1))?,
+                    ))
+                };
+                if matches!(kind, Kind::Permit2Transfer) {
+                    vec![one(v)?]
+                } else {
+                    array(v.first())?
+                        .iter()
+                        .map(|x| one(tuple(Some(x))?))
+                        .collect::<Option<_>>()?
+                }
+            } else {
+                let owner = addr(v.get(2))?;
+                let permitted = tuple(v.first())?;
+                let one = |p: &[Value], d: &[Value]| {
+                    Some((owner, addr(p.first())?, uint(d.get(1))?, addr(d.first())?))
+                };
+                if matches!(kind, Kind::Permit2Transfer) {
+                    vec![one(tuple(permitted.first())?, tuple(v.get(1))?)?]
+                } else {
+                    let (ps, ds) = (array(permitted.first())?, array(v.get(1))?);
+                    if ps.len() != ds.len() {
+                        return None;
+                    }
+                    ps.iter()
+                        .zip(ds)
+                        .map(|(p, d)| one(tuple(Some(p))?, tuple(Some(d))?))
+                        .collect::<Option<_>>()?
+                }
+            };
+            let moves: Vec<_> = moves
+                .into_iter()
+                .filter(|(from, _, n, recipient)| from != recipient && *n != BigUint::default())
+                .collect();
+            if moves.is_empty() {
+                return None;
+            }
+            (
+                "Sends tokens",
+                format!(
+                    "Has {} move {}{}.",
+                    permit2_at(to),
+                    moves
+                        .iter()
+                        .map(|(from, t, n, r)| format!(
+                            "{} of the token at {} from {} to {}",
+                            amount(n),
+                            hex(t),
+                            if Some(*from) == sender {
+                                "the sender".to_owned()
+                            } else {
+                                hex(from)
+                            },
+                            hex(r)
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", and "),
+                    if signature.starts_with("transferFrom(") {
+                        ", under the allowances Permit2 holds for the caller"
+                    } else {
+                        ", with a signature its owner signed"
+                    }
                 ),
             )
         }
@@ -477,5 +825,184 @@ mod tests {
         let s = scan(TOKEN, &data, Some(ME));
         assert!(s.risks.is_empty());
         assert_eq!(titles(&s.effects), ["Sends tokens"]);
+    }
+    #[test]
+    fn permits_in_calldata_are_grants_of_their_owners_tokens() {
+        let n = |x: u64| word(&BigUint::from(x));
+        let sig = |r: &mut Vec<Vec<u8>>| {
+            r.extend([n(27), vec![0x22; 32], vec![0x33; 32]]);
+        };
+        // EIP-2612, the sender's own permit.
+        let mut a = vec![addr_word(ME), addr_word(SPENDER), n(5), n(1_900_000_000)];
+        sig(&mut a);
+        let permit = call(
+            "permit(address,address,uint256,uint256,uint8,bytes32,bytes32)",
+            &a,
+        );
+        let f = found(TOKEN, &permit, Some(ME));
+        assert_eq!(titles(&f), ["Grants a token allowance by permit"]);
+        assert!(
+            f[0].detail.contains("over the sender's tokens"),
+            "{}",
+            f[0].detail
+        );
+        // Someone else's permit, relayed by the sender: their tokens, named.
+        let f = found(TOKEN, &permit, Some([0x44; 20]));
+        assert!(
+            f[0].detail.contains("(not the sender's)"),
+            "{}",
+            f[0].detail
+        );
+        // A zero permit is a revocation.
+        let mut a = vec![addr_word(ME), addr_word(SPENDER), n(0), n(1_900_000_000)];
+        sig(&mut a);
+        let zero = call(
+            "permit(address,address,uint256,uint256,uint8,bytes32,bytes32)",
+            &a,
+        );
+        assert!(found(TOKEN, &zero, Some(ME)).is_empty());
+        // DAI's: allowed is unlimited, not allowed a revocation.
+        let dai = |allowed: u64| {
+            let mut a = vec![addr_word(ME), addr_word(SPENDER), n(0), n(0), n(allowed)];
+            sig(&mut a);
+            call(
+                "permit(address,address,uint256,uint256,bool,uint8,bytes32,bytes32)",
+                &a,
+            )
+        };
+        assert_eq!(
+            titles(&found(TOKEN, &dai(1), Some(ME))),
+            ["Grants an unlimited token allowance by permit"]
+        );
+        assert!(found(TOKEN, &dai(0), Some(ME)).is_empty());
+        // A router's selfPermit: the router is the spender.
+        let mut a = vec![addr_word(TOKEN), n(9), n(1_900_000_000)];
+        sig(&mut a);
+        let router = [0x77; 20];
+        let f = found(
+            router,
+            &call(
+                "selfPermit(address,uint256,uint256,uint8,bytes32,bytes32)",
+                &a,
+            ),
+            Some(ME),
+        );
+        assert_eq!(titles(&f), ["Grants a token allowance by permit"]);
+        assert!(f[0].detail.contains(&hex(&router)));
+    }
+
+    #[test]
+    fn permit2_allowances_and_transfers_in_calldata() {
+        let n = |x: u64| word(&BigUint::from(x));
+        let max160 = word(&((BigUint::from(1u8) << 160u32) - 1u8));
+        // approve(token, spender, amount, expiration), to Permit2.
+        let approve = |amount: Vec<u8>| {
+            call(
+                "approve(address,address,uint160,uint48)",
+                &[
+                    addr_word(TOKEN),
+                    addr_word(SPENDER),
+                    amount,
+                    n(1_900_000_000),
+                ],
+            )
+        };
+        let f = found(PERMIT2, &approve(max160.clone()), Some(ME));
+        assert_eq!(titles(&f), ["Grants an unlimited Permit2 allowance"]);
+        assert!(
+            f[0].detail
+                .contains("through Permit2 (0x000000000022d473030f116ddee9f6b43ac78ba3)")
+        );
+        assert!(found(PERMIT2, &approve(n(0)), Some(ME)).is_empty());
+        // The same call to another contract: named as not Permit2.
+        let f = found([0x66; 20], &approve(n(3)), Some(ME));
+        assert!(
+            f[0].detail.contains("not Permit2's canonical address"),
+            "{}",
+            f[0].detail
+        );
+        // permit(owner, PermitSingle, signature): the tuple is static, inline.
+        let single = call(
+            "permit(address,((address,uint160,uint48,uint48),address,uint256),bytes)",
+            &[
+                addr_word(ME),
+                addr_word(TOKEN),
+                n(7),
+                n(0),
+                n(4),
+                addr_word(SPENDER),
+                n(1_900_000_000),
+                n(8 * 32),
+                n(65),
+                vec![0x55; 65],
+                vec![0; 31],
+            ],
+        );
+        let f = found(PERMIT2, &single, Some(ME));
+        assert_eq!(titles(&f), ["Grants a Permit2 allowance"], "{f:?}");
+        assert!(f[0].detail.contains("expiration 0"), "{}", f[0].detail);
+        // permitTransferFrom: the sender's tokens moved to another address, an effect.
+        let transfer = call(
+            "permitTransferFrom(((address,uint256),uint256,uint256),(address,uint256),address,bytes)",
+            &[
+                addr_word(TOKEN),
+                n(100),
+                n(1),
+                n(1_900_000_000),
+                addr_word(SPENDER),
+                n(60),
+                addr_word(ME),
+                n(8 * 32),
+                n(65),
+                vec![0x55; 65],
+                vec![0; 31],
+            ],
+        );
+        let s = scan(PERMIT2, &transfer, Some(SPENDER));
+        assert!(s.risks.is_empty());
+        assert_eq!(titles(&s.effects), ["Sends tokens"]);
+        assert!(s.effects[0].detail.contains(&format!(
+            "60 raw units of the token at {} from {}",
+            hex(&TOKEN),
+            hex(&ME)
+        )));
+    }
+    #[test]
+    fn bytes_appended_after_the_arguments_leave_them_readable() {
+        let approve = call(
+            "approve(address,uint256)",
+            &[addr_word(SPENDER), word(&BigUint::from(5u8))],
+        );
+        // A referral tag after every argument: Solidity reads the same arguments.
+        let tagged = [approve.clone(), vec![0xab; 29]].concat();
+        assert_eq!(
+            titles(&found(TOKEN, &tagged, Some(ME))),
+            ["Grants a token allowance"]
+        );
+        let d = calldata::decode(
+            &calldata::parse_signature("approve(address,uint256)")
+                .unwrap()
+                .params,
+            &tagged[4..],
+        )
+        .unwrap();
+        assert_eq!((d.appended, d.anomalies.len()), (29, 1));
+        // Bytes between the head and a dynamic argument are not appended: unread.
+        let gap = call(
+            "multicall(bytes[])",
+            &[
+                word(&BigUint::from(64u8)),
+                vec![0xcd; 32],
+                word(&BigUint::from(1u8)),
+                word(&BigUint::from(32u8)),
+                word(&BigUint::from(approve.len())),
+                {
+                    let mut p = approve.clone();
+                    p.resize(approve.len().div_ceil(32) * 32, 0);
+                    p
+                },
+            ],
+        );
+        assert!(found(TOKEN, &gap, Some(ME)).is_empty());
     }
 }

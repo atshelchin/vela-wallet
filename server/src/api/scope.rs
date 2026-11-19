@@ -2,8 +2,8 @@
 //! (docs/INTERFACES.md §8): the same code, each with its own network, site and signing keys.
 //!
 //! The sandbox reads `SANDBOX_<NAME>` where production reads `<NAME>`: `SANDBOX_NETWORK`, `SANDBOX_SITE`, and the
-//! secrets `SANDBOX_AUTH_SECRET` and `SANDBOX_JWT_KEYS`, so that a sandbox session can never pass as a production
-//! one. RPC endpoints are per chain (`RPC_<chainId>`) and shared. A deployment that has no `NETWORK` for an
+//! secrets `SANDBOX_AUTH_SECRET`, `SANDBOX_JWT_KEYS` and `SANDBOX_RELAYER_KEY`, so that a sandbox session can never
+//! pass as a production one and each environment's relayer has its own key. RPC endpoints are per chain (`RPC_<chainId>`) and shared. A deployment that has no `NETWORK` for an
 //! environment does not serve it (staging serves only the sandbox).
 
 use worker::Env;
@@ -12,7 +12,7 @@ use worker::Env;
 pub const SANDBOX_PREFIX: &str = "/sandbox";
 
 /// Variables and secrets that differ between the environments of one deployment.
-const SCOPED: &[&str] = &["NETWORK", "SITE", "AUTH_CHAINS", "AUTH_SECRET", "JWT_KEYS"];
+const SCOPED: &[&str] = &["NETWORK", "SITE", "AUTH_CHAINS", "AUTH_SECRET", "JWT_KEYS", "RELAYER_KEY"];
 
 /// Whether `path` is in the sandbox, and the path within its scope.
 pub fn split(path: &str) -> (bool, String) {
@@ -90,6 +90,7 @@ mod tests {
         // The name mapping alone, without a Worker environment.
         let scoped = |name: &str| SCOPED.contains(&name);
         assert!(scoped("NETWORK") && scoped("JWT_KEYS") && scoped("AUTH_SECRET") && scoped("SITE"));
+        assert!(scoped("RELAYER_KEY"));
         assert!(!scoped("RPC_5042002") && !scoped("SUB3_ENVIRONMENT"));
     }
 }

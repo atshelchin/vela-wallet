@@ -10,6 +10,22 @@ sol!(
     "../interfaces/abi/Sub3Checkout.v2.json"
 );
 
+// Sub3Router (`contracts/src/Sub3Router.sol`), from its ABI JSON likewise.
+sol!(
+    #[allow(clippy::too_many_arguments)]
+    Sub3Router,
+    "../interfaces/abi/Sub3Router.v1.json"
+);
+
+// What the purchase route reads from the stablecoin: its EIP-712 domain (the payer signs under it) and a balance.
+sol! {
+    interface IToken {
+        function name() external view returns (string);
+        function version() external view returns (string);
+        function balanceOf(address account) external view returns (uint256);
+    }
+}
+
 sol! {
     interface IERC1271 {
         function isValidSignature(bytes32 hash, bytes signature) external view returns (bytes4 magic);

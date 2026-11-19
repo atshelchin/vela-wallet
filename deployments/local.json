@@ -6,6 +6,11 @@
   "salt": "sub3.checkout.v2",
   "initialized": true,
   "address": "0x8B21AADff6A5fb21Ae2be1a564cE506C1F73AaA0",
+  "router": "0x2f342c607F0D91AACdEf93459C6A8735F80392A6",
+  "factories": [
+    "0x58fb384f4AF0D854db63AA757971fb7dFb924e90"
+  ],
+  "routerAbi": "interfaces/abi/Sub3Router.v1.json",
   "token": "0x3600000000000000000000000000000000000000",
   "decimals": 6,
   "treasury": "0xE66a3464D54353582Fa323215ce3E88Bb209d623",

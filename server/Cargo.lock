@@ -1743,7 +1743,6 @@ dependencies = [
  "elliptic-curve",
  "once_cell",
  "sha2 0.10.9",
- "signature 2.2.0",
 ]
 
 [[package]]
@@ -2730,6 +2729,7 @@ version = "0.1.0"
 dependencies = [
  "alloy-primitives",
  "alloy-sol-types",
+ "base64",
  "ed25519-dalek",
  "futures-util",
  "getrandom 0.2.17",

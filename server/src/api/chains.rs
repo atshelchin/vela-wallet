@@ -1,7 +1,7 @@
 //! The network a deployment serves (the `NETWORK` variable), and reading from it over JSON-RPC.
 
 use super::Scope;
-use alloy_primitives::{Address, Bytes};
+use alloy_primitives::{Address, B256, Bytes};
 use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -24,6 +24,13 @@ pub struct Network {
     /// The Sub3Checkout v2 deployment; empty until it is deployed, and then nothing is read.
     #[serde(default, deserialize_with = "optional_address")]
     pub contract: Option<Address>,
+    /// The Sub3Router deployment that buys for x402 payments (`/v1/x402/…`); absent where they are not offered.
+    #[serde(default, deserialize_with = "optional_address")]
+    pub router: Option<Address>,
+    /// Smart account factories the relayer may call when an x402 payment is signed (ERC-6492) by an account that
+    /// does not exist yet. Empty: such accounts must be deployed before they pay.
+    #[serde(default)]
+    pub factories: Vec<Address>,
     /// Block explorer, for links to transactions.
     #[serde(default)]
     pub explorer: Option<String>,
@@ -230,6 +237,11 @@ pub async fn calls_at(network: &Network, calls: &[Bytes], block: &str) -> Result
     Ok(results)
 }
 
+/// Several `eth_call`s to `to` (the router, the stablecoin) at the latest block; results in the order of `calls`.
+pub async fn calls_to(network: &Network, to: Address, calls: &[Bytes]) -> Result<Vec<Bytes>, ApiError> {
+    batch(network, to, calls, "latest").await
+}
+
 /// Sends the calls as one JSON-RPC batch. Calls that come back with an error (a rate limit, a node that has not
 /// seen `block` yet) are sent again, to the next endpoint, up to CALL_RETRIES times.
 async fn batch(network: &Network, contract: Address, calls: &[Bytes], block: &str) -> Result<Vec<Bytes>, ApiError> {
@@ -316,18 +328,22 @@ pub async fn deployless_call(chain: &AuthRpc, data: &Bytes) -> Result<Option<Byt
 }
 
 fn deployless_result(answer: &Value) -> Result<Option<Bytes>, ApiError> {
-    if answer.get("error").is_some_and(|error| {
-        error.get("code").and_then(Value::as_i64) == Some(3)
-            || error.get("message").and_then(Value::as_str).is_some_and(|message| {
-                let message = message.to_ascii_lowercase();
-                ["revert", "out of gas", "gas required exceeds", "execution", "invalid opcode", "stack"]
-                    .iter()
-                    .any(|word| message.contains(word))
-            })
-    }) {
+    if answer.get("error").is_some_and(execution_failed) {
         return Ok(None);
     }
     signature_result(answer)
+}
+
+/// Whether a JSON-RPC error says the call itself failed (a revert, out of gas, an invalid opcode), as opposed to the
+/// node failing to run it.
+fn execution_failed(error: &Value) -> bool {
+    error.get("code").and_then(Value::as_i64) == Some(3)
+        || error.get("message").and_then(Value::as_str).is_some_and(|message| {
+            let message = message.to_ascii_lowercase();
+            ["revert", "out of gas", "gas required exceeds", "execution", "invalid opcode", "stack"]
+                .iter()
+                .any(|word| message.contains(word))
+        })
 }
 
 fn signature_result(answer: &Value) -> Result<Option<Bytes>, ApiError> {
@@ -348,6 +364,103 @@ fn signature_result(answer: &Value) -> Result<Option<Bytes>, ApiError> {
         .ok_or_else(|| ApiError::unavailable("smart account verification RPC failed"))
 }
 
+// --- sending transactions (the relayer of x402 purchases) ---
+
+/// What a transaction would do if it were sent now.
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    Returned(Bytes),
+    /// The data it reverted with (a custom error's selector and arguments), empty when there is none.
+    Reverted(Bytes),
+}
+
+/// Runs a call as `from` with `gas` at the latest block, as a transaction would: to know its result before paying
+/// for it.
+pub async fn simulate(
+    network: &Network,
+    from: Address,
+    to: Address,
+    data: &[u8],
+    gas: u64,
+) -> Result<Outcome, ApiError> {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [
+        { "from": from, "to": to, "data": Bytes::copy_from_slice(data), "gas": format!("0x{gas:x}") }, "latest"] });
+    simulation_outcome(&send(network, &request).await?)
+}
+
+fn simulation_outcome(answer: &Value) -> Result<Outcome, ApiError> {
+    if let Some(result) = answer.get("result").and_then(Value::as_str).and_then(|r| r.parse::<Bytes>().ok()) {
+        return Ok(Outcome::Returned(result));
+    }
+    match answer.get("error") {
+        Some(error) if execution_failed(error) => {
+            // Nodes put the revert data in `error.data`, some one level deeper.
+            let data = error.get("data");
+            let text =
+                data.and_then(Value::as_str).or_else(|| data.and_then(|d| d.get("data")).and_then(Value::as_str));
+            Ok(Outcome::Reverted(text.and_then(|t| t.parse::<Bytes>().ok()).unwrap_or_default()))
+        }
+        _ => Err(ApiError::unavailable("could not simulate the transaction")),
+    }
+}
+
+/// Whether there is a contract at `address`.
+pub async fn has_code(network: &Network, address: Address) -> Result<bool, ApiError> {
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"eth_getCode","params":[address, "latest"]});
+    let answer = send(network, &request).await?;
+    let code =
+        answer.get("result").and_then(Value::as_str).ok_or_else(|| ApiError::unavailable("could not read code"))?;
+    Ok(code.len() > 2)
+}
+
+/// What the relayer needs to sign its next transaction: its nonce counting the transactions still pending, the gas
+/// price, and the tip nodes suggest (`None` where a node does not say).
+pub async fn sender_state(network: &Network, sender: Address) -> Result<(u64, u128, Option<u128>), ApiError> {
+    let request = json!([
+        {"jsonrpc":"2.0","id":0,"method":"eth_getTransactionCount","params":[sender, "pending"]},
+        {"jsonrpc":"2.0","id":1,"method":"eth_gasPrice","params":[]},
+        {"jsonrpc":"2.0","id":2,"method":"eth_maxPriorityFeePerGas","params":[]},
+    ]);
+    let answer = send(network, &request).await?;
+    let number = |id: u64| {
+        let item = answer.as_array()?.iter().find(|item| item.get("id").and_then(Value::as_u64) == Some(id))?;
+        u128::from_str_radix(item.get("result")?.as_str()?.strip_prefix("0x")?, 16).ok()
+    };
+    let unreadable = || ApiError::unavailable("could not read the relayer's state");
+    let nonce = number(0).and_then(|n| u64::try_from(n).ok()).ok_or_else(unreadable)?;
+    Ok((nonce, number(1).ok_or_else(unreadable)?, number(2)))
+}
+
+/// Broadcasts a signed transaction. `Err(message)` inside is the node refusing it (a nonce already used, no funds),
+/// in the node's words.
+pub async fn send_raw(network: &Network, raw: &Bytes) -> Result<Result<(), String>, ApiError> {
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"eth_sendRawTransaction","params":[raw]});
+    let answer = send(network, &request).await?;
+    if answer.get("result").is_some_and(Value::is_string) {
+        return Ok(Ok(()));
+    }
+    let message = answer.get("error").and_then(|e| e.get("message")).and_then(Value::as_str);
+    Ok(Err(message.unwrap_or("the node did not accept the transaction").to_string()))
+}
+
+/// Whether the transaction `hash` is in a block (and then whether it succeeded), and how many of `sender`'s
+/// transactions are. Both are read from one node in one request, so that they describe the same block.
+pub async fn sent_state(network: &Network, hash: B256, sender: Address) -> Result<(Option<bool>, u64), ApiError> {
+    let request = json!([
+        {"jsonrpc":"2.0","id":0,"method":"eth_getTransactionReceipt","params":[hash]},
+        {"jsonrpc":"2.0","id":1,"method":"eth_getTransactionCount","params":[sender, "latest"]},
+    ]);
+    sent_state_of(&send(network, &request).await?)
+}
+
+fn sent_state_of(answer: &Value) -> Result<(Option<bool>, u64), ApiError> {
+    let item = |id: u64| answer.as_array()?.iter().find(|item| item.get("id").and_then(Value::as_u64) == Some(id));
+    let status = hex_number(item(0).and_then(|i| i.get("result")).and_then(|receipt| receipt.get("status")));
+    let mined = hex_number(item(1).and_then(|i| i.get("result")))
+        .ok_or_else(|| ApiError::unavailable("could not read the relayer's state"))?;
+    Ok((status.map(|status| status == 1), mined))
+}
+
 pub async fn sleep_ms(ms: u64) {
     worker::Delay::from(std::time::Duration::from_millis(ms)).await;
 }
@@ -359,6 +472,49 @@ mod auth_tests {
     fn network(id: u64, token: Address) -> Network {
         serde_json::from_value(json!({"id": id, "name": "Arc", "symbol": "USDC", "token": token, "contract": ""}))
             .unwrap()
+    }
+
+    #[test]
+    fn simulations() {
+        let ok = json!({"jsonrpc":"2.0","id":1,"result":"0x01"});
+        assert_eq!(simulation_outcome(&ok).unwrap(), Outcome::Returned(vec![1].into()));
+        // A custom error: its selector and arguments are in `error.data`.
+        let reverted =
+            json!({"jsonrpc":"2.0","id":1,"error":{"code":3,"message":"execution reverted","data":"0xdeadbeef"}});
+        assert_eq!(simulation_outcome(&reverted).unwrap(), Outcome::Reverted(vec![0xde, 0xad, 0xbe, 0xef].into()));
+        let nested = json!({"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"execution reverted","data":{"data":"0xdeadbeef"}}});
+        assert_eq!(simulation_outcome(&nested).unwrap(), Outcome::Reverted(vec![0xde, 0xad, 0xbe, 0xef].into()));
+        let bare = json!({"jsonrpc":"2.0","id":1,"error":{"code":3,"message":"execution reverted"}});
+        assert_eq!(simulation_outcome(&bare).unwrap(), Outcome::Reverted(Bytes::new()));
+        // The node failing is not the call failing.
+        let limited = json!({"jsonrpc":"2.0","id":1,"error":{"code":-32005,"message":"rate limit exceeded"}});
+        assert!(simulation_outcome(&limited).is_err());
+        assert!(simulation_outcome(&json!({})).is_err());
+    }
+
+    #[test]
+    fn sent_transactions() {
+        let answer = |receipt: Value, count: &str| json!([{"jsonrpc":"2.0","id":1,"result":count}, {"jsonrpc":"2.0","id":0,"result":receipt}]);
+        // Not in a block yet; in one and succeeded; in one and reverted.
+        assert_eq!(sent_state_of(&answer(Value::Null, "0x7")).unwrap(), (None, 7));
+        assert_eq!(sent_state_of(&answer(json!({"status":"0x1"}), "0x8")).unwrap(), (Some(true), 8));
+        assert_eq!(sent_state_of(&answer(json!({"status":"0x0"}), "0x8")).unwrap(), (Some(false), 8));
+        // Without the count nothing can be concluded.
+        assert!(sent_state_of(&json!([{"jsonrpc":"2.0","id":0,"result":null}])).is_err());
+        assert!(sent_state_of(&json!({})).is_err());
+    }
+
+    #[test]
+    fn network_with_and_without_a_router() {
+        let token: Address = "0x3600000000000000000000000000000000000000".parse().unwrap();
+        assert!(network(5042, token).router.is_none());
+        assert!(network(5042, token).factories.is_empty());
+        let with: Network = serde_json::from_value(json!({"id": 5042002, "name": "Arc Testnet", "symbol": "USDC",
+            "token": token, "contract": "", "router": "0xea8e5d82BFc72b3a2f4583678C97525beD2d909f",
+            "factories": ["0x58fb384f4AF0D854db63AA757971fb7dFb924e90"]}))
+        .unwrap();
+        assert_eq!(with.router.unwrap().to_string(), "0xea8e5d82BFc72b3a2f4583678C97525beD2d909f");
+        assert_eq!(with.factories.len(), 1);
     }
 
     #[test]

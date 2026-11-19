@@ -10,6 +10,11 @@ current ABI version is not deployed there yet. `server/wrangler.toml` (`NETWORK`
 | `5042002.json` | sandbox (Arc Testnet) |
 | `local.json` | local development (Arc Testnet; its own contract with an EOA treasury, read by `website/scripts/dev.mjs`) |
 
+`router` is the `Sub3Router` of that contract (`contracts/script/DeployRouter.s.sol`, CREATE2 with `routerSalt`, so
+its address is the same on every chain): it buys from `Sub3Checkout` for x402 payments, and the API serves
+`/v1/x402/…` exactly where it is set. `null` means x402 purchases are not offered there. `local.json` also names the
+account `factories` its relayer may call (a mock one, for the experiment in `tools/x402-experiment`).
+
 `treasury-safe.json` is how the treasury Safe was created: replaying its `createProxyWithNonce` call on another chain
 creates the same Safe at the same address. `tools/deployer` does that, deploys the contract and verifies it.
 

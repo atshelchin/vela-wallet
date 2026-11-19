@@ -29,6 +29,7 @@ import {
 	parseEther,
 	toBytes
 } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 
 const FORK = (() => {
 	const at = process.argv.indexOf('--fork');
@@ -297,6 +298,9 @@ async function testnetStack() {
 	const network = {
 		...JSON.parse(sandbox[1]),
 		contract: deployment.address,
+		// The router of this contract (x402 purchases) and the account factories its relayer calls, if any.
+		router: deployment.router ?? '',
+		factories: deployment.factories ?? [],
 		token: deployment.token,
 		decimals: deployment.decimals
 	};
@@ -368,6 +372,12 @@ try {
 			keys = { auth: randomBytes(32).toString('hex'), seed: randomBytes(32).toString('hex') };
 			await writeFile(join(local, 'keys.json'), JSON.stringify(keys), { mode: 0o600 });
 		}
+		// The relayer of x402 purchases (/v1/x402/…): a key of this checkout only, which pays their gas.
+		if (!keys.relayer) {
+			keys.relayer = randomBytes(32).toString('hex');
+			await writeFile(join(local, 'keys.json'), JSON.stringify(keys), { mode: 0o600 });
+		}
+		const relayer = privateKeyToAccount(`0x${keys.relayer}`).address;
 		const { network, rpcUrl, contract, product } = ANVIL
 			? await anvilStack(client)
 			: await testnetStack();
@@ -391,7 +401,8 @@ try {
 						[`RPC_${network.id}`]: rpcUrl,
 						NETWORK: JSON.stringify(network),
 						AUTH_SECRET: keys.auth,
-						JWT_KEYS: JSON.stringify([{ kid: 'local', seed: keys.seed }])
+						JWT_KEYS: JSON.stringify([{ kid: 'local', seed: keys.seed }]),
+						RELAYER_KEY: keys.relayer
 					}
 				},
 				null,
@@ -427,6 +438,9 @@ try {
 					? `Demo product: ${product} — ${site}/checkout?product=${product}&item=pro`
 					: `Register a merchant at ${site}/dashboard (test USDC: https://faucet.circle.com).`,
 				ANVIL ? 'To fund your wallet: npm run dev:fund -- 0xYourWalletAddress' : '',
+				network.router
+					? `x402 purchases: ${api}/v1/x402/{handle}/{product}/{item}?user=0x… (router ${network.router}). Their relayer ${relayer} pays the gas: keep a little test USDC on it.`
+					: '',
 				''
 			].join('\n')
 		);

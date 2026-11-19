@@ -22,10 +22,13 @@ crate-type = ["cdylib", "rlib"]
 sub3-pair = { path = "pair", default-features = false }
 alloy-primitives = { version = "1", default-features = false, features = ["std", "serde", "k256"] }
 alloy-sol-types = { version = "1", default-features = false, features = ["std", "json"] }
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 getrandom = { version = "0.4", features = ["wasm_js"] }
 hmac = "0.13"
+# Signs the relayer's transactions (x402 purchases); already in the tree for signature recovery.
+k256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
 sha2 = { version = "0.11", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -35,9 +38,6 @@ worker = "0.8.7"
 # k256 (signature recovery) reaches getrandom 0.2, which needs its JavaScript backend in the Worker.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
-
-[dev-dependencies]
-k256 = { version = "0.13", features = ["ecdsa"] }
 
 [profile.release]
 lto = true

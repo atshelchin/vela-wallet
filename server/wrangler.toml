@@ -74,6 +74,8 @@ new_sqlite_classes = ["Room"]
 # USDC there, its CCTP domain and the Sub3Portal that burns it for this network; `cctp` is this network's own CCTP
 # domain, its MessageTransmitterV2 and Circle's API for fees and attestations. The same relayer sends the
 # transaction on the source network, so its wallet also needs that network's gas token there (ETH on Base). RPC
+# `relay_fee` is what a payment made on a source pays the relayer there, in token units (30000 = $0.03): carrying it
+# costs gas on two networks whether the order is then bought or refunded, so the payer covers it. RPC
 # endpoints of a source come from the secret RPC_<id>, with `rpcs` (public endpoints) tried after it. Public
 # endpoints limit busy callers: set RPC_<id> before relying on a source.
 #
@@ -95,7 +97,8 @@ SANDBOX_NETWORK = '''
   "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
   "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275", "api": "https://iris-api-sandbox.circle.com" },
   "sources": [ { "id": 84532, "name": "Base Sepolia", "domain": 6, "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-                 "portal": "0xb9c954883153A00FC6eBF93F6E062Fd847dc8e30", "rpcs": ["https://base-sepolia-rpc.publicnode.com", "https://sepolia.base.org", "https://base-sepolia.gateway.tenderly.co"] } ],
+                 "portal": "0xE4b3296cf6fc5b7d4eCA657A4906B0012CDAd6F8", "relay_fee": 30000,
+                 "rpcs": ["https://base-sepolia-rpc.publicnode.com", "https://sepolia.base.org", "https://base-sepolia.gateway.tenderly.co"] } ],
   "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
   "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
               "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
@@ -151,7 +154,8 @@ SANDBOX_NETWORK = '''
   "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
   "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275", "api": "https://iris-api-sandbox.circle.com" },
   "sources": [ { "id": 84532, "name": "Base Sepolia", "domain": 6, "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-                 "portal": "0xb9c954883153A00FC6eBF93F6E062Fd847dc8e30", "rpcs": ["https://base-sepolia-rpc.publicnode.com", "https://sepolia.base.org", "https://base-sepolia.gateway.tenderly.co"] } ],
+                 "portal": "0xE4b3296cf6fc5b7d4eCA657A4906B0012CDAd6F8", "relay_fee": 30000,
+                 "rpcs": ["https://base-sepolia-rpc.publicnode.com", "https://sepolia.base.org", "https://base-sepolia.gateway.tenderly.co"] } ],
   "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
   "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
               "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }

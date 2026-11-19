@@ -528,18 +528,23 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
   same `order`, to be paid with USDC on that network.
 
   ```json
-  { "scheme": "exact", "network": "eip155:84532", "asset": "0x036C…CF7e", "amount": "10001563", "payTo": "0x…",
+  { "scheme": "exact", "network": "eip155:84532", "asset": "0x036C…CF7e", "amount": "10031563", "payTo": "0x…",
     "maxTimeoutSeconds": 300,
     "extra": { "name": "USDC", "version": "2", "order": { "…": "the same order" },
-               "transfer": { "recipient": "0x…", "feeRate": 156000, "refundTo": "0x…", "memoHash": "0x…" } } }
+               "transfer": { "recipient": "0x…", "feeRate": 156000, "refundTo": "0x…", "memoHash": "0x…",
+                             "relayTo": "0x…", "relayFee": "30000" } } }
   ```
 
   - `transfer` is the crossing: `recipient` is the order's deposit address on this environment's network;
     `feeRate` the most Circle's CCTP may keep for carrying the money there, in billionths of what is sent;
     `refundTo` where it goes on the paying network if it cannot be sent (the payer, as for the order); `memoHash`
-    the order's id (the portal logs the order with the crossing, so that anyone can finish the purchase).
-    `amount` is what must be paid for the order's total to arrive; what CCTP does not keep of it is refunded to the
-    order's `refundTo` on this environment's network.
+    the order's id (the portal logs the order with the crossing, so that anyone can finish the purchase);
+    `relayFee` a fixed amount paid to `relayTo` (the relayer) on the paying network when the money is sent across.
+  - **What it costs.** `amount` is the order's total, plus the relay fee ($0.03 in the sandbox), plus the allowance
+    for CCTP. The relay fee is kept whether the order is then bought or refunded: carrying a payment costs gas on
+    two networks either way. What CCTP does not keep of its allowance is refunded to the order's `refundTo` on this
+    environment's network. A payment whose crossing names another relay fee or recipient than quoted is refused
+    (`invalid_payment`).
   - `payTo` is the crossing's deposit address at the Sub3Portal on the paying network
     (`depositAddressOf(transfer)`). Money there can only be burned and minted to `recipient`, or go to `refundTo`.
   - Clients pay the first entry they can and do not look at balances: without `network` this environment's own
@@ -768,6 +773,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | Preview (§2.9): a payment made on another network pays a fixed relay fee there (`transfer` gains `relayTo` and `relayFee`; `amount` includes it), so that payments which end in a refund cannot be used to spend the relayer's gas; whether the order can still be bought is asked again before the money is sent across (409 as for a quote). New Sub3Portal `0xE4b3…d6F8` on Base Sepolia |
 | 2026-11-19 | §1 corrected to match the contract (no behaviour changed; found in the review of Sub3Checkout, `docs/history/2026-11-19-x402-review.md`): before `initialize` a purchase reverts with `UnknownProduct`, not `NotInitialized`; `merchantsOf` can reorder on a transfer; `TermsChanged` covers the price and a pack's credits only; tokens sent to the contract stay there; 10 and 11 months cost as much as 12; a stranger can pay a tier for a user |
 | 2026-11-19 | Preview (§2.9), after review (`docs/history/2026-11-19-x402-review.md`): new Sub3Router `0xea3f…719d` and Sub3Portal `0xb9c9…8e30`; an order must refund to its payer (402 `refund_mismatch`); a crossing's `transfer` is `{recipient, feeRate, refundTo, memoHash}` (was `{recipient, maxFee, refundTo}`); a purchase left half-way across is finished on a schedule |
 | 2026-11-19 | Preview (§2.9), additive: an x402 purchase can also be paid with USDC on another network, Base Sepolia in the sandbox, through the new Sub3Portal contract there (`interfaces/abi/Sub3Portal.v1.json`) and Circle's CCTP. `/v1/network` gives `sources`; the purchase takes `network`; `accepts` lists one entry per network; answers 202 `crossing` and 402 `crossing_unavailable`; a paid answer names `source` |

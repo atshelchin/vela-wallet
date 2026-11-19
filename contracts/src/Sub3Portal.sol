@@ -53,6 +53,10 @@ contract Sub3PortalDeposit {
 ///
 ///         What CCTP keeps is a share of everything at the deposit address, so the allowance for it is a rate,
 ///         not an amount: money added to the address by someone else does not push the fee past it.
+///
+///         A crossing can carry a fixed relay fee, paid here to an address named in it when the money is sent
+///         across. It is part of what the deposit address is derived from, like everything else: whoever pays
+///         has seen it, and whoever submits cannot change it or its recipient.
 /// @dev No owner, no storage, not upgradeable. Anyone may receive the CCTP message on the other side
 ///      (`destinationCaller` is zero), and anyone may then complete the order at the router. A fast transfer is
 ///      asked for; CCTP makes it a slow one when the fee allowance is below its fee or its fast allowance is used
@@ -64,11 +68,17 @@ contract Sub3Portal {
     /// @param feeRate   The most CCTP may keep, in billionths of what is burned.
     /// @param refundTo  On this network: where the money goes if it cannot be burned. The payer's own address.
     /// @param memoHash  keccak256 of the memo logged with the burn.
+    /// @param relayTo   Who is paid `relayFee` when the money is sent across.
+    /// @param relayFee  A fixed amount, in token units, for whoever carries the payment: the transaction here and
+    ///                  the ones on the destination network cost gas whether the order is then bought or refunded.
+    ///                  Taken from the money before the rest is burned; nothing is taken from a refund here.
     struct Transfer {
         address recipient;
         uint32 feeRate;
         address refundTo;
         bytes32 memoHash;
+        address relayTo;
+        uint96 relayFee;
     }
 
     /// @notice An EIP-3009 transfer authorization signed by `from`, to a transfer's deposit address.
@@ -98,6 +108,7 @@ contract Sub3Portal {
 
     /// @param payer Who signed the transfer this call executed; zero when it executed none. Not proof of who
     ///              paid: money can already be at the deposit address when a transfer of any amount is executed.
+    /// @param amount What was burned: what was at the deposit address less the relay fee.
     /// @param memo  The crossing's memo (`keccak256(memo) == transfer.memoHash`). A crossing can be burned more
     ///              than once, if money reaches its address again: each burn is logged.
     event Sent(
@@ -169,23 +180,27 @@ contract Sub3Portal {
     {
         if (keccak256(memo) != transfer.memoHash) revert WrongMemo();
         uint256 amount = token.balanceOf(deposit);
-        if (amount == 0) revert NothingToSend();
+        // What does not even cover the relay fee is not a payment: it waits where it is.
+        uint256 relayFee = transfer.relayFee;
+        if (amount <= relayFee) revert NothingToSend();
 
         if (token.allowance(deposit, address(this)) == 0) new Sub3PortalDeposit{salt: id}();
         token.safeTransferFrom(deposit, address(this), amount);
 
-        token.forceApprove(address(messenger), amount);
+        uint256 burned = amount - relayFee;
+        token.forceApprove(address(messenger), burned);
         if (gasleft() < BURN_GAS) revert NotEnoughGas();
         try messenger.depositForBurn(
-            amount,
+            burned,
             destinationDomain,
             bytes32(uint256(uint160(transfer.recipient))),
             address(token),
             bytes32(0),
-            (amount * transfer.feeRate) / FEE_UNIT + 1,
+            (burned * transfer.feeRate) / FEE_UNIT + 1,
             FAST
         ) {
-            emit Sent(id, transfer.recipient, payer, amount, memo);
+            if (relayFee != 0) token.safeTransfer(transfer.relayTo, relayFee);
+            emit Sent(id, transfer.recipient, payer, burned, memo);
             return true;
         } catch (bytes memory reason) {
             if (payer != address(0)) {

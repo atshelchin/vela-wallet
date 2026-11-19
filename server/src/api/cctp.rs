@@ -3,6 +3,7 @@
 //! `contracts/src/Sub3Portal.sol`: money at a crossing's deposit address on the source network can only be burned
 //! and minted to the order's deposit address at Sub3Router here.
 
+use alloy_primitives::aliases::U96;
 use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
 use alloy_sol_types::{SolError, SolValue};
 use serde::{Deserialize, Serialize};
@@ -35,17 +36,25 @@ pub struct Transfer {
     pub refund_to: Address,
     /// keccak256 of the memo the portal logs with the burn: the order, so this is the order's id.
     pub memo_hash: B256,
+    /// Who is paid `relay_fee` on the source network when the money is sent across: the relayer.
+    pub relay_to: Address,
+    /// A fixed amount for carrying the payment, in token units, as a decimal string.
+    pub relay_fee: String,
 }
 
 impl Transfer {
-    /// The crossing as the portal takes it.
-    pub fn to_contract(&self) -> Sub3Portal::Transfer {
-        Sub3Portal::Transfer {
+    /// The crossing as the portal takes it, or `None` when the relay fee is not a number that fits.
+    pub fn to_contract(&self) -> Option<Sub3Portal::Transfer> {
+        let fee = &self.relay_fee;
+        let digits = !fee.is_empty() && fee.len() <= 29 && fee.bytes().all(|b| b.is_ascii_digit());
+        Some(Sub3Portal::Transfer {
             recipient: self.recipient,
             feeRate: self.fee_rate,
             refundTo: self.refund_to,
             memoHash: self.memo_hash,
-        }
+            relayTo: self.relay_to,
+            relayFee: U96::from_str_radix(fee, 10).ok().filter(|_| digits)?,
+        })
     }
 }
 
@@ -77,16 +86,18 @@ pub fn fee_rate(fee: u128) -> Option<u32> {
     u32::try_from(fee.checked_mul(6)?.div_ceil(5)).ok().filter(|rate| *rate <= MAX_FEE_RATE)
 }
 
-/// What to pay on the source network so that at least `total` arrives when the crossing keeps `rate` of it.
-pub fn amount_to_pay(total: u128, rate: u32) -> Option<u128> {
+/// What to pay on the source network so that at least `total` arrives when the relayer is paid `relay_fee` there
+/// and the crossing keeps `rate` of the rest.
+pub fn amount_to_pay(total: u128, rate: u32, relay_fee: u128) -> Option<u128> {
     let rate = u128::from(rate);
-    total.checked_add(total.checked_mul(rate)?.div_ceil(FEE_UNIT - rate))?.checked_add(2)
+    total.checked_add(total.checked_mul(rate)?.div_ceil(FEE_UNIT - rate))?.checked_add(2)?.checked_add(relay_fee)
 }
 
-/// The least that arrives of `paid` when the crossing keeps as much as `rate` allows (`Sub3Portal` allows
-/// `paid * rate / FEE_UNIT + 1`).
-pub fn arrives(paid: U256, rate: u32) -> U256 {
-    paid.saturating_sub(paid.saturating_mul(U256::from(rate)) / U256::from(FEE_UNIT) + U256::from(1))
+/// The least that arrives of `paid` when `relay_fee` is taken from it first and the crossing then keeps as much
+/// as `rate` allows (`Sub3Portal` allows `burned * rate / FEE_UNIT + 1`).
+pub fn arrives(paid: U256, rate: u32, relay_fee: U256) -> U256 {
+    let burned = paid.saturating_sub(relay_fee);
+    burned.saturating_sub(burned.saturating_mul(U256::from(rate)) / U256::from(FEE_UNIT) + U256::from(1))
 }
 
 // --- attestations ---
@@ -186,19 +197,25 @@ mod tests {
 
     #[test]
     fn transfer_id_is_the_contracts() {
-        // cast keccak $(cast abi-encode "f((address,uint32,address,bytes32))" "(0x1111…1111,156000,0x2222…2222,0x3333…3333)"):
+        // cast keccak $(cast abi-encode "f((address,uint32,address,bytes32,address,uint96))"
+        //   "(0x1111…1111,156000,0x2222…2222,0x3333…3333,0x4444…4444,30000)"):
         // what Sub3Portal.transferIdOf computes (keccak256(abi.encode(transfer))).
         let transfer = Transfer {
             recipient: address(0x11),
             fee_rate: 156_000,
             refund_to: address(0x22),
             memo_hash: B256::repeat_byte(0x33),
+            relay_to: address(0x44),
+            relay_fee: "30000".into(),
         };
         assert_eq!(
-            transfer_id(&transfer.to_contract()).to_string(),
-            "0x1c2ddad64d93a3b167b2b346c73cd63f9fb71aea854a525c5873a247054a7b90"
+            transfer_id(&transfer.to_contract().unwrap()).to_string(),
+            "0x584068b458230adba4dfd13821b57784aba693ddac94228576e22ef6fe057d76"
         );
-        // As it travels: camelCase, the rate as a number, and nothing else beside the four fields.
+        for bad in ["", "-1", "1.5", "0x10", " 1", "79228162514264337593543950336"] {
+            assert!(Transfer { relay_fee: bad.into(), ..transfer.clone() }.to_contract().is_none(), "{bad:?}");
+        }
+        // As it travels: camelCase, the rate as a number, and nothing else beside its fields.
         let wire = serde_json::to_value(&transfer).unwrap();
         assert_eq!(wire["feeRate"], 156_000);
         assert_eq!(wire["memoHash"], json!(B256::repeat_byte(0x33)));
@@ -234,21 +251,32 @@ mod tests {
         assert_eq!(fee_rate(8_333_333), Some(10_000_000));
         assert_eq!(fee_rate(8_333_334), None);
 
-        // $0.50 at 1.3 bps: 500,081 is paid, the portal allows 79 of it, CCTP keeps 65.
-        assert_eq!(amount_to_pay(500_000, 156_000), Some(500_081));
-        assert_eq!(amount_to_pay(500_000, 0), Some(500_002));
+        // $0.50 at 1.3 bps: 500,081 is burned, the portal allows CCTP 79 of it, CCTP keeps 65. The relay fee is
+        // paid on top, and taken off before the rest is burned.
+        assert_eq!(amount_to_pay(500_000, 156_000, 0), Some(500_081));
+        assert_eq!(amount_to_pay(500_000, 156_000, 30_000), Some(530_081));
+        assert_eq!(amount_to_pay(500_000, 0, 0), Some(500_002));
+        assert_eq!(arrives(U256::from(530_081u64), 156_000, U256::from(30_000u64)), U256::from(500_002u64));
+        // Less than the relay fee: nothing arrives.
+        assert_eq!(arrives(U256::from(29_999u64), 156_000, U256::from(30_000u64)), U256::ZERO);
         // Whatever the price and the rate, the price arrives even when everything allowed is kept, and so does
         // it when someone adds money to the address (the allowance is a share of the whole).
         for total in [100_000u128, 500_000, 9_999_999, 1_200_000_000, 79_228_162_514_264_337_593_543_950_335] {
             for rate in [0u32, 2, 39_000, 156_000, MAX_FEE_RATE] {
-                let paid = amount_to_pay(total, rate).unwrap();
-                assert!(arrives(U256::from(paid), rate) >= U256::from(total), "{total} {rate}");
-                assert!(arrives(U256::from(paid - 3), rate) < U256::from(total), "{total} {rate}: not overpaid");
-                let with_more = U256::from(paid) + U256::from(123_456_789u64);
-                assert!(arrives(with_more, rate) >= U256::from(total), "{total} {rate}");
+                for relay in [0u128, 30_000] {
+                    let fee = U256::from(relay);
+                    let paid = amount_to_pay(total, rate, relay).unwrap();
+                    assert!(arrives(U256::from(paid), rate, fee) >= U256::from(total), "{total} {rate}");
+                    assert!(
+                        arrives(U256::from(paid - 3), rate, fee) < U256::from(total),
+                        "{total} {rate}: not overpaid"
+                    );
+                    let with_more = U256::from(paid) + U256::from(123_456_789u64);
+                    assert!(arrives(with_more, rate, fee) >= U256::from(total), "{total} {rate}");
+                }
             }
         }
-        assert_eq!(arrives(U256::ZERO, 156_000), U256::ZERO);
+        assert_eq!(arrives(U256::ZERO, 156_000, U256::ZERO), U256::ZERO);
     }
 
     #[test]

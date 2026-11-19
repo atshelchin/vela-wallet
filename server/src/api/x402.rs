@@ -493,6 +493,8 @@ mod tests {
             fee_rate: 156_000,
             refund_to: address(0xbb),
             memo_hash: B256::repeat_byte(0x55),
+            relay_to: address(0xcc),
+            relay_fee: "30000".into(),
         };
         let offers = [
             Offer {

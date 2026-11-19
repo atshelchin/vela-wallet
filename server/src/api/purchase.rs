@@ -58,6 +58,8 @@ struct Purchase {
     sources: Vec<(Source, Network)>,
     /// The network the caller wants to pay on (`network=`): offered first.
     prefer: Option<u64>,
+    /// The wallet that submits payments and is paid the relay fee of those made on another network.
+    relayer: Address,
 }
 
 pub async fn purchase(
@@ -126,6 +128,7 @@ pub async fn purchase(
         crossing,
         sources,
         prefer,
+        relayer: x402::relayer_address(&key).ok_or_else(|| ApiError::internal("RELAYER_KEY is invalid"))?,
     };
     match req.headers().get(x402::PAYMENT_SIGNATURE)? {
         None => quote(&purchase, None).await,
@@ -139,40 +142,16 @@ async fn quote(p: &Purchase, refused: Option<(&'static str, &str)>) -> Result<Re
     quote_refunding(p, p.refund_to, refused).await
 }
 
-/// As `quote`, for an order that refunds to `refund_to`.
-async fn quote_refunding(
-    p: &Purchase,
-    refund_to: Address,
-    refused: Option<(&'static str, &str)>,
-) -> Result<Response, ApiError> {
+/// Whether Sub3Checkout would sell the item to the user as things stand: 409 with the reason when it would not.
+async fn buyable(p: &Purchase) -> Result<(), ApiError> {
     if !p.item.active {
         return Err(ApiError::conflict("item_inactive", "the item is not sold at the moment"));
     }
-    // What Sub3Checkout would refuse is said before anyone pays, not after.
     let state = match p.item.kind {
         TIER => encode(Sub3Checkout::membershipOfCall { productId: p.product.id, user: p.user }),
         _ => encode(Sub3Checkout::ownsLifetimeCall { productId: p.product.id, itemId: p.item_id, user: p.user }),
     };
-    let order = x402::Order {
-        kind: p.item.kind,
-        product_id: p.product.id,
-        item_id: p.item_id,
-        units: p.units,
-        beneficiary: p.user,
-        expected_price: p.item.price.to_string(),
-        expected_credits: p.item.credits.to_string(),
-        refund_to,
-        salt: random_salt()?,
-    };
-    let contract_order = order.to_contract().ok_or_else(super::unexpected)?;
-    let deposit_call = encode(Sub3Router::depositAddressOfCall { order: contract_order.clone() });
-    let (state, deposit, domain) = join3(
-        chains::calls(&p.network, &[state]),
-        chains::calls_to(&p.network, p.router, &[deposit_call]),
-        chains::calls_to(&p.network, p.network.token, &[encode(IToken::nameCall {}), encode(IToken::versionCall {})]),
-    )
-    .await;
-    let state = state?;
+    let state = chains::calls(&p.network, &[state]).await?;
     match p.item.kind {
         TIER => {
             let membership = decode::<Sub3Checkout::membershipOfCall>(&state[0])?;
@@ -188,6 +167,35 @@ async fn quote_refunding(
         }
         _ => {}
     }
+    Ok(())
+}
+
+/// As `quote`, for an order that refunds to `refund_to`.
+async fn quote_refunding(
+    p: &Purchase,
+    refund_to: Address,
+    refused: Option<(&'static str, &str)>,
+) -> Result<Response, ApiError> {
+    // What Sub3Checkout would refuse is said before anyone pays, not after.
+    buyable(p).await?;
+    let order = x402::Order {
+        kind: p.item.kind,
+        product_id: p.product.id,
+        item_id: p.item_id,
+        units: p.units,
+        beneficiary: p.user,
+        expected_price: p.item.price.to_string(),
+        expected_credits: p.item.credits.to_string(),
+        refund_to,
+        salt: random_salt()?,
+    };
+    let contract_order = order.to_contract().ok_or_else(super::unexpected)?;
+    let deposit_call = encode(Sub3Router::depositAddressOfCall { order: contract_order.clone() });
+    let (deposit, domain) = join(
+        chains::calls_to(&p.network, p.router, &[deposit_call]),
+        chains::calls_to(&p.network, p.network.token, &[encode(IToken::nameCall {}), encode(IToken::versionCall {})]),
+    )
+    .await;
     let pay_to = decode::<Sub3Router::depositAddressOfCall>(&deposit?[0])?;
     let domain = domain?;
     let token_name = decode::<IToken::nameCall>(&domain[0])?;
@@ -201,7 +209,14 @@ async fn quote_refunding(
     // The same order can be paid on other networks, where they can be reached right now.
     let crossings: Vec<SourceOffer> = join_all(p.sources.iter().map(|(source, on)| {
         let memo_hash = x402::order_id(&contract_order);
-        let transfer = cctp::Transfer { recipient: pay_to, fee_rate: 0, refund_to, memo_hash };
+        let transfer = cctp::Transfer {
+            recipient: pay_to,
+            fee_rate: 0,
+            refund_to,
+            memo_hash,
+            relay_to: p.relayer,
+            relay_fee: source.relay_fee.to_string(),
+        };
         source_offer(p, source, on, transfer, price.total)
     }))
     .await
@@ -254,7 +269,7 @@ struct SourceOffer {
     token: Address,
     token_name: String,
     token_version: String,
-    /// The order's total and the most the crossing may cost.
+    /// The order's total, the most the crossing may cost, and the relay fee.
     amount: u128,
     pay_to: Address,
     transfer: cctp::Transfer,
@@ -277,8 +292,9 @@ async fn source_offer(
         let no_fast_transfer = || ApiError::unavailable("no fast transfer");
         let fee = fees.as_ref().and_then(cctp::fast_fee).ok_or_else(no_fast_transfer)?;
         transfer.fee_rate = cctp::fee_rate(fee).ok_or_else(no_fast_transfer)?;
-        let amount = cctp::amount_to_pay(total, transfer.fee_rate).ok_or_else(super::unexpected)?;
-        let on_chain = transfer.to_contract();
+        let amount = cctp::amount_to_pay(total, transfer.fee_rate, u128::from(source.relay_fee))
+            .ok_or_else(super::unexpected)?;
+        let on_chain = transfer.to_contract().ok_or_else(super::unexpected)?;
         // One request to the source network: public endpoints are quick to limit.
         let read = chains::multicall(
             on,
@@ -429,13 +445,18 @@ async fn settle_from(
     order: Sub3Router::Order,
 ) -> Result<Response, ApiError> {
     let crossing = p.crossing.as_ref().ok_or_else(super::unexpected)?;
-    let Some(transfer) = payment.transfer.as_ref().map(cctp::Transfer::to_contract) else {
+    let Some(transfer) = payment.transfer.as_ref().and_then(cctp::Transfer::to_contract) else {
         return quote(p, Some(("invalid_payment", "a payment on another network must name its crossing"))).await;
     };
     let order_id = x402::order_id(&order);
-    // The crossing is logged with the order, so that anyone can finish the purchase: it must be this order's.
-    if transfer.memoHash != order_id || transfer.feeRate > cctp::MAX_FEE_RATE {
-        return quote(p, Some(("invalid_payment", "the crossing is not one quoted for this order"))).await;
+    // The crossing is logged with the order, so that anyone can finish the purchase: it must be this order's. And
+    // it must pay this relayer what carrying it costs: the gas is spent whether the order is bought or refunded.
+    if transfer.memoHash != order_id
+        || transfer.feeRate > cctp::MAX_FEE_RATE
+        || transfer.relayTo != p.relayer
+        || transfer.relayFee.to::<u128>() < u128::from(source.relay_fee)
+    {
+        return quote(p, Some(("invalid_payment", "the crossing is not one quoted here for this order"))).await;
     }
     let receipt_call = encode(Sub3Checkout::orderOfCall { payer: p.router, orderId: order_id });
     let (recipient, receipt, pay_to) = join3(
@@ -475,6 +496,7 @@ async fn settle_from(
     if !arrived {
         let id = cctp::transfer_id(&transfer);
         let fee_rate = transfer.feeRate;
+        let relay_fee = U256::from(transfer.relayFee);
         let auth = payment.portal_authorization(signature.signature);
         // The order is logged with the burn, so that the purchase can be finished from the chain alone if this
         // request never gets that far (`sweep`).
@@ -484,10 +506,9 @@ async fn settle_from(
         match chains::simulate(on, relayer, source.portal, &call, cctp::SEND_GAS).await? {
             Outcome::Returned(data) => {
                 // Nothing has been burned yet. A crossing that can only end in a refund is not started: it would
-                // cost gas on two networks and leave the payer's money on another network than it was paid on.
-                if !p.item.active {
-                    return quote(p, Some(("item_inactive", "the item is no longer sold"))).await;
-                }
+                // leave the payer's money on another network than it was paid on. Whether Sub3Checkout would sell
+                // the order is asked again now: the quote can be minutes old.
+                buyable(p).await?;
                 if U256::from(order.expectedPrice) != p.item.price.to::<U256>()
                     || U256::from(order.expectedCredits) != p.item.credits.to::<U256>()
                 {
@@ -495,7 +516,7 @@ async fn settle_from(
                     return quote(p, Some(("terms_changed", why))).await;
                 }
                 let price = logic::quote(p.item.kind, p.item.price.to(), p.units, p.network.decimals)?;
-                if cctp::arrives(payment.value, fee_rate) < U256::from(price.total) {
+                if cctp::arrives(payment.value, fee_rate, relay_fee) < U256::from(price.total) {
                     let why = "the payment does not cover the price and the crossing";
                     return quote(p, Some(("invalid_payment", why))).await;
                 }
@@ -523,7 +544,7 @@ async fn settle_from(
             Outcome::Reverted(data) => {
                 // Nothing moved, and nothing would: say so in the most useful words.
                 let price = logic::quote(p.item.kind, p.item.price.to(), p.units, p.network.decimals)?;
-                if cctp::arrives(payment.value, fee_rate) < U256::from(price.total) {
+                if cctp::arrives(payment.value, fee_rate, relay_fee) < U256::from(price.total) {
                     let why = "the payment does not cover the price and the crossing";
                     return quote(p, Some(("invalid_payment", why))).await;
                 }

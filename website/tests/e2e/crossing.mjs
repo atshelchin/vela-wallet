@@ -174,6 +174,35 @@ try {
 	log(`paid from Base Sepolia in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 	await shot('4-done');
 
+	// The receipt names the purchase; the steps behind it can be opened, each with its transaction where it
+	// happened.
+	const receipt = page.locator('.card.done');
+	assert.match(await receipt.locator('.receipt').innerText(), /Purchase on Arc Testnet/);
+	await receipt.locator('details.steps summary').click();
+	const steps = receipt.locator('details.steps li');
+	assert.equal(await steps.count(), 3);
+	const [sent, received, purchased] = await steps.evaluateAll((items) =>
+		items.map((li) => ({
+			text: li.querySelector('span').textContent,
+			href: li.querySelector('a').href
+		}))
+	);
+	assert.match(sent.text, /Sent from Base Sepolia/);
+	assert.match(received.text, /Received on Arc Testnet/);
+	assert.match(purchased.text, /Purchased on Arc Testnet/);
+	assert(sent.href.startsWith(source.explorer), sent.href);
+	assert(purchased.href.startsWith(network.explorer), purchased.href);
+	assert.equal(received.href, purchased.href, 'receiving and purchasing are one transaction');
+	const burn = await base.getTransactionReceipt({ hash: sent.href.split('/tx/')[1] });
+	assert.equal(
+		burn.to.toLowerCase(),
+		source.portal.toLowerCase(),
+		'the first step is the burn at the portal'
+	);
+	const purchase = await arc.getTransactionReceipt({ hash: purchased.href.split('/tx/')[1] });
+	assert.equal(purchase.status, 'success');
+	await shot('5-steps');
+
 	// What happened, read from the API and the chains.
 	const orders = await (
 		await fetch(`${site}/v1/orders?product=x402lab/app&user=${payer.address}`)

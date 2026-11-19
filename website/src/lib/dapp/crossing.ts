@@ -269,7 +269,10 @@ export interface PaidOrder {
 	action: string;
 	units: number;
 	credits: string;
+	/** The purchase on sub3's network. Paid from another network, the same transaction also receives the money. */
 	transaction: Hex | null;
+	/** Paid from another network: where, and the transaction that sent the money from there. */
+	source?: { network: string; transaction: Hex | null };
 }
 
 const RESEND_FOR_MS = 4 * 60_000;

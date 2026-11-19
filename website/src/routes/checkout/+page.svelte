@@ -104,6 +104,9 @@
 				/** Paid from another network: what was paid there in all, and where. */
 				total?: bigint;
 				on?: string;
+				/** The transaction that sent the money from there, and that network's explorer. */
+				sent?: Hex;
+				sentOn?: string;
 		  }
 		| undefined = $state();
 	const RETURN_SECONDS = 8;
@@ -117,6 +120,12 @@
 		const d = delivery;
 		delivery = undefined;
 		d?.context.deliver(d.result);
+	}
+	/** Someone who opens the steps of a payment is reading: the page no longer returns by itself. */
+	function stayHere(event: Event) {
+		if (!(event.currentTarget as HTMLDetailsElement).open) return;
+		clearInterval(countdown);
+		returnIn = 0;
 	}
 	let recoverable = $state(false);
 	let error = $state('');
@@ -460,7 +469,9 @@
 				credits: BigInt(order.credits),
 				tx: order.transaction ?? undefined,
 				total: paidThere,
-				on: s.name
+				on: s.name,
+				sent: order.source?.transaction ?? undefined,
+				sentOn: s.explorer?.replace(/\/$/, '')
 			};
 			step = 'done';
 			l.close?.();
@@ -707,7 +718,7 @@
 				{/if}
 				{#if paid.tx && explorerBase}
 					<div>
-						<dt>Transaction</dt>
+						<dt>{paid.on ? `Purchase on ${net?.name}` : 'Transaction'}</dt>
 						<dd>
 							<a
 								class="address mono"
@@ -719,6 +730,42 @@
 					</div>
 				{/if}
 			</dl>
+			{#if paid.on && paid.tx && paid.sent && paid.sentOn && explorerBase}
+				<!-- Reading the steps is a reason to stay: the automatic return stops. -->
+				<details class="steps small" ontoggle={stayHere}>
+					<summary>All steps</summary>
+					<ol>
+						<li>
+							<span>Sent from {paid.on}</span>
+							<a
+								class="address mono"
+								href="{paid.sentOn}/tx/{paid.sent}"
+								target="_blank"
+								rel="external noreferrer">{shortAddress(paid.sent)} ↗</a
+							>
+						</li>
+						<li>
+							<span>Received on {net?.name}</span>
+							<a
+								class="address mono"
+								href="{explorerBase}/tx/{paid.tx}"
+								target="_blank"
+								rel="external noreferrer">{shortAddress(paid.tx)} ↗</a
+							>
+						</li>
+						<li>
+							<span>Purchased on {net?.name}</span>
+							<a
+								class="address mono"
+								href="{explorerBase}/tx/{paid.tx}"
+								target="_blank"
+								rel="external noreferrer">{shortAddress(paid.tx)} ↗</a
+							>
+						</li>
+					</ol>
+					<p class="faint">Receiving and purchasing are one transaction.</p>
+				</details>
+			{/if}
 
 			{#if site && site.mode !== 'direct'}
 				<button class="primary large block" onclick={returnToSite}
@@ -1343,6 +1390,36 @@
 		color: var(--muted);
 	}
 	.receipt dd {
+		margin: 0;
+	}
+	.steps {
+		margin: -12px 0 24px;
+		text-align: left;
+	}
+	.steps summary {
+		color: var(--muted);
+		cursor: pointer;
+		width: fit-content;
+	}
+	.steps ol {
+		display: grid;
+		gap: 8px;
+		margin: 12px 0 8px;
+		padding: 0;
+		list-style: none;
+		counter-reset: step;
+	}
+	.steps li {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		counter-increment: step;
+	}
+	.steps li span::before {
+		content: counter(step) '. ';
+		color: var(--muted);
+	}
+	.steps p {
 		margin: 0;
 	}
 	.done .center {

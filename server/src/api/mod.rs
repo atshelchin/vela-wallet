@@ -224,6 +224,11 @@ async fn all_ids(
     Ok(ids)
 }
 
+/// Finishes payments from other networks that nobody came back for (`purchase::sweep`), on a schedule.
+pub async fn sweep(env: &Scope<'_>) -> Result<usize, ApiError> {
+    purchase::sweep(env).await
+}
+
 // --- handlers ---
 
 /// §2.1: the network and contract of this environment.

@@ -17,6 +17,7 @@ contract MockUSDC is ERC20, EIP712 {
         keccak256("CancelAuthorization(address authorizer,bytes32 nonce)");
 
     mapping(address authorizer => mapping(bytes32 nonce => bool)) private _used;
+    mapping(address account => bool) public isBlacklisted;
 
     constructor() ERC20("USDC", "USDC") EIP712("USDC", "2") {}
 
@@ -40,6 +41,16 @@ contract MockUSDC is ERC20, EIP712 {
 
     function mint(address to, uint256 amount) external {
         _mint(to, amount);
+    }
+
+    /// As USDC's blacklist: the account can neither send nor receive.
+    function blacklist(address account) external {
+        isBlacklisted[account] = true;
+    }
+
+    function _update(address from, address to, uint256 value) internal override {
+        require(!isBlacklisted[from] && !isBlacklisted[to], "Blacklistable: account is blacklisted");
+        super._update(from, to, value);
     }
 
     function DOMAIN_SEPARATOR() external view returns (bytes32) {

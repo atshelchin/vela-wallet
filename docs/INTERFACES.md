@@ -461,7 +461,7 @@ contract; `/v1/access` and `/v1/orders` show the purchase as any other. Where it
 | `{item}` | A key (`pro`) or a `0x` itemId |
 | `user` | The beneficiary. Anyone can pay for anyone |
 | `units` | Months (tier) or packs (pack), 1–120, default 1. Ignored for lifetime items |
-| `refund` | Where the money goes if it cannot buy the order (see below). Default: `user` |
+| `refund` | Where the money goes if it cannot buy the order (see below). Default: `user`. It must be the address that pays: a payment for an order that refunds to someone else is answered 402 `refund_mismatch`, with a quote that refunds to the payer |
 | `network` | The chain id (or `eip155:<id>`) of the network the caller will pay on: this environment's own or one of its `sources` (§2.1). That way to pay is listed first. 400 for any other |
 
 **Without a payment** the answer is 402. Its `PAYMENT-REQUIRED` header is the x402 `PaymentRequired` object (base64
@@ -505,12 +505,14 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
 | `order_mismatch` / `unsupported_payment` | The payment is for another order, x402 version, scheme, network or token than this URL quotes |
 | `factory_not_allowed` | The paying smart account does not exist yet, and its factory is not one the relayer calls |
 | `refunded` | The money had already reached the deposit address and the order could no longer be bought: it went to `refundTo` |
+| `refund_mismatch` | The order refunds to another address than the one that signed the payment. Nothing was submitted; pay the quote in this answer, which refunds to the payer |
 | `payment_failed` / `settlement_failed` | The token refused the transfer, or the settlement did not go through; nothing was bought |
 
 - **When the money moves.** Normally the transfer and the purchase are one transaction: if the purchase is not
   possible, nothing leaves the payer. A signed transfer can also be submitted to the token by anyone who has seen it;
   then the money waits at the deposit address until anyone completes the order through the router, and if the order
-  cannot be bought any more it goes to `refundTo`.
+  cannot be bought at that moment it goes to `refundTo`. Whoever submits it first chooses the moment, which is why
+  an order must refund to its payer.
 - **Who pays.** Wallets with a key and smart accounts (ERC-1271) alike. A smart account that is not deployed yet
   (an ERC-6492 signature) is created by the relayer only through the account factories the environment lists.
 - **Not available here**: upgrades (`upgrade` is the member's own call, §1.4). Prices, the minimum price and the fee
@@ -519,15 +521,17 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
   same `order`, to be paid with USDC on that network.
 
   ```json
-  { "scheme": "exact", "network": "eip155:84532", "asset": "0x036C…CF7e", "amount": "10001561", "payTo": "0x…",
+  { "scheme": "exact", "network": "eip155:84532", "asset": "0x036C…CF7e", "amount": "10001563", "payTo": "0x…",
     "maxTimeoutSeconds": 300,
     "extra": { "name": "USDC", "version": "2", "order": { "…": "the same order" },
-               "transfer": { "recipient": "0x…", "maxFee": "1561", "refundTo": "0x…" } } }
+               "transfer": { "recipient": "0x…", "feeRate": 156000, "refundTo": "0x…", "memoHash": "0x…" } } }
   ```
 
-  - `transfer` is the crossing: `recipient` is the order's deposit address on this environment's network, `maxFee`
-    the most Circle's CCTP may keep for carrying the money there, `refundTo` where it goes on the paying network if
-    it cannot be sent. `amount` is the order's total plus `maxFee`; what CCTP does not keep is refunded to the
+  - `transfer` is the crossing: `recipient` is the order's deposit address on this environment's network;
+    `feeRate` the most Circle's CCTP may keep for carrying the money there, in billionths of what is sent;
+    `refundTo` where it goes on the paying network if it cannot be sent (the payer, as for the order); `memoHash`
+    the order's id (the portal logs the order with the crossing, so that anyone can finish the purchase).
+    `amount` is what must be paid for the order's total to arrive; what CCTP does not keep of it is refunded to the
     order's `refundTo` on this environment's network.
   - `payTo` is the crossing's deposit address at the Sub3Portal on the paying network
     (`depositAddressOf(transfer)`). Money there can only be burned and minted to `recipient`, or go to `refundTo`.
@@ -538,13 +542,16 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
     with `source` (`{ "network": "eip155:84532", "transaction": "0x…" }`, the payment there) beside `transaction`
     (the purchase here); `PAYMENT-RESPONSE` names the paying network and its transaction.
   - **202 `crossing`** when the money has left the paying network and has not arrived within the request. Nothing
-    is lost: the same payment sent again continues from wherever it stands, as it does after a 502.
+    is lost: the same payment sent again continues from wherever it stands, as it does after a 502. A purchase
+    nobody comes back for is finished without being asked, within a few minutes (refunds are not: the same
+    payment sent again makes one).
   - **Not atomic.** Once the money has left the paying network, an order that can no longer be bought (its price
     changed, the item was deactivated) is refunded here, to the order's `refundTo`, not on the network it was
     paid on: the answer is 402 `refunded`. Before anything moves, a changed price is answered 402 `terms_changed`.
   - `crossing_unavailable` (402): the money cannot be sent across right now; nothing moved.
   - An account that does not exist yet on the paying network (ERC-6492) is not created there:
-    `factory_not_allowed`. A smart account must name a `refund` address it controls on this environment's network.
+    `factory_not_allowed`. A refund on this environment's network goes to the paying address: an account that does
+    not control that address here should not pay from another network.
 - **x402 clients.** The stock `@x402/evm` client knows Arc's USDC, and by default pays at most $1 per payment
   unless its owner raises that limit: an item meant to be bought by any agent without configuration costs $1 or
   less.
@@ -739,7 +746,8 @@ migrate the old data.
   little, is used for nothing else, and can only submit what a payer signed. `NETWORK.sources` and `NETWORK.cctp`
   describe the networks a purchase can also be paid on (§2.9): the same relayer sends there too, so its wallet needs
   that network's gas token, and `RPC_<id>` should name an endpoint for it (the public ones in `sources[].rpcs` are
-  only a fallback). `deployments/<chainId>.json` records them as `sources` (with `portalAbi`, `portalSalt`,
+  only a fallback). A schedule (`[triggers]` in `server/wrangler.toml`) finishes purchases that were left half-way
+  across. `deployments/<chainId>.json` records them as `sources` (with `portalAbi`, `portalSalt`,
   `portalDeployTx`, `portalBlock`) and `cctp`.
 - Staging (`--env staging`, `https://staging.sub3.dev/sandbox`) runs the next release on the sandbox's network and
   contract with its own secrets, before it ships to `sub3.dev`.
@@ -753,9 +761,10 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
-| 2026-11-19 | Preview (§2.9), additive: an x402 purchase can also be paid with USDC on another network, Base Sepolia in the sandbox, through the new Sub3Portal contract there (`0x58E2…FC78`; `interfaces/abi/Sub3Portal.v1.json`) and Circle's CCTP. `/v1/network` gives `sources`; the purchase takes `network`; `accepts` lists one entry per network; answers 202 `crossing` and 402 `crossing_unavailable`; a paid answer names `source` |
+| 2026-11-19 | Preview (§2.9), after review (`docs/history/2026-11-19-x402-review.md`): new Sub3Router `0xea3f…719d` and Sub3Portal `0xb9c9…8e30`; an order must refund to its payer (402 `refund_mismatch`); a crossing's `transfer` is `{recipient, feeRate, refundTo, memoHash}` (was `{recipient, maxFee, refundTo}`); a purchase left half-way across is finished on a schedule |
+| 2026-11-19 | Preview (§2.9), additive: an x402 purchase can also be paid with USDC on another network, Base Sepolia in the sandbox, through the new Sub3Portal contract there (`interfaces/abi/Sub3Portal.v1.json`) and Circle's CCTP. `/v1/network` gives `sources`; the purchase takes `network`; `accepts` lists one entry per network; answers 202 `crossing` and 402 `crossing_unavailable`; a paid answer names `source` |
 | 2026-11-19 | Preview (§2.9): `/v1/network` names `router` only where purchases are really offered (a router and a relayer); the guide gained "Agents as customers" (`/llms.txt` section 7) and a reference agent (`/examples/agent/`) |
-| 2026-11-19 | Additive, **preview in the sandbox only**: x402 purchases (§2.9), `GET /v1/x402/{handle}/{product}/{item}`, through the new Sub3Router contract (`0xea8e…909f` on Arc Testnet; `interfaces/abi/Sub3Router.v1.json`); `/v1/network` gives `router`; errors 402 and 409 for that endpoint. Sub3Checkout is unchanged. Not offered in production |
+| 2026-11-19 | Additive, **preview in the sandbox only**: x402 purchases (§2.9), `GET /v1/x402/{handle}/{product}/{item}`, through the new Sub3Router contract (`interfaces/abi/Sub3Router.v1.json`); `/v1/network` gives `router`; errors 402 and 409 for that endpoint. Sub3Checkout is unchanged. Not offered in production |
 | 2026-11-17 | Additive: sign-in also accepts ERC-6492 signatures (smart accounts not deployed yet), checked with the ERC-6492 reference validator as a deployless call on the signed chain. The hosted pages offer the Vela web wallet (Vela Connect) beside browser and phone wallets |
 | 2026-11-12 | Additive: `/v1/stats` gives `registrationFees` and `blockNumber`; new `GET /v1/stats/merchants` (paged, per merchant) for the public statistics page at `/stats` |
 | 2026-11-12 | **v2.0.0: frozen.** Sub3Checkout `0x5F7c…dF7` on Arc Mainnet and Arc Testnet; API v1 at https://sub3.dev and https://sub3.dev/sandbox. From here on only the changes §0 allows |

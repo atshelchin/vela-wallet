@@ -488,7 +488,12 @@ mod tests {
         let token = address(0x36);
         let order = order();
         let base_token = address(0x37);
-        let transfer = Transfer { recipient: address(0xdd), max_fee: "1561".into(), refund_to: address(0xbb) };
+        let transfer = Transfer {
+            recipient: address(0xdd),
+            fee_rate: 156_000,
+            refund_to: address(0xbb),
+            memo_hash: B256::repeat_byte(0x55),
+        };
         let offers = [
             Offer {
                 chain_id: 5042002,
@@ -558,7 +563,7 @@ mod tests {
         assert_eq!(from_base["network"], "eip155:84532");
         assert_eq!(from_base["amount"], "10001561");
         assert_eq!(from_base["extra"]["order"], accepted["extra"]["order"]);
-        assert_eq!(from_base["extra"]["transfer"]["maxFee"], "1561");
+        assert_eq!(from_base["extra"]["transfer"]["feeRate"], 156_000);
         assert!(accepted["extra"].get("transfer").is_none());
         let mut crossing = payment.clone();
         crossing["accepted"] = from_base.clone();

@@ -8,7 +8,8 @@ use alloy_sol_types::{SolError, SolValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::abi::Sub3Portal;
+use super::abi::{Sub3Portal, Sub3Router};
+use super::chains::Log;
 
 /// CCTP's Fast Transfer, as `Sub3Portal.FAST`: attested after soft finality, for a fee.
 pub const FAST: u64 = 1000;
@@ -28,22 +29,23 @@ pub const ARRIVE_GAS: u64 = 2_500_000;
 pub struct Transfer {
     /// On this network: the order's deposit address at the router.
     pub recipient: Address,
-    /// The most CCTP may keep, in token units, as a decimal string.
-    pub max_fee: String,
-    /// On the source network: where the money goes if it cannot be burned.
+    /// The most CCTP may keep, in billionths of what is burned.
+    pub fee_rate: u32,
+    /// On the source network: where the money goes if it cannot be burned. The payer.
     pub refund_to: Address,
+    /// keccak256 of the memo the portal logs with the burn: the order, so this is the order's id.
+    pub memo_hash: B256,
 }
 
 impl Transfer {
-    /// The crossing as the portal takes it, or `None` when the fee is not a number.
-    pub fn to_contract(&self) -> Option<Sub3Portal::Transfer> {
-        let digits =
-            !self.max_fee.is_empty() && self.max_fee.len() <= 78 && self.max_fee.bytes().all(|b| b.is_ascii_digit());
-        Some(Sub3Portal::Transfer {
+    /// The crossing as the portal takes it.
+    pub fn to_contract(&self) -> Sub3Portal::Transfer {
+        Sub3Portal::Transfer {
             recipient: self.recipient,
-            maxFee: U256::from_str_radix(&self.max_fee, 10).ok().filter(|_| digits)?,
+            feeRate: self.fee_rate,
             refundTo: self.refund_to,
-        })
+            memoHash: self.memo_hash,
+        }
     }
 }
 
@@ -64,10 +66,27 @@ pub fn fast_fee(answer: &Value) -> Option<u128> {
     (0.0..=100.0).contains(&bps).then(|| (bps * 100_000.0).ceil() as u128)
 }
 
-/// The most a crossing may cost so that `amount` still arrives: the fee on what is burned, a fifth more in case
-/// it rises before the payment is signed and sent, and one unit for rounding.
-pub fn max_fee(amount: u128, fee: u128) -> u128 {
-    amount.saturating_mul(fee).saturating_mul(6) / 5_000_000_000 + 1
+/// What `Transfer.fee_rate` counts in: billionths, as `Sub3Portal.FEE_UNIT`.
+const FEE_UNIT: u128 = 1_000_000_000;
+/// The highest rate a crossing is quoted or accepted with: 1%. CCTP's fees are a hundredth of that.
+pub const MAX_FEE_RATE: u32 = 10_000_000;
+
+/// The share of the money a crossing may cost: CCTP's fee and a fifth more, in case it rises before the payment
+/// is signed and sent. `None` when that would be more than `MAX_FEE_RATE`.
+pub fn fee_rate(fee: u128) -> Option<u32> {
+    u32::try_from(fee.checked_mul(6)?.div_ceil(5)).ok().filter(|rate| *rate <= MAX_FEE_RATE)
+}
+
+/// What to pay on the source network so that at least `total` arrives when the crossing keeps `rate` of it.
+pub fn amount_to_pay(total: u128, rate: u32) -> Option<u128> {
+    let rate = u128::from(rate);
+    total.checked_add(total.checked_mul(rate)?.div_ceil(FEE_UNIT - rate))?.checked_add(2)
+}
+
+/// The least that arrives of `paid` when the crossing keeps as much as `rate` allows (`Sub3Portal` allows
+/// `paid * rate / FEE_UNIT + 1`).
+pub fn arrives(paid: U256, rate: u32) -> U256 {
+    paid.saturating_sub(paid.saturating_mul(U256::from(rate)) / U256::from(FEE_UNIT) + U256::from(1))
 }
 
 // --- attestations ---
@@ -91,6 +110,48 @@ pub fn attested(answer: &Value, recipient: Address) -> Option<Attested> {
         }
         let bytes = |name: &str| m.get(name)?.as_str()?.parse::<Bytes>().ok().filter(|b| !b.is_empty());
         Some(Attested { message: bytes("message")?, attestation: bytes("attestation")? })
+    })
+}
+
+// --- crossings as the portal logs them ---
+
+/// A crossing found in a portal's `Sent` log whose memo is an order.
+pub struct LoggedOrder {
+    /// The transaction on the source network that burned the money.
+    pub transaction: B256,
+    /// Where the money is minted on this network.
+    pub recipient: Address,
+    /// How much was burned.
+    pub amount: U256,
+    /// What the memo says the recipient is the deposit address of. Whoever made the crossing chose both: compare
+    /// `Sub3Router.depositAddressOf(order)` with `recipient` before acting on it.
+    pub order: Sub3Router::Order,
+}
+
+/// How much a `Sent` log says was burned.
+pub fn burned(log: &Log) -> Option<U256> {
+    <(U256, Bytes)>::abi_decode_params(&log.data).ok().map(|(amount, _)| amount)
+}
+
+/// Among the burns of one crossing, the transaction of the largest. A crossing's address can be paid again by
+/// anyone and each payment burned separately: the one that carries the order's money is not outbid by dust.
+pub fn largest_burn(logs: &[Log]) -> Option<B256> {
+    logs.iter()
+        .filter_map(|log| Some((burned(log)?, log.transaction)))
+        .max_by_key(|(amount, _)| *amount)
+        .map(|(_, tx)| tx)
+}
+
+/// Reads `Sent(bytes32 indexed transferId, address indexed recipient, address indexed payer, uint256 amount,
+/// bytes memo)`. `None` for a log whose memo is not exactly an order (anyone can send a crossing with any memo).
+pub fn logged_order(log: &Log) -> Option<LoggedOrder> {
+    let [_, _, recipient, _] = log.topics.as_slice() else { return None };
+    let (amount, memo) = <(U256, Bytes)>::abi_decode_params(&log.data).ok()?;
+    Some(LoggedOrder {
+        transaction: log.transaction,
+        recipient: Address::from_word(*recipient),
+        amount,
+        order: Sub3Router::Order::abi_decode(&memo).ok().filter(|order| order.abi_encode() == memo.as_ref())?,
     })
 }
 
@@ -125,28 +186,35 @@ mod tests {
 
     #[test]
     fn transfer_id_is_the_contracts() {
-        // cast keccak $(cast abi-encode "f((address,uint256,address))" "(0x1111…1111,79,0x2222…2222)"):
+        // cast keccak $(cast abi-encode "f((address,uint32,address,bytes32))" "(0x1111…1111,156000,0x2222…2222,0x3333…3333)"):
         // what Sub3Portal.transferIdOf computes (keccak256(abi.encode(transfer))).
-        let transfer = Transfer { recipient: address(0x11), max_fee: "79".into(), refund_to: address(0x22) };
-        let contract = transfer.to_contract().unwrap();
+        let transfer = Transfer {
+            recipient: address(0x11),
+            fee_rate: 156_000,
+            refund_to: address(0x22),
+            memo_hash: B256::repeat_byte(0x33),
+        };
         assert_eq!(
-            transfer_id(&contract).to_string(),
-            "0x59c7069c861f129bf2d1c0be15585a1ec6386d957de3a6cf034a0111a82e234c"
+            transfer_id(&transfer.to_contract()).to_string(),
+            "0x1c2ddad64d93a3b167b2b346c73cd63f9fb71aea854a525c5873a247054a7b90"
         );
-        for bad in ["", "-1", "1.5", "0x4f", " 79"] {
-            assert!(Transfer { max_fee: bad.into(), ..transfer.clone() }.to_contract().is_none(), "{bad:?}");
+        // As it travels: camelCase, the rate as a number, and nothing else beside the four fields.
+        let wire = serde_json::to_value(&transfer).unwrap();
+        assert_eq!(wire["feeRate"], 156_000);
+        assert_eq!(wire["memoHash"], json!(B256::repeat_byte(0x33)));
+        assert_eq!(serde_json::from_value::<Transfer>(wire.clone()).unwrap(), transfer);
+        let mut extra = wire.clone();
+        extra["destinationCaller"] = json!(address(3));
+        assert!(serde_json::from_value::<Transfer>(extra).is_err());
+        for bad in [json!("156000"), json!(-1), json!(4_294_967_296u64), json!(1.5)] {
+            let mut wire = wire.clone();
+            wire["feeRate"] = bad.clone();
+            assert!(serde_json::from_value::<Transfer>(wire).is_err(), "{bad}");
         }
-        // As it travels: camelCase, and nothing else beside the three fields.
-        assert_eq!(serde_json::to_value(&transfer).unwrap()["maxFee"], "79");
-        assert!(
-            serde_json::from_value::<Transfer>(json!({ "recipient": address(1), "maxFee": "1",
-            "refundTo": address(2), "destinationCaller": address(3) }))
-            .is_err()
-        );
     }
 
     #[test]
-    fn fees_are_read_in_basis_points_and_padded() {
+    fn fees_are_read_in_basis_points_and_allowed_as_a_rate() {
         let route =
             json!([{ "finalityThreshold": 1000, "minimumFee": 1.3 }, { "finalityThreshold": 2000, "minimumFee": 0 }]);
         assert_eq!(fast_fee(&route), Some(130_000));
@@ -158,15 +226,75 @@ mod tests {
         assert_eq!(fast_fee(&json!([{ "finalityThreshold": 1000, "minimumFee": 250 }])), None);
         assert_eq!(fast_fee(&json!([{ "finalityThreshold": 1000, "minimumFee": -1 }])), None);
 
-        // $0.50 at 1.3 bps: Circle keeps 65 units of the 500,079 burned; 79 is allowed (measured on Base Sepolia).
-        assert_eq!(max_fee(500_000, 130_000), 79);
-        assert_eq!(max_fee(500_000, 0), 1);
-        assert_eq!(max_fee(1_200_000_000, 32_500), 46_801);
-        // The allowance always covers the fee on the whole burned amount.
-        for (amount, fee) in [(100_000u128, 130_000u128), (500_000, 130_000), (10_000_000_000, 50_000)] {
-            let allowed = max_fee(amount, fee);
-            assert!((amount + allowed) * fee / 1_000_000_000 < allowed, "{amount} {fee}");
+        // A fifth above CCTP's fee, and never above 1%.
+        assert_eq!(fee_rate(130_000), Some(156_000));
+        assert_eq!(fee_rate(32_500), Some(39_000));
+        assert_eq!(fee_rate(0), Some(0));
+        assert_eq!(fee_rate(1), Some(2));
+        assert_eq!(fee_rate(8_333_333), Some(10_000_000));
+        assert_eq!(fee_rate(8_333_334), None);
+
+        // $0.50 at 1.3 bps: 500,081 is paid, the portal allows 79 of it, CCTP keeps 65.
+        assert_eq!(amount_to_pay(500_000, 156_000), Some(500_081));
+        assert_eq!(amount_to_pay(500_000, 0), Some(500_002));
+        // Whatever the price and the rate, the price arrives even when everything allowed is kept, and so does
+        // it when someone adds money to the address (the allowance is a share of the whole).
+        for total in [100_000u128, 500_000, 9_999_999, 1_200_000_000, 79_228_162_514_264_337_593_543_950_335] {
+            for rate in [0u32, 2, 39_000, 156_000, MAX_FEE_RATE] {
+                let paid = amount_to_pay(total, rate).unwrap();
+                assert!(arrives(U256::from(paid), rate) >= U256::from(total), "{total} {rate}");
+                assert!(arrives(U256::from(paid - 3), rate) < U256::from(total), "{total} {rate}: not overpaid");
+                let with_more = U256::from(paid) + U256::from(123_456_789u64);
+                assert!(arrives(with_more, rate) >= U256::from(total), "{total} {rate}");
+            }
         }
+        assert_eq!(arrives(U256::ZERO, 156_000), U256::ZERO);
+    }
+
+    #[test]
+    fn orders_are_read_from_the_portals_log() {
+        let order = Sub3Router::Order {
+            kind: 3,
+            productId: B256::repeat_byte(0x11),
+            itemId: B256::repeat_byte(0x22),
+            units: 1,
+            beneficiary: address(0xaa),
+            expectedPrice: alloy_primitives::aliases::U96::from(500_000u64),
+            expectedCredits: alloy_primitives::aliases::U96::from(50u64),
+            refundTo: address(0xaa),
+            salt: B256::repeat_byte(0x33),
+        };
+        let log = |memo: Bytes| Log {
+            transaction: B256::repeat_byte(0x77),
+            block: 100,
+            topics: vec![B256::ZERO, B256::repeat_byte(1), address(0xdd).into_word(), address(0xaa).into_word()],
+            data: (U256::from(500_079u64), memo).abi_encode_params().into(),
+        };
+        let found = logged_order(&log(order.abi_encode().into())).unwrap();
+        assert_eq!(found.amount, U256::from(500_079u64));
+        assert_eq!(found.recipient, address(0xdd));
+        // Several burns of one crossing: the largest is the order's, whatever came after.
+        let burn = |amount: u64, n: u8| Log {
+            transaction: B256::repeat_byte(n),
+            data: (U256::from(amount), Bytes::new()).abi_encode_params().into(),
+            ..log(Bytes::new())
+        };
+        assert_eq!(largest_burn(&[burn(500_079, 1), burn(80, 2), burn(1, 3)]), Some(B256::repeat_byte(1)));
+        assert_eq!(largest_burn(&[burn(1, 3)]), Some(B256::repeat_byte(3)));
+        assert_eq!(largest_burn(&[]), None);
+        assert_eq!(found.transaction, B256::repeat_byte(0x77));
+        assert_eq!(found.order.abi_encode(), order.abi_encode());
+        // Anyone can send a crossing with any memo: none, something else, an order with bytes after it.
+        assert!(logged_order(&log(Bytes::new())).is_none());
+        assert!(logged_order(&log(vec![1, 2, 3].into())).is_none());
+        assert!(logged_order(&log([order.abi_encode(), vec![0; 32]].concat().into())).is_none());
+        // Another event, or data that is not this event's.
+        let mut other = log(order.abi_encode().into());
+        other.topics.pop();
+        assert!(logged_order(&other).is_none());
+        let mut short = log(order.abi_encode().into());
+        short.data = vec![0; 16].into();
+        assert!(logged_order(&short).is_none());
     }
 
     #[test]

@@ -545,28 +545,41 @@ pub async fn multicall(network: &Network, calls: &[(Address, Bytes)]) -> Result<
 const LOG_RANGE: u64 = 200;
 const LOG_RANGES: u64 = 20;
 
-/// The transaction of the newest log of `address` with these two topics among the last `LOG_RANGE × LOG_RANGES`
-/// blocks, if there is one.
-pub async fn find_log(
-    network: &Network,
-    address: Address,
-    topic0: B256,
-    topic1: B256,
-) -> Result<Option<B256>, ApiError> {
-    let head = head(network).await?;
+/// A log as `eth_getLogs` gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Log {
+    pub transaction: B256,
+    pub block: u64,
+    pub topics: Vec<B256>,
+    pub data: Bytes,
+}
+
+/// The logs of `address` with these two topics among the last `LOG_RANGE × LOG_RANGES` blocks, oldest first.
+pub async fn find_logs(network: &Network, address: Address, topic0: B256, topic1: B256) -> Result<Vec<Log>, ApiError> {
+    search_logs(network, address, json!([topic0, topic1]), 0).await
+}
+
+/// The logs of `address` with this first topic among the last `LOG_RANGE × LOG_RANGES` blocks, oldest first,
+/// leaving out the newest `skip` blocks.
+pub async fn recent_logs(network: &Network, address: Address, topic0: B256, skip: u64) -> Result<Vec<Log>, ApiError> {
+    search_logs(network, address, json!([topic0]), skip).await
+}
+
+async fn search_logs(network: &Network, address: Address, topics: Value, skip: u64) -> Result<Vec<Log>, ApiError> {
+    let head = head(network).await?.saturating_sub(skip);
     let request: Value = (0..LOG_RANGES)
         .map_while(|i| {
             let to = head.checked_sub(LOG_RANGE * i)?;
             let from = to.saturating_sub(LOG_RANGE - 1);
             Some(json!({ "jsonrpc": "2.0", "id": i, "method": "eth_getLogs", "params": [{
-                "address": address, "topics": [topic0, topic1],
+                "address": address, "topics": topics,
                 "fromBlock": format!("0x{from:x}"), "toBlock": format!("0x{to:x}") }] }))
         })
         .collect();
     // An endpoint that limits some of the ranges is not an answer: the next one is asked.
     let mut last = ApiError::unavailable("could not search the source network's logs");
     for start in 0..network.rpcs.len().max(1) {
-        match send_from(network, &request, start).await.and_then(|answer| newest_log(&answer)) {
+        match send_from(network, &request, start).await.and_then(|answer| logs_of(&answer)) {
             Ok(found) => return Ok(found),
             Err(error) => last = error,
         }
@@ -574,25 +587,32 @@ pub async fn find_log(
     Err(last)
 }
 
-/// The transaction hash of the log in the highest block among a batch of `eth_getLogs` answers. An answer that is
-/// an error makes the whole search unknown: "no log" must mean there is none.
-fn newest_log(answer: &Value) -> Result<Option<B256>, ApiError> {
+/// The logs in a batch of `eth_getLogs` answers, oldest first. An answer that is an error makes the whole search
+/// unknown: "no log" must mean there is none.
+fn logs_of(answer: &Value) -> Result<Vec<Log>, ApiError> {
     let unreadable = || ApiError::unavailable("could not search the source network's logs");
-    let mut newest: Option<(u64, B256)> = None;
+    let mut logs = Vec::new();
     for item in answer.as_array().ok_or_else(unreadable)? {
         for log in item.get("result").and_then(Value::as_array).ok_or_else(unreadable)? {
-            let block = hex_number(log.get("blockNumber")).ok_or_else(unreadable)?;
-            let hash: B256 = log
-                .get("transactionHash")
-                .and_then(Value::as_str)
-                .and_then(|h| h.parse().ok())
-                .ok_or_else(unreadable)?;
-            if log.get("removed").and_then(Value::as_bool) != Some(true) && newest.is_none_or(|(b, _)| block >= b) {
-                newest = Some((block, hash));
+            if log.get("removed").and_then(Value::as_bool) == Some(true) {
+                continue;
             }
+            let text = |name: &str| log.get(name).and_then(Value::as_str);
+            let topics = log.get("topics").and_then(Value::as_array).ok_or_else(unreadable)?;
+            logs.push(Log {
+                transaction: text("transactionHash").and_then(|h| h.parse().ok()).ok_or_else(unreadable)?,
+                block: hex_number(log.get("blockNumber")).ok_or_else(unreadable)?,
+                topics: topics
+                    .iter()
+                    .map(|t| t.as_str().and_then(|t| t.parse().ok()))
+                    .collect::<Option<_>>()
+                    .ok_or_else(unreadable)?,
+                data: text("data").and_then(|d| d.parse().ok()).ok_or_else(unreadable)?,
+            });
         }
     }
-    Ok(newest.map(|(_, hash)| hash))
+    logs.sort_by_key(|log| log.block);
+    Ok(logs)
 }
 
 /// GETs a JSON document from a service that is not an RPC node (Circle's attestation API): its HTTP status and
@@ -755,22 +775,29 @@ mod auth_tests {
     }
 
     #[test]
-    fn the_newest_log_is_found_and_an_error_is_not_no_log() {
+    fn logs_are_read_oldest_first_and_an_error_is_not_no_log() {
         let hash = |n: u8| B256::repeat_byte(n);
-        let log = |block: u64, n: u8| json!({ "blockNumber": format!("0x{block:x}"), "transactionHash": hash(n) });
+        let log = |block: u64, n: u8| {
+            json!({ "blockNumber": format!("0x{block:x}"), "transactionHash": hash(n),
+                "topics": [hash(0xa0), hash(0xa1)], "data": "0x0102" })
+        };
         let none = json!([{ "id": 0, "result": [] }, { "id": 1, "result": [] }]);
-        assert_eq!(newest_log(&none).unwrap(), None);
-        // Answers come in any order: the highest block wins.
+        assert_eq!(logs_of(&none).unwrap(), vec![]);
+        // Answers come in any order: sorted by block, the newest last.
         let some = json!([{ "id": 1, "result": [log(90, 1)] }, { "id": 0, "result": [log(120, 2), log(110, 3)] }]);
-        assert_eq!(newest_log(&some).unwrap(), Some(hash(2)));
-        let removed =
-            json!([{ "id": 0, "result": [{ "blockNumber": "0x10", "transactionHash": hash(4), "removed": true }] }]);
-        assert_eq!(newest_log(&removed).unwrap(), None);
+        let found = logs_of(&some).unwrap();
+        assert_eq!(found.iter().map(|l| l.block).collect::<Vec<_>>(), [90, 110, 120]);
+        assert_eq!(found.last().unwrap().transaction, hash(2));
+        assert_eq!(found[0].topics, [hash(0xa0), hash(0xa1)]);
+        assert_eq!(found[0].data, Bytes::from_static(&[1, 2]));
+        let mut removed = log(16, 4);
+        removed["removed"] = json!(true);
+        assert_eq!(logs_of(&json!([{ "id": 0, "result": [removed] }])).unwrap(), vec![]);
         // One range refused (a rate limit, a range too wide): unknown, never "there is no such log".
         let partial =
             json!([{ "id": 0, "result": [] }, { "id": 1, "error": { "code": -32614, "message": "limited" } }]);
-        assert_eq!(newest_log(&partial).unwrap_err().status, 502);
-        assert_eq!(newest_log(&json!({ "error": "batch refused" })).unwrap_err().status, 502);
+        assert_eq!(logs_of(&partial).unwrap_err().status, 502);
+        assert_eq!(logs_of(&json!({ "error": "batch refused" })).unwrap_err().status, 502);
     }
 
     #[test]

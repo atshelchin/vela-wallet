@@ -48,6 +48,19 @@
   },
   {
     "type": "function",
+    "name": "FEE_UNIT",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "depositAddressOf",
     "inputs": [
       {
@@ -61,14 +74,19 @@
             "internalType": "address"
           },
           {
-            "name": "maxFee",
-            "type": "uint256",
-            "internalType": "uint256"
+            "name": "feeRate",
+            "type": "uint32",
+            "internalType": "uint32"
           },
           {
             "name": "refundTo",
             "type": "address",
             "internalType": "address"
+          },
+          {
+            "name": "memoHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
           }
         ]
       }
@@ -110,16 +128,26 @@
             "internalType": "address"
           },
           {
-            "name": "maxFee",
-            "type": "uint256",
-            "internalType": "uint256"
+            "name": "feeRate",
+            "type": "uint32",
+            "internalType": "uint32"
           },
           {
             "name": "refundTo",
             "type": "address",
             "internalType": "address"
+          },
+          {
+            "name": "memoHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
           }
         ]
+      },
+      {
+        "name": "memo",
+        "type": "bytes",
+        "internalType": "bytes"
       }
     ],
     "outputs": [
@@ -159,14 +187,19 @@
             "internalType": "address"
           },
           {
-            "name": "maxFee",
-            "type": "uint256",
-            "internalType": "uint256"
+            "name": "feeRate",
+            "type": "uint32",
+            "internalType": "uint32"
           },
           {
             "name": "refundTo",
             "type": "address",
             "internalType": "address"
+          },
+          {
+            "name": "memoHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
           }
         ]
       },
@@ -206,6 +239,11 @@
             "internalType": "bytes"
           }
         ]
+      },
+      {
+        "name": "memo",
+        "type": "bytes",
+        "internalType": "bytes"
       }
     ],
     "outputs": [
@@ -245,14 +283,19 @@
             "internalType": "address"
           },
           {
-            "name": "maxFee",
-            "type": "uint256",
-            "internalType": "uint256"
+            "name": "feeRate",
+            "type": "uint32",
+            "internalType": "uint32"
           },
           {
             "name": "refundTo",
             "type": "address",
             "internalType": "address"
+          },
+          {
+            "name": "memoHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
           }
         ]
       }
@@ -318,6 +361,12 @@
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      },
+      {
+        "name": "memo",
+        "type": "bytes",
+        "indexed": false,
+        "internalType": "bytes"
       }
     ],
     "anonymous": false
@@ -347,5 +396,10 @@
         "internalType": "address"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "WrongMemo",
+    "inputs": []
   }
 ]

@@ -20,6 +20,8 @@ contract RouterHandler is Test {
     uint256[] internal keys;
     Sub3Router.Order[] internal _orders;
     uint256 internal counter;
+    /// What was sent straight to the router.
+    uint256 public donated;
 
     string[4] internal itemKeys = ["basic", "pro", "forever", "credits"];
     uint8[4] internal kinds = [1, 1, 2, 3];
@@ -74,6 +76,13 @@ contract RouterHandler is Test {
     function payAgain(uint256 index, uint256 seed, uint8 amount, bool direct) external {
         if (_orders.length == 0) return;
         _pay(index % _orders.length, seed, amount, direct);
+    }
+
+    /// Anyone can send the router tokens that belong to no order.
+    function donate(uint256 seed, uint32 amount) external {
+        vm.prank(people[seed % people.length]);
+        usd.transfer(address(router), amount);
+        donated += amount;
     }
 
     function complete(uint256 index) external {
@@ -155,8 +164,9 @@ contract RouterInvariantTest is RouterBase {
         targetContract(address(handler));
     }
 
-    function invariant_routerHoldsNothing() public view {
-        assertEq(usd.balanceOf(address(router)), 0);
+    /// The router keeps nothing of any order: all it holds is what was sent to it outside of one.
+    function invariant_routerHoldsNothingOfAnOrder() public view {
+        assertEq(usd.balanceOf(address(router)), handler.donated());
         assertEq(usd.allowance(address(router), address(checkout)), 0);
     }
 
@@ -179,7 +189,7 @@ contract RouterInvariantTest is RouterBase {
         for (uint256 i; i < 3; ++i) {
             held += usd.balanceOf(handler.people(i));
         }
-        uint256 spent = 3e12 - held;
+        uint256 spent = 3e12 - held - handler.donated();
         uint256 waiting;
         uint256 sold;
         for (uint256 i; i < handler.orderCount(); ++i) {

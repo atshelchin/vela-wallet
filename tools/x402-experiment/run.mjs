@@ -576,6 +576,12 @@ await scenario('2. A membership and a lifetime item, one signature each', async 
 		lifetime.status === 200 && (await read(checkout, Checkout.abi, 'ownsLifetime', [APP, FOREVER, agent]))
 	);
 	check('two purchases took two signatures', signatures === 2, `${signatures} signature(s)`);
+	// A first tier for a new customer is the dearest purchase Sub3Checkout has. The router wants a million gas
+	// left when it buys, so that too little gas can never turn a purchase into a refund: the purchase must fit.
+	if (tier.status === 200) {
+		const { receipt } = await settlementOf(tier);
+		check('the dearest purchase fits well within the gas the router reserves for it', receipt.gasUsed < 900_000n, `the whole settlement used ${receipt.gasUsed} gas`);
+	}
 });
 
 await scenario('3. A third party submits the signature to the token first', async () => {
@@ -720,6 +726,22 @@ if (ENDPOINT) {
 		check('another tier is not quoted while one runs: 409 tier_mismatch', other.status === 409 && (await other.json()).code === 'tier_mismatch');
 		const garbage = await fetch(purchaseUrl('credits'), { headers: { 'PAYMENT-SIGNATURE': 'bm90IGEgcGF5bWVudA==' } });
 		check('a header that is not a payment is a bad request', garbage.status === 400);
+	});
+
+	await scenario('19. An order that would refund to someone other than the payer is never submitted', async () => {
+		// A refund happens when an order cannot be bought at the moment it is tried, and once a signed transfer
+		// is public anyone can choose that moment. So the refund address must be the payer's.
+		const friend = privateKeyToAccount(generatePrivateKey()).address;
+		await fund(agent, TASTE.total);
+		const before = await balance(agent);
+		const refused = await payByDefault(purchaseUrl('taste', 1, friend));
+		const body = await refused.json();
+		check('paying for someone else with the refund left to them is refused', refused.status === 402 && body.code === 'refund_mismatch', `${refused.status} ${body.code}`);
+		check('nothing moved', (await balance(agent)) === before && (await ordersOf(friend)) === 0n);
+		check('the answer quotes the same purchase refunding to the payer', getAddress(body.accepts?.[0]?.extra?.order?.refundTo ?? router) === agent);
+		const gift = await payByDefault(`${purchaseUrl('taste', 1, friend)}&refund=${agent}`);
+		check('with the refund going to the payer, the purchase for someone else goes through', gift.status === 200 && (await ordersOf(friend)) === 1n);
+		check('the payer paid the price', before - (await balance(agent)) === TASTE.total);
 	});
 
 	await scenario('18. Five agents pay at the same moment', async () => {

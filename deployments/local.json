@@ -6,7 +6,7 @@
   "salt": "sub3.checkout.v2",
   "initialized": true,
   "address": "0x8B21AADff6A5fb21Ae2be1a564cE506C1F73AaA0",
-  "router": "0x2f342c607F0D91AACdEf93459C6A8735F80392A6",
+  "router": "0x05903491D6a1202525D1178CEf9368F1d96165AD",
   "factories": [
     "0x58fb384f4AF0D854db63AA757971fb7dFb924e90"
   ],

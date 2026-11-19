@@ -36,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 import {
 	createPublicClient,
 	createWalletClient,
+	encodeAbiParameters,
 	encodeFunctionData,
 	formatUnits,
 	getAddress,
@@ -153,7 +154,8 @@ if (ENDPOINT) {
 	const saved =
 		existsSync(stateFile) && !process.argv.includes('--redeploy') ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
 	portal = saved.portal;
-	if (!portal || !(await base.pub.getCode({ address: portal }))) {
+	// Version 3 of the experiment's portal: a fee rate and the memo's hash are part of a crossing.
+	if (!portal || saved.version !== 3 || !(await base.pub.getCode({ address: portal }))) {
 		const hash = await onBase.deployContract({
 			abi: Portal.abi,
 			bytecode: Portal.bytecode.object,
@@ -161,7 +163,7 @@ if (ENDPOINT) {
 		});
 		portal = getAddress((await base.pub.waitForTransactionReceipt({ hash })).contractAddress);
 		mkdirSync(`${REPO}.local`, { recursive: true });
-		writeFileSync(stateFile, JSON.stringify({ chainId: BASE.id, portal, destinationDomain: ARC.domain }, null, '\t'));
+		writeFileSync(stateFile, JSON.stringify({ chainId: BASE.id, portal, destinationDomain: ARC.domain, version: 3 }, null, '\t'));
 	}
 }
 
@@ -186,8 +188,10 @@ const [PRICE] = await arc.read(checkout, Checkout.abi, 'quote', [APP, TASTE, 1])
 const fees = await (await fetch(`${IRIS}/v2/burn/USDC/fees/${BASE.domain}/${ARC.domain}`)).json();
 const fastFeeBps = fees.find((fee) => fee.finalityThreshold === 1000)?.minimumFee;
 if (fastFeeBps === undefined) throw Error(`No fast transfer from Base to Arc: ${JSON.stringify(fees)}`);
-/** The most the crossing may cost for `amount` to arrive: the fee on what is burned, and a fifth more. */
-const maxFeeFor = (amount) => (amount * BigInt(Math.ceil(fastFeeBps * 120))) / 1_000_000n + 1n;
+/** The share of the money the crossing may cost, in billionths: CCTP's fee and a fifth more. */
+const FEE_RATE = BigInt(Math.ceil((Math.ceil(fastFeeBps * 100_000) * 6) / 5));
+/** What to pay on Base so that `total` arrives when the crossing keeps as much as that share allows. */
+const amountToPay = (total) => total + (total * FEE_RATE + (1_000_000_000n - FEE_RATE - 1n)) / (1_000_000_000n - FEE_RATE) + 2n;
 
 // --- the purchase endpoint (what sub3 would host) ---
 //
@@ -217,10 +221,14 @@ const orderFromJson = (json) => ({
 	refundTo: getAddress(json.refundTo),
 	salt: json.salt
 });
+/** The order as the portal logs it with a crossing: what lets anyone finish the purchase on Arc. */
+const orderType = Router.abi.find((entry) => entry.name === 'orderIdOf').inputs;
+const memoOf = (order) => encodeAbiParameters(orderType, [order]);
 const transferFromJson = (json) => ({
 	recipient: getAddress(json.recipient),
-	maxFee: BigInt(json.maxFee),
-	refundTo: getAddress(json.refundTo)
+	feeRate: Number(json.feeRate),
+	refundTo: getAddress(json.refundTo),
+	memoHash: json.memoHash
 });
 
 async function quote(resource, itemId, user, baseFirst) {
@@ -238,7 +246,9 @@ async function quote(resource, itemId, user, baseFirst) {
 	};
 	const [total] = await arc.read(checkout, Checkout.abi, 'quote', [APP, itemId, 1]);
 	const recipient = await arc.read(router, Router.abi, 'depositAddressOf', [order]);
-	const transfer = { recipient, maxFee: maxFeeFor(total), refundTo: user };
+	// The crossing is logged with the order: its memo's hash is the order's id.
+	const memoHash = await arc.read(router, Router.abi, 'orderIdOf', [order]);
+	const transfer = { recipient, feeRate: Number(FEE_RATE), refundTo: user, memoHash };
 	const common = { scheme: 'exact', maxTimeoutSeconds: 300 };
 	const extra = { name: 'USDC', version: '2', order: orderToJson(order) };
 	const options = [
@@ -247,9 +257,9 @@ async function quote(resource, itemId, user, baseFirst) {
 			...common,
 			network: `eip155:${BASE.id}`,
 			asset: BASE.usdc,
-			amount: (total + transfer.maxFee).toString(),
+			amount: amountToPay(total).toString(),
 			payTo: await base.read(portal, Portal.abi, 'depositAddressOf', [transfer]),
-			extra: { ...extra, transfer: { ...transfer, maxFee: transfer.maxFee.toString() } }
+			extra: { ...extra, transfer }
 		}
 	];
 	return {
@@ -316,14 +326,14 @@ async function settleFromBase(payment, itemId, user) {
 		signature
 	};
 	const started = Date.now();
-	const call = { address: portal, abi: Portal.abi, functionName: 'send', args: [transfer, auth] };
+	const call = { address: portal, abi: Portal.abi, functionName: 'send', args: [transfer, auth, memoOf(order)] };
 	try {
 		const { result: sent } = await base.pub.simulateContract({ ...call, account: test, gas: 900_000n });
 		if (!sent) return { error: 'crossing_unavailable' };
 	} catch (error) {
 		return { error: 'invalid_payment', detail: error.shortMessage };
 	}
-	const burn = await base.send(onBase, portal, Portal.abi, 'send', [transfer, auth], 900_000n);
+	const burn = await base.send(onBase, portal, Portal.abi, 'send', call.args, 900_000n);
 	const burned = Date.now();
 	const attested = await attestationOf(burn.transactionHash);
 	const attestedAt = Date.now();
@@ -397,7 +407,7 @@ const requirements = async (query = '') =>
 const onBaseOf = (required) => required.accepts.find((option) => option.network === `eip155:${BASE.id}`);
 /** What paying on Base costs: the price and the most the crossing may take, as the endpoint quotes it. */
 const PAYMENT = BigInt(onBaseOf(await requirements()).amount);
-const SCENARIOS = ENDPOINT ? 4n : 3n;
+const SCENARIOS = ENDPOINT ? 5n : 3n;
 await base.send(onBase, BASE.usdc, tokenAbi, 'transfer', [agent, SCENARIOS * PAYMENT]);
 
 let signatures = 0;
@@ -445,10 +455,11 @@ const submitToToken = ({ payload }) => {
 	const [from, value, ...rest] = authOf(payload);
 	return base.send(onBase, BASE.usdc, tokenAbi, 'transferWithAuthorization', [from, payload.authorization.to, value, ...rest]);
 };
-const submitToPortal = ({ accepted, payload }) => {
+const submitToPortal = ({ accepted, payload }, memo = memoOf(orderFromJson(accepted.extra.order))) => {
 	const [from, value, validAfter, validBefore, nonce, signature] = authOf(payload);
 	const auth = { from, value, validAfter, validBefore, nonce, signature };
-	return base.send(onBase, portal, Portal.abi, 'send', [transferFromJson(accepted.extra.transfer), auth], 900_000n);
+	const args = [transferFromJson(accepted.extra.transfer), auth, memo];
+	return base.send(onBase, portal, Portal.abi, 'send', args, 900_000n);
 };
 /** The same signed payment, sent again as it was. */
 const resend = () => fetch(purchaseUrl(), { headers: { 'PAYMENT-SIGNATURE': lastHeader } });
@@ -550,14 +561,14 @@ if (ENDPOINT) {
 		check('the money is with the agent on Arc, less only what CCTP kept', refund >= PRICE && refund < PAYMENT, usd(refund));
 		const again = await resend();
 		check('the same payment again is still answered "refunded"', again.status === 402 && (await again.json()).code === 'refunded');
-		check('and moves nothing', (await arc.balance(agent)) - before === refund && (await base.balance(agent)) === 0n);
+		check('and moves nothing', (await arc.balance(agent)) - before === refund && (await base.balance(agent)) === PAYMENT);
 		await setTastePrice(taste.price);
 	});
 
 	await scenario('5. A payment that cannot buy the order is refused before any gas is spent', async () => {
-		// A crossing allowed to keep everything: what would arrive cannot pay for the order.
+		// A crossing allowed to keep far more than was paid for it: what is sure to arrive cannot pay for the order.
 		const option = onBaseOf(await requirements());
-		const transfer = { ...option.extra.transfer, maxFee: option.amount };
+		const transfer = { ...option.extra.transfer, feeRate: 9_000_000 };
 		const payTo = await base.read(portal, Portal.abi, 'depositAddressOf', [transferFromJson(transfer)]);
 		const authorization = {
 			from: agent,
@@ -599,9 +610,35 @@ if (ENDPOINT) {
 		const asked = await requirements(`&network=${BASE.id}`);
 		check('by default the order of the options is Arc, Base', plain.accepts.map((o) => o.network).join() === `eip155:${ARC.id},eip155:${BASE.id}`);
 		check('asked for Base, Base comes first', asked.accepts[0].network === `eip155:${BASE.id}`);
-		check('paying on Base costs the price and the crossing allowance', BigInt(onBaseOf(plain).amount) === PRICE + BigInt(onBaseOf(plain).extra.transfer.maxFee), `${usd(PRICE)} + ${onBaseOf(plain).extra.transfer.maxFee} units`);
+		const crossing = onBaseOf(plain);
+		check('paying on Base costs the price and the crossing allowance', BigInt(crossing.amount) === amountToPay(PRICE) && crossing.extra.transfer.feeRate === Number(FEE_RATE), `${usd(PRICE)} + ${BigInt(crossing.amount) - PRICE} units, at most ${crossing.extra.transfer.feeRate} billionths kept`);
+		const orderId = await arc.read(router, Router.abi, 'orderIdOf', [orderFromJson(crossing.extra.order)]);
+		check('the crossing is tied to the order and refunds to the user', crossing.extra.transfer.memoHash === orderId && getAddress(crossing.extra.transfer.refundTo) === agent);
 		const unknown = await fetch(purchaseUrl('&network=1'));
 		check('a network that is not offered is a bad request', unknown.status === 400);
+	});
+
+	await scenario('7. The request never comes back after the burn: sub3 finishes the purchase by itself', async () => {
+		// The burn is logged with the order, as sub3's relayer logs it. Then the payment is never sent to the
+		// endpoint: whoever was buying is gone.
+		const orders = (await ordersOf(agent)).length;
+		beforeSettle = async (payment) => {
+			await submitToPortal(payment);
+			throw Error('the request is cut here');
+		};
+		const cut = await payOnBase(purchaseUrl()).then(
+			() => false,
+			() => true
+		);
+		check('the endpoint never saw the payment', cut && (await ordersOf(agent)).length === orders);
+		const started = Date.now();
+		let finished = false;
+		while (!finished && Date.now() - started < 8 * 60_000) {
+			await sleep(10_000);
+			finished = (await ordersOf(agent)).length === orders + 1;
+		}
+		check('the order was bought for the agent without anyone asking again', finished, `after ${seconds(Date.now() - started)}`);
+		check('the agent has spent everything it had on Base', (await base.balance(agent)) === 0n);
 	});
 } else {
 	await scenario('1. One signature on Base buys an item that exists only on Arc', async () => {
@@ -615,7 +652,7 @@ if (ENDPOINT) {
 		check('Sub3Checkout on Arc has the order for the agent, at its price', orders.length === 1 && orders[0].order.credits === 50n && orders[0].order.amount === PRICE, usd(PRICE));
 		check('the agent paid the price and the crossing allowance on Base', (await base.balance(agent)) === (SCENARIOS - 1n) * PAYMENT, usd(PAYMENT));
 		const dust = await arc.balance(agent);
-		check('what the crossing did not use was refunded to the agent on Arc', dust > 0n && dust < maxFeeFor(PRICE), `${dust} units; CCTP kept ${maxFeeFor(PRICE) - dust} of at most ${maxFeeFor(PRICE)}`);
+		check('what the crossing did not use was refunded to the agent on Arc', dust > 0n && dust < PAYMENT - PRICE, `${dust} units; CCTP kept ${PAYMENT - PRICE - dust} of the ${PAYMENT - PRICE} paid for the crossing`);
 		check(
 			'the agent sent no transaction on either network',
 			(await base.pub.getTransactionCount({ address: agent })) === 0 && (await arc.pub.getTransactionCount({ address: agent })) === 0

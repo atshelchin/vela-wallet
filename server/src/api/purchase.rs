@@ -136,6 +136,15 @@ pub async fn purchase(
 /// 402 with the payment requirements for a new order, or 409 when the item cannot be bought for this user at all.
 /// `refused` is why the payment this answers was not settled.
 async fn quote(p: &Purchase, refused: Option<(&'static str, &str)>) -> Result<Response, ApiError> {
+    quote_refunding(p, p.refund_to, refused).await
+}
+
+/// As `quote`, for an order that refunds to `refund_to`.
+async fn quote_refunding(
+    p: &Purchase,
+    refund_to: Address,
+    refused: Option<(&'static str, &str)>,
+) -> Result<Response, ApiError> {
     if !p.item.active {
         return Err(ApiError::conflict("item_inactive", "the item is not sold at the moment"));
     }
@@ -152,13 +161,14 @@ async fn quote(p: &Purchase, refused: Option<(&'static str, &str)>) -> Result<Re
         beneficiary: p.user,
         expected_price: p.item.price.to_string(),
         expected_credits: p.item.credits.to_string(),
-        refund_to: p.refund_to,
+        refund_to,
         salt: random_salt()?,
     };
     let contract_order = order.to_contract().ok_or_else(super::unexpected)?;
+    let deposit_call = encode(Sub3Router::depositAddressOfCall { order: contract_order.clone() });
     let (state, deposit, domain) = join3(
         chains::calls(&p.network, &[state]),
-        chains::calls_to(&p.network, p.router, &[encode(Sub3Router::depositAddressOfCall { order: contract_order })]),
+        chains::calls_to(&p.network, p.router, &[deposit_call]),
         chains::calls_to(&p.network, p.network.token, &[encode(IToken::nameCall {}), encode(IToken::versionCall {})]),
     )
     .await;
@@ -189,12 +199,15 @@ async fn quote(p: &Purchase, refused: Option<(&'static str, &str)>) -> Result<Re
         _ => format!("{} × {} of {}, for {}", p.units, p.item.key, p.product.name(), p.user),
     };
     // The same order can be paid on other networks, where they can be reached right now.
-    let crossings: Vec<SourceOffer> =
-        join_all(p.sources.iter().map(|(source, on)| source_offer(p, source, on, pay_to, price.total)))
-            .await
-            .into_iter()
-            .flatten()
-            .collect();
+    let crossings: Vec<SourceOffer> = join_all(p.sources.iter().map(|(source, on)| {
+        let memo_hash = x402::order_id(&contract_order);
+        let transfer = cctp::Transfer { recipient: pay_to, fee_rate: 0, refund_to, memo_hash };
+        source_offer(p, source, on, transfer, price.total)
+    }))
+    .await
+    .into_iter()
+    .flatten()
+    .collect();
     let mut offers = vec![x402::Offer {
         chain_id: p.network.id,
         token: p.network.token,
@@ -247,23 +260,25 @@ struct SourceOffer {
     transfer: cctp::Transfer,
 }
 
-/// What paying `total` for the order with deposit address `recipient` takes on `source`, or `None` when that
-/// cannot be told now (Circle's fee, the source network): the order is then offered without it.
+/// What paying `total` for an order takes on `source`: `transfer` is the crossing to its deposit address, with
+/// the fee rate still to be set from what CCTP charges now. `None` when that cannot be told at the moment
+/// (Circle's fee, the source network): the order is then offered without this way to pay.
 async fn source_offer(
     p: &Purchase,
     source: &Source,
     on: &Network,
-    recipient: Address,
+    mut transfer: cctp::Transfer,
     total: u128,
 ) -> Option<SourceOffer> {
     let crossing = p.crossing.as_ref()?;
     let offer = async {
         let fees = format!("{}/v2/burn/USDC/fees/{}/{}", crossing.api, source.domain, crossing.domain);
         let (_, fees) = chains::get_json(&fees).await?;
-        let fee = fees.as_ref().and_then(cctp::fast_fee).ok_or_else(|| ApiError::unavailable("no fast transfer"))?;
-        let max_fee = cctp::max_fee(total, fee);
-        let transfer = cctp::Transfer { recipient, max_fee: max_fee.to_string(), refund_to: p.refund_to };
-        let on_chain = transfer.to_contract().ok_or_else(super::unexpected)?;
+        let no_fast_transfer = || ApiError::unavailable("no fast transfer");
+        let fee = fees.as_ref().and_then(cctp::fast_fee).ok_or_else(no_fast_transfer)?;
+        transfer.fee_rate = cctp::fee_rate(fee).ok_or_else(no_fast_transfer)?;
+        let amount = cctp::amount_to_pay(total, transfer.fee_rate).ok_or_else(super::unexpected)?;
+        let on_chain = transfer.to_contract();
         // One request to the source network: public endpoints are quick to limit.
         let read = chains::multicall(
             on,
@@ -279,7 +294,7 @@ async fn source_offer(
             token: source.token,
             token_name: decode::<IToken::nameCall>(&read[1])?,
             token_version: decode::<IToken::versionCall>(&read[2])?,
-            amount: total.checked_add(max_fee).ok_or_else(super::unexpected)?,
+            amount,
             pay_to: decode::<Sub3Portal::depositAddressOfCall>(&read[0])?,
             transfer,
         })
@@ -318,6 +333,14 @@ async fn settle(key: &str, p: &Purchase, header: &str) -> Result<Response, ApiEr
         || (p.item.kind != LIFETIME && order.units != p.units)
     {
         return quote(p, Some(("order_mismatch", "the payment is for another order than this URL's"))).await;
+    }
+    // An order is refunded when it cannot be bought at the moment it is tried, and once a signed transfer is
+    // public anyone can choose that moment (Sub3Router). So a refund must go back to whoever pays: a payment for an
+    // order that refunds to someone else is never submitted, and the answer quotes one that refunds to the payer.
+    let crossing_refund = payment.transfer.as_ref().map(|transfer| transfer.refund_to);
+    if order.refundTo != payment.from || crossing_refund.is_some_and(|refund| refund != payment.from) {
+        let why = "the order refunds to another address than the one paying; pay the order quoted here, which refunds to the payer (or ask with refund=<the paying address>)";
+        return quote_refunding(p, payment.from, Some(("refund_mismatch", why))).await;
     }
     if let Some((source, on)) = p.sources.iter().find(|(source, _)| source.id == payment.chain_id) {
         return settle_from(key, p, source, on, &payment, order).await;
@@ -406,10 +429,14 @@ async fn settle_from(
     order: Sub3Router::Order,
 ) -> Result<Response, ApiError> {
     let crossing = p.crossing.as_ref().ok_or_else(super::unexpected)?;
-    let Some(transfer) = payment.transfer.as_ref().and_then(cctp::Transfer::to_contract) else {
+    let Some(transfer) = payment.transfer.as_ref().map(cctp::Transfer::to_contract) else {
         return quote(p, Some(("invalid_payment", "a payment on another network must name its crossing"))).await;
     };
     let order_id = x402::order_id(&order);
+    // The crossing is logged with the order, so that anyone can finish the purchase: it must be this order's.
+    if transfer.memoHash != order_id || transfer.feeRate > cctp::MAX_FEE_RATE {
+        return quote(p, Some(("invalid_payment", "the crossing is not one quoted for this order"))).await;
+    }
     let receipt_call = encode(Sub3Checkout::orderOfCall { payer: p.router, orderId: order_id });
     let (recipient, receipt, pay_to) = join3(
         chains::calls_to(&p.network, p.router, &[encode(Sub3Router::depositAddressOfCall { order: order.clone() })]),
@@ -447,9 +474,12 @@ async fn settle_from(
     let mut attested = None;
     if !arrived {
         let id = cctp::transfer_id(&transfer);
-        let max_fee = transfer.maxFee;
+        let fee_rate = transfer.feeRate;
         let auth = payment.portal_authorization(signature.signature);
-        let call = Sub3Portal::sendCall { transfer, auth }.abi_encode();
+        // The order is logged with the burn, so that the purchase can be finished from the chain alone if this
+        // request never gets that far (`sweep`).
+        let memo = order.abi_encode().into();
+        let call = Sub3Portal::sendCall { transfer, auth, memo }.abi_encode();
         // Tried first: it says where the payment stands, and a payment that cannot be sent costs nobody anything.
         match chains::simulate(on, relayer, source.portal, &call, cctp::SEND_GAS).await? {
             Outcome::Returned(data) => {
@@ -465,7 +495,7 @@ async fn settle_from(
                     return quote(p, Some(("terms_changed", why))).await;
                 }
                 let price = logic::quote(p.item.kind, p.item.price.to(), p.units, p.network.decimals)?;
-                if payment.value < U256::from(price.total).saturating_add(max_fee) {
+                if cctp::arrives(payment.value, fee_rate) < U256::from(price.total) {
                     let why = "the payment does not cover the price and the crossing";
                     return quote(p, Some(("invalid_payment", why))).await;
                 }
@@ -484,12 +514,21 @@ async fn settle_from(
             // Nothing to send: the signature is no good, or it was used and the money has left already. The
             // portal says which, in a log with the crossing's id.
             Outcome::Reverted(data) if data.starts_with(&Sub3Portal::NothingToSend::SELECTOR) => {
-                burn = chains::find_log(on, source.portal, Sub3Portal::Sent::SIGNATURE_HASH, id).await?;
+                let burns = chains::find_logs(on, source.portal, Sub3Portal::Sent::SIGNATURE_HASH, id).await?;
+                burn = cctp::largest_burn(&burns);
                 if burn.is_none() {
                     return quote(p, Some(cctp::refusal(&data))).await;
                 }
             }
-            Outcome::Reverted(data) => return quote(p, Some(cctp::refusal(&data))).await,
+            Outcome::Reverted(data) => {
+                // Nothing moved, and nothing would: say so in the most useful words.
+                let price = logic::quote(p.item.kind, p.item.price.to(), p.units, p.network.decimals)?;
+                if cctp::arrives(payment.value, fee_rate) < U256::from(price.total) {
+                    let why = "the payment does not cover the price and the crossing";
+                    return quote(p, Some(("invalid_payment", why))).await;
+                }
+                return quote(p, Some(cctp::refusal(&data))).await;
+            }
         }
         let Some(found) = attestation(crossing, source, burn, recipient).await else {
             return Ok(on_its_way(source, burn));
@@ -497,36 +536,12 @@ async fn settle_from(
         attested = Some(found);
     }
 
-    // Here: the mint and the order, in one transaction. Tried first with every call allowed to fail, to learn
-    // what would happen.
-    let arrival = |strict: bool| {
-        let mut calls = Vec::new();
-        if let Some(cctp::Attested { message, attestation }) = &attested {
-            let call =
-                IMessageTransmitter::receiveMessageCall { message: message.clone(), attestation: attestation.clone() };
-            calls.push(Call3 { target: crossing.transmitter, allowFailure: true, callData: call.abi_encode().into() });
-        }
-        let complete = Sub3Router::completeCall { order: order.clone() }.abi_encode();
-        calls.push(Call3 { target: p.router, allowFailure: !strict, callData: complete.into() });
-        IMulticall3::aggregate3Call { calls }.abi_encode()
-    };
-    let results =
-        match chains::simulate(&p.network, relayer, chains::MULTICALL3, &arrival(false), cctp::ARRIVE_GAS).await? {
-            Outcome::Returned(data) => <Vec<Result3>>::abi_decode(&data).map_err(|_| super::unexpected())?,
-            Outcome::Reverted(_) => return Err(not_arrived()),
-        };
-    let (Some(complete), received) = (results.last(), results.len() == 2 && results[0].success) else {
-        return Err(super::unexpected());
-    };
-    if !complete.success {
-        // Nothing at the deposit address. If the message was already received, the money has been used, and
-        // since the order is not paid, it was refunded.
-        let nothing = complete.returnData.starts_with(&Sub3Router::NothingToSettle::SELECTOR);
-        let used = results.len() == 2 && cctp::nonce_used(&results[0].returnData);
-        return if nothing && !received && used { quote(p, Some(REFUNDED)).await } else { Err(not_arrived()) };
-    }
     let (transaction, succeeded) =
-        transact(&p.network, key, relayer, chains::MULTICALL3, &arrival(true), cctp::ARRIVE_GAS).await?;
+        match arrive(&p.network, crossing, p.router, key, relayer, &order, attested, false).await? {
+            Arrival::Sent(transaction, succeeded) => (transaction, succeeded),
+            Arrival::Refunded => return quote(p, Some(REFUNDED)).await,
+            Arrival::NotYet => return Err(not_arrived()),
+        };
 
     let receipt = chains::calls(&p.network, &[receipt_call]).await?;
     let receipt = decode::<Sub3Checkout::orderOfCall>(&receipt[0])?;
@@ -538,6 +553,160 @@ async fn settle_from(
         return quote(p, Some(REFUNDED)).await;
     }
     Err(not_arrived())
+}
+
+/// What became of an attempt to bring a crossing to its end here.
+enum Arrival {
+    /// The transaction that received the money (if it had not arrived yet) and completed the order, and whether it
+    /// succeeded. Completing buys the order or refunds it: the order's receipt says which.
+    Sent(B256, bool),
+    /// The money was received and used before, and the order is not paid: it was refunded.
+    Refunded,
+    /// Nothing can be done yet.
+    NotYet,
+}
+
+/// Here, in one transaction: the mint (`attested`, unless the money has arrived already) and the order. Tried
+/// first with every call allowed to fail, to learn what would happen. With `only_to_buy`, a crossing that would
+/// end in a refund is left as it is.
+#[allow(clippy::too_many_arguments)]
+async fn arrive(
+    network: &Network,
+    crossing: &Cctp,
+    router: Address,
+    key: &str,
+    relayer: Address,
+    order: &Sub3Router::Order,
+    attested: Option<cctp::Attested>,
+    only_to_buy: bool,
+) -> Result<Arrival, ApiError> {
+    let arrival = |strict: bool| {
+        let mut calls = Vec::new();
+        if let Some(cctp::Attested { message, attestation }) = &attested {
+            let call =
+                IMessageTransmitter::receiveMessageCall { message: message.clone(), attestation: attestation.clone() };
+            calls.push(Call3 { target: crossing.transmitter, allowFailure: true, callData: call.abi_encode().into() });
+        }
+        let complete = Sub3Router::completeCall { order: order.clone() }.abi_encode();
+        calls.push(Call3 { target: router, allowFailure: !strict, callData: complete.into() });
+        IMulticall3::aggregate3Call { calls }.abi_encode()
+    };
+    let results =
+        match chains::simulate(network, relayer, chains::MULTICALL3, &arrival(false), cctp::ARRIVE_GAS).await? {
+            Outcome::Returned(data) => <Vec<Result3>>::abi_decode(&data).map_err(|_| super::unexpected())?,
+            Outcome::Reverted(_) => return Ok(Arrival::NotYet),
+        };
+    let (Some(complete), received) = (results.last(), results.len() == 2 && results[0].success) else {
+        return Err(super::unexpected());
+    };
+    if !complete.success {
+        // Nothing at the deposit address. If the message was already received, the money has been used, and
+        // since the order is not paid, it was refunded.
+        let nothing = complete.returnData.starts_with(&Sub3Router::NothingToSettle::SELECTOR);
+        let used = results.len() == 2 && cctp::nonce_used(&results[0].returnData);
+        return Ok(if nothing && !received && used { Arrival::Refunded } else { Arrival::NotYet });
+    }
+    if only_to_buy && !decode::<Sub3Router::completeCall>(&complete.returnData)? {
+        return Ok(Arrival::NotYet);
+    }
+    let (transaction, succeeded) =
+        transact(network, key, relayer, chains::MULTICALL3, &arrival(true), cctp::ARRIVE_GAS).await?;
+    Ok(Arrival::Sent(transaction, succeeded))
+}
+
+/// How many crossings one sweep brings to their end at most: the rest wait for the next.
+const SWEEP_ARRIVALS: usize = 5;
+/// Burns in the newest blocks of a source network are left to the request that made them.
+const SWEEP_SKIP_BLOCKS: u64 = 45;
+
+/// Finishes purchases nobody came back for: a payment burned on a source network whose request then stopped (or
+/// whose client never sent it again). Runs on a schedule and keeps nothing: the portal logs each burn with the
+/// order it is for, so everything is found on the chains. Each logged order is checked against the address the
+/// money was sent to, which is derived from it, before anything is done with it. Returns how many it finished.
+pub async fn sweep(env: &Scope<'_>) -> Result<usize, ApiError> {
+    let network = chains::load(env)?;
+    let (Some(router), Ok(key), Some(crossing)) = (network.router, env.secret("RELAYER_KEY"), network.cctp.clone())
+    else {
+        return Ok(0);
+    };
+    let relayer = x402::relayer_address(&key).ok_or_else(|| ApiError::internal("RELAYER_KEY is invalid"))?;
+    let contract = network.contract()?;
+    let mut finished = 0;
+    for source in &network.sources {
+        let on = chains::source_network(env, &network, source);
+        let topic = Sub3Portal::Sent::SIGNATURE_HASH;
+        let logs = match chains::recent_logs(&on, source.portal, topic, SWEEP_SKIP_BLOCKS).await {
+            Ok(logs) => logs,
+            Err(error) => {
+                worker::console_warn!("sweep: chain {} could not be searched: {}", source.id, error.message);
+                continue;
+            }
+        };
+        let crossings: Vec<_> = logs.iter().filter_map(cctp::logged_order).collect();
+        // One read here for all of them: is the money's destination this order's deposit address, is the order
+        // paid, has the money arrived.
+        for crossings in crossings.chunks(30) {
+            let calls: Vec<_> = crossings
+                .iter()
+                .flat_map(|c| {
+                    let id = x402::order_id(&c.order);
+                    [
+                        (router, encode(Sub3Router::depositAddressOfCall { order: c.order.clone() })),
+                        (contract, encode(Sub3Checkout::orderOfCall { payer: router, orderId: id })),
+                        (network.token, encode(IToken::balanceOfCall { account: c.recipient })),
+                    ]
+                })
+                .collect();
+            let read = chains::multicall(&network, &calls).await?;
+            for (c, read) in crossings.iter().zip(read.chunks(3)) {
+                if finished >= SWEEP_ARRIVALS {
+                    return Ok(finished);
+                }
+                let deposit = decode::<Sub3Router::depositAddressOfCall>(&read[0])?;
+                let paid = !decode::<Sub3Checkout::orderOfCall>(&read[1])?.paidAt.is_zero();
+                if deposit != c.recipient || paid {
+                    continue;
+                }
+                // A burn that cannot pay for the order is not this order's money (anyone can burn a little to
+                // any address): nothing is spent on it.
+                let price = logic::quote(c.order.kind, c.order.expectedPrice.to(), c.order.units, network.decimals);
+                if !price.is_ok_and(|price| c.amount >= U256::from(price.total)) {
+                    continue;
+                }
+                let attested = if decode::<IToken::balanceOfCall>(&read[2])?.is_zero() {
+                    let url =
+                        format!("{}/v2/messages/{}?transactionHash={}", crossing.api, source.domain, c.transaction);
+                    let found = match chains::get_json(&url).await {
+                        Ok((200, Some(answer))) => cctp::attested(&answer, c.recipient),
+                        _ => None,
+                    };
+                    // Not attested yet: the next sweep looks again.
+                    let Some(found) = found else { continue };
+                    Some(found)
+                } else {
+                    None
+                };
+                // Only purchases: a merchant is paid and sub3's fee covers the gas. A crossing that can only be
+                // refunded is left to whoever paid it (the same payment sent again refunds it): finishing those
+                // unasked would let anyone spend the relayer's gas at will.
+                match arrive(&network, &crossing, router, &key, relayer, &c.order, attested, true).await {
+                    Ok(Arrival::Sent(transaction, succeeded)) => {
+                        finished += 1;
+                        worker::console_log!(
+                            "sweep: crossing {} from chain {} finished in {} (succeeded: {})",
+                            c.transaction,
+                            source.id,
+                            transaction,
+                            succeeded
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(error) => worker::console_warn!("sweep: crossing {}: {}", c.transaction, error.message),
+                }
+            }
+        }
+    }
+    Ok(finished)
 }
 
 /// Circle's attestation of the burn in transaction `burn`, asked for until it is there or the wait is over.

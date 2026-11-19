@@ -506,6 +506,63 @@ contract RouterTest is RouterBase {
         _assertNothingHeld(order);
     }
 
+    // --- tokens that are not an order's ---
+
+    function test_tokensSentToTheRouterBlockNothing() public {
+        // More than an order costs, sent straight to the router by anyone.
+        vm.prank(mallory);
+        usd.transfer(address(router), PACK_TOTAL + 1);
+        Sub3Router.Order memory order = _packOrder(agent);
+        Sub3Router.Authorization memory auth = _pay(agentKey, order);
+        uint256 agentBefore = usd.balanceOf(agent);
+        vm.expectEmit(address(router));
+        emit Purchased(router.orderIdOf(order), agent, agent, PACK_TOTAL);
+        assertTrue(_settle(order, auth));
+        assertEq(agentBefore - usd.balanceOf(agent), PACK_TOTAL);
+        assertEq(usd.balanceOf(address(router)), PACK_TOTAL + 1, "what was sent to the router stays there");
+
+        // The same with money already waiting at a deposit address: it is not stranded.
+        Sub3Router.Order memory waiting = _packOrder(bob);
+        Sub3Router.Authorization memory second = _pay(agentKey, waiting);
+        _submitToToken(second, router.depositAddressOf(waiting));
+        assertTrue(router.complete(waiting));
+        assertTrue(_paid(waiting));
+        assertEq(usd.balanceOf(address(router)), PACK_TOTAL + 1);
+    }
+
+    function test_tokensSentToTheRouterAreNobodysRefund() public {
+        // Less than an order costs: it neither pays for part of the order nor leaves as a refund.
+        vm.prank(mallory);
+        usd.transfer(address(router), 3e6);
+        Sub3Router.Order memory order = _packOrder(agent);
+        order.refundTo = bob;
+        uint256 bobBefore = usd.balanceOf(bob);
+        uint256 agentBefore = usd.balanceOf(agent);
+        Sub3Router.Authorization memory auth = _pay(agentKey, order);
+        vm.expectEmit(address(router));
+        emit Purchased(router.orderIdOf(order), agent, agent, PACK_TOTAL);
+        assertTrue(_settle(order, auth));
+        assertEq(agentBefore - usd.balanceOf(agent), PACK_TOTAL);
+        assertEq(usd.balanceOf(bob), bobBefore);
+        assertEq(usd.balanceOf(address(router)), 3e6);
+    }
+
+    function test_refundThatCannotBeDeliveredDoesNotUndoThePurchase() public {
+        // The refund address cannot receive tokens, and someone leaves one unit at the deposit address so that
+        // there is something to refund.
+        Sub3Router.Order memory order = _packOrder(agent);
+        order.refundTo = makeAddr("blacklisted");
+        usdc.blacklist(order.refundTo);
+        address deposit = router.depositAddressOf(order);
+        vm.prank(mallory);
+        usd.transfer(deposit, 1);
+        Sub3Router.Authorization memory auth = _pay(agentKey, order);
+        assertTrue(_settle(order, auth));
+        assertTrue(_paid(order));
+        assertEq(usd.balanceOf(deposit), 1, "what could not be refunded waits where it was");
+        assertEq(usd.balanceOf(address(router)), 0);
+    }
+
     function test_orderOfUnknownKindIsRefunded() public {
         Sub3Router.Order memory order = _packOrder(agent);
         order.kind = 9;

@@ -23,6 +23,16 @@ router: it carries money to any address on its destination network.
 `treasury-safe.json` is how the treasury Safe was created: replaying its `createProxyWithNonce` call on another chain
 creates the same Safe at the same address. `tools/deployer` does that, deploys the contract and verifies it.
 
+Retired preview contracts of x402 purchases (never on a mainnet; replaced before any release):
+- `Sub3Router` `0xea8e5d82BFc72b3a2f4583678C97525beD2d909f` on Arc Testnet, 2026-11-19: tokens sent to the router
+  itself made cheaper purchases revert (found in review, `docs/history/2026-11-19-x402-review.md`).
+- `Sub3Portal` `0x58E24bAb3594F196b28e691C6c27d06E913FFC78` and `0x36DA0AF70c41cd0Cf686f80d05e28A698f1af57d` on Base
+  Sepolia, 2026-11-19: the first logged no memo with a crossing, so nobody but the payer's client could finish a
+  purchase; the second logged one any caller could replace, and allowed CCTP a fixed fee that money added to the
+  address could exceed (both found in review).
+- `Sub3Router` `0x2f342c607F0D91AACdEf93459C6A8735F80392A6` on Arc Testnet: the first router of the local-development
+  contract, with the same defect as the sandbox's.
+
 Retired contracts on Arc Testnet (their broadcast records stay in `contracts/broadcast/`):
 - `0xCC327d39B93510595acdcf32a17e4ec6cb61A418`, pre-v2 ABI, 2026-10-27.
 - `0xaBc3a2898E289679300e4112cf357Ff215b3ba32`, v2 with a test EOA treasury and the salt `sub3.checkout.v2.sandbox`,

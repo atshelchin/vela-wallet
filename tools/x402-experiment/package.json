@@ -2,9 +2,10 @@
   "name": "sub3-x402-experiment",
   "private": true,
   "type": "module",
-  "description": "An unmodified x402 client buys a sub3 item from one signature, through Sub3Router, on a local chain",
+  "description": "An unmodified x402 client buys a sub3 item from one signature, through Sub3Router (run.mjs) and from another network through Sub3Portal and CCTP (cross.mjs)",
   "scripts": {
-    "start": "node run.mjs"
+    "start": "node run.mjs",
+    "cross": "node cross.mjs"
   },
   "dependencies": {
     "@x402/core": "2.31.0",

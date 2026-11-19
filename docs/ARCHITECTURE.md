@@ -96,6 +96,8 @@ production 和 sandbox 由**同一个 Worker、同一次构建**提供：`server
 | 代发密钥（`RELAYER_KEY`）只付 gas | 它改不了买什么、给谁、退到哪；泄露的损失上限是钱包里的 gas 钱，所以余额保持很低 |
 | 发交易用节点的 pending 序号，被别的交易占了序号就换新序号重发 | 没有数据库和锁也能并发；并发量上去之后再换成专门的排队（Durable Object 或 Vela Relay） |
 | 只在配置了 `router` 和 `RELAYER_KEY` 的环境提供 | 主网在独立审查之前不开放 |
+| 用其他网络的 USDC 付款：来源网络上只有一个 `Sub3Portal`，把钱经 CCTP 送到订单在 Arc 上的收款地址 | 商号、商品、订单只在 Arc 上；入口合约不用改。详见 [history/2026-11-19-x402-cross-network.md](history/2026-11-19-x402-cross-network.md) |
+| 跨链的每一步都从链上状态找回来，后端仍然不存状态 | 请求中断后，重发同一笔付款就从停下的地方继续；任何人都能替它走完 |
 
 ## 5. 传输层与钱包协议
 
@@ -110,7 +112,7 @@ production 和 sandbox 由**同一个 Worker、同一次构建**提供：`server
 
 ```text
 docs/            INTERFACES.md（sub3 Specification v1，英文冻结清单；网站 /spec、/spec.md 直接渲染它）· ARCHITECTURE.md（本文）· history/（旧设计、评审记录）
-interfaces/abi/  Sub3Checkout.v2.json、Sub3Router.v1.json —— ABI 唯一来源，server / website / examples 都从这里读
+interfaces/abi/  Sub3Checkout.v2.json、Sub3Router.v1.json、Sub3Portal.v1.json —— ABI 唯一来源，server / website / examples 都从这里读
 deployments/     <chainId>.json —— 每个环境的地址、salt、部署交易
 contracts/       Solidity + Foundry（src/ script/ test/）
 server/          Rust Worker：src/api（HTTP API）、src/relay.rs、pair/、pair-wasm/
@@ -132,6 +134,7 @@ scripts/         仓库级检查（check-interfaces.mjs：ABI、部署地址与�
 | 部署合约 | `tools/deployer`（网页，EIP-6963 钱包、Safe 初始化、Blockscout 验证）或 `contracts/script/Deploy.s.sol`（CREATE2）→ 写入 `deployments/<chainId>.json` → 更新 `server/wrangler.toml` 的 `NETWORK` / `SANDBOX_NETWORK` → 运行 `node scripts/check-interfaces.mjs` |
 | 发布 | `cd website && npm run deploy:staging`，在 https://staging.sub3.dev/sandbox 验证，再 `npm run deploy`（网站和 API 一起，两个环境一起） |
 | 更换 treasury | 不改合约，在 Safe 内部更换签名人 |
+| x402 的付款来源网络 | 在该网络上部署 `Sub3Portal`（`contracts/script/DeployPortal.s.sol`，CREATE2）→ 写入 `deployments/<chainId>.json` 的 `sources` 和 `server/wrangler.toml` 两处 `SANDBOX_NETWORK`（`sources`、`cctp`）→ 给代发钱包充该网络的 gas，配置 `RPC_<id>` → `node tools/x402-experiment/cross.mjs --endpoint <staging>`。改合约后运行 `forge inspect Sub3Portal abi --json > ../interfaces/abi/Sub3Portal.v1.json` |
 | x402 入口合约 | 改完运行 `forge inspect Sub3Router abi --json > ../interfaces/abi/Sub3Router.v1.json`；部署用 `contracts/script/DeployRouter.s.sol`（CREATE2，新版本换 salt）→ 写入 `deployments/<chainId>.json` 的 `router` → 更新 `server/wrangler.toml` 两处 `SANDBOX_NETWORK` → `node tools/x402-experiment/run.mjs --endpoint <staging>` |
 | 代发钱包 | `wrangler secret put SANDBOX_RELAYER_KEY [--env staging]`；往它的地址转少量 USDC。余额不足时 `/v1/x402` 返回 502，日志里有 `relayer … could not send` |
 

@@ -31,6 +31,13 @@ pub struct Network {
     /// does not exist yet. Empty: such accounts must be deployed before they pay.
     #[serde(default)]
     pub factories: Vec<Address>,
+    /// Circle's CCTP on this network: how money paid on another network arrives. Needed for `sources`.
+    #[serde(default)]
+    pub cctp: Option<Cctp>,
+    /// Other networks an x402 purchase can be paid from: USDC there is burned by a Sub3Portal and minted here to
+    /// the order's deposit address at the router.
+    #[serde(default)]
+    pub sources: Vec<Source>,
     /// Block explorer, for links to transactions.
     #[serde(default)]
     pub explorer: Option<String>,
@@ -41,6 +48,33 @@ pub struct Network {
     #[serde(default = "default_confirmations")]
     pub confirmations: u64,
     #[serde(skip)]
+    pub rpcs: Vec<String>,
+}
+
+/// CCTP V2 on the network sub3 runs on.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Cctp {
+    /// This network's CCTP domain.
+    pub domain: u32,
+    /// MessageTransmitterV2 here: it mints what an attested message says was burned elsewhere.
+    pub transmitter: Address,
+    /// Circle's API for fees and attestations: `https://iris-api.circle.com`, or the sandbox one for test networks.
+    pub api: String,
+}
+
+/// A network x402 purchases can be paid from.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Source {
+    pub id: u64,
+    pub name: String,
+    /// Circle's USDC there, with the same decimals as the stablecoin here.
+    pub token: Address,
+    /// The Sub3Portal there (`contracts/src/Sub3Portal.sol`), whose destination is this network.
+    pub portal: Address,
+    /// That network's CCTP domain.
+    pub domain: u32,
+    /// Public RPC endpoints, tried in order behind the secret `RPC_<id>`.
+    #[serde(default)]
     pub rpcs: Vec<String>,
 }
 
@@ -88,6 +122,33 @@ pub fn load(env: &Scope<'_>) -> Result<Network, ApiError> {
         network.rpcs.push(public);
     }
     Ok(network)
+}
+
+/// A source network as something to read from and send to: its id, its USDC and its RPC endpoints. It has no
+/// Sub3Checkout, router or sources of its own.
+pub fn source_network(env: &Scope<'_>, network: &Network, source: &Source) -> Network {
+    let mut rpcs = rpc_urls(env, source.id);
+    for public in source.rpcs.iter().filter(|u| u.starts_with("https://")) {
+        if !rpcs.contains(public) {
+            rpcs.push(public.clone());
+        }
+    }
+    Network {
+        id: source.id,
+        name: source.name.clone(),
+        symbol: network.symbol.clone(),
+        token: source.token,
+        decimals: network.decimals,
+        contract: None,
+        router: None,
+        factories: Vec::new(),
+        cctp: None,
+        sources: Vec::new(),
+        explorer: None,
+        wallet: None,
+        confirmations: 1,
+        rpcs,
+    }
 }
 
 fn rpc_urls(env: &Scope<'_>, id: u64) -> Vec<String> {
@@ -461,6 +522,95 @@ fn sent_state_of(answer: &Value) -> Result<(Option<bool>, u64), ApiError> {
     Ok((status.map(|status| status == 1), mined))
 }
 
+/// Multicall3, at the same address on every network.
+pub const MULTICALL3: Address = alloy_primitives::address!("0xcA11bde05977b3631167028862bE2a173976CA11");
+
+/// Several `eth_call`s to different contracts as one request (through Multicall3), all of which must succeed;
+/// results in the order of `calls`.
+pub async fn multicall(network: &Network, calls: &[(Address, Bytes)]) -> Result<Vec<Bytes>, ApiError> {
+    use super::abi::{Call3, IMulticall3, Result3};
+    use alloy_sol_types::{SolCall, SolValue};
+    let calls = calls
+        .iter()
+        .map(|(target, data)| Call3 { target: *target, allowFailure: false, callData: data.clone() })
+        .collect();
+    let data: Bytes = IMulticall3::aggregate3Call { calls }.abi_encode().into();
+    let answer = calls_to(network, MULTICALL3, &[data]).await?;
+    let results = <Vec<Result3>>::abi_decode(&answer[0]).map_err(|_| ApiError::unavailable("an eth_call failed"))?;
+    Ok(results.into_iter().map(|result| result.returnData).collect())
+}
+
+/// How many blocks one `eth_getLogs` asks for (public endpoints refuse more), and how many such ranges are asked
+/// for at once, going back from the newest block.
+const LOG_RANGE: u64 = 200;
+const LOG_RANGES: u64 = 20;
+
+/// The transaction of the newest log of `address` with these two topics among the last `LOG_RANGE × LOG_RANGES`
+/// blocks, if there is one.
+pub async fn find_log(
+    network: &Network,
+    address: Address,
+    topic0: B256,
+    topic1: B256,
+) -> Result<Option<B256>, ApiError> {
+    let head = head(network).await?;
+    let request: Value = (0..LOG_RANGES)
+        .map_while(|i| {
+            let to = head.checked_sub(LOG_RANGE * i)?;
+            let from = to.saturating_sub(LOG_RANGE - 1);
+            Some(json!({ "jsonrpc": "2.0", "id": i, "method": "eth_getLogs", "params": [{
+                "address": address, "topics": [topic0, topic1],
+                "fromBlock": format!("0x{from:x}"), "toBlock": format!("0x{to:x}") }] }))
+        })
+        .collect();
+    // An endpoint that limits some of the ranges is not an answer: the next one is asked.
+    let mut last = ApiError::unavailable("could not search the source network's logs");
+    for start in 0..network.rpcs.len().max(1) {
+        match send_from(network, &request, start).await.and_then(|answer| newest_log(&answer)) {
+            Ok(found) => return Ok(found),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+/// The transaction hash of the log in the highest block among a batch of `eth_getLogs` answers. An answer that is
+/// an error makes the whole search unknown: "no log" must mean there is none.
+fn newest_log(answer: &Value) -> Result<Option<B256>, ApiError> {
+    let unreadable = || ApiError::unavailable("could not search the source network's logs");
+    let mut newest: Option<(u64, B256)> = None;
+    for item in answer.as_array().ok_or_else(unreadable)? {
+        for log in item.get("result").and_then(Value::as_array).ok_or_else(unreadable)? {
+            let block = hex_number(log.get("blockNumber")).ok_or_else(unreadable)?;
+            let hash: B256 = log
+                .get("transactionHash")
+                .and_then(Value::as_str)
+                .and_then(|h| h.parse().ok())
+                .ok_or_else(unreadable)?;
+            if log.get("removed").and_then(Value::as_bool) != Some(true) && newest.is_none_or(|(b, _)| block >= b) {
+                newest = Some((block, hash));
+            }
+        }
+    }
+    Ok(newest.map(|(_, hash)| hash))
+}
+
+/// GETs a JSON document from a service that is not an RPC node (Circle's attestation API): its HTTP status and
+/// body, or `None` for the body when it is not JSON.
+pub async fn get_json(url: &str) -> Result<(u16, Option<Value>), ApiError> {
+    let unreachable = || ApiError::unavailable("an upstream service could not be reached");
+    let attempt = std::pin::pin!(async {
+        let mut response =
+            Fetch::Url(url.parse().map_err(|_| unreachable())?).send().await.map_err(|_| unreachable())?;
+        Ok::<_, ApiError>((response.status_code(), response.json::<Value>().await.ok()))
+    });
+    let timeout = std::pin::pin!(sleep_ms(RPC_TIMEOUT_MS));
+    match futures_util::future::select(attempt, timeout).await {
+        futures_util::future::Either::Left((result, _)) => result,
+        futures_util::future::Either::Right(_) => Err(unreachable()),
+    }
+}
+
 pub async fn sleep_ms(ms: u64) {
     worker::Delay::from(std::time::Duration::from_millis(ms)).await;
 }
@@ -583,6 +733,44 @@ mod auth_tests {
         assert!(validate_environment(&network(31337, usdc), Some("local")).is_ok());
         assert!(validate_environment(&network(5042, Address::ZERO), Some("production")).is_err());
         assert!(validate_environment(&production, Some("typo")).is_err());
+    }
+
+    #[test]
+    fn sources_are_optional_and_read_as_networks() {
+        assert!(network(5042002, Address::ZERO).sources.is_empty());
+        assert!(network(5042002, Address::ZERO).cctp.is_none());
+        let configured: Network = serde_json::from_value(json!({
+            "id": 5042002, "name": "Arc Testnet", "symbol": "USDC",
+            "token": "0x3600000000000000000000000000000000000000", "contract": "",
+            "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
+                      "api": "https://iris-api-sandbox.circle.com" },
+            "sources": [{ "id": 84532, "name": "Base Sepolia", "domain": 6,
+                          "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                          "portal": "0x4D091B30c5dF1beCa0DF7c24Fc5440F7328e3BD5", "rpcs": ["https://sepolia.base.org"] }]
+        }))
+        .unwrap();
+        assert_eq!(configured.cctp.as_ref().unwrap().domain, 26);
+        assert_eq!(configured.sources[0].id, 84532);
+        assert_eq!(configured.sources[0].domain, 6);
+    }
+
+    #[test]
+    fn the_newest_log_is_found_and_an_error_is_not_no_log() {
+        let hash = |n: u8| B256::repeat_byte(n);
+        let log = |block: u64, n: u8| json!({ "blockNumber": format!("0x{block:x}"), "transactionHash": hash(n) });
+        let none = json!([{ "id": 0, "result": [] }, { "id": 1, "result": [] }]);
+        assert_eq!(newest_log(&none).unwrap(), None);
+        // Answers come in any order: the highest block wins.
+        let some = json!([{ "id": 1, "result": [log(90, 1)] }, { "id": 0, "result": [log(120, 2), log(110, 3)] }]);
+        assert_eq!(newest_log(&some).unwrap(), Some(hash(2)));
+        let removed =
+            json!([{ "id": 0, "result": [{ "blockNumber": "0x10", "transactionHash": hash(4), "removed": true }] }]);
+        assert_eq!(newest_log(&removed).unwrap(), None);
+        // One range refused (a rate limit, a range too wide): unknown, never "there is no such log".
+        let partial =
+            json!([{ "id": 0, "result": [] }, { "id": 1, "error": { "code": -32614, "message": "limited" } }]);
+        assert_eq!(newest_log(&partial).unwrap_err().status, 502);
+        assert_eq!(newest_log(&json!({ "error": "batch refused" })).unwrap_err().status, 502);
     }
 
     #[test]

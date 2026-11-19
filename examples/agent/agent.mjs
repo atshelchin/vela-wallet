@@ -6,7 +6,8 @@
 //
 // AGENT_KEY is the key of a wallet made for this agent, holding only what it may spend: USDC on Arc (on the
 // sandbox, free test USDC from https://faucet.circle.com). MAX_PRICE is the most it pays at once, in dollars
-// (default 1). x402 purchases are a preview on the sandbox: https://sub3.dev/llms.txt.
+// (default 1). AGENT_NETWORK is the chain id of another network to pay on, where sub3 offers one (84532: USDC
+// on Base Sepolia). x402 purchases are a preview on the sandbox: https://sub3.dev/llms.txt.
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -50,8 +51,9 @@ export async function signIn(api, origin, account) {
 }
 
 // Pays one x402 purchase link with the stock x402 client and returns sub3's receipt (the order). The client
-// refuses a quote above `maxPrice` dollars before it signs anything. A 502 leaves the outcome unknown: the same
-// signed payment is sent again, which is safe because an order is bought at most once. Never sign a new one.
+// refuses a quote above `maxPrice` dollars before it signs anything. A 502 leaves the outcome unknown, and a 202
+// says the money is on its way from another network: the same signed payment is sent again, which is safe
+// because an order is bought at most once. Never sign a new one.
 export async function buy(url, account, maxPrice, { wait = 2000 } = {}) {
 	let payment; // the PAYMENT-SIGNATURE header as the client sent it
 	const pay = wrapFetchWithPaymentFromConfig(
@@ -66,20 +68,21 @@ export async function buy(url, account, maxPrice, { wait = 2000 } = {}) {
 		}
 	);
 	let response = await pay(url);
-	for (let attempt = 0; response.status === 502 && payment && attempt < 5; attempt++) {
+	for (let attempt = 0; [202, 502].includes(response.status) && payment && attempt < 10; attempt++) {
 		await sleep(wait);
 		response = await fetch(url, { headers: { 'PAYMENT-SIGNATURE': payment } });
 	}
 	const answer = await response.json().catch(() => ({}));
-	if (!response.ok)
+	if (response.status !== 200)
 		throw new Error(`Not bought (${response.status} ${answer.code ?? ''}): ${answer.error ?? ''}`);
 	return answer;
 }
 
 // Uses the app as a signed-in customer (the example app's POST /api/run). When the app answers 402 with
 // purchase links, buys the cheapest pack within `maxPrice`, for this wallet, and tries again. It pays at most
-// once: after a purchase, or while the app reports payments still confirming, it waits instead.
-export async function run(app, account, text, { maxPrice = 1, wait = 3000, log = () => {} } = {}) {
+// once: after a purchase, or while the app reports payments still confirming, it waits instead. `network` is
+// the chain id of the network to pay on when it is not sub3's own: the link then offers that one first.
+export async function run(app, account, text, { maxPrice = 1, network, wait = 3000, log = () => {} } = {}) {
 	const at = (path) => new URL(path, app.endsWith('/') ? app : `${app}/`).href;
 	const config = await (await fetch(at('api/config'))).json();
 	const token = await signIn(config.api ?? config.site, new URL(app).origin, account);
@@ -110,7 +113,9 @@ export async function run(app, account, text, { maxPrice = 1, wait = 3000, log =
 			.sort((a, b) => Number(a.price) - Number(b.price));
 		if (!offer) throw new Error(`Out of credits, and nothing is offered for $${maxPrice} or less`);
 		log(`Out of credits: buying ${offer.name} for $${offer.price}`);
-		receipt = await buy(offer.url, account, maxPrice);
+		const link = new URL(offer.url);
+		if (network) link.searchParams.set('network', String(network));
+		receipt = await buy(link.href, account, maxPrice);
 	}
 	throw new Error(
 		receipt
@@ -129,6 +134,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 	console.log(`Agent ${account.address}`);
 	const { result, receipt } = await run(app, account, text, {
 		maxPrice: Number(process.env.MAX_PRICE ?? 1),
+		network: process.env.AGENT_NETWORK,
 		log: console.log
 	});
 	if (receipt)

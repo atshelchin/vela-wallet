@@ -12,6 +12,7 @@
   "deployTx": "0x1fc72df28742c14da5aa905d342c4810c71cf97e6bd74ab3397628c0ba173f6c",
   "block": 30856301,
   "router": null,
+  "sources": [],
   "routerAbi": "interfaces/abi/Sub3Router.v1.json",
   "routerSalt": "sub3.router.v1",
   "api": "https://sub3.dev",

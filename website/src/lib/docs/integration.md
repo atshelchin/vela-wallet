@@ -623,10 +623,11 @@ async function charge(config, db, user, items, take) {
 1. Sign in as your wallet, so the app knows your address: `POST /v1/auth/nonce`, sign the message (section 10),
    `POST /v1/auth/verify`, then send the token as `Authorization: Bearer`.
 2. On the app's 402, `GET` a link whose `user` is your address with any x402 v2 client (`exact` scheme). The
-   stock `@x402/fetch` client pays at most $1 unless its owner raises the limit.
+   stock `@x402/fetch` client pays at most $1 unless its owner raises the limit. To pay with USDC on a network
+   in `sources` of `/v1/network` (Base), add `&network=<chainId>`.
 3. 200 is the receipt: repeat the app's request. **Pay once per 402**: if it is still 402, wait and retry.
-   After a 502 from sub3, send the same signed payment again (an order is bought at most once). 409: this
-   user cannot buy the item now.
+   After a 502 or 202 from sub3, send the same signed payment again (an order is bought at most once). 409:
+   this user cannot buy the item now.
 
 ## 8. Test without a wallet
 
@@ -635,8 +636,7 @@ async function charge(config, db, user, items, take) {
 test sets, and mints session tokens like `/login`. Point your backend at it (`SUB3_API`, `SUB3_SITE`) and write
 end-to-end tests of your own routes: signed in but unpaid, paid, an upgrade, a pack credited once, a token for
 another origin, and a sub3 outage that must not read as "unpaid". How: https://sub3.dev/examples/testing/README.md.
-The Node example's tests use it (with `{ x402: true }`, also for an agent that buys). Then try the real flow once
-on the sandbox with test USDC.
+The Node example's tests use it. Then try the real flow once on the sandbox with test USDC.
 
 ## 9. Deploy
 
@@ -698,7 +698,7 @@ user and refresh it after a checkout; cache `/v1/products` for a minute.
 
 ```json
 { "environment": "production|sandbox|local", "chainId": 5042, "name": "Arc", "token": "0x…", "symbol": "USDC",
-  "decimals": 6, "contract": "0x…", "router": null, "explorer": "https://…", "addEthereumChain": { … },
+  "decimals": 6, "contract": "0x…", "router": null, "sources": [], "explorer": "https://…", "addEthereumChain": { … },
   "confirmations": 1, "testnet": false }
 ```
 
@@ -834,9 +834,9 @@ The message to sign for `/v1/auth/verify` is built by `signIn` in https://sub3.d
 
 ### `GET /v1/x402/{handle}/{key}/{item}?user=0x…[&units=1]` (preview, sandbox only)
 
-Without a payment: 402 with the x402 `PAYMENT-REQUIRED` header, or 409 (`item_inactive`, `already_owned`,
-`tier_mismatch`). With `PAYMENT-SIGNATURE`: 200, the order as above plus `transaction`, or 402 with a new quote
-and a `code` saying why. 404 `not_found` where it is not offered.
+Without a payment: 402 with the x402 `PAYMENT-REQUIRED` header, or 409. With `PAYMENT-SIGNATURE`: 200, the
+order as above plus `transaction`; 402 with a new quote and a `code` saying why; or 202 (still
+crossing). 404 `not_found` where it is not offered.
 
 ### Hosted pages
 
@@ -867,7 +867,7 @@ Popup: the page posts `{type:"sub3:ready"}` to `window.opener`; reply `{type:"su
       `BigInt`.
 - [ ] Lost results are recovered from `GET /v1/orders`; an order that is missing or unconfirmed stays pending and
       never prompts a second payment.
-- [ ] If agents buy (section 7): links only where `/v1/network` has a `router`; packs are synced before a 402.
+- [ ] Agents (section 7): links only where `/v1/network` has a `router`; sync packs before a 402.
 - [ ] Sandbox and production never share sessions, ledgers or databases.
 - [ ] Prices are shown from the display strings; `*Units` are converted only with `decimals` from `/v1/network`.
 - [ ] Unknown response fields are ignored.

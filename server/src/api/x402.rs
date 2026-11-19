@@ -11,8 +11,9 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::abi::{Sub3Checkout, Sub3Router};
+use super::abi::{Sub3Checkout, Sub3Portal, Sub3Router};
 use super::auth::ERC6492_SUFFIX;
+use super::cctp::Transfer;
 
 /// The x402 protocol version spoken here.
 pub const VERSION: u64 = 2;
@@ -96,36 +97,57 @@ pub fn order_id(order: &Sub3Router::Order) -> B256 {
 
 // --- payment requirements (the 402 answer) ---
 
-/// What a quote asks the client to pay: `amount` of `token` to the order's deposit address `pay_to`.
+/// What a quote asks the client to pay for `order`, in one of several ways.
 pub struct Requirements<'a> {
     pub resource: &'a str,
     pub description: &'a str,
+    pub order: &'a Order,
+    /// The ways to pay, in the order the client is offered them: clients take the first they can pay.
+    pub offers: &'a [Offer<'a>],
+    /// Why an earlier payment for this resource was not accepted.
+    pub error: Option<&'a str>,
+}
+
+/// One way to pay: `amount` of `token` on `chain_id`, to `pay_to`.
+pub struct Offer<'a> {
     pub chain_id: u64,
     pub token: Address,
     /// The token's EIP-712 domain name and version, which the client signs under.
     pub token_name: &'a str,
     pub token_version: &'a str,
     pub amount: u128,
+    /// On the network of the order: its deposit address at the router. On another network: the deposit address
+    /// of `transfer` at the portal there.
     pub pay_to: Address,
-    pub order: &'a Order,
-    /// Why an earlier payment for this resource was not accepted.
-    pub error: Option<&'a str>,
+    /// How the money crosses to the order's network, when it is paid on another one.
+    pub transfer: Option<&'a Transfer>,
 }
 
 /// The x402 `PaymentRequired` object.
 pub fn payment_required(r: &Requirements) -> Value {
+    let accepts: Vec<Value> = r
+        .offers
+        .iter()
+        .map(|offer| {
+            let mut extra = json!({ "name": offer.token_name, "version": offer.token_version, "order": r.order });
+            if let Some(transfer) = offer.transfer {
+                extra["transfer"] = json!(transfer);
+            }
+            json!({
+                "scheme": SCHEME,
+                "network": network_id(offer.chain_id),
+                "asset": offer.token,
+                "amount": offer.amount.to_string(),
+                "payTo": offer.pay_to,
+                "maxTimeoutSeconds": TIMEOUT_SECONDS,
+                "extra": extra,
+            })
+        })
+        .collect();
     let mut value = json!({
         "x402Version": VERSION,
         "resource": { "url": r.resource, "description": r.description, "mimeType": "application/json" },
-        "accepts": [{
-            "scheme": SCHEME,
-            "network": network_id(r.chain_id),
-            "asset": r.token,
-            "amount": r.amount.to_string(),
-            "payTo": r.pay_to,
-            "maxTimeoutSeconds": TIMEOUT_SECONDS,
-            "extra": { "name": r.token_name, "version": r.token_version, "order": r.order },
-        }],
+        "accepts": accepts,
     });
     if let Some(error) = r.error {
         value["error"] = json!(error);
@@ -143,7 +165,11 @@ pub fn header_value(value: &Value) -> String {
 /// A payment as the client sent it: the order it accepted and its signed transfer.
 #[derive(Debug)]
 pub struct Payment {
+    /// The network the payment is made on: the order's, or one of its sources.
+    pub chain_id: u64,
     pub order: Order,
+    /// The crossing the payment is signed for, when it is made on another network than the order's.
+    pub transfer: Option<Transfer>,
     pub from: Address,
     pub to: Address,
     pub value: U256,
@@ -181,6 +207,8 @@ struct WireAccepted {
 #[derive(Deserialize)]
 struct WireExtra {
     order: Order,
+    #[serde(default)]
+    transfer: Option<Transfer>,
 }
 
 #[derive(Deserialize)]
@@ -200,20 +228,20 @@ struct WireAuthorization {
     nonce: B256,
 }
 
-/// Reads a `PAYMENT-SIGNATURE` header for this chain and token.
-pub fn parse_payment(header: &str, chain_id: u64, token: Address) -> Result<Payment, Malformed> {
+/// Reads a `PAYMENT-SIGNATURE` header for one of the `(chain, token)` pairs this endpoint offers.
+pub fn parse_payment(header: &str, offered: &[(u64, Address)]) -> Result<Payment, Malformed> {
     let text = BASE64.decode(header.trim()).map_err(|_| Malformed::Encoding)?;
     let wire: WirePayment = serde_json::from_slice(&text).map_err(|_| Malformed::Encoding)?;
-    if wire.x402_version != VERSION
-        || wire.accepted.scheme != SCHEME
-        || wire.accepted.network != network_id(chain_id)
-        || wire.accepted.asset != token
-    {
+    let chain =
+        offered.iter().find(|(id, token)| wire.accepted.network == network_id(*id) && wire.accepted.asset == *token);
+    let (Some((chain_id, _)), true) = (chain, wire.x402_version == VERSION && wire.accepted.scheme == SCHEME) else {
         return Err(Malformed::Unsupported);
-    }
+    };
     let a = wire.payload.authorization;
     Ok(Payment {
+        chain_id: *chain_id,
         order: wire.accepted.extra.order,
+        transfer: wire.accepted.extra.transfer,
         from: a.from,
         to: a.to,
         value: decimal_u256(&a.value).ok_or(Malformed::Encoding)?,
@@ -225,6 +253,18 @@ pub fn parse_payment(header: &str, chain_id: u64, token: Address) -> Result<Paym
 }
 
 impl Payment {
+    /// The signed transfer as a portal takes it, on a source network.
+    pub fn portal_authorization(&self, signature: Bytes) -> Sub3Portal::Authorization {
+        Sub3Portal::Authorization {
+            from: self.from,
+            value: self.value,
+            validAfter: self.valid_after,
+            validBefore: self.valid_before,
+            nonce: self.nonce,
+            signature,
+        }
+    }
+
     /// The signed transfer as the router takes it, with `signature` being what the token will check.
     pub fn authorization(&self, signature: Bytes) -> Sub3Router::Authorization {
         Sub3Router::Authorization {
@@ -447,16 +487,33 @@ mod tests {
     fn requirements_and_payment_round_trip() {
         let token = address(0x36);
         let order = order();
+        let base_token = address(0x37);
+        let transfer = Transfer { recipient: address(0xdd), max_fee: "1561".into(), refund_to: address(0xbb) };
+        let offers = [
+            Offer {
+                chain_id: 5042002,
+                token,
+                token_name: "USDC",
+                token_version: "2",
+                amount: 10_000_000,
+                pay_to: address(0xdd),
+                transfer: None,
+            },
+            Offer {
+                chain_id: 84532,
+                token: base_token,
+                token_name: "USDC",
+                token_version: "2",
+                amount: 10_001_561,
+                pay_to: address(0xee),
+                transfer: Some(&transfer),
+            },
+        ];
         let required = payment_required(&Requirements {
             resource: "https://sub3.dev/v1/x402/acme/app/credits?user=0x…",
             description: "5 × credits",
-            chain_id: 5042002,
-            token,
-            token_name: "USDC",
-            token_version: "2",
-            amount: 10_000_000,
-            pay_to: address(0xdd),
             order: &order,
+            offers: &offers,
             error: None,
         });
         assert_eq!(required["x402Version"], 2);
@@ -485,7 +542,10 @@ mod tests {
                 "signature": format!("0x{}", "ab".repeat(65)),
             },
         });
-        let parsed = parse_payment(&header_value(&payment), 5042002, token).unwrap();
+        let offered = [(5042002, token), (84532, base_token)];
+        let parsed = parse_payment(&header_value(&payment), &offered).unwrap();
+        assert_eq!(parsed.chain_id, 5042002);
+        assert_eq!(parsed.transfer, None);
         assert_eq!(parsed.order, order);
         assert_eq!(parsed.to, address(0xdd));
         assert_eq!(parsed.value, U256::from(10_000_000u64));
@@ -493,19 +553,39 @@ mod tests {
         assert_eq!(parsed.signature.len(), 65);
         assert_eq!(parsed.authorization(parsed.signature.clone()).from, address(0xaa));
 
-        // Another chain, token, scheme or version is not this endpoint's.
-        assert_eq!(parse_payment(&header_value(&payment), 5042, token).unwrap_err(), Malformed::Unsupported);
-        assert_eq!(parse_payment(&header_value(&payment), 5042002, address(1)).unwrap_err(), Malformed::Unsupported);
+        // The other way to pay the same order: on Base, to the crossing's deposit address there.
+        let from_base = &required["accepts"][1];
+        assert_eq!(from_base["network"], "eip155:84532");
+        assert_eq!(from_base["amount"], "10001561");
+        assert_eq!(from_base["extra"]["order"], accepted["extra"]["order"]);
+        assert_eq!(from_base["extra"]["transfer"]["maxFee"], "1561");
+        assert!(accepted["extra"].get("transfer").is_none());
+        let mut crossing = payment.clone();
+        crossing["accepted"] = from_base.clone();
+        crossing["payload"]["authorization"]["to"] = json!(address(0xee));
+        let parsed = parse_payment(&header_value(&crossing), &offered).unwrap();
+        assert_eq!(parsed.chain_id, 84532);
+        assert_eq!(parsed.transfer, Some(transfer.clone()));
+        assert_eq!(parsed.portal_authorization(parsed.signature.clone()).value, U256::from(10_000_000u64));
+
+        // Another chain, token, scheme or version is not this endpoint's; nor a chain with another chain's token.
+        let unsupported = |payment: &Value, offered: &[(u64, Address)]| {
+            assert_eq!(parse_payment(&header_value(payment), offered).unwrap_err(), Malformed::Unsupported);
+        };
+        unsupported(&payment, &[(5042, token)]);
+        unsupported(&payment, &[(5042002, address(1))]);
+        unsupported(&payment, &[(84532, base_token)]);
+        unsupported(&crossing, &[(5042002, token), (84532, token)]);
         let mut v1 = payment.clone();
         v1["x402Version"] = json!(1);
-        assert_eq!(parse_payment(&header_value(&v1), 5042002, token).unwrap_err(), Malformed::Unsupported);
+        unsupported(&v1, &offered);
         // Anything else is not a payment at all.
         let mut extra_field = payment.clone();
         extra_field["accepted"]["extra"]["order"]["owner"] = json!(address(1));
         let mut negative = payment.clone();
         negative["payload"]["authorization"]["value"] = json!("-1");
         for bad in [header_value(&extra_field), header_value(&negative), "not base64!".into(), BASE64.encode("[]")] {
-            assert_eq!(parse_payment(&bad, 5042002, token).unwrap_err(), Malformed::Encoding);
+            assert_eq!(parse_payment(&bad, &offered).unwrap_err(), Malformed::Encoding);
         }
     }
 

@@ -5,6 +5,7 @@
 
 mod abi;
 pub mod auth;
+pub mod cctp;
 mod chains;
 pub mod logic;
 mod purchase;
@@ -232,6 +233,13 @@ fn network_info(env: &Scope<'_>) -> Result<Response, ApiError> {
     // Named only where x402 purchases are really offered (`purchase`): apps decide from it whether to hand out
     // purchase links, so a router without the key that pays its gas is not announced.
     let router = network.router.filter(|_| env.secret("RELAYER_KEY").is_ok());
+    // The networks a purchase can also be paid on (their USDC crosses to this one), where that is set up.
+    let sources: Vec<Value> = network
+        .sources
+        .iter()
+        .filter(|_| router.is_some() && network.cctp.is_some())
+        .map(|s| json!({ "chainId": s.id, "name": s.name, "token": s.token, "portal": s.portal }))
+        .collect();
     let mut response = json_response(
         &json!({
             "environment": environment,
@@ -242,6 +250,7 @@ fn network_info(env: &Scope<'_>) -> Result<Response, ApiError> {
             "decimals": network.decimals,
             "contract": network.contract,
             "router": router,
+            "sources": sources,
             "explorer": network.explorer,
             "addEthereumChain": network.wallet,
             "confirmations": network.required_confirmations(),

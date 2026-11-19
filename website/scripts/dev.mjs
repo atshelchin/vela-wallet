@@ -298,7 +298,8 @@ async function testnetStack() {
 	const network = {
 		...JSON.parse(sandbox[1]),
 		contract: deployment.address,
-		// The router of this contract (x402 purchases) and the account factories its relayer calls, if any.
+		// The router of this contract (x402 purchases) and the account factories its relayer calls, if any. The
+		// networks they can also be paid on (`sources`, `cctp`) are the sandbox's: a portal serves any router.
 		router: deployment.router ?? '',
 		factories: deployment.factories ?? [],
 		token: deployment.token,
@@ -440,6 +441,9 @@ try {
 				ANVIL ? 'To fund your wallet: npm run dev:fund -- 0xYourWalletAddress' : '',
 				network.router
 					? `x402 purchases: ${api}/v1/x402/{handle}/{product}/{item}?user=0x… (router ${network.router}). Their relayer ${relayer} pays the gas: keep a little test USDC on it.`
+					: '',
+				network.router && network.sources?.length
+					? `They can also be paid on ${network.sources.map((s) => s.name).join(', ')}: the relayer needs gas there too.`
 					: '',
 				''
 			].join('\n')

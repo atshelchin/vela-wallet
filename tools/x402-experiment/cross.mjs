@@ -3,6 +3,11 @@
 //
 //   cd tools/x402-experiment && npm install
 //   NODE_USE_ENV_PROXY=1 NO_PROXY=127.0.0.1,localhost node cross.mjs [--redeploy]
+//                                 the prototype endpoint in this file, with the experiment's own router and portal
+//   NODE_USE_ENV_PROXY=1 NO_PROXY=127.0.0.1,localhost node cross.mjs --endpoint http://127.0.0.1:8317
+//                                 the same client against sub3's real API (server/src/api/purchase.rs): a local
+//                                 `npm run dev`, or https://staging.sub3.dev/sandbox, with that API's contract,
+//                                 router and portal (GET /v1/network)
 //
 // Needs contracts/.env (ARC_TESTNET_RPC_URL, TEST_KEY; optional BASE_SEPOLIA_RPC_URL) and, for the test account,
 // ETH and test USDC on Base Sepolia (https://faucet.circle.com) besides USDC on Arc Testnet. Run
@@ -41,13 +46,20 @@ import {
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
+	decodePaymentRequiredHeader,
+	decodePaymentResponseHeader,
 	decodePaymentSignatureHeader,
 	encodePaymentRequiredHeader,
-	encodePaymentResponseHeader
+	encodePaymentResponseHeader,
+	encodePaymentSignatureHeader
 } from '@x402/core/http';
 import { ExactEvmScheme } from '@x402/evm';
 import { wrapFetchWithPaymentFromConfig } from '@x402/fetch';
 
+/** The base URL of a real sub3 API to buy from, in place of the prototype endpoint in this file. */
+const ENDPOINT = process.argv.includes('--endpoint')
+	? process.argv[process.argv.indexOf('--endpoint') + 1]?.replace(/\/$/, '')
+	: undefined;
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const CONTRACTS = `${REPO}contracts/`;
 const HTTP_PORT = 8652;
@@ -85,6 +97,7 @@ const Portal = artifact('Sub3Portal');
 const tokenAbi = parseAbi([
 	'function balanceOf(address) view returns (uint256)',
 	'function transfer(address, uint256) returns (bool)',
+	'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
 	'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)'
 ]);
 const cctpAbi = parseAbi([
@@ -122,23 +135,34 @@ const test = privateKeyToAccount(env.TEST_KEY);
 const onArc = arc.wallet(test);
 const onBase = base.wallet(test);
 
-const stateFile = `${REPO}.local/x402-cross.json`;
-const experiment = JSON.parse(readFileSync(`${REPO}.local/x402-experiment.json`, 'utf8'));
-const checkout = getAddress(JSON.parse(readFileSync(`${REPO}deployments/local.json`, 'utf8')).address);
-const router = getAddress(experiment.router);
-if (experiment.checkout !== checkout || !(await arc.pub.getCode({ address: router })))
-	throw Error('Run `node run.mjs --arc-testnet` first: the experiment router is missing');
-const saved = existsSync(stateFile) && !process.argv.includes('--redeploy') ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
-let portal = saved.portal;
-if (!portal || !(await base.pub.getCode({ address: portal }))) {
-	const hash = await onBase.deployContract({
-		abi: Portal.abi,
-		bytecode: Portal.bytecode.object,
-		args: [BASE.usdc, TOKEN_MESSENGER, ARC.domain]
-	});
-	portal = getAddress((await base.pub.waitForTransactionReceipt({ hash })).contractAddress);
-	mkdirSync(`${REPO}.local`, { recursive: true });
-	writeFileSync(stateFile, JSON.stringify({ chainId: BASE.id, portal, destinationDomain: ARC.domain }, null, '\t'));
+let checkout, router, portal;
+if (ENDPOINT) {
+	// A real API serves its own contract, router and portal.
+	const served = await (await fetch(`${ENDPOINT}/v1/network`)).json();
+	const source = served.sources?.find((s) => s.chainId === BASE.id);
+	if (served.chainId !== ARC.id || !served.router || !source)
+		throw Error(`${ENDPOINT} does not offer x402 purchases paid on Base Sepolia`);
+	[checkout, router, portal] = [served.contract, served.router, source.portal].map((address) => getAddress(address));
+} else {
+	const stateFile = `${REPO}.local/x402-cross.json`;
+	const experiment = JSON.parse(readFileSync(`${REPO}.local/x402-experiment.json`, 'utf8'));
+	checkout = getAddress(JSON.parse(readFileSync(`${REPO}deployments/local.json`, 'utf8')).address);
+	router = getAddress(experiment.router);
+	if (experiment.checkout !== checkout || !(await arc.pub.getCode({ address: router })))
+		throw Error('Run `node run.mjs --arc-testnet` first: the experiment router is missing');
+	const saved =
+		existsSync(stateFile) && !process.argv.includes('--redeploy') ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
+	portal = saved.portal;
+	if (!portal || !(await base.pub.getCode({ address: portal }))) {
+		const hash = await onBase.deployContract({
+			abi: Portal.abi,
+			bytecode: Portal.bytecode.object,
+			args: [BASE.usdc, TOKEN_MESSENGER, ARC.domain]
+		});
+		portal = getAddress((await base.pub.waitForTransactionReceipt({ hash })).contractAddress);
+		mkdirSync(`${REPO}.local`, { recursive: true });
+		writeFileSync(stateFile, JSON.stringify({ chainId: BASE.id, portal, destinationDomain: ARC.domain }, null, '\t'));
+	}
 }
 
 // --- the merchant (on Arc only): x402lab/app, item `taste` ($0.50 for 50 credits) ---
@@ -332,7 +356,7 @@ const server = createServer(async (req, res) => {
 		const user = getAddress(url.searchParams.get('user'));
 		const itemId = await arc.read(checkout, Checkout.abi, 'itemIdOf', [itemKey]);
 		const requote = async (error) => {
-			const required = { ...(await quote(url.href, itemId, user, url.searchParams.get('prefer') === 'base')), error };
+			const required = { ...(await quote(url.href, itemId, user, url.searchParams.get('network') === String(BASE.id))), error };
 			reply(402, { 'PAYMENT-REQUIRED': encodePaymentRequiredHeader(required) }, { code: error ?? 'payment_required' });
 		};
 		const header = req.headers['payment-signature'];
@@ -359,18 +383,26 @@ const server = createServer(async (req, res) => {
 		reply(500, {}, { error: String(error?.shortMessage ?? error?.message ?? error) });
 	}
 });
-await new Promise((resolve) => server.listen(HTTP_PORT, '127.0.0.1', resolve));
+if (!ENDPOINT) await new Promise((resolve) => server.listen(HTTP_PORT, '127.0.0.1', resolve));
 
 // --- the agent: the stock x402 client, USDC on Base only ---
 
 const agentAccount = privateKeyToAccount(generatePrivateKey());
 const agent = agentAccount.address;
-const PAYMENT = PRICE + maxFeeFor(PRICE);
-const SCENARIOS = 3n;
+const purchaseUrl = (query = '') =>
+	`${ENDPOINT ? `${ENDPOINT}/v1` : SITE}/x402/${HANDLE}/app/taste?user=${agent}${query}`;
+/** The requirements the endpoint answers a request without a payment with. */
+const requirements = async (query = '') =>
+	decodePaymentRequiredHeader((await fetch(purchaseUrl(query))).headers.get('PAYMENT-REQUIRED'));
+const onBaseOf = (required) => required.accepts.find((option) => option.network === `eip155:${BASE.id}`);
+/** What paying on Base costs: the price and the most the crossing may take, as the endpoint quotes it. */
+const PAYMENT = BigInt(onBaseOf(await requirements()).amount);
+const SCENARIOS = ENDPOINT ? 4n : 3n;
 await base.send(onBase, BASE.usdc, tokenAbi, 'transfer', [agent, SCENARIOS * PAYMENT]);
 
 let signatures = 0;
 let lastPayment;
+let lastHeader;
 const signer = {
 	address: agent,
 	signTypedData: (typedData) => {
@@ -378,10 +410,15 @@ const signer = {
 		return agentAccount.signTypedData(typedData);
 	}
 };
-const recordingFetch = (input, init) => {
+/** The fetch the client is given: it sees each payment on its way out, as anyone on the path could. */
+const recordingFetch = async (input, init) => {
 	const request = new Request(input, init);
 	const header = request.headers.get('PAYMENT-SIGNATURE');
-	if (header) lastPayment = decodePaymentSignatureHeader(header);
+	if (header) {
+		lastHeader = header;
+		lastPayment = decodePaymentSignatureHeader(header);
+		if (ENDPOINT) await beforeSettle(lastPayment); // the prototype endpoint runs the hook itself
+	}
 	return fetch(request);
 };
 /** The client as an agent with a Base wallet sets it up: it pays on Base, with its default limits. */
@@ -392,8 +429,29 @@ const payOnBase = wrapFetchWithPaymentFromConfig(recordingFetch, {
 const payAnywhere = wrapFetchWithPaymentFromConfig(recordingFetch, {
 	schemes: [{ network: 'eip155:*', client: new ExactEvmScheme(signer) }]
 });
-const purchaseUrl = (query = '') => `${SITE}/x402/${HANDLE}/app/taste?user=${agent}${query}`;
 const ordersOf = async (user) => (await arc.read(checkout, Checkout.abi, 'ordersOf', [APP, user, 0n, 100n]))[0];
+
+/** What a third party who has seen the payment can do on Base: submit the signed transfer to the token, or
+ *  to the portal, which also burns it. */
+const authOf = ({ authorization, signature }) => [
+	authorization.from,
+	BigInt(authorization.value),
+	BigInt(authorization.validAfter),
+	BigInt(authorization.validBefore),
+	authorization.nonce,
+	signature
+];
+const submitToToken = ({ payload }) => {
+	const [from, value, ...rest] = authOf(payload);
+	return base.send(onBase, BASE.usdc, tokenAbi, 'transferWithAuthorization', [from, payload.authorization.to, value, ...rest]);
+};
+const submitToPortal = ({ accepted, payload }) => {
+	const [from, value, validAfter, validBefore, nonce, signature] = authOf(payload);
+	const auth = { from, value, validAfter, validBefore, nonce, signature };
+	return base.send(onBase, portal, Portal.abi, 'send', [transferFromJson(accepted.extra.transfer), auth], 900_000n);
+};
+/** The same signed payment, sent again as it was. */
+const resend = () => fetch(purchaseUrl(), { headers: { 'PAYMENT-SIGNATURE': lastHeader } });
 
 // --- scenarios ---
 
@@ -422,67 +480,177 @@ const timing = () =>
 		: 'no timings';
 
 results.push(
-	`Base Sepolia → Arc Testnet, real test USDC, CCTP V2 Fast Transfer (${fastFeeBps} bps) · @x402/fetch + @x402/evm 2.31.0`,
+	`Base Sepolia → Arc Testnet, real test USDC, CCTP V2 Fast Transfer (${fastFeeBps} bps) · @x402/fetch + @x402/evm 2.31.0 · ${ENDPOINT ? `sub3's API at ${ENDPOINT}` : 'the prototype endpoint in this file'}`,
 	`checkout ${checkout} · router ${router} (Arc) · portal ${portal} (Base)`,
 	`agent ${agent}: ${usd(await base.balance(agent))} on Base, ${usd(await arc.balance(agent))} on Arc`
 );
 
-await scenario('1. One signature on Base buys an item that exists only on Arc', async () => {
-	const response = await payOnBase(purchaseUrl());
-	const body = await response.json();
-	check('the purchase succeeded in one request', response.status === 200, `${response.status} ${JSON.stringify(body).slice(0, 160)}`);
-	check('how long it took', Boolean(lastTimings), timing());
-	check('the client chose the Base option though Arc was listed first', lastPayment.accepted.network === `eip155:${BASE.id}`);
-	check('the agent signed once', signatures === 1, `${signatures}`);
-	const orders = await ordersOf(agent);
-	check('Sub3Checkout on Arc has the order for the agent, at its price', orders.length === 1 && orders[0].order.credits === 50n && orders[0].order.amount === PRICE, usd(PRICE));
-	check('the agent paid the price and the crossing allowance on Base', (await base.balance(agent)) === (SCENARIOS - 1n) * PAYMENT, usd(PAYMENT));
-	const dust = await arc.balance(agent);
-	check('what the crossing did not use was refunded to the agent on Arc', dust > 0n && dust < maxFeeFor(PRICE), `${dust} units; CCTP kept ${maxFeeFor(PRICE) - dust} of at most ${maxFeeFor(PRICE)}`);
-	check(
-		'the agent sent no transaction on either network',
-		(await base.pub.getTransactionCount({ address: agent })) === 0 && (await arc.pub.getTransactionCount({ address: agent })) === 0
-	);
-});
-
-await scenario('2. A third party submits the signed transfer on Base first', async () => {
-	beforeSettle = async ({ payload: { authorization, signature } }) => {
-		await base.send(onBase, BASE.usdc, tokenAbi, 'transferWithAuthorization', [
-			authorization.from,
-			authorization.to,
-			BigInt(authorization.value),
-			BigInt(authorization.validAfter),
-			BigInt(authorization.validBefore),
-			authorization.nonce,
-			signature
-		]);
+if (ENDPOINT) {
+	const timed = async (request) => {
+		const started = Date.now();
+		const response = await request();
+		return { response, took: seconds(Date.now() - started) };
 	};
-	const response = await payOnBase(purchaseUrl());
-	check('the money waiting at the Base deposit address still buys the order', response.status === 200, `${response.status}; ${timing()}`);
-	check('a second order exists on Arc', (await ordersOf(agent)).length === 2);
-	check('nothing is left at the deposit address on Base', (await base.balance(getAddress(lastPayment.payload.authorization.to))) === 0n);
-});
 
-await scenario('3. The price changes on Arc while the money is crossing', async () => {
-	const before = await arc.balance(agent);
-	beforeArrival = () => setTastePrice(600_000n);
-	const response = await payOnBase(purchaseUrl());
-	const { code } = await response.json();
-	check('the purchase is refused and reported as refunded', response.status === 402 && code === 'refunded', `${response.status} ${code}; ${timing()}`);
-	check('no order was created', (await ordersOf(agent)).length === 2);
-	const refund = (await arc.balance(agent)) - before;
-	check('the money is with the agent on Arc, less only what CCTP kept', refund >= PRICE && refund < PAYMENT, usd(refund));
-	check('the agent has spent everything it had on Base', (await base.balance(agent)) === 0n);
-	await setTastePrice(taste.price);
-});
+	await scenario('1. One signature on Base buys an item that exists only on Arc', async () => {
+		// The link names the network: a client set up for any network then pays there.
+		const { response, took } = await timed(() => payAnywhere(purchaseUrl(`&network=${BASE.id}`)));
+		const body = await response.json();
+		check('the purchase succeeded in one request', response.status === 200, `${response.status} in ${took}`);
+		check('asked for Base, the client set up for any network paid on Base', lastPayment.accepted.network === `eip155:${BASE.id}`);
+		check('the agent signed once', signatures === 1, `${signatures}`);
+		const orders = await ordersOf(agent);
+		check('Sub3Checkout on Arc has the order for the agent, at its price', orders.length === 1 && orders[0].order.amount === PRICE, usd(PRICE));
+		check('the answer is the order as /v1/orders shows it', body.orderId === orders[0].orderId && body.credits === '50' && body.user?.toLowerCase() === agent.toLowerCase());
+		const settled = decodePaymentResponseHeader(response.headers.get('PAYMENT-RESPONSE'));
+		const burn = await base.pub.getTransactionReceipt({ hash: settled.transaction });
+		check('PAYMENT-RESPONSE names the payment on Base', settled.network === `eip155:${BASE.id}` && burn.status === 'success' && body.source?.transaction === settled.transaction);
+		const arrival = await arc.pub.getTransactionReceipt({ hash: body.transaction });
+		check('the answer names the transaction on Arc', arrival.status === 'success', `gas ${burn.gasUsed} on Base, ${arrival.gasUsed} on Arc`);
+		check('the agent paid the price and the crossing allowance on Base', (await base.balance(agent)) === (SCENARIOS - 1n) * PAYMENT, usd(PAYMENT));
+		check(
+			'the agent sent no transaction on either network',
+			(await base.pub.getTransactionCount({ address: agent })) === 0 && (await arc.pub.getTransactionCount({ address: agent })) === 0
+		);
+		// The same payment again: the same receipt, and nothing more is charged.
+		const again = await resend();
+		const repeated = await again.json();
+		check('sending the same payment again answers the same receipt', again.status === 200 && repeated.orderId === body.orderId && repeated.transaction === null);
+		check('and charges nothing', (await base.balance(agent)) === (SCENARIOS - 1n) * PAYMENT && (await ordersOf(agent)).length === 1);
+	});
 
-await scenario('4. Both options offered to a client set up for any network', async () => {
-	// Nothing is paid here: the question is only which option the client signs for.
-	const funded = await base.balance(agent);
-	const response = await payAnywhere(purchaseUrl());
-	check('with Arc listed first it signs for Arc, where this agent has no money', lastPayment.accepted.network === `eip155:${ARC.id}`, `answer ${response.status}`);
-	check('nothing moved', (await base.balance(agent)) === funded);
-});
+	await scenario('2. A third party submits the signed transfer to the token on Base first', async () => {
+		beforeSettle = submitToToken;
+		const { response, took } = await timed(() => payOnBase(purchaseUrl()));
+		check('a client set up for Base only chose the Base option, listed second', lastPayment.accepted.network === `eip155:${BASE.id}`);
+		check('the money waiting at the Base deposit address still buys the order', response.status === 200, `${response.status} in ${took}`);
+		check('a second order exists on Arc', (await ordersOf(agent)).length === 2);
+		check('nothing is left at the deposit address on Base', (await base.balance(getAddress(lastPayment.payload.authorization.to))) === 0n);
+	});
+
+	await scenario('3. Someone else already sent the money across: the endpoint continues from there', async () => {
+		// As when an earlier request stopped after the burn, or a third party called the portal.
+		beforeSettle = submitToPortal;
+		const { response, took } = await timed(() => payOnBase(purchaseUrl()));
+		check('the endpoint found the burn and completed the order', response.status === 200, `${response.status} in ${took}`);
+		check('a third order exists on Arc', (await ordersOf(agent)).length === 3);
+	});
+
+	await scenario('4. The price changes on Arc while the money is crossing', async () => {
+		const before = await arc.balance(agent);
+		beforeSettle = async (payment) => {
+			await submitToPortal(payment);
+			await setTastePrice(600_000n);
+		};
+		const { response, took } = await timed(() => payOnBase(purchaseUrl()));
+		const { code } = await response.json();
+		check('the purchase is refused and reported as refunded', response.status === 402 && code === 'refunded', `${response.status} ${code} in ${took}`);
+		check('no order was created', (await ordersOf(agent)).length === 3);
+		const refund = (await arc.balance(agent)) - before;
+		check('the money is with the agent on Arc, less only what CCTP kept', refund >= PRICE && refund < PAYMENT, usd(refund));
+		const again = await resend();
+		check('the same payment again is still answered "refunded"', again.status === 402 && (await again.json()).code === 'refunded');
+		check('and moves nothing', (await arc.balance(agent)) - before === refund && (await base.balance(agent)) === 0n);
+		await setTastePrice(taste.price);
+	});
+
+	await scenario('5. A payment that cannot buy the order is refused before any gas is spent', async () => {
+		// A crossing allowed to keep everything: what would arrive cannot pay for the order.
+		const option = onBaseOf(await requirements());
+		const transfer = { ...option.extra.transfer, maxFee: option.amount };
+		const payTo = await base.read(portal, Portal.abi, 'depositAddressOf', [transferFromJson(transfer)]);
+		const authorization = {
+			from: agent,
+			to: payTo,
+			value: option.amount,
+			validAfter: '0',
+			validBefore: String(Math.floor(Date.now() / 1000) + 300),
+			nonce: toHex(randomBytes(32))
+		};
+		const signature = await agentAccount.signTypedData({
+			domain: { name: option.extra.name, version: option.extra.version, chainId: BASE.id, verifyingContract: BASE.usdc },
+			types: {
+				TransferWithAuthorization: [
+					{ name: 'from', type: 'address' },
+					{ name: 'to', type: 'address' },
+					{ name: 'value', type: 'uint256' },
+					{ name: 'validAfter', type: 'uint256' },
+					{ name: 'validBefore', type: 'uint256' },
+					{ name: 'nonce', type: 'bytes32' }
+				]
+			},
+			primaryType: 'TransferWithAuthorization',
+			message: { ...authorization, value: BigInt(authorization.value), validAfter: 0n, validBefore: BigInt(authorization.validBefore) }
+		});
+		const payment = {
+			x402Version: 2,
+			accepted: { ...option, payTo, extra: { ...option.extra, transfer } },
+			payload: { authorization, signature }
+		};
+		const response = await fetch(purchaseUrl(), { headers: { 'PAYMENT-SIGNATURE': encodePaymentSignatureHeader(payment) } });
+		const { code } = await response.json();
+		check('it is refused as an invalid payment', response.status === 402 && code === 'invalid_payment', `${response.status} ${code}`);
+		const used = await base.read(BASE.usdc, tokenAbi, 'authorizationState', [agent, authorization.nonce]);
+		check('nothing was submitted on Base: the signed transfer is unused', used === false);
+	});
+
+	await scenario('6. Without a network asked for, Arc is offered first and Base second', async () => {
+		const plain = await requirements();
+		const asked = await requirements(`&network=${BASE.id}`);
+		check('by default the order of the options is Arc, Base', plain.accepts.map((o) => o.network).join() === `eip155:${ARC.id},eip155:${BASE.id}`);
+		check('asked for Base, Base comes first', asked.accepts[0].network === `eip155:${BASE.id}`);
+		check('paying on Base costs the price and the crossing allowance', BigInt(onBaseOf(plain).amount) === PRICE + BigInt(onBaseOf(plain).extra.transfer.maxFee), `${usd(PRICE)} + ${onBaseOf(plain).extra.transfer.maxFee} units`);
+		const unknown = await fetch(purchaseUrl('&network=1'));
+		check('a network that is not offered is a bad request', unknown.status === 400);
+	});
+} else {
+	await scenario('1. One signature on Base buys an item that exists only on Arc', async () => {
+		const response = await payOnBase(purchaseUrl());
+		const body = await response.json();
+		check('the purchase succeeded in one request', response.status === 200, `${response.status} ${JSON.stringify(body).slice(0, 160)}`);
+		check('how long it took', Boolean(lastTimings), timing());
+		check('the client chose the Base option though Arc was listed first', lastPayment.accepted.network === `eip155:${BASE.id}`);
+		check('the agent signed once', signatures === 1, `${signatures}`);
+		const orders = await ordersOf(agent);
+		check('Sub3Checkout on Arc has the order for the agent, at its price', orders.length === 1 && orders[0].order.credits === 50n && orders[0].order.amount === PRICE, usd(PRICE));
+		check('the agent paid the price and the crossing allowance on Base', (await base.balance(agent)) === (SCENARIOS - 1n) * PAYMENT, usd(PAYMENT));
+		const dust = await arc.balance(agent);
+		check('what the crossing did not use was refunded to the agent on Arc', dust > 0n && dust < maxFeeFor(PRICE), `${dust} units; CCTP kept ${maxFeeFor(PRICE) - dust} of at most ${maxFeeFor(PRICE)}`);
+		check(
+			'the agent sent no transaction on either network',
+			(await base.pub.getTransactionCount({ address: agent })) === 0 && (await arc.pub.getTransactionCount({ address: agent })) === 0
+		);
+	});
+
+	await scenario('2. A third party submits the signed transfer on Base first', async () => {
+		beforeSettle = submitToToken;
+		const response = await payOnBase(purchaseUrl());
+		check('the money waiting at the Base deposit address still buys the order', response.status === 200, `${response.status}; ${timing()}`);
+		check('a second order exists on Arc', (await ordersOf(agent)).length === 2);
+		check('nothing is left at the deposit address on Base', (await base.balance(getAddress(lastPayment.payload.authorization.to))) === 0n);
+	});
+
+	await scenario('3. The price changes on Arc while the money is crossing', async () => {
+		const before = await arc.balance(agent);
+		beforeArrival = () => setTastePrice(600_000n);
+		const response = await payOnBase(purchaseUrl());
+		const { code } = await response.json();
+		check('the purchase is refused and reported as refunded', response.status === 402 && code === 'refunded', `${response.status} ${code}; ${timing()}`);
+		check('no order was created', (await ordersOf(agent)).length === 2);
+		const refund = (await arc.balance(agent)) - before;
+		check('the money is with the agent on Arc, less only what CCTP kept', refund >= PRICE && refund < PAYMENT, usd(refund));
+		check('the agent has spent everything it had on Base', (await base.balance(agent)) === 0n);
+		await setTastePrice(taste.price);
+	});
+
+	await scenario('4. Both options offered to a client set up for any network', async () => {
+		// Nothing is paid here: the question is only which option the client signs for.
+		const funded = await base.balance(agent);
+		const response = await payAnywhere(purchaseUrl());
+		check('with Arc listed first it signs for Arc, where this agent has no money', lastPayment.accepted.network === `eip155:${ARC.id}`, `answer ${response.status}`);
+		check('nothing moved', (await base.balance(agent)) === funded);
+	});
+}
 
 // What the agent was refunded on Arc goes back to the test account (less the gas of sending it).
 try {

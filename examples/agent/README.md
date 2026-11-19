@@ -21,7 +21,8 @@ AGENT_KEY=0x… node agent.mjs http://localhost:3317 "some text"
 
 `AGENT_KEY` is the key of **a wallet made for this agent**, holding only what it may spend: test USDC from
 https://faucet.circle.com on the sandbox. Never your own wallet's key, and never the merchant's. `MAX_PRICE` is
-the most it pays at once, in dollars (default 1).
+the most it pays at once, in dollars (default 1). `AGENT_NETWORK=84532` pays with USDC on Base Sepolia instead of
+Arc Testnet, where sub3 offers it (`sources` in `GET /v1/network`): the wallet then needs USDC only there.
 
 ```text
 Agent 0x…
@@ -49,8 +50,9 @@ Bought taste: 50 credits for $0.50
 
 - **Pay at most once for one 402.** After a payment, or while the app reports `pending` payments, it waits and
   retries; it never signs a second payment because the first is not credited yet.
-- **A 502 from sub3 means "unknown".** It sends the same signed payment again, which is safe: an order is
-  bought at most once, and the answer is its receipt.
+- **A 502 from sub3 means "unknown", a 202 "on its way".** It sends the same signed payment again, which is
+  safe: an order is bought at most once, and the answer is its receipt. A 202 comes when the payment was made on
+  another network and has not arrived yet.
 - **A budget.** The stock client refuses any quote above its limit before signing, $1 unless its owner raises
   it (`spendControls.maxAmountPerPayment`). The agent also skips packs priced above `MAX_PRICE`.
 - **Buy for yourself.** It follows only links whose `user` is its own address: that address receives the item.

@@ -1,6 +1,6 @@
 // Repository-wide consistency checks for the frozen interfaces (docs/INTERFACES.md). Run from anywhere:
 //   node scripts/check-interfaces.mjs
-// 1. deployments/<chainId>.json agree with server/wrangler.toml NETWORK (chain, token, contract, router).
+// 1. deployments/<chainId>.json agree with server/wrangler.toml NETWORK (chain, token, contract, router, sources).
 // 2. Nobody hand-writes the contract ABI: website, server and examples import interfaces/abi/*.json.
 // 3. Every function and event the docs name exists in the ABI.
 // (The ABIs themselves are compared with the compiled contracts in CI: forge inspect … | diff.)
@@ -58,6 +58,15 @@ for (const file of (await readdir(join(root, 'deployments'))).filter((f) => /^(\
 	// The router that buys for x402 payments (/v1/x402/…): served exactly where it is deployed.
 	if ((n.router || null)?.toLowerCase() !== (d.router || null)?.toLowerCase())
 		problems.push(`${where}: router ${n.router || '""'} != ${d.router ?? 'null'}`);
+	// The networks x402 purchases can also be paid on: the same portals, tokens and CCTP domains in both.
+	const sources = (list, id) =>
+		JSON.stringify(
+			(list ?? []).map((s) => [s[id], s.domain, s.token.toLowerCase(), s.portal.toLowerCase()]).sort()
+		);
+	if (sources(n.sources, 'id') !== sources(d.sources, 'chainId')) problems.push(`${where}: sources differ`);
+	if ((n.sources ?? []).length && !n.cctp) problems.push(`${where}: sources need cctp`);
+	const cctp = (c) => (c ? JSON.stringify([c.domain, c.transmitter.toLowerCase(), c.api]) : 'null');
+	if (cctp(n.cctp) !== cctp(d.cctp)) problems.push(`${where}: cctp differs`);
 }
 
 // 2. no hand-written ABI fragments
@@ -84,11 +93,12 @@ for (const dir of ['website/src', 'server/src', 'examples']) {
 // 3. names used in the docs exist in the ABI
 const abi = JSON.parse(await read('interfaces/abi/Sub3Checkout.v2.json'));
 const routerAbi = JSON.parse(await read('interfaces/abi/Sub3Router.v1.json'));
-const names = new Set([...abi, ...routerAbi].filter((e) => e.name).map((e) => e.name));
+const portalAbi = JSON.parse(await read('interfaces/abi/Sub3Portal.v1.json'));
+const names = new Set([...abi, ...routerAbi, ...portalAbi].filter((e) => e.name).map((e) => e.name));
 const interfaces = await read('docs/INTERFACES.md');
 for (const [, name] of interfaces.matchAll(/`([a-z][A-Za-z]+)\(/g)) {
 	if (!names.has(name) && !['keccak256', 'bytes', 'abi'].includes(name))
-		problems.push(`docs/INTERFACES.md names ${name}(), which is not in the ABI of Sub3Checkout or Sub3Router`);
+		problems.push(`docs/INTERFACES.md names ${name}(), which is not in the ABI of Sub3Checkout, Sub3Router or Sub3Portal`);
 }
 for (const event of ['Paid', 'MembershipChanged', 'MerchantRegistered', 'ProductCreated', 'ItemSet', 'Initialized'])
 	if (!names.has(event)) problems.push(`ABI lacks event ${event}`);

@@ -15,6 +15,11 @@ its address is the same on every chain): it buys from `Sub3Checkout` for x402 pa
 `/v1/x402/…` exactly where it is set. `null` means x402 purchases are not offered there. `local.json` also names the
 account `factories` its relayer may call (a mock one, for the experiment in `tools/x402-experiment`).
 
+`sources` lists the networks an x402 purchase can also be paid on: the `Sub3Portal` there
+(`contracts/script/DeployPortal.s.sol`, CREATE2 with `portalSalt`), Circle's USDC and the CCTP domain of that
+network. `cctp` is this network's own CCTP domain, its MessageTransmitterV2 and Circle's API. A portal belongs to no
+router: it carries money to any address on its destination network.
+
 `treasury-safe.json` is how the treasury Safe was created: replaying its `createProxyWithNonce` call on another chain
 creates the same Safe at the same address. `tools/deployer` does that, deploys the contract and verifies it.
 

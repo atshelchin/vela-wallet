@@ -16,6 +16,24 @@
   "routerSalt": "sub3.router.v1",
   "routerDeployTx": "0x35ccf26060a01ff91515b04acd76bd2a2b1a6beea1edfa4a8e611a425cb9d28d",
   "routerBlock": 72967156,
+  "cctp": {
+    "domain": 26,
+    "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
+    "api": "https://iris-api-sandbox.circle.com"
+  },
+  "sources": [
+    {
+      "chainId": 84532,
+      "name": "Base Sepolia",
+      "domain": 6,
+      "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "portal": "0x58E24bAb3594F196b28e691C6c27d06E913FFC78",
+      "portalAbi": "interfaces/abi/Sub3Portal.v1.json",
+      "portalSalt": "sub3.portal.v1",
+      "portalDeployTx": "0x3685c343fa6a006159f6b868b560a9b2265c85c0f39610c68866398287b9ecd6",
+      "portalBlock": 60771763
+    }
+  ],
   "api": "https://sub3.dev/sandbox",
   "site": "https://sub3.dev/sandbox"
 }

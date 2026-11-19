@@ -29,7 +29,7 @@ contract Sub3PortalDeposit {
 }
 
 /// @title Sub3Portal
-/// @notice EXPERIMENT: not reviewed, deployed on test networks only.
+/// @notice PREVIEW: not reviewed yet, deployed on test networks only.
 ///
 ///         Lets someone pay for a sub3 order with USDC on another network than the one sub3 runs on, by signing
 ///         one token transfer (EIP-3009) there, as an x402 client does. Merchants, products and orders stay on

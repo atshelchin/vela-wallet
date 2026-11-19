@@ -89,26 +89,33 @@ test('a payment that is still confirming is waited for, never paid again', async
 	assert.equal(sub3.state.orders.length, 1);
 });
 
-test('an answer lost after paying (502): the same payment is sent again and buys one order', async (t) => {
-	const { sub3, agent } = await fixture(t);
-	// In front of sub3: the first payment reaches it, and its answer is replaced by a 502.
-	let payments = 0;
-	const flaky = createHttpServer(async (req, res) => {
-		const header = req.headers['payment-signature'];
-		const answer = await fetch(sub3.api + req.url, {
-			headers: header ? { 'PAYMENT-SIGNATURE': header } : {}
+// 502: the answer was lost. 202: sub3 says the money is still on its way from another network.
+for (const [status, body] of [
+	[502, '{"code":"unavailable"}'],
+	[202, '{"code":"crossing"}']
+]) {
+	test(`paid and answered ${status}: the same payment is sent again and buys one order`, async (t) => {
+		const { sub3, agent } = await fixture(t);
+		// In front of sub3: the first payment reaches it, and its answer is replaced.
+		let payments = 0;
+		const flaky = createHttpServer(async (req, res) => {
+			const header = req.headers['payment-signature'];
+			const answer = await fetch(sub3.api + req.url, {
+				headers: header ? { 'PAYMENT-SIGNATURE': header } : {}
+			});
+			const first = header && ++payments === 1;
+			res.writeHead(first ? status : answer.status, Object.fromEntries(answer.headers));
+			res.end(first ? body : await answer.text());
 		});
-		const lost = header && ++payments === 1;
-		res.writeHead(lost ? 502 : answer.status, Object.fromEntries(answer.headers));
-		res.end(lost ? '{"code":"unavailable"}' : await answer.text());
+		await new Promise((done) => flaky.listen(0, '127.0.0.1', done));
+		t.after(() => new Promise((done) => flaky.close(done)));
+		const user = agent.address.toLowerCase();
+		// `network` names another network to pay on; a sub3 that offers none lists what it has.
+		const link = `http://127.0.0.1:${flaky.address().port}/v1/x402/acme/app/taste?user=${user}&network=84532`;
+		const receipt = await buy(link, agent, 1, { wait: 10 });
+		assert.equal(payments, 2);
+		assert.equal(receipt.transaction, null, 'the order was already bought by the first payment');
+		assert.equal(sub3.state.orders.length, 1);
+		assert.equal(receipt.orderId, sub3.state.orders[0].orderId);
 	});
-	await new Promise((done) => flaky.listen(0, '127.0.0.1', done));
-	t.after(() => new Promise((done) => flaky.close(done)));
-	const user = agent.address.toLowerCase();
-	const link = `http://127.0.0.1:${flaky.address().port}/v1/x402/acme/app/taste?user=${user}`;
-	const receipt = await buy(link, agent, 1, { wait: 10 });
-	assert.equal(payments, 2);
-	assert.equal(receipt.transaction, null, 'the order was already bought by the first payment');
-	assert.equal(sub3.state.orders.length, 1);
-	assert.equal(receipt.orderId, sub3.state.orders[0].orderId);
-});
+}

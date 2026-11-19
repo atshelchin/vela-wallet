@@ -2,39 +2,42 @@
 <html lang="en">
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width,initial-scale=1" />
+	<meta name="color-scheme" content="light dark" />
 	<title>sub3 example</title>
+	<link rel="icon" href="logo.svg" type="image/svg+xml" />
 	<style>
+		/* Two voices on this page. `.stage` is the app as its user sees it; `.dev` is the commentary for the
+		   developer reading along. The accent colour belongs to the guide (the current step, "Next", links);
+		   the app's own buttons are plain ink. */
 		:root {
-			--bg: #f6f7f9;
-			--card: #fff;
-			--text: #111418;
-			--muted: #5d6673;
-			--line: #e3e6eb;
-			--accent: #3b5bfd;
-			--accent-soft: #eef1ff;
-			--good: #0f8a5f;
-			--warn: #b25e00;
-			--radius: 14px;
-			font:
-				15px/1.55 ui-sans-serif,
-				system-ui,
-				-apple-system,
-				'Segoe UI',
-				sans-serif;
-			color: var(--text);
-			background: var(--bg);
+			color-scheme: light dark;
+			--bg: #fbfbfa;
+			--surface: #fff;
+			--code: #f1f2f3;
+			--text: #17191d;
+			--muted: #5c636e;
+			--faint: #878d97;
+			--line: #e3e4e7;
+			--line-strong: #c9ccd1;
+			--accent: #1d5fd0;
+			--on-accent: #fff;
+			--bad: #b3261e;
+			--sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+			--mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 		}
 		@media (prefers-color-scheme: dark) {
 			:root {
-				--bg: #0e1116;
-				--card: #161a21;
-				--text: #e8ebf0;
-				--muted: #98a1ad;
-				--line: #262c36;
-				--accent: #7d93ff;
-				--accent-soft: #1d2440;
-				--good: #3fc48f;
-				--warn: #e8a24a;
+				--bg: #101113;
+				--surface: #18191c;
+				--code: #1d1e22;
+				--text: #ececee;
+				--muted: #a3a8b1;
+				--faint: #70757e;
+				--line: #2a2c31;
+				--line-strong: #3d4047;
+				--accent: #86aeff;
+				--on-accent: #0b1220;
+				--bad: #ff938a;
 			}
 		}
 		* {
@@ -43,383 +46,1139 @@
 		[hidden] {
 			display: none !important;
 		}
-		body {
-			max-width: 920px;
-			margin: 0 auto;
-			padding: 28px 16px 64px;
+		html {
+			-webkit-text-size-adjust: 100%;
 		}
-		header {
+		body {
+			margin: 0;
+			font: 16px/1.6 var(--sans);
+			color: var(--text);
+			background: var(--bg);
+		}
+		.page {
+			max-width: 1040px;
+			margin: 0 auto;
+			padding: 0 24px;
+		}
+		h1,
+		h2,
+		h3,
+		p,
+		dl,
+		dd,
+		ol,
+		ul,
+		figure,
+		pre {
+			margin: 0;
+		}
+		ol,
+		ul {
+			padding: 0;
+			list-style: none;
+		}
+		a,
+		.link {
+			color: var(--accent);
+			text-decoration: underline;
+			text-decoration-thickness: 1px;
+			text-underline-offset: 3px;
+		}
+		a:hover,
+		.link:hover:not(:disabled) {
+			text-decoration-thickness: 2px;
+		}
+		:focus-visible {
+			outline: 2px solid var(--accent);
+			outline-offset: 2px;
+			border-radius: 4px;
+		}
+		code,
+		pre,
+		.mono {
+			font-family: var(--mono);
+			font-size: 0.875em;
+		}
+		.sr {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		/* Buttons: the app's are ink, the guide's are the accent. */
+		button {
+			font: inherit;
+			color: inherit;
+			cursor: pointer;
+		}
+		button:disabled {
+			cursor: default;
+		}
+		.btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			text-decoration: none;
+			min-height: 40px;
+			padding: 7px 16px;
+			border: 1px solid var(--line-strong);
+			border-radius: 8px;
+			background: var(--surface);
+			font-size: 15px;
+			font-weight: 550;
+			white-space: nowrap;
+		}
+		.btn:hover:not(:disabled) {
+			border-color: var(--text);
+		}
+		.btn:disabled {
+			color: var(--faint);
+			border-color: var(--line);
+		}
+		.btn.primary {
+			background: var(--text);
+			border-color: var(--text);
+			color: var(--bg);
+		}
+		.btn.guide {
+			background: var(--accent);
+			border-color: var(--accent);
+			color: var(--on-accent);
+		}
+		.btn.primary:disabled,
+		.btn.guide:disabled {
+			opacity: 0.5;
+		}
+		.link {
+			padding: 0;
+			border: 0;
+			background: none;
+		}
+
+		/* Header */
+		.top {
 			display: flex;
 			align-items: center;
-			gap: 12px;
 			flex-wrap: wrap;
-			margin-bottom: 24px;
+			gap: 6px 20px;
+			min-height: 60px;
+			padding: 12px 0;
+			border-bottom: 1px solid var(--line);
+			font-size: 15px;
 		}
-		header h1 {
-			font-size: 20px;
-			margin: 0;
-			letter-spacing: -0.01em;
-		}
-		.badge {
-			font-size: 12px;
+		.brand {
+			display: flex;
+			align-items: center;
+			gap: 10px;
 			font-weight: 600;
-			padding: 2px 10px;
-			border-radius: 999px;
-			background: var(--accent-soft);
-			color: var(--accent);
-			text-transform: uppercase;
-			letter-spacing: 0.04em;
+		}
+		.brand img {
+			border-radius: 5px;
 		}
 		/* Mainnet | Sandbox, when one deployment serves both (examples/cloudflare, SUB3_SANDBOX_PATH). */
 		.networks {
-			display: inline-flex;
-			padding: 2px;
-			gap: 2px;
-			border: 1px solid var(--line);
-			border-radius: 999px;
-			background: var(--bg);
-			font-size: 13px;
+			display: flex;
+			gap: 14px;
+			color: var(--muted);
 		}
 		.networks a {
-			padding: 3px 12px;
-			border-radius: 999px;
 			color: var(--muted);
 			text-decoration: none;
+			padding: 4px 0;
 		}
-		.networks a.current {
-			background: var(--card);
+		.networks a:hover {
+			color: var(--text);
+		}
+		.networks a[aria-current] {
 			color: var(--text);
 			font-weight: 600;
-			box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+			box-shadow: 0 2px 0 var(--text);
 		}
-		header .session {
+		.session {
 			margin-left: auto;
 			display: flex;
 			align-items: center;
-			gap: 8px;
-			flex-wrap: wrap;
-		}
-		.who {
-			font:
-				13px ui-monospace,
-				SFMono-Regular,
-				Menlo,
-				monospace;
+			gap: 14px;
 			color: var(--muted);
 		}
-		h2 {
+
+		/* Before the first step */
+		.intro {
+			padding: 44px 0 4px;
+			max-width: 44rem;
+		}
+		h1 {
+			font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.25rem);
+			line-height: 1.12;
+			letter-spacing: -0.022em;
+			font-weight: 650;
+			text-wrap: balance;
+		}
+		.lead {
+			margin-top: 14px;
+			font-size: 1.125rem;
+			line-height: 1.55;
+			text-wrap: pretty;
+		}
+		.intro .aside {
+			margin-top: 10px;
+		}
+		.aside {
+			color: var(--muted);
 			font-size: 15px;
-			margin: 0 0 4px;
+			text-wrap: pretty;
+		}
+		.loading {
+			padding: 56px 0;
+			color: var(--muted);
+		}
+		main[data-state='loading'] > :not(.loading),
+		main:not([data-state='loading']) > .loading {
+			display: none;
+		}
+
+		/* The steps */
+		.steps {
+			margin-top: 32px;
+			border-bottom: 1px solid var(--line);
+		}
+		.step {
+			border-top: 1px solid var(--line);
+		}
+		.intro[hidden] + .steps {
+			margin-top: 12px;
+		}
+		.intro[hidden] + .steps > .step:first-child {
+			border-top: 0;
+		}
+		.step-heading {
+			font: inherit;
+		}
+		.step-heading:focus {
+			outline: none;
+		}
+		.step-head {
+			display: grid;
+			grid-template-columns: 44px minmax(0, 1fr) 16px;
+			align-items: baseline;
+			width: 100%;
+			padding: 17px 0;
+			border: 0;
+			background: none;
+			text-align: left;
+		}
+		button.step-head {
+			cursor: pointer;
+		}
+		.step-n {
+			font: 600 14px var(--mono);
+			color: var(--muted);
+		}
+		.step-text {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0 16px;
+		}
+		.step-title {
+			font-size: 1.125rem;
+			font-weight: 600;
+			letter-spacing: -0.01em;
+		}
+		.step-summary {
+			color: var(--muted);
+			font-size: 15px;
+		}
+		.step.todo .step-title,
+		.step.done .step-title {
+			font-weight: 500;
+		}
+		.step.done .step-n {
+			color: var(--text);
+			font-size: 15px;
+		}
+		.step.todo .step-title,
+		.step.todo .step-n {
+			color: var(--faint);
+		}
+		.step.current .step-n {
+			color: var(--accent);
+		}
+		/* A finished step opens again to be read. */
+		.step.done .step-head::after {
+			content: '';
+			width: 7px;
+			height: 7px;
+			border: solid var(--faint);
+			border-width: 0 1.5px 1.5px 0;
+			transform: translateY(-3px) rotate(45deg);
+			justify-self: end;
+			margin-right: 4px;
+		}
+		.step.done.open .step-head::after {
+			transform: translateY(1px) rotate(-135deg);
+		}
+		.step.done .step-head:hover .step-title {
+			text-decoration: underline;
+			text-decoration-thickness: 1px;
+			text-underline-offset: 3px;
+		}
+		.step-body {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: 28px;
+			padding: 6px 0 36px 44px;
+		}
+		.voice {
+			margin-bottom: 10px;
+			color: var(--muted);
+			font-size: 13.5px;
+			font-weight: 600;
+		}
+
+		/* The app, as its user sees it */
+		.stage {
+			padding: 22px 24px 24px;
+			border: 1px solid var(--line);
+			border-radius: 10px;
+			background: var(--surface);
+		}
+		.stage > * + *,
+		#signed-out > * + * {
+			margin-top: 14px;
+		}
+		.stage h3 {
+			font-size: 1rem;
+			font-weight: 600;
+		}
+		.stage-head {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			gap: 16px;
+		}
+		.stage-head .link {
+			font-size: 15px;
 		}
 		.hint {
 			color: var(--muted);
-			margin: 0 0 16px;
-			font-size: 14px;
+			font-size: 15px;
 		}
-		section {
-			background: var(--card);
-			border: 1px solid var(--line);
-			border-radius: var(--radius);
-			padding: 20px;
-			margin: 0 0 16px;
+		.error {
+			color: var(--bad);
 		}
-		button {
-			font: inherit;
-			font-weight: 600;
-			font-size: 14px;
-			padding: 8px 14px;
-			border-radius: 10px;
-			border: 1px solid var(--line);
-			background: var(--card);
-			color: var(--text);
-			cursor: pointer;
+		.address {
+			overflow-wrap: anywhere;
 		}
-		button.primary {
-			background: var(--accent);
-			border-color: var(--accent);
-			color: #fff;
+		.facts {
+			display: grid;
+			grid-template-columns: max-content minmax(0, 1fr);
+			gap: 8px 24px;
 		}
-		button:hover:not(:disabled) {
-			border-color: var(--accent);
-		}
-		button:disabled {
-			opacity: 0.45;
-			cursor: not-allowed;
-		}
-		label {
+		.facts dt {
 			color: var(--muted);
-			font-size: 13px;
-			display: inline-flex;
-			align-items: center;
-			gap: 6px;
-			margin-right: 14px;
 		}
-		/* account */
-		.welcome {
+		.facts .was {
+			color: var(--muted);
+		}
+		.items > li {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 2px 20px;
+			align-items: baseline;
+			padding: 14px 0;
+			border-top: 1px solid var(--line);
+		}
+		.items > li:first-child {
+			border-top: 0;
+			padding-top: 0;
+		}
+		.items > li:last-child {
+			padding-bottom: 0;
+		}
+		.items .price {
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
+			text-align: right;
+		}
+		.items .price small {
+			color: var(--muted);
+			font-size: 15px;
+		}
+		.items .detail {
+			grid-column: 1;
+			color: var(--muted);
+			font-size: 15px;
+		}
+		.items .state {
+			grid-column: 1;
+			font-size: 15px;
+		}
+		.items .actions,
+		.topup {
 			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: 16px;
 			flex-wrap: wrap;
-		}
-		.welcome p {
-			margin: 0;
-		}
-		#account .stats {
-			display: grid;
-			grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-			gap: 12px;
-		}
-		.stat {
-			border: 1px solid var(--line);
-			border-radius: 12px;
-			padding: 12px 14px;
-		}
-		.stat span {
-			display: block;
-			font-size: 12px;
-			color: var(--muted);
-			text-transform: uppercase;
-			letter-spacing: 0.04em;
-		}
-		.stat strong {
-			display: block;
-			font-size: 20px;
-			margin-top: 2px;
-		}
-		.stat small {
-			color: var(--muted);
-		}
-		/* catalog */
-		#items {
-			display: grid;
-			grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-			gap: 12px;
-		}
-		.item {
-			border: 1px solid var(--line);
-			border-radius: 12px;
-			padding: 16px;
-			display: flex;
-			flex-direction: column;
-			gap: 6px;
-		}
-		.item.current {
-			border-color: var(--good);
-			box-shadow: 0 0 0 1px var(--good) inset;
-		}
-		.item .kind {
-			font-size: 11px;
-			font-weight: 700;
-			color: var(--muted);
-			text-transform: uppercase;
-			letter-spacing: 0.06em;
-		}
-		.item h3 {
-			margin: 0;
-			font-size: 17px;
-		}
-		.price {
-			font-size: 26px;
-			font-weight: 700;
-			letter-spacing: -0.02em;
-		}
-		.price small {
-			font-size: 14px;
-			font-weight: 500;
-			color: var(--muted);
-		}
-		.item .detail {
-			color: var(--muted);
-			font-size: 13px;
-		}
-		.item .actions {
-			display: flex;
 			gap: 8px;
-			flex-wrap: wrap;
-			margin-top: auto;
-			padding-top: 8px;
 		}
-		.item .note {
-			font-size: 12px;
-			color: var(--warn);
+		.items .actions {
+			grid-column: 2;
+			grid-row: 2 / span 2;
+			align-self: start;
+			justify-content: flex-end;
+			margin-top: 6px;
 		}
-		.tag {
-			align-self: flex-start;
-			font-size: 11px;
-			font-weight: 700;
-			padding: 2px 8px;
-			border-radius: 999px;
-			background: color-mix(in srgb, var(--good) 15%, transparent);
-			color: var(--good);
+		.all .items .detail,
+		.all .items .state,
+		.all .items .actions {
+			grid-column: 1 / -1;
 		}
-		/* try it */
+		.all .items .actions {
+			grid-row: auto;
+			justify-content: flex-start;
+			margin-top: 10px;
+		}
 		.try {
 			display: flex;
 			gap: 8px;
-			flex-wrap: wrap;
 		}
-		.try input[type='text'] {
-			flex: 1 1 260px;
-			font: inherit;
-			padding: 8px 12px;
-			border-radius: 10px;
-			border: 1px solid var(--line);
+		.try input {
+			flex: 1 1 auto;
+			min-width: 0;
+			min-height: 40px;
+			padding: 7px 12px;
+			border: 1px solid var(--line-strong);
+			border-radius: 8px;
 			background: var(--bg);
 			color: var(--text);
-		}
-		.options {
-			margin-top: 10px;
+			font: inherit;
 		}
 		#result {
 			display: block;
+			font: 1rem/1.5 var(--mono);
+			overflow-wrap: anywhere;
+		}
+		#result.error {
+			font-family: var(--sans);
+		}
+
+		/* The commentary for the developer */
+		.dev {
+			font-size: 15px;
+			line-height: 1.6;
+			text-wrap: pretty;
+		}
+		.dev > * + * {
 			margin-top: 12px;
-			font:
-				14px ui-monospace,
-				SFMono-Regular,
-				Menlo,
-				monospace;
 		}
-		.source {
-			font-size: 12px;
-			color: var(--muted);
-			margin: 12px 0 0;
+		.dev .voice {
+			margin-bottom: 10px;
 		}
-		.source code,
-		.hint code {
-			font:
-				12px ui-monospace,
-				SFMono-Regular,
-				Menlo,
-				monospace;
-			background: var(--accent-soft);
+		.dev .voice + * {
+			margin-top: 0;
+		}
+		.call,
+		.answer,
+		.code pre {
+			display: block;
+			padding: 10px 12px;
+			border-radius: 6px;
+			background: var(--code);
+			font-size: 13px;
+			line-height: 1.55;
+		}
+		.call {
+			word-break: break-all;
+		}
+		.call span {
+			display: block;
+		}
+		.call .more {
+			padding-left: 4ch;
+		}
+		.lead-in + .call,
+		.call + .call,
+		.call + .answer {
+			margin-top: 6px;
+		}
+		.answer,
+		.code pre {
+			overflow: auto;
+			tab-size: 2;
+		}
+		.answer {
+			max-height: 15.5em;
+		}
+		.option {
+			display: flex;
+			align-items: baseline;
+			gap: 8px;
+		}
+		.option input {
+			flex: none;
+			margin: 0;
+			accent-color: var(--accent);
+		}
+		.code summary {
+			width: fit-content;
 			color: var(--accent);
-			padding: 1px 5px;
-			border-radius: 5px;
-		}
-		details summary {
+			font-size: 15px;
 			cursor: pointer;
+		}
+		.code figure {
+			margin-top: 14px;
+		}
+		.code figcaption {
+			margin-bottom: 6px;
+			color: var(--muted);
+			font-size: 13.5px;
+		}
+		.step-foot {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 10px 20px;
+		}
+
+		/* After the last step, and the view with everything at once */
+		.next {
+			padding: 48px 0 0;
+			max-width: 44rem;
+		}
+		.next:focus {
+			outline: none;
+		}
+		.next h2,
+		.activity h2 {
+			font-size: 1.5rem;
+			line-height: 1.2;
+			letter-spacing: -0.015em;
+			font-weight: 650;
+		}
+		.todo-list {
+			margin-top: 28px;
+			display: grid;
+			gap: 24px;
+			counter-reset: todo;
+		}
+		.todo-list > li {
+			display: grid;
+			grid-template-columns: 44px minmax(0, 1fr);
+			counter-increment: todo;
+		}
+		.todo-list > li::before {
+			content: counter(todo);
+			font: 600 14px/1.9 var(--mono);
+			color: var(--muted);
+		}
+		.todo-list h3 {
+			font-size: 1.0625rem;
 			font-weight: 600;
 		}
+		.todo-list p {
+			margin-top: 4px;
+		}
+		.todo-list .act {
+			margin-top: 12px;
+		}
+		.prompt {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 12px;
+			margin: 10px 0 8px;
+			padding: 8px 8px 8px 14px;
+			border-radius: 8px;
+			background: var(--code);
+		}
+		.prompt code {
+			flex: 1 1 14rem;
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
+		.next > .aside {
+			margin: 32px 0 0 44px;
+		}
+		.activity {
+			padding: 48px 0 0;
+		}
 		#log {
-			list-style: none;
-			margin: 12px 0;
-			padding: 0;
-			max-height: 260px;
-			overflow: auto;
-			font-size: 13px;
+			margin-top: 12px;
+			font-size: 15px;
 		}
 		#log li {
 			display: grid;
-			grid-template-columns: auto 1fr auto;
-			gap: 8px;
-			padding: 8px 0;
+			grid-template-columns: 5.5em minmax(0, 1fr);
+			gap: 0 16px;
+			padding: 10px 0;
 			border-top: 1px solid var(--line);
-		}
-		#log li.error strong {
-			color: var(--warn);
 		}
 		#log time {
 			color: var(--muted);
-			font-size: 12px;
+			font-variant-numeric: tabular-nums;
 		}
-		#raw {
-			margin: 0;
-			padding: 12px;
-			border-radius: 10px;
-			background: var(--bg);
-			border: 1px solid var(--line);
-			font:
-				12px/1.5 ui-monospace,
-				SFMono-Regular,
-				Menlo,
-				monospace;
-			max-height: 320px;
-			overflow: auto;
+		#log li.error {
+			color: inherit;
+		}
+		#log li.error strong {
+			color: var(--bad);
+		}
+		footer {
+			margin-top: 64px;
+			padding: 20px 0 48px;
+			border-top: 1px solid var(--line);
+			color: var(--muted);
+			font-size: 15px;
+			display: flex;
+			flex-wrap: wrap;
+			gap: 6px 24px;
+		}
+		footer a {
+			color: inherit;
 		}
 		#notice:not(:empty) {
 			position: sticky;
 			bottom: 16px;
-			margin: 0;
-			padding: 12px 16px;
-			border-radius: 12px;
-			background: var(--text);
-			color: var(--bg);
-			box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+			z-index: 1;
+			width: fit-content;
+			max-width: 100%;
+			margin: 24px auto 0;
+			padding: 10px 16px;
+			border: 1px solid var(--line-strong);
+			border-radius: 8px;
+			background: var(--surface);
+			box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
+			font-size: 15px;
+		}
+		#notice[data-kind='error'] {
+			border-color: var(--bad);
+		}
+
+		/* Everything at once: every section open, no numbers, no "Next". */
+		.all .step-head {
+			grid-template-columns: minmax(0, 1fr);
+			padding-top: 28px;
+		}
+		.all .step-n,
+		.all .step-foot,
+		.all .guide-only,
+		body:not(.all) .all-only {
+			display: none;
+		}
+		.all .step-body {
+			padding-left: 0;
+		}
+		.all .intro {
+			padding-top: 40px;
+		}
+
+		@media (min-width: 900px) {
+			.step-body {
+				grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+				column-gap: 48px;
+			}
+			.step-body > .code,
+			.step-body > .step-foot {
+				grid-column: 1 / -1;
+			}
+		}
+		@media (max-width: 640px) {
+			.page {
+				padding: 0 16px;
+			}
+			.intro {
+				padding-top: 36px;
+			}
+			.steps {
+				margin-top: 28px;
+			}
+			.step-head {
+				grid-template-columns: 30px minmax(0, 1fr) 16px;
+			}
+			.step-body {
+				padding-left: 0;
+			}
+			.stage {
+				padding: 18px 16px 20px;
+			}
+			.items .detail,
+			.items .state,
+			.items .actions {
+				grid-column: 1 / -1;
+			}
+			.items .actions {
+				grid-row: auto;
+				justify-content: flex-start;
+				margin-top: 10px;
+			}
+			.todo-list > li {
+				grid-template-columns: 30px minmax(0, 1fr);
+			}
+			.next > .aside {
+				margin-left: 0;
+			}
 		}
 	</style>
-	<header>
-		<img src="logo.svg" alt="" width="32" height="32" />
-		<h1>sub3 example</h1>
-		<span class="badge" id="environment"></span>
-		<div class="session">
-			<span class="who" id="who"></span>
-			<button id="refresh" hidden>Refresh</button>
-			<button id="signout" hidden>Sign out</button>
-		</div>
-	</header>
 
-	<section>
-		<div class="welcome" id="welcome">
-			<p>Sign in with your wallet to see your plan, allowance and credits.</p>
-			<div>
-				<label><input id="popup" type="checkbox" /> Open sub3 in a popup instead</label>
-				<button id="signin" class="primary">Sign in with sub3</button>
+	<div class="page">
+		<header class="top">
+			<span class="brand"><img src="logo.svg" alt="" width="22" height="22" />sub3 example</span>
+			<nav class="networks" id="environment" aria-label="Network"></nav>
+			<div class="session">
+				<span class="mono" id="who"></span>
+				<button class="link" id="signout" type="button" hidden>Sign out</button>
 			</div>
-		</div>
-		<div id="account"></div>
-		<p class="source">
-			Plan, cycle and lifetime come from sub3 (<code>GET /v1/access</code>, in
-			<code>sub3.mjs</code>). Allowance and credits are this app's own ledger
-			(<code>ledger.mjs</code>); how much each tier gets is your rule in <code>config.mjs</code>.
-		</p>
-	</section>
+		</header>
 
-	<section>
-		<h2>Plans and packs</h2>
-		<p class="hint">
-			Paid on sub3's hosted checkout. A year costs 10 months. A higher tier starts at once;
-			switching down waits until your current tier ends.
-		</p>
-		<div id="items"></div>
-		<p class="source">
-			Items come from sub3 (<code>GET /v1/products</code>). Each button opens sub3's hosted
-			<code>/checkout</code>; the payment goes straight to the merchant on chain, and sub3 enforces
-			renewals and upgrades.
-		</p>
-	</section>
+		<main id="main" data-state="loading">
+			<p class="loading" id="loading">Loading…</p>
 
-	<section>
-		<h2>Try it</h2>
-		<p class="hint">Each run costs 1: this cycle's allowance first, then purchased credits.</p>
-		<div class="try">
-			<input id="text" type="text" value="hello sub3" aria-label="Text" />
-			<button id="run" class="primary">Run</button>
-		</div>
-		<div class="options">
-			<label
-				><input id="premium" type="checkbox" /> Use the premium feature
-				<span id="premium-rule"></span
-			></label>
-			<label><input id="fail" type="checkbox" /> Make the action fail</label>
-		</div>
-		<output id="result"></output>
-		<p class="source">
-			Your paid feature. Your backend checks access (<code>config.mjs</code> rules on
-			<code>/v1/access</code>) and charges your ledger once per <code>Idempotency-Key</code>; a
-			failed action is refunded. sub3 is not called here.
-		</p>
-	</section>
+			<section class="intro" id="intro">
+				<h1>A small app that takes payments with sub3</h1>
+				<p class="lead" id="lead">
+					Use it the way a customer would: sign in with a wallet, pay in USDC on sub3's hosted
+					checkout, then use what you bought. Each of the five steps shows the code and the API call
+					behind it.
+				</p>
+				<p class="aside" id="needs"></p>
+				<p class="aside guide-only">
+					Seen it before?
+					<button class="link to-all" type="button">Skip the steps and show everything</button>
+				</p>
+				<p class="aside all-only">
+					Everything at once, without the steps.
+					<button class="link to-guide" type="button">Take the guided tour instead</button>
+				</p>
+			</section>
 
-	<section>
-		<details open>
-			<summary>Developer view: what just happened</summary>
-			<ol id="log"></ol>
-			<p class="hint">sub3's answer for your wallet, <code>GET /v1/access</code>:</p>
-			<pre id="raw"></pre>
-		</details>
-	</section>
+			<div class="steps" id="steps">
+				<section class="step current open" id="step-1" data-step="1">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">1</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title">Sign in with a wallet</span>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-1">
+						<div class="app">
+							<p class="voice">What your user sees</p>
+							<div class="stage">
+								<div id="signed-out">
+									<p>Sign in to see your account. There is no email or password.</p>
+									<p>
+										<button class="btn primary" id="signin" type="button" disabled>
+											Sign in with a wallet
+										</button>
+									</p>
+								</div>
+								<p id="signed-in" hidden>
+									Signed in as <span class="mono address" id="address"></span>
+								</p>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice">What your code does</p>
+							<p>
+								The button sends the browser to sub3's hosted sign-in page. The user connects a
+								wallet and signs a message: no transaction, no cost. sub3 sends them back with a
+								session token, a JWT that your server verifies with sub3's public keys. You keep no
+								passwords and no user table.
+							</p>
+							<p class="lead-in">The button opens:</p>
+							<code class="call" id="call-login">GET /login?merchant=…</code>
+							<label class="option">
+								<input id="popup" type="checkbox" />
+								<span>Open sub3 in a popup instead</span>
+							</label>
+						</div>
+						<details class="code">
+							<summary>Show the code</summary>
+							<figure data-from="public/app.js">
+								<figcaption>In the browser, <code>public/app.js</code></figcaption>
+								<pre><code>async function signIn() {
+	const handle = config.product.split('/')[0];
+	await receive(await openSub3(`/login?merchant=${handle}`, options()));
+}</code></pre>
+							</figure>
+							<figure data-from="sub3.mjs">
+								<figcaption>
+									On the server, <code>sub3.mjs</code>: the token's subject is the user's address
+								</figcaption>
+								<pre><code>const { payload } = await jwtVerify(token, keys.get(config.api), {
+	algorithms: ['EdDSA'],
+	issuer: config.site,
+	audience: config.origin
+});
+if (!/^0x[0-9a-fA-F]{40}$/.test(payload.sub ?? '')) throw problem(401, 'Invalid session');
+return payload.sub.toLowerCase();</code></pre>
+							</figure>
+						</details>
+					</div>
+				</section>
 
-	<p id="notice" role="status"></p>
+				<section class="step todo" id="step-2" data-step="2">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">2</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title">See what the app knows about you</span>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-2" hidden>
+						<div class="app">
+							<p class="voice">What your user sees</p>
+							<div class="stage">
+								<div class="stage-head">
+									<h3>Your account</h3>
+									<button class="link" id="refresh" type="button">Refresh</button>
+								</div>
+								<dl class="facts" id="account"></dl>
+								<p class="hint" id="account-note" hidden></p>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice">What your code does</p>
+							<p>
+								Your server asked sub3 one question about this wallet. The plan and the lifetime
+								items are on chain, and sub3 reads them for you. The allowance and the credit
+								balance are this app's own numbers, kept in its own database: sub3 holds no
+								balances.
+							</p>
+							<p class="lead-in">The question, and sub3's answer:</p>
+							<code class="call" id="call-access">GET /v1/access?product=…&amp;user=…</code>
+							<pre
+								class="answer"
+								id="raw"
+								tabindex="0"
+								role="group"
+								aria-label="sub3's answer to GET /v1/access"
+							></pre>
+						</div>
+						<details class="code">
+							<summary>Show the code</summary>
+							<figure data-from="sub3.mjs">
+								<figcaption>
+									On the server, <code>sub3.mjs</code>: the one read, cached for 30 seconds
+								</figcaption>
+								<pre><code>const access = await sub3(config, '/v1/access', { product: config.product, user });</code></pre>
+							</figure>
+							<figure data-from="config.mjs">
+								<figcaption>
+									<code>config.mjs</code>: this app's rules turn the answer into what the user may
+									do
+								</figcaption>
+								<pre><code>return {
+	paid: Boolean(member) || ownsLifetime, // the whole-site paywall: any active tier or any lifetime item
+	tier: member?.tier ?? null,
+	level: member?.level ?? 0,
+	end: member?.end ?? null,
+	cycle: cycle?.id ?? null, // allowance is granted once per cycle id; an upgrade starts a new one
+	allowance: cycle ? allowanceFor(member.level) : 0n,
+	premium: (member?.level ?? 0) &gt;= premiumLevel || ownsLifetime,
+	lifetime: access.lifetime
+};</code></pre>
+							</figure>
+						</details>
+						<div class="step-foot">
+							<button class="btn guide" id="to-buy" type="button">Next: buy something</button>
+						</div>
+					</div>
+				</section>
+
+				<section class="step todo" id="step-3" data-step="3">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">3</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title">Buy something on sub3's checkout</span>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-3" hidden>
+						<div class="app">
+							<p class="voice">What your user sees</p>
+							<div class="stage">
+								<h3>What you can buy</h3>
+								<p class="hint" id="items-note">
+									You pay in USDC on sub3's checkout page, then come back here.
+								</p>
+								<ul class="items" id="items"></ul>
+								<p class="hint" id="upgrade-note" hidden>
+									An upgrade starts at once, at full price, and the rest of your current plan is
+									given up.
+								</p>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice">What your code does</p>
+							<p>
+								The list is read from sub3 (<code id="call-products">GET /v1/products/…</code>): no
+								name or price is written into this page. Each button is a link to sub3's hosted
+								checkout, naming the product, the item and the signed-in wallet. The checkout works
+								out whether this is a purchase, a renewal or an upgrade, and the payment goes
+								straight to the merchant's wallet on chain. This app never holds the money.
+							</p>
+							<div id="checkout-call">
+								<p class="lead-in">The first button opens:</p>
+								<code class="call" id="call-checkout"></code>
+							</div>
+							<p id="funds"></p>
+						</div>
+						<details class="code">
+							<summary>Show the code</summary>
+							<figure data-from="public/app.js">
+								<figcaption>In the browser, <code>public/app.js</code></figcaption>
+								<pre><code>async function buy(item, units) {
+	const path = checkoutPath(config.product, item.key, { units, user: account.user });
+	await receive(await openSub3(path, options()));
+}</code></pre>
+							</figure>
+							<figure data-from="public/sub3.js">
+								<figcaption>
+									<code>public/sub3.js</code>, the helper to copy into your frontend
+								</figcaption>
+								<pre><code>export function checkoutPath(product, item, { units, user } = {}) {
+	const params = new URLSearchParams({ product, item });
+	if (units) params.set('units', String(units));
+	if (user) params.set('user', user); // who receives it; default is the paying wallet
+	return `/checkout?${params}`;
+}</code></pre>
+							</figure>
+						</details>
+						<div class="step-foot">
+							<button class="link" id="skip-buy" type="button">Skip this step</button>
+						</div>
+					</div>
+				</section>
+
+				<section class="step todo" id="step-4" data-step="4">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">4</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title">Come back and see what changed</span>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-4" hidden>
+						<div class="app">
+							<p class="voice">What your user sees</p>
+							<div class="stage">
+								<h3 id="change-title"></h3>
+								<dl class="facts" id="change"></dl>
+								<p class="hint" id="change-note" hidden></p>
+								<p id="recheck-row" hidden>
+									<button class="btn" id="recheck" type="button">Check again</button>
+								</p>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice">What your code does</p>
+							<p>
+								sub3 sent the user back with the order's id in the URL. That is only a hint, since
+								anyone can type a URL: the page hands it to your server, which looks the order up
+								and reads access again before it changes anything.
+							</p>
+							<p>
+								There are no webhooks to set up. If the user closes the tab before coming back, the
+								payment is still found: your server lists the user's orders (<code
+									>GET /v1/orders</code
+								>) and credits each receipt once.
+							</p>
+							<p class="lead-in">What your server asked sub3:</p>
+							<code class="call" id="call-order">GET /v1/orders/{payer}/{orderId}</code>
+							<code class="call" id="call-fresh">GET /v1/access?product=…&amp;user=…</code>
+						</div>
+						<details class="code">
+							<summary>Show the code</summary>
+							<figure data-from="sub3.mjs">
+								<figcaption>
+									On the server, <code>sub3.mjs</code>: pending until the payment is confirmed
+								</figcaption>
+								<pre><code>const order = await sub3(config, `/v1/orders/${payer}/${orderId}`).catch((error) =&gt; {
+	if (error.status === 404) return null; // not visible yet: retry, never ask the user to pay again
+	throw error;
+});
+if (order &amp;&amp; (order.user.toLowerCase() !== user || order.product !== config.product))
+	throw problem(403, 'This order is not for this product and account');
+if (order?.confirmed) await creditPack(config, db, user, order);
+await getAccess(config, user, { fresh: true });
+return { pending: !order?.confirmed };</code></pre>
+							</figure>
+						</details>
+						<div class="step-foot">
+							<button class="btn guide" id="to-use" type="button">Next: use it</button>
+						</div>
+					</div>
+				</section>
+
+				<section class="step todo" id="step-5" data-step="5">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">5</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title">Use what you bought</span>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-5" hidden>
+						<div class="app">
+							<p class="voice">What your user sees</p>
+							<div class="stage">
+								<h3>Uppercase a text</h3>
+								<p class="hint" id="can"></p>
+								<form class="try" id="feature">
+									<input
+										id="text"
+										type="text"
+										value="hello sub3"
+										maxlength="1000"
+										aria-label="Text"
+									/>
+									<button class="btn primary" id="run" type="submit">Run</button>
+								</form>
+								<label class="option">
+									<input id="premium" type="checkbox" />
+									<span>Use the premium feature <span class="hint" id="premium-rule"></span></span>
+								</label>
+								<output id="result" for="text"></output>
+								<p class="hint" id="charged" hidden></p>
+								<div class="topup" id="topup" hidden></div>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice">What your code does</p>
+							<p>
+								This is the app's own route, <code>POST /api/run</code>, standing in for your paid
+								feature. Your server decides what the user may do from sub3's answer (cached, so
+								sub3 is not called here), then takes the cost from its own ledger in one
+								transaction: this cycle's allowance first, then purchased credits.
+							</p>
+							<p>
+								Each request carries an <code>Idempotency-Key</code>, so a retry is never charged
+								twice, and a failed action gives back what it took.
+							</p>
+							<label class="option all-only">
+								<input id="fail" type="checkbox" />
+								<span>Make the next run fail, to see it give back what it took</span>
+							</label>
+						</div>
+						<details class="code">
+							<summary>Show the code</summary>
+							<figure data-from="app.mjs">
+								<figcaption>On the server, <code>app.mjs</code></figcaption>
+								<pre><code>const op = await charge(config, db, user, activeItems, () =&gt;
+	reserve(db, user, id, input, actionCost, can.cycle, can.allowance)
+);</code></pre>
+							</figure>
+							<figure data-from="ledger.mjs">
+								<figcaption>
+									<code>ledger.mjs</code>, inside <code>reserve</code>: one database transaction
+								</figcaption>
+								<pre><code>const have = balances(db, user, cycle, allowance);
+const fromAllowance = cost &lt; BigInt(have.allowance) ? cost : BigInt(have.allowance);
+const fromCredits = cost - fromAllowance;
+if (fromCredits &gt; BigInt(have.credits))
+	throw problem(402, 'Not enough credits: buy a pack to continue');</code></pre>
+							</figure>
+						</details>
+						<div class="step-foot">
+							<button class="btn guide" id="finish" type="button">Finish</button>
+						</div>
+					</div>
+				</section>
+			</div>
+
+			<section class="activity all-only" id="activity">
+				<h2>What just happened</h2>
+				<ol id="log"></ol>
+			</section>
+
+			<section class="next" id="next" tabindex="-1" hidden>
+				<h2>Add sub3 to your own app</h2>
+				<p class="lead">
+					That was the whole integration: two hosted pages to open, one question to ask the API, and
+					a small ledger if you sell credits. There is no SDK, no API key and no webhook.
+				</p>
+				<ol class="todo-list">
+					<li>
+						<div>
+							<h3>Create your product</h3>
+							<p>
+								Register a handle and a product with its tiers, lifetime items or credit packs. On
+								the sandbox this runs on test USDC, so it costs nothing real.
+							</p>
+							<p class="act">
+								<a class="btn primary" id="link-dashboard" href="https://sub3.dev/sandbox/dashboard"
+									>Open the sandbox dashboard</a
+								>
+							</p>
+						</div>
+					</li>
+					<li>
+						<div>
+							<h3>Give your coding agent one sentence</h3>
+							<p class="prompt">
+								<code id="prompt"
+									>Add sub3 to this app for my product &lt;handle/key&gt;, following
+									https://sub3.dev/llms.txt.</code
+								>
+								<button class="btn" id="copy" type="button">Copy</button>
+							</p>
+							<p class="aside">
+								<a id="link-llms" href="https://sub3.dev/llms.txt">llms.txt</a> is the whole
+								integration in one file. Its code is copied from this demo.
+							</p>
+						</div>
+					</li>
+					<li>
+						<div>
+							<h3>Or write it yourself</h3>
+							<p>
+								Follow the
+								<a id="link-docs" href="https://sub3.dev/docs">step-by-step guide</a>, with
+								<a id="link-source" href="https://sub3.dev/examples/node/README.md"
+									>the source of this demo</a
+								>
+								beside it. Three of its files are made to be copied: <code>sub3.js</code>,
+								<code>sub3.mjs</code> and <code>ledger.mjs</code>.
+							</p>
+						</div>
+					</li>
+				</ol>
+				<p class="aside guide-only">
+					To try renewals, upgrades and failing actions,
+					<button class="link to-all" type="button">show everything at once</button>. Or
+					<button class="link to-guide" type="button">start the steps again</button>.
+				</p>
+			</section>
+
+			<p id="notice" role="status"></p>
+		</main>
+
+		<noscript><p class="loading">This demo needs JavaScript.</p></noscript>
+
+		<footer>
+			<span>A demo of sub3, running <code>examples/node</code>.</span>
+			<a id="foot-source" href="https://sub3.dev/examples/node/README.md">Source</a>
+			<a id="foot-docs" href="https://sub3.dev/docs">Integration guide</a>
+			<a id="foot-llms" href="https://sub3.dev/llms.txt">llms.txt</a>
+		</footer>
+	</div>
 	<script type="module" src="app.js"></script>
 </html>

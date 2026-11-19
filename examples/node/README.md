@@ -15,6 +15,13 @@ A plain Node server and page (Node 22.13+, one dependency: `jose`). It shows eve
   preview on the sandbox), and a pack an agent paid for is credited on its next request. See
   [../agent](../agent/README.md).
 
+The page is a guided walk through those parts, for someone who sees sub3 for the first time. It has five steps,
+one open at a time: sign in, see what the app knows about you, buy on the hosted checkout, come back and see
+what changed, use what you bought. Each step shows the app as its user sees it beside what your code does: the
+request behind it and, on demand, the lines that make it, copied from these files. After the last step it says
+how to add sub3 to your own app. "Show everything" lays the same app out at once instead, with the options the
+steps leave out; the choice is remembered. It runs at https://demo.sub3.dev/sandbox/.
+
 ## Run it
 
 Create your handle and product first, yourself, in the sandbox dashboard: https://sub3.dev/sandbox/dashboard
@@ -33,7 +40,8 @@ https://sub3.dev/dashboard and set `SUB3_ENVIRONMENT=production`; nothing else c
 exact origin the browser shows: session tokens are issued to it, so sign-in works only there.
 
 `npm test` runs the ledger and HTTP tests against the fake sub3 API in
-[`../testing/fake-sub3.mjs`](../testing/README.md), with no wallet. `node website/tests/e2e/demos.mjs` (from the
+[`../testing/fake-sub3.mjs`](../testing/README.md), with no wallet, and checks that every code excerpt the page
+shows is in the file it names. `node website/tests/e2e/demos.mjs` (from the
 repository root, with the local stack running: `cd website && npm run dev`) drives the real hosted pages.
 
 ## Files
@@ -47,7 +55,7 @@ repository root, with the local stack running: `cd website && npm run dev`) driv
 | `sqlite.mjs`      | The ledger on a SQLite file (`node:sqlite`); Cloudflare uses a Durable Object instead (`ledgerOn`)                          | Example                        |
 | `app.mjs`         | Routes: `/api/config`, `/api/account`, `/api/refresh` (after sign-in or checkout), `/api/run`, and `/.well-known/sub3.json` | Example                        |
 | `server.mjs`      | The Node HTTP server around `app.mjs` and the static pages                                                                  | Example                        |
-| `public/app.js`   | The page: `signIn`, `buy`, `receive`, the buttons and the developer view                                                    | Example                        |
+| `public/app.js`   | The page (`index.html`): `signIn`, `buy`, `receive`, the five guided steps and the view with everything                     | Example                        |
 | `public/logo.svg` | This shop's logo, named in `/.well-known/sub3.json`                                                                         | Replace with yours             |
 
 The same app runs on Cloudflare Workers: see [../cloudflare](../cloudflare/README.md).
@@ -61,8 +69,11 @@ host. On `localhost` nothing can be verified; deploy first (for example to Cloud
 
 ## What to try
 
-1. **Sign in.** Tick "Use redirects" to try the redirect flow. An expired or foreign token is a 401; a sub3
-   outage is a 503 and keeps you signed in.
+Go through the five steps once. Then "show everything at once" (after the last step, or on the first screen)
+opens the whole app, where the rest can be tried:
+
+1. **Sign in.** Tick "Open sub3 in a popup instead" to try the popup flow. An expired or foreign token is a 401;
+   a sub3 outage is a 503 and keeps you signed in.
 2. **Buy a level-1 tier for a month.** Run a few actions: each uses this cycle's allowance. The premium feature
    is refused.
 3. **Renew it, or buy 12 months.** The end date moves; the cycle and the allowance used in it do not.
@@ -73,7 +84,8 @@ host. On `localhost` nothing can be verified; deploy first (for example to Cloud
 6. **Buy a credit pack.** When the allowance runs out, actions spend credits. Close the checkout window right
    after paying: "Refresh" finds the payment through `/v1/orders` and credits it once, however often you refresh.
 7. **Buy a lifetime item.** It unlocks the premium feature without a tier, for good.
-8. **Make the action fail.** What it took is given back. Each action has an `Idempotency-Key`; a retried request
-   is charged once.
+8. **Make the action fail** ("Make the next run fail"). What it took is given back. Each action has an
+   `Idempotency-Key`; a retried request is charged once.
+9. **Back out.** Cancel on sub3's page: nothing is paid, and the page says so.
 
 Not covered, on purpose: payment refunds, proration, automatic renewal and expiring credits. sub3 does not do them.

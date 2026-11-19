@@ -17,9 +17,15 @@ pub const WINDOW_MS: u64 = 60_000;
 /// Payments one address may submit in a window. A payment is submitted again while it crosses from another
 /// network (every few seconds), and several agents can share an address.
 pub const PAYMENTS_PER_ADDRESS: u32 = 30;
-/// Payments an environment takes in a window, from everyone: what caps how fast the relayer's gas can be spent
-/// by submitting from many addresses.
+/// Payments an environment sends a transaction for in a window, from everyone: what caps how fast the relayer's
+/// gas can be spent by submitting from many addresses. Only payments that passed every check count, so that
+/// payments which cost nothing to make cannot use up what everyone shares.
 pub const PAYMENTS_IN_ALL: u32 = 120;
+/// A limit as the deployment sets it (the variables `PAYMENTS_PER_ADDRESS` and `PAYMENTS_IN_ALL`), or its default.
+fn limit(env: &Env, name: &str, default: u32) -> u32 {
+    env.var(name).ok().and_then(|v| v.to_string().parse().ok()).unwrap_or(default)
+}
+
 /// How long a balance that stays low is not reported again.
 pub const ALERT_REPEAT_MS: u64 = 6 * 3_600_000;
 
@@ -136,10 +142,17 @@ async fn ask(env: &Env, scope: &str, ask: &Ask) -> Option<bool> {
     }
 }
 
-/// Whether a payment submitted from `address` may be taken now. A guard that cannot answer does not stop
+/// Whether a payment submitted from `address` may be looked at now. A guard that cannot answer does not stop
 /// payments: what the relayer holds is the limit of what can be lost, and its balance is watched.
 pub async fn payment_allowed(env: &Env, scope: &str, address: &str) -> bool {
-    let keys = vec![(format!("from:{address}"), PAYMENTS_PER_ADDRESS), ("all".to_string(), PAYMENTS_IN_ALL)];
+    let keys = vec![(format!("from:{address}"), limit(env, "PAYMENTS_PER_ADDRESS", PAYMENTS_PER_ADDRESS))];
+    ask(env, scope, &Ask::Count { keys }).await.unwrap_or(true)
+}
+
+/// Whether the relayer may send a transaction for one more payment now: asked once per payment, after every
+/// check that costs nothing and before the first transaction.
+pub async fn spending_allowed(env: &Env, scope: &str) -> bool {
+    let keys = vec![("all".to_string(), limit(env, "PAYMENTS_IN_ALL", PAYMENTS_IN_ALL))];
     ask(env, scope, &Ask::Count { keys }).await.unwrap_or(true)
 }
 

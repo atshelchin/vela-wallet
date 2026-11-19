@@ -227,8 +227,9 @@ General conventions:
 - **Rate limits** per IP address and minute: 600 read requests, 300 RPC proxy requests, 60 sign-in requests
   (`/v1/auth/*`), 60 x402 purchase requests (`/v1/x402/*`), and 120 new relay connections. These are counted
   approximately: more can get through. Payments submitted to `/v1/x402/*` (requests with `PAYMENT-SIGNATURE`) are
-  also counted exactly: 30 per IP address and minute, and 120 per minute from everyone together. A payment
-  answered 429 was not looked at: send the same one again after `Retry-After`. Server-side integrations should
+  also counted exactly: 30 per IP address and minute, and, of those that pass every check and are about to be
+  submitted, 120 per minute from everyone together. A payment answered 429 was not submitted: send the same one
+  again after `Retry-After`. Server-side integrations should
   cache `/v1/access` results for 30–60 seconds and force a refresh after a checkout completes.
 - **Caching** (informational, ✏️): merchants, products and quotes may be up to 10 seconds old, statistics 30 seconds,
   `/v1/network` 60 seconds. `/v1/access`, `/v1/orders` and `/v1/merchants?owner=` are never cached.
@@ -810,6 +811,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | Preview (§2.9): the limit of 120 payments a minute from everyone together counts only payments that passed every check, so that invalid ones, which cost nothing to make, cannot keep others out |
 | 2026-11-19 | Preview (§2.9): x402 purchases are offered in production too: Sub3Router `0xea3f…719d` on Arc, and payment from Base through Sub3Portal `0xEc97…E694` there (`deployments/5042.json`). The Sub3Portal on Base Sepolia is now `0x24c6…8bf0`: a relay fee that cannot be paid no longer undoes a crossing |
 | 2026-11-19 | Preview (§2.9): payments submitted to `/v1/x402/*` are counted exactly (30 per IP address and minute, 120 per minute in all) and answered 429 beyond that; every 429 carries `Retry-After`. The same payment can be sent again |
 | 2026-11-19 | Preview (§2.9): what paying from another network adds is a whole number of cents ($0.03): the charge now covers CCTP's allowance too, and `transfer.relayFee` is the charge less that allowance |

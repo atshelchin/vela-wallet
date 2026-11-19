@@ -23,7 +23,7 @@ keys work. Then:
 
 ```sh
 cd examples/node
-npm ci
+npm install
 cp .env.example .env     # set SUB3_PRODUCT to your handle/key
 npm start                # http://localhost:3317
 ```

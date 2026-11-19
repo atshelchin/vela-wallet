@@ -50,9 +50,11 @@ contract PortalTest is RouterBase {
 
     uint32 internal constant FEE_RATE = 200_000; // the crossing may keep 2 bps, in billionths
     uint256 internal constant CCTP_RATE = 130_000; // what CCTP keeps: 1.3 bps
-    uint256 internal constant PAID = PACK_TOTAL + 2001; // the $10 pack and the fee allowance on the whole
-    uint256 internal constant MAX_FEE = 2001; // PAID * 2 bps, as the portal rounds it
-    uint256 internal constant FEE = 1300; // PAID * 1.3 bps
+    uint96 internal constant RELAY_FEE = 30_000; // $0.03 to whoever carries the payment
+    uint256 internal constant BURNED = PACK_TOTAL + 2001; // the $10 pack and the fee allowance on the whole
+    uint256 internal constant PAID = BURNED + RELAY_FEE;
+    uint256 internal constant MAX_FEE = 2001; // BURNED * 2 bps, as the portal rounds it
+    uint256 internal constant FEE = 1300; // BURNED * 1.3 bps
 
     event Sent(
         bytes32 indexed transferId, address indexed recipient, address indexed payer, uint256 amount, bytes memo
@@ -71,7 +73,9 @@ contract PortalTest is RouterBase {
             recipient: router.depositAddressOf(order),
             feeRate: FEE_RATE,
             refundTo: agent,
-            memoHash: keccak256(abi.encode(order))
+            memoHash: keccak256(abi.encode(order)),
+            relayTo: relayer,
+            relayFee: RELAY_FEE
         });
     }
 
@@ -106,7 +110,7 @@ contract PortalTest is RouterBase {
         // The crossing is logged with the order, so that anyone can finish the purchase from the log alone.
         bytes memory memo = abi.encode(order);
         vm.expectEmit(address(portal));
-        emit Sent(portal.transferIdOf(transfer), transfer.recipient, agent, PAID, memo);
+        emit Sent(portal.transferIdOf(transfer), transfer.recipient, agent, BURNED, memo);
         vm.prank(relayer);
         assertTrue(portal.send(transfer, auth, memo));
         assertEq(router.depositAddressOf(abi.decode(memo, (Sub3Router.Order))), transfer.recipient);
@@ -115,12 +119,15 @@ contract PortalTest is RouterBase {
         assertEq(messenger.lastCaller(), bytes32(0), "anyone may receive the message");
         assertEq(messenger.lastMaxFee(), MAX_FEE);
         // What arrived is the price and the part of the fee allowance that was not used.
-        assertEq(usdc.balanceOf(transfer.recipient), PAID - FEE);
+        assertEq(usdc.balanceOf(transfer.recipient), BURNED - FEE);
+        assertEq(usdc.balanceOf(relayer), RELAY_FEE, "the relay fee went to the address the crossing names");
 
         vm.prank(mallory); // anyone
         assertTrue(router.complete(order));
         assertTrue(_paid(order));
-        assertEq(before - usdc.balanceOf(agent), PACK_TOTAL + FEE, "the price and the fee CCTP kept");
+        assertEq(
+            before - usdc.balanceOf(agent), PACK_TOTAL + FEE + RELAY_FEE, "the price, CCTP's fee and the relay fee"
+        );
         assertEq(usdc.balanceOf(address(portal)), 0);
         assertEq(usdc.balanceOf(address(router)), 0);
     }
@@ -144,10 +151,13 @@ contract PortalTest is RouterBase {
         Sub3Router.Order memory order = _packOrder(agent);
         Sub3Portal.Transfer memory transfer = _transfer(order);
         Sub3Portal.Authorization memory auth = _auth(transfer, PAID);
-        Sub3Portal.Transfer[3] memory changed = [_transfer(order), _transfer(order), _transfer(order)];
+        Sub3Portal.Transfer[5] memory changed =
+            [_transfer(order), _transfer(order), _transfer(order), _transfer(order), _transfer(order)];
         changed[0].recipient = mallory;
         changed[1].feeRate = 900_000_000;
         changed[2].refundTo = mallory;
+        changed[3].relayTo = mallory;
+        changed[4].relayFee = 0;
         for (uint256 i; i < changed.length; ++i) {
             // The signature is for another address: nothing moves.
             vm.expectRevert(Sub3Portal.NothingToSend.selector);
@@ -181,7 +191,7 @@ contract PortalTest is RouterBase {
         usdc.transfer(deposit, 50e6);
         vm.prank(relayer);
         assertTrue(portal.send(transfer, auth, abi.encode(order)));
-        uint256 burned = PAID + 50e6;
+        uint256 burned = BURNED + 50e6;
         assertEq(messenger.lastMaxFee(), (burned * FEE_RATE) / 1e9 + 1);
         assertEq(usdc.balanceOf(transfer.recipient), burned - (burned * CCTP_RATE) / 1e9);
         // The order is bought and the rest, the donation included, goes to the order's refund address.
@@ -211,7 +221,8 @@ contract PortalTest is RouterBase {
         messenger.set(CCTP_RATE, true);
         vm.prank(mallory);
         assertFalse(portal.forward(transfer, abi.encode(order)));
-        assertEq(usdc.balanceOf(agent), before, "all of it is back with the refund address");
+        assertEq(usdc.balanceOf(agent), before, "all of it is back with the refund address: no relay fee is taken");
+        assertEq(usdc.balanceOf(relayer), 0);
         assertEq(usdc.balanceOf(address(portal)), 0);
         assertEq(usdc.allowance(address(portal), address(messenger)), 0);
     }
@@ -238,7 +249,12 @@ contract PortalTest is RouterBase {
         assertTrue(portal.send(transfer, auth, abi.encode(order)));
         assertFalse(router.complete(order));
         assertFalse(_paid(order));
-        assertEq(before - usdc.balanceOf(agent), FEE, "only the fee is gone; the rest is at the order's refund address");
+        uint256 fee = ((PACK_TOTAL - RELAY_FEE) * CCTP_RATE) / 1e9;
+        assertEq(
+            before - usdc.balanceOf(agent),
+            fee + RELAY_FEE,
+            "only the fees are gone; the rest is refunded on the other side"
+        );
     }
 
     function test_every_burn_of_a_crossing_is_logged() public {
@@ -253,8 +269,40 @@ contract PortalTest is RouterBase {
         vm.prank(mallory);
         usdc.transfer(deposit, 1e6);
         vm.expectEmit(address(portal));
-        emit Sent(portal.transferIdOf(transfer), transfer.recipient, address(0), 1e6, memo);
+        emit Sent(portal.transferIdOf(transfer), transfer.recipient, address(0), 1e6 - RELAY_FEE, memo);
         vm.prank(mallory);
         assertTrue(portal.forward(transfer, memo));
+        assertEq(usdc.balanceOf(relayer), 2 * uint256(RELAY_FEE), "every burn pays the relay fee");
+    }
+
+    function test_what_does_not_cover_the_relay_fee_is_not_sent() public {
+        // Dust at a crossing's address cannot be turned into work for whoever relays: it stays where it is.
+        Sub3Router.Order memory order = _packOrder(agent);
+        Sub3Portal.Transfer memory transfer = _transfer(order);
+        address deposit = portal.depositAddressOf(transfer);
+        vm.prank(mallory);
+        usdc.transfer(deposit, RELAY_FEE);
+        vm.expectRevert(Sub3Portal.NothingToSend.selector);
+        portal.forward(transfer, abi.encode(order));
+        assertEq(usdc.balanceOf(deposit), RELAY_FEE);
+        // A little more is a payment, however small: the fee is paid and the rest crosses.
+        vm.prank(mallory);
+        usdc.transfer(deposit, 2);
+        assertTrue(portal.forward(transfer, abi.encode(order)));
+        assertEq(usdc.balanceOf(relayer), RELAY_FEE);
+        assertEq(usdc.balanceOf(transfer.recipient), 2);
+    }
+
+    function test_a_crossing_without_a_relay_fee_pays_nobody() public {
+        Sub3Router.Order memory order = _packOrder(agent);
+        Sub3Portal.Transfer memory transfer = _transfer(order);
+        transfer.relayFee = 0;
+        transfer.relayTo = address(0);
+        Sub3Portal.Authorization memory auth = _auth(transfer, BURNED);
+        vm.prank(relayer);
+        assertTrue(portal.send(transfer, auth, abi.encode(order)));
+        assertEq(usdc.balanceOf(relayer), 0);
+        assertEq(usdc.balanceOf(transfer.recipient), BURNED - FEE);
+        assertTrue(router.complete(order));
     }
 }

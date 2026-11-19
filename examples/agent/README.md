@@ -15,14 +15,18 @@ least one credit pack of $1 or less:
 
 ```sh
 cd examples/agent
-npm ci
+npm install
 AGENT_KEY=0x… node agent.mjs http://localhost:3317 "some text"
 ```
 
 `AGENT_KEY` is the key of **a wallet made for this agent**, holding only what it may spend: test USDC from
 https://faucet.circle.com on the sandbox. Never your own wallet's key, and never the merchant's. `MAX_PRICE` is
 the most it pays at once, in dollars (default 1). `AGENT_NETWORK=84532` pays with USDC on Base Sepolia instead of
-Arc Testnet, where sub3 offers it (`sources` in `GET /v1/network`): the wallet then needs USDC only there.
+Arc Testnet, where sub3 offers it (`sources` in `GET /v1/network`): the wallet then needs USDC only there (the
+same faucet has it). Paying from another network costs a fixed relay fee more ($0.03 in the sandbox) and a
+fraction of a cent for the crossing, so a pack must cost about $0.96 or less to stay within the $1 limit; it
+takes about ten seconds. Say which network you pay on: the client does not look at balances, and without
+`network` it signs for Arc.
 
 ```text
 Agent 0x…
@@ -32,7 +36,8 @@ Bought taste: 50 credits for $0.50
 ```
 
 `npm test` runs the same flow with no wallet, chain or network, against the example app and the fake sub3 API
-([`../testing`](../testing/README.md)); run `npm ci` in `../node` first.
+([`../testing`](../testing/README.md)); run `npm install` in `../node` first. (In the repository, with its lock
+files, `npm ci` does the same.)
 
 ## What it does
 

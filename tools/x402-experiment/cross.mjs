@@ -155,7 +155,7 @@ if (ENDPOINT) {
 		existsSync(stateFile) && !process.argv.includes('--redeploy') ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
 	portal = saved.portal;
 	// Version 3 of the experiment's portal: a fee rate and the memo's hash are part of a crossing.
-	if (!portal || saved.version !== 3 || !(await base.pub.getCode({ address: portal }))) {
+	if (!portal || saved.version !== 4 || !(await base.pub.getCode({ address: portal }))) {
 		const hash = await onBase.deployContract({
 			abi: Portal.abi,
 			bytecode: Portal.bytecode.object,
@@ -163,7 +163,7 @@ if (ENDPOINT) {
 		});
 		portal = getAddress((await base.pub.waitForTransactionReceipt({ hash })).contractAddress);
 		mkdirSync(`${REPO}.local`, { recursive: true });
-		writeFileSync(stateFile, JSON.stringify({ chainId: BASE.id, portal, destinationDomain: ARC.domain, version: 3 }, null, '\t'));
+		writeFileSync(stateFile, JSON.stringify({ chainId: BASE.id, portal, destinationDomain: ARC.domain, version: 4 }, null, '\t'));
 	}
 }
 
@@ -192,6 +192,8 @@ if (fastFeeBps === undefined) throw Error(`No fast transfer from Base to Arc: ${
 const FEE_RATE = BigInt(Math.ceil((Math.ceil(fastFeeBps * 100_000) * 6) / 5));
 /** What to pay on Base so that `total` arrives when the crossing keeps as much as that share allows. */
 const amountToPay = (total) => total + (total * FEE_RATE + (1_000_000_000n - FEE_RATE - 1n)) / (1_000_000_000n - FEE_RATE) + 2n;
+/** What the prototype endpoint asks for carrying a payment across, paid on Base to whoever relays: $0.03. */
+const PROTOTYPE_RELAY_FEE = 30_000n;
 
 // --- the purchase endpoint (what sub3 would host) ---
 //
@@ -227,6 +229,8 @@ const memoOf = (order) => encodeAbiParameters(orderType, [order]);
 const transferFromJson = (json) => ({
 	recipient: getAddress(json.recipient),
 	feeRate: Number(json.feeRate),
+	relayTo: getAddress(json.relayTo),
+	relayFee: BigInt(json.relayFee),
 	refundTo: getAddress(json.refundTo),
 	memoHash: json.memoHash
 });
@@ -248,7 +252,8 @@ async function quote(resource, itemId, user, baseFirst) {
 	const recipient = await arc.read(router, Router.abi, 'depositAddressOf', [order]);
 	// The crossing is logged with the order: its memo's hash is the order's id.
 	const memoHash = await arc.read(router, Router.abi, 'orderIdOf', [order]);
-	const transfer = { recipient, feeRate: Number(FEE_RATE), refundTo: user, memoHash };
+	const relay = { relayTo: test.address, relayFee: PROTOTYPE_RELAY_FEE.toString() };
+	const transfer = { recipient, feeRate: Number(FEE_RATE), refundTo: user, memoHash, ...relay };
 	const common = { scheme: 'exact', maxTimeoutSeconds: 300 };
 	const extra = { name: 'USDC', version: '2', order: orderToJson(order) };
 	const options = [
@@ -257,7 +262,7 @@ async function quote(resource, itemId, user, baseFirst) {
 			...common,
 			network: `eip155:${BASE.id}`,
 			asset: BASE.usdc,
-			amount: amountToPay(total).toString(),
+			amount: (amountToPay(total) + PROTOTYPE_RELAY_FEE).toString(),
 			payTo: await base.read(portal, Portal.abi, 'depositAddressOf', [transfer]),
 			extra: { ...extra, transfer }
 		}
@@ -406,7 +411,11 @@ const requirements = async (query = '') =>
 	decodePaymentRequiredHeader((await fetch(purchaseUrl(query))).headers.get('PAYMENT-REQUIRED'));
 const onBaseOf = (required) => required.accepts.find((option) => option.network === `eip155:${BASE.id}`);
 /** What paying on Base costs: the price and the most the crossing may take, as the endpoint quotes it. */
-const PAYMENT = BigInt(onBaseOf(await requirements()).amount);
+const QUOTED = onBaseOf(await requirements());
+const PAYMENT = BigInt(QUOTED.amount);
+/** The relay fee in that quote, and who is paid it on Base. */
+const RELAY_FEE = BigInt(QUOTED.extra.transfer.relayFee);
+const RELAY_TO = getAddress(QUOTED.extra.transfer.relayTo);
 const SCENARIOS = ENDPOINT ? 5n : 3n;
 await base.send(onBase, BASE.usdc, tokenAbi, 'transfer', [agent, SCENARIOS * PAYMENT]);
 
@@ -505,6 +514,7 @@ if (ENDPOINT) {
 
 	await scenario('1. One signature on Base buys an item that exists only on Arc', async () => {
 		// The link names the network: a client set up for any network then pays there.
+		const relayerBefore = await base.balance(RELAY_TO);
 		const { response, took } = await timed(() => payAnywhere(purchaseUrl(`&network=${BASE.id}`)));
 		const body = await response.json();
 		check('the purchase succeeded in one request', response.status === 200, `${response.status} in ${took}`);
@@ -518,7 +528,8 @@ if (ENDPOINT) {
 		check('PAYMENT-RESPONSE names the payment on Base', settled.network === `eip155:${BASE.id}` && burn.status === 'success' && body.source?.transaction === settled.transaction);
 		const arrival = await arc.pub.getTransactionReceipt({ hash: body.transaction });
 		check('the answer names the transaction on Arc', arrival.status === 'success', `gas ${burn.gasUsed} on Base, ${arrival.gasUsed} on Arc`);
-		check('the agent paid the price and the crossing allowance on Base', (await base.balance(agent)) === (SCENARIOS - 1n) * PAYMENT, usd(PAYMENT));
+		check('the agent paid the price, the crossing allowance and the relay fee on Base', (await base.balance(agent)) === (SCENARIOS - 1n) * PAYMENT, usd(PAYMENT));
+		check('the relay fee went to the relayer on Base', RELAY_FEE > 0n && (await base.balance(RELAY_TO)) - relayerBefore === RELAY_FEE, usd(RELAY_FEE));
 		check(
 			'the agent sent no transaction on either network',
 			(await base.pub.getTransactionCount({ address: agent })) === 0 && (await arc.pub.getTransactionCount({ address: agent })) === 0
@@ -565,44 +576,53 @@ if (ENDPOINT) {
 		await setTastePrice(taste.price);
 	});
 
-	await scenario('5. A payment that cannot buy the order is refused before any gas is spent', async () => {
-		// A crossing allowed to keep far more than was paid for it: what is sure to arrive cannot pay for the order.
+	await scenario('5. Payments that would only cost the relayer are refused before any gas is spent', async () => {
 		const option = onBaseOf(await requirements());
-		const transfer = { ...option.extra.transfer, feeRate: 9_000_000 };
-		const payTo = await base.read(portal, Portal.abi, 'depositAddressOf', [transferFromJson(transfer)]);
-		const authorization = {
-			from: agent,
-			to: payTo,
-			value: option.amount,
-			validAfter: '0',
-			validBefore: String(Math.floor(Date.now() / 1000) + 300),
-			nonce: toHex(randomBytes(32))
+		/** A payment the agent signs itself, for a crossing that differs from the one quoted. */
+		const payWith = async (changes) => {
+			const transfer = { ...option.extra.transfer, ...changes };
+			const payTo = await base.read(portal, Portal.abi, 'depositAddressOf', [transferFromJson(transfer)]);
+			const authorization = {
+				from: agent,
+				to: payTo,
+				value: option.amount,
+				validAfter: '0',
+				validBefore: String(Math.floor(Date.now() / 1000) + 300),
+				nonce: toHex(randomBytes(32))
+			};
+			const signature = await agentAccount.signTypedData({
+				domain: { name: option.extra.name, version: option.extra.version, chainId: BASE.id, verifyingContract: BASE.usdc },
+				types: {
+					TransferWithAuthorization: [
+						{ name: 'from', type: 'address' },
+						{ name: 'to', type: 'address' },
+						{ name: 'value', type: 'uint256' },
+						{ name: 'validAfter', type: 'uint256' },
+						{ name: 'validBefore', type: 'uint256' },
+						{ name: 'nonce', type: 'bytes32' }
+					]
+				},
+				primaryType: 'TransferWithAuthorization',
+				message: { ...authorization, value: BigInt(authorization.value), validAfter: 0n, validBefore: BigInt(authorization.validBefore) }
+			});
+			const payment = {
+				x402Version: 2,
+				accepted: { ...option, payTo, extra: { ...option.extra, transfer } },
+				payload: { authorization, signature }
+			};
+			const response = await fetch(purchaseUrl(), { headers: { 'PAYMENT-SIGNATURE': encodePaymentSignatureHeader(payment) } });
+			const { code } = await response.json();
+			const used = await base.read(BASE.usdc, tokenAbi, 'authorizationState', [agent, authorization.nonce]);
+			return { status: response.status, code, used };
 		};
-		const signature = await agentAccount.signTypedData({
-			domain: { name: option.extra.name, version: option.extra.version, chainId: BASE.id, verifyingContract: BASE.usdc },
-			types: {
-				TransferWithAuthorization: [
-					{ name: 'from', type: 'address' },
-					{ name: 'to', type: 'address' },
-					{ name: 'value', type: 'uint256' },
-					{ name: 'validAfter', type: 'uint256' },
-					{ name: 'validBefore', type: 'uint256' },
-					{ name: 'nonce', type: 'bytes32' }
-				]
-			},
-			primaryType: 'TransferWithAuthorization',
-			message: { ...authorization, value: BigInt(authorization.value), validAfter: 0n, validBefore: BigInt(authorization.validBefore) }
-		});
-		const payment = {
-			x402Version: 2,
-			accepted: { ...option, payTo, extra: { ...option.extra, transfer } },
-			payload: { authorization, signature }
-		};
-		const response = await fetch(purchaseUrl(), { headers: { 'PAYMENT-SIGNATURE': encodePaymentSignatureHeader(payment) } });
-		const { code } = await response.json();
-		check('it is refused as an invalid payment', response.status === 402 && code === 'invalid_payment', `${response.status} ${code}`);
-		const used = await base.read(BASE.usdc, tokenAbi, 'authorizationState', [agent, authorization.nonce]);
-		check('nothing was submitted on Base: the signed transfer is unused', used === false);
+		// A crossing allowed to keep far more than was paid for it: what is sure to arrive cannot pay for the order.
+		const greedy = await payWith({ feeRate: 9_000_000 });
+		check('a crossing that cannot deliver the price is refused', greedy.status === 402 && greedy.code === 'invalid_payment' && !greedy.used, `${greedy.status} ${greedy.code}`);
+		// A crossing that pays the relayer nothing, or pays someone else.
+		const free = await payWith({ relayFee: '0' });
+		check('a crossing without the relay fee is refused', free.status === 402 && free.code === 'invalid_payment' && !free.used, `${free.status} ${free.code}`);
+		const elsewhere = await payWith({ relayTo: agent });
+		check('a crossing whose relay fee goes to someone else is refused', elsewhere.status === 402 && elsewhere.code === 'invalid_payment' && !elsewhere.used, `${elsewhere.status} ${elsewhere.code}`);
 	});
 
 	await scenario('6. Without a network asked for, Arc is offered first and Base second', async () => {
@@ -611,7 +631,7 @@ if (ENDPOINT) {
 		check('by default the order of the options is Arc, Base', plain.accepts.map((o) => o.network).join() === `eip155:${ARC.id},eip155:${BASE.id}`);
 		check('asked for Base, Base comes first', asked.accepts[0].network === `eip155:${BASE.id}`);
 		const crossing = onBaseOf(plain);
-		check('paying on Base costs the price and the crossing allowance', BigInt(crossing.amount) === amountToPay(PRICE) && crossing.extra.transfer.feeRate === Number(FEE_RATE), `${usd(PRICE)} + ${BigInt(crossing.amount) - PRICE} units, at most ${crossing.extra.transfer.feeRate} billionths kept`);
+		check('paying on Base costs the price, the crossing allowance and the relay fee', BigInt(crossing.amount) === amountToPay(PRICE) + RELAY_FEE && crossing.extra.transfer.feeRate === Number(FEE_RATE), `${usd(PRICE)} + ${BigInt(crossing.amount) - PRICE} units, at most ${crossing.extra.transfer.feeRate} billionths kept`);
 		const orderId = await arc.read(router, Router.abi, 'orderIdOf', [orderFromJson(crossing.extra.order)]);
 		check('the crossing is tied to the order and refunds to the user', crossing.extra.transfer.memoHash === orderId && getAddress(crossing.extra.transfer.refundTo) === agent);
 		const unknown = await fetch(purchaseUrl('&network=1'));
@@ -652,7 +672,7 @@ if (ENDPOINT) {
 		check('Sub3Checkout on Arc has the order for the agent, at its price', orders.length === 1 && orders[0].order.credits === 50n && orders[0].order.amount === PRICE, usd(PRICE));
 		check('the agent paid the price and the crossing allowance on Base', (await base.balance(agent)) === (SCENARIOS - 1n) * PAYMENT, usd(PAYMENT));
 		const dust = await arc.balance(agent);
-		check('what the crossing did not use was refunded to the agent on Arc', dust > 0n && dust < PAYMENT - PRICE, `${dust} units; CCTP kept ${PAYMENT - PRICE - dust} of the ${PAYMENT - PRICE} paid for the crossing`);
+		check('what the crossing did not use was refunded to the agent on Arc', dust > 0n && dust < PAYMENT - PRICE - RELAY_FEE, `${dust} units; CCTP kept ${PAYMENT - PRICE - RELAY_FEE - dust} of the ${PAYMENT - PRICE - RELAY_FEE} allowed for the crossing; the relay fee was ${RELAY_FEE}`);
 		check(
 			'the agent sent no transaction on either network',
 			(await base.pub.getTransactionCount({ address: agent })) === 0 && (await arc.pub.getTransactionCount({ address: agent })) === 0

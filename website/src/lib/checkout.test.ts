@@ -3,7 +3,7 @@ import { decodeFunctionData, type Hex } from 'viem';
 import type { Access, Item } from './api';
 import { sub3Abi } from './contract';
 import { decide, hostMatches, parseUnits, paymentCall } from './checkout';
-import { balanceUsd, itemIdOf, parseUsd, quote, usd } from './format';
+import { balanceUsd, itemIdOf, longerForNoMore, parseUsd, quote, usd } from './format';
 
 const user = '0x1111111111111111111111111111111111111111';
 const other = '0x2222222222222222222222222222222222222222';
@@ -190,4 +190,25 @@ test('a balance is cut to cents, never rounded up', () => {
 	expect(balanceUsd(9_999n, 6)).toBe('0.00');
 	expect(balanceUsd(14_388_595_000_000_000_000n, 18)).toBe('14.38');
 	expect(balanceUsd(5_000_000n, 6)).toBe('5.00');
+});
+
+test('the full year is offered where fewer months cost as much or more', () => {
+	// 12 months bill as 10: 10 months cost the same as 12, 11 cost more.
+	expect(longerForNoMore(10, 120)).toBe(12);
+	expect(longerForNoMore(11, 120)).toBe(12);
+	expect(longerForNoMore(22, 120)).toBe(24);
+	expect(longerForNoMore(23, 120)).toBe(24);
+	expect(longerForNoMore(118, 120)).toBe(120);
+	for (const months of [1, 6, 9, 12, 13, 21, 24, 120])
+		expect(longerForNoMore(months, 120)).toBeNull();
+	// Never more than the contract takes in one payment.
+	expect(longerForNoMore(119, 119)).toBeNull();
+	// The offer never costs more than what was asked for.
+	for (let months = 1; months <= 120; months++) {
+		const year = longerForNoMore(months, 120);
+		if (year === null) continue;
+		expect(quote('tier', 5_000_000n, year, 6).total).toBeLessThanOrEqual(
+			quote('tier', 5_000_000n, months, 6).total
+		);
+	}
 });

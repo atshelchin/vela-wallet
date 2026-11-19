@@ -27,11 +27,11 @@
       "name": "Base Sepolia",
       "domain": 6,
       "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-      "portal": "0xb9c954883153A00FC6eBF93F6E062Fd847dc8e30",
+      "portal": "0xE4b3296cf6fc5b7d4eCA657A4906B0012CDAd6F8",
       "portalAbi": "interfaces/abi/Sub3Portal.v1.json",
       "portalSalt": "sub3.portal.v1",
-      "portalDeployTx": "0x8691eaa1f916836efa34ed5eacfd02b330f2cf83818e7ba38be7c5f87271369a",
-      "portalBlock": 60797030
+      "portalDeployTx": "0x57ece9460b6d30eaf7e98e30970ed72116894bd2b84d61171123587e289906d6",
+      "portalBlock": 60812386
     }
   ],
   "api": "https://sub3.dev/sandbox",

@@ -26,6 +26,8 @@ creates the same Safe at the same address. `tools/deployer` does that, deploys t
 Retired preview contracts of x402 purchases (never on a mainnet; replaced before any release):
 - `Sub3Router` `0xea8e5d82BFc72b3a2f4583678C97525beD2d909f` on Arc Testnet, 2026-11-19: tokens sent to the router
   itself made cheaper purchases revert (found in review, `docs/history/2026-11-19-x402-review.md`).
+- `Sub3Portal` `0xb9c954883153A00FC6eBF93F6E062Fd847dc8e30` on Base Sepolia, 2026-11-19: had no relay fee, so a
+  payment that ended in a refund cost the relayer gas on two networks and its payer nothing.
 - `Sub3Portal` `0x58E24bAb3594F196b28e691C6c27d06E913FFC78` and `0x36DA0AF70c41cd0Cf686f80d05e28A698f1af57d` on Base
   Sepolia, 2026-11-19: the first logged no memo with a crossing, so nobody but the payer's client could finish a
   purchase; the second logged one any caller could replace, and allowed CCTP a fixed fee that money added to the

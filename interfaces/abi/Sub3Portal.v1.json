@@ -87,6 +87,16 @@
             "name": "memoHash",
             "type": "bytes32",
             "internalType": "bytes32"
+          },
+          {
+            "name": "relayTo",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "relayFee",
+            "type": "uint96",
+            "internalType": "uint96"
           }
         ]
       }
@@ -141,6 +151,16 @@
             "name": "memoHash",
             "type": "bytes32",
             "internalType": "bytes32"
+          },
+          {
+            "name": "relayTo",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "relayFee",
+            "type": "uint96",
+            "internalType": "uint96"
           }
         ]
       },
@@ -200,6 +220,16 @@
             "name": "memoHash",
             "type": "bytes32",
             "internalType": "bytes32"
+          },
+          {
+            "name": "relayTo",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "relayFee",
+            "type": "uint96",
+            "internalType": "uint96"
           }
         ]
       },
@@ -296,6 +326,16 @@
             "name": "memoHash",
             "type": "bytes32",
             "internalType": "bytes32"
+          },
+          {
+            "name": "relayTo",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "relayFee",
+            "type": "uint96",
+            "internalType": "uint96"
           }
         ]
       }

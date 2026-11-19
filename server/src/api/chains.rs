@@ -76,6 +76,20 @@ pub struct Source {
     /// Public RPC endpoints, tried in order behind the secret `RPC_<id>`.
     #[serde(default)]
     pub rpcs: Vec<String>,
+    /// What a payment made there pays the relayer for carrying it, in token units: its transactions on both
+    /// networks cost gas whether the order is then bought or refunded.
+    #[serde(default)]
+    pub relay_fee: u64,
+    /// Smart account factories the relayer may call there when a payment is signed (ERC-6492) by an account that
+    /// does not exist on that network yet. Empty: such accounts must be deployed there before they pay.
+    #[serde(default)]
+    pub factories: Vec<Address>,
+    /// Block explorer there, and the `wallet_addEthereumChain` parameters for wallets that do not know the network:
+    /// the hosted checkout asks the payer's wallet to sign on it.
+    #[serde(default)]
+    pub explorer: Option<String>,
+    #[serde(default)]
+    pub wallet: Option<Value>,
 }
 
 fn default_confirmations() -> u64 {
@@ -766,12 +780,14 @@ mod auth_tests {
                       "api": "https://iris-api-sandbox.circle.com" },
             "sources": [{ "id": 84532, "name": "Base Sepolia", "domain": 6,
                           "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-                          "portal": "0x4D091B30c5dF1beCa0DF7c24Fc5440F7328e3BD5", "rpcs": ["https://sepolia.base.org"] }]
+                          "portal": "0x4D091B30c5dF1beCa0DF7c24Fc5440F7328e3BD5", "rpcs": ["https://sepolia.base.org"],
+                          "relay_fee": 30000 }]
         }))
         .unwrap();
         assert_eq!(configured.cctp.as_ref().unwrap().domain, 26);
         assert_eq!(configured.sources[0].id, 84532);
         assert_eq!(configured.sources[0].domain, 6);
+        assert_eq!(configured.sources[0].relay_fee, 30_000);
     }
 
     #[test]

@@ -90,10 +90,14 @@
 	let balance: bigint | undefined = $state();
 	/** merchantFee() from the contract, in token units. */
 	let fee: bigint | undefined = $state();
+	/** Addresses that must never be a payout address: what reaches them cannot be taken out. */
+	const notWallets = $derived([net?.contract, net?.token, net?.router]);
 	const regIssues = $derived(
-		[handleIssue(reg.handle), urlIssue(reg.url.trim(), LOCAL), payToIssue(reg.payTo)].filter(
-			(x): x is string => !!x
-		)
+		[
+			handleIssue(reg.handle),
+			urlIssue(reg.url.trim(), LOCAL),
+			payToIssue(reg.payTo, notWallets)
+		].filter((x): x is string => !!x)
 	);
 
 	// Merchant settings
@@ -312,7 +316,7 @@
 
 	async function saveSettings() {
 		if (!merchant) return;
-		const issue = payToIssue(settings.payTo) ?? urlIssue(settings.url.trim(), LOCAL);
+		const issue = payToIssue(settings.payTo, notWallets) ?? urlIssue(settings.url.trim(), LOCAL);
 		if (issue) return void (error = issue);
 		wallet();
 		await run('Saving merchant settings', () =>

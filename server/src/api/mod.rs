@@ -79,7 +79,14 @@ async fn limit(req: &Request, env: &Scope<'_>, path: &str) -> Option<Response> {
     };
     let limiter = env.env().rate_limiter(binding).ok()?;
     let address = req.headers().get("CF-Connecting-IP").ok().flatten().unwrap_or_default();
-    let outcome = limiter.limit(address).await.ok()?;
+    // A limiter that cannot answer does not stop the request, but it must not fail silently either.
+    let outcome = match limiter.limit(address).await {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            worker::console_warn!("rate limiter {} did not answer: {}", binding, error);
+            return None;
+        }
+    };
     if outcome.success {
         return None;
     }
@@ -243,7 +250,19 @@ fn network_info(env: &Scope<'_>) -> Result<Response, ApiError> {
         .sources
         .iter()
         .filter(|_| router.is_some() && network.cctp.is_some())
-        .map(|s| json!({ "chainId": s.id, "name": s.name, "token": s.token, "portal": s.portal }))
+        .map(|s| {
+            json!({
+                "chainId": s.id,
+                "name": s.name,
+                "token": s.token,
+                "symbol": network.symbol,
+                "decimals": network.decimals,
+                "portal": s.portal,
+                "relayFee": s.relay_fee.to_string(),
+                "explorer": s.explorer,
+                "addEthereumChain": s.wallet,
+            })
+        })
         .collect();
     let mut response = json_response(
         &json!({
@@ -841,15 +860,26 @@ async fn rpc(env: &Scope<'_>, chain_id: &str, body: &str) -> Result<Response, Ap
         return Err(ApiError::too_large("request too large"));
     }
     let network = chains::load(env)?;
-    if chain_id.strip_prefix("eip155:").unwrap_or(chain_id) != network.id.to_string() {
-        return Err(ApiError::not_found("unknown chain"));
-    }
-    let contract = network.contract.ok_or_else(|| ApiError::not_found("sub3 is not deployed on this chain"))?;
+    let chain_id = chain_id.strip_prefix("eip155:").unwrap_or(chain_id);
+    // This environment's own chain, or one a purchase can be paid from (the checkout reads the payer's balance and
+    // account there): on each, only the stablecoin and sub3's own contract can be called.
+    let source = network.sources.iter().find(|s| network.cctp.is_some() && chain_id == s.id.to_string());
+    let (on, targets) = match source {
+        Some(source) => (chains::source_network(env, &network, source), vec![source.portal, source.token]),
+        None if chain_id == network.id.to_string() => {
+            let contract = network.contract.ok_or_else(|| ApiError::not_found("sub3 is not deployed on this chain"))?;
+            // The router too, where there is one: anyone can check an order's deposit address.
+            let targets = [Some(contract), Some(network.token), network.router].into_iter().flatten().collect();
+            (network.clone(), targets)
+        }
+        None => return Err(ApiError::not_found("unknown chain")),
+    };
+    let network = on;
     let request: Value = serde_json::from_str(body).map_err(|_| ApiError::bad_request("invalid JSON"))?;
-    logic::rpc::check(&request, &[contract, network.token]).map_err(|r| match r {
+    logic::rpc::check(&request, &targets).map_err(|r| match r {
         logic::rpc::Rejection::Method(m) => ApiError::forbidden(&format!("method {m} is not allowed")),
         logic::rpc::Rejection::Target => {
-            ApiError::forbidden("eth_call may only target the sub3 contract or the stablecoin")
+            ApiError::forbidden("eth_call may only target sub3's contracts or the stablecoin")
         }
         logic::rpc::Rejection::TooMany => ApiError::bad_request("at most 32 requests per batch"),
         logic::rpc::Rejection::Malformed => ApiError::bad_request("not a JSON-RPC request"),

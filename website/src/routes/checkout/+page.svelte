@@ -18,11 +18,29 @@
 		orderIdFor,
 		forgetOrderId,
 		PaidElsewhere,
+		ensureChain,
 		type Step
 	} from '#lib/dapp/pay.ts';
+	import {
+		accountOn,
+		authorizationFor,
+		forgetPayment,
+		isKeySignature,
+		paymentHeader,
+		purchaseUrl,
+		quoteCrossing,
+		rememberedPayment,
+		rememberPayment,
+		sameAccount,
+		sendPayment,
+		signAuthorization,
+		type Crossing,
+		type SameAccount
+	} from '#lib/dapp/crossing.ts';
 	import { balanceOf, getItem, membershipOf, orderOf } from '#lib/contract.ts';
 	import {
 		access as fetchAccess,
+		ApiError,
 		network,
 		product as fetchProduct,
 		type Access,
@@ -44,7 +62,10 @@
 		balanceUsd,
 		date,
 		isAddress,
+		longerForNoMore,
+		MAX_UNITS,
 		quote,
+		randomBytes32,
 		shortAddress,
 		usd
 	} from '#lib/format.ts';
@@ -63,8 +84,28 @@
 	let balance: bigint | undefined = $state();
 	let accessState: Access | null | undefined = $state();
 	let acknowledged = $state(false);
-	let step: Step | 'idle' | 'done' = $state('idle');
-	let paid: { action: Action; until?: number; credits?: bigint; tx?: Hex } | undefined = $state();
+	let step: Step | 'signing' | 'crossing' | 'idle' | 'done' = $state('idle');
+	// Paying with USDC on another network (INTERFACES.md §2.9): which way to pay is chosen (0: this network), what
+	// it takes there, the payer's balance there, and what the paying address is on both networks.
+	let chosen = $state(0);
+	let crossing: Crossing | undefined = $state();
+	let crossingIssue = $state('');
+	let sourceBalance: bigint | undefined = $state();
+	let account: SameAccount | undefined = $state();
+	let sameAddress = $state(false);
+	let pending = $state(false);
+	let waiting = $state(false);
+	let paid:
+		| {
+				action: Action;
+				until?: number;
+				credits?: bigint;
+				tx?: Hex;
+				/** Paid from another network: what was paid there in all, and where. */
+				total?: bigint;
+				on?: string;
+		  }
+		| undefined = $state();
 	const RETURN_SECONDS = 8;
 	let returnIn = $state(0);
 	let countdown: ReturnType<typeof setInterval> | undefined;
@@ -140,11 +181,57 @@
 	const dec = $derived(net?.decimals ?? 6);
 	const split = $derived(item && net ? quote(item.kind, price, units, dec) : undefined);
 	const credits = $derived(item ? BigInt(item.credits) * BigInt(units) : 0n);
-	const enough = $derived(balance !== undefined && !!split && balance >= split.total);
+	// Other networks to pay from. An upgrade is the member's own transaction on this network, so it has none.
+	const sources = $derived(net?.router && action !== 'upgrade' ? (net.sources ?? []) : []);
+	const source = $derived(chosen > 0 ? sources[chosen - 1] : undefined);
+	const payOptions = $derived(
+		net
+			? [
+					// Said only where there is a choice: this network's own payment crosses nothing.
+					sources.length ? { ...net, note: 'no extra fee' } : net,
+					...sources.map((s) => ({
+						...s,
+						testnet: net!.testnet,
+						note: `+$${usd(s.relayFee, s.decimals)}`
+					}))
+				]
+			: []
+	);
+	const crossingUrl = $derived(
+		source && prod && item && payer && beneficiary
+			? purchaseUrl(prod.product, item.key, {
+					user: beneficiary,
+					refund: payer,
+					units: item.kind === 'lifetime' ? 1 : units,
+					chainId: source.chainId
+				})
+			: ''
+	);
+	// A contract account pays from another network only where its address is known to be the same account on both:
+	// a refund arrives on this network at the paying address. Vela's accounts have one address on every network.
+	const accountBlocked = $derived(
+		account === 'different' || (account === 'one-side' && link?.kind !== 'vela')
+	);
+	const contractAccount = $derived(
+		link?.kind === 'vela' || account === 'same-contract' || account === 'one-side'
+	);
+	const enough = $derived(
+		source
+			? sourceBalance !== undefined && !!crossing && sourceBalance >= crossing.amount
+			: balance !== undefined && !!split && balance >= split.total
+	);
 	const canPay = $derived(
 		!!split &&
 			!!link &&
-			(recoverable || (!!action && enough && (action !== 'upgrade' || acknowledged)))
+			(source
+				? pending ||
+					(!!action &&
+						!!crossing &&
+						enough &&
+						account !== undefined &&
+						!accountBlocked &&
+						(!contractAccount || sameAddress))
+				: recoverable || (!!action && enough && (action !== 'upgrade' || acknowledged)))
 	);
 	// Not the action: a payment that went through turns a purchase into a renewal, and its retry must find the order.
 	const orderKey = $derived(
@@ -152,7 +239,10 @@
 			? `${net.chainId}:${net.contract}:${payer}:${prod.productId}:${item.itemId}:${beneficiary}:${units}`.toLowerCase()
 			: ''
 	);
+	const crossingKey = $derived(source && orderKey ? `${orderKey}:${source.chainId}` : '');
 	const tierChoices = $derived(item?.kind === 'tier' && fixedUnits === null ? [1, 12] : []);
+	// A link can ask for 10, 11, 22… months, which cost as much as the full year or more: the year is offered.
+	const fullYear = $derived(item?.kind === 'tier' ? longerForNoMore(units, MAX_UNITS) : null);
 	const packChoices = $derived(item?.kind === 'pack' && fixedUnits === null ? [1, 2, 5, 10] : []);
 
 	// The beneficiary's membership and lifetime items, from the latest block.
@@ -200,6 +290,80 @@
 		};
 	});
 
+	// The choice falls back to this network when the other one is no longer offered (an upgrade).
+	$effect(() => {
+		if (chosen > sources.length) chosen = 0;
+	});
+
+	// What paying from the chosen network takes, asked from the endpoint x402 clients use; and whether a payment
+	// signed for it earlier is still waiting for its answer.
+	$effect(() => {
+		const url = crossingUrl;
+		const chainId = source?.chainId;
+		const key = crossingKey;
+		crossing = undefined;
+		crossingIssue = '';
+		pending = !!key && !!rememberedPayment(key);
+		if (!url || !chainId || step !== 'idle') return;
+		let cancelled = false;
+		quoteCrossing(url, chainId)
+			.then((c) => {
+				if (!cancelled) crossing = c;
+			})
+			.catch((e) => {
+				if (!cancelled) crossingIssue = crossingMessage(e);
+			});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	// The payer's balance on the chosen network, and what the paying address is there and here.
+	$effect(() => {
+		const s = source;
+		const n = net;
+		const who = payer as Address | undefined;
+		sourceBalance = undefined;
+		account = undefined;
+		sameAddress = false;
+		if (!s || !n || !who) return;
+		let cancelled = false;
+		balanceOf(s, who)
+			.then((b) => {
+				if (!cancelled) sourceBalance = b;
+			})
+			.catch(() => {});
+		accountOn(n, s, who)
+			.then((a) => {
+				if (!cancelled) account = sameAccount(a);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	/** Why paying from another network did not go through, for the person. */
+	function crossingMessage(e: unknown): string {
+		const from = source?.name ?? 'the other network';
+		const here = net?.name ?? 'this network';
+		if (!(e instanceof ApiError)) return friendly(e);
+		const texts: Record<string, string> = {
+			crossing: e.message,
+			crossing_unavailable: `Paying from ${from} is not available right now. Nothing was charged. You can pay with ${net?.symbol ?? 'USDC'} on ${here}.`,
+			invalid_payment: `The payment was not accepted, and nothing was charged. Check that this wallet holds enough ${source?.symbol ?? 'USDC'} on ${from}, then try again.`,
+			factory_not_allowed: `Your smart account does not exist on ${from} yet and could not be created there. Nothing was charged. Use the account once on ${from}, or pay on ${here}.`,
+			refunded: `This could no longer be bought, so your payment was returned. It is now on ${here}, at the address you paid from, less the fee for carrying it.`,
+			terms_changed: 'The price or credits changed. Nothing was charged: check the new terms.',
+			item_inactive: 'This item is no longer on sale. Nothing was charged.',
+			already_owned: 'This account already owns it. Nothing was charged.',
+			tier_mismatch:
+				'Another tier is running for this account. Nothing was charged: the page shows what can be done.',
+			settlement_failed: 'The payment did not go through, and nothing was charged. Try again.'
+		};
+		return texts[e.code] ?? friendly(e);
+	}
+
 	async function linked(l: WalletLink) {
 		link = l;
 		error = '';
@@ -217,7 +381,129 @@
 			accessState = await fetchAccess(prod.product, beneficiary, 'latest').catch(() => accessState);
 	}
 
+	/**
+	 * Pays with USDC on another network: the wallet signs one transfer there (no transaction, no gas), sub3 carries
+	 * it across and buys the order here. One signature per payment: a signed payment without an answer is sent
+	 * again as it is, never signed anew.
+	 */
+	async function submitCrossing() {
+		if (!link || !net || !prod || !item || !site || !payer || !source) return;
+		if (!pending && (!action || !crossing)) return;
+		link.prepare?.();
+		error = '';
+		const n = net;
+		const s = source;
+		const p = prod;
+		const it = item;
+		const who = payer as Address;
+		const user = beneficiary as Address;
+		const count = it.kind === 'lifetime' ? 1 : units;
+		const key = crossingKey;
+		const context = site;
+		const l = link;
+		// What is paid there in all: known for a payment signed now, not for one remembered from before a reload.
+		let paidThere: bigint | undefined;
+		try {
+			let payment = rememberedPayment(key);
+			if (!payment) {
+				const quoted = crossing!;
+				paidThere = quoted.amount;
+				step = 'switching';
+				// A wallet signs for a network only while it is on it.
+				await ensureChain(l, s);
+				// The same wallet, the same address there? A smart wallet can hold another account on another network.
+				const there = ((await l.request('eth_accounts').catch(() => [])) as string[]).map((a) =>
+					a.toLowerCase()
+				);
+				if (there.length && !there.includes(who))
+					throw new Error(
+						`Your wallet uses another address on ${s.name} (${shortAddress(there[0])}). Paying from ${s.name} needs the same address on both networks: pay with ${n.symbol} on ${n.name} instead.`
+					);
+				step = 'signing';
+				const authorization = authorizationFor(
+					quoted.accepted,
+					who,
+					Math.floor(Date.now() / 1000),
+					randomBytes32()
+				);
+				const signature = await signAuthorization(l, quoted.accepted, authorization);
+				// A contract account's signature is taken only where the page could tell that the address is the same
+				// account here, and the person confirmed it: a refund arrives at this address on this network.
+				const key1 = await isKeySignature(quoted.accepted, authorization, signature);
+				if (!key1 && !(l.kind === 'vela' || account === 'same-contract') && !sameAddress)
+					throw new Error(
+						`This wallet is a smart account, and sub3 could not confirm that it has the same address on ${n.name}. Nothing was charged. Pay with ${n.symbol} on ${n.name} instead.`
+					);
+				payment = {
+					url: crossingUrl,
+					header: paymentHeader(quoted.accepted, authorization, signature)
+				};
+				rememberPayment(key, payment);
+				pending = true;
+			}
+			step = 'crossing';
+			waiting = false;
+			const order = await sendPayment(payment, () => (waiting = true));
+			forgetPayment(key);
+			pending = false;
+			if (order.user.toLowerCase() !== user || order.units !== count)
+				throw new Error('The order does not match this checkout.');
+			const done = (['purchase', 'renewal', 'upgrade'] as const).find((a) => a === order.action);
+			let until: number | undefined;
+			if (it.kind === 'tier') {
+				const [m] = await membershipOf(n, p.productId, user);
+				until = Number(m.end);
+			}
+			paid = {
+				action: done ?? 'purchase',
+				until,
+				credits: BigInt(order.credits),
+				tx: order.transaction ?? undefined,
+				total: paidThere,
+				on: s.name
+			};
+			step = 'done';
+			l.close?.();
+			const result: CheckoutResult = {
+				type: it.kind,
+				action: done ?? 'purchase',
+				product: p.product,
+				productId: p.productId,
+				item: it.key,
+				itemId: it.itemId,
+				user,
+				payer: order.payer,
+				orderId: order.orderId,
+				units: count,
+				txHash: order.transaction,
+				chainId: n.chainId,
+				contract: n.contract
+			};
+			if (context.mode !== 'direct') {
+				delivery = { context, result };
+				returnIn = RETURN_SECONDS;
+				countdown = setInterval(() => {
+					returnIn -= 1;
+					if (returnIn <= 0) returnToSite();
+				}, 1000);
+			}
+		} catch (e) {
+			step = 'idle';
+			// A refusal ends this payment. "On its way" does not: the same payment is sent again on the next click.
+			if (e instanceof ApiError && e.code !== 'crossing') {
+				forgetPayment(key);
+				pending = false;
+			}
+			error = crossingMessage(e);
+			await reload();
+		} finally {
+			// Back on this network, for whatever the person does next. Their choice if the wallet asks.
+			if (step !== 'done') ensureChain(l, n).catch(() => {});
+		}
+	}
+
 	async function submit() {
+		if (source) return submitCrossing();
 		if (!link || !net || !prod || !item || !site || !payer) return;
 		if (!action && !recoverable) return;
 		// A wallet in a window of its own (Vela) opens again, or comes forward, now — in the click, before any await.
@@ -314,19 +600,34 @@
 		}
 	}
 
-	const STEPS: [Step, string][] = [
-		['switching', 'Network'],
-		['approving', 'Approve'],
-		['paying', 'Pay'],
-		['confirming', 'Confirm']
-	];
+	const STEPS = $derived<[string, string][]>(
+		source
+			? [
+					['switching', 'Network'],
+					['signing', 'Sign'],
+					['crossing', 'Send']
+				]
+			: [
+					['switching', 'Network'],
+					['approving', 'Approve'],
+					['paying', 'Pay'],
+					['confirming', 'Confirm']
+				]
+	);
 	const stepIndex = $derived(STEPS.findIndex(([s]) => s === step));
-	const stepHint: Record<string, string> = {
+	const stepHint = $derived<Record<string, string>>({
 		switching: 'Switching your wallet’s network…',
 		approving: 'Approve the exact amount in your wallet.',
 		paying: 'Confirm the payment in your wallet.',
-		confirming: 'Waiting for the network to confirm…'
-	};
+		confirming: 'Waiting for the network to confirm…',
+		signing: `Sign the payment in your wallet. It is a signature, not a transaction: no gas is needed.`,
+		crossing: waiting
+			? `Your payment is on its way from ${source?.name ?? 'the other network'}. Keep this page open…`
+			: `Sending your payment from ${source?.name ?? 'the other network'} to ${net?.name ?? 'sub3'}: about ten seconds…`
+	});
+	/** What the chosen way to pay costs in all, and of it what carrying it across costs. */
+	const total = $derived(source ? crossing?.amount : split?.total);
+	const carrying = $derived(source && crossing && split ? crossing.amount - split.total : 0n);
 	const unitLabel = (n: number) =>
 		item?.kind === 'pack'
 			? `${n} ${n === 1 ? 'pack' : 'packs'}`
@@ -334,13 +635,15 @@
 				? '12 months'
 				: `${n} ${n === 1 ? 'month' : 'months'}`;
 	const payLabel = $derived(
-		recoverable
+		(source ? pending : recoverable)
 			? 'Check payment'
 			: action === 'upgrade'
-				? `Pay $${split ? usd(split.total, dec) : ''} and upgrade now`
-				: action === 'renewal'
-					? `Pay $${split ? usd(split.total, dec) : ''} to renew`
-					: `Pay $${split ? usd(split.total, dec) : ''}`
+				? `Pay $${total !== undefined ? usd(total, dec) : ''} and upgrade now`
+				: total === undefined
+					? 'Pay'
+					: action === 'renewal'
+						? `Pay $${usd(total, dec)} to renew`
+						: `Pay $${usd(total, dec)}`
 	);
 </script>
 
@@ -393,7 +696,13 @@
 				{#if split}
 					<div>
 						<dt>Paid</dt>
-						<dd>${usd(split.total, dec)} {net?.symbol}</dd>
+						<dd>
+							{#if paid.total !== undefined && paid.on}
+								${usd(paid.total, dec)} {net?.symbol} on {paid.on}
+							{:else}
+								${usd(split.total, dec)} {net?.symbol}
+							{/if}
+						</dd>
 					</div>
 				{/if}
 				{#if paid.tx && explorerBase}
@@ -476,6 +785,17 @@
 						{/each}
 					</div>
 				{/if}
+				{#if fullYear && split && step === 'idle' && !(decision && 'blocked' in decision)}
+					{@const year = quote('tier', price, fullYear, dec)}
+					<p class="hint small">
+						{fullYear} months cost {year.total < split.total
+							? `less: $${usd(year.total, dec)}`
+							: 'the same'}.
+						<button class="textlink" onclick={() => (units = fullYear)}
+							>Get {fullYear} months</button
+						>
+					</p>
+				{/if}
 				{#if action === 'renewal' && membership}
 					<p class="hint small">Renewal: the new time is added after {date(membership.end)}.</p>
 				{/if}
@@ -518,14 +838,32 @@
 							<dt>sub3 fee (1% + $0.05)</dt>
 							<dd>${usd(split.fee, dec)}</dd>
 						</div>
-						<div>
-							<dt>Network fee</dt>
-							<dd>from your wallet</dd>
-						</div>
-						<div class="total">
-							<dt>Total</dt>
-							<dd>${usd(split.total, dec)} {net.symbol}</dd>
-						</div>
+						{#if source}
+							<div>
+								<dt>Carried from {source.name} to {net.name}</dt>
+								<dd>{crossing ? `$${usd(carrying, dec)}` : '…'}</dd>
+							</div>
+							<div>
+								<dt>Network fee</dt>
+								<dd>none: you only sign</dd>
+							</div>
+							<div class="total">
+								<dt>Total</dt>
+								<dd>
+									{crossing ? `$${usd(crossing.amount, dec)}` : '…'}
+									{source.symbol} on {source.name}
+								</dd>
+							</div>
+						{:else}
+							<div>
+								<dt>Network fee</dt>
+								<dd>from your wallet</dd>
+							</div>
+							<div class="total">
+								<dt>Total</dt>
+								<dd>${usd(split.total, dec)} {net.symbol}</dd>
+							</div>
+						{/if}
 					</dl>
 				{/if}
 			</section>
@@ -533,7 +871,16 @@
 			<section class="step">
 				<h3>
 					Pay with
-					{#if net.explorer}
+					{#if source?.explorer}
+						<a
+							class="contract mono"
+							href="{source.explorer.replace(/\/$/, '')}/address/{source.token}"
+							target="_blank"
+							rel="external noreferrer"
+							title="{source.symbol} contract {source.token} on {source.name}"
+							>{shortAddress(source.token)} ↗</a
+						>
+					{:else if !source && net.explorer}
 						<a
 							class="contract mono"
 							href="{explorerBase}/address/{net.token}"
@@ -543,7 +890,18 @@
 						>
 					{/if}
 				</h3>
-				<PaymentAsset options={[net]} />
+				<PaymentAsset options={payOptions} bind:selected={chosen} />
+				{#if source}
+					<ul class="facts small">
+						<li>One signature in your wallet. No transaction, no gas.</li>
+						<li>Takes about 10 seconds.</li>
+						<li>A refund, if ever needed, arrives on {net.name} at the same address.</li>
+					</ul>
+				{:else if net.router && (net.sources ?? []).length && action === 'upgrade'}
+					<p class="hint small">
+						An upgrade is paid on {net.name} only: it is your own transaction there.
+					</p>
+				{/if}
 			</section>
 		</div>
 
@@ -620,12 +978,46 @@
 				</div>
 				<div class="row between small">
 					<span class="muted">Balance</span>
-					<span class:warn={balance !== undefined && !enough}
-						>{balance === undefined
-							? '…'
-							: `${balanceUsd(balance, dec)} ${net.symbol} on ${net.name}`}</span
-					>
+					{#if source}
+						<span class:warn={sourceBalance !== undefined && !!crossing && !enough}
+							>{sourceBalance === undefined
+								? '…'
+								: `${balanceUsd(sourceBalance, dec)} ${source.symbol} on ${source.name}`}</span
+						>
+					{:else}
+						<span class:warn={balance !== undefined && !enough}
+							>{balance === undefined
+								? '…'
+								: `${balanceUsd(balance, dec)} ${net.symbol} on ${net.name}`}</span
+						>
+					{/if}
 				</div>
+				{#if source && crossingIssue}
+					<p class="small warn">{crossingIssue}</p>
+				{/if}
+				{#if source && !pending && accountBlocked}
+					<p class="notice warn small">
+						This wallet is a smart account, and it is not the same account on {net.name} and on
+						{source.name}. A refund would arrive on {net.name} at an address it may not control, so paying
+						from {source.name} is not offered: choose {net.symbol} on {net.name}.
+					</p>
+				{:else if source && !pending && contractAccount && account !== undefined}
+					<div class="forfeit" role="group">
+						<div class="forfeit-body">
+							<strong>One address on both networks</strong>
+							<p>
+								This wallet is a smart account. You pay from
+								<span class="mono">{shortAddress(link.accounts[0])}</span> on {source.name}; if the
+								purchase cannot be made, your money is returned to the same address on {net.name}.
+								Make sure your wallet controls it there too.
+							</p>
+							<label class="ack"
+								><input type="checkbox" bind:checked={sameAddress} /> My wallet has this address on
+								{net.name}</label
+							>
+						</div>
+					</div>
+				{/if}
 				{#if forSomeoneElse}
 					<p class="notice warn small">
 						You are paying for another address: <span class="mono">{shortAddress(beneficiary)}</span
@@ -633,7 +1025,15 @@
 					</p>
 				{/if}
 
-				{#if !recoverable && action && balance !== undefined && !enough}
+				{#if source && !pending && action && crossing && sourceBalance !== undefined && !enough}
+					<p class="small warn">
+						Not enough {source.symbol} on {source.name}.
+						{#if net.testnet}Get test funds at
+							<a href="https://faucet.circle.com" target="_blank" rel="noreferrer"
+								>faucet.circle.com</a
+							>.{:else}Add funds, or pay on {net.name}.{/if}
+					</p>
+				{:else if !source && !recoverable && action && balance !== undefined && !enough}
 					<p class="small warn">
 						Not enough {net.symbol} on {net.name}.
 						{#if net.testnet}Get test funds at
@@ -758,6 +1158,40 @@
 	.hint {
 		margin: 10px 0 0;
 		color: var(--muted);
+	}
+	.facts {
+		margin: 12px 0 0;
+		padding: 0;
+		list-style: none;
+		color: var(--muted);
+		display: grid;
+		gap: 4px;
+	}
+	.facts li {
+		position: relative;
+		padding-left: 14px;
+	}
+	.facts li::before {
+		content: '';
+		position: absolute;
+		left: 2px;
+		top: 0.62em;
+		width: 4px;
+		height: 4px;
+		border-radius: 50%;
+		background: var(--line-strong);
+	}
+	.textlink {
+		display: inline;
+		width: auto;
+		height: auto;
+		padding: 0;
+		font: inherit;
+		color: var(--text);
+		text-decoration: underline;
+		background: none;
+		border: 0;
+		cursor: pointer;
 	}
 	.step > .split:first-child {
 		margin: 0;

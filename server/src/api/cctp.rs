@@ -93,6 +93,27 @@ pub fn amount_to_pay(total: u128, rate: u32, relay_fee: u128) -> Option<u128> {
     total.checked_add(total.checked_mul(rate)?.div_ceil(FEE_UNIT - rate))?.checked_add(2)?.checked_add(relay_fee)
 }
 
+/// What the relayer must be paid at least, of a configured crossing charge: the rest of the charge may go to
+/// CCTP's allowance, so that the payer's total stays a round amount.
+pub fn relay_floor(charge: u128) -> u128 {
+    charge * 9 / 10
+}
+
+/// What a payment on the source network comes to, in whole cents on top of `total`: `(paid, relay_fee)`.
+///
+/// The payer is charged `charge` for the crossing (a whole number of cents, such as $0.03), and that covers both
+/// the relayer and the allowance for CCTP, whose own fee is a share of the amount and never a round number. Where
+/// CCTP's share of a large payment would leave the relayer less than `relay_floor`, the charge grows by whole
+/// cents. `relay_fee` is what the relayer is paid on chain: the charge less the allowance.
+pub fn crossing_charge(total: u128, rate: u32, charge: u128, decimals: u8) -> Option<(u128, u128)> {
+    let burned = amount_to_pay(total, rate, 0)?;
+    let allowance = burned - total;
+    let cent = 10u128.checked_pow(u32::from(decimals).checked_sub(2)?)?;
+    let needed = allowance.checked_add(relay_floor(charge))?.div_ceil(cent).checked_mul(cent)?;
+    let charged = needed.max(charge);
+    Some((total.checked_add(charged)?, charged - allowance))
+}
+
 /// The least that arrives of `paid` when `relay_fee` is taken from it first and the crossing then keeps as much
 /// as `rate` allows (`Sub3Portal` allows `burned * rate / FEE_UNIT + 1`).
 pub fn arrives(paid: U256, rate: u32, relay_fee: U256) -> U256 {
@@ -277,6 +298,30 @@ mod tests {
             }
         }
         assert_eq!(arrives(U256::ZERO, 156_000, U256::ZERO), U256::ZERO);
+
+        // What the payer sees is in whole cents: $0.50 is $0.53 from Base, the relayer gets the 3 cents less the
+        // 81 units set aside for CCTP.
+        assert_eq!(crossing_charge(500_000, 156_000, 30_000, 6), Some((530_000, 29_919)));
+        assert_eq!(crossing_charge(10_000_000, 156_000, 30_000, 6), Some((10_030_000, 28_437)));
+        assert_eq!(crossing_charge(500_000, 0, 30_000, 6), Some((530_000, 29_998)));
+        // A large payment: CCTP's share no longer fits in the charge, which grows by whole cents.
+        assert_eq!(crossing_charge(100_000_000, 156_000, 30_000, 6), Some((100_050_000, 34_395)));
+        assert_eq!(crossing_charge(1_000_000_000, 39_000, 30_000, 6), Some((1_000_070_000, 30_996)));
+        // Other decimals: a cent is a cent.
+        assert_eq!(
+            crossing_charge(500_000_000_000_000_000, 0, 30_000_000_000_000_000, 18),
+            Some((530_000_000_000_000_000, 29_999_999_999_999_998))
+        );
+        // Always: the price arrives, the relayer gets at least its floor, and the charge is whole cents.
+        for total in [100_000u128, 123_456, 500_000, 9_999_999, 250_000_000, 5_000_000_000] {
+            for rate in [0u32, 39_000, 156_000, MAX_FEE_RATE] {
+                let (paid, relay) = crossing_charge(total, rate, 30_000, 6).unwrap();
+                assert!(arrives(U256::from(paid), rate, U256::from(relay)) >= U256::from(total), "{total} {rate}");
+                assert!(relay >= relay_floor(30_000), "{total} {rate}");
+                assert_eq!((paid - total) % 10_000, 0, "{total} {rate}");
+                assert!(paid - total >= 30_000);
+            }
+        }
     }
 
     #[test]

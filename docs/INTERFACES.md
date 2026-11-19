@@ -544,11 +544,11 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
   same `order`, to be paid with USDC on that network.
 
   ```json
-  { "scheme": "exact", "network": "eip155:84532", "asset": "0x036C…CF7e", "amount": "10031563", "payTo": "0x…",
+  { "scheme": "exact", "network": "eip155:84532", "asset": "0x036C…CF7e", "amount": "10030000", "payTo": "0x…",
     "maxTimeoutSeconds": 300,
     "extra": { "name": "USDC", "version": "2", "order": { "…": "the same order" },
                "transfer": { "recipient": "0x…", "feeRate": 156000, "refundTo": "0x…", "memoHash": "0x…",
-                             "relayTo": "0x…", "relayFee": "30000" } } }
+                             "relayTo": "0x…", "relayFee": "28437" } } }
   ```
 
   - `transfer` is the crossing: `recipient` is the order's deposit address on this environment's network;
@@ -556,11 +556,14 @@ shows it (`payer` is the router) plus `transaction`, and the x402 `PAYMENT-RESPO
     `refundTo` where it goes on the paying network if it cannot be sent (the payer, as for the order); `memoHash`
     the order's id (the portal logs the order with the crossing, so that anyone can finish the purchase);
     `relayFee` a fixed amount paid to `relayTo` (the relayer) on the paying network when the money is sent across.
-  - **What it costs.** `amount` is the order's total, plus the relay fee ($0.03 in the sandbox), plus the allowance
-    for CCTP. The relay fee is kept whether the order is then bought or refunded: carrying a payment costs gas on
-    two networks either way. What CCTP does not keep of its allowance is refunded to the order's `refundTo` on this
-    environment's network. A payment whose crossing names another relay fee or recipient than quoted is refused
-    (`invalid_payment`).
+  - **What it costs.** `amount` is the order's total plus a crossing charge in whole cents: $0.03 in the sandbox
+    (`relayFee` in `/v1/network` `sources`). The charge covers both the relayer and the allowance for CCTP, whose
+    own fee is a share of the amount; `transfer.relayFee`, what the relayer is paid on chain, is the charge less
+    that allowance. For a large payment, where CCTP's share would leave the relayer less than nine tenths of the
+    charge, the charge grows by whole cents. It is kept whether the order is then bought or refunded: carrying a
+    payment costs gas on two networks either way. What CCTP does not keep of its allowance (a few millionths of a
+    dollar) is refunded to the order's `refundTo` on this environment's network. A payment whose crossing pays the
+    relayer less than that, or pays someone else, is refused (`invalid_payment`).
   - `payTo` is the crossing's deposit address at the Sub3Portal on the paying network
     (`depositAddressOf(transfer)`). Money there can only be burned and minted to `recipient`, or go to `refundTo`.
   - Clients pay the first entry they can and do not look at balances: without `network` this environment's own
@@ -804,6 +807,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-19 | Preview (§2.9): what paying from another network adds is a whole number of cents ($0.03): the charge now covers CCTP's allowance too, and `transfer.relayFee` is the charge less that allowance |
 | 2026-11-19 | Preview: `/checkout` offers paying with USDC on a network in `sources` (§3.3); `sources` entries also give `symbol`, `decimals`, `relayFee`, `explorer` and `addEthereumChain`; the RPC proxy serves those networks and accepts the router as a target; `/router.abi.json` and `/portal.abi.json`; an undeployed smart account paying from a source is created through the factories allowed there. §2.9 says what "the same payment" is, what a 402 after a payment means, and what the $1 default limit of clients covers (found by an outside test of the docs) |
 | 2026-11-19 | Preview (§2.9): a payment made on another network pays a fixed relay fee there (`transfer` gains `relayTo` and `relayFee`; `amount` includes it), so that payments which end in a refund cannot be used to spend the relayer's gas; whether the order can still be bought is asked again before the money is sent across (409 as for a quote). New Sub3Portal `0xE4b3…d6F8` on Base Sepolia |
 | 2026-11-19 | §1 corrected to match the contract (no behaviour changed; found in the review of Sub3Checkout, `docs/history/2026-11-19-x402-review.md`): before `initialize` a purchase reverts with `UnknownProduct`, not `NotInitialized`; `merchantsOf` can reorder on a transfer; `TermsChanged` covers the price and a pack's credits only; tokens sent to the contract stay there; 10 and 11 months cost as much as 12; a stranger can pay a tier for a user |

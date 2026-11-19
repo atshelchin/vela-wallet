@@ -81,6 +81,13 @@ fn user_operations_harmful_and_harmless() {
                 "{id}: {:?}",
                 fact("Validation")
             );
+            // Said as refused, never as validation not run.
+            let notes: Vec<&str> = sim.unsupported.iter().map(|u| u.title.as_str()).collect();
+            assert!(
+                notes.contains(&"Refused by the EntryPoint, then run without it")
+                    && !notes.contains(&"Validation not run"),
+                "{id}: {notes:?}"
+            );
         }
         println!(
             "USEROP {id:<18} [{}] skipped {:?} outcome {:?}; raised: {:?}",

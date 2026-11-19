@@ -426,6 +426,9 @@ pub struct Simulation {
     /// Of those, read first because the node's access list for the calls
     /// named them (`eth_createAccessList`): which state to read, never a value.
     pub listed: usize,
+    /// Which RPCs gave the access lists (yours or elume's, never a public
+    /// one), each once, in the order they first answered.
+    pub listed_by: Vec<RpcUsed>,
     /// Just before a transaction: where, and what was laid over the state.
     pub position: Option<Arc<Position>>,
     pub result: Result<Report, String>,
@@ -716,6 +719,7 @@ impl Simulation {
             rounds: 0,
             reads: 0,
             listed: 0,
+            listed_by: Vec::new(),
             position: None,
             result: Err("not run".into()),
         }
@@ -865,8 +869,12 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
             .iter()
             .map(|call| access_list(self.ctx, &own, call, &pin, &overrides));
         let mut needs: Vec<Need> = Vec::new();
+        let mut by: Vec<RpcUsed> = Vec::new();
         for (call, list) in asked.iter().zip(futures::future::join_all(lists).await) {
-            let Some(list) = list else { continue };
+            let Some((list, rpc)) = list else { continue };
+            if !by.contains(&rpc) {
+                by.push(rpc);
+            }
             // The list leaves out the sender and the callee: warm already.
             needs.push(Need::Account(call.from));
             needs.extend(call.to.map(Need::Account));
@@ -894,6 +902,7 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
         let _ = fetch(self.ctx, self.rpcs, self.pre, &needs, &self.env.state).await;
         self.sim.reads += needs.len();
         self.sim.listed = needs.len();
+        self.sim.listed_by = by;
     }
 
     /// Runs until a run needs nothing new. Any failed read, or a limit, fails.
@@ -1114,7 +1123,7 @@ async fn access_list<Eff: CheckEffects, Ev: Send + 'static>(
     call: &Call,
     pin: &Value,
     overrides: &Value,
-) -> Option<Vec<Need>> {
+) -> Option<(Vec<Need>, RpcUsed)> {
     let mut tx = json!({
         "from": value::hex(&call.from),
         "value": format!("0x{}", call.value.to_str_radix(16)),
@@ -1134,8 +1143,8 @@ async fn access_list<Eff: CheckEffects, Ev: Send + 'static>(
         };
         async move { rpcs.call(ctx, "eth_createAccessList", &params).await }
     };
-    let answer = match ask(overrides).await {
-        Ok((json, _)) => json,
+    let (answer, rpc) = match ask(overrides).await {
+        Ok(answered) => answered,
         Err(e) if e.attempts.iter().any(|a| a.contains("insufficient funds")) => {
             let mut funded = overrides.clone();
             let from = value::hex(&call.from);
@@ -1143,7 +1152,7 @@ async fn access_list<Eff: CheckEffects, Ev: Send + 'static>(
                 funded[&from] = json!({});
             }
             funded[&from]["balance"] = json!(format!("0x{:x}", u128::MAX));
-            ask(&funded).await.ok()?.0
+            ask(&funded).await.ok()?
         }
         Err(_) => return None,
     };
@@ -1161,7 +1170,7 @@ async fn access_list<Eff: CheckEffects, Ev: Send + 'static>(
             needs.push(Need::Storage(account, slot));
         }
     }
-    Some(needs)
+    Some((needs, rpc))
 }
 
 fn failure(e: &RpcFailure) -> String {

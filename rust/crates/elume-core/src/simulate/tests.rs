@@ -1231,6 +1231,11 @@ fn an_access_list_reads_first_what_would_take_too_many_rounds() {
         CHASE + 1 + 2,
         "the listed slots, the sender and CHASER"
     );
+    assert_eq!(
+        sim.listed_by,
+        vec![RpcUsed::Private],
+        "named as elume's RPC"
+    );
     // Asked of the node with the call itself, on the pinned block.
     let log = node.log.borrow();
     let (_, params) = log

@@ -310,8 +310,18 @@ fn describe(
         sim.reads,
         if sim.listed > 0 {
             format!(
-                ", {} of them read first because the RPC's access list for the call named them",
-                sim.listed
+                ", {} of them read first because an access list for the calls named them (the calls sent for \
+                 it to {} only, never to a public RPC)",
+                sim.listed,
+                if sim.listed_by.is_empty() {
+                    "your RPC or elume's".to_owned()
+                } else {
+                    sim.listed_by
+                        .iter()
+                        .map(rpc_name)
+                        .collect::<Vec<_>>()
+                        .join(" and ")
+                }
             )
         } else {
             String::new()
@@ -1220,6 +1230,14 @@ fn unsupported(
                      also its beneficiary, so the EntryPoint's validation (signature, nonce, prefund, paymaster), \
                      execution and postOp run as on chain. Gas is priced with no base fee here, so the fees it pays \
                      differ; a bundler's other operations in the same bundle are not run.",
+                );
+            } else if matches!(p.validation, Some(super::UserOpValidation::Failed(_))) {
+                p.unsupported(
+                    "Refused by the EntryPoint, then run without it",
+                    "The EntryPoint refused this operation (see Validation): sent as it is, it would not execute, \
+                     unless what failed here is something only a bundler supplies. What is shown is the account's \
+                     call run directly, without validateUserOp, prefund or paymaster: what the call would do if it \
+                     were executed, not what sending this operation does.",
                 );
             } else {
                 p.unsupported(

@@ -186,7 +186,8 @@ once; run again, until a run needs nothing new. Only that run counts.
   pinned like any other), and a list that fails, is wrong or is missing
   changes nothing but the reads. The round and read limits count only what
   the runs ask for, so a list cannot make incomplete a simulation that
-  would otherwise finish. "Run in" says how many reads it named.
+  would otherwise finish. "Run in" says how many reads it named, and which
+  RPC gave the list.
 - **Kept apart in the output:** facts (where it ran, each call's outcome);
   observed state changes (native balances from the state, token balances by
   `balanceOf` before and after); token movements as events report them;
@@ -555,7 +556,10 @@ What a simulation does not model, each also stated in Inspect's output:
   ETH the account pays the EntryPoint and the bundler is its gas, not an
   asset leaving. Where the EntryPoint refuses it (`FailedOp`: a signature
   that is not for this operation, a paymaster that takes only bundlers it
-  allows), the output says why and falls back to the approximation below.
+  allows), the output says why and falls back to the approximation below,
+  noted as "Refused by the EntryPoint, then run without it": sent as it is,
+  the operation would not execute, and what is shown is what its call would
+  do if it were.
   Otherwise, run as the EntryPoint calling the account with its
   `callData`: `msg.sender` is right, `tx.origin` is the EntryPoint rather than
   the bundler, and `callGasLimit` is not applied. Not run: `validateUserOp`

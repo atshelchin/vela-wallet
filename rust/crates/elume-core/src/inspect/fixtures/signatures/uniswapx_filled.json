@@ -1,0 +1,1721 @@
+{
+ "heads": {
+  "1": 26447451,
+  "42161": 525544548
+ },
+ "cases": [
+  {
+   "reactor": "ExclusiveDutchOrderReactor",
+   "chainId": 1,
+   "tx": "0x0a58a7d4ec3e1308a30ad44bfa97adeaf1281a87ec98e41ab59a86a8d9d4113f",
+   "block": 26447385,
+   "signer": "0x98467245f9df937cba2218ce3b68f0ca54c81269",
+   "digest": "0x7d21f88770385a7ccacbcde09897793626badcbe0fa1c8810ddf534a502a5619",
+   "orderHash": "0x61828c5960b3e3a5cb3f40aa572a0ba8eb8ac0846ef437660b2edef10c726e00",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "ExclusiveDutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "ExclusiveDutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "decayStartTime",
+       "type": "uint256"
+      },
+      {
+       "name": "decayEndTime",
+       "type": "uint256"
+      },
+      {
+       "name": "exclusiveFiller",
+       "type": "address"
+      },
+      {
+       "name": "exclusivityOverrideBps",
+       "type": "uint256"
+      },
+      {
+       "name": "inputToken",
+       "type": "address"
+      },
+      {
+       "name": "inputStartAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "inputEndAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "outputs",
+       "type": "DutchOutput[]"
+      }
+     ],
+     "DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "endAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 1,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+      "amount": "20000000"
+     },
+     "spender": "0x6000da47483062A0D734Ba3dc7576Ce6A0B645C4",
+     "nonce": "1993352442880795275511718983704539452496667677826251852538187844415868620289",
+     "deadline": "1826603450",
+     "witness": {
+      "info": {
+       "reactor": "0x6000da47483062A0D734Ba3dc7576Ce6A0B645C4",
+       "swapper": "0x98467245f9df937CBa2218ce3b68f0ca54c81269",
+       "nonce": "1993352442880795275511718983704539452496667677826251852538187844415868620289",
+       "deadline": "1826603450",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "decayStartTime": "1795067450",
+      "decayEndTime": "1795067450",
+      "exclusiveFiller": "0x0000000000000000000000000000000000000000",
+      "exclusivityOverrideBps": "0",
+      "inputToken": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+      "inputStartAmount": "20000000",
+      "inputEndAmount": "20000000",
+      "outputs": [
+       {
+        "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "startAmount": "20000000",
+        "endAmount": "20000000",
+        "recipient": "0x98467245f9df937CBa2218ce3b68f0ca54c81269"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "reactor": "ExclusiveDutchOrderReactor",
+   "chainId": 1,
+   "tx": "0x3219a931ebe24ed7c0c25479d2740d5aa3f53a10ee0265d191155bebb66ae145",
+   "block": 26447156,
+   "signer": "0x8b3099f83621faea7997688735b35eb1a6713078",
+   "digest": "0xca8b60bca05206874667c352ecaf14391d62e41eb0029e6dcac098224a82148e",
+   "orderHash": "0xa67de96c8bd85fafb19060f7d0b09ae9385ec0c7f8833ae385f9fef88d68e9ba",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "ExclusiveDutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "ExclusiveDutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "decayStartTime",
+       "type": "uint256"
+      },
+      {
+       "name": "decayEndTime",
+       "type": "uint256"
+      },
+      {
+       "name": "exclusiveFiller",
+       "type": "address"
+      },
+      {
+       "name": "exclusivityOverrideBps",
+       "type": "uint256"
+      },
+      {
+       "name": "inputToken",
+       "type": "address"
+      },
+      {
+       "name": "inputStartAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "inputEndAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "outputs",
+       "type": "DutchOutput[]"
+      }
+     ],
+     "DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "endAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 1,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "amount": "8003589213783546671"
+     },
+     "spender": "0x6000da47483062A0D734Ba3dc7576Ce6A0B645C4",
+     "nonce": "1993354386936871500610412978569837850077662625359286011906362002524456985355",
+     "deadline": "1795672345",
+     "witness": {
+      "info": {
+       "reactor": "0x6000da47483062A0D734Ba3dc7576Ce6A0B645C4",
+       "swapper": "0x8b3099F83621fAEa7997688735b35Eb1a6713078",
+       "nonce": "1993354386936871500610412978569837850077662625359286011906362002524456985355",
+       "deadline": "1795672345",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "decayStartTime": "1795067545",
+      "decayEndTime": "1795067545",
+      "exclusiveFiller": "0x0000000000000000000000000000000000000000",
+      "exclusivityOverrideBps": "0",
+      "inputToken": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "inputStartAmount": "8003589213783546671",
+      "inputEndAmount": "8003589213783546671",
+      "outputs": [
+       {
+        "token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+        "startAmount": "14384210606",
+        "endAmount": "14384210606",
+        "recipient": "0x8b3099F83621fAEa7997688735b35Eb1a6713078"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "reactor": "ExclusiveDutchOrderReactor",
+   "chainId": 1,
+   "tx": "0xf104cab1e1b3a7a592eac4d855c5b40bbfd78a1d07f3c5f6da81bbf68835c326",
+   "block": 26446826,
+   "signer": "0x4d76e2943d04643b985a80c714f7f6b1f6fb0bbc",
+   "digest": "0x225542c7e21e61b417f1968aad70f02960547fba21b9f83e8de63750e8cd6d11",
+   "orderHash": "0x363a14347d2747f80d6189d03199824d6e7b9517431d4bab1a6e2c157d45d987",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "ExclusiveDutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "ExclusiveDutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "decayStartTime",
+       "type": "uint256"
+      },
+      {
+       "name": "decayEndTime",
+       "type": "uint256"
+      },
+      {
+       "name": "exclusiveFiller",
+       "type": "address"
+      },
+      {
+       "name": "exclusivityOverrideBps",
+       "type": "uint256"
+      },
+      {
+       "name": "inputToken",
+       "type": "address"
+      },
+      {
+       "name": "inputStartAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "inputEndAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "outputs",
+       "type": "DutchOutput[]"
+      }
+     ],
+     "DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "endAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 1,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599",
+      "amount": "2000000"
+     },
+     "spender": "0x6000da47483062A0D734Ba3dc7576Ce6A0B645C4",
+     "nonce": "1993350945886347052748786702677690798842699503210696543959042970258463560202",
+     "deadline": "1795650305",
+     "witness": {
+      "info": {
+       "reactor": "0x6000da47483062A0D734Ba3dc7576Ce6A0B645C4",
+       "swapper": "0x4D76E2943D04643b985a80C714f7f6b1f6FB0Bbc",
+       "nonce": "1993350945886347052748786702677690798842699503210696543959042970258463560202",
+       "deadline": "1795650305",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "decayStartTime": "1795045505",
+      "decayEndTime": "1795045505",
+      "exclusiveFiller": "0x0000000000000000000000000000000000000000",
+      "exclusivityOverrideBps": "0",
+      "inputToken": "0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599",
+      "inputStartAmount": "2000000",
+      "inputEndAmount": "2000000",
+      "outputs": [
+       {
+        "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "startAmount": "1274094000",
+        "endAmount": "1274094000",
+        "recipient": "0x4D76E2943D04643b985a80C714f7f6b1f6FB0Bbc"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "reactor": "V2DutchOrderReactor",
+   "chainId": 1,
+   "tx": "0x13c3b14fbba7fe6d5767bf32606f25e8739999298f7549fbb2217b8ba62b3cc2",
+   "block": 26447434,
+   "signer": "0xec0693211fd9977ba93933c8151d49605d89b59b",
+   "digest": "0x9b927cf3f1ab42aaa27290702f20e8a378a961e160bcd4b9cae38e8e07d9b821",
+   "orderHash": "0x5f269cb6b07bb5a4f856c1615f77ada0d72c91763c15ff4f317d877cf0fa6f95",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "V2DutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "V2DutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "cosigner",
+       "type": "address"
+      },
+      {
+       "name": "baseInputToken",
+       "type": "address"
+      },
+      {
+       "name": "baseInputStartAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "baseInputEndAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "baseOutputs",
+       "type": "DutchOutput[]"
+      }
+     ],
+     "DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "endAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 1,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+      "amount": "22662707394"
+     },
+     "spender": "0x00000011F84B9aa48e5f8aA8B9897600006289Be",
+     "nonce": "21067521325094591701347108427788556891567582453866003738869420735382770065413",
+     "deadline": "1795071165",
+     "witness": {
+      "info": {
+       "reactor": "0x00000011F84B9aa48e5f8aA8B9897600006289Be",
+       "swapper": "0xec0693211fD9977ba93933c8151D49605D89b59b",
+       "nonce": "21067521325094591701347108427788556891567582453866003738869420735382770065413",
+       "deadline": "1795071165",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "cosigner": "0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180",
+      "baseInputToken": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+      "baseInputStartAmount": "22662707394",
+      "baseInputEndAmount": "22662707394",
+      "baseOutputs": [
+       {
+        "token": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+        "startAmount": "12544264327318387687",
+        "endAmount": "12531720062991069298",
+        "recipient": "0xec0693211fD9977ba93933c8151D49605D89b59b"
+       },
+       {
+        "token": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+        "startAmount": "1254551887920630",
+        "endAmount": "1253297336032710",
+        "recipient": "0xFb79eBa7fbE8Df42E5e4551BEc542C53Fa817804"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "reactor": "V2DutchOrderReactor",
+   "chainId": 1,
+   "tx": "0x34a19c7c0c4aa4f2b0b6c45c68df0f9d1f287fce27d25ef0c8256d177056cf91",
+   "block": 26447422,
+   "signer": "0x4bf88f89e2fd4253e37350aee1c128855ec0221d",
+   "digest": "0x7feb58cda7191dfe74ac803e250ced8876894b78fe597ec28d50dd323e01bb6a",
+   "orderHash": "0x6dd1f167135b89985b98c6bb22524d99850c3de852310c472b8b42314c0531a2",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "V2DutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "V2DutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "cosigner",
+       "type": "address"
+      },
+      {
+       "name": "baseInputToken",
+       "type": "address"
+      },
+      {
+       "name": "baseInputStartAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "baseInputEndAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "baseOutputs",
+       "type": "DutchOutput[]"
+      }
+     ],
+     "DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "endAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 1,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "amount": "100000000150"
+     },
+     "spender": "0x00000011F84B9aa48e5f8aA8B9897600006289Be",
+     "nonce": "14167421943087868272225283559206763819930181933189085264168912518878769753880",
+     "deadline": "1795071030",
+     "witness": {
+      "info": {
+       "reactor": "0x00000011F84B9aa48e5f8aA8B9897600006289Be",
+       "swapper": "0x4bf88f89E2fd4253e37350aeE1c128855ec0221D",
+       "nonce": "14167421943087868272225283559206763819930181933189085264168912518878769753880",
+       "deadline": "1795071030",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "cosigner": "0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180",
+      "baseInputToken": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "baseInputStartAmount": "100000000150",
+      "baseInputEndAmount": "100000000150",
+      "baseOutputs": [
+       {
+        "token": "0x56072C95FAA701256059aa122697B133aDEd9279",
+        "startAmount": "2029876722070546714478588",
+        "endAmount": "2019727338460193980906195",
+        "recipient": "0x4bf88f89E2fd4253e37350aeE1c128855ec0221D"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "reactor": "V2DutchOrderReactor",
+   "chainId": 1,
+   "tx": "0x4e4ddbb10acf54646d42e9cd82ca8f5923c18006c7b1630e7f02312a699219ed",
+   "block": 26447422,
+   "signer": "0x8c4c47db270d69d0244063c614d3b2a759aa5b99",
+   "digest": "0x8867cde25b52360734463f516928d061b729128d91f396f5eed21a6bae8c2728",
+   "orderHash": "0x6481f27d815e024a8528f60afcdc88e5304e57001ce644a670d6fe3cd24130e8",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "V2DutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "V2DutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "cosigner",
+       "type": "address"
+      },
+      {
+       "name": "baseInputToken",
+       "type": "address"
+      },
+      {
+       "name": "baseInputStartAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "baseInputEndAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "baseOutputs",
+       "type": "DutchOutput[]"
+      }
+     ],
+     "DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "endAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 1,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "amount": "35820000"
+     },
+     "spender": "0x00000011F84B9aa48e5f8aA8B9897600006289Be",
+     "nonce": "1993351008870862817050918677941248507771539027225103137746348551059717092687",
+     "deadline": "1795071030",
+     "witness": {
+      "info": {
+       "reactor": "0x00000011F84B9aa48e5f8aA8B9897600006289Be",
+       "swapper": "0x8c4C47Db270D69D0244063C614D3b2A759aA5B99",
+       "nonce": "1993351008870862817050918677941248507771539027225103137746348551059717092687",
+       "deadline": "1795071030",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "cosigner": "0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180",
+      "baseInputToken": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "baseInputStartAmount": "35820000",
+      "baseInputEndAmount": "35820000",
+      "baseOutputs": [
+       {
+        "token": "0x232CE3bd40fCd6f80f3d55A522d03f25Df784Ee2",
+        "startAmount": "12084940676870689103",
+        "endAmount": "12024515973486335658",
+        "recipient": "0x8c4C47Db270D69D0244063C614D3b2A759aA5B99"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "reactor": "V3DutchOrderReactor",
+   "chainId": 42161,
+   "tx": "0xc9476c646f046a45b790c4beeb7d25a2984b239e84c9f2cf0d78f8c6ee2bc36b",
+   "block": 525540719,
+   "signer": "0xa1dbf7151e6c63879885d6791939ee998f02b685",
+   "digest": "0x922d8e0cefe5124914c35d5dd36243ebf822987462eaf1fb22b033ae46f2954c",
+   "orderHash": "0x0e30b143ea80293e843c54a94b0ac9f7f5e7dd3f8fe9d8a1ef1c7cd1661d0083",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "V3DutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "V3DutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "cosigner",
+       "type": "address"
+      },
+      {
+       "name": "startingBaseFee",
+       "type": "uint256"
+      },
+      {
+       "name": "baseInput",
+       "type": "V3DutchInput"
+      },
+      {
+       "name": "baseOutputs",
+       "type": "V3DutchOutput[]"
+      }
+     ],
+     "V3DutchInput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "curve",
+       "type": "NonlinearDutchDecay"
+      },
+      {
+       "name": "maxAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "adjustmentPerGweiBaseFee",
+       "type": "uint256"
+      }
+     ],
+     "V3DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "curve",
+       "type": "NonlinearDutchDecay"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      },
+      {
+       "name": "minAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "adjustmentPerGweiBaseFee",
+       "type": "uint256"
+      }
+     ],
+     "NonlinearDutchDecay": [
+      {
+       "name": "relativeBlocks",
+       "type": "uint256"
+      },
+      {
+       "name": "relativeAmounts",
+       "type": "int256[]"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 42161,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+      "amount": "9694000000"
+     },
+     "spender": "0xB274d5F4b833b61B340b654d600A864fB604a87c",
+     "nonce": "72854277510314528132274367082744573241394350419092240793964539924774618285319",
+     "deadline": "1795070334",
+     "witness": {
+      "info": {
+       "reactor": "0xB274d5F4b833b61B340b654d600A864fB604a87c",
+       "swapper": "0xa1DbF7151e6c63879885d6791939eE998F02b685",
+       "nonce": "72854277510314528132274367082744573241394350419092240793964539924774618285319",
+       "deadline": "1795070334",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "cosigner": "0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180",
+      "startingBaseFee": "0",
+      "baseInput": {
+       "token": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+       "startAmount": "9694000000",
+       "curve": {
+        "relativeBlocks": "32",
+        "relativeAmounts": [
+         "0"
+        ]
+       },
+       "maxAmount": "9694000000",
+       "adjustmentPerGweiBaseFee": "0"
+      },
+      "baseOutputs": [
+       {
+        "token": "0x912CE59144191C1204E64559FE8253a0e49E6548",
+        "startAmount": "75663552808433211555604",
+        "curve": {
+         "relativeBlocks": "32",
+         "relativeAmounts": [
+          "1891588820210830288891"
+         ]
+        },
+        "recipient": "0xa1DbF7151e6c63879885d6791939eE998F02b685",
+        "minAmount": "73771963988222381266713",
+        "adjustmentPerGweiBaseFee": "0"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "reactor": "V3DutchOrderReactor",
+   "chainId": 42161,
+   "tx": "0x56ea04e850260ba30f35990891c3b86eb6da9ffefd2cf1d57978699e67c7384b",
+   "block": 525540007,
+   "signer": "0x8306b73c4e87f0490beac998d37bfc56f182ab51",
+   "digest": "0x0d0830459202318c3d09408cf1a8bb487bc857064b4351a28a276b62ab54ba6b",
+   "orderHash": "0xf295a06b5f4fba3e6e098152f766b948f1fbf5cc664e5285671ce712e2b483d0",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "V3DutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "V3DutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "cosigner",
+       "type": "address"
+      },
+      {
+       "name": "startingBaseFee",
+       "type": "uint256"
+      },
+      {
+       "name": "baseInput",
+       "type": "V3DutchInput"
+      },
+      {
+       "name": "baseOutputs",
+       "type": "V3DutchOutput[]"
+      }
+     ],
+     "V3DutchInput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "curve",
+       "type": "NonlinearDutchDecay"
+      },
+      {
+       "name": "maxAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "adjustmentPerGweiBaseFee",
+       "type": "uint256"
+      }
+     ],
+     "V3DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "curve",
+       "type": "NonlinearDutchDecay"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      },
+      {
+       "name": "minAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "adjustmentPerGweiBaseFee",
+       "type": "uint256"
+      }
+     ],
+     "NonlinearDutchDecay": [
+      {
+       "name": "relativeBlocks",
+       "type": "uint256"
+      },
+      {
+       "name": "relativeAmounts",
+       "type": "int256[]"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 42161,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+      "amount": "12373245738"
+     },
+     "spender": "0xB274d5F4b833b61B340b654d600A864fB604a87c",
+     "nonce": "1993355018289999111742142730939770993268453388995483254574481545876292562177",
+     "deadline": "1795070134",
+     "witness": {
+      "info": {
+       "reactor": "0xB274d5F4b833b61B340b654d600A864fB604a87c",
+       "swapper": "0x8306B73c4e87F0490BeAc998D37bfc56f182Ab51",
+       "nonce": "1993355018289999111742142730939770993268453388995483254574481545876292562177",
+       "deadline": "1795070134",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "cosigner": "0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180",
+      "startingBaseFee": "0",
+      "baseInput": {
+       "token": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+       "startAmount": "12373245738",
+       "curve": {
+        "relativeBlocks": "32",
+        "relativeAmounts": [
+         "0"
+        ]
+       },
+       "maxAmount": "12373245738",
+       "adjustmentPerGweiBaseFee": "0"
+      },
+      "baseOutputs": [
+       {
+        "token": "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+        "startAmount": "12356082695",
+        "curve": {
+         "relativeBlocks": "32",
+         "relativeAmounts": [
+          "308902067"
+         ]
+        },
+        "recipient": "0x8306B73c4e87F0490BeAc998D37bfc56f182Ab51",
+        "minAmount": "12047180628",
+        "adjustmentPerGweiBaseFee": "0"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "reactor": "V3DutchOrderReactor",
+   "chainId": 42161,
+   "tx": "0x79bbd320ec4e36af16032842693d07d8726fb1c15841e188755bc95d952763d3",
+   "block": 525538752,
+   "signer": "0x8833a59acbc1f82d471ab2d874b1f1465f1d7a37",
+   "digest": "0xde4fa180b72fe0c891a5da593ce38cdb9a91fb0e35610b65c960748787ce35ef",
+   "orderHash": "0x08851b2e7870f94f1b58d763ee42c5a5b19d2100d8b273750bbb3588523b56d6",
+   "fillOrderHash": true,
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "PermitWitnessTransferFrom": [
+      {
+       "name": "permitted",
+       "type": "TokenPermissions"
+      },
+      {
+       "name": "spender",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "witness",
+       "type": "V3DutchOrder"
+      }
+     ],
+     "TokenPermissions": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "amount",
+       "type": "uint256"
+      }
+     ],
+     "V3DutchOrder": [
+      {
+       "name": "info",
+       "type": "OrderInfo"
+      },
+      {
+       "name": "cosigner",
+       "type": "address"
+      },
+      {
+       "name": "startingBaseFee",
+       "type": "uint256"
+      },
+      {
+       "name": "baseInput",
+       "type": "V3DutchInput"
+      },
+      {
+       "name": "baseOutputs",
+       "type": "V3DutchOutput[]"
+      }
+     ],
+     "V3DutchInput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "curve",
+       "type": "NonlinearDutchDecay"
+      },
+      {
+       "name": "maxAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "adjustmentPerGweiBaseFee",
+       "type": "uint256"
+      }
+     ],
+     "V3DutchOutput": [
+      {
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "name": "startAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "curve",
+       "type": "NonlinearDutchDecay"
+      },
+      {
+       "name": "recipient",
+       "type": "address"
+      },
+      {
+       "name": "minAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "adjustmentPerGweiBaseFee",
+       "type": "uint256"
+      }
+     ],
+     "NonlinearDutchDecay": [
+      {
+       "name": "relativeBlocks",
+       "type": "uint256"
+      },
+      {
+       "name": "relativeAmounts",
+       "type": "int256[]"
+      }
+     ],
+     "OrderInfo": [
+      {
+       "name": "reactor",
+       "type": "address"
+      },
+      {
+       "name": "swapper",
+       "type": "address"
+      },
+      {
+       "name": "nonce",
+       "type": "uint256"
+      },
+      {
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "name": "additionalValidationContract",
+       "type": "address"
+      },
+      {
+       "name": "additionalValidationData",
+       "type": "bytes"
+      }
+     ]
+    },
+    "primaryType": "PermitWitnessTransferFrom",
+    "domain": {
+     "name": "Permit2",
+     "chainId": 42161,
+     "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    },
+    "message": {
+     "permitted": {
+      "token": "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+      "amount": "212783000000"
+     },
+     "spender": "0xB274d5F4b833b61B340b654d600A864fB604a87c",
+     "nonce": "1993351060817335650365736583256055745172000547130442000443310088879465467651",
+     "deadline": "1795069735",
+     "witness": {
+      "info": {
+       "reactor": "0xB274d5F4b833b61B340b654d600A864fB604a87c",
+       "swapper": "0x8833a59acBC1F82d471AB2D874b1f1465f1D7A37",
+       "nonce": "1993351060817335650365736583256055745172000547130442000443310088879465467651",
+       "deadline": "1795069735",
+       "additionalValidationContract": "0x0000000000000000000000000000000000000000",
+       "additionalValidationData": "0x"
+      },
+      "cosigner": "0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180",
+      "startingBaseFee": "0",
+      "baseInput": {
+       "token": "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",
+       "startAmount": "212783000000",
+       "curve": {
+        "relativeBlocks": "32",
+        "relativeAmounts": [
+         "0"
+        ]
+       },
+       "maxAmount": "212783000000",
+       "adjustmentPerGweiBaseFee": "0"
+      },
+      "baseOutputs": [
+       {
+        "token": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+        "startAmount": "212083931302",
+        "curve": {
+         "relativeBlocks": "32",
+         "relativeAmounts": [
+          "5302098283"
+         ]
+        },
+        "recipient": "0x8833a59acBC1F82d471AB2D874b1f1465f1D7A37",
+        "minAmount": "206781833019",
+        "adjustmentPerGweiBaseFee": "0"
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

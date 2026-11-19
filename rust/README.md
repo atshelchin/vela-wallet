@@ -631,15 +631,24 @@ shows about it, and what stays unknown, each with its basis
   signed**.
 - **The format**, recognized only by its exact `encodeType`: EIP-2612 and
   DAI permits; Permit2 `PermitSingle`, `PermitBatch`, `PermitTransferFrom`,
-  `PermitBatchTransferFrom` and witness transfers; Safe's `SafeTx` (1.1.1
-  and later); Seaport's `OrderComponents` (1.1, 1.4, 1.5, 1.6); CoW
-  Protocol's and 1inch v4's orders. Each typehash was **found in the
-  deployed code** of a contract that verifies it (Ethereum mainnet;
-  `rust/tools/sim-replay/typehashes.mjs`, 21/21 checks, each Seaport's own
-  `information()` reporting its version; results in
-  `inspect/fixtures/typehashes.json`; a test ties every format constant and
-  canonical address to those results). Anything else is "not a format
-  elume recognizes": its fields are shown, never interpreted.
+  `PermitBatchTransferFrom` and witness transfers; UniswapX's
+  `ExclusiveDutchOrder`, `V2DutchOrder` and `V3DutchOrder` (Permit2 witness
+  transfers); Safe's `SafeTx` (1.1.1 and later); Seaport's
+  `OrderComponents` (1.1, 1.4, 1.5, 1.6); CoW Protocol's and 1inch v4's
+  orders. Each typehash was **found in the deployed code** of a contract
+  that verifies it (Ethereum mainnet; `rust/tools/sim-replay/typehashes.mjs`,
+  21/21 checks, each Seaport's own `information()` reporting its version;
+  results in `inspect/fixtures/typehashes.json`; a test ties every format
+  constant and canonical address to those results). UniswapX's reactors
+  hold their witness types only in pieces, so those are checked whole
+  another way: for each, three orders the reactor filled
+  (`rust/tools/sim-replay/uniswapx.mjs`, Fill events, each transaction
+  traced for the order it was given), rebuilt as the typed data the
+  swapper signed, recover to the swapper, and hash to the order hash the
+  Fill event reports (9/9; ExclusiveDutch and V2 on Ethereum mainnet, V3 on
+  Arbitrum, having filled none on mainnet; `fixtures/signatures/uniswapx_filled.json`).
+  Anything else is "not a format elume recognizes": its fields are shown,
+  never interpreted.
 - **Permissions granted.** Each grant's values are *verified* (read from the
   signed message); what they let someone do is an *inference* that names
   what it rests on ("if the verifying contract is Permit2, as published").
@@ -650,7 +659,21 @@ shows about it, and what stays unknown, each with its basis
   deadline; DAI's `allowed`/`expiry 0`; Safe's GS013 rule and
   self-authorized functions; Seaport's item and order types; CoW's
   `receiver = 0`; 1inch's maker-traits layout (from its `master` branch, not
-  checked against the deployed router, so those rows are inferences).
+  checked against the deployed router, so those rows are inferences);
+  UniswapX's reactors (ExclusiveDutch 1.1.0, V2 2.0.0, V3 as on `main`): the
+  most the swapper gives (the input's end amount, V3's `maxAmount`, which is
+  also what the reactor asks Permit2 for), the least each output pays
+  (`endAmount`, V3's `minAmount`; exclusivity, protocol fees and the
+  cosigner only raise what the filler pays), and what the reactor checks
+  before a fill. **Permit2 does not enforce a witness**, so a UniswapX order
+  is read as one only when its spender is UniswapX's reactor for that order
+  type on the domain's chain (UniswapX's published deployments, a *claim*;
+  chains whose IDs elume does not hold with certainty are left out). With
+  any other spender it is shown as the plain transfer it is, with the risk
+  "UniswapX's order format, but not UniswapX's reactor". An order the
+  reactor would reject as signed (another reactor named, a transfer that is
+  not the one the reactor builds from the order, ExclusiveDutch's amount and
+  time rules, a V3 curve over 16 points) is shown as not executable.
 - **Risks read from the message**: unlimited amounts (2^128 raw units or
   more: one below the maximum is no limit), no deadline or none before 2100,
   allowances that never expire, a format whose domain names another contract than the
@@ -660,7 +683,10 @@ shows about it, and what stays unknown, each with its basis
   and who is paid: a token refund is not capped by the executor's gas
   price), a Seaport order that pays the offerer nothing or under 0.001 ETH
   in native coin (amounts in wei and ETH; what tokens are worth is listed as
-  unknown), a CoW or 1inch order paying another address, and a verifying
+  unknown), a CoW or 1inch order paying another address, a UniswapX order
+  paying another address all or part of its proceeds (beside what the
+  signer gets in the same token), with nothing or a minimum of 0 for the
+  signer, or spending another address's tokens, and a verifying
   contract or chain ID that the domain names but its type does not sign.
 - **Read from the chain** (*RPC, not proven*; the latest block, every read
   pinned to its hash, calls run in revm as `eth_call` would): the contract's
@@ -790,6 +816,13 @@ is named, not judged.
 - Fourteen realistic and hostile requests (`inspect/fixtures/signatures/`),
   each digest equal to ethers' (`digests.json`), each with its expected
   grants, risks and unknowns.
+- Nine UniswapX orders filled on chain, each digest equal to ethers', each
+  read as its reactor fills it with no risk but one real 0.01% fee output
+  to another address; and hostile variants of them: another spender (also
+  with the witness naming it as reactor), another order type's reactor, a
+  chain without that reactor, no chain, a transfer or reactor the order does
+  not match, every or one more output to an attacker, minimums of 0, no
+  outputs, another swapper.
 - Live, through the app against Ethereum mainnet (November 2026): the domain
   separator computed here equals the contract's own for USDC (EIP-2612),
   Permit2, Seaport 1.6, CoW Protocol and a real Safe 1.4.1; that Safe's
@@ -801,8 +834,12 @@ is named, not judged.
 - Validated on Ethereum mainnet only. The canonical addresses are elume's
   list (a *claim*); on another chain, that the contract there is the same
   deployment is not checked beyond its own domain separator.
-- Formats not listed are not interpreted, including UniswapX and other
-  Permit2 witness orders (the witness is shown, its meaning is not), Safe
+- Formats not listed are not interpreted, including UniswapX's priority
+  and limit orders and other Permit2 witness orders (the witness is shown,
+  its meaning is not). That the code at a UniswapX reactor's address is the
+  reactor is not checked (the spender's having code is read on chain), and
+  a V2 or V3 order's auction times and exclusivity are the cosigner's,
+  chosen when it is filled, so only their bounds are shown. Safe
   `SafeTx` before 1.1 (with `dataGas`), Seaport 1.0 and 1.2-1.3 (not
   checked on chain), and permits inside transactions (`permit()` calldata).
 - The permission scan reads a fixed list of function signatures; a

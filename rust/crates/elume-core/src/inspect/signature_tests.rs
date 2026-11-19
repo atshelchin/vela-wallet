@@ -322,3 +322,264 @@ fn nothing_in_the_section_is_a_verdict_and_everything_has_a_basis() {
         }
     }
 }
+
+/// UniswapX orders filled on chain (rust/tools/sim-replay/uniswapx.mjs): the
+/// typed data each swapper signed, its digest (ethers'), the swapper.
+fn filled() -> Vec<Value> {
+    let path = format!(
+        "{}/src/inspect/fixtures/signatures/uniswapx_filled.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    v["cases"].as_array().unwrap().clone()
+}
+
+fn ux_section(typed: &Value, signer: &str) -> SignatureSection {
+    section(&serde_json::to_string(typed).unwrap(), signer)
+}
+
+const ATTACKER: &str = "0x00000000000000000000000000000000000a11ce";
+
+#[test]
+fn uniswapx_orders_filled_on_chain_read_as_their_reactor_fills_them() {
+    let cases = filled();
+    assert_eq!(cases.len(), 9);
+    for c in &cases {
+        let signer = c["signer"].as_str().unwrap();
+        let s = ux_section(&c["typed"], signer);
+        let reactor = c["reactor"].as_str().unwrap();
+        let order = reactor.trim_end_matches("Reactor");
+        assert_eq!(
+            fact(&s, "Signing digest"),
+            c["digest"].as_str(),
+            "{reactor}"
+        );
+        assert_eq!(
+            fact(&s, "Format"),
+            Some(format!("UniswapX order ({order}, signed through Permit2)").as_str())
+        );
+        assert_eq!(s.grants.len(), 1, "{reactor}");
+        assert_eq!(s.grants[0].title, "UniswapX order");
+        assert!(row(&s, 0, "Reactor (the only caller allowed)").contains(reactor));
+        assert!(row(&s, 0, "Swapper (whose tokens are taken)").ends_with("(the signer)"));
+        let most = c["typed"]["message"]["permitted"]["amount"]
+            .as_str()
+            .unwrap();
+        assert!(row(&s, 0, "Gives at most").starts_with(most), "{reactor}");
+        let meaning = &s.grants[0].meaning.detail;
+        assert!(meaning.contains("the reactor takes up to"), "{meaning}");
+        assert!(meaning.contains(&format!(
+            "This holds if the spender is UniswapX's {reactor} as published"
+        )));
+        let risks = titles(&s.risks);
+        for t in [
+            "UniswapX's order format, but not UniswapX's reactor",
+            "The reactor cannot fill this order as signed",
+            "The order spends another address's tokens",
+            "Nothing in return",
+            "Proceeds go to another address",
+        ] {
+            assert!(!risks.contains(&t), "{reactor} {}: {t}", c["tx"]);
+        }
+        assert!(!titles(&s.unknowns).contains(&"What the witness means"));
+        let text = serde_json::to_string(&s).unwrap().to_ascii_lowercase();
+        for word in ["is safe", "looks safe", "verdict", "trusted", "no risk"] {
+            assert!(!text.contains(word), "{reactor}: `{word}`");
+        }
+        println!(
+            "UNISWAPX {reactor:<27} {} risks {risks:?}\n  {meaning}",
+            c["tx"].as_str().unwrap()
+        );
+    }
+}
+
+/// A case whose first output pays the signer.
+fn paying_signer(reactor: &str) -> (Value, String) {
+    let c = filled()
+        .into_iter()
+        .find(|c| {
+            let w = &c["typed"]["message"]["witness"];
+            let outputs = w.get("outputs").or_else(|| w.get("baseOutputs")).unwrap();
+            c["reactor"] == reactor
+                && outputs[0]["recipient"]
+                    .as_str()
+                    .unwrap()
+                    .eq_ignore_ascii_case(c["signer"].as_str().unwrap())
+        })
+        .unwrap_or_else(|| panic!("no {reactor} case paying its signer"));
+    (c["typed"].clone(), c["signer"].as_str().unwrap().to_owned())
+}
+
+#[test]
+fn a_uniswapx_order_binds_only_its_own_reactor() {
+    let (typed, signer) = paying_signer("V2DutchOrderReactor");
+    let not_the_reactor = |t: &Value| {
+        let s = ux_section(t, &signer);
+        assert!(
+            titles(&s.risks).contains(&"UniswapX's order format, but not UniswapX's reactor"),
+            "{:?}",
+            titles(&s.risks)
+        );
+        // Read as the plain transfer it is: the spender takes it anywhere.
+        assert_eq!(s.grants[0].title, "One-time transfer");
+        assert!(titles(&s.unknowns).contains(&"What the witness means"));
+        assert!(titles(&s.risks).contains(&"The recipient is not signed"));
+    };
+    // Another spender, the witness unchanged.
+    let mut t = typed.clone();
+    t["message"]["spender"] = ATTACKER.into();
+    not_the_reactor(&t);
+    // The witness's own reactor names the attacker too: still not UniswapX's.
+    t["message"]["witness"]["info"]["reactor"] = ATTACKER.into();
+    not_the_reactor(&t);
+    // UniswapX's reactor for another order type.
+    let mut t = typed.clone();
+    t["message"]["spender"] = "0x6000da47483062A0D734Ba3dc7576Ce6A0B645C4".into();
+    not_the_reactor(&t);
+    // The reactor's address, on a chain where UniswapX lists no V2 reactor.
+    let mut t = typed.clone();
+    t["domain"]["chainId"] = 10.into();
+    not_the_reactor(&t);
+    // No chain.
+    let mut t = typed.clone();
+    t["domain"].as_object_mut().unwrap().remove("chainId");
+    t["types"]["EIP712Domain"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|f| f["name"] != "chainId");
+    not_the_reactor(&t);
+}
+
+#[test]
+fn a_uniswapx_order_the_reactor_would_reject_says_so() {
+    let (typed, signer) = paying_signer("V2DutchOrderReactor");
+    let rejected = |t: &Value, why: &str| {
+        let s = ux_section(t, &signer);
+        let risk = s
+            .risks
+            .iter()
+            .find(|r| r.title == "The reactor cannot fill this order as signed")
+            .unwrap_or_else(|| panic!("{why}: {:?}", titles(&s.risks)));
+        assert!(risk.detail.contains(why), "{}", risk.detail);
+        assert!(
+            s.grants[0]
+                .meaning
+                .detail
+                .contains("nothing is transferred")
+        );
+    };
+    let mut t = typed.clone();
+    t["message"]["witness"]["info"]["reactor"] = ATTACKER.into();
+    rejected(&t, "InvalidReactor");
+    let mut t = typed.clone();
+    t["message"]["permitted"]["amount"] = "1".into();
+    rejected(&t, "not the order's largest input");
+    let mut t = typed.clone();
+    t["message"]["permitted"]["token"] = ATTACKER.into();
+    rejected(&t, "not the order's input");
+    let mut t = typed.clone();
+    t["message"]["deadline"] = "1".into();
+    rejected(&t, "signed deadline is not the order's");
+    let mut t = typed.clone();
+    t["message"]["nonce"] = "1".into();
+    rejected(&t, "signed nonce is not the order's");
+
+    let (typed, signer) = paying_signer("ExclusiveDutchOrderReactor");
+    let w = &typed["message"]["witness"];
+    let mut t = typed.clone();
+    t["message"]["witness"]["decayEndTime"] = (w["info"]["deadline"]
+        .as_str()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap()
+        + 1)
+    .to_string()
+    .into();
+    let s = ux_section(&t, &signer);
+    assert!(
+        s.risks
+            .iter()
+            .any(|r| r.detail.contains("DeadlineBeforeEndTime")),
+        "{:?}",
+        titles(&s.risks)
+    );
+}
+
+#[test]
+fn a_uniswapx_order_says_who_is_paid() {
+    for reactor in [
+        "ExclusiveDutchOrderReactor",
+        "V2DutchOrderReactor",
+        "V3DutchOrderReactor",
+    ] {
+        let (typed, signer) = paying_signer(reactor);
+        let key = if reactor == "ExclusiveDutchOrderReactor" {
+            "outputs"
+        } else {
+            "baseOutputs"
+        };
+        let min = if reactor == "V3DutchOrderReactor" {
+            "minAmount"
+        } else {
+            "endAmount"
+        };
+        let risks = |t: &Value| {
+            let s = ux_section(t, &signer);
+            titles(&s.risks)
+                .iter()
+                .map(|t| (*t).to_owned())
+                .collect::<Vec<_>>()
+        };
+        let outputs = typed["message"]["witness"][key].as_array().unwrap().clone();
+        // Every output to the attacker.
+        let mut t = typed.clone();
+        for o in t["message"]["witness"][key].as_array_mut().unwrap() {
+            o["recipient"] = ATTACKER.into();
+        }
+        assert!(
+            risks(&t).contains(&"Proceeds go to another address".to_owned()),
+            "{reactor}"
+        );
+        // One more output, to the attacker, in the signer's token.
+        let mut t = typed.clone();
+        let mut extra = outputs[0].clone();
+        extra["recipient"] = ATTACKER.into();
+        t["message"]["witness"][key]
+            .as_array_mut()
+            .unwrap()
+            .push(extra);
+        let s = ux_section(&t, &signer);
+        let part = s
+            .risks
+            .iter()
+            .find(|r| r.title == "Part of the proceeds go to another address")
+            .unwrap_or_else(|| panic!("{reactor}: {:?}", titles(&s.risks)));
+        assert!(part.detail.contains(ATTACKER) && part.detail.contains("(the signer, at least"));
+        // The signer's minimum is 0.
+        let mut t = typed.clone();
+        for o in t["message"]["witness"][key].as_array_mut().unwrap() {
+            o[min] = "0".into();
+            if reactor == "ExclusiveDutchOrderReactor" {
+                o["startAmount"] = "0".into();
+            }
+        }
+        assert!(
+            risks(&t).contains(&"Nothing guaranteed in return".to_owned()),
+            "{reactor}"
+        );
+        // No outputs at all.
+        let mut t = typed.clone();
+        t["message"]["witness"][key] = Value::Array(Vec::new());
+        assert!(
+            risks(&t).contains(&"Nothing in return".to_owned()),
+            "{reactor}"
+        );
+        // Another address's tokens.
+        let mut t = typed.clone();
+        t["message"]["witness"]["info"]["swapper"] = ATTACKER.into();
+        assert!(
+            risks(&t).contains(&"The order spends another address's tokens".to_owned()),
+            "{reactor}"
+        );
+    }
+}

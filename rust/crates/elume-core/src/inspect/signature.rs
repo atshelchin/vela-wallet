@@ -67,6 +67,90 @@ const COW: &str = "Order(address sellToken,address buyToken,address receiver,uin
 const ONEINCH: &str = "Order(uint256 salt,address maker,address receiver,address makerAsset,address takerAsset,uint256 makingAmount,uint256 takingAmount,uint256 makerTraits)";
 const WITNESS_STUB: &str = "PermitWitnessTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline,";
 
+// UniswapX: each witness type is the string its reactor passes Permit2
+// (`PERMIT2_ORDER_TYPE` in its order library), which Permit2 signs after
+// WITNESS_STUB. Checked whole: swappers' signatures over exactly these types
+// recover from orders the reactors filled (rust/tools/sim-replay/uniswapx.mjs,
+// `fixtures/signatures/uniswapx_filled.json`).
+const UX_ORDER_INFO: &str = "OrderInfo(address reactor,address swapper,uint256 nonce,uint256 deadline,address additionalValidationContract,bytes additionalValidationData)";
+const UX_DUTCH_OUTPUT: &str =
+    "DutchOutput(address token,uint256 startAmount,uint256 endAmount,address recipient)";
+const UX_EXCLUSIVE_DUTCH: &str = "ExclusiveDutchOrder(OrderInfo info,uint256 decayStartTime,uint256 decayEndTime,address exclusiveFiller,uint256 exclusivityOverrideBps,address inputToken,uint256 inputStartAmount,uint256 inputEndAmount,DutchOutput[] outputs)";
+const UX_V2_DUTCH: &str = "V2DutchOrder(OrderInfo info,address cosigner,address baseInputToken,uint256 baseInputStartAmount,uint256 baseInputEndAmount,DutchOutput[] baseOutputs)";
+const UX_NONLINEAR: &str = "NonlinearDutchDecay(uint256 relativeBlocks,int256[] relativeAmounts)";
+const UX_V3_INPUT: &str = "V3DutchInput(address token,uint256 startAmount,NonlinearDutchDecay curve,uint256 maxAmount,uint256 adjustmentPerGweiBaseFee)";
+const UX_V3_DUTCH: &str = "V3DutchOrder(OrderInfo info,address cosigner,uint256 startingBaseFee,V3DutchInput baseInput,V3DutchOutput[] baseOutputs)";
+const UX_V3_OUTPUT: &str = "V3DutchOutput(address token,uint256 startAmount,NonlinearDutchDecay curve,address recipient,uint256 minAmount,uint256 adjustmentPerGweiBaseFee)";
+
+/// UniswapX's order types elume interprets: each filled by one reactor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ux {
+    Exclusive,
+    V2,
+    V3,
+}
+
+impl Ux {
+    const ALL: [Self; 3] = [Self::Exclusive, Self::V2, Self::V3];
+
+    /// The whole type Permit2 signs.
+    fn encode_type(self) -> String {
+        let witness = match self {
+            Self::Exclusive => format!(
+                "ExclusiveDutchOrder witness){UX_DUTCH_OUTPUT}{UX_EXCLUSIVE_DUTCH}{UX_ORDER_INFO}{TOKEN_PERMISSIONS}"
+            ),
+            Self::V2 => format!(
+                "V2DutchOrder witness){UX_DUTCH_OUTPUT}{UX_ORDER_INFO}{TOKEN_PERMISSIONS}{UX_V2_DUTCH}"
+            ),
+            Self::V3 => format!(
+                "V3DutchOrder witness){UX_NONLINEAR}{UX_ORDER_INFO}{TOKEN_PERMISSIONS}{UX_V3_INPUT}{UX_V3_DUTCH}{UX_V3_OUTPUT}"
+            ),
+        };
+        format!("{WITNESS_STUB}{witness}")
+    }
+    fn order(self) -> &'static str {
+        match self {
+            Self::Exclusive => "ExclusiveDutchOrder",
+            Self::V2 => "V2DutchOrder",
+            Self::V3 => "V3DutchOrder",
+        }
+    }
+    fn reactor(self) -> &'static str {
+        match self {
+            Self::Exclusive => "ExclusiveDutchOrderReactor",
+            Self::V2 => "V2DutchOrderReactor",
+            Self::V3 => "V3DutchOrderReactor",
+        }
+    }
+    /// Where its swappers' signatures were recovered from filled orders.
+    fn filled_on(self) -> &'static str {
+        match self {
+            Self::Exclusive | Self::V2 => "Ethereum mainnet",
+            Self::V3 => "Arbitrum (it has filled none on Ethereum mainnet)",
+        }
+    }
+}
+
+/// UniswapX's reactors, by chain, as UniswapX's README lists them (November
+/// 2026); chains whose IDs elume does not hold with certainty are left out,
+/// so an order there is not interpreted.
+const UX_REACTORS: [(Ux, u64, &str); 10] = [
+    (
+        Ux::Exclusive,
+        1,
+        "0x6000da47483062a0d734ba3dc7576ce6a0b645c4",
+    ),
+    (Ux::V2, 1, "0x00000011f84b9aa48e5f8aa8b9897600006289be"),
+    (Ux::V3, 1, "0x0000000015757c461808ea25eb309638b62681cf"),
+    (Ux::V3, 10, "0x000000000923439a92dae8930613568824108631"),
+    (Ux::V3, 56, "0x00000000a55e50c71b70db3c8b58749cd1e18eb2"),
+    (Ux::V3, 130, "0x000000005af66799d1a6317714d66800f9ca1406"),
+    (Ux::V3, 137, "0x00000000bab6e234db8ad638b6a6395b7c499bc4"),
+    (Ux::V3, 480, "0x00000000d714ea34028930b762e96bfbe50f42c2"),
+    (Ux::V3, 8453, "0x000000008a8330b5d1f43a62bf4c673a49f27ba0"),
+    (Ux::V3, 42161, "0xb274d5f4b833b61b340b654d600a864fb604a87c"),
+];
+
 pub(crate) const PERMIT2: &str = "0x000000000022d473030f116ddee9f6b43ac78ba3";
 const SEAPORT_16: &str = "0x0000000000000068f116a894984e2db1123eb395";
 const SEAPORT_15: &str = "0x00000000000000adc04c56bf30ac9d3c0aaf14dc";
@@ -84,6 +168,7 @@ enum Format {
     Permit2Transfer,
     Permit2BatchTransfer,
     Permit2Witness,
+    UniswapX(Ux),
     SafeTx,
     Seaport,
     Cow,
@@ -94,6 +179,9 @@ impl Format {
     fn of(encode_type: &str) -> Option<Self> {
         let permit2 = |head: &str| format!("{head}{PERMIT_DETAILS}");
         let transfer = |head: &str| format!("{head}{TOKEN_PERMISSIONS}");
+        if let Some(ux) = Ux::ALL.into_iter().find(|u| u.encode_type() == encode_type) {
+            return Some(Self::UniswapX(ux));
+        }
         Some(match encode_type {
             t if t == EIP2612 => Self::Eip2612,
             t if t == DAI => Self::Dai,
@@ -147,11 +235,34 @@ impl Format {
             Self::Permit2Witness => {
                 "Permit2 one-time transfer with a witness (PermitWitnessTransferFrom)"
             }
+            Self::UniswapX(Ux::Exclusive) => {
+                "UniswapX order (ExclusiveDutchOrder, signed through Permit2)"
+            }
+            Self::UniswapX(Ux::V2) => "UniswapX order (V2DutchOrder, signed through Permit2)",
+            Self::UniswapX(Ux::V3) => "UniswapX order (V3DutchOrder, signed through Permit2)",
             Self::SafeTx => "Safe transaction (SafeTx, Safe 1.1.1 and later)",
             Self::Seaport => "Seaport order (OrderComponents)",
             Self::Cow => "CoW Protocol order",
             Self::OneInch => "1inch limit order (v4)",
         }
+    }
+
+    /// How its type was checked against the contracts that verify it.
+    fn checked(self) -> String {
+        if let Self::UniswapX(ux) = self {
+            return format!(
+                "its type is exactly this format's: Permit2's fixed start (found in Permit2's deployed code), then \
+                 the witness type UniswapX's {} passes Permit2; swappers' signatures over exactly this type were \
+                 recovered from orders that reactor filled on {} (checked November 2026)",
+                ux.reactor(),
+                ux.filled_on()
+            );
+        }
+        format!(
+            "its type is exactly this format's; that typehash was found in {} on Ethereum mainnet (checked \
+             November 2026)",
+            self.checked_in()
+        )
     }
 
     /// Where its typehash was found.
@@ -166,6 +277,7 @@ impl Format {
             Self::Permit2Witness => {
                 "Permit2's deployed code (the type's fixed start; the witness type is the spender's)"
             }
+            Self::UniswapX(_) => "Permit2's deployed code",
             Self::SafeTx => "the Safe 1.1.1, 1.3.0 and 1.4.1 singletons' deployed code",
             Self::Seaport => "Seaport 1.1's, 1.4's, 1.5's and 1.6's deployed code",
             Self::Cow => "CoW Protocol's settlement contract's deployed code",
@@ -251,15 +363,7 @@ pub(super) fn section(json: &str, signer: &str) -> SignatureSection {
         );
         return s.done();
     };
-    s.fact(
-        "Format",
-        format.name(),
-        Basis::verified(format!(
-            "its type is exactly this format's; that typehash was found in {} on Ethereum mainnet (checked \
-             November 2026)",
-            format.checked_in()
-        )),
-    );
+    s.fact("Format", format.name(), Basis::verified(format.checked()));
     s.domain_fields = hashes.domain_fields.clone();
     let m = Msg { message, signer };
     match format {
@@ -269,6 +373,7 @@ pub(super) fn section(json: &str, signer: &str) -> SignatureSection {
         Format::Permit2Transfer | Format::Permit2BatchTransfer | Format::Permit2Witness => {
             permit2_transfer(&m, domain, format, &typed, &mut s);
         }
+        Format::UniswapX(ux) => uniswapx(&m, domain, ux, &typed, &mut s),
         Format::SafeTx => safe_tx(&m, domain, &mut s),
         Format::Seaport => seaport(&m, domain, &mut s),
         Format::Cow => cow(&m, domain, &mut s),
@@ -858,6 +963,482 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
     s.unknown(
         "Whether Permit2 may move these tokens",
         "Permit2 can transfer a token only if the signer has approved Permit2 on that token; not read here.",
+    );
+    s.unknown(
+        "Whether the nonce is unused",
+        "Permit2's nonces are single use, in any order; whether this one is used is not read here.",
+    );
+    s.unknown(
+        "Which tokens these are",
+        "Names, symbols and decimals are not read here; amounts are in raw units.",
+    );
+}
+
+/// One output of a UniswapX order: what its recipient is paid, at least.
+struct UxOutput {
+    token: String,
+    start: BigUint,
+    min: BigUint,
+    recipient: String,
+}
+
+/// A UniswapX order's terms, read from the witness, in the reactor's terms:
+/// the most it takes from the swapper, the least each output pays.
+struct UxOrder {
+    reactor: String,
+    swapper: String,
+    nonce: BigUint,
+    deadline: BigUint,
+    validation: String,
+    input_token: String,
+    input_start: BigUint,
+    /// ExclusiveDutch and V2: the input's end amount; V3: its maxAmount.
+    /// The amount the reactor asks Permit2 for.
+    input_max: BigUint,
+    outputs: Vec<UxOutput>,
+    /// Why the reactor, as published, rejects the order as signed.
+    rejected: Vec<String>,
+}
+
+fn ux_order(ux: Ux, w: &Value) -> UxOrder {
+    let info = &w["info"];
+    let outputs = |key: &str, min: &str| -> Vec<UxOutput> {
+        w[key]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|o| UxOutput {
+                        token: addr(&o["token"]),
+                        start: uint(&o["startAmount"]),
+                        min: uint(&o[min]),
+                        recipient: addr(&o["recipient"]),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (input_token, input_start, input_max, outputs) = match ux {
+        Ux::Exclusive => (
+            addr(&w["inputToken"]),
+            uint(&w["inputStartAmount"]),
+            uint(&w["inputEndAmount"]),
+            outputs("outputs", "endAmount"),
+        ),
+        Ux::V2 => (
+            addr(&w["baseInputToken"]),
+            uint(&w["baseInputStartAmount"]),
+            uint(&w["baseInputEndAmount"]),
+            outputs("baseOutputs", "endAmount"),
+        ),
+        Ux::V3 => (
+            addr(&w["baseInput"]["token"]),
+            uint(&w["baseInput"]["startAmount"]),
+            uint(&w["baseInput"]["maxAmount"]),
+            outputs("baseOutputs", "minAmount"),
+        ),
+    };
+    let mut rejected = Vec::new();
+    // ExclusiveDutchOrderReactor 1.1.0 and DutchDecayLib, as published: the
+    // signed amounts and times, checked before any fill. (V2's and V3's are
+    // the cosigner's, chosen at fill time, so not checked here.)
+    if ux == Ux::Exclusive {
+        let (start, end) = (uint(&w["decayStartTime"]), uint(&w["decayEndTime"]));
+        let input_decays = input_start != input_max;
+        let output_decays = outputs.iter().any(|o| o.start != o.min);
+        if input_start > input_max {
+            rejected.push(
+                "its input's start amount is above its end amount (IncorrectAmounts)".to_owned(),
+            );
+        }
+        if outputs.iter().any(|o| o.start < o.min) {
+            rejected.push(
+                "an output's start amount is below its end amount (IncorrectAmounts)".to_owned(),
+            );
+        }
+        if input_decays && output_decays {
+            rejected.push("both its input and an output decay (InputAndOutputDecay)".to_owned());
+        }
+        if (input_decays || output_decays) && end <= start {
+            rejected.push("its decay ends before it starts (EndTimeBeforeStartTime)".to_owned());
+        }
+        if uint(&info["deadline"]) < end {
+            rejected
+                .push("its deadline is before its decay ends (DeadlineBeforeEndTime)".to_owned());
+        }
+    }
+    if ux == Ux::V3 {
+        let curves = std::iter::once(&w["baseInput"]["curve"]).chain(
+            w["baseOutputs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|o| &o["curve"]),
+        );
+        if curves.into_iter().any(|c| {
+            c["relativeAmounts"]
+                .as_array()
+                .is_some_and(|a| a.len() > 16)
+        }) {
+            rejected.push("a decay curve has more than 16 points (InvalidDecayCurve)".to_owned());
+        }
+    }
+    UxOrder {
+        reactor: addr(&info["reactor"]),
+        swapper: addr(&info["swapper"]),
+        nonce: uint(&info["nonce"]),
+        deadline: uint(&info["deadline"]),
+        validation: addr(&info["additionalValidationContract"]),
+        input_token,
+        input_start,
+        input_max,
+        outputs,
+        rejected,
+    }
+}
+
+/// A UniswapX order signed through Permit2. Permit2 does not enforce the
+/// witness: what the order promises holds only if the spender is the
+/// reactor that fills it, so with any other spender the signature is read
+/// as the plain transfer it is.
+fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
+    let spender = m.addr("spender");
+    let chain = domain.get("chainId").and_then(value::chain_id);
+    let listed = chain.and_then(|c| {
+        UX_REACTORS
+            .iter()
+            .find(|(u, id, a)| *u == ux && *id == c && *a == spender)
+    });
+    let Some(&(_, chain_id, _)) = listed else {
+        permit2_transfer(m, domain, Format::Permit2Witness, typed, s);
+        s.risk(
+            "UniswapX's order format, but not UniswapX's reactor",
+            format!(
+                "The witness reads as a UniswapX {order}, but the spender, {spender}, is not UniswapX's {reactor} on \
+                 {on} (elume's list of UniswapX's deployments). Permit2 does not enforce the witness: only the \
+                 spender's code decides what it does with this signature, so what the order says it pays binds \
+                 nothing. The spender can transfer up to the amount above, to an address it chooses.",
+                order = ux.order(),
+                reactor = ux.reactor(),
+                on = chain.map_or_else(|| "a chain the domain names".to_owned(), |c| format!("chain {c}")),
+            ),
+            Basis::verified("the request's spender and chain, compared here with elume's list"),
+        );
+        return;
+    };
+    let canonical = expect_contract(domain, &[(PERMIT2, "Permit2")], "Permit2", s);
+    let o = ux_order(ux, &m.message["witness"]);
+    let zero = format!("0x{}", "0".repeat(40));
+    let reactor = format!("{spender} (UniswapX's {})", ux.reactor());
+    // What the reactor asks Permit2 for (Permit2Lib.toPermit): the
+    // signature verifies only if the signed transfer is exactly that.
+    let mut rejected = o.rejected.clone();
+    if o.reactor != spender {
+        rejected.push(format!(
+            "the order names {} as its reactor, not the spender (InvalidReactor)",
+            o.reactor
+        ));
+    }
+    if m.addr("permitted.token") != o.input_token {
+        rejected.push(format!(
+            "the signed transfer is of token {}, not the order's input {}",
+            m.addr("permitted.token"),
+            o.input_token
+        ));
+    }
+    if m.uint("permitted.amount") != o.input_max {
+        rejected.push(format!(
+            "the signed transfer is up to {}, not the order's largest input {}",
+            m.uint("permitted.amount"),
+            o.input_max
+        ));
+    }
+    if m.uint("nonce") != o.nonce {
+        rejected.push("the signed nonce is not the order's".to_owned());
+    }
+    if m.uint("deadline") != o.deadline {
+        rejected.push("the signed deadline is not the order's".to_owned());
+    }
+    let rests_on = format!(
+        "the spender is UniswapX's {} as published, at the address UniswapX lists for chain {chain_id} (elume's \
+         list; that the code there is this reactor is not checked here){}",
+        ux.reactor(),
+        if canonical {
+            ""
+        } else {
+            ", and the verifying contract behaves as Permit2 does, which is not the case here (see the risks)"
+        }
+    );
+    let to = |r: &str| {
+        if m.is_signer(r) {
+            format!("{r} (the signer)")
+        } else {
+            r.to_owned()
+        }
+    };
+    let mut rows = vec![
+        row("Reactor (the only caller allowed)", &reactor),
+        row("Swapper (whose tokens are taken)", to(&o.swapper)),
+        row(
+            "Gives at most",
+            format!("{} of token {}", amount(&o.input_max, 256), o.input_token),
+        ),
+    ];
+    if o.input_start != o.input_max {
+        rows.push(row(
+            "Gives at first",
+            format!(
+                "{}, {}",
+                o.input_start,
+                match ux {
+                    Ux::V3 => "then moving along its decay curve and with the base fee, never above the most",
+                    _ => "rising to the most as the auction runs",
+                }
+            ),
+        ));
+    }
+    for (i, out) in o.outputs.iter().enumerate() {
+        rows.push(row(
+            if o.outputs.len() > 1 {
+                format!("Output {}", i + 1)
+            } else {
+                "Output".into()
+            },
+            format!(
+                "at least {} of token {} to {}{}",
+                amount(&out.min, 256),
+                out.token,
+                to(&out.recipient),
+                if out.start == out.min {
+                    String::new()
+                } else {
+                    format!(" (starting at {})", out.start)
+                }
+            ),
+        ));
+    }
+    if o.outputs.is_empty() {
+        rows.push(row("Outputs", "none"));
+    }
+    rows.push(row("Order deadline", time(&o.deadline, 256)));
+    rows.push(row("Nonce", o.nonce.to_string()));
+    let w = &m.message["witness"];
+    match ux {
+        Ux::Exclusive => {
+            let (start, end) = (uint(&w["decayStartTime"]), uint(&w["decayEndTime"]));
+            rows.push(row(
+                "Auction",
+                format!("from {} to {}", time(&start, 256), time(&end, 256)),
+            ));
+            let filler = addr(&w["exclusiveFiller"]);
+            let bps = uint(&w["exclusivityOverrideBps"]);
+            rows.push(row(
+                "Exclusive filler",
+                if filler == zero {
+                    "none".to_owned()
+                } else if bps == BigUint::default() {
+                    format!("{filler}, alone, until {}", time(&start, 256))
+                } else {
+                    format!(
+                        "{filler} until {}; others may fill before then only paying every output {bps} basis points \
+                         more",
+                        time(&start, 256)
+                    )
+                },
+            ));
+        }
+        Ux::V2 | Ux::V3 => {
+            rows.push(row(
+                "Cosigner",
+                format!(
+                    "{}: when the order is filled, it sets when the auction runs and who may fill first, and may \
+                     improve the amounts; none of that is signed here",
+                    m.addr("witness.cosigner")
+                ),
+            ));
+        }
+    }
+    if ux == Ux::V3 {
+        let adjusts = std::iter::once(&w["baseInput"])
+            .chain(w["baseOutputs"].as_array().into_iter().flatten())
+            .any(|x| uint(&x["adjustmentPerGweiBaseFee"]) != BigUint::default());
+        if adjusts {
+            rows.push(row(
+                "Gas adjustment",
+                format!(
+                    "amounts move with the base fee, from {} wei, within the bounds above",
+                    m.uint("witness.startingBaseFee")
+                ),
+            ));
+        }
+    }
+    if o.validation != zero {
+        rows.push(row(
+            "Validation contract",
+            format!(
+                "{}, asked before each fill: it can refuse one, not move tokens",
+                o.validation
+            ),
+        ));
+    }
+    let pays = o
+        .outputs
+        .iter()
+        .map(|x| {
+            format!(
+                "at least {} of token {} to {}",
+                how_much(&x.min),
+                x.token,
+                to(&x.recipient)
+            )
+        })
+        .collect::<Vec<_>>();
+    let meaning = if !rejected.is_empty() {
+        format!(
+            "The reactor rejects this order as signed: {}. It cannot use this signature, so nothing is transferred \
+             with it.",
+            rejected.join("; ")
+        )
+    } else {
+        format!(
+            "Until the order's deadline, a filler can have the reactor fill it, once: the reactor takes up to {} of \
+             token {} from {} through Permit2 and gives it to the filler, who must, in the same transaction, pay {}; \
+             if any output falls short, the whole fill reverts. Within these bounds the amounts depend on when it is \
+             filled{}.",
+            how_much(&o.input_max),
+            o.input_token,
+            to(&o.swapper),
+            if pays.is_empty() {
+                "nothing (the order has no outputs)".to_owned()
+            } else {
+                pays.join(", and ")
+            },
+            if ux == Ux::Exclusive {
+                ""
+            } else {
+                " and on the cosigner"
+            }
+        )
+    };
+    s.grant("UniswapX order", rows, meaning, &rests_on);
+    if !rejected.is_empty() {
+        s.risk(
+            "The reactor cannot fill this order as signed",
+            format!(
+                "{}. What the order shows is not what can execute: the reactor builds the transfer from the order and \
+                 checks it, so this signature cannot be used for it.",
+                capitalize(&rejected.join("; "))
+            ),
+            Basis::Inference,
+        );
+    }
+    if !m.is_signer(&o.swapper) {
+        s.signed_risk(
+            "The order spends another address's tokens",
+            format!(
+                "The swapper is {}, not the signer: the tokens would come from {0}, which must accept this \
+                 signature as its own (ERC-1271), or the fill fails.",
+                o.swapper
+            ),
+        );
+    }
+    if unlimited(&o.input_max) {
+        s.signed_risk(
+            "Unlimited input amount",
+            format!(
+                "The reactor could take all of token {} the swapper holds.",
+                o.input_token
+            ),
+        );
+    }
+    let mine: Vec<&UxOutput> = o
+        .outputs
+        .iter()
+        .filter(|x| m.is_signer(&x.recipient))
+        .collect();
+    let others: Vec<&UxOutput> = o
+        .outputs
+        .iter()
+        .filter(|x| !m.is_signer(&x.recipient))
+        .collect();
+    if o.outputs.is_empty() {
+        s.signed_risk(
+            "Nothing in return",
+            format!(
+                "The order has no outputs: a filler can take up to {} of token {} and pay nothing.",
+                how_much(&o.input_max),
+                o.input_token
+            ),
+        );
+    } else if mine.is_empty() {
+        s.signed_risk(
+            "Proceeds go to another address",
+            format!(
+                "Every output pays another address, none the signer: {}.",
+                others
+                    .iter()
+                    .map(|x| format!(
+                        "at least {} of token {} to {}",
+                        how_much(&x.min),
+                        x.token,
+                        x.recipient
+                    ))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
+        );
+    } else {
+        if mine.iter().all(|x| x.min == BigUint::default()) {
+            s.signed_risk(
+                "Nothing guaranteed in return",
+                "Every output to the signer has a minimum of 0: a fill can pay the signer nothing.",
+            );
+        }
+        if !others.is_empty() {
+            s.signed_risk(
+                "Part of the proceeds go to another address",
+                format!(
+                    "Besides what the signer is paid, {}.",
+                    others
+                        .iter()
+                        .map(|x| {
+                            let own: BigUint = mine
+                                .iter()
+                                .filter(|y| y.token == x.token)
+                                .map(|y| &y.min)
+                                .sum();
+                            format!(
+                                "at least {} of token {} goes to {}{}",
+                                how_much(&x.min),
+                                x.token,
+                                x.recipient,
+                                if mine.iter().any(|y| y.token == x.token) {
+                                    format!(" (the signer, at least {own} of it)")
+                                } else {
+                                    String::new()
+                                }
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                ),
+            );
+        }
+    }
+    chain_bound(domain, s);
+    if o.validation != zero {
+        s.unknown(
+            "What the validation contract checks",
+            format!(
+                "The reactor asks {} before each fill; it can refuse fills (who may fill, when), which is not read \
+                 here.",
+                o.validation
+            ),
+        );
+    }
+    s.unknown(
+        "Whether Permit2 may move these tokens",
+        "Permit2 can transfer a token only if the swapper has approved Permit2 on that token; not read here.",
     );
     s.unknown(
         "Whether the nonce is unused",
@@ -1725,7 +2306,10 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
             }
             b.deadline("The signature's deadline", uint(&m["sigDeadline"]), 256);
         }
-        Format::Permit2Transfer | Format::Permit2BatchTransfer | Format::Permit2Witness => {
+        Format::Permit2Transfer
+        | Format::Permit2BatchTransfer
+        | Format::Permit2Witness
+        | Format::UniswapX(_) => {
             let permit2 = verifying?;
             b.account(permit2, permit2_name(permit2));
             separator(&mut b, permit2, "DOMAIN_SEPARATOR()", 0);

@@ -346,8 +346,7 @@
 			border-radius: 10px;
 			background: var(--surface);
 		}
-		.stage > * + *,
-		#signed-out > * + * {
+		.stage > * + * {
 			margin-top: 14px;
 		}
 		.stage h3 {
@@ -498,9 +497,12 @@
 		.call .more {
 			padding-left: 4ch;
 		}
+		.lead-in {
+			font-weight: 600;
+		}
 		.lead-in + .call,
-		.call + .call,
-		.call + .answer {
+		.lead-in + .answer,
+		.call + .call {
 			margin-top: 6px;
 		}
 		.answer,
@@ -580,8 +582,17 @@
 		.todo-list p {
 			margin-top: 4px;
 		}
-		.todo-list .act {
-			margin-top: 12px;
+		.todo-list .act,
+		.todo-list .prompt {
+			margin-top: 10px;
+		}
+		.links {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 4px 24px;
+		}
+		.code > .aside {
+			margin-top: 14px;
 		}
 		.prompt {
 			display: flex;
@@ -737,19 +748,14 @@
 
 			<section class="intro" id="intro">
 				<h1>A small app that takes payments with sub3</h1>
-				<p class="lead" id="lead">
-					Use it the way a customer would: sign in with a wallet, pay in USDC on sub3's hosted
-					checkout, then use what you bought. Each of the five steps shows the code and the API call
-					behind it.
-				</p>
-				<p class="aside" id="needs"></p>
+				<p class="lead" id="lead">Use it as a customer would, and see the code behind each step.</p>
 				<p class="aside guide-only">
-					Seen it before?
-					<button class="link to-all" type="button">Skip the steps and show everything</button>
+					<span id="needs"></span>
+					<button class="link to-all" type="button">Skip the steps</button>
 				</p>
 				<p class="aside all-only">
-					Everything at once, without the steps.
-					<button class="link to-guide" type="button">Take the guided tour instead</button>
+					Everything at once.
+					<button class="link to-guide" type="button">Take the guided tour</button>
 				</p>
 			</section>
 
@@ -767,30 +773,25 @@
 					</h2>
 					<div class="step-body" id="body-1">
 						<div class="app">
-							<p class="voice">What your user sees</p>
+							<p class="voice">Your user sees</p>
 							<div class="stage">
-								<div id="signed-out">
-									<p>Sign in to see your account. There is no email or password.</p>
-									<p>
-										<button class="btn primary" id="signin" type="button" disabled>
-											Sign in with a wallet
-										</button>
-									</p>
-								</div>
+								<p id="signed-out">
+									<button class="btn primary" id="signin" type="button" disabled>
+										Sign in with a wallet
+									</button>
+								</p>
 								<p id="signed-in" hidden>
 									Signed in as <span class="mono address" id="address"></span>
 								</p>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">What your code does</p>
+							<p class="voice">Your code does</p>
 							<p>
-								The button sends the browser to sub3's hosted sign-in page. The user connects a
-								wallet and signs a message: no transaction, no cost. sub3 sends them back with a
-								session token, a JWT that your server verifies with sub3's public keys. You keep no
-								passwords and no user table.
+								The user signs a message with their wallet. sub3 returns a JWT that your server
+								verifies: no passwords.
 							</p>
-							<p class="lead-in">The button opens:</p>
+							<p class="lead-in">Opens</p>
 							<code class="call" id="call-login">GET /login?merchant=…</code>
 							<label class="option">
 								<input id="popup" type="checkbox" />
@@ -835,7 +836,7 @@ return payload.sub.toLowerCase();</code></pre>
 					</h2>
 					<div class="step-body" id="body-2" hidden>
 						<div class="app">
-							<p class="voice">What your user sees</p>
+							<p class="voice">Your user sees</p>
 							<div class="stage">
 								<div class="stage-head">
 									<h3>Your account</h3>
@@ -846,15 +847,13 @@ return payload.sub.toLowerCase();</code></pre>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">What your code does</p>
+							<p class="voice">Your code does</p>
 							<p>
-								Your server asked sub3 one question about this wallet. The plan and the lifetime
-								items are on chain, and sub3 reads them for you. The allowance and the credit
-								balance are this app's own numbers, kept in its own database: sub3 holds no
-								balances.
+								One question per user. Allowance and credits are this app's own numbers, not sub3's.
 							</p>
-							<p class="lead-in">The question, and sub3's answer:</p>
+							<p class="lead-in">Your server asks</p>
 							<code class="call" id="call-access">GET /v1/access?product=…&amp;user=…</code>
+							<p class="lead-in">sub3 answers</p>
 							<pre
 								class="answer"
 								id="raw"
@@ -907,30 +906,26 @@ return payload.sub.toLowerCase();</code></pre>
 					</h2>
 					<div class="step-body" id="body-3" hidden>
 						<div class="app">
-							<p class="voice">What your user sees</p>
+							<p class="voice">Your user sees</p>
 							<div class="stage">
 								<h3>What you can buy</h3>
-								<p class="hint" id="items-note">
-									You pay in USDC on sub3's checkout page, then come back here.
-								</p>
+								<p class="hint" id="items-note" hidden></p>
 								<ul class="items" id="items"></ul>
 								<p class="hint" id="upgrade-note" hidden>
-									An upgrade starts at once, at full price, and the rest of your current plan is
-									given up.
+									An upgrade starts now at full price; the rest of the old plan is lost.
 								</p>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">What your code does</p>
+							<p class="voice">Your code does</p>
 							<p>
-								The list is read from sub3 (<code id="call-products">GET /v1/products/…</code>): no
-								name or price is written into this page. Each button is a link to sub3's hosted
-								checkout, naming the product, the item and the signed-in wallet. The checkout works
-								out whether this is a purchase, a renewal or an upgrade, and the payment goes
-								straight to the merchant's wallet on chain. This app never holds the money.
+								Items and prices come from sub3. Each button is a link to its checkout, and the
+								money goes straight to the merchant.
 							</p>
+							<p class="lead-in">Your server asks</p>
+							<code class="call" id="call-products">GET /v1/products/…</code>
 							<div id="checkout-call">
-								<p class="lead-in">The first button opens:</p>
+								<p class="lead-in">The first button opens</p>
 								<code class="call" id="call-checkout"></code>
 							</div>
 							<p id="funds"></p>
@@ -939,7 +934,8 @@ return payload.sub.toLowerCase();</code></pre>
 							<summary>Show the code</summary>
 							<figure data-from="public/app.js">
 								<figcaption>In the browser, <code>public/app.js</code></figcaption>
-								<pre><code>async function buy(item, units) {
+								<pre><code>// Buy from a click. The checkout page chooses purchase, renewal or upgrade from the chain.
+async function buy(item, units) {
 	const path = checkoutPath(config.product, item.key, { units, user: account.user });
 	await receive(await openSub3(path, options()));
 }</code></pre>
@@ -975,7 +971,7 @@ return payload.sub.toLowerCase();</code></pre>
 					</h2>
 					<div class="step-body" id="body-4" hidden>
 						<div class="app">
-							<p class="voice">What your user sees</p>
+							<p class="voice">Your user sees</p>
 							<div class="stage">
 								<h3 id="change-title"></h3>
 								<dl class="facts" id="change"></dl>
@@ -986,19 +982,12 @@ return payload.sub.toLowerCase();</code></pre>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">What your code does</p>
+							<p class="voice">Your code does</p>
 							<p>
-								sub3 sent the user back with the order's id in the URL. That is only a hint, since
-								anyone can type a URL: the page hands it to your server, which looks the order up
-								and reads access again before it changes anything.
+								The result in the URL is only a hint. Your server looks the order up and reads
+								access again: no webhooks.
 							</p>
-							<p>
-								There are no webhooks to set up. If the user closes the tab before coming back, the
-								payment is still found: your server lists the user's orders (<code
-									>GET /v1/orders</code
-								>) and credits each receipt once.
-							</p>
-							<p class="lead-in">What your server asked sub3:</p>
+							<p class="lead-in">Your server asks</p>
 							<code class="call" id="call-order">GET /v1/orders/{payer}/{orderId}</code>
 							<code class="call" id="call-fresh">GET /v1/access?product=…&amp;user=…</code>
 						</div>
@@ -1018,6 +1007,10 @@ if (order?.confirmed) await creditPack(config, db, user, order);
 await getAccess(config, user, { fresh: true });
 return { pending: !order?.confirmed };</code></pre>
 							</figure>
+							<p class="aside">
+								A result that never arrives is found later: <code>syncPacks</code> lists the user's
+								orders (<code>GET /v1/orders</code>) and credits each receipt once.
+							</p>
 						</details>
 						<div class="step-foot">
 							<button class="btn guide" id="to-use" type="button">Next: use it</button>
@@ -1038,7 +1031,7 @@ return { pending: !order?.confirmed };</code></pre>
 					</h2>
 					<div class="step-body" id="body-5" hidden>
 						<div class="app">
-							<p class="voice">What your user sees</p>
+							<p class="voice">Your user sees</p>
 							<div class="stage">
 								<h3>Uppercase a text</h3>
 								<p class="hint" id="can"></p>
@@ -1062,20 +1055,16 @@ return { pending: !order?.confirmed };</code></pre>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">What your code does</p>
+							<p class="voice">Your code does</p>
 							<p>
-								This is the app's own route, <code>POST /api/run</code>, standing in for your paid
-								feature. Your server decides what the user may do from sub3's answer (cached, so
-								sub3 is not called here), then takes the cost from its own ledger in one
-								transaction: this cycle's allowance first, then purchased credits.
+								Charged in this app's own ledger, in one transaction: allowance first, then credits.
+								sub3 is not called.
 							</p>
-							<p>
-								Each request carries an <code>Idempotency-Key</code>, so a retry is never charged
-								twice, and a failed action gives back what it took.
-							</p>
+							<p class="lead-in">Your page sends</p>
+							<code class="call" id="call-run">POST /api/run</code>
 							<label class="option all-only">
 								<input id="fail" type="checkbox" />
-								<span>Make the next run fail, to see it give back what it took</span>
+								<span>Make the next run fail</span>
 							</label>
 						</div>
 						<details class="code">
@@ -1096,6 +1085,10 @@ const fromCredits = cost - fromAllowance;
 if (fromCredits &gt; BigInt(have.credits))
 	throw problem(402, 'Not enough credits: buy a pack to continue');</code></pre>
 							</figure>
+							<p class="aside">
+								A retry with the same <code>Idempotency-Key</code> is not charged again, and a
+								failed run gives back what it took.
+							</p>
 						</details>
 						<div class="step-foot">
 							<button class="btn guide" id="finish" type="button">Finish</button>
@@ -1111,18 +1104,11 @@ if (fromCredits &gt; BigInt(have.credits))
 
 			<section class="next" id="next" tabindex="-1" hidden>
 				<h2>Add sub3 to your own app</h2>
-				<p class="lead">
-					That was the whole integration: two hosted pages to open, one question to ask the API, and
-					a small ledger if you sell credits. There is no SDK, no API key and no webhook.
-				</p>
+				<p class="lead">Two hosted pages and one API question. No SDK, no API key.</p>
 				<ol class="todo-list">
 					<li>
 						<div>
 							<h3>Create your product</h3>
-							<p>
-								Register a handle and a product with its tiers, lifetime items or credit packs. On
-								the sandbox this runs on test USDC, so it costs nothing real.
-							</p>
 							<p class="act">
 								<a class="btn primary" id="link-dashboard" href="https://sub3.dev/sandbox/dashboard"
 									>Open the sandbox dashboard</a
@@ -1140,31 +1126,23 @@ if (fromCredits &gt; BigInt(have.credits))
 								>
 								<button class="btn" id="copy" type="button">Copy</button>
 							</p>
-							<p class="aside">
-								<a id="link-llms" href="https://sub3.dev/llms.txt">llms.txt</a> is the whole
-								integration in one file. Its code is copied from this demo.
-							</p>
 						</div>
 					</li>
 					<li>
 						<div>
 							<h3>Or write it yourself</h3>
-							<p>
-								Follow the
-								<a id="link-docs" href="https://sub3.dev/docs">step-by-step guide</a>, with
+							<p class="links">
+								<a id="link-docs" href="https://sub3.dev/docs">Step-by-step guide</a>
 								<a id="link-source" href="https://sub3.dev/examples/node/README.md"
-									>the source of this demo</a
+									>Source of this demo</a
 								>
-								beside it. Three of its files are made to be copied: <code>sub3.js</code>,
-								<code>sub3.mjs</code> and <code>ledger.mjs</code>.
 							</p>
 						</div>
 					</li>
 				</ol>
-				<p class="aside guide-only">
-					To try renewals, upgrades and failing actions,
-					<button class="link to-all" type="button">show everything at once</button>. Or
-					<button class="link to-guide" type="button">start the steps again</button>.
+				<p class="aside links guide-only">
+					<button class="link to-all" type="button">Show everything at once</button>
+					<button class="link to-guide" type="button">Start again</button>
 				</p>
 			</section>
 
@@ -1174,7 +1152,7 @@ if (fromCredits &gt; BigInt(have.credits))
 		<noscript><p class="loading">This demo needs JavaScript.</p></noscript>
 
 		<footer>
-			<span>A demo of sub3, running <code>examples/node</code>.</span>
+			<span>A demo of sub3.</span>
 			<a id="foot-source" href="https://sub3.dev/examples/node/README.md">Source</a>
 			<a id="foot-docs" href="https://sub3.dev/docs">Integration guide</a>
 			<a id="foot-llms" href="https://sub3.dev/llms.txt">llms.txt</a>

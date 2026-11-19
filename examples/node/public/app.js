@@ -21,6 +21,7 @@ let view = localStorage.getItem(VIEW) === 'all' ? 'all' : 'guide';
 const opened = new Set(); // finished steps the reader opened again
 let outcome = null; // the last run of the paid feature
 let lastOrder = null; // the order the backend was last asked to check
+let lastKey = null; // the Idempotency-Key of the last run
 let landed = 0; // the step to bring into view when this load came back from sub3's page
 
 function stored(key) {
@@ -160,14 +161,11 @@ const sells = (kind) => config.items.some((item) => item.kind === kind);
 const current = () => (!token ? 1 : !account ? 2 : Math.max(guide.step, 2));
 // Where this page asks sub3 to send the user back to (with redirects).
 const back = () => ($('popup').checked ? '' : `&return=${location.origin}${location.pathname}`);
-// A request in the developer notes: `GET` and the first part on one line, each further part on its own.
+// A request in the developer notes: the first part on one line, each further part on its own.
 const showCall = (id, first, ...more) =>
-	$(id).replaceChildren(
-		el('span', '', `GET ${first}`),
-		...more.map((part) => el('span', 'more', part))
-	);
-// A URL with one parameter to a line.
-const showUrl = (id, url) => showCall(id, ...url.split(/(?=[?&])/));
+	$(id).replaceChildren(el('span', '', first), ...more.map((part) => el('span', 'more', part)));
+// A GET with one parameter to a line.
+const showUrl = (id, url) => showCall(id, ...`GET ${url}`.split(/(?=[?&])/));
 
 const snapshot = ({ tier, end, allowance, credits, lifetime }) => ({
 	tier,
@@ -227,10 +225,10 @@ function itemRow(item, all) {
 	let buttons;
 	if (item.kind === 'tier') {
 		const action = tierAction(item);
-		const premium = item.level >= config.rules.premiumLevel ? ', and the premium feature' : '';
+		const premium = item.level >= config.rules.premiumLevel ? ', premium feature' : '';
 		price = el('small', '', ' / month');
-		detail = `Monthly plan: ${config.rules.allowances[item.key]} runs every 30 days${premium}.`;
-		if (all) detail += ` 12 months cost $${(item.price * 10).toFixed(2)}.`;
+		detail = `${config.rules.allowances[item.key]} runs a month${premium}.`;
+		if (all) detail += ` 12 months: $${(item.price * 10).toFixed(2)}.`;
 		if (account?.tier === item.key) state = `Your plan, until ${day(account.end)}.`;
 		if (action.startsWith('After')) buttons = [buyButton(action, item, 1, false)];
 		else if (all)
@@ -242,11 +240,13 @@ function itemRow(item, all) {
 	} else if (item.kind === 'lifetime') {
 		const owned = account?.lifetime.includes(item.key);
 		price = el('small', '', ' once');
-		detail = 'Bought once and kept for good: the premium feature. Runs still cost credits.';
+		detail = 'Premium feature, for good. Runs still cost credits.';
 		if (owned) state = 'You own this.';
 		buttons = [buyButton(owned ? 'Owned' : 'Buy', item, 1, !owned)];
 	} else {
-		detail = `Credit pack: ${plural(item.credits, 'credit')}. A run costs ${config.rules.actionCost}.`;
+		// The name often says how many already ("1000 credits").
+		detail = `${config.rules.actionCost} per run.`;
+		if (!item.name.includes(item.credits)) detail = `${plural(item.credits, 'credit')}, ${detail}`;
 		buttons = [buyButton('Buy', item, 1)];
 		if (all) buttons.push(buyButton('Buy 5', item, 5));
 	}
@@ -287,34 +287,25 @@ function setUp() {
 	const faucet = link('the faucet', 'https://faucet.circle.com');
 	const sandbox = config.networks?.sandbox;
 	if (config.environment === 'sandbox') {
-		$('needs').append(
-			'This is the sandbox, so nothing costs real money. You need a wallet and some test USDC on Arc Testnet, free from ',
-			faucet,
-			'. It takes about two minutes.'
-		);
-		$('funds').append(
-			'On the sandbox the USDC is test money on Arc Testnet, free from ',
-			faucet.cloneNode(true),
-			'.'
-		);
+		$('needs').append('Sandbox: test USDC is free from ', faucet, '. About two minutes.');
+		$('funds').append('Test USDC on Arc Testnet is free from ', faucet.cloneNode(true), '.');
 	} else if (config.environment === 'production') {
-		$('needs').append('This is mainnet: payments here are real USDC on Arc.');
-		$('funds').append('This is mainnet: the USDC is real.');
+		$('needs').append('Mainnet: payments are real USDC.');
+		$('funds').append('Real USDC here.');
 		if (sandbox) {
-			$('needs').append(' ', link('Use the sandbox', sandbox), ' to try it for free.');
-			$('funds').append(' ', link('Switch to the sandbox', sandbox), ' to pay with test money.');
+			$('needs').append(' ', link('Try the sandbox', sandbox), ' for free.');
+			$('funds').append(' ', link('Switch to the sandbox', sandbox), '.');
 		}
 	} else {
-		$('needs').append('This runs against your local sub3 stack. You need a wallet on its chain.');
-		$('funds').append('The USDC here is on your local chain.');
+		$('needs').append('Local sub3 stack.');
+		$('funds').hidden = true;
 	}
-	$('call-products').textContent = `GET /v1/products/${config.product}`;
+	showUrl('call-products', `${config.api}/v1/products/${config.product}`);
 	$('prompt').textContent =
 		`Add sub3 to this app for my product <handle/key>, following ${home}/llms.txt.`;
 	if (local) {
 		for (const [id, path] of [
 			['link-dashboard', '/dashboard'],
-			['link-llms', '/llms.txt'],
 			['foot-llms', '/llms.txt'],
 			['link-docs', '/docs'],
 			['foot-docs', '/docs'],
@@ -385,12 +376,10 @@ function renderAccount() {
 	);
 	$('account').hidden = !rows.length;
 	let note = '';
-	if (!token) note = 'Sign in to see your account.';
+	if (!token) note = 'Sign in first.';
 	else if (!account)
-		note = busy
-			? 'Loading your account…'
-			: 'Your account could not be loaded just now. You are still signed in.';
-	else if (!rows.length) note = 'Nothing yet: this product has nothing for sale.';
+		note = busy ? 'Loading…' : 'Could not load your account. You are still signed in.';
+	else if (!rows.length) note = 'This product has nothing for sale yet.';
 	$('account-note').textContent = note;
 	$('account-note').hidden = !note;
 	$('refresh').textContent = token && !account ? 'Try again' : 'Refresh';
@@ -406,11 +395,13 @@ function renderAccount() {
 function renderShop(all) {
 	$('items').replaceChildren(...config.items.map((item) => itemRow(item, all)));
 	$('items').hidden = !config.items.length;
-	$('items-note').textContent = !config.items.length
-		? 'This product has nothing for sale yet. Its owner adds items in the sub3 dashboard.'
+	const note = !config.items.length
+		? 'This product has nothing for sale yet.'
 		: !account
 			? 'Sign in to buy.'
-			: "You pay in USDC on sub3's checkout page, then come back here.";
+			: '';
+	$('items-note').textContent = note;
+	$('items-note').hidden = !note;
 	// Said once for the list, as the checkout page says it again before the payment.
 	$('upgrade-note').hidden = !config.items.some(
 		(item) => item.kind === 'tier' && tierAction(item) === 'Upgrade'
@@ -431,23 +422,23 @@ function renderChange() {
 	const { order, settled } = guide;
 	const after = guide.after ?? (account && snapshot(account));
 	let title = 'Nothing bought yet';
-	let note = 'After a checkout, what the payment changed in your account shows here.';
+	let note = 'What a payment changes shows here.';
 	let rows = [];
 	if (order && settled && after) {
 		const was = new Map(facts(guide.before ?? after));
 		rows = facts(after).filter(([label, value]) => was.get(label) !== value);
 		title = 'Payment confirmed';
-		note = rows.length ? '' : 'Your account reads the same as before the payment.';
+		note = rows.length ? '' : 'Nothing changed in your account.';
 		rows = rows.flatMap(([label, value]) => [
 			el('dt', '', label),
 			el('dd', '', el('span', 'was', `${was.get(label)} → `), value)
 		]);
 	} else if (order && busy) {
 		title = 'Checking your payment…';
-		note = 'The app is asking sub3 about your order.';
+		note = '';
 	} else if (order) {
 		title = 'Payment not confirmed yet';
-		note = 'The network has not confirmed it yet. It will not be lost: check again in a moment.';
+		note = 'It will not be lost.';
 	}
 	$('change-title').textContent = title;
 	$('change').replaceChildren(...rows);
@@ -456,7 +447,7 @@ function renderChange() {
 	$('change-note').hidden = !note;
 	$('recheck-row').hidden = !order || Boolean(settled) || busy;
 	const { payer = '{payer}', orderId = '{orderId}' } = order ?? {};
-	showCall('call-order', `${config.api}/v1/orders/`, `${payer}/`, orderId);
+	showCall('call-order', `GET ${config.api}/v1/orders/`, `${payer}/`, orderId);
 	showUrl(
 		'call-fresh',
 		`${config.api}/v1/access?product=${config.product}&user=${account?.user ?? '0x…'}`
@@ -467,13 +458,10 @@ function renderUse() {
 	const have = [];
 	if (account?.tier) have.push(`${plural(account.allowance, 'run')} left this cycle`);
 	if (account) have.push(plural(account.credits, 'credit'));
-	$('can').textContent =
-		`Turns your text into capitals. A run costs ${config.rules.actionCost}. ` +
-		(account ? `You have ${have.join(' and ')}.` : 'Sign in to run it.');
+	$('can').textContent = account ? `You have ${have.join(' and ')}.` : 'Sign in to run it.';
 	$('run').disabled = busy || !account;
-	$('premium-rule').textContent = account?.premium
-		? '(unlocked)'
-		: `(needs a plan of level ${config.rules.premiumLevel} or higher, or a lifetime item)`;
+	$('premium-rule').textContent = account?.premium ? '(unlocked)' : '(locked)';
+	showCall('call-run', 'POST /api/run', `Idempotency-Key: ${lastKey ?? '<a new id per click>'}`);
 	$('result').textContent = outcome?.text ?? outcome?.error ?? '';
 	$('result').className = outcome?.error ? 'error' : '';
 	$('result').hidden = !outcome;
@@ -499,7 +487,7 @@ function render() {
 	$('who').title = account?.user ?? '';
 	$('signout').hidden = !token;
 	$('intro').hidden = !all && now > 1;
-	$('lead').hidden = $('needs').hidden = Boolean(token);
+	$('lead').hidden = Boolean(token);
 	renderSteps(now, all);
 
 	$('signed-out').hidden = Boolean(token);
@@ -628,7 +616,8 @@ $('feature').onsubmit = (event) => {
 	run(async () => {
 		const body = { text: $('text').value, premium: $('premium').checked, fail: $('fail').checked };
 		try {
-			const result = await api('/api/run', body, { 'Idempotency-Key': crypto.randomUUID() });
+			lastKey = crypto.randomUUID();
+			const result = await api('/api/run', body, { 'Idempotency-Key': lastKey });
 			const from = result.charged.allowance !== '0' ? "this cycle's allowance" : 'your credits';
 			outcome = { text: result.text, note: `Took ${config.rules.actionCost} from ${from}.` };
 			guide.ran = (guide.ran ?? 0) + 1;

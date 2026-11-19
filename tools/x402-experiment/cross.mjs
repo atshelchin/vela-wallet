@@ -632,6 +632,7 @@ if (ENDPOINT) {
 		check('asked for Base, Base comes first', asked.accepts[0].network === `eip155:${BASE.id}`);
 		const crossing = onBaseOf(plain);
 		check('paying on Base costs the price, the crossing allowance and the relay fee', BigInt(crossing.amount) === amountToPay(PRICE) + RELAY_FEE && crossing.extra.transfer.feeRate === Number(FEE_RATE), `${usd(PRICE)} + ${BigInt(crossing.amount) - PRICE} units, at most ${crossing.extra.transfer.feeRate} billionths kept`);
+		check('what the crossing adds is a whole number of cents', (BigInt(crossing.amount) - PRICE) % 10_000n === 0n && BigInt(crossing.amount) - PRICE >= 30_000n, usd(BigInt(crossing.amount) - PRICE));
 		const orderId = await arc.read(router, Router.abi, 'orderIdOf', [orderFromJson(crossing.extra.order)]);
 		check('the crossing is tied to the order and refunds to the user', crossing.extra.transfer.memoHash === orderId && getAddress(crossing.extra.transfer.refundTo) === agent);
 		const unknown = await fetch(purchaseUrl('&network=1'));

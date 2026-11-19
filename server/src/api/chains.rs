@@ -76,8 +76,9 @@ pub struct Source {
     /// Public RPC endpoints, tried in order behind the secret `RPC_<id>`.
     #[serde(default)]
     pub rpcs: Vec<String>,
-    /// What a payment made there pays the relayer for carrying it, in token units: its transactions on both
-    /// networks cost gas whether the order is then bought or refunded.
+    /// What a payment made there is charged for being carried, in token units and whole cents: the relayer's
+    /// transactions on both networks cost gas whether the order is then bought or refunded. CCTP's own small
+    /// share comes out of it (`cctp::crossing_charge`).
     #[serde(default)]
     pub relay_fee: u64,
     /// Smart account factories the relayer may call there when a payment is signed (ERC-6492) by an account that

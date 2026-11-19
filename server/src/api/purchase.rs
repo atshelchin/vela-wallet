@@ -271,7 +271,7 @@ struct SourceOffer {
     token: Address,
     token_name: String,
     token_version: String,
-    /// The order's total, the most the crossing may cost, and the relay fee.
+    /// The order's total and the charge for the crossing (the relay fee and CCTP's allowance), in whole cents.
     amount: u128,
     pay_to: Address,
     transfer: cctp::Transfer,
@@ -294,8 +294,12 @@ async fn source_offer(
         let no_fast_transfer = || ApiError::unavailable("no fast transfer");
         let fee = fees.as_ref().and_then(cctp::fast_fee).ok_or_else(no_fast_transfer)?;
         transfer.fee_rate = cctp::fee_rate(fee).ok_or_else(no_fast_transfer)?;
-        let amount = cctp::amount_to_pay(total, transfer.fee_rate, u128::from(source.relay_fee))
-            .ok_or_else(super::unexpected)?;
+        // What the payer is charged for the crossing is in whole cents; of it the relayer is paid what CCTP's
+        // allowance leaves.
+        let (amount, relay_fee) =
+            cctp::crossing_charge(total, transfer.fee_rate, u128::from(source.relay_fee), p.network.decimals)
+                .ok_or_else(super::unexpected)?;
+        transfer.relay_fee = relay_fee.to_string();
         let on_chain = transfer.to_contract().ok_or_else(super::unexpected)?;
         // One request to the source network: public endpoints are quick to limit.
         let read = chains::multicall(
@@ -456,7 +460,7 @@ async fn settle_from(
     if transfer.memoHash != order_id
         || transfer.feeRate > cctp::MAX_FEE_RATE
         || transfer.relayTo != p.relayer
-        || transfer.relayFee.to::<u128>() < u128::from(source.relay_fee)
+        || transfer.relayFee.to::<u128>() < cctp::relay_floor(u128::from(source.relay_fee))
     {
         return quote(p, Some(("invalid_payment", "the crossing is not one quoted here for this order"))).await;
     }

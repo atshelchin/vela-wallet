@@ -172,6 +172,49 @@ pub(super) fn runs_of(corpus: &str) -> Vec<Run> {
     out
 }
 
+/// A corpus's cases with the sender's native balance answered as zero.
+pub(super) fn runs_of_broke(corpus: &str) -> Vec<Run> {
+    let mut out = Vec::new();
+    for case in cases(corpus) {
+        let id = case["id"].as_str().unwrap();
+        let Some(recorded) = read_recording(&format!("{}/replay/{id}.json.gz", dir(corpus))) else {
+            continue;
+        };
+        let p0 = &case["request"]["params"][0];
+        let from = p0["from"]
+            .as_str()
+            .or_else(|| p0["sender"].as_str())
+            .map(str::to_ascii_lowercase);
+        let answers = recorded["answers"].as_object().unwrap().clone();
+        let mut answer = |chain: u64, method: &str, params: &str| {
+            if method == "eth_getBalance"
+                && from
+                    .as_deref()
+                    .is_some_and(|f| params.to_ascii_lowercase().contains(f))
+            {
+                return RpcResponse::Result {
+                    json: "\"0x0\"".into(),
+                };
+            }
+            answers.get(&key(method, params, chain)).map_or(
+                RpcResponse::Failed {
+                    reason: "not recorded".into(),
+                },
+                from_json,
+            )
+        };
+        let (report, simulation, safe) = drive(&case, Place::Exact, &mut answer);
+        out.push(Run {
+            chain_diff: recorded["chain_diff"]["result"].clone(),
+            case,
+            report,
+            simulation,
+            safe,
+        });
+    }
+    out
+}
+
 /// Every finding the report raises outside contract checks (not part of the
 /// replay): (section, title).
 pub(super) fn raised(report: &Report) -> Vec<(&'static str, String)> {
@@ -211,6 +254,7 @@ fn benign_safe_transactions() {
     let mut executor_dependent: Vec<String> = Vec::new();
     for r in &runs {
         let id = r.case["id"].as_str().unwrap();
+        super::gist::tests::consistent(&r.report);
         let category = r.case["category"].as_str().unwrap().to_owned();
         let sim = r.report.simulation.as_ref().expect("a simulation section");
         let fact = |l: &str| {

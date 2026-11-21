@@ -35,6 +35,11 @@ pub struct ReadableSection {
     pub facts: Vec<Fact>,
     pub risks: Vec<Finding>,
     pub inferences: Vec<Finding>,
+    /// How the rendering is known, where one was made: the descriptor's
+    /// claim (an auditor's attestation checked here, or not).
+    pub basis: Option<Basis>,
+    /// Who declares it: the descriptor, or an attestation of it.
+    pub claimant: Option<super::overview::Claimant>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -42,6 +47,34 @@ pub struct DisplayView {
     pub intent: String,
     pub standing: Standing,
     pub rows: Vec<DisplayRow>,
+    /// The format's `intent` exactly as its author wrote it ("Stake ETH"),
+    /// beside `intent` (the interpolated one where the format has one).
+    pub declared_intent: Option<String>,
+    /// The format's `interpolatedIntent` with the fields' renderings filled
+    /// in ("Stake 1 ETH"), where it has one.
+    pub interpolated_intent: Option<String>,
+    /// The format key that rendered it, as the descriptor writes it
+    /// (`submit(address _referral)`, an encoded type for typed data).
+    pub format_key: Option<String>,
+    /// Who publishes the descriptor, as its `metadata` names them.
+    pub publisher: Option<DescriptorPublisher>,
+    /// Arguments the descriptor marks never visible, by path.
+    pub hidden: Vec<String>,
+    /// Arguments neither shown nor marked hidden, by path.
+    pub unshown: Vec<String>,
+}
+
+/// A descriptor's `metadata`: its owner's own words about itself.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DescriptorPublisher {
+    /// `metadata.owner` ("Lido DAO").
+    pub owner: Option<String>,
+    /// `metadata.info.legalName`.
+    pub legal_name: Option<String>,
+    /// `metadata.info.url`.
+    pub url: Option<String>,
+    /// `metadata.contractName`.
+    pub contract_name: Option<String>,
 }
 
 /// What a rendering is worth.
@@ -67,6 +100,85 @@ pub struct DisplayRow {
     /// The address behind a shown name, when the value is a name.
     pub address: Option<String>,
     pub warning: Option<String>,
+    /// The formatter's code for `warning`, typed.
+    pub warning_code: Option<RowWarning>,
+    /// The descriptor's path for the field (`#.amount`, `@.value`).
+    pub path: Option<String>,
+    /// The value, typed, where its format gives one (an amount, an address).
+    pub typed: Option<RowValue>,
+}
+
+/// A formatter's warning, by its code.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum RowWarning {
+    UnknownAddress,
+    UnknownToken,
+    UnknownChain,
+    UnknownEncoding,
+    UnknownNftCollection,
+    UnknownBlock,
+    Other { code: String },
+}
+
+impl RowWarning {
+    fn of(code: &str) -> Self {
+        match code {
+            "UNKNOWN_ADDRESS" => Self::UnknownAddress,
+            "UNKNOWN_TOKEN" => Self::UnknownToken,
+            "UNKNOWN_CHAIN" => Self::UnknownChain,
+            "UNKNOWN_ENCODING" => Self::UnknownEncoding,
+            "UNKNOWN_NFT_COLLECTION" => Self::UnknownNftCollection,
+            "UNKNOWN_BLOCK" => Self::UnknownBlock,
+            other => Self::Other {
+                code: other.to_owned(),
+            },
+        }
+    }
+}
+
+/// Where an amount's symbol and decimals come from.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum DecimalsFrom {
+    /// The token contract's own `symbol()` and `decimals()` (its claim).
+    TokenContract,
+    /// The chain directory's native coin (ethereum-data.getvela.app).
+    ChainDirectory,
+    /// The descriptor's own `metadata.token` (its author's word).
+    DescriptorMetadata,
+}
+
+/// A rendered field's value, typed.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum RowValue {
+    /// An amount format (`amount`, `tokenAmount`) with its units resolved.
+    Amount {
+        /// The integer the request holds.
+        raw: String,
+        /// `raw` in the units, as a plain decimal number.
+        decimal: String,
+        symbol: String,
+        decimals: u32,
+        decimals_from: DecimalsFrom,
+        native: bool,
+        /// The token, checksummed; `None` for the native coin.
+        token: Option<String>,
+        /// The value reached the format's threshold and is shown as its
+        /// message ("Unlimited", the author's word).
+        threshold_message: Option<String>,
+    },
+    /// An amount format whose units were not resolved (the token's decimals
+    /// not read, the chain unknown): the integer the request holds, which
+    /// is not an amount in any unit.
+    AmountUnresolved {
+        raw: String,
+        native: bool,
+        token: Option<String>,
+    },
+    /// An address (checksummed).
+    Address { address: String },
 }
 
 pub(super) const INDEX_PENDING: &str = "Loading the ERC-7730 registry index…";
@@ -84,6 +196,7 @@ impl Out {
             label: label.into(),
             value: value.into(),
             basis,
+            typed: None,
         });
     }
     fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>, basis: Basis) {
@@ -91,6 +204,7 @@ impl Out {
             title: title.into(),
             detail: detail.into(),
             basis,
+            typed: None,
         });
     }
     fn inference(&mut self, title: impl Into<String>, detail: impl Into<String>) {
@@ -98,6 +212,7 @@ impl Out {
             title: title.into(),
             detail: detail.into(),
             basis: Basis::Inference,
+            typed: None,
         });
     }
 }
@@ -117,6 +232,8 @@ pub(super) fn section(
         facts: Vec::new(),
         risks: Vec::new(),
         inferences: Vec::new(),
+        basis: None,
+        claimant: None,
     };
     if matches!(reading.state, ReadState::NoChain) {
         return ReadableSection {
@@ -135,6 +252,11 @@ pub(super) fn section(
                 ),
                 Basis::inconclusive(reason.to_string()),
             );
+            if let Some(f) = out.risks.last_mut() {
+                f.typed = Some(super::StatementDetail::RegistryUnread {
+                    reason: reason.to_string(),
+                });
+            }
             return done(title, None, out);
         }
         Some(Ok(())) => {}
@@ -148,10 +270,17 @@ pub(super) fn section(
                 Target::Call(tx) => crosscheck::calldata(&readable.0.model.audit, &tx.data, abi),
                 Target::Typed(td) => crosscheck::typed(&readable.0.model.audit, &td.message),
             };
+            // The signer: its own address needs no name (no warning).
+            let signer = match &reading.target {
+                Target::Call(tx) => tx.from.as_deref(),
+                Target::Typed(td) => Some(td.account.as_str()),
+            }
+            .and_then(crate::clear_signing::value::address);
             let (display, out) = describe(
                 &readable.0,
                 &check,
                 matches!(reading.target, Target::Typed(_)),
+                signer,
             );
             done(title, display, out)
         }
@@ -159,9 +288,27 @@ pub(super) fn section(
 }
 
 fn done(title: String, display: Option<DisplayView>, out: Out) -> ReadableSection {
+    let attested = out
+        .facts
+        .iter()
+        .any(|f| f.label == "Attestation (ERC-8176)");
     ReadableSection {
         title,
         status: SectionStatus::Done,
+        basis: display.as_ref().map(|_| {
+            Basis::claim(if attested {
+                "the ERC-7730 descriptor, attested by an auditor you trust (checked here)"
+            } else {
+                "the ERC-7730 descriptor's rendering"
+            })
+        }),
+        claimant: display.as_ref().map(|_| {
+            if attested {
+                super::overview::Claimant::Attestation
+            } else {
+                super::overview::Claimant::Erc7730Descriptor
+            }
+        }),
         display,
         facts: out.facts,
         risks: out.risks,
@@ -195,6 +342,7 @@ fn describe(
     readable: &Readable,
     check: &crosscheck::Report,
     typed: bool,
+    signer: Option<[u8; 20]>,
 ) -> (Option<DisplayView>, Out) {
     let mut out = Out::default();
     let model = &readable.model;
@@ -257,7 +405,7 @@ fn describe(
     };
     let intent = intent(model);
     let mut rows = Vec::new();
-    flatten(model, 0, &mut rows);
+    flatten(model, 0, &mut rows, signer);
     let fields = if rows.is_empty() {
         ""
     } else {
@@ -292,11 +440,28 @@ fn describe(
              each name.",
         );
     }
+    let meta = model.metadata.as_ref();
+    let text = |v: Option<&serde_json::Value>| v.and_then(|x| x.as_str()).map(str::to_owned);
+    let publisher = meta.map(|m| DescriptorPublisher {
+        owner: text(m.get("owner")),
+        legal_name: text(m.pointer("/info/legalName")),
+        url: text(m.pointer("/info/url")),
+        contract_name: text(m.get("contractName")),
+    });
     (
         Some(DisplayView {
             intent,
             standing,
             rows,
+            declared_intent: model
+                .intent
+                .as_ref()
+                .map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned)),
+            interpolated_intent: model.interpolated_intent.clone(),
+            format_key: model.audit.format.clone(),
+            publisher,
+            hidden: check.hidden.clone(),
+            unshown: check.unshown.clone(),
         }),
         out,
     )
@@ -344,10 +509,10 @@ fn intent(model: &DisplayModel) -> String {
         .unwrap_or_default()
 }
 
-fn flatten(model: &DisplayModel, depth: u32, rows: &mut Vec<DisplayRow>) {
+fn flatten(model: &DisplayModel, depth: u32, rows: &mut Vec<DisplayRow>, signer: Option<[u8; 20]>) {
     for item in model.fields.iter().flatten() {
         match item {
-            DisplayItem::Field(f) => field(f, depth, rows),
+            DisplayItem::Field(f) => field(f, depth, rows, signer),
             DisplayItem::Group(g) => {
                 let inner = match &g.label {
                     Some(label) => {
@@ -358,20 +523,30 @@ fn flatten(model: &DisplayModel, depth: u32, rows: &mut Vec<DisplayRow>) {
                             value: String::new(),
                             address: None,
                             warning: g.warning.as_ref().map(|w| w.message.clone()),
+                            warning_code: g.warning.as_ref().map(|w| RowWarning::of(&w.code)),
+                            path: None,
+                            typed: None,
                         });
                         depth + 1
                     }
                     None => depth,
                 };
                 for f in &g.fields {
-                    field(f, inner, rows);
+                    field(f, inner, rows, signer);
                 }
             }
         }
     }
 }
 
-fn field(f: &DisplayField, depth: u32, rows: &mut Vec<DisplayRow>) {
+fn field(f: &DisplayField, depth: u32, rows: &mut Vec<DisplayRow>, signer: Option<[u8; 20]>) {
+    // The signer's own address needs no name: no "not resolved" warning.
+    let own = signer.is_some()
+        && matches!(f.raw.as_deref(), Some(crate::clear_signing::value::Arg::Address(a)) if Some(*a) == signer);
+    let warning = f
+        .warning
+        .as_ref()
+        .filter(|w| !(own && w.code == "UNKNOWN_ADDRESS"));
     let address = f
         .raw_address
         .clone()
@@ -383,7 +558,10 @@ fn field(f: &DisplayField, depth: u32, rows: &mut Vec<DisplayRow>) {
         label: f.label.clone(),
         value: f.value.clone(),
         address,
-        warning: f.warning.as_ref().map(|w| w.message.clone()),
+        warning: warning.map(|w| w.message.clone()),
+        warning_code: warning.map(|w| RowWarning::of(&w.code)),
+        path: f.path.clone(),
+        typed: typed(f),
     });
     if let Some(embedded) = &f.embedded_calldata {
         let display = &embedded.display;
@@ -406,9 +584,53 @@ fn field(f: &DisplayField, depth: u32, rows: &mut Vec<DisplayRow>) {
                     .collect::<Vec<_>>()
                     .join("; ")
             }),
+            warning_code: display.warnings.first().map(|w| RowWarning::of(&w.code)),
+            path: None,
+            typed: None,
         });
-        flatten(display, depth + 2, rows);
+        flatten(display, depth + 2, rows, signer);
     }
+}
+
+/// A field's value, typed: an amount with its units (or the integer, its
+/// units unresolved), or an address.
+fn typed(f: &DisplayField) -> Option<RowValue> {
+    use crate::clear_signing::{UnitsSource, value::Arg};
+    let raw: &crate::clear_signing::value::Arg = f.raw.as_deref()?;
+    if matches!(f.format.as_str(), "amount" | "tokenAmount") {
+        let n = raw.number()?;
+        return Some(match &f.units {
+            Some(u) => RowValue::Amount {
+                raw: n.to_string(),
+                decimal: crate::clear_signing::value::with_decimals(n, u.decimals),
+                symbol: u.symbol.clone(),
+                decimals: u.decimals,
+                decimals_from: match u.source {
+                    UnitsSource::Chain => DecimalsFrom::ChainDirectory,
+                    UnitsSource::Token => DecimalsFrom::TokenContract,
+                    UnitsSource::DescriptorMetadata => DecimalsFrom::DescriptorMetadata,
+                },
+                native: u.native,
+                token: u.token.as_deref().and_then(value_of),
+                threshold_message: u.threshold.clone(),
+            },
+            None => RowValue::AmountUnresolved {
+                raw: n.to_string(),
+                native: f.format == "amount",
+                token: f.token_address.as_deref().and_then(value_of),
+            },
+        });
+    }
+    match raw {
+        Arg::Address(a) => Some(RowValue::Address {
+            address: crate::clear_signing::value::checksum(a),
+        }),
+        _ => None,
+    }
+}
+
+fn value_of(a: &str) -> Option<String> {
+    crate::clear_signing::value::address(a).map(|x| crate::clear_signing::value::checksum(&x))
 }
 
 /// The rendering against a strict decoding of the same request.

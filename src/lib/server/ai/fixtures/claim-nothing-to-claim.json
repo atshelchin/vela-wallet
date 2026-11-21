@@ -1,0 +1,5030 @@
+{
+	"chain": "1",
+	"result": {
+		"kind": "Classified",
+		"value": {
+			"method": "not stated",
+			"kind": "Transaction",
+			"scope": "This is a classification, not a safety check. It identifies what kind of signature is requested, what the request literally contains, where called code's sources and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor describes the request where the registry has one, and what running it on current state changes where it can be simulated. A simulation shows that state at that block, not the chain the request will meet, so an empty risk list does not mean the request is safe.",
+			"gist": {
+				"items": [
+					{
+						"grade": {
+							"kind": "Fact"
+						},
+						"kind": {
+							"kind": "Call"
+						},
+						"asset": null,
+						"amount": null,
+						"party": {
+							"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+							"role": {
+								"kind": "Target"
+							},
+							"name": null,
+							"identity": {
+								"name": "MerkleDistributor",
+								"kind": {
+									"kind": "ContractName"
+								},
+								"basis": {
+									"kind": "Claim",
+									"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+								},
+								"code": null,
+								"code_basis": null,
+								"role_note": null
+							},
+							"known": {
+								"kind": "NamedBySource",
+								"reproduced": false
+							},
+							"is_contract": true,
+							"delegated_to": null,
+							"source": {
+								"kind": "ChannelSays",
+								"channel": "Sourcify"
+							},
+							"profile": {
+								"status": {
+									"kind": "Answered",
+									"url": "https://eth.blockscout.com/api/v2/addresses/0x99DE5409DDA9aea2b464bf0A4Ae7265365725302"
+								},
+								"is_contract": true,
+								"creator": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+								"creation_tx": "0xa268006f15be8b16d3a404c06ac7a74b8e52608b0a08e00aa3fd07033cff9cea",
+								"created_block": null,
+								"created_at": null,
+								"transactions": null,
+								"basis": {
+									"kind": "Claim",
+									"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+								}
+							}
+						},
+						"until": null,
+						"usable_until": null,
+						"counter": null,
+						"counter_source": null,
+						"counter_min": null,
+						"counter_quoted": null,
+						"notes": [],
+						"count": 1,
+						"members": [],
+						"total": null,
+						"operation": {
+							"kind": "Call"
+						},
+						"control": null,
+						"account_kind": null,
+						"standing": null,
+						"party_basis": null,
+						"scope": null,
+						"through": null,
+						"decoded_call": {
+							"name": "claim",
+							"signature": "claim(uint256,address,uint256,bytes32[])",
+							"args": [
+								{
+									"name": "treeId",
+									"ty": "uint256",
+									"value": "2",
+									"note": null,
+									"note_basis": null
+								},
+								{
+									"name": "account",
+									"ty": "address",
+									"value": "0x436F6d1335558a1C790FbAe3fC17e1fea4A9F2c7",
+									"note": {
+										"kind": "TheSender"
+									},
+									"note_basis": {
+										"kind": "Verified",
+										"how": "compared here with the request"
+									}
+								},
+								{
+									"name": "cumulativeAmount",
+									"ty": "uint256",
+									"value": "320000000000000000000",
+									"note": null,
+									"note_basis": null
+								},
+								{
+									"name": "proof",
+									"ty": "bytes32[]",
+									"value": "15 items",
+									"note": null,
+									"note_basis": null
+								}
+							],
+							"abi": {
+								"kind": "Channel"
+							},
+							"source": {
+								"section": {
+									"kind": "ContractCall"
+								},
+								"title": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"within": null,
+								"nth": null
+							}
+						},
+						"amount_max": null,
+						"standing_basis": null,
+						"counter_for_all": false,
+						"fields": [],
+						"account": null,
+						"via": null,
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request"
+						},
+						"source": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "To",
+							"within": null,
+							"nth": null
+						}
+					}
+				],
+				"gaps": [
+					{
+						"title": "The request fails in simulation",
+						"detail": "The request does not succeed (see the facts).",
+						"basis": {
+							"kind": "Simulated",
+							"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+						}
+					}
+				],
+				"pending": [],
+				"refining": [],
+				"needs_chain": false,
+				"order": null,
+				"plain_transfer": false,
+				"when": {
+					"kind": "OnInclusion"
+				}
+			},
+			"brief": {
+				"lead": {
+					"id": {
+						"kind": "Reverts"
+					},
+					"slots": [
+						{
+							"kind": "Revert",
+							"revert": {
+								"kind": "CustomError",
+								"decoded": {
+									"call": 1,
+									"name": "NothingToClaim",
+									"signature": "NothingToClaim()",
+									"args": [],
+									"contract": "0x99de5409dda9aea2b464bf0a4ae7265365725302",
+									"abi": {
+										"kind": "Channel"
+									},
+									"basis": {
+										"kind": "Claim",
+										"source": "the ABI a source channel serves, not reproduced here"
+									},
+									"label": "Revert, decoded"
+								}
+							},
+							"text": "NothingToClaim"
+						}
+					],
+					"conditions": [
+						{
+							"kind": "InThisSimulation"
+						}
+					],
+					"basis": {
+						"kind": "Claim",
+						"source": "the ABI a source channel serves"
+					},
+					"sources": [
+						{
+							"section": {
+								"kind": "SimulationRisks"
+							},
+							"title": "The request fails in simulation",
+							"within": null,
+							"nth": null
+						},
+						{
+							"section": {
+								"kind": "SimulationFacts"
+							},
+							"title": "Outcome",
+							"within": null,
+							"nth": null
+						},
+						{
+							"section": {
+								"kind": "SimulationFacts"
+							},
+							"title": "Revert, decoded",
+							"within": null,
+							"nth": null
+						}
+					],
+					"generic": false,
+					"restates_lead": false,
+					"grade": {
+						"kind": "Interpretation"
+					}
+				},
+				"also": [
+					{
+						"id": {
+							"kind": "CallFunction"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Function"
+								},
+								"text": "claim"
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Args"
+								},
+								"count": 4
+							},
+							{
+								"kind": "Args",
+								"args": [
+									{
+										"name": "treeId",
+										"ty": "uint256",
+										"value": "2",
+										"note": null,
+										"note_basis": null
+									},
+									{
+										"name": "account",
+										"ty": "address",
+										"value": "0x436F6d1335558a1C790FbAe3fC17e1fea4A9F2c7",
+										"note": {
+											"kind": "TheSender"
+										},
+										"note_basis": {
+											"kind": "Verified",
+											"how": "compared here with the request"
+										}
+									},
+									{
+										"name": "cumulativeAmount",
+										"ty": "uint256",
+										"value": "320000000000000000000",
+										"note": null,
+										"note_basis": null
+									},
+									{
+										"name": "proof",
+										"ty": "bytes32[]",
+										"value": "15 items",
+										"note": null,
+										"note_basis": null
+									}
+								]
+							},
+							{
+								"kind": "Party",
+								"role": {
+									"kind": "Target"
+								},
+								"party": {
+									"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+									"role": {
+										"kind": "Target"
+									},
+									"name": null,
+									"identity": {
+										"name": "MerkleDistributor",
+										"kind": {
+											"kind": "ContractName"
+										},
+										"basis": {
+											"kind": "Claim",
+											"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+										},
+										"code": null,
+										"code_basis": null,
+										"role_note": null
+									},
+									"known": {
+										"kind": "NamedBySource",
+										"reproduced": false
+									},
+									"is_contract": true,
+									"delegated_to": null,
+									"source": null,
+									"profile": null
+								}
+							}
+						],
+						"conditions": [
+							{
+								"kind": "PerChannelAbi",
+								"channel": "Sourcify"
+							},
+							{
+								"kind": "NotStatedWhetherSent"
+							},
+							{
+								"kind": "NotOnThisState"
+							}
+						],
+						"basis": {
+							"kind": "Claim",
+							"source": "decoded with the ABI a source channel serves, not reproduced here"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Facts"
+								},
+								"title": "To",
+								"within": null,
+								"nth": null
+							},
+							{
+								"section": {
+									"kind": "ContractCall"
+								},
+								"title": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					}
+				],
+				"watch": [
+					{
+						"id": {
+							"kind": "CounterpartyNamedBySource"
+						},
+						"slots": [
+							{
+								"kind": "Party",
+								"role": {
+									"kind": "Subject"
+								},
+								"party": {
+									"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+									"role": {
+										"kind": "Target"
+									},
+									"name": null,
+									"identity": {
+										"name": "MerkleDistributor",
+										"kind": {
+											"kind": "ContractName"
+										},
+										"basis": {
+											"kind": "Claim",
+											"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+										},
+										"code": null,
+										"code_basis": null,
+										"role_note": null
+									},
+									"known": {
+										"kind": "NamedBySource",
+										"reproduced": false
+									},
+									"is_contract": true,
+									"delegated_to": null,
+									"source": null,
+									"profile": null
+								}
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Claim",
+							"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Facts"
+								},
+								"title": "To",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Not compiled locally"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Not compiled locally",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Called function, per Sourcify's ABI"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Called function, per Sourcify's ABI",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Arguments, per Sourcify's ABI"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Arguments, per Sourcify's ABI",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "The request fails in simulation"
+							}
+						],
+						"conditions": [
+							{
+								"kind": "InThisSimulation"
+							}
+						],
+						"basis": {
+							"kind": "Simulated",
+							"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "SimulationRisks"
+								},
+								"title": "The request fails in simulation",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": true,
+						"grade": {
+							"kind": "Simulation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "contract call"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "contract call",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Transaction type: not stated"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "Transaction type: not stated",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "What a simulation cannot promise"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "SimulationInferences"
+								},
+								"title": "What a simulation cannot promise",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					}
+				],
+				"unknown": [
+					{
+						"id": {
+							"kind": "Unknown"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Broadcast"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Facts"
+								},
+								"title": "Broadcast",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Fact"
+						}
+					},
+					{
+						"id": {
+							"kind": "Unknown"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Fees, nonce and block"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not modelled by this simulation"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "SimulationUnsupported"
+								},
+								"title": "Fees, nonce and block",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": null
+					},
+					{
+						"id": {
+							"kind": "Unknown"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "The request fails in simulation"
+							}
+						],
+						"conditions": [
+							{
+								"kind": "InThisSimulation"
+							}
+						],
+						"basis": {
+							"kind": "Simulated",
+							"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Gaps"
+								},
+								"title": "The request fails in simulation",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Simulation"
+						}
+					}
+				],
+				"when": {
+					"kind": "Never",
+					"why": {
+						"kind": "Reverts"
+					}
+				},
+				"conditions": []
+			},
+			"request": {
+				"method": null,
+				"broadcast": {
+					"kind": "NotStated"
+				},
+				"from": "0x436F6d1335558a1C790FbAe3fC17e1fea4A9F2c7",
+				"to": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+				"value_wei": "0",
+				"chain_id": null,
+				"data_len": 644,
+				"nonce": null,
+				"calls": null
+			},
+			"chain": {
+				"id": "1",
+				"name": "Ethereum",
+				"source": {
+					"kind": "Elume"
+				},
+				"native": {
+					"symbol": "ETH",
+					"decimals": 18
+				}
+			},
+			"overview": {
+				"what": {
+					"id": {
+						"kind": "CallFunction"
+					},
+					"slots": [
+						{
+							"kind": "Text",
+							"role": {
+								"kind": "Function"
+							},
+							"text": "claim"
+						},
+						{
+							"kind": "Count",
+							"role": {
+								"kind": "Args"
+							},
+							"count": 4
+						},
+						{
+							"kind": "Args",
+							"args": [
+								{
+									"name": "account",
+									"ty": "address",
+									"value": "0x436F6d1335558a1C790FbAe3fC17e1fea4A9F2c7",
+									"note": {
+										"kind": "TheSender"
+									},
+									"note_basis": {
+										"kind": "Verified",
+										"how": "compared here with the request"
+									}
+								},
+								{
+									"name": "cumulativeAmount",
+									"ty": "uint256",
+									"value": "320000000000000000000",
+									"note": null,
+									"note_basis": null
+								},
+								{
+									"name": "treeId",
+									"ty": "uint256",
+									"value": "2",
+									"note": null,
+									"note_basis": null
+								}
+							]
+						},
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Target"
+							},
+							"party": {
+								"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+								"role": {
+									"kind": "Target"
+								},
+								"name": null,
+								"identity": {
+									"name": "MerkleDistributor",
+									"kind": {
+										"kind": "ContractName"
+									},
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+									},
+									"code": null,
+									"code_basis": null,
+									"role_note": null
+								},
+								"known": {
+									"kind": "NamedBySource",
+									"reproduced": false
+								},
+								"is_contract": true,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						}
+					],
+					"conditions": [
+						{
+							"kind": "PerChannelAbi",
+							"channel": "Sourcify"
+						}
+					],
+					"basis": {
+						"kind": "Claim",
+						"source": "decoded with the ABI a source channel serves, not reproduced here"
+					},
+					"grade": {
+						"kind": "Interpretation"
+					},
+					"as_rpc_returned": false,
+					"sources": [
+						{
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "To",
+							"within": null,
+							"nth": null
+						},
+						{
+							"section": {
+								"kind": "ContractCall"
+							},
+							"title": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+							"within": null,
+							"nth": null
+						}
+					],
+					"happens": false,
+					"restates_what": false,
+					"point": null
+				},
+				"now": {
+					"id": {
+						"kind": "Reverts"
+					},
+					"slots": [
+						{
+							"kind": "Revert",
+							"revert": {
+								"kind": "CustomError",
+								"decoded": {
+									"call": 1,
+									"name": "NothingToClaim",
+									"signature": "NothingToClaim()",
+									"args": [],
+									"contract": "0x99de5409dda9aea2b464bf0a4ae7265365725302",
+									"abi": {
+										"kind": "Channel"
+									},
+									"basis": {
+										"kind": "Claim",
+										"source": "the ABI a source channel serves, not reproduced here"
+									},
+									"label": "Revert, decoded"
+								}
+							},
+							"text": "NothingToClaim"
+						}
+					],
+					"conditions": [
+						{
+							"kind": "InThisSimulation"
+						}
+					],
+					"basis": {
+						"kind": "Claim",
+						"source": "the ABI a source channel serves"
+					},
+					"grade": {
+						"kind": "Interpretation"
+					},
+					"as_rpc_returned": false,
+					"sources": [
+						{
+							"section": {
+								"kind": "SimulationRisks"
+							},
+							"title": "The request fails in simulation",
+							"within": null,
+							"nth": null
+						},
+						{
+							"section": {
+								"kind": "SimulationFacts"
+							},
+							"title": "Outcome",
+							"within": null,
+							"nth": null
+						},
+						{
+							"section": {
+								"kind": "SimulationFacts"
+							},
+							"title": "Revert, decoded",
+							"within": null,
+							"nth": null
+						}
+					],
+					"happens": true,
+					"restates_what": false,
+					"point": null
+				},
+				"later": null,
+				"flow": [],
+				"layers": {
+					"facts": 26,
+					"simulation": 5,
+					"declarations": 18,
+					"interpretation": 7,
+					"unknown": 2
+				},
+				"complete": false,
+				"changes": []
+			},
+			"layers": {
+				"facts": {
+					"headline": {
+						"id": {
+							"kind": "CallsFunction"
+						},
+						"slots": [
+							{
+								"kind": "Party",
+								"role": {
+									"kind": "Target"
+								},
+								"party": {
+									"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+									"role": {
+										"kind": "Target"
+									},
+									"name": null,
+									"identity": {
+										"name": "MerkleDistributor",
+										"kind": {
+											"kind": "ContractName"
+										},
+										"basis": {
+											"kind": "Claim",
+											"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+										},
+										"code": null,
+										"code_basis": null,
+										"role_note": null
+									},
+									"known": {
+										"kind": "NamedBySource",
+										"reproduced": false
+									},
+									"is_contract": true,
+									"delegated_to": null,
+									"source": null,
+									"profile": null
+								}
+							},
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Function"
+								},
+								"text": "claim"
+							},
+							{
+								"kind": "Abi",
+								"by": {
+									"kind": "ChannelAbi"
+								}
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Args"
+								},
+								"count": 4
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "CodeRead"
+								},
+								"count": 1
+							}
+						],
+						"conditions": [
+							{
+								"kind": "PerChannelAbi",
+								"channel": "Sourcify"
+							}
+						]
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Request"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "To",
+										"within": null,
+										"nth": 0
+									},
+									"label": "To",
+									"value": "0x99de5409dda9aea2b464bf0a4ae7265365725302",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "From",
+										"within": null,
+										"nth": 0
+									},
+									"label": "From",
+									"value": "0x436f6d1335558a1c790fbae3fc17e1fea4a9f2c7",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Method",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Method",
+									"value": "not stated: the request has no JSON-RPC envelope",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Broadcast",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Broadcast",
+									"value": "not stated: a bare transaction object does not say whether it is sent or only signed",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Value (wei, hex)",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Value (wei, hex)",
+									"value": "0x0",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Value",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Value",
+									"value": "0 of the chain's native coin (18 decimals)",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Chain ID",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Chain ID",
+									"value": "not set",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Calldata",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Calldata",
+									"value": "644 bytes",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Function selector",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Function selector",
+									"value": "0x2e7ba6ef",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Calldata Digest",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Calldata Digest",
+									"value": "0x1960e665be8d90a2b2b892ccee502d6b84bd1de51ab32e1f780ab314389df51f (the calldata (to 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302), 644 bytes)",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Call",
+								"title": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1"
+							},
+							"essential": [],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Selector",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "Selector",
+									"value": "0x2e7ba6ef",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Read at",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "Read at",
+									"value": "block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8)",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "the block the position names, as the node identified it; every read below is pinned to its hash"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Bytecode",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "Bytecode",
+									"value": "5302 bytes, as returned by elume's RPC service (not proven)",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "elume's RPC service"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Proxy",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "Proxy",
+									"value": "no: the code has no DELEGATECALL, so it runs only its own code",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "scanned here, in the code the RPC returned"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Party",
+								"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "code",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "code",
+									"value": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302: has code",
+									"parts": [
+										{
+											"kind": "Party",
+											"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302"
+										}
+									],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "elume's RPC service"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "deployer",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "deployer",
+									"value": "Deployer: 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13 sent the creation transaction",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "the creation transaction (eth_getTransactionByHash), read on chain 1 at block 26463423 (elume's RPC service)"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": {
+										"provider": {
+											"kind": "Rpc"
+										},
+										"host": null,
+										"publisher": null,
+										"list": null
+									},
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "age",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "age",
+									"value": "Age: created 3 days (24645 blocks) before block 26463423",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "the creation block's and this block's times, read on chain 1 at block 26463423 (elume's RPC service)"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": {
+										"provider": {
+											"kind": "Rpc"
+										},
+										"host": null,
+										"publisher": null,
+										"list": null
+									},
+									"descriptor": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Run"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "State read at",
+										"within": null,
+										"nth": 0
+									},
+									"label": "State read at",
+									"value": "block 26463423 (hash 0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8), as returned by elume's RPC service (not proven); every read is pinned to that hash",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "elume's RPC service"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Run in",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Run in",
+									"value": "block 26463424, on the state after block 26463423 (its time assumed 12 seconds after that block), after 2 rounds of reads (9 state items, 6 of them read first because an access list for the calls named them (the calls sent for it to elume's RPC service only, never to a public RPC), 2 read ahead because the request names them)",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "this simulation's own setting"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							]
+						}
+					],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 1
+							},
+							"label": "profile",
+							"value": "Code: a contract (5302 bytes of code)",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its code, read on chain 1 at block 26463423 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 2
+							},
+							"label": "profile",
+							"value": "Nonce: 1 (for a contract: the contracts it created, plus one)",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its nonce (eth_getTransactionCount), read on chain 1 at block 26463423 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 3
+							},
+							"label": "profile",
+							"value": "Native balance: 16138142504174556135 wei",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its balance (eth_getBalance), read on chain 1 at block 26463423 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 8
+							},
+							"label": "profile",
+							"value": "Created: in transaction 0xa268006f15be8b16d3a404c06ac7a74b8e52608b0a08e00aa3fd07033cff9cea, block 26438778, 2026-11-18 01:53:35 UTC, a transaction to 0x4e59b44847b379578588920cA78FbF26c0B4956C",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "the creation transaction (eth_getTransactionByHash), read on chain 1 at block 26463423 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 11
+							},
+							"label": "profile",
+							"value": "the deployer 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13: Code: no code at this block: an account",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its code, read on chain 1 at block 26463423 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 12
+							},
+							"label": "profile",
+							"value": "the deployer 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13: Nonce: 82 transactions sent",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its nonce (eth_getTransactionCount), read on chain 1 at block 26463423 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 13
+							},
+							"label": "profile",
+							"value": "the deployer 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13: Native balance: 40434515944507468 wei",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its balance (eth_getBalance), read on chain 1 at block 26463423 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						}
+					]
+				},
+				"simulation": {
+					"headline": {
+						"id": {
+							"kind": "RunReverts"
+						},
+						"slots": [
+							{
+								"kind": "Revert",
+								"revert": {
+									"kind": "CustomError",
+									"decoded": {
+										"call": 1,
+										"name": "NothingToClaim",
+										"signature": "NothingToClaim()",
+										"args": [],
+										"contract": "0x99de5409dda9aea2b464bf0a4ae7265365725302",
+										"abi": {
+											"kind": "Channel"
+										},
+										"basis": {
+											"kind": "Claim",
+											"source": "the ABI a source channel serves, not reproduced here"
+										},
+										"label": "Revert, decoded"
+									}
+								},
+								"text": "NothingToClaim"
+							}
+						],
+						"conditions": [
+							{
+								"kind": "AsOfBlock",
+								"block": "26463424"
+							}
+						]
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Run"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Outcome",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Outcome",
+									"value": "reverts: custom error NothingToClaim() (0x969bf728, as the ABI a source channel serves of 0x99de5409dda9aea2b464bf0a4ae7265365725302 defines it)",
+									"parts": [],
+									"basis": {
+										"kind": "Simulated",
+										"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": {
+										"kind": "Claim",
+										"source": "the ABI a source channel serves, not reproduced here"
+									},
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Gas used (simulated)",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Gas used (simulated)",
+									"value": "52028",
+									"parts": [],
+									"basis": {
+										"kind": "Simulated",
+										"on": "receipt-style gas used, refunds applied, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+									},
+									"grade": {
+										"kind": "Simulation"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Balances",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Balances",
+									"value": "unchanged for your account: in this run, neither its native balance nor any token balance read (each token an event of the run names) changes",
+									"parts": [],
+									"basis": {
+										"kind": "Simulated",
+										"on": "the account's balance, and balanceOf for each token an event of the run names, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+									},
+									"grade": {
+										"kind": "Simulation"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Reverted in",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Reverted in",
+									"value": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, at call depth 1 (1: the called contract itself)",
+									"parts": [],
+									"basis": {
+										"kind": "Simulated",
+										"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+									},
+									"grade": {
+										"kind": "Simulation"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							]
+						}
+					],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "SimulationRisks"
+								},
+								"title": "The request fails in simulation",
+								"within": null,
+								"nth": 0
+							},
+							"label": "The request fails in simulation",
+							"value": "The request does not succeed (see the facts).",
+							"parts": [],
+							"basis": {
+								"kind": "Simulated",
+								"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+							},
+							"grade": {
+								"kind": "Simulation"
+							},
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null
+						}
+					]
+				},
+				"declarations": {
+					"headline": {
+						"id": {
+							"kind": "Declared"
+						},
+						"slots": [
+							{
+								"kind": "Declared",
+								"what": {
+									"kind": "Sources",
+									"standing": {
+										"kind": "ChannelSays",
+										"channel": "Sourcify"
+									}
+								}
+							},
+							{
+								"kind": "Declared",
+								"what": {
+									"kind": "Name",
+									"name": "MerkleDistributor",
+									"identity": {
+										"kind": "ContractName"
+									}
+								}
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Statements"
+								},
+								"count": 18
+							}
+						],
+						"conditions": []
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Call",
+								"title": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCall"
+										},
+										"title": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"within": null,
+										"nth": 0
+									},
+									"label": "claim(uint256,address,uint256,bytes32[])",
+									"value": "claim(uint256,address,uint256,bytes32[]): treeId = 2, account = 0x436F6d1335558a1C790FbAe3fC17e1fea4A9F2c7, cumulativeAmount = 320000000000000000000, proof = 15 items",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "decoded with the ABI a source channel serves, not reproduced here"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "SourceChannel"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [
+										{
+											"name": "treeId",
+											"ty": "uint256",
+											"value": "2",
+											"note": null,
+											"note_basis": null
+										},
+										{
+											"name": "account",
+											"ty": "address",
+											"value": "0x436F6d1335558a1C790FbAe3fC17e1fea4A9F2c7",
+											"note": {
+												"kind": "TheSender"
+											},
+											"note_basis": {
+												"kind": "Verified",
+												"how": "compared here with the request"
+											}
+										},
+										{
+											"name": "cumulativeAmount",
+											"ty": "uint256",
+											"value": "320000000000000000000",
+											"note": null,
+											"note_basis": null
+										},
+										{
+											"name": "proof",
+											"ty": "bytes32[]",
+											"value": "15 items",
+											"note": null,
+											"note_basis": null
+										}
+									],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": false
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Source channels",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "Source channels",
+									"value": "Sourcify: says verified (exact_match) · Blockscout: not asked (as the channel has it today)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "each channel's own answer"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "SourceChannel"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Sources",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "Sources",
+									"value": "src/MerkleDistributor.sol:MerkleDistributor on Sourcify, Solidity, compiler 0.8.37+commit.f401782d (as the channel has it today)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "ABI",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "ABI",
+									"value": "as Sourcify serves it, not reproduced (18 functions)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Call",
+								"title": "Transaction: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1"
+							},
+							"essential": [],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ReadableFacts"
+										},
+										"title": "ERC-7730 descriptor",
+										"within": "Transaction: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "ERC-7730 descriptor",
+									"value": "none found: No descriptor found for chain 1 and address 0x99de5409dda9aea2b464bf0a4ae7265365725302",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "the official ERC-7730 registry"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Erc7730Descriptor"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Party",
+								"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "source",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "source",
+									"value": "Sourcify serves verified sources",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "name",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "name",
+									"value": "MerkleDistributor",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							],
+							"more": []
+						},
+						{
+							"subject": {
+								"kind": "Run"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Revert, decoded",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Revert, decoded",
+									"value": "NothingToClaim(): a custom error of 0x99de5409dda9aea2b464bf0a4ae7265365725302, as its ABI defines it",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "the revert data, decoded with the error entries of the ABI a source channel serves, not reproduced"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "SourceChannel"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							],
+							"more": []
+						}
+					],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 0
+							},
+							"label": "profile",
+							"value": "answered (https://eth.blockscout.com/api/v2/addresses/0x99DE5409DDA9aea2b464bf0A4Ae7265365725302)",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Blockscout"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": null,
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 4
+							},
+							"label": "profile",
+							"value": "Name: MerkleDistributor",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Blockscout"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": {
+								"provider": {
+									"kind": "Blockscout"
+								},
+								"host": "eth.blockscout.com",
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 5
+							},
+							"label": "profile",
+							"value": "Token holdings: 350050.743655 USDT, 22832350.531648969132338877 G",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Blockscout"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": {
+								"provider": {
+									"kind": "Blockscout"
+								},
+								"host": "eth.blockscout.com",
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 6
+							},
+							"label": "profile",
+							"value": "Transactions: 50 or more (Blockscout's first page)",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Blockscout"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": {
+								"provider": {
+									"kind": "Blockscout"
+								},
+								"host": "eth.blockscout.com",
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 7
+							},
+							"label": "profile",
+							"value": "First transaction: 0xc4b74df39656e12b8023ba26787d0fe3ea3d333381da1dcbfad407f4ea5fc08a in block 26453800 (2026-11-20T04:05:23.000000Z)",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Blockscout"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": {
+								"provider": {
+									"kind": "Blockscout"
+								},
+								"host": "eth.blockscout.com",
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 9
+							},
+							"label": "profile",
+							"value": "GoPlus: GoPlus sets none of its flag fields for this address",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "GoPlus's address security API (a closed service)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "GoPlus"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": {
+								"provider": {
+									"kind": "GoPlus"
+								},
+								"host": "api.gopluslabs.io",
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 10
+							},
+							"label": "profile",
+							"value": "Sourcify names 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13 as the deployer (the creation transaction's sender); Blockscout names 0x4e59b44847b379578588920cA78FbF26c0B4956C as the creator (the address that ran the creation, which the transaction called)",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify and Blockscout"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Blockscout"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": {
+								"provider": {
+									"kind": "Blockscout"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 14
+							},
+							"label": "profile",
+							"value": "the deployer 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13: Transactions: 50 or more (Blockscout's first page)",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Blockscout"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": {
+								"provider": {
+									"kind": "Blockscout"
+								},
+								"host": "eth.blockscout.com",
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 15
+							},
+							"label": "profile",
+							"value": "the deployer 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13: First transaction: 0x53e46aa5c7213dcc441f948a90f25bdea4fcd86e4d26c9a87a8cfe367da4190d in block 19831286 (2024-05-09T08:27:11.000000Z)",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Blockscout"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": {
+								"provider": {
+									"kind": "Blockscout"
+								},
+								"host": "eth.blockscout.com",
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "lists",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 0
+							},
+							"label": "lists",
+							"value": "not on any list",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "the lists asked: uniswap-default, safe-deployments, uniswap-deployments, ofac, scamsniffer"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Other"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "26463423",
+							"provenance": null,
+							"descriptor": null
+						}
+					]
+				},
+				"interpretation": {
+					"headline": {
+						"id": {
+							"kind": "Inferred"
+						},
+						"slots": [
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "RequestKind"
+								}
+							},
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "CallNamed",
+									"name": "claim",
+									"by": {
+										"kind": "ChannelAbi"
+									}
+								}
+							},
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "RunReading"
+								}
+							},
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "Other",
+									"count": 1
+								}
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Statements"
+								},
+								"count": 7
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Cited"
+								},
+								"count": 0
+							}
+						],
+						"conditions": [
+							{
+								"kind": "PerChannelAbi",
+								"channel": "Sourcify"
+							}
+						]
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Request"
+							},
+							"essential": [],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Envelope",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Envelope",
+									"value": "none: read as a transaction because it has `to`, `data`, `value`",
+									"parts": [],
+									"basis": {
+										"kind": "Inference"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ElumeInference"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": {
+										"kind": "RequestKind"
+									},
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Call",
+								"title": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractInferences"
+										},
+										"title": "Called function, per Sourcify's ABI",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "Called function, per Sourcify's ABI",
+									"value": "claim(uint256,address,uint256,bytes32[]), from the contract's ABI. The signature does hash to 0x2e7ba6ef, but the ABI it comes from is a claim.",
+									"parts": [],
+									"basis": {
+										"kind": "Inference"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ElumeInference"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": {
+										"kind": "CallNamed",
+										"name": "claim",
+										"by": {
+											"kind": "ChannelAbi"
+										}
+									},
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractInferences"
+										},
+										"title": "Arguments, per Sourcify's ABI",
+										"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+										"nth": 0
+									},
+									"label": "Arguments, per Sourcify's ABI",
+									"value": "Decoded here with the ABI the channel serves, which was not reproduced here: the parameter types and names are its claim.",
+									"parts": [],
+									"basis": {
+										"kind": "Inference"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ElumeInference"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": {
+										"kind": "CallNamed",
+										"name": "claim",
+										"by": {
+											"kind": "ChannelAbi"
+										}
+									},
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null
+								}
+							]
+						}
+					],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "contract call",
+								"within": null,
+								"nth": 0
+							},
+							"label": "contract call",
+							"value": "Calls function 0x2e7ba6ef on 0x99de5409dda9aea2b464bf0a4ae7265365725302. The contract check below identifies the function and decodes its arguments where it can; the ERC-7730 section shows how a descriptor describes them, where one exists.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": {
+								"kind": "RequestKind"
+							},
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "Transaction type: not stated",
+								"within": null,
+								"nth": 0
+							},
+							"label": "Transaction type: not stated",
+							"value": "No type and no type-specific fields: the wallet decides.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": {
+								"kind": "RequestKind"
+							},
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Not compiled locally",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 0
+							},
+							"label": "Not compiled locally",
+							"value": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (exact_match) and ABI are taken on its word, not reproduced here.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "SimulationInferences"
+								},
+								"title": "What a simulation cannot promise",
+								"within": null,
+								"nth": 0
+							},
+							"label": "What a simulation cannot promise",
+							"value": "The chain can change before the request is included (balances, prices, allowances, other transactions first), so the outcome can differ even where every number above is exact for the state it was run on.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": {
+								"kind": "RunReading"
+							},
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null
+						}
+					]
+				},
+				"unknown": {
+					"headline": {
+						"id": {
+							"kind": "NothingSpecific"
+						},
+						"slots": [
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Specific"
+								},
+								"count": 0
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Generic"
+								},
+								"count": 2
+							}
+						],
+						"conditions": []
+					},
+					"groups": [],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "profile",
+								"within": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+								"nth": 16
+							},
+							"label": "profile",
+							"value": "the deployer 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13: Name not known: Blockscout gives it no name",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "Blockscout gives it no name"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "SimulationUnsupported"
+								},
+								"title": "Fees, nonce and block",
+								"within": null,
+								"nth": 0
+							},
+							"label": "Fees, nonce and block",
+							"value": "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the sender's account nonce is not checked; the block's time (+12 s), coinbase and randomness are taken from the block the state was read at. Rules: Osaka.",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "not modelled by this simulation"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null
+						}
+					]
+				}
+			},
+			"facts": [
+				{
+					"label": "Method",
+					"value": "not stated: the request has no JSON-RPC envelope",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "Envelope",
+					"value": "none: read as a transaction because it has `to`, `data`, `value`",
+					"basis": {
+						"kind": "Inference"
+					}
+				},
+				{
+					"label": "Broadcast",
+					"value": "not stated: a bare transaction object does not say whether it is sent or only signed",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "From",
+					"value": "0x436f6d1335558a1c790fbae3fc17e1fea4a9f2c7",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "To",
+					"value": "0x99de5409dda9aea2b464bf0a4ae7265365725302",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "Value (wei, hex)",
+					"value": "0x0",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "Value",
+					"value": "0 of the chain's native coin (18 decimals)",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "Chain ID",
+					"value": "not set",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "Calldata",
+					"value": "644 bytes",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "Function selector",
+					"value": "0x2e7ba6ef",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					}
+				},
+				{
+					"label": "Calldata Digest",
+					"value": "0x1960e665be8d90a2b2b892ccee502d6b84bd1de51ab32e1f780ab314389df51f (the calldata (to 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302), 644 bytes)",
+					"basis": {
+						"kind": "Verified",
+						"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+					}
+				}
+			],
+			"risks": [],
+			"effects": [],
+			"inferences": [
+				{
+					"title": "contract call",
+					"detail": "Calls function 0x2e7ba6ef on 0x99de5409dda9aea2b464bf0a4ae7265365725302. The contract check below identifies the function and decodes its arguments where it can; the ERC-7730 section shows how a descriptor describes them, where one exists.",
+					"basis": {
+						"kind": "Inference"
+					}
+				},
+				{
+					"title": "Transaction type: not stated",
+					"detail": "No type and no type-specific fields: the wallet decides.",
+					"basis": {
+						"kind": "Inference"
+					}
+				}
+			],
+			"contracts": [
+				{
+					"title": "Called contract: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+					"status": {
+						"kind": "Done"
+					},
+					"facts": [
+						{
+							"label": "Selector",
+							"value": "0x2e7ba6ef",
+							"basis": {
+								"kind": "Verified",
+								"how": "read from the request"
+							}
+						},
+						{
+							"label": "Read at",
+							"value": "block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8)",
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "the block the position names, as the node identified it; every read below is pinned to its hash"
+							}
+						},
+						{
+							"label": "Bytecode",
+							"value": "5302 bytes, as returned by elume's RPC service (not proven)",
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "elume's RPC service"
+							}
+						},
+						{
+							"label": "Source channels",
+							"value": "Sourcify: says verified (exact_match) · Blockscout: not asked (as the channel has it today)",
+							"basis": {
+								"kind": "Claim",
+								"source": "each channel's own answer"
+							}
+						},
+						{
+							"label": "Sources",
+							"value": "src/MerkleDistributor.sol:MerkleDistributor on Sourcify, Solidity, compiler 0.8.37+commit.f401782d (as the channel has it today)",
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify"
+							}
+						},
+						{
+							"label": "ABI",
+							"value": "as Sourcify serves it, not reproduced (18 functions)",
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify"
+							}
+						},
+						{
+							"label": "Proxy",
+							"value": "no: the code has no DELEGATECALL, so it runs only its own code",
+							"basis": {
+								"kind": "Verified",
+								"how": "scanned here, in the code the RPC returned"
+							}
+						}
+					],
+					"risks": [],
+					"inferences": [
+						{
+							"title": "Not compiled locally",
+							"detail": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (exact_match) and ABI are taken on its word, not reproduced here.",
+							"basis": {
+								"kind": "Inference"
+							}
+						},
+						{
+							"title": "Called function, per Sourcify's ABI",
+							"detail": "claim(uint256,address,uint256,bytes32[]), from the contract's ABI. The signature does hash to 0x2e7ba6ef, but the ABI it comes from is a claim.",
+							"basis": {
+								"kind": "Inference"
+							}
+						},
+						{
+							"title": "Arguments, per Sourcify's ABI",
+							"detail": "Decoded here with the ABI the channel serves, which was not reproduced here: the parameter types and names are its claim.",
+							"basis": {
+								"kind": "Inference"
+							}
+						}
+					],
+					"call": {
+						"signature": "claim(uint256,address,uint256,bytes32[])",
+						"standing": {
+							"kind": "Channel"
+						},
+						"rows": [
+							{
+								"depth": 0,
+								"name": "treeId",
+								"ty": "uint256",
+								"value": "2",
+								"note": null
+							},
+							{
+								"depth": 0,
+								"name": "account",
+								"ty": "address",
+								"value": "0x436F6d1335558a1C790FbAe3fC17e1fea4A9F2c7",
+								"note": null
+							},
+							{
+								"depth": 0,
+								"name": "cumulativeAmount",
+								"ty": "uint256",
+								"value": "320000000000000000000",
+								"note": null
+							},
+							{
+								"depth": 0,
+								"name": "proof",
+								"ty": "bytes32[]",
+								"value": "15 items",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[0]",
+								"ty": "bytes32",
+								"value": "0xd72eb0503e9ede043abfbb6f0cbf79f7c237f2080a995889304d321e038436e8",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[1]",
+								"ty": "bytes32",
+								"value": "0x362883cf8158208c3881fab54214b5002ec9ccc426baa8d236137dd549ce6889",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[2]",
+								"ty": "bytes32",
+								"value": "0x72673ec85353f086eb5da95bff7a023c7d3c3a6b3518ee615d5dca63ba88890a",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[3]",
+								"ty": "bytes32",
+								"value": "0x67755aea970b8a75995b5d7f8f61492095b9ef2b83e7d7aa424c64a7f039d012",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[4]",
+								"ty": "bytes32",
+								"value": "0xcc3307474207350fd2f3286336dbbf1304a100a8fab56c5c332cc0a2a3fc6de0",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[5]",
+								"ty": "bytes32",
+								"value": "0x6c064cfe7405dc91ffda7e78169397b01a36a1d0987914eb95405fbf4181f1a7",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[6]",
+								"ty": "bytes32",
+								"value": "0x6de357a49e35979bdd0cb280021c3194d03317437b554b52d081435a2cb68e39",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[7]",
+								"ty": "bytes32",
+								"value": "0xb26052bd96c0d57fb79eeedd031d75af8bfe9b89f56b74a7be454b9c48247a0b",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[8]",
+								"ty": "bytes32",
+								"value": "0xcd14e6c9be57b39e86445d5f07f2ed807fa5e88189dbb051bcbc8cb6fc8f9870",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[9]",
+								"ty": "bytes32",
+								"value": "0x41c9e48b799eec2b8c73312928cafb87efc47b0c433cc4a05d3b98660acdb204",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[10]",
+								"ty": "bytes32",
+								"value": "0xd74416e1f72d9e6537a2d691551c30b37f74f494c3cf767f3066a35432feb424",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[11]",
+								"ty": "bytes32",
+								"value": "0xdc921e9bf2c4f5c05b64496d2da880c25361e97668d05827453bcb22333dc0ee",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[12]",
+								"ty": "bytes32",
+								"value": "0x95f13ab3f3a0a81e46980843b2b773e0949d7382e2a2e8e6bd2065e8ac78a073",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[13]",
+								"ty": "bytes32",
+								"value": "0x16516a5f6e70918002611d028f72502d0b913d56c3b2356c2e426183e97087f8",
+								"note": null
+							},
+							{
+								"depth": 1,
+								"name": "[14]",
+								"ty": "bytes32",
+								"value": "0x01679e86ce7c4d9f3651b0faaed1f073e16ac0512b019d0b174c5df67bbf72ae",
+								"note": null
+							}
+						],
+						"nested": null
+					},
+					"card": {
+						"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+						"name": {
+							"name": "MerkleDistributor",
+							"kind": {
+								"kind": "ContractName"
+							},
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+							},
+							"code": null,
+							"code_basis": null,
+							"role_note": null
+						},
+						"read_block": "26463423",
+						"position": {
+							"parent_block": {
+								"number": "26463423",
+								"hash": "0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8"
+							},
+							"block": "26463424",
+							"index": null,
+							"applied_earlier": false,
+							"sentence": "the state after block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8)"
+						},
+						"is_contract": true,
+						"delegated_to": null,
+						"code_basis": {
+							"kind": "Rpc",
+							"rpc": "elume's RPC service"
+						},
+						"source": {
+							"kind": "ChannelSays",
+							"channel": "Sourcify"
+						},
+						"source_basis": {
+							"kind": "Claim",
+							"source": "Sourcify"
+						},
+						"proxy": null,
+						"delegatecall": false,
+						"profile": {
+							"status": {
+								"kind": "Answered",
+								"url": "https://eth.blockscout.com/api/v2/addresses/0x99DE5409DDA9aea2b464bf0A4Ae7265365725302"
+							},
+							"is_contract": true,
+							"creator": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+							"creation_tx": "0xa268006f15be8b16d3a404c06ac7a74b8e52608b0a08e00aa3fd07033cff9cea",
+							"created_block": null,
+							"created_at": null,
+							"transactions": null,
+							"basis": {
+								"kind": "Claim",
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							}
+						},
+						"context": {
+							"profile": {
+								"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+								"chain": "1",
+								"role": {
+									"kind": "Named"
+								},
+								"deployer_of": null,
+								"at_block": "26463423",
+								"is_contract": true,
+								"code_size": "5302",
+								"delegated_to": null,
+								"nonce": "1",
+								"balance": "16138142504174556135",
+								"name": "MerkleDistributor",
+								"creation": {
+									"transaction": "0xa268006f15be8b16d3a404c06ac7a74b8e52608b0a08e00aa3fd07033cff9cea",
+									"block": "26438778",
+									"time": "1794966815",
+									"time_utc": "2026-11-18 01:53:35 UTC",
+									"sender": "0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13",
+									"called": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+									"creator": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+									"named_by": "Sourcify"
+								},
+								"age": {
+									"days": "3",
+									"blocks": "24645",
+									"at_block": "26463423",
+									"at_time": "1795263443"
+								},
+								"deployer": "0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13",
+								"transactions": "50",
+								"transactions_at_least": true,
+								"first_transaction": {
+									"hash": "0xc4b74df39656e12b8023ba26787d0fe3ea3d333381da1dcbfad407f4ea5fc08a",
+									"block": "26453800",
+									"time": "2026-11-20T04:05:23.000000Z"
+								},
+								"tokens": [
+									{
+										"token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+										"symbol": "USDT",
+										"decimals": 6,
+										"raw": "350050743655"
+									},
+									{
+										"token": "0x9C7BEBa8F6eF6643aBd725e45a4E8387eF260649",
+										"symbol": "G",
+										"decimals": 18,
+										"raw": "22832350531648969132338877"
+									}
+								],
+								"more_tokens": false,
+								"explorer_mark": null,
+								"goplus": {
+									"kind": "Answered",
+									"flags": [],
+									"number_of_malicious_contracts_created": null,
+									"data_source": []
+								},
+								"rows": [
+									{
+										"field": {
+											"kind": "Code"
+										},
+										"label": "Code",
+										"text": "a contract (5302 bytes of code)",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "its code, read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Nonce"
+										},
+										"label": "Nonce",
+										"text": "1 (for a contract: the contracts it created, plus one)",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "its nonce (eth_getTransactionCount), read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Balance"
+										},
+										"label": "Native balance",
+										"text": "16138142504174556135 wei",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "its balance (eth_getBalance), read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Name"
+										},
+										"label": "Name",
+										"text": "MerkleDistributor",
+										"basis": {
+											"kind": "Claim",
+											"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Tokens"
+										},
+										"label": "Token holdings",
+										"text": "350050.743655 USDT, 22832350.531648969132338877 G",
+										"basis": {
+											"kind": "Claim",
+											"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Transactions"
+										},
+										"label": "Transactions",
+										"text": "50 or more (Blockscout's first page)",
+										"basis": {
+											"kind": "Claim",
+											"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										}
+									},
+									{
+										"field": {
+											"kind": "FirstTransaction"
+										},
+										"label": "First transaction",
+										"text": "0xc4b74df39656e12b8023ba26787d0fe3ea3d333381da1dcbfad407f4ea5fc08a in block 26453800 (2026-11-20T04:05:23.000000Z)",
+										"basis": {
+											"kind": "Claim",
+											"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Creation"
+										},
+										"label": "Created",
+										"text": "in transaction 0xa268006f15be8b16d3a404c06ac7a74b8e52608b0a08e00aa3fd07033cff9cea, block 26438778, 2026-11-18 01:53:35 UTC, a transaction to 0x4e59b44847b379578588920cA78FbF26c0B4956C",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "the creation transaction (eth_getTransactionByHash), read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Deployer"
+										},
+										"label": "Deployer",
+										"text": "0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13 sent the creation transaction",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "the creation transaction (eth_getTransactionByHash), read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Age"
+										},
+										"label": "Age",
+										"text": "created 3 days (24645 blocks) before block 26463423",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "the creation block's and this block's times, read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "GoPlus"
+										},
+										"label": "GoPlus",
+										"text": "GoPlus sets none of its flag fields for this address",
+										"basis": {
+											"kind": "Claim",
+											"source": "GoPlus's address security API (a closed service)"
+										}
+									}
+								],
+								"gaps": [],
+								"differences": [
+									"Sourcify names 0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13 as the deployer (the creation transaction's sender); Blockscout names 0x4e59b44847b379578588920cA78FbF26c0B4956C as the creator (the address that ran the creation, which the transaction called)"
+								],
+								"creator_difference": {
+									"deployer": "0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13",
+									"creator": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+									"creator_was_called": true
+								},
+								"address_kind": {
+									"kind": "Contract"
+								},
+								"address_kind_basis": {
+									"kind": "Rpc",
+									"rpc": "its code and nonce, read on chain 1 at block 26463423 (elume's RPC service)"
+								}
+							},
+							"deployer": {
+								"address": "0x397b9dAb337f286f169C5bcF2810Aea2Dce1ee13",
+								"chain": "1",
+								"role": {
+									"kind": "Deployer"
+								},
+								"deployer_of": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+								"at_block": "26463423",
+								"is_contract": false,
+								"code_size": null,
+								"delegated_to": null,
+								"nonce": "82",
+								"balance": "40434515944507468",
+								"name": null,
+								"creation": null,
+								"age": null,
+								"deployer": null,
+								"transactions": "50",
+								"transactions_at_least": true,
+								"first_transaction": {
+									"hash": "0x53e46aa5c7213dcc441f948a90f25bdea4fcd86e4d26c9a87a8cfe367da4190d",
+									"block": "19831286",
+									"time": "2024-05-09T08:27:11.000000Z"
+								},
+								"tokens": null,
+								"more_tokens": false,
+								"explorer_mark": null,
+								"goplus": {
+									"kind": "Off"
+								},
+								"rows": [
+									{
+										"field": {
+											"kind": "Code"
+										},
+										"label": "Code",
+										"text": "no code at this block: an account",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "its code, read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Nonce"
+										},
+										"label": "Nonce",
+										"text": "82 transactions sent",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "its nonce (eth_getTransactionCount), read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Balance"
+										},
+										"label": "Native balance",
+										"text": "40434515944507468 wei",
+										"basis": {
+											"kind": "Rpc",
+											"rpc": "its balance (eth_getBalance), read on chain 1 at block 26463423 (elume's RPC service)"
+										}
+									},
+									{
+										"field": {
+											"kind": "Transactions"
+										},
+										"label": "Transactions",
+										"text": "50 or more (Blockscout's first page)",
+										"basis": {
+											"kind": "Claim",
+											"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										}
+									},
+									{
+										"field": {
+											"kind": "FirstTransaction"
+										},
+										"label": "First transaction",
+										"text": "0x53e46aa5c7213dcc441f948a90f25bdea4fcd86e4d26c9a87a8cfe367da4190d in block 19831286 (2024-05-09T08:27:11.000000Z)",
+										"basis": {
+											"kind": "Claim",
+											"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										}
+									}
+								],
+								"gaps": [
+									{
+										"field": {
+											"kind": "Name"
+										},
+										"why": "Blockscout gives it no name",
+										"reason": {
+											"kind": "NoRecord"
+										}
+									}
+								],
+								"differences": [],
+								"creator_difference": null,
+								"address_kind": {
+									"kind": "Eoa"
+								},
+								"address_kind_basis": {
+									"kind": "Rpc",
+									"rpc": "its code and nonce, read on chain 1 at block 26463423 (elume's RPC service)"
+								}
+							},
+							"lists": {
+								"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+								"chain": "1",
+								"hits": [],
+								"not_loaded": [],
+								"asked": [
+									"uniswap-default",
+									"safe-deployments",
+									"uniswap-deployments",
+									"ofac",
+									"scamsniffer"
+								],
+								"coverage": {
+									"kind": "OnNoList"
+								},
+								"summary": "not on any list"
+							},
+							"list_differences": [],
+							"tags": [
+								{
+									"kind": "OnNoList"
+								},
+								{
+									"kind": "Contract"
+								},
+								{
+									"kind": "DeployedDaysBefore",
+									"days": "3",
+									"block": "26463423"
+								},
+								{
+									"kind": "SourceByChannel",
+									"channel": "Sourcify"
+								}
+							]
+						},
+						"compiler": "0.8.37+commit.f401782d",
+						"proxy_name": null
+					},
+					"delegate_card": null
+				}
+			],
+			"readable": [
+				{
+					"title": "Transaction: 0x99de5409dda9aea2b464bf0a4ae7265365725302 on chain 1",
+					"status": {
+						"kind": "Done"
+					},
+					"display": null,
+					"facts": [
+						{
+							"label": "ERC-7730 descriptor",
+							"value": "none found: No descriptor found for chain 1 and address 0x99de5409dda9aea2b464bf0a4ae7265365725302",
+							"basis": {
+								"kind": "Claim",
+								"source": "the official ERC-7730 registry"
+							}
+						}
+					],
+					"risks": [],
+					"inferences": [],
+					"basis": null,
+					"claimant": null
+				}
+			],
+			"simulation": {
+				"status": {
+					"kind": "Done"
+				},
+				"skipped": null,
+				"facts": [
+					{
+						"label": "State read at",
+						"value": "block 26463423 (hash 0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8), as returned by elume's RPC service (not proven); every read is pinned to that hash",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "elume's RPC service"
+						}
+					},
+					{
+						"label": "Run in",
+						"value": "block 26463424, on the state after block 26463423 (its time assumed 12 seconds after that block), after 2 rounds of reads (9 state items, 6 of them read first because an access list for the calls named them (the calls sent for it to elume's RPC service only, never to a public RPC), 2 read ahead because the request names them)",
+						"basis": {
+							"kind": "Verified",
+							"how": "this simulation's own setting"
+						}
+					},
+					{
+						"label": "Gas used (simulated)",
+						"value": "52028",
+						"basis": {
+							"kind": "Simulated",
+							"on": "receipt-style gas used, refunds applied, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+						}
+					},
+					{
+						"label": "Outcome",
+						"value": "reverts: custom error NothingToClaim() (0x969bf728, as the ABI a source channel serves of 0x99de5409dda9aea2b464bf0a4ae7265365725302 defines it)",
+						"basis": {
+							"kind": "Simulated",
+							"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+						}
+					},
+					{
+						"label": "Balances",
+						"value": "unchanged for your account: in this run, neither its native balance nor any token balance read (each token an event of the run names) changes",
+						"basis": {
+							"kind": "Simulated",
+							"on": "the account's balance, and balanceOf for each token an event of the run names, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+						}
+					},
+					{
+						"label": "Reverted in",
+						"value": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, at call depth 1 (1: the called contract itself)",
+						"basis": {
+							"kind": "Simulated",
+							"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+						}
+					},
+					{
+						"label": "Revert, decoded",
+						"value": "NothingToClaim(): a custom error of 0x99de5409dda9aea2b464bf0a4ae7265365725302, as its ABI defines it",
+						"basis": {
+							"kind": "Claim",
+							"source": "the revert data, decoded with the error entries of the ABI a source channel serves, not reproduced"
+						}
+					}
+				],
+				"observed": [],
+				"movements": [],
+				"created": [],
+				"storage": [],
+				"risks": [
+					{
+						"title": "The request fails in simulation",
+						"detail": "The request does not succeed (see the facts).",
+						"basis": {
+							"kind": "Simulated",
+							"on": "this call's result, on the state of block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8) as elume's RPC service returned it"
+						}
+					}
+				],
+				"heuristics": [],
+				"unsupported": [
+					{
+						"title": "Fees, nonce and block",
+						"detail": "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the sender's account nonce is not checked; the block's time (+12 s), coinbase and randomness are taken from the block the state was read at. Rules: Osaka.",
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not modelled by this simulation"
+						}
+					}
+				],
+				"inferences": [
+					{
+						"title": "What a simulation cannot promise",
+						"detail": "The chain can change before the request is included (balances, prices, allowances, other transactions first), so the outcome can differ even where every number above is exact for the state it was run on.",
+						"basis": {
+							"kind": "Inference"
+						}
+					}
+				],
+				"position": {
+					"parent_block": {
+						"number": "26463423",
+						"hash": "0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8"
+					},
+					"block": "26463424",
+					"index": null,
+					"applied_earlier": true,
+					"sentence": "the state after block 26463423 (0xb85acf2e0501bd5064611c204eb184d60afe65da049b3cf6285eeb892e28dfe8), run in block 26463424"
+				},
+				"errors": [
+					{
+						"call": 1,
+						"name": "NothingToClaim",
+						"signature": "NothingToClaim()",
+						"args": [],
+						"contract": "0x99de5409dda9aea2b464bf0a4ae7265365725302",
+						"abi": {
+							"kind": "Channel"
+						},
+						"basis": {
+							"kind": "Claim",
+							"source": "the ABI a source channel serves, not reproduced here"
+						},
+						"label": "Revert, decoded"
+					}
+				],
+				"outcome": {
+					"kind": "Reverts",
+					"call": 1,
+					"revert": {
+						"kind": "CustomError",
+						"decoded": {
+							"call": 1,
+							"name": "NothingToClaim",
+							"signature": "NothingToClaim()",
+							"args": [],
+							"contract": "0x99de5409dda9aea2b464bf0a4ae7265365725302",
+							"abi": {
+								"kind": "Channel"
+							},
+							"basis": {
+								"kind": "Claim",
+								"source": "the ABI a source channel serves, not reproduced here"
+							},
+							"label": "Revert, decoded"
+						}
+					},
+					"text": "custom error 0x969bf728 (4 bytes)"
+				},
+				"gas_used": "52028",
+				"control_events": [],
+				"attempted": [],
+				"event_differences": []
+			},
+			"signature": null,
+			"accounts": [],
+			"lists": {
+				"lists": [
+					{
+						"id": "uniswap-default",
+						"kind": {
+							"kind": "TokenList"
+						},
+						"title": "Uniswap Labs Default",
+						"publisher": "Uniswap Labs",
+						"home": "https://tokens.uniswap.org",
+						"licence": "none stated",
+						"note": "the list file states no licence",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795269939",
+							"chains": [],
+							"entries": 1973,
+							"skipped": 203,
+							"last_good_because": null,
+							"version": "Uniswap Labs Default v22.34.0"
+						}
+					},
+					{
+						"id": "safe-deployments",
+						"kind": {
+							"kind": "AllowList"
+						},
+						"title": "Safe deployments",
+						"publisher": "Safe (safe-global)",
+						"home": "https://github.com/safe-global/safe-deployments",
+						"licence": "MIT",
+						"note": null,
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795269909",
+							"chains": [],
+							"entries": 7152,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "uniswap-deployments",
+						"kind": {
+							"kind": "AllowList"
+						},
+						"title": "Uniswap deployments",
+						"publisher": "Uniswap Labs",
+						"home": "https://github.com/Uniswap/contracts",
+						"licence": "none stated",
+						"note": "the repository names no licence",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795269909",
+							"chains": ["1"],
+							"entries": 39,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "ofac",
+						"kind": {
+							"kind": "BlockList"
+						},
+						"title": "OFAC sanctions",
+						"publisher": "0xB10C",
+						"home": "https://github.com/0xB10C/ofac-sanctioned-digital-currency-addresses",
+						"licence": "MIT",
+						"note": "generated each night from the list of the US Treasury",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795269909",
+							"chains": [],
+							"entries": 135,
+							"skipped": 86,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "scamsniffer",
+						"kind": {
+							"kind": "BlockList"
+						},
+						"title": "ScamSniffer",
+						"publisher": "ScamSniffer",
+						"home": "https://github.com/scamsniffer/scam-database",
+						"licence": "GPL-3.0",
+						"note": "the address file is frozen since 2024-02",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795269909",
+							"chains": [],
+							"entries": 2530,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					}
+				],
+				"goplus": true,
+				"sent": [
+					"raw.githubusercontent.com and tokens.uniswap.org: the list files, fetched whole (nothing about the request)",
+					"the chain's Blockscout instance: each profiled address",
+					"sourcify.dev: each profiled contract's address and chain",
+					"api.gopluslabs.io (GoPlus, a closed service that answers without a key): each address the request names, with the chain id"
+				]
+			},
+			"digests": {
+				"rows": [
+					{
+						"term": "Calldata Digest",
+						"digest": "0x1960e665be8d90a2b2b892ccee502d6b84bd1de51ab32e1f780ab314389df51f",
+						"covers": "the calldata (to 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302), 644 bytes",
+						"call": 0,
+						"basis": {
+							"kind": "Verified",
+							"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+						}
+					}
+				],
+				"gaps": []
+			},
+			"views": [
+				{
+					"call": 0,
+					"label": "Called contract",
+					"to": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+					"descriptor": {
+						"kind": "NoDescriptor",
+						"why": "no descriptor is registered for this contract"
+					},
+					"abi": {
+						"decoded": {
+							"signature": "claim(uint256,address,uint256,bytes32[])",
+							"standing": {
+								"kind": "Channel"
+							},
+							"rows": [
+								{
+									"depth": 0,
+									"name": "treeId",
+									"ty": "uint256",
+									"value": "2",
+									"note": null
+								},
+								{
+									"depth": 0,
+									"name": "account",
+									"ty": "address",
+									"value": "0x436F6d1335558a1C790FbAe3fC17e1fea4A9F2c7",
+									"note": null
+								},
+								{
+									"depth": 0,
+									"name": "cumulativeAmount",
+									"ty": "uint256",
+									"value": "320000000000000000000",
+									"note": null
+								},
+								{
+									"depth": 0,
+									"name": "proof",
+									"ty": "bytes32[]",
+									"value": "15 items",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[0]",
+									"ty": "bytes32",
+									"value": "0xd72eb0503e9ede043abfbb6f0cbf79f7c237f2080a995889304d321e038436e8",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[1]",
+									"ty": "bytes32",
+									"value": "0x362883cf8158208c3881fab54214b5002ec9ccc426baa8d236137dd549ce6889",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[2]",
+									"ty": "bytes32",
+									"value": "0x72673ec85353f086eb5da95bff7a023c7d3c3a6b3518ee615d5dca63ba88890a",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[3]",
+									"ty": "bytes32",
+									"value": "0x67755aea970b8a75995b5d7f8f61492095b9ef2b83e7d7aa424c64a7f039d012",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[4]",
+									"ty": "bytes32",
+									"value": "0xcc3307474207350fd2f3286336dbbf1304a100a8fab56c5c332cc0a2a3fc6de0",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[5]",
+									"ty": "bytes32",
+									"value": "0x6c064cfe7405dc91ffda7e78169397b01a36a1d0987914eb95405fbf4181f1a7",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[6]",
+									"ty": "bytes32",
+									"value": "0x6de357a49e35979bdd0cb280021c3194d03317437b554b52d081435a2cb68e39",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[7]",
+									"ty": "bytes32",
+									"value": "0xb26052bd96c0d57fb79eeedd031d75af8bfe9b89f56b74a7be454b9c48247a0b",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[8]",
+									"ty": "bytes32",
+									"value": "0xcd14e6c9be57b39e86445d5f07f2ed807fa5e88189dbb051bcbc8cb6fc8f9870",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[9]",
+									"ty": "bytes32",
+									"value": "0x41c9e48b799eec2b8c73312928cafb87efc47b0c433cc4a05d3b98660acdb204",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[10]",
+									"ty": "bytes32",
+									"value": "0xd74416e1f72d9e6537a2d691551c30b37f74f494c3cf767f3066a35432feb424",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[11]",
+									"ty": "bytes32",
+									"value": "0xdc921e9bf2c4f5c05b64496d2da880c25361e97668d05827453bcb22333dc0ee",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[12]",
+									"ty": "bytes32",
+									"value": "0x95f13ab3f3a0a81e46980843b2b773e0949d7382e2a2e8e6bd2065e8ac78a073",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[13]",
+									"ty": "bytes32",
+									"value": "0x16516a5f6e70918002611d028f72502d0b913d56c3b2356c2e426183e97087f8",
+									"note": null
+								},
+								{
+									"depth": 1,
+									"name": "[14]",
+									"ty": "bytes32",
+									"value": "0x01679e86ce7c4d9f3651b0faaed1f073e16ac0512b019d0b174c5df67bbf72ae",
+									"note": null
+								}
+							],
+							"nested": null
+						},
+						"provenance": {
+							"from": {
+								"kind": "ChannelWord"
+							},
+							"channel": "Sourcify",
+							"compiled_here": false,
+							"matched_to_chain": false,
+							"via_implementation": null,
+							"why_not": null
+						},
+						"sentence": "The function and parameter names come from the ABI that Sourcify serves, taken on Sourcify's word (not compiled here), not from a Clear Signing descriptor.",
+						"basis": {
+							"kind": "Claim",
+							"source": "the ABI Sourcify serves"
+						}
+					},
+					"raw": {
+						"selector": "0x2e7ba6ef",
+						"length": 644,
+						"hex": "0x2e7ba6ef0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000436f6d1335558a1c790fbae3fc17e1fea4a9f2c700000000000000000000000000000000000000000000001158e460913d0000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000fd72eb0503e9ede043abfbb6f0cbf79f7c237f2080a995889304d321e038436e8362883cf8158208c3881fab54214b5002ec9ccc426baa8d236137dd549ce688972673ec85353f086eb5da95bff7a023c7d3c3a6b3518ee615d5dca63ba88890a67755aea970b8a75995b5d7f8f61492095b9ef2b83e7d7aa424c64a7f039d012cc3307474207350fd2f3286336dbbf1304a100a8fab56c5c332cc0a2a3fc6de06c064cfe7405dc91ffda7e78169397b01a36a1d0987914eb95405fbf4181f1a76de357a49e35979bdd0cb280021c3194d03317437b554b52d081435a2cb68e39b26052bd96c0d57fb79eeedd031d75af8bfe9b89f56b74a7be454b9c48247a0bcd14e6c9be57b39e86445d5f07f2ed807fa5e88189dbb051bcbc8cb6fc8f987041c9e48b799eec2b8c73312928cafb87efc47b0c433cc4a05d3b98660acdb204d74416e1f72d9e6537a2d691551c30b37f74f494c3cf767f3066a35432feb424dc921e9bf2c4f5c05b64496d2da880c25361e97668d05827453bcb22333dc0ee95f13ab3f3a0a81e46980843b2b773e0949d7382e2a2e8e6bd2065e8ac78a07316516a5f6e70918002611d028f72502d0b913d56c3b2356c2e426183e97087f801679e86ce7c4d9f3651b0faaed1f073e16ac0512b019d0b174c5df67bbf72ae",
+						"calldata_digest": "0x1960e665be8d90a2b2b892ccee502d6b84bd1de51ab32e1f780ab314389df51f",
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request"
+						}
+					},
+					"names_from": {
+						"kind": "AbiByChannel",
+						"channel": "Sourcify"
+					}
+				}
+			]
+		}
+	},
+	"source": {
+		"items": [
+			{
+				"id": "S1",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "The revert, decoded",
+				"text": "The run's revert data 0x969bf728 is the selector of NothingToClaim(): computed here (keccak-256) from the errors of the ABI Sourcify serves; 1 site(s) in these sources revert with it.",
+				"basis": "Inference",
+				"basisDetail": "selector computed here; the ABI is Sourcify's"
+			},
+			{
+				"id": "S2",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function claim (the called function); reverts with NothingToClaim — src/MerkleDistributor.sol:131-151",
+				"text": "131|     /// @notice Claims one asset from one tree. Anyone may relay, but only the leaf's account receives funds.\n132|     function claim(uint256 treeId, address account, uint256 cumulativeAmount, bytes32[] calldata proof)\n133|         external\n134|         nonReentrant\n135|         whenNotPaused\n136|     {\n137|         uint256 amount = getClaimable(treeId, account, cumulativeAmount, proof);\n138|         Tree memory tree = trees[treeId];\n139|         if (tree.paused) revert TreePaused();\n140|         if (amount == 0) revert NothingToClaim();\n141|         claimed[treeId][account] = cumulativeAmount;\n142|         // Validation above is internal and read-only; emit before the guarded external payout.\n143|         // forge-lint: disable-next-line(reentrancy-events)\n144|         emit Claimed(treeId, account, tree.token, tree.merkleRoot, amount, cumulativeAmount);\n145| \n146|         if (tree.token == NATIVE_TOKEN) {\n147|             _transferNative(account, amount);\n148|         } else {\n149|             _transferExact(IERC20(tree.token), account, amount);\n150|         }\n151|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S3",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "modifier whenNotPaused — lib/openzeppelin-contracts/contracts/utils/Pausable.sol:40-50",
+				"text": "40|     /**\n41|      * @dev Modifier to make a function callable only when the contract is not paused.\n42|      *\n43|      * Requirements:\n44|      *\n45|      * - The contract must not be paused.\n46|      */\n47|     modifier whenNotPaused() {\n48|         _requireNotPaused();\n49|         _;\n50|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S4",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "modifier nonReentrant — lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol:62-73",
+				"text": "62|     /**\n63|      * @dev Prevents a contract from calling itself, directly or indirectly.\n64|      * Calling a `nonReentrant` function from another `nonReentrant`\n65|      * function is not supported. It is possible to prevent this from happening\n66|      * by making the `nonReentrant` function external, and making it call a\n67|      * `private` function that does the actual work.\n68|      */\n69|     modifier nonReentrant() {\n70|         _nonReentrantBefore();\n71|         _;\n72|         _nonReentrantAfter();\n73|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S5",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function MerkleDistributor.getClaimable — src/MerkleDistributor.sol:113-129",
+				"text": "113|     /// @notice Returns the verified, unclaimed entitlement for an account in a tree.\n114|     /// @dev A root cannot reveal allocations. Callers must supply the cumulative amount and Merkle proof.\n115|     ///      This is entitlement, independent of pause state or available funding. Invalid proofs revert.\n116|     function getClaimable(uint256 treeId, address account, uint256 cumulativeAmount, bytes32[] calldata proof)\n117|         public\n118|         view\n119|         returns (uint256)\n120|     {\n121|         _requireTree(treeId);\n122|         if (account == address(0) || account == address(this)) revert InvalidAccount();\n123|         bytes32 leaf = keccak256(\n124|             bytes.concat(keccak256(abi.encode(treeId, trees[treeId].token, account, cumulativeAmount)))\n125|         );\n126|         if (!MerkleProof.verifyCalldata(proof, trees[treeId].merkleRoot, leaf)) revert InvalidProof();\n127|         uint256 alreadyClaimed = claimed[treeId][account];\n128|         return cumulativeAmount > alreadyClaimed ? cumulativeAmount - alreadyClaimed : 0;\n129|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S6",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function MerkleDistributor._transferNative — src/MerkleDistributor.sol:157-162",
+				"text": "157|     function _transferNative(address to, uint256 amount) private {\n158|         // Only reached with a verified claim recipient or an owner-authorized withdrawal destination.\n159|         // forge-lint: disable-next-line(arbitrary-send-eth)\n160|         (bool success,) = payable(to).call{value: amount}(\"\");\n161|         if (!success) revert NativeTransferFailed();\n162|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S7",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function MerkleDistributor._transferExact — src/MerkleDistributor.sol:164-175",
+				"text": "164|     function _transferExact(IERC20 asset, address account, uint256 amount) private {\n165|         // Reject fee-on-transfer / balance-changing transfers instead of consuming an underpaid entitlement.\n166|         uint256 senderBefore = asset.balanceOf(address(this));\n167|         uint256 recipientBefore = asset.balanceOf(account);\n168|         asset.safeTransfer(account, amount);\n169|         uint256 senderAfter = asset.balanceOf(address(this));\n170|         uint256 recipientAfter = asset.balanceOf(account);\n171|         if (\n172|             senderAfter > senderBefore || senderBefore - senderAfter != amount\n173|                 || recipientAfter < recipientBefore || recipientAfter - recipientBefore != amount\n174|         ) revert UnsupportedTokenTransfer();\n175|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S8",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "the error NothingToClaim (declared) — src/MerkleDistributor.sol:37",
+				"text": "37|     error NothingToClaim();",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S9",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function SafeERC20.safeTransfer — lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol:30-38",
+				"text": "30|     /**\n31|      * @dev Transfer `value` amount of `token` from the calling contract to `to`. If `token` returns no value,\n32|      * non-reverting calls are assumed to be successful.\n33|      */\n34|     function safeTransfer(IERC20 token, address to, uint256 value) internal {\n35|         if (!_safeTransfer(token, to, value, true)) {\n36|             revert SafeERC20FailedOperation(address(token));\n37|         }\n38|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S10",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function MerkleProof.verifyCalldata — lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol:102-112",
+				"text": "102|     /**\n103|      * @dev Returns true if a `leaf` can be proved to be a part of a Merkle tree\n104|      * defined by `root`. For this, a `proof` must be provided, containing\n105|      * sibling hashes on the branch from the leaf to the root of the tree. Each\n106|      * pair of leaves and each pair of pre-images are assumed to be sorted.\n107|      *\n108|      * This version handles proofs in calldata with the default hashing function.\n109|      */\n110|     function verifyCalldata(bytes32[] calldata proof, bytes32 root, bytes32 leaf) internal pure returns (bool) {\n111|         return processProofCalldata(proof, leaf) == root;\n112|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S11",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function MerkleProof.verifyCalldata — lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol:130-145",
+				"text": "130|     /**\n131|      * @dev Returns true if a `leaf` can be proved to be a part of a Merkle tree\n132|      * defined by `root`. For this, a `proof` must be provided, containing\n133|      * sibling hashes on the branch from the leaf to the root of the tree. Each\n134|      * pair of leaves and each pair of pre-images are assumed to be sorted.\n135|      *\n136|      * This version handles proofs in calldata with a custom hashing function.\n137|      */\n138|     function verifyCalldata(\n139|         bytes32[] calldata proof,\n140|         bytes32 root,\n141|         bytes32 leaf,\n142|         function(bytes32, bytes32) view returns (bytes32) hasher\n143|     ) internal view returns (bool) {\n144|         return processProofCalldata(proof, leaf, hasher) == root;\n145|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S12",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function MerkleDistributor._requireTree — src/MerkleDistributor.sol:153-155",
+				"text": "153|     function _requireTree(uint256 treeId) private view {\n154|         if (treeId >= treeCount) revert InvalidTreeId();\n155|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S13",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function MerkleProof.processProofCalldata — lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol:114-128",
+				"text": "114|     /**\n115|      * @dev Returns the rebuilt hash obtained by traversing a Merkle tree up\n116|      * from `leaf` using `proof`. A `proof` is valid if and only if the rebuilt\n117|      * hash matches the root of the tree. When processing the proof, the pairs\n118|      * of leaves & pre-images are assumed to be sorted.\n119|      *\n120|      * This version handles proofs in calldata with the default hashing function.\n121|      */\n122|     function processProofCalldata(bytes32[] calldata proof, bytes32 leaf) internal pure returns (bytes32) {\n123|         bytes32 computedHash = leaf;\n124|         for (uint256 i = 0; i < proof.length; i++) {\n125|             computedHash = Hashes.commutativeKeccak256(computedHash, proof[i]);\n126|         }\n127|         return computedHash;\n128|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S14",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function MerkleProof.processProofCalldata — lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol:147-165",
+				"text": "147|     /**\n148|      * @dev Returns the rebuilt hash obtained by traversing a Merkle tree up\n149|      * from `leaf` using `proof`. A `proof` is valid if and only if the rebuilt\n150|      * hash matches the root of the tree. When processing the proof, the pairs\n151|      * of leaves & pre-images are assumed to be sorted.\n152|      *\n153|      * This version handles proofs in calldata with a custom hashing function.\n154|      */\n155|     function processProofCalldata(\n156|         bytes32[] calldata proof,\n157|         bytes32 leaf,\n158|         function(bytes32, bytes32) view returns (bytes32) hasher\n159|     ) internal view returns (bytes32) {\n160|         bytes32 computedHash = leaf;\n161|         for (uint256 i = 0; i < proof.length; i++) {\n162|             computedHash = hasher(computedHash, proof[i]);\n163|         }\n164|         return computedHash;\n165|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S15",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "function SafeERC20._safeTransfer — lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol:179-212",
+				"text": "179|     /**\n180|      * @dev Imitates a Solidity `token.transfer(to, value)` call, relaxing the requirement on the return value: the\n181|      * return value is optional (but if data is returned, it must not be false).\n182|      *\n183|      * @param token The token targeted by the call.\n184|      * @param to The recipient of the tokens\n185|      * @param value The amount of token to transfer\n186|      * @param bubble Behavior switch if the transfer call reverts: bubble the revert reason or return a false boolean.\n187|      */\n188|     function _safeTransfer(IERC20 token, address to, uint256 value, bool bubble) private returns (bool success) {\n189|         bytes4 selector = IERC20.transfer.selector;\n190| \n191|         assembly (\"memory-safe\") {\n192|             let fmp := mload(0x40)\n193|             mstore(0x00, selector)\n194|             mstore(0x04, and(to, shr(96, not(0))))\n195|             mstore(0x24, value)\n196|             success := call(gas(), token, 0, 0x00, 0x44, 0x00, 0x20)\n197|             // if call success and return is true, all is good.\n198|             // otherwise (not success or return is not true), we need to perform further checks\n199|             if iszero(and(success, eq(mload(0x00), 1))) {\n200|                 // if the call was a failure and bubble is enabled, bubble the error\n201|                 if and(iszero(success), bubble) {\n202|                     returndatacopy(fmp, 0x00, returndatasize())\n203|                     revert(fmp, returndatasize())\n204|                 }\n205|                 // if the return value is not true, then the call is only successful if:\n206|                 // - the token address has code\n207|                 // - the returndata is empty\n208|                 success := and(success, and(iszero(returndatasize()), gt(extcodesize(token), 0)))\n209|             }\n210|             mstore(0x40, fmp)\n211|         }\n212|     }",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S16",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "declarations — src/MerkleDistributor.sol:17,19-23,25-28,30,33,35-36,38-39,45-52",
+				"text": "17|     address public constant NATIVE_TOKEN = address(0);\n   …\n19|     struct Tree {\n20|         address token;\n21|         bool paused;\n22|         bytes32 merkleRoot;\n23|     }\n   …\n25|     /// @notice Number of created trees; also the next expected ID. IDs start at zero.\n26|     uint256 public treeCount;\n27|     mapping(uint256 treeId => Tree tree) public trees;\n28|     mapping(uint256 treeId => mapping(address account => uint256 amount)) public claimed;\n   …\n30|     error InvalidTreeId();\n   …\n33|     error InvalidAccount();\n   …\n35|     error InvalidProof();\n36|     error TreePaused();\n   …\n38|     error NativeTransferFailed();\n39|     error UnsupportedTokenTransfer();\n   …\n45|     event Claimed(\n46|         uint256 indexed treeId,\n47|         address indexed account,\n48|         address indexed token,\n49|         bytes32 root,\n50|         uint256 amount,\n51|         uint256 cumulativeAmount\n52|     );",
+				"basis": "Inference",
+				"basisDetail": "a reading of source code as Sourcify serves it, not reproduced here"
+			},
+			{
+				"id": "S17",
+				"group": "source",
+				"section": "Source: MerkleDistributor at 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302, src/MerkleDistributor.sol:MerkleDistributor, as Sourcify serves it, not reproduced here",
+				"label": "What this slice does not show",
+				"text": "left out for length or depth: Hashes.commutativeKeccak256 (called beyond depth 3). calls not resolved within these sources (external contracts or interfaces, not read): SafeERC20FailedOperation, asset.balanceOf, hasher",
+				"basis": "Inconclusive",
+				"basisDetail": "not read here"
+			}
+		],
+		"sections": [
+			{
+				"address": "0x99DE5409DDA9aea2b464bf0A4Ae7265365725302",
+				"via": null,
+				"chainId": "1",
+				"signature": "claim(uint256,address,uint256,bytes32[])",
+				"channel": "Sourcify",
+				"standing": "as Sourcify serves it, not reproduced here",
+				"name": "MerkleDistributor",
+				"target": "src/MerkleDistributor.sol:MerkleDistributor",
+				"matchId": "59446798",
+				"slice": {
+					"contract": "MerkleDistributor",
+					"target": "src/MerkleDistributor.sol:MerkleDistributor",
+					"called": {
+						"name": "claim",
+						"file": "src/MerkleDistributor.sol",
+						"from": 131,
+						"to": 151
+					},
+					"pieces": [
+						{
+							"file": "src/MerkleDistributor.sol",
+							"lines": [
+								131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147,
+								148, 149, 150, 151
+							],
+							"what": "function claim (the called function); reverts with NothingToClaim",
+							"rank": 0
+						},
+						{
+							"file": "lib/openzeppelin-contracts/contracts/utils/Pausable.sol",
+							"lines": [40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50],
+							"what": "modifier whenNotPaused",
+							"rank": 1
+						},
+						{
+							"file": "lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol",
+							"lines": [62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73],
+							"what": "modifier nonReentrant",
+							"rank": 1
+						},
+						{
+							"file": "src/MerkleDistributor.sol",
+							"lines": [
+								113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129
+							],
+							"what": "function MerkleDistributor.getClaimable",
+							"rank": 1
+						},
+						{
+							"file": "src/MerkleDistributor.sol",
+							"lines": [157, 158, 159, 160, 161, 162],
+							"what": "function MerkleDistributor._transferNative",
+							"rank": 1
+						},
+						{
+							"file": "src/MerkleDistributor.sol",
+							"lines": [164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175],
+							"what": "function MerkleDistributor._transferExact",
+							"rank": 1
+						},
+						{
+							"file": "src/MerkleDistributor.sol",
+							"lines": [37],
+							"what": "the error NothingToClaim (declared)",
+							"rank": 1.5
+						},
+						{
+							"file": "lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol",
+							"lines": [30, 31, 32, 33, 34, 35, 36, 37, 38],
+							"what": "function SafeERC20.safeTransfer",
+							"rank": 2
+						},
+						{
+							"file": "lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol",
+							"lines": [102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112],
+							"what": "function MerkleProof.verifyCalldata",
+							"rank": 2
+						},
+						{
+							"file": "lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol",
+							"lines": [
+								130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145
+							],
+							"what": "function MerkleProof.verifyCalldata",
+							"rank": 2
+						},
+						{
+							"file": "src/MerkleDistributor.sol",
+							"lines": [153, 154, 155],
+							"what": "function MerkleDistributor._requireTree",
+							"rank": 2
+						},
+						{
+							"file": "lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol",
+							"lines": [114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128],
+							"what": "function MerkleProof.processProofCalldata",
+							"rank": 3
+						},
+						{
+							"file": "lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol",
+							"lines": [
+								147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163,
+								164, 165
+							],
+							"what": "function MerkleProof.processProofCalldata",
+							"rank": 3
+						},
+						{
+							"file": "lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol",
+							"lines": [
+								179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195,
+								196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212
+							],
+							"what": "function SafeERC20._safeTransfer",
+							"rank": 3
+						},
+						{
+							"file": "src/MerkleDistributor.sol",
+							"lines": [
+								17, 19, 20, 21, 22, 23, 25, 26, 27, 28, 30, 33, 35, 36, 38, 39, 45, 46, 47, 48, 49,
+								50, 51, 52
+							],
+							"what": "declarations",
+							"rank": 4
+						}
+					],
+					"cut": ["Hashes.commutativeKeccak256 (called beyond depth 3)"],
+					"unresolved": ["SafeERC20FailedOperation", "asset.balanceOf", "hasher"],
+					"tokens": 3570,
+					"revertError": {
+						"name": "NothingToClaim",
+						"signature": "NothingToClaim()",
+						"selector": "0x969bf728",
+						"sites": 1
+					}
+				},
+				"error": null,
+				"pieces": [
+					{
+						"id": "S2",
+						"range": "src/MerkleDistributor.sol:131-151",
+						"what": "function claim (the called function); reverts with NothingToClaim",
+						"rank": 0
+					},
+					{
+						"id": "S3",
+						"range": "lib/openzeppelin-contracts/contracts/utils/Pausable.sol:40-50",
+						"what": "modifier whenNotPaused",
+						"rank": 1
+					},
+					{
+						"id": "S4",
+						"range": "lib/openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol:62-73",
+						"what": "modifier nonReentrant",
+						"rank": 1
+					},
+					{
+						"id": "S5",
+						"range": "src/MerkleDistributor.sol:113-129",
+						"what": "function MerkleDistributor.getClaimable",
+						"rank": 1
+					},
+					{
+						"id": "S6",
+						"range": "src/MerkleDistributor.sol:157-162",
+						"what": "function MerkleDistributor._transferNative",
+						"rank": 1
+					},
+					{
+						"id": "S7",
+						"range": "src/MerkleDistributor.sol:164-175",
+						"what": "function MerkleDistributor._transferExact",
+						"rank": 1
+					},
+					{
+						"id": "S8",
+						"range": "src/MerkleDistributor.sol:37",
+						"what": "the error NothingToClaim (declared)",
+						"rank": 1.5
+					},
+					{
+						"id": "S9",
+						"range": "lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol:30-38",
+						"what": "function SafeERC20.safeTransfer",
+						"rank": 2
+					},
+					{
+						"id": "S10",
+						"range": "lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol:102-112",
+						"what": "function MerkleProof.verifyCalldata",
+						"rank": 2
+					},
+					{
+						"id": "S11",
+						"range": "lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol:130-145",
+						"what": "function MerkleProof.verifyCalldata",
+						"rank": 2
+					},
+					{
+						"id": "S12",
+						"range": "src/MerkleDistributor.sol:153-155",
+						"what": "function MerkleDistributor._requireTree",
+						"rank": 2
+					},
+					{
+						"id": "S13",
+						"range": "lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol:114-128",
+						"what": "function MerkleProof.processProofCalldata",
+						"rank": 3
+					},
+					{
+						"id": "S14",
+						"range": "lib/openzeppelin-contracts/contracts/utils/cryptography/MerkleProof.sol:147-165",
+						"what": "function MerkleProof.processProofCalldata",
+						"rank": 3
+					},
+					{
+						"id": "S15",
+						"range": "lib/openzeppelin-contracts/contracts/token/ERC20/utils/SafeERC20.sol:179-212",
+						"what": "function SafeERC20._safeTransfer",
+						"rank": 3
+					},
+					{
+						"id": "S16",
+						"range": "src/MerkleDistributor.sol:17,19-23,25-28,30,33,35-36,38-39,45-52",
+						"what": "declarations",
+						"rank": 4
+					}
+				],
+				"reading": null
+			}
+		],
+		"ms": 0,
+		"sent": ["Sourcify: chain 1, 0x99DE5409DDA9aea2b464bf0A4Ae7265365725302"],
+		"fetched": 1
+	}
+}

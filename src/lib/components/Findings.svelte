@@ -5,7 +5,9 @@
 	in the core (elume_core::inspect); this only renders it.
 -->
 <script lang="ts">
-	import Provenance from '#lib/components/Provenance.svelte';
+	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
+	import FactList from '#lib/ui/report/FactList.svelte';
+	import FindingList from '#lib/ui/report/FindingList.svelte';
 	import type { Fact, Finding } from '#lib/core/inspect.ts';
 
 	let {
@@ -14,7 +16,8 @@
 		effects = [],
 		inferences,
 		factsTitle,
-		level = 3
+		level = 3,
+		section
 	}: {
 		facts: Fact[];
 		risks: Finding[];
@@ -23,83 +26,44 @@
 		inferences: Finding[];
 		factsTitle: string;
 		level?: 3 | 4;
+		/** The evidence section these sit in (evidenceOf's name for it). */
+		section?: string;
 	} = $props();
+	const t = $derived(i18n.t);
 	const heading = $derived(`h${level}`);
+	const at = $derived(section ? { section } : undefined);
 </script>
 
-<section data-testid="facts">
-	<svelte:element this={heading}>{factsTitle}</svelte:element>
+<section class="group" data-testid="facts">
+	<svelte:element this={heading} class="group-h">{factsTitle}</svelte:element>
 	{#if facts.length === 0}
-		<p class="muted">None.</p>
+		<p class="none">{t.common.none}</p>
 	{:else}
-		<dl>
-			{#each facts as fact, i (i)}
-				<dt>{fact.label}</dt>
-				<dd><code>{fact.value}</code></dd>
-				<dd class="provenance"><Provenance basis={fact.basis} /></dd>
-			{/each}
-		</dl>
+		<FactList {facts} {at} />
 	{/if}
 </section>
 
-<section data-testid="risks">
-	<svelte:element this={heading} class="risks">Potential risks</svelte:element>
+<section class="group" data-testid="risks">
+	<svelte:element this={heading} class="group-h risks">{t.findings.risks}</svelte:element>
 	{#if risks.length === 0}
-		<p class="muted">None found at this stage. That is not a finding that the request is safe.</p>
+		<p class="none">{t.findings.noRisks}</p>
 	{:else}
-		<ul>
-			{#each risks as risk, i (i)}
-				<li><strong>{risk.title}</strong>: {risk.detail} <Provenance basis={risk.basis} /></li>
-			{/each}
-		</ul>
+		<FindingList items={risks} {at} tone="risk" />
 	{/if}
 </section>
 
 {#if effects.length > 0}
-	<section data-testid="effects">
-		<svelte:element this={heading}>Effects (what the request does)</svelte:element>
-		<ul>
-			{#each effects as effect, i (i)}
-				<li>
-					<strong>{effect.title}</strong>: {effect.detail}
-					<Provenance basis={effect.basis} />
-				</li>
-			{/each}
-		</ul>
+	<section class="group" data-testid="effects">
+		<svelte:element this={heading} class="group-h">{t.findings.effects}</svelte:element>
+		<FindingList items={effects} {at} tone="effect" />
 	</section>
 {/if}
 
-<section data-testid="inferences">
-	<svelte:element this={heading}>Inferences (uncertain)</svelte:element>
+<section class="group" data-testid="inferences">
+	<svelte:element this={heading} class="group-h">{t.findings.inferences}</svelte:element>
 	{#if inferences.length === 0}
-		<p class="muted">None.</p>
+		<p class="none">{t.common.none}</p>
 	{:else}
-		<ul>
-			{#each inferences as inference, i (i)}
-				<li>
-					<strong>{inference.title}</strong>: {inference.detail}
-					<Provenance basis={inference.basis} />
-				</li>
-			{/each}
-		</ul>
+		<FindingList items={inferences} {at} />
 	{/if}
 </section>
-
-<style>
-	.risks {
-		color: #8a5a00;
-	}
-	dl {
-		display: grid;
-		grid-template-columns: max-content 1fr minmax(8rem, max-content);
-		gap: 0.25rem 1rem;
-	}
-	dd {
-		margin: 0;
-		overflow-wrap: anywhere;
-		white-space: pre-wrap;
-	}
-	.muted {
-		color: #666;
-	}
-</style>

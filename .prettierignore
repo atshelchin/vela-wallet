@@ -10,3 +10,6 @@ bun.lockb
 /rust/
 /src/lib/core/generated/
 /worker-configuration.d.ts
+/src/lib/lumen/vendor/
+/src/lib/ui/showcase/snapshots/
+/src/lib/vendor/

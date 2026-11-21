@@ -1,0 +1,1613 @@
+{
+	"version": 1,
+	"id": "siwe",
+	"shelf": "everyday",
+	"recordedAt": "2026-11-21T20:26:59.457Z",
+	"engine": "elume-core 0.1.0 · server shell (sources not compiled: the channel's verification) · deadline 150 s · 2000 requests",
+	"at": {
+		"position": "latest",
+		"value": null,
+		"block": null,
+		"wanted": null,
+		"note": null
+	},
+	"input": {
+		"chain": "1",
+		"at": null,
+		"appData": null
+	},
+	"request": "{\n  \"method\": \"personal_sign\",\n  \"params\": [\n    \"0x6170702e6578616d706c652e636f6d2077616e747320796f7520746f207369676e20696e207769746820796f757220457468657265756d206163636f756e743a0a3078313131313131313131313131313131313131313131313131313131313131313131313131313131310a0a5369676e20696e20746f206170702e6578616d706c652e636f6d2e0a0a5552493a2068747470733a2f2f6170702e6578616d706c652e636f6d0a56657273696f6e3a20310a436861696e2049443a20310a4e6f6e63653a2033323839313735360a4973737565642041743a20323032362d31312d31365431303a30303a30305a\",\n    \"0x1111111111111111111111111111111111111111\"\n  ]\n}",
+	"report": {
+		"kind": "Classified",
+		"value": {
+			"method": "personal_sign",
+			"kind": "Message (personal_sign)",
+			"scope": "This is a classification, not a safety check. It identifies what kind of signature is requested, what the request literally contains, where called code's sources and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor describes the request where the registry has one, and what running it on current state changes where it can be simulated. A simulation shows that state at that block, not the chain the request will meet, so an empty risk list does not mean the request is safe.",
+			"gist": {
+				"items": [
+					{
+						"grade": {
+							"kind": "Interpretation"
+						},
+						"kind": {
+							"kind": "SignIn"
+						},
+						"asset": null,
+						"amount": null,
+						"party": {
+							"address": null,
+							"role": {
+								"kind": "Site"
+							},
+							"name": "app.example.com",
+							"identity": null,
+							"known": null,
+							"is_contract": null,
+							"delegated_to": null,
+							"source": null,
+							"profile": null
+						},
+						"until": null,
+						"usable_until": null,
+						"counter": null,
+						"counter_source": null,
+						"counter_min": null,
+						"counter_quoted": null,
+						"notes": [],
+						"count": 1,
+						"members": [],
+						"total": null,
+						"operation": null,
+						"control": null,
+						"account_kind": null,
+						"standing": null,
+						"party_basis": null,
+						"scope": null,
+						"through": null,
+						"decoded_call": null,
+						"amount_max": null,
+						"standing_basis": null,
+						"counter_for_all": false,
+						"fields": [
+							{
+								"label": "Sign-in domain",
+								"value": "app.example.com",
+								"basis": {
+									"kind": "Verified",
+									"how": "read from the message's own lines, as EIP-4361 lays them out"
+								},
+								"typed": null
+							},
+							{
+								"label": "Sign-in account",
+								"value": "0x1111111111111111111111111111111111111111",
+								"basis": {
+									"kind": "Verified",
+									"how": "read from the message's own lines, as EIP-4361 lays them out"
+								},
+								"typed": null
+							},
+							{
+								"label": "Sign-in URI",
+								"value": "https://app.example.com",
+								"basis": {
+									"kind": "Verified",
+									"how": "read from the message's own lines, as EIP-4361 lays them out"
+								},
+								"typed": null
+							},
+							{
+								"label": "Sign-in version",
+								"value": "1",
+								"basis": {
+									"kind": "Verified",
+									"how": "read from the message's own lines, as EIP-4361 lays them out"
+								},
+								"typed": null
+							},
+							{
+								"label": "Sign-in chain ID",
+								"value": "1",
+								"basis": {
+									"kind": "Verified",
+									"how": "read from the message's own lines, as EIP-4361 lays them out"
+								},
+								"typed": null
+							},
+							{
+								"label": "Sign-in nonce",
+								"value": "32891756",
+								"basis": {
+									"kind": "Verified",
+									"how": "read from the message's own lines, as EIP-4361 lays them out"
+								},
+								"typed": null
+							},
+							{
+								"label": "Sign-in issued at",
+								"value": "2026-11-16T10:00:00Z",
+								"basis": {
+									"kind": "Verified",
+									"how": "read from the message's own lines, as EIP-4361 lays them out"
+								},
+								"typed": null
+							}
+						],
+						"account": null,
+						"via": null,
+						"basis": {
+							"kind": "Inference"
+						},
+						"source": {
+							"section": {
+								"kind": "Inferences"
+							},
+							"title": "Looks like Sign-In with Ethereum (EIP-4361)",
+							"within": null,
+							"nth": null
+						}
+					}
+				],
+				"gaps": [],
+				"pending": [],
+				"refining": [],
+				"needs_chain": false,
+				"order": null,
+				"plain_transfer": false,
+				"when": {
+					"kind": "Never",
+					"why": {
+						"kind": "MessageOnly"
+					}
+				}
+			},
+			"brief": {
+				"lead": {
+					"id": {
+						"kind": "SignIn"
+					},
+					"slots": [
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Site"
+							},
+							"party": {
+								"address": null,
+								"role": {
+									"kind": "Site"
+								},
+								"name": "app.example.com",
+								"identity": null,
+								"known": null,
+								"is_contract": null,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						}
+					],
+					"conditions": [],
+					"basis": {
+						"kind": "Inference"
+					},
+					"sources": [
+						{
+							"section": {
+								"kind": "Inferences"
+							},
+							"title": "Looks like Sign-In with Ethereum (EIP-4361)",
+							"within": null,
+							"nth": null
+						}
+					],
+					"generic": false,
+					"restates_lead": false,
+					"grade": {
+						"kind": "Interpretation"
+					}
+				},
+				"also": [],
+				"watch": [
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "The sign-in has no expiration time"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the message's own lines, as EIP-4361 lays them out"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Risks"
+								},
+								"title": "The sign-in has no expiration time",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Fact"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "The sign-in domain is the message's claim"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Claim",
+							"source": "the message's own first line"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "The sign-in domain is the message's claim",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Looks like Sign-In with Ethereum (EIP-4361)"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "Looks like Sign-In with Ethereum (EIP-4361)",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": true,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					}
+				],
+				"unknown": [
+					{
+						"id": {
+							"kind": "Unknown"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "What accepts this signature"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not determined from the request"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Risks"
+								},
+								"title": "What accepts this signature",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": null
+					},
+					{
+						"id": {
+							"kind": "Unknown"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Where this signature is used"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not determined from the request"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Risks"
+								},
+								"title": "Where this signature is used",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": null
+					}
+				],
+				"when": {
+					"kind": "Never",
+					"why": {
+						"kind": "MessageOnly"
+					}
+				},
+				"conditions": []
+			},
+			"request": {
+				"method": {
+					"kind": "PersonalSign"
+				},
+				"broadcast": {
+					"kind": "SignedOnly"
+				},
+				"from": null,
+				"to": null,
+				"value_wei": null,
+				"chain_id": null,
+				"data_len": null,
+				"nonce": null,
+				"calls": null
+			},
+			"chain": {
+				"id": "1",
+				"name": "Ethereum",
+				"source": {
+					"kind": "Elume"
+				},
+				"native": {
+					"symbol": "ETH",
+					"decimals": 18
+				}
+			},
+			"overview": {
+				"what": {
+					"id": {
+						"kind": "SignIn"
+					},
+					"slots": [
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Site"
+							},
+							"party": {
+								"address": null,
+								"role": {
+									"kind": "Site"
+								},
+								"name": "app.example.com",
+								"identity": null,
+								"known": null,
+								"is_contract": null,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						}
+					],
+					"conditions": [],
+					"basis": {
+						"kind": "Inference"
+					},
+					"grade": {
+						"kind": "Interpretation"
+					},
+					"as_rpc_returned": false,
+					"sources": [
+						{
+							"section": {
+								"kind": "Inferences"
+							},
+							"title": "Looks like Sign-In with Ethereum (EIP-4361)",
+							"within": null,
+							"nth": null
+						}
+					],
+					"happens": true,
+					"restates_what": false,
+					"point": null
+				},
+				"now": {
+					"id": {
+						"kind": "OffChainSignature"
+					},
+					"slots": [
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Site"
+							},
+							"party": {
+								"address": null,
+								"role": {
+									"kind": "Site"
+								},
+								"name": "app.example.com",
+								"identity": null,
+								"known": null,
+								"is_contract": null,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						}
+					],
+					"conditions": [],
+					"basis": {
+						"kind": "Inference"
+					},
+					"grade": {
+						"kind": "Interpretation"
+					},
+					"as_rpc_returned": false,
+					"sources": [
+						{
+							"section": {
+								"kind": "Inferences"
+							},
+							"title": "Looks like Sign-In with Ethereum (EIP-4361)",
+							"within": null,
+							"nth": null
+						}
+					],
+					"happens": true,
+					"restates_what": false,
+					"point": null
+				},
+				"later": null,
+				"flow": [],
+				"layers": {
+					"facts": 14,
+					"simulation": 0,
+					"declarations": 1,
+					"interpretation": 1,
+					"unknown": 2
+				},
+				"complete": false,
+				"changes": []
+			},
+			"layers": {
+				"facts": {
+					"headline": {
+						"id": {
+							"kind": "SignsMessage"
+						},
+						"slots": [
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Statements"
+								},
+								"count": 14
+							}
+						],
+						"conditions": []
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Request"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "Risks"
+										},
+										"title": "The sign-in has no expiration time",
+										"within": null,
+										"nth": 0
+									},
+									"label": "The sign-in has no expiration time",
+									"value": "The message states no Expiration Time: the session it signs into has no end it states.",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the message's own lines, as EIP-4361 lays them out"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": true,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": {
+										"kind": "SignInNoExpiry"
+									}
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Method",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Method",
+									"value": "personal_sign",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Signer",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Signer",
+									"value": "0x1111111111111111111111111111111111111111",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Signing digest (EIP-191)",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Signing digest (EIP-191)",
+									"value": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "computed here: keccak256(\"\\x19Ethereum Signed Message:\\n\" ‖ length ‖ message), as personal_sign defines it"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Content",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Content",
+									"value": "UTF-8 text",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Text",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Text",
+									"value": "app.example.com wants you to sign in with your Ethereum account:\n0x1111111111111111111111111111111111111111\n\nSign in to app.example.com.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 1\nNonce: 32891756\nIssued At: 2026-11-16T10:00:00Z",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Sign-in domain",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Sign-in domain",
+									"value": "app.example.com",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the message's own lines, as EIP-4361 lays them out"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Sign-in account",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Sign-in account",
+									"value": "0x1111111111111111111111111111111111111111",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the message's own lines, as EIP-4361 lays them out"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Sign-in URI",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Sign-in URI",
+									"value": "https://app.example.com",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the message's own lines, as EIP-4361 lays them out"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Sign-in version",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Sign-in version",
+									"value": "1",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the message's own lines, as EIP-4361 lays them out"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Sign-in chain ID",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Sign-in chain ID",
+									"value": "1",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the message's own lines, as EIP-4361 lays them out"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Sign-in nonce",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Sign-in nonce",
+									"value": "32891756",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the message's own lines, as EIP-4361 lays them out"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Sign-in issued at",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Sign-in issued at",
+									"value": "2026-11-16T10:00:00Z",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the message's own lines, as EIP-4361 lays them out"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "ERC-191 Digest",
+										"within": null,
+										"nth": 0
+									},
+									"label": "ERC-191 Digest",
+									"value": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc (the message, 237 bytes)",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						}
+					],
+					"generic": []
+				},
+				"simulation": {
+					"headline": {
+						"id": {
+							"kind": "NoRunForSignature"
+						},
+						"slots": [],
+						"conditions": []
+					},
+					"groups": [],
+					"generic": []
+				},
+				"declarations": {
+					"headline": {
+						"id": {
+							"kind": "Declared"
+						},
+						"slots": [
+							{
+								"kind": "Declared",
+								"what": {
+									"kind": "Claims",
+									"count": 1
+								}
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Statements"
+								},
+								"count": 1
+							}
+						],
+						"conditions": []
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Request"
+							},
+							"essential": [],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "Inferences"
+										},
+										"title": "The sign-in domain is the message's claim",
+										"within": null,
+										"nth": 0
+									},
+									"label": "The sign-in domain is the message's claim",
+									"value": "The message says app.example.com asks for the signature. A wallet checks that against the site actually asking (EIP-4361); elume cannot see that site, so the domain is only what the message states.",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "the message's own first line"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Other"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						}
+					],
+					"generic": []
+				},
+				"interpretation": {
+					"headline": {
+						"id": {
+							"kind": "Inferred"
+						},
+						"slots": [
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "RequestKind"
+								}
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Statements"
+								},
+								"count": 1
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Cited"
+								},
+								"count": 1
+							}
+						],
+						"conditions": []
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Request"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "Inferences"
+										},
+										"title": "Looks like Sign-In with Ethereum (EIP-4361)",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Looks like Sign-In with Ethereum (EIP-4361)",
+									"value": "The first line has the sign-in format. The domain it names has not been checked against the site asking for the signature, and the rest of the message has not been parsed.",
+									"parts": [],
+									"basis": {
+										"kind": "Inference"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ElumeInference"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": {
+										"kind": "RequestKind"
+									},
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": []
+						}
+					],
+					"generic": []
+				},
+				"unknown": {
+					"headline": {
+						"id": {
+							"kind": "NothingSpecific"
+						},
+						"slots": [
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Specific"
+								},
+								"count": 0
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Generic"
+								},
+								"count": 2
+							}
+						],
+						"conditions": []
+					},
+					"groups": [],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "Risks"
+								},
+								"title": "What accepts this signature",
+								"within": null,
+								"nth": 0
+							},
+							"label": "What accepts this signature",
+							"value": "A message signature is checked by whatever code or service it is handed to; the request does not say which, so what it is accepted as is not determined.",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "not determined from the request"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "Risks"
+								},
+								"title": "Where this signature is used",
+								"within": null,
+								"nth": 0
+							},
+							"label": "Where this signature is used",
+							"value": "Nothing in a message signature binds it to a site, contract or chain unless its text does; where it will be used is not determined from the request.",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "not determined from the request"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						}
+					]
+				}
+			},
+			"facts": [
+				{
+					"label": "Method",
+					"value": "personal_sign",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Signer",
+					"value": "0x1111111111111111111111111111111111111111",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Signing digest (EIP-191)",
+					"value": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc",
+					"basis": {
+						"kind": "Verified",
+						"how": "computed here: keccak256(\"\\x19Ethereum Signed Message:\\n\" ‖ length ‖ message), as personal_sign defines it"
+					},
+					"typed": null
+				},
+				{
+					"label": "Content",
+					"value": "UTF-8 text",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Text",
+					"value": "app.example.com wants you to sign in with your Ethereum account:\n0x1111111111111111111111111111111111111111\n\nSign in to app.example.com.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 1\nNonce: 32891756\nIssued At: 2026-11-16T10:00:00Z",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Sign-in domain",
+					"value": "app.example.com",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the message's own lines, as EIP-4361 lays them out"
+					},
+					"typed": null
+				},
+				{
+					"label": "Sign-in account",
+					"value": "0x1111111111111111111111111111111111111111",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the message's own lines, as EIP-4361 lays them out"
+					},
+					"typed": null
+				},
+				{
+					"label": "Sign-in URI",
+					"value": "https://app.example.com",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the message's own lines, as EIP-4361 lays them out"
+					},
+					"typed": null
+				},
+				{
+					"label": "Sign-in version",
+					"value": "1",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the message's own lines, as EIP-4361 lays them out"
+					},
+					"typed": null
+				},
+				{
+					"label": "Sign-in chain ID",
+					"value": "1",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the message's own lines, as EIP-4361 lays them out"
+					},
+					"typed": null
+				},
+				{
+					"label": "Sign-in nonce",
+					"value": "32891756",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the message's own lines, as EIP-4361 lays them out"
+					},
+					"typed": null
+				},
+				{
+					"label": "Sign-in issued at",
+					"value": "2026-11-16T10:00:00Z",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the message's own lines, as EIP-4361 lays them out"
+					},
+					"typed": null
+				},
+				{
+					"label": "ERC-191 Digest",
+					"value": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc (the message, 237 bytes)",
+					"basis": {
+						"kind": "Verified",
+						"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+					},
+					"typed": null
+				}
+			],
+			"risks": [
+				{
+					"title": "The sign-in has no expiration time",
+					"detail": "The message states no Expiration Time: the session it signs into has no end it states.",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the message's own lines, as EIP-4361 lays them out"
+					},
+					"typed": {
+						"kind": "SignInNoExpiry"
+					}
+				},
+				{
+					"title": "What accepts this signature",
+					"detail": "A message signature is checked by whatever code or service it is handed to; the request does not say which, so what it is accepted as is not determined.",
+					"basis": {
+						"kind": "Inconclusive",
+						"reason": "not determined from the request"
+					},
+					"typed": null
+				},
+				{
+					"title": "Where this signature is used",
+					"detail": "Nothing in a message signature binds it to a site, contract or chain unless its text does; where it will be used is not determined from the request.",
+					"basis": {
+						"kind": "Inconclusive",
+						"reason": "not determined from the request"
+					},
+					"typed": null
+				}
+			],
+			"effects": [],
+			"inferences": [
+				{
+					"title": "The sign-in domain is the message's claim",
+					"detail": "The message says app.example.com asks for the signature. A wallet checks that against the site actually asking (EIP-4361); elume cannot see that site, so the domain is only what the message states.",
+					"basis": {
+						"kind": "Claim",
+						"source": "the message's own first line"
+					},
+					"typed": null
+				},
+				{
+					"title": "Looks like Sign-In with Ethereum (EIP-4361)",
+					"detail": "The first line has the sign-in format. The domain it names has not been checked against the site asking for the signature, and the rest of the message has not been parsed.",
+					"basis": {
+						"kind": "Inference"
+					},
+					"typed": null
+				}
+			],
+			"contracts": [],
+			"readable": [],
+			"simulation": null,
+			"signature": null,
+			"accounts": [],
+			"lists": {
+				"lists": [
+					{
+						"id": "uniswap-default",
+						"kind": {
+							"kind": "TokenList"
+						},
+						"title": "Uniswap Labs Default",
+						"publisher": "Uniswap Labs",
+						"home": "https://tokens.uniswap.org",
+						"licence": "none stated",
+						"note": "the list file states no licence",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [],
+							"entries": 1973,
+							"skipped": 203,
+							"last_good_because": null,
+							"version": "Uniswap Labs Default v22.34.0"
+						}
+					},
+					{
+						"id": "safe-deployments",
+						"kind": {
+							"kind": "AllowList"
+						},
+						"title": "Safe deployments",
+						"publisher": "Safe (safe-global)",
+						"home": "https://github.com/safe-global/safe-deployments",
+						"licence": "MIT",
+						"note": null,
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [],
+							"entries": 7152,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "uniswap-deployments",
+						"kind": {
+							"kind": "AllowList"
+						},
+						"title": "Uniswap deployments",
+						"publisher": "Uniswap Labs",
+						"home": "https://github.com/Uniswap/contracts",
+						"licence": "none stated",
+						"note": "the repository names no licence",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [
+								"1"
+							],
+							"entries": 39,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "ofac",
+						"kind": {
+							"kind": "BlockList"
+						},
+						"title": "OFAC sanctions",
+						"publisher": "0xB10C",
+						"home": "https://github.com/0xB10C/ofac-sanctioned-digital-currency-addresses",
+						"licence": "MIT",
+						"note": "generated each night from the list of the US Treasury",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [],
+							"entries": 135,
+							"skipped": 86,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "scamsniffer",
+						"kind": {
+							"kind": "BlockList"
+						},
+						"title": "ScamSniffer",
+						"publisher": "ScamSniffer",
+						"home": "https://github.com/scamsniffer/scam-database",
+						"licence": "GPL-3.0",
+						"note": "the address file is frozen since 2024-02",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [],
+							"entries": 2530,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					}
+				],
+				"goplus": true,
+				"sent": [
+					"raw.githubusercontent.com and tokens.uniswap.org: the list files, fetched whole (nothing about the request)",
+					"the chain's Blockscout instance: each profiled address",
+					"sourcify.dev: each profiled contract's address and chain",
+					"api.gopluslabs.io (GoPlus, a closed service that answers without a key): each address the request names, with the chain id"
+				]
+			},
+			"digests": {
+				"rows": [
+					{
+						"term": "ERC-191 Digest",
+						"digest": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc",
+						"covers": "the message, 237 bytes",
+						"call": null,
+						"basis": {
+							"kind": "Verified",
+							"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+						}
+					}
+				],
+				"gaps": []
+			},
+			"views": []
+		}
+	},
+	"run": {
+		"complete": true,
+		"pending": [],
+		"elapsedMs": 861,
+		"subrequests": {
+			"http": 0,
+			"rpc": 0,
+			"refused": 0
+		}
+	},
+	"meta": {
+		"source": "src/lib/ui/examples (constructed)",
+		"constructed": true,
+		"tx": null,
+		"block": null
+	},
+	"explanations": {
+		"en": {
+			"recordedAt": "2026-11-21T20:26:59.457Z",
+			"explanation": {
+				"locale": "en",
+				"lines": [],
+				"more": {
+					"risks": 1,
+					"unknowns": 3
+				},
+				"verified": true,
+				"degraded": false,
+				"turns": 0,
+				"model": "none",
+				"skipped": "a sign-in the overview says in full"
+			},
+			"costUsd": 0
+		},
+		"zh": {
+			"recordedAt": "2026-11-21T20:26:59.457Z",
+			"explanation": {
+				"locale": "zh",
+				"lines": [],
+				"more": {
+					"risks": 1,
+					"unknowns": 3
+				},
+				"verified": true,
+				"degraded": false,
+				"turns": 0,
+				"model": "none",
+				"skipped": "a sign-in the overview says in full"
+			},
+			"costUsd": 0
+		}
+	}
+}

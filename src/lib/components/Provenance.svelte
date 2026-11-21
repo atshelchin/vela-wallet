@@ -3,54 +3,119 @@
 	How a value is known, shown next to it in words (never by colour alone):
 	verified here, an RPC's answer, a third party's claim, a simulation's
 	result, an inference, or inconclusive. The basis is decided in the core.
+
+	The element's text is always "tag: detail", exactly; the icon adds none.
 -->
 <script lang="ts">
+	import { SEP } from '#lib/ui/sep.ts';
+	import Icon from '#lib/ui/Icon.svelte';
+	import { BASIS } from '#lib/ui/basis.ts';
+	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
 	import type { Basis } from '#lib/core/inspect.ts';
 
-	let { basis }: { basis: Basis } = $props();
+	let {
+		basis,
+		compact = false,
+		tagOnly = false
+	}: {
+		basis: Basis;
+		compact?: boolean;
+		/** Only the tag (a summary line); the full statement shows the detail. */
+		tagOnly?: boolean;
+	} = $props();
 
 	const shown = $derived.by(() => {
+		const tag = i18n.t.basis.tag[basis.kind];
 		switch (basis.kind) {
 			case 'Verified':
-				return { tag: 'verified', detail: basis.how };
+				return { tag, detail: basis.how };
 			case 'Rpc':
-				return { tag: 'RPC, not proven', detail: basis.rpc };
+				return { tag, detail: basis.rpc };
 			case 'Claim':
-				return { tag: 'claim', detail: basis.source };
+				return { tag, detail: basis.source };
 			case 'Simulated':
-				return { tag: 'simulated', detail: basis.on };
+				return { tag, detail: basis.on };
 			case 'Inference':
-				return { tag: 'inference', detail: '' };
+				return { tag, detail: '' };
 			case 'Inconclusive':
-				return { tag: 'inconclusive', detail: basis.reason };
+				return { tag, detail: basis.reason };
 		}
 	});
 </script>
 
-<span class="basis" data-basis={basis.kind} data-testid="basis" title={shown.detail}>
-	<span class="tag">{shown.tag}</span>{#if shown.detail}<span class="detail">: {shown.detail}</span
-		>{/if}
-</span>
+<span
+	class="basis"
+	class:compact
+	data-basis={basis.kind}
+	data-testid="basis"
+	title={(compact || tagOnly) && shown.detail ? `${shown.tag}: ${shown.detail}` : undefined}
+	><span class="tag"><Icon name={BASIS[basis.kind].icon} size={12} />{shown.tag}</span
+	>{#if shown.detail && !tagOnly}<span class="detail" lang="en"
+			><span class="sr-only">{SEP}</span>{shown.detail}</span
+		>{/if}</span
+>
 
 <style>
 	.basis {
-		font-size: 0.8rem;
-		color: #555;
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.2rem 0.45rem;
+		font-size: var(--text-xs);
+		line-height: 1.45;
+		color: var(--ink-3);
+		max-width: 100%;
 	}
 	.tag {
-		border: 1px solid currentColor;
-		border-radius: 0.25rem;
-		padding: 0 0.25rem;
+		--c: var(--basis-inference);
+		--bg: var(--basis-inference-bg);
+		--ln: var(--basis-inference-line);
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.05rem 0.45rem 0.05rem 0.35rem;
+		border: 1px solid var(--ln);
+		border-radius: 999px;
+		background: var(--bg);
+		color: var(--c);
+		font-weight: 600;
+		letter-spacing: 0.01em;
 		white-space: nowrap;
 	}
-	[data-basis='Rpc'] .tag,
+	[data-basis='Verified'] .tag {
+		--c: var(--basis-verified);
+		--bg: var(--basis-verified-bg);
+		--ln: var(--basis-verified-line);
+	}
+	[data-basis='Rpc'] .tag {
+		--c: var(--basis-rpc);
+		--bg: var(--basis-rpc-bg);
+		--ln: var(--basis-rpc-line);
+	}
 	[data-basis='Claim'] .tag {
-		color: #8a5a00;
+		--c: var(--basis-claim);
+		--bg: var(--basis-claim-bg);
+		--ln: var(--basis-claim-line);
+	}
+	[data-basis='Simulated'] .tag {
+		--c: var(--basis-simulated);
+		--bg: var(--basis-simulated-bg);
+		--ln: var(--basis-simulated-line);
+	}
+	[data-basis='Inference'] .tag {
+		border-style: dashed;
 	}
 	[data-basis='Inconclusive'] .tag {
-		color: #6b2fa0;
+		--c: var(--basis-inconclusive);
+		--bg: var(--basis-inconclusive-bg);
+		--ln: var(--basis-inconclusive-line);
+		border-style: dotted;
+		border-width: 1.5px;
 	}
 	.detail {
-		color: #666;
+		overflow-wrap: anywhere;
+	}
+	.compact {
+		font-size: 0.7rem;
 	}
 </style>

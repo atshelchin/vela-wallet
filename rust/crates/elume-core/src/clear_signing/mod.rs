@@ -172,6 +172,41 @@ pub struct DisplayField {
     pub token_address: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw_encrypted_value: Option<String>,
+    /// elume's, not in the reference's JSON: the descriptor's path for the
+    /// field (`#.amount`, `@.value`), the value it read, and for an amount
+    /// format the units it was written in and where they come from.
+    #[serde(skip)]
+    pub path: Option<String>,
+    #[serde(skip)]
+    pub raw: Option<Box<value::Arg>>,
+    #[serde(skip)]
+    pub units: Option<Box<Units>>,
+}
+
+/// The units an amount format wrote a value in (elume's).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Units {
+    pub symbol: String,
+    pub decimals: u32,
+    pub source: UnitsSource,
+    /// The chain's native coin.
+    pub native: bool,
+    /// The token, lowercase `0x` hex; `None` for the native coin.
+    pub token: Option<String>,
+    /// The value reached the format's `threshold`: shown as its `message`.
+    pub threshold: Option<String>,
+}
+
+/// Where an amount format's symbol and decimals come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnitsSource {
+    /// [`External::chain`]: in elume, the chain directory's file.
+    Chain,
+    /// [`External::token`]: in elume, the token contract's own `symbol()`
+    /// and `decimals()`.
+    Token,
+    /// The descriptor's own `metadata.token`.
+    DescriptorMetadata,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

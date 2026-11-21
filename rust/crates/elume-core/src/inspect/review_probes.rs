@@ -342,7 +342,7 @@ fn case(name: &str) -> String {
 }
 
 fn show(name: &str) -> SignatureSection {
-    let s = section(&case(name), SIGNER);
+    let s = section(&case(name), SIGNER, &[]);
     println!("=== {name}\n{}", serde_json::to_string_pretty(&s).unwrap());
     s
 }
@@ -370,7 +370,7 @@ fn export_cases() {
     let all: serde_json::Map<String, Value> = cases()
         .into_iter()
         .map(|(n, j)| {
-            let digest = fact(&section(&j, SIGNER), "Signing digest").map(str::to_owned);
+            let digest = fact(&section(&j, SIGNER, &[]), "Signing digest").map(str::to_owned);
             (n.to_owned(), json!({ "json": j, "elume": digest }))
         })
         .collect();
@@ -578,7 +578,7 @@ fn deep_array_type_is_refused() {
         "types": {"EIP712Domain": [], "M": [{"name": "a", "type": ty}]},
         "primaryType": "M", "domain": {}, "message": {"a": []}
     });
-    let s = section(&typed.to_string(), SIGNER);
+    let s = section(&typed.to_string(), SIGNER, &[]);
     assert!(fact(&s, "Signing digest").is_none());
 }
 

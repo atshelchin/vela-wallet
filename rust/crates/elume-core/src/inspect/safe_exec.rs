@@ -46,6 +46,9 @@ pub struct Implementation {
     pub code: Result<Vec<u8>, String>,
 }
 
+/// `execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)`.
+pub const EXEC_TRANSACTION_SELECTOR: [u8; 4] = [0x6a, 0x76, 0x12, 0x02];
+
 /// Slot 0's new value, if the run changed it, and the code the run left
 /// there when the run itself set it.
 #[must_use]

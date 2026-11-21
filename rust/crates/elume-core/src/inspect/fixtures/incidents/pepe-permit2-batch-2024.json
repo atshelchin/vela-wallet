@@ -7,7 +7,7 @@
   "sources": [
     "https://decrypt.co/286076/pepe-uniswap-permit2-phishing-attack"
   ],
-  "what_happened": "A Permit2 PermitBatch with the largest amounts and expirations to a drainer.",
+  "what_happened": "A Permit2 PermitBatch with the largest amounts and expirations to the drainer's address. That address had no code before block 20957741 (the incident transaction's block) and holds a contract after it: what the report reads at the block's parent is no code, and it is right for that state.",
   "attribution": {
     "status": "matched",
     "recheck": true,

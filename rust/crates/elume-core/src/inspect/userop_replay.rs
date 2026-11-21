@@ -30,6 +30,7 @@ fn user_operations_harmful_and_harmless() {
     let (mut through, mut refused_by_paymaster) = (0, 0);
     for r in &runs {
         let id = r.case["id"].as_str().unwrap();
+        super::gist::tests::consistent(&r.report);
         let sim = r.report.simulation.as_ref().expect("a simulation section");
         let fact = |l: &str| {
             sim.facts

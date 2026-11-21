@@ -102,7 +102,17 @@ const MAX_QUANTITY_DIGITS: usize = 64;
 pub(super) fn quantity(value: &Value, what: &str) -> Result<String, ClassifyError> {
     let bad = || invalid(format!("{what} is not a number"));
     let digits = match value {
-        Value::Number(n) => format!("{:x}", n.as_u64().ok_or_else(bad)?),
+        Value::Number(n) => {
+            let n = n.as_u64().ok_or_else(bad)?;
+            // Above 2^53 a JSON number is not exact in the parsers that wrote
+            // it (JavaScript's doubles): the digits may already be rounded.
+            if n > 1 << 53 {
+                return Err(invalid(format!(
+                    "{what} is a JSON number above 2^53, which JSON parsers round: send it as a string"
+                )));
+            }
+            format!("{n:x}")
+        }
         Value::String(s) => match strip_0x(s) {
             // "0x" alone is not a valid quantity, but dapps send it for zero.
             Some(hex) if is_hex(hex) => hex.trim_start_matches('0').to_ascii_lowercase(),

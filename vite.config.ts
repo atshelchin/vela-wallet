@@ -3,9 +3,21 @@ import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { readFileSync } from 'node:fs';
 import { wasmModule } from './vite/wasm-module.ts';
+import { cspDirectives, inlineScriptHashes } from './src/lib/server/security.ts';
+
+// The CSP (src/lib/server/security.ts). SvelteKit adds nonces (rendered pages)
+// or hashes (prerendered ones) for its own scripts; the inline scripts of
+// src/app.html are allowed by their hash, computed here so it never goes stale.
+const csp = cspDirectives(inlineScriptHashes(readFileSync('src/app.html', 'utf8')));
 
 export default defineConfig({
+	// The legacy full report (`?view=full`) exists only in the e2e build (and the dev server), never
+	// in the shipped bundle: a build-time constant, so the minifier drops it.
+	define: {
+		__ELUME_LEGACY_VIEW__: JSON.stringify(process.env.PUBLIC_ELUME_LEGACY_VIEW === '1')
+	},
 	// cargo/typegen scratch space; generated sources land in src/lib/core/generated
 	server: { watch: { ignored: ['**/rust/target/**'] } },
 	plugins: [
@@ -20,6 +32,8 @@ export default defineConfig({
 			adapter: adapter(),
 			preprocess: [mdsvex({ extensions: ['.svx', '.md'] })],
 			extensions: ['.svelte', '.svx', '.md'],
+			// as never: the directive names are SvelteKit's own typed union.
+			csp: { mode: 'auto', directives: csp as never },
 			experimental: { remoteFunctions: true }
 		})
 	],

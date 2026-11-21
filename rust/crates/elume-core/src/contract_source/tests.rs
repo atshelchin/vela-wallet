@@ -65,6 +65,10 @@ fn result(value: &str) -> RpcResponse {
     }
 }
 
+fn result_json(json: &str) -> RpcResponse {
+    RpcResponse::Result { json: json.into() }
+}
+
 fn reverted() -> RpcResponse {
     RpcResponse::Error {
         code: 3,
@@ -254,10 +258,12 @@ fn sourcify_sources_reproduced_locally_give_the_abi() {
             in_implementation: false
         }
     );
-    // The directory, getCode, Sourcify, one compile: no proxy reads for code that cannot delegate.
-    assert_eq!(seen.len(), 4, "{seen:?}");
+    // The directory, the latest block (the reads' pin), getCode, Sourcify,
+    // one compile: no proxy reads for code that cannot delegate.
+    assert_eq!(seen.len(), 5, "{seen:?}");
     assert!(matches!(&seen[0], Seen::Http(url) if url == &rpcs::directory_url(1)));
-    assert_eq!(seen[3], Seen::Compile);
+    assert!(matches!(&seen[1], Seen::Rpc(_, m, _) if m == "eth_getBlockByNumber"));
+    assert_eq!(seen[4], Seen::Compile);
     assert_eq!(steps[0], Step::ReadingCode);
     assert!(steps.contains(&Step::ResolvingProxy));
 }
@@ -447,7 +453,11 @@ fn no_code_stops_before_any_lookup() {
     assert!(result.contract.channels.is_empty());
     assert_eq!(result.proxy, ProxyView::NotChecked);
     assert_eq!(result.function, FunctionView::NoSelector);
-    assert_eq!(seen.len(), 2, "the directory, then getCode: {seen:?}");
+    assert_eq!(
+        seen.len(),
+        3,
+        "the directory, the latest block (the reads' pin), then getCode: {seen:?}"
+    );
 }
 
 #[test]
@@ -492,7 +502,9 @@ fn rpcs_are_tried_user_then_private_then_public() {
     let settings = Settings {
         user_rpcs: vec![(1, "https://my.node/rpc".into())],
         private_rpc: true,
+        at: StateAt::Latest,
         compile: CompileMode::Browser,
+        inspection: 0,
     };
     let (result, _, seen) = fake.run(&settings, 1, ROUTER, None);
     let order: Vec<&RpcEndpoint> = seen
@@ -535,6 +547,151 @@ fn rpcs_are_tried_user_then_private_then_public() {
         matches!(&result.contract.compile, CompileView::NotAttempted { reason } if reason.contains("could not be read"))
     );
     assert!(matches!(result.proxy, ProxyView::Unreadable { .. }));
+}
+
+/// A method elume's relay does not carry is refused, not a relay that is
+/// down: its next call (one it carries) still goes to it first; only a
+/// failure to answer sends the rest of the inspection to the public RPCs.
+#[test]
+fn a_method_the_relay_refuses_does_not_mark_it_down() {
+    let fake = || {
+        let mut fake = Fake::router();
+        fake.rpc = Box::new(|endpoint, method, _| match (endpoint, method) {
+            (RpcEndpoint::Private, "eth_getCode") => RpcResponse::Failed {
+                reason: "method not allowed".into(),
+            },
+            (_, "eth_getCode") => router_code(),
+            (_, other) => nothing(other),
+        });
+        fake
+    };
+    let first_asked = |seen: &[Seen]| {
+        seen.iter().find_map(|s| match s {
+            Seen::Rpc(e, ..) => Some(e.clone()),
+            _ => None,
+        })
+    };
+    let relay = Settings {
+        inspection: super::rpcs::inspection_started(),
+        ..Settings::default()
+    };
+    let (_, _, seen) = fake().run(&relay, 1, ROUTER, None);
+    assert!(matches!(first_asked(&seen), Some(RpcEndpoint::Private)));
+    // The next check of the same inspection asks the relay first again.
+    let (_, _, seen) = fake().run(&relay, 1, ROUTER, None);
+    assert!(
+        matches!(first_asked(&seen), Some(RpcEndpoint::Private)),
+        "a refused method is not a relay that is down"
+    );
+    // A relay that does not answer is asked last for the rest of the inspection.
+    let mut down = Fake::router();
+    down.rpc = Box::new(|endpoint, method, _| match (endpoint, method) {
+        (RpcEndpoint::Private, _) => RpcResponse::Failed {
+            reason: "no answer in time".into(),
+        },
+        (_, "eth_getCode") => router_code(),
+        (_, other) => nothing(other),
+    });
+    down.run(&relay, 1, ROUTER, None);
+    let (_, _, seen) = fake().run(&relay, 1, ROUTER, None);
+    assert!(matches!(
+        first_asked(&seen),
+        Some(RpcEndpoint::Public { .. })
+    ));
+}
+
+/// Review 5, 4: two inspections overlapping in one instance (the server
+/// runs every core in one) each keep their own latest block: one started
+/// later never re-pins the earlier one's reads, nor shares its relay state.
+#[test]
+fn overlapping_inspections_keep_their_own_head() {
+    let header = |n: u64, b: &str| {
+        format!(
+            r#"{{"number":"0x{n:x}","hash":"0x{}","timestamp":"0x1"}}"#,
+            b.repeat(32)
+        )
+    };
+    let fake_at = |h: String| {
+        let mut fake = Fake::router();
+        fake.rpc = Box::new(move |_, method, params| match method {
+            "eth_getBlockByNumber" if params[0] == "latest" => result_json(&h),
+            "eth_getCode" => router_code(),
+            other => nothing(other),
+        });
+        fake
+    };
+    let a = Settings {
+        inspection: super::rpcs::inspection_started(),
+        ..mainnet()
+    };
+    let (first, ..) = fake_at(header(0x10, "aa")).run(&a, 1, ROUTER, None);
+    // B starts (a later core), its head another block.
+    let b = Settings {
+        inspection: super::rpcs::inspection_started(),
+        ..mainnet()
+    };
+    let (other, ..) = fake_at(header(0x20, "bb")).run(&b, 1, ROUTER, None);
+    // A's next check, after B started: still A's block, without asking.
+    let (again, _, seen) = fake_at(header(0x30, "cc")).run(&a, 1, ROUTER, None);
+    let block = |r: &ReadAtView| match r {
+        ReadAtView::Head(at) => Some(at.number),
+        _ => None,
+    };
+    assert_eq!(block(&first.read_at), Some(0x10));
+    assert_eq!(block(&other.read_at), Some(0x20));
+    assert_eq!(block(&again.read_at), Some(0x10), "A's own head");
+    assert!(!seen.iter().any(
+        |s| matches!(s, Seen::Rpc(_, m, p) if m == "eth_getBlockByNumber" && p[0] == "latest")
+    ));
+}
+
+/// With no position asked for, a check reads at the inspection's one latest
+/// block (the simulation's), by hash: every read pinned to it, the code read
+/// lowercase as the simulation asks, so the two are one read.
+#[test]
+fn a_check_with_no_position_pins_to_the_latest_block() {
+    let hash = format!("0x{}", "5e".repeat(32));
+    let header = format!(r#"{{"number":"0x10","hash":"{hash}","timestamp":"0x1"}}"#);
+    let mut fake = Fake::router();
+    fake.rpc = Box::new(move |_, method, params| match method {
+        "eth_getBlockByNumber" if params[0] == "latest" => result_json(&header),
+        "eth_getCode" => router_code(),
+        other => nothing(other),
+    });
+    let settings = Settings {
+        inspection: super::rpcs::inspection_started(),
+        ..mainnet()
+    };
+    let mixed = ROUTER.to_ascii_uppercase().replacen("0X", "0x", 1);
+    let (result, _, seen) = fake.run(&settings, 1, &mixed, None);
+    assert!(
+        matches!(&result.read_at, ReadAtView::Head(at) if at.number == 16 && at.hash == hash),
+        "{:?}",
+        result.read_at
+    );
+    let code_reads: Vec<&Value> = seen
+        .iter()
+        .filter_map(|s| match s {
+            Seen::Rpc(_, m, p) if m == "eth_getCode" => Some(p),
+            _ => None,
+        })
+        .collect();
+    assert!(!code_reads.is_empty());
+    for p in code_reads {
+        assert_eq!(p[1], serde_json::json!({ "blockHash": hash }));
+        assert_eq!(
+            p[0].as_str().unwrap(),
+            p[0].as_str().unwrap().to_ascii_lowercase()
+        );
+    }
+    // The latest block is asked once, however many readers.
+    let heads = seen
+        .iter()
+        .filter(
+            |s| matches!(s, Seen::Rpc(_, m, p) if m == "eth_getBlockByNumber" && p[0] == "latest"),
+        )
+        .count();
+    assert_eq!(heads, 1);
 }
 
 #[test]
@@ -695,6 +852,27 @@ fn a_diamond_names_the_facet_for_this_selector() {
             .any(|s| matches!(s, Seen::Rpc(_, m, p) if m == "eth_call"
         && p[0]["data"] == format!("{}{}{}", proxy::FACET_ADDRESS, &SWAP[2..], "0".repeat(56))))
     );
+}
+
+/// P1.7 Compound's Unitroller (Venus's too): its implementation is what
+/// its own comptrollerImplementation() answers, a proxy kind of its own.
+#[test]
+fn a_unitroller_names_its_comptroller() {
+    let fake = proxy_fake("0x6000f4".into(), |method, params| {
+        (method == "eth_call" && params[0]["data"] == proxy::COMPTROLLER_IMPLEMENTATION)
+            .then(|| result(&word(ROUTER)))
+    });
+    let (result, ..) = fake.run(
+        &mainnet(),
+        1,
+        "0xfd36e2c2a6789db23113685031d7f16329158384",
+        Some(SWAP),
+    );
+    let ProxyView::Proxy { kind, evidence, .. } = &result.proxy else {
+        panic!("{:?}", result.proxy)
+    };
+    assert_eq!(kind, &ProxyKind::CompoundUnitroller);
+    assert!(evidence.contains("comptrollerImplementation()"));
 }
 
 #[test]

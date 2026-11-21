@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::evidence::Basis;
+use super::gist::{self, GistItem, GistKind, GistRole, GistSection, GistVia};
 use super::permissions;
 use super::report::{Fact, Finding};
 use crate::clear_signing::value::{self, keccak};
@@ -56,6 +57,11 @@ const API: [(u64, &str); 9] = [
     (11_155_111, "sepolia"),
 ];
 
+/// The chains CoW's API serves: where elume lists CoW Protocol's contracts.
+pub(crate) fn api_chains() -> Vec<u64> {
+    API.iter().map(|(c, _)| *c).collect()
+}
+
 /// Where CoW's API serves the document for `hash` on `chain_id`.
 pub(crate) fn api_url(chain_id: u64, hash: &[u8; 32]) -> Option<String> {
     API.iter().find(|(c, _)| *c == chain_id).map(|(_, n)| {
@@ -83,6 +89,66 @@ pub struct AppDataView {
     /// The document was verified: the signature section's "What the app data
     /// says" is answered.
     pub verified: bool,
+}
+
+/// The amounts the hooks' grants and transfers move, in their tokens' own
+/// units where the chain answered a token's symbol and decimals: stated as
+/// a fact of the section first (basis: the token's claim), then used by the
+/// item, which then restates that fact.
+pub(crate) fn in_units(
+    v: &mut AppDataView,
+    items: &mut [GistItem],
+    tokens: &[super::signature::TokenRead],
+) {
+    for it in items.iter_mut().filter(|i| i.via.is_some()) {
+        let (Some(a), Some(token), Some(via)) = (
+            it.amount.as_ref(),
+            it.asset
+                .as_ref()
+                .and_then(|x| x.address.as_deref())
+                .and_then(value::address),
+            it.via.as_ref(),
+        ) else {
+            continue;
+        };
+        let Some(n) = a
+            .raw
+            .then(|| a.text.parse::<num_bigint::BigUint>().ok())
+            .flatten()
+        else {
+            continue;
+        };
+        if n == (num_bigint::BigUint::from(1u8) << 256u32) - 1u8 {
+            continue;
+        }
+        let Some((_, Some(symbol), Some(d))) = tokens.iter().find(|(t, ..)| *t == token) else {
+            continue;
+        };
+        let x = super::signature::scaled(&n, *d);
+        let label = format!(
+            "{} ({} hook to {}), in the token's units",
+            it.source.title, via.phase, via.target
+        );
+        v.facts.push(Fact {
+            label: label.clone(),
+            value: format!(
+                "{x} {symbol} ({n} raw units; decimals {d} as the token's contract answers)"
+            ),
+            basis: Basis::claim(super::signature::UNITS),
+            typed: None,
+        });
+        if let Some(a) = it.amount.as_mut() {
+            a.text = x;
+            a.raw = false;
+        }
+        it.basis = gist::weakest(it.basis.clone(), &Basis::claim(super::signature::UNITS));
+        it.source = gist::GistSource {
+            section: GistSection::AppDataFacts,
+            title: label,
+            within: None,
+            nth: None,
+        };
+    }
 }
 
 /// One hook, as the verified document states it.
@@ -133,6 +199,30 @@ pub(crate) fn view(
     supplied: Option<&str>,
     api: &Api,
 ) -> AppDataView {
+    view_with_gist(signed, signer, supplied, api).0
+}
+
+/// The section, and its verified hooks as gist items: each hook, and each
+/// grant or transfer of the signer's tokens its call makes, from the same
+/// scan as the hook's findings.
+pub(crate) fn view_with_gist(
+    signed: &[u8; 32],
+    signer: [u8; 20],
+    supplied: Option<&str>,
+    api: &Api,
+) -> (AppDataView, Vec<GistItem>) {
+    let mut items = Vec::new();
+    let v = section(signed, signer, supplied, api, &mut items);
+    (v, items)
+}
+
+fn section(
+    signed: &[u8; 32],
+    signer: [u8; 20],
+    supplied: Option<&str>,
+    api: &Api,
+    items: &mut Vec<GistItem>,
+) -> AppDataView {
     let mut v = AppDataView {
         status: super::contracts::SectionStatus::Done,
         requests: Vec::new(),
@@ -146,12 +236,14 @@ pub(crate) fn view(
         label: "Signed app data".into(),
         value: value::hex(signed),
         basis: Basis::verified("read from the signed message"),
+        typed: None,
     });
     if *signed == [0; 32] {
         v.facts.push(Fact {
             label: "Document".into(),
             value: "none: no document hashes to zero".into(),
             basis: Basis::verified("the signed appData is zero"),
+            typed: None,
         });
         undetermined(
             &mut v,
@@ -174,6 +266,7 @@ pub(crate) fn view(
                     value::hex(&keccak(text.trim().as_bytes()))
                 ),
                 basis: Basis::verified("keccak256 of the supplied text, computed here"),
+                typed: None,
             }),
         }
     }
@@ -183,6 +276,7 @@ pub(crate) fn view(
             label: "CoW's API".into(),
             value: format!("not asked: {why}"),
             basis: Basis::verified("no request was made"),
+            typed: None,
         }),
         Api::Pending { url } => {
             v.requests.push(request_fact(url, "waiting for the answer"));
@@ -216,6 +310,7 @@ pub(crate) fn view(
                                     value::hex(&keccak(doc.as_bytes()))
                                 ),
                                 basis: Basis::verified("keccak256 of the returned bytes, computed here"),
+                                typed: None,
                             });
                             format!(
                                 "a document of {} bytes that does not hash to the signed appData",
@@ -231,7 +326,7 @@ pub(crate) fn view(
         }
     }
     match used {
-        Some((doc, source)) => read(&mut v, signer, &doc, source),
+        Some((doc, source)) => read(&mut v, signer, &doc, source, items),
         None => undetermined(
             &mut v,
             match api {
@@ -261,6 +356,7 @@ fn request_fact(url: &str, outcome: &str) -> Fact {
             "the request made from this browser: it sent the signed appData hash and nothing else (no \
              address, no order)",
         ),
+        typed: None,
     }
 }
 
@@ -297,17 +393,19 @@ fn undetermined(v: &mut AppDataView, why: &str) {
              settlement) and a partner fee are undetermined: not absent."
         ),
         basis: Basis::inconclusive("no verified app data document"),
+        typed: None,
     });
 }
 
 /// Reads a verified document.
-fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
+fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mut Vec<GistItem>) {
     v.verified = true;
     let basis = doc_basis(source, doc.len());
     v.facts.push(Fact {
         label: "Document".into(),
         value: format!("{} bytes, {source}", doc.len()),
         basis: basis.clone(),
+        typed: None,
     });
     let read_basis = || Basis::verified("read from the verified document");
     let json: Value = match serde_json::from_str(doc) {
@@ -320,6 +418,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
                      hooks from it either, but what they do with it is not determined here."
                 ),
                 basis: Basis::inconclusive("the document is not JSON"),
+                typed: None,
             });
             return;
         }
@@ -329,6 +428,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
             label: "App code".into(),
             value: code.to_owned(),
             basis: Basis::claim("the app's own name for itself, in the document"),
+            typed: None,
         });
     }
     let meta = &json["metadata"];
@@ -346,6 +446,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
             label: "Other metadata".into(),
             value: others.join(", "),
             basis: Basis::verified("read from the verified document; not interpreted here"),
+            typed: None,
         });
     }
     partner_fee(v, &meta["partnerFee"]);
@@ -355,6 +456,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
             label: "Hooks".into(),
             value: "none in the document".into(),
             basis: read_basis(),
+            typed: None,
         });
         return;
     }
@@ -370,7 +472,34 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
         };
         for (i, h) in items.iter().enumerate() {
             match hook(phase, h, signer) {
-                Some((hook, touches, refused)) => {
+                Some((hook, touches, refused, made)) => {
+                    let via = GistVia {
+                        phase: phase.to_owned(),
+                        target: value::address(&hook.target)
+                            .map_or_else(|| hook.target.clone(), |a| value::checksum(&a)),
+                    };
+                    let start = out.len();
+                    out.push(
+                        GistItem::new(
+                            GistKind::Hook,
+                            read_basis(),
+                            GistSection::AppDataFacts,
+                            "Hooks",
+                        )
+                        .party(gist::party_at(&hook.target, GistRole::Target))
+                        .via(Some(via.clone())),
+                    );
+                    // The signer's own tokens the hook's call grants or sends.
+                    let me = value::checksum(&signer);
+                    out.extend(
+                        made.into_iter()
+                            .filter(|it| it.account.as_deref() == Some(me.as_str()))
+                            .map(|mut it| {
+                                it.account = None;
+                                it.source.section = GistSection::AppDataHooks;
+                                it.via(Some(via.clone()))
+                            }),
+                    );
                     // The signer's tokens granted or sent to anyone but CoW's
                     // vault relayer, by whatever function (EIP-2612 or DAI
                     // permits, Permit2's permit or signature transfers).
@@ -392,7 +521,24 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
                                 value::hex(&VAULT_RELAYER)
                             ),
                             basis: Basis::Inference,
+                            typed: None,
                         });
+                    }
+                    // This hook's risk is about what this hook grants or sends.
+                    if touches
+                        .iter()
+                        .any(|t| t.owner == signer && t.to != VAULT_RELAYER)
+                    {
+                        for it in out[start..].iter_mut().filter(|i| i.kind != GistKind::Hook) {
+                            it.notes.push(gist::GistSource {
+                                section: GistSection::AppDataRisks,
+                                title: "A hook grants or sends the signer's tokens to another address than CoW's \
+                                        vault relayer"
+                                    .into(),
+                                within: None,
+                                nth: None,
+                            });
+                        }
                     }
                     for r in refused {
                         v.undetermined.push(Finding {
@@ -403,6 +549,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
                                 hook.target
                             ),
                             basis: Basis::inconclusive("an anomalous encoding"),
+                            typed: None,
                         });
                     }
                     v.hooks.push(hook);
@@ -422,6 +569,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
                 capitalize(&unreadable.join("; "))
             ),
             basis: Basis::inconclusive("not in CoW's hook format"),
+            typed: None,
         });
     }
     let (pre, post) = (
@@ -436,6 +584,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
             format!("{pre} before the settlement's trades, {post} after")
         },
         basis: read_basis(),
+        typed: None,
     });
     if pre + post > 0 {
         v.facts.push(Fact {
@@ -449,17 +598,18 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str) {
                 value::hex(&HOOKS_TRAMPOLINES[1])
             ),
             basis: Basis::Inference,
+            typed: None,
         });
     }
 }
 
 /// A hook, what of the signer's its call grants or sends (and to whom), and
 /// its calls the scan refused to read.
-fn hook(
-    phase: &str,
-    h: &Value,
-    signer: [u8; 20],
-) -> Option<(Hook, Vec<permissions::Touch>, Vec<String>)> {
+/// A hook read: the hook, what of whose its call grants or sends, the
+/// calls the scan refused, and the scan's items.
+type ReadHook = (Hook, Vec<permissions::Touch>, Vec<String>, Vec<GistItem>);
+
+fn hook(phase: &str, h: &Value, signer: [u8; 20]) -> Option<ReadHook> {
     let target = value::address(h["target"].as_str()?)?;
     let data = value::decode_hex(h["callData"].as_str()?)?;
     let gas = match &h["gasLimit"] {
@@ -471,7 +621,7 @@ fn hook(
     // against it, and the signer's permits are found by their owner.
     let scan = permissions::scan(target, &data, Some(HOOKS_TRAMPOLINES[0]));
     let me = value::hex(&signer);
-    let (touches, unread) = (scan.touches, scan.unread);
+    let (touches, unread, made) = (scan.touches, scan.unread, scan.items);
     let findings = scan
         .risks
         .into_iter()
@@ -505,7 +655,7 @@ fn hook(
         dapp_id: h["dappId"].as_str().map(str::to_owned),
         findings,
     };
-    Some((hook, touches, unread))
+    Some((hook, touches, unread, made))
 }
 
 /// CoW's partner fee: one or several, each in basis points to a recipient.
@@ -534,6 +684,7 @@ fn partner_fee(v: &mut AppDataView, fee: &Value) {
                 if parts.is_empty() { "unstated".to_owned() } else { parts.join(", ") }
             ),
             basis: Basis::verified("read from the verified document; how it is charged is CoW's off-chain rule"),
+            typed: None,
         });
     }
 }
@@ -612,7 +763,7 @@ mod tests {
         for c in &cases {
             let id = c["id"].as_str().unwrap();
             let json = serde_json::to_string(&c["typed"]).unwrap();
-            let s = signature::section(&json, c["signer"].as_str().unwrap());
+            let s = signature::section(&json, c["signer"].as_str().unwrap(), &[]);
             let f = |l: &str| {
                 s.facts
                     .iter()

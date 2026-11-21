@@ -141,22 +141,55 @@ fn authorizations(tx: &Map<String, Value>) -> Result<Vec<Authorization>, Classif
         .ok_or_else(|| invalid("`authorizationList` must be an array"))?;
     list.iter()
         .enumerate()
-        .map(|(i, auth)| {
-            let auth = as_object(auth, &format!("authorizationList[{i}]"))?;
+        .map(|(i, auth)| authorization(auth, &format!("authorizationList[{i}]")))
+        .collect()
+}
+
+/// One authorization tuple (`{chainId, address, nonce}`, with or without
+/// `yParity`/`v`, `r`, `s`).
+pub(super) fn authorization(auth: &Value, what: &str) -> Result<Authorization, ClassifyError> {
+    let i = what;
+    {
+        {
+            let auth = as_object(auth, i)?;
             // viem says `address`; older drafts and some SDKs said `contractAddress`.
             let address = match opt_address(auth, "address")? {
                 Some(address) => address,
                 None => opt_address(auth, "contractAddress")?
-                    .ok_or_else(|| invalid(format!("authorizationList[{i}] has no address")))?,
+                    .ok_or_else(|| invalid(format!("{i} has no address")))?,
+            };
+            // viem says `yParity`; some SDKs give the legacy `v` (27/28).
+            let y_parity = match opt_quantity(auth, "yParity")? {
+                Some(y) => Some(y),
+                None => opt_quantity(auth, "v")?,
             };
             Ok(Authorization {
                 address,
                 chain_id: field(auth, "chainId")
                     .map(|v| chain_id(v, "authorization chainId"))
                     .transpose()?,
+                nonce: opt_quantity(auth, "nonce")?,
+                y_parity,
+                r: opt_quantity(auth, "r")?,
+                s: opt_quantity(auth, "s")?,
             })
-        })
-        .collect()
+        }
+    }
+}
+
+/// A bare EIP-7702 authorization: the tuple alone, an `authorizationList`
+/// of one pasted alone, or `wallet_signAuthorization`'s params (the tuple,
+/// with or beside the account asked to sign it).
+pub(super) fn parse_authorization(
+    value: &Value,
+    shape: super::AuthorizationShape,
+    signer: Option<String>,
+) -> Result<super::BareAuthorization, ClassifyError> {
+    Ok(super::BareAuthorization {
+        authorization: authorization(value, "the authorization")?,
+        shape,
+        signer,
+    })
 }
 
 fn tx_type(tx: &Map<String, Value>, has_authorizations: bool) -> Result<TxType, ClassifyError> {

@@ -107,7 +107,11 @@ fn eip7702_authorizations_are_flagged() {
         tx.authorizations,
         vec![Authorization {
             address: "0x63c0c19a282a1b52b07dd5a65b58948a07dae32b".into(),
-            chain_id: Some(0)
+            chain_id: Some(0),
+            nonce: Some("0x1".into()),
+            y_parity: None,
+            r: None,
+            s: None,
         }]
     );
 }
@@ -572,9 +576,10 @@ fn eth_sign_is_blind() {
 fn envelope_errors() {
     assert_eq!(classify("{"), Err(ClassifyError::InvalidJson));
     assert_eq!(classify("[]"), Err(ClassifyError::NotARequest));
+    // No method, and no shape a request is pasted as.
     assert_eq!(
         classify(r#"{"params": []}"#),
-        Err(ClassifyError::NotARequest)
+        Err(ClassifyError::UnknownObject)
     );
     assert_eq!(
         classify(r#"{"method": "eth_call", "params": []}"#),
@@ -607,4 +612,132 @@ fn every_method_round_trips_its_name() {
     ] {
         assert_eq!(SignMethod::from_name(method.name()), Some(method));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Requests pasted without a JSON-RPC envelope
+// ---------------------------------------------------------------------------
+
+/// A transaction object copied out of another wallet:
+/// read as a transaction, and said so.
+#[test]
+fn a_bare_transaction_object_is_a_transaction() {
+    let paste = r#"{"from":"0x1111111111111111111111111111111111111111","to":"0x2222222222222222222222222222222222222222","value":"0x0","data":"0x2e7ba6ef00000002"}"#;
+    let c = classify(paste).unwrap();
+    let SignRequest::Transaction(tx) = &c.request else {
+        panic!()
+    };
+    assert_eq!(tx.chain_id, None);
+    assert!(!tx.broadcast);
+    let e = c.envelope.as_ref().unwrap();
+    assert_eq!(e.shape, "a transaction");
+    assert_eq!(e.because, ["`to`", "`data`", "`value`"]);
+    // chainId as a JSON number, a decimal string, hex; gas; `input` for data.
+    for chain in [json!(1), json!("1"), json!("0x1")] {
+        let c = ok(
+            json!({ "chainId": chain, "from": ALICE, "to": USDC, "value": "0x0", "gas": "0x5208", "data": "0x12345678" }),
+        );
+        let SignRequest::Transaction(tx) = &c.request else {
+            panic!()
+        };
+        assert_eq!(tx.chain_id, Some(1));
+    }
+    let c = ok(json!({ "to": USDC, "input": "0x12345678" }));
+    let SignRequest::Transaction(tx) = &c.request else {
+        panic!()
+    };
+    assert_eq!(tx.data.as_deref(), Some("0x12345678"));
+    assert!(matches!(
+        err(json!({ "to": USDC, "data": "0x12345678", "input": "0xabcdef01" })),
+        ClassifyError::InvalidParams { .. }
+    ));
+    // Wrapped in a one-element array, as some wallets copy it.
+    let c = classify(&format!("[{paste}]")).unwrap();
+    assert!(matches!(c.request, SignRequest::Transaction(_)));
+}
+
+#[test]
+fn bare_typed_data_user_operations_and_safe_exports() {
+    let typed = json!({
+        "types": { "EIP712Domain": [{ "name": "chainId", "type": "uint256" }], "Mail": [{ "name": "to", "type": "address" }] },
+        "primaryType": "Mail", "domain": { "chainId": 1 }, "message": { "to": ALICE }
+    });
+    let c = ok(typed);
+    let SignRequest::TypedData(td) = &c.request else {
+        panic!()
+    };
+    assert_eq!(
+        (td.signer.as_str(), td.version),
+        (NOT_STATED, TypedDataVersion::V4)
+    );
+
+    let op =
+        json!({ "sender": ALICE, "nonce": "0x0", "callData": "0x12345678", "callGasLimit": "0x1" });
+    let c = ok(op);
+    let SignRequest::UserOperation(op) = &c.request else {
+        panic!()
+    };
+    assert_eq!(op.entry_point, None);
+
+    let safe = json!({
+        "to": USDC, "value": "0", "data": "0xa9059cbb", "operation": 0, "safeTxGas": "0", "baseGas": "0",
+        "gasPrice": "0", "gasToken": "0x0000000000000000000000000000000000000000",
+        "refundReceiver": "0x0000000000000000000000000000000000000000", "nonce": 7,
+        "safe": "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe", "chainId": 1
+    });
+    let c = ok(safe);
+    let SignRequest::TypedData(td) = &c.request else {
+        panic!()
+    };
+    assert_eq!(td.primary_type.as_deref(), Some("SafeTx"));
+    assert!(c.envelope.unwrap().shape.starts_with("a Safe transaction"));
+}
+
+/// An object that fits two shapes is not read as either.
+#[test]
+fn an_ambiguous_object_names_both_shapes() {
+    let both = json!({
+        "types": {}, "primaryType": "X", "domain": {}, "message": {},
+        "sender": ALICE, "nonce": "0x0", "callData": "0x"
+    });
+    let ClassifyError::Ambiguous { shapes } = err(both) else {
+        panic!()
+    };
+    assert_eq!(shapes, ["EIP-712 typed data", "an ERC-4337 user operation"]);
+}
+
+/// Hex alone: calldata with nothing to send it to, or a raw transaction.
+#[test]
+fn bare_hex_says_what_it_is() {
+    assert_eq!(
+        classify("0xa9059cbb00000000"),
+        Err(ClassifyError::CalldataOnly)
+    );
+    assert_eq!(classify("\"0xa9059cbb\""), Err(ClassifyError::CalldataOnly));
+    assert!(matches!(
+        classify("0x02f8710180843b9aca00"),
+        Err(ClassifyError::RawTransaction { kind }) if kind.contains("type 2")
+    ));
+    assert!(matches!(
+        classify("0xf86c0985"),
+        Err(ClassifyError::RawTransaction { kind }) if kind.contains("legacy")
+    ));
+}
+
+/// 4. A JSON number above 2^53 has been rounded by whoever parsed it: refused.
+#[test]
+fn json_numbers_above_2_53_are_refused() {
+    let e = classify(r#"{"from":"0x1111111111111111111111111111111111111111","to":"0x2222222222222222222222222222222222222222","value":123456789012345678,"chainId":1}"#)
+        .unwrap_err();
+    assert!(
+        matches!(&e, ClassifyError::InvalidParams { reason } if reason.contains("2^53")),
+        "{e:?}"
+    );
+    // As a string, the same value is exact.
+    assert!(
+        classify(
+            r#"{"to":"0x2222222222222222222222222222222222222222","value":"123456789012345678"}"#
+        )
+        .is_ok()
+    );
 }

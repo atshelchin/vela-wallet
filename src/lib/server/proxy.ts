@@ -8,11 +8,12 @@ export async function pass(
 	url: string,
 	init: RequestInit,
 	maxBytes: number,
-	timeout = 20_000
+	timeout = 20_000,
+	fetcher: typeof fetch = (input, init) => fetch(input, init)
 ): Promise<Response> {
 	let upstream: Response;
 	try {
-		upstream = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
+		upstream = await fetcher(url, { ...init, signal: AbortSignal.timeout(timeout) });
 	} catch {
 		return unavailable(502, 'the upstream did not answer');
 	}

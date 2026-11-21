@@ -1,0 +1,4632 @@
+{
+	"version": 1,
+	"id": "venus-update-delegate-2025",
+	"shelf": "incident",
+	"recordedAt": "2026-11-21T20:35:47.525Z",
+	"engine": "elume-core 0.1.0 · server shell (sources not compiled: the channel's verification) · deadline 150 s · 2000 requests",
+	"at": {
+		"position": "tx",
+		"value": "0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2",
+		"block": 59740608,
+		"wanted": null,
+		"note": "not applied: the 69 transactions before it in block 59740608 are missing from this state (the node did not trace the block (elume's RPC service: method not allowed; public RPC (bsc-rpc.publicnode.com): error -32601: the method debug_traceBlockByHash does not exist/is not available; public RPC (rpc.nodeflare.app): HTTP 403; public RPC (public.1rpc.io): error -32001: You've reached the usage limit …"
+	},
+	"input": {
+		"chain": "56",
+		"at": "0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2",
+		"appData": null
+	},
+	"request": "{\n  \"method\": \"eth_sendTransaction\",\n  \"params\": [\n    {\n      \"from\": \"0x563617b87d8bb3f2f14bb5a581f2e19f80b52008\",\n      \"to\": \"0xfd36e2c2a6789db23113685031d7f16329158384\",\n      \"value\": \"0x0\",\n      \"data\": \"0xddbf54fd0000000000000000000000007fd8f825e905c771285f510d8e428a2b69a6202a0000000000000000000000000000000000000000000000000000000000000001\",\n      \"chainId\": \"0x38\",\n      \"nonce\": \"0x23ba\"\n    }\n  ]\n}",
+	"report": {
+		"kind": "Classified",
+		"value": {
+			"method": "eth_sendTransaction",
+			"kind": "Transaction",
+			"scope": "This is a classification, not a safety check. It identifies what kind of signature is requested, what the request literally contains, where called code's sources and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor describes the request where the registry has one, and what running it on current state changes where it can be simulated. A simulation shows that state at that block, not the chain the request will meet, so an empty risk list does not mean the request is safe.",
+			"gist": {
+				"items": [
+					{
+						"grade": {
+							"kind": "Simulation"
+						},
+						"kind": {
+							"kind": "NoMovement"
+						},
+						"asset": null,
+						"amount": null,
+						"party": null,
+						"until": null,
+						"usable_until": null,
+						"counter": null,
+						"counter_source": null,
+						"counter_min": null,
+						"counter_quoted": null,
+						"notes": [],
+						"count": 1,
+						"members": [],
+						"total": null,
+						"operation": null,
+						"control": null,
+						"account_kind": null,
+						"standing": null,
+						"party_basis": null,
+						"scope": null,
+						"through": null,
+						"decoded_call": null,
+						"amount_max": null,
+						"standing_basis": null,
+						"counter_for_all": false,
+						"fields": [],
+						"account": null,
+						"via": null,
+						"basis": {
+							"kind": "Simulated",
+							"on": "the account's balance, and balanceOf for each token an event of the run names, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+						},
+						"source": {
+							"section": {
+								"kind": "SimulationFacts"
+							},
+							"title": "Balances",
+							"within": null,
+							"nth": null
+						}
+					},
+					{
+						"grade": {
+							"kind": "Interpretation"
+						},
+						"kind": {
+							"kind": "Control"
+						},
+						"asset": null,
+						"amount": null,
+						"party": {
+							"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+							"role": {
+								"kind": "Controller"
+							},
+							"name": null,
+							"identity": null,
+							"known": {
+								"kind": "Unnamed"
+							},
+							"is_contract": null,
+							"delegated_to": null,
+							"source": null,
+							"profile": null
+						},
+						"until": null,
+						"usable_until": null,
+						"counter": null,
+						"counter_source": null,
+						"counter_min": null,
+						"counter_quoted": null,
+						"notes": [],
+						"count": 1,
+						"members": [],
+						"total": null,
+						"operation": null,
+						"control": {
+							"kind": "Delegate"
+						},
+						"account_kind": null,
+						"standing": null,
+						"party_basis": null,
+						"scope": {
+							"address": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+							"role": {
+								"kind": "Target"
+							},
+							"name": null,
+							"identity": {
+								"name": "Unitroller",
+								"kind": {
+									"kind": "ContractName"
+								},
+								"basis": {
+									"kind": "Claim",
+									"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+								},
+								"code": null,
+								"code_basis": null,
+								"role_note": null
+							},
+							"known": {
+								"kind": "NamedBySource",
+								"reproduced": false
+							},
+							"is_contract": true,
+							"delegated_to": null,
+							"source": {
+								"kind": "ChannelSays",
+								"channel": "Sourcify"
+							},
+							"profile": null
+						},
+						"through": null,
+						"decoded_call": null,
+						"amount_max": null,
+						"standing_basis": null,
+						"counter_for_all": false,
+						"fields": [],
+						"account": "0x563617b87d8BB3F2f14BB5a581f2E19F80b52008",
+						"via": null,
+						"basis": {
+							"kind": "Inference"
+						},
+						"source": {
+							"section": {
+								"kind": "Risks"
+							},
+							"title": "Grants a delegate",
+							"within": null,
+							"nth": null
+						}
+					}
+				],
+				"gaps": [],
+				"pending": [],
+				"refining": [],
+				"needs_chain": false,
+				"order": null,
+				"plain_transfer": false,
+				"when": {
+					"kind": "OnInclusion"
+				}
+			},
+			"brief": {
+				"lead": {
+					"id": {
+						"kind": "NameDelegate"
+					},
+					"slots": [
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Controller"
+							},
+							"party": {
+								"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"role": {
+									"kind": "Controller"
+								},
+								"name": null,
+								"identity": null,
+								"known": {
+									"kind": "Unnamed"
+								},
+								"is_contract": null,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						},
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Scope"
+							},
+							"party": {
+								"address": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+								"role": {
+									"kind": "Target"
+								},
+								"name": null,
+								"identity": {
+									"name": "Unitroller",
+									"kind": {
+										"kind": "ContractName"
+									},
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+									},
+									"code": null,
+									"code_basis": null,
+									"role_note": null
+								},
+								"known": {
+									"kind": "NamedBySource",
+									"reproduced": false
+								},
+								"is_contract": true,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						}
+					],
+					"conditions": [],
+					"basis": {
+						"kind": "Inference"
+					},
+					"sources": [
+						{
+							"section": {
+								"kind": "Risks"
+							},
+							"title": "Grants a delegate",
+							"within": null,
+							"nth": null
+						}
+					],
+					"generic": false,
+					"restates_lead": false,
+					"grade": {
+						"kind": "Interpretation"
+					}
+				},
+				"also": [
+					{
+						"id": {
+							"kind": "NothingMoves"
+						},
+						"slots": [],
+						"conditions": [
+							{
+								"kind": "FeesAside"
+							},
+							{
+								"kind": "InThisSimulation"
+							}
+						],
+						"basis": {
+							"kind": "Simulated",
+							"on": "the account's balance, and balanceOf for each token an event of the run names, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "SimulationFacts"
+								},
+								"title": "Balances",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Simulation"
+						}
+					}
+				],
+				"watch": [
+					{
+						"id": {
+							"kind": "CounterpartyUnnamed"
+						},
+						"slots": [
+							{
+								"kind": "Party",
+								"role": {
+									"kind": "Subject"
+								},
+								"party": {
+									"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+									"role": {
+										"kind": "Controller"
+									},
+									"name": null,
+									"identity": null,
+									"known": {
+										"kind": "Unnamed"
+									},
+									"is_contract": null,
+									"delegated_to": null,
+									"source": null,
+									"profile": null
+								}
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Risks"
+								},
+								"title": "Grants a delegate",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "CounterpartyNamedBySource"
+						},
+						"slots": [
+							{
+								"kind": "Party",
+								"role": {
+									"kind": "Subject"
+								},
+								"party": {
+									"address": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+									"role": {
+										"kind": "Target"
+									},
+									"name": null,
+									"identity": {
+										"name": "Unitroller",
+										"kind": {
+											"kind": "ContractName"
+										},
+										"basis": {
+											"kind": "Claim",
+											"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+										},
+										"code": null,
+										"code_basis": null,
+										"role_note": null
+									},
+									"known": {
+										"kind": "NamedBySource",
+										"reproduced": false
+									},
+									"is_contract": true,
+									"delegated_to": null,
+									"source": null,
+									"profile": null
+								}
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Risks"
+								},
+								"title": "Grants a delegate",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Function not in the ABI"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Claim",
+							"source": "Sourcify"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractRisks"
+								},
+								"title": "Function not in the ABI",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Not compiled locally"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Not compiled locally",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Implementation: Not compiled locally"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Implementation: Not compiled locally",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Called function, probably updateDelegate(address,bool)"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Called function, probably updateDelegate(address,bool)",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Arguments, if the function is updateDelegate(address,bool)"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Arguments, if the function is updateDelegate(address,bool)",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Grants a delegate"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Risks"
+								},
+								"title": "Grants a delegate",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": true,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "contract call"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "contract call",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Transaction type: not stated"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "Transaction type: not stated",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Upgradeable proxy"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "ContractRisks"
+								},
+								"title": "Upgradeable proxy",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Fact"
+						}
+					},
+					{
+						"id": {
+							"kind": "Finding"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "What a simulation cannot promise"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inference"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "SimulationInferences"
+								},
+								"title": "What a simulation cannot promise",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": {
+							"kind": "Interpretation"
+						}
+					}
+				],
+				"unknown": [
+					{
+						"id": {
+							"kind": "Unknown"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Fees, nonce and block"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not modelled by this simulation"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "SimulationUnsupported"
+								},
+								"title": "Fees, nonce and block",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": false,
+						"restates_lead": false,
+						"grade": null
+					},
+					{
+						"id": {
+							"kind": "Unknown"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Title"
+								},
+								"text": "Other events"
+							}
+						],
+						"conditions": [],
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not modelled by this simulation"
+						},
+						"sources": [
+							{
+								"section": {
+									"kind": "SimulationUnsupported"
+								},
+								"title": "Other events",
+								"within": null,
+								"nth": null
+							}
+						],
+						"generic": true,
+						"restates_lead": false,
+						"grade": null
+					}
+				],
+				"when": {
+					"kind": "OnInclusion"
+				},
+				"conditions": []
+			},
+			"request": {
+				"method": {
+					"kind": "EthSendTransaction"
+				},
+				"broadcast": {
+					"kind": "Sent"
+				},
+				"from": "0x563617b87d8BB3F2f14BB5a581f2E19F80b52008",
+				"to": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+				"value_wei": "0",
+				"chain_id": "56",
+				"data_len": 68,
+				"nonce": "0x23ba",
+				"calls": null
+			},
+			"chain": {
+				"id": "56",
+				"name": "BNB Smart Chain Mainnet",
+				"source": {
+					"kind": "Directory"
+				},
+				"native": {
+					"symbol": "BNB",
+					"decimals": 18
+				}
+			},
+			"overview": {
+				"what": {
+					"id": {
+						"kind": "NameDelegate"
+					},
+					"slots": [
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Controller"
+							},
+							"party": {
+								"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"role": {
+									"kind": "Controller"
+								},
+								"name": null,
+								"identity": null,
+								"known": {
+									"kind": "Unnamed"
+								},
+								"is_contract": null,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						},
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Scope"
+							},
+							"party": {
+								"address": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+								"role": {
+									"kind": "Target"
+								},
+								"name": null,
+								"identity": {
+									"name": "Unitroller",
+									"kind": {
+										"kind": "ContractName"
+									},
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+									},
+									"code": null,
+									"code_basis": null,
+									"role_note": null
+								},
+								"known": {
+									"kind": "NamedBySource",
+									"reproduced": false
+								},
+								"is_contract": true,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						},
+						{
+							"kind": "Account",
+							"role": {
+								"kind": "Owner"
+							},
+							"account": {
+								"address": "0x563617b87d8BB3F2f14BB5a581f2E19F80b52008",
+								"kind": null,
+								"is_signer": true
+							}
+						}
+					],
+					"conditions": [],
+					"basis": {
+						"kind": "Inference"
+					},
+					"grade": {
+						"kind": "Interpretation"
+					},
+					"as_rpc_returned": false,
+					"sources": [
+						{
+							"section": {
+								"kind": "Risks"
+							},
+							"title": "Grants a delegate",
+							"within": null,
+							"nth": null
+						}
+					],
+					"happens": true,
+					"restates_what": false,
+					"point": null
+				},
+				"now": {
+					"id": {
+						"kind": "RunSucceeds"
+					},
+					"slots": [
+						{
+							"kind": "Count",
+							"role": {
+								"kind": "Changes"
+							},
+							"count": 0
+						}
+					],
+					"conditions": [
+						{
+							"kind": "FeesAside"
+						},
+						{
+							"kind": "InThisSimulation"
+						}
+					],
+					"basis": {
+						"kind": "Simulated",
+						"on": "this call's result, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+					},
+					"grade": {
+						"kind": "Simulation"
+					},
+					"as_rpc_returned": false,
+					"sources": [
+						{
+							"section": {
+								"kind": "SimulationFacts"
+							},
+							"title": "Outcome",
+							"within": null,
+							"nth": null
+						},
+						{
+							"section": {
+								"kind": "SimulationFacts"
+							},
+							"title": "Balances",
+							"within": null,
+							"nth": null
+						}
+					],
+					"happens": true,
+					"restates_what": false,
+					"point": null
+				},
+				"later": {
+					"id": {
+						"kind": "MayActAsDelegate"
+					},
+					"slots": [
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Controller"
+							},
+							"party": {
+								"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"role": {
+									"kind": "Controller"
+								},
+								"name": null,
+								"identity": null,
+								"known": {
+									"kind": "Unnamed"
+								},
+								"is_contract": null,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						},
+						{
+							"kind": "Party",
+							"role": {
+								"kind": "Scope"
+							},
+							"party": {
+								"address": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+								"role": {
+									"kind": "Target"
+								},
+								"name": null,
+								"identity": {
+									"name": "Unitroller",
+									"kind": {
+										"kind": "ContractName"
+									},
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+									},
+									"code": null,
+									"code_basis": null,
+									"role_note": null
+								},
+								"known": {
+									"kind": "NamedBySource",
+									"reproduced": false
+								},
+								"is_contract": true,
+								"delegated_to": null,
+								"source": null,
+								"profile": null
+							}
+						},
+						{
+							"kind": "Account",
+							"role": {
+								"kind": "Owner"
+							},
+							"account": {
+								"address": "0x563617b87d8BB3F2f14BB5a581f2E19F80b52008",
+								"kind": null,
+								"is_signer": true
+							}
+						}
+					],
+					"conditions": [],
+					"basis": {
+						"kind": "Inference"
+					},
+					"grade": {
+						"kind": "Interpretation"
+					},
+					"as_rpc_returned": false,
+					"sources": [
+						{
+							"section": {
+								"kind": "Risks"
+							},
+							"title": "Grants a delegate",
+							"within": null,
+							"nth": null
+						}
+					],
+					"happens": true,
+					"restates_what": false,
+					"point": null
+				},
+				"flow": [
+					{
+						"kind": {
+							"kind": "Controls"
+						},
+						"from": {
+							"address": null,
+							"is_signer": true,
+							"account_kind": null,
+							"name": null
+						},
+						"to": {
+							"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+							"is_signer": false,
+							"account_kind": null,
+							"name": null
+						},
+						"asset": null,
+						"amount": null,
+						"count": 1,
+						"happens": true
+					}
+				],
+				"layers": {
+					"facts": 25,
+					"simulation": 3,
+					"declarations": 14,
+					"interpretation": 10,
+					"unknown": 9
+				},
+				"complete": false,
+				"changes": []
+			},
+			"layers": {
+				"facts": {
+					"headline": {
+						"id": {
+							"kind": "CallsFunction"
+						},
+						"slots": [
+							{
+								"kind": "Text",
+								"role": {
+									"kind": "Function"
+								},
+								"text": "updateDelegate"
+							},
+							{
+								"kind": "Abi",
+								"by": {
+									"kind": "SignatureDatabase"
+								}
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Args"
+								},
+								"count": 2
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "CodeRead"
+								},
+								"count": 1
+							}
+						],
+						"conditions": []
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Request"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "From",
+										"within": null,
+										"nth": 0
+									},
+									"label": "From",
+									"value": "0x563617b87d8bb3f2f14bb5a581f2e19f80b52008",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "To",
+										"within": null,
+										"nth": 0
+									},
+									"label": "To",
+									"value": "0xfd36e2c2a6789db23113685031d7f16329158384",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Chain ID",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Chain ID",
+									"value": "56",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Nonce",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Nonce",
+									"value": "0x23ba",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Method",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Method",
+									"value": "eth_sendTransaction",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Broadcast",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Broadcast",
+									"value": "yes: signed and sent to the network",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Value (wei, hex)",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Value (wei, hex)",
+									"value": "0x0",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Value",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Value",
+									"value": "0 of the chain's native coin (18 decimals)",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Calldata",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Calldata",
+									"value": "68 bytes",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Function selector",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Function selector",
+									"value": "0xddbf54fd",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Calldata Digest",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Calldata Digest",
+									"value": "0x45504f0550982902a2aa0a28d5d550562447eeb5c72eae161196c94c2c5f24c2 (the calldata (to 0xfD36E2c2a6789Db23113685031d7F16329158384), 68 bytes)",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Call",
+								"title": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56"
+							},
+							"essential": [],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Selector",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Selector",
+									"value": "0xddbf54fd",
+									"parts": [],
+									"basis": {
+										"kind": "Verified",
+										"how": "read from the request"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Read at",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Read at",
+									"value": "block 59740607 (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779), the parent of transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2's block: the state the simulation starts from (the transactions earlier in that block are not applied here)",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "the block the position names, as the node identified it; every read below is pinned to its hash"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Bytecode",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Bytecode",
+									"value": "1508 bytes, as returned by elume's RPC service (not proven)",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "elume's RPC service"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Proxy",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Proxy",
+									"value": "Compound-style Unitroller (comptrollerImplementation): runs the code of 0x347ba9559ffc65a94af0f6a513037cd4982b7b18",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Proxy read from",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Proxy read from",
+									"value": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Implementation · Bytecode",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Implementation · Bytecode",
+									"value": "9316 bytes, as returned by elume's RPC service (not proven)",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "elume's RPC service"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Party",
+								"address": "0xfD36E2c2a6789Db23113685031d7F16329158384"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "code",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "code",
+									"value": "0xfD36E2c2a6789Db23113685031d7F16329158384: has code",
+									"parts": [
+										{
+											"kind": "Party",
+											"address": "0xfD36E2c2a6789Db23113685031d7F16329158384"
+										}
+									],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "elume's RPC service"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "proxy",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "proxy",
+									"value": "0x347ba9559fFC65A94af0F6a513037Cd4982b7b18",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Run"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "State read at",
+										"within": null,
+										"nth": 0
+									},
+									"label": "State read at",
+									"value": "the state after block 59740607, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2 (the 70th transaction, index 69, of block 59740608): without the 69 transactions before it in that block; block 59740607's state (hash 0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779), as returned by elume's RPC service (not proven); every read is pinned to that hash",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "elume's RPC service"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Run in",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Run in",
+									"value": "block 59740608, with its own header (time, gas limit, fee recipient), on the state after block 59740607, the block's earlier transactions not applied, after 5 rounds of reads (9 state items, 2 read ahead because the request names them)",
+									"parts": [],
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "elume's RPC service"
+									},
+									"grade": {
+										"kind": "Fact"
+									},
+									"as_rpc_returned": true,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						}
+					],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "ContractRisks"
+								},
+								"title": "Upgradeable proxy",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": 0
+							},
+							"label": "Upgradeable proxy",
+							"value": "The code that runs is stored in the proxy, so whoever controls it can switch it to other code at any time. What follows describes it as it is now.",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 1
+							},
+							"label": "profile",
+							"value": "Code: a contract (2276 bytes of code)",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its code, read on chain 56 at block 59740607 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 2
+							},
+							"label": "profile",
+							"value": "Nonce: 2 (for a contract: the contracts it created, plus one)",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its nonce (eth_getTransactionCount), read on chain 56 at block 59740607 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 3
+							},
+							"label": "profile",
+							"value": "Native balance: 0 wei",
+							"parts": [],
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "its balance (eth_getBalance), read on chain 56 at block 59740607 (elume's RPC service)"
+							},
+							"grade": {
+								"kind": "Fact"
+							},
+							"as_rpc_returned": true,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": {
+								"provider": {
+									"kind": "Rpc"
+								},
+								"host": null,
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null,
+							"typed": null
+						}
+					]
+				},
+				"simulation": {
+					"headline": {
+						"id": {
+							"kind": "RunSucceeds"
+						},
+						"slots": [
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Changes"
+								},
+								"count": 0
+							}
+						],
+						"conditions": [
+							{
+								"kind": "AsOfBlock",
+								"block": "59740608"
+							}
+						]
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Run"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Outcome",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Outcome",
+									"value": "succeeds",
+									"parts": [],
+									"basis": {
+										"kind": "Simulated",
+										"on": "this call's result, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+									},
+									"grade": {
+										"kind": "Simulation"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Balances",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Balances",
+									"value": "unchanged for your account: in this run, neither its native balance nor any token balance read (each token an event of the run names) changes",
+									"parts": [],
+									"basis": {
+										"kind": "Simulated",
+										"on": "the account's balance, and balanceOf for each token an event of the run names, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+									},
+									"grade": {
+										"kind": "Simulation"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Gas used (simulated)",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Gas used (simulated)",
+									"value": "56739",
+									"parts": [],
+									"basis": {
+										"kind": "Simulated",
+										"on": "receipt-style gas used, refunds applied, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+									},
+									"grade": {
+										"kind": "Simulation"
+									},
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						}
+					],
+					"generic": []
+				},
+				"declarations": {
+					"headline": {
+						"id": {
+							"kind": "Declared"
+						},
+						"slots": [
+							{
+								"kind": "Declared",
+								"what": {
+									"kind": "Sources",
+									"standing": {
+										"kind": "ChannelSays",
+										"channel": "Sourcify"
+									}
+								}
+							},
+							{
+								"kind": "Declared",
+								"what": {
+									"kind": "Name",
+									"name": "Unitroller",
+									"identity": {
+										"kind": "ContractName"
+									}
+								}
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Statements"
+								},
+								"count": 14
+							}
+						],
+						"conditions": []
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Request"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "Facts"
+										},
+										"title": "Chain",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Chain",
+									"value": "BNB Smart Chain Mainnet (per ethereum-data.getvela.app); its native coin BNB, 18 decimals",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "the chain directory at ethereum-data.getvela.app"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ChainDirectory"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": []
+						},
+						{
+							"subject": {
+								"kind": "Call",
+								"title": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractRisks"
+										},
+										"title": "Function not in the ABI",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Function not in the ABI",
+									"value": "Selector 0xddbf54fd is not in the ABI above. The call may reach code this check did not identify (a custom proxy, or a fallback function).",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": true,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Source channels",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Source channels",
+									"value": "Sourcify: says verified (match) · Blockscout: not asked (as the channel has it today)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "each channel's own answer"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "SourceChannel"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Sources",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Sources",
+									"value": "Unitroller.sol:Unitroller on Sourcify, Solidity, compiler 0.5.17+commit.d19bba13 (as the channel has it today)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "ABI",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "ABI",
+									"value": "as Sourcify serves it, not reproduced (8 functions)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Implementation · Source channels",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Implementation · Source channels",
+									"value": "Sourcify: says verified (exact_match) · Blockscout: not asked (as the channel has it today)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "each channel's own answer"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "SourceChannel"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Implementation · Sources",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Implementation · Sources",
+									"value": "contracts/Comptroller/Diamond/Diamond.sol:Diamond on Sourcify, Solidity, compiler 0.5.16+commit.9c3226ce (as the channel has it today)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractFacts"
+										},
+										"title": "Implementation · ABI",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Implementation · ABI",
+									"value": "as Sourcify serves it, not reproduced (48 functions)",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Call",
+								"title": "Transaction: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56"
+							},
+							"essential": [],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ReadableFacts"
+										},
+										"title": "ERC-7730 descriptor",
+										"within": "Transaction: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "ERC-7730 descriptor",
+									"value": "none found: No descriptor found for chain 56 and address 0xfd36e2c2a6789db23113685031d7f16329158384",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "the official ERC-7730 registry"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Erc7730Descriptor"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						},
+						{
+							"subject": {
+								"kind": "Party",
+								"address": "0xfD36E2c2a6789Db23113685031d7F16329158384"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "source",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "source",
+									"value": "Sourcify serves verified sources",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCard"
+										},
+										"title": "name",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "name",
+									"value": "Unitroller",
+									"parts": [],
+									"basis": {
+										"kind": "Claim",
+										"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "Sourcify"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": []
+						}
+					],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "ContractCard"
+								},
+								"title": "lists",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": 0
+							},
+							"label": "lists",
+							"value": "not on any list",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "the lists asked: uniswap-default, safe-deployments, uniswap-deployments, ofac, scamsniffer"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Other"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "59740607",
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 4
+							},
+							"label": "profile",
+							"value": "GoPlus: GoPlus answers blacklist_doubt: \"1\" (its data_source: GoPlus)",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "GoPlus's address security API (a closed service)"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "GoPlus"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "59740607",
+							"provenance": {
+								"provider": {
+									"kind": "GoPlus"
+								},
+								"host": "api.gopluslabs.io",
+								"publisher": null,
+								"list": null
+							},
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "lists",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 0
+							},
+							"label": "lists",
+							"value": "not on any list",
+							"parts": [],
+							"basis": {
+								"kind": "Claim",
+								"source": "the lists asked: uniswap-default, safe-deployments, uniswap-deployments, ofac, scamsniffer"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "Other"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": "59740607",
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						}
+					]
+				},
+				"interpretation": {
+					"headline": {
+						"id": {
+							"kind": "Inferred"
+						},
+						"slots": [
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "ReadFromSelector"
+								}
+							},
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "CallNamed",
+									"name": "updateDelegate",
+									"by": {
+										"kind": "SignatureDatabase"
+									}
+								}
+							},
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "RequestKind"
+								}
+							},
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "RunReading"
+								}
+							},
+							{
+								"kind": "Inferred",
+								"what": {
+									"kind": "Other",
+									"count": 3
+								}
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Statements"
+								},
+								"count": 10
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Cited"
+								},
+								"count": 1
+							}
+						],
+						"conditions": []
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Request"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "Risks"
+										},
+										"title": "Grants a delegate",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Grants a delegate",
+									"value": "Lets 0x7fd8f825e905c771285f510d8e428a2b69a6202a act for the sender at 0xfd36e2c2a6789db23113685031d7f16329158384 (updateDelegate): what a delegate may do there (borrow, redeem, move positions) is up to its code. The function is identified by its 4-byte selector as updateDelegate(address,bool); another function could share it, and its contract's code decides what it does.",
+									"parts": [],
+									"basis": {
+										"kind": "Inference"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ElumeInference"
+									},
+									"notable": true,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": {
+										"kind": "ReadFromSelector"
+									},
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": []
+						},
+						{
+							"subject": {
+								"kind": "Call",
+								"title": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56"
+							},
+							"essential": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractCall"
+										},
+										"title": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"within": null,
+										"nth": 0
+									},
+									"label": "updateDelegate(address,bool)",
+									"value": "updateDelegate(address,bool): #1 = 0x7fd8F825E905c771285F510D8e428A2b69A6202a, #2 = true",
+									"parts": [],
+									"basis": {
+										"kind": "Inference"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ElumeInference"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": {
+										"kind": "CallNamed",
+										"name": "updateDelegate",
+										"by": {
+											"kind": "SignatureDatabase"
+										}
+									},
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": false,
+									"typed": null
+								},
+								{
+									"key": {
+										"section": {
+											"kind": "ContractInferences"
+										},
+										"title": "Called function, probably updateDelegate(address,bool)",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Called function, probably updateDelegate(address,bool)",
+									"value": "From the 4byte.sourcify.dev signature database: updateDelegate(address,bool) (seen in verified contracts). Each hashes to 0xddbf54fd (checked here), but different functions can share a selector, and nothing ties this contract to any of them.",
+									"parts": [],
+									"basis": {
+										"kind": "Inference"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ElumeInference"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": {
+										"kind": "CallNamed",
+										"name": "updateDelegate",
+										"by": {
+											"kind": "SignatureDatabase"
+										}
+									},
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "ContractInferences"
+										},
+										"title": "Arguments, if the function is updateDelegate(address,bool)",
+										"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+										"nth": 0
+									},
+									"label": "Arguments, if the function is updateDelegate(address,bool)",
+									"value": "Decoded with a signature from 4byte.sourcify.dev, which has no parameter names. A 4-byte selector can belong to other signatures that read the same bytes differently.",
+									"parts": [],
+									"basis": {
+										"kind": "Inference"
+									},
+									"grade": {
+										"kind": "Interpretation"
+									},
+									"as_rpc_returned": false,
+									"claimant": {
+										"kind": "ElumeInference"
+									},
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": {
+										"kind": "CallNamed",
+										"name": "updateDelegate",
+										"by": {
+											"kind": "SignatureDatabase"
+										}
+									},
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": null
+								}
+							]
+						}
+					],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "contract call",
+								"within": null,
+								"nth": 0
+							},
+							"label": "contract call",
+							"value": "Calls function 0xddbf54fd on 0xfd36e2c2a6789db23113685031d7f16329158384. The contract check below identifies the function and decodes its arguments where it can; the ERC-7730 section shows how a descriptor describes them, where one exists.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": {
+								"kind": "RequestKind"
+							},
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "Inferences"
+								},
+								"title": "Transaction type: not stated",
+								"within": null,
+								"nth": 0
+							},
+							"label": "Transaction type: not stated",
+							"value": "No type and no type-specific fields: the wallet decides.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": {
+								"kind": "RequestKind"
+							},
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Not compiled locally",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": 0
+							},
+							"label": "Not compiled locally",
+							"value": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (match) and ABI are taken on its word, not reproduced here.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "ContractInferences"
+								},
+								"title": "Implementation: Not compiled locally",
+								"within": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+								"nth": 0
+							},
+							"label": "Implementation: Not compiled locally",
+							"value": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (exact_match) and ABI are taken on its word, not reproduced here.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "SimulationFacts"
+								},
+								"title": "Chain rules",
+								"within": null,
+								"nth": 0
+							},
+							"label": "Chain rules",
+							"value": "Ethereum's Osaka rules. Replayed against BNB Chain's own traces, 38 recent sampled transactions (November 2026) each gave the chain's status, execution gas, logs and state changes, fees aside. Not modelled: where fees are credited (the chain's system address; a simulation here charges none) and BNB Chain's system transactions. Older blocks ran under the rules of their time, which were not checked.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "SimulationInferences"
+								},
+								"title": "What a simulation cannot promise",
+								"within": null,
+								"nth": 0
+							},
+							"label": "What a simulation cannot promise",
+							"value": "The chain can change before the request is included (balances, prices, allowances, other transactions first), so the outcome can differ even where every number above is exact for the state it was run on.",
+							"parts": [],
+							"basis": {
+								"kind": "Inference"
+							},
+							"grade": {
+								"kind": "Interpretation"
+							},
+							"as_rpc_returned": false,
+							"claimant": {
+								"kind": "ElumeInference"
+							},
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": {
+								"kind": "RunReading"
+							},
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						}
+					]
+				},
+				"unknown": {
+					"headline": {
+						"id": {
+							"kind": "SpecificUnknowns"
+						},
+						"slots": [
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Specific"
+								},
+								"count": 1
+							},
+							{
+								"kind": "Count",
+								"role": {
+									"kind": "Generic"
+								},
+								"count": 8
+							}
+						],
+						"conditions": []
+					},
+					"groups": [
+						{
+							"subject": {
+								"kind": "Run"
+							},
+							"essential": [],
+							"more": [
+								{
+									"key": {
+										"section": {
+											"kind": "SimulationFacts"
+										},
+										"title": "Earlier in the block",
+										"within": null,
+										"nth": 0
+									},
+									"label": "Earlier in the block",
+									"value": "not applied: the 69 transactions before it in block 59740608 are missing from this state (the node did not trace the block (elume's RPC service: method not allowed; public RPC (bsc-rpc.publicnode.com): error -32601: the method debug_traceBlockByHash does not exist/is not available; public RPC (rpc.nodeflare.app): HTTP 403; public RPC (public.1rpc.io): error -32001: You've reached the usage limit for your current plan. To continue with higher limits and uninterrupted access, please upgrade here: https://www.1rpc.io/#pricing; public RPC (bsc.meowrpc.com): error -32601: The method debug_traceBlockByHash does not exist/is not available)); whatever they changed, this does not see",
+									"parts": [],
+									"basis": {
+										"kind": "Inconclusive",
+										"reason": "the state before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: the node did not trace the block (elume's RPC service: method not allowed; public RPC (bsc-rpc.publicnode.com): error -32601: the method debug_traceBlockByHash does not exist/is not available; public RPC (rpc.nodeflare.app): HTTP 403; public RPC (public.1rpc.io): error -32001: You've reached the usage limit for your current plan. To continue with higher limits and uninterrupted access, please upgrade here: https://www.1rpc.io/#pricing; public RPC (bsc.meowrpc.com): error -32601: The method debug_traceBlockByHash does not exist/is not available)"
+									},
+									"grade": null,
+									"as_rpc_returned": false,
+									"claimant": null,
+									"notable": false,
+									"generic": false,
+									"args": [],
+									"also_rests_on": null,
+									"inference": null,
+									"answered_at": null,
+									"answered_after_block": null,
+									"provenance": null,
+									"descriptor": null,
+									"typed": {
+										"kind": "EarlierInBlock",
+										"applied": false,
+										"transactions": 69,
+										"accounts": null,
+										"storage_slots": null,
+										"block": "59740608",
+										"why_not": "the node did not trace the block (elume's RPC service: method not allowed; public RPC (bsc-rpc.publicnode.com): error -32601: the method debug_traceBlockByHash does not exist/is not available; public RPC (rpc.nodeflare.app): HTTP 403; public RPC (public.1rpc.io): error -32001: You've reached the usage limit for your current plan. To continue with higher limits and uninterrupted access, please upgrade here: https://www.1rpc.io/#pricing; public RPC (bsc.meowrpc.com): error -32601: The method debug_traceBlockByHash does not exist/is not available)",
+										"refusals": [
+											{
+												"endpoint": "the node did not trace the block (elume's RPC service",
+												"kind": {
+													"kind": "MethodNotOffered"
+												},
+												"message": "method not allowed"
+											},
+											{
+												"endpoint": "public RPC (bsc-rpc.publicnode.com)",
+												"kind": {
+													"kind": "MethodNotOffered"
+												},
+												"message": "error -32601: the method debug_traceBlockByHash does not exist/is not available"
+											},
+											{
+												"endpoint": "public RPC (rpc.nodeflare.app)",
+												"kind": {
+													"kind": "Other"
+												},
+												"message": "HTTP 403"
+											},
+											{
+												"endpoint": "public RPC (public.1rpc.io)",
+												"kind": {
+													"kind": "UsageLimit"
+												},
+												"message": "error -32001: You've reached the usage limit for your current plan. To continue with higher limits and uninterrupted access, please upgrade here: https://www.1rpc.io/#pricing"
+											},
+											{
+												"endpoint": "public RPC (bsc.meowrpc.com)",
+												"kind": {
+													"kind": "MethodNotOffered"
+												},
+												"message": "error -32601: The method debug_traceBlockByHash does not exist/is not available)"
+											}
+										]
+									}
+								}
+							]
+						}
+					],
+					"generic": [
+						{
+							"key": {
+								"section": {
+									"kind": "SimulationUnsupported"
+								},
+								"title": "Fees, nonce and block",
+								"within": null,
+								"nth": 0
+							},
+							"label": "Fees, nonce and block",
+							"value": "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the sender's account nonce is not checked; the block's time, coinbase and randomness are its own header's. Rules: Osaka (Ethereum's; chain 56's own may differ).",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "not modelled by this simulation"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": {
+								"kind": "RunEnvironment",
+								"own_header": true,
+								"time_shift_seconds": null,
+								"rules": "OSAKA",
+								"chain": "56",
+								"rules_are_ethereums": true
+							}
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "SimulationUnsupported"
+								},
+								"title": "Other events",
+								"within": null,
+								"nth": 0
+							},
+							"label": "Other events",
+							"value": "1 log is no standard token event; what it may report is not shown.",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "not modelled by this simulation"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": {
+								"kind": "OtherEvents",
+								"logs": 1
+							}
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 0
+							},
+							"label": "profile",
+							"value": "not asked: elume knows no explorer for this chain",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "not asked"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 5
+							},
+							"label": "profile",
+							"value": "Name not known: no Blockscout instance elume knows covers chain 56",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "no Blockscout instance elume knows covers chain 56"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 6
+							},
+							"label": "profile",
+							"value": "Tokens not known: no Blockscout instance elume knows covers chain 56",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "no Blockscout instance elume knows covers chain 56"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 7
+							},
+							"label": "profile",
+							"value": "FirstTransaction not known: no Blockscout instance elume knows covers chain 56",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "no Blockscout instance elume knows covers chain 56"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 8
+							},
+							"label": "profile",
+							"value": "Transactions not known: no Blockscout instance elume knows covers chain 56",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "no Blockscout instance elume knows covers chain 56"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						},
+						{
+							"key": {
+								"section": {
+									"kind": "AccountCard"
+								},
+								"title": "profile",
+								"within": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"nth": 9
+							},
+							"label": "profile",
+							"value": "Creation not known: Sourcify has no deployment record for it; no Blockscout instance elume knows covers chain 56",
+							"parts": [],
+							"basis": {
+								"kind": "Inconclusive",
+								"reason": "Sourcify has no deployment record for it; no Blockscout instance elume knows covers chain 56"
+							},
+							"grade": null,
+							"as_rpc_returned": false,
+							"claimant": null,
+							"notable": false,
+							"generic": true,
+							"args": [],
+							"also_rests_on": null,
+							"inference": null,
+							"answered_at": null,
+							"answered_after_block": null,
+							"provenance": null,
+							"descriptor": null,
+							"typed": null
+						}
+					]
+				}
+			},
+			"facts": [
+				{
+					"label": "Method",
+					"value": "eth_sendTransaction",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Broadcast",
+					"value": "yes: signed and sent to the network",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "From",
+					"value": "0x563617b87d8bb3f2f14bb5a581f2e19f80b52008",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "To",
+					"value": "0xfd36e2c2a6789db23113685031d7f16329158384",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Value (wei, hex)",
+					"value": "0x0",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Value",
+					"value": "0 of the chain's native coin (18 decimals)",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Chain ID",
+					"value": "56",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Nonce",
+					"value": "0x23ba",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Calldata",
+					"value": "68 bytes",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Function selector",
+					"value": "0xddbf54fd",
+					"basis": {
+						"kind": "Verified",
+						"how": "read from the request"
+					},
+					"typed": null
+				},
+				{
+					"label": "Chain",
+					"value": "BNB Smart Chain Mainnet (per ethereum-data.getvela.app); its native coin BNB, 18 decimals",
+					"basis": {
+						"kind": "Claim",
+						"source": "the chain directory at ethereum-data.getvela.app"
+					},
+					"typed": null
+				},
+				{
+					"label": "Calldata Digest",
+					"value": "0x45504f0550982902a2aa0a28d5d550562447eeb5c72eae161196c94c2c5f24c2 (the calldata (to 0xfD36E2c2a6789Db23113685031d7F16329158384), 68 bytes)",
+					"basis": {
+						"kind": "Verified",
+						"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+					},
+					"typed": null
+				}
+			],
+			"risks": [
+				{
+					"title": "Grants a delegate",
+					"detail": "Lets 0x7fd8f825e905c771285f510d8e428a2b69a6202a act for the sender at 0xfd36e2c2a6789db23113685031d7f16329158384 (updateDelegate): what a delegate may do there (borrow, redeem, move positions) is up to its code. The function is identified by its 4-byte selector as updateDelegate(address,bool); another function could share it, and its contract's code decides what it does.",
+					"basis": {
+						"kind": "Inference"
+					},
+					"typed": null
+				}
+			],
+			"effects": [],
+			"inferences": [
+				{
+					"title": "contract call",
+					"detail": "Calls function 0xddbf54fd on 0xfd36e2c2a6789db23113685031d7f16329158384. The contract check below identifies the function and decodes its arguments where it can; the ERC-7730 section shows how a descriptor describes them, where one exists.",
+					"basis": {
+						"kind": "Inference"
+					},
+					"typed": null
+				},
+				{
+					"title": "Transaction type: not stated",
+					"detail": "No type and no type-specific fields: the wallet decides.",
+					"basis": {
+						"kind": "Inference"
+					},
+					"typed": null
+				}
+			],
+			"contracts": [
+				{
+					"title": "Called contract: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+					"status": {
+						"kind": "Done"
+					},
+					"facts": [
+						{
+							"label": "Selector",
+							"value": "0xddbf54fd",
+							"basis": {
+								"kind": "Verified",
+								"how": "read from the request"
+							},
+							"typed": null
+						},
+						{
+							"label": "Read at",
+							"value": "block 59740607 (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779), the parent of transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2's block: the state the simulation starts from (the transactions earlier in that block are not applied here)",
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "the block the position names, as the node identified it; every read below is pinned to its hash"
+							},
+							"typed": null
+						},
+						{
+							"label": "Bytecode",
+							"value": "1508 bytes, as returned by elume's RPC service (not proven)",
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "elume's RPC service"
+							},
+							"typed": null
+						},
+						{
+							"label": "Source channels",
+							"value": "Sourcify: says verified (match) · Blockscout: not asked (as the channel has it today)",
+							"basis": {
+								"kind": "Claim",
+								"source": "each channel's own answer"
+							},
+							"typed": null
+						},
+						{
+							"label": "Sources",
+							"value": "Unitroller.sol:Unitroller on Sourcify, Solidity, compiler 0.5.17+commit.d19bba13 (as the channel has it today)",
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify"
+							},
+							"typed": null
+						},
+						{
+							"label": "ABI",
+							"value": "as Sourcify serves it, not reproduced (8 functions)",
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify"
+							},
+							"typed": null
+						},
+						{
+							"label": "Proxy",
+							"value": "Compound-style Unitroller (comptrollerImplementation): runs the code of 0x347ba9559ffc65a94af0f6a513037cd4982b7b18",
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+							},
+							"typed": null
+						},
+						{
+							"label": "Proxy read from",
+							"value": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)",
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+							},
+							"typed": null
+						},
+						{
+							"label": "Implementation · Bytecode",
+							"value": "9316 bytes, as returned by elume's RPC service (not proven)",
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "elume's RPC service"
+							},
+							"typed": null
+						},
+						{
+							"label": "Implementation · Source channels",
+							"value": "Sourcify: says verified (exact_match) · Blockscout: not asked (as the channel has it today)",
+							"basis": {
+								"kind": "Claim",
+								"source": "each channel's own answer"
+							},
+							"typed": null
+						},
+						{
+							"label": "Implementation · Sources",
+							"value": "contracts/Comptroller/Diamond/Diamond.sol:Diamond on Sourcify, Solidity, compiler 0.5.16+commit.9c3226ce (as the channel has it today)",
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify"
+							},
+							"typed": null
+						},
+						{
+							"label": "Implementation · ABI",
+							"value": "as Sourcify serves it, not reproduced (48 functions)",
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify"
+							},
+							"typed": null
+						}
+					],
+					"risks": [
+						{
+							"title": "Upgradeable proxy",
+							"detail": "The code that runs is stored in the proxy, so whoever controls it can switch it to other code at any time. What follows describes it as it is now.",
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+							},
+							"typed": null
+						},
+						{
+							"title": "Function not in the ABI",
+							"detail": "Selector 0xddbf54fd is not in the ABI above. The call may reach code this check did not identify (a custom proxy, or a fallback function).",
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify"
+							},
+							"typed": null
+						}
+					],
+					"inferences": [
+						{
+							"title": "Not compiled locally",
+							"detail": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (match) and ABI are taken on its word, not reproduced here.",
+							"basis": {
+								"kind": "Inference"
+							},
+							"typed": null
+						},
+						{
+							"title": "Implementation: Not compiled locally",
+							"detail": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (exact_match) and ABI are taken on its word, not reproduced here.",
+							"basis": {
+								"kind": "Inference"
+							},
+							"typed": null
+						},
+						{
+							"title": "Called function, probably updateDelegate(address,bool)",
+							"detail": "From the 4byte.sourcify.dev signature database: updateDelegate(address,bool) (seen in verified contracts). Each hashes to 0xddbf54fd (checked here), but different functions can share a selector, and nothing ties this contract to any of them.",
+							"basis": {
+								"kind": "Inference"
+							},
+							"typed": null
+						},
+						{
+							"title": "Arguments, if the function is updateDelegate(address,bool)",
+							"detail": "Decoded with a signature from 4byte.sourcify.dev, which has no parameter names. A 4-byte selector can belong to other signatures that read the same bytes differently.",
+							"basis": {
+								"kind": "Inference"
+							},
+							"typed": null
+						}
+					],
+					"call": {
+						"signature": "updateDelegate(address,bool)",
+						"standing": {
+							"kind": "Database"
+						},
+						"rows": [
+							{
+								"depth": 0,
+								"name": "#1",
+								"ty": "address",
+								"value": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+								"note": null
+							},
+							{
+								"depth": 0,
+								"name": "#2",
+								"ty": "bool",
+								"value": "true",
+								"note": null
+							}
+						],
+						"nested": null
+					},
+					"card": {
+						"address": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+						"name": {
+							"name": "Unitroller",
+							"kind": {
+								"kind": "ContractName"
+							},
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+							},
+							"code": null,
+							"code_basis": null,
+							"role_note": null
+						},
+						"read_block": "59740607",
+						"position": {
+							"parent_block": {
+								"number": "59740607",
+								"hash": "0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779"
+							},
+							"block": "59740608",
+							"index": null,
+							"applied_earlier": false,
+							"sentence": "the state after block 59740607 (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779)"
+						},
+						"is_contract": true,
+						"delegated_to": null,
+						"code_basis": {
+							"kind": "Rpc",
+							"rpc": "elume's RPC service"
+						},
+						"source": {
+							"kind": "ChannelSays",
+							"channel": "Sourcify"
+						},
+						"source_basis": {
+							"kind": "Claim",
+							"source": "Sourcify"
+						},
+						"proxy": {
+							"implementation": "0x347ba9559fFC65A94af0F6a513037Cd4982b7b18",
+							"implementation_name": {
+								"name": "Diamond",
+								"kind": {
+									"kind": "ContractName"
+								},
+								"basis": {
+									"kind": "Claim",
+									"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+								},
+								"code": null,
+								"code_basis": null,
+								"role_note": null
+							},
+							"implementation_source": {
+								"kind": "ChannelSays",
+								"channel": "Sourcify"
+							},
+							"upgradeable": true,
+							"upgradable_by": null,
+							"basis": {
+								"kind": "Rpc",
+								"rpc": "the contract's own comptrollerImplementation() answer, as returned by elume's RPC service (not proven)"
+							}
+						},
+						"delegatecall": true,
+						"profile": null,
+						"context": {
+							"profile": null,
+							"deployer": null,
+							"lists": {
+								"address": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+								"chain": "56",
+								"hits": [],
+								"not_loaded": [],
+								"asked": [
+									"uniswap-default",
+									"safe-deployments",
+									"uniswap-deployments",
+									"ofac",
+									"scamsniffer"
+								],
+								"coverage": {
+									"kind": "OnNoList"
+								},
+								"summary": "not on any list"
+							},
+							"list_differences": [],
+							"tags": [
+								{
+									"kind": "OnNoList"
+								},
+								{
+									"kind": "Contract"
+								},
+								{
+									"kind": "SourceByChannel",
+									"channel": "Sourcify"
+								}
+							]
+						},
+						"compiler": "0.5.17+commit.d19bba13",
+						"proxy_name": null
+					},
+					"delegate_card": null
+				}
+			],
+			"readable": [
+				{
+					"title": "Transaction: 0xfd36e2c2a6789db23113685031d7f16329158384 on chain 56",
+					"status": {
+						"kind": "Done"
+					},
+					"display": null,
+					"facts": [
+						{
+							"label": "ERC-7730 descriptor",
+							"value": "none found: No descriptor found for chain 56 and address 0xfd36e2c2a6789db23113685031d7f16329158384",
+							"basis": {
+								"kind": "Claim",
+								"source": "the official ERC-7730 registry"
+							},
+							"typed": null
+						}
+					],
+					"risks": [],
+					"inferences": [],
+					"basis": null,
+					"claimant": null
+				}
+			],
+			"simulation": {
+				"status": {
+					"kind": "Done"
+				},
+				"skipped": null,
+				"facts": [
+					{
+						"label": "State read at",
+						"value": "the state after block 59740607, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2 (the 70th transaction, index 69, of block 59740608): without the 69 transactions before it in that block; block 59740607's state (hash 0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779), as returned by elume's RPC service (not proven); every read is pinned to that hash",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "elume's RPC service"
+						},
+						"typed": null
+					},
+					{
+						"label": "Earlier in the block",
+						"value": "not applied: the 69 transactions before it in block 59740608 are missing from this state (the node did not trace the block (elume's RPC service: method not allowed; public RPC (bsc-rpc.publicnode.com): error -32601: the method debug_traceBlockByHash does not exist/is not available; public RPC (rpc.nodeflare.app): HTTP 403; public RPC (public.1rpc.io): error -32001: You've reached the usage limit for your current plan. To continue with higher limits and uninterrupted access, please upgrade here: https://www.1rpc.io/#pricing; public RPC (bsc.meowrpc.com): error -32601: The method debug_traceBlockByHash does not exist/is not available)); whatever they changed, this does not see",
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "the state before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: the node did not trace the block (elume's RPC service: method not allowed; public RPC (bsc-rpc.publicnode.com): error -32601: the method debug_traceBlockByHash does not exist/is not available; public RPC (rpc.nodeflare.app): HTTP 403; public RPC (public.1rpc.io): error -32001: You've reached the usage limit for your current plan. To continue with higher limits and uninterrupted access, please upgrade here: https://www.1rpc.io/#pricing; public RPC (bsc.meowrpc.com): error -32601: The method debug_traceBlockByHash does not exist/is not available)"
+						},
+						"typed": {
+							"kind": "EarlierInBlock",
+							"applied": false,
+							"transactions": 69,
+							"accounts": null,
+							"storage_slots": null,
+							"block": "59740608",
+							"why_not": "the node did not trace the block (elume's RPC service: method not allowed; public RPC (bsc-rpc.publicnode.com): error -32601: the method debug_traceBlockByHash does not exist/is not available; public RPC (rpc.nodeflare.app): HTTP 403; public RPC (public.1rpc.io): error -32001: You've reached the usage limit for your current plan. To continue with higher limits and uninterrupted access, please upgrade here: https://www.1rpc.io/#pricing; public RPC (bsc.meowrpc.com): error -32601: The method debug_traceBlockByHash does not exist/is not available)",
+							"refusals": [
+								{
+									"endpoint": "the node did not trace the block (elume's RPC service",
+									"kind": {
+										"kind": "MethodNotOffered"
+									},
+									"message": "method not allowed"
+								},
+								{
+									"endpoint": "public RPC (bsc-rpc.publicnode.com)",
+									"kind": {
+										"kind": "MethodNotOffered"
+									},
+									"message": "error -32601: the method debug_traceBlockByHash does not exist/is not available"
+								},
+								{
+									"endpoint": "public RPC (rpc.nodeflare.app)",
+									"kind": {
+										"kind": "Other"
+									},
+									"message": "HTTP 403"
+								},
+								{
+									"endpoint": "public RPC (public.1rpc.io)",
+									"kind": {
+										"kind": "UsageLimit"
+									},
+									"message": "error -32001: You've reached the usage limit for your current plan. To continue with higher limits and uninterrupted access, please upgrade here: https://www.1rpc.io/#pricing"
+								},
+								{
+									"endpoint": "public RPC (bsc.meowrpc.com)",
+									"kind": {
+										"kind": "MethodNotOffered"
+									},
+									"message": "error -32601: The method debug_traceBlockByHash does not exist/is not available)"
+								}
+							]
+						}
+					},
+					{
+						"label": "Run in",
+						"value": "block 59740608, with its own header (time, gas limit, fee recipient), on the state after block 59740607, the block's earlier transactions not applied, after 5 rounds of reads (9 state items, 2 read ahead because the request names them)",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "elume's RPC service"
+						},
+						"typed": null
+					},
+					{
+						"label": "Gas used (simulated)",
+						"value": "56739",
+						"basis": {
+							"kind": "Simulated",
+							"on": "receipt-style gas used, refunds applied, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+						},
+						"typed": null
+					},
+					{
+						"label": "Outcome",
+						"value": "succeeds",
+						"basis": {
+							"kind": "Simulated",
+							"on": "this call's result, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+						},
+						"typed": null
+					},
+					{
+						"label": "Chain rules",
+						"value": "Ethereum's Osaka rules. Replayed against BNB Chain's own traces, 38 recent sampled transactions (November 2026) each gave the chain's status, execution gas, logs and state changes, fees aside. Not modelled: where fees are credited (the chain's system address; a simulation here charges none) and BNB Chain's system transactions. Older blocks ran under the rules of their time, which were not checked.",
+						"basis": {
+							"kind": "Inference"
+						},
+						"typed": null
+					},
+					{
+						"label": "Balances",
+						"value": "unchanged for your account: in this run, neither its native balance nor any token balance read (each token an event of the run names) changes",
+						"basis": {
+							"kind": "Simulated",
+							"on": "the account's balance, and balanceOf for each token an event of the run names, on the state at the start of block 59740608, not just before transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2: block 59740607's state (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779) as elume's RPC service returned it, without the 69 transactions before it"
+						},
+						"typed": null
+					}
+				],
+				"observed": [],
+				"movements": [],
+				"created": [],
+				"storage": [],
+				"risks": [],
+				"heuristics": [],
+				"unsupported": [
+					{
+						"title": "Fees, nonce and block",
+						"detail": "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the sender's account nonce is not checked; the block's time, coinbase and randomness are its own header's. Rules: Osaka (Ethereum's; chain 56's own may differ).",
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not modelled by this simulation"
+						},
+						"typed": {
+							"kind": "RunEnvironment",
+							"own_header": true,
+							"time_shift_seconds": null,
+							"rules": "OSAKA",
+							"chain": "56",
+							"rules_are_ethereums": true
+						}
+					},
+					{
+						"title": "Other events",
+						"detail": "1 log is no standard token event; what it may report is not shown.",
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not modelled by this simulation"
+						},
+						"typed": {
+							"kind": "OtherEvents",
+							"logs": 1
+						}
+					}
+				],
+				"inferences": [
+					{
+						"title": "What a simulation cannot promise",
+						"detail": "The chain can change before the request is included (balances, prices, allowances, other transactions first), so the outcome can differ even where every number above is exact for the state it was run on.",
+						"basis": {
+							"kind": "Inference"
+						},
+						"typed": null
+					}
+				],
+				"position": {
+					"parent_block": {
+						"number": "59740607",
+						"hash": "0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779"
+					},
+					"block": "59740608",
+					"index": 69,
+					"applied_earlier": false,
+					"sentence": "the state after block 59740607 (0x52b628dcdc8ac6a81e9aaf52d78b522d6b94190653663acc71de8864e25e3779), without the 69 earlier transactions of block 59740608 (the 70th transaction, index 69)"
+				},
+				"errors": [],
+				"outcome": {
+					"kind": "Succeeds"
+				},
+				"gas_used": "56739",
+				"control_events": [],
+				"attempted": [],
+				"tokens": [],
+				"event_differences": [],
+				"current_nonce": null
+			},
+			"signature": null,
+			"accounts": [
+				{
+					"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+					"is_contract": null,
+					"code_basis": null,
+					"identity": null,
+					"profile": {
+						"status": {
+							"kind": "NotAsked",
+							"why": "elume knows no explorer for this chain",
+							"reason": {
+								"kind": "ChainNotCovered"
+							}
+						},
+						"is_contract": null,
+						"creator": null,
+						"creation_tx": null,
+						"created_block": null,
+						"created_at": null,
+						"transactions": null,
+						"basis": {
+							"kind": "Inconclusive",
+							"reason": "not asked"
+						}
+					},
+					"delegated_to": null,
+					"context": {
+						"profile": {
+							"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+							"chain": "56",
+							"role": {
+								"kind": "Named"
+							},
+							"deployer_of": null,
+							"at_block": "59740607",
+							"is_contract": true,
+							"code_size": "2276",
+							"delegated_to": null,
+							"nonce": "2",
+							"balance": "0",
+							"name": null,
+							"creation": null,
+							"age": null,
+							"deployer": null,
+							"transactions": null,
+							"transactions_at_least": false,
+							"first_transaction": null,
+							"tokens": null,
+							"more_tokens": false,
+							"explorer_mark": null,
+							"goplus": {
+								"kind": "Answered",
+								"flags": [
+									{
+										"kind": {
+											"kind": "BlacklistDoubt"
+										},
+										"field": "blacklist_doubt",
+										"answer": "1"
+									}
+								],
+								"number_of_malicious_contracts_created": null,
+								"data_source": [
+									"GoPlus"
+								]
+							},
+							"rows": [
+								{
+									"field": {
+										"kind": "Code"
+									},
+									"label": "Code",
+									"text": "a contract (2276 bytes of code)",
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "its code, read on chain 56 at block 59740607 (elume's RPC service)"
+									}
+								},
+								{
+									"field": {
+										"kind": "Nonce"
+									},
+									"label": "Nonce",
+									"text": "2 (for a contract: the contracts it created, plus one)",
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "its nonce (eth_getTransactionCount), read on chain 56 at block 59740607 (elume's RPC service)"
+									}
+								},
+								{
+									"field": {
+										"kind": "Balance"
+									},
+									"label": "Native balance",
+									"text": "0 wei",
+									"basis": {
+										"kind": "Rpc",
+										"rpc": "its balance (eth_getBalance), read on chain 56 at block 59740607 (elume's RPC service)"
+									}
+								},
+								{
+									"field": {
+										"kind": "GoPlus"
+									},
+									"label": "GoPlus",
+									"text": "GoPlus answers blacklist_doubt: \"1\" (its data_source: GoPlus)",
+									"basis": {
+										"kind": "Claim",
+										"source": "GoPlus's address security API (a closed service)"
+									}
+								}
+							],
+							"gaps": [
+								{
+									"field": {
+										"kind": "Name"
+									},
+									"why": "no Blockscout instance elume knows covers chain 56",
+									"reason": {
+										"kind": "ChainNotCovered"
+									}
+								},
+								{
+									"field": {
+										"kind": "Tokens"
+									},
+									"why": "no Blockscout instance elume knows covers chain 56",
+									"reason": {
+										"kind": "ChainNotCovered"
+									}
+								},
+								{
+									"field": {
+										"kind": "FirstTransaction"
+									},
+									"why": "no Blockscout instance elume knows covers chain 56",
+									"reason": {
+										"kind": "ChainNotCovered"
+									}
+								},
+								{
+									"field": {
+										"kind": "Transactions"
+									},
+									"why": "no Blockscout instance elume knows covers chain 56",
+									"reason": {
+										"kind": "ChainNotCovered"
+									}
+								},
+								{
+									"field": {
+										"kind": "Creation"
+									},
+									"why": "Sourcify has no deployment record for it; no Blockscout instance elume knows covers chain 56",
+									"reason": {
+										"kind": "ChainNotCovered"
+									}
+								}
+							],
+							"differences": [],
+							"creator_difference": null,
+							"address_kind": {
+								"kind": "Contract"
+							},
+							"address_kind_basis": {
+								"kind": "Rpc",
+								"rpc": "its code and nonce, read on chain 56 at block 59740607 (elume's RPC service)"
+							}
+						},
+						"deployer": null,
+						"lists": {
+							"address": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+							"chain": "56",
+							"hits": [],
+							"not_loaded": [],
+							"asked": [
+								"uniswap-default",
+								"safe-deployments",
+								"uniswap-deployments",
+								"ofac",
+								"scamsniffer"
+							],
+							"coverage": {
+								"kind": "OnNoList"
+							},
+							"summary": "not on any list"
+						},
+						"list_differences": [],
+						"tags": [
+							{
+								"kind": "OnNoList"
+							},
+							{
+								"kind": "Contract"
+							},
+							{
+								"kind": "ProviderFlag",
+								"provider": "GoPlus",
+								"flag": {
+									"kind": "BlacklistDoubt"
+								},
+								"answered_at": null,
+								"answered_after_block": "59740607"
+							}
+						]
+					}
+				}
+			],
+			"lists": {
+				"lists": [
+					{
+						"id": "uniswap-default",
+						"kind": {
+							"kind": "TokenList"
+						},
+						"title": "Uniswap Labs Default",
+						"publisher": "Uniswap Labs",
+						"home": "https://tokens.uniswap.org",
+						"licence": "none stated",
+						"note": "the list file states no licence",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [],
+							"entries": 1973,
+							"skipped": 203,
+							"last_good_because": null,
+							"version": "Uniswap Labs Default v22.34.0"
+						}
+					},
+					{
+						"id": "safe-deployments",
+						"kind": {
+							"kind": "AllowList"
+						},
+						"title": "Safe deployments",
+						"publisher": "Safe (safe-global)",
+						"home": "https://github.com/safe-global/safe-deployments",
+						"licence": "MIT",
+						"note": null,
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [],
+							"entries": 7152,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "uniswap-deployments",
+						"kind": {
+							"kind": "AllowList"
+						},
+						"title": "Uniswap deployments",
+						"publisher": "Uniswap Labs",
+						"home": "https://github.com/Uniswap/contracts",
+						"licence": "none stated",
+						"note": "the repository names no licence",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292730",
+							"chains": [
+								"56"
+							],
+							"entries": 25,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "ofac",
+						"kind": {
+							"kind": "BlockList"
+						},
+						"title": "OFAC sanctions",
+						"publisher": "0xB10C",
+						"home": "https://github.com/0xB10C/ofac-sanctioned-digital-currency-addresses",
+						"licence": "MIT",
+						"note": "generated each night from the list of the US Treasury",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [],
+							"entries": 135,
+							"skipped": 86,
+							"last_good_because": null,
+							"version": null
+						}
+					},
+					{
+						"id": "scamsniffer",
+						"kind": {
+							"kind": "BlockList"
+						},
+						"title": "ScamSniffer",
+						"publisher": "ScamSniffer",
+						"home": "https://github.com/scamsniffer/scam-database",
+						"licence": "GPL-3.0",
+						"note": "the address file is frozen since 2024-02",
+						"enabled": true,
+						"user_added": false,
+						"load": {
+							"kind": "Loaded",
+							"fetched_at": "1795292647",
+							"chains": [],
+							"entries": 2530,
+							"skipped": 0,
+							"last_good_because": null,
+							"version": null
+						}
+					}
+				],
+				"goplus": true,
+				"sent": [
+					"raw.githubusercontent.com and tokens.uniswap.org: the list files, fetched whole (nothing about the request)",
+					"the chain's Blockscout instance: each profiled address",
+					"sourcify.dev: each profiled contract's address and chain",
+					"api.gopluslabs.io (GoPlus, a closed service that answers without a key): each address the request names, with the chain id"
+				]
+			},
+			"digests": {
+				"rows": [
+					{
+						"term": "Calldata Digest",
+						"digest": "0x45504f0550982902a2aa0a28d5d550562447eeb5c72eae161196c94c2c5f24c2",
+						"covers": "the calldata (to 0xfD36E2c2a6789Db23113685031d7F16329158384), 68 bytes",
+						"call": 0,
+						"basis": {
+							"kind": "Verified",
+							"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+						}
+					}
+				],
+				"gaps": []
+			},
+			"views": [
+				{
+					"call": 0,
+					"label": "Called contract",
+					"to": "0xfD36E2c2a6789Db23113685031d7F16329158384",
+					"descriptor": {
+						"kind": "NoDescriptor",
+						"why": "no descriptor is registered for this contract",
+						"reason": {
+							"kind": "NoneRegistered"
+						}
+					},
+					"abi": {
+						"decoded": {
+							"signature": "updateDelegate(address,bool)",
+							"standing": {
+								"kind": "Database"
+							},
+							"rows": [
+								{
+									"depth": 0,
+									"name": "#1",
+									"ty": "address",
+									"value": "0x7fd8F825E905c771285F510D8e428A2b69A6202a",
+									"note": null
+								},
+								{
+									"depth": 0,
+									"name": "#2",
+									"ty": "bool",
+									"value": "true",
+									"note": null
+								}
+							],
+							"nested": null
+						},
+						"provenance": {
+							"from": {
+								"kind": "SignatureDatabase"
+							},
+							"channel": null,
+							"compiled_here": false,
+							"matched_to_chain": false,
+							"via_implementation": null,
+							"why_not": null
+						},
+						"sentence": "The function's types come from a signature database (4byte) matching the selector: no parameter names, and another function can share the selector.",
+						"basis": {
+							"kind": "Inference"
+						}
+					},
+					"raw": {
+						"selector": "0xddbf54fd",
+						"length": 68,
+						"hex": "0xddbf54fd0000000000000000000000007fd8f825e905c771285f510d8e428a2b69a6202a0000000000000000000000000000000000000000000000000000000000000001",
+						"calldata_digest": "0x45504f0550982902a2aa0a28d5d550562447eeb5c72eae161196c94c2c5f24c2",
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request"
+						}
+					},
+					"names_from": {
+						"kind": "SignatureDatabase"
+					}
+				}
+			]
+		}
+	},
+	"run": {
+		"complete": true,
+		"pending": [],
+		"elapsedMs": 3017,
+		"subrequests": {
+			"http": 2,
+			"rpc": 8,
+			"refused": 0
+		}
+	},
+	"meta": {
+		"source": "rust/crates/elume-core/src/inspect/fixtures/incidents/venus-update-delegate-2025.json",
+		"name": "Venus user (updateDelegate)",
+		"date": "2025-09-02",
+		"chain": "BNB Chain",
+		"loss": "about $13.5 million",
+		"sources": [
+			"https://rekt.news/phished-founder-liquidated-thief"
+		],
+		"what_happened": "A compromised client turned a redeem into updateDelegate(attacker, true), letting the attacker borrow against and drain the position.",
+		"attribution": {
+			"status": "matched",
+			"recheck": true,
+			"detail": "hash matched by date (not published by a source): re-check",
+			"note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+		},
+		"rebuild_verification": "the transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2 itself, as mined in block 59740608 (status 0x1)",
+		"decisive": [
+			"Grants a delegate"
+		],
+		"not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+		"signer_note": null,
+		"observed_at_block": {},
+		"tx": "0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2",
+		"block": 59740608
+	},
+	"explanations": {
+		"en": {
+			"recordedAt": "2026-11-21T20:35:47.525Z",
+			"explanation": {
+				"locale": "en",
+				"lines": [],
+				"more": {
+					"risks": 3,
+					"unknowns": 5
+				},
+				"verified": true,
+				"degraded": false,
+				"turns": 0,
+				"model": "none",
+				"skipped": "no topic: the card says all the evidence supports"
+			},
+			"costUsd": 0
+		},
+		"zh": {
+			"recordedAt": "2026-11-21T20:35:47.525Z",
+			"explanation": {
+				"locale": "zh",
+				"lines": [],
+				"more": {
+					"risks": 3,
+					"unknowns": 5
+				},
+				"verified": true,
+				"degraded": false,
+				"turns": 0,
+				"model": "none",
+				"skipped": "no topic: the card says all the evidence supports"
+			},
+			"costUsd": 0
+		}
+	}
+}

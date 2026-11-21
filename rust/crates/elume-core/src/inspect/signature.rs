@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::evidence::Basis;
+use super::gist::{self, GistItem, GistKind, GistLeg, GistRole, GistSection};
 use super::report::{Fact, Finding};
 use crate::clear_signing::value::{self, keccak};
 use crate::eip712;
@@ -162,6 +163,66 @@ const SEAPORT_11: &str = "0x00000000006c3852cbef3e08e8df289169ede581";
 const COW_SETTLEMENT: &str = "0x9008d19f58aabd9ed0d60971565aa8510560ab41";
 const ONEINCH_ROUTER: &str = "0x111111125421ca6dc452d289314280a0f8842a65";
 
+/// The name elume gives a contract its own tables list (UniswapX's
+/// reactors on their chains, Seaport, CoW Protocol's settlement, 1inch's
+/// router), as the grants name them.
+pub(crate) fn known_name(chain: Option<u64>, address: &str) -> Option<String> {
+    if let Some((ux, ..)) = UX_REACTORS
+        .iter()
+        .find(|(_, c, a)| Some(*c) == chain && *a == address)
+    {
+        return Some(format!("UniswapX's {}", ux.reactor()));
+    }
+    if UX_REACTORS.iter().any(|(_, _, a)| *a == address) {
+        return None;
+    }
+    let named = [
+        (SEAPORT_16, "Seaport 1.6"),
+        (SEAPORT_15, "Seaport 1.5"),
+        (SEAPORT_14, "Seaport 1.4"),
+        (SEAPORT_11, "Seaport 1.1"),
+        (COW_SETTLEMENT, "CoW Protocol's settlement"),
+        (ONEINCH_ROUTER, "1inch AggregationRouterV6"),
+    ];
+    named
+        .iter()
+        .find(|(a, _)| *a == address)
+        .map(|(_, n)| (*n).to_owned())
+}
+
+/// Every address the signature tables list (Seaport, CoW's settlement,
+/// 1inch's router, UniswapX's reactors).
+#[cfg(test)]
+pub(crate) fn table_addresses() -> Vec<String> {
+    let mut out: Vec<String> = [
+        SEAPORT_16,
+        SEAPORT_15,
+        SEAPORT_14,
+        SEAPORT_11,
+        COW_SETTLEMENT,
+        ONEINCH_ROUTER,
+    ]
+    .iter()
+    .map(|a| (*a).to_owned())
+    .collect();
+    for (_, _, a) in UX_REACTORS {
+        if !out.iter().any(|x| x == a) {
+            out.push(a.to_owned());
+        }
+    }
+    out
+}
+
+/// The UniswapX reactor at `address`, by name, on each chain the table
+/// lists it for.
+pub(crate) fn reactor_chains(address: &str) -> Vec<(String, u64)> {
+    UX_REACTORS
+        .iter()
+        .filter(|(_, _, a)| *a == address)
+        .map(|(ux, c, _)| (format!("UniswapX's {}", ux.reactor()), *c))
+        .collect()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Format {
     Eip2612,
@@ -289,14 +350,65 @@ impl Format {
     }
 }
 
+/// Risks that compare the message with its signer: not stated when the
+/// request names no signer.
+const SIGNER_RISKS: [&str; 8] = [
+    "The owner is not the signer",
+    "The holder is not the signer",
+    "The offerer is not the signer",
+    "The maker is not the signer",
+    "The order spends another address's tokens",
+    "Proceeds go to another address",
+    "Nothing guaranteed in return",
+    "Part of the proceeds go to another address",
+];
+
+/// What a domain's missing fields would make risks of: not said of a
+/// domain the request does not state.
+const DOMAIN_RISKS: [&str; 2] = ["Not bound to a chain", "No verifying contract"];
+
 /// The section for a typed-data request (`json`: the typed data as sent).
-pub(super) fn section(json: &str, signer: &str) -> SignatureSection {
-    let mut s = Out::default();
+/// `undetermined`: the domain fields it does not state although what is
+/// signed depends on them ([`crate::sign_request::TypedData::undetermined`]).
+pub(super) fn section(json: &str, signer: &str, undetermined: &[String]) -> SignatureSection {
+    analyse(json, signer, &[], undetermined).done()
+}
+
+/// The grants again, once the chain has answered the tokens' symbols and
+/// decimals: each raw amount followed by the same amount in the token's
+/// own units.
+pub(crate) fn grants_in_units(
+    json: &str,
+    signer: &str,
+    tokens: &[TokenRead],
+    undetermined: &[String],
+) -> Vec<Grant> {
+    analyse(json, signer, tokens, undetermined).grants
+}
+
+/// What the section's grants state, as gist items, and what they leave
+/// open: the same reading as [`section`] (with the tokens read, as
+/// [`grants_in_units`] states them), from the same signed values.
+pub(super) fn gist(
+    json: &str,
+    signer: &str,
+    tokens: &[TokenRead],
+    undetermined: &[String],
+) -> (Vec<GistItem>, Vec<Finding>) {
+    let s = analyse(json, signer, tokens, undetermined);
+    (s.gist, s.gist_gaps)
+}
+
+fn analyse(json: &str, signer: &str, tokens: &[TokenRead], undetermined: &[String]) -> Out {
+    let mut s = Out {
+        tokens: tokens.to_vec(),
+        ..Out::default()
+    };
     let typed: Value = match serde_json::from_str(json) {
         Ok(v) => v,
         Err(_) => {
             s.unknown("The typed data could not be read", "It is not valid JSON.");
-            return s.done();
+            return s;
         }
     };
     let hashes = match eip712::hash(&typed) {
@@ -311,25 +423,32 @@ pub(super) fn section(json: &str, signer: &str) -> SignatureSection {
                 ),
                 Basis::inconclusive(reason),
             );
-            return s.done();
+            return s;
         }
     };
-    let computed = Basis::verified(
-        "computed here from the request: keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(message)), as EIP-712 defines",
-    );
-    s.fact(
-        "Signing digest",
-        value::hex(&hashes.digest),
-        computed.clone(),
-    );
-    s.fact(
-        "Domain separator",
-        value::hex(&hashes.domain_separator),
-        Basis::verified(format!(
-            "computed here: hashStruct of the domain, typed {}",
-            hashes.domain_type
-        )),
-    );
+    if undetermined.is_empty() {
+        let computed = Basis::verified(
+            "computed here from the request: keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(message)), as EIP-712 defines",
+        );
+        s.fact("Signing digest", value::hex(&hashes.digest), computed);
+        s.fact(
+            "Domain separator",
+            value::hex(&hashes.domain_separator),
+            Basis::verified(format!(
+                "computed here: hashStruct of the domain, typed {}",
+                hashes.domain_type
+            )),
+        );
+    } else {
+        s.unknown(
+            "What is signed",
+            format!(
+                "Not determined: the export does not say which Safe on which chain ({} not given), and the \
+                 digest the owners sign is computed over both.",
+                undetermined.join(" and ")
+            ),
+        );
+    }
     if let Some(h) = hashes.message_hash {
         s.fact(
             "Message hash",
@@ -364,7 +483,7 @@ pub(super) fn section(json: &str, signer: &str) -> SignatureSection {
                  above, but their meaning is not interpreted here."
             ),
         );
-        return s.done();
+        return s;
     };
     s.fact("Format", format.name(), Basis::verified(format.checked()));
     s.domain_fields = hashes.domain_fields.clone();
@@ -382,7 +501,45 @@ pub(super) fn section(json: &str, signer: &str) -> SignatureSection {
         Format::Cow => cow(&m, domain, &mut s),
         Format::OneInch => oneinch(&m, domain, &mut s),
     }
-    s.done()
+    // A domain the request leaves out is not known to lack anything: no
+    // property of it is said.
+    if !undetermined.is_empty() {
+        s.risks
+            .retain(|r| !DOMAIN_RISKS.contains(&r.title.as_str()));
+    }
+    // No signer named (typed data pasted alone): what compares with the
+    // signer is not determined, said once instead.
+    if value::address(signer).is_none() && !s.grants.is_empty() {
+        s.risks
+            .retain(|r| !SIGNER_RISKS.contains(&r.title.as_str()));
+        s.unknown(
+            "Who signs it",
+            "The request does not name its signer, so whether the signer is the one whose tokens or order \
+             this is, and whether proceeds go to the signer, is not determined here.",
+        );
+    }
+    // Every other risk is a property of the message as signed: about each
+    // item it grants.
+    let titles: Vec<String> = s
+        .risks
+        .iter()
+        .map(|r| r.title.clone())
+        .filter(|t| !s.per_item.contains(t))
+        .collect();
+    for it in &mut s.gist {
+        for t in &titles {
+            let note = gist::GistSource {
+                section: GistSection::SignatureRisks,
+                title: t.clone(),
+                within: None,
+                nth: None,
+            };
+            if !it.notes.contains(&note) {
+                it.notes.push(note);
+            }
+        }
+    }
+    s
 }
 
 // --- Building blocks ---------------------------------------------------------------
@@ -396,11 +553,87 @@ struct Out {
     unknowns: Vec<Finding>,
     /// The domain's fields that are signed (declared in its type).
     domain_fields: Vec<String>,
+    /// The grants as gist items, and what they leave open.
+    gist: Vec<GistItem>,
+    gist_gaps: Vec<Finding>,
+    /// The tokens the chain answered for (none before it is read).
+    tokens: Vec<TokenRead>,
+    /// Risks noted on one item only (a grant of several in one message).
+    per_item: Vec<String>,
 }
 
+/// How an amount in a token's own units is known: its decimals and symbol
+/// are its contract's answers, over an RPC.
+pub(super) const UNITS: &str = "the token's own symbol() and decimals(), read on chain over RPC";
+
 impl Out {
+    /// The risk just stated is about the item just made, alone.
+    fn note_last(&mut self, title: &str) {
+        if let Some(it) = self.gist.last_mut() {
+            it.notes.push(gist::GistSource {
+                section: GistSection::SignatureRisks,
+                title: title.to_owned(),
+                within: None,
+                nth: None,
+            });
+        }
+        self.per_item.push(title.to_owned());
+    }
+
     fn signs(&self, field: &str) -> bool {
         self.domain_fields.iter().any(|f| f == field)
+    }
+
+    /// `n` raw units of `token` in its own units, when the chain answered
+    /// its symbol and decimals: (amount, symbol, decimals).
+    fn units(&self, token: &str, n: &BigUint, bits: u32) -> Option<(String, String, u32)> {
+        if *n == max_of(bits) {
+            return None;
+        }
+        let t = value::address(token)?;
+        match self.tokens.iter().find(|(x, ..)| *x == t)? {
+            (_, Some(symbol), Some(d)) => Some((scaled(n, *d), symbol.clone(), *d)),
+            _ => None,
+        }
+    }
+
+    /// The row stating `label`'s amount in the token's units, if known.
+    fn units_row(&self, label: &str, token: &str, n: &BigUint, bits: u32) -> Option<Fact> {
+        let (x, symbol, d) = self.units(token, n, bits)?;
+        Some(Fact {
+            label: format!("{label}, in the token's units"),
+            value: format!(
+                "{x} {symbol} ({n} raw units; decimals {d} as the token's contract answers)"
+            ),
+            basis: Basis::claim(UNITS),
+            typed: None,
+        })
+    }
+
+    /// The gist's amount: in the token's units where [`Out::units_row`]
+    /// states them (then resting on the token's answers too), else raw.
+    fn units_amount(&self, token: &str, n: &BigUint, bits: u32) -> (gist::GistAmount, bool) {
+        let raw = gist_amount(n, bits);
+        match self.units(token, n, bits) {
+            Some((x, ..)) => (
+                gist::GistAmount {
+                    text: x,
+                    raw: false,
+                    ..raw
+                },
+                true,
+            ),
+            None => (raw, false),
+        }
+    }
+}
+
+/// A basis, weakened by the token's answers when an amount rests on them.
+fn in_units(basis: Basis, scaled: bool) -> Basis {
+    if scaled {
+        gist::weakest(basis, &Basis::claim(UNITS))
+    } else {
+        basis
     }
 }
 
@@ -410,6 +643,7 @@ impl Out {
             label: label.into(),
             value: value.into(),
             basis,
+            typed: None,
         });
     }
     fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>, basis: Basis) {
@@ -417,6 +651,7 @@ impl Out {
             title: title.into(),
             detail: detail.into(),
             basis,
+            typed: None,
         });
     }
     /// A property of the message as signed.
@@ -429,6 +664,7 @@ impl Out {
             title: title.into(),
             basis: Basis::inconclusive("not determined from the request"),
             detail,
+            typed: None,
         });
     }
     fn grant(
@@ -445,6 +681,7 @@ impl Out {
                 title: "What it lets someone do".into(),
                 detail: format!("{} This holds if {rests_on}.", meaning.into()),
                 basis: Basis::Inference,
+                typed: None,
             },
         });
     }
@@ -471,6 +708,7 @@ fn row(label: impl Into<String>, value: impl Into<String>) -> Fact {
         label: label.into(),
         value: value.into(),
         basis: signed(),
+        typed: None,
     }
 }
 
@@ -549,6 +787,35 @@ pub(super) fn time(n: &BigUint, bits: u32) -> String {
         Ok(secs) if secs < 253_402_300_800 => format!("{} ({secs}): never, in practice", utc(secs)),
         _ => format!("{n}, beyond the year 9999: never, in practice"),
     }
+}
+
+/// `time` says never, or never in practice.
+pub(super) fn never_time(n: &BigUint, bits: u32) -> bool {
+    *n == max_of(bits) || never(n)
+}
+
+/// A raw amount as [`amount`] shows it, for the gist: the number, or the
+/// words for the largest value; unlimited by [`unlimited`]'s threshold.
+fn gist_amount(n: &BigUint, bits: u32) -> gist::GistAmount {
+    let max = *n == max_of(bits);
+    gist::amount(if max {
+        format!("unlimited (the largest uint{bits})")
+    } else {
+        n.to_string()
+    })
+    .unlimited(unlimited(n))
+    .raw(!max)
+}
+
+/// A time as [`time`] shows it.
+fn gist_time(n: &BigUint, bits: u32) -> gist::GistUntil {
+    gist::until(time(n, bits), never_time(n, bits))
+}
+
+/// Whose tokens: `None` for the signer's own, else the account named.
+fn whose_account(owner: &str, m: &Msg) -> Option<String> {
+    (!m.is_signer(owner))
+        .then(|| value::address(owner).map_or_else(|| owner.to_owned(), |a| value::checksum(&a)))
 }
 
 /// `YYYY-MM-DD HH:MM:SS UTC` (proleptic Gregorian, from days since 1970).
@@ -667,6 +934,7 @@ fn contract_row(domain: &Value, label: &str, role: &str, s: &mut Out) -> Fact {
             label: label.into(),
             value: "not named".into(),
             basis: Basis::inconclusive("the domain names none"),
+            typed: None,
         };
     }
     if !s.signs("verifyingContract") {
@@ -679,12 +947,14 @@ fn contract_row(domain: &Value, label: &str, role: &str, s: &mut Out) -> Fact {
             label: label.into(),
             value: at,
             basis: Basis::inconclusive("named by the domain, but not part of what is signed"),
+            typed: None,
         };
     }
     Fact {
         label: label.into(),
         value: at,
         basis: Basis::verified(format!("the domain's verifying contract, signed: {role}")),
+        typed: None,
     }
 }
 
@@ -705,22 +975,26 @@ fn not_signer_owner(owner: &str, m: &Msg, what: &str, s: &mut Out) {
 
 fn eip2612(m: &Msg, domain: &Value, s: &mut Out) {
     let token = contract_row(domain, "Token", "the token that checks this permit", s);
+    let (token_at, token_basis) = (token.value.clone(), token.basis.clone());
     let (owner, spender, value, deadline) = (
         m.addr("owner"),
         m.addr("spender"),
         m.uint("value"),
         m.uint("deadline"),
     );
+    let mut rows = vec![
+        token,
+        row("Owner", &owner),
+        row("Spender", &spender),
+        row("Amount", amount(&value, 256)),
+    ];
+    rows.extend(s.units_row("Amount", &token_at, &value, 256));
+    rows.push(row("Signature usable until", time(&deadline, 256)));
+    rows.push(row("Nonce", m.uint("nonce").to_string()));
+    let (in_token, scaled_value) = s.units_amount(&token_at, &value, 256);
     s.grant(
         "Token allowance",
-        vec![
-            token,
-            row("Owner", &owner),
-            row("Spender", &spender),
-            row("Amount", amount(&value, 256)),
-            row("Signature usable until", time(&deadline, 256)),
-            row("Nonce", m.uint("nonce").to_string()),
-        ],
+        rows,
         format!(
             "Anyone holding this signature can submit it to the token. That sets {spender}'s allowance over \
              {owner}'s tokens to {} (replacing any current allowance), and the spender can then transfer up to \
@@ -729,6 +1003,30 @@ fn eip2612(m: &Msg, domain: &Value, s: &mut Out) {
             how_much(&value)
         ),
         "the token implements EIP-2612 as the EIP specifies",
+    );
+    let basis = gist::weakest(token_basis, &Basis::Inference);
+    let item = if value == BigUint::default() {
+        GistItem::new(
+            GistKind::Revoke,
+            basis,
+            GistSection::SignatureGrants,
+            "Token allowance",
+        )
+    } else {
+        GistItem::new(
+            GistKind::Allow,
+            in_units(basis, scaled_value),
+            GistSection::SignatureGrants,
+            "Token allowance",
+        )
+        .amount(in_token)
+        .until(gist::until("the allowance itself does not expire", true))
+    };
+    s.gist.push(
+        item.asset(gist::token_at(&token_at))
+            .party(gist::party_at(&spender, GistRole::Spender))
+            .usable_until(gist_time(&deadline, 256))
+            .account(whose_account(&owner, m)),
     );
     if never(&deadline) {
         s.signed_risk(
@@ -765,8 +1063,37 @@ fn eip2612(m: &Msg, domain: &Value, s: &mut Out) {
 
 fn dai(m: &Msg, domain: &Value, s: &mut Out) {
     let token = contract_row(domain, "Token", "the token that checks this permit", s);
+    let (token_at, token_basis) = (token.value.clone(), token.basis.clone());
     let (holder, spender, expiry) = (m.addr("holder"), m.addr("spender"), m.uint("expiry"));
     let allowed = m.message["allowed"].as_bool().unwrap_or(false);
+    let basis = gist::weakest(token_basis, &Basis::Inference);
+    let item = if allowed {
+        GistItem::new(
+            GistKind::Allow,
+            basis,
+            GistSection::SignatureGrants,
+            "Token allowance (unlimited)",
+        )
+        .amount(gist::amount("unlimited").unlimited(true))
+        .until(gist::until("at any time", true))
+    } else {
+        GistItem::new(
+            GistKind::Revoke,
+            basis,
+            GistSection::SignatureGrants,
+            "Token allowance revoked",
+        )
+    };
+    s.gist.push(
+        item.asset(gist::token_at(&token_at))
+            .party(gist::party_at(&spender, GistRole::Spender))
+            .usable_until(if expiry == BigUint::default() {
+                gist::until("never: expiry 0 means no expiry", true)
+            } else {
+                gist_time(&expiry, 256)
+            })
+            .account(whose_account(&holder, m)),
+    );
     s.grant(
         if allowed { "Token allowance (unlimited)" } else { "Token allowance revoked" },
         vec![
@@ -846,8 +1173,49 @@ fn permit2_allowance(m: &Msg, domain: &Value, s: &mut Out) {
         let mut rows = vec![row("Spender", &spender)];
         rows.extend(permit2_details(d, Some(&deadline)));
         let a = uint(&d["amount"]);
+        let token = addr(&d["token"]);
+        if let Some(r) = s.units_row("Amount", &token, &a, 160) {
+            let at = rows
+                .iter()
+                .position(|r| r.label == "Amount")
+                .map_or(rows.len(), |i| i + 1);
+            rows.insert(at, r);
+        }
+        let (in_token, scaled) = s.units_amount(&token, &a, 160);
+        let title = if details.len() > 1 {
+            format!("Permit2 allowance {}", i + 1)
+        } else {
+            "Permit2 allowance".into()
+        };
+        let e = uint(&d["expiration"]);
+        let item = if a == BigUint::default() {
+            GistItem::new(
+                GistKind::Revoke,
+                Basis::Inference,
+                GistSection::SignatureGrants,
+                &title,
+            )
+        } else {
+            GistItem::new(
+                GistKind::Allow,
+                in_units(Basis::Inference, scaled),
+                GistSection::SignatureGrants,
+                &title,
+            )
+            .amount(in_token)
+            .until(if e == BigUint::default() {
+                gist::until("at the end of the block it is set in (expiration 0)", false)
+            } else {
+                gist_time(&e, 48)
+            })
+        };
+        s.gist.push(
+            item.asset(gist::token_at(&addr(&d["token"])))
+                .party(gist::party_at(&spender, GistRole::Spender))
+                .usable_until(gist_time(&deadline, 256)),
+        );
         s.grant(
-            if details.len() > 1 { format!("Permit2 allowance {}", i + 1) } else { "Permit2 allowance".into() },
+            title,
             rows,
             format!(
                 "Anyone holding this signature can submit it to Permit2 until the signature's deadline. Permit2 then \
@@ -865,6 +1233,7 @@ fn permit2_allowance(m: &Msg, domain: &Value, s: &mut Out) {
         );
         if unlimited(&a) {
             s.signed_risk("Unlimited Permit2 allowance", format!("{spender} could transfer all of token {} the signer holds, until the allowance expires.", addr(&d["token"])));
+            s.note_last("Unlimited Permit2 allowance");
         }
         if never(&uint(&d["expiration"])) {
             s.signed_risk(
@@ -875,6 +1244,7 @@ fn permit2_allowance(m: &Msg, domain: &Value, s: &mut Out) {
                     time(&uint(&d["expiration"]), 48)
                 ),
             );
+            s.note_last("The allowance never expires");
         }
     }
     chain_bound(domain, s);
@@ -907,15 +1277,38 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
     };
     for (i, p) in permitted.iter().enumerate() {
         let a = uint(&p["amount"]);
+        let title = if permitted.len() > 1 {
+            format!("One-time transfer {}", i + 1)
+        } else {
+            "One-time transfer".into()
+        };
+        let token = addr(&p["token"]);
+        let (in_token, scaled) = s.units_amount(&token, &a, 256);
+        if a != BigUint::default() {
+            s.gist.push(
+                GistItem::new(
+                    GistKind::AllowOnce,
+                    in_units(Basis::Inference, scaled),
+                    GistSection::SignatureGrants,
+                    &title,
+                )
+                .asset(gist::token_at(&token))
+                .amount(in_token.at_most())
+                .party(gist::party_at(&spender, GistRole::Spender))
+                .usable_until(gist_time(&deadline, 256)),
+            );
+        }
+        let mut rows = vec![
+            row("Spender (the only caller allowed)", &spender),
+            row("Token", &token),
+            row("Up to", amount(&a, 256)),
+        ];
+        rows.extend(s.units_row("Up to", &token, &a, 256));
+        rows.push(row("Signature usable until", time(&deadline, 256)));
+        rows.push(row("Nonce", m.uint("nonce").to_string()));
         s.grant(
-            if permitted.len() > 1 { format!("One-time transfer {}", i + 1) } else { "One-time transfer".into() },
-            vec![
-                row("Spender (the only caller allowed)", &spender),
-                row("Token", addr(&p["token"])),
-                row("Up to", amount(&a, 256)),
-                row("Signature usable until", time(&deadline, 256)),
-                row("Nonce", m.uint("nonce").to_string()),
-            ],
+            title,
+            rows,
             format!(
                 "Only {spender} can use this signature, once, until the deadline, to transfer up to {} of token {} \
                  from the signer to an address it chooses: the recipient is not part of what is signed.",
@@ -936,6 +1329,7 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
                     addr(&p["token"])
                 ),
             );
+            s.note_last("Unlimited transfer amount");
         }
     }
     s.risk(
@@ -1002,6 +1396,44 @@ struct UxOrder {
     outputs: Vec<UxOutput>,
     /// Why the reactor, as published, rejects the order as signed.
     rejected: Vec<String>,
+}
+
+/// A UniswapX order's outputs to others than `signer`: (token, the least
+/// paid in raw units, recipient, its share of all outputs of that token in
+/// parts per million, rounded).
+pub(super) fn ux_others(json: &str, signer: &str) -> Vec<(String, BigUint, String, Option<u32>)> {
+    let Ok(v) = serde_json::from_str::<Value>(json) else {
+        return Vec::new();
+    };
+    let w = &v["message"]["witness"];
+    let ux = if w.get("baseInput").is_some() {
+        Ux::V3
+    } else if w.get("baseOutputs").is_some() {
+        Ux::V2
+    } else if w.get("outputs").is_some() {
+        Ux::Exclusive
+    } else {
+        return Vec::new();
+    };
+    let o = ux_order(ux, w);
+    o.outputs
+        .iter()
+        .filter(|x| !x.recipient.eq_ignore_ascii_case(signer))
+        .map(|x| {
+            let total: BigUint = o
+                .outputs
+                .iter()
+                .filter(|y| y.token.eq_ignore_ascii_case(&x.token))
+                .map(|y| y.min.clone())
+                .sum();
+            let bps = (total > BigUint::default())
+                .then(|| {
+                    u32::try_from(&((x.min.clone() * 1_000_000u32 + &total / 2u32) / &total)).ok()
+                })
+                .flatten();
+            (x.token.clone(), x.min.clone(), x.recipient.clone(), bps)
+        })
+        .collect()
 }
 
 fn ux_order(ux: Ux, w: &Value) -> UxOrder {
@@ -1195,6 +1627,7 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
             format!("{} of token {}", amount(&o.input_max, 256), o.input_token),
         ),
     ];
+    rows.extend(s.units_row("Gives at most", &o.input_token, &o.input_max, 256));
     if o.input_start != o.input_max {
         rows.push(row(
             "Gives at first",
@@ -1209,12 +1642,14 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
         ));
     }
     for (i, out) in o.outputs.iter().enumerate() {
+        let label = if o.outputs.len() > 1 {
+            format!("Output {}", i + 1)
+        } else {
+            "Output".into()
+        };
+        let units = s.units_row(&label, &out.token, &out.min, 256);
         rows.push(row(
-            if o.outputs.len() > 1 {
-                format!("Output {}", i + 1)
-            } else {
-                "Output".into()
-            },
+            label,
             format!(
                 "at least {} of token {} to {}{}",
                 amount(&out.min, 256),
@@ -1227,6 +1662,7 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
                 }
             ),
         ));
+        rows.extend(units);
     }
     if o.outputs.is_empty() {
         rows.push(row("Outputs", "none"));
@@ -1331,8 +1767,35 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
             }
         )
     };
-    s.grant("UniswapX order", rows, meaning, &rests_on);
+    // An order the reactor rejects: what the signature literally is, the
+    // signed Permit2 transfer, stated with the order.
+    let (signed_token, signed_amount) = (m.addr("permitted.token"), m.uint("permitted.amount"));
     if !rejected.is_empty() {
+        rows.push(row(
+            "Signed transfer",
+            format!(
+                "up to {} of token {signed_token}",
+                amount(&signed_amount, 256)
+            ),
+        ));
+        rows.extend(s.units_row("Signed transfer", &signed_token, &signed_amount, 256));
+    }
+    s.grant("UniswapX order", rows, meaning.clone(), &rests_on);
+    if !rejected.is_empty() {
+        let (moved, scaled) = s.units_amount(&signed_token, &signed_amount, 256);
+        s.gist.push(
+            GistItem::new(
+                GistKind::AllowOnce,
+                in_units(Basis::Inference, scaled),
+                GistSection::SignatureGrants,
+                "UniswapX order",
+            )
+            .asset(gist::token_at(&signed_token))
+            .amount(moved.at_most())
+            .party(gist::party_at(&spender, GistRole::Spender))
+            .usable_until(gist_time(&m.uint("deadline"), 256))
+            .account(whose_account(&o.swapper, m)),
+        );
         s.risk(
             "The reactor cannot fill this order as signed",
             format!(
@@ -1341,6 +1804,58 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
                 capitalize(&rejected.join("; "))
             ),
             Basis::Inference,
+        );
+        // Not an order that can execute: no item says it is one.
+        s.gist_gaps.extend(s.risks.last().cloned());
+    } else {
+        // What the signer is paid at least: its one output, or the order's
+        // one output to someone else; several are not reduced to one leg.
+        let mut scaled = false;
+        let mut leg = |x: &UxOutput| {
+            let (a, in_token) = s.units_amount(&x.token, &x.min, 256);
+            scaled |= in_token;
+            GistLeg {
+                asset: Some(gist::token_at(&x.token)),
+                amount: Some(a.at_least()),
+                party: if m.is_signer(&x.recipient) {
+                    None
+                } else {
+                    gist::party_at(&x.recipient, GistRole::Recipient)
+                },
+            }
+        };
+        let to_signer: Vec<&UxOutput> = o
+            .outputs
+            .iter()
+            .filter(|x| m.is_signer(&x.recipient))
+            .collect();
+        let counter = match (to_signer.as_slice(), o.outputs.as_slice()) {
+            ([one], _) => Some(leg(one)),
+            ([], [one]) => Some(leg(one)),
+            _ => None,
+        };
+        let (given, given_scaled) = s.units_amount(&o.input_token, &o.input_max, 256);
+        if counter.is_none() && !o.outputs.is_empty() {
+            s.gist_gaps.push(Finding {
+                title: "What the order pays, address by address".into(),
+                detail: meaning,
+                basis: Basis::Inference,
+                typed: None,
+            });
+        }
+        s.gist.push(
+            GistItem::new(
+                GistKind::Order,
+                in_units(Basis::Inference, scaled || given_scaled),
+                GistSection::SignatureGrants,
+                "UniswapX order",
+            )
+            .asset(gist::token_at(&o.input_token))
+            .amount(given.at_most())
+            .party(gist::party_at(&spender, GistRole::Spender))
+            .until(gist_time(&o.deadline, 256))
+            .counter(counter)
+            .account(whose_account(&o.swapper, m)),
         );
     }
     if !m.is_signer(&o.swapper) {
@@ -1553,6 +2068,60 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
             format!("paid by the Safe to {receiver}: {refund}"),
         ));
     }
+    let safe_basis = rows[0].basis.clone();
+    let value_wei = m.uint("value");
+    // The same value in the coin's own unit (18 decimals on every chain),
+    // as a transaction's "Value" fact states it.
+    let chain = domain.get("chainId").and_then(value::chain_id);
+    let coins = value::with_decimals(&num_bigint::BigInt::from(value_wei.clone()), 18);
+    if value_wei > BigUint::default() {
+        let at = rows
+            .iter()
+            .position(|r| r.label == "Value (wei)")
+            .map_or(rows.len(), |i| i + 1);
+        rows.insert(
+            at,
+            row(
+                "Value",
+                format!("{coins} {}", super::report::native_coin(chain)),
+            ),
+        );
+    }
+    let mut item = GistItem::new(
+        GistKind::Execute,
+        gist::weakest(safe_basis, &Basis::Inference),
+        GistSection::SignatureGrants,
+        "Safe transaction approval",
+    )
+    .party(gist::party_at(&to, GistRole::Target))
+    // The Safe, where the request names it (an export may not).
+    .account(value::address(&safe).map(|a| value::checksum(&a)));
+    if value_wei > BigUint::default() {
+        item = item
+            .asset(gist::native((chain == Some(1)).then_some("ETH")))
+            .amount(gist::amount(coins));
+    }
+    item.operation = Some(if delegate {
+        gist::GistOperation::DelegateCall
+    } else {
+        gist::GistOperation::Call
+    });
+    item.account_kind = Some(gist::AccountKind::Safe);
+    s.gist.push(item);
+    // A MultiSend batch, DELEGATECALLed: each call it holds, as decoded.
+    let mut nested_delegate: Vec<String> = Vec::new();
+    if delegate && let Some(calls) = multisend_calls(&raw) {
+        let coin = super::report::native_coin(chain);
+        let safe_at = value::address(&safe);
+        for (k, c) in calls.iter().enumerate() {
+            rows.push(batch_row(k, c, safe_at, coin));
+            // A DELEGATECALL inside the batch to code elume's tables do not
+            // list as a library: that code runs as the Safe.
+            if c.0 == 1 && super::identity::known(chain, &c.1).is_none() {
+                nested_delegate.push(value::hex(&c.1));
+            }
+        }
+    }
     s.grant(
         "Safe transaction approval",
         rows,
@@ -1569,11 +2138,32 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
         ),
         "the Safe at the verifying address is a Safe 1.1.1 or later, as published",
     );
+    if !nested_delegate.is_empty() {
+        s.signed_risk(
+            "A call in the batch is a DELEGATECALL",
+            format!(
+                "The batch DELEGATECALLs {}: that code runs as the Safe itself, with full control of its storage and \
+                 assets; it is not a library elume's tables list.",
+                nested_delegate.join(", ")
+            ),
+        );
+        if let Some(f) = s.risks.last_mut() {
+            f.typed = Some(super::StatementDetail::DelegatecallTargets {
+                targets: nested_delegate
+                    .iter()
+                    .filter_map(|t| value::address(t).map(|a| value::checksum(&a)))
+                    .collect(),
+            });
+        }
+        s.gist_gaps.extend(s.risks.last().cloned());
+    }
     if delegate {
         s.signed_risk(
             "DELEGATECALL",
             format!("The code at {to} would run as the Safe itself, with full control of its storage and assets."),
         );
+        // The Safe does not call the target: its code runs as the Safe.
+        s.gist_gaps.extend(s.risks.last().cloned());
         // A token call's selector on a DELEGATECALL: what reads as a transfer
         // or an approval runs the target's own code as the Safe (Bybit's
         // stolen signatures, February 2025, had this shape).
@@ -1604,9 +2194,10 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
         );
     }
     // What the Safe's own call grants (an approval, an ownership change…).
-    if !delegate && let (Some(target), Some(safe_at)) = (value::address(&to), value::address(&safe))
-    {
-        let scan = super::permissions::scan(target, &raw, Some(safe_at));
+    if !delegate && let Some(target) = value::address(&to) {
+        // The Safe as sender, or none named (an export without `safe`).
+        let scan =
+            super::permissions::scan(target, &raw, Some(value::address(&safe).unwrap_or([0; 20])));
         s.risks.extend(scan.risks);
         s.effects.extend(scan.effects);
     }
@@ -1701,6 +2292,42 @@ pub(crate) fn safe_call(json: &str) -> Option<SafeCall> {
     })
 }
 
+/// [`safe_call`], also for a SafeTx whose domain names no Safe (an export
+/// without `safe`): `safe` is then the zero address, which names none.
+pub(crate) fn safe_call_any(json: &str) -> Option<SafeCall> {
+    let typed: Value = serde_json::from_str(json).ok()?;
+    let hashes = eip712::hash(&typed).ok()?;
+    if hashes.primary_type.as_deref().and_then(Format::of) != Some(Format::SafeTx) {
+        return None;
+    }
+    let (domain, m) = (&typed["domain"], &typed["message"]);
+    let operation = uint(&m["operation"]);
+    if operation > BigUint::from(1u8) {
+        return None;
+    }
+    Some(SafeCall {
+        chain_id: domain.get("chainId").and_then(value::chain_id),
+        safe: address_of(&domain["verifyingContract"]).unwrap_or([0; 20]),
+        to: address_of(&m["to"])?,
+        value: uint(&m["value"]),
+        data: m["data"]
+            .as_str()
+            .and_then(value::decode_hex)
+            .unwrap_or_default(),
+        delegate: operation == BigUint::from(1u8),
+        reverts_whole: uint(&m["safeTxGas"]) == BigUint::default()
+            && uint(&m["gasPrice"]) == BigUint::default(),
+        refund: uint(&m["gasPrice"]) > BigUint::default(),
+        safe_tx_gas: uint(&m["safeTxGas"]),
+        base_gas: uint(&m["baseGas"]),
+        gas_price: uint(&m["gasPrice"]),
+        gas_token: address_of(&m["gasToken"])?,
+        refund_receiver: address_of(&m["refundReceiver"])?,
+        nonce: uint(&m["nonce"]),
+        digest: hashes.digest,
+    })
+}
+
 fn seaport_item(item: &Value, consideration: bool) -> String {
     let kind = match u8::try_from(&uint(&item["itemType"])) {
         Ok(0) => "native coin (ETH on Ethereum)",
@@ -1739,6 +2366,61 @@ fn seaport_item(item: &Value, consideration: bool) -> String {
         out.push_str(&format!(", to {}", addr(&item["recipient"])));
     }
     out
+}
+
+/// A Seaport item as the gist's asset and amount, from the numbers
+/// [`seaport_item`] shows: an offered item that changes over time at its
+/// most, a paid one at its least.
+/// An ERC-20 item that does not change over time: its one amount can be
+/// stated in the token's units.
+fn seaport_units(item: &Value) -> Option<(String, BigUint)> {
+    let fixed = uint(&item["startAmount"]) == uint(&item["endAmount"]);
+    (matches!(u8::try_from(&uint(&item["itemType"])), Ok(1)) && fixed)
+        .then(|| (addr(&item["token"]), uint(&item["startAmount"])))
+}
+
+fn seaport_leg(
+    item: &Value,
+    mainnet: bool,
+    paid: bool,
+    s: &Out,
+) -> (gist::GistAsset, Option<gist::GistAmount>, bool) {
+    if let Some((token, n)) = seaport_units(item) {
+        let (a, scaled) = s.units_amount(&token, &n, 256);
+        return (gist::token_at(&token), Some(a), scaled);
+    }
+    let (start, end) = (uint(&item["startAmount"]), uint(&item["endAmount"]));
+    let decays = start != end;
+    let n = if paid {
+        start.clone().min(end.clone())
+    } else {
+        start.clone().max(end.clone())
+    };
+    let bound = |a: gist::GistAmount| match (decays, paid) {
+        (false, _) => a,
+        (true, true) => a.at_least(),
+        (true, false) => a.at_most(),
+    };
+    let token = gist::token_at(&addr(&item["token"]));
+    let id = uint(&item["identifierOrCriteria"]);
+    match u8::try_from(&uint(&item["itemType"])) {
+        Ok(0) => (
+            gist::native(mainnet.then_some("ETH")),
+            Some(bound(gist::amount(scaled(&n, 18)))),
+            false,
+        ),
+        Ok(2) => (token.id(id), None, false),
+        Ok(3) => (
+            token.id(id),
+            Some(bound(gist::amount(n.to_string()).raw(true))),
+            false,
+        ),
+        _ => (
+            token,
+            Some(bound(gist::amount(n.to_string()).raw(true))),
+            false,
+        ),
+    }
 }
 
 fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
@@ -1791,22 +2473,91 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
         row("Counter", m.uint("counter").to_string()),
     ];
     for (i, item) in offer.iter().enumerate() {
-        rows.push(row(format!("Gives {}", i + 1), seaport_item(item, false)));
+        let label = format!("Gives {}", i + 1);
+        let units = seaport_units(item).and_then(|(t, n)| s.units_row(&label, &t, &n, 256));
+        rows.push(row(label, seaport_item(item, false)));
+        rows.extend(units);
     }
     for (i, item) in consideration.iter().enumerate() {
-        rows.push(row(
-            format!("Must be paid {}", i + 1),
-            seaport_item(item, true),
-        ));
+        let label = format!("Must be paid {}", i + 1);
+        let units = seaport_units(item).and_then(|(t, n)| s.units_row(&label, &t, &n, 256));
+        rows.push(row(label, seaport_item(item, true)));
+        rows.extend(units);
     }
     s.grant(
         "Seaport order",
         rows,
-        "Whoever fulfils the order while it is valid (anyone, unless the order type restricts it) receives every \
-         offered item from the offerer, provided each consideration item is paid to its recipient in the same \
-         fulfilment.",
+        if matches!(u8::try_from(&m.uint("orderType")), Ok(2 | 3)) {
+            format!(
+                "The offerer, or whoever the zone {} approves, may fulfil the order while it is valid (a restricted \
+                 order, as Seaport defines FULL_RESTRICTED and PARTIAL_RESTRICTED) and receives every offered item \
+                 from the offerer, provided each consideration item is paid to its recipient in the same fulfilment.",
+                m.addr("zone")
+            )
+        } else {
+            "Whoever fulfils the order while it is valid (anyone: the order type does not restrict it) receives every \
+             offered item from the offerer, provided each consideration item is paid to its recipient in the same \
+             fulfilment."
+                .to_owned()
+        },
         if canonical { "the verifying contract is Seaport, as published" } else { "the verifying contract behaves as Seaport does, which is not the case here (see the risks)" },
     );
+    let mainnet = domain.get("chainId").and_then(value::chain_id) == Some(1);
+    let returned: Vec<&Value> = consideration
+        .iter()
+        .filter(|c| addr(&c["recipient"]) == offerer)
+        .collect();
+    // What comes back is the whole order's: one leg only for one item given.
+    let mut back_scaled = false;
+    // One item paid to the offerer: what comes back, for all that is given
+    // together where several are (set on the group, if they form one).
+    let counter = match returned.as_slice() {
+        [one] => {
+            let (asset, amount, scaled) = seaport_leg(one, mainnet, true, s);
+            back_scaled = scaled;
+            Some(GistLeg {
+                asset: Some(asset),
+                amount,
+                party: None,
+            })
+        }
+        _ => None,
+    };
+    if returned.len() > 1 {
+        s.gist_gaps.push(Finding {
+            title: "What comes back for each item given".into(),
+            detail: format!(
+                "The order gives {} item(s) together for {} item(s) paid to the offerer: what comes back is not \
+                 split between what is given, so it is listed in the order above, not with each item here.",
+                offer.len(),
+                returned.len()
+            ),
+            basis: Basis::inconclusive("not reduced to the summary's items"),
+            typed: None,
+        });
+    }
+    for item in &offer {
+        let (asset, amount, scaled) = seaport_leg(item, mainnet, false, s);
+        let mut it = GistItem::new(
+            GistKind::Order,
+            in_units(Basis::Inference, scaled || back_scaled),
+            GistSection::SignatureGrants,
+            "Seaport order",
+        )
+        .asset(asset)
+        .until(gist_time(&m.uint("endTime"), 256))
+        .counter(counter.clone())
+        .party(gist::party_at(
+            &addr(&domain["verifyingContract"]),
+            GistRole::Via,
+        ))
+        .account(whose_account(&offerer, m));
+        it.counter_for_all = offer.len() > 1 && counter.is_some();
+        if let Some(a) = amount {
+            it = it.amount(a);
+        }
+        s.gist.push(it);
+    }
     let to_offerer = consideration
         .iter()
         .any(|c| addr(&c["recipient"]) == offerer);
@@ -1857,7 +2608,21 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
                 "{} consideration item(s) go to {} rather than the offerer (fees and royalties look like this; so \
                  does a diversion).",
                 others.len(),
-                others.join(", ")
+                {
+                    // Each recipient once, with how many items go to it.
+                    let mut distinct: Vec<(String, usize)> = Vec::new();
+                    for o in &others {
+                        match distinct.iter_mut().find(|(a, _)| a == o) {
+                            Some((_, n)) => *n += 1,
+                            None => distinct.push((o.clone(), 1)),
+                        }
+                    }
+                    distinct
+                        .iter()
+                        .map(|(a, n)| if *n == 1 { a.clone() } else { format!("{a} ({n} items)") })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
             ),
         );
     }
@@ -1909,14 +2674,74 @@ fn cow(m: &Msg, domain: &Value, s: &mut Out) {
         m.uint("buyAmount"),
         m.uint("feeAmount"),
     );
+    let to = if receiver == zero {
+        "the owner"
+    } else {
+        &receiver
+    };
+    let meaning = match kind.as_str() {
+        "sell" => format!(
+            "Solvers can settle this order until it expires: up to {sell_amount} of {sell} (plus up to {fee} \
+             fee) is sold for at least {buy_amount} of {buy}, paid to {to}."
+        ),
+        "buy" => format!(
+            "Solvers can settle this order until it expires: exactly {buy_amount} of {buy} is bought, paid to \
+             {to}, for at most {sell_amount} of {sell} (plus up to {fee} fee)."
+        ),
+        _ => format!(
+            "The order's kind is \"{kind}\", neither sell nor buy: the settlement contract rejects it."
+        ),
+    };
+    let (sold, sell_scaled) = s.units_amount(&sell, &sell_amount, 256);
+    let (buy_leg, buy_scaled) = s.units_amount(&buy, &buy_amount, 256);
+    if kind == "sell" || kind == "buy" {
+        let counter = GistLeg {
+            asset: Some(gist::token_at(&buy)),
+            amount: Some(if kind == "sell" {
+                buy_leg.at_least()
+            } else {
+                buy_leg
+            }),
+            party: if receiver == zero || m.is_signer(&receiver) {
+                None
+            } else {
+                gist::party_at(&receiver, GistRole::Recipient)
+            },
+        };
+        let mut it = GistItem::new(
+            GistKind::Order,
+            in_units(Basis::Inference, sell_scaled || buy_scaled),
+            GistSection::SignatureGrants,
+            "CoW Protocol order",
+        )
+        .asset(gist::token_at(&sell))
+        .until(gist_time(&m.uint("validTo"), 32))
+        .counter(Some(counter));
+        // A fee on top of the sell amount: the sell leg is not one number.
+        if fee == BigUint::default() {
+            it = it.amount(sold.at_most());
+        } else {
+            s.gist_gaps.push(Finding {
+                title: "How much the order sells, with its fee".into(),
+                detail: meaning.clone(),
+                basis: Basis::Inference,
+                typed: None,
+            });
+        }
+        s.gist.push(it);
+    }
+    let mut rows = vec![
+        row("Kind", &kind),
+        row("Sell token", &sell),
+        row("Sell amount", amount(&sell_amount, 256)),
+    ];
+    rows.extend(s.units_row("Sell amount", &sell, &sell_amount, 256));
+    rows.push(row("Buy token", &buy));
+    rows.push(row("Buy amount", amount(&buy_amount, 256)));
+    rows.extend(s.units_row("Buy amount", &buy, &buy_amount, 256));
     s.grant(
         "CoW Protocol order",
-        vec![
-            row("Kind", &kind),
-            row("Sell token", &sell),
-            row("Sell amount", amount(&sell_amount, 256)),
-            row("Buy token", &buy),
-            row("Buy amount", amount(&buy_amount, 256)),
+        [rows, vec![
             row("Fee amount", fee.to_string()),
             row("Proceeds to", if receiver == zero { "the order's owner (receiver 0)".to_owned() } else { receiver.clone() }),
             row("Valid until", time(&m.uint("validTo"), 32)),
@@ -1927,20 +2752,8 @@ fn cow(m: &Msg, domain: &Value, s: &mut Out) {
                 m.message["buyTokenBalance"].as_str().unwrap_or("?")
             )),
             row("App data", m.message["appData"].as_str().unwrap_or("?")),
-        ],
-        match kind.as_str() {
-            "sell" => format!(
-                "Solvers can settle this order until it expires: up to {sell_amount} of {sell} (plus up to {fee} \
-                 fee) is sold for at least {buy_amount} of {buy}, paid to {}.",
-                if receiver == zero { "the owner" } else { &receiver }
-            ),
-            "buy" => format!(
-                "Solvers can settle this order until it expires: exactly {buy_amount} of {buy} is bought, paid to \
-                 {}, for at most {sell_amount} of {sell} (plus up to {fee} fee).",
-                if receiver == zero { "the owner" } else { &receiver }
-            ),
-            _ => format!("The order's kind is \"{kind}\", neither sell nor buy: the settlement contract rejects it."),
-        },
+        ]].concat(),
+        meaning,
         if canonical { "the verifying contract is CoW Protocol's settlement contract, as published (GPv2Order)" } else { "the verifying contract behaves as CoW Protocol's does, which is not the case here (see the risks)" },
     );
     if receiver != zero && !m.is_signer(&receiver) {
@@ -1995,17 +2808,30 @@ fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
     .collect();
     let rests_on = "the verifying contract is 1inch's router and its maker traits are laid out as the protocol's \
                     published MakerTraitsLib says (read from its source, not checked against the deployed code)";
+    let (making, taking) = (m.uint("makingAmount"), m.uint("takingAmount"));
+    let (maker_asset, taker_asset) = (m.addr("makerAsset"), m.addr("takerAsset"));
+    let mut legs = vec![row("Maker", &maker)];
+    legs.push(row(
+        "Gives",
+        format!("{} of {}", amount(&making, 256), maker_asset),
+    ));
+    legs.extend(s.units_row("Gives", &maker_asset, &making, 256));
+    legs.push(row(
+        "For",
+        format!("{} of {}", amount(&taking, 256), taker_asset),
+    ));
+    legs.extend(s.units_row("For", &taker_asset, &taking, 256));
+    let (gives, gives_scaled) = s.units_amount(&maker_asset, &making, 256);
+    let (asks, asks_scaled) = s.units_amount(&taker_asset, &taking, 256);
     s.grant(
         "1inch limit order",
-        vec![
-            row("Maker", &maker),
-            row("Gives", format!("{} of {}", amount(&m.uint("makingAmount"), 256), m.addr("makerAsset"))),
-            row("For", format!("{} of {}", amount(&m.uint("takingAmount"), 256), m.addr("takerAsset"))),
+        [legs, vec![
             row("Proceeds to", if receiver == zero { "the maker (receiver 0)".to_owned() } else { receiver.clone() }),
             Fact {
                 label: "Expires".into(),
                 value: if expiration == BigUint::default() { "never (expiration 0)".into() } else { time(&expiration, 40) },
                 basis: Basis::Inference,
+                typed: None,
             },
             Fact {
                 label: "Who can fill".into(),
@@ -2015,13 +2841,15 @@ fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
                     format!("only an address ending in {:020x}", sender)
                 },
                 basis: Basis::Inference,
+                typed: None,
             },
             Fact {
                 label: "Flags".into(),
                 value: if flags.is_empty() { "none".into() } else { flags.join(", ") },
                 basis: Basis::Inference,
+                typed: None,
             },
-        ],
+        ]].concat(),
         if flag(249) {
             "Whoever may fill the order (see above) can, until it expires, take the maker's asset in exchange for the \
              taker's; the order has an extension, which can change the amounts, so the signed rate is not a bound \
@@ -2031,6 +2859,31 @@ fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
              taker's, at the signed rate; partial fills take a proportional part unless the order forbids them."
         },
         if canonical { rests_on } else { "the verifying contract behaves as 1inch's router does, which is not the case here (see the risks)" },
+    );
+    s.gist.push(
+        GistItem::new(
+            GistKind::Order,
+            in_units(Basis::Inference, gives_scaled || asks_scaled),
+            GistSection::SignatureGrants,
+            "1inch limit order",
+        )
+        .asset(gist::token_at(&maker_asset))
+        .amount(gives)
+        .until(if expiration == BigUint::default() {
+            gist::until("never (expiration 0)", true)
+        } else {
+            gist_time(&expiration, 40)
+        })
+        .counter(Some(GistLeg {
+            asset: Some(gist::token_at(&taker_asset)),
+            amount: Some(asks),
+            party: if receiver == zero || m.is_signer(&receiver) {
+                None
+            } else {
+                gist::party_at(&receiver, GistRole::Recipient)
+            },
+        }))
+        .account(whose_account(&maker, m)),
     );
     if receiver != zero && !m.is_signer(&receiver) {
         s.signed_risk(
@@ -2051,6 +2904,8 @@ fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
             "The order carries an extension or interaction calls (committed in its salt); what they do is not \
              interpreted here.",
         );
+        // The signed amounts are then not a bound: said with the order.
+        s.gist_gaps.extend(s.unknowns.last().cloned());
     }
     not_signer_owner(&maker, m, "maker", s);
     s.unknown(
@@ -2118,7 +2973,32 @@ enum Read {
     SeaportCounter {
         signed: BigUint,
     },
+    /// `isApprovedForAll(offerer, operator)` at an offered collection: may
+    /// Seaport (or its conduit) move the offered items.
+    NftOperator {
+        collection: [u8; 20],
+        operator: String,
+    },
+    /// `ownerOf(id)` at an offered ERC-721 collection: does the offerer own
+    /// the item it offers.
+    NftOwner {
+        collection: [u8; 20],
+        id: BigUint,
+        offerer: [u8; 20],
+    },
 }
+
+/// OpenSea's conduit key, and the conduit it names (the address Seaport
+/// moves items through for orders signed with it).
+const OPENSEA_CONDUIT_KEY: &str =
+    "0x0000007b02230091a7ed01230072f7006a004d60a8d4e71d599b8104250f0000";
+const OPENSEA_CONDUIT: [u8; 20] = [
+    0x1e, 0x00, 0x49, 0x78, 0x3f, 0x00, 0x8a, 0x00, 0x85, 0x19, 0x3e, 0x00, 0x00, 0x3d, 0x00, 0xcd,
+    0x54, 0x00, 0x3c, 0x71,
+];
+
+/// At most this many collections' approvals are read for one order.
+const MAX_COLLECTIONS: usize = 8;
 
 /// The selector of a function signature, computed here.
 fn selector(signature: &str) -> Vec<u8> {
@@ -2165,6 +3045,12 @@ impl PlanBuilder {
         if !self.plan.accounts.contains(&a) {
             self.plan.accounts.push(a);
             self.plan.roles.push(role.into());
+        }
+    }
+    /// An NFT collection's own symbol, read once.
+    fn symbol(&mut self, t: [u8; 20]) {
+        if !self.plan.reads.contains(&Read::Symbol(t)) {
+            self.call(t, "symbol()", &[], Read::Symbol(t));
         }
     }
     fn token(&mut self, t: [u8; 20]) {
@@ -2217,6 +3103,45 @@ pub(crate) fn cow_app_data(json: &str, fallback: Option<u64>) -> Option<([u8; 32
         .and_then(value::chain_id)
         .or(fallback);
     Some((signed, chain))
+}
+
+/// For calls (a transaction, a batch): the accounts their data grants to or
+/// sends to (a spender, an operator, a recipient), whose code to read, as
+/// a signature's spender's is. `None` when the data names none.
+pub(crate) fn parties_plan(
+    calls: &[(Option<&str>, Option<&str>, bool)],
+    sender: Option<&str>,
+    chain: Option<u64>,
+) -> Option<ChainPlan> {
+    let chain_id = chain?;
+    let sender = sender.and_then(value::address);
+    let mut plan = ChainPlan {
+        chain_id,
+        signer: sender.unwrap_or([0; 20]),
+        calls: Vec::new(),
+        reads: Vec::new(),
+        accounts: Vec::new(),
+        roles: Vec::new(),
+        deadlines: Vec::new(),
+    };
+    for (to, data, valued) in calls {
+        let data = data.and_then(value::decode_hex).unwrap_or_default();
+        let Some(to) = to.and_then(value::address) else {
+            continue;
+        };
+        // ETH sent with no call: the recipient is the party.
+        if *valued && data.is_empty() && !plan.accounts.contains(&to) && Some(to) != sender {
+            plan.accounts.push(to);
+            plan.roles.push(format!("Party {}", value::hex(&to)));
+        }
+        for t in super::permissions::scan(to, &data, sender).touches {
+            if !plan.accounts.contains(&t.to) && Some(t.to) != sender && t.to != [0; 20] {
+                plan.accounts.push(t.to);
+                plan.roles.push(format!("Party {}", value::hex(&t.to)));
+            }
+        }
+    }
+    (!plan.accounts.is_empty()).then_some(plan)
 }
 
 /// What to read for this typed data, on its domain's chain (or `fallback`).
@@ -2362,6 +3287,20 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                     },
                 );
             }
+            // A UniswapX order's outputs: what it pays, in their units too.
+            if let Format::UniswapX(_) = format {
+                let w = &m["witness"];
+                for o in w["outputs"]
+                    .as_array()
+                    .into_iter()
+                    .chain(w["baseOutputs"].as_array())
+                    .flatten()
+                {
+                    if let Some(t) = address_of(&o["token"]) {
+                        b.token(t);
+                    }
+                }
+            }
             let nonce = uint(&m["nonce"]);
             let bit = u32::try_from(&nonce & BigUint::from(255u8)).unwrap_or(0);
             b.call(
@@ -2390,6 +3329,39 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
             if let Some(to) = address_of(&m["to"]) {
                 b.account(to, "The call's target");
             }
+            // The other sides the Safe's call names (a transfer's recipient,
+            // a spender, a MultiSend batch's targets): their code, at most 8.
+            let data = m["data"]
+                .as_str()
+                .and_then(value::decode_hex)
+                .unwrap_or_default();
+            let mut parties: Vec<[u8; 20]> = Vec::new();
+            let scan_call = |to: [u8; 20], data: &[u8], parties: &mut Vec<[u8; 20]>| {
+                for t in super::permissions::scan(to, data, Some(safe)).touches {
+                    if !parties.contains(&t.to) && t.to != safe && t.to != [0; 20] {
+                        parties.push(t.to);
+                    }
+                }
+            };
+            if let Some(to) = address_of(&m["to"]) {
+                match multisend_calls(&data) {
+                    Some(calls) => {
+                        for (_, target, value_wei, inner) in &calls {
+                            if inner.is_empty()
+                                && *value_wei > BigUint::default()
+                                && !parties.contains(target)
+                            {
+                                parties.push(*target);
+                            }
+                            scan_call(*target, inner, &mut parties);
+                        }
+                    }
+                    None => scan_call(to, &data, &mut parties),
+                }
+            }
+            for p in parties.into_iter().take(8) {
+                b.account(p, format!("Party {}", value::hex(&p)));
+            }
         }
         Format::Seaport => {
             let seaport = verifying?;
@@ -2409,13 +3381,73 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                 .flatten()
                 .chain(m["consideration"].as_array().into_iter().flatten())
             {
-                if matches!(u8::try_from(&uint(&item["itemType"])), Ok(1)) {
-                    b.token(address_of(&item["token"])?);
+                match u8::try_from(&uint(&item["itemType"])) {
+                    Ok(1) => b.token(address_of(&item["token"])?),
+                    // A collection: its symbol() alone, one read for each.
+                    Ok(2..=5) => b.symbol(address_of(&item["token"])?),
+                    _ => {}
                 }
             }
             for c in m["consideration"].as_array().into_iter().flatten() {
                 if let Some(r) = address_of(&c["recipient"]) {
                     b.account(r, format!("Recipient {}", value::hex(&r)));
+                }
+            }
+            // Who moves the offered items: Seaport itself (no conduit key),
+            // or OpenSea's conduit; another key's conduit is not known here.
+            let key = m["conduitKey"]
+                .as_str()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let operator = if uint(&m["conduitKey"]) == BigUint::default() {
+                Some((seaport, "Seaport"))
+            } else if key == OPENSEA_CONDUIT_KEY {
+                Some((OPENSEA_CONDUIT, "OpenSea's conduit"))
+            } else {
+                None
+            };
+            if let Some((op, name)) = operator {
+                let mut collections: Vec<[u8; 20]> = Vec::new();
+                for item in m["offer"].as_array().into_iter().flatten() {
+                    if matches!(u8::try_from(&uint(&item["itemType"])), Ok(2..=5))
+                        && let Some(c) = address_of(&item["token"])
+                        && !collections.contains(&c)
+                        && collections.len() < MAX_COLLECTIONS
+                    {
+                        collections.push(c);
+                    }
+                }
+                // Each offered ERC-721 item: whether the offerer owns it.
+                let mut owned = 0;
+                for item in m["offer"].as_array().into_iter().flatten() {
+                    if matches!(u8::try_from(&uint(&item["itemType"])), Ok(2))
+                        && let Some(c) = address_of(&item["token"])
+                        && owned < MAX_COLLECTIONS
+                    {
+                        let id = uint(&item["identifierOrCriteria"]);
+                        b.call(
+                            c,
+                            "ownerOf(uint256)",
+                            &[word_uint(&id)],
+                            Read::NftOwner {
+                                collection: c,
+                                id,
+                                offerer,
+                            },
+                        );
+                        owned += 1;
+                    }
+                }
+                for c in collections {
+                    b.call(
+                        c,
+                        "isApprovedForAll(address,address)",
+                        &[word_address(offerer), word_address(op)],
+                        Read::NftOperator {
+                            collection: c,
+                            operator: name.into(),
+                        },
+                    );
                 }
             }
             b.deadline("The order's end time", uint(&m["endTime"]), 256);
@@ -2494,7 +3526,7 @@ fn addresses(answer: Option<&Vec<u8>>) -> Option<Vec<[u8; 20]>> {
 }
 
 /// A raw amount in the token's own units, when it reported its decimals.
-fn scaled(n: &BigUint, decimals: u32) -> String {
+pub(super) fn scaled(n: &BigUint, decimals: u32) -> String {
     let s = n.to_string();
     let d = decimals as usize;
     if d == 0 {
@@ -2511,11 +3543,13 @@ fn scaled(n: &BigUint, decimals: u32) -> String {
 }
 
 /// Why nothing is read on chain for this signature.
-pub(crate) fn chain_skipped(section: &SignatureSection) -> ChainView {
+pub(crate) fn chain_skipped(section: &SignatureSection, signer_known: bool) -> ChainView {
     ChainView {
         status: super::contracts::SectionStatus::Done,
         skipped: Some(if section.grants.is_empty() {
             "the format is not one elume interprets, or its digest could not be computed".into()
+        } else if !signer_known {
+            "the request does not name its signer, whose state these reads are about".into()
         } else {
             "the request names no chain: enter a chain ID above and inspect again".into()
         }),
@@ -2540,8 +3574,89 @@ fn answers(r: &Read) -> &'static [&'static str] {
         }
         Read::SafeOwners | Read::SafeThreshold => &["Who owns the Safe"],
         Read::SeaportCounter { .. } => &["Whether the counter is current"],
+        Read::NftOperator { .. } | Read::NftOwner { .. } => &["Whether the items can move"],
         _ => &[],
     }
+}
+
+/// Each token read: its symbol and decimals, as it answered them.
+pub(crate) type TokenRead = ([u8; 20], Option<String>, Option<u32>);
+
+fn read_tokens(plan: &ChainPlan, read: &simulate::StateRead) -> Vec<TokenRead> {
+    let mut tokens: Vec<TokenRead> = Vec::new();
+    for (r, a) in plan.reads.iter().zip(&read.answers) {
+        match r {
+            Read::Symbol(t) => tokens.push((*t, a.as_deref().and_then(simulate::abi_string), None)),
+            Read::Decimals(t) => {
+                if let Some(entry) = tokens.iter_mut().find(|(x, ..)| x == t) {
+                    entry.2 = word(a.as_ref(), 0)
+                        .and_then(|d| u32::try_from(d).ok())
+                        .filter(|d| *d <= 77);
+                }
+            }
+            _ => {}
+        }
+    }
+    tokens
+}
+
+/// A restricted Seaport order's zone (order type 2 or 3, a zone other than
+/// the zero address): the account whose code approves other fulfillers.
+pub(crate) fn restricted_zone(c: &super::Classified) -> Option<[u8; 20]> {
+    let crate::sign_request::SignRequest::TypedData(td) = &c.request else {
+        return None;
+    };
+    let v: Value = serde_json::from_str(&td.json).ok()?;
+    if v.get("primaryType").and_then(Value::as_str) != Some("OrderComponents") {
+        return None;
+    }
+    let m = v.get("message")?;
+    if !matches!(u8::try_from(&uint(&m["orderType"])), Ok(2 | 3)) {
+        return None;
+    }
+    address_of(&m["zone"]).filter(|z| *z != [0u8; 20])
+}
+
+/// The chain view's findings about one token (Permit2 not approved on it):
+/// (token, title), from the same reads.
+pub(crate) fn token_findings(
+    plan: &ChainPlan,
+    read: &simulate::StateRead,
+) -> Vec<([u8; 20], &'static str)> {
+    let now = BigUint::from(read.timestamp);
+    let expired = plan.deadlines.iter().filter_map(|(label, n, bits)| {
+        let token = label.strip_prefix(ALLOWANCE_FOR).and_then(value::address)?;
+        (*n < now && *n != max_of(*bits) && !never(n)).then_some((token, ALLOWANCE_EXPIRED))
+    });
+    let mut out: Vec<([u8; 20], &'static str)> = expired.collect();
+    out.extend(
+        plan.reads
+            .iter()
+            .zip(&read.answers)
+            .filter_map(|(r, a)| match r {
+                Read::Allowance {
+                    token,
+                    spender_name,
+                } if spender_name == "Permit2"
+                    && word(a.as_ref(), 0) == Some(BigUint::default()) =>
+                {
+                    Some((*token, "Permit2 cannot move this token yet"))
+                }
+                _ => None,
+            }),
+    );
+    out
+}
+
+/// A Permit2 batch item's own expiration, as its deadline is labelled.
+const ALLOWANCE_FOR: &str = "The allowance for ";
+/// The finding for an item whose own allowance expiration is past.
+pub(crate) const ALLOWANCE_EXPIRED: &str = "An allowance has already expired";
+
+/// The tokens the chain view states ("Token 0x…: USDC, 6 decimals"): each
+/// token's own answers.
+pub(crate) fn tokens(plan: &ChainPlan, read: &simulate::StateRead) -> Vec<TokenRead> {
+    read_tokens(plan, read)
 }
 
 /// The chain section for a plan and its read.
@@ -2572,6 +3687,7 @@ pub(crate) fn chain_view(
                     capitalize(e)
                 ),
                 basis: Basis::inconclusive(e.clone()),
+                typed: None,
             });
             return v;
         }
@@ -2617,6 +3733,7 @@ pub(crate) fn chain_view(
                 label: "Read at".into(),
                 value: pos.heading(&format!(" on chain {}", plan.chain_id)),
                 basis: basis.clone(),
+                typed: None,
             });
             // The block's earlier transactions: applied from the trace, or not.
             for (label, value, basis) in super::simulation::position_facts(pos, &rpc)
@@ -2627,6 +3744,9 @@ pub(crate) fn chain_view(
                     label: label.into(),
                     value,
                     basis,
+                    typed: (label == "Earlier in the block")
+                        .then(|| super::simulation::earlier_in_block(pos))
+                        .flatten(),
                 });
             }
         }
@@ -2634,23 +3754,11 @@ pub(crate) fn chain_view(
             label: "Read at".into(),
             value: format!("block {} on chain {}", read.block, plan.chain_id),
             basis: basis.clone(),
+            typed: None,
         }),
     }
     // Tokens first, so amounts can be shown in their units.
-    let mut tokens: Vec<([u8; 20], Option<String>, Option<u32>)> = Vec::new();
-    for (r, a) in plan.reads.iter().zip(&read.answers) {
-        match r {
-            Read::Symbol(t) => tokens.push((*t, a.as_deref().and_then(simulate::abi_string), None)),
-            Read::Decimals(t) => {
-                if let Some(entry) = tokens.iter_mut().find(|(x, ..)| x == t) {
-                    entry.2 = word(a.as_ref(), 0)
-                        .and_then(|d| u32::try_from(d).ok())
-                        .filter(|d| *d <= 77);
-                }
-            }
-            _ => {}
-        }
-    }
+    let tokens = read_tokens(plan, read);
     let token_basis = Basis::claim("the token's own symbol() and decimals(), read on chain");
     for (t, symbol, decimals) in &tokens {
         v.facts.push(Fact {
@@ -2662,15 +3770,22 @@ pub(crate) fn chain_view(
                 (None, None) => "answers neither symbol() nor decimals(): maybe not a token".into(),
             },
             basis: token_basis.clone(),
+            typed: None,
         });
     }
     let units = |t: &[u8; 20], n: &BigUint, bits: u32| -> String {
         if *n == max_of(bits) {
             return "unlimited".into();
         }
-        match tokens.iter().find(|(x, ..)| x == t) {
+        let shown = match tokens.iter().find(|(x, ..)| x == t) {
             Some((_, Some(s), Some(d))) => format!("{} {s}", scaled(n, *d)),
             _ => format!("{n} (raw units)"),
+        };
+        // The same threshold as every other amount of the report.
+        if unlimited(n) {
+            format!("{shown}: unlimited in effect (2^128 raw units or more)")
+        } else {
+            shown
         }
     };
     let finding = |v: &mut ChainView, title: &str, detail: String| {
@@ -2678,6 +3793,7 @@ pub(crate) fn chain_view(
             title: title.into(),
             detail,
             basis: basis.clone(),
+            typed: None,
         });
     };
 
@@ -2690,6 +3806,7 @@ pub(crate) fn chain_view(
                     label: "Nonce".into(),
                     value: format!("current: {current} is the next the token expects"),
                     basis: basis.clone(),
+                    typed: None,
                 }),
                 Some(current) if current > *signed => finding(&mut v, "The nonce is already used", format!(
                     "The token expects nonce {current}; this signature's nonce {signed} was used already, so it can no longer be submitted."
@@ -2706,8 +3823,12 @@ pub(crate) fn chain_view(
             {
                 Some(theirs) if theirs == computed => v.facts.push(Fact {
                     label: "Domain".into(),
-                    value: format!("matches the contract's own {getter}: the signature is for this contract on this chain"),
+                    value: format!(
+                        "matches the contract's own {getter}: the domain the request signs is the one this contract checks \
+                         (whether it binds a chain is the domain's own, stated above)"
+                    ),
                     basis: basis.clone(),
+                    typed: None,
                 }),
                 Some(theirs) => finding(&mut v, "The contract's domain differs", format!(
                     "The contract's {getter} is {}, not the {} computed from the request: a signature over this request \
@@ -2716,6 +3837,19 @@ pub(crate) fn chain_view(
                 )),
                 None => finding(&mut v, "No domain separator answered", format!("The contract does not answer {getter}.")),
             },
+            // No word answered (no code there, a call that returns
+            // nothing): the allowance is undetermined, never 0.
+            Read::Allowance { token, spender_name } if w0.is_none() => {
+                v.facts.push(Fact {
+                    label: format!("Current allowance to {spender_name}"),
+                    value: format!(
+                        "not determined: {} answers no allowance (an empty return)",
+                        value::hex(token)
+                    ),
+                    basis: basis.clone(),
+                    typed: None,
+                });
+            }
             Read::Allowance { token, spender_name } => {
                 let allowed = w0.unwrap_or_default();
                 if spender_name == "Permit2" && allowed == BigUint::default() {
@@ -2728,6 +3862,13 @@ pub(crate) fn chain_view(
                         label: format!("Current allowance to {spender_name}"),
                         value: format!("{} of {}", units(token, &allowed, 256), value::hex(token)),
                         basis: basis.clone(),
+                        typed: Some(super::StatementDetail::AllowanceAtBlock {
+                            spender: spender_name.to_string(),
+                            token: value::checksum(token),
+                            amount_raw: allowed.to_string(),
+                            expiration_unix: None,
+                            block: read.block,
+                        }),
                     });
                 }
             }
@@ -2743,9 +3884,16 @@ pub(crate) fn chain_view(
                             format!("{}, until {}", units(token, &amount, 160), time(&expiration, 48))
                         },
                         basis: basis.clone(),
+                        typed: Some(super::StatementDetail::AllowanceAtBlock {
+                            spender: p2.to_owned(),
+                            token: value::checksum(token),
+                            amount_raw: amount.to_string(),
+                            expiration_unix: Some(expiration.to_string()),
+                            block: read.block,
+                        }),
                     });
                     if nonce == *signed {
-                        v.facts.push(Fact { label: format!("{p2} nonce"), value: format!("current: {nonce}"), basis: basis.clone() });
+                        v.facts.push(Fact { label: format!("{p2} nonce"), value: format!("current: {nonce}"), basis: basis.clone(), typed: None });
                     } else if nonce > *signed {
                         finding(&mut v, "The nonce is already used", format!("{p2} expects nonce {nonce} for this token and spender; the signed nonce {signed} can no longer be used."));
                     } else {
@@ -2759,7 +3907,7 @@ pub(crate) fn chain_view(
                     if (bitmap >> *bit) & BigUint::from(1u8) == BigUint::from(1u8) {
                         finding(&mut v, "The nonce is already used", format!("{p2} has marked this signature's nonce as used: it can no longer be used."));
                     } else {
-                        v.facts.push(Fact { label: format!("{p2} nonce"), value: "unused".into(), basis: basis.clone() });
+                        v.facts.push(Fact { label: format!("{p2} nonce"), value: "unused".into(), basis: basis.clone(), typed: None });
                     }
                 }
             }
@@ -2769,6 +3917,7 @@ pub(crate) fn chain_view(
                         label: "Safe owners".into(),
                         value: owners.iter().map(|o| value::hex(o)).collect::<Vec<_>>().join(", "),
                         basis: basis.clone(),
+                        typed: None,
                     });
                     if !owners.contains(&plan.signer) {
                         finding(&mut v, "The signer is not an owner", format!(
@@ -2781,22 +3930,50 @@ pub(crate) fn chain_view(
             },
             Read::SafeThreshold => {
                 if let Some(t) = w0 {
-                    v.facts.push(Fact { label: "Safe threshold".into(), value: format!("{t} signature(s) needed"), basis: basis.clone() });
+                    v.facts.push(Fact { label: "Safe threshold".into(), value: format!("{t} signature(s) needed"), basis: basis.clone(), typed: None });
                 }
             }
             Read::SafeNonce { signed } => match w0 {
-                Some(n) if n == *signed => v.facts.push(Fact { label: "Safe nonce".into(), value: format!("current: {n}, the next transaction to execute"), basis: basis.clone() }),
+                Some(n) if n == *signed => v.facts.push(Fact { label: "Safe nonce".into(), value: format!("current: {n}, the next transaction to execute"), basis: basis.clone(), typed: None }),
                 Some(n) if n > *signed => finding(&mut v, "The nonce is already used", format!("The Safe's nonce is {n}: a transaction with nonce {signed} was executed already, so this one can no longer be.")),
                 Some(n) => finding(&mut v, "A later nonce", format!("The Safe's nonce is {n}: this transaction (nonce {signed}) can execute only after the ones before it.")),
                 None => {}
             },
             Read::SafeVersion => {
                 if let Some(version) = a.as_deref().and_then(simulate::abi_string) {
-                    v.facts.push(Fact { label: "Safe version".into(), value: version, basis: Basis::claim("the Safe's own VERSION(), read on chain") });
+                    v.facts.push(Fact { label: "Safe version".into(), value: version, basis: Basis::claim("the Safe's own VERSION(), read on chain"), typed: None });
                 }
             }
+            Read::NftOwner { collection, id, offerer } => {
+                match a.as_ref().filter(|a| a.len() == 32).map(|a| <[u8; 20]>::try_from(&a[12..]).unwrap_or_default()) {
+                    Some(owner) if owner == *offerer => {}
+                    Some(owner) => finding(&mut v, "The offerer does not own an offered item", format!(
+                        "{} #{id} belongs to {}, not the offerer: the order cannot be filled while it does.",
+                        value::hex(collection),
+                        value::hex(&owner)
+                    )),
+                    None => {}
+                }
+            }
+            Read::NftOperator { collection, operator } => match w0 {
+                Some(one) if one == BigUint::from(1u8) => v.facts.push(Fact {
+                    label: format!("Approval of {}", value::hex(collection)),
+                    value: format!("{operator} may move the offerer's items of this collection"),
+                    basis: basis.clone(),
+                    typed: None,
+                }),
+                Some(_) => finding(&mut v, "The order cannot be filled yet", format!(
+                    "The offerer has not approved {operator} on {}: the offered items cannot move until it does, so \
+                     the order cannot be filled as it stands.",
+                    value::hex(collection)
+                )),
+                None => finding(&mut v, "No approval answered", format!(
+                    "{} does not answer isApprovedForAll: whether the items can move is not known.",
+                    value::hex(collection)
+                )),
+            },
             Read::SeaportCounter { signed } => match w0 {
-                Some(c) if c == *signed => v.facts.push(Fact { label: "Seaport counter".into(), value: format!("current: {c}"), basis: basis.clone() }),
+                Some(c) if c == *signed => v.facts.push(Fact { label: "Seaport counter".into(), value: format!("current: {c}"), basis: basis.clone(), typed: None }),
                 Some(c) => finding(&mut v, "The order is cancelled", format!("The offerer's counter is {c}, not the signed {signed}: Seaport no longer accepts this order.")),
                 None => finding(&mut v, "No counter answered", "The verifying contract does not answer getCounter().".into()),
             },
@@ -2817,24 +3994,36 @@ pub(crate) fn chain_view(
                 "Permit2" | "The token" | "The Safe" | IMPOSTOR => {
                     Some("No contract at the verifying address")
                 }
-                // A recipient, a target or a receiver with no code is
-                // ordinary (someone's account): a fact, not a finding.
+                // A recipient, a target or a receiver with no code at the
+                // block: a fact, not a finding.
                 _ => None,
             };
             match title {
-                Some(title) => finding(
-                    &mut v,
-                    title,
-                    format!(
-                        "{role} ({}) has no code: an account controlled by a key, or a contract not deployed on this chain.",
-                        value::hex(a)
-                    ),
-                ),
+                Some(title) => {
+                    finding(
+                        &mut v,
+                        title,
+                        format!(
+                            "{role} ({}) has no code at block {}: code can still be deployed there later (CREATE2), \
+                             and until then no contract's code runs for it.",
+                            value::hex(a),
+                            read.block
+                        ),
+                    );
+                    if let Some(f) = v.findings.last_mut() {
+                        f.typed = Some(super::StatementDetail::NoCodeAt {
+                            role: role.clone(),
+                            address: value::checksum(a),
+                            block: read.block,
+                        });
+                    }
+                }
                 None => v.facts.push(Fact {
                     label: role.clone(),
                     value: format!(
-                        "{}: an account with no code{}",
+                        "{}: no code at block {}{}",
                         value::hex(a),
+                        read.block,
                         if *a == plan.signer {
                             " (the signer)"
                         } else {
@@ -2842,6 +4031,7 @@ pub(crate) fn chain_view(
                         }
                     ),
                     basis: basis.clone(),
+                    typed: None,
                 }),
             }
         } else if code.len() == 23 && code.starts_with(&[0xef, 0x01, 0x00]) {
@@ -2853,6 +4043,7 @@ pub(crate) fn chain_view(
                     value::hex(&code[3..])
                 ),
                 basis: basis.clone(),
+                typed: None,
             });
         } else {
             v.facts.push(Fact {
@@ -2863,6 +4054,7 @@ pub(crate) fn chain_view(
                     code.len()
                 ),
                 basis: basis.clone(),
+                typed: None,
             });
             // Safe's own contracts, by their code.
             if let Some(d) = super::safe_deployments::by_code(code) {
@@ -2883,6 +4075,7 @@ pub(crate) fn chain_view(
                         "the code's keccak256, computed here, equals the hash safe-deployments publishes for that \
                          deployment (each checked against its code on Ethereum mainnet, November 2026)",
                     ),
+                    typed: None,
                 });
             }
         }
@@ -2895,29 +4088,51 @@ pub(crate) fn chain_view(
         }
         let now = BigUint::from(read.timestamp);
         if *n < now {
+            // One token's allowance expiring is that item's, not the
+            // signature's: the signature stays usable for the others.
+            let title = if label.starts_with(ALLOWANCE_FOR) {
+                ALLOWANCE_EXPIRED
+            } else {
+                "Already expired"
+            };
             finding(
                 &mut v,
-                "Already expired",
+                title,
                 format!(
-                    "{label} ({}) is before the latest block's time ({}): it can no longer be used.",
+                    "{label} ({}) is before the time of block {} ({}), read on chain: it can no longer be used.",
                     time(n, *bits),
+                    read.block,
                     utc(read.timestamp)
                 ),
             );
+            if let Some(f) = v.findings.last_mut() {
+                f.typed = Some(super::StatementDetail::PastDeadline {
+                    label: label.clone(),
+                    token: label
+                        .strip_prefix(ALLOWANCE_FOR)
+                        .and_then(value::address)
+                        .map(|a| value::checksum(&a)),
+                    deadline_unix: n.to_string(),
+                    block: read.block,
+                    block_unix: read.timestamp,
+                });
+            }
         } else {
             let days = (n - &now) / BigUint::from(86_400u32);
             v.facts.push(Fact {
                 label: label.clone(),
                 value: format!(
-                    "{} from the latest block's time ({})",
+                    "{} from the time of block {} ({}), read on chain",
                     if days == BigUint::default() {
                         "less than a day".to_owned()
                     } else {
                         format!("about {days} day(s)")
                     },
+                    read.block,
                     utc(read.timestamp)
                 ),
                 basis: basis.clone(),
+                typed: None,
             });
         }
     }
@@ -3019,6 +4234,73 @@ mod tests {
             .iter()
             .find(|f| f.label == label)
             .map(|f| f.value.as_str())
+    }
+
+    /// P0.6 The review's Permit2 permit, its signature deadline (2026-09-21)
+    /// before the time of the block read (2026-11-20): expired, said
+    /// against that block, by number and UTC time.
+    #[test]
+    fn an_expired_permit_is_said_against_the_block_read() {
+        let request: Value = serde_json::from_str(
+            &std::fs::read_to_string(format!(
+                "{}/src/inspect/fixtures/review/r05-permit2-single.json",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        let plan = chain_plan(
+            request["params"][1].as_str().unwrap(),
+            request["params"][0].as_str().unwrap(),
+            None,
+        )
+        .unwrap();
+        let mut read = state(&plan, |_| None, |_| Vec::new());
+        read.timestamp = 1_795_600_000;
+        let v = chain_view(&plan, Some(&Ok(read)), None);
+        let expired = v
+            .findings
+            .iter()
+            .find(|f| f.title == "Already expired")
+            .expect("expired");
+        assert!(
+            expired
+                .detail
+                .contains("(1790000000)) is before the time of block 100 (2026-11-25"),
+            "{}",
+            expired.detail
+        );
+        assert!(expired.detail.contains("UTC"));
+    }
+
+    /// P1.13 A Seaport listing: whether Seaport may move the offered NFTs,
+    /// read; not approved, the order cannot be filled as it stands.
+    #[test]
+    fn a_listing_reads_whether_its_items_can_move() {
+        let plan = plan_of("seaport_listing");
+        assert!(
+            plan.reads
+                .iter()
+                .any(|r| matches!(r, Read::NftOperator { operator, .. } if operator == "Seaport"))
+        );
+        let read = state(
+            &plan,
+            |r| match r {
+                Read::NftOperator { .. } => words(&[BigUint::default()]),
+                // Owned by someone else.
+                Read::NftOwner { .. } => words(&[BigUint::from(0x77u8)]),
+                _ => None,
+            },
+            |_| Vec::new(),
+        );
+        let v = chain_view(&plan, Some(&Ok(read)), None);
+        assert!(
+            titles(&v).contains(&"The order cannot be filled yet"),
+            "{:?}",
+            titles(&v)
+        );
+        assert!(titles(&v).contains(&"The offerer does not own an offered item"));
+        assert!(v.answered.iter().any(|a| a == "Whether the items can move"));
     }
 
     #[test]
@@ -3315,6 +4597,89 @@ fn library_role(name: &str) -> Option<&'static str> {
 /// One MultiSend call: operation, target, selector.
 type Packed = (u8, [u8; 20], Option<[u8; 4]>);
 
+/// One MultiSend call, whole: operation, target, value (wei), data.
+pub(crate) type BatchCall = (u8, [u8; 20], BigUint, Vec<u8>);
+
+/// The calls of a `multiSend(bytes)` batch, as packed: `None` when the data
+/// is not one (or does not decode exactly).
+pub(crate) fn multisend_calls(data: &[u8]) -> Option<Vec<BatchCall>> {
+    if data.get(..4)? != [0x8d, 0x80, 0xff, 0x0a] {
+        return None;
+    }
+    let word = |at: usize| -> Option<usize> {
+        let w = data.get(4 + at..4 + at + 32)?;
+        if w[..24].iter().any(|b| *b != 0) {
+            return None;
+        }
+        usize::try_from(u64::from_be_bytes(w[24..].try_into().ok()?)).ok()
+    };
+    let offset = word(0)?;
+    let length = word(offset)?;
+    let packed = data.get(4 + offset + 32..4 + offset + 32 + length)?;
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < packed.len() {
+        let head = packed.get(at..at + 85)?;
+        let n = usize::try_from(BigUint::from_bytes_be(&head[53..85])).ok()?;
+        let body = packed.get(at + 85..at + 85 + n)?;
+        out.push((
+            head[0],
+            head[1..21].try_into().ok()?,
+            BigUint::from_bytes_be(&head[21..53]),
+            body.to_vec(),
+        ));
+        at += 85 + n;
+    }
+    Some(out)
+}
+
+/// A batch call as the grant's row states it: how, to whom, with how much
+/// ETH, and what its data grants or sends, as the permission scan reads it.
+fn batch_row(
+    k: usize,
+    (op, to, value_wei, data): &BatchCall,
+    safe: Option<[u8; 20]>,
+    coin: &str,
+) -> Fact {
+    let mut text = format!(
+        "{} to {}{}",
+        if *op == 1 { "DELEGATECALL" } else { "CALL" },
+        value::hex(to),
+        if *value_wei > BigUint::default() {
+            format!(
+                ", {} {coin} ({value_wei} wei)",
+                value::with_decimals(&num_bigint::BigInt::from(value_wei.clone()), 18)
+            )
+        } else {
+            String::new()
+        }
+    );
+    if data.is_empty() {
+        text.push_str(", no data");
+    } else {
+        text.push_str(&format!(
+            ", {} bytes of data (selector {})",
+            data.len(),
+            value::hex(&data[..data.len().min(4)])
+        ));
+        if *op == 1 {
+            // Run as the Safe: the target's own code decides, whatever a
+            // token's ABI names its selector.
+            text.push_str(&format!(
+                ": {}'s code runs as the Safe itself (DELEGATECALL), with full control of its storage and assets; \
+                 what its selector names in a token's ABI does not apply",
+                value::hex(to)
+            ));
+        } else {
+            let scan = super::permissions::scan(*to, data, safe);
+            for f in scan.risks.iter().chain(&scan.effects) {
+                text.push_str(&format!(": {}", f.detail));
+            }
+        }
+    }
+    row(format!("Batch call {}", k + 1), text)
+}
+
 fn multisend_ops(data: &[u8]) -> Option<Vec<Packed>> {
     if data.get(..4) != Some(&[0x8d, 0x80, 0xff, 0x0a][..]) {
         return None;
@@ -3424,6 +4789,7 @@ pub(crate) fn explain_library(
                     if names.len() == 1 { "it changes" } else { "they change" }
                 ),
                 basis: signed(),
+                typed: None,
             });
         }
     }
@@ -3439,5 +4805,6 @@ pub(crate) fn explain_library(
             "the target's code, read on chain, hashed here and found among Safe's published deployments \
              (safe-deployments, each checked against mainnet); the call's operation read from the signed message",
         ),
+        typed: None,
     });
 }

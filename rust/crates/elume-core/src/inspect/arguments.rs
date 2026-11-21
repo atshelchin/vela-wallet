@@ -65,6 +65,9 @@ pub enum AbiStanding {
     Channel,
     /// A signature from a database (4byte), without names.
     Database,
+    /// The published signature of a contract elume lists for this chain,
+    /// whose code here hashes to the code on file for it.
+    ListedCode,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -90,6 +93,13 @@ pub(super) fn call(
 ) -> Option<CallView> {
     let data = data.filter(|d| d.len() >= 4)?;
     let args = &data[4..];
+    // No verified ABI, but the code is a listed Universal Router's own: its
+    // published execute(…), and its plan read command by command.
+    if !matches!(check.function, FunctionView::FromAbi { .. })
+        && let Some(view) = listed_router(data, check, label, out)
+    {
+        return Some(view);
+    }
     match &check.function {
         FunctionView::FromAbi { .. } => {
             let source = abi_source(check);
@@ -195,6 +205,9 @@ fn database(candidates: &[SignatureView], args: &[u8], out: &mut Out) -> Option<
         .filter_map(|c| {
             let f = calldata::parse_signature(&c.signature).ok()?;
             let d = calldata::decode(&f.params, args).ok()?;
+            // No arguments: nothing may follow the selector (the contract
+            // check's own rule: such a name is not this call's).
+            (!f.params.is_empty() || args.is_empty()).then_some(())?;
             Some((f, d, c.seen_verified))
         })
         .collect();
@@ -228,7 +241,31 @@ fn database(candidates: &[SignatureView], args: &[u8], out: &mut Out) -> Option<
 }
 
 fn view(function: &Function, decoded: &Decoded, standing: AbiStanding, out: &mut Out) -> CallView {
-    for anomaly in decoded.anomalies.iter().take(LISTED) {
+    // Bytes after a complete encoding change no decoded argument: a fact
+    // (interfaces commonly append a referral tag or an ERC-2771 sender),
+    // not an anomaly of the encoding.
+    let appended = |a: &calldata::Anomaly| {
+        decoded.appended > 0
+            && a.path.is_empty()
+            && a.detail.starts_with(&format!(
+                "{} bytes of the calldata belong to no argument",
+                decoded.appended
+            ))
+    };
+    if decoded.anomalies.iter().any(appended) {
+        out.fact(
+            "Bytes after the arguments",
+            format!(
+                "{} bytes follow the arguments: they change no decoded argument, and the called contract can read them \
+                 (interfaces commonly append a referral tag or an ERC-2771 sender)",
+                decoded.appended
+            ),
+            Basis::verified("read from the calldata here"),
+        );
+    }
+    let anomalies: Vec<&calldata::Anomaly> =
+        decoded.anomalies.iter().filter(|a| !appended(a)).collect();
+    for anomaly in anomalies.iter().take(LISTED) {
         let at = if anomaly.path.is_empty() {
             "The call".to_owned()
         } else {
@@ -247,13 +284,10 @@ fn view(function: &Function, decoded: &Decoded, standing: AbiStanding, out: &mut
             strict(),
         );
     }
-    if decoded.anomalies.len() > LISTED {
+    if anomalies.len() > LISTED {
         out.risk(
             "The calldata is not encoded canonically",
-            format!(
-                "…and {} more such encodings.",
-                decoded.anomalies.len() - LISTED
-            ),
+            format!("…and {} more such encodings.", anomalies.len() - LISTED),
             strict(),
         );
     }
@@ -593,6 +627,135 @@ fn capitalize(text: &str) -> String {
     chars
         .next()
         .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+/// Calldata pasted alone, read under the one function of the core's own
+/// table (the permission scan's) its first four bytes match: what it would
+/// be, an inference (another function can share the selector), never
+/// checked against any contract.
+pub(super) fn reading_of(data: &[u8]) -> Option<CallView> {
+    let selector = data.get(..4)?;
+    let args = &data[4..];
+    let mut fits = super::permissions::signatures().filter_map(|s| {
+        let f = calldata::parse_signature(s).ok()?;
+        (crate::clear_signing::value::keccak(f.signature().as_bytes())[..4] == *selector)
+            .then_some(f)
+    });
+    let function = fits.next()?;
+    let decoded = calldata::decode(&function.params, args).ok()?;
+    let mut out = Out::default();
+    Some(view(&function, &decoded, AbiStanding::Database, &mut out))
+}
+
+/// A call to a Universal Router elume lists for the check's chain, whose
+/// code here is the code on file (its hash matches): decoded with Uniswap's
+/// published `execute` signatures, its plan read with the command table.
+fn listed_router(
+    data: &[u8],
+    check: &ContractCheck,
+    label: &str,
+    out: &mut Out,
+) -> Option<CallView> {
+    let address = crate::clear_signing::value::address(&check.address)?;
+    let hex = crate::clear_signing::value::hex(&address);
+    let (_, _, version, _) = super::uniswap_deployments::UNIVERSAL_ROUTERS
+        .iter()
+        .find(|(c, a, ..)| *c == check.chain_id && *a == hex)?;
+    let expected = super::identity::expected_hash(check.chain_id, &address)?;
+    if !check
+        .contract
+        .code_hash
+        .as_deref()
+        .is_some_and(|h| h.eq_ignore_ascii_case(&expected))
+    {
+        return None;
+    }
+    let signature = ["execute(bytes,bytes[],uint256)", "execute(bytes,bytes[])"]
+        .into_iter()
+        .find(|s| crate::clear_signing::value::keccak(s.as_bytes())[..4] == data[..4])?;
+    let function = calldata::parse_signature(signature).ok()?;
+    let decoded = calldata::decode(&function.params, &data[4..]).ok()?;
+    out.fact(
+        "Arguments",
+        format!(
+            "decoded with Uniswap's published {signature}: the code here is the Universal Router {version} code elume has on \
+             file for this address"
+        ),
+        Basis::verified("the code's hash, read at the block, is the one on file; the signature is Uniswap's own"),
+    );
+    let router_version = if version.starts_with("v2") {
+        router::Version::V2
+    } else {
+        router::Version::Unknown
+    };
+    let mut call = view(&function, &decoded, AbiStanding::ListedCode, out);
+    if let Some(plan) = router::from_execute(
+        &function,
+        &decoded.values,
+        Some("UniversalRouter"),
+        router_version,
+    ) {
+        let _ = label;
+        let mut items = Vec::new();
+        plan_items(&plan, "", &mut items, out);
+        call.nested = Some(NestedView {
+            schema: "Universal Router plan: commands run in order".into(),
+            items,
+        });
+    }
+    Some(call)
+}
+
+/// A custom error's revert data, decoded with the `error` entries of the
+/// A custom error, decoded: the contract whose ABI has it, its signature,
+/// its arguments (name, type, value), and the ABI's standing.
+pub(super) type DecodedError = (String, String, Vec<(String, String, String)>, AbiStanding);
+
+/// ABIs of `checks` (each called contract and its implementation): the
+/// contract whose ABI has it, the error's signature and its decoded
+/// arguments (name, type, value), and the ABI's standing.
+pub(super) fn decode_error(output: &[u8], checks: &[&ContractCheck]) -> Option<DecodedError> {
+    let selector = output.get(..4)?;
+    for check in checks {
+        for source in std::iter::once(&check.contract).chain(check.implementation.as_ref()) {
+            let Some(abi) = source
+                .abi
+                .json
+                .as_deref()
+                .and_then(|j| serde_json::from_str::<serde_json::Value>(j).ok())
+            else {
+                continue;
+            };
+            for entry in abi.as_array().into_iter().flatten() {
+                if entry.get("type").and_then(serde_json::Value::as_str) != Some("error") {
+                    continue;
+                }
+                let Ok(f) = calldata::function_from_abi(entry) else {
+                    continue;
+                };
+                if crate::clear_signing::value::keccak(f.signature().as_bytes())[..4] != *selector {
+                    continue;
+                }
+                let decoded = calldata::decode(&f.params, &output[4..]).ok()?;
+                let mut rows = Vec::new();
+                for (i, (param, value)) in f.params.iter().zip(&decoded.values).enumerate() {
+                    rows_of(param_name(param, i), &param.kind, value, 0, &mut rows);
+                }
+                let args = rows
+                    .into_iter()
+                    .filter(|r| r.depth == 0)
+                    .map(|r| (r.name, r.ty, r.value))
+                    .collect();
+                let standing = if source.abi.origin == AbiOrigin::LocalCompile {
+                    AbiStanding::Reproduced
+                } else {
+                    AbiStanding::Channel
+                };
+                return Some((source.address.clone(), f.signature(), args, standing));
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]

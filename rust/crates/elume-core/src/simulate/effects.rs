@@ -398,9 +398,35 @@ pub fn abi_string(output: &[u8]) -> Option<String> {
     }
 }
 
+/// Custom errors of listed protocols, by their published sources:
+/// (signature, whose). Permit2 (github.com/Uniswap/permit2, src/PermitErrors.sol,
+/// src/interfaces/IAllowanceTransfer.sol, src/interfaces/ISignatureTransfer.sol,
+/// src/libraries/SignatureVerification.sol).
+const KNOWN_ERRORS: [(&str, &str); 9] = [
+    ("InvalidSignature()", "Permit2"),
+    ("InvalidSigner()", "Permit2"),
+    ("InvalidSignatureLength()", "Permit2"),
+    ("InvalidNonce()", "Permit2"),
+    ("SignatureExpired(uint256)", "Permit2"),
+    ("AllowanceExpired(uint256)", "Permit2"),
+    ("InsufficientAllowance(uint256)", "Permit2"),
+    ("ExcessiveInvalidation()", "Permit2"),
+    ("InvalidAmount(uint256)", "Permit2"),
+];
+
 /// What revert data says: `Error(string)`, `Panic(uint256)`, or a custom error's selector.
+/// A listed protocol's custom error is never named here: which contract
+/// raised it is not known (see [`revert_reason_from`]).
 #[must_use]
 pub fn revert_reason(output: &[u8]) -> String {
+    revert_reason_from(output, None)
+}
+
+/// [`revert_reason`], the reverting frame's code (its address, or the code
+/// it ran) known: a listed protocol's custom error is named only when that
+/// protocol's own code raised it.
+#[must_use]
+pub fn revert_reason_from(output: &[u8], raised_by: Option<&[[u8; 20]]>) -> String {
     if output.is_empty() {
         return "no reason given".into();
     }
@@ -432,6 +458,20 @@ pub fn revert_reason(output: &[u8]) -> String {
         return format!("Panic(0x{code:x}): {what}");
     }
     match output.get(..4) {
+        // A custom error a listed protocol's published code defines.
+        Some(selector)
+            if let Some((name, from)) = KNOWN_ERRORS.iter().find(|(sig, whose)| {
+                crate::clear_signing::value::keccak(sig.as_bytes())[..4] == *selector
+                    && *whose == "Permit2"
+                    && raised_by.is_some_and(|r| r.contains(&super::PERMIT2))
+            }) =>
+        {
+            format!(
+                "custom error {name} ({}, {from}'s), {} bytes",
+                crate::clear_signing::value::hex(selector),
+                output.len()
+            )
+        }
         Some(selector) => format!(
             "custom error {} ({} bytes)",
             crate::clear_signing::value::hex(selector),

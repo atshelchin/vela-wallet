@@ -299,12 +299,8 @@ impl<Eff: CheckEffects, Ev: Send + 'static> External for Live<'_, Eff, Ev> {
             {
                 return hit;
             }
-            let response = self
-                .ctx
-                .request_from_shell(HttpGet {
-                    url: rpcs::directory_url(chain_id),
-                })
-                .await;
+            // The inspection's one request for this chain's file.
+            let response = rpcs::directory_file(self.ctx, chain_id, self.settings.inspection).await;
             let info = match response {
                 HttpResponse::Ok { status: 200, body } => {
                     serde_json::from_str::<Value>(&body).ok().and_then(|d| {

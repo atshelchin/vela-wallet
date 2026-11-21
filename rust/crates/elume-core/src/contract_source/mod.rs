@@ -71,6 +71,31 @@ impl Operation for HttpGet {
     type Output = HttpResponse;
 }
 
+/// A GET of a large file that changes rarely (an address list), with a
+/// cache hint: the shell may answer from its cache when its copy is under
+/// `max_age_secs` old; when a refresh fails and `keep_stale`, it answers
+/// with its last good copy and says why it did. Only the shell has a clock
+/// and storage, so it says when the copy served was fetched.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CachedGet {
+    pub url: String,
+    pub max_age_secs: u64,
+    pub keep_stale: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CachedResponse {
+    pub response: HttpResponse,
+    /// When the copy served was fetched (unix seconds); `None`: not known.
+    pub fetched_at: Option<u64>,
+    /// The last good copy was served because a refresh failed: why.
+    pub stale_because: Option<String>,
+}
+
+impl Operation for CachedGet {
+    type Output = CachedResponse;
+}
+
 /// One JSON-RPC call to a chain, through the endpoint the core picked.
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RpcCall {
@@ -153,17 +178,132 @@ pub enum CompileMode {
 pub struct Settings {
     /// RPCs the user gave, by chain.
     pub user_rpcs: Vec<(u64, String)>,
+    /// The state to read code, slots and calls at: the latest, or the
+    /// position a simulation runs on.
+    pub at: StateAt,
     /// Ask elume's private RPC service before the public RPCs.
     pub private_rpc: bool,
     pub compile: CompileMode,
+    /// The inspection these reads belong to (`0`: none, a lone check):
+    /// what keys the head block, the chain files and the relay's state, so
+    /// inspections overlapping in one instance never share them.
+    pub inspection: u64,
+}
+
+/// Where a check reads the chain's state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateAt {
+    Latest,
+    /// The state of this block (after its transactions).
+    Block(u64),
+    /// The state just before this transaction: its block's parent's (the
+    /// transactions earlier in its own block are not applied).
+    Before([u8; 32]),
+}
+
+/// Where a check's reads were made.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum ReadAtView {
+    /// No position was asked for: the latest block.
+    Latest,
+    /// The position asked for, by number and hash.
+    Pinned(ReadAt),
+    /// The position asked for could not be read: read at the latest block
+    /// instead, and said so.
+    Unpinned { reason: String },
+    /// No position was asked for: the inspection's latest block, by number
+    /// and hash (the one the simulation runs on), every read pinned to it.
+    Head(ReadAt),
+}
+
+/// The block a check read at, as the chain identified it.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ReadAt {
+    pub number: u64,
+    pub hash: String,
+    /// `Before`: the transaction whose block's parent this is.
+    pub before: Option<String>,
+    /// That transaction's index in its block (0: none comes before it).
+    pub before_index: Option<u64>,
+}
+
+/// The inspection's latest block, by number and hash, or `None` when it
+/// could not be read.
+async fn head_at<Eff: CheckEffects, Ev: Send + 'static>(
+    ctx: &CommandContext<Eff, Ev>,
+    rpcs: &Rpcs,
+) -> Option<ReadAt> {
+    let (json, _) = rpcs.head(ctx).await.ok()?;
+    let v: Value = serde_json::from_str(&json).ok()?;
+    let hash = v.get("hash")?.as_str()?.to_owned();
+    let number =
+        u64::from_str_radix(v.get("number")?.as_str()?.trim_start_matches("0x"), 16).ok()?;
+    Some(ReadAt {
+        number,
+        hash,
+        before: None,
+        before_index: None,
+    })
+}
+
+/// The block `at` names, by number and hash: what a check's reads pin to.
+async fn pin<Eff: CheckEffects, Ev: Send + 'static>(
+    ctx: &CommandContext<Eff, Ev>,
+    rpcs: &Rpcs,
+    at: StateAt,
+) -> Result<Option<ReadAt>, String> {
+    let get = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+    let number = |h: &str| u64::from_str_radix(h.trim_start_matches("0x"), 16).ok();
+    let mut before_index = None;
+    let (n, before) = match at {
+        StateAt::Latest => return Ok(None),
+        StateAt::Block(n) => (n, None),
+        StateAt::Before(tx) => {
+            let hash = format!("0x{}", bytecode::to_hex(&tx));
+            let (json, _) = rpcs
+                .call(ctx, "eth_getTransactionByHash", &serde_json::json!([hash]))
+                .await
+                .map_err(|f| f.attempts.join("; "))?;
+            let v: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+            let block = get(&v, "blockNumber")
+                .and_then(|b| number(&b))
+                .ok_or("the transaction is not in a block")?;
+            before_index = get(&v, "transactionIndex").and_then(|i| number(&i));
+            (
+                block
+                    .checked_sub(1)
+                    .ok_or("the transaction is in the genesis block")?,
+                Some(hash),
+            )
+        }
+    };
+    let (json, _) = rpcs
+        .call(
+            ctx,
+            "eth_getBlockByNumber",
+            &serde_json::json!([format!("0x{n:x}"), false]),
+        )
+        .await
+        .map_err(|f| f.attempts.join("; "))?;
+    let v: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+    let hash = get(&v, "hash").ok_or("the node returned no block")?;
+    Ok(Some(ReadAt {
+        number: n,
+        hash,
+        before,
+        before_index,
+    }))
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             user_rpcs: Vec::new(),
+            at: StateAt::Latest,
             private_rpc: true,
             compile: CompileMode::Browser,
+            inspection: 0,
         }
     }
 }
@@ -206,6 +346,8 @@ pub struct ContractCheck {
     pub chain_id: u64,
     pub address: String,
     pub selector: Option<String>,
+    /// The block its code, slots and calls were read at.
+    pub read_at: ReadAtView,
     /// The code at the address itself (for a proxy: the proxy's).
     pub contract: SourceCheck,
     pub proxy: ProxyView,
@@ -221,6 +363,9 @@ pub struct ContractCheck {
 pub struct SourceCheck {
     pub address: String,
     pub code: CodeView,
+    /// keccak256 of the code that runs at the address, as read (for a
+    /// delegated account, its delegate's); `None` when none was read.
+    pub code_hash: Option<String>,
     pub channels: Vec<ChannelAttempt>,
     pub source: Option<SourceView>,
     pub compile: CompileView,
@@ -345,12 +490,17 @@ pub enum ProxyKind {
     Eip1167,
     Eip7511,
     Eip1967,
-    Eip1967Beacon { beacon: String },
+    Eip1967Beacon {
+        beacon: String,
+    },
     Eip1822,
     ZeppelinOs,
     Eip2535Diamond,
     Safe,
     Eip897,
+    /// Compound's Unitroller (and its forks: Venus…): the implementation in
+    /// its own `comptrollerImplementation()`.
+    CompoundUnitroller,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -432,6 +582,10 @@ pub enum Step {
     Compiling {
         version: String,
         implementation: bool,
+        /// The contract the channel's sources name, and the channel: its
+        /// word, known before the compile says whether it holds.
+        contract: String,
+        channel: SourceChannel,
     },
     ResolvingProxy,
     ReadingImplementation,
@@ -472,7 +626,26 @@ where
     Ev: Send + 'static,
 {
     ctx.send_event(progress(Step::ReadingCode));
-    let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
+    let mut rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
+    // Pinned to the block the simulation runs on, by hash (EIP-1898): the
+    // position asked for, or else the inspection's one latest block (shared
+    // with the simulation and the profiles, so their reads of the same state
+    // are the same reads). The latest block unread: read at "latest", as
+    // before, and labelled so.
+    let read_at = match pin(ctx, &rpcs, settings.at).await {
+        Ok(None) => match head_at(ctx, &rpcs).await {
+            Some(at) => {
+                rpcs.at = serde_json::json!({ "blockHash": at.hash });
+                ReadAtView::Head(at)
+            }
+            None => ReadAtView::Latest,
+        },
+        Ok(Some(at)) => {
+            rpcs.at = serde_json::json!({ "blockHash": at.hash, "requireCanonical": true });
+            ReadAtView::Pinned(at)
+        }
+        Err(reason) => ReadAtView::Unpinned { reason },
+    };
     let (code, on_chain, code_address) = read_contract_code(ctx, &rpcs, &address).await;
 
     let (contract, contract_abi, claim) = source_check(
@@ -567,6 +740,7 @@ where
         chain_id,
         address,
         selector,
+        read_at,
         contract,
         proxy,
         proxy_claim,
@@ -648,6 +822,12 @@ async fn source_check<Eff: CheckEffects, Ev: Send + 'static>(
     let mut result = SourceCheck {
         address,
         code,
+        code_hash: on_chain.map(|c| {
+            format!(
+                "0x{}",
+                bytecode::to_hex(&crate::clear_signing::value::keccak(c))
+            )
+        }),
         channels: Vec::new(),
         source: None,
         compile: CompileView::NotAttempted {
@@ -781,7 +961,13 @@ async fn get_code<Eff: CheckEffects, Ev: Send + 'static>(
     address: &str,
 ) -> Result<(OnChainCode, RpcUsed), Vec<String>> {
     match rpcs
-        .call(ctx, "eth_getCode", &serde_json::json!([address, "latest"]))
+        // Lowercase, as the simulation asks: one account's code at one
+        // block is then one read, answered once.
+        .call(
+            ctx,
+            "eth_getCode",
+            &serde_json::json!([address.to_ascii_lowercase(), rpcs.at]),
+        )
         .await
     {
         Ok((json, used)) => match serde_json::from_str::<Value>(&json) {
@@ -898,6 +1084,8 @@ async fn reproduce<Eff: CheckEffects, Ev: Send + 'static>(
     ctx.send_event(progress(Step::Compiling {
         version: version.clone(),
         implementation,
+        contract: source.target.name.clone(),
+        channel: source.channel,
     }));
     let contracts = match compile(ctx, &version, input)
         .await

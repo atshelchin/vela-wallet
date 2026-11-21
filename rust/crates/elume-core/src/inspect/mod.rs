@@ -27,11 +27,18 @@
 
 mod app_data;
 mod arguments;
+mod brief;
+mod code_hashes;
+mod context;
 mod contracts;
 mod delegation;
+mod details;
 mod evidence;
 #[cfg(test)]
 mod flow_tests;
+mod gist;
+mod identity;
+mod overview;
 mod permissions;
 mod rendering;
 mod report;
@@ -39,6 +46,8 @@ mod safe_deployments;
 mod safe_exec;
 mod signature;
 mod simulation;
+mod token_list;
+mod uniswap_deployments;
 
 use std::sync::Arc;
 
@@ -54,8 +63,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::clear_signing::{self as cs, DescriptorSource, Index, value};
 use crate::contract_source::{
-    self, CompileMode, CompileRequest, ContractCheck, HttpGet, HttpResponse, ProxyView, RpcCall,
-    Settings, Step,
+    self, CachedGet, CachedResponse, CompileMode, CompileRequest, ContractCheck, HttpGet,
+    HttpResponse, ProxyView, RpcCall, Settings, Step,
 };
 use crate::nested;
 use crate::readable::{self, Live, Readable};
@@ -65,11 +74,49 @@ use crate::sign_request::{
 use crate::simulate::{self, Simulation};
 
 pub use arguments::{AbiStanding, ArgRow, CallView};
+pub use brief::{
+    AccountRole, AmountRole, AssetRole, Brief, BriefAccount, BriefCondition, BriefId, BriefLine,
+    BriefSlot, CountRole, PartyRole, RevertKind, SkipReason, TextRole, TimeRole, ValidationReason,
+    table_typescript as brief_table_typescript,
+};
+pub use context::{ListStatus, ListsView, PartyContext, PartyTag};
+pub use contracts::{ContractCard, ProxyCard, SourceStanding};
 pub use contracts::{ContractSection, SectionStatus};
+pub use details::{
+    NonceStanding, ReadingsWhen, RefusalKind, RpcRefusal, StatementDetail, refusals_in,
+    rfc3339_unix,
+};
 pub use evidence::Basis;
-pub use rendering::{DisplayRow, DisplayView, ReadableSection, Standing};
+pub use gist::{
+    AccountCard, AccountKind, ControlKind, Gist, GistAmount, GistAsset, GistItem, GistKind,
+    GistLeg, GistMember, GistOperation, GistOrder, GistParty, GistRole, GistSection, GistSource,
+    GistStanding, GistThrough, GistUntil, NeverWhy, NotYetReason, PartyKnown, When,
+};
+pub use identity::{
+    CodeIdentity, Identity, IdentityKind, Profile, ProfileStatus, ProtocolNote, ProtocolNoteId,
+};
+pub use overview::{
+    BalanceChange, ChangeSign, ControlSlot, ControlWrite, GiveItem, InnerCall, Payment, Proceed,
+    Provenance, Provider, RunConfirmation, SafeEvidence, SafeVersion,
+};
+pub use overview::{
+    Broadcast, ChainIdentity, ChainNameSource, Declaration, DescriptorStanding, Inference, NamedBy,
+    NativeCoin, RequestEnvelope,
+};
+pub use overview::{
+    Claimant, FlowEdge, FlowEnd, FlowKind, Grade, HeadId, Layer, LayerCounts, LayerGroup,
+    LayerLine, Layers, NotRunReason, Overview, OverviewId, OverviewLine, OverviewPoint, RowPart,
+    StatementRef, Subject,
+};
+pub use rendering::{
+    DecimalsFrom, DescriptorPublisher, DisplayRow, DisplayView, ReadableSection, RowValue,
+    RowWarning, Standing,
+};
 pub use report::{ErrorView, Fact, Finding, Report, SCOPE};
-pub use simulation::{ChangeRow, SimulationSection};
+pub use simulation::RunOutcome;
+pub use simulation::{AttemptedMovement, EventBalanceDifference};
+pub use simulation::{BlockRef, ChangeRow, SimulationSection, StatePosition};
+pub use simulation::{ControlEvent, ControlEventKind};
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
@@ -93,6 +140,10 @@ pub enum Event {
     /// block: for the simulation and the signature's chain reads, to see a
     /// request as it would have run then.
     AtBlockChanged(String),
+    /// The address lists and providers, as JSON: `{ "disabled": [list ids],
+    /// "token_lists": [https URLs in Uniswap Token Lists format], "goplus":
+    /// bool }` (empty: the defaults, GoPlus on).
+    ListsChanged(String),
     Inspect,
     Clear,
 
@@ -180,10 +231,36 @@ pub enum Event {
         #[facet(opaque)]
         read: Shared<Result<simulate::StateRead, String>>,
     },
+    /// Core-internal: every read of an address's profile answered.
+    #[serde(skip)]
+    #[facet(skip)]
+    ProfileFetched {
+        run: u64,
+        address: [u8; 20],
+        #[facet(opaque)]
+        reads: Shared<crate::profile::Reads>,
+    },
+    /// Core-internal: a list file answered (kept for the session).
+    #[serde(skip)]
+    #[facet(skip)]
+    ListFetched {
+        #[facet(opaque)]
+        file: Shared<crate::lists::ListFile>,
+        #[facet(opaque)]
+        response: Shared<CachedResponse>,
+    },
     /// Core-internal: CoW's API answered for a CoW order's app data.
     #[serde(skip)]
     #[facet(skip)]
     AppDataFetched {
+        run: u64,
+        #[facet(opaque)]
+        response: Shared<HttpResponse>,
+    },
+    /// Core-internal: the chain directory answered about the request's chain.
+    #[serde(skip)]
+    #[facet(skip)]
+    ChainInfoFetched {
         run: u64,
         #[facet(opaque)]
         response: Shared<HttpResponse>,
@@ -210,6 +287,8 @@ impl<T> Eq for Shared<T> {}
 pub enum Effect {
     Render(RenderOperation),
     Http(HttpGet),
+    /// A list file, with a cache hint.
+    Cached(CachedGet),
     Rpc(RpcCall),
     Compile(CompileRequest),
 }
@@ -225,12 +304,30 @@ pub struct ViewModel {
     pub app_data: String,
     /// The block to read state at (empty: the latest).
     pub at_block: String,
-    /// Why the chain, RPC or auditors field cannot be used, if it cannot.
+    /// The lists settings, as given (JSON; empty: the defaults).
+    pub lists: String,
+    /// Why the chain, RPC, auditors or lists field cannot be used, if it cannot.
     pub settings_error: Option<String>,
     pub can_inspect: bool,
     /// An input changed since the shown result was produced.
     pub stale: bool,
     pub result: ResultView,
+    /// The chains elume has built-in RPCs for, by id and name: what a chain
+    /// picker can offer (any other id still works with an RPC of its own).
+    pub chains: Vec<ChainOption>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChainOption {
+    pub id: u64,
+    pub name: String,
+    /// The native coin's symbol, where elume names it.
+    pub native_symbol: Option<String>,
+    /// Its decimals, where named with the symbol.
+    pub native_decimals: Option<u8>,
+    /// Name and symbol are per the chain directory (ethereum-data.getvela.app):
+    /// the chain of the last inspection, which elume lists none for.
+    pub per_directory: bool,
 }
 
 // A view model, built once per render: boxing would only change the shell's types.
@@ -248,6 +345,8 @@ pub struct Model {
     inputs: Inputs,
     run: u64,
     last: Option<Inspection>,
+    /// The list files answered in this session.
+    lists: context::ListsState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,6 +358,10 @@ struct Inputs {
     auditors: String,
     app_data: String,
     at_block: String,
+    lists: String,
+    /// The inspection these inputs started (`0` before one): every read it
+    /// makes carries it.
+    inspection: u64,
 }
 
 impl Default for Inputs {
@@ -271,6 +374,8 @@ impl Default for Inputs {
             auditors: String::new(),
             app_data: String::new(),
             at_block: String::new(),
+            lists: String::new(),
+            inspection: 0,
         }
     }
 }
@@ -289,6 +394,30 @@ struct Inspection {
     chain_reads: Option<ChainReads>,
     /// For a CoW order: its app data document, and where it is sought.
     app_data: Option<AppDataFetch>,
+    /// A profile for each address the gist names (at most
+    /// [`context::MAX_PROFILES`]), asked once.
+    profiles: Vec<ProfileFetch>,
+    /// The parent block a "state at" transaction's position names, once read.
+    position_block: Option<u64>,
+    /// For a chain elume lists no name for: the chain directory's file on it
+    /// (one request per inspection), and its answer once it comes.
+    chain_info: Option<ChainInfoFetch>,
+}
+
+#[derive(Debug)]
+struct ChainInfoFetch {
+    chain_id: u64,
+    response: Option<Shared<HttpResponse>>,
+}
+
+/// One address's profile request: the explorer's address URL the card's
+/// `profile` reads (`None`: no explorer for the chain), and the profile's
+/// plan and reads (`None`: no chain).
+#[derive(Debug)]
+pub(crate) struct ProfileFetch {
+    address: [u8; 20],
+    url: Option<String>,
+    run: Option<context::ProfileRun>,
 }
 
 /// A CoW order's app data: the signed hash, and CoW's API, if asked.
@@ -376,6 +505,9 @@ pub(crate) enum SimKind {
     /// probed for what the delegate's code does with the account.
     Delegation {
         delegate: [u8; 20],
+        /// The request carries the sender's signed authorization: run as
+        /// signed (the protocol applies or skips it), not assumed.
+        signed: bool,
     },
     /// wallet_sendCalls, run as calls sent by the account; `atomic` as the
     /// request states it (`atomicRequired`), `None` when it does not.
@@ -440,6 +572,281 @@ pub(crate) enum ReadState {
     },
 }
 
+/// A value field that sends something: a hex quantity above zero.
+fn valued(v: Option<&str>) -> bool {
+    v.is_some_and(|v| v.trim_start_matches("0x").bytes().any(|b| b != b'0'))
+}
+
+/// A run that reverted with a custom error: the error, decoded with the
+/// `error` entries of the ABIs the contract checks found (the called
+/// contracts and their implementations), stated as a fact of the
+/// simulation.
+fn decoded_revert(section: &mut simulation::SimulationSection, sim: &SimState, slots: &[Slot]) {
+    let SimPhase::Done(done) = &sim.phase else {
+        return;
+    };
+    let Ok(report) = &done.0.result else {
+        return;
+    };
+    let checks: Vec<&contract_source::ContractCheck> = slots
+        .iter()
+        .filter_map(|s| match &s.state {
+            SlotState::Done(c) => Some(&**c),
+            _ => None,
+        })
+        .collect();
+    let run_basis = section
+        .facts
+        .iter()
+        .find(|f| f.label == "Outcome" || f.label.ends_with(" call"))
+        .map(|f| f.basis.clone());
+    for (k, call) in report.outcome.calls.iter().enumerate() {
+        let simulate::CallResult::Revert { output, origin, .. } = call else {
+            continue;
+        };
+        let many = report.outcome.calls.len() > 1;
+        // Which frame reverted, where its data reached the top unchanged.
+        if let (Some(o), Some(basis)) = (
+            origin,
+            run_basis
+                .as_ref()
+                .filter(|b| !matches!(b, Basis::Inconclusive { .. })),
+        ) {
+            let (address, code) = (value::checksum(&o.address), value::checksum(&o.code));
+            section.facts.push(Fact {
+                label: if many {
+                    format!("Call {} reverted in", k + 1)
+                } else {
+                    "Reverted in".into()
+                },
+                value: format!(
+                    "{address}{}, at call depth {} (1: the called contract itself)",
+                    if code == address {
+                        String::new()
+                    } else {
+                        format!(" running the code of {code}")
+                    },
+                    o.depth
+                ),
+                basis: basis.clone(),
+                typed: None,
+            });
+        }
+        // The reverting frame's ABI first.
+        let mut checks = checks.clone();
+        if let Some(o) = origin {
+            let hit = |c: &&contract_source::ContractCheck| {
+                std::iter::once(&c.contract)
+                    .chain(c.implementation.as_ref())
+                    .any(|s| {
+                        value::address(&s.address).is_some_and(|a| a == o.code || a == o.address)
+                    })
+            };
+            // An error is named only by the ABI of the contract that raised
+            // it (never another contract's that shares its selector).
+            checks.retain(|c| hit(c));
+        }
+        if output.len() < 4
+            || output[..4] == [0x08, 0xc3, 0x79, 0xa0]
+            || output[..4] == [0x4e, 0x48, 0x7b, 0x71]
+        {
+            continue;
+        }
+        let Some((contract, signature, args, standing)) = arguments::decode_error(output, &checks)
+        else {
+            continue;
+        };
+        let basis = match standing {
+            arguments::AbiStanding::Reproduced => Basis::verified(
+                "the revert data, decoded with the error entries of the ABI of the reproduced sources",
+            ),
+            _ => Basis::claim(
+                "the revert data, decoded with the error entries of the ABI a source channel serves, not reproduced",
+            ),
+        };
+        let args_text: Vec<String> = args.iter().map(|(n, _, v)| format!("{n} = {v}")).collect();
+        let label = if many {
+            format!("Call {} revert, decoded", k + 1)
+        } else {
+            "Revert, decoded".into()
+        };
+        section.errors.push(simulation::DecodedError {
+            call: u32::try_from(k + 1).unwrap_or(u32::MAX),
+            name: signature.split('(').next().unwrap_or_default().to_owned(),
+            signature: signature.clone(),
+            args: args
+                .iter()
+                .map(|(name, ty, value)| gist::GistArg {
+                    name: name.clone(),
+                    ty: ty.clone(),
+                    value: value.clone(),
+                    note: None,
+                    note_basis: None,
+                })
+                .collect(),
+            contract: contract.clone(),
+            abi: standing,
+            basis: if standing == arguments::AbiStanding::Channel {
+                Basis::claim("the ABI a source channel serves, not reproduced here")
+            } else {
+                Basis::verified("the ABI of the code's reproduced or published sources")
+            },
+            label: label.clone(),
+        });
+        // The run's own outcome row names the error too (its selector kept):
+        // the reader of the run's layer sees what the decode found.
+        let selector = value::hex(&output[..4]);
+        let outcome_label = if many {
+            format!("Call {}", k + 1)
+        } else {
+            "Outcome".into()
+        };
+        if let Some(o) = section
+            .facts
+            .iter_mut()
+            .find(|f| f.label == outcome_label && f.value.starts_with("reverts"))
+        {
+            o.value = format!(
+                "reverts: custom error {signature} ({selector}, as the ABI {} of {contract} defines it){}",
+                if standing == arguments::AbiStanding::Channel {
+                    "a source channel serves"
+                } else {
+                    "of the reproduced sources"
+                },
+                if args_text.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", args_text.join(", "))
+                }
+            );
+        }
+        section.facts.push(Fact {
+            label,
+            value: format!(
+                "{signature}{}: a custom error of {contract}, as its ABI defines it",
+                if args_text.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", args_text.join(", "))
+                }
+            ),
+            basis,
+            typed: None,
+        });
+    }
+}
+
+/// How the run ended and the gas it used, typed (after the decode, so a
+/// custom error carries its name).
+fn typed_outcome(section: &mut simulation::SimulationSection, sim: &SimState) {
+    let SimPhase::Done(done) = &sim.phase else {
+        return;
+    };
+    let Ok(report) = &done.0.result else {
+        return;
+    };
+    section.gas_used = Some(report.outcome.gas_used);
+    // Events by which a contract states its control changed: the
+    // contract's own statement about itself, in this run.
+    let basis = section
+        .facts
+        .iter()
+        .find(|f| f.label == "Outcome" || f.label.ends_with(" call"))
+        .map(|f| f.basis.clone())
+        .filter(|b| matches!(b, Basis::Simulated { .. }))
+        .map(|b| match b {
+            Basis::Simulated { on } => Basis::Simulated {
+                on: format!(
+                    "{on}; by the event the contract emitted (its own statement about itself)"
+                ),
+            },
+            b => b,
+        });
+    if let Some(basis) = basis.as_ref() {
+        section.control_events = simulation::control_events(&report.outcome.logs, basis);
+    }
+    // What a failing call tried to move: its frames' token transfers.
+    let run_basis = section
+        .facts
+        .iter()
+        .find(|f| f.label == "Outcome" || f.label.ends_with(" call"))
+        .map(|f| f.basis.clone());
+    for (k, (call, attempts)) in report
+        .outcome
+        .calls
+        .iter()
+        .zip(&report.outcome.attempts)
+        .enumerate()
+    {
+        if matches!(call, simulate::CallResult::Success { .. }) {
+            continue;
+        }
+        for a in attempts {
+            section.attempted.push(simulation::AttemptedMovement {
+                call: u32::try_from(k + 1).unwrap_or(u32::MAX),
+                token: value::checksum(&a.token),
+                from: value::checksum(&a.from),
+                to: value::checksum(&a.to),
+                amount_raw: a.amount.to_string(),
+                transfer_completed: !a.reverted,
+                basis: run_basis
+                    .clone()
+                    .unwrap_or_else(|| Basis::inconclusive("no outcome fact")),
+                symbol: report.tokens.get(&a.token).and_then(|m| m.symbol.clone()),
+                decimals: report.tokens.get(&a.token).and_then(|m| m.decimals),
+            });
+        }
+    }
+    let mut outcome = simulation::RunOutcome::Succeeds;
+    for (k, call) in report.outcome.calls.iter().enumerate() {
+        let n = u32::try_from(k + 1).unwrap_or(u32::MAX);
+        outcome = match call {
+            simulate::CallResult::Success { .. } | simulate::CallResult::NotRun => continue,
+            simulate::CallResult::Revert { output, .. } => {
+                let text = simulate::revert_reason(output);
+                let revert = match output.get(..4) {
+                    None if output.is_empty() => brief::RevertKind::NoData,
+                    Some([0x08, 0xc3, 0x79, 0xa0]) => brief::RevertKind::ErrorString,
+                    Some([0x4e, 0x48, 0x7b, 0x71]) => brief::RevertKind::Panic,
+                    Some(_) => brief::RevertKind::CustomError {
+                        decoded: section.errors.iter().find(|e| e.call == n).cloned(),
+                    },
+                    None => brief::RevertKind::Other,
+                };
+                simulation::RunOutcome::Reverts {
+                    call: n,
+                    revert,
+                    text,
+                }
+            }
+            simulate::CallResult::Halt { reason, .. } => simulation::RunOutcome::Halted {
+                call: n,
+                reason: reason.clone(),
+            },
+            simulate::CallResult::Invalid(reason) => simulation::RunOutcome::Refused {
+                call: n,
+                reason: reason.clone(),
+            },
+            simulate::CallResult::Inconclusive { reason } => simulation::RunOutcome::Inconclusive {
+                call: n,
+                reason: reason.clone(),
+            },
+        };
+        break;
+    }
+    section.outcome = Some(outcome);
+}
+
+/// The contract check of the call `tx` renders: same chain, address and
+/// calldata (a batch can call one contract twice, with other functions).
+fn check_of_call<'a>(slots: &'a [Slot], tx: &cs::Tx) -> Option<&'a Slot> {
+    slots.iter().find(|s| {
+        s.chain_id == Some(tx.chain_id)
+            && s.address.eq_ignore_ascii_case(&tx.to)
+            && s.data.as_deref() == Some(tx.data.as_slice())
+    })
+}
+
 /// One called contract and where its check is.
 #[derive(Debug, Clone)]
 pub(crate) struct Slot {
@@ -454,6 +861,8 @@ pub(crate) struct Slot {
     /// Its forwarded calls have been added.
     pub expanded: bool,
     pub state: SlotState,
+    /// The contract name a source channel gave, before the check ends.
+    pub channel_name: Option<identity::Identity>,
 }
 
 #[derive(Debug, Clone)]
@@ -474,6 +883,37 @@ impl App for Inspect {
     type Effect = Effect;
 
     fn update(&self, event: Event, model: &mut Model) -> Command<Effect, Event> {
+        // Whatever can name a new party: then the gist's new addresses get
+        // their one explorer request each.
+        let names = matches!(
+            event,
+            Event::Inspect
+                | Event::CheckDone { .. }
+                | Event::SimulationDone { .. }
+                | Event::SafeRead { .. }
+                | Event::SignatureReadDone { .. }
+                | Event::AppDataFetched { .. }
+                | Event::PositionRead { .. }
+        );
+        let command = self.handle(event, model);
+        if !names {
+            return command;
+        }
+        let asked = profiles(self, model);
+        if asked.is_empty() {
+            command
+        } else {
+            command.and(Command::all(asked))
+        }
+    }
+
+    fn view(&self, model: &Model) -> ViewModel {
+        self.view_of(model)
+    }
+}
+
+impl Inspect {
+    fn handle(&self, event: Event, model: &mut Model) -> Command<Effect, Event> {
         match event {
             Event::InputChanged(input) => model.inputs.request = input,
             Event::ChainChanged(chain) => model.inputs.chain = chain,
@@ -482,6 +922,7 @@ impl App for Inspect {
             Event::AuditorsChanged(auditors) => model.inputs.auditors = auditors,
             Event::AppDataChanged(doc) => model.inputs.app_data = doc,
             Event::AtBlockChanged(block) => model.inputs.at_block = block,
+            Event::ListsChanged(lists) => model.inputs.lists = lists,
             Event::Inspect => return inspect(model),
             Event::Clear => {
                 // Keep the settings; a new run number drops checks still in flight.
@@ -492,6 +933,7 @@ impl App for Inspect {
                     },
                     run: model.run + 1,
                     last: None,
+                    lists: std::mem::take(&mut model.lists),
                 };
             }
             Event::CheckStep { run, index, step } => {
@@ -499,6 +941,16 @@ impl App for Inspect {
                     return Command::done();
                 };
                 if matches!(slot.state, SlotState::Running(_)) {
+                    // The channel's name for the contract, as soon as it answers.
+                    if let Step::Compiling {
+                        contract,
+                        channel,
+                        implementation: false,
+                        ..
+                    } = &step
+                    {
+                        slot.channel_name = Some(identity::channel_says(contract, *channel));
+                    }
                     slot.state = SlotState::Running(step);
                 }
             }
@@ -547,7 +999,13 @@ impl App for Inspect {
                 }
             }
             Event::PositionRead { run, position } => {
-                let Some(last) = model.last.as_ref().filter(|_| run == model.run) else {
+                if run != model.run || model.last.is_none() {
+                    return Command::done();
+                }
+                if let (Ok(p), Some(l)) = (&*position.0, model.last.as_mut()) {
+                    l.position_block = Some(p.parent.number);
+                }
+                let Some(last) = model.last.as_ref() else {
                     return Command::done();
                 };
                 let at = match &*position.0 {
@@ -596,6 +1054,27 @@ impl App for Inspect {
                     reads.read = Some(read);
                 }
             }
+            Event::ProfileFetched {
+                run,
+                address,
+                reads,
+            } => {
+                if run == model.run
+                    && let Some(r) = model
+                        .last
+                        .as_mut()
+                        .and_then(|l| l.profiles.iter_mut().find(|p| p.address == address))
+                        .and_then(|p| p.run.as_mut())
+                {
+                    r.reads = Some(reads);
+                }
+            }
+            Event::ListFetched { file, response } => {
+                let settings = crate::lists::settings(&model.inputs.lists).unwrap_or_default();
+                model
+                    .lists
+                    .put(&settings.registry, (*file.0).clone(), &response.0);
+            }
             Event::AppDataFetched { run, response } => {
                 if run == model.run
                     && let Some(a) = model.last.as_mut().and_then(|l| l.app_data.as_mut())
@@ -603,11 +1082,18 @@ impl App for Inspect {
                     a.response = Some(response);
                 }
             }
+            Event::ChainInfoFetched { run, response } => {
+                if run == model.run
+                    && let Some(c) = model.last.as_mut().and_then(|l| l.chain_info.as_mut())
+                {
+                    c.response = Some(response);
+                }
+            }
         }
         render()
     }
 
-    fn view(&self, model: &Model) -> ViewModel {
+    fn view_of(&self, model: &Model) -> ViewModel {
         let inputs = &model.inputs;
         ViewModel {
             input: inputs.request.clone(),
@@ -617,12 +1103,47 @@ impl App for Inspect {
             auditors: inputs.auditors.clone(),
             app_data: inputs.app_data.clone(),
             at_block: inputs.at_block.clone(),
+            lists: inputs.lists.clone(),
             settings_error: settings_error(inputs),
+            chains: crate::contract_source::rpcs::BUILTIN_RPCS
+                .iter()
+                .map(|(id, _)| ChainOption {
+                    id: *id,
+                    name: crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES
+                        .iter()
+                        .find(|(c, _)| c == id)
+                        .map_or_else(|| format!("chain {id}"), |(_, n)| (*n).to_owned()),
+                    native_symbol: (*id == 1).then(|| "ETH".to_owned()),
+                    native_decimals: (*id == 1).then_some(18),
+                    per_directory: false,
+                })
+                .chain(
+                    model
+                        .last
+                        .as_ref()
+                        .and_then(|l| l.chain_info.as_ref())
+                        .and_then(|c| {
+                            let d = crate::contract_source::rpcs::directory_chain(
+                                &c.response.as_ref()?.0,
+                                c.chain_id,
+                            )?;
+                            Some(ChainOption {
+                                id: c.chain_id,
+                                name: d.name,
+                                native_symbol: d.native.as_ref().map(|(s, _)| s.clone()),
+                                native_decimals: d.native.as_ref().map(|(_, n)| *n),
+                                per_directory: true,
+                            })
+                        }),
+                )
+                .collect(),
             can_inspect: !inputs.request.trim().is_empty() && settings_error(inputs).is_none(),
-            stale: model
-                .last
-                .as_ref()
-                .is_some_and(|last| last.inputs != *inputs),
+            stale: model.last.as_ref().is_some_and(|last| {
+                Inputs {
+                    inspection: 0,
+                    ..last.inputs.clone()
+                } != *inputs
+            }),
             result: match &model.last {
                 None => ResultView::Empty,
                 Some(Inspection {
@@ -636,12 +1157,54 @@ impl App for Inspect {
                         .as_ref()
                         .map(|i| i.as_ref().map(|_| ()).map_err(String::as_str));
                     let mut report = report::report(classified, slots);
-                    report.simulation = model
+                    let (section, run) = model
                         .last
                         .as_ref()
                         .and_then(|l| l.simulation.as_ref())
-                        .map(simulation::section);
+                        .map(simulation::section)
+                        .unzip();
+                    report.simulation = section;
+                    // A custom error, decoded with the ABIs the checks found.
+                    if let (Some(section), Some(sim)) = (
+                        report.simulation.as_mut(),
+                        model.last.as_ref().and_then(|l| l.simulation.as_ref()),
+                    ) {
+                        decoded_revert(section, sim, slots);
+                        typed_outcome(section, sim);
+                    }
+                    // The tokens the chain answered for a signature: symbols
+                    // and decimals, their own claims.
+                    let tokens = model
+                        .last
+                        .as_ref()
+                        .and_then(|l| l.chain_reads.as_ref())
+                        .and_then(|r| match r.read.as_ref().map(|x| &*x.0) {
+                            Some(Ok(read)) => Some(signature::tokens(&r.plan, read)),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    let chain_tokens = model
+                        .last
+                        .as_ref()
+                        .and_then(|l| l.chain_reads.as_ref())
+                        .and_then(|r| match r.read.as_ref().map(|x| &*x.0) {
+                            Some(Ok(read)) => Some(signature::token_findings(&r.plan, read)),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    let mut hooks = Vec::new();
                     if let Some(sig) = report.signature.as_mut() {
+                        // Each raw amount, then in the token's own units.
+                        if let SignRequest::TypedData(td) = &classified.request
+                            && !tokens.is_empty()
+                        {
+                            sig.grants = signature::grants_in_units(
+                                &td.json,
+                                &td.signer,
+                                &tokens,
+                                &td.undetermined,
+                            );
+                        }
                         let reads = model.last.as_ref().and_then(|l| l.chain_reads.as_ref());
                         let chain = match reads {
                             Some(r) => signature::chain_view(
@@ -649,7 +1212,15 @@ impl App for Inspect {
                                 r.read.as_ref().map(|x| &*x.0),
                                 r.step.clone(),
                             ),
-                            None => signature::chain_skipped(sig),
+                            None => signature::chain_skipped(
+                                sig,
+                                match &classified.request {
+                                    SignRequest::TypedData(td) => {
+                                        value::address(&td.signer).is_some()
+                                    }
+                                    _ => true,
+                                },
+                            ),
                         };
                         // What the chain answered is no longer unknown.
                         sig.unknowns.retain(|u| !chain.answered.contains(&u.title));
@@ -664,7 +1235,10 @@ impl App for Inspect {
                                 },
                             };
                             let supplied = model.last.as_ref().map(|l| l.inputs.app_data.as_str());
-                            let view = app_data::view(&a.signed, a.signer, supplied, &api);
+                            let (mut view, mut items) =
+                                app_data::view_with_gist(&a.signed, a.signer, supplied, &api);
+                            app_data::in_units(&mut view, &mut items, &tokens);
+                            hooks = items;
                             if view.verified {
                                 sig.unknowns.retain(|u| u.title != "What the app data says");
                             }
@@ -682,30 +1256,447 @@ impl App for Inspect {
                         .iter()
                         .map(|r| {
                             let abi = match &r.target {
-                                Target::Call(tx) => slots
-                                    .iter()
-                                    .find(|s| {
-                                        s.chain_id == Some(tx.chain_id)
-                                            && s.address.eq_ignore_ascii_case(&tx.to)
-                                    })
-                                    .and_then(|s| match &s.state {
+                                // The check of this very call: a batch can
+                                // call one contract twice, with other
+                                // functions (paired by calldata, not address).
+                                Target::Call(tx) => {
+                                    check_of_call(slots, tx).and_then(|s| match &s.state {
                                         SlotState::Done(check) => arguments::abi_function(check),
                                         _ => None,
-                                    }),
+                                    })
+                                }
                                 Target::Typed(_) => None,
                             };
                             rendering::section(r, index, abi.as_ref())
                         })
                         .collect();
+                    let chain = request_chain(classified).or_else(|| {
+                        model
+                            .last
+                            .as_ref()
+                            .and_then(|l| parse_chain(&l.inputs.chain).ok().flatten())
+                    });
+                    // What the chain directory says the chain is.
+                    let directory = model
+                        .last
+                        .as_ref()
+                        .and_then(|l| l.chain_info.as_ref())
+                        .filter(|c| Some(c.chain_id) == chain)
+                        .and_then(|c| {
+                            crate::contract_source::rpcs::directory_chain(
+                                &c.response.as_ref()?.0,
+                                c.chain_id,
+                            )
+                        });
+                    if let Some(d) = &directory {
+                        report.facts.push(Fact {
+                            label: "Chain".into(),
+                            value: match &d.native {
+                                Some((symbol, decimals)) => format!(
+                                    "{} (per ethereum-data.getvela.app); its native coin {symbol}, {decimals} decimals",
+                                    d.name
+                                ),
+                                None => format!("{} (per ethereum-data.getvela.app)", d.name),
+                            },
+                            basis: Basis::claim("the chain directory at ethereum-data.getvela.app"),
+                            typed: None,
+                        });
+                    }
+                    report.request = Some(overview::envelope(classified));
+                    report.chain = chain.map(|id| {
+                        let builtin = crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES
+                            .iter()
+                            .find(|(c, _)| *c == id)
+                            .map(|(_, n)| (*n).to_owned());
+                        match (&builtin, &directory) {
+                            (Some(n), _) => overview::ChainIdentity {
+                                id,
+                                name: Some(n.clone()),
+                                source: Some(overview::ChainNameSource::Elume),
+                                native: (id == 1).then(|| overview::NativeCoin {
+                                    symbol: "ETH".into(),
+                                    decimals: 18,
+                                }),
+                            },
+                            (None, Some(d)) => overview::ChainIdentity {
+                                id,
+                                name: Some(d.name.clone()),
+                                source: Some(overview::ChainNameSource::Directory),
+                                native: d.native.clone().map(|(symbol, decimals)| {
+                                    overview::NativeCoin { symbol, decimals }
+                                }),
+                            },
+                            (None, None) => overview::ChainIdentity {
+                                id,
+                                name: None,
+                                source: None,
+                                native: None,
+                            },
+                        }
+                    });
+                    report::dedupe(&mut report);
+                    // Code the chain reads read, by hash, for listed identities.
+                    let codes: Vec<([u8; 20], String, Basis)> = model
+                        .last
+                        .as_ref()
+                        .and_then(|l| l.chain_reads.as_ref())
+                        .and_then(|r| match r.read.as_ref().map(|x| &*x.0) {
+                            Some(Ok(read)) => Some(
+                                r.plan
+                                    .accounts
+                                    .iter()
+                                    .zip(&read.accounts)
+                                    .filter(|(_, s)| !s.code.is_empty())
+                                    .map(|(a, s)| {
+                                        (
+                                            *a,
+                                            value::hex(&value::keccak(&s.code)),
+                                            Basis::rpc(format!(
+                                                "its code, read on chain {} at block {}, hashed here",
+                                                r.plan.chain_id, read.block
+                                            )),
+                                        )
+                                    })
+                                    .collect(),
+                            ),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    report.gist = gist::build(&gist::Inputs {
+                        classified,
+                        report: &report,
+                        run: run.as_ref(),
+                        tokens: &tokens,
+                        hooks: &hooks,
+                        chain,
+                        chain_tokens: &chain_tokens,
+                        codes: &codes,
+                    });
+                    // The native coin, named per the directory where elume
+                    // names none (amounts are read with 18 decimals: only then).
+                    if let Some((symbol, 18)) = directory.as_ref().and_then(|d| d.native.clone()) {
+                        gist::name_native(&mut report.gist, &symbol);
+                    }
+                    // Accounts' code, where the signature's chain reads
+                    // read it (no read is made for this).
+                    let read_accounts: Vec<gist::AccountRead> = model
+                        .last
+                        .as_ref()
+                        .and_then(|l| l.chain_reads.as_ref())
+                        .and_then(|r| match r.read.as_ref().map(|x| &*x.0) {
+                            Some(Ok(read)) => Some(
+                                r.plan
+                                    .accounts
+                                    .iter()
+                                    .zip(&read.accounts)
+                                    .map(|(a, s)| {
+                                        // The EIP-7702 designator: delegated, no code of its own.
+                                        let delegate = (s.code.len() == 23
+                                            && s.code.starts_with(&[0xef, 0x01, 0x00]))
+                                        .then(|| <[u8; 20]>::try_from(&s.code[3..]).ok())
+                                        .flatten();
+                                        (
+                                            *a,
+                                            !s.code.is_empty() && delegate.is_none(),
+                                            Basis::rpc(format!(
+                                                "its code, read on chain {} at block {}",
+                                                r.plan.chain_id, read.block
+                                            )),
+                                            delegate,
+                                        )
+                                    })
+                                    .collect(),
+                            ),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    report.accounts = gist::accounts(&report, &read_accounts);
+                    // What the explorer said of each address the gist names.
+                    if let Some(l) = model.last.as_ref() {
+                        let profile = |address: &str| {
+                            let a = value::address(address)?;
+                            let p = l.profiles.iter().find(|p| p.address == a)?;
+                            // The explorer's address answer, among the profile's reads.
+                            let response = p.url.as_deref().and_then(|u| {
+                                match p.run.as_ref()?.reads.as_ref()?.0.answers.get(u)? {
+                                    crate::profile::Answer::Http(r) => Some(r),
+                                    crate::profile::Answer::Rpc(_) => None,
+                                }
+                            });
+                            let answered = p.run.as_ref().is_none_or(|r| r.reads.is_some());
+                            Some(identity::profile(
+                                p.url.as_deref(),
+                                response.or(if answered { Some(&NOT_ANSWERED) } else { None }),
+                            ))
+                        };
+                        for c in report.contracts.iter_mut().filter_map(|c| c.card.as_mut()) {
+                            c.profile = profile(&c.address);
+                        }
+                        for a in &mut report.accounts {
+                            a.profile = profile(&a.address);
+                        }
+                    }
+                    // What the gist still waits for.
+                    let (pending, refining) = waiting(model, &report);
+                    report.gist.pending = pending;
+                    report.gist.refining = refining;
+                    // A chain to pick: the request names none, none is set,
+                    // and what it asks for is read on one.
+                    report.gist.needs_chain = chain.is_none()
+                        && !matches!(
+                            &classified.request,
+                            SignRequest::Message(_) | SignRequest::RawSign(_)
+                        )
+                        && !matches!(
+                            &classified.request,
+                            SignRequest::TypedData(td) if td.version == TypedDataVersion::V1
+                        );
+                    gist::state_minimum(&mut report, run.as_ref());
+                    gist::describe_parties(&mut report);
+                    gist::listed_tokens(&mut report, chain);
+                    if let Some(l) = model.last.as_ref() {
+                        let settings =
+                            crate::lists::settings(&model.inputs.lists).unwrap_or_default();
+                        context::enrich(
+                            &mut report,
+                            &context::Inputs {
+                                chain,
+                                settings: &settings,
+                                lists: &model.lists,
+                                profiles: &l.profiles,
+                                slots,
+                                classified,
+                            },
+                        );
+                        // A list hit is part of how a party is known.
+                        gist::list_known(&mut report);
+                        let pinned = overview::pinned_block(&report);
+                        context::mark_hindsight(&mut report, pinned);
+                    }
+                    for it in &mut report.gist.items {
+                        it.grade = overview::grade_of(&it.basis);
+                    }
+                    report.brief = brief::build(&report, classified);
+                    (report.overview, report.layers) = overview::build(&report, classified);
+                    overview::settle_names(&mut report);
                     ResultView::Classified(report)
                 }
                 Some(Inspection {
                     outcome: Err(error),
                     ..
-                }) => ResultView::Failed(report::error(error)),
+                }) => ResultView::Failed(report::error_for(error, &model.inputs.request)),
             },
         }
     }
+}
+
+/// What the gist still waits for: checks whose outcome can change its items,
+/// their amounts or parties; and checks that can only name, card or
+/// strengthen.
+fn waiting(model: &Model, report: &Report) -> (Vec<Finding>, Vec<Finding>) {
+    let (mut pending, mut refining) = (Vec::new(), Vec::new());
+    let Some(last) = model.last.as_ref() else {
+        return (pending, refining);
+    };
+    let still = |title: &str, detail: String| Finding {
+        title: title.into(),
+        detail,
+        basis: Basis::inconclusive("still running"),
+        typed: None,
+    };
+    if let Some(sim) = &last.simulation
+        && matches!(
+            sim.plan,
+            SimPlan::Calls {
+                chain_id: Some(_),
+                ..
+            }
+        )
+        && matches!(sim.phase, SimPhase::Waiting | SimPhase::Running(_))
+    {
+        let step = match report.simulation.as_ref().map(|s| &s.status) {
+            Some(SectionStatus::Pending { step }) => step.clone(),
+            _ => "Starting the simulation…".into(),
+        };
+        pending.push(still("Simulation", step));
+    }
+    if let Some(r) = &last.chain_reads
+        && r.read.is_none()
+    {
+        pending.push(still(
+            "Chain reads",
+            r.step
+                .clone()
+                .unwrap_or_else(|| "Reading the chain…".into()),
+        ));
+    }
+    if let Some(a) = &last.app_data
+        && a.url.is_ok()
+        && a.response.is_none()
+    {
+        pending.push(still(
+            "App data",
+            "Asking CoW's API for the app data…".into(),
+        ));
+    }
+    for s in &last.slots {
+        if let SlotState::Running(step) = &s.state {
+            refining.push(still(
+                "Source check",
+                format!("{} {}: {}", s.label, s.address, contracts::step_text(step)),
+            ));
+        }
+    }
+    // Waiting for the registry's index, or for a rendering it allows.
+    let rendering = !matches!(last.index, Some(Err(_)))
+        && last
+            .readings
+            .iter()
+            .any(|r| matches!(r.state, ReadState::Waiting | ReadState::Running));
+    if rendering {
+        refining.push(still(
+            "ERC-7730 rendering",
+            "Reading the ERC-7730 registry and rendering with its descriptor…".into(),
+        ));
+    }
+    for p in last
+        .profiles
+        .iter()
+        .filter(|p| p.run.as_ref().is_some_and(|r| r.reads.is_none()))
+    {
+        refining.push(still(
+            "Address profile",
+            format!(
+                "Reading the profile of {} (the chain, an explorer, the providers)…",
+                value::checksum(&p.address)
+            ),
+        ));
+    }
+    let settings = crate::lists::settings(&model.inputs.lists).unwrap_or_default();
+    if let Some(chain) = last
+        .outcome
+        .as_ref()
+        .ok()
+        .and_then(request_chain)
+        .or_else(|| parse_chain(&last.inputs.chain).ok().flatten())
+        && model.lists.loading(&settings, chain)
+    {
+        refining.push(still("Address lists", "Loading the address lists…".into()));
+    }
+    (pending, refining)
+}
+
+/// An explorer that did not answer before the profile's reads ended.
+static NOT_ANSWERED: HttpResponse = HttpResponse::Failed {
+    reason: String::new(),
+};
+
+/// One profile for each address the gist names that has none yet (at
+/// most [`context::MAX_PROFILES`]); the called contract's also follows its
+/// deployer. Read at the state the report reads: a chosen block, the parent
+/// of a chosen transaction's block (once its position is read), or the latest.
+fn profiles(app: &Inspect, model: &mut Model) -> Vec<Command<Effect, Event>> {
+    let ResultView::Classified(report) = app.view_of(model).result else {
+        return Vec::new();
+    };
+    let run = model.run;
+    let goplus = crate::lists::settings(&model.inputs.lists)
+        .map(|s| s.goplus)
+        .unwrap_or(true);
+    let Some(last) = model.last.as_mut() else {
+        return Vec::new();
+    };
+    let chain = last
+        .outcome
+        .as_ref()
+        .ok()
+        .and_then(request_chain)
+        .or_else(|| parse_chain(&last.inputs.chain).ok().flatten());
+    let at = match parse_block(&last.inputs.at_block).ok().flatten() {
+        Some(AtInput::Block(n)) => Some(crate::profile::At::Block(n)),
+        Some(AtInput::Before(_)) => last.position_block.map(crate::profile::At::Block),
+        None => Some(crate::profile::At::Latest),
+    };
+    let Some(at) = at else {
+        return Vec::new();
+    };
+    let called: Option<[u8; 20]> = last
+        .slots
+        .iter()
+        .find(|s| s.depth == 0)
+        .and_then(|s| value::address(&s.address));
+    // The signer: its own account gets its on-chain reads only.
+    let signer: Option<[u8; 20]> = report
+        .request
+        .as_ref()
+        .and_then(|r| r.from.as_deref())
+        .and_then(value::address);
+    let mut commands = Vec::new();
+    // The parties the gist names, and a restricted Seaport order's zone
+    // (whose code, or none, decides who else may fulfil it).
+    let mut wanted = gist::addresses(&report.gist);
+    if let Some(z) = last
+        .outcome
+        .as_ref()
+        .ok()
+        .and_then(signature::restricted_zone)
+        && !wanted.contains(&z)
+    {
+        wanted.push(z);
+    }
+    // The signer's own account (its on-chain reads only): whether it is
+    // delegated under EIP-7702 is a fact of every request it signs.
+    if let Some(s) = signer
+        && !wanted.contains(&s)
+    {
+        wanted.push(s);
+    }
+    for a in wanted.into_iter().take(context::MAX_PROFILES) {
+        if last.profiles.iter().any(|p| p.address == a) {
+            continue;
+        }
+        let url = identity::profile_url(chain, &a);
+        let plan = chain.map(|chain| crate::profile::Plan {
+            chain,
+            at,
+            explorer: crate::profile::explorer(chain),
+            goplus,
+            subjects: vec![crate::profile::Subject {
+                address: a,
+                follow_deployer: Some(a) == called,
+                // In elume's own tables with a code hash on file (never a
+                // list's or a claimed name): the code read decides.
+                listed_code: identity::known(Some(chain), &a)
+                    .filter(|i| i.kind == identity::IdentityKind::KnownProtocol)
+                    .and_then(|i| identity::expected_hash(chain, &a).map(|h| (i.name, h))),
+            }],
+            signer,
+        });
+        if let Some(plan) = plan.clone() {
+            let settings = Settings {
+                user_rpcs: user_rpc(&last.inputs.rpc)
+                    .map(|url| (plan.chain, url))
+                    .into_iter()
+                    .collect(),
+                inspection: last.inputs.inspection,
+                ..Settings::default()
+            };
+            commands.push(Command::new(move |ctx| async move {
+                let reads = context::gather(&ctx, &settings, &plan).await;
+                ctx.send_event(Event::ProfileFetched {
+                    run,
+                    address: a,
+                    reads: Shared(Arc::new(reads)),
+                });
+            }));
+        }
+        last.profiles.push(ProfileFetch {
+            address: a,
+            url,
+            run: plan.map(|plan| context::ProfileRun { plan, reads: None }),
+        });
+    }
+    commands
 }
 
 fn reads_of(model: &mut Model, run: u64) -> Option<&mut ChainReads> {
@@ -730,14 +1721,18 @@ fn slot_of(model: &mut Model, run: u64, index: usize) -> Option<&mut Slot> {
 }
 
 fn inspect(model: &mut Model) -> Command<Effect, Event> {
-    let inputs = model.inputs.clone();
+    let mut inputs = model.inputs.clone();
     if inputs.request.trim().is_empty() || settings_error(&inputs).is_some() {
         return Command::done();
     }
     model.run += 1;
+    // elume's relay is asked again in each new inspection; its reads carry
+    // its number (inspections overlap in one instance).
+    inputs.inspection = crate::contract_source::rpcs::inspection_started();
     let run = model.run;
     let outcome = classify(&inputs.request);
     let fallback = parse_chain(&inputs.chain).ok().flatten();
+    let outcome_chain = outcome.as_ref().ok().and_then(request_chain);
     // State at a chosen block, just before a chosen transaction, or the latest.
     let at = parse_block(&inputs.at_block).ok().flatten();
     let slots = outcome
@@ -780,6 +1775,30 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         });
     let chain_reads = match outcome.as_ref().map(|c| &c.request) {
         Ok(SignRequest::TypedData(td)) => signature::chain_plan(&td.json, &td.signer, fallback),
+        // A call's spenders and recipients, as its data names them: their
+        // code read, as a signature's are.
+        Ok(SignRequest::Transaction(tx)) => {
+            let calls = [(
+                tx.to.as_deref(),
+                tx.data.as_deref(),
+                valued(tx.value.as_deref()),
+            )];
+            signature::parties_plan(&calls, tx.from.as_deref(), tx.chain_id.or(fallback))
+        }
+        Ok(SignRequest::Calls(batch)) => {
+            let calls: Vec<(Option<&str>, Option<&str>, bool)> = batch
+                .calls
+                .iter()
+                .map(|c| {
+                    (
+                        c.to.as_deref(),
+                        c.data.as_deref(),
+                        valued(c.value.as_deref()),
+                    )
+                })
+                .collect();
+            signature::parties_plan(&calls, batch.from.as_deref(), batch.chain_id.or(fallback))
+        }
         _ => None,
     }
     .map(|plan| ChainReads {
@@ -842,7 +1861,52 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         simulation,
         chain_reads,
         app_data,
+        profiles: Vec::new(),
+        position_block: None,
+        chain_info: None,
     });
+    // The address lists for the request's chain: each file once a session
+    // (the shell caches them across sessions, a day at most).
+    if let Some(chain_id) = outcome_chain.or(fallback) {
+        let settings = crate::lists::settings(&model.inputs.lists).unwrap_or_default();
+        for file in model.lists.wanted(&settings, chain_id) {
+            commands.push(Command::new(move |ctx| async move {
+                let response = ctx
+                    .request_from_shell(CachedGet {
+                        url: file.url.clone(),
+                        max_age_secs: crate::lists::CACHE_MAX_AGE_SECS,
+                        keep_stale: true,
+                    })
+                    .await;
+                ctx.send_event(Event::ListFetched {
+                    file: Shared(Arc::new(file)),
+                    response: Shared(Arc::new(response)),
+                });
+            }));
+        }
+    }
+    // A chain elume lists no name for: what the chain directory says it is.
+    let chain = outcome_chain.or(fallback).filter(|id| {
+        !crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES
+            .iter()
+            .any(|(c, _)| c == id)
+    });
+    if let (Some(chain_id), Some(last)) = (chain, model.last.as_mut()) {
+        last.chain_info = Some(ChainInfoFetch {
+            chain_id,
+            response: None,
+        });
+        let inspection = last.inputs.inspection;
+        commands.push(Command::new(move |ctx| async move {
+            // Shared with the checks' public RPC lists: one request.
+            let response =
+                crate::contract_source::rpcs::directory_file(&ctx, chain_id, inspection).await;
+            ctx.send_event(Event::ChainInfoFetched {
+                run,
+                response: Shared(Arc::new(response)),
+            });
+        }));
+    }
     let Some(last) = model.last.as_ref() else {
         return Command::all(commands);
     };
@@ -854,6 +1918,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
                     .map(|url| (chain_id, url))
                     .into_iter()
                     .collect(),
+                inspection: last.inputs.inspection,
                 ..Settings::default()
             };
             Command::new(move |ctx| async move {
@@ -925,9 +1990,9 @@ fn state_reads(
     {
         let (chain_id, calls, signer, validation) =
             (*chain_id, calls.clone(), *signer, validation.clone());
-        let delegate = match kind {
-            SimKind::Delegation { delegate } => Some(*delegate),
-            _ => None,
+        let (delegate, delegate_signed) = match kind {
+            SimKind::Delegation { delegate, signed } => (Some(*delegate), *signed),
+            _ => (None, false),
         };
         let safe_tx = safe_tx.filter(|_| matches!(kind, SimKind::SafeTx { .. }));
         let settings = Settings {
@@ -935,6 +2000,7 @@ fn state_reads(
                 .map(|url| (chain_id, url))
                 .into_iter()
                 .collect(),
+            inspection: inputs.inspection,
             ..Settings::default()
         };
         let at = at_on(chain_id);
@@ -986,14 +2052,25 @@ fn state_reads(
                     }
                 }
             };
-            // An EIP-7702 delegation, assumed applied to the sender.
-            let accounts = delegate.map_or_else(Vec::new, |d| {
-                vec![simulate::AssumedAccount {
-                    account: signer,
-                    code: Some(delegation::designator(d)),
-                    balance: None,
-                }]
-            });
+            // A raw `execTransaction` to a Safe: the Safe is the call's
+            // target, and a changed implementation is read as for a SafeTx.
+            if through.is_none()
+                && let [c] = calls.as_slice()
+                && c.data.starts_with(&safe_exec::EXEC_TRANSACTION_SELECTOR)
+            {
+                through = c.to;
+            }
+            // An EIP-7702 delegation, assumed applied to the sender (signed,
+            // it is the protocol's to apply).
+            let accounts = delegate
+                .filter(|_| !delegate_signed)
+                .map_or_else(Vec::new, |d| {
+                    vec![simulate::AssumedAccount {
+                        account: signer,
+                        code: Some(delegation::designator(d)),
+                        balance: None,
+                    }]
+                });
             let premises = simulate::Premises {
                 storage: assume,
                 accounts,
@@ -1024,8 +2101,16 @@ fn state_reads(
                 ),
             };
             // Then what the delegate does with the account, probed.
+            // Signed: probed only where the run applied it.
+            let applied = |d: [u8; 20]| {
+                !delegate_signed
+                    || simulation
+                        .result
+                        .as_ref()
+                        .is_ok_and(|r| delegation::applied(&r.outcome, signer, d))
+            };
             let probe = match delegate {
-                Some(d) if simulation.result.is_ok() && d != [0; 20] => {
+                Some(d) if simulation.result.is_ok() && d != [0; 20] && applied(d) => {
                     // The addresses its code names, and those the account
                     // says own it once the request has run, as callers to
                     // probe with.
@@ -1100,6 +2185,7 @@ fn state_reads(
                 .map(|url| (plan.chain_id, url))
                 .into_iter()
                 .collect(),
+            inspection: inputs.inspection,
             ..Settings::default()
         };
         let at = at_on(plan.chain_id);
@@ -1145,6 +2231,13 @@ fn start_check(
             .into_iter()
             .collect(),
         compile: inputs.compile_mode,
+        // The position the simulation runs on, when one is given.
+        at: match parse_block(&inputs.at_block).ok().flatten() {
+            Some(AtInput::Block(n)) => contract_source::StateAt::Block(n),
+            Some(AtInput::Before(tx)) => contract_source::StateAt::Before(tx),
+            None => contract_source::StateAt::Latest,
+        },
+        inspection: inputs.inspection,
         ..Settings::default()
     };
     let (address, selector) = (slot.address.clone(), slot.selector.clone());
@@ -1202,6 +2295,7 @@ fn expand(model: &mut Model) -> Vec<Command<Effect, Event>> {
                     data: Some(call.data.clone()),
                     depth: parent.depth + 1,
                     expanded: false,
+                    channel_name: None,
                     state: match parent.chain_id {
                         None => SlotState::NoChain,
                         Some(_) if itself => SlotState::Done(check.clone()),
@@ -1293,6 +2387,7 @@ fn schedule(model: &mut Model) -> Vec<Command<Effect, Event>> {
                 .map(|(url, chain)| (chain, url))
                 .into_iter()
                 .collect(),
+            inspection: last.inputs.inspection,
             ..Settings::default()
         };
         let (target, index, implementations, auditors) = (
@@ -1508,6 +2603,57 @@ fn entry_point_outcome(run: &Simulation, hash: [u8; 32]) -> Result<UserOpValidat
     }
 }
 
+/// An operation's userOpHash, for its EntryPoint (v0.6 included).
+pub(super) fn user_op_hash(
+    op: &crate::sign_request::UserOperation,
+    entry_point: [u8; 20],
+    chain_id: Option<u64>,
+) -> Result<[u8; 32], String> {
+    use crate::sign_request::EntryPointVersion as V;
+    if op.entry_point_version != Some(V::V06) {
+        return packed_op(op, entry_point, chain_id).map(|(_, h)| h);
+    }
+    let Some(p) = &op.v06 else {
+        return Err(
+            "the request lacks a field its hash covers, or a gas value is wider than 16 bytes"
+                .into(),
+        );
+    };
+    let Some(chain_id) = chain_id else {
+        return Err("its hash needs the chain, and none is known".into());
+    };
+    let bytes = |h: &str| value::decode_hex(h).unwrap_or_default();
+    let word = |h: &str| -> Option<[u8; 32]> { value::decode_hex(h)?.try_into().ok() };
+    let uint = |h: &str| {
+        value::parse_bigint(h)
+            .and_then(|n| n.to_biguint())
+            .unwrap_or_default()
+    };
+    let (Some(sender), Some(account_gas_limits), Some(gas_fees)) = (
+        value::address(&op.sender),
+        word(&p.account_gas_limits),
+        word(&p.gas_fees),
+    ) else {
+        return Err("its fields are malformed".into());
+    };
+    let packed = crate::erc4337::PackedOp {
+        sender,
+        nonce: uint(&op.nonce),
+        init_code: bytes(&p.init_code),
+        call_data: bytes(&op.call_data),
+        account_gas_limits,
+        pre_verification_gas: uint(&p.pre_verification_gas),
+        gas_fees,
+        paymaster_and_data: bytes(&p.paymaster_and_data),
+        signature: bytes(&p.signature),
+    };
+    Ok(crate::erc4337::user_op_hash_v06(
+        &packed,
+        entry_point,
+        chain_id,
+    ))
+}
+
 /// An operation as an EntryPoint v0.7+ packs it, and its hash.
 fn packed_op(
     op: &crate::sign_request::UserOperation,
@@ -1598,12 +2744,37 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
             // EIP-7702: the last authorization valid on this chain (chain 0:
             // any) is the one the account ends with.
             let chain = tx.chain_id.or(fallback);
-            let delegate = tx
+            let judged: Vec<delegation::Tuple> = tx
                 .authorizations
                 .iter()
+                .map(|a| delegation::judge(a, chain))
+                .collect();
+            // The tuples with their signatures, run as signed: the protocol
+            // applies each whose nonce and code allow, at the block.
+            let signed: Vec<simulate::Authorization> = judged
+                .iter()
+                .filter_map(|j| match j {
+                    delegation::Tuple::Signed { signed, .. } => Some(signed.clone()),
+                    _ => None,
+                })
+                .collect();
+            // The sender's own: the last unsigned one (assumed signed by
+            // the sender), or the last the sender signed; a skipped one
+            // never.
+            let own = tx
+                .authorizations
+                .iter()
+                .zip(&judged)
                 .rev()
-                .find(|a| a.chain_id == Some(0) || (a.chain_id.is_some() && a.chain_id == chain))
-                .and_then(|a| address(&a.address));
+                .find(|(a, j)| match j {
+                    delegation::Tuple::Unsigned => {
+                        a.chain_id == Some(0) || (a.chain_id.is_some() && a.chain_id == chain)
+                    }
+                    delegation::Tuple::Signed { authority, .. } => *authority == from,
+                    _ => false,
+                });
+            let delegate_signed = matches!(own, Some((_, delegation::Tuple::Signed { .. })));
+            let delegate = own.and_then(|(a, _)| address(&a.address));
             if !tx.authorizations.is_empty() && tx.to.is_none() {
                 return Some(SimPlan::Unsupported(
                     "an EIP-7702 transaction must have a recipient (to)".into(),
@@ -1618,7 +2789,10 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     nonce: gas(tx.nonce.as_deref()),
                 }
             } else if let Some(delegate) = delegate {
-                SimKind::Delegation { delegate }
+                SimKind::Delegation {
+                    delegate,
+                    signed: delegate_signed,
+                }
             } else {
                 SimKind::Transaction
             };
@@ -1631,6 +2805,7 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     value: amount(tx.value.as_deref()),
                     data: data(tx.data.as_deref()),
                     gas: gas(tx.gas.as_deref()),
+                    authorizations: signed,
                     ..simulate::Call::default()
                 }],
                 kind,
@@ -1822,6 +2997,7 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
             data: data.and_then(value::decode_hex),
             depth: 0,
             expanded: false,
+            channel_name: None,
             state: match chain_id {
                 Some(_) => SlotState::Running(Step::ReadingCode),
                 None => SlotState::NoChain,
@@ -1912,6 +3088,35 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
             slots
         }
         SignRequest::Message(_) | SignRequest::RawSign(_) => Vec::new(),
+        // The delegate: the code the account would run (chain ID 0: on the
+        // chain inspected).
+        SignRequest::Authorization(b) => {
+            let a = &b.authorization;
+            let zero = a.address.trim_start_matches("0x").chars().all(|c| c == '0');
+            if zero {
+                Vec::new()
+            } else {
+                vec![slot(
+                    "Delegate (EIP-7702)".into(),
+                    a.chain_id.filter(|c| *c != 0),
+                    &a.address,
+                    None,
+                    None,
+                )]
+            }
+        }
+    }
+}
+
+/// The chain a request names itself.
+fn request_chain(classified: &Classified) -> Option<u64> {
+    match &classified.request {
+        SignRequest::Transaction(tx) => tx.chain_id,
+        SignRequest::Calls(batch) => batch.chain_id,
+        SignRequest::UserOperation(op) => op.chain_id,
+        SignRequest::TypedData(td) => td.domain.as_ref().and_then(|d| d.chain_id),
+        SignRequest::Message(_) | SignRequest::RawSign(_) => None,
+        SignRequest::Authorization(b) => b.authorization.chain_id.filter(|c| *c != 0),
     }
 }
 
@@ -1975,7 +3180,10 @@ fn settings_error(inputs: &Inputs) -> Option<String> {
     if !valid {
         return Some("The RPC must be an https:// URL (or http://localhost).".to_owned());
     }
-    auditors(&inputs.auditors).err()
+    if let Err(error) = auditors(&inputs.auditors) {
+        return Some(error);
+    }
+    crate::lists::settings(&inputs.lists).err()
 }
 
 #[cfg(test)]
@@ -2035,6 +3243,55 @@ mod tests {
         let entry_point = value::address(f["entryPoints"]["0.7"].as_str().unwrap()).unwrap();
         let data = execute_user_op_call(op, entry_point, Some(1)).unwrap();
         assert_eq!(value::hex(&data), case["executeUserOp"].as_str().unwrap());
+    }
+
+    /// An EntryPoint v0.6 bundler request: its userOpHash, computed here,
+    /// is v0.6's own getUserOpHash on mainnet (the fixture), and the
+    /// report's digests carry it (it was a gap before round 21).
+    #[test]
+    fn a_v06_user_op_hash_is_the_entry_points_own() {
+        let f: serde_json::Value =
+            serde_json::from_str(include_str!("../erc4337/fixtures/user_op_hashes.json")).unwrap();
+        for case in f["cases"].as_array().unwrap() {
+            let op = &case["op"];
+            let limits = op["accountGasLimits"].as_str().unwrap();
+            let fees = op["gasFees"].as_str().unwrap();
+            let half =
+                |h: &str, high: bool| format!("0x{}", if high { &h[2..34] } else { &h[34..] });
+            let nonce = match &op["nonce"] {
+                serde_json::Value::String(s) => s.parse::<u128>().unwrap(),
+                n => u128::from(n.as_u64().unwrap()),
+            };
+            let request = serde_json::json!({ "method": "eth_sendUserOperation", "params": [{
+                "sender": op["sender"], "nonce": format!("0x{nonce:x}"),
+                "initCode": op["initCode"], "callData": op["callData"],
+                "callGasLimit": half(limits, false), "verificationGasLimit": half(limits, true),
+                "preVerificationGas": format!("0x{:x}", op["preVerificationGas"].as_u64().unwrap()),
+                "maxFeePerGas": half(fees, false), "maxPriorityFeePerGas": half(fees, true),
+                "paymasterAndData": op["paymasterAndData"], "signature": op["signature"]
+            }, f["entryPoints"]["0.6"]] });
+            let classified = crate::sign_request::classify(&request.to_string()).unwrap();
+            let crate::sign_request::SignRequest::UserOperation(u) = &classified.request else {
+                panic!()
+            };
+            let entry_point = value::address(f["entryPoints"]["0.6"].as_str().unwrap()).unwrap();
+            assert_eq!(
+                value::hex(&user_op_hash(u, entry_point, Some(1)).unwrap()),
+                case["hashes"]["0.6"].as_str().unwrap()
+            );
+            let r = super::gist::tests::first_view(&request.to_string(), "1");
+            assert!(
+                r.digests.rows.iter().any(|d| d.term == "userOpHash"
+                    && d.digest == case["hashes"]["0.6"].as_str().unwrap()),
+                "{:#?}",
+                r.digests
+            );
+            assert!(
+                !r.digests.gaps.iter().any(|g| g.term == "userOpHash"),
+                "{:#?}",
+                r.digests
+            );
+        }
     }
 
     fn inspect_input(input: &str) -> (Model, ViewModel, Command<Effect, Event>) {
@@ -2204,10 +3461,74 @@ mod tests {
             report.contracts[0].status,
             SectionStatus::Pending { .. }
         ));
-        // The first thing the check asks for is the chain's public RPCs.
-        assert!(cmd.effects().any(
+        // The check asks elume's RPC at once (for the latest block, its
+        // reads' pin), without waiting for the directory of public RPCs.
+        let effects: Vec<Effect> = cmd.effects().collect();
+        assert!(effects.iter().any(|e| matches!(
+            e,
+            Effect::Rpc(r) if r.operation.method == "eth_getBlockByNumber"
+                && r.operation.endpoint == crate::contract_source::RpcEndpoint::Private
+        )));
+        assert!(!effects.iter().any(
             |e| matches!(e, Effect::Http(r) if r.operation.url.ends_with("/chains/eip155-1.json"))
         ));
+    }
+
+    /// elume's RPC failing, the public ones are read from the directory then,
+    /// and tried in the same order as before.
+    #[test]
+    fn the_public_rpcs_are_read_only_when_needed() {
+        let (_, _, mut cmd) = inspect_input(ERC20_CALL);
+        // The check's first read (the latest block, its pin) goes to
+        // elume's RPC: it fails.
+        let mut failed = false;
+        for e in cmd.effects().collect::<Vec<_>>() {
+            if let Effect::Rpc(mut r) = e
+                && r.operation.method == "eth_getBlockByNumber"
+                && !failed
+            {
+                assert_eq!(
+                    r.operation.endpoint,
+                    crate::contract_source::RpcEndpoint::Private
+                );
+                failed = true;
+                r.resolve(crate::contract_source::RpcResponse::Failed {
+                    reason: "down".into(),
+                })
+                .unwrap();
+            }
+        }
+        // Only now the directory.
+        let mut directory = false;
+        for e in cmd.effects().collect::<Vec<_>>() {
+            if let Effect::Http(mut r) = e
+                && r.operation.url.ends_with("/chains/eip155-1.json")
+            {
+                directory = true;
+                r.resolve(HttpResponse::Ok {
+                    status: 200,
+                    body: include_str!("../contract_source/fixtures/chain_directory_1.json").into(),
+                })
+                .unwrap();
+            }
+        }
+        assert!(directory, "the directory, asked once elume's RPC failed");
+        // Then the public endpoints, the directory's first one first.
+        let public: Vec<String> = cmd
+            .effects()
+            .filter_map(|e| match e {
+                Effect::Rpc(r) if r.operation.method == "eth_getBlockByNumber" => {
+                    Some(format!("{:?}", r.operation.endpoint))
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            public
+                .first()
+                .is_some_and(|p| p.contains("https://ethereum-rpc.publicnode.com")),
+            "{public:?}"
+        );
     }
 
     #[test]
@@ -2231,9 +3552,10 @@ mod tests {
             let _ = Inspect.update(event, &mut model);
         }
         let mut cmd = Inspect.update(Event::Inspect, &mut model);
-        assert!(cmd.effects().any(
-            |e| matches!(e, Effect::Http(r) if r.operation.url.ends_with("/chains/eip155-8453.json"))
-        ));
+        assert!(
+            cmd.effects()
+                .any(|e| matches!(e, Effect::Rpc(r) if r.operation.chain_id == 8453))
+        );
     }
 
     #[test]
@@ -2312,7 +3634,13 @@ mod tests {
 #[cfg(test)]
 mod benign_replay;
 #[cfg(test)]
+mod context_tests;
+#[cfg(test)]
 mod delegation_replay;
+#[cfg(test)]
+mod fuzz_tests;
+#[cfg(test)]
+mod golden_replay;
 #[cfg(test)]
 mod incident_replay;
 #[cfg(test)]
@@ -2321,6 +3649,10 @@ mod incident_tests;
 mod permit_replay;
 #[cfg(test)]
 mod review_probes;
+#[cfg(test)]
+pub(crate) mod review_replay;
+#[cfg(test)]
+pub(crate) mod sets_replay;
 #[cfg(test)]
 mod signature_tests;
 #[cfg(test)]

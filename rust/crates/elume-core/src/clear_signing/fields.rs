@@ -587,6 +587,9 @@ async fn single(spec: &FieldSpec, ctx: &Ctx<'_>) -> Outcome<Option<DisplayField>
         raw_address: result.raw_address,
         token_address: result.token_address,
         raw_encrypted_value: raw_encrypted,
+        path: merged.path.clone(),
+        raw: Some(Box::new(arg)),
+        units: result.units.map(Box::new),
     }))
 }
 

@@ -282,6 +282,45 @@ fn a_revert_stops_the_batch_and_says_why() {
     assert!(outcome.balances.is_empty(), "{:?}", outcome.balances);
 }
 
+/// Calls REVERTER and passes its revert data up unchanged.
+fn forwarder() -> Vec<u8> {
+    let mut code = vec![0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x73];
+    code.extend_from_slice(&REVERTER);
+    code.extend_from_slice(&[
+        0x5a, 0xf1, 0x50, 0x3d, 0x60, 0, 0x60, 0, 0x3e, 0x3d, 0x60, 0, 0xfd,
+    ]);
+    code
+}
+
+/// Round 18, 6: the frame a revert came from, when its data reaches the
+/// top unchanged; the top-level call itself when it reverts on its own.
+#[test]
+fn a_revert_names_the_frame_it_came_from() {
+    const FORWARDER: [u8; 20] = [0x73; 20];
+    let mut pre = full();
+    pre.accounts.insert(
+        FORWARDER,
+        AccountState {
+            code: forwarder(),
+            ..AccountState::default()
+        },
+    );
+    let (outcome, _) = run(&pre, &[call(FORWARDER, BigUint::default(), &[])]);
+    let CallResult::Revert { output, origin, .. } = &outcome.calls[0] else {
+        panic!("{:?}", outcome.calls)
+    };
+    assert_eq!(revert_reason(output), "Error(\"nope\")");
+    let origin = origin.expect("the reverting frame");
+    assert_eq!(origin.address, REVERTER);
+    assert_eq!(origin.code, REVERTER);
+    assert_eq!(origin.depth, 2);
+    let (outcome, _) = run(&full(), &[call(REVERTER, BigUint::default(), &[])]);
+    let CallResult::Revert { origin, .. } = &outcome.calls[0] else {
+        panic!()
+    };
+    assert_eq!(origin.map(|o| (o.address, o.depth)), Some((REVERTER, 1)));
+}
+
 #[test]
 fn more_value_than_the_balance_is_refused() {
     let (outcome, _) = run(&full(), &[call(TO, eth(11), &[])]);
@@ -1226,11 +1265,9 @@ fn an_access_list_reads_first_what_would_take_too_many_rounds() {
     );
     assert!(sim.result.is_ok(), "{:?}", sim.result);
     assert!(sim.rounds <= 3, "{} rounds", sim.rounds);
-    assert_eq!(
-        sim.listed,
-        CHASE + 1 + 2,
-        "the listed slots, the sender and CHASER"
-    );
+    assert_eq!(sim.listed, CHASE + 1, "the listed slots");
+    // The sender and CHASER: named by the request, read with the list.
+    assert_eq!(sim.hinted, 2, "the sender and CHASER");
     assert_eq!(
         sim.listed_by,
         vec![RpcUsed::Private],
@@ -3331,4 +3368,48 @@ fn permit2_allowance_events_count_only_from_permit2() {
         ));
     }
     assert_eq!(unrecognized(&logs), 2);
+}
+
+/// A cap on balance reads cuts other holders before the signer's own.
+#[test]
+fn the_signers_balances_are_read_first() {
+    let signer = [0xff; 20];
+    let mut pairs = std::collections::BTreeSet::new();
+    for k in 0..(MAX_BALANCE_PROBES as u8 + 5) {
+        pairs.insert(([1; 20], [k; 20]));
+    }
+    pairs.insert(([2; 20], signer));
+    let calls = [Call {
+        from: signer,
+        to: Some([0xee; 20]),
+        ..Call::default()
+    }];
+    let read: Vec<_> = super::signer_first(pairs, &calls)
+        .into_iter()
+        .take(MAX_BALANCE_PROBES)
+        .collect();
+    assert_eq!(read[0], ([2; 20], signer));
+}
+
+/// Round 15, 7: a custom error of Permit2's published code, named.
+#[test]
+fn a_permit2_custom_error_is_named() {
+    assert_eq!(
+        value_selector("InvalidSignature()"),
+        [0x8b, 0xaa, 0x57, 0x9f]
+    );
+    // Raised by Permit2's own code: named.
+    assert_eq!(
+        super::revert_reason_from(&[0x8b, 0xaa, 0x57, 0x9f], Some(&[super::PERMIT2])),
+        "custom error InvalidSignature() (0x8baa579f, Permit2's), 4 bytes"
+    );
+    // Blind test 4: by another contract, or by one not known: the selector only.
+    assert_eq!(
+        revert_reason(&[0x8b, 0xaa, 0x57, 0x9f]),
+        "custom error 0x8baa579f (4 bytes)"
+    );
+}
+
+fn value_selector(sig: &str) -> [u8; 4] {
+    keccak(sig.as_bytes())[..4].try_into().unwrap()
 }

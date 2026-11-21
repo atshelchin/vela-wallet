@@ -20,8 +20,17 @@ test('a Permit2 allowance: the digest signed, what it permits, what is unknown',
 	// The digest is ethers', computed here independently.
 	await expect(signed).toContainText(digests['permit2_single.json']);
 	await expect(signed).toContainText('Permit2 allowance (PermitSingle)');
-	await expect(signed.locator('dt:text-is("Signing digest") + dd + dd')).toContainText('verified');
-	await expect(signed.locator('dt:text-is("Checked by") + dd + dd')).toContainText('claim');
+	// A fact's basis sits on its row, or above a run of facts on the same basis.
+	const basis = (label: string) =>
+		signed
+			.locator(`dt:text-is("${label}") + dd + dd`)
+			.or(
+				signed
+					.locator(`dl:has(dt:text-is("${label}"))`)
+					.locator('xpath=preceding-sibling::p[contains(@class,"group-basis")][1]')
+			);
+	await expect(basis('Signing digest')).toContainText('verified');
+	await expect(basis('Checked by')).toContainText('claim');
 
 	const grant = sig.getByTestId('grant').first();
 	await expect(grant).toContainText('unlimited (the largest uint160)');

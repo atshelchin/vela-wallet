@@ -4,7 +4,7 @@
 // and Cyfrin's real attestations), so these are deterministic.
 import fs from 'node:fs';
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { inspect, json, network, paste, rpc, ZERO_WORD } from './e2e-helpers.ts';
+import { inspect, json, network, openSettings, paste, rpc, ZERO_WORD } from './e2e-helpers.ts';
 
 const BUNDLE = JSON.parse(
 	fs.readFileSync('rust/crates/elume-core/src/clear_signing/fixtures/reference_cases.json', 'utf8')
@@ -87,6 +87,7 @@ const transfer = (to: string) => ({
 /** Inspects `request` trusting `auditors` (filled once the page is hydrated). */
 async function inspectTrusting(page: Page, auditors: string, request: unknown) {
 	await paste(page, request);
+	await openSettings(page);
 	await page.getByLabel('ERC-8176 auditors you trust').fill(auditors);
 	await page.getByRole('button', { name: 'Inspect', exact: true }).click();
 }
@@ -176,6 +177,7 @@ test('an auditor that is not an address blocks inspecting', async ({ page }) => 
 	await online(page);
 	await page.goto('/inspect');
 	await paste(page, transfer(WCT));
+	await openSettings(page);
 	await page.getByLabel('ERC-8176 auditors you trust').fill('cyfrin');
 	await expect(page.getByRole('alert')).toHaveText('"cyfrin" is not an auditor address');
 });

@@ -582,3 +582,200 @@ mod tests {
         assert_eq!(designator([0x11; 20]).len(), 23);
     }
 }
+
+/// How one EIP-7702 authorization tuple stands, judged here as the
+/// protocol judges it before the chain is read: its signature (recovered
+/// over keccak(0x05 ‖ rlp([chain_id, address, nonce])), s in the low half,
+/// y parity 0 or 1), its chain (0, or the transaction's), its nonce below
+/// 2^64 − 1. What needs the chain (the authority's nonce and code at the
+/// block) is the run's to show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Tuple {
+    /// No signature in the request: not signed yet.
+    Unsigned,
+    /// The protocol skips it: why.
+    Skipped(String),
+    /// Not determined from the request: why.
+    Undetermined(String),
+    /// Signed by `authority`; applied if its nonce and code allow at the block.
+    Signed {
+        authority: [u8; 20],
+        signed: crate::simulate::Authorization,
+    },
+}
+
+/// The secp256k1 group order, halved: an `s` above it is refused (EIP-2).
+const HALF_N: [u8; 32] = [
+    0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b, 0x20, 0xa0,
+];
+
+fn rlp_bytes(b: &[u8]) -> Vec<u8> {
+    match b {
+        [x] if *x < 0x80 => vec![*x],
+        _ => {
+            let mut out = vec![0x80 + u8::try_from(b.len()).unwrap_or(0x37)];
+            out.extend(b);
+            out
+        }
+    }
+}
+
+fn rlp_uint(n: &BigUint) -> Vec<u8> {
+    let bytes = if *n == BigUint::default() {
+        Vec::new()
+    } else {
+        n.to_bytes_be()
+    };
+    rlp_bytes(&bytes)
+}
+
+/// The hash an EIP-7702 authorization signs.
+pub(crate) fn authorization_hash(chain_id: &BigUint, address: [u8; 20], nonce: u64) -> [u8; 32] {
+    let mut payload = rlp_uint(chain_id);
+    payload.extend(rlp_bytes(&address));
+    payload.extend(rlp_uint(&BigUint::from(nonce)));
+    let mut message = vec![0x05];
+    if payload.len() < 56 {
+        message.push(0xc0 + u8::try_from(payload.len()).unwrap_or(0));
+    } else {
+        let len = payload.len().to_be_bytes();
+        let first = len.iter().position(|b| *b != 0).unwrap_or(len.len() - 1);
+        message.push(0xf7 + u8::try_from(len.len() - first).unwrap_or(0));
+        message.extend(&len[first..]);
+    }
+    message.extend(payload);
+    keccak(&message)
+}
+
+/// The address whose key signed `a`, as EIP-7702 recovers it; why not.
+pub(crate) fn authority(a: &crate::simulate::Authorization) -> Result<[u8; 20], String> {
+    use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
+    if a.y_parity > 1 {
+        return Err(format!("its y parity is {}, not 0 or 1", a.y_parity));
+    }
+    if a.s > HALF_N {
+        return Err(
+            "its s value is in the upper half of the curve order, which EIP-7702 refuses (EIP-2)"
+                .into(),
+        );
+    }
+    let signature = Signature::from_scalars(a.r, a.s)
+        .map_err(|_| "its r or s is zero or not below the curve order".to_owned())?;
+    let recovery = RecoveryId::from_byte(a.y_parity).ok_or("its y parity is not 0 or 1")?;
+    let hash = authorization_hash(&a.chain_id, a.address, a.nonce);
+    let key = VerifyingKey::recover_from_prehash(&hash, &signature, recovery)
+        .map_err(|_| "its signature does not recover to any key".to_owned())?;
+    let point = key.to_encoded_point(false);
+    let digest = keccak(&point.as_bytes()[1..]);
+    let mut out = [0u8; 20];
+    out.copy_from_slice(&digest[12..]);
+    Ok(out)
+}
+
+/// One tuple of the request, on `chain` (the transaction's, if named).
+/// A bare authorization's signer: the recovered authority where it is
+/// signed, else the account the request asks to sign it.
+pub(crate) fn bare_signer(b: &crate::sign_request::BareAuthorization) -> Option<[u8; 20]> {
+    match judge(&b.authorization, b.authorization.chain_id) {
+        Tuple::Signed { authority, .. } => Some(authority),
+        _ => b
+            .signer
+            .as_deref()
+            .and_then(crate::clear_signing::value::address),
+    }
+}
+
+pub(crate) fn judge(a: &crate::sign_request::Authorization, chain: Option<u64>) -> Tuple {
+    let hex32 = |v: &Option<String>| -> Option<Result<[u8; 32], ()>> {
+        v.as_deref().map(|h| {
+            let n = BigUint::parse_bytes(h.trim_start_matches("0x").as_bytes(), 16).ok_or(())?;
+            let b = n.to_bytes_be();
+            if b.len() > 32 {
+                return Err(());
+            }
+            let mut out = [0u8; 32];
+            out[32 - b.len()..].copy_from_slice(&b);
+            Ok(out)
+        })
+    };
+    let (r, s) = (hex32(&a.r), hex32(&a.s));
+    if r.is_none() && s.is_none() && a.y_parity.is_none() {
+        return Tuple::Unsigned;
+    }
+    let (Some(r), Some(s), Some(y)) = (r, s, a.y_parity.as_deref()) else {
+        return Tuple::Skipped(
+            "its signature is incomplete (r, s and yParity are all needed)".into(),
+        );
+    };
+    let (Ok(r), Ok(s)) = (r, s) else {
+        return Tuple::Skipped("its r or s does not fit in 32 bytes".into());
+    };
+    let Some(address) = value::address(&a.address) else {
+        return Tuple::Skipped("its address is not an address".into());
+    };
+    let Some(nonce) = a.nonce.as_deref() else {
+        return Tuple::Undetermined(
+            "the request does not state its nonce, which the signature covers: who signed it cannot be recovered"
+                .into(),
+        );
+    };
+    let nonce =
+        BigUint::parse_bytes(nonce.trim_start_matches("0x").as_bytes(), 16).unwrap_or_default();
+    let Ok(nonce) = u64::try_from(&nonce) else {
+        return Tuple::Skipped("its nonce does not fit in 64 bits".into());
+    };
+    if nonce == u64::MAX {
+        return Tuple::Skipped("its nonce is 2^64 − 1, which EIP-7702 refuses".into());
+    }
+    let Some(chain_id) = a.chain_id else {
+        return Tuple::Undetermined(
+            "the request does not state its chainId, which the signature covers: who signed it cannot be recovered"
+                .into(),
+        );
+    };
+    let y = BigUint::parse_bytes(y.trim_start_matches("0x").as_bytes(), 16).unwrap_or_default();
+    let y_parity = u8::try_from(&y).unwrap_or(u8::MAX);
+    let signed = crate::simulate::Authorization {
+        chain_id: BigUint::from(chain_id),
+        address,
+        nonce,
+        y_parity,
+        r,
+        s,
+    };
+    let authority = match authority(&signed) {
+        Ok(a) => a,
+        Err(why) => return Tuple::Skipped(why),
+    };
+    match chain {
+        _ if chain_id == 0 => {}
+        Some(c) if c == chain_id => {}
+        Some(c) => {
+            return Tuple::Skipped(format!(
+                "it is signed for chain {chain_id}, and the transaction is for chain {c}"
+            ));
+        }
+        None => {
+            return Tuple::Undetermined(format!(
+                "it is signed for chain {chain_id}, and the transaction names no chain"
+            ));
+        }
+    }
+    Tuple::Signed { authority, signed }
+}
+
+/// Whether the run left `account` delegated to `delegate` (its code the
+/// designator; to the zero address, cleared): the protocol applied it.
+pub(crate) fn applied(
+    outcome: &crate::simulate::Outcome,
+    account: [u8; 20],
+    delegate: [u8; 20],
+) -> bool {
+    outcome
+        .diffs
+        .first()
+        .and_then(|d| d.accounts.get(&account))
+        .and_then(|a| a.code.as_ref())
+        .is_some_and(|code| *code == designator(delegate))
+}

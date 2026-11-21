@@ -1,0 +1,23 @@
+{
+ "method": "eth_sendTransaction",
+ "params": [
+  {
+   "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+   "to": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+   "value": "0x0",
+   "data": "0x",
+   "chainId": "0x1",
+   "type": "0x4",
+   "authorizationList": [
+    {
+     "chainId": "0x1",
+     "address": "0x96221423681a6d52e184d440a8efcebb105c7242",
+     "nonce": "0x2dc2",
+     "yParity": "0x0",
+     "r": "0xf86060377b9b2cc7c1662011f34a8bcb407ced7a0d2ad8b188b767524a7454c5",
+     "s": "0x4ea35268d35708467bc5cfab8bc00931849eddfac7f8c61267e0ad84fc0e8d2c"
+    }
+   ]
+  }
+ ]
+}

@@ -65,6 +65,32 @@ pub(super) fn drive(
     place: Place,
     answer: &mut dyn FnMut(u64, &str, &str) -> RpcResponse,
 ) -> (Report, Option<Simulation>, Option<safe_exec::SafeRun>) {
+    let mut http = |url: &str| match url
+        .split("/chains/eip155-")
+        .nth(1)
+        .and_then(|c| c.trim_end_matches(".json").parse::<u64>().ok())
+    {
+        // One RPC per chain: the archive node answers every call.
+        Some(c) => HttpResponse::Ok {
+            status: 200,
+            body: json!({ "chainId": c, "rpc": [format!("https://archive.chain-{c}.example")] })
+                .to_string(),
+        },
+        None => HttpResponse::Ok {
+            status: 404,
+            body: "{}".into(),
+        },
+    };
+    drive_http(incident, place, answer, &mut http)
+}
+
+/// [`drive`], with HTTP answered by `http` (a recording of the channels).
+pub(super) fn drive_http(
+    incident: &Value,
+    place: Place,
+    answer: &mut dyn FnMut(u64, &str, &str) -> RpcResponse,
+    http: &mut dyn FnMut(&str) -> HttpResponse,
+) -> (Report, Option<Simulation>, Option<safe_exec::SafeRun>) {
     let chain = incident["chainId"].as_u64().unwrap_or(1);
     let at = match place {
         Place::Exact => incident["tx"].as_str().unwrap().to_owned(),
@@ -93,20 +119,28 @@ pub(super) fn drive(
                     Effect::Render(_) => {}
                     Effect::Http(mut r) => {
                         let url = r.operation.url.clone();
-                        let out = match url.split("/chains/eip155-").nth(1).and_then(|c| c.trim_end_matches(".json").parse::<u64>().ok()) {
-                            // One RPC per chain: the archive node answers every call.
-                            Some(c) => HttpResponse::Ok {
-                                status: 200,
-                                body: json!({ "chainId": c, "rpc": [format!("https://archive.chain-{c}.example")] }).to_string(),
-                            },
-                            None => HttpResponse::Ok { status: 404, body: "{}".into() },
-                        };
-                        r.resolve(out).unwrap();
+                        r.resolve(http(&url)).unwrap();
                     }
                     Effect::Rpc(mut r) => {
                         let op = r.operation.clone();
                         r.resolve(answer(op.chain_id, &op.method, &op.params))
                             .unwrap();
+                    }
+                    Effect::Cached(mut r) => {
+                        // By hand: ELUME_LIVE_LISTS=1 fetches the list files.
+                        let response = if std::env::var_os("ELUME_LIVE_LISTS").is_some() {
+                            live_list(&r.operation.url)
+                        } else {
+                            HttpResponse::Failed {
+                                reason: "no list files here".into(),
+                            }
+                        };
+                        r.resolve(crate::contract_source::CachedResponse {
+                            response,
+                            fetched_at: None,
+                            stale_because: None,
+                        })
+                        .unwrap();
                     }
                     Effect::Compile(mut r) => r
                         .resolve(CompileResponse::Unavailable {
@@ -137,25 +171,108 @@ pub(super) fn drive(
     }
 }
 
+/// A list file, fetched now (by hand only).
+fn live_list(url: &str) -> HttpResponse {
+    let out = std::process::Command::new("curl")
+        .args(["-s", "-L", "--max-time", "90", "-w", "\n%{http_code}"])
+        .arg(url)
+        .output();
+    match out {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout).to_string();
+            let (body, status) = text.rsplit_once('\n').unwrap_or((&text, "0"));
+            HttpResponse::Ok {
+                status: status.trim().parse().unwrap_or(0),
+                body: body.to_owned(),
+            }
+        }
+        Err(e) => HttpResponse::Failed {
+            reason: e.to_string(),
+        },
+    }
+}
+
 /// Answers from an archive node, through curl (the key from .env).
+/// Public RPCs for chains elume's archive node does not serve: the chain
+/// directory's first `https` one (no key in it).
+fn public_rpc(chain_id: u64) -> Option<String> {
+    static FOUND: std::sync::Mutex<BTreeMap<u64, Option<String>>> =
+        std::sync::Mutex::new(BTreeMap::new());
+    let mut found = FOUND
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    found
+        .entry(chain_id)
+        .or_insert_with(|| first_public_rpc(chain_id))
+        .clone()
+}
+
+fn first_public_rpc(chain_id: u64) -> Option<String> {
+    let out = std::process::Command::new("curl")
+        .args(["-s", "--max-time", "30"])
+        .arg(crate::contract_source::rpcs::directory_url(chain_id))
+        .output()
+        .ok()?;
+    let v: Value = serde_json::from_slice(&out.stdout).ok()?;
+    // The first that answers eth_chainId.
+    v["rpc"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|u| u.starts_with("https://") && !u.contains('{'))
+        .find(|u| {
+            std::process::Command::new("curl")
+                .args([
+                    "-s",
+                    "--max-time",
+                    "15",
+                    "-X",
+                    "POST",
+                    "-H",
+                    "content-type: application/json",
+                    "--data",
+                ])
+                .arg(r#"{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}"#)
+                .arg(u)
+                .output()
+                .ok()
+                .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+                .is_some_and(|a| a.get("result").is_some())
+        })
+        .map(str::to_owned)
+}
+
 pub(super) fn live(chain_id: u64, method: &str, params: &str) -> RpcResponse {
     let network = match chain_id {
-        1 => "eth-mainnet",
-        42161 => "arb-mainnet",
-        56 => "bnb-mainnet",
-        _ => {
-            return RpcResponse::Failed {
-                reason: "no archive node for this chain".into(),
-            };
-        }
+        1 => Some("eth-mainnet"),
+        10 => Some("opt-mainnet"),
+        137 => Some("polygon-mainnet"),
+        8453 => Some("base-mainnet"),
+        42161 => Some("arb-mainnet"),
+        56 => Some("bnb-mainnet"),
+        _ => None,
     };
-    let env =
-        std::fs::read_to_string(format!("{}/../../../.env", env!("CARGO_MANIFEST_DIR"))).unwrap();
-    let key = env
-        .lines()
-        .find_map(|l| l.strip_prefix("alchemy_key="))
-        .map(str::trim)
-        .expect("alchemy_key in .env");
+    let url = match network {
+        Some(network) => {
+            let env =
+                std::fs::read_to_string(format!("{}/../../../.env", env!("CARGO_MANIFEST_DIR")))
+                    .unwrap();
+            let key = env
+                .lines()
+                .find_map(|l| l.strip_prefix("alchemy_key="))
+                .map(str::trim)
+                .expect("alchemy_key in .env");
+            format!("https://{network}.g.alchemy.com/v2/{key}")
+        }
+        None => match public_rpc(chain_id) {
+            Some(u) => u,
+            None => {
+                return RpcResponse::Failed {
+                    reason: "no archive node for this chain".into(),
+                };
+            }
+        },
+    };
     let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": serde_json::from_str::<Value>(params).unwrap() });
     for _ in 0..4 {
         let out = std::process::Command::new("curl")
@@ -175,7 +292,7 @@ pub(super) fn live(chain_id: u64, method: &str, params: &str) -> RpcResponse {
                 "--data",
             ])
             .arg(body.to_string())
-            .arg(format!("https://{network}.g.alchemy.com/v2/{key}"))
+            .arg(&url)
             .output()
             .unwrap();
         let Ok(answer) = serde_json::from_slice::<Value>(&out.stdout) else {
@@ -333,7 +450,109 @@ pub(super) fn read_recording(path: &str) -> Option<Value> {
             }
         });
     }
+    if let Some(Value::Object(answers)) = recorded.get_mut("answers") {
+        alias_pinned(answers);
+    }
     Some(recorded)
+}
+
+/// A state read names its block by number, as "latest", by hash with
+/// `requireCanonical`, or by hash alone (as the simulation does, and since
+/// the report has one pinned block, the checks and profiles too): one
+/// block's state each way. Each recorded read also answers its by-hash form
+/// (the hash its block's recorded header gives), and its address lowercase:
+/// the same question, asked as the core now asks it.
+fn alias_pinned(answers: &mut serde_json::Map<String, Value>) {
+    const STATE: [&str; 5] = [
+        "eth_getCode",
+        "eth_getBalance",
+        "eth_getTransactionCount",
+        "eth_getStorageAt",
+        "eth_call",
+    ];
+    // (chain, the block's tag as recorded) → its hash.
+    let mut hashes: Vec<(String, Value, String)> = Vec::new();
+    for (k, v) in answers.iter() {
+        let mut parts = k.splitn(3, ' ');
+        let (Some(chain), Some(method), Some(params)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let Some(hash) = v["result"]["hash"].as_str() else {
+            continue;
+        };
+        let Ok(Value::Array(p)) = serde_json::from_str::<Value>(params) else {
+            continue;
+        };
+        match method {
+            "eth_getBlockByNumber" => hashes.push((chain.into(), p[0].clone(), hash.into())),
+            "eth_getBlockByHash" => {
+                if let Some(n) = v["result"]["number"].as_str() {
+                    hashes.push((chain.into(), json!(n), hash.into()));
+                }
+            }
+            _ => {}
+        }
+    }
+    let lower = |v: &Value| match v {
+        Value::String(s) if s.len() == 42 && s.starts_with("0x") => json!(s.to_ascii_lowercase()),
+        Value::Object(o) => {
+            let mut o = o.clone();
+            if let Some(Value::String(t)) = o.get("to").cloned() {
+                o.insert("to".into(), json!(t.to_ascii_lowercase()));
+            }
+            Value::Object(o)
+        }
+        other => other.clone(),
+    };
+    let mut extra: Vec<(String, Value)> = Vec::new();
+    for (k, v) in answers.iter() {
+        let mut parts = k.splitn(3, ' ');
+        let (Some(chain), Some(method), Some(params)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        if !STATE.contains(&method) {
+            continue;
+        }
+        let Ok(Value::Array(mut p)) = serde_json::from_str::<Value>(params) else {
+            continue;
+        };
+        let Some(last) = p.last().cloned() else {
+            continue;
+        };
+        let pinned: Vec<String> = match &last {
+            Value::Object(o) if o.contains_key("blockHash") => o["blockHash"]
+                .as_str()
+                .map(str::to_owned)
+                .into_iter()
+                .collect(),
+            tag => hashes
+                .iter()
+                .filter(|(c, t, _)| c == chain && t == tag)
+                .map(|(.., h)| h.clone())
+                .collect(),
+        };
+        p[0] = lower(&p[0]);
+        for h in pinned {
+            let n = p.len();
+            p[n - 1] = json!({ "blockHash": h });
+            extra.push((
+                format!("{chain} {method} {}", Value::Array(p.clone())),
+                v.clone(),
+            ));
+        }
+        p[0] = lower(&p[0]);
+        let n = p.len();
+        p[n - 1] = last;
+        extra.push((
+            format!("{chain} {method} {}", Value::Array(p.clone())),
+            v.clone(),
+        ));
+    }
+    for (k, v) in extra {
+        answers.entry(k).or_insert(v);
+    }
 }
 
 /// Every `"code"` string in `v`, wherever it is (traces list each
@@ -490,6 +709,7 @@ fn incident_replays() {
     let mut table = Vec::new();
     for (incident, report, simulation, safe, chain_diff) in replays {
         let id = incident["id"].as_str().unwrap();
+        super::gist::tests::consistent(&report);
         let titles = |f: &[Finding]| f.iter().map(|x| x.title.clone()).collect::<Vec<_>>();
         let expect = |k: &str| -> Vec<String> {
             incident["observed_at_block"][k]
@@ -521,9 +741,9 @@ fn incident_replays() {
                 .unwrap_or_default();
             assert!(
                 read_at.starts_with(&format!(
-                    "just before transaction {}, number ",
+                    "just before transaction {}, the ",
                     incident["tx"].as_str().unwrap().to_ascii_lowercase()
-                )) && read_at.contains(&format!(" in block {} ", incident["block"])),
+                )) && read_at.contains(&format!(" of block {}", incident["block"])),
                 "{id}: {read_at}"
             );
             let domain = chain
@@ -1131,8 +1351,9 @@ fn an_untraced_block_says_what_it_misses() {
         .expect("where the state was read");
     assert!(
         read_at.value.starts_with(&format!(
-            "the start of block {block}, not just before transaction {tx} (number 22 in that block): \
-             without the 21 transactions before it; block {}'s state",
+            "the state after block {}, not just before transaction {tx} (the 22nd transaction, index 21, of \
+             block {block}): without the 21 transactions before it in that block; block {}'s state",
+            block - 1,
             block - 1
         )),
         "{}",
@@ -1150,7 +1371,8 @@ fn an_untraced_block_says_what_it_misses() {
         .expect("where the chain reads were made");
     assert!(
         read_at.value.starts_with(&format!(
-            "the start of block {block} on chain 1, not just before"
+            "the state after block {} on chain 1, not just before",
+            block - 1
         )),
         "{}",
         read_at.value
@@ -1249,4 +1471,172 @@ fn safe_deployments_match_the_recorded_code() {
         checked.len()
     );
     assert!(!checked.is_empty());
+}
+
+/// Adds to every recording the answers a changed run now asks for and the
+/// recording lacks (each read from the archive node, the recorded ones
+/// kept as they are): for reads added since a corpus was recorded, such as
+/// contract checks pinned to the run's block.
+///
+///   ELUME_FILL_REPLAYS=1 cargo test -p elume-core fill_replays -- --ignored
+///     (alchemy_key from .env, never printed; ELUME_FILL_ONLY=<corpus> for one)
+#[test]
+#[ignore = "reads from an archive node (ELUME_FILL_REPLAYS=1, alchemy_key in .env)"]
+fn fill_replays() {
+    if std::env::var_os("ELUME_FILL_REPLAYS").is_none() {
+        return;
+    }
+    let only = std::env::var("ELUME_FILL_ONLY").ok();
+    let mut corpora: Vec<(String, String, Vec<Value>, Vec<Place>)> = vec![(
+        "incidents".into(),
+        replay_dir(),
+        incidents(),
+        vec![Place::Exact, Place::BlockStart],
+    )];
+    for corpus in ["benign", "permits", "delegations", "userops"] {
+        corpora.push((
+            corpus.into(),
+            format!("{}/replay", super::benign_replay::dir(corpus)),
+            super::benign_replay::cases(corpus),
+            vec![Place::Exact],
+        ));
+    }
+    corpora.push((
+        "review".into(),
+        format!(
+            "{}/src/inspect/fixtures/review/expert/replay",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        super::review_replay::cases(),
+        vec![Place::BlockStart],
+    ));
+    corpora.push((
+        "review3".into(),
+        format!(
+            "{}/src/inspect/fixtures/review/expert3/replay",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        super::review_replay::cases3(),
+        vec![Place::BlockStart],
+    ));
+    for (corpus, dir, cases, places) in corpora {
+        if only.as_deref().is_some_and(|o| o != corpus) {
+            continue;
+        }
+        for case in cases {
+            let id = case["id"].as_str().unwrap().to_owned();
+            let path = format!("{dir}/{id}.json.gz");
+            let Some(mut recorded) = read_recording(&path) else {
+                continue;
+            };
+            let mut answers = recorded["answers"].as_object().unwrap().clone();
+            let mut added = 0;
+            let mut failed: Vec<String> = Vec::new();
+            for place in &places {
+                let mut fill = |chain: u64, method: &str, params: &str| {
+                    let k = key(method, params, chain);
+                    if let Some(v) = answers.get(&k) {
+                        return from_json(v);
+                    }
+                    let r = live(chain, method, params);
+                    let v = to_json(&r);
+                    if v.get("failed").is_some() {
+                        failed.push(k.clone());
+                    }
+                    answers.insert(k, v);
+                    added += 1;
+                    r
+                };
+                let _ = drive(&case, *place, &mut fill);
+            }
+            assert!(failed.is_empty(), "{corpus}/{id}: not answered {failed:?}");
+            if added > 0 {
+                recorded["answers"] = Value::Object(answers);
+                write_recording_in(&dir, &id, recorded);
+                println!("{corpus}/{id}: {added} answers added");
+            }
+        }
+    }
+}
+
+/// One read from the archive node, printed (never the key):
+///   ELUME_LIVE="<chain> <method> <params json>" cargo test -p elume-core live_read -- --ignored --nocapture
+#[test]
+#[ignore = "reads from an archive node (ELUME_LIVE, alchemy_key in .env)"]
+fn live_read() {
+    let Ok(spec) = std::env::var("ELUME_LIVE") else {
+        return;
+    };
+    for line in spec.lines().filter(|l| !l.trim().is_empty()) {
+        let mut parts = line.splitn(3, ' ');
+        let chain: u64 = parts.next().unwrap().parse().unwrap();
+        let method = parts.next().unwrap();
+        let params = parts.next().unwrap();
+        let v = to_json(&live(chain, method, params));
+        let out = v.to_string();
+        let hash = v["result"]
+            .as_str()
+            .and_then(crate::clear_signing::value::decode_hex)
+            .filter(|b| b.len() > 32)
+            .map(|b| crate::clear_signing::value::hex(&crate::clear_signing::value::keccak(&b)));
+        println!(
+            "LIVE {chain} {method} {params} => {} keccak {hash:?}",
+            &out[..out.len().min(500)]
+        );
+    }
+}
+
+/// Records the runtime code hash of every table address on each chain it is
+/// listed for and the archive node serves, read at the latest block:
+/// writes `inspect/code_hashes.rs`.
+///   ELUME_RECORD_CODE_HASHES=1 cargo test -p elume-core record_code_hashes -- --ignored --nocapture
+#[test]
+#[ignore = "reads from an archive node (ELUME_RECORD_CODE_HASHES=1, alchemy_key in .env)"]
+fn record_code_hashes() {
+    if std::env::var_os("ELUME_RECORD_CODE_HASHES").is_none() {
+        return;
+    }
+    use crate::clear_signing::value;
+    let mut rows: Vec<String> = Vec::new();
+    for chain in [1u64, 10, 56, 137, 8453, 42161] {
+        let block = match live(chain, "eth_blockNumber", "[]") {
+            RpcResponse::Result { json } => serde_json::from_str::<String>(&json).unwrap(),
+            other => panic!("{chain}: {other:?}"),
+        };
+        let n = u64::from_str_radix(block.trim_start_matches("0x"), 16).unwrap();
+        for (a, name, chains) in super::identity::table() {
+            if !chains.contains(&chain) {
+                continue;
+            }
+            let params = json!([value::hex(&a), block]).to_string();
+            let RpcResponse::Result { json } = live(chain, "eth_getCode", &params) else {
+                panic!("{chain} {name}: not read");
+            };
+            let code = value::decode_hex(&serde_json::from_str::<String>(&json).unwrap()).unwrap();
+            if code.is_empty() {
+                println!("no code: {chain} {name} {}", value::hex(&a));
+                continue;
+            }
+            rows.push(format!(
+                "    ({chain}, \"{}\", \"{}\", {n}), // {name}",
+                value::hex(&a),
+                value::hex(&value::keccak(&code))
+            ));
+        }
+    }
+    let text = format!(
+        "//! The runtime code hash of each address elume's tables list, on the chains it is listed for and\n\
+         //! elume's archive node serves (Ethereum, OP Mainnet, BNB Chain, Polygon, Base, Arbitrum One):\n\
+         //! keccak256 of `eth_getCode` at the block noted, read by `record_code_hashes`. Safe's\n\
+         //! deployments carry the hash safe-deployments publishes instead (`safe_deployments.rs`).\n\n\
+         /// (chain ID, address, runtime code hash, block read at).\n\
+         pub(crate) const CODE_HASHES: &[(u64, &str, &str, u64)] = &[\n{}\n];\n",
+        rows.join("\n")
+    );
+    std::fs::write(
+        format!("{}/src/inspect/code_hashes.rs", env!("CARGO_MANIFEST_DIR")),
+        text,
+    )
+    .unwrap();
+    println!("{} hashes", rows.len());
 }

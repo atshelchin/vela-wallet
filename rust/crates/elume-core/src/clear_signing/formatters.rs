@@ -5,7 +5,7 @@ use num_traits::{Signed, ToPrimitive};
 use serde_json::Value;
 
 use super::{
-    Embedded, MAX_DEPTH, TokenInfo, Tx, Warning,
+    Embedded, MAX_DEPTH, TokenInfo, Tx, Units, UnitsSource, Warning,
     fields::Ctx,
     spec::{self, FieldSpec},
     value::{self, Arg, Resolved},
@@ -19,6 +19,7 @@ pub(crate) struct Rendered {
     pub warning: Option<Warning>,
     pub token_address: Option<String>,
     pub raw_address: Option<String>,
+    pub units: Option<super::Units>,
 }
 
 fn with(rendered: String, warning: Option<Warning>) -> Rendered {
@@ -98,14 +99,31 @@ async fn native_amount(arg: &Arg, ctx: &Ctx<'_>) -> Rendered {
             render_raw(arg),
             Some(warn("UNKNOWN_CHAIN", "Chain info could not be resolved")),
         ),
-        Some(chain) => with(
-            format!(
+        Some(chain) => Rendered {
+            rendered: format!(
                 "{} {}",
                 value::with_decimals(n, chain.native.decimals),
                 chain.native.symbol
             ),
-            None,
-        ),
+            units: Some(units(&chain.native, UnitsSource::Chain, None, None)),
+            ..Rendered::default()
+        },
+    }
+}
+
+fn units(
+    token: &TokenInfo,
+    source: UnitsSource,
+    address: Option<String>,
+    threshold: Option<String>,
+) -> Units {
+    Units {
+        symbol: token.symbol.clone(),
+        decimals: token.decimals,
+        source,
+        native: address.is_none(),
+        token: address,
+        threshold,
     }
 }
 
@@ -133,7 +151,21 @@ async fn token_amount(arg: &Arg, field: &FieldSpec, ctx: &Ctx<'_>) -> Rendered {
                     symbol: ticker,
                     decimals: u32::try_from(decimals).unwrap_or(0),
                 };
-                with(token_text(amount, &token, field, ctx), None)
+                let address = meta
+                    .and_then(|t| t.get("address"))
+                    .and_then(Value::as_str)
+                    .filter(|a| value::is_address_string(a))
+                    .map(str::to_ascii_lowercase);
+                Rendered {
+                    rendered: token_text(amount, &token, field, ctx),
+                    units: Some(units(
+                        &token,
+                        UnitsSource::DescriptorMetadata,
+                        address,
+                        threshold_message(field, amount, ctx),
+                    )),
+                    ..Rendered::default()
+                }
             }
             _ => param_error("$.metadata.token is missing required ticker or decimals"),
         };
@@ -171,6 +203,12 @@ async fn token_amount(arg: &Arg, field: &FieldSpec, ctx: &Ctx<'_>) -> Rendered {
             Some(chain) => Rendered {
                 rendered: token_text(amount, &chain.native, field, ctx),
                 token_address: checksummed,
+                units: Some(units(
+                    &chain.native,
+                    UnitsSource::Chain,
+                    None,
+                    threshold_message(field, amount, ctx),
+                )),
                 ..Rendered::default()
             },
         };
@@ -185,6 +223,12 @@ async fn token_amount(arg: &Arg, field: &FieldSpec, ctx: &Ctx<'_>) -> Rendered {
         Some(token) => Rendered {
             rendered: token_text(amount, &token, field, ctx),
             token_address: checksummed,
+            units: Some(units(
+                &token,
+                UnitsSource::Token,
+                Some(token_address.clone()),
+                threshold_message(field, amount, ctx),
+            )),
             ..Rendered::default()
         },
     }

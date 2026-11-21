@@ -1,0 +1,674 @@
+{
+	"kind": "Classified",
+	"value": {
+		"method": "eth_sendTransaction",
+		"kind": "Transaction",
+		"scope": "This is a classification, not a safety check. It identifies what kind of signature is requested, what the request literally contains, where called code's sources and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor describes the request where the registry has one, and what running it on current state changes where it can be simulated. A simulation shows that state at that block, not the chain the request will meet, so an empty risk list does not mean the request is safe.",
+		"gist": {
+			"items": [
+				{
+					"kind": { "kind": "Swap" },
+					"asset": {
+						"symbol": "ETH",
+						"address": null,
+						"native": true,
+						"token_id": null,
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": {
+						"text": "0.10537917339163679",
+						"unlimited": false,
+						"at_most": false,
+						"at_least": false,
+						"raw": false,
+						"increase": false,
+						"value": "0.10537917339163679",
+						"simulated": false
+					},
+					"party": {
+						"address": "0x6A000F20005980200259B80c5102003040001068",
+						"role": { "kind": "Via" },
+						"name": null,
+						"identity": {
+							"name": "AugustusV6",
+							"kind": { "kind": "ContractName" },
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+							}
+						}
+					},
+					"until": null,
+					"usable_until": null,
+					"counter": {
+						"asset": {
+							"symbol": "USDC",
+							"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+							"native": false,
+							"token_id": null,
+							"symbol_is_claim": true,
+							"identity": {
+								"name": "USDC",
+								"kind": { "kind": "SelfDeclared" },
+								"basis": { "kind": "Claim", "source": "the token's own symbol()" }
+							}
+						},
+						"amount": {
+							"text": "183.366931",
+							"unlimited": false,
+							"at_most": false,
+							"at_least": false,
+							"raw": false,
+							"increase": false,
+							"value": "183.366931",
+							"simulated": true
+						},
+						"party": null
+					},
+					"counter_source": {
+						"section": { "kind": "SimulationObserved" },
+						"title": "USDC",
+						"within": null
+					},
+					"counter_min": {
+						"name": "toAmount",
+						"amount": {
+							"text": "0.000001",
+							"unlimited": false,
+							"at_most": false,
+							"at_least": true,
+							"raw": false,
+							"increase": false,
+							"value": "0.000001",
+							"simulated": false
+						},
+						"unit_assumed": true,
+						"basis": { "kind": "Inference" },
+						"source": {
+							"section": { "kind": "ContractCall" },
+							"title": "Called contract: 0x6a000f20005980200259b80c5102003040001068 on chain 1",
+							"within": null
+						}
+					},
+					"counter_quoted": {
+						"name": "quotedAmount",
+						"amount": {
+							"text": "244.336477",
+							"unlimited": false,
+							"at_most": false,
+							"at_least": true,
+							"raw": false,
+							"increase": false,
+							"value": "244.336477",
+							"simulated": false
+						},
+						"unit_assumed": true,
+						"basis": { "kind": "Inference" },
+						"source": {
+							"section": { "kind": "ContractCall" },
+							"title": "Called contract: 0x6a000f20005980200259b80c5102003040001068 on chain 1",
+							"within": null
+						}
+					},
+					"notes": [
+						{
+							"section": { "kind": "ContractRisks" },
+							"title": "Proxy readings disagree",
+							"within": "Called contract: 0x6a000f20005980200259b80c5102003040001068 on chain 1"
+						},
+						{
+							"section": { "kind": "SimulationHeuristics" },
+							"title": "Accepts less than this run returned",
+							"within": null
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": {
+						"kind": "Simulated",
+						"on": "the account's balance, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					},
+					"source": { "section": { "kind": "SimulationObserved" }, "title": "ETH", "within": null }
+				}
+			],
+			"gaps": [],
+			"pending": [],
+			"refining": []
+		},
+		"facts": [
+			{
+				"label": "Method",
+				"value": "eth_sendTransaction",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Broadcast",
+				"value": "yes: signed and sent to the network",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "From",
+				"value": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "To",
+				"value": "0x6a000f20005980200259b80c5102003040001068",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Value (wei, hex)",
+				"value": "0x17661ccc4bb9936",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Value",
+				"value": "0.10537917339163679 ETH",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Chain ID",
+				"value": "1",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Gas limit",
+				"value": "0x62f9f",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Calldata",
+				"value": "1124 bytes",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Function selector",
+				"value": "0xe3ead59e",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			}
+		],
+		"risks": [],
+		"effects": [],
+		"inferences": [
+			{
+				"title": "contract call",
+				"detail": "Calls function 0xe3ead59e on 0x6a000f20005980200259b80c5102003040001068. The contract check below identifies the function and decodes its arguments where it can; the ERC-7730 section shows how a descriptor describes them, where one exists.",
+				"basis": { "kind": "Inference" }
+			},
+			{
+				"title": "Transaction type: not stated",
+				"detail": "No type and no type-specific fields: the wallet decides.",
+				"basis": { "kind": "Inference" }
+			}
+		],
+		"contracts": [
+			{
+				"title": "Called contract: 0x6a000f20005980200259b80c5102003040001068 on chain 1",
+				"status": { "kind": "Done" },
+				"facts": [
+					{
+						"label": "Selector",
+						"value": "0xe3ead59e",
+						"basis": { "kind": "Verified", "how": "read from the request" }
+					},
+					{
+						"label": "Bytecode",
+						"value": "24562 bytes, as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)",
+						"basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" }
+					},
+					{
+						"label": "Source channels",
+						"value": "Sourcify: says verified (match) · Blockscout: not asked",
+						"basis": { "kind": "Claim", "source": "each channel's own answer" }
+					},
+					{
+						"label": "Sources",
+						"value": "src/AugustusV6.sol:AugustusV6 on Sourcify, Solidity, compiler 0.8.22+commit.4fc1097e",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					},
+					{
+						"label": "ABI",
+						"value": "as Sourcify serves it, not reproduced (34 functions)",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					},
+					{
+						"label": "Quoted in the call, if quotedAmount is in the received token's units",
+						"value": "244.336477 USDC (244336477 raw units; decimals 6 as the token's contract answers)",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"label": "Minimum the call accepts, if toAmount is in the received token's units",
+						"value": "0.000001 USDC (1 raw unit; decimals 6 as the token's contract answers)",
+						"basis": { "kind": "Inference" }
+					}
+				],
+				"risks": [
+					{
+						"title": "Proxy readings disagree",
+						"detail": "Sourcify says this is a DiamondProxy proxy of 0xfa39c1c670b48956eef9fd0bbd0e81a290326330, 0x515d89fb6b472d56ca065ab21b32975f6ab8da3e, 0x61ab356a686958fb878b0dee6e87b1b4fc36d553, 0xcd8875014ac31fcbea5890d79834c90033518192, 0x49c46f7f88110cca234ef27cd664510f7bbf5998, 0xa1686ee049a745211d64ef2b305495d9425e7bd3, 0x61e71fb007743684830bb7c9e452d202425a7bdf, 0xb00300c01c00a230b0dc106140047040a20b0c00; elume read no standard proxy. One of them is stale or wrong.",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					}
+				],
+				"inferences": [
+					{
+						"title": "Not compiled locally",
+						"detail": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (match) and ABI are taken on its word, not reproduced here.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Not a recognized proxy",
+						"detail": "The code can delegate calls, but none of the standard proxy layouts matched (EIP-1167, EIP-7511, EIP-1967, EIP-1967 beacon, EIP-1822, ZeppelinOS, EIP-2535, Safe, EIP-897). A custom proxy, or code that delegates to libraries, looks like this; following every delegate call needs a simulation, which elume does not run yet.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Called function, per Sourcify's ABI",
+						"detail": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes), from the contract's ABI. The signature does hash to 0xe3ead59e, but the ABI it comes from is a claim.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Arguments, per Sourcify's ABI",
+						"detail": "Decoded here with the ABI the channel serves, which was not reproduced here: the parameter types and names are its claim.",
+						"basis": { "kind": "Inference" }
+					}
+				],
+				"call": {
+					"signature": "swapExactAmountIn(address,(address,address,uint256,uint256,uint256,bytes32,address),uint256,bytes,bytes)",
+					"standing": { "kind": "Channel" },
+					"rows": [
+						{
+							"depth": 0,
+							"name": "executor",
+							"ty": "address",
+							"value": "0x006D0E0D006109F0020F3050000A713780B7B000",
+							"note": null
+						},
+						{
+							"depth": 0,
+							"name": "swapData",
+							"ty": "(address,address,uint256,uint256,uint256,bytes32,address)",
+							"value": "",
+							"note": null
+						},
+						{
+							"depth": 1,
+							"name": "srcToken",
+							"ty": "address",
+							"value": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+							"note": null
+						},
+						{
+							"depth": 1,
+							"name": "destToken",
+							"ty": "address",
+							"value": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+							"note": null
+						},
+						{
+							"depth": 1,
+							"name": "fromAmount",
+							"ty": "uint256",
+							"value": "105379173391636790",
+							"note": null
+						},
+						{ "depth": 1, "name": "toAmount", "ty": "uint256", "value": "1", "note": null },
+						{
+							"depth": 1,
+							"name": "quotedAmount",
+							"ty": "uint256",
+							"value": "244336477",
+							"note": null
+						},
+						{
+							"depth": 1,
+							"name": "metadata",
+							"ty": "bytes32",
+							"value": "0x3c279948118345d1b5335b9c2666a5db00000000000000000000000001910ff7",
+							"note": null
+						},
+						{
+							"depth": 1,
+							"name": "beneficiary",
+							"ty": "address",
+							"value": "0x0000000000000000000000000000000000000000",
+							"note": null
+						},
+						{
+							"depth": 0,
+							"name": "partnerAndFee",
+							"ty": "uint256",
+							"value": "3907842331013872389743481879228541367476454115416563821959528835011651305472",
+							"note": null
+						},
+						{ "depth": 0, "name": "permit", "ty": "bytes", "value": "0x", "note": "0 bytes" },
+						{
+							"depth": 0,
+							"name": "executorData",
+							"ty": "bytes",
+							"value": "0x000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000002c0c02aaa39b223fe8d0a0e5c4f27ead9083c756cc20000002000040000ff00000900000000000000000000000000000000000000000000000000000000d0e30db0e592427a0aece92de3edee1f18e0157c0586156400000140008400ef0000000b00000000000000000000000000000000000000000000000000000000c04b8d59000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000006d0e0d006109f0020f3050000a713780b7b00000000000000000000000000000000000000000000000000000000000f4865700000000000000000000000000000000000000000000000000017661ccc4bb99360000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000002bc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2000064dac17f958d2ee523a2206206994597c13d831ec7000000000000000000000000000000000000000000d26f20001a72a18c002b00e6710000d68700ce00000000c000600000ff00800300000000000000000000000000000000000000000000000000000000ce080244000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000dac17f958d2ee523a2206206994597c13d831ec70000000000000000000000000000000000000000000053e2d6238da4800000320000000000000000000000000000000000000000000000000e958d48800000000000000000000000000000006a000f20005980200259b80c5102003040001068",
+							"note": "704 bytes"
+						}
+					],
+					"nested": null
+				},
+				"card": {
+					"address": "0x6A000F20005980200259B80c5102003040001068",
+					"name": {
+						"name": "AugustusV6",
+						"kind": { "kind": "ContractName" },
+						"basis": {
+							"kind": "Claim",
+							"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+						}
+					},
+					"is_contract": true,
+					"code_basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" },
+					"source": { "kind": "ChannelSays", "channel": "Sourcify" },
+					"source_basis": { "kind": "Claim", "source": "Sourcify" },
+					"proxy": null,
+					"delegatecall": true,
+					"profile": {
+						"status": {
+							"kind": "NotAnswered",
+							"url": "https://eth.blockscout.com/api/v2/addresses/0x6A000F20005980200259B80c5102003040001068",
+							"why": "no answer in time"
+						},
+						"is_contract": null,
+						"creator": null,
+						"creation_tx": null,
+						"created_block": null,
+						"created_at": null,
+						"transactions": null,
+						"basis": { "kind": "Inconclusive", "reason": "no answer in time" }
+					}
+				}
+			}
+		],
+		"readable": [
+			{
+				"title": "Transaction: 0x6a000f20005980200259b80c5102003040001068 on chain 1",
+				"status": { "kind": "Done" },
+				"display": {
+					"intent": "Swap",
+					"standing": { "kind": "Unattested" },
+					"rows": [
+						{
+							"depth": 0,
+							"heading": false,
+							"label": "Amount to Send",
+							"value": "0.10537917339163679 ETH",
+							"address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+							"warning": null
+						},
+						{
+							"depth": 0,
+							"heading": false,
+							"label": "Minimum to Receive",
+							"value": "0.000001 USDC",
+							"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+							"warning": null
+						},
+						{
+							"depth": 0,
+							"heading": false,
+							"label": "Beneficiary",
+							"value": "Sender",
+							"address": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+							"warning": null
+						}
+					]
+				},
+				"facts": [
+					{
+						"label": "ERC-7730 descriptor",
+						"value": "registry/paraswap/calldata-AugustusSwapper-v6.2.json in the official registry",
+						"basis": { "kind": "Claim", "source": "the official ERC-7730 registry" }
+					},
+					{
+						"label": "Coverage",
+						"value": "every argument of the call is shown or marked hidden by the descriptor",
+						"basis": {
+							"kind": "Verified",
+							"how": "cross-checked here against a strict decoding of the request"
+						}
+					}
+				],
+				"risks": [
+					{
+						"title": "Descriptor not attested",
+						"detail": "You trust no auditor, so whether anyone vouches for this descriptor was not checked. Treat the rendering as a preview: add an auditor's address to check its attestations.",
+						"basis": { "kind": "Inconclusive", "reason": "no auditor is trusted" }
+					}
+				],
+				"inferences": [
+					{
+						"title": "Arguments the descriptor hides on purpose",
+						"detail": "`executor`, `executorData`, `partnerAndFee`, `permit`, `swapData.metadata`, `swapData.quotedAmount`: marked never visible by the descriptor's author, who judged them not worth showing.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "What the descriptor says this does",
+						"detail": "\"Swap\", with the fields below. This is the descriptor author's account, mapped onto the request's arguments; it is not derived from the contract's code and no auditor you trust has attested it.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Names shown for addresses",
+						"detail": "Token names and symbols come from the tokens' own contracts, and ENS names from reverse records checked forward: a contract can call itself anything. The address is shown next to each name.",
+						"basis": { "kind": "Inference" }
+					}
+				]
+			}
+		],
+		"simulation": {
+			"status": { "kind": "Done" },
+			"skipped": null,
+			"facts": [
+				{
+					"label": "State read at",
+					"value": "block 26456425 (hash 0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b), as returned by public RPC (ethereum-rpc.publicnode.com) (not proven); every read is pinned to that hash",
+					"basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" }
+				},
+				{
+					"label": "Run in",
+					"value": "block 26456426 (its time assumed 12 seconds after block 26456425), after 15 rounds of reads (94 state items)",
+					"basis": { "kind": "Verified", "how": "this simulation's own setting" }
+				},
+				{
+					"label": "Gas used (simulated)",
+					"value": "243205",
+					"basis": {
+						"kind": "Simulated",
+						"on": "receipt-style gas used, refunds applied, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				},
+				{
+					"label": "Outcome",
+					"value": "succeeds",
+					"basis": {
+						"kind": "Simulated",
+						"on": "this call's result, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				}
+			],
+			"observed": [
+				{
+					"account": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+					"signer": true,
+					"asset": "ETH",
+					"change": "-0.10537917339163679",
+					"token": null,
+					"basis": {
+						"kind": "Simulated",
+						"on": "the account's balance, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				},
+				{
+					"account": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+					"signer": true,
+					"asset": "USDC",
+					"change": "+183.366931",
+					"token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"basis": {
+						"kind": "Simulated",
+						"on": "the token's balanceOf, before and after, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				},
+				{
+					"account": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+					"signer": false,
+					"asset": "ETH",
+					"change": "+0.10537917339163679",
+					"token": null,
+					"basis": {
+						"kind": "Simulated",
+						"on": "the account's balance, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				},
+				{
+					"account": "0x00000000000014aA86C5d3c41765bb24e11bd701",
+					"signer": false,
+					"asset": "USDC",
+					"change": "-183.366931",
+					"token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"basis": {
+						"kind": "Simulated",
+						"on": "the token's balanceOf, before and after, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				},
+				{
+					"account": "0xc7bBeC68d12a0d1830360F8Ec58fA599bA1b0e9b",
+					"signer": false,
+					"asset": "WETH",
+					"change": "+0.10537917339163679",
+					"token": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+					"basis": {
+						"kind": "Simulated",
+						"on": "the token's balanceOf, before and after, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				},
+				{
+					"account": "0x00000000000014aA86C5d3c41765bb24e11bd701",
+					"signer": false,
+					"asset": "USDT",
+					"change": "+183.536053",
+					"token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+					"basis": {
+						"kind": "Simulated",
+						"on": "the token's balanceOf, before and after, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				},
+				{
+					"account": "0xc7bBeC68d12a0d1830360F8Ec58fA599bA1b0e9b",
+					"signer": false,
+					"asset": "USDT",
+					"change": "-183.536053",
+					"token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+					"basis": {
+						"kind": "Simulated",
+						"on": "the token's balanceOf, before and after, on the state of block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) as public RPC (ethereum-rpc.publicnode.com) returned it"
+					}
+				}
+			],
+			"movements": [
+				{
+					"event": "Deposit",
+					"token": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+					"asset": "WETH",
+					"from": "0x0000000000000000000000000000000000000000",
+					"to": "0x006D0E0D006109F0020F3050000A713780B7B000",
+					"amount": "0.10537917339163679",
+					"involves_signer": false,
+					"basis": { "kind": "Claim", "source": "the token's own event" }
+				},
+				{
+					"event": "Transfer",
+					"token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+					"asset": "USDT",
+					"from": "0xc7bBeC68d12a0d1830360F8Ec58fA599bA1b0e9b",
+					"to": "0x006D0E0D006109F0020F3050000A713780B7B000",
+					"amount": "183.536053",
+					"involves_signer": false,
+					"basis": { "kind": "Claim", "source": "the token's own event" }
+				},
+				{
+					"event": "Transfer",
+					"token": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+					"asset": "WETH",
+					"from": "0x006D0E0D006109F0020F3050000A713780B7B000",
+					"to": "0xc7bBeC68d12a0d1830360F8Ec58fA599bA1b0e9b",
+					"amount": "0.10537917339163679",
+					"involves_signer": false,
+					"basis": { "kind": "Claim", "source": "the token's own event" }
+				},
+				{
+					"event": "Transfer",
+					"token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"asset": "USDC",
+					"from": "0x00000000000014aA86C5d3c41765bb24e11bd701",
+					"to": "0x6A000F20005980200259B80c5102003040001068",
+					"amount": "183.366931",
+					"involves_signer": false,
+					"basis": { "kind": "Claim", "source": "the token's own event" }
+				},
+				{
+					"event": "Transfer",
+					"token": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+					"asset": "USDT",
+					"from": "0x006D0E0D006109F0020F3050000A713780B7B000",
+					"to": "0x00000000000014aA86C5d3c41765bb24e11bd701",
+					"amount": "183.536053",
+					"involves_signer": false,
+					"basis": { "kind": "Claim", "source": "the token's own event" }
+				},
+				{
+					"event": "Transfer",
+					"token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"asset": "USDC",
+					"from": "0x6A000F20005980200259B80c5102003040001068",
+					"to": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+					"amount": "183.366931",
+					"involves_signer": true,
+					"basis": { "kind": "Claim", "source": "the token's own event" }
+				}
+			],
+			"created": [],
+			"storage": [],
+			"risks": [],
+			"heuristics": [
+				{
+					"title": "Accepts less than this run returned",
+					"detail": "The call's toAmount accepts as little as 0.000001 USDC, if it is in the received token's units; this run returned 183.366931 USDC.",
+					"basis": { "kind": "Inference" }
+				}
+			],
+			"unsupported": [
+				{
+					"title": "Fees, nonce and block",
+					"detail": "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the sender's account nonce is not checked; the block's time (+12 s), coinbase and randomness are taken from the block the state was read at. Rules: Osaka.",
+					"basis": { "kind": "Inconclusive", "reason": "not modelled by this simulation" }
+				},
+				{
+					"title": "Other events",
+					"detail": "2 logs are no standard token event; what they may report is not shown.",
+					"basis": { "kind": "Inconclusive", "reason": "not modelled by this simulation" }
+				}
+			],
+			"inferences": [
+				{
+					"title": "What a simulation cannot promise",
+					"detail": "The chain can change before the request is included (balances, prices, allowances, other transactions first), so the outcome can differ even where every number above is exact for the state it was run on.",
+					"basis": { "kind": "Inference" }
+				},
+				{
+					"title": "Events are the tokens' own account",
+					"detail": "Token events are what the token contracts chose to emit, and balanceOf, symbol() and decimals() are their own code too: a contract can emit or answer anything. Native-coin changes come from the simulated state itself.",
+					"basis": { "kind": "Inference" }
+				}
+			]
+		},
+		"signature": null,
+		"accounts": []
+	}
+}

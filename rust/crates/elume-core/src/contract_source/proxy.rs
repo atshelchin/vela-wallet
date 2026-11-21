@@ -46,21 +46,62 @@ pub const IMPLEMENTATION: &str = "0x5c60da1b";
 pub const MASTER_COPY: &str = "0xa619486e";
 /// facetAddress(bytes4)
 pub const FACET_ADDRESS: &str = "0xcdffacc6";
+/// comptrollerImplementation(): Compound's Unitroller.
+pub const COMPTROLLER_IMPLEMENTATION: &str = "0xbb82aa5e";
 
-/// Whether the code contains `DELEGATECALL` or `CALLCODE` as an instruction
-/// (not as push data).
+/// The code's instructions that can run, with their offsets: PUSH1–PUSH32
+/// immediates are data, not instructions; after STOP, JUMP, RETURN,
+/// REVERT, INVALID or SELFDESTRUCT nothing runs until the next JUMPDEST
+/// (the bytes between are data: constants, tables); and the Solidity
+/// metadata trailer (CBOR, its length in the last two bytes) is no code.
 #[must_use]
-pub fn delegates(code: &[u8]) -> bool {
-    let mut i = 0;
-    while i < code.len() {
-        match code[i] {
-            0xf4 | 0xf2 => return true,
-            op @ 0x60..=0x7f => i += usize::from(op - 0x5f),
-            _ => {}
+pub fn instructions(code: &[u8]) -> Vec<(usize, u8)> {
+    let end = metadata_start(code).unwrap_or(code.len());
+    let mut out = Vec::new();
+    let (mut i, mut live) = (0, true);
+    while i < end {
+        let op = code[i];
+        if op == 0x5b {
+            live = true;
+        }
+        if live {
+            out.push((i, op));
+        }
+        if matches!(op, 0x00 | 0x56 | 0xf3 | 0xfd | 0xfe | 0xff) {
+            live = false;
+        }
+        if (0x60..=0x7f).contains(&op) {
+            i += usize::from(op - 0x5f);
         }
         i += 1;
     }
-    false
+    out
+}
+
+/// Where Solidity's CBOR metadata begins: the last two bytes give its
+/// length, and it opens with a CBOR map (0xa1–0xa5) holding `ipfs`, `bzzr0`,
+/// `bzzr1` or `solc`.
+fn metadata_start(code: &[u8]) -> Option<usize> {
+    let n = code.len();
+    let len = usize::from(u16::from_be_bytes([
+        *code.get(n.checked_sub(2)?)?,
+        code[n - 1],
+    ]));
+    let start = n.checked_sub(len + 2)?;
+    let cbor = &code[start..n - 2];
+    let names = [&b"ipfs"[..], b"bzzr0", b"bzzr1", b"solc"];
+    ((0xa1..=0xa5).contains(cbor.first()?)
+        && names.iter().any(|k| cbor.windows(k.len()).any(|w| w == *k)))
+    .then_some(start)
+}
+
+/// Whether the code contains `DELEGATECALL` or `CALLCODE` as an instruction
+/// that can run (not as push data, data after a halt, or metadata).
+#[must_use]
+pub fn delegates(code: &[u8]) -> bool {
+    instructions(code)
+        .iter()
+        .any(|(_, op)| matches!(op, 0xf4 | 0xf2))
 }
 
 /// An EIP-1167 or EIP-7511 minimal proxy, and the address in its code.
@@ -128,9 +169,11 @@ async fn read<Eff: CheckEffects, Ev: Send + 'static>(
     to: &str,
     what: &Read,
 ) -> Answer {
+    // Lowercase, as the simulation asks (one slot at one block, one read).
+    let to = &to.to_ascii_lowercase();
     let (method, params) = match what {
-        Read::Slot(slot) => ("eth_getStorageAt", json!([to, slot, "latest"])),
-        Read::Call(data) => ("eth_call", json!([{ "to": to, "data": data }, "latest"])),
+        Read::Slot(slot) => ("eth_getStorageAt", json!([to, slot, rpcs.at])),
+        Read::Call(data) => ("eth_call", json!([{ "to": to, "data": data }, rpcs.at])),
     };
     match rpcs.call(ctx, method, &params).await {
         Ok((json, used)) => Ok((word_address(&json), used)),
@@ -169,6 +212,7 @@ pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
         Read::Slot(ZEPPELINOS),
         Read::Call(MASTER_COPY.into()),
         Read::Call(IMPLEMENTATION.into()),
+        Read::Call(COMPTROLLER_IMPLEMENTATION.into()),
     ];
     if let Some(selector) = selector {
         reads.push(Read::Call(format!(
@@ -249,7 +293,7 @@ pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
         }
     }
     // The diamond's facet is specific to the call, so it comes before the general getters.
-    if let Some((implementation, used)) = found(6) {
+    if let Some((implementation, used)) = found(7) {
         return ProxyView::Proxy {
             kind: ProxyKind::Eip2535Diamond,
             implementation,
@@ -264,6 +308,11 @@ pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
     for (index, kind, getter) in [
         (4, ProxyKind::Safe, "masterCopy()"),
         (5, ProxyKind::Eip897, "implementation()"),
+        (
+            6,
+            ProxyKind::CompoundUnitroller,
+            "comptrollerImplementation()",
+        ),
     ] {
         if let Some((implementation, used)) = found(index) {
             return ProxyView::Proxy {
@@ -319,6 +368,10 @@ mod tests {
         assert_eq!(selector_of("implementation()"), IMPLEMENTATION);
         assert_eq!(selector_of("masterCopy()"), MASTER_COPY);
         assert_eq!(selector_of("facetAddress(bytes4)"), FACET_ADDRESS);
+        assert_eq!(
+            selector_of("comptrollerImplementation()"),
+            COMPTROLLER_IMPLEMENTATION
+        );
     }
 
     #[test]
@@ -362,6 +415,15 @@ mod tests {
             super::super::bytecode::decode_hex(include_str!("fixtures/router_code.hex").trim())
                 .unwrap();
         assert!(!delegates(&router), "the Uniswap V2 router never delegates");
+        // Seaport 1.1 has no DELEGATECALL: its one 0xf2 byte is in the
+        // metadata trailer's IPFS hash.
+        let seaport =
+            super::super::bytecode::decode_hex(include_str!("fixtures/seaport11_code.hex").trim())
+                .unwrap();
+        assert!(!delegates(&seaport), "Seaport 1.1 never delegates");
+        // Data after a halt, until a JUMPDEST, is not code.
+        assert!(!delegates(&[0x00, 0xf4]));
+        assert!(delegates(&[0x00, 0x5b, 0xf4]));
         let proxies: Value = serde_json::from_str(include_str!("fixtures/proxies.json")).unwrap();
         for name in ["usdc", "aave_pool", "lifi_diamond"] {
             let code = super::super::bytecode::decode_hex(proxies[name]["code"].as_str().unwrap())

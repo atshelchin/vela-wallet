@@ -101,20 +101,37 @@ impl Position {
         let tx = value::hex(&self.tx);
         match &self.before {
             Ok(_) => format!(
-                "just before transaction {tx}, number {} in block {}{chain}",
-                self.index + 1,
-                self.block.number
+                "just before transaction {tx}, the {} transaction (index {}) of block {}{chain}: the state after block \
+                 {}, with the block's earlier transactions applied",
+                ordinal(self.index + 1),
+                self.index,
+                self.block.number,
+                self.block.number.saturating_sub(1)
             ),
             Err(_) => format!(
-                "the start of block {}{chain}, not just before transaction {tx} (number {} in that block): \
-                 without the {} transaction{} before it",
+                "the state after block {}{chain}, not just before transaction {tx} (the {} transaction, index {}, of \
+                 block {}): without the {} transaction{} before it in that block",
+                self.block.number.saturating_sub(1),
+                ordinal(self.index + 1),
+                self.index,
                 self.block.number,
-                self.index + 1,
                 self.index,
                 plural(self.index)
             ),
         }
     }
+}
+
+/// 1st, 2nd, 3rd, 4th…, 11th, 12th, 13th, 21st…
+fn ordinal(n: u64) -> String {
+    let suffix = match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{n}{suffix}")
 }
 
 fn plural(n: u64) -> &'static str {

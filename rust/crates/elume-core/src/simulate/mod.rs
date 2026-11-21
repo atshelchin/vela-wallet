@@ -36,7 +36,8 @@ use num_bigint::{BigInt, BigUint};
 use serde_json::{Value, json};
 
 pub use effects::{
-    Movement, Net, PERMIT2, abi_string, movements, net_changes, revert_reason, unrecognized,
+    Movement, Net, PERMIT2, abi_string, movements, net_changes, revert_reason, revert_reason_from,
+    unrecognized,
 };
 pub use evm::spec;
 pub use position::{At, Overlay, Position, fold, position};
@@ -314,6 +315,17 @@ pub enum Need {
     BlockHash(u64),
 }
 
+/// Which frame a revert came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RevertOrigin {
+    /// The account the frame ran as (`to` of its call).
+    pub address: [u8; 20],
+    /// Whose code ran (differs under DELEGATECALL: an implementation).
+    pub code: [u8; 20],
+    /// Call depth, 1 for the top-level call.
+    pub depth: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallResult {
     Success {
@@ -324,21 +336,19 @@ pub enum CallResult {
     Revert {
         gas_used: u64,
         output: Vec<u8>,
+        /// The frame the revert came from, where its data reached the top
+        /// unchanged: the account and the code that reverted.
+        origin: Option<RevertOrigin>,
     },
     /// Out of gas, invalid opcode, stack errors…
-    Halt {
-        gas_used: u64,
-        reason: String,
-    },
+    Halt { gas_used: u64, reason: String },
     /// The EVM refused the transaction itself (e.g. the value exceeds the balance).
     Invalid(String),
     /// An earlier call in the batch did not succeed.
     NotRun,
     /// The run reached what Ethereum's rules cannot model on this chain (a
     /// chain-specific precompile): neither a success nor a failure.
-    Inconclusive {
-        reason: String,
-    },
+    Inconclusive { reason: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -362,6 +372,20 @@ pub struct Outcome {
     pub diffs: Vec<StateDiff>,
     /// Each call's contract creations, in order (empty for one that did not run).
     pub created: Vec<Vec<Creation>>,
+    /// Each call's ERC-20 transfers and transferFroms, as its frames asked
+    /// them, completed or reverted.
+    pub attempts: Vec<Vec<Attempt>>,
+}
+
+/// An ERC-20 transfer a frame asked of a token in the run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attempt {
+    pub token: [u8; 20],
+    pub from: [u8; 20],
+    pub to: [u8; 20],
+    pub amount: BigUint,
+    /// The frame that made it did not complete (reverted or halted).
+    pub reverted: bool,
 }
 
 impl Outcome {
@@ -431,6 +455,9 @@ pub struct Simulation {
     /// Of those, read first because the node's access list for the calls
     /// named them (`eth_createAccessList`): which state to read, never a value.
     pub listed: usize,
+    /// Of those, read first because the request names the accounts (the
+    /// calls' senders and targets): which state to read, never a value.
+    pub hinted: usize,
     /// Which RPCs gave the access lists (yours or elume's, never a public
     /// one), each once, in the order they first answered.
     pub listed_by: Vec<RpcUsed>,
@@ -607,6 +634,14 @@ pub async fn read<Eff: CheckEffects, Ev: Send + 'static>(
     let latest = env.state.clone();
     let mut pre = Prestate::at(&env);
     let needs: BTreeSet<Need> = accounts.iter().map(|a| Need::Account(*a)).collect();
+    // With them, in the same first round, the contracts the read-only calls
+    // go to (each call needs its target's code): a hint of which state to
+    // read, never a value, read pinned like every read. A call needs its
+    // target, so a read that fails fails it as the run's own read would.
+    let needs: BTreeSet<Need> = needs
+        .into_iter()
+        .chain(calls.iter().filter_map(|c| c.to).map(Need::Account))
+        .collect();
     fetch(ctx, &rpcs, &mut pre, &needs, &latest).await?;
     let mut sim = Simulation::new();
     let outcome = Session {
@@ -724,6 +759,7 @@ impl Simulation {
             rounds: 0,
             reads: 0,
             listed: 0,
+            hinted: 0,
             listed_by: Vec::new(),
             position: None,
             result: Err("not run".into()),
@@ -789,7 +825,33 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
     };
     if probe_tokens {
         ctx.send_event(progress(Progress::ReadingBalances));
-        if let Err(e) = s.probe(calls, &mut report).await {
+        // The tokens a failing call tried to move: their symbol() and
+        // decimals() too, in the same batch (at most 4); if reading them
+        // fails, the probe runs again without them (never a lost result).
+        let mut extra: Vec<[u8; 20]> = Vec::new();
+        for (call, attempts) in report.outcome.calls.iter().zip(&report.outcome.attempts) {
+            if matches!(call, CallResult::Success { .. }) {
+                continue;
+            }
+            for a in attempts {
+                if !extra.contains(&a.token) && extra.len() < MAX_ATTEMPTED_TOKENS {
+                    extra.push(a.token);
+                }
+            }
+        }
+        let first = s.probe(calls, &mut report, &extra).await;
+        let retried = match first {
+            Err(_) if !extra.is_empty() => {
+                report.tokens.clear();
+                report.balances.clear();
+                report.allowances.clear();
+                report.operators.clear();
+                report.permit2.clear();
+                s.probe(calls, &mut report, &[]).await
+            }
+            other => other,
+        };
+        if let Err(e) = retried {
             s.sim.result = Err(e);
             return;
         }
@@ -799,6 +861,10 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
 
 /// A grant an event reports: (for all tokens?, token, owner, grantee).
 type Grant = (bool, [u8; 20], [u8; 20], [u8; 20]);
+
+/// The most tokens of a failing call's attempted transfers whose symbol and
+/// decimals are read.
+const MAX_ATTEMPTED_TOKENS: usize = 4;
 
 const BALANCE_OF: [u8; 4] = [0x70, 0xa0, 0x82, 0x31];
 const SYMBOL: [u8; 4] = [0x95, 0xd8, 0x9b, 0x41];
@@ -813,6 +879,30 @@ fn two_addresses(selector: [u8; 4], a: [u8; 20], b: [u8; 20]) -> Vec<u8> {
         data.extend(x);
     }
     data
+}
+
+/// The (token, holder) pairs to read, the signer's own first (the calls'
+/// senders, then the accounts they call): a cap cuts other holders before
+/// them. Otherwise in their set order.
+fn signer_first(
+    pairs: BTreeSet<([u8; 20], [u8; 20])>,
+    calls: &[Call],
+) -> Vec<([u8; 20], [u8; 20])> {
+    let rank = |holder: &[u8; 20]| {
+        calls
+            .iter()
+            .position(|c| c.from == *holder)
+            .or_else(|| {
+                calls
+                    .iter()
+                    .position(|c| c.to == Some(*holder))
+                    .map(|k| calls.len() + k)
+            })
+            .unwrap_or(usize::MAX)
+    };
+    let mut pairs: Vec<_> = pairs.into_iter().collect();
+    pairs.sort_by_key(|(_, holder)| rank(holder));
+    pairs
 }
 
 fn probe_call(token: [u8; 20], data: Vec<u8>) -> Call {
@@ -858,7 +948,8 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
                 .filter(|e| !matches!(e, RpcEndpoint::Public { .. }))
                 .cloned()
                 .collect(),
-        );
+        )
+        .of_inspection(self.rpcs.inspection);
         if own.endpoints.is_empty() {
             return;
         }
@@ -871,19 +962,38 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
             .filter(|c| c.code_of.is_none())
             .take(MAX_LISTED_CALLS)
             .collect();
+        // The accounts the request itself names (each call's sender and
+        // target), read in the same wave as the access lists, list or not:
+        // which state to read, never a value; read pinned like every read.
+        let named: BTreeSet<Need> = calls
+            .iter()
+            .flat_map(|c| std::iter::once(c.from).chain(c.to))
+            .map(Need::Account)
+            .filter(|n| match n {
+                Need::Account(a) => !self.pre.accounts.contains_key(a),
+                _ => false,
+            })
+            .collect();
+        let (ctx, rpcs, state) = (self.ctx, self.rpcs, &self.env.state);
         let lists = asked
             .iter()
-            .map(|call| access_list(self.ctx, &own, call, &pin, &overrides));
+            .map(|call| access_list(ctx, &own, call, &pin, &overrides));
+        let (lists, hinted) = futures::join!(
+            futures::future::join_all(lists),
+            // A read that fails here is asked again by the run that needs it.
+            fetch(ctx, rpcs, self.pre, &named, state)
+        );
+        if hinted.is_ok() {
+            self.sim.reads += named.len();
+            self.sim.hinted = named.len();
+        }
         let mut needs: Vec<Need> = Vec::new();
         let mut by: Vec<RpcUsed> = Vec::new();
-        for (call, list) in asked.iter().zip(futures::future::join_all(lists).await) {
+        for list in lists {
             let Some((list, rpc)) = list else { continue };
             if !by.contains(&rpc) {
                 by.push(rpc);
             }
-            // The list leaves out the sender and the callee: warm already.
-            needs.push(Need::Account(call.from));
-            needs.extend(call.to.map(Need::Account));
             needs.extend(list);
         }
         let known = |n: &Need| match n {
@@ -924,7 +1034,7 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
             // list named: a list (useless, even) cannot make a simulation
             // incomplete that would otherwise finish.
             let listed_rounds = u32::from(self.sim.listed > 0);
-            let asked = self.sim.reads - self.sim.listed;
+            let asked = self.sim.reads - self.sim.listed - self.sim.hinted;
             if self.sim.rounds - listed_rounds > max_rounds {
                 return Err(format!(
                     "it still needed more state after {max_rounds} rounds of reads, so it is incomplete; \
@@ -949,9 +1059,62 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
         }
     }
 
+    /// [`Session::converge`] for the probes "before" (`before`, on the state
+    /// alone) and "after" (`calls` then `after`; none when `after` is empty)
+    /// at once: both runs each round, their needs read together, until
+    /// neither needs anything. The runs are deterministic over the same
+    /// values, so they end as two separate converges would.
+    async fn converge_both(
+        &mut self,
+        before: &[Call],
+        calls: &[Call],
+        after: &[Call],
+    ) -> Result<(Outcome, Option<Outcome>), String> {
+        loop {
+            let (first, mut needs) = evm::run(self.pre, self.env, self.chain_id, &[], before);
+            let second = if after.is_empty() {
+                None
+            } else {
+                let (outcome, more) = evm::run(self.pre, self.env, self.chain_id, calls, after);
+                needs.extend(more);
+                Some(outcome)
+            };
+            if needs.is_empty() {
+                return Ok((first, second));
+            }
+            self.sim.rounds += 1;
+            let (max_rounds, max_reads) = (self.env.max_rounds, self.env.max_reads);
+            let listed_rounds = u32::from(self.sim.listed > 0);
+            let asked = self.sim.reads - self.sim.listed - self.sim.hinted;
+            if self.sim.rounds - listed_rounds > max_rounds {
+                return Err(format!(
+                    "it still needed more state after {max_rounds} rounds of reads, so it is incomplete; \
+                     the calls touch too much to simulate here"
+                ));
+            }
+            let needs: BTreeSet<Need> = needs.into_iter().take(ROUND_READS).collect();
+            if asked + needs.len() > max_reads {
+                return Err(format!(
+                    "it needs more than {max_reads} state reads, so it is incomplete; too much to simulate here"
+                ));
+            }
+            self.ctx.send_event((self.progress)(Progress::Running {
+                round: self.sim.rounds,
+                reads: self.sim.reads,
+            }));
+            fetch(self.ctx, self.rpcs, self.pre, &needs, &self.env.state).await?;
+            self.sim.reads += needs.len();
+        }
+    }
+
     /// The moved tokens' `balanceOf` for every holder with a movement, on the
     /// state before and after the calls, and their symbols and decimals.
-    async fn probe(&mut self, calls: &[Call], report: &mut Report) -> Result<(), String> {
+    async fn probe(
+        &mut self,
+        calls: &[Call],
+        report: &mut Report,
+        extra: &[[u8; 20]],
+    ) -> Result<(), String> {
         let moves = movements(&report.outcome.logs);
         let mut pairs: BTreeSet<([u8; 20], [u8; 20])> = BTreeSet::new();
         for m in &moves {
@@ -970,8 +1133,10 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
         }
         pairs.retain(|(_, holder)| *holder != [0; 20]);
         report.balances_truncated = pairs.len() > MAX_BALANCE_PROBES;
+        let pairs = signer_first(pairs, calls);
         let pairs: Vec<_> = pairs.into_iter().take(MAX_BALANCE_PROBES).collect();
-        let tokens: BTreeSet<[u8; 20]> = effects::tokens(&moves);
+        let mut tokens: BTreeSet<[u8; 20]> = effects::tokens(&moves);
+        tokens.extend(extra.iter().copied());
         let balance_probes: Vec<Call> = pairs
             .iter()
             .map(|(token, holder)| {
@@ -1052,7 +1217,6 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
 
         // Before: on the state alone, balances then metadata.
         let before_probes: Vec<Call> = balance_probes.iter().chain(&meta_probes).cloned().collect();
-        let before = self.converge(&[], &before_probes).await?;
         // After: the calls again (deterministic, same state), then balances and
         // grants — on whatever the calls left, a failed one undone (whether a
         // failure undoes the others too is the caller's to say).
@@ -1061,11 +1225,11 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
             .chain(&grant_probes)
             .cloned()
             .collect();
-        let after = if !after_probes.is_empty() {
-            Some(self.converge(calls, &after_probes).await?)
-        } else {
-            None
-        };
+        // Both read together, round by round: the same runs on the same
+        // values, only fewer waits.
+        let (before, after) = self
+            .converge_both(&before_probes, calls, &after_probes)
+            .await?;
         let answer = |i: usize| {
             after
                 .as_ref()
@@ -1291,6 +1455,17 @@ async fn block<Eff: CheckEffects, Ev: Send + 'static>(
     params: Value,
     method: &str,
 ) -> Result<(Header, RpcUsed), String> {
+    // The latest block: the inspection's one head, shared with its contract
+    // checks and profiles, so the whole report reads one block's state.
+    if method == "eth_getBlockByNumber" && params == json!(["latest", false]) {
+        let (text, used) = rpcs.head(ctx).await.map_err(|e| failure(&e))?;
+        let block: Value = serde_json::from_str(&text)
+            .map_err(|_| format!("{method} answered something that is not JSON"))?;
+        if block.is_null() {
+            return Err(format!("{method} answered null: the node does not have it"));
+        }
+        return Ok((header(&block)?, used));
+    }
     let (block, used) = rpc_value(ctx, rpcs, method, params).await?;
     Ok((header(&block)?, used))
 }

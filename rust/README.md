@@ -43,6 +43,136 @@ ERC-7730 renderings and nested-call views carry one standing for the whole
 view (reproduced ABI, channel ABI, database signature; attested, preview,
 template; by signature), not one per row.
 
+## Gist
+
+`Report.gist` (`inspect/gist.rs`, `docs/product-plan.md` Contract 4) is the
+point of a request as data: items (`Send`, `Receive`, `Allow`, `AllowOnce`,
+`AllowAll`, `Revoke`, `Order`, `Delegate`, `Execute`, `Deploy`,
+`SignMessage`, `SignIn`, `Call`, `NoMovement`, `Control`, `Hook`) with an
+asset, an amount, the other side, until when, an order's counter leg, the
+hook it comes from (`via`), and `gaps` titled by what is not known. The UI
+renders them with fixed templates; API consumers read them as they are.
+
+Each item restates one statement of the report, built where that statement
+is built and from the same values: the simulation's observed changes,
+read-back allowances and creations (`simulation.rs`), the calldata scan
+(`permissions.rs`), the signed message (`signature.rs`), the request's
+facts. Its `basis` is that statement's (the weakest, if it rests on several:
+a counterparty from a token's event makes a balance change a claim); its
+`source` names the section and title, so the UI can link to it. Amounts are
+the report's text: the same decimals, the same unlimited threshold (2^128
+raw units or more, "unlimited in effect", for a read-back allowance as for
+the request's own data, the exact amount kept in the words), raw units where the report shows raw units (`raw`). A signature's
+amounts are in the token's units once the chain has answered its symbol and
+decimals: the grant then states them in a row of their own (basis: the
+token's claim) before the gist uses them. Symbols are the tokens' own
+answers (`symbol_is_claim`). `NoMovement` restates the simulation's
+"Balances" fact (stated only when every balance an event of the signer's
+names was read and none changed); `Control` restates the report's own
+findings of control changing hands; a CoW order's verified hooks are
+`Hook` items, with the signer's permits a hook submits (in the token's
+units, stated as a fact of the app data section first, where the chain
+answered that token's decimals). Parties and tokens carry an `Identity`
+(`inspect/identity.rs`): elume's own tables (basis: verified, the address
+listed), else the contract name its check found (reproduced, or the
+channel's word), else a token's own symbol (its claim). `GistAmount.value`
+is the plain number where the text states one. One asset out and one other in, in a
+finished run, is one `Swap` through the contract the request calls, its
+return flagged `simulated`; a least return only where the decoded call
+names one (`counter_min`), in the received token's units once the decoded
+call's section states it so (an inference: `unit_assumed`). Items carry `notes`: the
+report's findings about them, linked by the record they come from, never by
+text. Consecutive items alike but for a token id or amount are one item with
+`count` and `members`. `Gist.pending` lists the checks that can still change
+the items (simulation, chain reads, app data), `Gist.refining` those that can
+only name or strengthen (source checks, rendering, profiles); a channel's
+contract name is an identity (its claim) as soon as it answers. Cards carry a
+`profile` from one Blockscout address request per address the gist names.
+
+Each contract section has a `card` (`ContractCard`: name, code present,
+source standing, proxy, DELEGATECALL), built from the same check results as
+its facts; `Report.accounts` lists the gist's other parties, with their code
+only where a read the report already makes covers it.
+
+`elume_core::titles` enumerates every title, label and section heading the
+inspect sources emit (where the code passes a string as one, following
+variables to their `let`, `format!` strings as `{}` patterns); elume-typegen
+writes it to `src/lib/core/generated/titles/core-titles.ts`. The gist's
+consistency check also holds every title of every offline corpus report to
+that list, so a title the scan misses fails a test.
+
+When the simulation shows the effects, its items stand for the request;
+pending, not run, failing, inconclusive or refused, the items are what the
+request's data names (by selector, inference) and a gap says why. What is
+not reduced is a `Call` (or `SignMessage`) and a gap, never an empty list.
+No item judges: there is no ordering by severity, and risks stay in the
+report. `gist_tests.rs` holds one check, run on every report the offline
+fixtures and replay corpora produce (incidents, benign Safe transactions,
+permits, delegations, user operations, the scripted chain, every signature
+fixture): every item's source exists, its amount is in that statement, every
+address, symbol, name and time it shows is in the report, and its basis is
+no stronger than its source's.
+The check is structural: one statement of the report states each item
+whole (each amount as a whole token of its text, its direction for a balance
+row, its party), the item no stronger than that statement; a group's
+`total` is its members' sum; each of the signer's token balance changes a
+finished run shows is exactly one item, group member or swap leg; a
+`NoMovement` never stands beside "Not every balance was read".
+
+Rounds 8 and 9 added structured fields for the first screen
+(`operation`, `control`, `account_kind`, `standing` with `standing_basis`,
+`party_basis`, `scope`, `through`, `amount_max`, a group's `total`; `Gist.order` and `Gist.plain_transfer`), per-chain protocol
+identities, EIP-7702 tuples judged as the protocol does (signer recovered,
+chain 0 said, a skipped tuple delegates nothing), contract checks pinned
+to the position the simulation runs on, and a Safe MultiSend batch read as
+its calls; docs/product-plan.md, Contract 4, lists each.
+
+## Context: lists, profiles, GoPlus, digests, call views
+
+Ported from Onay (`app/src/context/`, `app/src/compare/digest.ts`,
+`app/src/clear-signing/tokenLists.ts`) into the core; `inspect/context.rs`
+wires them into the report.
+
+- **Lists** (`lists/`): a `ListRegistry` of token, allow and block lists with
+  Onay's defaults — Uniswap Labs Default (`https://tokens.uniswap.org`),
+  Safe deployments and Uniswap deployments (allow), 0xB10C's OFAC files and
+  ScamSniffer's address file (block; frozen since 2024-02) — each with its
+  publisher, licence and caveat. The shell fetches each file with the
+  `Cached` effect (`CachedGet { url, max_age_secs: 86400, keep_stale }` →
+  `CachedResponse { response, fetched_at, stale_because }`): the browser
+  keeps them in the Cache API, the server in the isolate, the last good copy
+  served when a refresh fails. A hit is its publisher's claim; a block-list
+  hit is a fact about the list ("this address is on OFAC sanctions, a block
+  list published by 0xB10C"), a finding titled "On a block list", and the
+  overview's point after control changes. "Not on any list" only when every
+  enabled list loaded for the chain; otherwise each list not loaded is named
+  with why (generic). elume's own tables stay elume's; a token list that
+  disagrees with them is a finding, both standing. Settings:
+  `ListsChanged('{"disabled":[ids],"token_lists":[https URLs],"goplus":bool}')`,
+  refused in `settings_error`.
+- **Profiles** (`profile/`): one per address the gist names (at most four),
+  plus the called contract's deployer: code, nonce, balance and block time
+  by RPC at the report's block; the creation from Sourcify's
+  `?fields=deployment` record, else Blockscout's, the transaction then read
+  by RPC; `age.days` before the read block (a number; the UI picks its own
+  threshold); Blockscout's name, first page of transactions (first one and a
+  count, "50 or more"), ERC-20 holdings, scam label; GoPlus's flag fields as
+  returned (on by default). `Plan::next` says which reads are due given the
+  answers so far; `assemble` builds the rows, each with its basis, each gap
+  with why. Per address: 3–5 RPC reads (+1 block header per inspection),
+  Blockscout 2–3 GETs, Sourcify 1 (contracts), GoPlus 1; the deployer 3 RPC
+  + 2 Blockscout.
+- **Digests** (`digest/`): ERC-8213's Calldata Digest, EIP-712 Digest /
+  Domain Hash / Message Hash, ERC-191 Digest (Verified), in `Report.digests`
+  and as facts.
+- **Call views** (`views.rs`, `Report.views`): per top-level call the
+  descriptor view (registry, selector template, a listed token's ERC-20
+  rendering from `token_template.rs`, or "no descriptor is registered"), the
+  ABI-decoded view with its provenance as fields and one sentence, the raw
+  view (selector, length, hex, digest).
+- Cards carry `context: PartyContext { profile, deployer, lists,
+  list_differences, tags }`; `tags` are in a fixed order (`PartyTag`).
+
 ## Contract source checks
 
 `elume_core::contract_source` decides, for each contract a request calls,

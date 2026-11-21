@@ -5,44 +5,53 @@
 	so a database guess never reads like the contract's own ABI.
 -->
 <script lang="ts">
+	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
+	import Value from '#lib/ui/Value.svelte';
+	import { useReport } from '#lib/ui/report/context.svelte.ts';
 	import type { CallView } from '#lib/core/inspect.ts';
 
-	let { call }: { call: CallView } = $props();
+	let { call, section }: { call: CallView; section?: string } = $props();
+	const t = $derived(i18n.t);
+	const report = useReport();
+	const at = $derived(section ? { section } : undefined);
 
-	const STANDING = {
-		Reproduced: {
-			label: 'Arguments, decoded with the reproduced ABI',
-			note: 'The bytes as the contract’s own types read them. What the call does is its code.'
-		},
-		Channel: {
-			label: 'Arguments, decoded with the source channel’s ABI (not reproduced)',
-			note: 'The types and names are the channel’s claim.'
-		},
-		Database: {
-			label: 'Arguments, if the function is this database signature',
-			note: 'From 4byte, without names: the selector may belong to another signature.'
-		}
-	} as const;
-	const standing = $derived(STANDING[call.standing.kind]);
+	const standing = $derived(t.args.standing[call.standing.kind]);
+	const rowEv = (row: CallView['rows'][number], prefix: string) =>
+		report?.id(
+			at,
+			`${prefix}${row.name || 'argument'} (${row.ty})`,
+			row.value + (row.note ? `: ${row.note}` : '')
+		);
 </script>
 
-<figure class="arguments" data-testid="arguments" data-standing={call.standing.kind}>
-	<figcaption>
+<figure class="arguments" lang="en" data-testid="arguments" data-standing={call.standing.kind}>
+	<figcaption lang={i18n.locale.intl}>
 		<strong data-testid="arguments-standing">{standing.label}</strong>
-		<span class="muted">{standing.note}</span>
+		<span class="note">{standing.note}</span>
 	</figcaption>
-	<p><code data-testid="function">{call.signature}</code></p>
+	<p class="fn" data-ev={report?.id(at, 'Function', call.signature)}>
+		<code data-testid="function">{call.signature}</code>
+	</p>
 	{#if call.rows.length === 0}
-		<p class="muted">No arguments.</p>
+		<p class="none">{t.args.none}</p>
 	{:else}
-		{@render table(call.rows)}
+		{@render table(call.rows, '')}
 	{/if}
 	{#if call.nested}
+		{@const schema = call.nested.schema}
 		<section class="nested" data-testid="nested">
-			<h5>{call.nested.schema}</h5>
+			<h5>{schema}</h5>
 			<ol>
 				{#each call.nested.items as item, i (i)}
-					<li data-testid="nested-item">
+					{@const prefix = `${schema} ${i + 1}: `}
+					<li
+						data-testid="nested-item"
+						data-ev={report?.id(
+							at,
+							prefix + item.label,
+							[item.summary, ...item.notes].filter(Boolean).join('; ')
+						)}
+					>
 						<strong>{item.label}</strong>
 						{#if item.summary}<span class="muted"> · {item.summary}</span>{/if}
 						{#if item.notes.length > 0}
@@ -50,7 +59,7 @@
 								{#each item.notes as note, j (j)}<li>{note}</li>{/each}
 							</ul>
 						{/if}
-						{#if item.rows.length > 0}{@render table(item.rows)}{/if}
+						{#if item.rows.length > 0}{@render table(item.rows, prefix)}{/if}
 					</li>
 				{/each}
 			</ol>
@@ -58,18 +67,20 @@
 	{/if}
 </figure>
 
-{#snippet table(rows: CallView['rows'])}
-	<table>
+{#snippet table(rows: CallView['rows'], prefix: string)}
+	<table class="data args">
 		<thead>
-			<tr><th>Name</th><th>Type</th><th>Value</th></tr>
+			<tr><th>{t.args.name}</th><th>{t.args.type}</th><th>{t.args.value}</th></tr>
 		</thead>
 		<tbody>
 			{#each rows as row, i (i)}
-				<tr>
-					<td style:padding-left="{row.depth}rem">{row.name}</td>
-					<td><code>{row.ty}</code></td>
-					<td>
-						<code class="value">{row.value}</code>
+				<tr data-ev={rowEv(row, prefix)}>
+					<td data-label={t.args.name} style:padding-left="{row.depth * 0.9 + 0.75}rem"
+						>{row.name}</td
+					>
+					<td data-label={t.args.type}><code class="ty">{row.ty}</code></td>
+					<td data-label={t.args.value} class="val">
+						<span class="value"><Value value={row.value} what={row.name || t.common.value} /></span>
 						{#if row.note}<span class="muted">{row.note}</span>{/if}
 					</td>
 				</tr>
@@ -80,56 +91,77 @@
 
 <style>
 	.arguments {
-		margin: 0.75rem 0;
-		padding: 0.75rem;
-		border: 1px dashed #888;
+		margin: var(--space-4) 0;
+		padding: var(--space-4);
+		border: 1px solid var(--basis-verified-line);
+		border-radius: var(--radius);
+		background: var(--surface);
 	}
-	[data-standing='Channel'],
+	[data-standing='Channel'] {
+		border-color: var(--basis-claim-line);
+		border-style: solid;
+	}
 	[data-standing='Database'] {
-		border-color: #8a5a00;
+		border-color: var(--basis-inference-line);
+		border-style: dashed;
 	}
 	figcaption {
 		display: grid;
-		gap: 0.125rem;
+		gap: 0.15rem;
+		margin-bottom: var(--space-3);
 	}
-	table {
-		border-collapse: collapse;
-		width: 100%;
+	figcaption strong {
+		font-size: var(--text-sm);
 	}
-	th,
-	td {
-		text-align: left;
-		vertical-align: top;
-		padding: 0.125rem 0.5rem 0.125rem 0;
+	.note,
+	.muted {
+		color: var(--ink-3);
+		font-size: var(--text-sm);
 	}
-	td:last-child {
-		display: grid;
+	.fn {
+		margin-bottom: var(--space-3);
+		padding: 0.5rem 0.7rem;
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
 		overflow-wrap: anywhere;
 	}
-	.value {
-		white-space: pre-wrap;
-		word-break: break-all;
+	.fn code {
+		font-weight: 600;
 	}
-	.muted {
-		color: #666;
+	.ty {
+		color: var(--ink-3);
+		white-space: nowrap;
+	}
+	.val {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.1rem;
+		overflow-wrap: anywhere;
+	}
+	.val > span {
+		min-width: 0;
 	}
 	.nested {
-		margin-top: 0.75rem;
-		border-top: 1px dotted #888;
+		margin-top: var(--space-4);
+		padding-top: var(--space-3);
+		border-top: 1px dashed var(--line-strong);
 	}
 	.nested h5 {
-		margin: 0.5rem 0;
-		font-size: 0.95rem;
+		margin: 0 0 var(--space-2);
+		font-size: var(--text-sm);
+		font-weight: 650;
 	}
 	.nested ol {
 		list-style: none;
 		padding-left: 0;
-	}
-	.nested > ol > li {
-		margin-bottom: 0.5rem;
+		margin: 0;
+		display: grid;
+		gap: var(--space-3);
 	}
 	.notes {
 		margin: 0.25rem 0;
-		color: #444;
+		padding-left: 1.1rem;
+		color: var(--ink-2);
+		font-size: var(--text-sm);
 	}
 </style>

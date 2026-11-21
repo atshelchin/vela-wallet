@@ -50,6 +50,19 @@ pub struct Classified {
     pub strategy: Strategy,
     pub request: SignRequest,
     pub notes: Vec<Note>,
+    /// How a request without a JSON-RPC envelope was read: the shape taken,
+    /// and the fields it was taken from. `None` for a JSON-RPC request.
+    pub envelope: Option<Envelope>,
+}
+
+/// A request pasted without `method`/`params`, and how it was read.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Envelope {
+    /// `a transaction`, `EIP-712 typed data`, `an ERC-4337 user operation`,
+    /// `a Safe transaction (as Safe's interface exports it)`.
+    pub shape: String,
+    /// The fields it was read as that shape because of.
+    pub because: Vec<String>,
 }
 
 /// The JSON-RPC methods that ask for a signature.
@@ -65,6 +78,8 @@ pub enum SignMethod {
     PersonalSign,
     EthSign,
     EthSendUserOperation,
+    /// A wallet asked to sign an EIP-7702 authorization tuple.
+    WalletSignAuthorization,
 }
 
 impl SignMethod {
@@ -80,6 +95,7 @@ impl SignMethod {
             "personal_sign" => Self::PersonalSign,
             "eth_sign" => Self::EthSign,
             "eth_sendUserOperation" => Self::EthSendUserOperation,
+            "wallet_signAuthorization" => Self::WalletSignAuthorization,
             _ => return None,
         })
     }
@@ -96,6 +112,7 @@ impl SignMethod {
             Self::PersonalSign => "personal_sign",
             Self::EthSign => "eth_sign",
             Self::EthSendUserOperation => "eth_sendUserOperation",
+            Self::WalletSignAuthorization => "wallet_signAuthorization",
         }
     }
 }
@@ -112,6 +129,8 @@ pub enum Strategy {
     Message,
     /// Decode the smart account's callData; simulate through the EntryPoint.
     UserOperation,
+    /// An EIP-7702 authorization alone: recover its signer, read the delegate.
+    Authorization,
     /// Nothing to decode: the user would sign opaque bytes.
     Blind,
 }
@@ -127,6 +146,31 @@ pub enum SignRequest {
     Message(Message),
     RawSign(RawSign),
     UserOperation(UserOperation),
+    /// An EIP-7702 authorization tuple alone: signed, it lets any
+    /// transaction set its signer's account code to the delegate.
+    Authorization(BareAuthorization),
+}
+
+/// How a bare authorization was given.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum AuthorizationShape {
+    /// `{chainId, address, nonce}` (and its signature, if any) alone.
+    Tuple,
+    /// `{authorizationList: [one]}` alone.
+    ListOfOne,
+    /// `wallet_signAuthorization`'s params.
+    WalletSignAuthorization,
+}
+
+/// An EIP-7702 authorization pasted or asked for alone.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct BareAuthorization {
+    pub authorization: Authorization,
+    pub shape: AuthorizationShape,
+    /// The account the request asks to sign it, where it names one
+    /// (checksummed as given); the recovered signer is the inspection's.
+    pub signer: Option<String>,
 }
 
 impl SignRequest {
@@ -138,6 +182,7 @@ impl SignRequest {
             Self::Message(_) => Strategy::Message,
             Self::RawSign(_) => Strategy::Blind,
             Self::UserOperation(_) => Strategy::UserOperation,
+            Self::Authorization(_) => Strategy::Authorization,
         }
     }
 }
@@ -163,6 +208,38 @@ pub enum Note {
     /// The transaction carries an EIP-7702 authorization list: it hands the
     /// account's code to the listed contracts.
     DelegatesAccount,
+    /// Addresses written in mixed case whose case is not their EIP-55
+    /// checksum (all lower or all upper case carries none): a typo, or an
+    /// address edited by hand. Each as the request writes it.
+    BadChecksum { addresses: Vec<String> },
+}
+
+/// Every string of `v` (and of JSON held in its strings, as typed data is)
+/// that is an address in mixed case not matching its EIP-55 checksum.
+fn bad_checksums(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s) => {
+            let digits = s.strip_prefix("0x").unwrap_or_default();
+            if digits.len() == 40 && digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+                let mixed = digits.bytes().any(|b| b.is_ascii_lowercase())
+                    && digits.bytes().any(|b| b.is_ascii_uppercase());
+                if mixed
+                    && let Some(a) = crate::clear_signing::value::address(s)
+                    && crate::clear_signing::value::checksum(&a) != *s
+                    && !out.contains(s)
+                {
+                    out.push(s.clone());
+                }
+            } else if (s.starts_with('{') || s.starts_with('['))
+                && let Ok(inner) = serde_json::from_str::<Value>(s)
+            {
+                bad_checksums(&inner, out);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| bad_checksums(x, out)),
+        Value::Object(m) => m.values().for_each(|x| bad_checksums(x, out)),
+        _ => {}
+    }
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -178,6 +255,20 @@ pub enum ClassifyError {
     InvalidParams {
         reason: String,
     },
+    /// An object without `method` that fits no shape elume reads.
+    UnknownObject,
+    /// An object without `method` that fits more than one shape: never
+    /// guessed.
+    Ambiguous {
+        shapes: Vec<String>,
+    },
+    /// Hex alone: calldata, with nothing to send it to.
+    CalldataOnly,
+    /// Hex that reads as a raw (signed or unsigned) transaction envelope,
+    /// which is not decoded here.
+    RawTransaction {
+        kind: String,
+    },
 }
 
 impl std::fmt::Display for ClassifyError {
@@ -189,6 +280,10 @@ impl std::fmt::Display for ClassifyError {
                 write!(f, "`{method}` is not a signature request")
             }
             Self::InvalidParams { reason } => write!(f, "invalid params: {reason}"),
+            Self::UnknownObject => f.write_str("an object of no shape elume reads"),
+            Self::Ambiguous { shapes } => write!(f, "an object that fits {}", shapes.join(" and ")),
+            Self::CalldataOnly => f.write_str("calldata only"),
+            Self::RawTransaction { kind } => write!(f, "a raw {kind}"),
         }
     }
 }
@@ -249,6 +344,13 @@ pub struct Authorization {
     pub address: String,
     /// `Some(0)` means valid on every chain.
     pub chain_id: Option<u64>,
+    /// As the request states them (hex quantities; `None`: not stated). A
+    /// tuple with its signature (`r`, `s`, `y_parity`) is judged as the
+    /// protocol would; one without is not signed yet.
+    pub nonce: Option<String>,
+    pub y_parity: Option<String>,
+    pub r: Option<String>,
+    pub s: Option<String>,
 }
 
 /// `wallet_sendCalls` (EIP-5792).
@@ -283,6 +385,14 @@ pub struct TypedData {
     pub domain: Option<Domain>,
     /// The typed data itself, re-serialized, for the analysis stage.
     pub json: String,
+    /// Domain fields what is signed depends on but the request does not
+    /// state (a Safe export without `safe` or `chainId`): the digest is
+    /// not determined, and no domain property is said of it. Usually empty.
+    pub undetermined: Vec<String>,
+    /// The chain the wallet is on, where the request states it beside the
+    /// typed data (the envelope's `chainId`, as a shell passes it): what a
+    /// domain on another chain is compared with.
+    pub wallet_chain: Option<u64>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -358,6 +468,11 @@ pub struct UserOperation {
     pub packed: Option<PackedFields>,
     pub paymaster: Option<String>,
     pub chain_id: Option<u64>,
+    /// An EntryPoint v0.6 operation's fields, its gas values in the words
+    /// v0.7 packs them in (verificationGasLimit ‖ callGasLimit,
+    /// maxPriorityFeePerGas ‖ maxFeePerGas), to compute its userOpHash;
+    /// `None` for v0.7+ or when a field is missing or wider than 16 bytes.
+    pub v06: Option<PackedFields>,
 }
 
 /// A v0.7+ operation's packed fields, as 0x-hex.
@@ -374,6 +489,7 @@ pub struct PackedFields {
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
+#[allow(clippy::large_enum_variant)]
 pub enum UserOpSource {
     /// `eth_sendUserOperation`.
     Bundler,
@@ -399,16 +515,240 @@ pub enum EntryPointVersion {
 /// # Errors
 /// [`ClassifyError`] when the input is not a well-formed signature request.
 pub fn classify(input: &str) -> Result<Classified, ClassifyError> {
-    let value: Value = serde_json::from_str(input).map_err(|_| ClassifyError::InvalidJson)?;
+    let value: Value = match serde_json::from_str(input) {
+        Ok(v) => v,
+        // Hex pasted alone: not JSON, said for what it is.
+        Err(_) => return Err(bare_hex(input.trim()).unwrap_or(ClassifyError::InvalidJson)),
+    };
+    if let Value::String(s) = &value
+        && let Some(e) = bare_hex(s.trim())
+    {
+        return Err(e);
+    }
     classify_value(&value)
 }
+
+/// What `0x…` alone is: a raw transaction envelope (EIP-2718 typed, or a
+/// legacy RLP list), or calldata with no target. Neither is analysed.
+fn bare_hex(text: &str) -> Option<ClassifyError> {
+    let bytes = hex::bytes_str(text).and_then(|h| crate::clear_signing::value::decode_hex(&h))?;
+    let first = *bytes.first()?;
+    let list = |b: Option<&u8>| b.is_some_and(|b| *b >= 0xc0);
+    Some(match first {
+        0x01..=0x04 if list(bytes.get(1)) => ClassifyError::RawTransaction {
+            kind: format!("type {first} transaction (EIP-2718)"),
+        },
+        0xc0..=0xff => ClassifyError::RawTransaction {
+            kind: "legacy transaction (RLP)".into(),
+        },
+        _ => ClassifyError::CalldataOnly,
+    })
+}
+
+/// The fields a bare transaction object may carry.
+const TX_KEYS: [&str; 19] = [
+    "from",
+    "to",
+    "value",
+    "data",
+    "input",
+    "gas",
+    "gasLimit",
+    "gasPrice",
+    "maxFeePerGas",
+    "maxPriorityFeePerGas",
+    "nonce",
+    "chainId",
+    "type",
+    "accessList",
+    "authorizationList",
+    "maxFeePerBlobGas",
+    "blobVersionedHashes",
+    "hash",
+    "v",
+];
+
+/// A request pasted without its JSON-RPC envelope: read as the one shape it
+/// fits (a transaction, typed data, a user operation, a Safe transaction),
+/// each with the same strictness as inside an envelope; two shapes at once
+/// is an error naming both.
+fn bare(object: &serde_json::Map<String, Value>) -> Result<Classified, ClassifyError> {
+    let has = |k: &str| object.contains_key(k);
+    let present = |keys: &[&str]| -> Vec<String> {
+        keys.iter()
+            .filter(|k| has(k))
+            .map(|k| format!("`{k}`"))
+            .collect()
+    };
+    let mut fits: Vec<(&str, Vec<String>)> = Vec::new();
+    if ["to", "data", "input", "value"].iter().any(|k| has(k))
+        && object
+            .keys()
+            .all(|k| TX_KEYS.contains(&k.as_str()) || k == "r" || k == "s" || k == "yParity")
+    {
+        fits.push(("a transaction", present(&["to", "data", "input", "value"])));
+    }
+    if ["types", "primaryType", "domain", "message"]
+        .iter()
+        .all(|k| has(k))
+    {
+        fits.push((
+            "EIP-712 typed data",
+            present(&["types", "primaryType", "domain", "message"]),
+        ));
+    }
+    if ["sender", "nonce", "callData"].iter().all(|k| has(k)) {
+        fits.push((
+            "an ERC-4337 user operation",
+            present(&["sender", "nonce", "callData"]),
+        ));
+    }
+    if ["to", "operation", "safeTxGas", "baseGas"]
+        .iter()
+        .all(|k| has(k))
+    {
+        fits.push((
+            "a Safe transaction (as Safe's interface exports it)",
+            present(&["operation", "safeTxGas", "baseGas"]),
+        ));
+    }
+    // An EIP-7702 authorization alone: the tuple, or a list of one.
+    let tuple_keys = [
+        "chainId",
+        "address",
+        "contractAddress",
+        "nonce",
+        "yParity",
+        "v",
+        "r",
+        "s",
+    ];
+    if (has("address") || has("contractAddress"))
+        && has("chainId")
+        && has("nonce")
+        && object.keys().all(|k| tuple_keys.contains(&k.as_str()))
+    {
+        fits.push((
+            "an EIP-7702 authorization",
+            present(&["chainId", "address", "nonce"]),
+        ));
+    }
+    if object.len() == 1
+        && object
+            .get("authorizationList")
+            .and_then(Value::as_array)
+            .is_some_and(|l| l.len() == 1)
+    {
+        fits.push((
+            "an EIP-7702 authorization list of one",
+            present(&["authorizationList"]),
+        ));
+    }
+    let [(shape, because)] = fits.as_slice() else {
+        return Err(if fits.is_empty() {
+            ClassifyError::UnknownObject
+        } else {
+            ClassifyError::Ambiguous {
+                shapes: fits.iter().map(|(s, _)| (*s).to_owned()).collect(),
+            }
+        });
+    };
+    let mut notes = Vec::new();
+    let value = Value::Object(object.clone());
+    let (method, request) = match *shape {
+        "a transaction" => (
+            SignMethod::EthSendTransaction,
+            SignRequest::Transaction(transaction::parse_transaction(
+                std::slice::from_ref(&value),
+                false,
+                &mut notes,
+            )?),
+        ),
+        "EIP-712 typed data" => (
+            SignMethod::EthSignTypedDataV4,
+            typed_data::parse_object(NOT_STATED.into(), &value, TypedDataVersion::V4, &mut notes)?,
+        ),
+        "an ERC-4337 user operation" => (
+            SignMethod::EthSendUserOperation,
+            SignRequest::UserOperation(user_op::parse_bare(object)?),
+        ),
+        "an EIP-7702 authorization" => (
+            SignMethod::WalletSignAuthorization,
+            SignRequest::Authorization(transaction::parse_authorization(
+                &value,
+                AuthorizationShape::Tuple,
+                None,
+            )?),
+        ),
+        "an EIP-7702 authorization list of one" => (
+            SignMethod::WalletSignAuthorization,
+            SignRequest::Authorization(transaction::parse_authorization(
+                &object["authorizationList"][0],
+                AuthorizationShape::ListOfOne,
+                None,
+            )?),
+        ),
+        _ => {
+            let mut request = typed_data::parse_object(
+                NOT_STATED.into(),
+                &typed_data::safe_export(object)?,
+                TypedDataVersion::V4,
+                &mut notes,
+            )?;
+            // The Safe's domain is its address and chain: an export without
+            // them does not determine what its owners sign.
+            if let SignRequest::TypedData(td) = &mut request {
+                td.undetermined = [("safe", "the Safe"), ("chainId", "the chain")]
+                    .iter()
+                    .filter(|(k, _)| !object.contains_key(*k) || object[*k].is_null())
+                    .map(|(k, _)| format!("`{k}`"))
+                    .collect();
+            }
+            (SignMethod::EthSignTypedDataV4, request)
+        }
+    };
+    Ok(Classified {
+        method,
+        strategy: request.strategy(),
+        request,
+        notes,
+        envelope: Some(Envelope {
+            shape: (*shape).to_owned(),
+            because: because.clone(),
+        }),
+    })
+}
+
+/// What a pasted object does not say: its signer, its method.
+pub const NOT_STATED: &str = "not stated";
 
 /// [`classify`] for an already-parsed request.
 ///
 /// # Errors
 /// [`ClassifyError`] when the value is not a well-formed signature request.
 pub fn classify_value(request: &Value) -> Result<Classified, ClassifyError> {
+    let mut c = classify_shape(request)?;
+    let mut bad = Vec::new();
+    bad_checksums(request, &mut bad);
+    if !bad.is_empty() {
+        c.notes.push(Note::BadChecksum { addresses: bad });
+    }
+    Ok(c)
+}
+
+fn classify_shape(request: &Value) -> Result<Classified, ClassifyError> {
+    // One request wrapped in an array, as some wallets copy it.
+    let request = match request {
+        Value::Array(items) => match items.as_slice() {
+            [one] if !one.is_array() => one,
+            _ => return Err(ClassifyError::NotARequest),
+        },
+        other => other,
+    };
     let object = request.as_object().ok_or(ClassifyError::NotARequest)?;
+    if !object.contains_key("method") {
+        return bare(object);
+    }
     let name = object
         .get("method")
         .and_then(Value::as_str)
@@ -448,12 +788,34 @@ pub fn classify_value(request: &Value) -> Result<Classified, ClassifyError> {
         SignMethod::EthSendUserOperation => {
             SignRequest::UserOperation(user_op::parse_bundler(params)?)
         }
+        SignMethod::WalletSignAuthorization => {
+            // `[tuple]`, `[address, tuple]` or `[tuple, address]`.
+            let tuple = params
+                .iter()
+                .find(|p| p.is_object())
+                .ok_or_else(|| hex::invalid("wallet_signAuthorization needs the authorization"))?;
+            let signer = params
+                .iter()
+                .find_map(|p| p.as_str().filter(|s| s.len() == 42 && s.starts_with("0x")))
+                .map(str::to_owned);
+            SignRequest::Authorization(transaction::parse_authorization(
+                tuple,
+                AuthorizationShape::WalletSignAuthorization,
+                signer,
+            )?)
+        }
     };
+    // The wallet's chain beside typed data: the envelope's own `chainId`.
+    let mut request = request;
+    if let SignRequest::TypedData(td) = &mut request {
+        td.wallet_chain = hex::opt_chain_id(object, "chainId")?;
+    }
 
     Ok(Classified {
         method,
         strategy: request.strategy(),
         request,
         notes,
+        envelope: None,
     })
 }

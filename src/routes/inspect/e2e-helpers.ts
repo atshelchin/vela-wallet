@@ -24,6 +24,10 @@ type Handler = (route: Route, url: URL) => Promise<void>;
  * preview server may hold a real key.
  */
 export async function network(page: Page, handlers: Record<string, Handler> = {}) {
+	// These tests read the full report; the summary has its own (summary.e2e.ts).
+	await page.addInitScript(() => {
+		if (!sessionStorage.getItem('elume.view')) sessionStorage.setItem('elume.view', 'full');
+	});
 	await page.route(/^https?:\/\//, async (route) => {
 		const url = new URL(route.request().url());
 		const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
@@ -39,48 +43,54 @@ export async function network(page: Page, handlers: Record<string, Handler> = {}
 export const ZERO_WORD = `0x${'0'.repeat(64)}`;
 export const word = (address: string) => `0x${'0'.repeat(24)}${address.slice(2).toLowerCase()}`;
 
-type Call = { method: string; params: unknown[] };
+type Call = { method: string; params: unknown[]; id?: unknown };
 
 /**
  * A JSON-RPC endpoint: `eth_getCode` from `codeFor`, and `answer` for
  * anything else (storage reads, calls). By default storage is empty and
- * calls revert: a contract that is no proxy.
+ * calls revert: a contract that is no proxy. A batch (an array of calls, as
+ * the shell sends elume's relay) is answered call by call, ids kept.
  */
 export function rpc(
 	codeFor: (address: string) => string,
 	answer: (call: Call) => string | undefined = () => undefined
 ): Handler {
-	return async (route) => {
-		const call = route.request().postDataJSON() as Call;
+	const one = (call: Call) => {
+		const id = call.id ?? 1;
 		if (call.method === 'eth_getCode') {
-			return json(route, {
-				jsonrpc: '2.0',
-				id: 1,
-				result: codeFor(String(call.params[0]).toLowerCase())
-			});
+			return { jsonrpc: '2.0', id, result: codeFor(String(call.params[0]).toLowerCase()) };
 		}
 		const result = answer(call);
-		if (result !== undefined) return json(route, { jsonrpc: '2.0', id: 1, result });
+		if (result !== undefined) return { jsonrpc: '2.0', id, result };
 		if (call.method === 'eth_call') {
-			return json(route, {
-				jsonrpc: '2.0',
-				id: 1,
-				error: { code: 3, message: 'execution reverted' }
-			});
+			return { jsonrpc: '2.0', id, error: { code: 3, message: 'execution reverted' } };
 		}
-		return json(route, { jsonrpc: '2.0', id: 1, result: ZERO_WORD });
+		return { jsonrpc: '2.0', id, result: ZERO_WORD };
+	};
+	return async (route) => {
+		const body = route.request().postDataJSON() as Call | Call[];
+		return json(route, Array.isArray(body) ? body.map(one) : one(body));
 	};
 }
 
 /** Fills the request box once the page is hydrated (the button enabling proves the core saw it). */
 export async function paste(page: Page, request: unknown) {
 	const text = typeof request === 'string' ? request : JSON.stringify(request);
-	const box = page.getByLabel('JSON-RPC request');
+	const box = requestBox(page);
 	const button = page.getByRole('button', { name: 'Inspect', exact: true });
 	await expect(async () => {
 		await box.fill(text);
 		await expect(button).toBeEnabled({ timeout: 500 });
 	}).toPass();
+}
+
+/** The request box (the shared RequestInput on /inspect), whatever the language. */
+export const requestBox = (page: Page) => page.locator('#request');
+
+/** The settings sit behind the form's "Advanced settings" button: opens them if they are closed. */
+export async function openSettings(page: Page) {
+	const advanced = page.getByRole('button', { name: 'Advanced settings' });
+	if ((await advanced.getAttribute('aria-expanded')) !== 'true') await advanced.click();
 }
 
 export async function inspect(page: Page, request: unknown) {

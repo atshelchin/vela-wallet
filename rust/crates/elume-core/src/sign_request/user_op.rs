@@ -56,7 +56,20 @@ pub(super) fn parse_bundler(params: &[Value]) -> Result<UserOperation, ClassifyE
     };
     let op = as_object(op, "the user operation")?;
     let entry_point = address(entry_point, "the entryPoint")?;
-    let version = entry_point_version(&entry_point);
+    parse_op(op, Some(entry_point))
+}
+
+/// A user operation pasted alone: its EntryPoint only if it names one.
+pub(super) fn parse_bare(op: &Map<String, Value>) -> Result<UserOperation, ClassifyError> {
+    let entry_point = opt_address(op, "entryPoint")?;
+    parse_op(op, entry_point)
+}
+
+fn parse_op(
+    op: &Map<String, Value>,
+    entry_point: Option<String>,
+) -> Result<UserOperation, ClassifyError> {
+    let version = entry_point.as_deref().and_then(entry_point_version);
 
     let v06_shape = op.contains_key("initCode") || op.contains_key("paymasterAndData");
     match version {
@@ -88,7 +101,7 @@ pub(super) fn parse_bundler(params: &[Value]) -> Result<UserOperation, ClassifyE
     let call_data = required_bytes(op, "callData")?;
     Ok(UserOperation {
         source: UserOpSource::Bundler,
-        entry_point: Some(entry_point),
+        entry_point,
         entry_point_version: version,
         sender: required_address(op, "sender")?,
         nonce: required_quantity(op, "nonce")?,
@@ -105,6 +118,25 @@ pub(super) fn parse_bundler(params: &[Value]) -> Result<UserOperation, ClassifyE
         eip7702_marker: init.marker,
         paymaster,
         chain_id: None,
+        v06: if v06_shape { packed_v06(op) } else { None },
+    })
+}
+
+/// The v0.6 bundler shape, its gas fields in v0.7's words.
+fn packed_v06(op: &Map<String, Value>) -> Option<PackedFields> {
+    let raw = |k: &str| {
+        opt_nonempty_bytes(op, k)
+            .ok()
+            .map(|b| b.unwrap_or_else(|| "0x".into()))
+    };
+    Some(PackedFields {
+        init_code: raw("initCode")?,
+        account_gas_limits: pack16(op, "verificationGasLimit", "callGasLimit")?,
+        pre_verification_gas: quantity(field(op, "preVerificationGas")?, "preVerificationGas")
+            .ok()?,
+        gas_fees: pack16(op, "maxPriorityFeePerGas", "maxFeePerGas")?,
+        paymaster_and_data: raw("paymasterAndData")?,
+        signature: raw("signature")?,
     })
 }
 
@@ -207,6 +239,7 @@ pub(super) fn from_typed_data(
         paymaster: paymaster_of(opt_nonempty_bytes(message, "paymasterAndData")?)?,
         chain_id: domain.chain_id,
         source: UserOpSource::TypedData(typed.clone()),
+        v06: None,
     }))
 }
 

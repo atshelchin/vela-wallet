@@ -17,6 +17,7 @@
 use num_bigint::BigUint;
 
 use super::evidence::Basis;
+use super::gist::{self, GistItem, GistKind, GistRole, GistSection};
 use super::report::Finding;
 use crate::calldata::{self, Value};
 use crate::clear_signing::value::hex;
@@ -49,6 +50,11 @@ enum Kind {
     /// Permit2's signature transfers (with a witness or not): tokens moved.
     Permit2Transfer,
     Permit2BatchTransfer,
+}
+
+/// The function signatures this scan reads, by name.
+pub(super) fn signatures() -> impl Iterator<Item = &'static str> {
+    PERMISSIONS.iter().map(|(s, _)| *s)
 }
 
 /// Permit2's canonical address.
@@ -182,6 +188,9 @@ pub(super) struct Scan {
     /// Calls with a known function's selector whose encoding was refused (an
     /// anomaly): not read, so what they do is not known here.
     pub unread: Vec<String>,
+    /// What the grants and transfers found state, as gist items: the same
+    /// decoded values as the findings, each item's source its finding.
+    pub items: Vec<GistItem>,
 }
 
 /// Tokens of `owner` granted or sent to `to`.
@@ -196,14 +205,25 @@ pub(super) struct Touch {
 /// `sender`.
 pub(super) fn scan(to: [u8; 20], data: &[u8], sender: Option<[u8; 20]>) -> Scan {
     let mut out = Vec::new();
-    let (mut touches, mut unread) = (Vec::new(), Vec::new());
-    visit(to, data, sender, 0, "", &mut out, &mut touches, &mut unread);
+    let (mut touches, mut unread, mut items) = (Vec::new(), Vec::new(), Vec::new());
+    visit(
+        to,
+        data,
+        sender,
+        0,
+        "",
+        &mut out,
+        &mut touches,
+        &mut unread,
+        &mut items,
+    );
     let (effects, risks): (Vec<_>, Vec<_>) = out.into_iter().partition(|(effect, _)| *effect);
     Scan {
         risks: risks.into_iter().map(|(_, f)| f).collect(),
         effects: effects.into_iter().map(|(_, f)| f).collect(),
         touches,
         unread,
+        items,
     }
 }
 
@@ -237,6 +257,7 @@ fn visit(
     out: &mut Vec<(bool, Finding)>,
     touches: &mut Vec<Touch>,
     unread: &mut Vec<String>,
+    items: &mut Vec<GistItem>,
 ) {
     if data.len() < 4 || depth > nested::MAX_DEPTH || out.len() >= nested::MAX_CALLS {
         return;
@@ -268,6 +289,7 @@ fn visit(
                 out,
                 touches,
                 unread,
+                items,
             );
         }
         return;
@@ -285,22 +307,36 @@ fn visit(
             continue;
         };
         let mut touched = Vec::new();
-        if let Some(f) = finding(kind, signature, to, &v, sender, path, &mut touched) {
+        let mut made = Vec::new();
+        if let Some(f) = finding(
+            kind,
+            signature,
+            to,
+            &v,
+            sender,
+            path,
+            &mut touched,
+            &mut made,
+        ) {
             touches.extend(touched.into_iter().map(|(owner, to)| Touch {
                 owner,
                 to,
                 title: f.title.clone(),
             }));
-            out.push((
-                matches!(
-                    kind,
-                    Kind::Send
-                        | Kind::SendFrom
-                        | Kind::Permit2Transfer
-                        | Kind::Permit2BatchTransfer
-                ),
-                f,
-            ));
+            let effect = matches!(
+                kind,
+                Kind::Send | Kind::SendFrom | Kind::Permit2Transfer | Kind::Permit2BatchTransfer
+            );
+            items.extend(made.into_iter().map(|mut it| {
+                it.source.section = if effect {
+                    GistSection::Effects
+                } else {
+                    GistSection::Risks
+                };
+                it.source.title = f.title.clone();
+                it
+            }));
+            out.push((effect, f));
         }
         return;
     }
@@ -352,6 +388,14 @@ fn expiry(e: &BigUint) -> String {
     }
 }
 
+/// A Permit2 allowance's end, as [`expiry`] shows it.
+fn permit2_until(e: &BigUint) -> gist::GistUntil {
+    gist::until(
+        expiry(e),
+        *e != BigUint::default() && super::signature::never_time(e, 48),
+    )
+}
+
 /// Permit2, or a contract called with Permit2's functions that is not it.
 fn permit2_at(to: [u8; 20]) -> String {
     if to == PERMIT2 {
@@ -372,6 +416,49 @@ fn details(d: &[Value]) -> Option<([u8; 20], BigUint, BigUint)> {
     Some((addr(d.first())?, uint(d.get(1))?, uint(d.get(2))?))
 }
 
+/// An item of `kind` about the tokens at `token`, its source set by the
+/// caller (the finding's section and title).
+fn item(kind: GistKind, token: &[u8; 20]) -> GistItem {
+    GistItem::new(kind, Basis::Inference, GistSection::Risks, "").asset(gist::token(token, None))
+}
+
+/// A raw amount as [`amount`] shows it.
+fn raw(n: &BigUint) -> gist::GistAmount {
+    gist::amount(n.to_string())
+        .raw(true)
+        .unlimited(unlimited(n))
+}
+
+/// Whose tokens: `None` for the sender's own (the signer's), else the owner.
+fn owned_by(owner: [u8; 20], sender: Option<[u8; 20]>) -> Option<String> {
+    (Some(owner) != sender).then(|| crate::clear_signing::value::checksum(&owner))
+}
+
+/// `who` gains control at `contract` (its owner, code, admin, a role): the
+/// contract's, unless it is the sender's own account.
+fn controls(contract: &[u8; 20], who: [u8; 20], sender: Option<[u8; 20]>) -> GistItem {
+    GistItem::new(GistKind::Control, Basis::Inference, GistSection::Risks, "")
+        .party(gist::party(&who, GistRole::Controller))
+        .account(owned_by(*contract, sender))
+}
+
+/// Tokens of `from` moved to `to`: sent by the sender, or received by it.
+fn moved(token: &[u8; 20], from: [u8; 20], to: [u8; 20], sender: Option<[u8; 20]>) -> GistItem {
+    if Some(to) == sender {
+        item(GistKind::Receive, token).party(gist::party(&from, GistRole::Sender))
+    } else {
+        item(GistKind::Send, token)
+            .party(gist::party(&to, GistRole::Recipient))
+            .account(owned_by(from, sender))
+    }
+}
+
+/// An allowance lasts until spent or revoked, as the findings say.
+fn standing() -> gist::GistUntil {
+    gist::until("until the allowance is spent or revoked", true)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn finding(
     kind: Kind,
     signature: &str,
@@ -380,6 +467,7 @@ fn finding(
     sender: Option<[u8; 20]>,
     path: &str,
     touched: &mut Vec<([u8; 20], [u8; 20])>,
+    items: &mut Vec<GistItem>,
 ) -> Option<Finding> {
     let contract = hex(&to);
     // Tokens the sender holds, when it is known.
@@ -395,6 +483,12 @@ fn finding(
                 return None; // a revocation
             }
             mine(touched, spender);
+            items.push(
+                item(GistKind::Allow, &to)
+                    .amount(raw(&n).increase(matches!(kind, Kind::RaiseAllowance)))
+                    .party(gist::party(&spender, GistRole::Spender))
+                    .until(standing()),
+            );
             (
                 if unlimited(&n) {
                     "Grants an unlimited token allowance"
@@ -425,6 +519,11 @@ fn finding(
                 return None;
             }
             mine(touched, operator);
+            items.push(
+                item(GistKind::AllowAll, &to)
+                    .party(gist::party(&operator, GistRole::Operator))
+                    .until(gist::until("until revoked", true)),
+            );
             (
                 "Approval for a whole collection",
                 format!(
@@ -434,7 +533,10 @@ fn finding(
             )
         }
         Kind::Ownership => (
-            "Transfers ownership",
+            {
+                items.push(controls(&to, addr(v.first())?, sender));
+                "Transfers ownership"
+            },
             format!(
                 "Makes {} the owner of {contract}: whatever the owner may do there (upgrade it, set its parameters, \
                  move what it holds) is up to its code.",
@@ -442,14 +544,20 @@ fn finding(
             ),
         ),
         Kind::Upgrade => (
-            "Upgrades a contract",
+            {
+                items.push(controls(&to, addr(v.first())?, sender));
+                "Upgrades a contract"
+            },
             format!(
                 "Points {contract} at new code, {}: from then on that code decides what {contract} does.",
                 hex(&addr(v.first())?)
             ),
         ),
         Kind::Admin => (
-            "Changes a proxy's admin",
+            {
+                items.push(controls(&to, addr(v.first())?, sender));
+                "Changes a proxy's admin"
+            },
             format!(
                 "Makes {} the admin of {contract}, who can upgrade it.",
                 hex(&addr(v.first())?)
@@ -459,6 +567,14 @@ fn finding(
             if !matches!(v.get(1), Some(Value::Bool(true))) {
                 return None;
             }
+            // A delegate for the sender's own account at the contract: the
+            // contract itself is not handed over.
+            let mut it = controls(&to, addr(v.first())?, sender);
+            // Whose rights: the sender's, at the contract called.
+            it.account = sender.map(|s| crate::clear_signing::value::checksum(&s));
+            it.scope = gist::party(&to, GistRole::Target);
+            it.control = Some(gist::ControlKind::Delegate);
+            items.push(it);
             (
                 "Grants a delegate",
                 format!(
@@ -469,7 +585,10 @@ fn finding(
             )
         }
         Kind::Role => (
-            "Grants a role",
+            {
+                items.push(controls(&to, addr(v.get(1))?, sender));
+                "Grants a role"
+            },
             format!(
                 "Gives {} the role {} at {contract}: what the role allows is up to its code.",
                 hex(&addr(v.get(1))?),
@@ -485,6 +604,11 @@ fn finding(
                 return None;
             }
             mine(touched, recipient);
+            items.push(
+                item(GistKind::Send, &to)
+                    .amount(gist::amount(n.to_string()).raw(true))
+                    .party(gist::party(&recipient, GistRole::Recipient)),
+            );
             (
                 "Sends tokens",
                 format!(
@@ -507,6 +631,23 @@ fn finding(
                 return None;
             }
             touched.push((owner, spender));
+            items.push(
+                item(GistKind::Allow, &to)
+                    .amount(raw(&n))
+                    .party(gist::party(&spender, GistRole::Spender))
+                    .until(standing())
+                    .usable_until(
+                        if matches!(kind, Kind::DaiPermit) && until == BigUint::default() {
+                            gist::until("usable at any time: DAI's expiry 0 never expires", true)
+                        } else {
+                            gist::until(
+                                super::signature::time(&until, 256),
+                                super::signature::never_time(&until, 256),
+                            )
+                        },
+                    )
+                    .account(owned_by(owner, sender)),
+            );
             (
                 if unlimited(&n) {
                     "Grants an unlimited token allowance by permit"
@@ -546,6 +687,12 @@ fn finding(
                 return None;
             }
             mine(touched, to);
+            items.push(
+                item(GistKind::Allow, &token)
+                    .amount(raw(&n))
+                    .party(gist::party(&to, GistRole::Spender))
+                    .until(gist::until("until spent or revoked", true)),
+            );
             (
                 if unlimited(&n) {
                     "Grants an unlimited token allowance by permit"
@@ -577,6 +724,12 @@ fn finding(
                 return None;
             }
             mine(touched, spender);
+            items.push(
+                item(GistKind::Allow, &token)
+                    .amount(raw(&n))
+                    .party(gist::party(&spender, GistRole::Spender))
+                    .until(permit2_until(&e)),
+            );
             (
                 if unlimited(&n) {
                     "Grants an unlimited Permit2 allowance"
@@ -615,6 +768,19 @@ fn finding(
                 return None;
             }
             touched.push((owner, spender));
+            for (t, n, e) in &all {
+                items.push(
+                    item(GistKind::Allow, t)
+                        .amount(raw(n))
+                        .party(gist::party(&spender, GistRole::Spender))
+                        .until(permit2_until(e))
+                        .usable_until(gist::until(
+                            super::signature::time(&deadline, 256),
+                            super::signature::never_time(&deadline, 256),
+                        ))
+                        .account(owned_by(owner, sender)),
+                );
+            }
             (
                 if all.iter().any(|(_, n, _)| unlimited(n)) {
                     "Grants an unlimited Permit2 allowance"
@@ -687,6 +853,9 @@ fn finding(
                 return None;
             }
             touched.extend(moves.iter().map(|(from, _, _, r)| (*from, *r)));
+            for (from, t, n, r) in &moves {
+                items.push(moved(t, *from, *r, sender).amount(raw(n)));
+            }
             (
                 "Sends tokens",
                 format!(
@@ -721,6 +890,24 @@ fn finding(
                 return None;
             }
             touched.push((from, recipient));
+            let base = moved(&to, from, recipient, sender);
+            items.push(
+                if signature.starts_with("safeTransferFrom(address,address,uint256,uint256") {
+                    let mut it = base.amount(gist::amount(uint(v.get(3))?.to_string()).raw(true));
+                    if let Some(a) = it.asset.take() {
+                        it = it.asset(a.id(&id));
+                    }
+                    it
+                } else if signature.starts_with("safeTransferFrom") {
+                    let mut it = base;
+                    if let Some(a) = it.asset.take() {
+                        it = it.asset(a.id(&id));
+                    }
+                    it
+                } else {
+                    base.amount(gist::amount(id.to_string()).raw(true))
+                },
+            );
             (
                 "Sends tokens",
                 format!(
@@ -744,13 +931,14 @@ fn finding(
         if path.is_empty() {
             String::new()
         } else {
-            format!("In {path}") + ": "
+            format!("In {}: ", path.trim_end_matches(", "))
         }
     );
     Some(Finding {
         title: title.into(),
         detail,
         basis: Basis::Inference,
+        typed: None,
     })
 }
 

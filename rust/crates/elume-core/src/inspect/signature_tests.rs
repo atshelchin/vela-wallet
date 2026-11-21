@@ -16,7 +16,10 @@ fn fixture(name: &str) -> (SignatureSection, Value) {
     );
     let request: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let json = request["params"][1].as_str().unwrap();
-    (section(json, SIGNER), serde_json::from_str(json).unwrap())
+    (
+        section(json, SIGNER, &[]),
+        serde_json::from_str(json).unwrap(),
+    )
 }
 
 fn fact<'a>(s: &'a SignatureSection, label: &str) -> Option<&'a str> {
@@ -335,7 +338,7 @@ fn filled() -> Vec<Value> {
 }
 
 fn ux_section(typed: &Value, signer: &str) -> SignatureSection {
-    section(&serde_json::to_string(typed).unwrap(), signer)
+    section(&serde_json::to_string(typed).unwrap(), signer, &[])
 }
 
 const ATTACKER: &str = "0x00000000000000000000000000000000000a11ce";

@@ -6,72 +6,128 @@
 	decided in the core; this only lays it out.
 -->
 <script lang="ts">
+	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
 	import Provenance from '#lib/components/Provenance.svelte';
+	import FactList from '#lib/ui/report/FactList.svelte';
+	import FindingList from '#lib/ui/report/FindingList.svelte';
+	import Panel from '#lib/ui/report/Panel.svelte';
+	import Pending from '#lib/ui/report/Pending.svelte';
+	import Value from '#lib/ui/Value.svelte';
+	import { useReport, type EvAt } from '#lib/ui/report/context.svelte.ts';
+	import {
+		createdKey,
+		movementKey,
+		observedKey,
+		SIMULATION,
+		storageKey
+	} from '#lib/ui/report/keys.ts';
 	import type { Finding, SimulationSection } from '#lib/core/inspect.ts';
 
 	let { section }: { section: SimulationSection } = $props();
+	const t = $derived(i18n.t);
+	const report = useReport();
+	const AT: EvAt = { section: SIMULATION };
+	const ev = (key: [string, string]) => report?.id(AT, key[0], key[1]);
 </script>
 
-{#snippet findings(title: string, items: Finding[], empty: string, testid: string)}
-	<section data-testid={testid}>
-		<h4>{title}</h4>
+{#snippet findings(
+	title: string,
+	items: Finding[],
+	empty: string,
+	testid: string,
+	at: EvAt = AT,
+	tone: 'plain' | 'risk' | 'unknown' = 'plain'
+)}
+	<section class="group" data-testid={testid}>
+		<h4 class="group-h">{title}</h4>
 		{#if items.length === 0}
-			<p class="muted">{empty}</p>
+			<p class="none">{empty}</p>
 		{:else}
-			<ul>
-				{#each items as item, i (i)}
-					<li><strong>{item.title}</strong>: {item.detail} <Provenance basis={item.basis} /></li>
-				{/each}
-			</ul>
+			<FindingList {items} {at} {tone} />
 		{/if}
 	</section>
 {/snippet}
 
-<section class="simulation" data-testid="simulation" aria-labelledby="simulation-title">
-	<h3 id="simulation-title">Simulation</h3>
+<Panel
+	id="simulation"
+	testid="simulation"
+	title={t.report.panel.simulation}
+	tone={section.status.kind === 'Pending' ? 'pending' : undefined}
+>
+	{#snippet meta()}
+		{#if section.skipped}
+			{t.simulation.notSimulated}
+		{:else if section.status.kind === 'NoChain'}
+			{t.simulation.notSimulatedNoChain}
+		{:else if section.status.kind === 'Pending'}
+			<span class="running">{section.status.step}</span>
+		{:else}
+			{t.simulation.meta(
+				section.observed.length,
+				section.movements.length,
+				section.storage.length,
+				section.created.length
+			)}
+		{/if}
+	{/snippet}
+
 	{#if section.skipped}
-		<p class="muted" data-testid="skipped">Not simulated: {section.skipped}.</p>
+		<p class="none" data-testid="skipped">{t.simulation.skipped(section.skipped)}</p>
 	{:else if section.status.kind === 'NoChain'}
-		<p class="muted">
-			Not simulated: the request names no chain. Enter a chain ID above and inspect again.
-		</p>
+		<p class="none">{t.simulation.noChain}</p>
 	{:else if section.status.kind === 'Pending'}
-		<p role="status" data-testid="progress">{section.status.step}</p>
+		<Pending step={section.status.step} lines={4} />
 	{:else}
-		<section data-testid="facts">
-			<h4>How it ran</h4>
-			<dl>
-				{#each section.facts as fact, i (i)}
-					<dt>{fact.label}</dt>
-					<dd><code>{fact.value}</code></dd>
-					<dd class="provenance"><Provenance basis={fact.basis} /></dd>
-				{/each}
-			</dl>
+		<section class="group" data-testid="facts">
+			<h4 class="group-h">{t.simulation.howItRan}</h4>
+			<FactList facts={section.facts} at={AT} />
 		</section>
 
-		{@render findings('Problems observed', section.risks, 'None observed in this run.', 'risks')}
+		{@render findings(
+			t.simulation.problems,
+			section.risks,
+			t.simulation.noProblems,
+			'risks',
+			AT,
+			'risk'
+		)}
 
-		<section data-testid="observed">
-			<h4>State changes (observed in the simulated state)</h4>
+		<section class="group" data-testid="observed">
+			<h4 class="group-h">{t.simulation.observed}</h4>
 			{#if section.observed.length === 0}
-				<p class="muted">No balance changes observed.</p>
+				<p class="none">{t.simulation.noObserved}</p>
 			{:else}
-				<table>
+				<table class="data">
 					<thead>
-						<tr><th>Account</th><th>Asset</th><th>Change</th><th>Read from</th></tr>
+						<tr
+							><th>{t.simulation.col.account}</th><th>{t.simulation.col.asset}</th><th
+								>{t.simulation.col.change}</th
+							><th>{t.simulation.col.readFrom}</th></tr
+						>
 					</thead>
 					<tbody>
 						{#each section.observed as row, i (i)}
-							<tr class:signer={row.signer}>
-								<td
-									><code>{row.account}</code>{#if row.signer}<strong> (you)</strong>{/if}</td
+							<tr class:signer={row.signer} data-ev={ev(observedKey(row))}>
+								<td data-label={t.simulation.col.account}
+									><Value value={row.account} what={t.common.account} />{#if row.signer}<strong
+											class="you"
+										>
+											{t.simulation.you}</strong
+										>{/if}</td
 								>
-								<td>
+								<td data-label={t.simulation.col.asset}>
 									{row.asset}
-									{#if row.token}<span class="muted"><code>{row.token}</code></span>{/if}
+									{#if row.token}<span class="sub"
+											><Value value={row.token} what={t.common.token} /></span
+										>{/if}
 								</td>
-								<td><code class:out={row.change.startsWith('-')}>{row.change}</code></td>
-								<td><Provenance basis={row.basis} /></td>
+								<td data-label={t.simulation.col.change}
+									><code class="amount" class:out={row.change.startsWith('-')}>{row.change}</code
+									></td
+								>
+								<td data-label={t.simulation.col.readFrom}
+									><Provenance basis={row.basis} compact /></td
+								>
 							</tr>
 						{/each}
 					</tbody>
@@ -79,27 +135,41 @@
 			{/if}
 		</section>
 
-		<section data-testid="movements">
-			<h4>Token movements (as the tokens' events report them)</h4>
+		<section class="group" data-testid="movements">
+			<h4 class="group-h">{t.simulation.movements}</h4>
 			{#if section.movements.length === 0}
-				<p class="muted">No standard token events.</p>
+				<p class="none">{t.simulation.noMovements}</p>
 			{:else}
-				<table>
+				<table class="data">
 					<thead>
 						<tr
-							><th>Event</th><th>Asset</th><th>From</th><th>To</th><th>Amount</th><th>Read from</th
+							><th>{t.simulation.col.event}</th><th>{t.simulation.col.asset}</th><th
+								>{t.simulation.col.from}</th
+							><th>{t.simulation.col.to}</th><th>{t.simulation.col.amount}</th><th
+								>{t.simulation.col.readFrom}</th
 							></tr
 						>
 					</thead>
 					<tbody>
 						{#each section.movements as row, i (i)}
-							<tr class:signer={row.involves_signer}>
-								<td>{row.event}</td>
-								<td>{row.asset} <span class="muted"><code>{row.token}</code></span></td>
-								<td><code>{row.from}</code></td>
-								<td><code>{row.to}</code></td>
-								<td><code>{row.amount}</code></td>
-								<td><Provenance basis={row.basis} /></td>
+							<tr class:signer={row.involves_signer} data-ev={ev(movementKey(row))}>
+								<td data-label={t.simulation.col.event}>{row.event}</td>
+								<td data-label={t.simulation.col.asset}
+									>{row.asset}
+									<span class="sub"><Value value={row.token} what={t.common.token} /></span></td
+								>
+								<td data-label={t.simulation.col.from}
+									><Value value={row.from} what={t.common.address} /></td
+								>
+								<td data-label={t.simulation.col.to}
+									><Value value={row.to} what={t.common.address} /></td
+								>
+								<td data-label={t.simulation.col.amount}
+									><code class="amount">{row.amount}</code></td
+								>
+								<td data-label={t.simulation.col.readFrom}
+									><Provenance basis={row.basis} compact /></td
+								>
 							</tr>
 						{/each}
 					</tbody>
@@ -108,23 +178,32 @@
 		</section>
 
 		{#if section.storage.length > 0}
-			<section data-testid="storage">
-				<h4>Storage changes (in the simulated state)</h4>
-				<table>
+			<section class="group" data-testid="storage">
+				<h4 class="group-h">{t.simulation.storage}</h4>
+				<table class="data">
 					<thead>
 						<tr
-							><th>Slot</th><th>Before</th><th>After</th><th>What it holds</th><th>Read from</th
-							></tr
+							><th>{t.simulation.col.slot}</th><th>{t.simulation.col.before}</th><th
+								>{t.simulation.col.after}</th
+							><th>{t.simulation.col.holds}</th><th>{t.simulation.col.readFrom}</th></tr
 						>
 					</thead>
 					<tbody>
 						{#each section.storage as row, i (i)}
-							<tr>
-								<td><code>{row.slot}</code></td>
-								<td><code>{row.before}</code></td>
-								<td><code>{row.after}</code></td>
-								<td>{row.meaning ?? 'not known'}</td>
-								<td><Provenance basis={row.basis} /></td>
+							<tr data-ev={ev(storageKey(row))}>
+								<td data-label={t.simulation.col.slot}
+									><Value value={row.slot} what={t.common.slot} /></td
+								>
+								<td data-label={t.simulation.col.before}
+									><Value value={row.before} what={t.common.value} /></td
+								>
+								<td data-label={t.simulation.col.after}
+									><Value value={row.after} what={t.common.value} /></td
+								>
+								<td data-label={t.simulation.col.holds}>{row.meaning ?? t.simulation.notKnown}</td>
+								<td data-label={t.simulation.col.readFrom}
+									><Provenance basis={row.basis} compact /></td
+								>
 							</tr>
 						{/each}
 					</tbody>
@@ -133,19 +212,28 @@
 		{/if}
 
 		{#if section.created.length > 0}
-			<section data-testid="created">
-				<h4>Contracts created (as the simulation ran them)</h4>
-				<table>
+			<section class="group" data-testid="created">
+				<h4 class="group-h">{t.simulation.created}</h4>
+				<table class="data">
 					<thead>
-						<tr><th>Address</th><th>How</th><th>Result</th><th>Read from</th></tr>
+						<tr
+							><th>{t.simulation.col.address}</th><th>{t.simulation.col.how}</th><th
+								>{t.simulation.col.result}</th
+							><th>{t.simulation.col.readFrom}</th></tr
+						>
 					</thead>
 					<tbody>
 						{#each section.created as row, i (i)}
-							<tr class:kept={row.kept}>
-								<td><code>{row.address ?? 'not derived'}</code></td>
-								<td>{row.how}</td>
-								<td>{row.result}</td>
-								<td><Provenance basis={row.basis} /></td>
+							<tr class:kept={row.kept} data-ev={ev(createdKey(row))}>
+								<td data-label={t.simulation.col.address}
+									>{#if row.address}<Value value={row.address} what={t.common.address} />{:else}{t
+											.simulation.notDerived}{/if}</td
+								>
+								<td data-label={t.simulation.col.how}>{row.how}</td>
+								<td data-label={t.simulation.col.result}>{row.result}</td>
+								<td data-label={t.simulation.col.readFrom}
+									><Provenance basis={row.basis} compact /></td
+								>
 							</tr>
 						{/each}
 					</tbody>
@@ -154,61 +242,39 @@
 		{/if}
 
 		{@render findings(
-			'Heuristics (patterns worth a look, not findings)',
+			t.simulation.heuristics,
 			section.heuristics,
-			'No pattern matched. That is not a finding that the request is safe.',
-			'heuristics'
+			t.simulation.noHeuristics,
+			'heuristics',
+			{ section: SIMULATION, prefix: 'Heuristic: ' }
 		)}
 		{@render findings(
-			'Not simulated, or approximated',
+			t.simulation.unsupported,
 			section.unsupported,
-			'Nothing beyond the limits stated below.',
-			'unsupported'
+			t.simulation.noUnsupported,
+			'unsupported',
+			AT,
+			'unknown'
 		)}
-		{@render findings(
-			'Assumptions, and what a simulation cannot promise',
-			section.inferences,
-			'None.',
-			'inferences'
-		)}
+		{@render findings(t.simulation.inferences, section.inferences, t.common.none, 'inferences')}
 	{/if}
-</section>
+</Panel>
 
 <style>
-	.simulation {
-		border-top: 1px solid #ccc;
-		margin-top: 1.5rem;
+	.you {
+		font-weight: 650;
+		white-space: nowrap;
 	}
-	table {
-		border-collapse: collapse;
-		width: 100%;
-	}
-	th,
-	td {
-		text-align: left;
-		vertical-align: top;
-		padding: 0.125rem 0.5rem 0.125rem 0;
-		overflow-wrap: anywhere;
-	}
-	td span {
+	.sub {
 		display: block;
+		font-size: var(--text-xs);
+		color: var(--ink-3);
 	}
-	tr.signer {
-		background: #f4f4f4;
-	}
-	dl {
-		display: grid;
-		grid-template-columns: max-content 1fr minmax(8rem, max-content);
-		gap: 0.25rem 1rem;
-	}
-	dd {
-		margin: 0;
+	.amount {
+		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
-	.out {
-		color: #8a5a00;
-	}
-	.muted {
-		color: #666;
+	.running {
+		color: var(--ink-2);
 	}
 </style>

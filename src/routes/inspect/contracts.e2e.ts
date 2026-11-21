@@ -4,8 +4,8 @@
 // mainnet), so these are deterministic; they verify sources by trusting the
 // channel, since compiling needs solc from the network. The tests that run
 // solc in the browser against the real chain are opt-in (ELUME_E2E_NETWORK=1).
-import { expect, test, type Page } from '@playwright/test';
-import { fixture, inspect, json, network, paste, rpc, word } from './e2e-helpers.ts';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { fixture, inspect, json, network, openSettings, paste, rpc, word } from './e2e-helpers.ts';
 
 const ROUTER = '0x7a250d5630b4cf539739df2c5dacb4c659f2488d';
 const USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
@@ -28,10 +28,26 @@ const proxies = () => JSON.parse(fixture('proxies.json'));
 const contract = (page: Page) => page.getByTestId('contract');
 const section = (page: Page, part: 'facts' | 'risks' | 'inferences') =>
 	contract(page).getByTestId(part);
+/**
+ * A fact's basis: on its own row, or (facts in a run on the same basis) on the
+ * line above the run.
+ */
+const basisOf = (facts: Locator, label: string) =>
+	facts
+		.locator(`dt:text-is("${label}") + dd + dd`)
+		.getByTestId('basis')
+		.or(
+			facts
+				.locator(`dl:has(dt:text-is("${label}"))`)
+				.locator('xpath=preceding-sibling::p[contains(@class,"group-basis")][1]')
+				.getByTestId('basis')
+		);
+
 const fact = (page: Page, label: string) =>
 	section(page, 'facts').locator(`dt:text-is("${label}") + dd`);
 
 async function trustChannel(page: Page) {
+	await openSettings(page);
 	await page.getByLabel('Verify sources').selectOption('TrustChannel');
 }
 
@@ -59,12 +75,10 @@ test('Sourcify sources, trusted: the ABI and function are the channel’s claim'
 		'21943 bytes, as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)'
 	);
 	// Its provenance: the RPC's word, not proven; the sources: Sourcify's claim.
-	await expect(
-		section(page, 'facts').locator('dt:text-is("Bytecode") + dd + dd').getByTestId('basis')
-	).toHaveText('RPC, not proven: public RPC (ethereum-rpc.publicnode.com)');
-	await expect(
-		section(page, 'facts').locator('dt:text-is("Sources") + dd + dd').getByTestId('basis')
-	).toHaveText('claim: Sourcify');
+	await expect(basisOf(section(page, 'facts'), 'Bytecode')).toHaveText(
+		'RPC, not proven: public RPC (ethereum-rpc.publicnode.com)'
+	);
+	await expect(basisOf(section(page, 'facts'), 'Sources')).toHaveText('claim: Sourcify');
 	await expect(fact(page, 'Source channels')).toHaveText(
 		'Sourcify: says verified (match) · Blockscout: not asked'
 	);
@@ -122,7 +136,15 @@ test('no sources anywhere: a risk, and a database guess for the function', async
 		[FOUR_BYTE]: (route) => json(route, fixture('four_byte.json'))
 	});
 	await page.goto('/inspect');
-	await inspect(page, swapOn('0x1'));
+	// Calldata whose bytes fit the database's signature (core round 21: a name whose arguments
+	// cannot fit the calldata decodes nothing, said as "no database name fits").
+	const w = (hex: string) => hex.padStart(64, '0');
+	const fitting =
+		'0x38ed1739' +
+		[(1_000_000).toString(16), '5', 'a0', ROUTER.slice(2).toLowerCase(), 'ffffffff', '0']
+			.map(w)
+			.join('');
+	await inspect(page, call(ROUTER, fitting, '0x1'));
 
 	await expect(fact(page, 'Source channels')).toHaveText(
 		'Sourcify: not verified · Blockscout: not verified'
@@ -268,9 +290,11 @@ test('without a chain the check waits; with one it runs', async ({ page }) => {
 	await inspect(page, swapOn());
 	await expect(contract(page)).toContainText('Not checked: the request names no chain.');
 
-	await page.getByLabel('Chain ID, if the request has none').fill('8453');
-	await expect(page.getByText('The request or the settings changed')).toBeVisible();
-	await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+	// The network picker under the ticket: a choice runs it again on that chain.
+	await page
+		.getByTestId('network-picker')
+		.getByRole('button', { name: 'Base', exact: true })
+		.click();
 	await expect(contract(page).getByRole('heading', { level: 3 })).toHaveText(
 		`Called contract: ${ROUTER} on chain 8453`
 	);
@@ -281,7 +305,10 @@ test('the user’s RPC is asked first and named', async ({ page }) => {
 	await network(page, { 'rpc.example': rpc(() => '0x') });
 	await page.goto('/inspect');
 	await paste(page, swapOn('0x1'));
-	await page.getByLabel('Your RPC for that chain (optional)').fill('https://rpc.example/key');
+	await openSettings(page);
+	await page
+		.getByLabel("Your RPC for the request's chain (optional)")
+		.fill('https://rpc.example/key');
 	await page.getByRole('button', { name: 'Inspect', exact: true }).click();
 	await expect(fact(page, 'Bytecode')).toHaveText(
 		'none, as returned by your RPC (rpc.example) (not proven)'
@@ -292,7 +319,8 @@ test('a bad RPC URL blocks inspecting', async ({ page }) => {
 	await network(page);
 	await page.goto('/inspect');
 	await paste(page, swapOn('0x1'));
-	await page.getByLabel('Your RPC for that chain (optional)').fill('ftp://rpc.example');
+	await openSettings(page);
+	await page.getByLabel("Your RPC for the request's chain (optional)").fill('ftp://rpc.example');
 	await expect(page.getByRole('alert')).toHaveText(
 		'The RPC must be an https:// URL (or http://localhost).'
 	);

@@ -7,7 +7,7 @@
   "sources": [
     "http://blog.gopluslabs.io/2025/06/03/financing/2025-06-03-Understanding-EIP-7702-Phishing-Attacks-A-Comprehensive-Guide-to-Protection-Strategies-for-Wallets/"
   ],
-  "what_happened": "One transaction to the victim's own EIP-7702-delegated account (MetaMask's delegator) ran a batch of 11 unlimited approvals to a drainer.",
+  "what_happened": "One transaction to the victim's own EIP-7702-delegated account (MetaMask's delegator) ran a batch of 10 unlimited allowances to a drainer (nine approve calls and one increaseAllowance, each to another token).",
   "attribution": {
     "status": "published",
     "recheck": false,

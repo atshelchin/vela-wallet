@@ -18,7 +18,7 @@ const UNKNOWN_TOKEN: &str = "0x2000000000000000000000000000000000000002";
 const RECIPIENT: &str = "0x3000000000000000000000000000000000000003";
 
 #[derive(Clone, Copy, PartialEq)]
-enum Registry {
+pub(in crate::inspect) enum Registry {
     Up,
     Down,
 }
@@ -70,6 +70,15 @@ fn http(url: &str, registry: Registry, files: &Value) -> HttpResponse {
             ),
         };
     }
+    // Blockscout's address endpoint: what an explorer says of the address.
+    if url.starts_with("https://eth.blockscout.com/api/v2/addresses/") {
+        return ok(json!({
+            "is_contract": true,
+            "creator_address_hash": "0x3846c3a30e62075fa916216b35ef04b8f53931f6",
+            "creation_transaction_hash": format!("0x{}", "ab".repeat(32))
+        })
+        .to_string());
+    }
     if url.ends_with("/chains/eip155-1.json") {
         return ok(json!({
             "chainId": 1,
@@ -116,7 +125,7 @@ fn rpc(method: &str, params: &Value) -> RpcResponse {
 }
 
 /// Runs one inspection to the end; the final view.
-fn inspect(request: &str, auditors: &str, registry: Registry) -> Report {
+pub(in crate::inspect) fn inspect(request: &str, auditors: &str, registry: Registry) -> Report {
     let files = bundle();
     let mut model = Model::default();
     for event in [
@@ -148,6 +157,15 @@ fn inspect(request: &str, auditors: &str, registry: Registry) -> Report {
                         let out = rpc(&r.operation.method, &params);
                         r.resolve(out).unwrap();
                     }
+                    Effect::Cached(mut r) => r
+                        .resolve(crate::contract_source::CachedResponse {
+                            response: HttpResponse::Failed {
+                                reason: "no list files here".into(),
+                            },
+                            fetched_at: None,
+                            stale_because: None,
+                        })
+                        .unwrap(),
                     Effect::Compile(mut r) => r
                         .resolve(CompileResponse::Unavailable {
                             reason: "test".into(),
@@ -158,7 +176,10 @@ fn inspect(request: &str, auditors: &str, registry: Registry) -> Report {
         }
     }
     match Inspect.view(&model).result {
-        ResultView::Classified(report) => report,
+        ResultView::Classified(report) => {
+            super::gist::tests::consistent(&report);
+            report
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -211,6 +232,34 @@ fn a_registry_descriptor_without_trusted_auditors_is_a_preview() {
     );
     assert!(!titles(&section.risks).contains(&"The rendering shows a value the bytes do not hold"));
     assert!(titles(&section.inferences).contains(&"What the descriptor says this does"));
+}
+
+/// Review 5, 7: a batch whose first call has 1–3 bytes of calldata (no
+/// reading) never takes the other call's descriptor by position.
+#[test]
+fn a_short_call_in_a_batch_gets_no_other_calls_descriptor() {
+    let data = format!(
+        "0xa9059cbb{:0>64}{:064x}",
+        &RECIPIENT[2..],
+        5_000_000_000_000_000_000_u128
+    );
+    let request = json!({ "method": "wallet_sendCalls", "params": [{
+        "version": "2.0.0", "chainId": "0x1", "from": RECIPIENT,
+        "calls": [{ "to": UNKNOWN_TOKEN, "data": "0x00" }, { "to": WCT, "data": data }]
+    }]})
+    .to_string();
+    let report = inspect(&request, "", Registry::Up);
+    assert_eq!(report.readable.len(), 1, "{:?}", report.readable);
+    let first = report.views.iter().find(|v| v.call == 0).expect("call 1");
+    assert!(
+        !matches!(
+            first.descriptor,
+            crate::views::DescriptorView::Registry { .. }
+        ),
+        "{:?}",
+        first.descriptor
+    );
+    assert_ne!(first.names_from, crate::views::NamesFrom::Descriptor);
 }
 
 #[test]
@@ -406,8 +455,10 @@ mod nested_calls {
             chain_id: 1,
             address: address.into(),
             selector: Some(selector.into()),
+            read_at: crate::contract_source::ReadAtView::Latest,
             contract: SourceCheck {
                 address: address.into(),
+                code_hash: None,
                 code: CodeView::Contract {
                     bytes: 1000,
                     rpc: RpcUsed::Private,
@@ -730,7 +781,7 @@ mod nested_calls {
 
 // --- Simulation ------------------------------------------------------------
 
-mod simulation {
+pub(super) mod simulation {
     use std::collections::BTreeMap;
 
     use super::*;
@@ -773,6 +824,11 @@ mod simulation {
     const FACTORY_CODE: &str = "0x36600060003760073660006000f560005260206000f3";
     /// Deploys code that returns 42.
     const ACCOUNT_INIT: &str = "0x69602a60005260206000f3600052600a6016f3";
+    /// On any call, emits Approval(caller, word 1, word 2), as
+    /// approve(address,uint256) lays them out: PUSH1 0x24 CALLDATALOAD
+    /// PUSH1 0 MSTORE PUSH1 4 CALLDATALOAD CALLER PUSH32 topic PUSH1 0x20
+    /// PUSH1 0 LOG3 STOP. Its allowance() answers nothing.
+    pub(in crate::inspect) const APPROVER: &str = "0x7676767676767676767676767676767676767676";
 
     /// address → (balance, code); storage: (address, slot) → word.
     struct Chain {
@@ -846,6 +902,19 @@ mod simulation {
                     CALLS_ARBSYS.into(),
                     ("0x0".into(), "0x6000600060006000600060645af100".into()),
                 ),
+                (
+                    APPROVER.into(),
+                    (
+                        "0x0".into(),
+                        format!(
+                            "0x60243560005260043533 7f{} 60206000a3 00",
+                            &hex(&crate::clear_signing::value::keccak(
+                                b"Approval(address,address,uint256)"
+                            ))[2..]
+                        )
+                        .replace(' ', ""),
+                    ),
+                ),
             ]),
             // The signer holds 100 of the fee token (balances at slot = holder).
             // The signer holds 100 of the fee token; the signer's slot 0
@@ -896,6 +965,12 @@ mod simulation {
     }
 
     fn run(request: &Value) -> SimulationSection {
+        report(request).simulation.expect("a simulation section")
+    }
+
+    /// The whole report, run to the end on the scripted chain; its gist
+    /// checked against it.
+    pub(in crate::inspect) fn report(request: &Value) -> Report {
         let chain = chain();
         let mut model = Model::default();
         let _ = Inspect.update(Event::InputChanged(request.to_string()), &mut model);
@@ -942,6 +1017,15 @@ mod simulation {
                             r.resolve(answer(&chain, &r.operation.method, &params))
                                 .unwrap();
                         }
+                        Effect::Cached(mut r) => r
+                            .resolve(crate::contract_source::CachedResponse {
+                                response: HttpResponse::Failed {
+                                    reason: "no list files here".into(),
+                                },
+                                fetched_at: None,
+                                stale_because: None,
+                            })
+                            .unwrap(),
                         Effect::Compile(mut r) => r
                             .resolve(CompileResponse::Unavailable {
                                 reason: "test".into(),
@@ -952,7 +1036,10 @@ mod simulation {
             }
         }
         match Inspect.view(&model).result {
-            ResultView::Classified(report) => report.simulation.expect("a simulation section"),
+            ResultView::Classified(report) => {
+                super::super::gist::tests::consistent(&report);
+                report
+            }
             other => panic!("{other:?}"),
         }
     }
@@ -1032,6 +1119,12 @@ mod simulation {
             "{heuristics:?}"
         );
         assert!(heuristics.contains(&"Assets leave your account and nothing comes back"));
+        // A fee, not rounding: typed, and still a finding.
+        assert!(
+            sim.event_differences.iter().any(|d| !d.rounding),
+            "{:?}",
+            sim.event_differences
+        );
         assert!(sim.risks.is_empty(), "{:?}", sim.risks);
         assert!(titles(&sim.unsupported).contains(&"Fees, nonce and block"));
     }

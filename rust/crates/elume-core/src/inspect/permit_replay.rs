@@ -94,6 +94,7 @@ fn permits_by_what_they_grant() {
     let mut kinds = BTreeSet::new();
     for r in &runs {
         let id = r.case["id"].as_str().unwrap();
+        super::gist::tests::consistent(&r.report);
         let kind = r.case["kind"].as_str().unwrap();
         kinds.insert(kind.to_owned());
         let from =

@@ -2,7 +2,7 @@
 // What the core decides is unit-tested in Rust; these tests prove a pasted
 // request reaches the classifier and every part of its answer reaches the page.
 import { expect, test, type Page } from '@playwright/test';
-import { inspect, network } from './e2e-helpers.ts';
+import { inspect, network, requestBox } from './e2e-helpers.ts';
 
 const ALICE = '0x1111111111111111111111111111111111111111';
 const HASH = '0x8c3b3b1d1c7e0e6f8a5b2d4e6f8a0b2c4d6e8f0a1b3c5d7e9f0a2b4c6d8e0f1a';
@@ -193,8 +193,10 @@ for (const [name, request, title, detail] of [
 ] as const) {
 	test(`${name} is an explicit error`, async ({ page }) => {
 		await inspect(page, request);
+		// Said in the interface's words, keyed on the core's title; Pro keeps the core's own words.
 		const alert = page.getByRole('alert');
-		await expect(alert.getByRole('heading')).toHaveText(title);
+		await expect(alert).toHaveAttribute('data-title', title);
+		await expect(alert.getByRole('heading')).toBeVisible();
 		await expect(alert).toContainText(detail);
 		await expect(report(page)).toHaveCount(0);
 	});
@@ -204,14 +206,14 @@ test('editing marks the result stale; Clear resets', async ({ page }) => {
 	await inspect(page, { method: 'eth_sign', params: [ALICE, HASH] });
 	await expect(report(page)).toBeVisible();
 
-	await page.getByLabel('JSON-RPC request').fill('{}');
+	await requestBox(page).fill('{}');
 	await expect(
 		page.getByText('The request or the settings changed after this result was produced.')
 	).toBeVisible();
 	await expect(report(page)).toBeVisible();
 
 	await page.getByRole('button', { name: 'Clear' }).click();
-	await expect(page.getByLabel('JSON-RPC request')).toHaveValue('');
+	await expect(requestBox(page)).toHaveValue('');
 	await expect(report(page)).toHaveCount(0);
 	await expect(page.getByText('The request or the settings changed')).toHaveCount(0);
 });

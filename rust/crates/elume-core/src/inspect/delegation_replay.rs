@@ -58,6 +58,7 @@ fn delegations_by_what_their_code_does() {
     let mut tally: BTreeMap<(String, String), usize> = BTreeMap::new();
     for r in &runs {
         let id = r.case["id"].as_str().unwrap();
+        super::gist::tests::consistent(&r.report);
         let delegate = r.case["delegate"].as_str().unwrap().to_ascii_lowercase();
         let label = labels.get(&delegate).cloned().unwrap_or(Value::Null);
         let sim = r.report.simulation.as_ref().expect("a simulation section");

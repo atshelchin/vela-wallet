@@ -14,7 +14,7 @@ use revm::{
         transaction::{AccessList, AccessListItem},
         transaction::{Authorization as RevmAuthorization, SignedAuthorization},
     },
-    context_interface::CreateScheme,
+    context_interface::{ContextTr, CreateScheme},
     database::CacheDB,
     database_interface::DatabaseCommit,
     database_interface::DatabaseRef,
@@ -65,6 +65,16 @@ struct Frames {
     depth: usize,
     /// Accounts that ran SELFDESTRUCT.
     destroyed: Vec<Address>,
+    /// The open call frames: (account, code, its token-transfer attempt),
+    /// innermost last.
+    stack: Vec<(Address, Address, Option<usize>)>,
+    /// ERC-20 transfers and transferFroms the run's frames called, in order,
+    /// whether or not they completed.
+    attempts: Vec<super::Attempt>,
+    /// The revert that started the data the latest reverting frame
+    /// returned: its frame, and that data. A frame that reverts with other
+    /// data starts a new one; one that passes the same data up keeps it.
+    revert: Option<(super::RevertOrigin, Vec<u8>)>,
 }
 
 impl Frames {
@@ -73,14 +83,79 @@ impl Frames {
     }
 }
 
-impl<CTX> Inspector<CTX> for Frames {
-    fn call(&mut self, _: &mut CTX, inputs: &mut CallInputs) -> Option<CallOutcome> {
+impl<CTX: ContextTr> Inspector<CTX> for Frames {
+    fn call(&mut self, ctx: &mut CTX, inputs: &mut CallInputs) -> Option<CallOutcome> {
         self.code.push(inputs.bytecode_address);
+        // An ERC-20 transfer or transferFrom a frame asks of a token: what
+        // the run tried to move, completed or not.
+        let input = inputs.input.bytes(ctx);
+        let word = |i: usize| input.get(4 + i * 32..4 + i * 32 + 32);
+        let addr = |w: &[u8]| <[u8; 20]>::try_from(&w[12..32]).ok();
+        // A DELEGATECALL (or CALLCODE) runs code for the frame that called
+        // it: its input is that frame's own, already counted.
+        let own_frame = matches!(
+            inputs.scheme,
+            revm::interpreter::CallScheme::Call | revm::interpreter::CallScheme::StaticCall
+        );
+        let attempt = match input.get(..4).filter(|_| own_frame) {
+            Some([0xa9, 0x05, 0x9c, 0xbb]) => word(0).zip(word(1)).and_then(|(to, amount)| {
+                Some(super::Attempt {
+                    token: inputs.target_address.into_array(),
+                    from: inputs.caller.into_array(),
+                    to: addr(to)?,
+                    amount: BigUint::from_bytes_be(amount),
+                    reverted: false,
+                })
+            }),
+            Some([0x23, 0xb8, 0x72, 0xdd]) => {
+                word(0)
+                    .zip(word(1))
+                    .zip(word(2))
+                    .and_then(|((from, to), amount)| {
+                        Some(super::Attempt {
+                            token: inputs.target_address.into_array(),
+                            from: addr(from)?,
+                            to: addr(to)?,
+                            amount: BigUint::from_bytes_be(amount),
+                            reverted: false,
+                        })
+                    })
+            }
+            _ => None,
+        };
+        let index = attempt.map(|a| {
+            self.attempts.push(a);
+            self.attempts.len() - 1
+        });
+        self.stack
+            .push((inputs.target_address, inputs.bytecode_address, index));
         self.depth += 1;
         None
     }
 
-    fn call_end(&mut self, _: &mut CTX, _: &CallInputs, _: &mut CallOutcome) {
+    fn call_end(&mut self, _: &mut CTX, _: &CallInputs, outcome: &mut CallOutcome) {
+        let frame = self.stack.pop();
+        if !outcome.result.result.is_ok()
+            && let Some((_, _, Some(i))) = frame
+            && let Some(a) = self.attempts.get_mut(i)
+        {
+            a.reverted = true;
+        }
+        if outcome.result.result.is_revert()
+            && let Some((address, code, _)) = frame
+        {
+            let data = outcome.result.output.to_vec();
+            if self.revert.as_ref().is_none_or(|(_, d)| *d != data) {
+                self.revert = Some((
+                    super::RevertOrigin {
+                        address: address.into_array(),
+                        code: code.into_array(),
+                        depth: u32::try_from(self.depth).unwrap_or(u32::MAX),
+                    },
+                    data,
+                ));
+            }
+        }
         self.depth = self.depth.saturating_sub(1);
     }
 
@@ -414,6 +489,7 @@ pub(super) fn run(
             outcome.calls.push(CallResult::NotRun);
             outcome.diffs.push(StateDiff::default());
             outcome.created.push(Vec::new());
+            outcome.attempts.push(Vec::new());
             continue;
         }
         evm.inspector.clear();
@@ -464,6 +540,9 @@ pub(super) fn run(
         let mut creations = std::mem::take(&mut evm.inspector.creations);
         settle(&mut creations, &diff, &evm.inspector.destroyed);
         outcome.created.push(creations);
+        outcome
+            .attempts
+            .push(std::mem::take(&mut evm.inspector.attempts));
         outcome.diffs.push(diff);
         let result = match executed {
             Err(e) => CallResult::Invalid(e.to_string()),
@@ -488,9 +567,17 @@ pub(super) fn run(
             }
             Ok(ExecutionResult::Revert { gas, output, .. }) => {
                 outcome.gas_used += gas.tx_gas_used();
+                // The frame it came from, if its data reached the top as is.
+                let origin = evm
+                    .inspector
+                    .revert
+                    .take()
+                    .filter(|(_, data)| data.as_slice() == output.as_ref())
+                    .map(|(o, _)| o);
                 CallResult::Revert {
                     gas_used: gas.tx_gas_used(),
                     output: output.to_vec(),
+                    origin,
                 }
             }
             Ok(ExecutionResult::Halt { reason, gas, .. }) => {

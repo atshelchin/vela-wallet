@@ -1,17 +1,19 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
+	import Seo from '#lib/components/Seo.svelte';
+	import { SITE } from '#lib/config.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 </script>
 
+<Seo
+	title="Specification · sub3"
+	description="The sub3 Specification v1: the on-chain contract, HTTP API, hosted pages, website verification and every other interface sub3 promises to keep."
+	canonical={`${SITE.replace(/\/$/, '')}/spec`}
+/>
 <svelte:head>
-	<title>Specification · sub3</title>
-	<meta
-		name="description"
-		content="The sub3 Specification v1: the on-chain contract, HTTP API, hosted pages, website verification and every other interface sub3 promises to keep."
-	/>
 	<link rel="alternate" type="text/markdown" href={resolve('/spec.md')} />
 </svelte:head>
 

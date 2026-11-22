@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Accedi · sub3",
+	"title": "Accedi con il wallet",
+	"intro": "Basta firmare un messaggio: nessuna transazione, nessun costo.",
+	"signingTitle": "Firma il messaggio",
+	"signingDetail": "Conferma nel wallet ({address}).",
+	"doneTitle": "Accesso effettuato",
+	"returning": "Ti riportiamo su {origin}…",
+	"cancel": "Annulla",
+	"foot": "Le chiavi restano nel wallet. sub3 vede solo il tuo indirizzo."
+}

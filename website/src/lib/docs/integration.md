@@ -348,11 +348,11 @@ async function receive(result) {
 	for (let attempt = 0; attempt < 20; attempt++) {
 		account = await api('/api/refresh', { order });
 		if (!account.pending) return;
-		$('notice').textContent = 'Payment received, waiting for confirmation…';
+		$('notice').textContent = t('notice.confirming');
 		render();
 		await new Promise((done) => setTimeout(done, 3000));
 	}
-	$('notice').textContent = 'Still confirming. Refresh in a minute; the payment will not be lost.';
+	$('notice').textContent = t('notice.stillConfirming');
 }
 ```
 
@@ -841,8 +841,9 @@ crossing). 404 `not_found` where it is not offered.
 
 ### Hosted pages
 
-`https://sub3.dev/login?return=…[&merchant=acme]` → `{ address, token, expiresAt }`.
-`https://sub3.dev/checkout?product=acme/app&item=pro[&units=1][&user=0x…][&return=…]` → the result in section 4.
+`https://sub3.dev/login?return=…[&merchant=acme][&lang=ja]` → `{ address, token, expiresAt }`.
+`https://sub3.dev/checkout?product=acme/app&item=pro[&units=1][&user=0x…][&return=…][&lang=ja]` → the result in section 4.
+`lang` (`ja-JP`, `pt`, `auto`…): the page's language, else English.
 Popup: the page posts `{type:"sub3:ready"}` to `window.opener`; reply `{type:"sub3:hello"}`; then
 `{type:"sub3:result", result}` or `{type:"sub3:cancel", reason}`. Redirect: `#sub3=<base64url(JSON)>` or
 `#sub3_error=<reason>` appended to `return`.

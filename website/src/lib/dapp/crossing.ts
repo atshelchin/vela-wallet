@@ -22,6 +22,7 @@ import {
 import { ApiError, type Network, type SourceNetwork } from '../api';
 import { API } from '../config';
 import { reader } from '../contract';
+import { t } from '../i18n/index';
 import { chainIdOf } from '../walletpair/networks/evm';
 import type { WalletLink } from './link';
 
@@ -78,11 +79,7 @@ export async function quoteCrossing(url: string, chainId: number): Promise<Cross
 	const body = (await response.json()) as { accepts?: Accepted[] };
 	const accepted = body.accepts?.find((option) => option.network === `eip155:${chainId}`);
 	if (!accepted?.extra.transfer)
-		throw new ApiError(
-			503,
-			'Paying from this network is not available right now.',
-			'crossing_unavailable'
-		);
+		throw new ApiError(503, t('errors.crossingUnavailable'), 'crossing_unavailable');
 	return {
 		accepted,
 		amount: BigInt(accepted.amount),
@@ -302,11 +299,7 @@ export async function sendPayment(
 			!response || response.status === 202 || response.status === 429 || response.status >= 500;
 		if (!unknown) throw await refusal(response!);
 		if (Date.now() - started > RESEND_FOR_MS)
-			throw new ApiError(
-				202,
-				'Your payment is on its way and has not arrived yet. Nothing is lost: open this page again in a few minutes and choose “Check payment”.',
-				'crossing'
-			);
+			throw new ApiError(202, t('errors.crossingOnItsWay'), 'crossing');
 		onwait();
 		await new Promise((done) => setTimeout(done, 3000));
 	}

@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Sign in · sub3",
+	"title": "Sign in with your wallet",
+	"intro": "No transaction and no cost: you only sign a message.",
+	"signingTitle": "Sign the message",
+	"signingDetail": "Confirm in your wallet ({address}).",
+	"doneTitle": "Signed in",
+	"returning": "Returning to {origin}…",
+	"cancel": "Cancel",
+	"foot": "Your keys stay in your wallet. sub3 only sees your address."
+}

@@ -3,6 +3,7 @@
 	// case) it is a single preselected option. With several, the currency is named once and the person chooses the
 	// network: it is the same money everywhere, only where it is paid from differs.
 	import type { Network } from '#lib/api.ts';
+	import { t } from '#lib/i18n/index.ts';
 
 	/** One way to pay: a network and its stablecoin. `note` says what choosing it adds (a crossing fee). */
 	export type PayOption = Pick<Network, 'chainId' | 'token' | 'symbol' | 'name'> & {
@@ -43,10 +44,10 @@
 		<div class="asset">
 			<span class="token">{@render coin(options[0].symbol)}</span>
 			<span class="symbol grow">{options[0].symbol}</span>
-			{#if options[0].testnet}<span class="tag">Testnet</span>{/if}
+			{#if options[0].testnet}<span class="tag">{t('checkout.assetTestnet')}</span>{/if}
 		</div>
 		<!-- A list, one line per network: it stays readable with four or five of them. -->
-		<div class="networks" role="radiogroup" aria-label="Network">
+		<div class="networks" role="radiogroup" aria-label={t('checkout.assetNetworksLabel')}>
 			{#each options as net, i (`${net.chainId}:${net.token}`)}
 				<button
 					type="button"
@@ -63,7 +64,7 @@
 			{/each}
 		</div>
 	{:else}
-		<div class="options" role="radiogroup" aria-label="Currency and network">
+		<div class="options" role="radiogroup" aria-label={t('checkout.assetOptionsLabel')}>
 			{#each options as net, i (`${net.chainId}:${net.token}`)}
 				<button
 					type="button"
@@ -80,9 +81,13 @@
 					</span>
 					<span class="text">
 						<span class="symbol">{net.symbol}</span>
-						<span class="network">on {net.name}{net.note ? ` · ${net.note}` : ''}</span>
+						<span class="network"
+							>{net.note
+								? t('checkout.assetOnNote', { network: net.name, note: net.note })
+								: t('checkout.assetOn', { network: net.name })}</span
+						>
 					</span>
-					{#if net.testnet}<span class="tag">Testnet</span>{/if}
+					{#if net.testnet}<span class="tag">{t('checkout.assetTestnet')}</span>{/if}
 					{@render mark()}
 				</button>
 			{/each}

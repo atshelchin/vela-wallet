@@ -5,6 +5,7 @@ import type { Address, Hex } from 'viem';
 import type { Access, Item } from './api';
 import { encode } from './contract';
 import { billedMonths, MAX_UNITS, type Kind } from './format';
+import { number, t } from './i18n/index';
 
 export type Action = 'purchase' | 'renewal' | 'upgrade';
 
@@ -44,7 +45,7 @@ export function parseUnits(value: string | null, kind: Kind): number | null {
 	if (value === null || value === '') return null;
 	const n = Number(value);
 	if (!Number.isInteger(n) || n < 1 || n > MAX_UNITS)
-		throw new Error(`units must be a whole number from 1 to ${MAX_UNITS}.`);
+		throw new Error(t('errors.unitsInvalid', { max: number(MAX_UNITS) }));
 	return n;
 }
 

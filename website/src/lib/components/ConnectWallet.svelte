@@ -19,15 +19,24 @@
 	import { openVela, velaLink } from '../dapp/vela';
 	import VelaMark from './VelaMark.svelte';
 	import PhoneMark from './PhoneMark.svelte';
+	import { t, type Key } from '#lib/i18n/index.ts';
 
 	/** Where the Vela option opens (wallet.getvela.app): what tells it from Vela's extension, which is installed. */
 	const VELA_HOST = new URL(VELA_WALLET).host;
+
+	/** What the site wants the wallet for: each has its own question (wallet.consent*), a whole sentence. */
+	type Purpose = 'pay' | 'sign in' | 'manage your merchant';
+	const CONSENT: Record<Purpose, Key> = {
+		pay: 'wallet.consentPay',
+		'sign in': 'wallet.consentSignIn',
+		'manage your merchant': 'wallet.consentManage'
+	};
 
 	let {
 		origin,
 		purpose,
 		onlinked
-	}: { origin: string; purpose: string; onlinked: (link: WalletLink) => void } = $props();
+	}: { origin: string; purpose: Purpose; onlinked: (link: WalletLink) => void } = $props();
 
 	// Providers own transport state and must keep their original identity and `this`.
 	let browserWallets: ProviderDetail[] = $state.raw([]);
@@ -129,7 +138,7 @@
 		error = '';
 		const vela = openVela();
 		if (!vela) {
-			error = 'Your browser blocked the Vela window. Allow pop-ups for this site and try again.';
+			error = t('wallet.velaBlocked');
 			return;
 		}
 		busy = true;
@@ -165,21 +174,21 @@
 </script>
 
 {#if !discovered}
-	<p class="small muted" role="status">Looking for your wallet…</p>
+	<p class="small muted" role="status">{t('wallet.lookingForWallet')}</p>
 {:else if mode === 'choose' && mobile && browserWallets.length === 0}
 	<div class="stack">
 		<div class="options">
 			<button class="option" onclick={useVela} disabled={busy}>
 				<VelaMark />
 				<span>
-					<strong>Vela Wallet <em class="tag">Web</em></strong>
-					<small>Opens {VELA_HOST} in a new window. Nothing to install.</small>
+					<strong>Vela Wallet <em class="tag">{t('wallet.tagWeb')}</em></strong>
+					<small>{t('wallet.velaDetail', { host: VELA_HOST })}</small>
 				</span>
 			</button>
 		</div>
 		<OpenInWallet url={currentUrl} onretry={detectWallets} />
 		<button class="link small" onclick={usePhone} disabled={busy}
-			>Use a wallet on another device</button
+			>{t('wallet.useAnotherDevice')}</button
 		>
 	</div>
 {:else if mode === 'choose'}
@@ -189,8 +198,8 @@
 				onclick={useLocal}
 				disabled={busy}
 				><span
-					><strong>Local test wallet</strong><small
-						>Use test funds on this computer. No phone needed.</small
+					><strong>{t('wallet.localWalletName')}</strong><small
+						>{t('wallet.localWalletDetail')}</small
 					></span
 				></button
 			>{/if}
@@ -211,42 +220,44 @@
 						/><path d="M2.5 9h19" stroke="currentColor" stroke-width="1.6" /></svg
 					>{/if}
 				<span>
-					<strong>{wallet.info.name} <em class="tag">Extension</em></strong>
-					<small>Installed in this browser</small>
+					<strong>{wallet.info.name} <em class="tag">{t('wallet.tagExtension')}</em></strong>
+					<small>{t('wallet.browserWalletDetail')}</small>
 				</span>
 			</button>
 		{/each}
 		<button class="option" onclick={useVela} disabled={busy}>
 			<VelaMark />
 			<span>
-				<strong>Vela Wallet <em class="tag">Web</em></strong>
-				<small>Opens {VELA_HOST} in a new window. Nothing to install.</small>
+				<strong>Vela Wallet <em class="tag">{t('wallet.tagWeb')}</em></strong>
+				<small>{t('wallet.velaDetail', { host: VELA_HOST })}</small>
 			</span>
 		</button>
 		<button class="option" onclick={usePhone} disabled={busy}>
 			<PhoneMark />
 			<span>
-				<strong>Phone wallet</strong>
-				<small>MetaMask or Coinbase Wallet on your phone. Scan a QR code.</small>
+				<strong>{t('wallet.phoneWalletName')}</strong>
+				<small>{t('wallet.phoneWalletDetail')}</small>
 			</span>
 		</button>
 	</div>
 {:else if mode === 'consent'}
+	<!-- One sentence; the site's origin goes in its own element where the message has {origin}. -->
+	{@const [before, after] = t(CONSENT[purpose]).split('{origin}')}
 	<div class="stack">
 		<p>
-			A phone wallet is paired with this browser. Let <span class="origin">{origin}</span> use it to {purpose}?
+			{before}<span class="origin">{origin}</span>{after}
 		</p>
 		<div class="row">
-			<button class="primary" onclick={openPhone}>Allow</button>
-			<button onclick={chooseAnother}>Back</button>
+			<button class="primary" onclick={openPhone}>{t('wallet.consentAllow')}</button>
+			<button onclick={chooseAnother}>{t('wallet.consentBack')}</button>
 		</div>
 	</div>
 {:else}
 	<div class="phone stack">
 		{#if pairingUrl}
-			<strong>Scan with your phone’s camera</strong>
+			<strong>{t('wallet.scanTitle')}</strong>
 			<Qr value={pairingUrl} size={232} />
-			<p class="small muted">Then open the link in your wallet app and approve there.</p>
+			<p class="small muted">{t('wallet.scanThen')}</p>
 			<OpenInWallet url={pairingUrl} compact />
 		{:else}
 			<div class="waiting">
@@ -254,20 +265,20 @@
 				<div>
 					<strong
 						>{transport === 'connected'
-							? 'Check your phone'
-							: 'Reopen sub3 connect on your phone'}</strong
+							? t('wallet.phoneCheckTitle')
+							: t('wallet.phoneReopenTitle')}</strong
 					>
 					<p class="small muted">
 						{transport === 'connected'
-							? 'Confirm the request in your wallet app.'
-							: 'Your phone was paired before. Scan this with your phone’s camera to pick up where you left off.'}
+							? t('wallet.phoneCheckDetail')
+							: t('wallet.phoneReopenDetail')}
 					</p>
 				</div>
 			</div>
 			{#if transport !== 'connected' && session}<Qr value={session.resumeUrl} size={168} />{/if}
-			<button class="link small" onclick={pairAnother}>Use a different phone</button>
+			<button class="link small" onclick={pairAnother}>{t('wallet.useDifferentPhone')}</button>
 		{/if}
-		<button class="link small" onclick={chooseAnother}>Choose another wallet</button>
+		<button class="link small" onclick={chooseAnother}>{t('wallet.chooseAnother')}</button>
 	</div>
 {/if}
 

@@ -6,6 +6,8 @@
 // `#sub3=<base64url JSON>`, so that it never reaches a server log. Direct: no site at all (a checkout link someone
 // shared or pasted); only checkout allows it, and the result stays on the page.
 
+import { t } from '../i18n/index';
+
 export interface SiteContext {
 	origin: string;
 	mode: 'popup' | 'redirect' | 'direct';
@@ -96,7 +98,5 @@ export async function siteContext({ direct = false } = {}): Promise<SiteContext>
 		};
 	}
 
-	throw new Error(
-		'Open this page from the site you are signing in to (as a popup, or with a return URL).'
-	);
+	throw new Error(t('errors.openFromSite'));
 }

@@ -3,7 +3,7 @@
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width,initial-scale=1" />
 	<meta name="color-scheme" content="light dark" />
-	<title>sub3 example</title>
+	<title data-i18n="page.title">sub3 example</title>
 	<link rel="icon" href="logo.svg" type="image/svg+xml" />
 	<style>
 		/* Two voices on this page. `.stage` is the app as its user sees it; `.dev` is the commentary for the
@@ -685,6 +685,44 @@
 			padding-top: 40px;
 		}
 
+		/* The language menu, and the offer of the reader's own language (i18n.js) */
+		.language {
+			margin-left: auto;
+		}
+		.language select {
+			font: inherit;
+			color: inherit;
+			padding: 2px 6px;
+			border: 1px solid var(--line-strong);
+			border-radius: 6px;
+			background: var(--surface);
+		}
+		.suggestion {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: center;
+			gap: 6px 14px;
+			padding: 8px 16px;
+			border-bottom: 1px solid var(--line);
+			background: var(--code);
+			font-size: 14px;
+		}
+		.suggestion a {
+			font-weight: 600;
+		}
+		.suggestion .link {
+			color: var(--muted);
+		}
+		/* Lines break between words in Japanese and Korean, not inside them. */
+		:lang(ja) :is(h1, h2, h3, .step-title, .btn) {
+			word-break: auto-phrase;
+		}
+		:lang(ko) body {
+			word-break: keep-all;
+			overflow-wrap: break-word;
+		}
+
 		@media (min-width: 900px) {
 			.step-body {
 				grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
@@ -733,29 +771,47 @@
 		}
 	</style>
 
+	<p class="suggestion" id="suggestion" hidden></p>
 	<div class="page">
 		<header class="top">
-			<span class="brand"><img src="logo.svg" alt="" width="22" height="22" />sub3 example</span>
-			<nav class="networks" id="environment" aria-label="Network"></nav>
+			<span class="brand"
+				><img src="logo.svg" alt="" width="22" height="22" /><span data-i18n="page.brand"
+					>sub3 example</span
+				></span
+			>
+			<nav
+				class="networks"
+				id="environment"
+				aria-label="Network"
+				data-i18n-label="page.networkLabel"
+			></nav>
 			<div class="session">
 				<span class="mono" id="who"></span>
-				<button class="link" id="signout" type="button" hidden>Sign out</button>
+				<button class="link" id="signout" type="button" hidden data-i18n="page.signOut">
+					Sign out
+				</button>
 			</div>
 		</header>
 
 		<main id="main" data-state="loading">
-			<p class="loading" id="loading">Loading…</p>
+			<p class="loading" id="loading" data-i18n="page.loading">Loading…</p>
 
 			<section class="intro" id="intro">
-				<h1>A small app that takes payments with sub3</h1>
-				<p class="lead" id="lead">Use it as a customer would, and see the code behind each step.</p>
+				<h1 data-i18n="intro.title">A small app that takes payments with sub3</h1>
+				<p class="lead" id="lead" data-i18n="intro.lead">
+					Use it as a customer would, and see the code behind each step.
+				</p>
 				<p class="aside guide-only">
 					<span id="needs"></span>
-					<button class="link to-all" type="button">Skip the steps</button>
+					<button class="link to-all" type="button" data-i18n="intro.skipSteps">
+						Skip the steps
+					</button>
 				</p>
 				<p class="aside all-only">
-					Everything at once.
-					<button class="link to-guide" type="button">Take the guided tour</button>
+					<span data-i18n="intro.everything">Everything at once.</span>
+					<button class="link to-guide" type="button" data-i18n="intro.guidedTour">
+						Take the guided tour
+					</button>
 				</p>
 			</section>
 
@@ -766,49 +822,57 @@
 							<span class="step-n" aria-hidden="true">1</span>
 							<span class="step-text">
 								<span class="sr"></span>
-								<span class="step-title">Sign in with a wallet</span>
+								<span class="step-title" data-i18n="step1.title">Sign in with a wallet</span>
 								<span class="step-summary"></span>
 							</span>
 						</div>
 					</h2>
 					<div class="step-body" id="body-1">
 						<div class="app">
-							<p class="voice">Your user sees</p>
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
 							<div class="stage">
 								<p id="signed-out">
-									<button class="btn primary" id="signin" type="button" disabled>
+									<button
+										class="btn primary"
+										id="signin"
+										type="button"
+										disabled
+										data-i18n="step1.button"
+									>
 										Sign in with a wallet
 									</button>
 								</p>
-								<p id="signed-in" hidden>
-									Signed in as <span class="mono address" id="address"></span>
+								<p id="signed-in" hidden data-i18n="step1.signedInAs">
+									Signed in as <span class="mono address" id="address" data-slot="address"></span>
 								</p>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">Your code does</p>
-							<p>
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step1.dev">
 								The user signs a message with their wallet. sub3 returns a JWT that your server
 								verifies: no passwords.
 							</p>
-							<p class="lead-in">Opens</p>
+							<p class="lead-in" data-i18n="step.opens">Opens</p>
 							<code class="call" id="call-login">GET /login?merchant=…</code>
 							<label class="option">
 								<input id="popup" type="checkbox" />
-								<span>Open sub3 in a popup instead</span>
+								<span data-i18n="step1.popup">Open sub3 in a popup instead</span>
 							</label>
 						</div>
 						<details class="code">
-							<summary>Show the code</summary>
+							<summary data-i18n="step.showCode">Show the code</summary>
 							<figure data-from="public/app.js">
-								<figcaption>In the browser, <code>public/app.js</code></figcaption>
+								<figcaption data-i18n="step.inBrowser">
+									In the browser, <code>public/app.js</code>
+								</figcaption>
 								<pre><code>async function signIn() {
 	const handle = config.product.split('/')[0];
 	await receive(await openSub3(`/login?merchant=${handle}`, options()));
 }</code></pre>
 							</figure>
 							<figure data-from="sub3.mjs">
-								<figcaption>
+								<figcaption data-i18n="step1.serverCaption">
 									On the server, <code>sub3.mjs</code>: the token's subject is the user's address
 								</figcaption>
 								<pre><code>const { payload } = await jwtVerify(token, keys.get(config.api), {
@@ -829,49 +893,54 @@ return payload.sub.toLowerCase();</code></pre>
 							<span class="step-n" aria-hidden="true">2</span>
 							<span class="step-text">
 								<span class="sr"></span>
-								<span class="step-title">See what the app knows about you</span>
+								<span class="step-title" data-i18n="step2.title"
+									>See what the app knows about you</span
+								>
 								<span class="step-summary"></span>
 							</span>
 						</div>
 					</h2>
 					<div class="step-body" id="body-2" hidden>
 						<div class="app">
-							<p class="voice">Your user sees</p>
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
 							<div class="stage">
 								<div class="stage-head">
-									<h3>Your account</h3>
-									<button class="link" id="refresh" type="button">Refresh</button>
+									<h3 data-i18n="step2.account">Your account</h3>
+									<button class="link" id="refresh" type="button" data-i18n="step2.refresh">
+										Refresh
+									</button>
 								</div>
 								<dl class="facts" id="account"></dl>
 								<p class="hint" id="account-note" hidden></p>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">Your code does</p>
-							<p>
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step2.dev">
 								One question per user. Allowance and credits are this app's own numbers, not sub3's.
 							</p>
-							<p class="lead-in">Your server asks</p>
+							<p class="lead-in" data-i18n="step.serverAsks">Your server asks</p>
 							<code class="call" id="call-access">GET /v1/access?product=…&amp;user=…</code>
-							<p class="lead-in">sub3 answers</p>
+							<p class="lead-in" data-i18n="step2.sub3Answers">sub3 answers</p>
 							<pre
 								class="answer"
 								id="raw"
 								tabindex="0"
 								role="group"
 								aria-label="sub3's answer to GET /v1/access"
+								data-i18n-label="step2.rawLabel"
 							></pre>
 						</div>
 						<details class="code">
-							<summary>Show the code</summary>
+							<summary data-i18n="step.showCode">Show the code</summary>
 							<figure data-from="sub3.mjs">
-								<figcaption>
+								<figcaption data-i18n="step2.accessCaption">
 									On the server, <code>sub3.mjs</code>: the one read, cached for 30 seconds
 								</figcaption>
 								<pre><code>const access = await sub3(config, '/v1/access', { product: config.product, user });</code></pre>
 							</figure>
 							<figure data-from="config.mjs">
-								<figcaption>
+								<figcaption data-i18n="step2.rulesCaption">
 									<code>config.mjs</code>: this app's rules turn the answer into what the user may
 									do
 								</figcaption>
@@ -888,7 +957,9 @@ return payload.sub.toLowerCase();</code></pre>
 							</figure>
 						</details>
 						<div class="step-foot">
-							<button class="btn guide" id="to-buy" type="button">Next: buy something</button>
+							<button class="btn guide" id="to-buy" type="button" data-i18n="step2.next">
+								Next: buy something
+							</button>
 						</div>
 					</div>
 				</section>
@@ -899,41 +970,45 @@ return payload.sub.toLowerCase();</code></pre>
 							<span class="step-n" aria-hidden="true">3</span>
 							<span class="step-text">
 								<span class="sr"></span>
-								<span class="step-title">Buy something on sub3's checkout</span>
+								<span class="step-title" data-i18n="step3.title"
+									>Buy something on sub3's checkout</span
+								>
 								<span class="step-summary"></span>
 							</span>
 						</div>
 					</h2>
 					<div class="step-body" id="body-3" hidden>
 						<div class="app">
-							<p class="voice">Your user sees</p>
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
 							<div class="stage">
-								<h3>What you can buy</h3>
+								<h3 data-i18n="step3.shopTitle">What you can buy</h3>
 								<p class="hint" id="items-note" hidden></p>
 								<ul class="items" id="items"></ul>
-								<p class="hint" id="upgrade-note" hidden>
+								<p class="hint" id="upgrade-note" hidden data-i18n="step3.upgradeNote">
 									An upgrade starts now at full price; the rest of the old plan is lost.
 								</p>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">Your code does</p>
-							<p>
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step3.dev">
 								Items and prices come from sub3. Each button is a link to its checkout, and the
 								money goes straight to the merchant.
 							</p>
-							<p class="lead-in">Your server asks</p>
+							<p class="lead-in" data-i18n="step.serverAsks">Your server asks</p>
 							<code class="call" id="call-products">GET /v1/products/…</code>
 							<div id="checkout-call">
-								<p class="lead-in">The first button opens</p>
+								<p class="lead-in" data-i18n="step3.firstButtonOpens">The first button opens</p>
 								<code class="call" id="call-checkout"></code>
 							</div>
 							<p id="funds"></p>
 						</div>
 						<details class="code">
-							<summary>Show the code</summary>
+							<summary data-i18n="step.showCode">Show the code</summary>
 							<figure data-from="public/app.js">
-								<figcaption>In the browser, <code>public/app.js</code></figcaption>
+								<figcaption data-i18n="step.inBrowser">
+									In the browser, <code>public/app.js</code>
+								</figcaption>
 								<pre><code>// Buy from a click. The checkout page chooses purchase, renewal or upgrade from the chain.
 async function buy(item, units) {
 	const path = checkoutPath(config.product, item.key, { units, user: account.user });
@@ -941,7 +1016,7 @@ async function buy(item, units) {
 }</code></pre>
 							</figure>
 							<figure data-from="public/sub3.js">
-								<figcaption>
+								<figcaption data-i18n="step3.helperCaption">
 									<code>public/sub3.js</code>, the helper to copy into your frontend
 								</figcaption>
 								<pre><code>export function checkoutPath(product, item, { units, user } = {}) {
@@ -953,7 +1028,9 @@ async function buy(item, units) {
 							</figure>
 						</details>
 						<div class="step-foot">
-							<button class="link" id="skip-buy" type="button">Skip this step</button>
+							<button class="link" id="skip-buy" type="button" data-i18n="step3.skip">
+								Skip this step
+							</button>
 						</div>
 					</div>
 				</section>
@@ -964,37 +1041,41 @@ async function buy(item, units) {
 							<span class="step-n" aria-hidden="true">4</span>
 							<span class="step-text">
 								<span class="sr"></span>
-								<span class="step-title">Come back and see what changed</span>
+								<span class="step-title" data-i18n="step4.title"
+									>Come back and see what changed</span
+								>
 								<span class="step-summary"></span>
 							</span>
 						</div>
 					</h2>
 					<div class="step-body" id="body-4" hidden>
 						<div class="app">
-							<p class="voice">Your user sees</p>
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
 							<div class="stage">
 								<h3 id="change-title"></h3>
 								<dl class="facts" id="change"></dl>
 								<p class="hint" id="change-note" hidden></p>
 								<p id="recheck-row" hidden>
-									<button class="btn" id="recheck" type="button">Check again</button>
+									<button class="btn" id="recheck" type="button" data-i18n="step4.checkAgain">
+										Check again
+									</button>
 								</p>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">Your code does</p>
-							<p>
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step4.dev">
 								The result in the URL is only a hint. Your server looks the order up and reads
 								access again: no webhooks.
 							</p>
-							<p class="lead-in">Your server asks</p>
+							<p class="lead-in" data-i18n="step.serverAsks">Your server asks</p>
 							<code class="call" id="call-order">GET /v1/orders/{payer}/{orderId}</code>
 							<code class="call" id="call-fresh">GET /v1/access?product=…&amp;user=…</code>
 						</div>
 						<details class="code">
-							<summary>Show the code</summary>
+							<summary data-i18n="step.showCode">Show the code</summary>
 							<figure data-from="sub3.mjs">
-								<figcaption>
+								<figcaption data-i18n="step4.caption">
 									On the server, <code>sub3.mjs</code>: pending until the payment is confirmed
 								</figcaption>
 								<pre><code>const order = await sub3(config, `/v1/orders/${payer}/${orderId}`).catch((error) =&gt; {
@@ -1007,13 +1088,15 @@ if (order?.confirmed) await creditPack(config, db, user, order);
 await getAccess(config, user, { fresh: true });
 return { pending: !order?.confirmed };</code></pre>
 							</figure>
-							<p class="aside">
+							<p class="aside" data-i18n="step4.aside">
 								A result that never arrives is found later: <code>syncPacks</code> lists the user's
 								orders (<code>GET /v1/orders</code>) and credits each receipt once.
 							</p>
 						</details>
 						<div class="step-foot">
-							<button class="btn guide" id="to-use" type="button">Next: use it</button>
+							<button class="btn guide" id="to-use" type="button" data-i18n="step4.next">
+								Next: use it
+							</button>
 						</div>
 					</div>
 				</section>
@@ -1024,16 +1107,16 @@ return { pending: !order?.confirmed };</code></pre>
 							<span class="step-n" aria-hidden="true">5</span>
 							<span class="step-text">
 								<span class="sr"></span>
-								<span class="step-title">Use what you bought</span>
+								<span class="step-title" data-i18n="step5.title">Use what you bought</span>
 								<span class="step-summary"></span>
 							</span>
 						</div>
 					</h2>
 					<div class="step-body" id="body-5" hidden>
 						<div class="app">
-							<p class="voice">Your user sees</p>
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
 							<div class="stage">
-								<h3>Uppercase a text</h3>
+								<h3 data-i18n="step5.feature">Uppercase a text</h3>
 								<p class="hint" id="can"></p>
 								<form class="try" id="feature">
 									<input
@@ -1042,12 +1125,18 @@ return { pending: !order?.confirmed };</code></pre>
 										value="hello sub3"
 										maxlength="1000"
 										aria-label="Text"
+										data-i18n-label="step5.textLabel"
 									/>
-									<button class="btn primary" id="run" type="submit">Run</button>
+									<button class="btn primary" id="run" type="submit" data-i18n="step5.run">
+										Run
+									</button>
 								</form>
 								<label class="option">
 									<input id="premium" type="checkbox" />
-									<span>Use the premium feature <span class="hint" id="premium-rule"></span></span>
+									<span data-i18n="step5.premium"
+										>Use the premium feature
+										<span class="hint" id="premium-rule" data-slot="rule"></span
+									></span>
 								</label>
 								<output id="result" for="text"></output>
 								<p class="hint" id="charged" hidden></p>
@@ -1055,28 +1144,30 @@ return { pending: !order?.confirmed };</code></pre>
 							</div>
 						</div>
 						<div class="dev">
-							<p class="voice">Your code does</p>
-							<p>
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step5.dev">
 								Charged in this app's own ledger, in one transaction: allowance first, then credits.
 								sub3 is not called.
 							</p>
-							<p class="lead-in">Your page sends</p>
+							<p class="lead-in" data-i18n="step5.pageSends">Your page sends</p>
 							<code class="call" id="call-run">POST /api/run</code>
 							<label class="option all-only">
 								<input id="fail" type="checkbox" />
-								<span>Make the next run fail</span>
+								<span data-i18n="step5.fail">Make the next run fail</span>
 							</label>
 						</div>
 						<details class="code">
-							<summary>Show the code</summary>
+							<summary data-i18n="step.showCode">Show the code</summary>
 							<figure data-from="app.mjs">
-								<figcaption>On the server, <code>app.mjs</code></figcaption>
+								<figcaption data-i18n="step5.serverCaption">
+									On the server, <code>app.mjs</code>
+								</figcaption>
 								<pre><code>const op = await charge(config, db, user, activeItems, () =&gt;
 	reserve(db, user, id, input, actionCost, can.cycle, can.allowance)
 );</code></pre>
 							</figure>
 							<figure data-from="ledger.mjs">
-								<figcaption>
+								<figcaption data-i18n="step5.ledgerCaption">
 									<code>ledger.mjs</code>, inside <code>reserve</code>: one database transaction
 								</figcaption>
 								<pre><code>const have = balances(db, user, cycle, allowance);
@@ -1085,32 +1176,40 @@ const fromCredits = cost - fromAllowance;
 if (fromCredits &gt; BigInt(have.credits))
 	throw problem(402, 'Not enough credits: buy a pack to continue');</code></pre>
 							</figure>
-							<p class="aside">
+							<p class="aside" data-i18n="step5.aside">
 								A retry with the same <code>Idempotency-Key</code> is not charged again, and a
 								failed run gives back what it took.
 							</p>
 						</details>
 						<div class="step-foot">
-							<button class="btn guide" id="finish" type="button">Finish</button>
+							<button class="btn guide" id="finish" type="button" data-i18n="step5.finish">
+								Finish
+							</button>
 						</div>
 					</div>
 				</section>
 			</div>
 
 			<section class="activity all-only" id="activity">
-				<h2>What just happened</h2>
+				<h2 data-i18n="activity.title">What just happened</h2>
 				<ol id="log"></ol>
 			</section>
 
 			<section class="next" id="next" tabindex="-1" hidden>
-				<h2>Add sub3 to your own app</h2>
-				<p class="lead">Two hosted pages and one API question. No SDK, no API key.</p>
+				<h2 data-i18n="next.title">Add sub3 to your own app</h2>
+				<p class="lead" data-i18n="next.lead">
+					Two hosted pages and one API question. No SDK, no API key.
+				</p>
 				<ol class="todo-list">
 					<li>
 						<div>
-							<h3>Create your product</h3>
+							<h3 data-i18n="next.create">Create your product</h3>
 							<p class="act">
-								<a class="btn primary" id="link-dashboard" href="https://sub3.dev/sandbox/dashboard"
+								<a
+									class="btn primary"
+									id="link-dashboard"
+									href="https://sub3.dev/sandbox/dashboard"
+									data-i18n="next.dashboard"
 									>Open the sandbox dashboard</a
 								>
 							</p>
@@ -1118,22 +1217,27 @@ if (fromCredits &gt; BigInt(have.credits))
 					</li>
 					<li>
 						<div>
-							<h3>Give your coding agent one sentence</h3>
+							<h3 data-i18n="next.agent">Give your coding agent one sentence</h3>
 							<p class="prompt">
 								<code id="prompt"
 									>Add sub3 to this app for my product &lt;handle/key&gt;, following
 									https://sub3.dev/llms.txt.</code
 								>
-								<button class="btn" id="copy" type="button">Copy</button>
+								<button class="btn" id="copy" type="button" data-i18n="next.copy">Copy</button>
 							</p>
 						</div>
 					</li>
 					<li>
 						<div>
-							<h3>Or write it yourself</h3>
+							<h3 data-i18n="next.yourself">Or write it yourself</h3>
 							<p class="links">
-								<a id="link-docs" href="https://sub3.dev/docs">Step-by-step guide</a>
-								<a id="link-source" href="https://sub3.dev/examples/node/README.md"
+								<a id="link-docs" href="https://sub3.dev/docs" data-i18n="next.guide"
+									>Step-by-step guide</a
+								>
+								<a
+									id="link-source"
+									href="https://sub3.dev/examples/node/README.md"
+									data-i18n="next.source"
 									>Source of this demo</a
 								>
 							</p>
@@ -1141,8 +1245,12 @@ if (fromCredits &gt; BigInt(have.credits))
 					</li>
 				</ol>
 				<p class="aside links guide-only">
-					<button class="link to-all" type="button">Show everything at once</button>
-					<button class="link to-guide" type="button">Start again</button>
+					<button class="link to-all" type="button" data-i18n="next.showAll">
+						Show everything at once
+					</button>
+					<button class="link to-guide" type="button" data-i18n="next.startAgain">
+						Start again
+					</button>
 				</p>
 			</section>
 
@@ -1152,10 +1260,18 @@ if (fromCredits &gt; BigInt(have.credits))
 		<noscript><p class="loading">This demo needs JavaScript.</p></noscript>
 
 		<footer>
-			<span>A demo of sub3.</span>
-			<a id="foot-source" href="https://sub3.dev/examples/node/README.md">Source</a>
-			<a id="foot-docs" href="https://sub3.dev/docs">Integration guide</a>
+			<span data-i18n="footer.about">A demo of sub3.</span>
+			<a id="foot-source" href="https://sub3.dev/examples/node/README.md" data-i18n="footer.source"
+				>Source</a
+			>
+			<a id="foot-docs" href="https://sub3.dev/docs" data-i18n="footer.guide">Integration guide</a>
 			<a id="foot-llms" href="https://sub3.dev/llms.txt">llms.txt</a>
+			<label class="language">
+				<span class="sr" data-i18n="page.language">Language</span>
+				<select id="language">
+					<option lang="en">English</option>
+				</select>
+			</label>
 		</footer>
 	</div>
 	<script type="module" src="app.js"></script>

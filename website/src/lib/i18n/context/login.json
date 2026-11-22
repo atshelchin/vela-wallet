@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Browser tab title of /login, the sign-in page a website opens (often in a pop-up). Keep ' · sub3' at the end. ~30 characters.",
+	"title": "Heading on /login before a wallet is chosen: sign in to the website that opened this page, using a crypto wallet instead of a password. Frozen layout (440px card): keep within ~32 characters.",
+	"intro": "Grey line under the heading: signing in costs nothing and sends no transaction; the wallet only signs a text message. Keep within ~60 characters.",
+	"signingTitle": "Heading while the wallet shows the sign-in message to sign. Keep within ~28 characters.",
+	"signingDetail": "Grey line under signingTitle: approve the signature in the wallet. {address} is a shortened wallet address (0x1234…abcd); keep the parentheses or your language's equivalent. Keep within ~45 characters plus the address.",
+	"doneTitle": "Heading (green) once signed in. Keep within ~24 characters.",
+	"returning": "Line under doneTitle while the page hands the person back to the website. {origin} is the site's address (https://shop.example), shown in monospace; keep it exactly once. Keep the ellipsis (…).",
+	"cancel": "Full-width button under the card: stop signing in and go back to the website. Keep within ~20 characters.",
+	"foot": "Small reassurance at the bottom of /login: the private keys never leave the wallet; sub3 learns only the wallet address. Keep within ~70 characters."
+}

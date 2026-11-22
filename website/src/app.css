@@ -411,3 +411,13 @@ tr:last-child td {
 		animation: none;
 	}
 }
+
+/* Line breaking by language. Japanese breaks headings between phrases, not inside a word (ウォレットログイ|ン); Korean
+   keeps words whole, as Korean sites do. */
+:lang(ja) :is(h1, h2, h3, .button, button) {
+	word-break: auto-phrase;
+}
+:lang(ko) body {
+	word-break: keep-all;
+	overflow-wrap: break-word;
+}

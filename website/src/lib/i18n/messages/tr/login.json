@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Giriş yap · sub3",
+	"title": "Cüzdanınızla giriş yapın",
+	"intro": "İşlem yapılmaz, ücret alınmaz. Yalnızca mesaj imzalarsınız.",
+	"signingTitle": "Mesajı imzalayın",
+	"signingDetail": "Cüzdanınızda onaylayın ({address}).",
+	"doneTitle": "Giriş yapıldı",
+	"returning": "{origin} sitesine dönülüyor…",
+	"cancel": "İptal",
+	"foot": "Anahtarlarınız cüzdanınızda kalır. sub3 yalnızca adresinizi görür."
+}

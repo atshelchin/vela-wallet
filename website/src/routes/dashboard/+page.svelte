@@ -3,6 +3,9 @@
 	// Everything shown is read from the contract; every change is a transaction from the owner's wallet.
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { localHref } from '#lib/i18n/links.ts';
+	import { localPromptFor } from '#lib/docs/prompt.ts';
+	import { date, locale, money, number, rich, t, type Key, tokenAmount } from '#lib/i18n/index.ts';
 	import type { Address } from 'viem';
 	import ConnectWallet from '#lib/components/ConnectWallet.svelte';
 	import ItemEditor from '#lib/components/ItemEditor.svelte';
@@ -32,9 +35,9 @@
 	} from '#lib/product-form.ts';
 	import {
 		ACTION_NAME,
-		date,
 		isAddress,
 		KIND_NAME,
+		merchantFee as merchantFee6,
 		merchantIdOf,
 		quote,
 		shortAddress,
@@ -53,7 +56,6 @@
 		loadPayments,
 		loadProduct,
 		loadProducts,
-		promptFor,
 		registerMerchantData,
 		setItemData,
 		setMerchantData,
@@ -138,7 +140,7 @@
 				.catch(() => {});
 			return net;
 		} catch (e) {
-			netError = `Could not load the payment network: ${friendly(e)}`;
+			netError = t('dashboard.networkLoadError', { error: friendly(e) });
 			return undefined;
 		} finally {
 			netLoading = false;
@@ -201,17 +203,22 @@
 		}
 	}
 
-	const STEP_TEXT: Record<Step, string> = {
-		switching: 'Switching your wallet’s network…',
-		approving: 'Approve the $20 registration fee in your wallet…',
-		paying: 'Confirm the registration in your wallet…',
-		confirming: 'Waiting for the network to confirm…'
+	/** The registration fee as written in messages: "$20" (merchantFee() is the same in every token's precision). */
+	const registrationFee = $derived(money(merchantFee6(6), 6, { whole: true }));
+
+	const STEP_TEXT: Record<Step, Key> = {
+		switching: 'dashboard.stepSwitching',
+		approving: 'dashboard.stepApproving',
+		paying: 'dashboard.stepPaying',
+		confirming: 'dashboard.stepConfirming'
 	};
 
 	/** Runs one change from the wallet, showing `label` while it waits, then reloads. */
 	async function run(label: string, action: () => Promise<unknown>): Promise<boolean> {
 		error = '';
-		busy = link?.kind === 'local' ? `${label}…` : `${label}: confirm in your wallet…`;
+		busy = t(link?.kind === 'local' ? 'dashboard.busyLocal' : 'dashboard.busyWallet', {
+			action: label
+		});
 		let ok = true;
 		try {
 			await action();
@@ -276,14 +283,18 @@
 		// A payment the balance cannot cover would only fail in the wallet, after the person signed it.
 		const short = (f: bigint) =>
 			balance !== undefined && balance < f
-				? `Not enough ${net!.symbol}: the fee is $${usd(f, dec)}, your balance $${usd(balance, dec)}.`
+				? t('dashboard.notEnoughBalance', {
+						symbol: net!.symbol,
+						fee: money(f, dec),
+						balance: money(balance, dec)
+					})
 				: undefined;
 		if (fee !== undefined && short(fee)) return void (error = short(fee)!);
 		wallet();
 		fee ??= await merchantFee(net).catch(() => undefined);
 		if (fee === undefined) {
 			link.close?.();
-			return void (error = 'Could not read the registration fee. Try again.');
+			return void (error = t('dashboard.feeUnreadable'));
 		}
 		if (short(fee)) {
 			link.close?.();
@@ -293,17 +304,18 @@
 		const n = net;
 		const wanted = reg.handle;
 		try {
-			if (await findMerchant(n, wanted)) return void (error = `@${wanted} is already registered.`);
+			if (await findMerchant(n, wanted))
+				return void (error = t('dashboard.handleTaken', { handle: wanted }));
 		} catch (e) {
 			return void (error = friendly(e));
 		}
-		const ok = await run(`Registering @${wanted}`, () =>
+		const ok = await run(t('dashboard.busyRegistering', { handle: wanted }), () =>
 			approveAndSend(
 				link!,
 				n,
 				amount,
 				registerMerchantData(wanted, reg.url.trim(), reg.payTo as Address),
-				(s) => (busy = STEP_TEXT[s])
+				(s) => (busy = t(STEP_TEXT[s], { fee: registrationFee }))
 			)
 		);
 		if (ok) {
@@ -319,17 +331,20 @@
 		const issue = payToIssue(settings.payTo, notWallets) ?? urlIssue(settings.url.trim(), LOCAL);
 		if (issue) return void (error = issue);
 		wallet();
-		await run('Saving merchant settings', () =>
+		await run(t('dashboard.busySavingSettings'), () =>
 			tx(setMerchantData(merchant!.merchantId, settings.payTo as Address, settings.url.trim()))
 		);
 	}
 
 	async function startTransfer(to: string) {
 		if (!merchant) return;
-		if (!isAddress(to)) return void (error = 'Enter the new owner’s address.');
+		if (!isAddress(to)) return void (error = t('dashboard.newOwnerInvalid'));
 		wallet();
-		await run(to === ZERO_ADDRESS ? 'Cancelling the transfer' : 'Starting the transfer', () =>
-			tx(transferMerchantData(merchant!.merchantId, to as Address))
+		await run(
+			t(
+				to === ZERO_ADDRESS ? 'dashboard.busyCancellingTransfer' : 'dashboard.busyStartingTransfer'
+			),
+			() => tx(transferMerchantData(merchant!.merchantId, to as Address))
 		);
 		newOwner = '';
 	}
@@ -340,10 +355,14 @@
 		if (!wanted) return;
 		wallet();
 		const record = await findMerchant(net, wanted).catch(() => null);
-		if (!record) return void (error = `@${wanted} is not registered.`);
+		if (!record) return void (error = t('dashboard.handleNotRegistered', { handle: wanted }));
 		if (record.pendingOwner.toLowerCase() !== me.toLowerCase())
-			return void (error = `@${wanted} has no pending transfer to this wallet.`);
-		if (await run(`Accepting @${wanted}`, () => tx(acceptMerchantData(merchantIdOf(wanted)))))
+			return void (error = t('dashboard.noPendingTransfer', { handle: wanted }));
+		if (
+			await run(t('dashboard.busyAccepting', { handle: wanted }), () =>
+				tx(acceptMerchantData(merchantIdOf(wanted)))
+			)
+		)
 			acceptHandle = '';
 	}
 
@@ -351,7 +370,7 @@
 		productForm = {
 			key: '',
 			name: '',
-			items: [{ ...newItem('tier', 1), name: 'Pro', price: '5.00' }]
+			items: [{ ...newItem('tier', 1), name: t('dashboard.defaultItemName'), price: '5.00' }]
 		};
 		productAttempted = false;
 		error = '';
@@ -364,7 +383,7 @@
 		if (formIssues.length) return;
 		wallet();
 		const key = productKey(productForm);
-		const ok = await run(`Creating ${handle}/${key}`, () =>
+		const ok = await run(t('dashboard.busyCreatingProduct', { product: `${handle}/${key}` }), () =>
 			tx(
 				createProductData(
 					merchant!.merchantId,
@@ -384,7 +403,9 @@
 	async function renameProduct() {
 		if (!detail || !rename.trim()) return;
 		wallet();
-		await run('Renaming the product', () => tx(setProductData(detail!.productId, rename.trim())));
+		await run(t('dashboard.busyRenaming'), () =>
+			tx(setProductData(detail!.productId, rename.trim()))
+		);
 	}
 
 	async function saveItem(draft: ItemDraft) {
@@ -398,8 +419,11 @@
 		}
 		if (!detail) return;
 		wallet();
-		await run(target.creating ? `Adding ${draft.name}` : `Saving ${draft.name}`, () =>
-			tx(setItemData(detail!.productId, itemInput(draft, dec)))
+		await run(
+			t(target.creating ? 'dashboard.busyAddingItem' : 'dashboard.busySavingItem', {
+				item: draft.name
+			}),
+			() => tx(setItemData(detail!.productId, itemInput(draft, dec)))
 		);
 	}
 
@@ -407,8 +431,11 @@
 		if (!detail) return;
 		wallet();
 		const draft = { ...draftFromItem(item, dec), active: !item.active };
-		await run(item.active ? `Stopping sales of ${item.name}` : `Selling ${item.name}`, () =>
-			tx(setItemData(detail!.productId, itemInput(draft, dec)))
+		await run(
+			t(item.active ? 'dashboard.busyStoppingItem' : 'dashboard.busySellingItem', {
+				item: item.name
+			}),
+			() => tx(setItemData(detail!.productId, itemInput(draft, dec)))
 		);
 	}
 
@@ -418,17 +445,69 @@
 		setTimeout(() => (copied = ''), 1500);
 	}
 
-	const earned = (s: StatsRecord) => usd(s.revenue - s.fees, dec);
+	const earned = (s: StatsRecord) => money(s.revenue - s.fees, dec);
+
+	/** A token amount without the dollar sign, as the balance line shows it: "14.38" in English, "14,38" in German. */
+	const tokens = (units: bigint) =>
+		// a decimal string keeps every digit (Intl.NumberFormat v3), as in money()
+		number(usd(units, dec) as unknown as number, {
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 20
+		});
 
 	function terms(i: { kind: number; price: bigint; credits: bigint; level: number }): string {
 		const kind = KIND_NAME[i.kind];
-		if (kind === 'tier') return `$${usd(i.price, dec)}/mo · $${usd(i.price * 10n, dec)}/yr`;
-		if (kind === 'lifetime') return `$${usd(i.price, dec)} once`;
-		return `$${usd(i.price, dec)} · ${i.credits} credits`;
+		if (kind === 'tier')
+			return t('dashboard.termsTier', {
+				monthly: money(i.price, dec),
+				yearly: money(i.price * 10n, dec)
+			});
+		if (kind === 'lifetime') return t('dashboard.termsLifetime', { price: money(i.price, dec) });
+		return t('dashboard.termsPack', {
+			count: Number(i.credits),
+			price: money(i.price, dec),
+			credits: number(i.credits)
+		});
 	}
 
+	const KIND_TEXT: Record<string, Key> = {
+		lifetime: 'dashboard.kindLifetime',
+		pack: 'dashboard.kindPack',
+		registration: 'dashboard.kindRegistration'
+	};
+	/** "tier · level 2", "lifetime", "pack". */
+	const kindText = (kind: string, level: string | number) =>
+		kind === 'tier'
+			? t('dashboard.kindTierLevel', { level })
+			: KIND_TEXT[kind]
+				? t(KIND_TEXT[kind])
+				: '';
+
+	const ACTION_TEXT: Record<string, Key> = {
+		purchase: 'dashboard.paymentPurchase',
+		renewal: 'dashboard.paymentRenewal',
+		upgrade: 'dashboard.paymentUpgrade'
+	};
+	/** What a payment was: a tier's purchase, renewal or upgrade, else the item's kind. */
+	const paymentType = (kind: string, action: number) => {
+		const key = kind === 'tier' ? ACTION_TEXT[ACTION_NAME[action]] : KIND_TEXT[kind];
+		return key ? t(key) : '';
+	};
+	/** When a payment was made, with its time: "11/22/2026, 3:04:05 PM" in English. */
+	const PAID_AT: Intl.DateTimeFormatOptions = {
+		year: 'numeric',
+		month: 'numeric',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+		second: '2-digit'
+	};
+
+	/** The two sides of a message around its {address} placeholder, for an address in markup of its own. */
+	const around = (key: Key) => t(key).split('{address}');
+
 	const productRef = $derived(detail ? `${handle}/${detail.record.key}` : '');
-	const prompt = $derived(productRef ? promptFor(productRef) : '');
+	const prompt = $derived(productRef ? localPromptFor(productRef) : '');
 	const domain = $derived(merchant ? domainOf(merchant.record.url, LOCAL) : null);
 	const pending = $derived(
 		merchant && merchant.record.pendingOwner.toLowerCase() !== ZERO_ADDRESS
@@ -438,56 +517,67 @@
 	const checkoutLink = (itemKey: string) =>
 		// This network's own checkout page: https://sub3.dev/checkout, https://sub3.dev/sandbox/checkout.
 		`${origin}${resolve('/checkout')}?${new URLSearchParams({ product: productRef, item: itemKey })}`;
+	// The sandbox's dashboard, in this language (?lang=, as on this site).
+	const sandboxDashboard = $derived(
+		`${SANDBOX_SITE}/dashboard${locale() === 'en' ? '' : `?lang=${locale()}`}`
+	);
 </script>
 
-<svelte:head><title>Dashboard · sub3</title></svelte:head>
+<svelte:head><title>{t('dashboard.pageTitle')}</title></svelte:head>
 
 <main class="page stack">
 	<header class="top">
-		<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
+		<a href={localHref('/')} class="home" aria-label={t('dashboard.homeLabel')}
+			><Logo size={24} /></a
+		>
 		<div class="network"><EnvironmentSwitch /></div>
 		{#if link}
 			<div class="row account">
-				{#if link.kind === 'local'}<span class="pill">Local test wallet</span>{/if}
+				{#if link.kind === 'local'}<span class="pill">{t('dashboard.localWalletPill')}</span>{/if}
 				<span class="pill mono">{shortAddress(me)}</span>
 				{#if LOCAL_ANVIL && import.meta.env.DEV && link.kind !== 'local'}<button
 						class="ghost small"
 						onclick={useLocalWallet}
-						disabled={!!busy}>Use local test wallet</button
+						disabled={!!busy}>{t('dashboard.useLocalWallet')}</button
 					>{/if}
-				<button class="ghost small" onclick={disconnect}>Disconnect</button>
+				<button class="ghost small" onclick={disconnect}>{t('dashboard.disconnect')}</button>
 			</div>
 		{/if}
 	</header>
 
 	{#if netLoading}
-		<p class="notice" role="status">Loading the payment network…</p>
+		<p class="notice" role="status">{t('dashboard.networkLoading')}</p>
 	{:else if netError}
 		<div class="card stack" role="alert">
 			<p class="error">{netError}</p>
-			<p class="small muted">API: {API}</p>
-			<button onclick={retryNetwork}>Retry</button>
+			<p class="small muted">{t('dashboard.apiEndpoint', { url: API })}</p>
+			<button onclick={retryNetwork}>{t('dashboard.retry')}</button>
 		</div>
 	{:else if globals && net}
 		<p class="small muted globals">
-			{net.name} · {globals.merchants}
-			{globals.merchants === 1 ? 'merchant' : 'merchants'} · {globals.products}
-			{globals.products === 1 ? 'product' : 'products'} · ${usd(globals.totals.revenue, dec)} paid through
-			sub3
+			{t('dashboard.globalsLine', {
+				network: net.name,
+				merchants: t('dashboard.globalsMerchants', {
+					count: globals.merchants,
+					merchants: number(globals.merchants)
+				}),
+				products: t('dashboard.globalsProducts', {
+					count: globals.products,
+					products: number(globals.products)
+				}),
+				paid: money(globals.totals.revenue, dec)
+			})}
 		</p>
 	{/if}
 
 	{#if !link}
 		<div class="connect">
-			<h1>Dashboard</h1>
-			<p class="muted">
-				Connect the wallet that owns your merchant, or the one to register it with.
-			</p>
+			<h1>{t('dashboard.connectTitle')}</h1>
+			<p class="muted">{t('dashboard.connectIntro')}</p>
 			{#if ENVIRONMENT === 'production'}
 				<p class="small muted">
-					New to sub3? Try everything first on the
-					<a href="{SANDBOX_SITE}/dashboard" rel="external">sandbox</a>, with free test USDC. This
-					is Arc Mainnet: registering and paying use real USDC.
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+					{@html rich('dashboard.connectSandbox', { url: sandboxDashboard })}
 				</p>
 			{/if}
 			<div class="card raised">
@@ -496,17 +586,21 @@
 		</div>
 	{:else if view === 'merchants'}
 		<div class="row between">
-			<h2>Merchants</h2>
-			<button class="primary" onclick={startRegister} disabled={!net}>Register a merchant</button>
+			<h2>{t('dashboard.merchantsTitle')}</h2>
+			<button class="primary" onclick={startRegister} disabled={!net}
+				>{t('dashboard.registerButton')}</button
+			>
 		</div>
 		{#if merchants.length === 0}
 			<div class="card empty">
-				<h3>No merchant yet</h3>
+				<h3>{t('dashboard.noMerchantTitle')}</h3>
 				<p class="muted">
-					A merchant is your permanent handle, such as <code>@acme</code>. Your products live under
-					it: <code>acme/app</code>. Registration costs $20 once.
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+					{@html rich('dashboard.noMerchantText', { fee: registrationFee })}
 				</p>
-				<button class="primary" onclick={startRegister} disabled={!net}>Register a merchant</button>
+				<button class="primary" onclick={startRegister} disabled={!net}
+					>{t('dashboard.registerButton')}</button
+				>
 			</div>
 		{/if}
 		<div class="grid">
@@ -517,31 +611,49 @@
 						>{m.verified
 							? `${m.verified.domain} ✓`
 							: m.record.url
-								? 'domain not verified'
-								: 'no website'}</span
+								? t('dashboard.tileDomainNotVerified')
+								: t('dashboard.tileNoWebsite')}</span
 					>
 					<div class="row small muted">
-						<span>${earned(m.stats)} earned</span>
-						<span>{m.stats.payments} payments</span>
-						<span>{m.stats.customers} customers</span>
+						<span>{t('dashboard.tileEarned', { amount: earned(m.stats) })}</span>
+						<span
+							>{t('dashboard.tilePayments', {
+								count: m.stats.payments,
+								payments: number(m.stats.payments)
+							})}</span
+						>
+						<span
+							>{t('dashboard.tileCustomers', {
+								count: m.stats.customers,
+								customers: number(m.stats.customers)
+							})}</span
+						>
 					</div>
 				</button>
 			{/each}
 		</div>
 		<div class="card stack accept">
-			<h3>Accept a transfer</h3>
-			<p class="small muted">If someone is moving a merchant to this wallet, accept it here.</p>
+			<h3>{t('dashboard.acceptTitle')}</h3>
+			<p class="small muted">{t('dashboard.acceptText')}</p>
 			<div class="row">
-				<input class="grow" bind:value={acceptHandle} placeholder="handle, e.g. acme" />
-				<button onclick={accept} disabled={!!busy || !acceptHandle.trim()}>Accept</button>
+				<input
+					class="grow"
+					bind:value={acceptHandle}
+					placeholder={t('dashboard.acceptPlaceholder')}
+				/>
+				<button onclick={accept} disabled={!!busy || !acceptHandle.trim()}
+					>{t('dashboard.acceptButton')}</button
+				>
 			</div>
 		</div>
 	{:else if view === 'register' && net}
-		<button class="back" onclick={() => (view = 'merchants')}>← Merchants</button>
+		<button class="back" onclick={() => (view = 'merchants')}
+			>{t('dashboard.backToMerchants')}</button
+		>
 		<div class="card stack register">
-			<h2>Register a merchant</h2>
+			<h2>{t('dashboard.registerTitle')}</h2>
 			<div>
-				<label for="handle">Handle</label>
+				<label for="handle">{t('dashboard.handleLabel')}</label>
 				<div class="prefixed">
 					<span>@</span><input
 						id="handle"
@@ -553,27 +665,28 @@
 					/>
 				</div>
 				<p class="small muted">
-					3–32 lowercase letters, digits or hyphens. <strong>Permanent</strong>: it can never be
-					changed. Products are named after it, e.g. <code>{reg.handle || 'acme'}/app</code>.
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+					{@html rich('dashboard.handleHelp', { product: `${reg.handle || 'acme'}/app` })}
 				</p>
 			</div>
 			<div>
-				<label for="url">Website (optional)</label>
+				<label for="url">{t('dashboard.websiteOptionalLabel')}</label>
 				<input id="url" bind:value={reg.url} placeholder="https://acme.com" />
-				<p class="small muted">
-					Its domain can be verified to show your logo and a ✓ at checkout. You can change it later.
-				</p>
+				<p class="small muted">{t('dashboard.websiteHelp')}</p>
 			</div>
 			<div>
-				<label for="payto">Payout address</label>
+				<label for="payto">{t('dashboard.payToLabel')}</label>
 				<input id="payto" class="mono" bind:value={reg.payTo} />
-				<p class="small muted">
-					Every payment for your products goes here. You can change it later.
-				</p>
+				<p class="small muted">{t('dashboard.payToHelp')}</p>
 			</div>
 			<div class="fee row between">
-				<span>Registration fee (one-time, to sub3)</span>
-				<strong>{fee === undefined ? '…' : `$${usd(fee, dec)}`} {net.symbol}</strong>
+				<span>{t('dashboard.registrationFeeLabel')}</span>
+				<strong
+					>{t('dashboard.registrationFeeAmount', {
+						fee: fee === undefined ? '…' : tokenAmount(fee, dec),
+						symbol: net.symbol
+					})}</strong
+				>
 			</div>
 			{#if balance !== undefined}
 				<p
@@ -581,8 +694,12 @@
 					class:warn={fee !== undefined && balance < fee}
 					class:muted={fee === undefined || balance >= fee}
 				>
-					Your balance: {usd(balance, dec)}
-					{net.symbol}{fee !== undefined && balance < fee ? ' — not enough for the fee.' : ''}
+					{t(
+						fee !== undefined && balance < fee
+							? 'dashboard.balanceLineShort'
+							: 'dashboard.balanceLine',
+						{ balance: tokens(balance), symbol: net.symbol }
+					)}
 				</p>
 			{/if}
 			{#if regAttempted && regIssues.length}
@@ -591,53 +708,69 @@
 				</ul>
 			{/if}
 			<button class="primary" onclick={register} disabled={!!busy}
-				>Pay {fee === undefined ? '' : `$${usd(fee, dec)} `}and register</button
+				>{fee === undefined
+					? t('dashboard.payAndRegisterNoFee')
+					: t('dashboard.payAndRegister', { fee: money(fee, dec) })}</button
 			>
 		</div>
 	{:else if view === 'merchant' && merchant}
-		<button class="back" onclick={() => (view = 'merchants')}>← Merchants</button>
+		<button class="back" onclick={() => (view = 'merchants')}
+			>{t('dashboard.backToMerchants')}</button
+		>
 		<div class="card stack">
 			<div class="row between">
 				<h2>@{handle}</h2>
-				<span class="small muted">since {date(merchant.record.registeredAt)}</span>
+				<span class="small muted"
+					>{t('dashboard.merchantSince', { date: date(merchant.record.registeredAt) })}</span
+				>
 			</div>
 			<div class="row stats">
 				<div>
-					<div class="big">${earned(merchant.stats)}</div>
-					<div class="muted small">earned</div>
+					<div class="big">{earned(merchant.stats)}</div>
+					<div class="muted small">{t('dashboard.statEarned')}</div>
 				</div>
 				<div>
-					<div class="big">${usd(merchant.stats.revenue, dec)}</div>
-					<div class="muted small">paid by customers</div>
+					<div class="big">{money(merchant.stats.revenue, dec)}</div>
+					<div class="muted small">{t('dashboard.statPaidByCustomers')}</div>
 				</div>
 				<div>
-					<div class="big">{merchant.stats.payments}</div>
-					<div class="muted small">payments</div>
+					<div class="big">{number(merchant.stats.payments)}</div>
+					<div class="muted small">{t('dashboard.statPayments')}</div>
 				</div>
 				<div>
-					<div class="big">{merchant.stats.customers}</div>
-					<div class="muted small">customers</div>
+					<div class="big">{number(merchant.stats.customers)}</div>
+					<div class="muted small">{t('dashboard.statCustomers')}</div>
 				</div>
 			</div>
 		</div>
 
 		<div class="card stack">
 			<div class="row between">
-				<h3>Products</h3>
+				<h3>{t('dashboard.productsTitle')}</h3>
 				<button class="primary" onclick={startProduct} disabled={!isOwner || !!busy}
-					>New product</button
+					>{t('dashboard.newProductButton')}</button
 				>
 			</div>
-			{#if products.length === 0}<p class="muted">No products yet.</p>{/if}
+			{#if products.length === 0}<p class="muted">{t('dashboard.noProducts')}</p>{/if}
 			<div class="grid">
 				{#each products as p (p.productId)}
 					<button class="card tile product" onclick={() => openProduct(p)}>
 						<strong>{p.record.name || p.record.key}</strong>
 						<code class="small">{handle}/{p.record.key}</code>
 						<div class="row small muted">
-							<span>${earned(p.stats)} earned</span>
-							<span>{p.stats.payments} payments</span>
-							<span>{p.stats.customers} customers</span>
+							<span>{t('dashboard.tileEarned', { amount: earned(p.stats) })}</span>
+							<span
+								>{t('dashboard.tilePayments', {
+									count: p.stats.payments,
+									payments: number(p.stats.payments)
+								})}</span
+							>
+							<span
+								>{t('dashboard.tileCustomers', {
+									count: p.stats.customers,
+									customers: number(p.stats.customers)
+								})}</span
+							>
 						</div>
 					</button>
 				{/each}
@@ -645,47 +778,56 @@
 		</div>
 
 		<div class="card stack">
-			<h3>Domain verification</h3>
+			<h3>{t('dashboard.domainTitle')}</h3>
 			{#if merchant.verified}
 				<p class="good">
 					<img class="vlogo" src={merchant.verified.logo} alt="" width="20" height="20" />
-					{merchant.verified.domain} ✓ verified. Checkout shows your logo and domain.
+					{t('dashboard.domainVerified', { domain: merchant.verified.domain })}
 				</p>
 			{:else}
 				<p class="small">
-					{merchant.verified === null ? 'Not verified.' : 'Verification status unavailable.'}
-					Checkout shows <code>@{handle}</code> with “domain not verified” until you verify.
+					{t(
+						merchant.verified === null
+							? 'dashboard.domainNotVerified'
+							: 'dashboard.domainStatusUnavailable'
+					)}
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+					{@html rich('dashboard.domainUnverifiedNote', { handle })}
 				</p>
 				<ol class="small steps">
 					<li>
-						Set your website below to an <code>https://</code> address{domain
-							? ` (now ${domain})`
-							: ''}.
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+						{@html domain
+							? rich('dashboard.domainStepWebsiteNow', { domain })
+							: rich('dashboard.domainStepWebsite')}
 					</li>
 					<li>
-						Publish <code>https://{domain ?? 'your-domain'}/.well-known/sub3.json</code>:
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+						{@html rich('dashboard.domainStepPublish', {
+							url: `https://${domain ?? t('dashboard.domainPlaceholderHost')}/.well-known/sub3.json`
+						})}
 						<pre class="code">{wellKnown(handle)}</pre>
 					</li>
 					<li>
-						<code>logo</code> is a path on the same host, or an <code>https</code> URL: a png, jpeg, webp
-						or svg image of at most 256 KB.
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+						{@html rich('dashboard.domainStepLogo')}
 					</li>
-					<li>sub3 checks it within 10 minutes. Subdomains of the domain are covered too.</li>
+					<li>{t('dashboard.domainStepCheck')}</li>
 				</ol>
 				<button class="small" onclick={() => copy(wellKnown(handle), 'json')}
-					>{copied === 'json' ? 'Copied' : 'Copy sub3.json'}</button
+					>{copied === 'json' ? t('dashboard.copied') : t('dashboard.copyWellKnown')}</button
 				>
 			{/if}
 		</div>
 
 		<div class="card stack">
-			<h3>Settings</h3>
+			<h3>{t('dashboard.settingsTitle')}</h3>
 			<div>
-				<label for="set-payto">Payout address</label>
+				<label for="set-payto">{t('dashboard.settingsPayToLabel')}</label>
 				<input id="set-payto" class="mono" bind:value={settings.payTo} disabled={!isOwner} />
 			</div>
 			<div>
-				<label for="set-url">Website</label>
+				<label for="set-url">{t('dashboard.settingsWebsiteLabel')}</label>
 				<input
 					id="set-url"
 					bind:value={settings.url}
@@ -698,28 +840,30 @@
 				disabled={!isOwner ||
 					!!busy ||
 					(settings.payTo.toLowerCase() === merchant.record.payTo.toLowerCase() &&
-						settings.url.trim() === merchant.record.url)}>Save settings</button
+						settings.url.trim() === merchant.record.url)}>{t('dashboard.saveSettings')}</button
 			>
 		</div>
 
 		<div class="card stack">
-			<h3>Transfer ownership</h3>
-			<p class="small muted">
-				Moves @{handle} and all its products to another wallet. The new owner must accept it in their
-				dashboard.
-			</p>
+			<h3>{t('dashboard.transferTitle')}</h3>
+			<p class="small muted">{t('dashboard.transferText', { handle })}</p>
 			{#if pending}
+				{@const [before, after] = around('dashboard.transferWaiting')}
 				<p class="notice small">
-					Waiting for <span class="mono">{shortAddress(pending)}</span> to accept.
+					{before}<span class="mono">{shortAddress(pending)}</span>{after}
 				</p>
 				<button onclick={() => startTransfer(ZERO_ADDRESS)} disabled={!isOwner || !!busy}
-					>Cancel transfer</button
+					>{t('dashboard.cancelTransfer')}</button
 				>
 			{:else}
 				<div class="row">
-					<input class="mono grow" bind:value={newOwner} placeholder="New owner 0x…" />
+					<input
+						class="mono grow"
+						bind:value={newOwner}
+						placeholder={t('dashboard.newOwnerPlaceholder')}
+					/>
 					<button onclick={() => startTransfer(newOwner)} disabled={!isOwner || !!busy || !newOwner}
-						>Start transfer</button
+						>{t('dashboard.startTransfer')}</button
 					>
 				</div>
 			{/if}
@@ -727,19 +871,19 @@
 	{:else if view === 'new-product' && merchant}
 		<button class="back" onclick={() => (view = 'merchant')}>← @{handle}</button>
 		<div class="card stack">
-			<h2>New product</h2>
+			<h2>{t('dashboard.newProductTitle')}</h2>
 			<div class="two">
 				<div>
-					<label for="product-name">Name</label>
+					<label for="product-name">{t('dashboard.productNameLabel')}</label>
 					<input
 						id="product-name"
 						bind:value={productForm.name}
-						placeholder="My App"
+						placeholder={t('dashboard.productNamePlaceholder')}
 						maxlength="64"
 					/>
 				</div>
 				<div>
-					<label for="product-key">Key</label>
+					<label for="product-key">{t('dashboard.productKeyLabel')}</label>
 					<input
 						id="product-key"
 						class="mono"
@@ -750,13 +894,15 @@
 				</div>
 			</div>
 			<p class="small muted">
-				Permanent reference: <code>{handle}/{productKey(productForm) || '…'}</code>. The name can
-				change later; the key cannot.
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+				{@html rich('dashboard.productRefNote', {
+					ref: `${handle}/${productKey(productForm) || '…'}`
+				})}
 			</p>
 		</div>
 		<div class="card stack">
 			<div class="row between">
-				<h3>Items</h3>
+				<h3>{t('dashboard.itemsTitle')}</h3>
 				<button
 					onclick={() =>
 						(editor = {
@@ -770,16 +916,11 @@
 							creating: true,
 							target: 'draft'
 						})}
-					disabled={productForm.items.length >= 32}>+ Add item</button
+					disabled={productForm.items.length >= 32}>{t('dashboard.addDraftItem')}</button
 				>
 			</div>
-			<p class="small muted">
-				Tiers are monthly memberships (12 months cost 10); a higher level upgrades at once. Lifetime
-				items are bought once. Credit packs can be bought again and again.
-			</p>
-			{#if productForm.items.length === 0}<p class="muted">
-					No items yet. You can add them later too.
-				</p>{/if}
+			<p class="small muted">{t('dashboard.itemsHelp')}</p>
+			{#if productForm.items.length === 0}<p class="muted">{t('dashboard.noItems')}</p>{/if}
 			<div class="table-wrap">
 				<table>
 					<tbody>
@@ -788,17 +929,17 @@
 							<tr>
 								<td><strong>{d.name}</strong></td>
 								<td><code>{draftKey(d)}</code></td>
-								<td>{d.kind}{d.kind === 'tier' ? ` · level ${d.level}` : ''}</td>
+								<td>{kindText(d.kind, d.level)}</td>
 								<td>{terms(input)}</td>
 								<td class="row actions">
 									<button
 										class="small"
 										onclick={() =>
 											(editor = { draft: d, creating: true, target: 'draft', index: i })}
-										>Edit</button
+										>{t('dashboard.editItem')}</button
 									>
 									<button class="small" onclick={() => productForm.items.splice(i, 1)}
-										>Remove</button
+										>{t('dashboard.removeItem')}</button
 									>
 								</td>
 							</tr>
@@ -813,8 +954,12 @@
 			</ul>
 		{/if}
 		<div class="row">
-			<button class="primary" onclick={createProduct} disabled={!!busy}>Create product</button>
-			<button class="ghost" onclick={() => (view = 'merchant')} disabled={!!busy}>Cancel</button>
+			<button class="primary" onclick={createProduct} disabled={!!busy}
+				>{t('dashboard.createProduct')}</button
+			>
+			<button class="ghost" onclick={() => (view = 'merchant')} disabled={!!busy}
+				>{t('dashboard.cancelProduct')}</button
+			>
 		</div>
 	{:else if view === 'product' && detail && merchant}
 		<button class="back" onclick={() => (view = 'merchant')}>← @{handle}</button>
@@ -822,43 +967,43 @@
 			<h2>{detail.record.name || detail.record.key}</h2>
 			<div class="small">
 				<code class="ref">{productRef}</code>
-				<span class="muted">· id</span>
+				<span class="muted">{t('dashboard.productIdLabel')}</span>
 				<code class="break">{detail.productId}</code>
 				<button class="linklike" onclick={() => copy(detail!.productId, 'id')}
-					>{copied === 'id' ? 'copied' : 'copy'}</button
+					>{copied === 'id' ? t('dashboard.copiedId') : t('dashboard.copyId')}</button
 				>
 			</div>
 			<div class="row stats">
 				<div>
-					<div class="big">${earned(detail.stats)}</div>
-					<div class="muted small">earned</div>
+					<div class="big">{earned(detail.stats)}</div>
+					<div class="muted small">{t('dashboard.statEarned')}</div>
 				</div>
 				<div>
-					<div class="big">${usd(detail.stats.revenue, dec)}</div>
-					<div class="muted small">paid by customers</div>
+					<div class="big">{money(detail.stats.revenue, dec)}</div>
+					<div class="muted small">{t('dashboard.statPaidByCustomers')}</div>
 				</div>
 				<div>
-					<div class="big">{detail.stats.payments}</div>
-					<div class="muted small">payments</div>
+					<div class="big">{number(detail.stats.payments)}</div>
+					<div class="muted small">{t('dashboard.statPayments')}</div>
 				</div>
 				<div>
-					<div class="big">{detail.stats.customers}</div>
-					<div class="muted small">customers</div>
+					<div class="big">{number(detail.stats.customers)}</div>
+					<div class="muted small">{t('dashboard.statCustomers')}</div>
 				</div>
 			</div>
 		</div>
 
 		<div class="card stack">
-			<h3>Give this to your agent</h3>
+			<h3>{t('dashboard.agentTitle')}</h3>
 			<pre class="prompt">{prompt}</pre>
 			<button onclick={() => copy(prompt, 'prompt')}
-				>{copied === 'prompt' ? 'Copied' : 'Copy prompt'}</button
+				>{copied === 'prompt' ? t('dashboard.copied') : t('dashboard.copyPrompt')}</button
 			>
 		</div>
 
 		<div class="card stack">
 			<div class="row between">
-				<h3>Items</h3>
+				<h3>{t('dashboard.itemsTitle')}</h3>
 				<button
 					onclick={() =>
 						(editor = {
@@ -872,15 +1017,19 @@
 							creating: true,
 							target: 'chain'
 						})}
-					disabled={!isOwner || !!busy || detail.items.length >= 32}>Add item</button
+					disabled={!isOwner || !!busy || detail.items.length >= 32}
+					>{t('dashboard.addItem')}</button
 				>
 			</div>
 			<div class="table-wrap">
 				<table>
 					<thead
 						><tr
-							><th>Item</th><th>Key</th><th>Kind</th><th>Price</th><th>Sales</th><th>On sale</th><th
-							></th></tr
+							><th>{t('dashboard.colItem')}</th><th>{t('dashboard.colKey')}</th><th
+								>{t('dashboard.colKind')}</th
+							><th>{t('dashboard.colPrice')}</th><th>{t('dashboard.colSales')}</th><th
+								>{t('dashboard.colOnSale')}</th
+							><th></th></tr
 						></thead
 					>
 					<tbody>
@@ -888,17 +1037,17 @@
 							<tr>
 								<td>{item.name}</td>
 								<td><code>{item.key}</code></td>
-								<td
-									>{KIND_NAME[item.kind]}{KIND_NAME[item.kind] === 'tier'
-										? ` · level ${item.level}`
-										: ''}</td
-								>
+								<td>{kindText(KIND_NAME[item.kind], item.level)}</td>
 								<td>{terms(item)}</td>
 								<td
-									>{item.stats.payments} · ${usd(item.stats.revenue, dec)} · {item.stats.customers}
-									{item.stats.customers === 1 ? 'customer' : 'customers'}</td
+									>{t('dashboard.itemSales', {
+										count: item.stats.customers,
+										payments: number(item.stats.payments),
+										revenue: money(item.stats.revenue, dec),
+										customers: number(item.stats.customers)
+									})}</td
 								>
-								<td>{item.active ? 'yes' : 'no'}</td>
+								<td>{item.active ? t('dashboard.onSaleYes') : t('dashboard.onSaleNo')}</td>
 								<td class="row actions">
 									<button
 										class="small"
@@ -908,15 +1057,18 @@
 												creating: false,
 												target: 'chain'
 											})}
-										disabled={!isOwner || !!busy}>Edit</button
+										disabled={!isOwner || !!busy}>{t('dashboard.editItem')}</button
 									>
 									<button
 										class="small"
 										onclick={() => toggleItem(item)}
-										disabled={!isOwner || !!busy}>{item.active ? 'Stop selling' : 'Sell'}</button
+										disabled={!isOwner || !!busy}
+										>{item.active ? t('dashboard.stopSelling') : t('dashboard.sell')}</button
 									>
 									<button class="small" onclick={() => copy(checkoutLink(item.key), item.key)}
-										>{copied === item.key ? 'Copied' : 'Checkout link'}</button
+										>{copied === item.key
+											? t('dashboard.copied')
+											: t('dashboard.checkoutLink')}</button
 									>
 								</td>
 							</tr>
@@ -924,32 +1076,33 @@
 					</tbody>
 				</table>
 			</div>
-			<p class="small muted">
-				Items can be stopped and resumed, never deleted. Kind and key never change.
-			</p>
+			<p class="small muted">{t('dashboard.itemsFootnote')}</p>
 		</div>
 
 		<div class="card stack">
-			<h3>Name</h3>
+			<h3>{t('dashboard.nameTitle')}</h3>
 			<div class="row">
 				<input class="grow" bind:value={rename} maxlength="64" disabled={!isOwner} />
 				<button
 					onclick={renameProduct}
 					disabled={!isOwner || !!busy || !rename.trim() || rename.trim() === detail.record.name}
-					>Rename</button
+					>{t('dashboard.rename')}</button
 				>
 			</div>
 		</div>
 
 		<div class="card stack">
-			<h3>Latest payments</h3>
-			{#if receipts.length === 0}<p class="muted">None yet.</p>{/if}
+			<h3>{t('dashboard.paymentsTitle')}</h3>
+			{#if receipts.length === 0}<p class="muted">{t('dashboard.noPayments')}</p>{/if}
 			{#if receipts.length}
 				<div class="table-wrap">
 					<table class="small">
 						<thead
 							><tr
-								><th>When</th><th>Item</th><th>Type</th><th>For</th><th>Paid</th><th>You got</th
+								><th>{t('dashboard.colWhen')}</th><th>{t('dashboard.colPaymentItem')}</th><th
+									>{t('dashboard.colType')}</th
+								><th>{t('dashboard.colFor')}</th><th>{t('dashboard.colPaid')}</th><th
+									>{t('dashboard.colYouGot')}</th
 								></tr
 							></thead
 						>
@@ -958,18 +1111,24 @@
 								{@const it = detail.items.find((i) => i.itemId === r.order.itemId)}
 								{@const kind = KIND_NAME[r.order.kind]}
 								<tr>
-									<td>{new Date(r.order.paidAt * 1000).toLocaleString()}</td>
+									<td>{date(r.order.paidAt, PAID_AT)}</td>
 									<td
-										>{it?.name ?? '—'}{kind === 'tier'
-											? ` × ${r.order.units} mo`
+										>{kind === 'tier'
+											? t('dashboard.paymentItemTier', {
+													item: it?.name ?? '—',
+													units: number(r.order.units)
+												})
 											: kind === 'pack'
-												? ` × ${r.order.units}`
-												: ''}</td
+												? t('dashboard.paymentItemPack', {
+														item: it?.name ?? '—',
+														units: number(r.order.units)
+													})
+												: (it?.name ?? '—')}</td
 									>
-									<td>{kind === 'tier' ? ACTION_NAME[r.order.action] : kind}</td>
+									<td>{paymentType(kind, r.order.action)}</td>
 									<td class="mono">{shortAddress(r.order.beneficiary)}</td>
-									<td>${usd(r.order.amount, dec)}</td>
-									<td>${usd(quote('pack', r.order.amount, 1, dec).net, dec)}</td>
+									<td>{money(r.order.amount, dec)}</td>
+									<td>{money(quote('pack', r.order.amount, 1, dec).net, dec)}</td>
 								</tr>
 							{/each}
 						</tbody>

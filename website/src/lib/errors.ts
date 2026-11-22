@@ -4,72 +4,71 @@ import { BaseError, decodeErrorResult, toFunctionSelector, type Hex } from 'viem
 import { WalletRequestError } from './dapp/link';
 import { ApiError } from './api';
 import { sub3Abi } from './contract';
+import { minPrice } from './format';
+import { money, t } from './i18n/index';
+import { OUTCOME_UNKNOWN } from './walletpair/wallet';
 
-/** Sub3Checkout custom errors (and the token's), by name. contract.test.ts checks them against the ABI. */
-export const CONTRACT_ERRORS: Record<string, string> = {
-	ZeroAddress: 'An address is missing.',
-	UnsupportedDecimals: 'This token is not supported: it must have 6 to 18 decimals.',
-	NotTreasury: 'Only the sub3 treasury can initialize this deployment.',
-	AlreadyInitialized: 'This deployment is already initialized.',
-	NotInitialized: 'sub3 is not open on this network yet. Try again later.',
-	InvalidKey:
-		'Use 1–32 lowercase letters, digits or hyphens (handles: 3–32), not starting or ending with a hyphen.',
-	NameTooLong: 'Names can be at most 64 bytes.',
-	UrlTooLong: 'The website address can be at most 200 bytes.',
-	HandleTaken: 'This handle is already registered. Choose another one.',
-	UnknownMerchant: 'This merchant does not exist.',
-	NotMerchantOwner: 'Only the wallet that owns this merchant can change it.',
-	NotPendingOwner: 'This wallet has no pending transfer of this merchant to accept.',
-	ProductExists: 'This merchant already has a product with this key.',
-	UnknownProduct: 'This product does not exist.',
-	InvalidItem:
-		'This item is not valid: tiers need a level, packs need credits, lifetime items need neither.',
-	DuplicateItem: 'Item keys must be unique within a product.',
-	TooManyItems: 'A product can have at most 32 items.',
-	WrongKind: 'An item’s kind cannot change, and this checkout does not match the item’s kind.',
-	PriceTooLow: 'The minimum price is $0.10.',
-	UnknownItem: 'This item does not exist.',
-	ItemInactive: 'This item is no longer on sale.',
-	TermsChanged:
-		'The price or credits changed since this page loaded. Check the new terms and pay again.',
-	InvalidUnits: 'Choose between 1 and 120 months or packs.',
-	PaymentOverflow: 'The payment amount is too large.',
-	ZeroOrderId: 'The payment has no order id. Reload the page and try again.',
-	OrderUsed: 'This payment already went through.',
-	TierMismatch:
-		'Another tier is running for this account (someone may have just paid for it). Nothing was charged. The page now shows what can be done: renew it, upgrade to a higher level, or switch after it ends.',
-	NoActiveMembership: 'There is no running membership to upgrade. Buy the tier instead.',
-	NotAnUpgrade: 'An upgrade must be to a strictly higher level.',
-	MembershipChangedSinceQuote:
-		'Your membership changed while you were paying, and nothing was charged. The page now shows it as it is: check it and confirm again.',
-	AlreadyOwned: 'You already own this.',
-	ERC20InsufficientBalance: 'Not enough funds on this network.',
-	ERC20InsufficientAllowance: 'The approval was not enough. Try again.'
+/** Sub3Checkout custom errors (and the token's), by name: each one's message, in the current language.
+ *  contract.test.ts checks them against the ABI. */
+export const CONTRACT_ERRORS: Record<string, () => string> = {
+	ZeroAddress: () => t('errors.contractZeroAddress'),
+	UnsupportedDecimals: () => t('errors.contractUnsupportedDecimals'),
+	NotTreasury: () => t('errors.contractNotTreasury'),
+	AlreadyInitialized: () => t('errors.contractAlreadyInitialized'),
+	NotInitialized: () => t('errors.contractNotInitialized'),
+	InvalidKey: () => t('errors.contractInvalidKey'),
+	NameTooLong: () => t('errors.contractNameTooLong'),
+	UrlTooLong: () => t('errors.contractUrlTooLong'),
+	HandleTaken: () => t('errors.contractHandleTaken'),
+	UnknownMerchant: () => t('errors.contractUnknownMerchant'),
+	NotMerchantOwner: () => t('errors.contractNotMerchantOwner'),
+	NotPendingOwner: () => t('errors.contractNotPendingOwner'),
+	ProductExists: () => t('errors.contractProductExists'),
+	UnknownProduct: () => t('errors.contractUnknownProduct'),
+	InvalidItem: () => t('errors.contractInvalidItem'),
+	DuplicateItem: () => t('errors.contractDuplicateItem'),
+	TooManyItems: () => t('errors.contractTooManyItems'),
+	WrongKind: () => t('errors.contractWrongKind'),
+	PriceTooLow: () => t('errors.contractPriceTooLow', { price: money(minPrice(6), 6) }),
+	UnknownItem: () => t('errors.contractUnknownItem'),
+	ItemInactive: () => t('errors.contractItemInactive'),
+	TermsChanged: () => t('errors.contractTermsChanged'),
+	InvalidUnits: () => t('errors.contractInvalidUnits'),
+	PaymentOverflow: () => t('errors.contractPaymentOverflow'),
+	ZeroOrderId: () => t('errors.contractZeroOrderId'),
+	OrderUsed: () => t('errors.contractOrderUsed'),
+	TierMismatch: () => t('errors.contractTierMismatch'),
+	NoActiveMembership: () => t('errors.contractNoActiveMembership'),
+	NotAnUpgrade: () => t('errors.contractNotAnUpgrade'),
+	MembershipChangedSinceQuote: () => t('errors.contractMembershipChangedSinceQuote'),
+	AlreadyOwned: () => t('errors.contractAlreadyOwned'),
+	ERC20InsufficientBalance: () => t('errors.contractInsufficientBalance'),
+	ERC20InsufficientAllowance: () => t('errors.contractInsufficientAllowance')
 };
 
 /** API error codes (§2). */
-const API_CODES: Record<string, string> = {
-	unauthorized: 'Your session expired. Sign in again.',
-	forbidden: 'This is not allowed.',
-	unknown_merchant: 'This merchant does not exist.',
-	unknown_product: 'This product does not exist.',
-	unknown_item: 'This item does not exist in the product.',
-	unknown_order: 'This order does not exist.',
-	not_found: 'Not found.',
-	too_large: 'The request is too large.',
-	rate_limited: 'Too many requests. Wait a minute and try again.',
-	unavailable: 'The network could not be read right now. Try again in a moment.',
-	internal: 'sub3 had a problem. Try again in a moment.'
+const API_CODES: Record<string, () => string> = {
+	unauthorized: () => t('errors.apiUnauthorized'),
+	forbidden: () => t('errors.apiForbidden'),
+	unknown_merchant: () => t('errors.apiUnknownMerchant'),
+	unknown_product: () => t('errors.apiUnknownProduct'),
+	unknown_item: () => t('errors.apiUnknownItem'),
+	unknown_order: () => t('errors.apiUnknownOrder'),
+	not_found: () => t('errors.apiNotFound'),
+	too_large: () => t('errors.apiTooLarge'),
+	rate_limited: () => t('errors.apiRateLimited'),
+	unavailable: () => t('errors.apiUnavailable'),
+	internal: () => t('errors.apiInternal')
 };
 
-const WALLET: Record<number, string> = {
-	4001: 'You cancelled in your wallet.',
-	4100: 'Your wallet did not allow this account. Reconnect and try again.',
-	4200: 'Your wallet does not support this request.',
-	4900: 'The connection to your phone ended. Connect again.',
-	4901: 'Your wallet is on another network. Switch it and try again.',
-	4902: 'Your wallet does not know this network yet.',
-	[-32005]: 'Too many requests are waiting in your wallet. Finish or reject them first.'
+const WALLET: Record<number, () => string> = {
+	4001: () => t('errors.walletCancelled'),
+	4100: () => t('errors.walletAccountNotAllowed'),
+	4200: () => t('errors.walletUnsupported'),
+	4900: () => t('errors.walletPhoneDisconnected'),
+	4901: () => t('errors.walletOtherNetwork'),
+	4902: () => t('errors.walletUnknownNetwork'),
+	[-32005]: () => t('errors.walletTooManyWaiting')
 };
 
 const SELECTORS: [string, string][] = sub3Abi.flatMap((e) =>
@@ -114,26 +113,29 @@ export function friendly(error: unknown): string {
 		// Preserve the wallet's explanation and recovery steps instead of calling it unknown.
 		if (error.code === 4902 && error.message.trim()) return error.message;
 		if (error.code === -32602)
-			return `The wallet rejected ${error.method ?? 'the request'} because its parameters were not accepted. ${error.message}`;
+			return error.method
+				? t('errors.walletRejectedParams', { method: error.method, reason: error.message })
+				: t('errors.walletRejectedParamsUnnamed', { reason: error.message });
+		// sub3's own words for a request whose answer was lost (wallet.ts), compared as they are sent.
+		if (error.message === OUTCOME_UNKNOWN) return t('errors.walletOutcomeUnknown');
 		const name = contractErrorName(error);
-		if (name) return CONTRACT_ERRORS[name] ?? error.message;
-		return WALLET[error.code] ?? error.message;
+		if (name) return CONTRACT_ERRORS[name]?.() ?? error.message;
+		return WALLET[error.code]?.() ?? error.message;
 	}
 	if (error instanceof ApiError) {
 		if (error.code === 'bad_request') return error.message;
-		if (API_CODES[error.code]) return API_CODES[error.code];
-		if (error.status === 429) return API_CODES.rate_limited;
-		if (error.status >= 500) return API_CODES.unavailable;
+		if (API_CODES[error.code]) return API_CODES[error.code]();
+		if (error.status === 429) return API_CODES.rate_limited();
+		if (error.status >= 500) return API_CODES.unavailable();
 		return error.message;
 	}
 	const name = contractErrorName(error);
-	if (name && CONTRACT_ERRORS[name]) return CONTRACT_ERRORS[name];
+	if (name && CONTRACT_ERRORS[name]) return CONTRACT_ERRORS[name]();
 	const message = (error as Error)?.message ?? String(error);
 	if (error instanceof BaseError) {
-		if (/insufficient funds/i.test(message)) return 'Not enough funds for the network fee.';
+		if (/insufficient funds/i.test(message)) return t('errors.networkFeeFunds');
 		return error.shortMessage;
 	}
-	if (/Failed to fetch|NetworkError|Load failed/i.test(message))
-		return 'Could not reach sub3. Check your connection.';
+	if (/Failed to fetch|NetworkError|Load failed/i.test(message)) return t('errors.unreachable');
 	return message;
 }

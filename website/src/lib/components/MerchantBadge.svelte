@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A merchant's identity: logo and verified domain only when sub3 verified the domain (INTERFACES.md §4).
 	import type { Merchant } from '../api';
+	import { t } from '#lib/i18n/index.ts';
 
 	let { merchant }: { merchant: Merchant } = $props();
 	let logoFailed = $state(false);
@@ -22,11 +23,11 @@
 	<div class="who">
 		<strong class="handle">@{merchant.handle}</strong>
 		{#if merchant.verified}
-			<span class="domain good" title="sub3 verified that this merchant controls this domain"
+			<span class="domain good" title={t('wallet.merchantVerifiedTitle')}
 				>{merchant.verified.domain} ✓</span
 			>
 		{:else}
-			<span class="domain muted">domain not verified</span>
+			<span class="domain muted">{t('wallet.merchantUnverified')}</span>
 		{/if}
 	</div>
 </div>

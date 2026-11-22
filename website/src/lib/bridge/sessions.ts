@@ -8,6 +8,7 @@ import { chainOf } from '../walletpair/networks/evm';
 import type { ConnectParams, Request, Response } from '../walletpair/protocol';
 import { ReferenceWallet, emptyStore, type WalletStore } from '../walletpair/wallet';
 import { injectedSigner, currentChain, type InjectedSigner } from './injected';
+import { t, type Key } from '../i18n/index';
 
 const STORAGE_KEY = 'sub3.bridge.sessions.v1';
 
@@ -63,17 +64,19 @@ function persist(sessions: Saved[]): void {
 	}
 }
 
-const METHOD_LABELS: Record<string, string> = {
-	personal_sign: 'Sign a message',
-	eth_signTypedData_v4: 'Sign typed data',
-	eth_sendTransaction: 'Send a transaction',
-	wallet_sendCalls: 'Send a batch of calls',
-	wallet_switchEthereumChain: 'Switch network',
-	wallet_addEthereumChain: 'Add a network'
+/** What a request asks the wallet for, for people (wallet.method*); an unknown method shows as its name. */
+const METHOD_LABELS: Record<string, Key> = {
+	personal_sign: 'wallet.methodPersonalSign',
+	eth_signTypedData_v4: 'wallet.methodSignTypedData',
+	eth_sendTransaction: 'wallet.methodSendTransaction',
+	wallet_sendCalls: 'wallet.methodSendCalls',
+	wallet_switchEthereumChain: 'wallet.methodSwitchChain',
+	wallet_addEthereumChain: 'wallet.methodAddChain'
 };
 
 export function describe(method: string): string {
-	return METHOD_LABELS[method] ?? method;
+	const key = Object.hasOwn(METHOD_LABELS, method) ? METHOD_LABELS[method] : undefined;
+	return key ? t(key) : method;
 }
 
 /** Events: `change` (sessions or their states), `activity`, `prompt` (a connection waits for the user). */

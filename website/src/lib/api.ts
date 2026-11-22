@@ -3,6 +3,7 @@
 
 import { API, ENVIRONMENT } from './config';
 import type { Kind } from './format';
+import { t } from './i18n/index';
 
 type Hex = `0x${string}`;
 
@@ -235,7 +236,7 @@ export function network(): Promise<Network> {
 	networkPromise ??= call<Network>('/v1/network', { signal: AbortSignal.timeout(15_000) })
 		.then(async (n) => {
 			if (n.environment && n.environment !== 'local' && n.environment !== ENVIRONMENT) {
-				throw new ApiError(503, 'The site and API environments do not match.', 'unavailable');
+				throw new ApiError(503, t('errors.apiEnvironmentMismatch'), 'unavailable');
 			}
 			// Amounts are never assumed to have 6 decimals: an API without the field is answered by the token.
 			if (typeof n.decimals !== 'number') n.decimals = await tokenDecimals(n);
@@ -263,7 +264,7 @@ async function tokenDecimals(n: Pick<Network, 'chainId' | 'token'>): Promise<num
 	const body = (await response.json()) as { result?: string };
 	const decimals = Number(BigInt(body.result || '0x0'));
 	if (!body.result || decimals < 6 || decimals > 18)
-		throw new ApiError(502, 'Could not read the token’s decimals.', 'unavailable');
+		throw new ApiError(502, t('errors.apiTokenDecimals'), 'unavailable');
 	return decimals;
 }
 

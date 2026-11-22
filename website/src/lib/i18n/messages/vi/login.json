@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Đăng nhập · sub3",
+	"title": "Đăng nhập bằng ví",
+	"intro": "Không giao dịch, không mất phí. Bạn chỉ ký một tin nhắn.",
+	"signingTitle": "Ký tin nhắn",
+	"signingDetail": "Xác nhận trong ví ({address}).",
+	"doneTitle": "Đã đăng nhập",
+	"returning": "Đang quay lại {origin}…",
+	"cancel": "Hủy",
+	"foot": "Khóa của bạn luôn nằm trong ví. sub3 chỉ thấy địa chỉ ví của bạn."
+}

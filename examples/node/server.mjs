@@ -1,6 +1,7 @@
 // A small app that sells with sub3, on plain node:http (the routes are in app.mjs; the same calls fit Express,
 // Next.js or SvelteKit). For Cloudflare Workers see ../cloudflare.
 import { createServer } from 'node:http';
+import { readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,15 @@ const FILES = {
 	'/': ['index.html', 'text/html'],
 	'/app.js': ['app.js', 'text/javascript'],
 	'/sub3.js': ['sub3.js', 'text/javascript'],
-	'/logo.svg': ['logo.svg', 'image/svg+xml']
+	'/logo.svg': ['logo.svg', 'image/svg+xml'],
+	// The page's languages (public/i18n.js)
+	'/i18n.js': ['i18n.js', 'text/javascript'],
+	...Object.fromEntries(
+		readdirSync(new URL('./public/messages/', import.meta.url)).map((file) => [
+			`/messages/${file}`,
+			[`messages/${file}`, file.endsWith('.json') ? 'application/json' : 'text/javascript']
+		])
+	)
 };
 
 export function app(config) {

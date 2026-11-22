@@ -20,6 +20,7 @@
 	import { signInMessage, messageHex } from '#lib/siwe.ts';
 	import { shortAddress } from '#lib/format.ts';
 	import { friendly } from '#lib/errors.ts';
+	import { t } from '#lib/i18n/index.ts';
 
 	let site: SiteContext | undefined = $state();
 	let error = $state('');
@@ -82,7 +83,7 @@
 	}
 </script>
 
-<svelte:head><title>Sign in · sub3</title></svelte:head>
+<svelte:head><title>{t('login.pageTitle')}</title></svelte:head>
 
 <main class="narrow">
 	<div class="brand"><Logo size={22} /></div>
@@ -95,16 +96,18 @@
 				site={declaration?.verified ? declaration : undefined}
 			/>
 			{#if step === 'connect'}
-				<h2>Sign in with your wallet</h2>
-				<p class="muted small">No transaction and no cost: you only sign a message.</p>
+				<h2>{t('login.title')}</h2>
+				<p class="muted small">{t('login.intro')}</p>
 				<ConnectWallet origin={site.origin} purpose="sign in" onlinked={linked} />
 			{:else if step === 'signing'}
-				<h2>Sign the message</h2>
-				<p class="muted">Confirm in your wallet ({shortAddress(address)}).</p>
+				<h2>{t('login.signingTitle')}</h2>
+				<p class="muted">{t('login.signingDetail', { address: shortAddress(address) })}</p>
 				<div class="skeleton" style="height:4px"></div>
 			{:else}
-				<h2 class="good">Signed in</h2>
-				<p class="muted">Returning to <span class="origin">{site.origin}</span>…</p>
+				<!-- One sentence; the site's origin goes in its own element where the message has {origin}. -->
+				{@const [before, after] = t('login.returning').split('{origin}')}
+				<h2 class="good">{t('login.doneTitle')}</h2>
+				<p class="muted">{before}<span class="origin">{site.origin}</span>{after}</p>
 			{/if}
 		{:else if !error}
 			<div class="skeleton" style="height:18px;width:50%"></div>
@@ -114,10 +117,12 @@
 	</div>
 
 	{#if site && step !== 'done'}
-		<button class="ghost block cancel" onclick={() => site?.cancel('cancelled')}>Cancel</button>
+		<button class="ghost block cancel" onclick={() => site?.cancel('cancelled')}
+			>{t('login.cancel')}</button
+		>
 	{/if}
 	{#if site}<PhoneStatus link={current} origin={site.origin} onrelink={linked} />{/if}
-	<p class="foot small faint">Your keys stay in your wallet. sub3 only sees your address.</p>
+	<p class="foot small faint">{t('login.foot')}</p>
 </main>
 
 <style>

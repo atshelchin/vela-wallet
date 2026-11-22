@@ -2,6 +2,7 @@
 // is asked (Sub3Checkout._checkKey, _setItem).
 
 import type { ItemInput, ItemRecord } from './contract';
+import { money, normalizeAmount, number, t } from './i18n/index';
 import {
 	byteLength,
 	isAddress,
@@ -55,6 +56,10 @@ export function draftFromItem(item: ItemRecord, decimals: number): ItemDraft {
 	};
 }
 
+/** The price typed in the draft, in token units: "5,50" is read as 5.50 where the comma is the decimal separator. */
+export const draftPrice = (d: ItemDraft, decimals: number) =>
+	parseUsd(normalizeAmount(d.price), decimals);
+
 /** The item's key: as typed, or derived from its name. */
 export const draftKey = (d: ItemDraft) => d.key.trim() || slugKey(d.name);
 
@@ -65,7 +70,7 @@ export function itemInput(d: ItemDraft, decimals: number): ItemInput {
 	return {
 		kind: KIND_VALUE[d.kind],
 		level: d.kind === 'tier' ? Number(d.level) : 0,
-		price: parseUsd(d.price, decimals) ?? 0n,
+		price: draftPrice(d, decimals) ?? 0n,
 		credits: d.kind === 'pack' ? BigInt(d.credits) : 0n,
 		active: d.active,
 		key: draftKey(d),
@@ -76,30 +81,29 @@ export function itemInput(d: ItemDraft, decimals: number): ItemInput {
 export function itemIssues(
 	d: ItemDraft,
 	decimals: number,
-	label = d.name.trim() || 'Item'
+	label = d.name.trim() || t('dashboard.issueItemFallback')
 ): string[] {
 	const issues: string[] = [];
 	const key = draftKey(d);
 	const name = d.name.trim();
 	if (!name || byteLength(name) > MAX_NAME_BYTES)
-		issues.push(`${label}: enter a name of 1–64 bytes.`);
-	if (!isValidKey(key))
-		issues.push(
-			`${label}: the key must be 1–32 lowercase letters, digits or hyphens, not starting or ending with a hyphen.`
-		);
-	const price = parseUsd(d.price, decimals);
+		issues.push(t('dashboard.issueItemName', { item: label }));
+	if (!isValidKey(key)) issues.push(t('dashboard.issueItemKey', { item: label }));
+	const price = draftPrice(d, decimals);
 	if (price === null || price < minPrice(decimals) || price >= MAX_U96)
-		issues.push(`${label}: enter a price of at least $0.10.`);
+		issues.push(
+			t('dashboard.issueItemPrice', { item: label, min: money(minPrice(decimals), decimals) })
+		);
 	if (d.kind === 'tier') {
 		const level = Number(d.level);
 		if (!Number.isInteger(level) || level < 1 || level > 65535)
-			issues.push(`${label}: the level must be a whole number from 1 to 65535.`);
+			issues.push(t('dashboard.issueItemLevel', { item: label }));
 	}
 	if (
 		d.kind === 'pack' &&
 		!(/^\d{1,29}$/.test(d.credits) && BigInt(d.credits) > 0n && BigInt(d.credits) < MAX_U96)
 	)
-		issues.push(`${label}: credits per pack must be a positive whole number.`);
+		issues.push(t('dashboard.issueItemCredits', { item: label }));
 	return issues;
 }
 
@@ -114,41 +118,39 @@ export const productKey = (p: ProductDraft) => p.key.trim() || slugKey(p.name);
 export function productIssues(p: ProductDraft, decimals: number): string[] {
 	const issues: string[] = [];
 	const name = p.name.trim();
-	if (!name || byteLength(name) > MAX_NAME_BYTES)
-		issues.push('Enter a product name of 1–64 bytes.');
-	if (!isValidKey(productKey(p)))
-		issues.push(
-			'The product key must be 1–32 lowercase letters, digits or hyphens, not starting or ending with a hyphen.'
-		);
-	if (p.items.length > MAX_ITEMS) issues.push('A product can have at most 32 items.');
+	if (!name || byteLength(name) > MAX_NAME_BYTES) issues.push(t('dashboard.issueProductName'));
+	if (!isValidKey(productKey(p))) issues.push(t('dashboard.issueProductKey'));
+	if (p.items.length > MAX_ITEMS) issues.push(t('dashboard.issueTooManyItems'));
 	p.items.forEach((d, i) =>
-		issues.push(...itemIssues(d, decimals, d.name.trim() || `Item ${i + 1}`))
+		issues.push(
+			...itemIssues(
+				d,
+				decimals,
+				d.name.trim() || t('dashboard.issueItemNumbered', { n: number(i + 1) })
+			)
+		)
 	);
 	const keys = p.items.map(draftKey);
-	if (new Set(keys).size !== keys.length)
-		issues.push('Item keys must be unique within the product.');
+	if (new Set(keys).size !== keys.length) issues.push(t('dashboard.issueDuplicateKeys'));
 	return issues;
 }
 
 /** Why a handle cannot be registered, or null. */
 export function handleIssue(handle: string): string | null {
-	return isValidHandle(handle)
-		? null
-		: 'A handle is 3–32 lowercase letters, digits or hyphens, not starting or ending with a hyphen.';
+	return isValidHandle(handle) ? null : t('dashboard.issueHandle');
 }
 
 /** Why a merchant website cannot be used, or null. Empty is allowed (no verification). In local development
  *  (`local`) a site on http://localhost or 127.0.0.1 is allowed too, so its logo can be verified before deploying. */
 export function urlIssue(url: string, local = false): string | null {
 	if (!url) return null;
-	if (byteLength(url) > MAX_URL_BYTES) return 'The website address can be at most 200 bytes.';
+	if (byteLength(url) > MAX_URL_BYTES) return t('dashboard.issueUrlTooLong');
 	try {
 		const u = new URL(url);
 		const loopback = u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname);
-		if (u.protocol !== 'https:' && !(local && loopback))
-			return 'The website must start with https:// to be verified.';
+		if (u.protocol !== 'https:' && !(local && loopback)) return t('dashboard.issueUrlHttps');
 	} catch {
-		return 'Enter a full website address, such as https://acme.com.';
+		return t('dashboard.issueUrlInvalid');
 	}
 	return null;
 }
@@ -160,8 +162,8 @@ export function payToIssue(
 	contracts: (string | null | undefined)[] = []
 ): string | null {
 	if (!isAddress(payTo) || payTo.toLowerCase() === ZERO_ADDRESS)
-		return 'Enter a valid payout address.';
+		return t('dashboard.issuePayToInvalid');
 	if (contracts.some((address) => address && address.toLowerCase() === payTo.toLowerCase()))
-		return 'That is a sub3 contract or the stablecoin itself, not a wallet: payments sent there would be lost. Enter the address that should receive your payments.';
+		return t('dashboard.issuePayToContract');
 	return null;
 }

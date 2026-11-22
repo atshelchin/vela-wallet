@@ -41,16 +41,51 @@ export async function ensureChain(
 		);
 
 	const chainId = chainIdOf(target);
+	const add = network.addEthereumChain;
 	try {
 		await link.request('wallet_switchEthereumChain', [{ chainId }]);
 	} catch (error) {
-		if (!(error instanceof WalletRequestError) || error.code !== 4902 || !network.addEthereumChain)
-			throw error;
-		await link.request('wallet_addEthereumChain', [network.addEthereumChain]);
-		if (link.chain !== target) await link.request('wallet_switchEthereumChain', [{ chainId }]);
+		// Wallets say "I do not know this network" in many ways: 4902 (EIP-3326), MetaMask Mobile's -32603 with the
+		// 4902 inside, 4200, -32000 or a message alone. So every failed switch that is not the person's "no" adds the
+		// network (EIP-3085), then switches; a wallet that knew it already just switches.
+		if (!add || !mayAddAfter(error)) throw error;
+		try {
+			await link.request('wallet_addEthereumChain', [add]);
+			if (!(await arrived(link, target)))
+				await link.request('wallet_switchEthereumChain', [{ chainId }]);
+		} catch (failed) {
+			if (!mayAddAfter(failed)) throw failed;
+			// Some wallets cannot add networks, or answer the add without adding it: what to enter by hand.
+			const rpc = Array.isArray(add.rpcUrls) ? String(add.rpcUrls[0] ?? '') : '';
+			throw new WalletRequestError(
+				failed instanceof WalletRequestError ? failed.code : -32603,
+				`Your wallet could not add ${network.name}. Add it in your wallet by hand (network ${network.name}, chain ID ${network.chainId}${rpc ? `, RPC ${rpc}` : ''}), switch to it, and try again.`,
+				failed instanceof WalletRequestError ? failed.method : undefined,
+				true
+			);
+		}
 	}
-	if (link.chain !== target)
+	if (!(await arrived(link, target)))
 		throw new Error(`Switch your wallet to ${network.name} and try again.`);
+}
+
+/** Whether a failed wallet request may be followed by adding the network: not when the person said no (4001), a
+ *  request is already waiting in the wallet (-32002), the wallet is not connected or authorized (4100, 4900), or
+ *  sub3 already wrote what happened (e.g. "Vela was closed.", or the phone left before answering). */
+function mayAddAfter(error: unknown): boolean {
+	return (
+		error instanceof WalletRequestError &&
+		!error.forPerson &&
+		error.message !== OUTCOME_UNKNOWN &&
+		![4001, -32002, 4100, 4900].includes(error.code)
+	);
+}
+
+/** Whether the wallet is on `target`, waiting a moment for wallets that report the new network after answering. */
+async function arrived(link: WalletLink, target: string): Promise<boolean> {
+	for (let i = 0; i < 10 && link.chain !== target; i++)
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	return link.chain === target;
 }
 
 export async function waitForReceipt(network: Network, hash: Hex): Promise<void> {

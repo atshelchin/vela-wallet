@@ -3,6 +3,7 @@ import { loadEnv, type Plugin } from 'vite';
 import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { ANALYTICS_ORIGIN, countsVisitors } from './src/lib/analytics.ts';
 
 export default defineConfig(({ mode, command }) => {
 	const env = loadEnv(mode, process.cwd(), 'PUBLIC_');
@@ -30,6 +31,8 @@ export default defineConfig(({ mode, command }) => {
 	// CSP host sources, e.g. https://sub3.dev and wss://sub3.dev (typed as Kit's CSP source strings).
 	type HostSource = `${string}://${string}.${string}`;
 	const apiSources = [api.origin, ws] as HostSource[];
+	// The real site loads its visitor statistics from here and reports to it (src/lib/analytics.ts).
+	const analyticsSources = countsVisitors(site.href) ? [ANALYTICS_ORIGIN as HostSource] : [];
 
 	const localWalletGuard: Plugin = {
 		name: 'sub3-local-wallet',
@@ -77,16 +80,17 @@ export default defineConfig(({ mode, command }) => {
 				adapter: adapter(),
 				paths: { base },
 				// sub3.dev's pages talk to the user's wallet: no script but our own, and nothing to connect to but the
-				// API and relay. 'wasm-unsafe-eval' lets the transport compile its WebAssembly.
+				// API and relay. 'wasm-unsafe-eval' lets the transport compile its WebAssembly. The one exception is
+				// the visitor statistics on the real site: that host's script runs on every page, the hosted ones too.
 				csp: {
 					mode: 'hash',
 					directives: {
 						'default-src': ['self'],
-						'script-src': ['self', 'wasm-unsafe-eval'],
+						'script-src': ['self', 'wasm-unsafe-eval', ...analyticsSources],
 						'style-src': ['self', 'unsafe-inline'],
 						// Verified merchant logos come from the API (https:, or a local API over http).
 						'img-src': ['self', 'data:', 'https:', api.origin as HostSource],
-						'connect-src': ['self', ...apiSources],
+						'connect-src': ['self', ...apiSources, ...analyticsSources],
 						'font-src': ['self'],
 						'object-src': ['none'],
 						'base-uri': ['none'],

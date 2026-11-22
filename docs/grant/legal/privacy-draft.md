@@ -15,12 +15,14 @@ Last updated: [TODO]
 | Session tokens | Issued by sub3 | Valid 7 days; we do not store them |
 | IP address and request metadata | Our hosting provider (Cloudflare) | Rate limiting, abuse prevention and operations; [TODO: retention] |
 | Data in your browser | localStorage / sessionStorage on sub3.dev | Wallet pairing and retry-safe checkout; it stays in your browser |
+| Page visits: the page's address with its parameters (on checkout links these name the product and may name a wallet address), the referring page, language, screen size, and a random visitor ID kept in your browser | The statistics script on every page of sub3.dev (Rybbit, at tj.appsdata.org) | To count visits; no session recording; [TODO: who operates the server, retention] |
 
 We do **not** collect names, emails, or payment card data, use advertising trackers, or sell data.
 
 ## Third parties
 
-Cloudflare (hosting), RPC providers such as Alchemy (reading the blockchain), and the wallet you choose. [TODO: if
+Cloudflare (hosting), RPC providers such as Alchemy (reading the blockchain), the visitor statistics server
+(tj.appsdata.org), and the wallet you choose. [TODO: if
 Circle Wallets or Gateway are added (milestones M1–M2), describe what Circle processes.]
 
 ## Public blockchain data

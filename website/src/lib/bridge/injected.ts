@@ -2,7 +2,7 @@
 // provider (EIP-1193). Keys, confirmation, signing and broadcasting all stay in the wallet app; it also shows the
 // user what is signed, decoded from the bytes (WalletPair core §8).
 
-import type { Eip1193Provider } from '../eip6963';
+import { providerErrorCode, type Eip1193Provider } from '../eip6963';
 import { chainOf, evm } from '../walletpair/networks/evm';
 import { ErrorCode, type Json } from '../walletpair/protocol';
 import { WalletError, type Signer } from '../walletpair/wallet';
@@ -23,10 +23,12 @@ export interface InjectedSigner extends Signer {
 }
 
 function asWalletError(error: unknown): WalletError {
-	const e = error as { code?: unknown; message?: unknown };
-	const code =
-		typeof e?.code === 'number' && Number.isInteger(e.code) ? e.code : ErrorCode.Internal;
-	return new WalletError(code, typeof e?.message === 'string' ? e.message : 'The wallet failed');
+	// A network the wallet does not know stays 4902 on its way to the DApp side, which then adds it.
+	const message = (error as { message?: unknown })?.message;
+	return new WalletError(
+		providerErrorCode(error),
+		typeof message === 'string' ? message : 'The wallet failed'
+	);
 }
 
 export async function currentChain(provider: Eip1193Provider): Promise<string> {

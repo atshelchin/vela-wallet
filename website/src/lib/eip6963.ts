@@ -6,6 +6,20 @@ export interface Eip1193Provider {
 	removeListener?(event: string, listener: (...args: unknown[]) => void): void;
 }
 
+const UNKNOWN_CHAIN =
+	/unrecognized chain|unknown chain|chain (id )?(is )?not (been )?(added|configured|supported)|try adding the chain|wallet_addEthereumChain/i;
+
+/** The EIP-1193 code of a provider's error. "This wallet does not know the network" is always 4902, also from the
+ *  wallets that report it otherwise: MetaMask Mobile answers -32603 with the 4902 in data.originalError, others
+ *  send the text alone. Only on 4902 does a payment add the network (EIP-3085) before switching to it. */
+export function providerErrorCode(error: unknown): number {
+	const e = error as { code?: unknown; message?: unknown; data?: unknown } | undefined;
+	const data = e?.data as { code?: unknown; originalError?: { code?: unknown } } | undefined;
+	if (e?.code === 4902 || data?.code === 4902 || data?.originalError?.code === 4902) return 4902;
+	if (typeof e?.message === 'string' && UNKNOWN_CHAIN.test(e.message)) return 4902;
+	return typeof e?.code === 'number' && Number.isInteger(e.code) ? e.code : -32603;
+}
+
 export interface ProviderDetail {
 	info: { uuid: string; name: string; icon: string; rdns: string };
 	provider: Eip1193Provider;

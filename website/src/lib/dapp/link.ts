@@ -6,7 +6,7 @@
 
 import { asset, resolve } from '$app/paths';
 import { RELAY } from '../config';
-import type { Eip1193Provider, ProviderDetail } from '../eip6963';
+import { providerErrorCode, type Eip1193Provider, type ProviderDetail } from '../eip6963';
 import { CallError, WalletPairClient } from '../walletpair/client';
 import { chainOf } from '../walletpair/networks/evm';
 import { namespaceRules } from '../walletpair/networks';
@@ -83,8 +83,12 @@ export async function browserLink(detail: ProviderDetail): Promise<WalletLink> {
 				params === undefined ? { method } : { method, params: JSON.parse(JSON.stringify(params)) };
 			return await provider.request(args);
 		} catch (error) {
-			const e = error as { code?: number; message?: string };
-			throw new WalletRequestError(e.code ?? -32603, e.message ?? 'The wallet failed', method);
+			const message = (error as { message?: unknown })?.message;
+			throw new WalletRequestError(
+				providerErrorCode(error),
+				typeof message === 'string' ? message : 'The wallet failed',
+				method
+			);
 		}
 	};
 	const accounts = ((await wrap('eth_requestAccounts')) as string[]).map((a) => a.toLowerCase());

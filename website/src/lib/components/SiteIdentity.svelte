@@ -3,6 +3,7 @@
 	// own /.well-known/sub3.json when that file names the product's merchant. The merchant is shown with the payee.
 	// Without an origin (a checkout opened directly, merchant not verified) it names the merchant's handle.
 	import type { SiteDeclaration } from '../api';
+	import { t } from '#lib/i18n/index.ts';
 
 	let {
 		origin,
@@ -35,7 +36,7 @@
 </div>
 {#if site && !site.verified}
 	<p class="note">
-		{host} does not list @{merchant} in its /.well-known/sub3.json. Payments still go only to @{merchant}.
+		{t('wallet.siteUnverified', { host, merchant })}
 	</p>
 {/if}
 

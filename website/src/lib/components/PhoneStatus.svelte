@@ -5,6 +5,7 @@
 	import Qr from './Qr.svelte';
 	import type { PhoneSession, WalletLink } from '../dapp/link';
 	import { friendly } from '../errors';
+	import { t } from '#lib/i18n/index.ts';
 
 	let {
 		link,
@@ -81,7 +82,7 @@
 {#if session}
 	<button class="pill status" class:ok={connected} onclick={() => (open = !connected || !open)}>
 		<span class="dot" class:on={connected}></span>
-		{connected ? 'Phone connected' : 'Phone offline'}
+		{connected ? t('wallet.statusConnected') : t('wallet.statusOffline')}
 	</button>
 {/if}
 
@@ -98,32 +99,30 @@
 		aria-labelledby="phone-title"
 	>
 		{#if pairing}
-			<h3 id="phone-title">Pair a phone</h3>
+			<h3 id="phone-title">{t('wallet.pairTitle')}</h3>
 			{#if newPairingUrl}
 				<Qr value={newPairingUrl} size={208} />
 				<p class="small muted center">
-					Scan with your wallet app's scanner, then confirm on the phone.
+					{t('wallet.pairScan')}
 				</p>
 			{:else}
-				<p class="muted">Confirm on your phone…</p>
+				<p class="muted">{t('wallet.pairConfirm')}</p>
 			{/if}
 		{:else}
-			<h3 id="phone-title">Your phone is not connected</h3>
+			<!-- One sentence; the address goes in its own element where the message has {url}. -->
+			{@const [before, after] = t('wallet.offlineScan').split('{url}')}
+			<h3 id="phone-title">{t('wallet.offlineTitle')}</h3>
 			<p class="small muted">
-				{phone.waiting > 0
-					? 'A request is waiting for it. Reopen sub3 connect in your wallet app and it continues where it stopped.'
-					: 'Reopen sub3 connect in your wallet app to continue.'}
+				{phone.waiting > 0 ? t('wallet.offlineWaiting') : t('wallet.offlineIdle')}
 			</p>
 			<Qr value={session.resumeUrl} size={184} />
 			<p class="small muted center">
-				Scan with the wallet app's scanner, or open <span class="mono"
-					>{session.resumeUrl.replace(/^https?:\/\//, '')}</span
-				> in its browser.
+				{before}<span class="mono">{session.resumeUrl.replace(/^https?:\/\//, '')}</span>{after}
 			</p>
 			<div class="row between">
-				<button class="ghost small" onclick={pairAnother}>Pair a different phone</button>
+				<button class="ghost small" onclick={pairAnother}>{t('wallet.offlinePairAnother')}</button>
 				<button class="small" onclick={() => ((open = false), (dismissedAt = Date.now()))}
-					>Close</button
+					>{t('wallet.offlineClose')}</button
 				>
 			</div>
 		{/if}

@@ -1,0 +1,11 @@
+{
+	"pageTitle": "로그인 · sub3",
+	"title": "지갑으로 로그인",
+	"intro": "트랜잭션도 비용도 없어요. 메시지에 서명만 하면 돼요.",
+	"signingTitle": "메시지에 서명해 주세요",
+	"signingDetail": "지갑({address})에서 확인해 주세요.",
+	"doneTitle": "로그인됐어요",
+	"returning": "{origin} 사이트로 돌아가는 중…",
+	"cancel": "취소",
+	"foot": "키는 지갑 밖으로 나가지 않아요. sub3는 지갑 주소만 알 수 있어요."
+}

@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Iniciar sesión · sub3",
+	"title": "Inicia sesión con tu billetera",
+	"intro": "Solo firmas un mensaje: no hay transacción ni costo.",
+	"signingTitle": "Firma el mensaje",
+	"signingDetail": "Confírmalo en tu billetera ({address}).",
+	"doneTitle": "Sesión iniciada",
+	"returning": "Volviendo a {origin}…",
+	"cancel": "Cancelar",
+	"foot": "Tus claves no salen de la billetera. sub3 solo ve tu dirección."
+}

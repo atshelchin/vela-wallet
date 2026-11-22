@@ -1,26 +1,32 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { t } from '#lib/i18n/index.ts';
+	import { appHref, CONTENT_ROUTES, localHref } from '#lib/i18n/links.ts';
 	import Logo from './Logo.svelte';
 	import EnvironmentSwitch from './EnvironmentSwitch.svelte';
 </script>
 
 <header class="site">
 	<div class="left">
-		<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={24} /></a>
+		<a href={localHref('/')} class="home" aria-label={t('common.homeLabel')}><Logo size={24} /></a>
 		<EnvironmentSwitch />
 	</div>
 	<nav>
-		<a href={resolve('/docs')} aria-current={page.route.id === '/docs' ? 'page' : undefined}>Docs</a
+		<a
+			href={localHref('/docs')}
+			aria-current={page.route.id === CONTENT_ROUTES['/docs'] ? 'page' : undefined}
+			>{t('common.navDocs')}</a
 		>
-		<a class="secondary" href={resolve('/spec')}>Spec</a>
+		<a class="secondary" href={resolve('/spec')}>{t('common.navSpec')}</a>
 		<a class="secondary" href={resolve('/llms.txt')}>llms.txt</a>
 		<a
 			class="secondary"
-			href={resolve('/stats')}
-			aria-current={page.route.id === '/stats' ? 'page' : undefined}>Stats</a
+			href={localHref('/stats')}
+			aria-current={page.route.id === CONTENT_ROUTES['/stats'] ? 'page' : undefined}
+			>{t('common.navStats')}</a
 		>
-		<a class="button primary" href={resolve('/dashboard')}>Dashboard</a>
+		<a class="button primary" href={appHref('/dashboard')}>{t('common.navDashboard')}</a>
 	</nav>
 </header>
 
@@ -77,8 +83,31 @@
 			gap: 14px;
 		}
 		nav .button {
-			height: 36px;
-			padding: 0 12px;
+			height: auto;
+			min-height: 36px;
+			padding: 4px 12px;
+			/* Longer words in some languages ("Tableau de bord") wrap rather than push the page wider. */
+			max-width: 34vw;
+			white-space: normal;
+			text-align: center;
+			line-height: 1.15;
+		}
+	}
+	@media (max-width: 420px) {
+		/* Narrow phones: the mark alone and a compact switch, so the switch and Dashboard fit in every language
+		   (Japanese has the longest labels: メインネット, サンドボックス, ダッシュボード). */
+		.home :global(.logo svg + svg) {
+			display: none;
+		}
+		.left :global(.switch) {
+			font-size: 0.75rem;
+		}
+		.left :global(.switch a) {
+			padding: 4px 8px;
+		}
+		nav .button {
+			font-size: 0.85rem;
+			padding: 4px 10px;
 		}
 	}
 </style>

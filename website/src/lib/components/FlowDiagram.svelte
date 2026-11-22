@@ -1,7 +1,11 @@
 <script lang="ts">
 	// How a payment flows, for the home page: wide (a row with the server below) and narrow (a column) drawings of
 	// the same graph, switched by CSS. Colours come from the theme variables, so it follows light and dark.
+	import { t } from '#lib/i18n/index.ts';
+
 	interface Node {
+		/** Which box: the same box in both drawings. */
+		id: string;
 		x: number;
 		y: number;
 		title: string;
@@ -29,17 +33,24 @@
 		edges: Edge[];
 	}
 
-	const text = {
-		app: { title: 'Your app', sub: 'Sign in · Buy' },
-		hosted: { title: 'sub3 hosted pages', sub: '/login · /checkout', sub3: true, mono: true },
-		wallet: { title: "User's wallet", sub: 'phone (QR) or browser' },
-		arc: { title: 'Arc', sub: 'USDC, split on chain' },
-		payout: { title: 'Your wallet', sub: 'paid in the same tx' },
-		server: { title: 'Your server', sub: 'decides access' },
-		api: { title: 'sub3 API', sub: 'GET /v1/access', sub3: true, mono: true }
-	};
+	// Paths, product names and code stay as they are in every language.
+	const text = $derived({
+		app: { id: 'app', title: t('home.flowApp'), sub: t('home.flowAppSub') },
+		hosted: {
+			id: 'hosted',
+			title: t('home.flowHosted'),
+			sub: '/login · /checkout',
+			sub3: true,
+			mono: true
+		},
+		wallet: { id: 'wallet', title: t('home.flowWallet'), sub: t('home.flowWalletSub') },
+		arc: { id: 'arc', title: 'Arc', sub: t('home.flowArcSub') },
+		payout: { id: 'payout', title: t('home.flowPayout'), sub: t('home.flowPayoutSub') },
+		server: { id: 'server', title: t('home.flowServer'), sub: t('home.flowServerSub') },
+		api: { id: 'api', title: t('home.flowApi'), sub: 'GET /v1/access', sub3: true, mono: true }
+	});
 
-	const wide: Layout = {
+	const wide: Layout = $derived({
 		id: 'row',
 		width: 1000,
 		height: 232,
@@ -55,17 +66,23 @@
 			{ x: 816, y: 166, ...text.payout }
 		],
 		edges: [
-			{ d: 'M184 32H270', label: 'opens', lx: 228, ly: 24 },
-			{ d: 'M456 32H542', label: 'sign · pay', lx: 500, ly: 24 },
-			{ d: 'M728 32H814', label: 'sends USDC', lx: 772, ly: 24 },
-			{ d: 'M908 64V164', label: 'your share', lx: 916, ly: 118 },
-			{ d: 'M92 64V164', label: 'result', lx: 100, ly: 118 },
-			{ d: 'M184 198H270', label: 'asks', lx: 228, ly: 190 },
-			{ d: 'M850 64V112H364V164', label: 'reads the chain', lx: 607, ly: 104, dashed: true }
+			{ d: 'M184 32H270', label: t('home.edgeOpens'), lx: 228, ly: 24 },
+			{ d: 'M456 32H542', label: t('home.edgeSignPay'), lx: 500, ly: 24 },
+			{ d: 'M728 32H814', label: t('home.edgeSendsUsdc'), lx: 772, ly: 24 },
+			{ d: 'M908 64V164', label: t('home.edgeYourShare'), lx: 916, ly: 118 },
+			{ d: 'M92 64V164', label: t('home.edgeResult'), lx: 100, ly: 118 },
+			{ d: 'M184 198H270', label: t('home.edgeAsks'), lx: 228, ly: 190 },
+			{
+				d: 'M850 64V112H364V164',
+				label: t('home.edgeReadsChain'),
+				lx: 607,
+				ly: 104,
+				dashed: true
+			}
 		]
-	};
+	});
 
-	const narrow: Layout = {
+	const narrow: Layout = $derived({
 		id: 'column',
 		width: 340,
 		height: 424,
@@ -89,7 +106,7 @@
 			{ d: 'M278 56V90' },
 			{ d: 'M188 304H278V150', dashed: true }
 		]
-	};
+	});
 	const pad = (l: Layout) => (l.id === 'column' ? 12 : 16);
 </script>
 
@@ -102,11 +119,7 @@
 		role="img"
 		aria-labelledby="flow-{l.id}-title"
 	>
-		<title id="flow-{l.id}-title">
-			Your app opens sub3's hosted sign-in and checkout pages; the user signs or pays from their
-			wallet; the USDC payment is split on Arc and your share reaches your wallet in the same
-			transaction; your server asks the sub3 API, GET /v1/access, what each user may use.
-		</title>
+		<title id="flow-{l.id}-title">{t('home.flowLabel')}</title>
 		<defs>
 			<marker
 				id="flow-{l.id}-arrow"
@@ -131,7 +144,7 @@
 				>
 			{/if}
 		{/each}
-		{#each l.nodes as n (n.title)}
+		{#each l.nodes as n (n.id)}
 			<g class="node" class:sub3={n.sub3}>
 				<rect x={n.x} y={n.y} width={n.w ?? l.w} height={l.h} rx="12" />
 				<text class="title" x={n.x + pad(l)} y={n.y + l.h / 2 - 4}>{n.title}</text>

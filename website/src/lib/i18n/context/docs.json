@@ -1,0 +1,14 @@
+{
+	"metaTitle": "<title> of the guide page.",
+	"metaDescription": "Search result snippet of the guide. Under ~155 characters (CJK: ~80).",
+	"tocLabel": "aria-label of the guide's side navigation (screen readers): the list of the guide's sections.",
+	"tocHeading": "Small uppercase heading above the guide's table of contents, in a 200px side column. Keep it short (~20 characters).",
+	"alsoHeading": "Small uppercase heading in the side column above three links to other documents (the specification, llms.txt, example files): 'see also'. One short word.",
+	"linkSpec": "Side-column link to the technical specification, which is in English only. Short (200px column).",
+	"linkLlms": "Side-column link to llms.txt, the whole integration in one plain-text file for AI coding agents (English only). Keep 'llms.txt' as it is. Short (200px column).",
+	"linkExamples": "Side-column link to a plain-text file of example code (English only). Short (200px column).",
+	"copy": "Button in the caption bar of every code block in the guide; copies the code. Also shown again after 'copied'/'selected'. One short word (~10 characters: small button).",
+	"copyLabel": "aria-label of that Copy button (screen readers): 'copy the code'.",
+	"copied": "The Copy button's text for 1.6 seconds after the code was copied to the clipboard. One short word, same width as 'copy' if possible.",
+	"selected": "The Copy button's text for 1.6 seconds when the browser refused clipboard access, so the code was selected for the reader to copy by hand. One short word."
+}

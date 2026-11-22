@@ -2,6 +2,7 @@
 	// A page that needs a wallet, open in a phone browser with none: its link is copied and pasted into the wallet
 	// app's browser. `compact`: the copy alone (beside a QR code).
 	import { tick } from 'svelte';
+	import { t } from '#lib/i18n/index.ts';
 
 	let {
 		url,
@@ -39,8 +40,8 @@
 
 <div class="handoff" class:compact>
 	{#if !compact}
-		<h3>Open this page in your wallet app</h3>
-		<p class="muted">Copy the link, then paste it into your wallet app’s browser.</p>
+		<h3>{t('wallet.openTitle')}</h3>
+		<p class="muted">{t('wallet.openDetail')}</p>
 	{/if}
 	<button class="copy" class:primary={!compact} onclick={copy} disabled={!url}>
 		<svg
@@ -55,23 +56,22 @@
 					d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"
 				/>{/if}
 		</svg>
-		{copied ? 'Link copied' : 'Copy link'}
+		{copied ? t('wallet.linkCopied') : t('wallet.copyLink')}
 	</button>
 	<div class="small muted" role="status" aria-live="polite">
-		{#if copied}Now open your wallet’s browser and paste the link.
-		{:else if manual}Press and hold the link to copy it.{/if}
+		{#if copied}{t('wallet.copiedHint')}
+		{:else if manual}{t('wallet.manualHint')}{/if}
 	</div>
 	{#if manual}
 		<textarea
 			bind:this={linkField}
-			aria-label="Link to open in your wallet"
+			aria-label={t('wallet.linkFieldLabel')}
 			readonly
 			value={url}
 			rows="3"
 			onfocus={(event) => event.currentTarget.select()}></textarea>
 	{/if}
-	{#if onretry}<button class="text-action small" onclick={onretry}
-			>Already in your wallet? Check again</button
+	{#if onretry}<button class="text-action small" onclick={onretry}>{t('wallet.checkAgain')}</button
 		>{/if}
 </div>
 

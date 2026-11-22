@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Connexion · sub3",
+	"title": "Connexion avec un portefeuille",
+	"intro": "Vous signez un message, sans transaction ni frais.",
+	"signingTitle": "Signez le message",
+	"signingDetail": "Confirmez dans votre portefeuille ({address}).",
+	"doneTitle": "Connexion réussie",
+	"returning": "Retour vers {origin}…",
+	"cancel": "Annuler",
+	"foot": "Vos clés restent dans le portefeuille. sub3 ne voit que votre adresse."
+}

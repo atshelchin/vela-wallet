@@ -1,0 +1,11 @@
+{
+	"pageTitle": "登录 · sub3",
+	"title": "用钱包登录",
+	"intro": "只需签名一条消息，不发起交易，不产生费用。",
+	"signingTitle": "签名消息",
+	"signingDetail": "请在钱包中签名（{address}）。",
+	"doneTitle": "登录成功",
+	"returning": "正在返回 {origin}…",
+	"cancel": "取消",
+	"foot": "私钥始终保存在钱包中，sub3 只能看到您的地址。"
+}

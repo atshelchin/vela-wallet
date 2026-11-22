@@ -2,29 +2,34 @@
 	// The footer on every page except the hosted sign-in, checkout and wallet-bridge pages (see +layout.svelte).
 	import { resolve } from '$app/paths';
 	import Logo from './Logo.svelte';
+	import LanguageMenu from './LanguageMenu.svelte';
 	import { ENVIRONMENT } from '#lib/config.ts';
-	import { DEMO_SITE, PRODUCTION_SITE, SANDBOX_SITE } from '#lib/docs/sites.ts';
+	import { PRODUCTION_SITE, SANDBOX_SITE } from '#lib/docs/sites.ts';
+	import { t } from '#lib/i18n/index.ts';
+	import { appHref, demoHref, localHref } from '#lib/i18n/links.ts';
 </script>
 
 <footer class="site-footer">
 	<div class="inner">
 		<div class="brand">
-			<a href={resolve('/')} class="home" aria-label="sub3 home"><Logo size={18} /></a>
-			<p>sub3 never holds funds: every payment goes straight to the merchant's wallet.</p>
+			<a href={localHref('/')} class="home" aria-label={t('common.homeLabel')}><Logo size={18} /></a
+			>
+			<p>{t('common.footerTagline')}</p>
 		</div>
-		<nav aria-label="Footer">
-			<a href={resolve('/docs')}>Docs</a>
-			<a href={resolve('/spec')}>Spec</a>
+		<nav aria-label={t('common.footerLabel')}>
+			<a href={localHref('/docs')}>{t('common.navDocs')}</a>
+			<a href={resolve('/spec')}>{t('common.navSpec')}</a>
 			<a href={resolve('/llms.txt')}>llms.txt</a>
-			<a href={resolve('/examples.txt')}>Examples</a>
-			<a href={resolve('/dashboard')}>Dashboard</a>
-			<a href={resolve('/stats')}>Stats</a>
-			<a href={DEMO_SITE} rel="external">Demo</a>
+			<a href={resolve('/examples.txt')}>{t('common.navExamples')}</a>
+			<a href={appHref('/dashboard')}>{t('common.navDashboard')}</a>
+			<a href={localHref('/stats')}>{t('common.navStats')}</a>
+			<a href={demoHref()} rel="external">{t('common.navDemo')}</a>
 			{#if ENVIRONMENT === 'production'}
-				<a href={SANDBOX_SITE} rel="external">Try it on the sandbox first</a>
+				<a href={SANDBOX_SITE} rel="external">{t('common.footerTrySandbox')}</a>
 			{:else if ENVIRONMENT === 'sandbox'}
-				<a href={PRODUCTION_SITE} rel="external">Production</a>
+				<a href={PRODUCTION_SITE} rel="external">{t('common.footerProduction')}</a>
 			{/if}
+			<LanguageMenu />
 		</nav>
 	</div>
 </footer>

@@ -1,0 +1,11 @@
+{
+	"pageTitle": "登入 · sub3",
+	"title": "使用錢包登入",
+	"intro": "只需簽署一則訊息，不會發起交易，也不收任何費用。",
+	"signingTitle": "簽署訊息",
+	"signingDetail": "請在錢包中確認（{address}）。",
+	"doneTitle": "已登入",
+	"returning": "正在返回 {origin}…",
+	"cancel": "取消",
+	"foot": "您的私鑰不會離開錢包，sub3 只看得到您的地址。"
+}

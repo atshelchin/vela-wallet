@@ -59,17 +59,36 @@
 	} from '#lib/checkout.ts';
 	import {
 		ACTION_NAME,
-		balanceUsd,
-		date,
+		feeFlat,
 		isAddress,
 		longerForNoMore,
 		MAX_UNITS,
 		quote,
 		randomBytes32,
-		shortAddress,
-		usd
+		shortAddress
 	} from '#lib/format.ts';
 	import { friendly } from '#lib/errors.ts';
+	import {
+		date,
+		money,
+		number,
+		rich,
+		sentences,
+		t,
+		tokenAmount,
+		type Key,
+		type Params
+	} from '#lib/i18n/index.ts';
+
+	/**
+	 * A message that holds an element of the page (a monospace address) at its {slot}: the text before and after it.
+	 * The translation keeps the whole sentence; only the element is placed by the page.
+	 */
+	function around(key: Key, params: Params, slot: string): [string, string] {
+		const marker = '\u0000';
+		const [before, after = ''] = t(key, { ...params, [slot]: marker }).split(marker);
+		return [before, after];
+	}
 
 	let site: SiteContext | undefined = $state();
 	let net: Network | undefined = $state();
@@ -110,6 +129,7 @@
 		  }
 		| undefined = $state();
 	const RETURN_SECONDS = 8;
+	const FAUCET = 'https://faucet.circle.com';
 	let returnIn = $state(0);
 	let countdown: ReturnType<typeof setInterval> | undefined;
 	let delivery: { context: SiteContext; result: CheckoutResult } | undefined;
@@ -140,9 +160,8 @@
 		try {
 			// A checkout link also works on its own (shared, pasted): it then shows the merchant's verified domain.
 			site = await siteContext({ direct: true });
-			if (!productParam || !itemParam) throw new Error('This link names no product or item.');
-			if (userParam && !isAddress(userParam))
-				throw new Error('The user in this link is not an address.');
+			if (!productParam || !itemParam) throw new Error(t('checkout.errorNoProduct'));
+			if (userParam && !isAddress(userParam)) throw new Error(t('checkout.errorUserNotAddress'));
 			const [n, p] = await Promise.all([network(), fetchProduct(productParam)]);
 			net = n;
 			prod = p;
@@ -160,7 +179,8 @@
 			}
 			const wanted = itemParam.toLowerCase();
 			item = p.items.find((i) => i.key === itemParam || i.itemId.toLowerCase() === wanted);
-			if (!item) throw new Error(`${p.product} has no item “${itemParam}”.`);
+			if (!item)
+				throw new Error(t('checkout.errorUnknownItem', { product: p.product, item: itemParam }));
 			fixedUnits = parseUnits(params.get('units'), item.kind);
 			units = fixedUnits ?? 1;
 		} catch (e) {
@@ -197,11 +217,11 @@
 		net
 			? [
 					// Said only where there is a choice: this network's own payment crosses nothing.
-					sources.length ? { ...net, note: 'no extra fee' } : net,
+					sources.length ? { ...net, note: t('checkout.noExtraFee') } : net,
 					...sources.map((s) => ({
 						...s,
 						testnet: net!.testnet,
-						note: `+$${usd(s.relayFee, s.decimals)}`
+						note: t('checkout.crossingFee', { fee: money(s.relayFee, s.decimals) })
 					}))
 				]
 			: []
@@ -354,21 +374,27 @@
 
 	/** Why paying from another network did not go through, for the person. */
 	function crossingMessage(e: unknown): string {
-		const from = source?.name ?? 'the other network';
-		const here = net?.name ?? 'this network';
+		const from = source?.name ?? t('checkout.crossingFallbackFrom');
+		const here = net?.name ?? t('checkout.crossingFallbackHere');
 		if (!(e instanceof ApiError)) return friendly(e);
 		const texts: Record<string, string> = {
 			crossing: e.message,
-			crossing_unavailable: `Paying from ${from} is not available right now. Nothing was charged. You can pay with ${net?.symbol ?? 'USDC'} on ${here}.`,
-			invalid_payment: `The payment was not accepted, and nothing was charged. Check that this wallet holds enough ${source?.symbol ?? 'USDC'} on ${from}, then try again.`,
-			factory_not_allowed: `Your smart account does not exist on ${from} yet and could not be created there. Nothing was charged. Use the account once on ${from}, or pay on ${here}.`,
-			refunded: `This could no longer be bought, so your payment was returned. It is now on ${here}, at the address you paid from, less the fee for carrying it.`,
-			terms_changed: 'The price or credits changed. Nothing was charged: check the new terms.',
-			item_inactive: 'This item is no longer on sale. Nothing was charged.',
-			already_owned: 'This account already owns it. Nothing was charged.',
-			tier_mismatch:
-				'Another tier is running for this account. Nothing was charged: the page shows what can be done.',
-			settlement_failed: 'The payment did not go through, and nothing was charged. Try again.'
+			crossing_unavailable: t('checkout.crossingUnavailable', {
+				from,
+				here,
+				symbol: net?.symbol ?? 'USDC'
+			}),
+			invalid_payment: t('checkout.crossingInvalidPayment', {
+				from,
+				symbol: source?.symbol ?? 'USDC'
+			}),
+			factory_not_allowed: t('checkout.crossingFactoryNotAllowed', { from, here }),
+			refunded: t('checkout.crossingRefunded', { here }),
+			terms_changed: t('checkout.crossingTermsChanged'),
+			item_inactive: t('checkout.crossingItemInactive'),
+			already_owned: t('checkout.crossingAlreadyOwned'),
+			tier_mismatch: t('checkout.crossingTierMismatch'),
+			settlement_failed: t('checkout.crossingSettlementFailed')
 		};
 		return texts[e.code] ?? friendly(e);
 	}
@@ -426,7 +452,12 @@
 				);
 				if (there.length && !there.includes(who))
 					throw new Error(
-						`Your wallet uses another address on ${s.name} (${shortAddress(there[0])}). Paying from ${s.name} needs the same address on both networks: pay with ${n.symbol} on ${n.name} instead.`
+						t('checkout.errorOtherAddress', {
+							from: s.name,
+							address: shortAddress(there[0]),
+							symbol: n.symbol,
+							here: n.name
+						})
 					);
 				step = 'signing';
 				const authorization = authorizationFor(
@@ -440,9 +471,7 @@
 				// account here, and the person confirmed it: a refund arrives at this address on this network.
 				const key1 = await isKeySignature(quoted.accepted, authorization, signature);
 				if (!key1 && !(l.kind === 'vela' || account === 'same-contract') && !sameAddress)
-					throw new Error(
-						`This wallet is a smart account, and sub3 could not confirm that it has the same address on ${n.name}. Nothing was charged. Pay with ${n.symbol} on ${n.name} instead.`
-					);
+					throw new Error(t('checkout.errorSmartAccount', { here: n.name, symbol: n.symbol }));
 				payment = {
 					url: crossingUrl,
 					header: paymentHeader(quoted.accepted, authorization, signature)
@@ -456,7 +485,7 @@
 			forgetPayment(key);
 			pending = false;
 			if (order.user.toLowerCase() !== user || order.units !== count)
-				throw new Error('The order does not match this checkout.');
+				throw new Error(t('checkout.errorOrderMismatch'));
 			const done = (['purchase', 'renewal', 'upgrade'] as const).find((a) => a === order.action);
 			let until: number | undefined;
 			if (it.kind === 'tier') {
@@ -568,7 +597,7 @@
 				o.beneficiary.toLowerCase() !== user ||
 				o.units !== count
 			)
-				throw new Error('The order on chain does not match this checkout.');
+				throw new Error(t('checkout.errorOrderMismatchChain'));
 			const done = ACTION_NAME[o.action] ?? 'purchase';
 			let until: number | undefined;
 			if (it.kind === 'tier') {
@@ -614,51 +643,49 @@
 	const STEPS = $derived<[string, string][]>(
 		source
 			? [
-					['switching', 'Network'],
-					['signing', 'Sign'],
-					['crossing', 'Send']
+					['switching', t('checkout.stepNetwork')],
+					['signing', t('checkout.stepSign')],
+					['crossing', t('checkout.stepSend')]
 				]
 			: [
-					['switching', 'Network'],
-					['approving', 'Approve'],
-					['paying', 'Pay'],
-					['confirming', 'Confirm']
+					['switching', t('checkout.stepNetwork')],
+					['approving', t('checkout.stepApprove')],
+					['paying', t('checkout.stepPay')],
+					['confirming', t('checkout.stepConfirm')]
 				]
 	);
 	const stepIndex = $derived(STEPS.findIndex(([s]) => s === step));
 	const stepHint = $derived<Record<string, string>>({
-		switching: 'Switching your wallet’s network…',
-		approving: 'Approve the exact amount in your wallet.',
-		paying: 'Confirm the payment in your wallet.',
-		confirming: 'Waiting for the network to confirm…',
-		signing: `Sign the payment in your wallet. It is a signature, not a transaction: no gas is needed.`,
+		switching: t('checkout.hintSwitching'),
+		approving: t('checkout.hintApproving'),
+		paying: t('checkout.hintPaying'),
+		confirming: t('checkout.hintConfirming'),
+		signing: t('checkout.hintSigning'),
 		crossing: waiting
-			? `Your payment is on its way from ${source?.name ?? 'the other network'}. Keep this page open…`
-			: `Sending your payment from ${source?.name ?? 'the other network'} to ${net?.name ?? 'sub3'}: about ten seconds…`
+			? t('checkout.hintCrossingWaiting', { from: source?.name ?? t('checkout.hintFallbackFrom') })
+			: t('checkout.hintCrossing', {
+					from: source?.name ?? t('checkout.hintFallbackFrom'),
+					to: net?.name ?? 'sub3'
+				})
 	});
 	/** What the chosen way to pay costs in all, and of it what carrying it across costs. */
 	const total = $derived(source ? crossing?.amount : split?.total);
 	const carrying = $derived(source && crossing && split ? crossing.amount - split.total : 0n);
-	const unitLabel = (n: number) =>
-		item?.kind === 'pack'
-			? `${n} ${n === 1 ? 'pack' : 'packs'}`
-			: n === 12
-				? '12 months'
-				: `${n} ${n === 1 ? 'month' : 'months'}`;
+	// An upgrade is paid on this network only, so its total is always known (split is, once the network is).
 	const payLabel = $derived(
 		(source ? pending : recoverable)
-			? 'Check payment'
-			: action === 'upgrade'
-				? `Pay $${total !== undefined ? usd(total, dec) : ''} and upgrade now`
-				: total === undefined
-					? 'Pay'
+			? t('checkout.payCheck')
+			: total === undefined
+				? t('checkout.pay')
+				: action === 'upgrade'
+					? t('checkout.payUpgrade', { amount: money(total, dec) })
 					: action === 'renewal'
-						? `Pay $${usd(total, dec)} to renew`
-						: `Pay $${usd(total, dec)}`
+						? t('checkout.payRenew', { amount: money(total, dec) })
+						: t('checkout.payAmount', { amount: money(total, dec) })
 	);
 </script>
 
-<svelte:head><title>Checkout · sub3</title></svelte:head>
+<svelte:head><title>{t('checkout.pageTitle')}</title></svelte:head>
 
 <main class="narrow">
 	<div class="brand"><Logo size={22} /></div>
@@ -685,40 +712,54 @@
 			</div>
 			<h2>
 				{paid.action === 'upgrade'
-					? 'Upgraded'
+					? t('checkout.doneUpgraded')
 					: paid.action === 'renewal'
-						? 'Renewed'
-						: 'Payment complete'}
+						? t('checkout.doneRenewed')
+						: t('checkout.donePaid')}
 			</h2>
 			<p class="result">
 				{#if item.kind === 'pack'}
-					{Number(paid.credits ?? 0n).toLocaleString()} credits
+					{t('checkout.doneCredits', {
+						count: Number(paid.credits ?? 0n),
+						credits: number(paid.credits ?? 0n)
+					})}
 				{:else if item.kind === 'lifetime'}
-					{item.name}, yours for good
+					{t('checkout.doneLifetime', { name: item.name })}
 				{:else}
-					{item.name} until {date(paid.until ?? 0)}
+					{t('checkout.doneTier', { name: item.name, date: date(paid.until ?? 0) })}
 				{/if}
 			</p>
 			{#if item.kind === 'pack'}
-				<p class="muted small">Added to your account once the network confirms it.</p>
+				<p class="muted small">{t('checkout.doneCreditsNote')}</p>
 			{/if}
 
 			<dl class="receipt small">
 				{#if split}
 					<div>
-						<dt>Paid</dt>
+						<dt>{t('checkout.receiptPaid')}</dt>
 						<dd>
 							{#if paid.total !== undefined && paid.on}
-								${usd(paid.total, dec)} {net?.symbol} on {paid.on}
+								{t('checkout.receiptPaidOn', {
+									amount: tokenAmount(paid.total, dec),
+									symbol: net?.symbol ?? '',
+									network: paid.on
+								})}
 							{:else}
-								${usd(split.total, dec)} {net?.symbol}
+								{t('checkout.receiptPaidAmount', {
+									amount: tokenAmount(split.total, dec),
+									symbol: net?.symbol ?? ''
+								})}
 							{/if}
 						</dd>
 					</div>
 				{/if}
 				{#if paid.tx && explorerBase}
 					<div>
-						<dt>{paid.on ? `Purchase on ${net?.name}` : 'Transaction'}</dt>
+						<dt>
+							{paid.on
+								? t('checkout.receiptPurchaseOn', { network: net?.name ?? '' })
+								: t('checkout.receiptTransaction')}
+						</dt>
 						<dd>
 							<a
 								class="address mono"
@@ -733,10 +774,10 @@
 			{#if paid.on && paid.tx && paid.sent && paid.sentOn && explorerBase}
 				<!-- Reading the steps is a reason to stay: the automatic return stops. -->
 				<details class="steps small" ontoggle={stayHere}>
-					<summary>All steps</summary>
+					<summary>{t('checkout.stepsSummary')}</summary>
 					<ol>
 						<li>
-							<span>Sent from {paid.on}</span>
+							<span>{t('checkout.stepsSent', { network: paid.on })}</span>
 							<a
 								class="address mono"
 								href="{paid.sentOn}/tx/{paid.sent}"
@@ -745,7 +786,7 @@
 							>
 						</li>
 						<li>
-							<span>Received on {net?.name}</span>
+							<span>{t('checkout.stepsReceived', { network: net?.name ?? '' })}</span>
 							<a
 								class="address mono"
 								href="{explorerBase}/tx/{paid.tx}"
@@ -754,7 +795,7 @@
 							>
 						</li>
 						<li>
-							<span>Purchased on {net?.name}</span>
+							<span>{t('checkout.stepsPurchased', { network: net?.name ?? '' })}</span>
 							<a
 								class="address mono"
 								href="{explorerBase}/tx/{paid.tx}"
@@ -763,16 +804,16 @@
 							>
 						</li>
 					</ol>
-					<p class="faint">Receiving and purchasing are one transaction.</p>
+					<p class="faint">{t('checkout.stepsNote')}</p>
 				</details>
 			{/if}
 
 			{#if site && site.mode !== 'direct'}
 				<button class="primary large block" onclick={returnToSite}
-					>Back to {new URL(site.origin).host}</button
+					>{t('checkout.backToSite', { host: new URL(site.origin).host })}</button
 				>
 				{#if returnIn > 0}
-					<p class="faint small center">Returning automatically in {returnIn}s</p>
+					<p class="faint small center">{t('checkout.returning', { count: returnIn })}</p>
 				{/if}
 			{/if}
 		</div>
@@ -790,19 +831,25 @@
 						<strong>{item.name || item.key}</strong>
 						<div class="muted small">
 							{#if item.kind === 'tier'}
-								${item.price} per month{units === 12 ? ' · billed yearly' : ''}
+								{t(units === 12 ? 'checkout.tierPerMonthYearly' : 'checkout.tierPerMonth', {
+									price: money(item.priceUnits, dec)
+								})}
 							{:else if item.kind === 'pack'}
-								{credits.toString()} credits · {unitLabel(units)}
+								{t('checkout.packDetail', {
+									count: Number(credits),
+									credits: number(credits),
+									packs: t('checkout.packCount', { count: units })
+								})}
 							{:else}
-								One-time payment, yours for good
+								{t('checkout.lifetimeDetail')}
 							{/if}
 						</div>
 					</div>
-					<div class="price">${split ? usd(split.total, dec) : item.price}</div>
+					<div class="price">{money(split ? split.total : item.priceUnits, dec)}</div>
 				</div>
 
 				{#if tierChoices.length && step === 'idle' && !(decision && 'blocked' in decision)}
-					<div class="choices two" role="radiogroup" aria-label="Billing">
+					<div class="choices two" role="radiogroup" aria-label={t('checkout.billingLabel')}>
 						{#each tierChoices as n (n)}
 							{@const option = quote('tier', price, n, dec)}
 							<button
@@ -811,23 +858,26 @@
 								class:selected={units === n}
 								onclick={() => (units = n)}
 							>
-								<span>{n === 12 ? '12 months' : '1 month'}</span>
+								<span>{t('checkout.billingMonths', { count: n })}</span>
 								<span class="small muted"
-									>${usd(option.total, dec)}{n === 12
-										? ` · save $${usd(price * 2n, dec)}`
-										: ''}</span
+									>{n === 12
+										? t('checkout.billingPriceYearly', {
+												price: money(option.total, dec),
+												saving: money(price * 2n, dec)
+											})
+										: money(option.total, dec)}</span
 								>
 							</button>
 						{/each}
 					</div>
 				{:else if packChoices.length && step === 'idle'}
-					<div class="choices four" role="radiogroup" aria-label="Packs">
+					<div class="choices four" role="radiogroup" aria-label={t('checkout.packsLabel')}>
 						{#each packChoices as n (n)}
 							<button
 								role="radio"
 								aria-checked={units === n}
 								class:selected={units === n}
-								onclick={() => (units = n)}>{n}×</button
+								onclick={() => (units = n)}>{t('checkout.packTimes', { count: n })}</button
 							>
 						{/each}
 					</div>
@@ -835,16 +885,18 @@
 				{#if fullYear && split && step === 'idle' && !(decision && 'blocked' in decision)}
 					{@const year = quote('tier', price, fullYear, dec)}
 					<p class="hint small">
-						{fullYear} months cost {year.total < split.total
-							? `less: $${usd(year.total, dec)}`
-							: 'the same'}.
+						{year.total < split.total
+							? t('checkout.fullYearLess', { count: fullYear, price: money(year.total, dec) })
+							: t('checkout.fullYearSame', { count: fullYear })}
 						<button class="textlink" onclick={() => (units = fullYear)}
-							>Get {fullYear} months</button
+							>{t('checkout.fullYearButton', { count: fullYear })}</button
 						>
 					</p>
 				{/if}
 				{#if action === 'renewal' && membership}
-					<p class="hint small">Renewal: the new time is added after {date(membership.end)}.</p>
+					<p class="hint small">
+						{t('checkout.renewalHint', { date: date(membership.end) })}
+					</p>
 				{/if}
 			</section>
 
@@ -853,7 +905,7 @@
 					<dl class="split small">
 						<div>
 							<dt class="payee">
-								To
+								{t('checkout.payeeTo')}
 								{#if prod.merchant.verified && !merchantLogoFailed}
 									<img
 										src={prod.merchant.verified.logo}
@@ -870,8 +922,10 @@
 										href="{explorerBase}/address/{prod.merchant.payTo}"
 										target="_blank"
 										rel="external noreferrer"
-										title="View {prod.merchant.payTo} on {net.name}"
-										>{shortAddress(prod.merchant.payTo)} ↗</a
+										title={t('checkout.payeeAddressTitle', {
+											address: prod.merchant.payTo,
+											network: net.name
+										})}>{shortAddress(prod.merchant.payTo)} ↗</a
 									>
 								{:else}
 									<span class="address mono" title={prod.merchant.payTo}
@@ -879,36 +933,49 @@
 									>
 								{/if}
 							</dt>
-							<dd>${usd(split.net, dec)}</dd>
+							<dd>{money(split.net, dec)}</dd>
 						</div>
 						<div>
-							<dt>sub3 fee (1% + $0.05)</dt>
-							<dd>${usd(split.fee, dec)}</dd>
+							<dt>
+								{t('checkout.feeLabel', {
+									percent: number(0.01, { style: 'percent' }),
+									flat: money(feeFlat(dec), dec)
+								})}
+							</dt>
+							<dd>{money(split.fee, dec)}</dd>
 						</div>
 						{#if source}
 							<div>
-								<dt>Carried from {source.name} to {net.name}</dt>
-								<dd>{crossing ? `$${usd(carrying, dec)}` : '…'}</dd>
+								<dt>{t('checkout.carriedLabel', { from: source.name, to: net.name })}</dt>
+								<dd>{crossing ? money(carrying, dec) : '…'}</dd>
 							</div>
 							<div>
-								<dt>Network fee</dt>
-								<dd>none: you only sign</dd>
+								<dt>{t('checkout.networkFee')}</dt>
+								<dd>{t('checkout.networkFeeNone')}</dd>
 							</div>
 							<div class="total">
-								<dt>Total</dt>
+								<dt>{t('checkout.total')}</dt>
 								<dd>
-									{crossing ? `$${usd(crossing.amount, dec)}` : '…'}
-									{source.symbol} on {source.name}
+									{t('checkout.totalOn', {
+										amount: crossing ? tokenAmount(crossing.amount, dec) : '…',
+										symbol: source.symbol,
+										network: source.name
+									})}
 								</dd>
 							</div>
 						{:else}
 							<div>
-								<dt>Network fee</dt>
-								<dd>from your wallet</dd>
+								<dt>{t('checkout.networkFee')}</dt>
+								<dd>{t('checkout.networkFeeWallet')}</dd>
 							</div>
 							<div class="total">
-								<dt>Total</dt>
-								<dd>${usd(split.total, dec)} {net.symbol}</dd>
+								<dt>{t('checkout.total')}</dt>
+								<dd>
+									{t('checkout.totalAmount', {
+										amount: tokenAmount(split.total, dec),
+										symbol: net.symbol
+									})}
+								</dd>
 							</div>
 						{/if}
 					</dl>
@@ -917,15 +984,18 @@
 
 			<section class="step">
 				<h3>
-					Pay with
+					{t('checkout.payWith')}
 					{#if source?.explorer}
 						<a
 							class="contract mono"
 							href="{source.explorer.replace(/\/$/, '')}/address/{source.token}"
 							target="_blank"
 							rel="external noreferrer"
-							title="{source.symbol} contract {source.token} on {source.name}"
-							>{shortAddress(source.token)} ↗</a
+							title={t('checkout.tokenContractTitleOn', {
+								symbol: source.symbol,
+								address: source.token,
+								network: source.name
+							})}>{shortAddress(source.token)} ↗</a
 						>
 					{:else if !source && net.explorer}
 						<a
@@ -933,20 +1003,21 @@
 							href="{explorerBase}/address/{net.token}"
 							target="_blank"
 							rel="external noreferrer"
-							title="{net.symbol} contract {net.token}">{shortAddress(net.token)} ↗</a
+							title={t('checkout.tokenContractTitle', { symbol: net.symbol, address: net.token })}
+							>{shortAddress(net.token)} ↗</a
 						>
 					{/if}
 				</h3>
 				<PaymentAsset options={payOptions} bind:selected={chosen} />
 				{#if source}
 					<ul class="facts small">
-						<li>One signature in your wallet. No transaction, no gas.</li>
-						<li>Takes about 10 seconds.</li>
-						<li>A refund, if ever needed, arrives on {net.name} at the same address.</li>
+						<li>{t('checkout.factSignature')}</li>
+						<li>{t('checkout.factTime')}</li>
+						<li>{t('checkout.factRefund', { network: net.name })}</li>
 					</ul>
 				{:else if net.router && (net.sources ?? []).length && action === 'upgrade'}
 					<p class="hint small">
-						An upgrade is paid on {net.name} only: it is your own transaction there.
+						{t('checkout.upgradeHereOnly', { network: net.name })}
 					</p>
 				{/if}
 			</section>
@@ -954,21 +1025,23 @@
 
 		{#if decision && 'blocked' in decision}
 			{#if decision.blocked === 'owned'}
-				<p class="notice">You already own {item.name}. Nothing to pay.</p>
+				<p class="notice">{t('checkout.noticeOwned', { name: item.name })}</p>
 			{:else if decision.blocked === 'inactive'}
 				<p class="notice">
-					{item.name} is no longer on sale. Already paid? Your purchase stays valid.
+					{t('checkout.noticeInactive', { name: item.name })}
 				</p>
 			{:else}
 				<p class="notice">
-					{forSomeoneElse ? 'This account has' : 'You have'}
-					{currentTier?.name ?? membership?.tier} until {date(decision.until)}.
-					{#if decision.higher}
-						Only the account holder can upgrade it now; otherwise you can switch to {item.name} after
-						{date(decision.until)}.
-					{:else}
-						You can switch to {item.name} after {date(decision.until)}.
-					{/if}
+					{sentences(
+						t(forSomeoneElse ? 'checkout.noticeTierOther' : 'checkout.noticeTierOwn', {
+							tier: currentTier?.name ?? membership?.tier ?? '',
+							date: date(decision.until)
+						}),
+						t(decision.higher ? 'checkout.noticeTierHigher' : 'checkout.noticeTierSwitch', {
+							name: item.name,
+							date: date(decision.until)
+						})
+					)}
 				</p>
 			{/if}
 		{/if}
@@ -990,13 +1063,18 @@
 					/><circle cx="10" cy="14.6" r="0.9" fill="currentColor" /></svg
 				>
 				<div class="forfeit-body">
-					<strong>{currentTier?.name ?? membership.tier} ends now</strong>
+					<strong
+						>{t('checkout.upgradeEnds', { tier: currentTier?.name ?? membership.tier })}</strong
+					>
 					<p>
-						{item.name} starts today at full price. Your {currentTier?.name ?? membership.tier} time through
-						{date(membership.end)} is lost, with no refund.
+						{t('checkout.upgradeForfeit', {
+							name: item.name,
+							tier: currentTier?.name ?? membership.tier,
+							date: date(membership.end)
+						})}
 					</p>
 					<label class="ack"
-						><input type="checkbox" bind:checked={acknowledged} /> I understand</label
+						><input type="checkbox" bind:checked={acknowledged} /> {t('checkout.upgradeAck')}</label
 					>
 				</div>
 			</div>
@@ -1004,38 +1082,49 @@
 
 		<div class="card stack second">
 			<h3 class="wallet-title">
-				{link ? 'Paying from' : 'Pay from'}
+				{link ? t('checkout.walletTitleLinked') : t('checkout.walletTitle')}
 			</h3>
 			{#if !link}
 				<ConnectWallet origin={site.origin} purpose="pay" onlinked={linked} />
 			{:else}
 				<div class="row between small">
-					<span class="muted">Wallet</span>
+					<span class="muted">{t('checkout.walletLabel')}</span>
 					{#if explorerBase}
 						<a
 							class="address mono"
 							href="{explorerBase}/address/{link.accounts[0]}"
 							target="_blank"
 							rel="external noreferrer"
-							title="View {link.accounts[0]} on {net.name}">{shortAddress(link.accounts[0])} ↗</a
+							title={t('checkout.walletAddressTitle', {
+								address: link.accounts[0],
+								network: net.name
+							})}>{shortAddress(link.accounts[0])} ↗</a
 						>
 					{:else}
 						<span class="mono">{shortAddress(link.accounts[0])}</span>
 					{/if}
 				</div>
 				<div class="row between small">
-					<span class="muted">Balance</span>
+					<span class="muted">{t('checkout.balanceLabel')}</span>
 					{#if source}
 						<span class:warn={sourceBalance !== undefined && !!crossing && !enough}
 							>{sourceBalance === undefined
 								? '…'
-								: `${balanceUsd(sourceBalance, dec)} ${source.symbol} on ${source.name}`}</span
+								: t('checkout.balanceOn', {
+										amount: tokenAmount(sourceBalance, dec, { cut: true, bare: true }),
+										symbol: source.symbol,
+										network: source.name
+									})}</span
 						>
 					{:else}
 						<span class:warn={balance !== undefined && !enough}
 							>{balance === undefined
 								? '…'
-								: `${balanceUsd(balance, dec)} ${net.symbol} on ${net.name}`}</span
+								: t('checkout.balanceOn', {
+										amount: tokenAmount(balance, dec, { cut: true, bare: true }),
+										symbol: net.symbol,
+										network: net.name
+									})}</span
 						>
 					{/if}
 				</div>
@@ -1044,49 +1133,57 @@
 				{/if}
 				{#if source && !pending && accountBlocked}
 					<p class="notice warn small">
-						This wallet is a smart account, and it is not the same account on {net.name} and on
-						{source.name}. A refund would arrive on {net.name} at an address it may not control, so paying
-						from {source.name} is not offered: choose {net.symbol} on {net.name}.
+						{t('checkout.smartAccountBlocked', {
+							here: net.name,
+							from: source.name,
+							symbol: net.symbol
+						})}
 					</p>
 				{:else if source && !pending && contractAccount && account !== undefined}
+					{@const [before, after] = around(
+						'checkout.sameAddressBody',
+						{ from: source.name, here: net.name },
+						'address'
+					)}
 					<div class="forfeit" role="group">
 						<div class="forfeit-body">
-							<strong>One address on both networks</strong>
+							<strong>{t('checkout.sameAddressTitle')}</strong>
 							<p>
-								This wallet is a smart account. You pay from
-								<span class="mono">{shortAddress(link.accounts[0])}</span> on {source.name}; if the
-								purchase cannot be made, your money is returned to the same address on {net.name}.
-								Make sure your wallet controls it there too.
+								{before}<span class="mono">{shortAddress(link.accounts[0])}</span>{after}
 							</p>
 							<label class="ack"
-								><input type="checkbox" bind:checked={sameAddress} /> My wallet has this address on
-								{net.name}</label
+								><input type="checkbox" bind:checked={sameAddress} />
+								{t('checkout.sameAddressAck', { network: net.name })}</label
 							>
 						</div>
 					</div>
 				{/if}
 				{#if forSomeoneElse}
+					{@const [before, after] = around('checkout.forSomeoneElse', {}, 'address')}
 					<p class="notice warn small">
-						You are paying for another address: <span class="mono">{shortAddress(beneficiary)}</span
-						>
+						{before}<span class="mono">{shortAddress(beneficiary)}</span>{after}
 					</p>
 				{/if}
 
 				{#if source && !pending && action && crossing && sourceBalance !== undefined && !enough}
 					<p class="small warn">
-						Not enough {source.symbol} on {source.name}.
-						{#if net.testnet}Get test funds at
-							<a href="https://faucet.circle.com" target="_blank" rel="noreferrer"
-								>faucet.circle.com</a
-							>.{:else}Add funds, or pay on {net.name}.{/if}
+						{t('checkout.notEnough', { symbol: source.symbol, network: source.name })}
+						{#if net.testnet}
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+							{@html rich('checkout.faucet', { url: FAUCET })}
+						{:else}
+							{t('checkout.addFundsOrPayHere', { network: net.name })}
+						{/if}
 					</p>
 				{:else if !source && !recoverable && action && balance !== undefined && !enough}
 					<p class="small warn">
-						Not enough {net.symbol} on {net.name}.
-						{#if net.testnet}Get test funds at
-							<a href="https://faucet.circle.com" target="_blank" rel="noreferrer"
-								>faucet.circle.com</a
-							>.{:else}Add funds and try again.{/if}
+						{t('checkout.notEnough', { symbol: net.symbol, network: net.name })}
+						{#if net.testnet}
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+							{@html rich('checkout.faucet', { url: FAUCET })}
+						{:else}
+							{t('checkout.addFunds')}
+						{/if}
 					</p>
 				{/if}
 
@@ -1094,7 +1191,7 @@
 					<button class="primary large block" onclick={submit} disabled={!canPay}>{payLabel}</button
 					>
 				{:else}
-					<ol class="progress" aria-label="Progress">
+					<ol class="progress" aria-label={t('checkout.progressLabel')}>
 						{#each STEPS as [s, label], i (s)}
 							<li class:done={i < stepIndex} class:now={i === stepIndex}>{label}</li>
 						{/each}
@@ -1114,8 +1211,8 @@
 							: 'cancelled'
 					)}
 				>{decision && 'blocked' in decision && decision.blocked === 'owned'
-					? 'Back to the site'
-					: 'Cancel'}</button
+					? t('checkout.backToSiteOwned')
+					: t('checkout.cancel')}</button
 			>
 		{/if}
 	{/if}
@@ -1123,7 +1220,7 @@
 	{#if error}<p class="error">{error}</p>{/if}
 	{#if site}<PhoneStatus {link} origin={site.origin} onrelink={(l) => (link = l)} />{/if}
 	<p class="foot small faint">
-		Payments go straight to the merchant's wallet. sub3 never holds funds.
+		{t('checkout.footer')}
 	</p>
 </main>
 

@@ -2,8 +2,9 @@
 	// Edits one item of a product in a modal dialog: a tier (level and monthly price), a lifetime item (one price) or a
 	// credit pack (price and credits). The kind and key are chosen once, when the item is created.
 	import { untrack } from 'svelte';
-	import { draftKey, itemIssues, newItem, type ItemDraft } from '../product-form';
-	import { minPrice, parseUsd, quote, slugKey, usd, type Kind } from '../format';
+	import { draftKey, draftPrice, itemIssues, newItem, type ItemDraft } from '../product-form';
+	import { minPrice, quote, slugKey, type Kind } from '../format';
+	import { escapeHtml, money, rich, sentences, t, type Key } from '#lib/i18n/index.ts';
 
 	let {
 		item,
@@ -39,26 +40,27 @@
 
 	const issues = $derived([
 		...itemIssues(draft, decimals),
-		...(creating && takenKeys.includes(draftKey(draft))
-			? ['This key is already used in this product.']
-			: [])
+		...(creating && takenKeys.includes(draftKey(draft)) ? [t('dashboard.editorKeyTaken')] : [])
 	]);
-	const price = $derived(parseUsd(draft.price, decimals));
+	// Typed in the reader's way ("5,50" where the comma is the decimal separator); shown as typed.
+	const price = $derived(draftPrice(draft, decimals));
 	const monthly = $derived(
 		price !== null && price >= minPrice(decimals) ? quote(draft.kind, price, 1, decimals) : null
 	);
 	const changed = $derived(
 		creating ||
 			draft.name.trim() !== item.name ||
-			parseUsd(draft.price, decimals) !== parseUsd(item.price, decimals) ||
+			price !== draftPrice(item, decimals) ||
 			draft.level !== item.level ||
 			draft.credits !== item.credits ||
 			draft.active !== item.active
 	);
-	const title = $derived(
-		(creating ? 'Add ' : 'Edit ') +
-			(draft.kind === 'tier' ? 'tier' : draft.kind === 'lifetime' ? 'lifetime item' : 'credit pack')
-	);
+	const TITLE: Record<Kind, [add: Key, edit: Key]> = {
+		tier: ['dashboard.editorAddTier', 'dashboard.editorEditTier'],
+		lifetime: ['dashboard.editorAddLifetime', 'dashboard.editorEditLifetime'],
+		pack: ['dashboard.editorAddPack', 'dashboard.editorEditPack']
+	};
+	const title = $derived(t(TITLE[draft.kind][creating ? 0 : 1]));
 
 	$effect(() => {
 		dialog.showModal();
@@ -76,32 +78,33 @@
 		<header>
 			<h3 id="item-editor-title">{title}</h3>
 			{#if !creating}<p class="muted small">
-					Key <code>{item.key}</code>. The key and kind never change.
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+					{@html rich('dashboard.editorKeyNote', { key: item.key })}
 				</p>{/if}
 		</header>
 
 		{#if creating}
 			<div>
-				<label for="item-kind">Kind</label>
+				<label for="item-kind">{t('dashboard.editorKind')}</label>
 				<select
 					id="item-kind"
 					value={draft.kind}
 					onchange={(e) => setKind(e.currentTarget.value as Kind)}
 				>
-					<option value="tier">Tier (monthly membership)</option>
-					<option value="lifetime">Lifetime (buy once)</option>
-					<option value="pack">Credit pack (repeatable)</option>
+					<option value="tier">{t('dashboard.editorKindTier')}</option>
+					<option value="lifetime">{t('dashboard.editorKindLifetime')}</option>
+					<option value="pack">{t('dashboard.editorKindPack')}</option>
 				</select>
 			</div>
 		{/if}
 
 		<div class="two">
 			<div>
-				<label for="item-name">Name</label>
+				<label for="item-name">{t('dashboard.editorName')}</label>
 				<input id="item-name" bind:value={draft.name} maxlength="64" autocomplete="off" />
 			</div>
 			<div>
-				<label for="item-key">Key</label>
+				<label for="item-key">{t('dashboard.editorKey')}</label>
 				<input
 					id="item-key"
 					class="mono"
@@ -116,20 +119,24 @@
 
 		<div class="two">
 			<div>
-				<label for="item-price">{draft.kind === 'tier' ? 'Monthly price' : 'Price'}</label>
+				<label for="item-price"
+					>{t(
+						draft.kind === 'tier' ? 'dashboard.editorMonthlyPrice' : 'dashboard.editorPrice'
+					)}</label
+				>
 				<div class="money">
-					<span>$</span>
+					<span>{t('dashboard.editorCurrency')}</span>
 					<input id="item-price" bind:value={draft.price} inputmode="decimal" autocomplete="off" />
 				</div>
 			</div>
 			{#if draft.kind === 'tier'}
 				<div>
-					<label for="item-level">Level</label>
+					<label for="item-level">{t('dashboard.editorLevel')}</label>
 					<input id="item-level" bind:value={draft.level} inputmode="numeric" autocomplete="off" />
 				</div>
 			{:else if draft.kind === 'pack'}
 				<div>
-					<label for="item-credits">Credits per pack</label>
+					<label for="item-credits">{t('dashboard.editorCredits')}</label>
 					<input
 						id="item-credits"
 						bind:value={draft.credits}
@@ -142,34 +149,44 @@
 
 		{#if draft.kind === 'tier'}
 			<p class="small muted">
-				{#if price !== null}Annual: <strong>${usd(price * 10n, decimals)}</strong> for 12 months (two
-					months free).
-				{/if}A user holds one tier of a product at a time. A strictly higher level can be upgraded
-				to at once; anything else waits until the current tier ends.
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+				{@html sentences(
+					price !== null &&
+						rich('dashboard.editorAnnual', { amount: money(price * 10n, decimals) }),
+					escapeHtml(t('dashboard.editorTierNote'))
+				)}
 			</p>
 		{:else if draft.kind === 'lifetime'}
-			<p class="small muted">One payment, owned for good. Independent of tiers.</p>
+			<p class="small muted">{t('dashboard.editorLifetimeNote')}</p>
 		{:else}
-			<p class="small muted">
-				Bought as often as needed. Your app keeps the credit balance; the chain keeps the receipt.
-			</p>
+			<p class="small muted">{t('dashboard.editorPackNote')}</p>
 		{/if}
 
 		{#if monthly}
 			<div class="preview">
 				<div>
-					<span class="muted">Users pay</span><strong
-						>${usd(monthly.total, decimals)}{draft.kind === 'tier' ? '/mo' : ''}</strong
+					<span class="muted">{t('dashboard.editorUsersPay')}</span><strong
+						>{draft.kind === 'tier'
+							? t('dashboard.editorMonthlyTotal', { amount: money(monthly.total, decimals) })
+							: money(monthly.total, decimals)}</strong
 					>
 				</div>
-				<div><span class="muted">sub3 fee</span><span>${usd(monthly.fee, decimals)}</span></div>
 				<div>
-					<span class="muted">You receive</span><strong>${usd(monthly.net, decimals)}</strong>
+					<span class="muted">{t('dashboard.editorFee')}</span><span
+						>{money(monthly.fee, decimals)}</span
+					>
+				</div>
+				<div>
+					<span class="muted">{t('dashboard.editorYouReceive')}</span><strong
+						>{money(monthly.net, decimals)}</strong
+					>
 				</div>
 			</div>
 		{/if}
 
-		<label class="toggle"><input type="checkbox" bind:checked={draft.active} />On sale</label>
+		<label class="toggle"
+			><input type="checkbox" bind:checked={draft.active} />{t('dashboard.editorOnSale')}</label
+		>
 
 		{#if issues.length && draft.name}
 			<ul class="issues small">
@@ -177,12 +194,12 @@
 			</ul>
 		{/if}
 
-		<p class="muted small">Changes apply to future payments only. Paid time and purchases stay.</p>
+		<p class="muted small">{t('dashboard.editorFootnote')}</p>
 
 		<footer class="row">
-			<button type="button" onclick={() => dialog.close()}>Cancel</button>
+			<button type="button" onclick={() => dialog.close()}>{t('dashboard.editorCancel')}</button>
 			<button type="submit" class="primary" disabled={issues.length > 0 || !changed}
-				>{creating ? 'Add item' : 'Save changes'}</button
+				>{t(creating ? 'dashboard.editorAdd' : 'dashboard.editorSave')}</button
 			>
 		</footer>
 	</form>

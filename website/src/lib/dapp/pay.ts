@@ -6,6 +6,7 @@
 import type { Address, Hex } from 'viem';
 import { caip2, type Network } from '../api';
 import { allowance, approveData, orderOf, reader } from '../contract';
+import { t } from '../i18n/index';
 import { chainIdOf } from '../walletpair/networks/evm';
 import { OUTCOME_UNKNOWN } from '../walletpair/wallet';
 import { WalletRequestError, type WalletLink } from './link';
@@ -59,14 +60,23 @@ export async function ensureChain(
 			const rpc = Array.isArray(add.rpcUrls) ? String(add.rpcUrls[0] ?? '') : '';
 			throw new WalletRequestError(
 				failed instanceof WalletRequestError ? failed.code : -32603,
-				`Your wallet could not add ${network.name}. Add it in your wallet by hand (network ${network.name}, chain ID ${network.chainId}${rpc ? `, RPC ${rpc}` : ''}), switch to it, and try again.`,
+				rpc
+					? t('errors.addNetworkByHandRpc', {
+							network: network.name,
+							chainId: String(network.chainId),
+							rpc
+						})
+					: t('errors.addNetworkByHand', {
+							network: network.name,
+							chainId: String(network.chainId)
+						}),
 				failed instanceof WalletRequestError ? failed.method : undefined,
 				true
 			);
 		}
 	}
 	if (!(await arrived(link, target)))
-		throw new Error(`Switch your wallet to ${network.name} and try again.`);
+		throw new Error(t('errors.switchNetwork', { network: network.name }));
 }
 
 /** Whether a failed wallet request may be followed by adding the network: not when the person said no (4001), a
@@ -94,7 +104,7 @@ export async function waitForReceipt(network: Network, hash: Hex): Promise<void>
 		pollingInterval: 1_500,
 		timeout: 180_000
 	});
-	if (receipt.status !== 'success') throw new Error('The transaction failed on chain.');
+	if (receipt.status !== 'success') throw new Error(t('errors.transactionFailed'));
 }
 
 /** Sends one transaction to `to` from the wallet, after simulating it, and waits for it. */
@@ -198,7 +208,7 @@ export async function pay(link: WalletLink, network: Network, options: PayOption
 /** The payment went through, but its transaction hash was lost on the way back. */
 export class PaidElsewhere extends Error {
 	constructor() {
-		super('The payment went through.');
+		super(t('errors.paymentWentThrough'));
 	}
 }
 
@@ -223,13 +233,13 @@ async function waitForCalls(link: WalletLink, id: string): Promise<Hex> {
 		if (status.status === 200) {
 			const receipts = status.receipts ?? [];
 			const last = receipts[receipts.length - 1];
-			if (!last) throw new Error('The wallet did not report the transaction.');
+			if (!last) throw new Error(t('errors.noTransactionReported'));
 			return last.transactionHash;
 		}
-		if (status.status >= 400) throw new Error('The payment failed.');
+		if (status.status >= 400) throw new Error(t('errors.paymentFailed'));
 		await new Promise((r) => setTimeout(r, 1_500));
 	}
-	throw new Error('Timed out waiting for the payment.');
+	throw new Error(t('errors.paymentTimedOut'));
 }
 
 const ORDER_PREFIX = 'sub3.order.v2.';

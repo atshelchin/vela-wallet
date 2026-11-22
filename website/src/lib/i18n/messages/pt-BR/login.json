@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Entrar · sub3",
+	"title": "Entre com sua carteira",
+	"intro": "Você só assina uma mensagem: sem transação e sem custo.",
+	"signingTitle": "Assine a mensagem",
+	"signingDetail": "Confirme na sua carteira ({address}).",
+	"doneTitle": "Login concluído",
+	"returning": "Voltando para {origin}…",
+	"cancel": "Cancelar",
+	"foot": "Suas chaves ficam na sua carteira. A sub3 só vê seu endereço."
+}

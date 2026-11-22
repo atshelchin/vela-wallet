@@ -626,12 +626,19 @@ A page can be opened in two ways:
 
 If a popup gets no `sub3:hello` in time, the page falls back to `return` when it is given.
 
+**`lang`** (every hosted page, optional): the language the page speaks to the user. Without it the page is in
+English, as it always was. sub3 speaks `en`, `zh-CN`, `zh-TW`, `zh-HK`, `ja`, `ko`, `vi`, `id`, `tr`, `es-MX`,
+`pt-BR`, `fr`, `de`, `ru` and `it`, and matches the value loosely, so the opening page can pass its own language
+as it has it: `ja-JP` → `ja`, `zh-Hant` → `zh-TW`, `pt` → `pt-BR`, `es` → `es-MX`. `lang=auto` takes the browser's
+languages. A language sub3 does not speak, or a malformed value, falls back to English. Only the words change:
+parameters, results, messages and amounts on chain are the same in every language.
+
 Cancel reasons: `cancelled` (the user cancelled), `already_owned` (checkout: the user already owns this lifetime
 item). Integrators must accept reasons they do not know.
 
 ### 3.2 `/login`
 
-Parameters: `?[return=…][&merchant=acme]` (`return` is needed for redirects only)
+Parameters: `?[return=…][&merchant=acme][&lang=ja]` (`return` is needed for redirects only)
 
 - If `merchant` is given and the opening site's `/.well-known/sub3.json` names that merchant (§4), the page shows the
   site's logo; otherwise only its origin.
@@ -641,7 +648,7 @@ Parameters: `?[return=…][&merchant=acme]` (`return` is needed for redirects on
 
 ### 3.3 `/checkout`
 
-Parameters: `?product=acme/app&item=pro[&units=1][&user=0x…][&return=…]`
+Parameters: `?product=acme/app&item=pro[&units=1][&user=0x…][&return=…][&lang=ja]`
 
 `product` and `item` accept the same forms as the API (§2).
 
@@ -811,6 +818,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-11-22 | Additive (§3.1): every hosted page takes an optional `lang` (15 languages, matched loosely; `auto` for the browser's). Without it the pages are English, as before |
 | 2026-11-19 | Preview (§2.9): the limit of 120 payments a minute from everyone together counts only payments that passed every check, so that invalid ones, which cost nothing to make, cannot keep others out |
 | 2026-11-19 | Preview (§2.9): x402 purchases are offered in production too: Sub3Router `0xea3f…719d` on Arc, and payment from Base through Sub3Portal `0xEc97…E694` there (`deployments/5042.json`). The Sub3Portal on Base Sepolia is now `0x24c6…8bf0`: a relay fee that cannot be paid no longer undoes a crossing |
 | 2026-11-19 | Preview (§2.9): payments submitted to `/v1/x402/*` are counted exactly (30 per IP address and minute, 120 per minute in all) and answered 429 beyond that; every 429 carries `Retry-After`. The same payment can be sent again |

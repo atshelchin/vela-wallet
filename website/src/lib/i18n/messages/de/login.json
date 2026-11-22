@@ -1,0 +1,11 @@
+{
+	"pageTitle": "Anmelden · sub3",
+	"title": "Mit Ihrer Wallet anmelden",
+	"intro": "Sie signieren nur eine Nachricht: keine Transaktion, keine Kosten.",
+	"signingTitle": "Nachricht signieren",
+	"signingDetail": "Signieren Sie in Ihrer Wallet ({address}).",
+	"doneTitle": "Angemeldet",
+	"returning": "Zurück zu {origin}…",
+	"cancel": "Abbrechen",
+	"foot": "Ihre Schlüssel bleiben in Ihrer Wallet. sub3 sieht nur Ihre Adresse."
+}

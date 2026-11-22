@@ -4,8 +4,10 @@
 // sub3.dev serves many sites from one WalletPair session, so every request carries the site's origin (core §3.1),
 // and a site may use the session only once this browser's user allowed it (core §8, Origins).
 
-import { asset, resolve } from '$app/paths';
+import { asset } from '$app/paths';
 import { RELAY } from '../config';
+import { t } from '../i18n/index';
+import { appHref } from '../i18n/links';
 import { providerErrorCode, type Eip1193Provider, type ProviderDetail } from '../eip6963';
 import { CallError, WalletPairClient } from '../walletpair/client';
 import { chainOf } from '../walletpair/networks/evm';
@@ -86,7 +88,7 @@ export async function browserLink(detail: ProviderDetail): Promise<WalletLink> {
 			const message = (error as { message?: unknown })?.message;
 			throw new WalletRequestError(
 				providerErrorCode(error),
-				typeof message === 'string' ? message : 'The wallet failed',
+				typeof message === 'string' ? message : t('errors.walletFailed'),
 				method
 			);
 		}
@@ -167,8 +169,10 @@ function createPhoneSession({ connect, Room }: Transport): PhoneSession {
 	client.addEventListener('state', () => events.dispatchEvent(new Event('change')));
 	client.addEventListener('pending', () => events.dispatchEvent(new Event('change')));
 
-	// This environment's bridge page: https://sub3.dev/connect, https://sub3.dev/sandbox/connect.
-	const bridge = () => `${location.origin}${resolve('/connect')}`;
+	// This environment's bridge page: https://sub3.dev/connect, https://sub3.dev/sandbox/connect; in the current
+	// language, so that the phone shows it in the language of this page (?lang=ja; English: no query at all). The
+	// invite stays in the fragment, after the query.
+	const bridge = () => `${location.origin}${appHref('/connect')}`;
 	const pairingUrl = () => {
 		const invite = connection.room.paired ? undefined : connection.room.invite;
 		return invite ? `${bridge()}#${encodeURIComponent(invite)}` : undefined;

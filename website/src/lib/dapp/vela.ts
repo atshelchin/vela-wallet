@@ -10,6 +10,7 @@
 
 import { caip2, network } from '../api';
 import { VELA_WALLET } from '../config';
+import { t } from '../i18n/index';
 import { chainIdOf, chainOf } from '../walletpair/networks/evm';
 import { OUTCOME_UNKNOWN } from '../walletpair/wallet';
 import { browserState } from './browser-state.svelte';
@@ -61,7 +62,7 @@ class VelaWindow {
 		window.addEventListener('message', this.onMessage);
 		this.readyTimer = setTimeout(() => {
 			if (!this.ready)
-				this.end(new WalletRequestError(4900, 'Vela did not open. Try again.', undefined, true));
+				this.end(new WalletRequestError(4900, t('errors.velaDidNotOpen'), undefined, true));
 		}, READY_TIMEOUT_MS);
 		this.closedTimer = setInterval(() => {
 			if (this.window?.closed) this.end();
@@ -76,12 +77,7 @@ class VelaWindow {
 	request(method: string, params: unknown[] = []): Promise<unknown> {
 		if (!this.isOpen)
 			return Promise.reject(
-				new WalletRequestError(
-					4900,
-					'The Vela window was closed. Try again: it opens again.',
-					method,
-					true
-				)
+				new WalletRequestError(4900, t('errors.velaWindowClosed'), method, true)
 			);
 		const id = `s${this.next++}`;
 		return new Promise((resolve, reject) => {
@@ -152,7 +148,7 @@ class VelaWindow {
 				reason ??
 					(SENDING.has(method)
 						? new WalletRequestError(-32603, OUTCOME_UNKNOWN, method)
-						: new WalletRequestError(4001, 'You closed Vela before confirming.', method, true))
+						: new WalletRequestError(4001, t('errors.velaClosedBeforeConfirming'), method, true))
 			);
 		}
 		this.waiting.clear();

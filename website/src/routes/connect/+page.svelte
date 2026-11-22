@@ -7,6 +7,7 @@
 	import { currentChain } from '#lib/bridge/injected.ts';
 	import Logo from '#lib/components/Logo.svelte';
 	import OpenInWallet from '#lib/components/OpenInWallet.svelte';
+	import { locale, rich, t, type Key } from '#lib/i18n/index.ts';
 
 	// Do not wrap injected providers or their transport internals in Svelte proxies.
 	let providers: ProviderDetail[] = $state.raw([]);
@@ -31,13 +32,13 @@
 			console.error(e);
 			failed =
 				typeof WebAssembly === 'undefined'
-					? 'This browser cannot run WebAssembly, which sub3 connect needs. iPhone Lockdown Mode turns it off for websites. Copy the link into another wallet app, or sign in with a browser wallet on your computer.'
-					: `sub3 connect could not start in this browser: ${(e as Error)?.message ?? e}. Copy the link into another wallet app, or sign in with a browser wallet on your computer.`;
+					? t('connect.failedNoWebAssembly')
+					: t('connect.failedStart', { reason: String((e as Error)?.message ?? e) });
 			return;
 		}
 		invite = bridgeModule.inviteFromHash(location.hash);
 		if (invite) {
-			history.replaceState(null, '', location.pathname);
+			history.replaceState(null, '', location.pathname + location.search); // keeps ?lang
 		}
 		await detectWallets();
 	});
@@ -112,13 +113,18 @@
 		return [...(bridge?.activity ?? [])];
 	});
 
-	function stateLabel(state: string): string {
-		return state === 'connected'
-			? 'connected'
-			: state === 'waiting'
-				? 'waiting for the computer'
-				: 'connecting';
+	/** A session's state, and whether the computer's site was approved yet: one whole label each. */
+	function stateLabel(state: string, approved: boolean): Key {
+		if (state === 'connected')
+			return approved ? 'connect.stateConnected' : 'connect.stateConnectedUnapproved';
+		if (state === 'waiting')
+			return approved ? 'connect.stateWaiting' : 'connect.stateWaitingUnapproved';
+		return approved ? 'connect.stateConnecting' : 'connect.stateConnectingUnapproved';
 	}
+
+	/** English keeps the browser's own time format, as before; other languages use theirs. */
+	const time = (at: number) =>
+		new Date(at).toLocaleTimeString(locale() === 'en' ? undefined : locale());
 </script>
 
 <svelte:head><title>sub3 connect</title></svelte:head>
@@ -132,14 +138,14 @@
 			<OpenInWallet url={copyLink} compact />
 		</div>
 	{:else if !discovered}
-		<p class="muted">Looking for your wallet…</p>
+		<p class="muted">{t('connect.lookingForWallet')}</p>
 	{:else if providers.length === 0}
 		<div class="card stack">
 			<OpenInWallet url={copyLink} onretry={detectWallets} />
 		</div>
 	{:else if !bridge}
 		<div class="card stack">
-			<h2>Choose your wallet</h2>
+			<h2>{t('connect.chooseWallet')}</h2>
 			{#each providers as p (p.info.uuid)}
 				<button class="block" onclick={() => start(p)}>
 					{#if p.info.icon}<img src={p.info.icon} alt="" width="20" height="20" />{/if}
@@ -149,43 +155,54 @@
 		</div>
 	{:else}
 		{#if prompt}
+			<!-- One sentence; the site goes in its own element where the message has {site}. -->
+			{@const site = prompt.origin ?? prompt.params.url}
+			{@const [before, after] = t('connect.promptTitle').split('{site}')}
 			<div class="card stack">
 				<h2>
-					Connect to <span class="origin">{prompt.origin ?? prompt.params.url ?? 'a website'}</span
-					>?
+					{#if site !== undefined}{before}<span class="origin">{site}</span>{after}{:else}{t(
+							'connect.promptTitleUnknown'
+						)}{/if}
 				</h2>
 				<p class="muted small">
-					Approve only if you are using this site on your computer right now. The name is what the
-					site says about itself.
+					{t('connect.promptNote')}
 				</p>
 				<div class="row">
-					<button class="primary" onclick={() => prompt.answer(true)}>Connect</button>
-					<button onclick={() => prompt.answer(false)}>Decline</button>
+					<button class="primary" onclick={() => prompt.answer(true)}
+						>{t('connect.promptConnect')}</button
+					>
+					<button onclick={() => prompt.answer(false)}>{t('connect.promptDecline')}</button>
 				</div>
 			</div>
 		{:else if sessions.length === 0}
 			<div class="card stack">
-				<h2>Nothing connected</h2>
+				<h2>{t('connect.emptyTitle')}</h2>
 				<p class="muted">
-					On your computer, choose <em>Phone wallet</em> on sub3 and scan its code with your phone’s camera.
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message, no parameters -->
+					{@html rich('connect.emptyDetail')}
 				</p>
 			</div>
 		{:else}
 			<div class="card stack">
-				<h2>{sessions.some((s) => s.state === 'connected') ? 'Connected' : 'Connecting…'}</h2>
+				<h2>
+					{sessions.some((s) => s.state === 'connected')
+						? t('connect.connectedTitle')
+						: t('connect.connectingTitle')}
+				</h2>
 				<p class="muted">
-					Keep this page open and use the site on your computer. Each request appears here, in your
-					wallet, to approve.
+					{t('connect.sessionsDetail')}
 				</p>
 				{#each sessions as s (s.id)}
 					<div class="row session">
 						<div class="grow">
-							<div class="origin">{s.dapp?.origin ?? 'Your computer'}</div>
+							<div class="origin">{s.dapp?.origin ?? t('connect.sessionUnknown')}</div>
 							<div class="small muted">
-								{stateLabel(s.state)}{s.approved ? '' : ' · not approved yet'}
+								{t(stateLabel(s.state, s.approved))}
 							</div>
 						</div>
-						<button class="small" onclick={() => bridge?.end(s.id)}>Disconnect</button>
+						<button class="small" onclick={() => bridge?.end(s.id)}
+							>{t('connect.disconnect')}</button
+						>
 					</div>
 				{/each}
 			</div>
@@ -193,10 +210,10 @@
 
 		{#if activity.length}
 			<div class="card stack">
-				<h3>Recent requests</h3>
+				<h3>{t('connect.recentTitle')}</h3>
 				{#each activity as a (a.at + a.method)}
 					<div class="small">
-						<span class="mono">{new Date(a.at).toLocaleTimeString()}</span>
+						<span class="mono">{time(a.at)}</span>
 						{bridgeModule?.describe(a.method) ?? a.method} —
 						<span class="origin">{a.origin ?? ''}</span>
 					</div>
@@ -226,7 +243,8 @@
 		margin: 0;
 		overflow-wrap: anywhere;
 	}
-	em {
+	/* The option named in connect.emptyDetail (rendered with rich()). */
+	main :global(em) {
 		font-style: normal;
 		color: var(--text);
 	}

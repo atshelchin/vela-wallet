@@ -1,7 +1,29 @@
 // The page. It leads a first-time reader through the integration one step at a time (sign in, read access, buy,
 // see the access change, use it), and shows everything at once to those who ask. What to copy is in sub3.js;
 // here, signIn, buy and receive are the three functions that talk to sub3's hosted pages and to the backend.
-import { checkoutPath, openSub3, readSub3Result } from './sub3.js';
+import { checkoutPath, openSub3 as openPage, readSub3Result } from './sub3.js';
+import {
+	GAP,
+	LOCALE,
+	clock,
+	day,
+	docsPath,
+	languageMenu,
+	list,
+	money,
+	nodes,
+	number,
+	offerLanguage,
+	ready,
+	t,
+	translate,
+	withLang
+} from './i18n.js';
+
+// The page's language (i18n.js), before anything is shown. sub3's pages speak it too: openSub3 adds ?lang=.
+await ready;
+translate();
+const openSub3 = (path, options) => openPage(withLang(path), options);
 
 const $ = (id) => document.getElementById(id);
 // The app may be served under a path (demo.sub3.dev/sandbox): its API and its session belong to that path.
@@ -47,9 +69,12 @@ async function api(path, body, headers = {}) {
 	const data = await response.json().catch(() => ({}));
 	if (response.status === 401) signOut(); // only a 401 signs out; a 503 keeps the session
 	if (!response.ok)
-		throw Object.assign(new Error(data.error ?? `The server answered ${response.status}`), {
-			status: response.status
-		});
+		throw Object.assign(
+			new Error(data.error ?? t('errors.serverAnswered', { status: response.status })),
+			{
+				status: response.status
+			}
+		);
 	return data;
 }
 
@@ -65,11 +90,11 @@ async function receive(result) {
 	for (let attempt = 0; attempt < 20; attempt++) {
 		account = await api('/api/refresh', { order });
 		if (!account.pending) return;
-		$('notice').textContent = 'Payment received, waiting for confirmation…';
+		$('notice').textContent = t('notice.confirming');
 		render();
 		await new Promise((done) => setTimeout(done, 3000));
 	}
-	$('notice').textContent = 'Still confirming. Refresh in a minute; the payment will not be lost.';
+	$('notice').textContent = t('notice.stillConfirming');
 }
 
 function signOut() {
@@ -118,23 +143,17 @@ function paid() {
 	if (view === 'guide' && guide.step === 3) guide.step = 4;
 	keep();
 	outcome = null;
-	log(
-		'Checkout',
-		`Paid ${nameOf(guide.item)} on sub3 /checkout. The result is only a hint: your backend checked the order and re-read sub3.`
-	);
-	logAccess('After the payment');
+	log(t('log.checkout'), t('log.checkoutDetail', { item: nameOf(guide.item) }));
+	logAccess(t('log.afterPayment'));
 	if (guide.settled && (view === 'all' || guide.step !== 4))
-		notify(`Payment confirmed: ${nameOf(guide.item)}.`);
+		notify(t('notice.paymentConfirmed', { item: nameOf(guide.item) }));
 }
 
 function signedIn() {
 	if (guide.step < 2) guide.step = 2;
 	keep();
-	log(
-		'Signed in',
-		'sub3 /login returned a session token; your backend verified it (sub3.mjs verifySession).'
-	);
-	logAccess('Your backend asked sub3 what this wallet has');
+	log(t('log.signedIn'), t('log.signedInDetail'));
+	logAccess(t('log.askedAccess'));
 }
 
 // A small element helper: el('p', 'detail', 'text', child…)
@@ -151,16 +170,14 @@ function link(text, href) {
 	return a;
 }
 
-const dates = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
-const day = (seconds) => dates.format(new Date(seconds * 1000));
 const short = (address) => `${address.slice(0, 6)}…${address.slice(-4)}`;
-const plural = (count, word) => `${count} ${word}${String(count) === '1' ? '' : 's'}`;
 const nameOf = (key) => config.items.find((item) => item.key === key)?.name ?? key;
 const sells = (kind) => config.items.some((item) => item.kind === kind);
 // The step the guide is on: signing in comes first, and nothing later can be shown without the account.
 const current = () => (!token ? 1 : !account ? 2 : Math.max(guide.step, 2));
 // Where this page asks sub3 to send the user back to (with redirects).
-const back = () => ($('popup').checked ? '' : `&return=${location.origin}${location.pathname}`);
+const back = () =>
+	$('popup').checked ? '' : `&return=${location.origin}${location.pathname}${location.search}`;
 // A request in the developer notes: the first part on one line, each further part on its own.
 const showCall = (id, first, ...more) =>
 	$(id).replaceChildren(el('span', '', first), ...more.map((part) => el('span', 'more', part)));
@@ -175,35 +192,47 @@ const snapshot = ({ tier, end, allowance, credits, lifetime }) => ({
 	lifetime
 });
 
-// The account in the user's words. Plan and lifetime come from sub3 (GET /v1/access); the allowance left and
-// the credits are this app's own ledger, and how much a tier gets is its own rule (config.mjs).
+// The account in the user's words, row by row: [key, value]. Plan and lifetime come from sub3 (GET /v1/access);
+// the allowance left and the credits are this app's own ledger, and how much a tier gets is its own rule
+// (config.mjs).
 function facts(a) {
 	const per = a.tier && config.rules.allowances[a.tier];
-	const left = `${a.allowance}${per ? ` of ${per}` : ''} left this cycle`;
-	const confirming = a.waiting ? ` (${plural(a.waiting, 'payment')} confirming)` : '';
+	const left = per
+		? t('account.allowanceOf', { count: a.allowance, per: number(per) })
+		: t('account.allowanceLeft', { count: a.allowance });
+	const credits = number(a.credits);
 	return [
-		['Plan', a.tier ? `${nameOf(a.tier)}, until ${day(a.end)}` : 'None'],
-		['Allowance', a.tier ? left : 'None'],
-		['Credits', a.credits + confirming],
-		['Lifetime', a.lifetime.length ? a.lifetime.map(nameOf).join(', ') : 'None']
+		[
+			'plan',
+			a.tier
+				? t('account.planUntil', { plan: nameOf(a.tier), date: day(a.end) })
+				: t('account.nonePlan')
+		],
+		['allowance', a.tier ? left : t('account.noneAllowance')],
+		[
+			'credits',
+			a.waiting ? t('account.creditsConfirming', { credits, count: a.waiting }) : credits
+		],
+		['lifetime', a.lifetime.length ? list(a.lifetime.map(nameOf)) : t('account.noneLifetime')]
 	];
 }
 
 // Only the rows that mean something for this product and this user.
-function relevant(label) {
-	if (label === 'Plan') return sells('tier') || Boolean(account.tier);
-	if (label === 'Allowance') return Boolean(account.tier);
-	if (label === 'Credits') return sells('pack') || account.credits !== '0';
+function relevant(key) {
+	if (key === 'plan') return sells('tier') || Boolean(account.tier);
+	if (key === 'allowance') return Boolean(account.tier);
+	if (key === 'credits') return sells('pack') || account.credits !== '0';
 	return sells('lifetime') || account.lifetime.length > 0;
 }
 
-// What a tier button does, given the current membership (the checkout page enforces the same rules).
+// What a tier button does, given the current membership (the checkout page enforces the same rules):
+// subscribe, renew, upgrade, or nothing until the current plan ends (after).
 function tierAction(item) {
-	if (!account?.tier) return 'Subscribe';
-	if (account.tier === item.key) return 'Renew';
+	if (!account?.tier) return 'subscribe';
+	if (account.tier === item.key) return 'renew';
 	const level = config.items.find((i) => i.key === account.tier)?.level ?? account.level;
-	if (item.level > level) return 'Upgrade';
-	return `After ${day(account.end)}`;
+	if (item.level > level) return 'upgrade';
+	return 'after';
 }
 
 function buyButton(label, item, units, enabled = true) {
@@ -219,42 +248,47 @@ function buyButton(label, item, units, enabled = true) {
 function itemRow(item, all) {
 	const name = el('strong', '', item.name);
 	name.id = `item-${item.key}`;
-	let price = '';
+	let price = 'shop.price';
 	let detail;
 	let state = '';
 	let buttons;
 	if (item.kind === 'tier') {
 		const action = tierAction(item);
-		const premium = item.level >= config.rules.premiumLevel ? ', premium feature' : '';
-		price = el('small', '', ' / month');
-		detail = `${config.rules.allowances[item.key]} runs a month${premium}.`;
-		if (all) detail += ` 12 months: $${(item.price * 10).toFixed(2)}.`;
-		if (account?.tier === item.key) state = `Your plan, until ${day(account.end)}.`;
-		if (action.startsWith('After')) buttons = [buyButton(action, item, 1, false)];
+		const premium = item.level >= config.rules.premiumLevel;
+		price = 'shop.priceMonthly';
+		detail = t(premium ? 'shop.tierRunsPremium' : 'shop.tierRuns', {
+			count: config.rules.allowances[item.key]
+		});
+		if (all) detail += GAP + t('shop.tierYear', { price: money((item.price * 10).toFixed(2)) });
+		if (account?.tier === item.key) state = t('shop.yourPlan', { date: day(account.end) });
+		if (action === 'after')
+			buttons = [buyButton(t('shop.after', { date: day(account.end) }), item, 1, false)];
 		else if (all)
 			buttons = [
-				buyButton(`${action}: 1 month`, item, 1),
-				buyButton(`${action}: 12 months`, item, 12)
+				buyButton(t(`shop.${action}1`), item, 1),
+				buyButton(t(`shop.${action}12`), item, 12)
 			];
-		else buttons = [buyButton(action, item, 1)];
+		else buttons = [buyButton(t(`shop.${action}`), item, 1)];
 	} else if (item.kind === 'lifetime') {
 		const owned = account?.lifetime.includes(item.key);
-		price = el('small', '', ' once');
-		detail = 'Premium feature, for good. Runs still cost credits.';
-		if (owned) state = 'You own this.';
-		buttons = [buyButton(owned ? 'Owned' : 'Buy', item, 1, !owned)];
+		price = 'shop.priceOnce';
+		detail = t('shop.lifetimeDetail');
+		if (owned) state = t('shop.owned');
+		buttons = [buyButton(t(owned ? 'shop.ownedButton' : 'shop.buy'), item, 1, !owned)];
 	} else {
 		// The name often says how many already ("1000 credits").
-		detail = `${config.rules.actionCost} per run.`;
-		if (!item.name.includes(item.credits)) detail = `${plural(item.credits, 'credit')}, ${detail}`;
-		buttons = [buyButton('Buy', item, 1)];
-		if (all) buttons.push(buyButton('Buy 5', item, 5));
+		const cost = config.rules.actionCost;
+		detail = item.name.includes(item.credits)
+			? t('shop.perRun', { count: cost })
+			: t('shop.packDetail', { count: item.credits, cost: number(cost) });
+		buttons = [buyButton(t('shop.buy'), item, 1)];
+		if (all) buttons.push(buyButton(t('shop.buy5'), item, 5));
 	}
 	return el(
 		'li',
 		'item',
 		name,
-		el('span', 'price', `$${item.price}`, price),
+		el('span', 'price', ...nodes(price, { price: money(item.price) })),
 		el('span', 'detail', detail),
 		state && el('span', 'state', state),
 		el('span', 'actions', ...buttons)
@@ -265,14 +299,14 @@ function itemRow(item, all) {
 // the name becomes a switch: each network is its own page, with its own session and ledger.
 function showNetworks() {
 	const label = (environment) =>
-		({ production: 'Mainnet', sandbox: 'Sandbox' })[environment] ?? 'Local';
+		t(['production', 'sandbox'].includes(environment) ? `network.${environment}` : 'network.local');
 	if (!config.networks) {
 		$('environment').textContent = label(config.environment);
 		return;
 	}
 	$('environment').replaceChildren(
 		...Object.entries(config.networks).map(([environment, path]) => {
-			const a = link(label(environment), path);
+			const a = link(label(environment), path + (LOCALE === 'en' ? '' : `?lang=${LOCALE}`));
 			if (environment === config.environment) a.setAttribute('aria-current', 'page');
 			return a;
 		})
@@ -284,54 +318,68 @@ function setUp() {
 	showNetworks();
 	const local = config.environment === 'local';
 	const home = local ? config.site : 'https://sub3.dev';
-	const faucet = link('the faucet', 'https://faucet.circle.com');
-	const sandbox = config.networks?.sandbox;
+	const faucet = 'https://faucet.circle.com';
+	const sandbox =
+		config.networks?.sandbox &&
+		config.networks.sandbox + (LOCALE === 'en' ? '' : `?lang=${LOCALE}`);
 	if (config.environment === 'sandbox') {
-		$('needs').append('Sandbox: test USDC is free from ', faucet, '. About two minutes.');
-		$('funds').append('Test USDC on Arc Testnet is free from ', faucet.cloneNode(true), '.');
+		$('needs').append(...nodes('setup.needsSandbox', { href: faucet }));
+		$('funds').append(...nodes('setup.fundsSandbox', { href: faucet }));
 	} else if (config.environment === 'production') {
-		$('needs').append('Mainnet: payments are real USDC.');
-		$('funds').append('Real USDC here.');
+		$('needs').append(...nodes('setup.needsMainnet'));
+		$('funds').append(...nodes('setup.fundsMainnet'));
 		if (sandbox) {
-			$('needs').append(' ', link('Try the sandbox', sandbox), ' for free.');
-			$('funds').append(' ', link('Switch to the sandbox', sandbox), '.');
+			$('needs').append(GAP, ...nodes('setup.needsTrySandbox', { href: sandbox }));
+			$('funds').append(GAP, ...nodes('setup.fundsSwitch', { href: sandbox }));
 		}
 	} else {
-		$('needs').append('Local sub3 stack.');
+		$('needs').append(...nodes('setup.needsLocal'));
 		$('funds').hidden = true;
 	}
 	showUrl('call-products', `${config.api}/v1/products/${config.product}`);
-	$('prompt').textContent =
-		`Add sub3 to this app for my product <handle/key>, following ${home}/llms.txt.`;
-	if (local) {
-		for (const [id, path] of [
-			['link-dashboard', '/dashboard'],
-			['foot-llms', '/llms.txt'],
-			['link-docs', '/docs'],
-			['foot-docs', '/docs'],
-			['link-source', '/examples/node/README.md'],
-			['foot-source', '/examples/node/README.md']
-		])
-			$(id).href = home + path;
-	}
+	$('prompt').textContent = t('next.prompt', { url: `${home}/llms.txt` });
+	// sub3.dev's pages in this page's language: the guide at /ja/docs, the dashboard with ?lang=.
+	const dashboard = (local ? home : 'https://sub3.dev/sandbox') + withLang('/dashboard');
+	for (const [id, href] of [
+		['link-dashboard', dashboard],
+		['link-docs', home + docsPath()],
+		['foot-docs', home + docsPath()],
+		...(local
+			? [
+					['foot-llms', `${home}/llms.txt`],
+					['link-source', `${home}/examples/node/README.md`],
+					['foot-source', `${home}/examples/node/README.md`]
+				]
+			: [])
+	])
+		$(id).href = href;
 }
 
 // The line a finished step keeps showing.
 function summary(step) {
-	if (step === 1) return account ? `Signed in as ${short(account.user)}` : 'Signed in';
+	if (step === 1)
+		return account
+			? t('summary.signedInAs', { address: short(account.user) })
+			: t('summary.signedIn');
 	if (step === 2) {
 		if (!account) return '';
 		const has = [];
-		if (account.tier) has.push(`${nameOf(account.tier)}, ${account.allowance} left this cycle`);
-		else if (sells('tier')) has.push('No plan');
-		if (account.lifetime.length) has.push(account.lifetime.map(nameOf).join(', '));
-		if (relevant('Credits')) has.push(plural(account.credits, 'credit'));
-		return has.join(' · ') || 'Nothing bought';
+		if (account.tier)
+			has.push(t('summary.planLeft', { plan: nameOf(account.tier), count: account.allowance }));
+		else if (sells('tier')) has.push(t('summary.noPlan'));
+		if (account.lifetime.length) has.push(list(account.lifetime.map(nameOf)));
+		if (relevant('credits')) has.push(t('summary.credits', { count: account.credits }));
+		return has.join(' · ') || t('summary.nothingBought');
 	}
-	if (step === 3) return guide.bought ? `Bought ${nameOf(guide.bought)}` : 'Skipped';
+	if (step === 3)
+		return guide.bought
+			? t('summary.bought', { item: nameOf(guide.bought) })
+			: t('summary.skipped');
 	if (step === 4)
-		return !guide.order ? 'Skipped' : guide.settled ? 'Confirmed by your server' : 'Confirming';
-	return guide.ran ? `Ran ${plural(guide.ran, 'time')}` : 'Skipped';
+		return t(
+			!guide.order ? 'summary.skipped' : guide.settled ? 'summary.confirmed' : 'summary.confirming'
+		);
+	return guide.ran ? t('summary.ran', { count: guide.ran }) : t('summary.skipped');
 }
 
 // A step's heading row. Only a finished step opens and closes, so only then is the row a button.
@@ -364,25 +412,24 @@ function renderSteps(now, all) {
 		section.querySelector('.step-n').textContent = state === 'done' ? '✓' : step;
 		section.querySelector('.sr').textContent = all
 			? ''
-			: `Step ${step} of 5${state === 'done' ? ', done' : ''}: `;
+			: `${t(state === 'done' ? 'step.srDone' : 'step.sr', { step })} `;
 		section.querySelector('.step-summary').textContent = state === 'done' ? summary(step) : '';
 	}
 }
 
 function renderAccount() {
-	const rows = account ? facts(account).filter(([label]) => relevant(label)) : [];
+	const rows = account ? facts(account).filter(([key]) => relevant(key)) : [];
 	$('account').replaceChildren(
-		...rows.flatMap(([label, value]) => [el('dt', '', label), el('dd', '', value)])
+		...rows.flatMap(([key, value]) => [el('dt', '', t(`account.${key}`)), el('dd', '', value)])
 	);
 	$('account').hidden = !rows.length;
 	let note = '';
-	if (!token) note = 'Sign in first.';
-	else if (!account)
-		note = busy ? 'Loading…' : 'Could not load your account. You are still signed in.';
-	else if (!rows.length) note = 'This product has nothing for sale yet.';
+	if (!token) note = t('account.signInFirst');
+	else if (!account) note = t(busy ? 'page.loading' : 'account.loadFailed');
+	else if (!rows.length) note = t('shop.nothingForSale');
 	$('account-note').textContent = note;
 	$('account-note').hidden = !note;
-	$('refresh').textContent = token && !account ? 'Try again' : 'Refresh';
+	$('refresh').textContent = t(token && !account ? 'step2.tryAgain' : 'step2.refresh');
 	$('refresh').hidden = !token;
 	$('refresh').disabled = busy;
 	$('to-buy').disabled = busy || !account;
@@ -396,15 +443,15 @@ function renderShop(all) {
 	$('items').replaceChildren(...config.items.map((item) => itemRow(item, all)));
 	$('items').hidden = !config.items.length;
 	const note = !config.items.length
-		? 'This product has nothing for sale yet.'
+		? t('shop.nothingForSale')
 		: !account
-			? 'Sign in to buy.'
+			? t('shop.signInToBuy')
 			: '';
 	$('items-note').textContent = note;
 	$('items-note').hidden = !note;
 	// Said once for the list, as the checkout page says it again before the payment.
 	$('upgrade-note').hidden = !config.items.some(
-		(item) => item.kind === 'tier' && tierAction(item) === 'Upgrade'
+		(item) => item.kind === 'tier' && tierAction(item) === 'upgrade'
 	);
 	const first = config.items[0];
 	$('checkout-call').hidden = !first;
@@ -413,7 +460,7 @@ function renderShop(all) {
 			units: 1,
 			user: account?.user ?? '0x…'
 		});
-		showUrl('call-checkout', config.site + decodeURIComponent(path) + back());
+		showUrl('call-checkout', config.site + decodeURIComponent(withLang(path)) + back());
 	}
 }
 
@@ -421,24 +468,24 @@ function renderShop(all) {
 function renderChange() {
 	const { order, settled } = guide;
 	const after = guide.after ?? (account && snapshot(account));
-	let title = 'Nothing bought yet';
-	let note = 'What a payment changes shows here.';
+	let title = t('change.nothingYet');
+	let note = t('change.whatShows');
 	let rows = [];
 	if (order && settled && after) {
 		const was = new Map(facts(guide.before ?? after));
-		rows = facts(after).filter(([label, value]) => was.get(label) !== value);
-		title = 'Payment confirmed';
-		note = rows.length ? '' : 'Nothing changed in your account.';
-		rows = rows.flatMap(([label, value]) => [
-			el('dt', '', label),
-			el('dd', '', el('span', 'was', `${was.get(label)} → `), value)
+		rows = facts(after).filter(([key, value]) => was.get(key) !== value);
+		title = t('change.confirmed');
+		note = rows.length ? '' : t('change.nothingChanged');
+		rows = rows.flatMap(([key, value]) => [
+			el('dt', '', t(`account.${key}`)),
+			el('dd', '', el('span', 'was', `${was.get(key)} → `), value)
 		]);
 	} else if (order && busy) {
-		title = 'Checking your payment…';
+		title = t('change.checking');
 		note = '';
 	} else if (order) {
-		title = 'Payment not confirmed yet';
-		note = 'It will not be lost.';
+		title = t('change.notYet');
+		note = t('change.notLost');
 	}
 	$('change-title').textContent = title;
 	$('change').replaceChildren(...rows);
@@ -455,13 +502,15 @@ function renderChange() {
 }
 
 function renderUse() {
-	const have = [];
-	if (account?.tier) have.push(`${plural(account.allowance, 'run')} left this cycle`);
-	if (account) have.push(plural(account.credits, 'credit'));
-	$('can').textContent = account ? `You have ${have.join(' and ')}.` : 'Sign in to run it.';
+	const credits = account && t('use.credits', { count: account.credits });
+	$('can').textContent = !account
+		? t('use.signInToRun')
+		: account.tier
+			? t('use.haveBoth', { runs: t('use.runsLeft', { count: account.allowance }), credits })
+			: t('use.have', { what: credits });
 	$('run').disabled = busy || !account;
-	$('premium-rule').textContent = account?.premium ? '(unlocked)' : '(locked)';
-	showCall('call-run', 'POST /api/run', `Idempotency-Key: ${lastKey ?? '<a new id per click>'}`);
+	$('premium-rule').textContent = t(account?.premium ? 'use.unlocked' : 'use.locked');
+	showCall('call-run', 'POST /api/run', `Idempotency-Key: ${lastKey ?? t('use.newId')}`);
 	$('result').textContent = outcome?.text ?? outcome?.error ?? '';
 	$('result').className = outcome?.error ? 'error' : '';
 	$('result').hidden = !outcome;
@@ -470,11 +519,13 @@ function renderUse() {
 	// Out of credits: offer the product's packs, if it sells any.
 	const packs = outcome?.short ? config.items.filter((item) => item.kind === 'pack') : [];
 	$('topup').replaceChildren(
-		...packs.map((item) => buyButton(`Buy ${item.name} for $${item.price}`, item, 1))
+		...packs.map((item) =>
+			buyButton(t('use.buyPack', { item: item.name, price: money(item.price) }), item, 1)
+		)
 	);
 	$('topup').hidden = !packs.length;
 	$('finish').className = guide.ran ? 'btn guide' : 'btn';
-	$('finish').textContent = guide.ran ? 'Finish' : 'Skip to the end';
+	$('finish').textContent = t(guide.ran ? 'step5.finish' : 'step5.skipToEnd');
 }
 
 function render() {
@@ -493,9 +544,9 @@ function render() {
 	$('signed-out').hidden = Boolean(token);
 	$('signed-in').hidden = !token;
 	$('signin').disabled = busy;
-	$('address').textContent = account?.user ?? 'your wallet';
+	$('address').textContent = account?.user ?? t('step1.yourWallet');
 	const handle = config.product.split('/')[0];
-	showUrl('call-login', `${config.site}/login?merchant=${handle}${back()}`);
+	showUrl('call-login', `${config.site}${withLang(`/login?merchant=${handle}`)}${back()}`);
 	renderAccount();
 	renderShop(all);
 	renderChange();
@@ -540,16 +591,44 @@ function notify(text, kind = '') {
 // What sub3's pages answer when the user backs out, in the user's words.
 function explain(error) {
 	if (/^cancelled$/i.test(error.message))
-		return token ? 'Checkout cancelled. Nothing was paid.' : 'Sign-in cancelled.';
-	if (error.message === 'already_owned') return 'You already own this item.';
-	if (error.message === 'The window was closed' && token)
-		return 'The sub3 window was closed. If you did pay, Refresh finds the payment.';
-	return error.message;
+		return t(token ? 'errors.checkoutCancelled' : 'errors.signInCancelled');
+	if (error.message === 'already_owned') return t('errors.alreadyOwned');
+	if (error.message === 'The window was closed' && token) return t('errors.windowClosed');
+	return say(error.message);
+}
+
+// The server's and sub3.js's English answers (app.mjs, ledger.mjs, sub3.mjs) in the page's language. Those meant
+// only for developers (a request this page never sends) stay as they are.
+const SAID = {
+	'Sign in first': 'errors.signInFirst',
+	'Sign in again': 'errors.signInAgain',
+	'Invalid session': 'errors.invalidSession',
+	'Could not check your session; try again': 'errors.sessionUnchecked',
+	'Not enough credits: buy a pack to continue': 'errors.notEnoughCredits',
+	'This action is still running': 'errors.stillRunning',
+	'The action failed; nothing was charged': 'errors.actionFailed',
+	'This Idempotency-Key was used for another request': 'errors.keyReused',
+	'This order is not for this product and account': 'errors.notYourOrder',
+	'Invalid order': 'errors.invalidOrder',
+	'sub3 could not be reached; try again': 'errors.unreachable',
+	'sub3 could not answer right now; try again': 'errors.busy',
+	'Unexpected answer from sub3': 'errors.unexpected',
+	'Unexpected receipt from sub3': 'errors.unexpectedReceipt',
+	'Something went wrong': 'errors.somethingWrong',
+	'The popup was blocked. Allow popups or use redirects.': 'errors.popupBlocked'
+};
+function say(message) {
+	if (SAID[message]) return t(SAID[message]);
+	const premium =
+		/^The premium feature needs a tier of level (\d+) or higher, or any lifetime item$/.exec(
+			message
+		);
+	return premium ? t('errors.premiumNeeds', { level: number(premium[1]) }) : message;
 }
 
 // The log of the full view: what just happened, and which piece did it.
 function log(step, detail, kind = '') {
-	const time = new Date().toLocaleTimeString('en', { hour12: false });
+	const time = clock(new Date());
 	$('log').prepend(
 		el('li', kind, el('time', '', time), el('span', '', el('strong', '', step), ` ${detail}`))
 	);
@@ -559,10 +638,16 @@ function logAccess(why) {
 	const a = account?.sub3;
 	if (!a) return;
 	const m = a.membership;
-	log(
-		'GET /v1/access',
-		`${why}: ${m?.active ? `${m.tier} (level ${m.level}) until ${day(m.end)}, cycle ${m.cycle?.index ?? '–'}` : 'no active tier'}${a.lifetime.length ? `, owns ${a.lifetime.join(', ')}` : ''}. Credits ${account.credits} come from your ledger.`
-	);
+	let state = m?.active
+		? t('log.accessTier', {
+				tier: m.tier,
+				level: number(m.level),
+				date: day(m.end),
+				cycle: m.cycle?.index === undefined ? '–' : number(m.cycle.index)
+			})
+		: t('log.accessNone');
+	if (a.lifetime.length) state = t('log.accessOwns', { state, items: a.lifetime.join(', ') });
+	log('GET /v1/access', t('log.access', { why, state, credits: number(account.credits) }));
 }
 
 async function run(task) {
@@ -574,7 +659,7 @@ async function run(task) {
 		await task();
 	} catch (error) {
 		notify(explain(error), 'error');
-		log('Error', error.message, 'error');
+		log(t('log.error'), say(error.message), 'error');
 	} finally {
 		busy = false;
 		render();
@@ -604,7 +689,7 @@ $('signout').onclick = () => {
 $('refresh').onclick = () =>
 	run(async () => {
 		account = await api('/api/refresh', {});
-		logAccess('Refreshed (packs paid since are credited once, from GET /v1/orders)');
+		logAccess(t('log.refreshed'));
 	});
 $('recheck').onclick = () =>
 	run(async () => {
@@ -618,21 +703,26 @@ $('feature').onsubmit = (event) => {
 		try {
 			lastKey = crypto.randomUUID();
 			const result = await api('/api/run', body, { 'Idempotency-Key': lastKey });
-			const from = result.charged.allowance !== '0' ? "this cycle's allowance" : 'your credits';
-			outcome = { text: result.text, note: `Took ${config.rules.actionCost} from ${from}.` };
+			const fromAllowance = result.charged.allowance !== '0';
+			const cost = number(config.rules.actionCost);
+			outcome = {
+				text: result.text,
+				note: t(fromAllowance ? 'use.tookAllowance' : 'use.tookCredits', { cost })
+			};
 			guide.ran = (guide.ran ?? 0) + 1;
 			keep();
-			log(
-				'Ran it',
-				`charged ${config.rules.actionCost} from ${from} in your ledger (ledger.mjs reserve).`
-			);
+			log(t('log.ranIt'), t(fromAllowance ? 'log.ranAllowance' : 'log.ranCredits', { cost }));
 		} catch (error) {
 			if (!token) throw error; // a 401: signed out
 			// The app's own answers: 402 out of credits, 403 not entitled, 422 the action failed (and gave back).
 			const short = error.status === 402;
-			outcome = { error: error.message, short };
-			if (short && !sells('pack')) outcome.note = 'This product sells no credit packs.';
-			log('Refused', `POST /api/run answered ${error.status}: ${error.message}`, 'error');
+			outcome = { error: say(error.message), short };
+			if (short && !sells('pack')) outcome.note = t('use.noPacks');
+			log(
+				t('log.refused'),
+				t('log.refusedDetail', { status: error.status, message: say(error.message) }),
+				'error'
+			);
 		}
 		account = { ...account, ...(await api('/api/account')) };
 	});
@@ -647,12 +737,12 @@ for (const button of document.querySelectorAll('.to-guide'))
 $('copy').onclick = async () => {
 	try {
 		await navigator.clipboard.writeText($('prompt').textContent);
-		$('copy').textContent = 'Copied';
+		$('copy').textContent = t('next.copied');
 	} catch {
 		getSelection().selectAllChildren($('prompt')); // no clipboard access: select it for the reader to copy
-		$('copy').textContent = 'Selected';
+		$('copy').textContent = t('next.selected');
 	}
-	setTimeout(() => ($('copy').textContent = 'Copy'), 2000);
+	setTimeout(() => ($('copy').textContent = t('next.copy')), 2000);
 };
 // Back from sub3's page by the browser's Back button: the page that left is shown again as it was.
 addEventListener('pageshow', (event) => {
@@ -664,10 +754,7 @@ addEventListener('pageshow', (event) => {
 async function start() {
 	config = await api('/api/config');
 	setUp();
-	log(
-		'GET /api/config',
-		`${config.product}: ${plural(config.items.length, 'item')} read from sub3 (GET /v1/products).`
-	);
+	log('GET /api/config', t('log.config', { product: config.product, count: config.items.length }));
 	let result;
 	let failure;
 	try {
@@ -698,12 +785,15 @@ async function start() {
 		});
 	if (received && order) paid();
 	else if (received) signedIn();
-	else logAccess('Your backend asked sub3 what this wallet has');
+	else logAccess(t('log.askedAccess'));
 	// Back from sub3: the guide goes to its step; the full view only to what a payment changed.
 	if (view === 'guide' && (result || failure)) landed = current();
 	else if (order) landed = 4;
 	if (failure) throw failure;
 }
+
+languageMenu($('language'));
+offerLanguage($('suggestion'));
 
 // A first visit is the page as written, at once. Anything else waits for the account.
 document.body.classList.toggle('all', view === 'all');
@@ -712,8 +802,11 @@ if (!token && view === 'guide' && !location.hash.includes('sub3'))
 await run(start);
 if (!config) {
 	$('loading').replaceChildren(
-		`This demo could not start. ${$('notice').textContent}. `,
-		link('Reload the page', location.href)
+		...nodes('errors.couldNotStart', {
+			// The message adds its own full stop.
+			reason: $('notice').textContent.replace(/[.。．!！]+$/, ''),
+			href: location.href
+		})
 	);
 	$('main').dataset.state = 'loading';
 } else if (landed) show(landed);

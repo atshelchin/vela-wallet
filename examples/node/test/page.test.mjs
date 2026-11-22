@@ -39,7 +39,10 @@ test('every code excerpt on the page is copied from the file it names', async ()
 		assert(quotes(await read(path), decode(code)), `${path} has no such lines:\n${decode(code)}`);
 	// Each step has its excerpts, behind a disclosure: nothing is shown until it is asked for.
 	for (const step of html.split('<section class="step ').slice(1))
-		assert.match(step, /<details class="code">\s*<summary>Show the code<\/summary>\s*<figure /);
+		assert.match(
+			step,
+			/<details class="code">\s*<summary[^>]*>Show the code<\/summary>\s*<figure /
+		);
 });
 
 test('the script finds every element it names, and the page has the five steps', () => {
@@ -75,7 +78,9 @@ test('the server sends the page and its files with the headers the popups and th
 		['/', 'text/html'],
 		['/app.js', 'text/javascript'],
 		['/sub3.js', 'text/javascript'],
-		['/logo.svg', 'image/svg+xml']
+		['/logo.svg', 'image/svg+xml'],
+		['/i18n.js', 'text/javascript'],
+		['/messages/en.js', 'text/javascript']
 	]) {
 		const response = await fetch(origin + path);
 		assert.equal(response.status, 200, path);

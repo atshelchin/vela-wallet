@@ -348,11 +348,11 @@ async function receive(result) {
 	for (let attempt = 0; attempt < 20; attempt++) {
 		account = await api('/api/refresh', { order });
 		if (!account.pending) return;
-		$('notice').textContent = 'Payment received, waiting for confirmation…';
+		$('notice').textContent = t('notice.confirming');
 		render();
 		await new Promise((done) => setTimeout(done, 3000));
 	}
-	$('notice').textContent = 'Still confirming. Refresh in a minute; the payment will not be lost.';
+	$('notice').textContent = t('notice.stillConfirming');
 }
 ```
 

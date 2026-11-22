@@ -23,6 +23,8 @@ import cloudflarePackage from '../../../../examples/cloudflare/package.json?raw'
 import nodeIndex from '../../../../examples/node/public/index.html?raw';
 import nodeApp from '../../../../examples/node/public/app.js?raw';
 import nodeBrowser from '../../../../examples/node/public/sub3.js?raw';
+import nodeI18n from '../../../../examples/node/public/i18n.js?raw';
+import nodeEnglish from '../../../../examples/node/public/messages/en.js?raw';
 import nodeHttpTest from '../../../../examples/node/test/http.test.mjs?raw';
 import nodeLedgerTest from '../../../../examples/node/test/ledger.test.mjs?raw';
 import nodeLedgerWorker from '../../../../examples/node/test/ledger-worker.mjs?raw';
@@ -51,6 +53,8 @@ export const sources: Record<string, string> = {
 	'node/public/sub3.js': nodeBrowser,
 	'node/public/app.js': nodeApp,
 	'node/public/index.html': nodeIndex,
+	'node/public/i18n.js': nodeI18n,
+	'node/public/messages/en.js': nodeEnglish,
 	'node/public/logo.svg': nodeLogo,
 	'node/test/http.test.mjs': nodeHttpTest,
 	'node/test/ledger.test.mjs': nodeLedgerTest,

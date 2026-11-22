@@ -22,6 +22,10 @@ request behind it and, on demand, the lines that make it, copied from these file
 how to add sub3 to your own app. "Show everything" lays the same app out at once instead, with the options the
 steps leave out; the choice is remembered. It runs at https://demo.sub3.dev/sandbox/.
 
+The page speaks the 15 languages of sub3.dev: `?lang=ja` (or `zh-TW`, `pt`, …) picks one, and the page passes it on
+to sub3's sign-in and checkout pages (`?lang=` there too, docs/INTERFACES.md §3), so a user stays in one language
+throughout. Without it the page is English. The code it shows, the requests and the server's API stay English.
+
 ## Run it
 
 Create your handle and product first, yourself, in the sandbox dashboard: https://sub3.dev/sandbox/dashboard
@@ -56,6 +60,7 @@ repository root, with the local stack running: `cd website && npm run dev`) driv
 | `app.mjs`         | Routes: `/api/config`, `/api/account`, `/api/refresh` (after sign-in or checkout), `/api/run`, and `/.well-known/sub3.json` | Example                        |
 | `server.mjs`      | The Node HTTP server around `app.mjs` and the static pages                                                                  | Example                        |
 | `public/app.js`   | The page (`index.html`): `signIn`, `buy`, `receive`, the five guided steps and the view with everything                     | Example                        |
+| `public/i18n.js`  | The page's language: `?lang=`, its messages (`public/messages`, notes in `messages.context.json`), numbers and dates        | Not needed for sub3            |
 | `public/logo.svg` | This shop's logo, named in `/.well-known/sub3.json`                                                                         | Replace with yours             |
 
 The same app runs on Cloudflare Workers: see [../cloudflare](../cloudflare/README.md).

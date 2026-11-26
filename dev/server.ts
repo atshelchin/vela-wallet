@@ -1,0 +1,77 @@
+// DEV ONLY — `bun run dev`: serves dist/ (the signing page) and the requester harness on localhost.
+//
+//   http://localhost:8787/   dist/, with the response headers of dist/_headers applied
+//   http://localhost:8788/   dev/requester.html, bundled by Bun's built-in HTML bundler
+//   http://localhost:8788/airkeys-sim   dev/airkeys-sim.html, the AirKeys side (AIRKEYS.md)
+//
+// Two ports, so the harness is a different origin from the page, as a real requester is.
+// The page's rpId is its host name: "localhost".
+
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, normalize } from "node:path";
+import simulator from "./airkeys-sim.html";
+import harness from "./requester.html";
+
+const ROOT = join(import.meta.dir, "..");
+const DIST = join(ROOT, "dist");
+const PAGE_PORT = Number(process.env.PAGE_PORT ?? 8787);
+const HARNESS_PORT = Number(process.env.HARNESS_PORT ?? 8788);
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+};
+
+/** Rules of a Cloudflare Pages / Netlify `_headers` file: a path pattern, then indented headers. */
+function readHeaderRules(): { pattern: string; headers: [string, string][] }[] {
+  const file = join(DIST, "_headers");
+  if (!existsSync(file)) return [];
+  const rules: { pattern: string; headers: [string, string][] }[] = [];
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    if (line.trim() === "") continue;
+    if (!line.startsWith(" ")) {
+      rules.push({ pattern: line.trim(), headers: [] });
+    } else {
+      const colon = line.indexOf(":");
+      rules.at(-1)?.headers.push([line.slice(0, colon).trim(), line.slice(colon + 1).trim()]);
+    }
+  }
+  return rules;
+}
+
+function matches(pattern: string, path: string): boolean {
+  return pattern.endsWith("*") ? path.startsWith(pattern.slice(0, -1)) : path === pattern;
+}
+
+Bun.serve({
+  port: PAGE_PORT,
+  hostname: "localhost",
+  fetch(request) {
+    const path = decodeURIComponent(new URL(request.url).pathname);
+    const file = normalize(join(DIST, path));
+    if (!file.startsWith(DIST) || !existsSync(file) || !statSync(file).isFile() || path.endsWith("/_headers")) {
+      return new Response("not found", { status: 404 });
+    }
+    const headers = new Headers({ "Content-Type": TYPES[file.slice(file.lastIndexOf("."))] ?? "application/octet-stream" });
+    // Read the rules on every request, so a rebuild needs no restart.
+    for (const rule of readHeaderRules()) {
+      if (matches(rule.pattern, path)) {
+        for (const [name, value] of rule.headers) headers.append(name, value);
+      }
+    }
+    return new Response(Bun.file(file), { headers });
+  },
+});
+
+Bun.serve({
+  port: HARNESS_PORT,
+  hostname: "localhost",
+  development: true,
+  routes: { "/": harness, "/airkeys-sim": simulator },
+});
+
+console.log(`signing page:  http://localhost:${PAGE_PORT}/sign.html   (and /b/<H>/sign.html)`);
+console.log(`harness:       http://localhost:${HARNESS_PORT}/`);
+console.log(`AirKeys sim:   http://localhost:${HARNESS_PORT}/airkeys-sim`);

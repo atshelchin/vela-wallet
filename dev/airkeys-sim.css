@@ -1,0 +1,6 @@
+/* DEV ONLY — the AirKeys simulator. The signing page's stylesheet comes first. */
+.dev-banner { background: #fff3cd; color: #5a4300; border: 1px solid #c9a227; padding: 6px 10px; border-radius: 6px; }
+textarea, input[type="text"] { font-family: var(--mono); font-size: 0.85rem; width: 100%; box-sizing: border-box; }
+label { display: block; margin: 6px 0 2px; font-weight: 600; }
+.error { color: var(--danger); font-weight: 600; }
+.sim-compare { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; text-align: center; }

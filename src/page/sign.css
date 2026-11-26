@@ -1,0 +1,821 @@
+/* SignThis signing page. System fonts, no images, no web fonts. Light and dark by prefers-color-scheme. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f3;
+  --card: #ffffff;
+  --text: #1c1c1a;
+  --muted: #5d5d57;
+  --line: #d9d9d2;
+  --code-bg: #f0f0ea;
+  --accent: #1f5fbf;
+  --accent-text: #ffffff;
+  --signed: #1d6b3a;
+  --page: #1f5fbf;
+  --claim: #8a5a00;
+  --danger: #b3261e;
+  --danger-bg: #fbeceb;
+  --opaque: #8a5a00;
+  --opaque-bg: #fbf3e2;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --card: #1f1f1d;
+    --text: #ecece6;
+    --muted: #a3a39b;
+    --line: #3a3a36;
+    --code-bg: #2a2a27;
+    --accent: #7aa7ee;
+    --accent-text: #0f1a2b;
+    --signed: #7fd39b;
+    --page: #8db4f2;
+    --claim: #f0c060;
+    --danger: #ff8a80;
+    --danger-bg: #3a1e1c;
+    --opaque: #f0c060;
+    --opaque-bg: #33291a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 100%/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* A column as tall as the window, so the action bar rests at the bottom even under a short request. */
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 12px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen,
+.screen > article.asking,
+.screen > article.airkeys {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+h1 {
+  font-size: 1.25rem;
+  margin: 10px 0 4px;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 0 0 8px;
+}
+
+p {
+  margin: 6px 0;
+}
+
+code,
+pre,
+textarea {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-weight: 700;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+
+/* ---- facts list ---- */
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .facts dd {
+    margin-bottom: 8px;
+  }
+}
+
+/* ---- source tags: text, border style and colour all differ ---- */
+
+.tag {
+  display: inline-block;
+  margin: 0 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+/* signed: solid filled */
+.tag-signed {
+  background: var(--signed);
+  color: var(--card);
+  border: 1px solid var(--signed);
+}
+
+/* page: solid outline */
+.tag-page {
+  color: var(--page);
+  border: 1px solid var(--page);
+}
+
+/* claim: dashed outline, italic */
+.tag-requester {
+  color: var(--claim);
+  border: 1px dashed var(--claim);
+  font-style: italic;
+}
+
+.name {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.name-requester {
+  font-style: italic;
+  font-weight: 500;
+  text-decoration: underline dashed var(--claim);
+  text-underline-offset: 3px;
+}
+
+.badge {
+  display: inline-block;
+  margin: 0 4px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge-opaque {
+  color: var(--opaque);
+  background: var(--opaque-bg);
+  border: 1px solid var(--opaque);
+}
+
+.badge-danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 2px solid var(--danger);
+  text-transform: uppercase;
+}
+
+/* ---- who asked ---- */
+
+.parties p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.parties .label {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* ---- what is signed ---- */
+
+.substance h2 {
+  margin-bottom: 6px;
+}
+
+.wrapper {
+  font-size: 0.875rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.wrapper strong {
+  color: var(--text);
+}
+
+.lead-in {
+  font-weight: 600;
+}
+
+.lines {
+  margin: 6px 0;
+  padding-left: 1.6em;
+}
+
+.lines.single {
+  list-style: none;
+  padding-left: 0;
+}
+
+.lines .lines {
+  margin: 4px 0 2px;
+}
+
+.line {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.lines.top > .line > div:first-child {
+  font-size: 1.02rem;
+}
+
+.line.dangerous > div:first-child {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 2px solid var(--danger);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-weight: 600;
+}
+
+.line.unread > div:first-child {
+  border-left: 3px dashed var(--opaque);
+  padding-left: 8px;
+}
+
+.also {
+  margin: 4px 0;
+}
+
+.refund {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.money {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.money p {
+  margin: 2px 0;
+}
+
+.money .label {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.money code {
+  font-size: 0.8rem;
+}
+
+/* Moves to the next line as one piece; wraps inside only when wider than a whole line. */
+.keep {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.value.num {
+  white-space: nowrap;
+  word-break: normal;
+}
+
+.alert {
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.alert ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.alert-danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 3px solid var(--danger);
+  font-size: 1.02rem;
+}
+
+.alert-opaque {
+  color: var(--opaque);
+  background: var(--opaque-bg);
+  border: 2px dashed var(--opaque);
+}
+
+/* ---- claims: visibly not part of the card of facts ---- */
+
+.claims {
+  border: 1px dashed var(--claim);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 10px 0;
+}
+
+.claims h2 {
+  font-size: 0.95rem;
+  margin: 0 0 4px;
+}
+
+.claims h2 .muted {
+  font-weight: 400;
+}
+
+.claims ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.claims li {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.claims .text {
+  white-space: pre-wrap;
+}
+
+/* ---- values ---- */
+
+.value {
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 1px 4px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.value.text,
+dd.text,
+pre.value {
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+pre.value {
+  margin: 4px 0;
+  padding: 8px;
+}
+
+pre.big {
+  font-size: 1rem;
+}
+
+.value.full {
+  display: block;
+  margin: 4px 0;
+}
+
+details.hex {
+  display: inline;
+}
+
+details.hex > summary {
+  display: inline;
+  cursor: pointer;
+}
+
+details.hex[open] > summary {
+  display: block;
+}
+
+.type {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  margin: 0 6px 0 2px;
+}
+
+.index,
+.key {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  margin-right: 4px;
+}
+
+.op {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.time {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  margin-left: 4px;
+}
+
+/* ---- tree ---- */
+
+.tree {
+  margin-top: 8px;
+}
+
+.row {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+
+.node > summary {
+  cursor: pointer;
+  padding: 3px 0;
+}
+
+.body {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.step-result {
+  font-size: 0.875rem;
+}
+
+.decoded {
+  margin: 4px 0 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--page);
+  border-radius: 6px;
+}
+
+.decoded.dangerous {
+  border: 2px solid var(--danger);
+  background: var(--danger-bg);
+}
+
+.summary-line {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.legend {
+  margin: 6px 0;
+}
+
+/* ---- all values, request details ---- */
+
+details.all-values > summary,
+details.more > summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+details.more {
+  margin: 10px 2px;
+}
+
+details.more > summary {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+details.more .facts {
+  margin-top: 6px;
+}
+
+details.written {
+  margin: 2px 0 6px;
+}
+
+details.written > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 2px 0;
+}
+
+details.written[open] {
+  border-left: 1px dashed var(--line);
+  padding-left: 8px;
+}
+
+/* ---- the action bar: always in view at the bottom; at the end of the page it covers nothing ---- */
+
+.actionbar {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  z-index: 1;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  margin-left: -12px;
+  margin-right: -12px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.1);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.actionrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.check {
+  font-size: 0.875rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.actionbar button {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 0.95rem;
+}
+
+.check strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.ack {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 6px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.ack input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.result .buttons {
+  margin-top: 6px;
+}
+
+button,
+.button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+
+button.primary,
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+.button:focus-visible,
+summary:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .actionrow .buttons {
+    flex: 1 1 100%;
+  }
+  .buttons button {
+    flex: 1 1 40%;
+  }
+}
+
+.status:empty {
+  display: none;
+}
+
+/* ---- result ---- */
+
+.result.ok {
+  border-left: 4px solid var(--signed);
+}
+
+.result.failed {
+  border-left: 4px solid var(--muted);
+}
+
+textarea.answer {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  resize: vertical;
+}
+
+.answer-box > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.message p {
+  margin: 0;
+}
+
+.notice:empty {
+  display: none;
+}
+
+.result {
+  margin-bottom: 24px;
+}
+
+/* ---- Lumen Code: an animated code on a canvas (CHANNELS.md §3) ---- */
+
+.lumen {
+  margin: 6px 0;
+}
+
+/* One canvas pixel per CSS pixel; the device pixel ratio scales it without blurring the cells. */
+.lumen-canvas {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+
+.lumen-controls {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.lumen-controls button {
+  min-height: 36px;
+  padding: 4px 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.buttons.start {
+  justify-content: flex-start;
+}
+
+@media (max-width: 480px) {
+  .buttons.start > .button {
+    flex: 1 1 40%;
+    text-align: center;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---- AirKeys (AIRKEYS.md) ---- */
+
+.airkeys-steps .card h2 {
+  margin-bottom: 4px;
+}
+
+.compare {
+  text-align: center;
+}
+
+.compare p {
+  margin: 4px 0;
+}
+
+.compare-line {
+  font-family: var(--mono);
+  font-size: 1.15rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.compare-line code {
+  font-size: inherit;
+}
+
+.camera {
+  margin-top: 8px;
+}
+
+.camera-preview {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  background: #000;
+  border-radius: 6px;
+  object-fit: contain;
+  aspect-ratio: 4 / 3;
+}
+
+.camera-status {
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+
+.camera-status:empty {
+  display: none;
+}
+
+/* Wide screens: the code and the camera side by side. Narrow: one after the other, and while
+   the camera runs the code gives it its place. */
+@media (min-width: 720px) {
+  .airkeys-steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 12px;
+    align-items: start;
+  }
+}
+
+@media (max-width: 719.98px) {
+  .airkeys-steps.scanning .step-show {
+    display: none;
+  }
+}
+
+/* ---- explainer hand-off (SPEC §4.1) ---- */
+
+details.explainer > summary {
+  color: var(--muted);
+}
+
+details.explainer p {
+  overflow-wrap: anywhere;
+}
+
+.explainer-code {
+  margin-top: 8px;
+}

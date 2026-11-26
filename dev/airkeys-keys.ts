@@ -1,7 +1,7 @@
 // DEV ONLY — not part of the signing page or dist/. The AirKeys key (AIRKEYS.md §1), computed:
 //
 //   recovery phrase ──BIP-39──▶ seed ──SLIP-10 nist256p1──▶ m/65738275'/8075'/n'/a'/b'/c'/d' ──▶ P-256 key
-//   nickname ──NFC, trim──▶ h = SHA-256 ──▶ a b c d (first four 32-bit words, top bit cleared)
+//   nickname (1–32 of a–z 0–9) ──▶ h = SHA-256 of its ASCII bytes ──▶ a b c d (first four 32-bit words, top bit cleared)
 //   credential id = n (2 bytes) ‖ h[0 … 16)        mark = h[0 … 4) as hex
 //
 // HMAC-SHA512 and PBKDF2 come from WebCrypto (dev code may use it); P-256 is p256.ts.
@@ -96,11 +96,24 @@ export function formatPath(path: readonly number[]): string {
 
 // ---- the AirKeys key ----
 
-/** AIRKEYS.md §3: NFC, then leading and trailing U+0020 removed; 1 to 64 bytes. Null if out of range. */
-export function normaliseNickname(typed: string): string | null {
-  const nickname = typed.normalize("NFC").replace(/^ +| +$/g, "");
-  const length = utf8Encode(nickname).length;
-  return length >= 1 && length <= 64 ? nickname : null;
+/**
+ * AIRKEYS.md §6: a nickname is 1 to 32 characters, each `a`–`z` or `0`–`9`. Nothing is normalised:
+ * any other character (an upper-case letter, a space, a hyphen, a letter outside ASCII, a control
+ * character) means the text is not a nickname.
+ */
+export const NICKNAME = /^[a-z0-9]{1,32}$/;
+
+export function isNickname(text: string): boolean {
+  return NICKNAME.test(text);
+}
+
+/**
+ * What an input field may do while the person types, and nothing more: fold the ASCII capitals
+ * `A`–`Z` to `a`–`z`. Every other character is left as it is, so that isNickname rejects it.
+ * (Not String.toLowerCase: that would turn e.g. the Kelvin sign U+212A into "k".)
+ */
+export function foldTyped(text: string): string {
+  return text.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
 }
 
 export interface Passkey {
@@ -132,7 +145,9 @@ function passkey(nickname: string | null, h: Uint8Array, n: number): Passkey {
   };
 }
 
+/** Throws RangeError for a text that is not a nickname. */
 export function passkeyFromNickname(nickname: string, n = ES256): Passkey {
+  if (!isNickname(nickname)) throw new RangeError(`not a nickname: ${JSON.stringify(nickname)}`);
   return passkey(nickname, sha256(utf8Encode(nickname)), n);
 }
 

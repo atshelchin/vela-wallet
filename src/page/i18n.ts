@@ -184,7 +184,8 @@ const en = {
   airkeysCompareLegend: (mark: boolean): string => (mark ? "site · passkey mark · first digits of what is signed" : "site · first digits of what is signed"),
   airkeysCompareNote: "If anything differs, cancel.",
   airkeysTypeName: "On the phone, type the passkey's nickname.",
-  airkeysTypeNameTwice: (name: string) => `On the phone, type the new passkey's nickname twice. The requester suggests "${name}".`,
+  airkeysTypeNameTwice: (name: string) =>
+    `On the phone, type a nickname for the new passkey twice: lowercase letters a–z and digits 0–9 only. The requester suggests the name "${name}".`,
   airkeysStep2: "2. Film AirKeys' reply",
   airkeysStep2Note: "When AirKeys shows its reply, hold the phone up to this device's camera.",
   airkeysScan: "Scan the reply",
@@ -420,7 +421,7 @@ const zh: Strings = {
   airkeysCompareLegend: (mark) => (mark ? "站点 · 密钥标记 · 签名内容的前几位" : "站点 · 签名内容的前几位"),
   airkeysCompareNote: "如有任何不同，请取消。",
   airkeysTypeName: "请在手机上输入这个通行密钥的昵称。",
-  airkeysTypeNameTwice: (name) => `请在手机上把新通行密钥的昵称输入两遍。请求方建议用“${name}”。`,
+  airkeysTypeNameTwice: (name) => `请在手机上为新通行密钥输入昵称，输入两遍；昵称只能用小写字母 a–z 和数字 0–9。请求方建议的名称是“${name}”。`,
   airkeysStep2: "2. 拍下 AirKeys 的回复",
   airkeysStep2Note: "AirKeys 显示回复后，把手机对准本设备的摄像头。",
   airkeysScan: "扫描回复",

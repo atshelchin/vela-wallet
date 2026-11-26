@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { bytesToHex, hexToBytes, utf8Encode } from "../src/core/index.ts";
-import { bip39Seed, formatPath, normaliseNickname, parsePath, passkeyFromCredentialId, passkeyFromNickname, passkeyKey, slip10Derive } from "./airkeys-keys.ts";
+import { bip39Seed, foldTyped, formatPath, isNickname, parsePath, passkeyFromCredentialId, passkeyFromNickname, passkeyKey, slip10Derive } from "./airkeys-keys.ts";
 import { compressed, derSignature, derToRaw, lowS, multiply, N, onCurve, sign, signRaw, spki, toBytes, verify } from "./p256.ts";
 
 const h = (text: string) => hexToBytes(`0x${text}`);
@@ -129,7 +129,7 @@ describe("P-256 ECDSA (RFC 6979 §A.2.5, SHA-256)", () => {
 
 describe("the AirKeys key (AIRKEYS.md §1)", () => {
   test("credential id = n ‖ the first 16 bytes of h; the mark is its start; the path holds the rest", () => {
-    const pk = passkeyFromNickname("Alice");
+    const pk = passkeyFromNickname("alice");
     const hHex = x(pk.h);
     expect(x(pk.credentialId)).toBe(`0007${hHex.slice(0, 32)}`);
     expect(pk.mark).toBe(hHex.slice(0, 8));
@@ -142,19 +142,27 @@ describe("the AirKeys key (AIRKEYS.md §1)", () => {
     expect(passkeyFromCredentialId(h("0007aa"))).toBeNull();
   });
 
-  test("nickname: NFC, spaces trimmed, case kept, 1–64 bytes", () => {
-    expect(normaliseNickname("  Amélie ")).toBe("Amélie");
-    expect(normaliseNickname("alice")).not.toBe(normaliseNickname("Alice"));
-    expect(normaliseNickname("   ")).toBeNull();
-    expect(normaliseNickname("x".repeat(65))).toBeNull();
-    expect(normaliseNickname("\talice")).toBe("\talice");
+  test("nickname: 1–32 of a–z and 0–9; nothing else, nothing normalised", () => {
+    for (const ok of ["a", "0", "alice", "alice2", "treasury", "abcdefghijklmnopqrstuvwxyz012345"]) expect(`${ok}: ${isNickname(ok)}`).toBe(`${ok}: true`);
+    const bad = ["", "Alice", "ALICE", " alice", "alice ", "ali ce", "ali-ce", "ali_ce", "ali.ce", "alicé", "Ame\u0301lie", "\u0430lice", "a".repeat(33), "ali\u0000ce", "alice\n", "\u212a"];
+    for (const text of bad) expect(`${JSON.stringify(text)}: ${isNickname(text)}`).toBe(`${JSON.stringify(text)}: false`);
+    expect(() => passkeyFromNickname("Alice")).toThrow(RangeError);
+  });
+
+  test("an input field folds A–Z to a–z and nothing else", () => {
+    expect(foldTyped("Alice2")).toBe("alice2");
+    expect(foldTyped("TREASURY")).toBe("treasury");
+    expect(foldTyped("Dev Alice")).toBe("dev alice");
+    expect(isNickname(foldTyped("Dev Alice"))).toBe(false);
+    expect(foldTyped("ÄLICE")).toBe("Älice");
+    expect(foldTyped("\u212a")).toBe("\u212a");
   });
 
   test("the same phrase and nickname give the same key; another nickname another key", async () => {
     const seed = await bip39Seed("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about");
-    const a = await passkeyKey(seed, passkeyFromNickname("Alice"));
-    const b = await passkeyKey(seed, passkeyFromCredentialId(passkeyFromNickname("Alice").credentialId)!);
-    const c = await passkeyKey(seed, passkeyFromNickname("alice"));
+    const a = await passkeyKey(seed, passkeyFromNickname("alice"));
+    const b = await passkeyKey(seed, passkeyFromCredentialId(passkeyFromNickname("alice").credentialId)!);
+    const c = await passkeyKey(seed, passkeyFromNickname("alice2"));
     expect(a.privateKey).toBe(b.privateKey);
     expect(a.privateKey).not.toBe(c.privateKey);
     expect(onCurve(a.publicKey)).toBe(true);

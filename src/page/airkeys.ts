@@ -189,7 +189,8 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
 
 /** Reads a received Lumen Code file as AirKeys' reply to `p` (AIRKEYS.md §2), strictly. */
 export function checkReply(p: Prepared, offer: AirKeysOffer, name: string, bytes: Uint8Array): ReplyCheck {
-  if (name !== REPLY_FILE) return { kind: "other", reason: "file_name" };
+  // AirKeys PROTOCOL §2: a receiver decides by the content, not by the file name.
+  void name;
   if (bytes.length > MAX_REPLY_BYTES) return { kind: "other", reason: "too_large" };
   let text: string;
   let json: unknown;

@@ -15,8 +15,8 @@ import { cameraView } from "../src/page/camera.ts";
 import { h } from "../src/page/dom.ts";
 import { pickStrings } from "../src/page/i18n.ts";
 import { codeDisplay } from "../src/page/lumen-code.ts";
-import { bip39Seed, formatPath, passkeyFromNickname } from "./airkeys-keys.ts";
-import { AirKeysError, type Message, MESSAGE_FILE, readMessage, REPLY_FILE, respond, whatToAsk } from "./airkeys-device.ts";
+import { bip39Seed, foldTyped, formatPath, isNickname, passkeyFromNickname } from "./airkeys-keys.ts";
+import { AirKeysError, type Message, MESSAGE_FILE, readMessage, REPLY_FILE, respond, suggestionNote, whatToAsk } from "./airkeys-device.ts";
 
 const s = pickStrings("en");
 const DEFAULT_PHRASE = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -68,16 +68,37 @@ function load(bytes: Uint8Array): void {
 function showAsk(m: Message): void {
   const ask = whatToAsk(m);
   const digits = plainHex(m.clientDataHash.slice(0, 4));
-  const typed = h("input", { type: "text", id: "nickname", autocomplete: "off", spellcheck: "false" });
-  const typedAgain = h("input", { type: "text", id: "nickname-again", autocomplete: "off", spellcheck: "false" });
+  // The input fields fold A–Z to a–z as the person types (AIRKEYS.md §6) and change nothing else.
+  const field = (id: string) => {
+    const input = h("input", { type: "text", id, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "32" });
+    input.addEventListener("input", () => {
+      const folded = foldTyped(input.value);
+      if (folded !== input.value) input.value = folded;
+      update();
+    });
+    return input;
+  };
+  const typed = field("nickname");
+  const typedAgain = field("nickname-again");
   const compare = h("p", { class: "sim-compare", id: "compare" });
   const detail = h("p", { class: "muted", id: "detail" });
+  const note = h("p", { id: "nickname-note" });
   const update = () => {
-    const pk = ask.kind === "confirm" ? ask.passkey : typed.value.trim() !== "" ? passkeyFromNickname(typed.value.normalize("NFC").replace(/^ +| +$/g, "")) : null;
+    const valid = isNickname(typed.value);
+    const pk = ask.kind === "confirm" ? ask.passkey : valid ? passkeyFromNickname(typed.value) : null;
     compare.textContent = `${m.rpId} · ${pk?.mark ?? "????????"} · ${digits}`;
     detail.textContent = pk === null ? "" : `credential id ${plainHex(pk.credentialId)} · path ${formatPath(pk.path)}`;
+    if (ask.kind !== "nickname" && ask.kind !== "nickname-twice") return;
+    const problems: string[] = [];
+    if (typed.value !== "" && !valid) problems.push("A nickname is 1–32 characters, a–z and 0–9 only.");
+    if (ask.kind === "nickname-twice" && typedAgain.value !== "" && typedAgain.value !== typed.value) problems.push("The two nicknames differ.");
+    if (ask.kind === "nickname-twice" && valid) {
+      const sug = suggestionNote(ask.suggested, typed.value);
+      if (sug.kind === "differs") problems.push(`The site suggested "${sug.nickname}"; you typed "${typed.value}". Both are valid nicknames; they are different passkeys.`);
+      if (sug.kind === "unusable") problems.push(`The site suggested "${ask.suggested}", which cannot be used as typed: a nickname is a–z and 0–9 only.`);
+    }
+    note.textContent = problems.join(" ");
   };
-  typed.addEventListener("input", update);
   const confirm = h("button", { type: "button", id: "confirm", class: "primary" }, m.method === "create" ? "Create and reply" : "Confirm and sign");
   confirm.addEventListener("click", () => void sign(m, typed.value, typedAgain.value));
   const fields =
@@ -86,13 +107,14 @@ function showAsk(m: Message): void {
       : ask.kind === "confirm"
         ? [h("p", {}, "One passkey is named: nothing to type.")]
         : ask.kind === "nickname"
-          ? [h("label", { for: "nickname" }, "Nickname"), typed]
+          ? [h("label", { for: "nickname" }, "Nickname (a–z, 0–9)"), typed, note]
           : [
-              h("p", {}, `The requester suggests the nickname "${ask.suggested}".`),
-              h("label", { for: "nickname" }, "Nickname"),
+              h("p", {}, `The site suggests the name "${ask.suggested}".`),
+              h("label", { for: "nickname" }, "Nickname (a–z, 0–9)"),
               typed,
               h("label", { for: "nickname-again" }, "Nickname again"),
               typedAgain,
+              note,
             ];
   askBox.replaceChildren(
     h("h2", {}, `2. ${m.method === "create" ? "Create a passkey" : "Sign"} for ${m.rpId}`),
@@ -102,7 +124,8 @@ function showAsk(m: Message): void {
     ...fields,
     h("div", { class: "buttons start" }, ask.kind === "cannot" ? null : confirm),
   );
-  if (ask.kind === "nickname-twice") typed.value = ask.suggested;
+  // A suggestion that folds to a valid nickname is offered in the first field; the person types it again.
+  if (ask.kind === "nickname-twice" && isNickname(foldTyped(ask.suggested))) typed.value = foldTyped(ask.suggested);
   askBox.hidden = false;
   update();
 }
@@ -112,9 +135,6 @@ async function sign(m: Message, typed: string, typedAgain: string): Promise<void
   try {
     const seed = await bip39Seed(phrase.value);
     const response = await respond(m, seed, typed, typedAgain);
-    if (m.method === "create" && response.passkey.nickname !== m.name) {
-      error(`Note: the nickname "${response.passkey.nickname}" is not the requester's suggestion "${m.name}".`);
-    }
     showReply(response.bytes);
   } catch (e) {
     error(`Not signed: ${e instanceof AirKeysError ? e.reason : String(e)}`);

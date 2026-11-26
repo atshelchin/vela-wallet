@@ -122,8 +122,15 @@ export function samples(options: SampleOptions): Sample[] {
   ];
 }
 
-/** The nickname of the AirKeys passkey the harness uses (AIRKEYS.md §1). */
-export const AIRKEYS_NICKNAME = "Dev Alice";
+/**
+ * AirKeys nicknames the harness uses (AIRKEYS.md §6: 1–32 of a–z, 0–9). "alice" is created by the
+ * first create sample and named by the get sample; "alice2" is created by the sample whose
+ * suggested name is not a nickname, and typed on the phone for the sign-in.
+ */
+export const AIRKEYS_NICKNAME = "alice";
+export const AIRKEYS_NICKNAME_2 = "alice2";
+/** A requester's suggested name that is not a nickname: the phone says it cannot be used as typed. */
+export const UNUSABLE_SUGGESTION = "Dev Alice";
 
 /** n = 7 (ES256) ‖ the first 16 bytes of SHA-256(nickname): the id AirKeys computes for it. */
 export function airkeysCredentialId(nickname: string): string {
@@ -134,26 +141,34 @@ export function airkeysCredentialId(nickname: string): string {
 export function airkeysSamples(options: SampleOptions): Sample[] {
   const { rpId, random16 } = options;
   const route = { hints: ["airkeys"] };
-  const nonce = bytesToHex(random16());
-  const createExpect = bytesToHex(sha256(hexToBytes(nonce)));
   const transfer = vector("vela/safeop-erc20-send");
   const signin = vector("text/vela-signin");
-  return [
-    {
-      key: "airkeys-create",
-      label: `AirKeys create — a passkey named "${AIRKEYS_NICKNAME}", bound to a nonce`,
+  const create = (key: string, label: string, name: string): Sample => {
+    const nonce = bytesToHex(random16());
+    const expect = bytesToHex(sha256(hexToBytes(nonce)));
+    return {
+      key,
+      label,
       method: "create",
       expected: "result",
-      expect: createExpect,
+      expect,
       request: {
         v: 1,
         id: bytesToHex(random16()),
         method: "create",
         rpId,
-        params: { name: AIRKEYS_NICKNAME, algs: [-7], route, challenge: { op: "sha256", data: nonce }, expect: createExpect },
+        params: { name, algs: [-7], route, challenge: { op: "sha256", data: nonce }, expect },
         claims: { requester: "SignThis dev harness" },
       },
-    },
+    };
+  };
+  return [
+    create("airkeys-create", `AirKeys create — suggested name "${AIRKEYS_NICKNAME}" (type ${AIRKEYS_NICKNAME} twice on the phone)`, AIRKEYS_NICKNAME),
+    create(
+      "airkeys-create-name",
+      `AirKeys create — suggested name "${UNUSABLE_SUGGESTION}", not a nickname (type ${AIRKEYS_NICKNAME_2} twice on the phone)`,
+      UNUSABLE_SUGGESTION,
+    ),
     {
       key: "airkeys-get-one",
       label: `AirKeys get — Vela SafeOp transfer, signed by the AirKeys passkey "${AIRKEYS_NICKNAME}"`,
@@ -171,7 +186,7 @@ export function airkeysSamples(options: SampleOptions): Sample[] {
     },
     {
       key: "airkeys-get-any",
-      label: "AirKeys get — text sign-in, no credential named (the nickname is typed on the phone)",
+      label: `AirKeys get — text sign-in, no credential named (type ${AIRKEYS_NICKNAME_2} on the phone)`,
       method: "get",
       expected: "result",
       expect: signin.expect!,

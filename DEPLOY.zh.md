@@ -65,7 +65,7 @@ sign.<sha256>.css
 
 - 扩展需要该域名的主机权限，并在设置 rpId 时申请。
 - 没有 rpId 的扩展对每个请求答复 `wrong_rp`。
-- passkey 属于它的 rpId。**换一个 rpId 就是另一套钥匙。**
+- passkey 属于它的 rpId。**换一个 rpId 就是另一套钥匙。** AirKeys 是例外：它的密钥来自助记词和昵称，在任何 rpId 下都相同（见 [AIRKEYS.zh.md](AIRKEYS.zh.md)）。
 - 同一个 rpId 下，网页部署和扩展使用同一批钥匙。
 
 ## 3. 这套设计保护什么，不保护什么

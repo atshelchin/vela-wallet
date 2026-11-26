@@ -8,7 +8,7 @@
 import { concatBytes, findDuplicateKey, sha256, utf8Encode } from "../src/core/index.ts";
 import { plainHex, readPlainHex } from "../src/page/airkeys.ts";
 import { type CborValue, encodeCbor } from "../src/page/cbor.ts";
-import { ES256, normaliseNickname, type Passkey, passkeyFromCredentialId, passkeyFromNickname, passkeyKey } from "./airkeys-keys.ts";
+import { ES256, foldTyped, isNickname, type Passkey, passkeyFromCredentialId, passkeyFromNickname, passkeyKey } from "./airkeys-keys.ts";
 import { sign, spki, toBytes } from "./p256.ts";
 
 export const MESSAGE_FILE = "airkeys-passkey.json";
@@ -60,20 +60,23 @@ export function readMessage(bytes: Uint8Array): Message {
   const allowed = ["airkeys", "type", "id", "method", "rpId", "clientDataHash", ...(method === "get" ? ["credentials"] : ["name", "algs"])];
   for (const key of Object.keys(m)) if (!allowed.includes(key)) fail(`unknown_field:${key}`);
   if (typeof m.id !== "string" || readPlainHex(m.id) === null || m.id.length === 0) fail("bad_id");
-  if (typeof m.rpId !== "string" || m.rpId === "" || utf8Encode(m.rpId).length > 253) fail("bad_rp_id");
+  // AIRKEYS.md §6: a lowercase host name, not an IP address.
+  if (typeof m.rpId !== "string" || !/^(?=.{1,253}$)[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(m.rpId) || /^[0-9.]+$/.test(m.rpId)) fail("bad_rp_id");
   const hash = readPlainHex(m.clientDataHash);
   if (hash === null || hash.length !== 32) fail("bad_client_data_hash");
   const message: Message = { id: m.id as string, method: method as "create" | "get", rpId: m.rpId as string, clientDataHash: hash! };
   if (method === "get") {
     if (Object.hasOwn(m, "credentials")) {
       const list = m.credentials;
-      if (!Array.isArray(list) || list.length < 1 || list.length > 16 || !list.every((id) => readPlainHex(id) !== null && (id as string).length > 0)) fail("bad_credentials");
+      // AIRKEYS.md §6: 1–16 ids, each exactly 18 bytes, none repeated.
+      if (!Array.isArray(list) || list.length < 1 || list.length > 16 || !list.every((id) => readPlainHex(id)?.length === 18)) fail("bad_credentials");
+      if (new Set(list as string[]).size !== (list as string[]).length) fail("repeated_credential");
       message.credentials = [...(list as string[])];
     }
   } else {
     if (typeof m.name !== "string" || utf8Encode(m.name).length < 1 || utf8Encode(m.name).length > 64) fail("bad_name");
     const algs = m.algs;
-    if (!Array.isArray(algs) || algs.length < 1 || !algs.every((a) => Number.isInteger(a))) fail("bad_algs");
+    if (!Array.isArray(algs) || algs.length < 1 || algs.length > 16 || !algs.every((a) => Number.isInteger(a))) fail("bad_algs");
     message.name = m.name as string;
     message.algs = [...(algs as number[])];
   }
@@ -85,7 +88,7 @@ export type Ask =
   | { kind: "confirm"; passkey: Passkey }
   /** No id, or several: the person types the nickname. */
   | { kind: "nickname" }
-  /** create: the nickname twice. */
+  /** create: the nickname twice. `suggested` is the request's name, raw; it may not be a nickname. */
   | { kind: "nickname-twice"; suggested: string }
   /** AirKeys cannot answer (no supported algorithm, no id of its form). */
   | { kind: "cannot"; reason: string };
@@ -106,15 +109,33 @@ export function compareLine(m: Message, pk: Passkey): string {
   return `${m.rpId} · ${pk.mark} · ${plainHex(m.clientDataHash.slice(0, 4))}`;
 }
 
-/** Which passkey answers, from the message and what the person typed. Throws AirKeysError. */
+/**
+ * What the phone says about the requester's suggested name (create), to inform the person only:
+ *   "same":     the suggestion, with A–Z folded to a–z, is the typed nickname;
+ *   "differs":  it folds to a valid nickname, another one (`nickname` is that one);
+ *   "unusable": it is not a nickname even folded (a space, an accent, too long, …).
+ */
+export type SuggestionNote = { kind: "same" } | { kind: "differs"; nickname: string } | { kind: "unusable" };
+
+export function suggestionNote(suggested: string, typed: string): SuggestionNote {
+  const folded = foldTyped(suggested);
+  if (!isNickname(folded)) return { kind: "unusable" };
+  return folded === typed ? { kind: "same" } : { kind: "differs", nickname: folded };
+}
+
+/**
+ * Which passkey answers, from the message and what the person typed (after the input field's
+ * folding, if any). Throws AirKeysError. Nothing is normalised here: a text that is not a
+ * nickname is refused.
+ */
 export function choosePasskey(m: Message, typed?: string, typedAgain?: string): Passkey {
   const ask = whatToAsk(m);
   if (ask.kind === "cannot") fail(ask.reason);
   if (ask.kind === "confirm") return ask.passkey;
-  const nickname = normaliseNickname(typed ?? "");
-  if (nickname === null) fail("bad_nickname");
-  if (ask.kind === "nickname-twice" && normaliseNickname(typedAgain ?? "") !== nickname) fail("nicknames_differ");
-  const pk = passkeyFromNickname(nickname!, ES256);
+  const nickname = typed ?? "";
+  if (!isNickname(nickname)) fail("not_a_nickname");
+  if (ask.kind === "nickname-twice" && typedAgain !== nickname) fail("nicknames_differ");
+  const pk = passkeyFromNickname(nickname, ES256);
   if (m.method === "get" && m.credentials !== undefined && !m.credentials.includes(plainHex(pk.credentialId))) fail("not_a_named_passkey");
   return pk;
 }

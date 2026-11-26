@@ -63,7 +63,7 @@ sign.<sha256>.css
 
 - The extension needs host permission for that domain and asks for it when the rpId is set.
 - An extension with no rpId answers every request with `wrong_rp`.
-- A passkey belongs to its rpId. **Another rpId is another set of keys.**
+- A passkey belongs to its rpId. **Another rpId is another set of keys.** AirKeys is the exception: its key comes from the phrase and the nickname, so it is the same under every rpId ([AIRKEYS.md](AIRKEYS.md)).
 - Under one rpId, a web deployment and an extension use the same keys.
 
 ## 3. What this design does and does not protect

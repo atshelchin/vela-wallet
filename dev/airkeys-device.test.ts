@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { bytesToHex, prepare, utf8Encode } from "../src/core/index.ts";
 import { airkeysAnswer, airkeysMessage, airkeysOffer, checkReply, REPLY_FILE } from "../src/page/airkeys.ts";
 import { bip39Seed, passkeyFromNickname } from "./airkeys-keys.ts";
-import { AirKeysError, choosePasskey, readMessage, respond, whatToAsk } from "./airkeys-device.ts";
+import { AirKeysError, choosePasskey, readMessage, respond, suggestionNote, whatToAsk } from "./airkeys-device.ts";
 import { checkAnswer, type Pending } from "./checks.ts";
 import { airkeysSamples } from "./samples.ts";
 import { type KeyStore, verifySignature } from "./verify.ts";
@@ -41,13 +41,22 @@ describe("page ↔ simulated AirKeys", () => {
   const keys: KeyStore = new Map();
 
   test("create: nickname typed twice; packed self attestation verifies; publicKey matches", async () => {
-    const { message, answer, checks } = await run("airkeys-create", "Dev Alice", " Dev Alice ", keys);
-    expect(whatToAsk(message)).toEqual({ kind: "nickname-twice", suggested: "Dev Alice" });
+    const { message, answer, checks } = await run("airkeys-create", "alice", "alice", keys);
+    expect(whatToAsk(message)).toEqual({ kind: "nickname-twice", suggested: "alice" });
     expect(failed(checks)).toEqual([]);
     expect(passed(checks)).toContain("self attestation verifies with the new key, over authData ‖ SHA-256(clientDataJSON) (covers the create challenge)");
-    expect(answer.result.credential.id).toBe(bytesToHex(passkeyFromNickname("Dev Alice").credentialId));
+    expect(answer.result.credential.id).toBe(bytesToHex(passkeyFromNickname("alice").credentialId));
     expect(answer.result.credential.discoverable).toBe(true);
     expect(keys.size).toBe(1);
+  });
+
+  test("create with a suggested name that is not a nickname: the person types another one", async () => {
+    const { message, answer, checks } = await run("airkeys-create-name", "alice2", "alice2", keys);
+    expect(whatToAsk(message)).toEqual({ kind: "nickname-twice", suggested: "Dev Alice" });
+    expect(suggestionNote("Dev Alice", "alice2")).toEqual({ kind: "unusable" });
+    expect(failed(checks)).toEqual([]);
+    expect(answer.result.credential.id).toBe(bytesToHex(passkeyFromNickname("alice2").credentialId));
+    expect(keys.size).toBe(2);
   });
 
   test("get with the one AirKeys credential: nothing typed; the assertion verifies with the created key", async () => {
@@ -60,12 +69,13 @@ describe("page ↔ simulated AirKeys", () => {
   });
 
   test("get naming no credential: the typed nickname picks the key", async () => {
-    const { message, checks } = await run("airkeys-get-any", "Dev Alice", undefined, keys);
+    const { message, answer, checks } = await run("airkeys-get-any", "alice2", undefined, keys);
     expect(whatToAsk(message).kind).toBe("nickname");
     expect(failed(checks)).toEqual([]);
     expect(passed(checks)).toContain("signature verifies for a key of the account (WebCrypto, ES256)");
+    expect(answer.result.assertion.credentialId).toBe(bytesToHex(passkeyFromNickname("alice2").credentialId));
     // A mistyped nickname gives another valid key, which the requester does not know.
-    const wrong = await run("airkeys-get-any", "Dev alice", undefined, keys);
+    const wrong = await run("airkeys-get-any", "alice3", undefined, keys);
     expect(wrong.checks.find((c) => c.name.startsWith("signature verifies"))!.ok).toBeNull();
   });
 
@@ -88,6 +98,16 @@ describe("page ↔ simulated AirKeys", () => {
     expect(a.response.bytes).toEqual(b.response.bytes);
   });
 
+  test("what the phone says about the suggested name", () => {
+    expect(suggestionNote("alice", "alice")).toEqual({ kind: "same" });
+    expect(suggestionNote("Alice", "alice")).toEqual({ kind: "same" });
+    expect(suggestionNote("Treasury", "alice")).toEqual({ kind: "differs", nickname: "treasury" });
+    expect(suggestionNote("Dev Alice", "alice")).toEqual({ kind: "unusable" });
+    expect(suggestionNote("Amélie", "amelie")).toEqual({ kind: "unusable" });
+    // Only A–Z fold: the Kelvin sign is not "k".
+    expect(suggestionNote("\u212a", "k")).toEqual({ kind: "unusable" });
+  });
+
   test("the phone refuses what AIRKEYS.md says it refuses", async () => {
     const base = { airkeys: 1, type: "passkey", id: "ab".repeat(16), method: "get", rpId: RP, clientDataHash: "11".repeat(32) };
     const read = (m: object) => readMessage(utf8Encode(JSON.stringify(m)));
@@ -103,16 +123,26 @@ describe("page ↔ simulated AirKeys", () => {
     expect(reason(() => read({ ...base, name: "x" }))).toBe("unknown_field:name");
     expect(reason(() => read({ ...base, clientDataHash: `0x${"11".repeat(32)}` }))).toBe("bad_client_data_hash");
     expect(reason(() => read({ ...base, airkeys: 2 }))).toBe("bad_version");
-    const one = passkeyFromNickname("Dev Alice").credentialId;
-    const two = passkeyFromNickname("Bob").credentialId;
+    expect(reason(() => read({ ...base, rpId: "Example.com" }))).toBe("bad_rp_id");
+    expect(reason(() => read({ ...base, rpId: "192.168.0.1" }))).toBe("bad_rp_id");
+    expect(reason(() => read({ ...base, credentials: null }))).toBe("bad_credentials");
+    const one = passkeyFromNickname("alice").credentialId;
+    const two = passkeyFromNickname("bob").credentialId;
     const several = read({ ...base, credentials: [bytesToHex(one).slice(2), bytesToHex(two).slice(2)] });
     expect(whatToAsk(several).kind).toBe("nickname");
-    expect(reason(() => choosePasskey(several, "Carol"))).toBe("not_a_named_passkey");
-    expect(choosePasskey(several, "Bob").credentialId).toEqual(two);
+    expect(reason(() => choosePasskey(several, "carol"))).toBe("not_a_named_passkey");
+    expect(choosePasskey(several, "bob").credentialId).toEqual(two);
     const create = read({ ...base, method: "create", name: "A", algs: [-257] });
     expect(whatToAsk(create)).toEqual({ kind: "cannot", reason: "no_supported_alg" });
     const create2 = read({ ...base, method: "create", name: "A", algs: [-7] });
-    expect(reason(() => choosePasskey(create2, "Alice", "Alicia"))).toBe("nicknames_differ");
-    expect(whatToAsk(read({ ...base, credentials: ["cd".repeat(32)] }))).toEqual({ kind: "cannot", reason: "no_airkeys_credential" });
+    expect(reason(() => choosePasskey(create2, "alice", "alicia"))).toBe("nicknames_differ");
+    // Nothing is normalised: what is not a nickname is refused, never mapped.
+    for (const typed of ["Alice", " alice", "alice ", "ali ce", "ali-ce", "ali_ce", "alicé", "", "a".repeat(33), "ali\u0000ce"]) {
+      expect(`${JSON.stringify(typed)}: ${reason(() => choosePasskey(create2, typed, typed))}`).toBe(`${JSON.stringify(typed)}: not_a_nickname`);
+    }
+    // AIRKEYS.md §6: ids of 18 bytes only, none repeated; an 18-byte id of an unknown algorithm is ignored.
+    expect(reason(() => read({ ...base, credentials: ["cd".repeat(32)] }))).toBe("bad_credentials");
+    expect(reason(() => read({ ...base, credentials: [bytesToHex(one).slice(2), bytesToHex(one).slice(2)] }))).toBe("repeated_credential");
+    expect(whatToAsk(read({ ...base, credentials: [`0008${"cd".repeat(16)}`] }))).toEqual({ kind: "cannot", reason: "no_airkeys_credential" });
   });
 });

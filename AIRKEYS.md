@@ -16,7 +16,7 @@ The request, the recipe, the screen and the answer of [SPEC.md](SPEC.md) do not 
 
 An AirKeys passkey is not created. It is **computed** from the recovery phrase and a nickname, so the same phrase and nickname always give the same key.
 
-- `h` = SHA-256 of the nickname (UTF-8, NFC, 1–64 bytes).
+- `h` = SHA-256 of the nickname: 1–32 characters, `a`–`z` and `0`–`9` only, as ASCII bytes (§6). Nothing is normalised.
 - `n` = the COSE algorithm number without its sign: `7` for ES256 (`-7`).
 - Path: `m/65738275'/8075'/n'/a'/b'/c'/d'`, every step hardened. `a b c d` are the first four 32-bit big-endian words of `h`, each with its top bit cleared. `65738275` is AirKeys' own root ("AIRK"); `8075` is "PK".
 - **Credential id** = `n` as 2 bytes ‖ the first 16 bytes of `h`, 18 bytes in all, e.g. `0007 3fa9c1d2…`. It holds the whole path, so AirKeys can compute the key from the credential id alone, or from the nickname typed by the person.
@@ -43,7 +43,7 @@ Page → AirKeys:
 | `rpId` | The page's rpId |
 | `clientDataHash` | SHA-256 of the `clientDataJSON` the page built |
 | `credentials` | `get` only: the credential ids that may answer. Absent: any passkey may answer |
-| `name` | `create` only: the nickname the requester suggests. The key comes from what the person types |
+| `name` | `create` only: the name the requester suggests, any text (SPEC §2). It may not be a valid nickname. The key comes from what the person types |
 | `algs` | `create` only: the request's `algs`, unchanged. AirKeys uses the first one it supports |
 
 AirKeys → page:
@@ -73,10 +73,10 @@ On the page the person chooses between "a passkey on this device" and "AirKeys".
 A mistyped nickname gives a different, valid key. What catches it:
 
 - **Several credential ids named:** the phone refuses unless the typed nickname gives one of them.
-- **`create`:** typed twice. If the requester's suggested `name` is different, the phone says so and the person chooses.
+- **`create`:** typed twice. If the suggested `name`, in lower case, is another valid nickname, the phone says so. If it cannot be a nickname at all, the phone says that the site suggested a name that cannot be used as typed. The person chooses.
 - **Sign-in with no credential named:** the phone cannot check. The person can recognise the mark, and the requester finds no account for a wrong nickname.
 
-The nickname is used byte for byte after NFC normalisation and trimming of leading and trailing spaces. Upper and lower case are different. The phone shows it in clear while it is typed.
+A nickname is 1–32 characters, `a`–`z` and `0`–`9` only. So it is spelled one way on every keyboard, and it has no invisible or look-alike character. The phone turns `A`–`Z` into `a`–`z` as they are typed and refuses anything else. It shows the nickname in clear while it is typed.
 
 ## 4. What each side does
 
@@ -100,7 +100,7 @@ For `create` the signature is made with the new key itself. It proves possession
 
 | | Browser passkey | AirKeys |
 | --- | --- | --- |
-| `create` twice with the same name | Two different keys | The same key |
+| `create` twice with the same nickname | Two different keys | The same key |
 | Attestation | From the authenticator's maker | Self-signed: proves the key, not the device |
 | rpId check | Enforced by the browser | The page states it; AirKeys shows it |
 | `userHandle` | Returned | `null` |
@@ -114,11 +114,17 @@ Test vectors for everything below are in `vectors/airkeys/test-vectors.json`.
 
 **Recovery phrase.** BIP-39, NFKD, optional passphrase; the seed feeds SLIP-10.
 
-**Nickname.** NFC, then leading and trailing spaces (U+0020) removed, then 1–64 bytes.
+**Nickname.** 1–32 characters, each `a`–`z` or `0`–`9`. `h` is SHA-256 of these ASCII bytes. Nothing is normalised: a text with any other character (upper case, a space, a hyphen, a letter outside ASCII, a control character) is not a nickname and is refused, never trimmed or mapped. An input field may turn typed `A`–`Z` into `a`–`z`, and nothing else.
 
 **`clientDataJSON`.** Exactly `{"type":…,"challenge":…,"origin":…,"crossOrigin":false}` in this order, with no other member. `challenge` is base64url without padding. Strings are escaped as WebAuthn specifies: `"` and `\` with a backslash, control characters as `\u00xx`.
 
-**Message.** `id` is the request's id without `0x`. Only credential ids of exactly 18 bytes are sent. When the request names credentials and none is 18 bytes, the page does not offer AirKeys.
+**Message.** `id` is the request's id without `0x`. `name` and `algs` are required for `create` and absent for `get`. Limits are those of SPEC: 1–16 credentials, 1–16 algorithms, a name of 1–64 bytes. `rpId` is a lowercase host name, not an IP address. Only credential ids of exactly 18 bytes are sent. When the request names credentials and none is 18 bytes, the page does not offer AirKeys.
+
+**What AirKeys refuses.** A message with an unknown field, a `null`, a credential id that is not 18 bytes, a repeated id, or no algorithm it supports. An 18-byte id of an algorithm it does not know is ignored.
+
+**The line to compare.** The page shows `rpId · mark · hash digits` when the request names exactly one passkey, and `rpId · hash digits` otherwise. AirKeys always shows three parts; its mark appears once a nickname is typed.
+
+**Files.** `airkeys-passkey.json` and `airkeys-passkey-signed.json`. Both sides decide by the content, not by the name.
 
 **`authenticatorData` for `create`.** `SHA-256(rpId) ‖ 45 ‖ 00000000 ‖ AAGUID (16 zero bytes) ‖ 0012 ‖ credential id ‖ COSE key`. For ES256 the COSE key is `{1: 2, 3: -7, -1: 1, -2: x, -3: y}`, 77 bytes.
 
@@ -131,4 +137,5 @@ Test vectors for everything below are in `vectors/airkeys/test-vectors.json`.
 ## 7. What to know before using it
 
 - **One nickname is one key on every site.** The rpId is not in the path. A signature is still bound to one site through `authenticatorData`, but two sites can see that the same key is used.
+- **A false page can name any site.** No browser checks the rpId for AirKeys. A page the person films can ask for a signature for any rpId; AirKeys only shows it. Read the site on the phone.
 - **A nickname can be guessed.** The credential id is a hash of the nickname, so someone who guesses the nickname can compute the id. This gives no access to the key.

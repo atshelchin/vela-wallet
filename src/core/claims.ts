@@ -143,7 +143,7 @@ export function figureReadings(figure: string): string[] {
   for (const point of [".", ","]) {
     let whole = groups;
     let fraction = "";
-    let grouping = separators;
+    let grouping: string[] = separators;
     if (separators.at(-1) === point) {
       fraction = groups.at(-1)!;
       whole = groups.slice(0, -1);

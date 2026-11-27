@@ -4,12 +4,21 @@
 // A new channel (Lumen Code, CHANNELS.md §3) implements `Incoming` for each request it receives
 // and is chosen in sign.ts from the address fragment; nothing else in the page changes.
 
+import type { Standing } from "./deployment.ts";
+
 /** Who asked. `origin` is reported by the browser (a fact); an app tag is the requester's own word (a claim). */
-export type Requester =
+export type Requester = (
   | { kind: "origin"; origin: string }
   | { kind: "app"; app: string | null }
   /** The page cannot tell who sent it (an unreadable address). */
-  | { kind: "unknown" };
+  | { kind: "unknown" }
+) & {
+  /**
+   * How a deployment that names its requesters stands towards this one (deployment.ts), set by
+   * sign.ts before the request is shown. Absent in a build that names none.
+   */
+  standing?: Standing;
+};
 
 /** Where the answer goes. */
 export type Destination =

@@ -11,6 +11,12 @@
 // extension the rpId is a setting, not the host name, and Chrome must have given the extension
 // host permission for it (extension.ts); opened with no request, the page shows that setting.
 //
+// A build with a deployment's options (deployment.ts, DEPLOY.md §1.6) may fix the rpId to a domain
+// its host is under, and may name the requesters it knows. Then, before a request is read, the page
+// checks where it runs (on any other host it answers wrong_rp / wrong_host) and who asks (refused /
+// unknown_requester, or a warning: render.ts). Every use of those options is behind the flag
+// SIGNTHIS_DEPLOYED and is, in a build without options, the code as it was, byte for byte.
+//
 // Requests are handled one at a time, in order of arrival.
 
 /// <reference lib="dom" />
@@ -32,6 +38,11 @@ import { headerNode, messageScreen, type RequestScreen, requestScreen, resultScr
 import { permissionScreen, settingsScreen } from "./settings-view.ts";
 import { pageVersion } from "./version.ts";
 import { type CredentialsLike, runCeremony } from "./webauthn.ts";
+// Last, so that a build without a deployment's options, which leaves them out, bundles as before.
+import { DEPLOYMENT, placeAllowed, verdictOf } from "./deployment.ts";
+import { wrongHostLine } from "./deployment-view.ts";
+
+declare const SIGNTHIS_DEPLOYED: boolean | undefined;
 
 // ---- language: a remembered choice, else the browser's languages, else English ----
 
@@ -51,7 +62,21 @@ const version = pageVersion(document);
 const extension = extensionSettings(location.protocol, (globalThis as { chrome?: unknown }).chrome);
 // signer.version is a label (SPEC §6); a page that is not a built sign.html says so.
 // In the extension the rpId is read again for each request (handle()).
-const signer: Signer = { version: version ?? "unknown", rpId: extension === null ? location.hostname : "" };
+// A deployment may fix the rpId (DEPLOY.md §2): it is then that domain, wherever the page runs.
+const signer: Signer = { version: version ?? "unknown", rpId: (typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED && DEPLOYMENT!.rpId) || (extension === null ? location.hostname : "") };
+
+/** A deployment's page may sign here: over https, on a host under its rpId (deployment.ts placeAllowed). */
+function placeOk(): boolean {
+  return placeAllowed(DEPLOYMENT!, location.protocol, location.hostname);
+}
+
+/** The bar, and under it, on a host where a deployment's page may not sign, a line that says so. */
+function barHere(bar: HTMLElement): Node {
+  if (placeOk()) return bar;
+  const both = document.createDocumentFragment();
+  both.append(bar, wrongHostLine(s, signer.rpId, location.host === "" ? location.origin : location.host));
+  return both;
+}
 
 const app = document.getElementById("app")!;
 const header = h("div");
@@ -67,7 +92,7 @@ let redrawNotice: () => void = () => replace(notice);
 function drawChrome(): void {
   document.documentElement.lang = s.lang;
   document.title = s.t.appName;
-  replace(header, headerNode(s, setLocale));
+  replace(header, typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED ? barHere(headerNode(s, setLocale)) : headerNode(s, setLocale));
 }
 
 function setLocale(code: LocaleCode): void {
@@ -248,6 +273,34 @@ async function handle(incoming: Incoming): Promise<void> {
   deliver(incoming, answer, p);
 }
 
+/** The id and requestHash of a request, when they can be read: for an answer given before it is shown. */
+function refOf(request: Incoming["request"]): { id?: string; requestHash?: string } {
+  if ("error" in request) return {};
+  try {
+    const p = prepare(request.bytes, signer.rpId);
+    return { id: p.id, requestHash: p.requestHash };
+  } catch (error) {
+    return error instanceof RequestError ? { id: error.id, requestHash: error.requestHash } : {};
+  }
+}
+
+/**
+ * A deployment's rules, before the request is read (deployment.ts verdictOf): on a host where it
+ * may not sign, every request is answered wrong_rp / wrong_host; a requester it does not know is
+ * answered refused / unknown_requester under `refuse`, and shown with a warning under `warn`
+ * (render.ts reads the standing set here). No screen with a sign button is shown for the first two.
+ */
+async function handleHere(incoming: Incoming): Promise<void> {
+  const verdict = verdictOf(DEPLOYMENT!, placeOk(), incoming.requester);
+  if (verdict.kind === "serve") {
+    await handle(verdict.standing === undefined ? incoming : { ...incoming, requester: { ...incoming.requester, standing: verdict.standing } });
+    return;
+  }
+  const ref = refOf(incoming.request);
+  const answer = verdict.kind === "wrong_host" ? errorAnswer(ref, signer, "wrong_rp", "wrong_host") : errorAnswer(ref, signer, "refused", "unknown_requester");
+  deliver(incoming, answer, null);
+}
+
 // ---- the queue ----
 
 const queue: Incoming[] = [];
@@ -269,7 +322,7 @@ async function drain(): Promise<void> {
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
     redrawNotice = () => replace(notice);
     redrawNotice();
-    await handle(next);
+    await (typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED ? handleHere(next) : handle(next));
   }
   running = false;
   afterLast?.();

@@ -30,6 +30,7 @@ signthis://sign-result?r=<base64url(answer)>            otherwise
 
 - The requester registers its own scheme `signthis-<app>`. Nothing else in the return address can be chosen: a website cannot register such a scheme, so a phishing site cannot receive an answer over this channel.
 - The page shows the destination, e.g. "The answer goes to the app registered as signthis-vela". It cannot verify which app that is.
+- A deployment may name the apps it knows (§2.1). A listed app is a known destination, never a known asker.
 - The requester finds the pending request by `id` and silently drops an answer it is not waiting for.
 - Closing the page sends nothing. The requester SHOULD time out.
 - A browser opens an app link only right after a click. When the answer is ready without one (an error found on load, a slow ceremony), the page shows a button "Open the app with the answer" and the answer itself for copying.
@@ -61,7 +62,22 @@ The requester opens `<signing page>#ch=post` with `window.open`, then:
 
 A Safari extension has no `window.opener`, so this channel does not reach it. Not defined in v1.
 
-A deployment MAY compile in a list of allowed origins; the page then refuses every other requester. The list is part of the hashed bytes, so such a build has its own version hash.
+### 2.1 Known requesters
+
+A deployment MAY compile in the requesters it knows ([DEPLOY.md](DEPLOY.md) §1.6): origins for postMessage, app names (`a`) for the URL channel; and what it does for every other requester: `refuse` or `warn`. The list is part of the hashed bytes, so such a build has its own version hash. "Known" means something different on each channel:
+
+| Channel | Known when | What it says | What it does not say |
+| --- | --- | --- | --- |
+| postMessage | The origin of the session (the browser reports it) is on the list | The request comes from that site | That the request is honest, or that the site wrote it: a wallet may relay a site's request (SPEC §1, `claims`) |
+| URL | The link's `a` is on the list | The answer returns only to `signthis-<app>://`, which that app registered (where no other app took the scheme), and that app drops an answer to a request it did not make | Who made the link: anyone can write one, with any `a` |
+
+A requester that is not known is an origin not on the list, a link whose `a` is not on it, or a link with no `a`.
+
+- **`refuse`.** A requester that is not known gets no screen with a sign button. Each of its requests is answered on its own channel `refused` / `unknown_requester`, with `id` and `requestHash` when they can be read, and the page says that it serves only the requesters on its list. A link whose `a` is on the list is served.
+- **`warn`.** Every request is shown. For a requester that is not known, the first warning above the slip says that the page does not know who is asking (for a link: that anyone can make one, and which app it names, if any), and "the unknown requester" is the first item of the acknowledgement (SPEC §4).
+- **A known requester** is shown as without a list. Only Details says that it is on the list ("yes, this origin"; for a link, "the app the answer goes to; who made the link is not known"). The first screen does not, because a mark there would read as a guarantee about the request.
+
+A listed `a` removes the warning because a warning cannot help there: the page cannot tell the app's own link from anyone else's, so it would show on every one of that app's requests and tell the person nothing; and what any link with that `a` obtains goes only to that app, which drops an answer it did not ask for. What remains is an app that took the scheme ([DEPLOY.md](DEPLOY.md) §3), and the answer the page also shows for copying.
 
 ## 3. Lumen Code
 

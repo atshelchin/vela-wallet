@@ -6,14 +6,21 @@
 //
 // Two ports, so the harness is a different origin from the page, as a real requester is.
 // The page's rpId is its host name: "localhost".
+//
+// SIGNTHIS_DIST=<dir> serves another build instead of dist/, e.g. a deployment's development build
+// (DEPLOY.md §1.6): `bun run build.ts --profile deployments/getvela.json --dev-localhost --no-site
+// --outdir out-getvela-dev`, then `SIGNTHIS_DIST=out-getvela-dev bun run dev/server.ts`. Such a
+// page signs for its fixed rpId even here, so a browser refuses the passkey ceremony on localhost;
+// the screens, the warnings and the answers before it can all be tried. Open the harness with
+// ?rp=<rpId> so that its requests name that rpId.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, normalize } from "node:path";
+import { join, normalize, resolve } from "node:path";
 import simulator from "./airkeys-sim.html";
 import harness from "./requester.html";
 
 const ROOT = join(import.meta.dir, "..");
-const DIST = join(ROOT, "dist");
+const DIST = process.env.SIGNTHIS_DIST === undefined ? join(ROOT, "dist") : resolve(process.env.SIGNTHIS_DIST);
 const PAGE_PORT = Number(process.env.PAGE_PORT ?? 8787);
 const HARNESS_PORT = Number(process.env.HARNESS_PORT ?? 8788);
 
@@ -72,6 +79,6 @@ Bun.serve({
   routes: { "/": harness, "/airkeys-sim": simulator },
 });
 
-console.log(`signing page:  http://localhost:${PAGE_PORT}/sign.html   (and /b/<H>/sign.html)`);
+console.log(`signing page:  http://localhost:${PAGE_PORT}/sign.html   (and /b/<H>/sign.html)   from ${DIST}`);
 console.log(`harness:       http://localhost:${HARNESS_PORT}/`);
 console.log(`AirKeys sim:   http://localhost:${HARNESS_PORT}/airkeys-sim`);

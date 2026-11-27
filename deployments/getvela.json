@@ -1,0 +1,11 @@
+{
+  "about": "Vela Wallet's deployment of SignThis, at https://signthis.getvela.app (DEPLOY.md §1.6). Build: bun run build.ts --profile deployments/getvela.json --no-site --outdir out-getvela",
+  "rpId": "getvela.app",
+  "knownOrigins": [
+    "https://wallet.getvela.app",
+    "https://getvela.app",
+    "chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl"
+  ],
+  "knownApps": ["vela"],
+  "others": "warn"
+}

@@ -24,6 +24,10 @@
 //   key                         only with --key or a file extension.pub (DEPLOY.md §1.3): the public
 //                               key that fixes the extension id for an unpacked install.
 //
+// A web deployment's options (build.ts --profile, --rp-id, --known-origin, --known-app, --others,
+// DEPLOY.md §1.6) do not apply here and stop this build: the extension's rpId is a setting the
+// person chooses (DEPLOY.md §2), and its three files are always the default build's.
+//
 // Reproducible: the same commit gives the same bytes (build-extension.test.ts checks this).
 // `bun run build` empties dist/, extension included: build the extension after it.
 
@@ -94,6 +98,26 @@ export function manifest(options: { version: string; key: string | null }): obje
   };
 }
 
+/** A web deployment's options (build.ts): refused here. */
+const DEPLOYMENT_FLAGS = ["--profile", "--rp-id", "--known-origin", "--known-app", "--others", "--dev-localhost", "--no-site", "--page-origin"];
+
+/** Reads the command line strictly; returns the value of each flag given. */
+export function readExtensionArgs(argv: string[]): (name: string) => string | undefined {
+  const values = new Map<string, string>();
+  for (let i = 0; i < argv.length; i++) {
+    const flag = argv[i]!;
+    if (DEPLOYMENT_FLAGS.includes(flag)) {
+      throw new Error(`${flag} is an option of a web deployment (build.ts, DEPLOY.md §1.6), not of the extension: its rpId is a setting the person chooses (DEPLOY.md §2), and its files are the default build's`);
+    }
+    if (!["--outdir", "--explainer", "--version", "--key"].includes(flag)) throw new Error(`unknown argument: ${flag}`);
+    const value = argv[++i];
+    if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value`);
+    if (values.has(flag)) throw new Error(`${flag} is given twice`);
+    values.set(flag, value);
+  }
+  return (name) => values.get(name);
+}
+
 /** Builds the package in memory. */
 export async function buildExtension(options: ExtensionOptions = {}): Promise<ExtensionBuild> {
   const web = await buildFiles({ explainer: options.explainer, site: false });
@@ -120,13 +144,7 @@ if (import.meta.main) {
   if (Bun.version !== PINNED_BUN) {
     console.warn(`warning: Bun ${Bun.version} is not the pinned ${PINNED_BUN}; H may differ from a pinned build`);
   }
-  const option = (name: string): string | undefined => {
-    const at = process.argv.indexOf(name);
-    if (at === -1) return undefined;
-    const value = process.argv[at + 1];
-    if (value === undefined || value.startsWith("--")) throw new Error(`${name} needs a value`);
-    return value;
-  };
+  const option = readExtensionArgs(process.argv.slice(2));
   const keyFile = join(ROOT, "extension.pub");
   const key = option("--key") ?? (existsSync(keyFile) ? readFileSync(keyFile, "utf8") : undefined);
   const outDir = option("--outdir") ?? join(ROOT, "dist");

@@ -43,11 +43,11 @@ The same three files run on the web and in the extension. The page finds out whe
 
 **Deploy your own.**
 
-1. Build with the pinned Bun (`packageManager` in `package.json`): `bun run build`. Options: `--outdir <dir>` (default `dist/`); `--explainer <https origin>` (default `https://elume.dev`; it is compiled in, so another explainer is another `H`). `--page-origin` affects only this repository's demo site, never `H`.
+1. Build with the pinned Bun (`packageManager` in `package.json`): `bun run build`. Options: `--outdir <dir>` (default `dist/`); `--explainer <https origin>` (default `https://elume.dev`; it is compiled in, so another explainer is another `H`); a deployment's own options (§1.6). `--page-origin` affects only this repository's demo site, never `H`.
 2. Upload `b/<H>/` (the three files) and `releases.json`. The rest of the output (`index.html`, `docs/`, `s/`) is this repository's own site and is not needed.
 3. Serve every file at its exact path, `sign.html` included, with no redirect to a path without `.html`: a requester fetches `…/b/<H>/sign.html` from another origin, and a redirect breaks that check. Cloudflare Pages always redirects `.html` away, so it does not fit; a Cloudflare Worker that serves the files with `html_handling: "none"` does (this repository's `wrangler.jsonc`).
 4. Serve the headers above. The build writes them to `_headers` (the format of Cloudflare's static assets and of Netlify); on another host, set the same ones.
-5. The host name is the rpId. Another host name is another set of keys, so choose it once.
+5. The rpId is the host name, or a domain the host is under when the build fixes it (§1.6, §2). Another rpId is another set of keys, so choose it once.
 6. Give the wallets that use it the `H` they should accept (§1.5).
 
 ### 1.3 Chrome extension deployment
@@ -112,13 +112,56 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 - For the extension it pins the origin `chrome-extension://<id>` and the `H` values it accepts. It MAY fetch `chrome-extension://<id>/sign.html` from its own page and check its SHA-256. That proves which version is installed; it does not prove what else the package holds, nor where it came from.
 - A person can compare an unpacked package with a build of the same commit, file by file.
 
+### 1.6 A deployment's options
+
+A web deployment MAY fix, at build time, the rpId it signs for (§2) and the requesters it knows ([CHANNELS.md](CHANNELS.md) §2.1). They are compiled into the script, in plain sight, so such a build has its own `H`. Without them the build is byte for byte the default one.
+
+| Option | In a profile | Meaning |
+| --- | --- | --- |
+| `--rp-id <domain>` | `rpId` | The rpId: a domain the page's host is, or is under (§2) |
+| `--known-origin <origin>`, repeatable | `knownOrigins` | A postMessage requester, exactly as the browser reports it: `https://…` or `chrome-extension://<id>` |
+| `--known-app <name>`, repeatable | `knownApps` | A URL-channel app, the `a` of [CHANNELS.md](CHANNELS.md) §1 |
+| `--others refuse\|warn` | `others` | What the page does for any other requester. Required with a list, refused without one |
+| `--profile <file.json>` | | All of the above in one JSON object, with `explainer` and `about` (text, ignored). No other key; no deployment option beside it |
+| `--dev-localhost` | | A development build: it also runs on `http://localhost`, `127.0.0.1` and `[::1]`, and may know `http://localhost` origins. Its own `H`: never deploy it |
+| `--no-site` | | Writes only what a deployment serves: `b/<H>/`, `releases.json`, `_headers` |
+
+What the build checks. The rpId is written exactly, in lowercase, and is a domain of two labels or more by the extension's rule (letters a–z, digits, inner hyphens, an internationalised name in its `xn--` form; not an IP address), and not a special-use name (`localhost`, `.local`, `.test`, `.example`, `.invalid`, `.onion`, `.internal`, `.arpa`). Whether it is a public suffix (`co.uk`) cannot be told without the Public Suffix List, which the build does not carry: the browser then refuses every ceremony. A known origin is exactly an origin, `https://` or `chrome-extension://` and 32 letters a–p; an app name is `[a-z0-9]{1,32}`; a name twice, a list without a policy or a policy without a list stops the build. The lists are sorted, so their order does not change `H`, and the same profile and commit give the same `H` on any machine.
+
+A profile's `releases.json` lists the versions of `<profile>.releases.json` beside it, when there is one, not this repository's.
+
+The Chrome extension takes none of these options (`build:extension` refuses them): its rpId is the person's setting (§2), its files are the default build's. A deployment's files loaded as an extension anyway are on a wrong host (§2) and sign nothing.
+
+**A wallet's own deployment: Vela.** `deployments/getvela.json`:
+
+```json
+{ "rpId": "getvela.app",
+  "knownOrigins": ["https://wallet.getvela.app", "https://getvela.app", "chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl"],
+  "knownApps": ["vela"],
+  "others": "warn" }
+```
+
+From the repository's root:
+
+```sh
+bun run build.ts --profile deployments/getvela.json --no-site --outdir out-getvela
+wrangler deploy --config deployments/getvela.wrangler.jsonc
+```
+
+Wrangler resolves the paths of a configuration from the folder it is in, so `deployments/getvela.wrangler.jsonc` names `../out-getvela`. The page is served at `https://signthis.getvela.app/b/<H>/sign.html` and signs with the passkeys of `getvela.app`. The wallet's site and extension are known; the answer to a link from its apps returns to `signthis-vela://`; anyone else may ask, under a warning.
+
+To try it locally, build with `--dev-localhost` into another directory, serve it with `SIGNTHIS_DIST=<dir> bun run dev/server.ts`, and open the harness with `?rp=getvela.app`. There every screen and answer can be tried except the ceremony itself, which the browser refuses because `getvela.app` is not the host's.
+
 ## 2. rpId
 
 | Deployment | rpId | `clientDataJSON.origin` |
 | --- | --- | --- |
-| Web | The host name of the deployment | `https://<host>` |
+| Web | The host name; or the domain the build fixes, which the host is or is under (§1.6) | `https://<host>` |
 | Chrome extension | `getvela.app`, or a domain the person sets in the extension | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl` (§1.3) |
 
+- **A web deployment may fix its rpId to a domain its host is under.** WebAuthn lets a page use its own host name or a registrable suffix of it: `https://signthis.getvela.app` may sign with the passkeys of `getvela.app`. The page then checks where it runs: over https, on that domain or a name under it, label by label (`evilgetvela.app` is not under `getvela.app`). Anywhere else it says that it is on the wrong host, under its bar, and answers every request `wrong_rp` / `wrong_host` before it shows it.
+- `clientDataJSON.origin` stays the page's own origin, `https://signthis.getvela.app`, not the rpId. A requester accepts that origin (SPEC §6).
+- What it implies: every page on that domain, and on every name under it, can ask the same keys to sign (below); and moving the page to another rpId moves it to another set of keys.
 - `getvela.app` is Vela Wallet's domain, where its passkeys live. With this default a Vela user signs with the passkeys they already have.
 - Chrome lets an extension page use a web rpId only while the extension holds host permission for exactly `https://<rpId>` (Chrome 122 and later). A permission for a subdomain or for a parent domain does not count; an IP address or a public suffix is never accepted.
 - The page asks for the permission on a click: when the person allows the rpId in use, when they set another, or when a request arrives and the permission is missing. Declining that request answers `wrong_rp` / `no_host_permission`.
@@ -138,7 +181,8 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 | Domain taken over | None | The new owner can serve any page and ask the keys of that rpId to sign, also when the person uses the extension. **For a high-value account, use an rpId on a domain you control** |
 | Shown ≠ signed | The page builds the challenge from the values it shows (SPEC §4) | — |
 | Shown but not understood | Opaque marks and recognised shapes (SPEC §4) | A shape the page does not recognise is shown in full but not explained. An opaque value is marked, not decoded. The person may ask an explainer (SPEC §4.1) |
-| A phishing site uses the real page | The page shows the signed content and the verified origin; deployments MAY restrict origins | A person can still approve a clearly shown malicious transaction |
+| A phishing site uses the real page | The page shows the signed content and the verified origin; a deployment MAY refuse the requesters it does not know, or warn about them ([CHANNELS.md](CHANNELS.md) §2.1) | A person can still approve a clearly shown malicious transaction |
+| A deployment's page copied to another host | A page whose build fixes the rpId signs nothing off that domain (§2) | — |
 | Another app registers the same `signthis-<app>` scheme | The requester verifies every answer | It can intercept an answer (the requester waits forever). It cannot forge one |
 | Data exfiltration from an injected page | The CSP is inside the hashed bytes | — |
 | Other bytes under the extension's id | Chrome installs one extension per id; the person chooses the folder they load | The `key` is public: whoever controls the browser can load other bytes under the same id. The id does not prove the bytes; the requester can check `H` (§1.5) |

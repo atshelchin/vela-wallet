@@ -141,7 +141,7 @@ The contract that verifies the signature decides which challenge is valid. The p
 **The first screen** holds only what the decision needs:
 
 1. **Who asks** — a fact when the browser verified it, a claim otherwise — and where the answer goes when that is somewhere else.
-2. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read.
+2. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read. In a deployment that warns about requesters it does not know, such a requester comes first ([CHANNELS.md](CHANNELS.md) §2).
 3. **What is signed**, in one card: a headline that names the action, the value that matters most set large (the amount sent, who may spend, the passkey's site, the text), and the other values that matter, each with its label. The page looks through the wrappers it recognises (`SafeMessage`, `SafeOp`, `SafeTx`) and shows what is inside: each call, a message as text, typed data with its fields. Small print at the card's foot gives the account, the chain and the expiry; for a `SafeOp`, also the highest network fee. When a token or the chain's coin leaves the account itself, the account is given as where it comes from. An account creation (§5) comes first. For `create`, the card gives the passkey's site, the name the requester suggests (marked as its suggestion) and what the challenge is.
 4. **What the requester says**, on a line of its own under the card, marked as not checked; and where it plainly contradicts what is signed, that difference (§4.3).
 5. **The fingerprint**, a way to an explainer (§4.1), and the two buttons.
@@ -160,7 +160,7 @@ Rules for everything shown:
 
 - **Fingerprint.** Eight hex digits to compare with the wallet or the explainer: the first 4 bytes of the challenge, or of SHA-256(challenge) when the top step is `text` or `packed`.
 - **Opaque values are marked and counted.** A `bytes` literal over 4 bytes, or a `bytes32` literal, may hide content. A literal the page can read is not opaque: calldata it recognises (§5, and ERC-20 `transfer`, `approve`, `transferFrom`), a `SafeOp` `initCode` that creates the account, an ERC-7579 `mode` whose bytes 2–31 are zero, and an `eip191` message that is printable UTF-8.
-- **One extra acknowledgement** before signing when the request holds a dangerous call, an account creation, an opaque value, or a call the page cannot read, or when a claim contradicts what is signed (§4.3).
+- **One extra acknowledgement** before signing when the request holds a dangerous call, an account creation, an opaque value, or a call the page cannot read, when a claim contradicts what is signed (§4.3), or when a deployment that warns does not know the requester ([CHANNELS.md](CHANNELS.md) §2). It is one checkbox whose sentence lists every item that applies, the unknown requester first.
 - **A signed value looks the same in every language.** An amount is the signed integer, in plain digits; for a token or coin the page knows (§4.2) it is also given in that token's units, exactly. A time is in UTC. An address is shown whole, never shortened.
 - **Invisible characters** are shown as code points, e.g. `[U+202E]`. A `text` challenge is shown whole.
 - **A region of bytes is shown once.** Where the page decoded it, the decoded reading comes first and the request's own form sits behind a disclosure.
@@ -290,10 +290,10 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 | --- | --- |
 | `user_rejected` | The person declined or cancelled. `reason: "timeout"` when the prompt timed out |
 | `mismatch` | The challenge the page built is not `expect` |
-| `refused` | A rule of §5. `reason` names it |
+| `refused` | A rule of §5. `reason` names it. Also `unknown_requester`: a deployment that refuses requesters it does not know ([CHANNELS.md](CHANNELS.md) §2) |
 | `malformed` | The request cannot be evaluated: it does not parse, has an unknown field, a value does not fit its type, or a limit is exceeded |
 | `unsupported` | Unknown `method`, `op` or version; no WebAuthn; no offered algorithm available |
-| `wrong_rp` | The rpId does not match, none is configured, or the extension may not use it (`no_host_permission`, [DEPLOY.md](DEPLOY.md) §2) |
+| `wrong_rp` | The rpId does not match, none is configured, the extension may not use it (`no_host_permission`), or the page runs on a host that is not under the rpId its build fixes (`wrong_host`) ([DEPLOY.md](DEPLOY.md) §2) |
 | `not_discoverable` | `create` produced a credential that is not discoverable |
 | `failed` | Any other WebAuthn error; `reason` is the platform's text |
 

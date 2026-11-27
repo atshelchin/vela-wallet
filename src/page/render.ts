@@ -38,6 +38,14 @@ import { type LocaleCode, LOCALE_CODES, LOCALES, type Strings } from "./i18n.ts"
 import { codeView } from "./lumen-code.ts";
 import { plainTime, readingOf, shownLines, signedTokens, unreadCalls } from "./reading.ts";
 import { answerElsewhere, COSE_NAMES, countValues, foldHex, needsAcknowledgement } from "./view-model.ts";
+// Last, so that a build without a deployment's options, which leaves them out, bundles as before.
+import { warnsAbout } from "./deployment.ts";
+import { askerAckItem, standingText, withAskerWarning, wordsFor } from "./deployment-view.ts";
+
+// A build with a deployment's options (deployment.ts): true there, false in every other build, and
+// not defined under `bun test`. Each use below is written so that without options it is the code
+// as it was, byte for byte.
+declare const SIGNTHIS_DEPLOYED: boolean | undefined;
 
 // ---- values ----
 
@@ -589,6 +597,9 @@ function requestFactsNode(s: Strings, p: Prepared, requester: Requester, destina
   const row = (label: string, ...value: Child[]) => rows.push(h("dt", {}, label), h("dd", {}, ...value));
   row(s.t.askedBy, ...requesterNodes(s, requester));
   row(s.t.answerGoesTo, ...destinationNodes(s, destination));
+  // A deployment that names its requesters says here, and only here, whether this one is on its
+  // list: on the first screen a known requester looks as it does without a list (CHANNELS §2).
+  typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED && requester.standing !== undefined && row(wordsFor(s).listLabel, standingText(s, requester.standing));
   row(s.t.passkeyFor, h("code", { class: "value" }, p.rpId));
   if (p.method === "create") {
     row(s.t.algorithms, (p.algs ?? []).map((alg) => (COSE_NAMES[alg] === undefined ? String(alg) : `${alg} (${COSE_NAMES[alg]})`)).join(", "));
@@ -733,7 +744,8 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
   // SPEC §4.3: the requester's words plainly contradict what is signed; that needs the acknowledgement too.
   const signed = signedTokens(reading);
   const mismatches = signed === null ? [] : claimMismatches(p.claims, signed);
-  const ackNeeded = needsAcknowledgement(p.view) || unread > 0 || mismatches.length > 0;
+  // So does a requester that a deployment which warns does not know (CHANNELS §2).
+  const ackNeeded = (typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED && warnsAbout(requester)) || needsAcknowledgement(p.view) || unread > 0 || mismatches.length > 0;
   const ackBox = h("input", { type: "checkbox", id: "ack", disabled: true });
   const dangerous = p.view.findings.filter((f) => f.kind === "dangerous").length;
   const ackItems = [
@@ -743,6 +755,8 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
     unread > 0 ? s.count(s.t.ackUnread, unread) : null,
     mismatches.length > 0 ? s.t.ackClaimDiffers : null,
   ].filter((item) => item !== null);
+  // The unknown requester first, as its warning is first.
+  typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED && warnsAbout(requester) && ackItems.unshift(askerAckItem(s, requester)!);
   const ack = ackNeeded ? h("label", { class: "ack", for: "ack" }, ackBox, h("span", {}, s.text(s.t.ack, { items: s.list(ackItems) }))) : null;
 
   let rendered = false;
@@ -775,7 +789,7 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
     "article",
     { class: "request asking" },
     whoNode(s, requester, destination),
-    bannersNode(s, p, unread),
+    typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED ? withAskerWarning(s, requester, bannersNode(s, p, unread)) : bannersNode(s, p, unread),
     cardNode(s, card),
     claimsNode(s, p, mismatches),
     detailsNode(s, p, card.open, requestFactsNode(s, p, requester, destination, options.version)),

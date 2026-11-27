@@ -36,7 +36,7 @@ export interface Plural {
   other: string;
 }
 
-/** The sentence for each call the page recognises (SPEC §5), by function name. */
+/** The headline for each call the page recognises (SPEC §5), by function name: what it does, in a few words. */
 export interface CallWords {
   transfer: string;
   approve: string;
@@ -58,6 +58,52 @@ export interface CallWords {
   upgradeTo: string;
   installModule: string;
   uninstallModule: string;
+}
+
+/** The label of each row of the action card (card.ts: LabelKey). */
+export interface RowLabels {
+  to: string;
+  from: string;
+  amount: string;
+  token: string;
+  spender: string;
+  contract: string;
+  function: string;
+  data: string;
+  alsoSends: string;
+  callType: string;
+  sentThrough: string;
+  executedBy: string;
+  owner: string;
+  owners: string;
+  oldOwner: string;
+  newOwner: string;
+  threshold: string;
+  module: string;
+  moduleType: string;
+  guard: string;
+  handler: string;
+  moduleGuard: string;
+  keyX: string;
+  keyY: string;
+  index: string;
+  newCode: string;
+  pointer: string;
+  account: string;
+  via: string;
+  chain: string;
+  validFrom: string;
+  validUntil: string;
+  maxFee: string;
+  deploys: string;
+  site: string;
+  name: string;
+  alsoSigns: string;
+  text: string;
+  message: string;
+  implementation: string;
+  factory: string;
+  fallbackHandler: string;
 }
 
 export const CALL_NAMES = [
@@ -112,70 +158,41 @@ export interface Dict {
   schemeNote: string;
   manualDest: string;
 
-  // ---- what is signed ----
-  factsGet: string;
-  factsCreate: string;
-  wrapper: { SafeMessage: string; SafeOp: string; SafeTx: string };
-  /** {account} */
-  account: string;
-  /** {chain} */
-  chain: string;
-  /** {time} */
-  expires: string;
-  /** {time} */
-  notBefore: string;
-  calls: CallWords;
-  /** {to} {function} */
-  otherCall: string;
+  // ---- what is signed: the action card (card.ts) ----
+  /** The headline: the action, in two to five words. */
+  head: {
+    create: string;
+    text: string;
+    message: string;
+    /** {type}: the primary type of typed data, a signed name */
+    typed: string;
+    send: string;
+    call: string;
+    empty: string;
+    createAccount: string;
+    values: string;
+    opaque: string;
+    approveMax: string;
+    /** count {n} */
+    actions: Plural;
+    calls: CallWords;
+  };
+  label: RowLabels;
+  /** after an amount in a token's base units */
+  unitBase: string;
+  /** after an approval of the largest uint256 */
+  unitMax: string;
+  /** count {n}: data of a call this page cannot read */
+  unreadBytes: Plural;
+  /** beside the passkey name the requester suggests */
+  suggested: string;
+  /** the small headings of the groups after the main action */
+  group: { alsoSigns: string; setup: string; then: string };
+  /** count {n}: rows the card leaves out */
+  more: Plural;
   unknownTarget: string;
-  /** {value} {to} */
-  send: string;
-  /** {to}, count {bytes} */
-  unread: Plural;
-  /** count {bytes} */
-  unreadNoTarget: Plural;
-  /** {value} */
-  withValue: string;
-  /** count {n} */
-  batchDelegate: Plural;
-  /** count {n}, {to} */
-  batchCall: Plural;
-  batchEmpty: string;
-  /** {to} */
-  accountExecutes: string;
-  alsoSigned: string;
-  /** {gasPrice} {baseGas} {safeTxGas} {gasToken} {refundReceiver} */
-  refund: string;
-  /** {type} */
-  typed: string;
-  messageText: string;
-  messageBytes: string;
-  textChallenge: string;
   valuesOf: { keccak256: string; sha256: string; plain: string };
-  createBound: string;
-  /** {fee} */
-  maxFee: string;
   paymaster: string;
-  /** count {n} */
-  deploys: Plural;
-  /** {to}, count {bytes}: an unread call made by delegatecall (in an account's setup) */
-  unreadDelegate: Plural;
-  /** after a recognised call made by delegatecall */
-  byDelegatecall: string;
-  /** lead-in when the page found executions inside the values signed, with no wrapper around them */
-  callsInside: string;
-  /** count {n} owners; the owners follow */
-  creationOwners: Plural;
-  /** {threshold} */
-  creationThreshold: string;
-  /** {singleton} {factory} */
-  creationContracts: string;
-  /** {handler} */
-  creationFallback: string;
-  /** {amount} {token} {receiver} */
-  creationPayment: string;
-  /** what setup runs follows */
-  creationSetup: string;
 
   // ---- warnings ----
   dangerous: string;
@@ -190,7 +207,10 @@ export interface Dict {
   // ---- the requester's claims ----
   claims: string;
   claimsNote: string;
-  passkeyName: string;
+  /** {said}: the requester's words that contradict what is signed; {signed}: what the page knows is signed (SPEC §4.3) */
+  claimDiffers: string;
+  /** on the marked words */
+  claimDiffersTitle: string;
 
   // ---- fingerprint and explainer (SPEC §4.1) ----
   fingerprint: string;
@@ -212,7 +232,10 @@ export interface Dict {
   explainerCodeNote: string;
   close: string;
 
-  // ---- one step away: All values, Details ----
+  // ---- one step away: Details (All values, and the request) ----
+  details: string;
+  /** count {n}: the values Details holds */
+  valueCount: Plural;
   /** {n} */
   allValues: string;
   foldedCount: Plural;
@@ -224,7 +247,7 @@ export interface Dict {
   legendPage: string;
   legendClaim: string;
   asWritten: string;
-  details: string;
+  requestFacts: string;
   askedBy: string;
   answerGoesTo: string;
   passkeyFor: string;
@@ -244,6 +267,8 @@ export interface Dict {
   primaryType: string;
   /** {shape} */
   shape: string;
+  /** A token the page knows (TOKENS.md), beside its call in All values: {symbol}, {decimals}. */
+  tokenFact: string;
   decoded: string;
   batch: string;
   /** {i} */
@@ -256,12 +281,13 @@ export interface Dict {
   execMode: string;
 
   // ---- the action bar ----
-  /** {items}: a list of ackDangerous / ackCreation / ackOpaque / ackUnread */
+  /** {items}: a list of ackDangerous / ackCreation / ackOpaque / ackUnread / ackClaimDiffers */
   ack: string;
   ackDangerous: Plural;
   ackOpaque: Plural;
   ackUnread: Plural;
   ackCreation: string;
+  ackClaimDiffers: string;
   confirmGet: string;
   confirmCreate: string;
   reject: string;
@@ -290,6 +316,8 @@ export interface Dict {
     /** {rpId} */
     wrong_rp: string;
     wrong_rp_none: string;
+    /** {rpId}: the extension has no host permission for its rpId (DEPLOY.md §2) */
+    wrong_rp_permission: string;
     mismatch: string;
     refused: string;
     not_discoverable: string;
@@ -308,13 +336,15 @@ export interface Dict {
     no_expiry: string;
   };
 
-  // ---- AirKeys (AIRKEYS.md) ----
+  // ---- AirKeys (CHANNELS.md §3.2) ----
   airkeysTitleGet: string;
   airkeysTitleCreate: string;
   airkeysStep1: string;
   airkeysCompare: string;
-  airkeysCompareLegend: string;
-  airkeysCompareLegendMark: string;
+  /** captions under the parts of the line to compare */
+  airkeysCompareSite: string;
+  airkeysCompareMark: string;
+  airkeysCompareDigits: string;
   airkeysCompareNote: string;
   airkeysTypeName: string;
   /** {name} */
@@ -326,8 +356,14 @@ export interface Dict {
   airkeysShowCode: string;
   airkeysCancel: string;
   airkeysNotReply: string;
-  slower: string;
-  slowest: string;
+  /** The sending speed of a code the page shows (CHANNELS §3.1). */
+  speedLabel: string;
+  speedSlow: string;
+  speedFast: string;
+  speedUltra: string;
+  speedSlowHint: string;
+  speedFastHint: string;
+  speedUltraHint: string;
   /** {name} */
   codeLabel: string;
   cameraLabel: string;
@@ -345,6 +381,50 @@ export interface Dict {
   cameraMissing: string;
   /** {name} */
   cameraFailed: string;
+
+  // ---- the Chrome extension's rpId (DEPLOY.md §2; settings-view.ts) ----
+  settings: {
+    /** Small label over the rpId: "the passkeys of" */
+    eyebrow: string;
+    /** After the rpId when the person has not chosen one. */
+    isDefault: string;
+    /** In place of the rpId when none can be read. */
+    none: string;
+    /** One sentence on getvela.app, the default. */
+    vela: string;
+    /** The rule: a domain you control; another domain, other keys. */
+    advice: string;
+    allowed: string;
+    notAllowed: string;
+    /** {rpId} */
+    allow: string;
+    /** {rpId}: what Chrome's prompt will say, and what it is used for. */
+    chromeWords: string;
+    askTitle: string;
+    askBody: string;
+    changeLabel: string;
+    change: string;
+    /** {from} */
+    confirm: string;
+    /** {to} */
+    switchTo: string;
+    cancel: string;
+    /** {rpId} */
+    same: string;
+    refused: string;
+    failed: string;
+    extension: string;
+    version: string;
+    /** The link to the settings after a wrong_rp answer. */
+    open: string;
+    problems: {
+      empty: string;
+      not_a_host: string;
+      single_label: string;
+      ip_address: string;
+      too_long: string;
+    };
+  };
 }
 
 export const DICTS: Record<LocaleCode, Dict> = {

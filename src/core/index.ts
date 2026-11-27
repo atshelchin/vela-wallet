@@ -10,10 +10,26 @@ export type {
   ListView,
   NameSource,
   NameView,
+  NetworkView,
   RecipeView,
   StepView,
+  TokenView,
   ValueView,
 } from "./view-types.ts";
+export { formatUnits } from "./units.ts";
+export { KNOWN_NETWORKS, KNOWN_TOKENS, knownNetwork, knownToken, type KnownCoin, type KnownNetwork, type KnownToken } from "./known.ts";
+export {
+  claimMismatches,
+  figureReadings,
+  isKnownSymbol,
+  KNOWN_SYMBOLS,
+  readClaim,
+  symbolAgrees,
+  type ClaimMismatch,
+  type ClaimText,
+  type SignedTokens,
+  type TokenAmount,
+} from "./claims.ts";
 export { RecipeError, type RecipeErrorCode } from "./errors.ts";
 export { keccak256 } from "./keccak256.ts";
 export { sha256 } from "./sha256.ts";

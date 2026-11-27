@@ -7,8 +7,9 @@
 //   <out>/b/<H>/                    the same three files: the content-addressed version
 //   <out>/releases.json             every version: H, file names, source commit, date, revoked
 //   <out>/_headers                  response headers a <meta> cannot set (frame-ancestors, …)
-//   <out>/index.html, docs/, s/     the site: homepage, specification pages, its own hashed files
-//                                   (src/site/build-site.ts)
+//   <out>/index.html, developers.html, security.html, docs/, s/
+//                                   the site: homepage, its two other pages, specification pages, its
+//                                   own hashed files (src/site/build-site.ts)
 //
 // Reproducible: the output depends only on the source files and this Bun version. Nothing reads
 // the clock or the machine; paths in the bundle are relative to the repository. The source commit
@@ -164,7 +165,7 @@ export async function buildFiles(options: BuildOptions = {}): Promise<BuildResul
   files.set("releases.json", encoder.encode(releases({ H, files: ["sign.html", js, css], ...source, revoked: false })));
   files.set("_headers", encoder.encode(headers()));
   if (options.site !== false) {
-    for (const [name, bytes] of await buildSite({ root: ROOT, bun: PINNED_BUN, pageOrigin: options.pageOrigin })) {
+    for (const [name, bytes] of await buildSite({ root: ROOT, bun: PINNED_BUN, pageOrigin: options.pageOrigin, H })) {
       if (files.has(name)) throw new Error(`the site would overwrite ${name}`);
       files.set(name, bytes);
     }

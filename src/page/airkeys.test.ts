@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { bytesToHex, concatBytes, hexToBytes, prepare, type Prepared, sha256, utf8Encode } from "../core/index.ts";
+import { bytesToHex, concatBytes, encodeAnswer, hexToBytes, prepare, type Prepared, sha256, utf8Encode } from "../core/index.ts";
 import recipes from "../../vectors/recipes.json" with { type: "json" };
+// AirKeys' own test vectors (AirKeys PROTOCOL §9), copied unchanged from the AirKeys repository
+// (core/wallet/tests/data/signthis-airkeys-vectors.json, sha256 e43f8e25…8034f, see vectors/airkeys/check.py).
+import airkeysVectors from "../../vectors/airkeys/test-vectors.json" with { type: "json" };
 import {
   airkeysAnswer,
   airkeysFirst,
   airkeysMessage,
   airkeysOffer,
+  isAirKeysRpId,
+  isEs256Credential,
   ccdString,
   checkReply,
   clientDataJSON,
@@ -30,7 +35,7 @@ const get = (params: object = {}) => prepared({ v: 1, id: ID, method: "get", par
 const create = (params: object = {}) =>
   prepared({ v: 1, id: ID, method: "create", params: { name: "Alice", challenge: { op: "sha256", data: nonce }, expect: bytesToHex(sha256(hexToBytes(nonce))), ...params } });
 
-// An AirKeys credential id: n = 7 (2 bytes) ‖ 16 bytes of SHA-256(nickname).
+// Ids of the AirKeys form, n = 7 (2 bytes) ‖ 16 bytes; made up, not the hash of any nickname.
 const AK = `0x0007${"3fa9c1d2".padEnd(32, "e")}`;
 const AK2 = `0x0007${"11".repeat(16)}`;
 const OTHER = `0x${"cd".repeat(32)}`;
@@ -146,6 +151,38 @@ describe("which requests go to AirKeys", () => {
     expect(airkeysOffer(get({ credentials: [{ id: OTHER }] }))).toBeNull();
   });
 
+  test("a create whose algs lack −7 (ES256, AirKeys' only algorithm): not offered; the default [-7] is", () => {
+    expect(airkeysOffer(create({ algs: [-257] }))).toBeNull();
+    expect(airkeysOffer(create({ algs: [-8, -257] }))).toBeNull();
+    expect(airkeysOffer(create({ algs: [-257, -7] }))).toEqual({ mark: null });
+    expect(airkeysOffer(create())).toEqual({ mark: null });
+  });
+
+  test("a get whose 18-byte ids are all of another algorithm: not offered; one ES256 id among them is enough", () => {
+    const EDDSA = `0x0008${"22".repeat(16)}`;
+    const RS256 = `0x0101${"33".repeat(16)}`;
+    expect(isEs256Credential(AK)).toBe(true);
+    expect(isEs256Credential(EDDSA)).toBe(false);
+    expect(isEs256Credential(`0x0007${"33".repeat(17)}`)).toBe(false);
+    expect(airkeysOffer(get({ credentials: [{ id: EDDSA }] }))).toBeNull();
+    expect(airkeysOffer(get({ credentials: [{ id: EDDSA }, { id: RS256 }, { id: OTHER }] }))).toBeNull();
+    // The phone does not refuse an id of another algorithm, it cannot answer with it: sent as before.
+    expect(airkeysOffer(get({ credentials: [{ id: EDDSA }, { id: AK }] }))).toEqual({ credentials: [EDDSA.slice(2), AK.slice(2)], mark: null });
+  });
+
+  test("the rpId must be a domain name by the phone's rule (AirKeys PROTOCOL §9.5 rule 2)", () => {
+    for (const rpId of ["signthis.dev", "localhost", "a.b-c.example", "xn--bcher-kva.example", "1password.com", "a".repeat(63) + ".com", ["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61)].join(".")]) {
+      expect(`${rpId} ${isAirKeysRpId(rpId)}`).toBe(`${rpId} true`);
+    }
+    for (const rpId of ["", "127.0.0.1", "10.0.0.255", "example.123", "[::1]", "Example.com", "-a.com", "a-.com", "a..b", "a.", ".a", "a_b.com", "a.b com", "bücher.example", "a".repeat(64) + ".com", ["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(62)].join(".")]) {
+      expect(`${rpId} ${isAirKeysRpId(rpId)}`).toBe(`${rpId} false`);
+    }
+    const onIp = (method: "get" | "create") =>
+      prepare(utf8Encode(JSON.stringify(method === "get" ? { v: 1, id: ID, method, params: { challenge: signin.recipe, expect: signin.expect } } : { v: 1, id: ID, method, params: { name: "Alice", challenge: { op: "sha256", data: nonce }, expect: bytesToHex(sha256(hexToBytes(nonce))) } })), "127.0.0.1");
+    expect(airkeysOffer(onIp("get"))).toBeNull();
+    expect(airkeysOffer(onIp("create"))).toBeNull();
+  });
+
   test("airkeys first in route.hints makes it the main button", () => {
     expect(airkeysFirst(get({ route: { hints: ["airkeys", "client-device"] } }))).toBe(true);
     expect(airkeysFirst(get({ route: { hints: ["client-device", "airkeys"] } }))).toBe(false);
@@ -153,7 +190,7 @@ describe("which requests go to AirKeys", () => {
   });
 });
 
-describe("page → AirKeys (AIRKEYS.md §2)", () => {
+describe("page → AirKeys (AirKeys PROTOCOL §9.2, CHANNELS.md §3.2)", () => {
   test("get with one credential: exact bytes, hash of the page's clientDataJSON", () => {
     const p = get({ credentials: [{ id: AK }] });
     const m = airkeysMessage(p, airkeysOffer(p)!, ORIGIN);
@@ -297,4 +334,37 @@ describe("the answer (SPEC §6)", () => {
       discoverable: true,
     });
   });
+});
+
+interface Exchange {
+  request: string;
+  pageOrigin: string;
+  pageRpId: string;
+  clientDataJSON: string;
+  clientDataHash: string;
+  "airkeys-passkey.json": string;
+  phoneShows: string;
+  "airkeys-passkey-signed.json": string;
+  answer: { signer: { version: string } };
+}
+
+describe("AirKeys' exchanges (vectors/airkeys/test-vectors.json): the page's side, CHANNELS.md §3.2", () => {
+  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  for (const [name, e] of Object.entries(airkeysVectors.exchanges as Record<string, Exchange>)) {
+    test(name, () => {
+      const p = prepare(utf8Encode(e.request), e.pageRpId);
+      const offer = airkeysOffer(p)!;
+      const m = airkeysMessage(p, offer, e.pageOrigin);
+      expect(decode(m.clientDataJSON)).toBe(e.clientDataJSON);
+      expect(plainHex(m.clientDataHash)).toBe(e.clientDataHash);
+      expect(decode(m.bytes)).toBe(e["airkeys-passkey.json"]);
+      // The page's line is the phone's, without the mark unless the message names one passkey.
+      const line = [p.rpId, ...(offer.mark === null ? [] : [offer.mark]), hashDigits(m.clientDataHash)].join(" · ");
+      expect(offer.mark === null ? e.phoneShows.replace(/ · [0-9a-f]{8} · /, " · ") : e.phoneShows).toBe(line);
+      const check = checkReply(p, offer, REPLY_FILE, utf8Encode(e["airkeys-passkey-signed.json"]));
+      if (check.kind !== "reply") throw new Error(check.reason);
+      const answer = airkeysAnswer(p, { version: e.answer.signer.version, rpId: e.pageRpId }, m.clientDataJSON, check.reply);
+      expect(JSON.parse(decode(encodeAnswer(answer)))).toEqual(e.answer);
+    });
+  }
 });

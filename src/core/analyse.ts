@@ -18,11 +18,12 @@ import { leafView, nameView, utcTime } from "./display.ts";
 import { DOMAIN_FIELDS, type Eip712Field, type Eip712Schema, type Eip712Type, parseEip712Types } from "./eip712.ts";
 import { refused } from "./errors.ts";
 import { evaluate, type Op } from "./evaluate.ts";
+import { knownNetwork } from "./known.ts";
 import { sha256 } from "./sha256.ts";
 import { hasOwn, isPlainObject, type JsonObject } from "./shape.ts";
 import { printableText, showText } from "./text.ts";
 import { resolveElementary, type StepEvaluator } from "./values.ts";
-import type { FieldView, Finding, LeafView, ListView, RecipeView, StepBase, StepView, ValueView } from "./view-types.ts";
+import type { FieldView, Finding, LeafView, ListView, NetworkView, RecipeView, StepBase, StepView, ValueView } from "./view-types.ts";
 
 export interface Analysis {
   /** The challenge to sign. */
@@ -58,6 +59,8 @@ interface Scope {
   read?: ReadonlySet<string>;
   /** Inside the bytes of an account creation. */
   creation?: Creation;
+  /** The chain the executions here run on, from the domain of the SafeOp or SafeTx around them (decimal). */
+  chain?: string;
 }
 
 const FRESH: Scope = { decode: true, depth: 0, target: null };
@@ -163,7 +166,7 @@ function literalView(type: ElementaryType, value: unknown, scope: Scope): LeafVi
       return leaf;
     }
     // Read even where no view is attached: a literal the page can read is not opaque.
-    const decoded = readCalldata(bytes, { depth: scope.depth, target: scope.target, markOpaque: true });
+    const decoded = readCalldata(bytes, { depth: scope.depth, target: scope.target, markOpaque: true, chain: scope.chain ?? null });
     if (decoded !== null && scope.decode) {
       leaf.decoded = decoded;
     }
@@ -259,25 +262,42 @@ function addTimes(message: ListView): void {
   }
 }
 
+/** The domain's chainId as signed (decimal), when it is a single value. */
+function domainChain(domain: readonly FieldView[]): string | null {
+  const value = domain.find((field) => field.name?.text === "chainId")?.value;
+  return value !== undefined && value.kind !== "list" ? value.display : null;
+}
+
+/** The network a chain id names, when the page knows it (known.ts). */
+function networkOf(chain: string | null): { network?: NetworkView } {
+  const network = chain === null ? null : knownNetwork(chain);
+  if (network === null) return {};
+  return { network: network.coin === null ? { name: network.name } : { name: network.name, coin: { ...network.coin } } };
+}
+
 function eip712View(step: JsonObject, results: Results) {
   const primaryType = step.primaryType as string;
   const schema = parseEip712Types(step.types, primaryType);
   const message = step.message as JsonObject;
   const shape = safeShape(primaryType, schema.structs.get(primaryType)!);
+  const domain = domainView(step.domain as JsonObject, results);
+  const chain = domainChain(domain);
+  // A SafeOp or SafeTx is executed on the chain its domain names: calls inside it are read on that
+  // chain, so a token the page knows there is named (SPEC §4). Other typed data says no such thing.
+  const scope: Scope = shape !== null && chain !== null ? { ...FRESH, chain } : FRESH;
   const fieldScopes = new Map<string, Scope>();
   if (shape === "SafeOp") {
     checkSafeOp(message);
   }
   if (shape === "SafeTx") {
     // The SafeTx data is the data of an execution at depth 1, sent to `to`.
-    fieldScopes.set("data", { decode: true, depth: 1, target: checkSafeTx(message, results) });
+    fieldScopes.set("data", { ...scope, decode: true, depth: 1, target: checkSafeTx(message, results) });
   }
   if (shape === "SafeOp" && schema.structs.get(primaryType)!.some((f) => f.name === "initCode" && f.typeString === "bytes")) {
     // SPEC §5: the page reads a SafeOp's initCode itself, as account creation when it is one.
-    fieldScopes.set("initCode", { ...FRESH, initCode: true });
+    fieldScopes.set("initCode", { ...scope, initCode: true });
   }
-  const domain = domainView(step.domain as JsonObject, results);
-  const messageView = structView(schema, primaryType, message, FRESH, results, fieldScopes);
+  const messageView = structView(schema, primaryType, message, scope, results, fieldScopes);
   if (shape === "SafeOp") {
     addTimes(messageView);
   }
@@ -287,6 +307,7 @@ function eip712View(step: JsonObject, results: Results) {
     primaryType: nameView(primaryType, "signed"),
     ...(shape === null ? {} : { shape }),
     domain,
+    ...networkOf(chain),
     message: messageView,
   };
 }
@@ -342,13 +363,15 @@ function stepView(step: JsonObject, slot: string, scope: Scope, results: Results
   const regions = creationView !== null ? creationRegions(result) : null;
   const creation: Creation | undefined = regions !== null ? { regions, literals: new Set() } : scope.creation;
   const decoded =
-    creationView ?? (slot === "bytes" && scope.decode ? readCalldata(result, { depth: scope.depth, target: scope.target, markOpaque: false }) : null);
+    creationView ?? (slot === "bytes" && scope.decode ? readCalldata(result, { depth: scope.depth, target: scope.target, markOpaque: false, chain: scope.chain ?? null }) : null);
   if (decoded !== null) {
     base.decoded = decoded;
   }
   // The inputs of an encoding step are inside its result: decoded already if the result is.
   const inner: Scope = { decode: (scope.decode || scope.challenge === true) && decoded === null, depth: 0, target: null };
   if (creation !== undefined) inner.creation = creation;
+  // An encoding step stays on the same chain; a hashing step's inputs start afresh (FRESH).
+  if (scope.chain !== undefined) inner.chain = scope.chain;
   // A bytes32 the decoded region reads in full is not opaque where the request wrote it.
   const read = decoded !== null ? readWords(decoded) : scope.read;
   if (read !== undefined && read.size > 0) inner.read = read;

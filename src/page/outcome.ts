@@ -20,6 +20,7 @@ export function explain(s: Strings, code: string, reason: string, rpId: string):
     case "unsupported":
       return [reason === "no_webauthn" ? e.no_webauthn : e.unsupported];
     case "wrong_rp":
+      if (reason === "no_host_permission") return [s.text(e.wrong_rp_permission, { rpId })];
       return [rpId === "" ? e.wrong_rp_none : s.text(e.wrong_rp, { rpId })];
     case "mismatch":
       return [e.mismatch];

@@ -7,7 +7,7 @@ import { markdown } from "./markdown.ts";
 import { toHtml, type VNode } from "./vnode.ts";
 
 const ROOT = join(import.meta.dir, "../..");
-const FILES = ["SPEC", "CHANNELS", "DEPLOY", "EXAMPLES", "AIRKEYS"].flatMap((d) => [`${d}.md`, `${d}.zh.md`]);
+const FILES = ["SPEC", "CHANNELS", "DEPLOY", "EXAMPLES", "TOKENS"].flatMap((d) => [`${d}.md`, `${d}.zh.md`]);
 const keep = (target: string) => ({ href: target });
 
 /** Every text node outside code, with the tag of the element that holds it. */
@@ -93,7 +93,7 @@ describe("the document pages", () => {
   test("build", async () => {
     files = await buildSite({ root: ROOT, bun: "1.4.4" });
     expect([...files.keys()].filter((n) => n.startsWith("docs/")).sort()).toEqual(
-      ["airkeys", "channels", "deploy", "examples", "spec"].flatMap((d) => [`docs/${d}.html`, `docs/${d}.zh.html`]).sort(),
+      ["channels", "deploy", "examples", "spec", "tokens"].flatMap((d) => [`docs/${d}.html`, `docs/${d}.zh.html`]).sort(),
     );
   });
 

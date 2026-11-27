@@ -7,6 +7,11 @@
 //
 // ?fixed=1 makes request ids and nonces a fixed sequence, so that an automated run can compute
 // the same requests (and AirKeys' deterministic replies) ahead of time.
+//
+// The Chrome extension (DEPLOY.md §1.3): ?dist=chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl
+// (the id extension.pub gives; another for a fork's own key) points the harness at the extension's sign.html. Its rpId is the extension's setting, not a host name: ?rp=<rpId>
+// (default getvela.app, the extension's default). The answer's clientDataJSON.origin is then
+// checked against chrome-extension://<id>.
 
 /// <reference lib="dom" />
 
@@ -72,7 +77,8 @@ function remember(id: string): void {
   renderCredentials();
 }
 
-const rpId = () => new URL(pageInput.value).hostname;
+/** The rpId the requests name and the answers are checked against. */
+const rpId = () => (new URL(pageInput.value).protocol === "chrome-extension:" ? (new URLSearchParams(location.search).get("rp") ?? "getvela.app") : new URL(pageInput.value).hostname);
 
 function current(): Sample {
   const all = samples({ rpId: rpId(), credentials: credentials(), random16: randomSource(), airkeysNickname: NICK });
@@ -227,6 +233,8 @@ async function checkPage(): Promise<void> {
 }
 
 async function latest(): Promise<void> {
+  // An extension has one version, the one installed: there is no releases.json to read.
+  if (DIST.startsWith("chrome-extension:")) return;
   try {
     const list = (await (await fetch(`${DIST}/releases.json`)).json()) as { releases: { H: string; revoked: boolean }[] };
     const last = list.releases.filter((r) => !r.revoked).at(-1);

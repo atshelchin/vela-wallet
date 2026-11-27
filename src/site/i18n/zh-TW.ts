@@ -4,32 +4,59 @@ import type { Key, Strings } from "./types.ts";
 
 export const strings: Strings = {
   // ---- document ----
-  title: "SignThis——你可以自己查核的通行密鑰簽署頁面",
-  description:
-    "SignThis 是供以太坊智能合約帳戶使用的簽署頁面，這些帳戶的簽署者是通行密鑰。它會顯示簽署內容的每一個部分，自己組出挑戰碼，而且只簽署這個挑戰碼。",
+  title: "SignThis — 看清楚，再簽署",
+  description: "SignThis 是供以太坊智能合約帳戶使用的簽署頁面，這些帳戶的簽署者是通行密鑰。它會顯示簽署內容的每一個部分，自己組出挑戰碼，而且只簽署這個挑戰碼。",
   skip: "跳到主要內容",
   navDemo: "示範",
+  navSecurity: "安全性",
   navVersions: "版本",
   navDevelopers: "開發者",
   navDocs: "規格",
   language: "語言",
   noscript: "示範和版本清單需要 JavaScript。本頁其他內容不需要 JavaScript 也能使用。",
 
-  // ---- the first screen ----
-  heroTitle: "你可以自己查核的通行密鑰簽署頁面",
-  heroLead:
-    "SignThis 是通行密鑰替以太坊智能合約帳戶簽署時使用的頁面。它會顯示簽署內容的每一個部分，頁面的位元組也全部公開，任何人都能查核。",
-  ruleLabel: "整個協定只有一條規則",
-  rule: "請求說明挑戰碼由什麼組成。頁面顯示每一個部分，自己組出挑戰碼，而且只簽署它。",
-  heroForTitle: "適用對象",
-  heroFor:
-    "以通行密鑰簽署智能合約帳戶的錢包與 App。頁面本身不認得任何帳戶、合約或簽名演算法：這些都隨請求一起送來。",
-  heroAgainstTitle: "能防範",
-  heroAgainst: "遭到汙染的依賴套件、簽署你看不到的內容，以及被調包的檔案——不過在網頁上，錢包檢查之後、瀏覽器抓取之前的調包無法察覺。",
-  heroRemainsTitle: "無法防範",
-  heroRemains: "網域遭到接管，以及有人同意了一筆畫面上已清楚顯示的惡意交易。",
-  heroTry: "試試看",
-  heroRead: "閱讀規格",
+  // ---- the homepage ----
+  heroTitle: "**看清楚**，再簽署",
+  heroHint: "改一個數字，指紋就整個變了。",
+  heroTry: "真的簽一筆試試",
+  heroDevelopers: "給開發者",
+  slipLabel: "樣張，不會簽署任何東西",
+  slipAction: "轉出代幣",
+  slipAmount: "數量",
+  slipLess: "減少一個單位",
+  slipMore: "增加一個單位",
+  slipUnit: "以代幣的最小單位計",
+  slipTo: "收款方",
+  slipFlip: "改一個字元",
+  slipToken: "代幣",
+  slipClaim: "請求方表示「{claim}」",
+  slipUnchecked: "未經查核",
+  slipDiffers: "與簽署內容不符",
+  slipFingerprint: "指紋",
+  slipWas: "原為 {fingerprint}",
+  slipReset: "改回來",
+  slipAnnounce: "新指紋：{fingerprint}",
+  slipInvalid: "沒有指紋：數量不是有效範圍內的整數。",
+  statement: "簽署頁把每一部分都擺出來，**自己組出要簽的位元組**，而且只簽這些。",
+  hashLine: "以自身的雜湊值命名，錢包可以在開啟前查核。",
+  hashHow: "怎麼查核",
+  airLine: "AirKeys：一支永不連網的手機，靠相機簽署，用的就是這樣的碼。",
+  codeAlt: "一個 Lumen Code，內容是文字「{text}」",
+  ownDemo: "示範",
+  ownLine: "通行密鑰聽命於它所屬的網域：誰掌管這個網域，誰就決定由哪個頁面請它簽署。",
+  ownDeploy: "你自己的網域",
+  ownDeployNote: "：把簽署頁部署在那裡。",
+  ownExtension: "Chrome 擴充功能",
+  ownExtensionNote: "（可從本儲存庫建置後載入）：預設使用 Vela Wallet 的 `getvela.app`，也可以設成任何你掌控的網域。",
+  cardSpec: "請求、配方、回覆",
+  cardChannels: "URL、postMessage、Lumen Code",
+  cardDeploy: "發布、完整性、威脅",
+  cardExamples: "真實的錢包操作",
+  cardTokens: "簽名頁認得的網路和代幣",
+  cardVersions: "依雜湊值列出每個版本",
+
+  // ---- the security page ----
+  securityLead: "簽署頁顯示什麼、能防範什麼、不能防範什麼，以及如何自己查核一個版本。",
 
   // ---- fact or claim ----
   factTitle: "每一行不是事實，就是聲明",
@@ -38,22 +65,17 @@ export const strings: Strings = {
   tagPage: "頁面",
   tagClaim: "聲明",
   factSignedTitle: "事實：簽署內容的一部分",
-  factSigned:
-    "EIP-712 的型別名稱、欄位名稱、domain 和每一個值，都會雜湊進挑戰碼。改動其中任何一項，合約就會拒絕這個簽名。",
+  factSigned: "EIP-712 的型別名稱、欄位名稱、domain 和每一個值，都會雜湊進挑戰碼。改動其中任何一項，合約就會拒絕這個簽名。",
   factPageTitle: "事實：由頁面推算",
-  factPageExample: "將 {amount}（最小單位）的代幣 {token} 轉給 {to}",
-  factPage:
-    "頁面自己解碼被簽署的位元組，並說明它們會做什麼。它依結構辨認格式，從不依地址辨認。",
+  factPageExample: "將 {amount}（最小單位 {base}）的代幣 {token} 轉給 {to}",
+  factPage: "頁面自己解碼被簽署的位元組，並說明它們會做什麼。它依結構辨認呼叫；代幣和網路的名稱只取自頁面內建的一張表，依據的是被簽署的鏈和地址。",
   factClaimTitle: "聲明：請求方的說法",
-  factClaim:
-    "代幣符號、小數位數、請求方自稱的名稱。顯示出來是為了讓你閱讀，從不查核，也從不簽署。",
-  factOpaque:
-    "可能藏有內容的值，例如很長的 `bytes` 字面值，會標為**不透明**並計數；簽署前還需要多確認一次。",
+  factClaim: "請求方用自己的話所說的任何內容，例如它自稱的名稱或「25 USDC」。顯示出來是為了讓你閱讀，從不查核，也從不簽署。",
+  factOpaque: "可能藏有內容的值，例如很長的 `bytes` 字面值，會標為**不透明**並計數；簽署前還需要多確認一次。",
 
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "能防範什麼，不能防範什麼",
-  threatsLead:
-    "以下是[部署文件](doc:deploy)中威脅表的各列。頁面無法證明自己沒有被替換：證明必須來自頁面之外。",
+  threatsLead: "以下是[部署文件](doc:deploy)中威脅表的各列。頁面無法證明自己沒有被替換：證明必須來自頁面之外。",
   thThreat: "威脅",
   thDefence: "防護",
   thRemains: "剩下的風險",
@@ -63,9 +85,9 @@ export const strings: Strings = {
   r1: "Bun 本身。可重現建置與獨立重新建置能發現這類問題。",
   t2: "伺服器上的檔案遭到替換",
   d2: "版本以雜湊值命名、使用 Subresource Integrity（子資源完整性），而且請求方應該在開啟頁面前先檢查 `H`。",
-  r2: "請求方檢查之後，瀏覽器會再抓取一次頁面；網頁部署無法察覺這兩次之間的調包。瀏覽器擴充功能（已有規格，尚未實作）不受此影響。",
+  r2: "請求方檢查之後，瀏覽器會再抓取一次頁面；網頁部署無法察覺這兩次之間的調包。瀏覽器擴充功能的位元組在安裝時就已固定，不受此影響。",
   t3: "網域遭到接管",
-  r3: "新的擁有者可以提供任何頁面，並要求這個 rpId 的通行密鑰簽署。對於高價值帳戶，解法是使用瀏覽器擴充功能，並把 rpId 設在你自己掌控的網域上；不過擴充功能目前只有規格，尚未實作。",
+  r3: "新的擁有者可以提供任何頁面，並要求這個 rpId 的通行密鑰簽署。對於高價值帳戶，解法是把 rpId 設在你自己掌控的網域上：自行部署，或使用瀏覽器擴充功能。",
   t4: "顯示的內容不是簽署的內容",
   d4: "頁面直接用它所顯示的那些值組出挑戰碼。",
   t5: "看到了，卻看不懂",
@@ -84,24 +106,18 @@ export const strings: Strings = {
   r9: "AirKeys 簽署的是它無法讀懂的雜湊值，所以和它溝通的頁面必須是可信任的版本。",
 
   // ---- demo ----
-  demoTitle: "實際看看",
-  demoLead:
-    "在這裡，本站扮演錢包。它建立請求、檢查簽署頁面的雜湊值、透過 postMessage 通道開啟真正的簽署頁面，再檢查傳回來的回覆。",
+  demoTitle: "本站扮演錢包，簽署頁是真的。",
   demoTransfer: "簽署一筆代幣轉帳",
-  demoTransferNote: "一筆在鏈 `8453` 上的 Safe 操作：以 `transfer` 轉出 `25000000` 個最小單位的代幣 `0x8335…2913`。請求自己的聲明稱它為 25 USDC，簽署頁面會把這一點顯示為聲明。它只會被簽署，不會送到任何鏈上。",
   demoSignin: "登入",
-  demoSigninNote: "一個文字挑戰碼，就像登入時那樣。這裡不指定通行密鑰，由你自己選擇。",
   demoCreate: "建立示範用通行密鑰",
-  demoCreateNote:
-    "還沒有 {rpId} 的通行密鑰嗎？請先建立一個。你的裝置會像保存其他通行密鑰一樣保存它，你也可以在裝置上刪除它。",
+  demoNote: "這是示範：不會送到任何鏈上，這裡的通行密鑰也不該用於真實帳戶。",
+  demoCreateNote: "還沒有 {rpId} 的通行密鑰？",
   demoVersionLabel: "簽署頁面",
-  demoAccepts: "錢包會內建一份它接受的版本清單。這個示範接受 `releases.json` 中最新的版本。",
   demoChecking: "正在抓取 {url} 並計算它的 SHA-256……",
-  demoHashOk: "`sign.html` 的 SHA-256 是 `H`：這就是示範所接受的版本。",
+  demoHashOk: "簽署頁已查核，是本示範接受的版本。",
   demoHashBad: "抓取到的頁面 SHA-256 是 {got}，不是 `H`。示範不會開啟它。",
   demoHashError: "無法抓取簽署頁面：{error}",
   demoNoVersion: "`releases.json` 中沒有可以簽署的版本，因此示範沒有頁面可開啟。",
-  demoRefetch: "瀏覽器開啟頁面時會再抓取一次。網頁部署無法察覺兩次抓取之間的調包。",
   demoStepRequest: "請求",
   demoExpect: "本站自己算出了挑戰碼，並以 `expect` 送出：",
   demoRequestJson: "請求 JSON",
@@ -135,8 +151,7 @@ export const strings: Strings = {
 
   // ---- versions (DEPLOY.md §1.2) ----
   versionsTitle: "每一個版本，都以雜湊值標識",
-  versionsLead:
-    "一個版本是 `b/<H>/` 底下的三個檔案，其中 `H` 是 `sign.html` 的 SHA-256。已發布的版本永遠不會變動，也沒有任何網址代表「最新版」：錢包會指名它要開啟的版本。",
+  versionsLead: "一個版本是 `b/<H>/` 底下的三個檔案，其中 `H` 是 `sign.html` 的 SHA-256。已發布的版本永遠不會變動，也沒有任何網址代表「最新版」：錢包會指名它要開啟的版本。",
   versionsLoading: "正在讀取 `releases.json`……",
   versionsError: "無法讀取 `releases.json`：{error}",
   versionsEmpty: "目前尚未發布任何版本。",
@@ -157,16 +172,21 @@ export const strings: Strings = {
   verify1Title: "計算 sign.html 的雜湊",
   verify1: "下載 `b/<H>/sign.html` 並計算它的 SHA-256，結果必須等於 `H`。",
   verify2Title: "SRI 鎖定其餘檔案",
-  verify2:
-    "`sign.html` 以 `integrity=\"sha256-…\"` 載入它唯一的指令碼和唯一的樣式表。雜湊不符的內容，瀏覽器一律不執行；頁面本身的政策也禁止一切網路請求。",
+  verify2: "`sign.html` 以 `integrity=\"sha256-…\"` 載入它唯一的指令碼和唯一的樣式表。雜湊不符的內容，瀏覽器一律不執行；頁面本身的政策也禁止一切網路請求。",
   verify3Title: "從原始碼重新建置",
   verify3: "建置可以重現：同一個原始碼 commit，以 `bun run build.ts` 和 Bun {bun} 建置，在任何機器上都會得到相同的 `H`。原始碼目前尚未公開；公開之後，重新建置就是任何人都能做的第三項查核。",
   verifyHere: "「在這裡計算雜湊」按鈕執行的是本站提供的程式碼；上面的指令則不是。",
+  siteNoThirdParty: "本站提供的檔案不會從任何其他伺服器載入內容。",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "五分鐘完成整合",
-  devLead:
-    "你的錢包本來就會計算合約要驗證的挑戰碼。把這個挑戰碼的配方，連同你預期的值，一起送給簽署頁面。",
+  devLead: "你的錢包本來就會計算合約要驗證的挑戰碼。把這個挑戰碼的配方，連同你預期的值，一起送給簽署頁面。",
+  devOwn:
+    "signthis.dev 只是示範。真實帳戶請[把簽署頁部署在你自己的網域上](doc:deploy)，或從本儲存庫建置並載入 Chrome 擴充功能：它預設使用 Vela Wallet 的 `getvela.app`，也可以把任何你掌控的網域設為 `rpId`。通行密鑰聽命於它所屬的網域。",
+  ruleLabel: "整個協定只有一條規則",
+  rule: "請求說明挑戰碼由什麼組成。頁面顯示每一個部分，自己組出挑戰碼，而且只簽署它。",
+  devForTitle: "適用對象",
+  devFor: "以通行密鑰簽署以太坊智能合約帳戶的錢包與 App。頁面本身不認得任何帳戶或簽名演算法：這些都隨請求一起送來。",
   dev1Title: "撰寫請求",
   dev1: "配方說明挑戰碼由什麼組成；`expect` 是你算出的挑戰碼。這裡的例子是用文字挑戰碼登入。",
   dev2Title: "送出請求",
@@ -183,34 +203,16 @@ export const strings: Strings = {
   docsTitle: "規格",
   docsLanguages: "這些文件以英文和簡體中文撰寫，以下連結會開啟英文版。",
   docSpecName: "協定",
-  docSpec: "請求、配方、頁面會顯示和拒絕的內容，以及回覆。",
   docChannelsName: "通道",
-  docChannels: "請求如何送達頁面、回覆如何傳回：網址、postMessage、Lumen Code。",
   docDeployName: "部署",
-  docDeploy: "發布、完整性、rpId，以及威脅表。",
   docExamplesName: "範例",
-  docExamples: "真實錢包操作的配方。",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "當作安全金鑰使用的冷簽署器。",
+  docTokensName: "代幣",
 
-  // ---- AirKeys ----
-  airTitle: "一支永不連網的手機，當作你的安全金鑰",
-  airLead:
-    "AirKeys 是手機上的冷簽署器。對 SignThis 來說，它就是一把安全金鑰，和 YubiKey 一樣。差別只在連接方式：不是 USB，而是由相機拍攝的動態碼（Lumen Code）。",
-  air1: "金鑰由助記詞和暱稱算出。手機上只保存助記詞，其他什麼都不存。",
-  air2: "每次操作都要掃描兩次：先由手機拍攝頁面，再由頁面拍攝手機。",
-  air3: "手機會顯示網站和雜湊值的前幾位。你和頁面上的內容比對之後，再確認。",
-  airTrust:
-    "和所有安全金鑰一樣，AirKeys 簽署的是它無法讀懂的雜湊值。簽署內容由簽署頁面決定，所以它必須是你信任的版本。",
-  airRead: "AirKeys 的運作方式",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1 仍是草案。",
-  footerNoThirdParty: "本站提供的檔案不會從任何其他伺服器載入內容。",
-  docHome: "SignThis 首頁",
   docContents: "目錄",
-  docOtherLanguage: "其他語言",
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["docAirkeysName"];
+export const sameAsEnglish: readonly Key[] = [];

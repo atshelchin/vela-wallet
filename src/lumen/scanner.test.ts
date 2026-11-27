@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { decodeFramePackets } from "./codeword-decoder.ts";
 import { type FrameHeader, encodeHeaderBits, headerDerived, headerMask } from "./header.ts";
 import { homographyFrom4, applyHomography } from "./homography.ts";
+import { camera, type Picture } from "./test-camera.ts";
 import { gridLayout } from "./layout.ts";
 import { Rng } from "./mix.ts";
 import type { ModeId } from "./modes.ts";
@@ -28,11 +29,6 @@ import { utf8Encode } from "./utf8.ts";
 
 // ---------------------------------------------------------------- images
 
-interface Picture {
-  width: number;
-  height: number;
-  rgba: Uint8ClampedArray;
-}
 
 function randomBytes(length: number, seed: number): Uint8Array {
   const rng = new Rng(seed);
@@ -101,60 +97,6 @@ function embed(p: Picture, W: number, H: number, left: number, top: number, seed
   }
   for (let y = 0; y < p.height; y++) {
     rgba.set(p.rgba.subarray(y * p.width * 4, (y + 1) * p.width * 4), ((top + y) * W + left) * 4);
-  }
-  return { width: W, height: H, rgba };
-}
-
-/**
- * A simple camera: the picture's corners go to `quad` in a W × H image (bilinear resampling),
- * then a [1 2 1] / 4 blur in both directions, a gain per channel and uniform noise of ±noise.
- */
-function camera(p: Picture, W: number, H: number, quad: [number, number][], gains: [number, number, number], noise: number, seed: number): Picture {
-  const toSource = homographyFrom4(quad, [
-    [0, 0],
-    [p.width, 0],
-    [p.width, p.height],
-    [0, p.height],
-  ])!;
-  const plane = new Float32Array(W * H * 3);
-  const s: [number, number] = [0, 0];
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      applyHomography(toSource, x + 0.5, y + 0.5, s);
-      const sx = s[0] - 0.5;
-      const sy = s[1] - 0.5;
-      const ix = Math.floor(sx);
-      const iy = Math.floor(sy);
-      for (let c = 0; c < 3; c++) {
-        let v = 30; // background
-        if (ix >= 0 && iy >= 0 && ix + 1 < p.width && iy + 1 < p.height) {
-          const ax = sx - ix;
-          const ay = sy - iy;
-          const at = (xx: number, yy: number): number => p.rgba[(yy * p.width + xx) * 4 + c]!;
-          v = (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
-        }
-        plane[(y * W + x) * 3 + c] = v;
-      }
-    }
-  }
-  const blurred = new Float32Array(plane.length);
-  const tap = (x: number, y: number, c: number): number => plane[(Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 3 + c]!;
-  const rng = new Rng(seed);
-  const rgba = new Uint8ClampedArray(W * H * 4);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      for (let c = 0; c < 3; c++) {
-        let v = 0;
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            v += tap(x + dx, y + dy, c) * (dx ? 1 : 2) * (dy ? 1 : 2);
-          }
-        }
-        blurred[(y * W + x) * 3 + c] = v / 16;
-        rgba[(y * W + x) * 4 + c] = (v / 16) * gains[c]! + ((rng.next() / 2 ** 32) * 2 - 1) * noise;
-      }
-      rgba[(y * W + x) * 4 + 3] = 255;
-    }
   }
   return { width: W, height: H, rgba };
 }
@@ -454,6 +396,65 @@ describe("scanImage", () => {
     const cut = scan(embed(half, upright.width + 40, half.height + 40, 20, 20, 6));
     expect(cut.found).toBe(false);
     expect(cut.found ? "" : cut.stage).not.toBe("homography");
+  });
+});
+
+/**
+ * The two-layer drawing of the page (lumen-code.ts): the one-pixel-per-cell image scaled up with
+ * nearest-neighbour sampling, then the mask drawn over it (source-over, alpha 0 or 255).
+ */
+function composite(renderer: FrameRenderer, frame: SenderFrame, quiet = 2): Picture {
+  const W = frame.layout.X + 2 * quiet;
+  const small = new Uint8ClampedArray(W * (frame.layout.Y + 2 * quiet) * 4);
+  renderer.cellPixels(frame.cells, small);
+  const mask = renderer.maskLayer();
+  const s = renderer.width / W;
+  const rgba = new Uint8ClampedArray(renderer.width * renderer.height * 4);
+  let partial = 0;
+  for (let y = 0; y < renderer.height; y++) {
+    for (let x = 0; x < renderer.width; x++) {
+      const o = (y * renderer.width + x) * 4;
+      const alpha = mask[o + 3]!;
+      if (alpha !== 0 && alpha !== 255) partial++;
+      const from = alpha === 255 ? mask : small;
+      const at = alpha === 255 ? o : (Math.floor(y / s) * W + Math.floor(x / s)) * 4;
+      rgba[o] = from[at]!;
+      rgba[o + 1] = from[at + 1]!;
+      rgba[o + 2] = from[at + 2]!;
+      rgba[o + 3] = 255;
+    }
+  }
+  expect(partial).toBe(0);
+  return { width: renderer.width, height: renderer.height, rgba };
+}
+
+describe("two layers: cell pixels under the mask", () => {
+  test("give exactly the pixels of draw(), for every mode and the cell sizes of every corner style", () => {
+    for (const [X, Y, mode] of [
+      [40, 40, 1],
+      [64, 52, 0],
+      [86, 152, 2],
+    ] as const) {
+      const f = senderFrame(X, Y, mode, 5);
+      for (const cellSize of [2, 3, 4, 5, 6, 7, 8, 11]) {
+        for (const quiet of [2, 3]) {
+          const renderer = new FrameRenderer(f.layout, mode, cellSize, quiet);
+          const direct = new Uint8ClampedArray(renderer.width * renderer.height * 4);
+          renderer.draw(f.cells, direct);
+          const layered = composite(renderer, f, quiet);
+          expect(`${X}×${Y} m${mode} ${cellSize}px q${quiet}: ${Buffer.compare(Buffer.from(layered.rgba), Buffer.from(direct)) === 0 ? "same" : "differs"}`).toBe(`${X}×${Y} m${mode} ${cellSize}px q${quiet}: same`);
+        }
+      }
+    }
+  });
+
+  test("the cell image is one pixel per cell, ink in the quiet zone", () => {
+    const f = senderFrame(40, 40, 1, 2);
+    const renderer = new FrameRenderer(f.layout, 1, 5);
+    const small = new Uint8ClampedArray(44 * 44 * 4);
+    renderer.cellPixels(f.cells, small);
+    expect([...small.subarray(0, 4)]).toEqual([10, 13, 20, 255]);
+    expect(() => renderer.cellPixels(f.cells, new Uint8ClampedArray(40 * 40 * 4))).toThrow(RangeError);
   });
 });
 

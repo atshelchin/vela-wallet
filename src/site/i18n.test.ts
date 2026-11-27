@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { LOCALE_CODES, LOCALES } from "../locale/locales.ts";
-import { homeBody, type PageContext } from "./home.ts";
 import { TEXT } from "./i18n/index.ts";
+import { SITE_PAGES, type PageContext, type SitePage } from "./layout.ts";
+import { PAGES } from "./pages.ts";
 import { textOf, type VNode } from "./vnode.ts";
 
 const en = TEXT.en.strings;
@@ -24,6 +27,15 @@ function prose(node: VNode): string {
 describe("the site's text", () => {
   test("every locale has a file", () => {
     expect(Object.keys(TEXT).sort()).toEqual([...LOCALE_CODES].sort());
+  });
+
+  test("every key is used by the site's code: no dead strings", () => {
+    const code = readdirSync(import.meta.dir)
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+      .map((name) => readFileSync(join(import.meta.dir, name), "utf8"))
+      .join("\n");
+    const unused = keys.filter((key) => !new RegExp(`\\b${key}\\b`).test(code));
+    expect(unused).toEqual([]);
   });
 
   for (const code of LOCALE_CODES) {
@@ -58,14 +70,16 @@ describe("the site's text", () => {
       });
     }
 
-    test(`${code}: the homepage renders, with every slot filled and every link resolved`, () => {
-      const ctx: PageContext = { t: strings, locale: code, root: "", mark: "mark.svg" };
-      const body = homeBody(ctx, "1.4.4", true);
-      const text = body.map(prose).join("\n");
-      expect(text).not.toMatch(/\{[a-zA-Z]+\}/);
-      expect(text).not.toMatch(/\*\*|\]\(/);
-      // The language menu names every language in that language.
-      for (const other of LOCALE_CODES) expect(body.map(textOf).join("")).toContain(LOCALES[other].name);
+    test(`${code}: every page of the site renders, with every slot filled and every link resolved`, () => {
+      for (const page of Object.keys(SITE_PAGES) as SitePage[]) {
+        const ctx: PageContext = { t: strings, locale: code, root: "", mark: "mark.svg" };
+        const body = PAGES[page].body(ctx, "1.4.4", true);
+        const text = body.map(prose).join("\n");
+        expect(text).not.toMatch(/\{[a-zA-Z]+\}/);
+        expect(text).not.toMatch(/\*\*|\]\(/);
+        // The language menu names every language in that language.
+        for (const other of LOCALE_CODES) expect(body.map(textOf).join("")).toContain(LOCALES[other].name);
+      }
     });
   }
 });

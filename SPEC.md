@@ -11,9 +11,9 @@ Everything on the screen is a **fact** or a **claim**:
 - **Fact** — it goes into the challenge, or the page worked it out from what does.
 - **Claim** — the requester says so and the page cannot check it. A claim is never signed.
 
-The page knows no account, no contract and no signature algorithm. They arrive in the request.
+The page knows no account and no signature algorithm. They arrive in the request. The only contracts it knows by address are the MultiSend contracts of §5 and the tokens of its built-in table (§4.2), which it only names.
 
-Other documents: [CHANNELS.md](CHANNELS.md) (how a request travels), [DEPLOY.md](DEPLOY.md) (publishing, integrity, rpId, threats), [EXAMPLES.md](EXAMPLES.md), [AIRKEYS.md](AIRKEYS.md) (a cold signer used as a security key).
+Other documents: [CHANNELS.md](CHANNELS.md) (how a request travels), [DEPLOY.md](DEPLOY.md) (publishing, integrity, rpId, threats), [EXAMPLES.md](EXAMPLES.md), [TOKENS.md](TOKENS.md) (the networks and tokens the page knows). AirKeys, a cold signer used as a security key: the page's side in [CHANNELS.md](CHANNELS.md) §3.2, the phone's in [AirKeys PROTOCOL §9](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone).
 
 Status: draft. "MUST", "SHOULD" and "MAY" are used as in RFC 2119.
 
@@ -34,7 +34,7 @@ Status: draft. "MUST", "SHOULD" and "MAY" are used as in RFC 2119.
 
 Format:
 
-- UTF-8 JSON, at most 256 KiB.
+- UTF-8 JSON, at most 1 MiB.
 - Bytes and addresses are lowercase `0x` hex. Integers are decimal strings, except `v`, `chainId` and COSE algorithm numbers.
 - **An unknown field or a repeated key makes the request `malformed`.** `v` is read first: another version is `unsupported`, whatever else the request holds.
 - `requestHash` = SHA-256 of the request bytes exactly as received.
@@ -141,30 +141,30 @@ The contract that verifies the signature decides which challenge is valid. The p
 **The first screen** holds only what the decision needs:
 
 1. **Who asks** — a fact when the browser verified it, a claim otherwise — and where the answer goes when that is somewhere else.
-2. **What is signed**, in plain words. The page looks through the wrappers it recognises (`SafeMessage`, `SafeOp`, `SafeTx`) and shows what is inside: each call, a message as text, typed data with its fields. One line gives the account, the chain and the expiry; for a `SafeOp`, also the highest network fee. An account creation (§5) comes first.
-3. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read.
-4. **What the requester says**, in a box of its own, marked as unverified and not signed.
+2. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read.
+3. **What is signed**, in one card: a headline that names the action, the value that matters most set large (the amount sent, who may spend, the passkey's site, the text), and the other values that matter, each with its label. The page looks through the wrappers it recognises (`SafeMessage`, `SafeOp`, `SafeTx`) and shows what is inside: each call, a message as text, typed data with its fields. Small print at the card's foot gives the account, the chain and the expiry; for a `SafeOp`, also the highest network fee. When a token or the chain's coin leaves the account itself, the account is given as where it comes from. An account creation (§5) comes first. For `create`, the card gives the passkey's site, the name the requester suggests (marked as its suggestion) and what the challenge is.
+4. **What the requester says**, on a line of its own under the card, marked as not checked; and where it plainly contradicts what is signed, that difference (§4.3).
 5. **The fingerprint**, a way to an explainer (§4.1), and the two buttons.
 
-On this screen a fact and a claim are told apart by where they stand: one box holds what the page read from what is signed, the other what the requester says.
+On this screen a fact and a claim are told apart by where they stand: the card holds what the page read from what is signed, the line under it what the requester says.
 
-**Everything else is one step away**, under "All values": every value of the recipe with its type, and every name with its source. It states how many values it holds and how many are folded or opaque. Long values MAY be folded but MUST be reachable. When the page recognises nothing, "All values" is open.
+**Everything else is one step away**, under "Details": "All values" (every value of the recipe with its type, and every name with its source) and the request's other parameters. It states how many values it holds and how many are folded or opaque. Long values MAY be folded but MUST be reachable. "Details" is closed, unless the page can put nothing of what is signed in the card (an opaque challenge).
 
 | Source of a name | Kind | Example | Why |
 | --- | --- | --- | --- |
 | Signed | Fact | EIP-712 type names, field names, domain | Hashed into the challenge. A changed name gives a signature the contract rejects |
-| Page | Fact | A function the page recognises by its selector; "transfer 1000000000 of token 0x… to 0x…" | Computed by the page from the values |
-| Requester | Claim | `name`, `names`, `claims`, an unrecognised `function` name, a token symbol or decimals | Cannot be checked |
+| Page | Fact | A function the page recognises by its selector; "transfer 1000000000 of token 0x… to 0x…"; a network or token of the built-in table (§4.2): "25 USDC", "Base (8453)" | Computed by the page from the values |
+| Requester | Claim | `name`, `names`, `claims`, an unrecognised `function` name, anything the requester says about a token | Cannot be checked |
 
 Rules for everything shown:
 
 - **Fingerprint.** Eight hex digits to compare with the wallet or the explainer: the first 4 bytes of the challenge, or of SHA-256(challenge) when the top step is `text` or `packed`.
 - **Opaque values are marked and counted.** A `bytes` literal over 4 bytes, or a `bytes32` literal, may hide content. A literal the page can read is not opaque: calldata it recognises (§5, and ERC-20 `transfer`, `approve`, `transferFrom`), a `SafeOp` `initCode` that creates the account, an ERC-7579 `mode` whose bytes 2–31 are zero, and an `eip191` message that is printable UTF-8.
-- **One extra acknowledgement** before signing when the request holds a dangerous call, an account creation, an opaque value, or a call the page cannot read.
-- **A signed value looks the same in every language.** An amount is in base units, in plain digits. A time is in UTC. An address is shown whole, never shortened.
+- **One extra acknowledgement** before signing when the request holds a dangerous call, an account creation, an opaque value, or a call the page cannot read, or when a claim contradicts what is signed (§4.3).
+- **A signed value looks the same in every language.** An amount is the signed integer, in plain digits; for a token or coin the page knows (§4.2) it is also given in that token's units, exactly. A time is in UTC. An address is shown whole, never shortened.
 - **Invisible characters** are shown as code points, e.g. `[U+202E]`. A `text` challenge is shown whole.
 - **A region of bytes is shown once.** Where the page decoded it, the decoded reading comes first and the request's own form sits behind a disclosure.
-- The page recognises shapes **by structure** (an EIP-712 type, a function selector), never by address. A plain-words line is added to the full display and never replaces it.
+- The page recognises shapes **by structure** (an EIP-712 type, a function selector), never by address; it names a token or a network only as §4.2 says. What the card says is added to the full display and never replaces it.
 
 The page never edits a request. The only outcomes are "sign" and "do not sign".
 
@@ -181,6 +181,30 @@ The page shows what is signed. It does not say what a contract will do with it. 
 - The explainer MUST build the challenge from the recipe itself and show its fingerprint. The person compares it with the fingerprint on the signing page.
 - The page never embeds an explainer, never loads anything from it and never reads anything back. An explanation is a claim and stays on the explainer's own page.
 - Using an explainer sends the request to a third party. The page says so before it opens the link.
+
+### 4.2 Networks and tokens the page knows
+
+The page holds one table of well-known networks and tokens, listed in [TOKENS.md](TOKENS.md). The table is part of the page's hashed bytes: it changes only with a new version. What the page shows from it is a page fact.
+
+- **A network** is named wherever its chain id is shown: `Base (8453)`.
+- **A token** is recognised only by its chain id and contract address, both taken from what is signed: the chain id of the domain of the `SafeOp` or `SafeTx` that executes the call, and the address the call is sent to. A call whose chain is not signed this way (inside a hash, in other typed data) names no token.
+- **The amount** of a recognised token's `transfer`, `approve` or `transferFrom`, in a batch or not, is shown in the token's units with its symbol: the integer divided by 10^`decimals`, exactly, with `.` as the decimal point, trailing zeros removed, no separators, the same in every language. The signed integer and the contract address stay visible beside it. The largest uint256 is still shown as no limit.
+- **The chain's coin**: on a network whose coin the table names, a value sent with a call and a `SafeOp`'s highest network fee are shown the same way (`0.001 ETH`), with the integer in wei beside it.
+- **Anything else** is shown as without the table: the integer in its smallest unit, the address, the chain id.
+
+A symbol and its decimals are the contract's own `symbol()` and `decimals()`. What the requester says about a token stays a claim: the page shows its own fact beside it, and compares the two only to point out a plain contradiction (§4.3).
+
+### 4.3 When the requester's words contradict what is signed
+
+The page compares the claims with its own facts only to point out a difference. **It never states that a claim is true, matches or is confirmed.** It flags only what is certain to differ:
+
+- **When.** Every execution the first screen shows is a `transfer`, `approve` or `transferFrom` of a token of the table (§4.2) or a send of the chain's coin, and nothing else moves value: no `initCode` that is not read as a creation, no creation payment, no `SafeTx` gas refund. The request's **amounts** are then each of these in the token's or coin's units; an approval of the largest uint256 has no limit. The chain's coin also counts as a token of the request: it names the network and pays the fee.
+- **What is read.** A claim value that is, as a whole, a **symbol** of the table (`USDT`), or a **figure** and a symbol with at most one space between them (`2.5 USDC`). A symbol is written as the table writes it or in capitals, `₮` and `T` alike. Any other value (prose, a bare number, a symbol in other case) is not read. The key does not matter.
+- **Figures.** Digits with single separators between them. `.` or `,` may be the decimal point (once, last); the other separators, all of one kind among `,` `.` `'` `’` and a space, group thousands: a first group of 1 to 3 digits not starting with `0`, then groups of 3. A figure may mean more than one number (`1,000` is 1000 or 1). One that means none is not read.
+- **Symbols that agree.** A claimed symbol agrees with one of the request's when, ignoring case and reading `₮` as `T`, they are equal; or the request's is the claimed one followed by `.e` or `0`; or is the claimed one preceded by `W` when that is a chain's coin. Over the current table: `USDT` with `USD₮`, `USDt`, `USD₮0`, `USDT0` and `USDT.e`; `USDC` with `USDC.e`; `DAI` with `DAI.e`; each coin with its wrapped token (`WETH`, `WBNB`, `WPOL`, `WAVAX`, `WMON`, `WOKB`, `WMNT`, `WXDAI`). Never the other way round.
+- **A symbol differs** when the values read name at least one symbol and none of them agrees with a token or the coin of the request.
+- **An amount differs** when its symbol agrees with a token the request moves and none of its numbers lies in one of that token's ranges or in their sum. Ranges: an amount, exactly; an approval with no limit, from 0 without limit; the chain's coin, from 0 to the highest network fee when the page shows one.
+- **Shown.** The words that differ are marked in the requester's line, and a line under it states both: "The requester says USDT. What is signed is 25 USDC." Signing then needs the extra acknowledgement (§4).
 
 ## 5. What the page refuses
 
@@ -269,7 +293,7 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 | `refused` | A rule of §5. `reason` names it |
 | `malformed` | The request cannot be evaluated: it does not parse, has an unknown field, a value does not fit its type, or a limit is exceeded |
 | `unsupported` | Unknown `method`, `op` or version; no WebAuthn; no offered algorithm available |
-| `wrong_rp` | The rpId does not match, or none is configured |
+| `wrong_rp` | The rpId does not match, none is configured, or the extension may not use it (`no_host_permission`, [DEPLOY.md](DEPLOY.md) §2) |
 | `not_discoverable` | `create` produced a credential that is not discoverable |
 | `failed` | Any other WebAuthn error; `reason` is the platform's text |
 
@@ -290,4 +314,3 @@ An implementation MUST pass every vector in `vectors/`: the result of each step 
 - **EOAs.** A passkey cannot make a secp256k1 signature. SignThis is for smart-contract accounts.
 - **Safari extension requesters.** See [CHANNELS.md](CHANNELS.md).
 - **Requests by Lumen Code.** A request arrives by URL or postMessage. Lumen Code is used only towards AirKeys and an explainer.
-- **The Chrome extension.** It is specified in [DEPLOY.md](DEPLOY.md) and not yet built.

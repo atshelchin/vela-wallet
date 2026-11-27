@@ -8,6 +8,8 @@ Every channel MUST deliver the request bytes unchanged, and an answer always ret
 
 For a native app and the signing page on the **same device**. One request per visit.
 
+The Chrome extension's page, `chrome-extension://<id>/sign.html`, cannot be opened from outside the browser: for it this channel serves a web page in the same browser, by a link or `window.open`.
+
 Out:
 
 ```
@@ -55,6 +57,8 @@ The requester opens `<signing page>#ch=post` with `window.open`, then:
 - The page shows that origin as both the requester and the destination, marked as verified by the browser.
 - The session ends on `bye`, when either window closes, or after 5 minutes without a request.
 
+**The Chrome extension** ([DEPLOY.md](DEPLOY.md) §1.3). The requester opens `chrome-extension://<id>/sign.html#ch=post`. Chrome keeps `window.opener` for it, and `event.origin` of the page's messages is `chrome-extension://<id>`: the requester accepts only the origin it pins. When the extension is not installed, the window shows Chrome's error page and no `ready` arrives, so the requester SHOULD give up after a short time.
+
 A Safari extension has no `window.opener`, so this channel does not reach it. Not defined in v1.
 
 A deployment MAY compile in a list of allowed origins; the page then refuses every other requester. The list is part of the hashed bytes, so such a build has its own version hash.
@@ -67,9 +71,81 @@ In v1 the page uses it for two things only:
 
 | Use | The page shows | The page films |
 | --- | --- | --- |
-| Signing with AirKeys ([AIRKEYS.md](AIRKEYS.md)) | The message for the phone | The phone's short reply |
+| Signing with AirKeys (§3.2) | The message for the phone | The phone's short reply |
 | Asking an explainer (SPEC §4.1) | The request, `signthis-request.json` | Nothing |
 
 So the page sends files of any size and receives only small ones. The page drops a received file over 64 KiB (room for a post-quantum key and signature), or one that is not the reply it is waiting for.
 
 **Not in v1:** a requester on another device that shows a request as a code for the page to film. A request reaches the page by URL or postMessage only.
+
+### 3.1 How a code is shown
+
+**Size.** A code fills the window: everything except one line of text above it and one row of controls below it. Its grid has the shape of that area, with the long side at most 2.4 times the short one. More cells in each frame is what makes a transfer fast, so the page never shows a code in a small box.
+
+**Speed.** Every code uses the Lumen Code reference sender's low density (0.72 of its base: a cell of about 1.04 mm, at most about 108 cells on the short side; cells are whole screen pixels, so the numbers shift a little), four colours and 16% parity, chosen so that any receiver reads it. The person chooses one of three speeds, which differ in frame rate only, and the page remembers the choice. The sender decides: the page cannot know how fast the receiving camera is.
+
+| Speed | Frames a second |
+| --- | --- |
+| Slow | 12 |
+| Fast (default) | 20 |
+| Ultra | 30 |
+
+- A screen that refreshes more slowly than the chosen rate plays at its own rate. A rate is always the refresh rate divided by a whole number, the largest not above the chosen rate (Ultra: 30 on a 60, 90 or 120 Hz screen, 28.8 on 144 Hz).
+- A camera reads a code best when it films at least twice as fast as the code plays, so Ultra asks the most of the camera: a camera that films 30 frames a second reads it worse than Fast. One that cannot keep up reads a slower speed sooner.
+- All three are plain Lumen Code v1, so any receiver reads them.
+
+The grid depends neither on the speed nor on the size of the file: a short message is shown at the same density as a long one, as the Lumen Code reference sender does. The receiving camera must resolve that density: about four of its pixels to a cell, some 430 across the code's short side.
+
+### 3.2 Signing with AirKeys
+
+[AirKeys](https://airkeys.app/passkey/) is a phone that never goes online and acts as a security key over Lumen Code. The page is the WebAuthn client, AirKeys the authenticator. The key, what the phone does and the format of both messages are AirKeys' own: [AirKeys PROTOCOL §9](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone). This section is only what the page does.
+
+**When it is offered.** When the browser has a camera; WebAuthn is not needed. Not when the phone would refuse the message or could not answer it (AirKeys §9.5):
+
+- the rpId is not a domain name by the phone's rule: 1–253 bytes, labels of 1–63 lowercase ASCII letters, digits and hyphens, none starting or ending with a hyphen, the last not all digits (so not an IP address);
+- a `create` whose `algs` does not contain −7 (ES256, the only algorithm of AirKeys version 1);
+- a `get` that names credentials of which none is 18 bytes, or whose 18-byte ids all name another algorithm (an AirKeys credential id starts with the algorithm's number in two bytes: `0007` for ES256).
+
+It is the main button when `route.hints` starts with `"airkeys"` or the browser has no WebAuthn.
+
+The page runs SPEC §3 to the end of step 4 (build, compare, show, confirm). Then:
+
+1. **Build `clientDataJSON`**, byte for byte as a browser does:
+   `{"type":"webauthn.get","challenge":"…","origin":"…","crossOrigin":false}`, with `webauthn.create` for `create`. These four members in this order and no other. `challenge` is the challenge built in step 1 of SPEC §3, base64url without padding; `origin` is the page's own. Strings are escaped as WebAuthn's CCDToString: `"` and `\` with a backslash, each code point below U+0020 as `\u00xx` in lowercase hex, nothing else. `clientDataHash` is SHA-256 of its UTF-8 bytes.
+2. **Show the `passkey` message** (format: AirKeys §9.2) as a code, file `airkeys-passkey.json`:
+
+   | Field | What the page puts in it |
+   | --- | --- |
+   | `id` | The request's `id` without `0x` |
+   | `method` | The request's `method` |
+   | `rpId` | The rpId the page signs for (`signer.rpId`, SPEC §6) |
+   | `clientDataHash` | The hash of step 1 |
+   | `credentials` | `get` only: the request's credential ids of exactly 18 bytes, without `0x`, each once; the others are left out. Absent when the request names none |
+   | `name` | `create` only: the request's `name`, unchanged |
+   | `algs` | `create` only: the request's `algs`, unchanged; `[-7]` when it has none |
+
+   `exclude` is not sent: step 4 applies it.
+3. **Show the line to compare** above the code, visible for as long as the code is up: `rpId · mark · digits` when `credentials` holds exactly one id, `rpId · digits` otherwise. `digits` are the first 8 hex digits of `clientDataHash`; `mark` is that id's 4 bytes after the first 2, in hex. The page tells the person to cancel if the phone shows anything else.
+4. **Film the reply** (format: AirKeys §9.3), judged by its content, not its file name:
+
+   | The file | The page |
+   | --- | --- |
+   | Over 64 KiB, not a JSON object, not `"airkeys": 1` with `"type": "passkey-signed"`, or another `id` | Drops it and keeps filming |
+   | The pending `id`, with a member that is unknown, missing or repeated (for `get`, `alg` and `publicKey` are unknown), or a value of the wrong form | Answers `failed`, `reason: "airkeys_reply:<why>"` |
+   | `get`: `credentialId` is not one of those sent (when some were sent) | The same |
+   | `create`: `alg` is not in the request's `algs`, or `credentialId` is in `exclude` | The same |
+   | Anything else | Step 5 |
+
+   A value of the right form: bytes as lowercase hex without `0x`, `credentialId` 1–1023 bytes, `authenticatorData` 37–8192, `signature` and `publicKey` 1–8192; `alg` a 32-bit integer. The page checks no signature, flag or hash: the requester verifies (SPEC §6).
+5. **Answer** as SPEC §6, with the reply's bytes unchanged and the `clientDataJSON` of step 1:
+
+   | | `get`: `assertion` | `create`: `credential` |
+   | --- | --- | --- |
+   | From the reply | `credentialId`, `authenticatorData`, `signature` | `id` (the reply's `credentialId`), `alg`, `publicKey` |
+   | Set by the page | `userHandle: null`, `attachment: "cross-platform"` | `attestationObject`, `transports: []`, `attachment: "cross-platform"`, `discoverable: true` |
+
+   `attestationObject` is canonical CBOR `{"fmt": "packed", "attStmt": {"alg": alg, "sig": signature}, "authData": authenticatorData}`: self attestation, no `x5c`.
+
+Cancelling answers `user_rejected` / `cancelled`; no reply within 5 minutes, `user_rejected` / `timeout`.
+
+**Trust.** AirKeys signs a hash it cannot read: what it signs is what this page built and showed. So the page that talks to it must be a version the person trusts ([DEPLOY.md](DEPLOY.md)).

@@ -97,6 +97,13 @@ export function samples(options: SampleOptions): Sample[] {
   const transfer = get("transfer", "get — Vela SafeOp: ERC-20 transfer", "vela/safeop-erc20-send", "result", {
     claims: { requester: "SignThis dev harness", token: "USDC", amount: "25 USDC" },
   });
+  // The same transfer (25 USDC on Base), with claims that contradict it (SPEC §4.3).
+  const claimsToken = get("claims-token", "get — transfer of 25 USDC whose claims say USDT (the page points out the difference)", "vela/safeop-erc20-send", "result", {
+    claims: { requester: "SignThis dev harness", token: "USDT", amount: "25 USDT" },
+  });
+  const claimsAmount = get("claims-amount", "get — transfer of 25 USDC whose claims say 2.5 USDC (the page points out the difference)", "vela/safeop-erc20-send", "result", {
+    claims: { requester: "SignThis dev harness", token: "USDC", amount: "2.5 USDC" },
+  });
   const mismatch = get("mismatch", "get — transfer with a wrong expect (must answer mismatch)", "vela/safeop-erc20-send", "mismatch");
   const wrong = mismatch.expect.slice(0, -1) + (mismatch.expect.endsWith("0") ? "1" : "0");
   mismatch.expect = wrong;
@@ -111,6 +118,8 @@ export function samples(options: SampleOptions): Sample[] {
   return [
     create,
     transfer,
+    claimsToken,
+    claimsAmount,
     ...airkeysSamples(options),
     get("batch", "get — Vela SafeOp: batch (multiSend) with a fee leg", "vela/safeop-batch-multisend-with-fee-leg"),
     get("personal-sign", "get — personal_sign \"Hello\" (SafeMessage over eip191)", "vela/safemessage-personal-sign"),
@@ -121,6 +130,7 @@ export function samples(options: SampleOptions): Sample[] {
     get("account-executes", "get — SafeOp: another account's execTransaction", "vela/safeop-multisig-execute"),
     get("undeployed", "get — SafeOp that also deploys the account (initCode)", "vela/safeop-undeployed-with-initcode"),
     get("registry", "get — registry member proof (keccak256 over abi; opaque values)", "vela/registry-member-proof"),
+    get("typed-mail", "get — typed data: the EIP-712 Mail example (no wrapper)", "eip712/spec-mail-example"),
     get("refused", "get — delegatecall to an unlisted address (must answer refused)", "policy/refuse/delegatecall_target/random-address/safeop-executeUserOp", "refused"),
     ...accountSamples(options),
     mismatch,
@@ -145,7 +155,12 @@ const A = {
   safeModuleSetup: "0x2dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47",
   webAuthnSharedSigner: "0x94a4f6affbd8975951142c3999aeab7ecee555c2",
   zero: "0x0000000000000000000000000000000000000000",
+  usdc: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  usdt0Arbitrum: "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+  unknownToken: "0x4444444444444444444444444444444444444444",
 } as const;
+
+const MAX_UINT256 = ((1n << 256n) - 1n).toString();
 
 const keccak = (data: unknown) => ({ op: "keccak256", data });
 const call = (fn: string, args: unknown[]) => ({ op: "call", function: fn, args });
@@ -249,7 +264,7 @@ const SAFE_INIT_CODE_STEPS = {
 function accountSamples(options: SampleOptions): Sample[] {
   const { rpId, credentials, random16 } = options;
   const allow = credentials.length === 0 ? {} : { credentials: credentials.map((c) => ({ id: c })) };
-  const sample = (key: string, label: string, challenge: unknown, expected: Expected = "result"): Sample => {
+  const sample = (key: string, label: string, challenge: unknown, expected: Expected = "result", claims: object = { requester: "SignThis dev harness" }): Sample => {
     const expect = bytesToHex(evaluate(challenge));
     return {
       key,
@@ -257,13 +272,80 @@ function accountSamples(options: SampleOptions): Sample[] {
       method: "get",
       expected,
       expect,
-      request: { v: 1, id: bytesToHex(random16()), method: "get", rpId, params: { ...allow, challenge, expect }, claims: { requester: "SignThis dev harness" } },
+      request: { v: 1, id: bytesToHex(random16()), method: "get", rpId, params: { ...allow, challenge, expect }, claims },
     };
   };
   const undeployed = structuredClone(vector("vela/safeop-undeployed-with-initcode").recipe) as { message: Record<string, unknown> };
   undeployed.message.initCode = SAFE_INIT_CODE_STEPS;
   const ownerKey = (label: string) => bytesToHex(sha256(utf8Encode(label)));
+  /** The Vela SafeOp of vela/safeop-erc20-send with another callData. */
+  const safeOp = (callData: unknown, chainId?: number) => {
+    const recipe = structuredClone(vector("vela/safeop-erc20-send").recipe) as { domain: Record<string, unknown>; message: Record<string, unknown> };
+    recipe.message.callData = callData;
+    if (chainId !== undefined) recipe.domain.chainId = chainId;
+    return recipe;
+  };
+  const executeUserOp = (to: string, value: string, data: unknown, operation = "0") => call("executeUserOp(address,uint256,bytes,uint8)", [to, value, data, operation]);
+  const entry = (to: string, value: string, data: unknown) => [
+    { type: "uint8", value: "0" },
+    { type: "address", value: to },
+    { type: "uint256", value },
+    { type: "bytes", value: data, lengthPrefix: "uint256" },
+  ];
+  const nonce = bytesToHex(random16());
+  const textCreate = `signthis-demo-create-${nonce.slice(2)}`;
   return [
+    {
+      key: "create-text",
+      label: "create — a new passkey bound to a text (as the site's demo does)",
+      method: "create",
+      expected: "result",
+      expect: bytesToHex(utf8Encode(textCreate)),
+      request: {
+        v: 1,
+        id: bytesToHex(random16()),
+        method: "create",
+        rpId,
+        params: { name: "SignThis demo", algs: [-7, -257], challenge: { op: "text", text: textCreate }, expect: bytesToHex(utf8Encode(textCreate)) },
+        claims: { requester: "SignThis demo" },
+      },
+    },
+    sample("approve-max", "get — Vela SafeOp: approve the largest uint256 (unlimited)", safeOp(executeUserOp(A.usdc, "0", call("approve(address,uint256)", [A.carol, MAX_UINT256])))),
+    sample("transfer-from", "get — Vela SafeOp: transferFrom (move tokens someone allowed)", safeOp(executeUserOp(A.usdc, "0", call("transferFrom(address,address,uint256)", [A.carol, A.bob, "12000000"])))),
+    sample("values", "get — keccak256 of abi(address, uint256): values the page reads as nothing in particular", {
+      op: "keccak256",
+      data: { op: "abi", items: [{ type: "address", value: A.bob, name: "member" }, { type: "uint256", value: "42", name: "round" }] },
+    }),
+    sample("native-send", "get — Vela SafeOp: send 0.001 of the chain's coin (value, empty data)", safeOp(executeUserOp(A.bob, "1000000000000000", "0x"))),
+    sample("unknown-token", "get — Vela SafeOp: transfer of a token the page does not know (base units, as before)", safeOp(executeUserOp(A.unknownToken, "0", transferStep(A.bob, "25000000")))),
+    sample("token-arbitrum", "get — Vela SafeOp on Arbitrum: transfer of 12.5 USD₮0", safeOp(executeUserOp(A.usdt0Arbitrum, "0", transferStep(A.bob, "12500000")), 42161)),
+    sample("claims-variant", "get — Vela SafeOp on Arbitrum: 12.5 USD₮0, claims say USDT (a variant: no difference)", safeOp(executeUserOp(A.usdt0Arbitrum, "0", transferStep(A.bob, "12500000")), 42161), "result", {
+      requester: "SignThis dev harness",
+      token: "USDT",
+      amount: "12.50 USDT",
+    }),
+    sample("unknown-function", "get — Vela SafeOp: a function the page does not know, named by the requester (needs acknowledgement)", safeOp(executeUserOp(A.carol, "0", call("deposit(address,uint256)", [A.bob, "1000"])))),
+    sample(
+      "batch-three",
+      "get — Vela SafeOp: a batch of three (approve, transfer, native send) through MultiSend",
+      safeOp(
+        executeUserOp(
+          A.multiSend141,
+          "0",
+          call("multiSend(bytes)", [
+            {
+              op: "packed",
+              items: [
+                ...entry(A.usdc, "0", call("approve(address,uint256)", [A.carol, "50000000"])),
+                ...entry(A.usdc, "0", transferStep(A.bob, "25000000")),
+                ...entry(A.carol, "1000000000000000", "0x"),
+              ],
+            },
+          ]),
+          "1",
+        ),
+      ),
+    ),
     sample("undeployed-steps", "get — SafeOp that creates the account, initCode written as steps (same challenge as undeployed)", undeployed),
     sample("coinbase-transfer", "get — Coinbase Smart Wallet userOp (v0.6): execute → ERC-20 transfer", userOpHash06("1", call("execute(address,uint256,bytes)", [A.wxdai, "0", transferStep(A.bob, "700000000000000000")]))),
     sample(
@@ -298,7 +380,7 @@ function accountSamples(options: SampleOptions): Sample[] {
 }
 
 /**
- * AirKeys nicknames the harness uses (AIRKEYS.md §6: 1–32 of a–z, 0–9). "alice" is created by the
+ * AirKeys nicknames the harness uses (AirKeys PROTOCOL §9.1: 1–32 of a–z, 0–9). "alice" is created by the
  * first create sample and named by the get sample; "alice2" is created by the sample whose
  * suggested name is not a nickname, and typed on the phone for the sign-in.
  */
@@ -312,7 +394,7 @@ export function airkeysCredentialId(nickname: string): string {
   return `0x0007${bytesToHex(sha256(utf8Encode(nickname))).slice(2, 34)}`;
 }
 
-/** AirKeys samples (AIRKEYS.md): route.hints starts with "airkeys", so the page offers AirKeys first. */
+/** AirKeys samples (CHANNELS.md §3.2): route.hints starts with "airkeys", so the page offers AirKeys first. */
 export function airkeysSamples(options: SampleOptions): Sample[] {
   const { rpId, random16 } = options;
   const named = options.airkeysNickname ?? AIRKEYS_NICKNAME;

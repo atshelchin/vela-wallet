@@ -1,5 +1,5 @@
 // DEV ONLY — not part of the signing page or dist/. A browser page that plays AirKeys
-// (AIRKEYS.md) so the AirKeys path of the signing page can be tried before the phone app exists:
+// (AirKeys PROTOCOL §9) so the AirKeys path of the signing page can be tried before the phone app exists:
 //
 //   1. the page's message: filmed with the camera, or pasted / dropped as JSON;
 //   2. what the phone shows and asks: rpId · mark · hash digits, the nickname (once or twice);
@@ -14,7 +14,7 @@ import { plainHex } from "../src/page/airkeys.ts";
 import { cameraView } from "../src/page/camera.ts";
 import { h } from "../src/page/dom.ts";
 import { stringsFor } from "../src/page/i18n.ts";
-import { codeDisplay } from "../src/page/lumen-code.ts";
+import { codeView } from "../src/page/lumen-code.ts";
 import { bip39Seed, foldTyped, formatPath, isNickname, passkeyFromNickname } from "./airkeys-keys.ts";
 import { AirKeysError, type Message, MESSAGE_FILE, readMessage, REPLY_FILE, respond, suggestionNote, whatToAsk } from "./airkeys-device.ts";
 
@@ -30,7 +30,7 @@ const errorLine = h("p", { class: "error", id: "error", role: "alert" });
 const askBox = h("section", { class: "card", id: "ask", hidden: true });
 const replyBox = h("section", { class: "card", id: "reply-box", hidden: true });
 
-let reply: { stop(): void } | null = null;
+let reply: { close(): void } | null = null;
 
 function error(text: string): void {
   errorLine.textContent = text;
@@ -52,7 +52,7 @@ const camera = cameraView(
 
 function load(bytes: Uint8Array): void {
   error("");
-  reply?.stop();
+  reply?.close();
   replyBox.hidden = true;
   let message: Message;
   try {
@@ -68,7 +68,7 @@ function load(bytes: Uint8Array): void {
 function showAsk(m: Message): void {
   const ask = whatToAsk(m);
   const digits = plainHex(m.clientDataHash.slice(0, 4));
-  // The input fields fold A–Z to a–z as the person types (AIRKEYS.md §6) and change nothing else.
+  // The input fields fold A–Z to a–z as the person types (AirKeys PROTOCOL §9.1) and change nothing else.
   const field = (id: string) => {
     const input = h("input", { type: "text", id, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "32" });
     input.addEventListener("input", () => {
@@ -142,15 +142,20 @@ async function sign(m: Message, typed: string, typedAgain: string): Promise<void
 }
 
 function showReply(bytes: Uint8Array): void {
-  reply?.stop();
-  const code = codeDisplay(s, REPLY_FILE, bytes);
+  reply?.close();
+  // The reply over the whole window, as a phone shows it; "Close" leaves the JSON below.
+  const close = h("button", { type: "button", id: "close-reply" }, "Close");
+  const show = h("button", { type: "button", id: "show-reply" }, "Show the reply code again");
+  const code = codeView(s, REPLY_FILE, bytes, { top: [h("p", { class: "code-view-title" }, "Show this reply to the signing page's camera")], actions: [close] });
+  close.addEventListener("click", () => code.close());
+  show.addEventListener("click", () => code.open());
   const out = h("textarea", { id: "reply", rows: "6", readonly: true, spellcheck: "false" });
   out.value = new TextDecoder().decode(bytes);
   const copy = h("button", { type: "button", id: "copy-reply" }, "Copy the reply");
   copy.addEventListener("click", () => void navigator.clipboard?.writeText(out.value));
-  replyBox.replaceChildren(h("h2", {}, "3. Show this reply to the signing page's camera"), code.element, h("label", { for: "reply" }, REPLY_FILE), out, h("div", { class: "buttons start" }, copy));
+  replyBox.replaceChildren(h("h2", {}, "3. Show this reply to the signing page's camera"), code.element, h("label", { for: "reply" }, REPLY_FILE), out, h("div", { class: "buttons start" }, show, copy));
   replyBox.hidden = false;
-  code.start();
+  code.open();
   reply = code;
 }
 
@@ -168,7 +173,7 @@ pasted.addEventListener("drop", (event) => {
 
 document.getElementById("sim")!.append(
   h("h1", {}, "AirKeys simulator"),
-  h("p", { class: "dev-banner" }, "Development only: plays the phone of AIRKEYS.md in a browser. Never use a real recovery phrase here."),
+  h("p", { class: "dev-banner" }, "Development only: plays the phone of AirKeys PROTOCOL §9 in a browser. Never use a real recovery phrase here."),
   h("section", { class: "card" }, h("label", { for: "phrase" }, "Recovery phrase (BIP-39, no passphrase)"), phrase),
   h(
     "section",

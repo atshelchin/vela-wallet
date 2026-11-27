@@ -77,7 +77,7 @@ describe("view readings", () => {
         continue;
       }
       expect(() => [headline(analysis.view.root), countFolded(analysis.view.root), recognisedCalls(analysis.view.root)]).not.toThrow();
-      // The opaque count of "All values" is the core's count (SPEC §4.3).
+      // The opaque count of "All values" is the core's count (SPEC §4).
       expect(countValues(analysis.view.root).opaque).toBe(analysis.view.opaque);
     }
   });

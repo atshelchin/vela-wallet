@@ -208,7 +208,7 @@ export function signRaw(x: bigint, message: Uint8Array): Signature {
   throw new Error("unreachable");
 }
 
-/** Low-S (s ≤ n / 2): one of the two valid signatures, as AIRKEYS.md §4 requires. */
+/** Low-S (s ≤ n / 2): one of the two valid signatures, as AirKeys PROTOCOL §9.3 requires. */
 export function lowS(s: bigint): bigint {
   return s > N / 2n ? N - s : s;
 }

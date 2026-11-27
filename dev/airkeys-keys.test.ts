@@ -127,7 +127,7 @@ describe("P-256 ECDSA (RFC 6979 §A.2.5, SHA-256)", () => {
   });
 });
 
-describe("the AirKeys key (AIRKEYS.md §1)", () => {
+describe("the AirKeys key (AirKeys PROTOCOL §9.1)", () => {
   test("credential id = n ‖ the first 16 bytes of h; the mark is its start; the path holds the rest", () => {
     const pk = passkeyFromNickname("alice");
     const hHex = x(pk.h);

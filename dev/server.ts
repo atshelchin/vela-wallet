@@ -2,7 +2,7 @@
 //
 //   http://localhost:8787/   dist/, with the response headers of dist/_headers applied
 //   http://localhost:8788/   dev/requester.html, bundled by Bun's built-in HTML bundler
-//   http://localhost:8788/airkeys-sim   dev/airkeys-sim.html, the AirKeys side (AIRKEYS.md)
+//   http://localhost:8788/airkeys-sim   dev/airkeys-sim.html, the AirKeys side (AirKeys PROTOCOL §9)
 //
 // Two ports, so the harness is a different origin from the page, as a real requester is.
 // The page's rpId is its host name: "localhost".

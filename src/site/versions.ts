@@ -5,7 +5,7 @@
 /// <reference lib="dom" />
 
 import { bytesToHex, sha256 } from "../core/index.ts";
-import { tx, type PageContext } from "./home.ts";
+import { tx, type PageContext } from "./layout.ts";
 import { el, toDom, type VNode } from "./vnode.ts";
 
 export interface Release {

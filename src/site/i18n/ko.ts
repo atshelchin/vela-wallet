@@ -4,32 +4,59 @@ import type { Key, Strings } from "./types.ts";
 
 export const strings: Strings = {
   // ---- document ----
-  title: "SignThis — 직접 확인할 수 있는 패스키 서명 페이지",
-  description:
-    "SignThis는 패스키를 서명자로 쓰는 이더리움 스마트 컨트랙트 계정을 위한 서명 페이지예요. 서명할 내용을 빠짐없이 보여 주고, 챌린지를 직접 만들고, 그 챌린지에만 서명해요.",
+  title: "SignThis — 보이는 것만 서명하세요",
+  description: "SignThis는 패스키를 서명자로 쓰는 이더리움 스마트 컨트랙트 계정을 위한 서명 페이지예요. 서명할 내용을 빠짐없이 보여 주고, 챌린지를 직접 만들고, 그 챌린지에만 서명해요.",
   skip: "본문으로 건너뛰기",
   navDemo: "데모",
+  navSecurity: "보안",
   navVersions: "버전",
   navDevelopers: "개발자",
   navDocs: "명세",
   language: "언어",
   noscript: "데모와 버전 목록에는 JavaScript가 필요해요. 이 페이지의 나머지 부분은 JavaScript 없이도 작동해요.",
 
-  // ---- the first screen ----
-  heroTitle: "직접 확인할 수 있는 패스키 서명 페이지",
-  heroLead:
-    "SignThis는 패스키가 이더리움 스마트 컨트랙트 계정을 대신해 서명하는 페이지예요. 서명할 내용을 빠짐없이 보여 주고, 페이지의 바이트를 공개해 누구나 확인할 수 있게 해요.",
-  ruleLabel: "프로토콜 전체가 규칙 하나예요",
-  rule: "요청은 챌린지가 무엇으로 이루어지는지 알려 줘요. 페이지는 그 구성 요소를 모두 보여 주고, 챌린지를 직접 만들고, 그 챌린지에만 서명해요.",
-  heroForTitle: "대상",
-  heroFor:
-    "스마트 컨트랙트 계정에 패스키로 서명하는 지갑과 앱. 페이지는 계정도, 컨트랙트도, 서명 알고리즘도 미리 알지 못해요. 모두 요청에 담겨 와요.",
-  heroAgainstTitle: "막아 주는 것",
-  heroAgainst: "오염된 의존성, 보이지 않는 내용에 서명하는 일, 바꿔치기된 파일 — 단, 웹에서는 지갑의 확인과 브라우저의 다운로드 사이에 일어난 바꿔치기가 드러나지 않아요.",
-  heroRemainsTitle: "막지 못하는 것",
-  heroRemains: "탈취된 도메인, 그리고 분명히 표시된 악성 트랜잭션을 스스로 승인하는 사람.",
-  heroTry: "직접 해 보기",
-  heroRead: "명세 읽기",
+  // ---- the homepage ----
+  heroTitle: "**보이는 것만** 서명하세요",
+  heroHint: "숫자 하나만 바꿔도 지문이 바뀌어요.",
+  heroTry: "실제로 서명해 보기",
+  heroDevelopers: "개발자용",
+  slipLabel: "견본이에요. 아무것도 서명하지 않아요.",
+  slipAction: "토큰 보내기",
+  slipAmount: "수량",
+  slipLess: "1단위 줄이기",
+  slipMore: "1단위 늘리기",
+  slipUnit: "토큰의 최소 단위",
+  slipTo: "받는 주소",
+  slipFlip: "한 글자 바꾸기",
+  slipToken: "토큰",
+  slipClaim: "요청자의 주장: “{claim}”",
+  slipUnchecked: "확인 안 됨",
+  slipDiffers: "서명 내용과 다름",
+  slipFingerprint: "지문",
+  slipWas: "원래 {fingerprint}",
+  slipReset: "되돌리기",
+  slipAnnounce: "새 지문: {fingerprint}",
+  slipInvalid: "지문 없음: 수량이 범위 안의 정수가 아니에요.",
+  statement: "페이지는 모든 부분을 보여 주고, **서명할 바이트를 직접 만들고**, 그것에만 서명해요.",
+  hashLine: "자신의 해시로 이름이 붙어 있어서, 지갑이 열기 전에 확인할 수 있어요.",
+  hashHow: "확인하는 방법",
+  airLine: "AirKeys: 온라인에 연결되지 않는 휴대폰이 이런 코드로, 카메라를 통해 서명해요.",
+  codeAlt: "“{text}”라는 텍스트를 담은 Lumen Code",
+  ownDemo: "데모",
+  ownLine: "패스키는 자기 도메인을 따라요. 그 도메인을 운영하는 쪽이 서명을 요청하는 페이지를 내보내요.",
+  ownDeploy: "내 도메인",
+  ownDeployNote: ": 서명 페이지를 그곳에 배포해요.",
+  ownExtension: "Chrome 확장 프로그램",
+  ownExtensionNote: "(이 저장소에서 빌드해 불러올 수 있어요): 기본값은 Vela Wallet의 `getvela.app`이고, 내가 관리하는 어떤 도메인으로도 바꿀 수 있어요.",
+  cardSpec: "요청, 레시피, 응답",
+  cardChannels: "URL, postMessage, Lumen Code",
+  cardDeploy: "배포, 무결성, 위협",
+  cardExamples: "실제 지갑 작업",
+  cardTokens: "페이지가 아는 네트워크와 토큰",
+  cardVersions: "해시로 보는 모든 버전",
+
+  // ---- the security page ----
+  securityLead: "서명 페이지가 무엇을 보여 주고 무엇을 막으며 무엇을 막지 못하는지, 그리고 버전을 직접 확인하는 방법이에요.",
 
   // ---- fact or claim ----
   factTitle: "모든 줄은 사실이거나 주장이에요",
@@ -38,22 +65,17 @@ export const strings: Strings = {
   tagPage: "페이지",
   tagClaim: "주장",
   factSignedTitle: "사실: 서명하는 내용의 일부",
-  factSigned:
-    "EIP-712 타입 이름, 필드 이름, 도메인, 모든 값이 해시되어 챌린지에 들어가요. 하나라도 바뀌면 컨트랙트가 서명을 거부해요.",
+  factSigned: "EIP-712 타입 이름, 필드 이름, 도메인, 모든 값이 해시되어 챌린지에 들어가요. 하나라도 바뀌면 컨트랙트가 서명을 거부해요.",
   factPageTitle: "사실: 페이지가 직접 알아낸 것",
-  factPageExample: "전송: 토큰 {token}, 수량 {amount} (기본 단위), 받는 주소 {to}",
-  factPage:
-    "페이지는 서명된 바이트를 직접 해독하고, 그 바이트가 무엇을 하는지 알려 줘요. 알려진 형태는 주소가 아니라 구조로 알아봐요.",
+  factPageExample: "전송: 토큰 {token}, 수량 {amount} (기본 단위로 {base}), 받는 주소 {to}",
+  factPage: "페이지는 서명된 바이트를 직접 해독하고, 그 바이트가 무엇을 하는지 알려 줘요. 호출은 구조로 알아보고, 토큰이나 네트워크의 이름은 서명되는 체인과 주소를 기준으로 페이지에 내장된 표에서만 알려 줘요.",
   factClaimTitle: "주장: 요청자의 말",
-  factClaim:
-    "토큰 심볼, 소수점 자릿수, 요청자가 밝힌 자기 이름. 읽을 수 있도록 보여 줄 뿐, 확인하지도 서명하지도 않아요.",
-  factOpaque:
-    "긴 `bytes` 리터럴처럼 내용을 숨길 수 있는 값은 **불투명**으로 표시하고 그 개수를 알려 줘요. 이런 값에 서명하려면 확인을 한 번 더 거쳐야 해요.",
+  factClaim: "요청자가 자기 말로 하는 모든 것. 예를 들어 자기 이름이나 “25 USDC”. 읽을 수 있도록 보여 줄 뿐, 확인하지도 서명하지도 않아요.",
+  factOpaque: "긴 `bytes` 리터럴처럼 내용을 숨길 수 있는 값은 **불투명**으로 표시하고 그 개수를 알려 줘요. 이런 값에 서명하려면 확인을 한 번 더 거쳐야 해요.",
 
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "막아 주는 것과 막지 못하는 것",
-  threatsLead:
-    "아래는 [배포 문서](doc:deploy)에 있는 위협 표의 항목이에요. 페이지는 자신이 바뀌지 않았다는 것을 스스로 증명할 수 없어요. 증명은 페이지 바깥에서 와요.",
+  threatsLead: "아래는 [배포 문서](doc:deploy)에 있는 위협 표의 항목이에요. 페이지는 자신이 바뀌지 않았다는 것을 스스로 증명할 수 없어요. 증명은 페이지 바깥에서 와요.",
   thThreat: "위협",
   thDefence: "방어",
   thRemains: "남는 문제",
@@ -63,9 +85,9 @@ export const strings: Strings = {
   r1: "Bun 자체. 재현 가능한 빌드와 독립적인 재빌드로 찾아낼 수 있어요.",
   t2: "서버에서 바뀐 파일",
   d2: "해시로 이름 붙인 버전, Subresource Integrity, 그리고 요청자가 페이지를 열기 전에 확인해야 하는 `H` 값.",
-  r2: "브라우저는 그 확인 뒤에 페이지를 다시 받아 오고, 웹 배포로는 그 사이에 일어난 바꿔치기를 알아챌 수 없어요. 명세는 있지만 아직 만들어지지 않은 브라우저 확장 프로그램은 이 문제에 노출되지 않아요.",
+  r2: "브라우저는 그 확인 뒤에 페이지를 다시 받아 오고, 웹 배포로는 그 사이에 일어난 바꿔치기를 알아챌 수 없어요. 설치할 때 바이트가 고정되는 브라우저 확장 프로그램은 이 문제에 노출되지 않아요.",
   t3: "도메인 탈취",
-  r3: "새 소유자는 어떤 페이지든 제공할 수 있고, 그 rpId의 패스키에 서명을 요청할 수 있어요. 고액 계정이라면 내가 관리하는 도메인을 rpId로 쓰는 브라우저 확장 프로그램이 답이지만, 이 확장 프로그램은 명세만 있고 아직 만들어지지 않았어요.",
+  r3: "새 소유자는 어떤 페이지든 제공할 수 있고, 그 rpId의 패스키에 서명을 요청할 수 있어요. 고액 계정이라면 내가 관리하는 도메인을 rpId로 쓰는 것이 답이에요. 직접 배포하거나 브라우저 확장 프로그램을 쓰세요.",
   t4: "보이는 것과 서명하는 것이 다름",
   d4: "페이지는 화면에 보여 주는 바로 그 값으로 챌린지를 만들어요.",
   t5: "보이지만 이해되지 않음",
@@ -84,24 +106,18 @@ export const strings: Strings = {
   r9: "AirKeys는 읽을 수 없는 해시에 서명하므로, AirKeys와 통신하는 페이지는 신뢰할 수 있는 버전이어야 해요.",
 
   // ---- demo ----
-  demoTitle: "작동하는 모습 보기",
-  demoLead:
-    "여기서는 이 사이트가 지갑 역할을 해요. 요청을 만들고, 서명 페이지의 해시를 확인하고, postMessage 채널로 실제 서명 페이지를 연 다음, 돌아온 응답을 확인해요.",
+  demoTitle: "이 사이트가 지갑 역할을 해요. 페이지는 진짜예요.",
   demoTransfer: "토큰 전송에 서명하기",
-  demoTransferNote: "체인 `8453` 위의 Safe 작업이에요. 토큰 `0x8335…2913` 컨트랙트의 `transfer` 호출로 `25000000` 기본 단위를 보내요. 요청이 스스로 밝힌 주장으로는 25 USDC이고, 서명 페이지도 이를 주장으로 표시해요. 서명만 하고, 어떤 체인에도 아무것도 보내지 않아요.",
   demoSignin: "로그인",
-  demoSigninNote: "로그인할 때처럼 텍스트 챌린지를 써요. 지정된 패스키가 없으니 직접 하나를 골라요.",
   demoCreate: "데모용 패스키 만들기",
-  demoCreateNote:
-    "아직 {rpId} 도메인용 패스키가 없다면 먼저 만들어 주세요. 다른 패스키처럼 기기에 저장되고, 기기에서 삭제할 수 있어요.",
+  demoNote: "데모예요. 어떤 체인에도 보내지 않으며, 여기 패스키는 실제 계정용이 아니에요.",
+  demoCreateNote: "{rpId}용 패스키가 없나요?",
   demoVersionLabel: "서명 페이지",
-  demoAccepts: "지갑은 자신이 받아들이는 버전 목록을 함께 배포해요. 이 데모는 `releases.json` 파일에 있는 가장 최신 버전을 받아들여요.",
   demoChecking: "{url} 주소의 페이지를 받아 SHA-256 해시를 계산하는 중…",
-  demoHashOk: "`sign.html` 파일의 SHA-256 해시가 `H` 값과 같아요. 이 데모가 받아들이는 버전이에요.",
+  demoHashOk: "서명 페이지를 확인했어요. 이 데모가 받아들이는 버전이에요.",
   demoHashBad: "받아 온 페이지의 SHA-256 해시: {got}. `H` 값과 달라서 데모는 이 페이지를 열지 않아요.",
   demoHashError: "서명 페이지를 받아 오지 못했어요: {error}",
   demoNoVersion: "`releases.json` 파일에 서명할 수 있는 버전이 없어서, 데모가 열 페이지가 없어요.",
-  demoRefetch: "브라우저는 페이지를 열 때 한 번 더 받아 와요. 웹 배포로는 두 번의 다운로드 사이에 일어난 바꿔치기를 알아챌 수 없어요.",
   demoStepRequest: "요청",
   demoExpect: "이 사이트가 챌린지를 직접 계산해 `expect` 필드로 보냈어요:",
   demoRequestJson: "요청 JSON",
@@ -135,8 +151,7 @@ export const strings: Strings = {
 
   // ---- versions (DEPLOY.md §1.2) ----
   versionsTitle: "해시로 구분되는 모든 버전",
-  versionsLead:
-    "버전 하나는 `b/<H>/` 아래의 파일 세 개예요. 여기서 `H` 값은 `sign.html` 파일의 SHA-256 해시예요. 공개된 버전은 절대 바뀌지 않고, “최신 버전”을 뜻하는 주소도 없어요. 지갑이 열 버전을 직접 지정해요.",
+  versionsLead: "버전 하나는 `b/<H>/` 아래의 파일 세 개예요. 여기서 `H` 값은 `sign.html` 파일의 SHA-256 해시예요. 공개된 버전은 절대 바뀌지 않고, “최신 버전”을 뜻하는 주소도 없어요. 지갑이 열 버전을 직접 지정해요.",
   versionsLoading: "`releases.json` 파일을 읽는 중…",
   versionsError: "`releases.json` 파일을 읽지 못했어요: {error}",
   versionsEmpty: "아직 공개된 버전이 없어요.",
@@ -157,16 +172,22 @@ export const strings: Strings = {
   verify1Title: "sign.html 해시 계산하기",
   verify1: "`b/<H>/sign.html` 파일을 내려받아 SHA-256 해시를 계산하세요. 결과가 `H` 값과 같아야 해요.",
   verify2Title: "나머지는 SRI가 고정해요",
-  verify2:
-    "`sign.html` 파일은 스크립트 하나와 스타일시트 하나를 `integrity=\"sha256-…\"` 속성으로 불러와요. 브라우저는 해시가 다른 것은 아무것도 실행하지 않고, 페이지 자체의 정책이 모든 네트워크 요청을 금지해요.",
+  verify2: "`sign.html` 파일은 스크립트 하나와 스타일시트 하나를 `integrity=\"sha256-…\"` 속성으로 불러와요. 브라우저는 해시가 다른 것은 아무것도 실행하지 않고, 페이지 자체의 정책이 모든 네트워크 요청을 금지해요.",
   verify3Title: "소스에서 다시 빌드하기",
-  verify3: "빌드는 재현 가능해요. 같은 소스 커밋을 Bun {bun} 버전과 `bun run build.ts` 명령으로 빌드하면 어떤 컴퓨터에서든 같은 `H` 값이 나와요. 소스는 아직 공개되지 않았어요. 공개되면, 다시 빌드해 보는 것이 누구나 할 수 있는 세 번째 확인이 돼요.",
+  verify3:
+    "빌드는 재현 가능해요. 같은 소스 커밋을 Bun {bun} 버전과 `bun run build.ts` 명령으로 빌드하면 어떤 컴퓨터에서든 같은 `H` 값이 나와요. 소스는 아직 공개되지 않았어요. 공개되면, 다시 빌드해 보는 것이 누구나 할 수 있는 세 번째 확인이 돼요.",
   verifyHere: "“여기서 해시 계산” 버튼은 이 사이트가 제공하는 코드를 실행해요. 위의 명령은 그렇지 않아요.",
+  siteNoThirdParty: "이 사이트가 제공하는 파일은 다른 서버에서 아무것도 불러오지 않아요.",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "5분 만에 연동하기",
-  devLead:
-    "지갑은 이미 컨트랙트가 확인할 챌린지를 계산하고 있어요. 서명 페이지에는 그 챌린지의 레시피와 기대하는 값을 보내세요.",
+  devLead: "지갑은 이미 컨트랙트가 확인할 챌린지를 계산하고 있어요. 서명 페이지에는 그 챌린지의 레시피와 기대하는 값을 보내세요.",
+  devOwn:
+    "signthis.dev는 데모예요. 실제 계정에는 [서명 페이지를 내 도메인에 배포](doc:deploy)하거나 이 저장소에서 Chrome 확장 프로그램을 빌드해 불러오세요. 기본값은 Vela Wallet의 `getvela.app`이고, 내가 관리하는 어떤 도메인도 `rpId`로 쓸 수 있어요. 패스키는 자기가 속한 도메인을 따라요.",
+  ruleLabel: "프로토콜 전체가 규칙 하나예요",
+  rule: "요청은 챌린지가 무엇으로 이루어지는지 알려 줘요. 페이지는 그 구성 요소를 모두 보여 주고, 챌린지를 직접 만들고, 그 챌린지에만 서명해요.",
+  devForTitle: "대상",
+  devFor: "이더리움 스마트 컨트랙트 계정에 패스키로 서명하는 지갑과 앱. 페이지는 계정도, 서명 알고리즘도 미리 알지 못해요. 모두 요청에 담겨 와요.",
   dev1Title: "요청 작성하기",
   dev1: "레시피는 챌린지가 무엇으로 이루어지는지 알려 주고, `expect` 필드는 직접 계산한 챌린지예요. 여기서는 텍스트 챌린지로 로그인하는 요청을 예로 들어요.",
   dev2Title: "보내기",
@@ -183,34 +204,16 @@ export const strings: Strings = {
   docsTitle: "명세",
   docsLanguages: "문서는 영어와 중국어 간체로 작성되어 있어요. 링크를 누르면 영어 버전이 열려요.",
   docSpecName: "프로토콜",
-  docSpec: "요청, 레시피, 페이지가 보여 주는 것과 거부하는 것, 그리고 응답.",
   docChannelsName: "채널",
-  docChannels: "요청이 페이지에 도달하고 응답이 돌아오는 방법: URL, postMessage, Lumen Code.",
   docDeployName: "배포",
-  docDeploy: "공개, 무결성, rpId, 위협 표.",
   docExamplesName: "예시",
-  docExamples: "실제 지갑 작업을 위한 레시피.",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "보안 키로 쓰는 콜드 서명 기기.",
+  docTokensName: "토큰",
 
-  // ---- AirKeys ----
-  airTitle: "온라인에 연결되지 않는 휴대폰을 보안 키로",
-  airLead:
-    "AirKeys는 휴대폰에서 동작하는 콜드 서명 기기예요. SignThis 입장에서는 YubiKey 같은 보안 키예요. 연결 방식만 달라요: USB 대신 카메라로 찍는 움직이는 코드(Lumen Code)를 써요.",
-  air1: "키는 복구 구문과 닉네임으로 계산해요. 휴대폰에는 복구 구문 말고는 아무것도 저장하지 않아요.",
-  air2: "모든 작업은 두 번의 스캔으로 이루어져요. 휴대폰이 페이지를 찍고, 이어서 페이지가 휴대폰을 찍어요.",
-  air3: "휴대폰은 사이트와 해시의 앞자리를 보여 줘요. 페이지와 비교한 뒤 확인하세요.",
-  airTrust:
-    "다른 보안 키처럼 AirKeys도 읽을 수 없는 해시에 서명해요. 무엇에 서명할지는 서명 페이지가 정하므로, 서명 페이지는 신뢰하는 버전이어야 해요.",
-  airRead: "AirKeys 작동 방식",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1은 초안이에요.",
-  footerNoThirdParty: "이 사이트가 제공하는 파일은 다른 서버에서 아무것도 불러오지 않아요.",
-  docHome: "SignThis 홈",
   docContents: "목차",
-  docOtherLanguage: "다른 언어",
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["docAirkeysName"];
+export const sameAsEnglish: readonly Key[] = ["cardChannels"];

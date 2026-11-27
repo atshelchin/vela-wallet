@@ -10,6 +10,8 @@
 
 用于**同一台设备**上的原生 App 和签名页。一次访问一个请求。
 
+Chrome 扩展的页面 `chrome-extension://<id>/sign.html` 无法从浏览器外打开：对它来说，这条通道服务于同一浏览器里的网页，通过链接或 `window.open`。
+
 去程：
 
 ```
@@ -57,6 +59,8 @@ signthis://sign-result?r=<base64url(答复)>            否则
 - 签名页把这个来源同时显示为请求方和目的地，并标明由浏览器核实。
 - 收到 `bye`、任一窗口关闭、或 5 分钟没有请求时，会话结束。
 
+**Chrome 扩展**（见 [DEPLOY.zh.md](DEPLOY.zh.md) 第 1.3 节）。请求方打开 `chrome-extension://<id>/sign.html#ch=post`。Chrome 为它保留 `window.opener`，签名页消息的 `event.origin` 是 `chrome-extension://<id>`：请求方只接受它钉住的那个源。扩展没有安装时，窗口显示 Chrome 的错误页，收不到 `ready`，所以请求方应当在短时间后放弃。
+
 Safari 扩展没有 `window.opener`，这条通道到不了它。v1 不定义。
 
 部署可以在构建时编入一份允许的来源名单；此时签名页拒绝其他一切请求方。名单在被哈希的字节里，所以这样的构建有它自己的版本哈希。
@@ -69,9 +73,81 @@ v1 里页面只在两处用它：
 
 | 用途 | 页面显示 | 页面拍摄 |
 | --- | --- | --- |
-| 用 AirKeys 签名（[AIRKEYS.zh.md](AIRKEYS.zh.md)） | 发给手机的消息 | 手机回的简短答复 |
+| 用 AirKeys 签名（第 3.2 节） | 发给手机的消息 | 手机回的简短答复 |
 | 请解释器来解释（SPEC 第 4.1 节） | 请求，`signthis-request.json` | 不拍 |
 
 所以页面发送的文件大小不限，接收的只有很小的文件。收到的文件超过 64 KiB（给抗量子算法的公钥和签名留出空间），或不是它正在等的那个答复，页面就丢弃。
 
 **v1 不包含：** 另一台设备上的请求方把请求显示成动态码、由页面来拍。请求只通过 URL 或 postMessage 到达页面。
+
+### 3.1 动态码怎么显示
+
+**大小。** 动态码占满窗口：除了上方一行文字和下方一排控件，其余都是它。网格的形状跟随这块区域，长边不超过短边的 2.4 倍。每一帧的格子越多，传得越快，所以页面不会把动态码放在一个小框里。
+
+**速度。** 每个动态码都用 Lumen Code 参考发送器的低密度（基准的 0.72 倍：每格约 1.04 mm，短边最多约 108 格；格子是整数个屏幕像素，所以数字会略有出入）、四种颜色、16% 的校验占比，这样任何接收方都能读。使用者在三档速度里选一档，三档只有帧率不同，页面记住这个选择。速度由发送方决定：页面无法知道接收方的摄像头有多快。
+
+| 速度 | 每秒帧数 |
+| --- | --- |
+| 慢 | 12 |
+| 快（默认） | 20 |
+| 超快 | 30 |
+
+- 屏幕刷新率低于所选帧率时，按屏幕自己的刷新率播放。帧率总是刷新率除以一个整数，取不超过所选帧率的最大值（超快：60、90、120 Hz 的屏幕上为 30，144 Hz 上为 28.8）。
+- 摄像头的拍摄帧率至少是播放帧率的两倍时读得最好，所以超快对摄像头要求最高：每秒拍 30 帧的摄像头读它不如读「快」。跟不上的摄像头，用更慢的一档反而更早读完。
+- 三档都是标准的 Lumen Code v1，任何接收方都能读。
+
+网格既与速度无关，也与文件大小无关：很短的消息和很长的消息用同样的密度显示，和 Lumen Code 参考发送器一致。接收方的摄像头要能分辨这个密度：大约每格四个像素，动态码短边上约 430 个像素。
+
+### 3.2 用 AirKeys 签名
+
+[AirKeys](https://airkeys.app/zh/passkey/) 是一部从不联网的手机，通过 Lumen Code 充当安全密钥。页面是 WebAuthn 客户端，AirKeys 是认证器。密钥、手机做什么、两条消息的格式都属于 AirKeys：见 [AirKeys PROTOCOL 第 9 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)。本节只写页面做什么。
+
+**什么时候提供。** 浏览器有摄像头时；不需要 WebAuthn。手机会拒绝这条消息、或无法应答时不提供（AirKeys 第 9.5 节）：
+
+- rpId 按手机的规则不是域名：1–253 字节，各标签由 1–63 个小写 ASCII 字母、数字和连字符组成，不以连字符开头或结尾，最后一个标签不全是数字（因此不能是 IP 地址）；
+- `create` 的 `algs` 不含 −7（ES256，AirKeys 第 1 版唯一的算法）；
+- `get` 指定了凭据，但没有一个是 18 字节，或者 18 字节的凭据 ID 全都指向别的算法（AirKeys 凭据 ID 以两个字节的算法编号开头：ES256 为 `0007`）。
+
+`route.hints` 以 `"airkeys"` 开头，或浏览器没有 WebAuthn 时，它是主按钮。
+
+页面先把 SPEC 第 3 节做到第 4 步结束（构造、比对、显示、确认），然后：
+
+1. **构造 `clientDataJSON`**，和浏览器逐字节相同：
+   `{"type":"webauthn.get","challenge":"…","origin":"…","crossOrigin":false}`，`create` 时为 `webauthn.create`。正是这四个成员、这个顺序，没有别的。`challenge` 是 SPEC 第 3 节第 1 步构造出的 challenge，不带填充的 base64url；`origin` 是页面自己的。字符串按 WebAuthn 的 CCDToString 转义：`"` 和 `\` 前加反斜杠，U+0020 以下的每个码位写成 `\u00xx`（小写十六进制），别的不转义。`clientDataHash` 是它的 UTF-8 字节的 SHA-256。
+2. **把 `passkey` 消息显示成动态码**（格式见 AirKeys 第 9.2 节），文件名 `airkeys-passkey.json`：
+
+   | 字段 | 页面填什么 |
+   | --- | --- |
+   | `id` | 请求的 `id`，去掉 `0x` |
+   | `method` | 请求的 `method` |
+   | `rpId` | 页面签名所用的 rpId（`signer.rpId`，SPEC 第 6 节） |
+   | `clientDataHash` | 第 1 步的哈希 |
+   | `credentials` | 仅 `get`：请求里恰好 18 字节的凭据 id，去掉 `0x`，每个只出现一次；其他的不发。请求没有指定凭据时不出现 |
+   | `name` | 仅 `create`：请求的 `name`，原样 |
+   | `algs` | 仅 `create`：请求的 `algs`，原样；请求没有时为 `[-7]` |
+
+   不发 `exclude`：由第 4 步执行。
+3. **显示用来核对的那一行**，在动态码上方，动态码显示多久它就一直可见：`credentials` 恰好有一个 id 时为「rpId · 标记 · 那几位」，其他情况为「rpId · 那几位」。「那几位」是 `clientDataHash` 的前 8 位十六进制；「标记」是那个 id 前 2 字节之后的 4 个字节，写成十六进制。页面告诉使用者：手机显示的有任何不同，就取消。
+4. **拍下回复**（格式见 AirKeys 第 9.3 节），按内容判断，不按文件名：
+
+   | 文件 | 页面 |
+   | --- | --- |
+   | 超过 64 KiB、不是 JSON 对象、不是 `"airkeys": 1` 且 `"type": "passkey-signed"`，或 `id` 不同 | 丢弃，继续拍 |
+   | `id` 是正在等的那个，但有未知、缺少或重复的成员（`get` 时 `alg` 和 `publicKey` 算未知），或某个值的形式不对 | 答复 `failed`，`reason: "airkeys_reply:<原因>"` |
+   | `get`：`credentialId` 不是发出去的那些之一（发了凭据时） | 同上 |
+   | `create`：`alg` 不在请求的 `algs` 里，或 `credentialId` 在 `exclude` 里 | 同上 |
+   | 其他情况 | 第 5 步 |
+
+   形式正确的值：字节写成不带 `0x` 的小写十六进制，`credentialId` 1–1023 字节，`authenticatorData` 37–8192 字节，`signature` 和 `publicKey` 1–8192 字节；`alg` 是 32 位整数。页面不检查签名、标志位或哈希：由请求方验证（SPEC 第 6 节）。
+5. **答复**，按 SPEC 第 6 节，回复里的字节原样不动，`clientDataJSON` 用第 1 步的：
+
+   | | `get`：`assertion` | `create`：`credential` |
+   | --- | --- | --- |
+   | 取自回复 | `credentialId`、`authenticatorData`、`signature` | `id`（回复的 `credentialId`）、`alg`、`publicKey` |
+   | 由页面设定 | `userHandle: null`、`attachment: "cross-platform"` | `attestationObject`、`transports: []`、`attachment: "cross-platform"`、`discoverable: true` |
+
+   `attestationObject` 是规范 CBOR `{"fmt": "packed", "attStmt": {"alg": alg, "sig": signature}, "authData": authenticatorData}`：自证明，没有 `x5c`。
+
+取消时答复 `user_rejected` / `cancelled`；5 分钟内没有回复，答复 `user_rejected` / `timeout`。
+
+**信任。** AirKeys 签的是它读不懂的哈希：它签的就是这个页面构造并显示的内容。所以和它对话的页面必须是使用者信任的版本（[DEPLOY.zh.md](DEPLOY.zh.md)）。

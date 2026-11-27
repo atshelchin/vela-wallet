@@ -4,6 +4,8 @@
 
 签名页的字节怎样发布才能被核对、部署用哪个 rpId、整套设计保护什么和不保护什么。协议本身见 [SPEC.zh.md](SPEC.zh.md)。
 
+**用你自己的域名。** signthis.dev 只是演示。passkey 属于它的 rpId，谁控制那个域名，谁就能放一个页面，让这些钥匙签名。只有在你控制的域名下，passkey 才真正握在你自己手里：把页面部署在那里（第 1.2 节），或者安装 Chrome 扩展（第 1.3 节），把那个域名设为它的 rpId（第 2 节）。
+
 ## 1. 发布与完整性
 
 ### 1.1 一个版本是什么
@@ -27,6 +29,8 @@ sign.<sha256>.css
 
 **版本哈希 `H` 是 `sign.html` 的 SHA-256。** `sign.html` 通过 SRI 锁定了脚本和样式表，所以一个 `H` 确定了全部可执行字节。
 
+同样的三个文件既在网页上运行，也在扩展里运行。页面在运行时自己判断身处哪里。
+
 ### 1.2 网页部署
 
 - 每个版本发布在 `<base>/b/<H>/`，永不改变（`Cache-Control: immutable`）。
@@ -39,34 +43,92 @@ sign.<sha256>.css
 
 **页面怎样知道自己的 `H`。** `H` 没法写进页面而不改变页面，页面也不能去取自己。页面用固定的模板，加上它自己的 `<script>` 和 `<link>` 的文件名与 `integrity` 值，重建出 `sign.html` 的文本，再对它求哈希。所以 `signer.version` 只是一个标签：一个被改过、但加载同一份脚本的 `sign.html`，报出的仍是原来的 `H`。
 
+**部署你自己的。**
+
+1. 用钉死版本的 Bun（`package.json` 里的 `packageManager`）构建：`bun run build`。选项：`--outdir <目录>`（默认 `dist/`）；`--explainer <https 源>`（默认 `https://elume.dev`；它被编译进脚本，换一个解释器就是另一个 `H`）。`--page-origin` 只影响本仓库的演示站，从不改变 `H`。
+2. 上传 `b/<H>/`（那三个文件）和 `releases.json`。产物里的其余部分（`index.html`、`docs/`、`s/`）是本仓库自己的站点，用不到。
+3. 按上面的要求设置响应头。构建会把它们写进 `_headers`（Cloudflare Pages、Netlify 的格式）；换别的主机，就设置同样的几项。
+4. 主机名就是 rpId。换一个主机名就是另一套钥匙，所以一次选定。
+5. 把应当接受的 `H` 告诉使用它的钱包（第 1.5 节）。
+
 ### 1.3 Chrome 扩展部署
 
 - 扩展包含同样的三个文件，**逐字节相同**，所以 `H` 相同。
 - 除此之外只有 `manifest.json` 和图标。设置是 `sign.html` 里的一个视图。
 - 扩展包不含后台脚本、内容脚本或远程代码。
 
+它的 `manifest.json`（Manifest V3）只要尽可能少的东西：
+
+| 键 | 值 | 为什么 |
+| --- | --- | --- |
+| `permissions` | `storage` | 保存 rpId（`chrome.storage.local`）。安装时没有警告 |
+| `optional_host_permissions` | `https://*/*` | 让页面能在一次点击里，申请 Chrome 要求的那一个 `https://<rpId>/*`（第 2 节）。安装时什么也不授予 |
+| `web_accessible_resources` | `sign.html`，对所有站点 | 请求方要打开它（见 CHANNELS.zh.md）。脚本和样式表不必列出 |
+| `content_security_policy.extension_pages` | 第 1.1 节的策略，加上 `frame-ancestors 'none'` | 任何站点都不能用框架嵌入它 |
+| `action.default_popup`、`options_ui` | `sign.html` | 工具栏图标和扩展的「选项」都会在标签页里打开设置 |
+| `minimum_chrome_version` | `122` | 第一个允许扩展使用网页 rpId 的 Chrome |
+| `key` | `extension.pub` 里的公钥 | 固定扩展 ID（见下） |
+
+**构建。** `bun run build:extension` 写出 `dist/extension/` 和 `dist/signthis-extension.zip`（同样的文件，打成一个包），并打印扩展 ID。选项：`--outdir`、`--explainer`（同第 1.2 节：要和网页构建一致，`H` 才相同）、`--version`、`--key`（代替 `extension.pub`）。`bun run build` 会清空 `dist/`，所以在它之后再构建扩展。
+
+**扩展 ID。** 源 `chrome-extension://<id>` 会写进每一份 `clientDataJSON`，也是请求方钉住的东西，所以安装同一个发布版的每个人都必须得到同一个 ID。Chrome 由公钥推出 ID：公钥字节（DER SubjectPublicKeyInfo）的 SHA-256，取前 16 个字节，每个十六进制数字写成一个字母，`0`–`f` 对应 `a`–`p`。
+
+| 安装来源 | ID 来自 |
+| --- | --- |
+| Chrome 应用商店 | 商店为该条目分配的密钥 |
+| 一个文件夹，manifest 里有 `key` | 那个公钥 |
+| 一个文件夹，没有 `key` | 文件夹的路径：每台机器都不同 |
+
+所以一个发布版必须带上公钥。本仓库的公钥是根目录下的 `extension.pub`（DER SubjectPublicKeyInfo 的 base64，一行，RSA 2048），它的发布版 ID 是 **`akjipodoldpmankbgdefhiljmfjeemhl`**。仓库里只有公钥；私钥由所有者另行保管。从文件夹加载只需要公钥；私钥只在签 `.crx` 时才用得到。要以自己的 ID 部署一个分支，用 `openssl`（Mac 自带）生成一对密钥，并替换 `extension.pub`：
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out extension-key.pem   # 私钥：永远不进仓库
+openssl pkey -in extension-key.pem -pubout -outform DER | base64 > extension.pub     # 公钥：提交这个
+base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p | tr 0-9a-f a-p   # 它的 ID
+```
+
+**ID 证明什么。** 它指明的是使用者选择加载的那个扩展，而不是扩展的字节。`key` 是公开的，Chrome 也不核对文件夹里的 `key` 属于谁：任何人都能用同一个 `key` 构建一个不同的扩展包，在自己的浏览器里以同一个 ID 加载。证明字节的是 `H`：扩展包逐字节包含网页构建的三个文件，构建可复现（第 1.4 节），任何人都能重新构建发布版并比对；请求方也可以取回 `chrome-extension://<id>/sign.html`，把它的 SHA-256 和自己接受的 `H` 比对（第 1.5 节）。
+
+**从文件夹安装。**
+
+1. 运行 `bun run build:extension`，或解开一个发布版的 zip。
+2. 打开 `chrome://extensions`，打开「开发者模式」，选「加载已解压的扩展程序」，选中 `dist/extension`。
+3. 点工具栏图标。`sign.html` 在标签页里打开，显示 rpId：在你设置别的之前是 `getvela.app`（第 2 节）。
+4. 选「允许 getvela.app」，或者设一个你控制的域名。Chrome 随后会请你允许扩展「读取和更改你在该域名上的数据」。这是 Chrome 对它所要求的权限的说法，有了它扩展才能使用那个域名的 passkey：页面不发出任何网络请求（它的策略禁止），扩展包里也没有能读取网站的脚本。
+
+**Chrome 应用商店。** SignThis 不在那里发布：发布版从文件夹安装，ID 就是上面那个。（商店里的条目会用商店密钥对应的 ID。）
+
+**会问使用者什么。** 安装时什么也不问。第一次使用时申请 rpId 的主机权限。拍 AirKeys 的答复时申请摄像头（「SignThis 想要使用可用的摄像头」）。
+
 ### 1.4 可复现构建
 
 - 源码是 TypeScript，没有第三方包。构建只用一个钉死版本的 Bun。
 - 不压缩，不混淆。产物应当能和源码并排对照着读。
-- 同一个 commit 在任何机器上必须得到相同的 `H`。
+- 同一个 commit 在任何机器上必须得到相同的 `H`，以及相同的扩展包和 zip。
 
 ### 1.5 请求方做什么
 
 - 请求方内置一份它接受的 `H` 列表，只打开这些版本。
 - 打开网页部署之前，它应当取回 `<base>/b/<H>/sign.html`，核对其 SHA-256 等于 `H`。
+- 对扩展，它钉住源 `chrome-extension://<id>` 和它接受的 `H`。它可以在自己的页面里取回 `chrome-extension://<id>/sign.html`，核对其 SHA-256。这证明装的是哪个版本；不证明扩展包里还有什么，也不证明它从哪里来。
+- 使用者可以把解开的扩展包和同一 commit 的构建逐个文件比对。
 
 ## 2. rpId
 
 | 部署 | rpId | `clientDataJSON.origin` |
 | --- | --- | --- |
 | 网页 | 部署的主机名 | `https://<主机名>` |
-| Chrome 扩展 | 安装者在扩展里设置的域名 | `chrome-extension://<扩展 ID>` |
+| Chrome 扩展 | `getvela.app`，或使用者在扩展里设置的域名 | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl`（第 1.3 节） |
 
-- 扩展需要该域名的主机权限，并在设置 rpId 时申请。
-- 没有 rpId 的扩展对每个请求答复 `wrong_rp`。
-- passkey 属于它的 rpId。**换一个 rpId 就是另一套钥匙。** AirKeys 是例外：它的密钥来自助记词和昵称，在任何 rpId 下都相同（见 [AIRKEYS.zh.md](AIRKEYS.zh.md)）。
+- `getvela.app` 是 Vela Wallet 的域名，它的 passkey 都在这个域名下。有了这个默认值，Vela 用户可以直接用已有的 passkey 签名。
+- 只有扩展持有正好 `https://<rpId>` 的主机权限时，Chrome 才让扩展页面使用网页 rpId（Chrome 122 起）。子域名或上级域名的权限都不算；IP 地址和公共后缀永远不被接受。
+- 页面在一次点击里申请这个权限：使用者允许当前 rpId 时、设置另一个 rpId 时，或请求到达而权限缺失时。对这个请求选择拒绝，答复 `wrong_rp` / `no_host_permission`。
+- 请求里的 `rpId` 与扩展的不同，答复 `wrong_rp` / `rp_id_differs`，在申请任何东西之前。读不出的设置等于没有 rpId：`wrong_rp` / `no_rp_id`。页面从不采用请求里的 rpId，也从不自行退回默认值。
+- 更换 rpId 是一个刻意的动作：使用者输入域名，看到从哪个换到哪个，再确认。Chrome 授予新 rpId 的权限之后才保存它；旧 rpId 的权限随即交还。
+- 这个域名不需要提供任何内容，甚至不需要能解析：Chrome 只看扩展有没有权限。`/.well-known/webauthn`、`assetlinks.json` 和 `apple-app-site-association` 都不起作用。
+- passkey 属于它的 rpId。**换一个 rpId 就是另一套钥匙。** AirKeys 是例外：它的密钥来自助记词和昵称，在任何 rpId 下都相同（见 [AirKeys PROTOCOL 第 9.1 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)）。
 - 同一个 rpId 下，网页部署和扩展使用同一批钥匙。
+- **谁能让这些钥匙签名：** 这个域名上的任何页面，以及使用者给了它该域名主机权限的任何扩展。所以控制这个域名的人，无论现在还是域名易主之后，都能放一个页面来请求签名，即使使用者只通过扩展签名。这就是 rpId 必须是你控制的域名的原因。
 
 ## 3. 这套设计保护什么，不保护什么
 
@@ -74,12 +136,14 @@ sign.<sha256>.css
 | --- | --- | --- |
 | 依赖投毒 | 零运行时依赖；构建只依赖 Bun | Bun 本身；靠可复现构建和独立重建来发现 |
 | 服务器上的文件被换 | 按内容寻址的版本；SRI；请求方先核对 `H` | 请求方核对之后，浏览器会再取一次。两次之间被换，网页部署发现不了；扩展不受此影响 |
-| 域名被接管 | 无 | 新的持有者可以放任何页面，并让该 rpId 下的钥匙签名。**高价值账户应当用扩展，rpId 设在自己控制的域名上** |
+| 域名被接管 | 无 | 新的持有者可以放任何页面，并让该 rpId 下的钥匙签名，使用者用扩展时也一样。**高价值账户应当把 rpId 设在自己控制的域名上** |
 | 所见非所签 | 页面用它显示的值来组装挑战码（SPEC 第 4 节） | — |
 | 看见了但看不懂 | 不透明标记和认得的形状（SPEC 第 4 节） | 页面不认得的形状会完整显示，但没有解释。不透明的值会被标出，不会被解码。使用者可以请解释器来解释（SPEC 第 4.1 节） |
 | 钓鱼站使用真页面 | 页面显示被签内容和核实过的来源；部署可以限制来源 | 人仍然可能批准一笔显示得很清楚的恶意交易 |
 | 另一个 App 注册了同样的 `signthis-<app>` scheme | 请求方验证每一个答复 | 它能截走答复（请求方永远等不到），不能伪造答复 |
 | 被注入的页面外泄数据 | CSP 在被哈希的字节里 | — |
-| 假页面让 AirKeys 签名（[AIRKEYS.zh.md](AIRKEYS.zh.md)） | 密钥从不接触网络；手机显示 rpId 和哈希的那几位 | AirKeys 签的是它读不懂的哈希，也没有浏览器把它的密钥绑定到域名。使用者拍下的任何页面都能拿到签名，所以页面必须是可信的版本 |
+| 用扩展的 ID 装上别的字节 | Chrome 一个 ID 只装一个扩展；加载哪个文件夹由使用者选择 | `key` 是公开的：控制浏览器的人可以用同一个 ID 加载别的字节。ID 不证明字节；请求方可以核对 `H`（第 1.5 节） |
+| 网站得知扩展已安装 | — | `sign.html` 对网页可访问，任何页面都能取回它，得知装的是哪个版本 |
+| 假页面让 AirKeys 签名（[AirKeys PROTOCOL 第 9.9 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)） | 密钥从不接触网络；手机显示 rpId 和哈希的那几位 | AirKeys 签的是它读不懂的哈希，也没有浏览器把它的密钥绑定到域名。使用者拍下的任何页面都能拿到签名，所以页面必须是可信的版本 |
 
 页面无法证明自己没被替换。证明来自页面之外：请求方的核对、扩展包固定的字节、以及任何人都能做的重建。

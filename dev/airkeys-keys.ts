@@ -1,4 +1,4 @@
-// DEV ONLY — not part of the signing page or dist/. The AirKeys key (AIRKEYS.md §1), computed:
+// DEV ONLY — not part of the signing page or dist/. The AirKeys key (AirKeys PROTOCOL §9.1), computed:
 //
 //   recovery phrase ──BIP-39──▶ seed ──SLIP-10 nist256p1──▶ m/65738275'/8075'/n'/a'/b'/c'/d' ──▶ P-256 key
 //   nickname (1–32 of a–z 0–9) ──▶ h = SHA-256 of its ASCII bytes ──▶ a b c d (first four 32-bit words, top bit cleared)
@@ -9,7 +9,7 @@
 import { concatBytes, sha256, utf8Encode } from "../src/core/index.ts";
 import { compressed, multiply, N, type Point, toBigint, toBytes } from "./p256.ts";
 
-/** AirKeys' own root "AIRK" (65 73 82 75) and "PK" (80 75), AIRKEYS.md §1. */
+/** AirKeys' own root "AIRK" (65 73 82 75) and "PK" (80 75), AirKeys PROTOCOL §9.1. */
 export const ROOT_INDEX = 65738275;
 export const PASSKEY_INDEX = 8075;
 /** ES256 (COSE -7): n = 7. */
@@ -97,7 +97,7 @@ export function formatPath(path: readonly number[]): string {
 // ---- the AirKeys key ----
 
 /**
- * AIRKEYS.md §6: a nickname is 1 to 32 characters, each `a`–`z` or `0`–`9`. Nothing is normalised:
+ * AirKeys PROTOCOL §9.1: a nickname is 1 to 32 characters, each `a`–`z` or `0`–`9`. Nothing is normalised:
  * any other character (an upper-case letter, a space, a hyphen, a letter outside ASCII, a control
  * character) means the text is not a nickname.
  */
@@ -151,7 +151,7 @@ export function passkeyFromNickname(nickname: string, n = ES256): Passkey {
   return passkey(nickname, sha256(utf8Encode(nickname)), n);
 }
 
-/** The credential id holds the whole path (AIRKEYS.md §1). Null when it is not of the AirKeys form or n is not one AirKeys implements. */
+/** The credential id holds the whole path (AirKeys PROTOCOL §9.1). Null when it is not of the AirKeys form or n is not one AirKeys implements. */
 export function passkeyFromCredentialId(id: Uint8Array): Passkey | null {
   if (id.length !== 18) return null;
   const n = (id[0]! << 8) | id[1]!;

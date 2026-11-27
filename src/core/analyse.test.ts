@@ -354,7 +354,7 @@ describe("name sources (SPEC §4.2)", () => {
   });
 });
 
-describe("opaque values (SPEC §4.3)", () => {
+describe("opaque values (SPEC §4)", () => {
   const leafAt = (recipe: unknown) => fieldOf(messageOf(view(recipe).root).items, "message") as LeafView;
 
   test("a bytes literal over 4 bytes is opaque; 4 bytes or fewer is not", () => {

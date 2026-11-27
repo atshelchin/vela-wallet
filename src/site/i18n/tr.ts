@@ -4,32 +4,60 @@ import type { Key, Strings } from "./types.ts";
 
 export const strings: Strings = {
   // ---- document ----
-  title: "SignThis — kontrol edebileceğiniz bir geçiş anahtarı imza sayfası",
+  title: "SignThis — ne imzaladığınızı görün",
   description:
     "SignThis, imzalayanı bir geçiş anahtarı olan Ethereum akıllı sözleşme hesapları için bir imza sayfasıdır. İmzalanan şeyin her parçasını gösterir, sınamayı (challenge) kendisi oluşturur ve yalnızca onu imzalar.",
   skip: "İçeriğe geç",
   navDemo: "Demo",
+  navSecurity: "Güvenlik",
   navVersions: "Sürümler",
   navDevelopers: "Geliştiriciler",
   navDocs: "Spesifikasyon",
   language: "Dil",
   noscript: "Demo ve sürüm listesi için JavaScript gerekir. Bu sayfadaki diğer her şey JavaScript olmadan da çalışır.",
 
-  // ---- the first screen ----
-  heroTitle: "Kontrol edebileceğiniz geçiş anahtarı imza sayfası",
-  heroLead:
-    "SignThis, bir geçiş anahtarının bir Ethereum akıllı sözleşme hesabı adına imza attığı sayfadır. İmzalanan şeyin her parçasını gösterir; baytları da herkes kontrol edebilsin diye yayımlanır.",
-  ruleLabel: "Protokolün tamamı tek bir kuraldır",
-  rule: "İstek, sınamanın (challenge) nelerden oluştuğunu söyler. Sayfa her parçayı gösterir, sınamayı kendisi oluşturur ve yalnızca onu imzalar.",
-  heroForTitle: "Kimler için",
-  heroFor:
-    "Akıllı sözleşme hesapları geçiş anahtarlarıyla imzalanan cüzdanlar ve uygulamalar. Sayfa hiçbir hesabı, sözleşmeyi ya da imza algoritmasını önceden bilmez: bunlar istekle birlikte gelir.",
-  heroAgainstTitle: "Neye karşı korur",
-  heroAgainst: "Zehirlenmiş bağımlılıklar, göremediğiniz bir şeyi imzalamak ve değiştirilen dosyalar; ancak web dağıtımında, cüzdanın kontrolü ile tarayıcının indirmesi arasındaki bir değişiklik fark edilmez.",
-  heroRemainsTitle: "Neye karşı korumaz",
-  heroRemains: "Ele geçirilmiş bir alan adı ve açıkça gösterilen kötü niyetli bir işlemi onaylayan bir kişi.",
-  heroTry: "Deneyin",
-  heroRead: "Spesifikasyonu okuyun",
+  // ---- the homepage ----
+  heroTitle: "Ne imzaladığınızı görün. **Yalnızca onu imzalayın.**",
+  heroHint: "Bir rakamı değiştirin. Parmak izi değişir.",
+  heroTry: "Gerçekten imzalayın",
+  heroDevelopers: "Geliştiriciler için",
+  slipLabel: "Örnek. Hiçbir şey imzalamaz.",
+  slipAction: "Token gönder",
+  slipAmount: "Miktar",
+  slipLess: "Bir birim az",
+  slipMore: "Bir birim fazla",
+  slipUnit: "tokenın en küçük biriminde",
+  slipTo: "Alıcı",
+  slipFlip: "Bir karakteri değiştir",
+  slipToken: "Token",
+  slipClaim: "İstek sahibine göre: “{claim}”",
+  slipUnchecked: "doğrulanmadı",
+  slipDiffers: "imzalanandan farklı",
+  slipFingerprint: "Parmak izi",
+  slipWas: "önceki {fingerprint}",
+  slipReset: "Eski hâline getir",
+  slipAnnounce: "Yeni parmak izi: {fingerprint}",
+  slipInvalid: "Parmak izi yok: miktar geçerli bir tam sayı değil.",
+  statement: "Sayfa her parçayı gösterir, **baytları kendisi oluşturur** ve yalnızca onları imzalar.",
+  hashLine: "Kendi hash'iyle adlandırılır; bir cüzdan bunu açmadan önce kontrol edebilir.",
+  hashHow: "Nasıl kontrol edilir",
+  airLine: "AirKeys: hiç internete bağlanmayan bir telefon, bunun gibi kodlarla kamera üzerinden imzalar.",
+  codeAlt: "“{text}” metnini taşıyan bir Lumen Code",
+  ownDemo: "demo",
+  ownLine: "Bir geçiş anahtarı kendi alan adına bağlıdır: alan adını kim yönetiyorsa, imza isteyen sayfayı da o sunar.",
+  ownDeploy: "Kendi alan adınız",
+  ownDeployNote: ": sayfayı orada yayınlayın.",
+  ownExtension: "Chrome uzantısı",
+  ownExtensionNote: " (bu depodan derlenir): varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır; denetlediğiniz herhangi bir alan adını da kabul eder.",
+  cardSpec: "İstek, tarif, yanıt",
+  cardChannels: "URL, postMessage, Lumen Code",
+  cardDeploy: "Yayımlama, bütünlük, tehditler",
+  cardExamples: "Gerçek cüzdan işlemleri",
+  cardTokens: "Sayfanın tanıdığı ağlar ve tokenlar",
+  cardVersions: "Hash'iyle her sürüm",
+
+  // ---- the security page ----
+  securityLead: "İmza sayfasının neyi gösterdiği, neyi engellediği ve neyi engellemediği, ve bir sürümü kendiniz nasıl kontrol edeceğiniz.",
 
   // ---- fact or claim ----
   factTitle: "Her satır ya bir olgu ya da bir beyandır",
@@ -38,15 +66,13 @@ export const strings: Strings = {
   tagPage: "sayfa",
   tagClaim: "beyan",
   factSignedTitle: "Olgu: imzaladığınız şeyin parçası",
-  factSigned:
-    "EIP-712 tür ve alan isimleri, domain ve her değer hash'lenerek sınamaya katılır. Biri değişirse sözleşme imzayı reddeder.",
+  factSigned: "EIP-712 tür ve alan isimleri, domain ve her değer hash'lenerek sınamaya katılır. Biri değişirse sözleşme imzayı reddeder.",
   factPageTitle: "Olgu: sayfanın kendisinin çıkardığı",
-  factPageExample: "Token {token} için {amount} (temel birim) tutarı {to} adresine transfer et",
-  factPage:
-    "Sayfa, imzalanan baytları kendisi çözer ve ne yaptıklarını söyler. Bir biçimi asla adresinden değil, yapısından tanır.",
+  factPageExample: "Token {token} için {amount} (temel birimle {base}) tutarı {to} adresine transfer et",
+  factPage: "Sayfa, imzalanan baytları kendisi çözer ve ne yaptıklarını söyler. Bir çağrıyı yapısından tanır; bir tokena ya da ağa ise yalnızca sayfaya gömülü bir tablodan, imzalanan zincir ve adrese göre ad verir.",
   factClaimTitle: "Beyan: istek sahibinin sözü",
   factClaim:
-    "Token sembolü, ondalık basamak sayısı, istek sahibinin kendine verdiği ad. Okuyabilmeniz için gösterilir; asla kontrol edilmez ve asla imzalanmaz.",
+    "İstek sahibinin kendi sözleriyle söylediği her şey; örneğin kendi adı ya da “25 USDC”. Okuyabilmeniz için gösterilir; asla kontrol edilmez ve asla imzalanmaz.",
   factOpaque:
     "Uzun bir `bytes` değişmezi gibi içerik gizleyebilecek bir değer **opak** olarak işaretlenir ve sayılır; böyle bir değeri imzalamak bir onay daha gerektirir.",
 
@@ -63,9 +89,11 @@ export const strings: Strings = {
   r1: "Bun aracının kendisi. Tekrarlanabilir derlemeler ve bağımsız yeniden derlemeler bunu ortaya çıkarabilir.",
   t2: "Sunucuda değiştirilen dosyalar",
   d2: "Hash'leriyle adlandırılan sürümler, Subresource Integrity; ayrıca istek sahibi sayfayı açmadan önce `H` değerini kontrol etmelidir.",
-  r2: "Tarayıcı bu kontrolden sonra sayfayı yeniden indirir ve bir web dağıtımı aradaki bir değişikliği fark edemez. Spesifikasyonu yazılmış ama henüz geliştirilmemiş tarayıcı uzantısı bundan etkilenmez.",
+  r2:
+    "Tarayıcı bu kontrolden sonra sayfayı yeniden indirir ve bir web dağıtımı aradaki bir değişikliği fark edemez. Baytları kurulumda sabitlenen tarayıcı uzantısı bundan etkilenmez.",
   t3: "Ele geçirilen alan adı",
-  r3: "Yeni sahip istediği sayfayı sunabilir ve o rpId için kayıtlı geçiş anahtarlarından imza isteyebilir. Yüksek değerli bir hesap için çözüm, rpId değeri sizin kontrol ettiğiniz bir alan adında olan tarayıcı uzantısıdır; ancak bu uzantının yalnızca spesifikasyonu var, kendisi henüz geliştirilmedi.",
+  r3:
+    "Yeni sahip istediği sayfayı sunabilir ve o rpId için kayıtlı geçiş anahtarlarından imza isteyebilir. Yüksek değerli bir hesap için çözüm, kendi dağıtımınız ya da tarayıcı uzantısı üzerinden, rpId değerini sizin kontrol ettiğiniz bir alan adına koymaktır.",
   t4: "Gösterilen ile imzalanan farklı",
   d4: "Sayfa sınamayı tam olarak gösterdiği değerlerden oluşturur.",
   t5: "Gösterilen ama anlaşılmayan",
@@ -84,24 +112,18 @@ export const strings: Strings = {
   r9: "AirKeys okuyamadığı bir hash'i imzalar; bu yüzden onunla konuşan sayfa güvendiğiniz bir sürüm olmalıdır.",
 
   // ---- demo ----
-  demoTitle: "Nasıl çalıştığını görün",
-  demoLead:
-    "Burada bu site cüzdan rolünü üstlenir. Bir istek oluşturur, imza sayfasının hash'ini kontrol eder, gerçek imza sayfasını postMessage kanalı üzerinden açar ve geri gelen yanıtı kontrol eder.",
+  demoTitle: "Bu site cüzdan rolünde. Sayfa gerçek.",
   demoTransfer: "Bir token transferini imzalayın",
-  demoTransferNote: "Zincir kimliği `8453` olan ağda bir Safe işlemi: token `0x8335…2913` için `25000000` temel birimlik bir `transfer` çağrısı. İsteğin kendi beyanları bunu 25 USDC olarak adlandırır ve imza sayfası bunu bir beyan olarak gösterir. Yalnızca imzalanır: hiçbir zincire hiçbir şey gönderilmez.",
   demoSignin: "Giriş yapın",
-  demoSigninNote: "Giriş yaparken olduğu gibi metin bir sınama. Hiçbir geçiş anahtarı belirtilmez: birini siz seçersiniz.",
   demoCreate: "Demo geçiş anahtarı oluşturun",
-  demoCreateNote:
-    "{rpId} alan adı için henüz geçiş anahtarınız yok mu? Önce bir tane oluşturun. Cihazınız onu diğer geçiş anahtarları gibi saklar; dilediğinizde oradan silebilirsiniz.",
+  demoNote: "Bu bir demo: hiçbir ağa gönderilmez ve buradaki geçiş anahtarları gerçek hesaplar için değildir.",
+  demoCreateNote: "{rpId} için geçiş anahtarınız yok mu?",
   demoVersionLabel: "İmza sayfası",
-  demoAccepts: "Bir cüzdan, kabul ettiği sürümlerin listesiyle birlikte dağıtılır. Bu demo, `releases.json` dosyasındaki en yeni sürümü kabul eder.",
   demoChecking: "{url} adresi indiriliyor ve SHA-256 değeri hesaplanıyor…",
-  demoHashOk: "`sign.html` dosyasının SHA-256 değeri `H` ile aynı: bu, demonun kabul ettiği sürüm.",
+  demoHashOk: "İmza sayfası kontrol edildi: bu demonun kabul ettiği sürüm.",
   demoHashBad: "İndirilen sayfanın SHA-256 değeri `H` değil, {got}. Demo bu sayfayı açmayacak.",
   demoHashError: "İmza sayfası indirilemedi: {error}",
   demoNoVersion: "İmza atabilen hiçbir sürüm `releases.json` dosyasında listelenmiyor; bu yüzden demonun açacağı bir şey yok.",
-  demoRefetch: "Tarayıcı sayfayı açarken bir kez daha indirir. Bir web dağıtımı, iki indirme arasındaki bir değişikliği fark edemez.",
   demoStepRequest: "İstek",
   demoExpect: "Bu site sınamayı kendisi hesapladı ve `expect` alanında gönderdi:",
   demoRequestJson: "İstek JSON",
@@ -160,17 +182,26 @@ export const strings: Strings = {
   verify2:
     "Tek betiğini ve tek stil sayfasını `sign.html` dosyası `integrity=\"sha256-…\"` özniteliğiyle yükler. Tarayıcı hash'i farklı olan hiçbir şeyi çalıştırmaz ve sayfanın kendi politikası her ağ isteğini yasaklar.",
   verify3Title: "Kaynaktan yeniden derleyin",
-  verify3: "Derleme tekrarlanabilir: aynı kaynak commit, `bun run build.ts` ve Bun {bun} sürümüyle derlendiğinde her makinede aynı `H` değerini verir. Kaynak kod henüz herkese açık değil; açıldığında, yeniden derlemek herkesin yapabileceği üçüncü kontrol olacak.",
+  verify3:
+    "Derleme tekrarlanabilir: aynı kaynak commit, `bun run build.ts` ve Bun {bun} sürümüyle derlendiğinde her makinede aynı `H` değerini verir. Kaynak kod henüz herkese açık değil; açıldığında, yeniden derlemek herkesin yapabileceği üçüncü kontrol olacak.",
   verifyHere: "“Burada hash hesapla” düğmesi bu sitenin sunduğu kodu çalıştırır. Yukarıdaki komutlar çalıştırmaz.",
+  siteNoThirdParty: "Bu sitenin sunduğu dosyalar başka hiçbir sunucudan bir şey yüklemez.",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "Beş dakikada entegre edin",
-  devLead:
-    "Cüzdanınız, sözleşmenin kontrol edeceği sınamayı zaten hesaplıyor. İmza sayfasına o sınamanın tarifini ve beklediğiniz değeri gönderin.",
+  devLead: "Cüzdanınız, sözleşmenin kontrol edeceği sınamayı zaten hesaplıyor. İmza sayfasına o sınamanın tarifini ve beklediğiniz değeri gönderin.",
+  devOwn:
+    "signthis.dev bir tanıtımdır. Gerçek hesaplar için [sayfayı kendi alan adınızda yayınlayın](doc:deploy) ya da Chrome uzantısını bu depodan derleyip yükleyin: varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır, denetlediğiniz herhangi bir alan adını da `rpId` olarak kabul eder. Bir geçiş anahtarı ait olduğu alan adına bağlıdır.",
+  ruleLabel: "Protokolün tamamı tek bir kuraldır",
+  rule: "İstek, sınamanın (challenge) nelerden oluştuğunu söyler. Sayfa her parçayı gösterir, sınamayı kendisi oluşturur ve yalnızca onu imzalar.",
+  devForTitle: "Kimler için",
+  devFor:
+    "Ethereum akıllı sözleşme hesapları geçiş anahtarlarıyla imzalanan cüzdanlar ve uygulamalar. Sayfa hiçbir hesabı ya da imza algoritmasını önceden bilmez: bunlar istekle birlikte gelir.",
   dev1Title: "İsteği yazın",
   dev1: "Tarif, sınamanın nelerden oluştuğunu söyler; `expect` alanı sizin hesapladığınız sınamadır. Buradaki örnek, metin bir sınamayla giriş.",
   dev2Title: "Gönderin",
-  dev2: "Sayfayı `#ch=post` ekiyle açın, `ready` mesajını bekleyin ve isteği bir dize olarak gönderin. Yerel bir uygulama ise isteği adrese koyar: `#r=<base64url(request)>`.",
+  dev2:
+    "Sayfayı `#ch=post` ekiyle açın, `ready` mesajını bekleyin ve isteği bir dize olarak gönderin. Yerel bir uygulama ise isteği adrese koyar: `#r=<base64url(request)>`.",
   dev3Title: "Yanıtı okuyun",
   dev3: "Yanıt; isteğin `id` alanını, istek baytlarının SHA-256 değerini ve doğrulayıcının (authenticator) çıktısını değiştirmeden taşır.",
   dev4Title: "Doğrulayın",
@@ -183,34 +214,16 @@ export const strings: Strings = {
   docsTitle: "Spesifikasyon",
   docsLanguages: "Belgeler İngilizce ve Basitleştirilmiş Çince yazılmıştır; bağlantılar İngilizce sürümü açar.",
   docSpecName: "Protokol",
-  docSpec: "İstek, tarif, sayfanın gösterdikleri ve reddettikleri, ve yanıt.",
   docChannelsName: "Kanallar",
-  docChannels: "Bir isteğin sayfaya nasıl ulaştığı ve yanıtın nasıl döndüğü: URL, postMessage, Lumen Code.",
   docDeployName: "Dağıtım",
-  docDeploy: "Yayımlama, bütünlük, rpId ve tehdit tablosu.",
   docExamplesName: "Örnekler",
-  docExamples: "Gerçek cüzdan işlemleri için tarifler.",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "Güvenlik anahtarı olarak kullanılan soğuk bir imzalayıcı.",
+  docTokensName: "Tokenlar",
 
-  // ---- AirKeys ----
-  airTitle: "Hiç internete bağlanmayan bir telefon, güvenlik anahtarınız olarak",
-  airLead:
-    "AirKeys, telefonda çalışan soğuk bir imzalayıcıdır. SignThis açısından bir YubiKey gibi bir güvenlik anahtarıdır. Tek fark bağlantıdadır: USB yerine kamerayla çekilen hareketli kodlar (Lumen Code).",
-  air1: "Anahtar, kurtarma ifadesinden ve bir takma addan hesaplanır. Telefon, ifade dışında hiçbir şey saklamaz.",
-  air2: "Her işlem iki taramadan oluşur: önce telefon kamerasıyla sayfayı okur, sonra sayfa telefonu okur.",
-  air3: "Telefon, siteyi ve hash'in ilk hanelerini gösterir. Bunları sayfayla karşılaştırır, sonra onaylarsınız.",
-  airTrust:
-    "Her güvenlik anahtarı gibi AirKeys de okuyamadığı bir hash'i imzalar. Neyin imzalanacağına imza sayfası karar verir; bu yüzden imza sayfası güvendiğiniz bir sürüm olmalıdır.",
-  airRead: "AirKeys nasıl çalışır",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1 bir taslaktır.",
-  footerNoThirdParty: "Bu sitenin sunduğu dosyalar başka hiçbir sunucudan bir şey yüklemez.",
-  docHome: "SignThis ana sayfası",
   docContents: "İçindekiler",
-  docOtherLanguage: "Diğer dil",
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["navDemo", "docAirkeysName"];
+export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels"];

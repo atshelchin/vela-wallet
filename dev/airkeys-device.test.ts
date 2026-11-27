@@ -108,7 +108,7 @@ describe("page ↔ simulated AirKeys", () => {
     expect(suggestionNote("\u212a", "k")).toEqual({ kind: "unusable" });
   });
 
-  test("the phone refuses what AIRKEYS.md says it refuses", async () => {
+  test("the phone refuses what AirKeys PROTOCOL §9.2 and §9.5 say it refuses", async () => {
     const base = { airkeys: 1, type: "passkey", id: "ab".repeat(16), method: "get", rpId: RP, clientDataHash: "11".repeat(32) };
     const read = (m: object) => readMessage(utf8Encode(JSON.stringify(m)));
     const reason = (fn: () => unknown) => {
@@ -140,7 +140,7 @@ describe("page ↔ simulated AirKeys", () => {
     for (const typed of ["Alice", " alice", "alice ", "ali ce", "ali-ce", "ali_ce", "alicé", "", "a".repeat(33), "ali\u0000ce"]) {
       expect(`${JSON.stringify(typed)}: ${reason(() => choosePasskey(create2, typed, typed))}`).toBe(`${JSON.stringify(typed)}: not_a_nickname`);
     }
-    // AIRKEYS.md §6: ids of 18 bytes only, none repeated; an 18-byte id of an unknown algorithm is ignored.
+    // AirKeys PROTOCOL §9.5: ids of 18 bytes only, none repeated; an 18-byte id of an unknown algorithm is not refused but cannot answer.
     expect(reason(() => read({ ...base, credentials: ["cd".repeat(32)] }))).toBe("bad_credentials");
     expect(reason(() => read({ ...base, credentials: [bytesToHex(one).slice(2), bytesToHex(one).slice(2)] }))).toBe("repeated_credential");
     expect(whatToAsk(read({ ...base, credentials: [`0008${"cd".repeat(16)}`] }))).toEqual({ kind: "cannot", reason: "no_airkeys_credential" });

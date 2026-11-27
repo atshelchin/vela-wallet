@@ -4,32 +4,60 @@ import type { Key, Strings } from "./types.ts";
 
 export const strings: Strings = {
   // ---- document ----
-  title: "SignThis — trang ký bằng khóa truy cập mà bạn có thể tự kiểm tra",
+  title: "SignThis — chỉ ký những gì bạn thấy",
   description:
     "SignThis là trang ký cho tài khoản hợp đồng thông minh trên Ethereum có người ký là một khóa truy cập. Trang hiển thị mọi thành phần của nội dung được ký, tự dựng challenge và chỉ ký đúng challenge đó.",
   skip: "Chuyển đến nội dung chính",
   navDemo: "Bản demo",
+  navSecurity: "Bảo mật",
   navVersions: "Phiên bản",
   navDevelopers: "Nhà phát triển",
   navDocs: "Đặc tả",
   language: "Ngôn ngữ",
   noscript: "Bản demo và danh sách phiên bản cần JavaScript. Mọi phần khác trên trang này vẫn hoạt động khi không có JavaScript.",
 
-  // ---- the first screen ----
-  heroTitle: "Trang ký bằng khóa truy cập mà bạn có thể tự kiểm tra",
-  heroLead:
-    "SignThis là trang nơi khóa truy cập ký cho một tài khoản hợp đồng thông minh trên Ethereum. Trang hiển thị mọi thành phần của nội dung được ký, và các byte của trang được công bố để ai cũng có thể kiểm tra.",
-  ruleLabel: "Toàn bộ giao thức là một quy tắc",
-  rule: "Yêu cầu cho biết challenge được tạo từ những gì. Trang hiển thị mọi thành phần, tự dựng challenge và chỉ ký đúng challenge đó.",
-  heroForTitle: "Dành cho",
-  heroFor:
-    "Các ví và ứng dụng có tài khoản hợp đồng thông minh được ký bằng khóa truy cập. Trang không biết trước tài khoản, hợp đồng hay thuật toán chữ ký nào: tất cả đều nằm trong yêu cầu.",
-  heroAgainstTitle: "Chống lại",
-  heroAgainst: "Thư viện phụ thuộc bị đầu độc, việc ký những gì bạn không nhìn thấy, và tệp bị tráo — dù trên web, việc tráo tệp giữa lần kiểm tra của ví và lần tải của trình duyệt sẽ không bị phát hiện.",
-  heroRemainsTitle: "Không chống được",
-  heroRemains: "Tên miền bị chiếm quyền, và người dùng tự chấp nhận một giao dịch độc hại đã được hiển thị rõ ràng.",
-  heroTry: "Dùng thử",
-  heroRead: "Đọc đặc tả",
+  // ---- the homepage ----
+  heroTitle: "Thấy rõ điều bạn ký. **Chỉ ký đúng điều đó.**",
+  heroHint: "Đổi một chữ số. Dấu vân tay đổi theo.",
+  heroTry: "Ký thật một lần",
+  heroDevelopers: "Dành cho nhà phát triển",
+  slipLabel: "Mẫu thử. Nó không ký gì cả.",
+  slipAction: "Gửi token",
+  slipAmount: "Số lượng",
+  slipLess: "Bớt một đơn vị",
+  slipMore: "Thêm một đơn vị",
+  slipUnit: "tính theo đơn vị nhỏ nhất của token",
+  slipTo: "Đến",
+  slipFlip: "Đổi một ký tự",
+  slipToken: "Token",
+  slipClaim: "Bên yêu cầu nói “{claim}”",
+  slipUnchecked: "chưa kiểm tra",
+  slipDiffers: "khác với nội dung được ký",
+  slipFingerprint: "Dấu vân tay",
+  slipWas: "trước là {fingerprint}",
+  slipReset: "Đặt lại như cũ",
+  slipAnnounce: "Dấu vân tay mới: {fingerprint}",
+  slipInvalid: "Không có dấu vân tay: số lượng không phải số nguyên hợp lệ.",
+  statement: "Trang hiển thị mọi phần, **tự dựng các byte**, và chỉ ký đúng những byte đó.",
+  hashLine: "Được đặt tên theo chính mã băm của nó, nên ví có thể kiểm tra trước khi mở.",
+  hashHow: "Cách kiểm tra",
+  airLine: "AirKeys: một chiếc điện thoại không bao giờ lên mạng ký qua camera, bằng những mã như thế này.",
+  codeAlt: "Một Lumen Code mang dòng chữ “{text}”",
+  ownDemo: "bản demo",
+  ownLine: "Khóa truy cập nghe theo tên miền của nó: ai quản lý tên miền thì người đó cung cấp trang yêu cầu nó ký.",
+  ownDeploy: "Tên miền của riêng bạn",
+  ownDeployNote: ": triển khai trang ở đó.",
+  ownExtension: "Tiện ích Chrome",
+  ownExtensionNote: " (dựng từ kho mã này): mặc định dùng `getvela.app` của Vela Wallet, và nhận bất kỳ tên miền nào bạn kiểm soát.",
+  cardSpec: "Yêu cầu, công thức, câu trả lời",
+  cardChannels: "URL, postMessage, Lumen Code",
+  cardDeploy: "Công bố, toàn vẹn, mối đe dọa",
+  cardExamples: "Thao tác ví thực tế",
+  cardTokens: "Mạng và token mà trang biết",
+  cardVersions: "Mọi phiên bản theo mã băm",
+
+  // ---- the security page ----
+  securityLead: "Trang ký hiển thị gì, chặn được gì và không chặn được gì, và cách tự kiểm tra một phiên bản.",
 
   // ---- fact or claim ----
   factTitle: "Mỗi dòng là một sự thật hoặc một tuyên bố",
@@ -38,15 +66,13 @@ export const strings: Strings = {
   tagPage: "trang",
   tagClaim: "tuyên bố",
   factSignedTitle: "Sự thật: một phần nội dung bạn ký",
-  factSigned:
-    "Tên kiểu EIP-712, tên trường, domain và mọi giá trị đều được băm vào challenge. Chỉ cần đổi một thứ, hợp đồng sẽ từ chối chữ ký.",
+  factSigned: "Tên kiểu EIP-712, tên trường, domain và mọi giá trị đều được băm vào challenge. Chỉ cần đổi một thứ, hợp đồng sẽ từ chối chữ ký.",
   factPageTitle: "Sự thật: do trang tự tính ra",
-  factPageExample: "Chuyển {amount} (đơn vị cơ sở) token {token} đến địa chỉ {to}",
-  factPage:
-    "Trang tự giải mã các byte được ký và cho biết chúng làm gì. Trang nhận ra một dạng lệnh qua cấu trúc của nó, không bao giờ qua địa chỉ.",
+  factPageExample: "Chuyển {amount} ({base} theo đơn vị cơ sở) token {token} đến địa chỉ {to}",
+  factPage: "Trang tự giải mã các byte được ký và cho biết chúng làm gì. Trang nhận ra một lệnh gọi qua cấu trúc của nó, và chỉ gọi tên token hay mạng từ một bảng có sẵn trong trang, theo chuỗi và địa chỉ được ký.",
   factClaimTitle: "Tuyên bố: lời của bên yêu cầu",
   factClaim:
-    "Ký hiệu token, số chữ số thập phân, tên mà bên yêu cầu tự đặt cho mình. Được hiển thị để bạn đọc, nhưng không bao giờ được kiểm tra và không bao giờ được ký.",
+    "Mọi điều bên yêu cầu nói bằng lời của mình, chẳng hạn tên của chính họ hay “25 USDC”. Được hiển thị để bạn đọc, nhưng không bao giờ được kiểm tra và không bao giờ được ký.",
   factOpaque:
     "Giá trị có thể che giấu nội dung, chẳng hạn một giá trị `bytes` dài, được đánh dấu là **không đọc được** và được đếm; muốn ký giá trị đó cần xác nhận thêm một lần.",
 
@@ -63,14 +89,17 @@ export const strings: Strings = {
   r1: "Chính Bun. Bản dựng tái lập được và các lần dựng lại độc lập có thể phát hiện điều này.",
   t2: "Tệp bị thay trên máy chủ",
   d2: "Phiên bản được đặt tên theo mã băm, Subresource Integrity, và bên yêu cầu nên kiểm tra giá trị `H` trước khi mở trang.",
-  r2: "Trình duyệt tải lại trang sau lần kiểm tra đó, và một bản triển khai web không thể phát hiện việc tráo tệp xảy ra ở giữa. Tiện ích trình duyệt, đã có đặc tả nhưng chưa được xây dựng, không gặp vấn đề này.",
+  r2:
+    "Trình duyệt tải lại trang sau lần kiểm tra đó, và một bản triển khai web không thể phát hiện việc tráo tệp xảy ra ở giữa. Tiện ích trình duyệt, có các byte cố định từ lúc cài, không gặp vấn đề này.",
   t3: "Tên miền bị chiếm quyền",
-  r3: "Chủ mới có thể phục vụ bất kỳ trang nào và yêu cầu các khóa truy cập của rpId đó ký. Với tài khoản giá trị cao, giải pháp là tiện ích trình duyệt với rpId nằm trên một tên miền bạn kiểm soát, nhưng tiện ích này mới có đặc tả và chưa được xây dựng.",
+  r3:
+    "Chủ mới có thể phục vụ bất kỳ trang nào và yêu cầu các khóa truy cập của rpId đó ký. Với tài khoản giá trị cao, giải pháp là đặt rpId trên một tên miền bạn kiểm soát, qua bản triển khai của riêng bạn hoặc tiện ích trình duyệt.",
   t4: "Thứ được hiển thị không phải thứ được ký",
   d4: "Trang dựng challenge từ chính những giá trị mà nó hiển thị.",
   t5: "Được hiển thị nhưng không hiểu được",
   d5: "Dấu “không đọc được”, và những dạng lệnh mà trang nhận ra và mô tả.",
-  r5: "Dạng lệnh chưa được nhận ra vẫn hiển thị đầy đủ nhưng không được giải thích, còn giá trị không đọc được chỉ được đánh dấu, không được giải mã. Bạn có thể nhờ một trình giải thích.",
+  r5:
+    "Dạng lệnh chưa được nhận ra vẫn hiển thị đầy đủ nhưng không được giải thích, còn giá trị không đọc được chỉ được đánh dấu, không được giải mã. Bạn có thể nhờ một trình giải thích.",
   t6: "Trang giả mạo dùng trang ký thật",
   d6: "Trang hiển thị nội dung được ký và nguồn gốc (origin) mà trình duyệt đã xác minh.",
   r6: "Người dùng vẫn có thể chấp nhận một giao dịch độc hại đã được hiển thị rõ ràng.",
@@ -84,24 +113,18 @@ export const strings: Strings = {
   r9: "AirKeys ký một mã băm mà nó không đọc được, nên trang giao tiếp với nó phải là một phiên bản bạn tin cậy.",
 
   // ---- demo ----
-  demoTitle: "Xem cách hoạt động",
-  demoLead:
-    "Ở đây, trang web này đóng vai ví. Nó tạo một yêu cầu, kiểm tra mã băm của trang ký, mở trang ký thật qua kênh postMessage, rồi kiểm tra câu trả lời gửi về.",
+  demoTitle: "Trang web này đóng vai ví. Trang ký là thật.",
   demoTransfer: "Ký một lệnh chuyển token",
-  demoTransferNote: "Một thao tác Safe trên chuỗi `8453`: lệnh `transfer` chuyển `25000000` đơn vị cơ sở của token `0x8335…2913`. Theo tuyên bố của chính yêu cầu, đó là 25 USDC, và trang ký hiển thị điều này như một tuyên bố. Thao tác chỉ được ký: không có gì được gửi lên chuỗi nào.",
   demoSignin: "Đăng nhập",
-  demoSigninNote: "Một challenge dạng văn bản, giống như khi đăng nhập. Không chỉ định khóa truy cập nào: bạn tự chọn.",
   demoCreate: "Tạo khóa truy cập demo",
-  demoCreateNote:
-    "Chưa có khóa truy cập cho tên miền {rpId}? Hãy tạo một khóa trước. Thiết bị của bạn lưu nó như mọi khóa truy cập khác, và bạn có thể xóa nó ở đó.",
+  demoNote: "Đây là bản demo: không gửi lên chuỗi nào, và khóa truy cập ở đây không dành cho tài khoản thật.",
+  demoCreateNote: "Chưa có khóa truy cập cho {rpId}?",
   demoVersionLabel: "Trang ký",
-  demoAccepts: "Ví phát hành kèm danh sách các phiên bản mà nó chấp nhận. Bản demo này chấp nhận phiên bản mới nhất trong tệp `releases.json`.",
   demoChecking: "Đang tải {url} và tính SHA-256…",
-  demoHashOk: "SHA-256 của tệp `sign.html` là `H`: đây là phiên bản mà bản demo chấp nhận.",
+  demoHashOk: "Đã kiểm tra trang ký: đây là phiên bản mà bản demo này chấp nhận.",
   demoHashBad: "SHA-256 của trang vừa tải là {got}, không phải `H`. Bản demo sẽ không mở trang này.",
   demoHashError: "Không tải được trang ký: {error}",
   demoNoVersion: "Tệp `releases.json` không liệt kê phiên bản nào có thể ký, nên bản demo không có gì để mở.",
-  demoRefetch: "Trình duyệt tải trang thêm một lần khi mở nó. Một bản triển khai web không thể phát hiện việc tráo tệp giữa hai lần tải.",
   demoStepRequest: "Yêu cầu",
   demoExpect: "Trang web này đã tự tính challenge và gửi nó dưới dạng `expect`:",
   demoRequestJson: "JSON của yêu cầu",
@@ -160,15 +183,24 @@ export const strings: Strings = {
   verify2:
     "Tệp `sign.html` tải tệp script duy nhất và tệp stylesheet duy nhất của nó với thuộc tính `integrity=\"sha256-…\"`. Trình duyệt không chạy bất cứ thứ gì có mã băm khác, và chính sách của trang cấm mọi yêu cầu mạng.",
   verify3Title: "Dựng lại từ mã nguồn",
-  verify3: "Bản dựng tái lập được: cùng một commit mã nguồn, dựng bằng `bun run build.ts` với Bun {bun}, cho ra cùng giá trị `H` trên mọi máy. Mã nguồn chưa được công khai; khi đã công khai, việc dựng lại sẽ là bước kiểm tra thứ ba mà ai cũng làm được.",
+  verify3:
+    "Bản dựng tái lập được: cùng một commit mã nguồn, dựng bằng `bun run build.ts` với Bun {bun}, cho ra cùng giá trị `H` trên mọi máy. Mã nguồn chưa được công khai; khi đã công khai, việc dựng lại sẽ là bước kiểm tra thứ ba mà ai cũng làm được.",
   verifyHere: "Nút “Băm tại đây” chạy mã do trang web này cung cấp. Các lệnh ở trên thì không.",
+  siteNoThirdParty: "Các tệp mà trang web này cung cấp không tải gì từ máy chủ khác.",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "Tích hợp trong năm phút",
-  devLead:
-    "Ví của bạn vốn đã tính challenge mà hợp đồng sẽ kiểm tra. Hãy gửi cho trang ký công thức của challenge đó và giá trị bạn mong đợi.",
+  devLead: "Ví của bạn vốn đã tính challenge mà hợp đồng sẽ kiểm tra. Hãy gửi cho trang ký công thức của challenge đó và giá trị bạn mong đợi.",
+  devOwn:
+    "signthis.dev chỉ là bản trình diễn. Với tài khoản thật, hãy [triển khai trang trên tên miền của riêng bạn](doc:deploy), hoặc dựng tiện ích Chrome từ kho mã này rồi tải vào: mặc định dùng `getvela.app` của Vela Wallet, và nhận làm `rpId` bất kỳ tên miền nào bạn kiểm soát. Khóa truy cập nghe theo tên miền mà nó thuộc về.",
+  ruleLabel: "Toàn bộ giao thức là một quy tắc",
+  rule: "Yêu cầu cho biết challenge được tạo từ những gì. Trang hiển thị mọi thành phần, tự dựng challenge và chỉ ký đúng challenge đó.",
+  devForTitle: "Dành cho",
+  devFor:
+    "Các ví và ứng dụng có tài khoản hợp đồng thông minh trên Ethereum được ký bằng khóa truy cập. Trang không biết trước tài khoản hay thuật toán chữ ký nào: tất cả đều nằm trong yêu cầu.",
   dev1Title: "Viết yêu cầu",
-  dev1: "Công thức cho biết challenge được tạo từ những gì; `expect` là challenge bạn đã tính. Ví dụ ở đây là đăng nhập bằng một challenge dạng văn bản.",
+  dev1:
+    "Công thức cho biết challenge được tạo từ những gì; `expect` là challenge bạn đã tính. Ví dụ ở đây là đăng nhập bằng một challenge dạng văn bản.",
   dev2Title: "Gửi yêu cầu",
   dev2: "Mở trang với `#ch=post`, chờ `ready`, rồi gửi yêu cầu dưới dạng chuỗi. Ứng dụng gốc thì đặt yêu cầu vào địa chỉ: `#r=<base64url(request)>`.",
   dev3Title: "Đọc câu trả lời",
@@ -183,34 +215,16 @@ export const strings: Strings = {
   docsTitle: "Đặc tả",
   docsLanguages: "Các tài liệu được viết bằng tiếng Anh và tiếng Trung giản thể; các liên kết mở bản tiếng Anh.",
   docSpecName: "Giao thức",
-  docSpec: "Yêu cầu, công thức, những gì trang hiển thị và từ chối, và câu trả lời.",
   docChannelsName: "Kênh",
-  docChannels: "Cách yêu cầu đến được trang và câu trả lời quay về: URL, postMessage, Lumen Code.",
   docDeployName: "Triển khai",
-  docDeploy: "Công bố, tính toàn vẹn, rpId và bảng mối đe dọa.",
   docExamplesName: "Ví dụ",
-  docExamples: "Công thức cho các thao tác ví thực tế.",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "Một thiết bị ký ngoại tuyến dùng làm khóa bảo mật.",
+  docTokensName: "Token",
 
-  // ---- AirKeys ----
-  airTitle: "Một chiếc điện thoại không bao giờ lên mạng, làm khóa bảo mật của bạn",
-  airLead:
-    "AirKeys là thiết bị ký ngoại tuyến chạy trên điện thoại. Với SignThis, nó là một khóa bảo mật, giống như YubiKey. Chỉ có đường truyền là khác: các mã động được camera quay lại (Lumen Code) thay cho USB.",
-  air1: "Khóa được tính từ cụm từ khôi phục và một biệt danh. Điện thoại không lưu gì ngoài cụm từ khôi phục.",
-  air2: "Mỗi thao tác gồm hai lần quét: điện thoại quay trang, rồi trang quay điện thoại.",
-  air3: "Điện thoại hiển thị trang web và các chữ số đầu của mã băm. Bạn so sánh chúng với trang ký, rồi xác nhận.",
-  airTrust:
-    "Như mọi khóa bảo mật, AirKeys ký một mã băm mà nó không đọc được. Trang ký quyết định nội dung được ký, nên đó phải là một phiên bản bạn tin cậy.",
-  airRead: "Cách AirKeys hoạt động",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1 là bản nháp.",
-  footerNoThirdParty: "Các tệp mà trang web này cung cấp không tải gì từ máy chủ khác.",
-  docHome: "Trang chủ SignThis",
   docContents: "Mục lục",
-  docOtherLanguage: "Ngôn ngữ khác",
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["docAirkeysName"];
+export const sameAsEnglish: readonly Key[] = ["slipToken", "cardChannels"];

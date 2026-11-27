@@ -27,7 +27,10 @@ const kinds = (lines: Line[]) => lines.map((line) => (line.kind === "call" ? `ca
 describe("the substance behind the wrappers", () => {
   test("an ERC-20 transfer in a SafeOp: one line, the fee, the expiry", () => {
     const r = readingOf(view("vela/safeop-erc20-send"));
-    expect(r.wrappers).toEqual([{ kind: "SafeOp", account: "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe", chainId: "8453" }]);
+    expect(r.wrappers).toEqual([
+      { kind: "SafeOp", account: "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe", chainId: "8453", network: { name: "Base", coin: { symbol: "ETH", decimals: 18 } } },
+    ]);
+    expect(r.coin).toEqual({ symbol: "ETH", decimals: 18 });
     expect(r.substance.kind).toBe("actions");
     if (r.substance.kind !== "actions") return;
     expect(r.substance.lines).toHaveLength(1);
@@ -299,7 +302,10 @@ describe("other accounts, and calls found inside a hash", () => {
   test("an ERC-7579 call type the page does not read is a call it cannot read, and is counted", () => {
     const { r } = read(userOp(kernel(`0xfe${"00".repeat(31)}`, [{ type: "address", value: TOKEN }, { type: "bytes", value: transfer("3") }])));
     if (r.substance.kind !== "actions") throw new Error("not actions");
-    expect(r.substance.lines).toEqual([{ kind: "unread", to: null, value: null, bytes: 196, opaque: false }]);
+    expect(r.substance.lines).toMatchObject([{ kind: "unread", to: null, value: null, bytes: 196, opaque: false }]);
+    // The call as the request wrote it, so the first screen can name its function.
+    const line = r.substance.lines[0]!;
+    expect(line.kind === "unread" && line.written?.function).toEqual({ text: "execute(bytes32,bytes)", source: "page" });
     expect(unreadCalls(r.substance.lines)).toBe(1);
   });
 

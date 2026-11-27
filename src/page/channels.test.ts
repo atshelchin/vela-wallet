@@ -109,8 +109,8 @@ describe("URL channel", () => {
   test("bad base64url, bad deflate, too large", async () => {
     expect(await readUrlRequest("Zh", false)).toEqual({ error: "bad_base64url" });
     expect(await readUrlRequest(base64urlEncode(text("not deflate at all")), true)).toEqual({ error: "bad_deflate" });
-    expect(await readUrlRequest(base64urlEncode(new Uint8Array(256 * 1024 + 1)), false)).toEqual({ error: "too_large" });
-    const bomb = await deflate(new Uint8Array(256 * 1024 + 1));
+    expect(await readUrlRequest(base64urlEncode(new Uint8Array(1024 * 1024 + 1)), false)).toEqual({ error: "too_large" });
+    const bomb = await deflate(new Uint8Array(1024 * 1024 + 1));
     expect(bomb.length).toBeLessThan(2000);
     expect(await readUrlRequest(base64urlEncode(bomb), true)).toEqual({ error: "too_large" });
   });

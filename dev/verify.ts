@@ -21,7 +21,7 @@ async function verifyEs256(spkiHex: string, signedData: Uint8Array, derHex: stri
 function lowSCheck(derHex: string): Check {
   const raw = derToRaw(hexToBytes(derHex));
   const s = BigInt(bytesToHex(raw.slice(32)));
-  return { name: "signature is low-S (AIRKEYS.md §4)", ok: null, detail: s <= N / 2n ? "yes" : "no (high S)" };
+  return { name: "signature is low-S (AirKeys PROTOCOL §9.3)", ok: null, detail: s <= N / 2n ? "yes" : "no (high S)" };
 }
 
 /** The SPKI of an EC2 P-256 COSE key (RFC 9053). */

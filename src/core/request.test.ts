@@ -68,10 +68,10 @@ function accepts(input: Uint8Array | object, rpId = RP): Prepared {
 // ---- size, UTF-8, JSON ----
 
 describe("size", () => {
-  test("exactly 256 KiB is accepted", () => {
+  test("exactly 1 MiB is accepted", () => {
     const base = JSON.stringify(getRequest());
     const data = bytes(base + " ".repeat(MAX_REQUEST_BYTES - base.length));
-    expect(data.length).toBe(256 * 1024);
+    expect(data.length).toBe(1024 * 1024);
     expect(accepts(data).requestHash).toBe(sha256Hex(data));
   });
 

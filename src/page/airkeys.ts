@@ -1,9 +1,9 @@
-// AirKeys as an authenticator (AIRKEYS.md): the page is the WebAuthn client, AirKeys the
+// AirKeys as an authenticator (CHANNELS.md §3.2; the phone and the messages: AirKeys PROTOCOL §9): the page is the WebAuthn client, AirKeys the
 // authenticator, Lumen Code the transport. Pure functions of plain data; no DOM, no camera.
 //
-//   airkeysOffer       can this request be answered by AirKeys, which credential ids go to it, the mark
+//   airkeysOffer       would the phone take this request, which credential ids go to it, the mark
 //   clientDataJSON     the bytes a browser would build (WebAuthn L3 §5.8.1.1), origin = the page's
-//   airkeysMessage     page → AirKeys, `airkeys-passkey.json` (AIRKEYS.md §2)
+//   airkeysMessage     page → AirKeys, `airkeys-passkey.json` (AirKeys PROTOCOL §9.2)
 //   checkReply         AirKeys → page, `airkeys-passkey-signed.json`, read strictly
 //   airkeysAnswer      the answer of SPEC §6; for `create` a `packed` self-attestation object
 //
@@ -31,7 +31,7 @@ export const MESSAGE_FILE = "airkeys-passkey.json";
 export const REPLY_FILE = "airkeys-passkey-signed.json";
 /** CHANNELS.md §3: the page drops a received file over 64 KiB. */
 export const MAX_REPLY_BYTES = 64 * 1024;
-/** AIRKEYS.md §1: n (2 bytes) ‖ the first 16 bytes of SHA-256(nickname). */
+/** AirKeys PROTOCOL §9.1: n (2 bytes) ‖ the first 16 bytes of SHA-256(nickname). */
 export const CREDENTIAL_ID_BYTES = 18;
 
 // Sane upper bounds for the reply's byte strings. They leave room for a later, larger algorithm
@@ -70,21 +70,51 @@ export interface AirKeysOffer {
   mark: string | null;
 }
 
-/** True for a credential id AirKeys could have made: 18 bytes (AIRKEYS.md §1). */
+/** True for a credential id AirKeys could have made: 18 bytes (AirKeys PROTOCOL §9.1). */
 export function isAirKeysCredential(idHex: string): boolean {
   return idHex.length === 2 + 2 * CREDENTIAL_ID_BYTES;
 }
 
+/** AirKeys version 1 has one algorithm, ES256 (COSE −7); an id names it in its first two bytes, `0007`. */
+const ES256 = -7;
+const ES256_ID_PREFIX = "0x0007";
+
+/** True for an AirKeys credential id of an algorithm this phone has, ES256 (AirKeys PROTOCOL §9.1, §9.5 rule 4). */
+export function isEs256Credential(idHex: string): boolean {
+  return isAirKeysCredential(idHex) && idHex.startsWith(ES256_ID_PREFIX);
+}
+
+/** A label of a domain name: 1–63 lowercase ASCII letters, digits and hyphens, no hyphen at either end. */
+const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
 /**
- * What goes to AirKeys for this request, or null when AirKeys cannot answer it: a `get` that
- * names credentials, none of them of the AirKeys form.
+ * The phone's rule for the rpId (AirKeys PROTOCOL §9.2, §9.5 rule 2): 1–253 bytes, a domain
+ * name of such labels whose last label is not all digits (so no IP address).
+ */
+export function isAirKeysRpId(rpId: string): boolean {
+  if (rpId.length < 1 || rpId.length > 253) return false;
+  const labels = rpId.split(".");
+  return labels.every((label) => DOMAIN_LABEL.test(label)) && !/^[0-9]+$/.test(labels.at(-1)!);
+}
+
+/**
+ * What goes to AirKeys for this request, or null when the phone would refuse it or could not
+ * answer (AirKeys PROTOCOL §9.5): an rpId that is not a domain name by the phone's rule; a
+ * `create` whose `algs` lacks −7 (ES256, the only algorithm of AirKeys version 1); a `get` that
+ * names credentials, none of them of the AirKeys form, or all of those of another algorithm.
  */
 export function airkeysOffer(p: Prepared): AirKeysOffer | null {
-  if (p.method === "create" || p.credentials === undefined) {
+  if (!isAirKeysRpId(p.rpId)) {
+    return null;
+  }
+  if (p.method === "create") {
+    return (p.algs ?? [ES256]).includes(ES256) ? { mark: null } : null;
+  }
+  if (p.credentials === undefined) {
     return { mark: null };
   }
   const ids = p.credentials.map((c) => c.id).filter(isAirKeysCredential);
-  if (ids.length === 0) {
+  if (!ids.some(isEs256Credential)) {
     return null;
   }
   const credentials = [...new Set(ids.map((id) => id.slice(2)))];
@@ -132,14 +162,14 @@ export function clientDataJSON(method: "create" | "get", challenge: Uint8Array, 
 export interface AirKeysRequest {
   clientDataJSON: Uint8Array;
   clientDataHash: Uint8Array;
-  /** The message object, in the member order of AIRKEYS.md §2. */
+  /** The message object, in the member order of AirKeys PROTOCOL §9.2. */
   message: Record<string, unknown>;
   /** UTF-8 of the message: the content of airkeys-passkey.json. */
   bytes: Uint8Array;
 }
 
 /**
- * The message of AIRKEYS.md §2 for a prepared request. `id` is the request's id without 0x, so
+ * The `passkey` message (AirKeys PROTOCOL §9.2) for a prepared request, filled as CHANNELS.md §3.2 step 2. `id` is the request's id without 0x, so
  * the reply names the request it answers.
  */
 export function airkeysMessage(p: Prepared, offer: AirKeysOffer, origin: string): AirKeysRequest {
@@ -187,7 +217,7 @@ export type ReplyCheck = { kind: "reply"; reply: AirKeysReply } | { kind: "other
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-/** Reads a received Lumen Code file as AirKeys' reply to `p` (AIRKEYS.md §2), strictly. */
+/** Reads a received Lumen Code file as AirKeys' reply to `p` (AirKeys PROTOCOL §9.3), strictly (CHANNELS.md §3.2 step 4). */
 export function checkReply(p: Prepared, offer: AirKeysOffer, name: string, bytes: Uint8Array): ReplyCheck {
   // AirKeys PROTOCOL §2: a receiver decides by the content, not by the file name.
   void name;
@@ -273,7 +303,7 @@ export function airkeysAnswer(p: Prepared, signer: Signer, client: Uint8Array, r
       authenticatorData: reply.authenticatorData,
       clientDataJSON: client,
       signature: reply.signature,
-      // AirKeys stores no user handle (AIRKEYS.md §5).
+      // AirKeys stores no user handle (AirKeys PROTOCOL §9.8).
       userHandle: null,
       attachment: "cross-platform",
     };
@@ -291,7 +321,7 @@ export function airkeysAnswer(p: Prepared, signer: Signer, client: Uint8Array, r
     // No WebAuthn transport names a camera; an empty list means "unknown", which is true.
     transports: [],
     attachment: "cross-platform",
-    // An AirKeys passkey is found by its nickname, without a credential id (AIRKEYS.md §5).
+    // An AirKeys passkey is found by its nickname, without a credential id (AirKeys PROTOCOL §9.8).
     discoverable: true,
   };
   return createAnswer(p, signer, result);

@@ -4,32 +4,59 @@ import type { Key, Strings } from "./types.ts";
 
 export const strings: Strings = {
   // ---- document ----
-  title: "SignThis——可以自行核實的通行密鑰簽署頁面",
-  description:
-    "SignThis 是為以太坊智能合約帳戶而設的簽署頁面，這些帳戶以通行密鑰作為簽署人。它會顯示所簽內容的每個部分，自行組成挑戰碼，並只簽署該挑戰碼。",
+  title: "SignThis — 看清楚，才簽署",
+  description: "SignThis 是為以太坊智能合約帳戶而設的簽署頁面，這些帳戶以通行密鑰作為簽署人。它會顯示所簽內容的每個部分，自行組成挑戰碼，並只簽署該挑戰碼。",
   skip: "跳至主要內容",
   navDemo: "示範",
+  navSecurity: "安全",
   navVersions: "版本",
   navDevelopers: "開發者",
   navDocs: "規格",
   language: "語言",
   noscript: "示範及版本列表需要 JavaScript。本頁其餘內容毋須 JavaScript 亦可使用。",
 
-  // ---- the first screen ----
-  heroTitle: "可以自行核實的通行密鑰簽署頁面",
-  heroLead:
-    "SignThis 是通行密鑰為以太坊智能合約帳戶簽署時所用的頁面。它會顯示所簽內容的每個部分，而頁面的位元組全部公開，任何人都可以核實。",
-  ruleLabel: "整個協定只有一條規則",
-  rule: "請求說明挑戰碼由什麼組成。頁面顯示每個部分，自行組成挑戰碼，並只簽署它。",
-  heroForTitle: "適用於",
-  heroFor:
-    "以通行密鑰簽署智能合約帳戶的錢包及應用程式。頁面本身不認識任何帳戶、合約或簽名算法：這些都隨請求傳入。",
-  heroAgainstTitle: "可防範",
-  heroAgainst: "被污染的依賴項、簽署你看不見的內容，以及被調換的檔案——但在網頁上，錢包檢查與瀏覽器取得頁面之間的調換無法察覺。",
-  heroRemainsTitle: "不能防範",
-  heroRemains: "域名被接管，以及用戶自行批准一筆已清楚顯示的惡意交易。",
-  heroTry: "親身試用",
-  heroRead: "閱讀規格",
+  // ---- the homepage ----
+  heroTitle: "**看清楚**，才簽署",
+  heroHint: "改一個數字，指紋就完全不同。",
+  heroTry: "真的簽一筆試試",
+  heroDevelopers: "開發者專區",
+  slipLabel: "樣本，不會簽署任何東西",
+  slipAction: "轉出代幣",
+  slipAmount: "數量",
+  slipLess: "減少一個單位",
+  slipMore: "增加一個單位",
+  slipUnit: "以代幣的最小單位計算",
+  slipTo: "收款方",
+  slipFlip: "改一個字元",
+  slipToken: "代幣",
+  slipClaim: "請求方表示「{claim}」",
+  slipUnchecked: "未經核實",
+  slipDiffers: "與簽署內容不符",
+  slipFingerprint: "指紋",
+  slipWas: "原為 {fingerprint}",
+  slipReset: "改回原狀",
+  slipAnnounce: "新指紋：{fingerprint}",
+  slipInvalid: "沒有指紋：數量不是有效範圍內的整數。",
+  statement: "簽署頁把每一部分都擺出來，**自行組成要簽的位元組**，並且只簽這些。",
+  hashLine: "以其自身的哈希值命名，錢包可在開啟前核實。",
+  hashHow: "如何核實",
+  airLine: "AirKeys：一部永不上網的手機，靠鏡頭簽署，用的就是這樣的碼。",
+  codeAlt: "一個 Lumen Code，內容是文字「{text}」",
+  ownDemo: "示範",
+  ownLine: "通行密鑰聽命於所屬的網域：誰管理這個網域，誰就決定由哪個頁面請它簽署。",
+  ownDeploy: "你自己的網域",
+  ownDeployNote: "：把簽署頁部署在那裏。",
+  ownExtension: "Chrome 擴充功能",
+  ownExtensionNote: "（可從本程式庫建置後載入）：預設使用 Vela Wallet 的 `getvela.app`，亦可設成任何你管理的網域。",
+  cardSpec: "請求、配方、回覆",
+  cardChannels: "URL、postMessage、Lumen Code",
+  cardDeploy: "發布、完整性、威脅",
+  cardExamples: "真實的錢包操作",
+  cardTokens: "簽名頁認得的網絡和代幣",
+  cardVersions: "按哈希值列出所有版本",
+
+  // ---- the security page ----
+  securityLead: "簽署頁顯示什麼、可以防範什麼、不能防範什麼，以及如何自行核實一個版本。",
 
   // ---- fact or claim ----
   factTitle: "每一行都是事實或聲明",
@@ -38,22 +65,17 @@ export const strings: Strings = {
   tagPage: "頁面",
   tagClaim: "聲明",
   factSignedTitle: "事實：屬於所簽內容的一部分",
-  factSigned:
-    "EIP-712 的類型名稱、欄位名稱、domain 及每一個值，都會經哈希計入挑戰碼。改動任何一項，合約便會拒絕該簽名。",
+  factSigned: "EIP-712 的類型名稱、欄位名稱、domain 及每一個值，都會經哈希計入挑戰碼。改動任何一項，合約便會拒絕該簽名。",
   factPageTitle: "事實：由頁面推算得出",
-  factPageExample: "將 {amount}（最小單位）的代幣 {token} 轉帳至 {to}",
-  factPage:
-    "頁面自行解碼所簽的位元組，並說明它們的作用。它按結構辨認格式，從不按地址辨認。",
+  factPageExample: "將 {amount}（最小單位 {base}）的代幣 {token} 轉帳至 {to}",
+  factPage: "頁面自行解碼所簽的位元組，並說明它們的作用。它按結構辨認調用；代幣和網絡的名稱只取自頁面內置的一張表，依據的是所簽的鏈和地址。",
   factClaimTitle: "聲明：請求方的說法",
-  factClaim:
-    "代幣符號、小數位數、請求方自報的名稱。顯示出來供你閱讀，從不核實，亦從不簽署。",
-  factOpaque:
-    "可能隱藏內容的值，例如很長的 `bytes` 字面值，會被標示為**不透明**並計算數目；簽署這類值需要多確認一次。",
+  factClaim: "請求方用自己的話所說的任何內容，例如它自報的名稱或「25 USDC」。顯示出來供你閱讀，從不核實，亦從不簽署。",
+  factOpaque: "可能隱藏內容的值，例如很長的 `bytes` 字面值，會被標示為**不透明**並計算數目；簽署這類值需要多確認一次。",
 
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "可以防範什麼，不能防範什麼",
-  threatsLead:
-    "以下各行取自[部署文件](doc:deploy)中的威脅表。頁面無法證明自己沒有被替換：證明只能來自頁面之外。",
+  threatsLead: "以下各行取自[部署文件](doc:deploy)中的威脅表。頁面無法證明自己沒有被替換：證明只能來自頁面之外。",
   thThreat: "威脅",
   thDefence: "防禦",
   thRemains: "仍然存在的風險",
@@ -63,9 +85,9 @@ export const strings: Strings = {
   r1: "Bun 本身。可重現建構及獨立重新建構能夠發現問題。",
   t2: "伺服器上的檔案被替換",
   d2: "版本以其哈希值命名，配合 Subresource Integrity（子資源完整性），而請求方應在開啟頁面前先檢查 `H`。",
-  r2: "請求方檢查之後，瀏覽器會再次取得頁面，而網頁部署無法察覺兩者之間的調換。瀏覽器擴展程式（已有規格，尚未開發）不受此影響。",
+  r2: "請求方檢查之後，瀏覽器會再次取得頁面，而網頁部署無法察覺兩者之間的調換。瀏覽器擴展程式的位元組在安裝時已經固定，不受此影響。",
   t3: "域名被接管",
-  r3: "新的持有人可以提供任何頁面，並要求該 rpId 的通行密鑰簽署。如屬高價值帳戶，應對方法是使用瀏覽器擴展程式，並把 rpId 設於你自己控制的域名；不過擴展程式目前只有規格，尚未開發。",
+  r3: "新的持有人可以提供任何頁面，並要求該 rpId 的通行密鑰簽署。如屬高價值帳戶，應對方法是把 rpId 設於你自己控制的域名：自行部署，或使用瀏覽器擴展程式。",
   t4: "顯示的不是所簽的",
   d4: "頁面正是以它所顯示的值組成挑戰碼。",
   t5: "看見了，但看不明白",
@@ -84,24 +106,18 @@ export const strings: Strings = {
   r9: "AirKeys 簽署的是它無法讀取的哈希值，因此與它通訊的頁面必須是可信的版本。",
 
   // ---- demo ----
-  demoTitle: "實際運作",
-  demoLead:
-    "在這裡，本網站扮演錢包。它會建立請求、檢查簽署頁面的哈希值、透過 postMessage 通道開啟真正的簽署頁面，再檢查傳回的回覆。",
+  demoTitle: "本站扮演錢包，簽署頁是真的。",
   demoTransfer: "簽署一筆代幣轉帳",
-  demoTransferNote: "一項在鏈 `8453` 上的 Safe 操作：以 `transfer` 轉出代幣 `0x8335…2913` 的 `25000000` 個最小單位。請求本身的聲明稱之為 25 USDC，簽署頁面會將此顯示為聲明。這只是簽署，不會發送到任何鏈上。",
   demoSignin: "登入",
-  demoSigninNote: "一個文字挑戰碼，與登入時一樣。這裡沒有指定通行密鑰，由你自行選擇。",
   demoCreate: "建立示範通行密鑰",
-  demoCreateNote:
-    "仍未有 {rpId} 的通行密鑰？請先建立一個。你的裝置會像保存其他通行密鑰一樣保存它，你亦可以在裝置上將它刪除。",
+  demoNote: "這是示範：不會發送到任何鏈上，這裏的通行密鑰亦不應用於真實帳戶。",
+  demoCreateNote: "還沒有 {rpId} 的通行密鑰？",
   demoVersionLabel: "簽署頁面",
-  demoAccepts: "錢包會內置一份它接受的版本列表。這個示範接受 `releases.json` 中最新的版本。",
   demoChecking: "正在取得 {url} 並計算其 SHA-256……",
-  demoHashOk: "`sign.html` 的 SHA-256 為 `H`：這正是示範接受的版本。",
+  demoHashOk: "簽署頁已核實，是本示範接受的版本。",
   demoHashBad: "取得的頁面 SHA-256 為 {got}，並非 `H`。示範不會開啟它。",
   demoHashError: "未能取得簽署頁面：{error}",
   demoNoVersion: "`releases.json` 沒有列出任何可以簽署的版本，因此示範沒有頁面可以開啟。",
-  demoRefetch: "瀏覽器開啟頁面時會再取得一次。網頁部署無法察覺兩次取得之間的調換。",
   demoStepRequest: "請求",
   demoExpect: "本網站自行計算出挑戰碼，並以 `expect` 發送：",
   demoRequestJson: "請求 JSON",
@@ -135,8 +151,7 @@ export const strings: Strings = {
 
   // ---- versions (DEPLOY.md §1.2) ----
   versionsTitle: "每個版本，以其哈希值識別",
-  versionsLead:
-    "一個版本是 `b/<H>/` 下的三個檔案，其中 `H` 是 `sign.html` 的 SHA-256。已發布的版本永不改變，亦沒有任何網址代表「最新版本」：錢包會指明它開啟的版本。",
+  versionsLead: "一個版本是 `b/<H>/` 下的三個檔案，其中 `H` 是 `sign.html` 的 SHA-256。已發布的版本永不改變，亦沒有任何網址代表「最新版本」：錢包會指明它開啟的版本。",
   versionsLoading: "正在讀取 `releases.json`……",
   versionsError: "未能讀取 `releases.json`：{error}",
   versionsEmpty: "暫時未有已發布的版本。",
@@ -157,16 +172,21 @@ export const strings: Strings = {
   verify1Title: "計算 sign.html 的哈希值",
   verify1: "下載 `b/<H>/sign.html` 並計算其 SHA-256，結果必須等於 `H`。",
   verify2Title: "SRI 鎖定其餘檔案",
-  verify2:
-    "`sign.html` 以 `integrity=\"sha256-…\"` 載入它唯一的腳本及唯一的樣式表。哈希值不符的內容，瀏覽器一概不會執行；頁面本身的政策亦禁止所有網絡請求。",
+  verify2: "`sign.html` 以 `integrity=\"sha256-…\"` 載入它唯一的腳本及唯一的樣式表。哈希值不符的內容，瀏覽器一概不會執行；頁面本身的政策亦禁止所有網絡請求。",
   verify3Title: "從源代碼重新建構",
   verify3: "建構可以重現：同一個源代碼提交，以 `bun run build.ts` 及 Bun {bun} 建構，在任何電腦上都會得出相同的 `H`。源代碼暫時未公開；公開之後，重新建構便是任何人都可以進行的第三項核實。",
   verifyHere: "「在此計算哈希值」按鈕執行的是本網站提供的程式碼，上述指令則不是。",
+  siteNoThirdParty: "本網站提供的檔案不會從任何其他伺服器載入內容。",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "五分鐘完成整合",
-  devLead:
-    "你的錢包本來就會計算合約將要驗證的挑戰碼。把該挑戰碼的配方及你預期的值發送給簽署頁面即可。",
+  devLead: "你的錢包本來就會計算合約將要驗證的挑戰碼。把該挑戰碼的配方及你預期的值發送給簽署頁面即可。",
+  devOwn:
+    "signthis.dev 只是示範。真實帳戶請[把簽署頁部署在你自己的網域上](doc:deploy)，或從本程式庫建置並載入 Chrome 擴充功能：它預設使用 Vela Wallet 的 `getvela.app`，亦可把任何你管理的網域設為 `rpId`。通行密鑰聽命於所屬的網域。",
+  ruleLabel: "整個協定只有一條規則",
+  rule: "請求說明挑戰碼由什麼組成。頁面顯示每個部分，自行組成挑戰碼，並只簽署它。",
+  devForTitle: "適用於",
+  devFor: "以通行密鑰簽署以太坊智能合約帳戶的錢包及應用程式。頁面本身不認識任何帳戶或簽名算法：這些都隨請求傳入。",
   dev1Title: "撰寫請求",
   dev1: "配方說明挑戰碼由什麼組成；`expect` 是你計算出的挑戰碼。此例是以文字挑戰碼登入。",
   dev2Title: "發送請求",
@@ -183,34 +203,16 @@ export const strings: Strings = {
   docsTitle: "規格",
   docsLanguages: "文件以英文及簡體中文撰寫，以下連結會開啟英文版本。",
   docSpecName: "協定",
-  docSpec: "請求、配方、頁面顯示及拒絕的內容，以及回覆。",
   docChannelsName: "通道",
-  docChannels: "請求如何到達頁面，回覆如何傳回：網址、postMessage、Lumen Code。",
   docDeployName: "部署",
-  docDeploy: "發布、完整性、rpId 及威脅表。",
   docExamplesName: "範例",
-  docExamples: "真實錢包操作的配方。",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "用作安全密鑰的冷簽署器。",
+  docTokensName: "代幣",
 
-  // ---- AirKeys ----
-  airTitle: "一部永不上網的手機，用作你的安全密鑰",
-  airLead:
-    "AirKeys 是手機上的冷簽署器。對 SignThis 而言，它就是一把安全密鑰，與 YubiKey 無異。唯一不同的是傳輸方式：以相機拍攝的動態碼（Lumen Code）代替 USB。",
-  air1: "密鑰由助記詞及暱稱計算得出。手機只儲存助記詞，其他一概不存。",
-  air2: "每次操作都要掃描兩次：先由手機拍攝頁面，再由頁面拍攝手機。",
-  air3: "手機會顯示網站及哈希值的頭幾位。你與頁面上的內容核對後，再確認。",
-  airTrust:
-    "與所有安全密鑰一樣，AirKeys 簽署的是它無法讀取的哈希值。簽署內容由簽署頁面決定，因此它必須是你信任的版本。",
-  airRead: "AirKeys 的運作原理",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1 仍屬草案。",
-  footerNoThirdParty: "本網站提供的檔案不會從任何其他伺服器載入內容。",
-  docHome: "SignThis 主頁",
   docContents: "目錄",
-  docOtherLanguage: "其他語言",
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["docAirkeysName"];
+export const sameAsEnglish: readonly Key[] = [];

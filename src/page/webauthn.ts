@@ -60,7 +60,7 @@ export interface RequestOptions {
 }
 
 /**
- * The route's hints as the browser knows them. "airkeys" is a SignThis hint (AIRKEYS.md) the
+ * The route's hints as the browser knows them. "airkeys" is a SignThis hint (CHANNELS.md §3.2) the
  * browser does not know; it is left out for now. Returns undefined when nothing is left.
  */
 export function browserHints(route: Route): string[] | undefined {

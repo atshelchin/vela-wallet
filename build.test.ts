@@ -7,7 +7,7 @@ import { bytesToHex, sha256 } from "./src/core/index.ts";
 import { base64Encode } from "./src/page/base64url.ts";
 import { CSP } from "./src/page/html.ts";
 import { pageVersion } from "./src/page/version.ts";
-import { DOC_CSP, homeCsp } from "./src/site/build-site.ts";
+import { DEVELOPERS_CSP, DOC_CSP, homeCsp, SECURITY_CSP } from "./src/site/build-site.ts";
 
 const ROOT = import.meta.dir;
 const DEPLOY_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'";
@@ -87,7 +87,7 @@ describe("build", () => {
     const out = mkdtempSync(join(tmpdir(), "signthis-dist-"));
     try {
       const result = await build(out);
-      const names = [...readTree(out).keys()].filter((n) => !/^(index\.html|docs\/|s\/)/.test(n)).sort();
+      const names = [...readTree(out).keys()].filter((n) => !/^(index\.html|developers\.html|security\.html|docs\/|s\/)/.test(n)).sort();
       expect(names).toEqual(
         [
           "_headers",
@@ -211,11 +211,13 @@ describe("_headers and releases.json", () => {
 
 describe("the site beside the signing page", () => {
   const site = (name: string) => decode(first.files.get(name)!);
-  const siteFiles = () => [...first.files.keys()].filter((n) => /^(index\.html|docs\/|s\/)/.test(n));
+  const siteFiles = () => [...first.files.keys()].filter((n) => /^(index\.html|developers\.html|security\.html|docs\/|s\/)/.test(n));
+  /** The pages drawn by the site's script, with their policy. */
+  const scripted: Record<string, string> = { "index.html": homeCsp(), "developers.html": DEVELOPERS_CSP, "security.html": SECURITY_CSP };
 
-  test("index.html, the ten document pages, and the site's own hashed files", () => {
+  test("index.html, developers.html, security.html, the ten document pages, and the site's own hashed files", () => {
     const names = siteFiles();
-    expect(names).toContain("index.html");
+    for (const page of Object.keys(scripted)) expect(names).toContain(page);
     expect(names.filter((n) => n.startsWith("docs/")).length).toBe(10);
     const own = names.filter((n) => n.startsWith("s/"));
     expect(own.map((n) => n.replace(/[0-9a-f]{64}/, "<sha256>")).sort()).toEqual(["s/mark.<sha256>.svg", "s/site.<sha256>.css", "s/site.<sha256>.js"]);
@@ -227,7 +229,7 @@ describe("the site beside the signing page", () => {
     expect(without.H).toBe(first.H);
     expect(pageFiles(without)).toEqual(pageFiles(first));
     for (const name of pageFiles(first)) expect(hex(without.files.get(name)!)).toBe(hex(first.files.get(name)!));
-    expect([...without.files.keys()].some((n) => /^(index\.html|docs\/|s\/)/.test(n))).toBe(false);
+    expect([...without.files.keys()].some((n) => /^(index\.html|developers\.html|security\.html|docs\/|s\/)/.test(n))).toBe(false);
   });
 
   test(
@@ -238,9 +240,9 @@ describe("the site beside the signing page", () => {
         copySources(work);
         appendFileSync(join(work, "src/site/site.css"), "\n/* changed */\n");
         const en = join(work, "src/site/i18n/en.ts");
-        writeFileSync(en, readFileSync(en, "utf8").replace('heroTry: "Try it"', 'heroTry: "Try it now"'));
+        writeFileSync(en, readFileSync(en, "utf8").replace('heroTry: "Sign one for real"', 'heroTry: "Sign one now"'));
         appendFileSync(join(work, "SPEC.md"), "\nOne more paragraph.\n");
-        writeFileSync(join(work, "src/site/mark.svg"), readFileSync(join(work, "src/site/mark.svg"), "utf8").replace("#1f5fbf", "#123456"));
+        writeFileSync(join(work, "src/site/mark.svg"), readFileSync(join(work, "src/site/mark.svg"), "utf8").replace("#1b1a17", "#123456"));
         const tree = buildIn(work, "--page-origin", "http://localhost:8791");
         expect(hex(tree.get("sign.html")!)).toBe(first.H);
         for (const name of pageFiles(first)) expect(`${name} ${hex(tree.get(name)!)}`).toBe(`${name} ${hex(first.files.get(name)!)}`);
@@ -254,29 +256,35 @@ describe("the site beside the signing page", () => {
     60_000,
   );
 
-  test("the homepage declares its own strict CSP, loads only its own files, with SRI", () => {
-    const doc = site("index.html");
-    const metas = [...doc.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/g)];
-    expect(metas.map((m) => m[1])).toEqual([homeCsp()]);
+  test("the homepage, the developers page and the security page declare their own strict CSP, load only their own files, with SRI", () => {
     expect(homeCsp()).toBe("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'");
-    expect(doc.indexOf("Content-Security-Policy")).toBeLessThan(doc.indexOf("<link"));
+    expect(SECURITY_CSP).toBe(homeCsp());
+    // The developers page fetches nothing.
+    expect(DEVELOPERS_CSP).toBe("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'");
     const sri = (bytes: Uint8Array) => `sha256-${base64Encode(sha256(bytes))}`;
     const js = siteFiles().find((n) => n.endsWith(".js"))!;
     const css = siteFiles().find((n) => n.endsWith(".css"))!;
-    expect(doc).toContain(`<script src="${js}" integrity="${sri(first.files.get(js)!)}" defer></script>`);
-    expect(doc).toContain(`<link rel="stylesheet" href="${css}" integrity="${sri(first.files.get(css)!)}">`);
+    for (const [name, csp] of Object.entries(scripted)) {
+      const doc = site(name);
+      const metas = [...doc.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/g)];
+      expect(metas.map((m) => m[1])).toEqual([csp]);
+      expect(doc.indexOf("Content-Security-Policy")).toBeLessThan(doc.indexOf("<link"));
+      expect(doc).toContain(`<script src="${js}" integrity="${sri(first.files.get(js)!)}" defer></script>`);
+      expect(doc).toContain(`<link rel="stylesheet" href="${css}" integrity="${sri(first.files.get(css)!)}">`);
+      expect(doc).toContain(`<body data-page="${name === "index.html" ? "home" : name.replace(".html", "")}">`);
+    }
   });
 
   test("no inline script, style or handler; no subresource from anywhere else", () => {
     for (const name of siteFiles().filter((n) => n.endsWith(".html"))) {
       const doc = site(name);
-      expect(doc.match(/<script/g)?.length ?? 0).toBe(name === "index.html" ? 1 : 0);
+      expect(doc.match(/<script/g)?.length ?? 0).toBe(name in scripted ? 1 : 0);
       expect(doc).not.toMatch(/<style/i);
       expect(doc).not.toMatch(/<[a-z][^>]*\sstyle=/i);
       expect(doc).not.toMatch(/<[a-z][^>]*\son[a-z]+=/i);
       expect(doc).not.toMatch(/<(iframe|object|embed|video|audio|source|base|form)\b/i);
       expect(doc).not.toMatch(/<(script|link|img)\b[^>]*(src|href)="(https?:)?\/\//);
-      if (name !== "index.html") {
+      if (!(name in scripted)) {
         expect([...doc.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/g)].map((m) => m[1])).toEqual([DOC_CSP]);
       }
     }

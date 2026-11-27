@@ -4,32 +4,60 @@ import type { Key, Strings } from "./types.ts";
 
 export const strings: Strings = {
   // ---- document ----
-  title: "SignThis — halaman penandatanganan kunci sandi yang bisa Anda periksa",
+  title: "SignThis — tanda tangani hanya yang Anda lihat",
   description:
     "SignThis adalah halaman penandatanganan untuk akun smart contract Ethereum yang penanda tangannya berupa kunci sandi. Halaman ini menampilkan setiap bagian dari apa yang ditandatangani, menyusun challenge sendiri, dan hanya menandatangani challenge itu.",
   skip: "Langsung ke konten",
   navDemo: "Demo",
+  navSecurity: "Keamanan",
   navVersions: "Versi",
   navDevelopers: "Pengembang",
   navDocs: "Spesifikasi",
   language: "Bahasa",
   noscript: "Demo dan daftar versi memerlukan JavaScript. Bagian lain halaman ini tetap berfungsi tanpa JavaScript.",
 
-  // ---- the first screen ----
-  heroTitle: "Halaman penandatanganan kunci sandi yang bisa Anda periksa",
-  heroLead:
-    "SignThis adalah halaman tempat kunci sandi menandatangani untuk akun smart contract Ethereum. Halaman ini menampilkan setiap bagian dari apa yang ditandatangani, dan byte halaman ini dipublikasikan agar siapa pun bisa memeriksanya.",
-  ruleLabel: "Seluruh protokol adalah satu aturan",
-  rule: "Permintaan menyebutkan dari apa challenge disusun. Halaman menampilkan setiap bagiannya, menyusun challenge sendiri, dan hanya menandatangani challenge itu.",
-  heroForTitle: "Untuk",
-  heroFor:
-    "Dompet dan aplikasi dengan akun smart contract yang ditandatangani menggunakan kunci sandi. Halaman ini tidak mengenal akun, kontrak, maupun algoritma tanda tangan apa pun: semuanya datang di dalam permintaan.",
-  heroAgainstTitle: "Melindungi dari",
-  heroAgainst: "Dependensi yang diracuni, menandatangani sesuatu yang tidak bisa Anda lihat, dan file yang ditukar — meski di web, penukaran di antara pemeriksaan oleh dompet dan pengambilan oleh browser tidak terlihat.",
-  heroRemainsTitle: "Tidak melindungi dari",
-  heroRemains: "Domain yang diambil alih, dan orang yang menyetujui transaksi berbahaya yang sudah ditampilkan dengan jelas.",
-  heroTry: "Coba",
-  heroRead: "Baca spesifikasi",
+  // ---- the homepage ----
+  heroTitle: "Lihat apa yang Anda tanda tangani. **Tanda tangani itu saja.**",
+  heroHint: "Ubah satu digit. Sidik jarinya berubah.",
+  heroTry: "Coba tanda tangan sungguhan",
+  heroDevelopers: "Untuk pengembang",
+  slipLabel: "Contoh. Tidak menandatangani apa pun.",
+  slipAction: "Kirim token",
+  slipAmount: "Jumlah",
+  slipLess: "Kurangi satu satuan",
+  slipMore: "Tambah satu satuan",
+  slipUnit: "dalam satuan terkecil token",
+  slipTo: "Ke",
+  slipFlip: "Ubah satu karakter",
+  slipToken: "Token",
+  slipClaim: "Kata pihak peminta: “{claim}”",
+  slipUnchecked: "belum diperiksa",
+  slipDiffers: "berbeda dari yang ditandatangani",
+  slipFingerprint: "Sidik jari",
+  slipWas: "sebelumnya {fingerprint}",
+  slipReset: "Kembalikan",
+  slipAnnounce: "Sidik jari baru: {fingerprint}",
+  slipInvalid: "Tidak ada sidik jari: jumlahnya bukan bilangan bulat yang valid.",
+  statement: "Halaman menampilkan setiap bagian, **menyusun sendiri byte-nya**, dan hanya menandatangani itu.",
+  hashLine: "Dinamai dengan hash-nya sendiri, jadi dompet bisa memeriksanya sebelum membukanya.",
+  hashHow: "Cara memeriksa",
+  airLine: "AirKeys: ponsel yang tidak pernah online menandatangani lewat kamera, dengan kode seperti ini.",
+  codeAlt: "Lumen Code yang membawa teks “{text}”",
+  ownDemo: "demo",
+  ownLine: "Kunci sandi tunduk pada domainnya: siapa pun yang mengelola domain itu menyajikan halaman yang memintanya menandatangani.",
+  ownDeploy: "Domain Anda sendiri",
+  ownDeployNote: ": pasang halaman di sana.",
+  ownExtension: "Ekstensi Chrome",
+  ownExtensionNote: " (dibangun dari repositori ini): secara bawaan memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan.",
+  cardSpec: "Permintaan, resep, jawaban",
+  cardChannels: "URL, postMessage, Lumen Code",
+  cardDeploy: "Publikasi, integritas, ancaman",
+  cardExamples: "Operasi dompet nyata",
+  cardTokens: "Jaringan dan token yang dikenal halaman",
+  cardVersions: "Setiap versi menurut hash-nya",
+
+  // ---- the security page ----
+  securityLead: "Apa yang ditampilkan halaman tanda tangan, apa yang dicegahnya dan apa yang tidak, dan cara memeriksa sebuah versi sendiri.",
 
   // ---- fact or claim ----
   factTitle: "Setiap baris adalah fakta atau klaim",
@@ -41,12 +69,12 @@ export const strings: Strings = {
   factSigned:
     "Nama tipe EIP-712, nama field, domain, dan setiap nilai masuk ke dalam hash yang membentuk challenge. Ubah satu saja, dan kontrak akan menolak tanda tangannya.",
   factPageTitle: "Fakta: dihitung oleh halaman",
-  factPageExample: "Transfer {amount} (satuan dasar) token {token} ke alamat {to}",
+  factPageExample: "Transfer {amount} ({base} dalam satuan dasar) token {token} ke alamat {to}",
   factPage:
-    "Halaman menguraikan sendiri byte yang ditandatangani dan menjelaskan apa yang dilakukannya. Halaman mengenali suatu bentuk dari strukturnya, tidak pernah dari alamat.",
+    "Halaman menguraikan sendiri byte yang ditandatangani dan menjelaskan apa yang dilakukannya. Halaman mengenali panggilan dari strukturnya, dan menyebut nama token atau jaringan hanya dari tabel bawaan halaman, berdasarkan chain dan alamat yang ditandatangani.",
   factClaimTitle: "Klaim: kata pihak peminta",
   factClaim:
-    "Simbol token, jumlah desimal, nama yang diberikan pihak peminta untuk dirinya sendiri. Ditampilkan agar bisa Anda baca, tidak pernah diperiksa dan tidak pernah ditandatangani.",
+    "Apa pun yang dikatakan pihak peminta dengan kata-katanya sendiri, misalnya namanya sendiri atau “25 USDC”. Ditampilkan agar bisa Anda baca, tidak pernah diperiksa dan tidak pernah ditandatangani.",
   factOpaque:
     "Nilai yang bisa menyembunyikan isi, seperti literal `bytes` yang panjang, ditandai **tak terbaca** dan dihitung jumlahnya, dan menandatanganinya memerlukan satu konfirmasi lagi.",
 
@@ -63,14 +91,17 @@ export const strings: Strings = {
   r1: "Bun itu sendiri. Build yang dapat direproduksi dan build ulang secara independen dapat menemukannya.",
   t2: "File diganti di server",
   d2: "Versi yang dinamai menurut hash-nya, Subresource Integrity, dan pihak peminta sebaiknya memeriksa nilai `H` sebelum membuka halaman.",
-  r2: "Browser mengambil halaman lagi setelah pemeriksaan itu, dan penerapan web tidak bisa mendeteksi penukaran di antaranya. Ekstensi browser, yang sudah dispesifikasikan tetapi belum dibuat, tidak terkena masalah ini.",
+  r2:
+    "Browser mengambil halaman lagi setelah pemeriksaan itu, dan penerapan web tidak bisa mendeteksi penukaran di antaranya. Ekstensi browser, yang byte-nya tetap sejak dipasang, tidak terkena masalah ini.",
   t3: "Domain diambil alih",
-  r3: "Pemilik baru bisa menyajikan halaman apa pun dan meminta kunci sandi untuk rpId tersebut menandatangani. Untuk akun bernilai tinggi, solusinya adalah ekstensi browser dengan rpId pada domain yang Anda kendalikan, tetapi ekstensi itu baru dispesifikasikan dan belum dibuat.",
+  r3:
+    "Pemilik baru bisa menyajikan halaman apa pun dan meminta kunci sandi untuk rpId tersebut menandatangani. Untuk akun bernilai tinggi, solusinya adalah rpId pada domain yang Anda kendalikan, lewat penerapan Anda sendiri atau ekstensi browser.",
   t4: "Yang ditampilkan bukan yang ditandatangani",
   d4: "Halaman menyusun challenge dari nilai yang persis sama dengan yang ditampilkannya.",
   t5: "Ditampilkan tetapi tidak dipahami",
   d5: "Penanda tak terbaca, dan bentuk yang dikenali dan dijelaskan oleh halaman.",
-  r5: "Bentuk yang tidak dikenali ditampilkan utuh tetapi tidak dijelaskan, dan nilai tak terbaca hanya ditandai, tidak diuraikan. Anda bisa bertanya kepada layanan penjelas.",
+  r5:
+    "Bentuk yang tidak dikenali ditampilkan utuh tetapi tidak dijelaskan, dan nilai tak terbaca hanya ditandai, tidak diuraikan. Anda bisa bertanya kepada layanan penjelas.",
   t6: "Situs phishing memakai halaman asli",
   d6: "Halaman menampilkan konten yang ditandatangani dan asal (origin) yang diverifikasi browser.",
   r6: "Seseorang tetap bisa menyetujui transaksi berbahaya yang sudah ditampilkan dengan jelas.",
@@ -84,24 +115,18 @@ export const strings: Strings = {
   r9: "AirKeys menandatangani hash yang tidak bisa dibacanya, jadi halaman yang berkomunikasi dengannya harus versi yang Anda percayai.",
 
   // ---- demo ----
-  demoTitle: "Lihat cara kerjanya",
-  demoLead:
-    "Di sini situs ini berperan sebagai dompet. Situs ini menyusun permintaan, memeriksa hash halaman penandatanganan, membuka halaman penandatanganan yang asli lewat kanal postMessage, lalu memeriksa jawaban yang kembali.",
+  demoTitle: "Situs ini berperan sebagai dompet. Halamannya asli.",
   demoTransfer: "Tanda tangani transfer token",
-  demoTransferNote: "Operasi Safe di chain `8453`: `transfer` sebesar `25000000` satuan dasar token `0x8335…2913`. Klaim dari permintaan itu sendiri menyebutnya 25 USDC, dan halaman penandatanganan menampilkannya sebagai klaim. Operasi ini hanya ditandatangani: tidak ada yang dikirim ke blockchain mana pun.",
   demoSignin: "Masuk",
-  demoSigninNote: "Challenge berupa teks, seperti saat Anda masuk. Tidak ada kunci sandi yang ditentukan: Anda memilih sendiri.",
   demoCreate: "Buat kunci sandi demo",
-  demoCreateNote:
-    "Belum punya kunci sandi untuk domain {rpId}? Buat satu dulu. Perangkat Anda menyimpannya seperti kunci sandi lain, dan Anda bisa menghapusnya di sana.",
+  demoNote: "Ini demo: tidak ada yang dikirim ke chain mana pun, dan kunci sandinya bukan untuk akun sungguhan.",
+  demoCreateNote: "Belum punya kunci sandi untuk {rpId}?",
   demoVersionLabel: "Halaman penandatanganan",
-  demoAccepts: "Dompet merilis daftar versi yang diterimanya. Demo ini menerima versi terbaru di file `releases.json`.",
   demoChecking: "Mengambil {url} dan menghitung SHA-256…",
-  demoHashOk: "SHA-256 dari file `sign.html` adalah `H`: inilah versi yang diterima demo ini.",
+  demoHashOk: "Halaman tanda tangan sudah diperiksa: ini versi yang diterima demo ini.",
   demoHashBad: "SHA-256 dari halaman yang diambil adalah {got}, bukan `H`. Demo tidak akan membukanya.",
   demoHashError: "Tidak bisa mengambil halaman penandatanganan: {error}",
   demoNoVersion: "File `releases.json` tidak mencantumkan versi yang bisa menandatangani, jadi tidak ada yang bisa dibuka oleh demo.",
-  demoRefetch: "Browser mengambil halaman sekali lagi saat membukanya. Penerapan web tidak bisa mendeteksi penukaran di antara kedua pengambilan itu.",
   demoStepRequest: "Permintaan",
   demoExpect: "Situs ini menghitung challenge sendiri dan mengirimkannya sebagai `expect`:",
   demoRequestJson: "JSON permintaan",
@@ -160,17 +185,29 @@ export const strings: Strings = {
   verify2:
     "File `sign.html` memuat satu-satunya skrip dan satu-satunya stylesheet miliknya dengan `integrity=\"sha256-…\"`. Browser tidak menjalankan apa pun yang hash-nya berbeda, dan kebijakan halaman itu sendiri melarang setiap permintaan jaringan.",
   verify3Title: "Build ulang dari sumber",
-  verify3: "Build ini dapat direproduksi: commit sumber yang sama, di-build dengan `bun run build.ts` dan Bun {bun}, menghasilkan `H` yang sama di mesin mana pun. Kode sumbernya belum dipublikasikan; setelah dipublikasikan, build ulang menjadi pemeriksaan ketiga yang bisa dilakukan siapa pun.",
+  verify3:
+    "Build ini dapat direproduksi: commit sumber yang sama, di-build dengan `bun run build.ts` dan Bun {bun}, menghasilkan `H` yang sama di mesin mana pun. Kode sumbernya belum dipublikasikan; setelah dipublikasikan, build ulang menjadi pemeriksaan ketiga yang bisa dilakukan siapa pun.",
   verifyHere: "Tombol “Hitung hash di sini” menjalankan kode yang disajikan situs ini. Perintah di atas tidak.",
+  siteNoThirdParty: "File yang disajikan situs ini tidak memuat apa pun dari server lain.",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "Integrasi dalam lima menit",
   devLead:
     "Dompet Anda sudah menghitung challenge yang akan diperiksa kontraknya. Kirimkan ke halaman penandatanganan resep challenge tersebut dan nilai yang Anda harapkan.",
+  devOwn:
+    "signthis.dev adalah demonstrasi. Untuk akun sungguhan, [pasang halaman di domain Anda sendiri](doc:deploy), atau bangun ekstensi Chrome dari repositori ini lalu muat: secara bawaan memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan sebagai `rpId`. Kunci sandi tunduk pada domain tempatnya berada.",
+  ruleLabel: "Seluruh protokol adalah satu aturan",
+  rule:
+    "Permintaan menyebutkan dari apa challenge disusun. Halaman menampilkan setiap bagiannya, menyusun challenge sendiri, dan hanya menandatangani challenge itu.",
+  devForTitle: "Untuk",
+  devFor:
+    "Dompet dan aplikasi dengan akun smart contract Ethereum yang ditandatangani menggunakan kunci sandi. Halaman ini tidak mengenal akun maupun algoritma tanda tangan apa pun: semuanya datang di dalam permintaan.",
   dev1Title: "Tulis permintaan",
-  dev1: "Resep menyebutkan dari apa challenge disusun; `expect` adalah challenge yang Anda hitung. Contoh di sini adalah masuk dengan challenge berupa teks.",
+  dev1:
+    "Resep menyebutkan dari apa challenge disusun; `expect` adalah challenge yang Anda hitung. Contoh di sini adalah masuk dengan challenge berupa teks.",
   dev2Title: "Kirim",
-  dev2: "Buka halaman dengan `#ch=post`, tunggu `ready`, lalu kirim permintaan sebagai string. Aplikasi native justru menaruhnya di alamat: `#r=<base64url(request)>`.",
+  dev2:
+    "Buka halaman dengan `#ch=post`, tunggu `ready`, lalu kirim permintaan sebagai string. Aplikasi native justru menaruhnya di alamat: `#r=<base64url(request)>`.",
   dev3Title: "Baca jawaban",
   dev3: "Jawaban membawa `id` permintaan, SHA-256 dari byte permintaan, dan output autentikator, tanpa diubah.",
   dev4Title: "Verifikasi",
@@ -183,34 +220,16 @@ export const strings: Strings = {
   docsTitle: "Spesifikasi",
   docsLanguages: "Dokumen ditulis dalam bahasa Inggris dan bahasa Tionghoa Sederhana; tautan membuka versi bahasa Inggris.",
   docSpecName: "Protokol",
-  docSpec: "Permintaan, resep, apa yang ditampilkan dan ditolak halaman, dan jawaban.",
   docChannelsName: "Kanal",
-  docChannels: "Cara permintaan sampai ke halaman dan jawaban kembali: URL, postMessage, Lumen Code.",
   docDeployName: "Penerapan",
-  docDeploy: "Publikasi, integritas, rpId, dan tabel ancaman.",
   docExamplesName: "Contoh",
-  docExamples: "Resep untuk operasi dompet nyata.",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "Penanda tangan offline yang dipakai sebagai kunci keamanan.",
+  docTokensName: "Token",
 
-  // ---- AirKeys ----
-  airTitle: "Ponsel yang tidak pernah online, sebagai kunci keamanan Anda",
-  airLead:
-    "AirKeys adalah penanda tangan offline di ponsel. Bagi SignThis, AirKeys adalah kunci keamanan, seperti YubiKey. Hanya jalurnya yang berbeda: kode animasi yang direkam kamera (Lumen Code), bukan USB.",
-  air1: "Kunci dihitung dari frasa pemulihan dan nama panggilan. Ponsel tidak menyimpan apa pun selain frasa itu.",
-  air2: "Setiap operasi terdiri dari dua pemindaian: ponsel merekam halaman, lalu halaman merekam ponsel.",
-  air3: "Ponsel menampilkan situs dan digit pertama hash. Anda mencocokkannya dengan halaman, lalu mengonfirmasi.",
-  airTrust:
-    "Seperti kunci keamanan lainnya, AirKeys menandatangani hash yang tidak bisa dibacanya. Halaman penandatanganan yang menentukan apa yang ditandatangani, jadi halaman itu harus versi yang Anda percayai.",
-  airRead: "Cara kerja AirKeys",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1 masih berupa draf.",
-  footerNoThirdParty: "File yang disajikan situs ini tidak memuat apa pun dari server lain.",
-  docHome: "Beranda SignThis",
   docContents: "Daftar isi",
-  docOtherLanguage: "Bahasa lain",
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["navDemo", "colStatus", "docAirkeysName"];
+export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "colStatus"];

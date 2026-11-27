@@ -12,6 +12,7 @@ import { type AbiType, type ElementaryType, formatAbiType, parseAbiType, parseFu
 import { bytesToBigint, bytesToHex } from "./bytes.ts";
 import { leafView, nameView } from "./display.ts";
 import { refused } from "./errors.ts";
+import { knownToken } from "./known.ts";
 import type { CallView, FieldView, LeafView, ListView, ValueView } from "./view-types.ts";
 
 /** SPEC §5: executions nest at most 8 deep. */
@@ -160,6 +161,11 @@ export interface Place {
   target: string | null;
   /** Mark bytes inside that the page cannot read as opaque: true when the calldata is a literal. */
   markOpaque: boolean;
+  /**
+   * The chain the calldata runs on, as signed (decimal), when the page knows it from what is signed
+   * (the domain of a SafeOp or SafeTx); with `target` it names a token the page knows (known.ts).
+   */
+  chain?: string | null;
 }
 
 /** An execution of SPEC §5. */
@@ -238,7 +244,7 @@ function multiSendPayload(data: Uint8Array): { payload: Uint8Array; entries: Bat
  * Order for one execution: bad_operation, delegatecall_target, delegatecall_data,
  * delegatecall_in_batch; only then is the data read, and the rules inside it applied.
  */
-export function readExecution(execution: Execution, depth: number, markOpaque: boolean, inBatch = false): CallView | null {
+export function readExecution(execution: Execution, depth: number, markOpaque: boolean, inBatch = false, chain: string | null = null): CallView | null {
   const { to, operation, data } = execution;
   if (operation !== CALL && operation !== DELEGATECALL) {
     throw refused("bad_operation", operation.toString());
@@ -255,7 +261,7 @@ export function readExecution(execution: Execution, depth: number, markOpaque: b
       throw refused("delegatecall_in_batch", to);
     }
   }
-  return readCalldata(data, { depth, target: to, markOpaque });
+  return readCalldata(data, { depth, target: to, markOpaque, chain });
 }
 
 function executionSummary(to: string, value: bigint | null, operation: bigint): string {
@@ -272,7 +278,7 @@ function readAccountCall(fn: KnownFunction, values: AbiValue[], place: Place): C
   const value = values[1] as bigint;
   const data = values[2] as Uint8Array;
   const operation = values[3] as bigint;
-  const decodedData = readExecution({ to, operation, data }, depth, place.markOpaque);
+  const decodedData = readExecution({ to, operation, data }, depth, place.markOpaque, false, place.chain ?? null);
   const args = fn.types.map((type, i) => {
     if (i === 2) {
       return field(fn.params[i]!, bytesLeaf(data, decodedData, place.markOpaque));
@@ -291,7 +297,7 @@ function readExecute(fn: KnownFunction, values: AbiValue[], place: Place): CallV
   }
   const to = bytesToHex(values[0] as Uint8Array);
   const data = values[2] as Uint8Array;
-  const decoded = readExecution({ to, operation: CALL, data }, depth, place.markOpaque);
+  const decoded = readExecution({ to, operation: CALL, data }, depth, place.markOpaque, false, place.chain ?? null);
   return {
     function: nameView(fn.signature, "page"),
     summary: executionSummary(to, values[1] as bigint, CALL),
@@ -306,9 +312,9 @@ interface Call {
 }
 
 /** A batch of calls made by the account itself: each entry (to, value, data) is an execution. */
-function callEntries(calls: readonly Call[], depth: number, markOpaque: boolean): ListView[] {
+function callEntries(calls: readonly Call[], depth: number, markOpaque: boolean, chain: string | null): ListView[] {
   return calls.map((call) => {
-    const decoded = readExecution({ to: bytesToHex(call.to), operation: CALL, data: call.data }, depth, markOpaque);
+    const decoded = readExecution({ to: bytesToHex(call.to), operation: CALL, data: call.data }, depth, markOpaque, false, chain);
     const items = [field("to", leafView(ADDRESS, call.to))];
     if (call.value !== null) items.push(field("value", leafView(UINT256, call.value)));
     items.push(field("data", bytesLeaf(call.data, decoded, markOpaque)));
@@ -339,7 +345,7 @@ function readExecuteBatch(fn: KnownFunction, values: AbiValue[], place: Place): 
     }
     calls = targets.map((to, i) => ({ to, value: amounts === null ? null : amounts[i]!, data: datas[i]! }));
   }
-  return { function: nameView(fn.signature, "page"), summary: batchSummary(calls.length), args: [], entries: callEntries(calls, depth, place.markOpaque) };
+  return { function: nameView(fn.signature, "page"), summary: batchSummary(calls.length), args: [], entries: callEntries(calls, depth, place.markOpaque, place.chain ?? null) };
 }
 
 /**
@@ -366,13 +372,13 @@ function readErc7579(fn: KnownFunction, values: AbiValue[], place: Place): CallV
       return null;
     }
     const calls = (decoded[0] as AbiValue[][]).map(([to, value, data]) => ({ to: to as Uint8Array, value: value as bigint, data: data as Uint8Array }));
-    return { ...base, summary: batchSummary(calls.length), args: [modeField], entries: callEntries(calls, depth, place.markOpaque) };
+    return { ...base, summary: batchSummary(calls.length), args: [modeField], entries: callEntries(calls, depth, place.markOpaque, place.chain ?? null) };
   }
   if (callType === CALLTYPE_SINGLE && payload.length >= 52) {
     const to = payload.slice(0, 20);
     const value = bytesToBigint(payload.subarray(20, 52));
     const data = payload.slice(52);
-    const decoded = readExecution({ to: bytesToHex(to), operation: CALL, data }, depth, place.markOpaque);
+    const decoded = readExecution({ to: bytesToHex(to), operation: CALL, data }, depth, place.markOpaque, false, place.chain ?? null);
     return {
       ...base,
       summary: executionSummary(bytesToHex(to), value, CALL),
@@ -383,7 +389,7 @@ function readErc7579(fn: KnownFunction, values: AbiValue[], place: Place): CallV
     const to = payload.slice(0, 20);
     const data = payload.slice(20);
     // A delegatecall: the rules of SPEC §5 apply as to any other.
-    const decoded = readExecution({ to: bytesToHex(to), operation: DELEGATECALL, data }, depth, place.markOpaque);
+    const decoded = readExecution({ to: bytesToHex(to), operation: DELEGATECALL, data }, depth, place.markOpaque, false, place.chain ?? null);
     return {
       ...base,
       summary: executionSummary(bytesToHex(to), null, DELEGATECALL),
@@ -456,7 +462,7 @@ export function decodeBatch(payload: Uint8Array): BatchEntry[] | null {
  * entry may be a delegatecall: only bad_operation applies to the entries themselves, and their
  * data is read as calldata as usual.
  */
-function multiSendView(payload: Uint8Array, entries: readonly BatchEntry[], depth: number, markOpaque: boolean, setup: boolean): CallView {
+function multiSendView(payload: Uint8Array, entries: readonly BatchEntry[], depth: number, markOpaque: boolean, setup: boolean, chain: string | null = null): CallView {
   const views: ListView[] = entries.map((entry) => {
     const to = bytesToHex(entry.to);
     const operation = BigInt(entry.operation);
@@ -465,9 +471,9 @@ function multiSendView(payload: Uint8Array, entries: readonly BatchEntry[], dept
       if (operation !== CALL && operation !== DELEGATECALL) {
         throw refused("bad_operation", operation.toString());
       }
-      decoded = readCalldata(entry.data, { depth, target: to, markOpaque });
+      decoded = readCalldata(entry.data, { depth, target: to, markOpaque, chain });
     } else {
-      decoded = readExecution({ to, operation, data: entry.data }, depth, markOpaque, true);
+      decoded = readExecution({ to, operation, data: entry.data }, depth, markOpaque, true, chain);
     }
     return {
       kind: "list",
@@ -496,7 +502,7 @@ function readMultiSend(payload: Uint8Array, place: Place): CallView | null {
     return null;
   }
   const entries = decodeBatch(payload);
-  return entries === null ? null : multiSendView(payload, entries, depth, place.markOpaque, false);
+  return entries === null ? null : multiSendView(payload, entries, depth, place.markOpaque, false, place.chain ?? null);
 }
 
 function erc20Summary(fn: KnownFunction, values: AbiValue[], target: string | null): string {
@@ -548,12 +554,17 @@ export function readCalldata(data: Uint8Array, place: Place): CallView | null {
       return readErc7579(fn, values, place);
     case "batch":
       return readMultiSend(values[0] as Uint8Array, place);
-    case "erc20":
-      return {
+    case "erc20": {
+      const view: CallView = {
         function: nameView(fn.signature, "page"),
         summary: erc20Summary(fn, values, place.target),
         args: simpleArgs(fn, values, place),
       };
+      // The token, when the page knows it on the chain that is signed (never by address alone).
+      const token = place.chain != null && place.target !== null ? knownToken(place.chain, place.target) : null;
+      if (token !== null) view.token = { symbol: token.symbol, decimals: token.decimals };
+      return view;
+    }
     case "dangerous":
       return {
         function: nameView(fn.signature, "page"),

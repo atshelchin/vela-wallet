@@ -10,7 +10,7 @@ import { checkAnswer, type Check, type KeyStore, type Pending } from "../request
 import { sendOverPost } from "../requester/post.ts";
 import { type Built, createRequest, signinRequest, transferRequest } from "../requester/requests.ts";
 import type { Key } from "./i18n/index.ts";
-import { tx, type PageContext } from "./home.ts";
+import { pageHref, tx, type PageContext } from "./layout.ts";
 import { hashPage, newest, type Releases } from "./versions.ts";
 import { el, toDom, type VNode } from "./vnode.ts";
 
@@ -150,6 +150,22 @@ export class Demo {
       return el("p", { class: "muted" }, ...tx(ctx, this.releasesState === "loading" ? "versionsLoading" : "demoNoVersion"));
     }
     const p = this.page;
+    if (p.state === "ok") {
+      // Passing is one quiet line; the hash stays one click away (its start here, all of it in the title and the version list).
+      return el(
+        "div",
+        { class: "demo-page demo-page-ok" },
+        el(
+          "p",
+          { class: "check-result pass" },
+          el("span", { class: "tick", "aria-hidden": "true" }, "✓"),
+          " ",
+          ...tx(ctx, "demoHashOk"),
+          " ",
+          el("a", { class: "hash-short", href: pageHref(ctx, "security", "#versions"), title: this.H }, el("code", {}, this.H.slice(0, 8))),
+        ),
+      );
+    }
     const status =
       p.state === "ok"
         ? el("p", { class: "check-result pass" }, ...tx(ctx, "demoHashOk"))
@@ -163,27 +179,21 @@ export class Demo {
       { class: "demo-page" },
       el("p", { class: "release-h" }, el("span", { class: "label" }, ctx.t.demoVersionLabel), el("code", { class: "hash" }, this.H)),
       status,
-      el("p", { class: "muted" }, ...tx(ctx, "demoAccepts")),
-      el("p", { class: "muted" }, ...tx(ctx, "demoRefetch")),
     );
   }
 
   private view(ctx: PageContext): VNode {
     const ready = this.page.state === "ok";
     const busy = this.run?.status === "waiting";
-    const choice = (kind: Kind, label: Key, note: Key, primary: boolean) =>
-      el(
-        "div",
-        { class: "choice" },
-        el("button", { type: "button", class: primary ? "primary" : undefined, "data-run": kind, disabled: !ready || busy }, ctx.t[label]),
-        el("p", { class: "muted" }, ...tx(ctx, note, { rpId: this.H === null ? "…" : `\`${new URL(this.pageUrl()).hostname}\`` })),
-      );
+    const button = (kind: Kind, label: Key, kindClass: string) =>
+      el("button", { type: "button", class: kindClass, "data-run": kind, disabled: !ready || busy }, ctx.t[label]);
+    const rpId = this.H === null ? "…" : `\`${new URL(this.pageUrl()).hostname}\``;
     return el(
       "div",
       {},
       this.pageView(ctx),
-      el("div", { class: "choices" }, choice("transfer", "demoTransfer", "demoTransferNote", true), choice("signin", "demoSignin", "demoSigninNote", true)),
-      el("div", { class: "choices secondary" }, choice("create", "demoCreate", "demoCreateNote", false)),
+      el("p", { class: "demo-actions" }, button("transfer", "demoTransfer", "primary"), button("signin", "demoSignin", "secondary")),
+      el("p", { class: "demo-note" }, ...tx(ctx, "demoNote"), " ", ...tx(ctx, "demoCreateNote", { rpId }), " ", button("create", "demoCreate", "link")),
       this.run === null ? null : this.runView(ctx, this.run),
     );
   }

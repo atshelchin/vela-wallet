@@ -13,6 +13,23 @@ export interface NameView {
   source: NameSource;
 }
 
+/**
+ * A network the page knows by its chain id (SPEC §4, TOKENS.md): a page fact. `coin`: the chain's
+ * own coin, absent when the page names none for it.
+ */
+export interface NetworkView {
+  name: string;
+  coin?: { symbol: string; decimals: number };
+}
+
+/** A token the page knows by the chain id and the contract address that are signed: a page fact. */
+export interface TokenView {
+  /** The contract's own symbol(). */
+  symbol: string;
+  /** The contract's own decimals(): an amount of it is the integer divided by 10^decimals. */
+  decimals: number;
+}
+
 /** A slot holding a value: a struct field, an argument, an item, an array element. */
 export interface FieldView {
   /** The slot's name, or null when it has none (array elements, unnamed items). */
@@ -34,7 +51,7 @@ export interface LeafView {
   display: string;
   /** Byte length, for address, bytes and bytesN values. */
   bytes?: number;
-  /** The value may hide content the page cannot read (SPEC §4.3); counted in `RecipeView.opaque`. */
+  /** The value may hide content the page cannot read (SPEC §4); counted in `RecipeView.opaque`. */
   opaque?: true;
   /** `display` is these bytes read as UTF-8 text (a printable `eip191` message). */
   text?: true;
@@ -79,6 +96,8 @@ export type StepView = StepBase &
         shape?: "SafeTx" | "SafeOp";
         /** The EIP712Domain fields present, in canonical order (names signed). */
         domain: FieldView[];
+        /** The network the domain's chainId names, when the page knows it (a page fact). */
+        network?: NetworkView;
         /** The message as a struct (field names signed). */
         message: ListView;
       }
@@ -103,6 +122,11 @@ export interface CallView {
   dangerous?: true;
   /** A plain-words description by the page; it adds to `args` and never replaces them. */
   summary?: string;
+  /**
+   * ERC-20 calls only: the token called, when the page knows it at this address on the chain that
+   * is signed (the domain of the SafeOp or SafeTx that executes the call). A page fact.
+   */
+  token?: TokenView;
   /**
    * The decoded arguments, named by the page. For ERC-7579 execute of one call or a delegatecall,
    * the execution read from executionCalldata follows the mode as (to, value, data, operation).

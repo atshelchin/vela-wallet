@@ -18,6 +18,9 @@ export type VChild = VNode | VNode[] | null | undefined | false;
 
 const TAG = /^[a-z][a-z0-9]*$/;
 const ATTRIBUTE = /^[a-z][a-z0-9-]*$/;
+/** SVG's one camel-case attribute the site draws with. */
+const SVG_ATTRIBUTES = new Set(["viewBox"]);
+const SVG = "http://www.w3.org/2000/svg";
 
 /** An element. Attributes with the value `undefined` or `false` are left out; `true` is an empty value. */
 export function el(tag: string, attrs: Record<string, string | boolean | undefined> = {}, ...children: VChild[]): VElement {
@@ -26,7 +29,7 @@ export function el(tag: string, attrs: Record<string, string | boolean | undefin
   }
   const clean: Record<string, string> = {};
   for (const [name, value] of Object.entries(attrs)) {
-    if (!ATTRIBUTE.test(name) || /^on/.test(name) || name === "style") {
+    if (!(ATTRIBUTE.test(name) || SVG_ATTRIBUTES.has(name)) || /^on/i.test(name) || name === "style") {
       throw new Error(`attribute not allowed: ${name}`);
     }
     if (value !== undefined && value !== false) {
@@ -43,6 +46,8 @@ export function el(tag: string, attrs: Record<string, string | boolean | undefin
 }
 
 const VOID = new Set(["meta", "link", "img", "br", "hr", "input"]);
+/** SVG shapes the site draws, written self-closed: they have no content. */
+const SVG_EMPTY = new Set(["path", "circle", "rect", "line"]);
 
 function escapeText(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -63,20 +68,24 @@ export function toHtml(node: VNode): string {
   if (VOID.has(node.tag)) {
     return `<${node.tag}${attrs}>`;
   }
+  if (SVG_EMPTY.has(node.tag) && node.children.length === 0) {
+    return `<${node.tag}${attrs}/>`;
+  }
   return `<${node.tag}${attrs}>${node.children.map(toHtml).join("")}</${node.tag}>`;
 }
 
-/** DOM nodes, made with createElement and text nodes only. */
-export function toDom(node: VNode): Node {
+/** DOM nodes, made with createElement (createElementNS inside <svg>) and text nodes only. */
+export function toDom(node: VNode, inSvg = false): Node {
   if (typeof node === "string") {
     return document.createTextNode(node);
   }
-  const element = document.createElement(node.tag);
+  const svg = inSvg || node.tag === "svg";
+  const element = svg ? document.createElementNS(SVG, node.tag) : document.createElement(node.tag);
   for (const [name, value] of Object.entries(node.attrs)) {
     element.setAttribute(name, value);
   }
   for (const child of node.children) {
-    element.appendChild(toDom(child));
+    element.appendChild(toDom(child, svg));
   }
   return element;
 }

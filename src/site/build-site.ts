@@ -1,7 +1,10 @@
 // Builds the site that sits beside the signing page (DEPLOY.md §1.2: "<base>/ is only an index"):
 //
 //   index.html                  the homepage, English without JavaScript; the visitor's language with it
-//   docs/<name>.html            SPEC, CHANNELS, DEPLOY, EXAMPLES, AIRKEYS, from the Markdown in the repository
+//   developers.html             the integration in four steps and the documents, the same way
+//   security.html               the threat table, the version list and how to check a version, the same way
+//   docs/<name>.html            SPEC, CHANNELS, DEPLOY, EXAMPLES, TOKENS, from the Markdown in the repository
+//                               (AirKeys is documented by the AirKeys project: the documents link there)
 //   docs/<name>.zh.html         their Simplified Chinese translations
 //   s/site.<sha256>.js          src/site/site.ts bundled, not minified, loaded with SRI
 //   s/site.<sha256>.css         src/site/site.css, byte for byte, loaded with SRI
@@ -15,8 +18,9 @@ import { join } from "node:path";
 import { bytesToHex, sha256 } from "../core/index.ts";
 import { base64Encode } from "../page/base64url.ts";
 import { textOf as stringsOf } from "./i18n/index.ts";
-import { DOC_NAMES, DOCS, docHref, footer, homeBody, topBar, type DocName, type PageContext } from "./home.ts";
+import { DOC_NAMES, DOCS, docHref, footer, SITE_PAGES, topBar, type DocName, type PageContext, type SitePage } from "./layout.ts";
 import { markdown } from "./markdown.ts";
+import { PAGES } from "./pages.ts";
 import { el, toHtml, type VNode } from "./vnode.ts";
 
 const encoder = new TextEncoder();
@@ -28,11 +32,24 @@ export interface SiteOptions {
   bun: string;
   /** Where the demo finds the signing page: "" for this site's own origin (the deployment), or an http(s) origin. */
   pageOrigin?: string;
+  /** H of the signing page built with the site: the homepage shows it before releases.json is read. */
+  H?: string;
 }
 
 /** The homepage's policy: its own files only, and fetch only from itself (releases.json, the page it checks). */
 export function homeCsp(pageOrigin = ""): string {
   return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'${pageOrigin === "" ? "" : ` ${pageOrigin}`}; base-uri 'none'; form-action 'none'`;
+}
+
+/** The security page's policy: its own files, and fetch from itself only (releases.json, the versions it hashes). */
+export const SECURITY_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
+
+/** The developers page's policy: its own files, and no fetch at all. */
+export const DEVELOPERS_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'";
+
+/** Each page of the site, its policy. */
+export function siteCsp(page: SitePage, pageOrigin = ""): string {
+  return page === "home" ? homeCsp(pageOrigin) : page === "security" ? SECURITY_CSP : DEVELOPERS_CSP;
 }
 
 /** A document page runs no script at all. */
@@ -59,7 +76,17 @@ interface Assets {
   mark: string;
 }
 
-function documentHtml(page: { lang: string; title: string; description?: string; csp: string; root: string; assets: Assets; script: boolean; body: VNode[] }): string {
+function documentHtml(page: {
+  lang: string;
+  title: string;
+  description?: string;
+  csp: string;
+  root: string;
+  assets: Assets;
+  /** A page of the site (drawn again by its script), or null for a document page (no script). */
+  site: SitePage | null;
+  body: VNode[];
+}): string {
   const { root, assets } = page;
   return [
     "<!DOCTYPE html>",
@@ -74,9 +101,9 @@ function documentHtml(page: { lang: string; title: string; description?: string;
     page.description === undefined ? null : toHtml(el("meta", { name: "description", content: page.description })),
     `<link rel="icon" href="${root}s/${assets.mark}" type="image/svg+xml">`,
     `<link rel="stylesheet" href="${root}s/${assets.css}" integrity="${assets.cssIntegrity}">`,
-    page.script ? `<script src="${root}s/${assets.js}" integrity="${assets.jsIntegrity}" defer></script>` : null,
+    page.site !== null ? `<script src="${root}s/${assets.js}" integrity="${assets.jsIntegrity}" defer></script>` : null,
     "</head>",
-    "<body>",
+    page.site !== null ? `<body data-page="${page.site}">` : "<body>",
     ...page.body.map(toHtml),
     "</body>",
     "</html>",
@@ -91,7 +118,7 @@ const sourceOf = (doc: DocName, zh: boolean) => `${doc.toUpperCase()}${zh ? ".zh
 
 /** Link targets inside the documents: another document, a section, or an https address. */
 function docLink(target: string): Record<string, string> {
-  const match = /^(SPEC|CHANNELS|DEPLOY|EXAMPLES|AIRKEYS)(\.zh)?\.md(#[\p{L}\p{N}-]+)?$/u.exec(target);
+  const match = /^(SPEC|CHANNELS|DEPLOY|EXAMPLES|TOKENS)(\.zh)?\.md(#[\p{L}\p{N}-]+)?$/u.exec(target);
   if (match !== null) {
     return { href: `${match[1]!.toLowerCase()}${match[2] ?? ""}.html${match[3] ?? ""}` };
   }
@@ -130,7 +157,7 @@ export function docPage(source: string, doc: DocName, zh: boolean, assets: Asset
     el("main", { id: "main", class: "doc" }, el("div", { class: "wrap doc-wrap" }, toc, el("article", { class: "prose" }, ...converted.blocks))),
     footer(ctx),
   ];
-  return documentHtml({ lang: zh ? "zh-Hans-CN" : "en", title: `${converted.title} · SignThis`, csp: DOC_CSP, root: "../", assets, script: false, body });
+  return documentHtml({ lang: zh ? "zh-Hans-CN" : "en", title: `${converted.title} · SignThis`, csp: DOC_CSP, root: "../", assets, site: null, body });
 }
 
 async function bundle(options: SiteOptions): Promise<Uint8Array> {
@@ -173,11 +200,16 @@ export async function buildSite(options: SiteOptions): Promise<Map<string, Uint8
   files.set(`s/${assets.mark}`, markBytes);
 
   const t = stringsOf("en");
-  const ctx: PageContext = { t, locale: "en", root: "", mark: assets.mark };
-  files.set(
-    "index.html",
-    encoder.encode(documentHtml({ lang: "en", title: t.title, description: t.description, csp: homeCsp(pageOrigin), root: "", assets, script: true, body: homeBody(ctx, options.bun, false) })),
-  );
+  for (const page of Object.keys(SITE_PAGES) as SitePage[]) {
+    const ctx: PageContext = { t, locale: "en", root: "", mark: assets.mark, page, version: options.H ?? null };
+    const spec = PAGES[page];
+    files.set(
+      SITE_PAGES[page],
+      encoder.encode(
+        documentHtml({ lang: "en", title: spec.title(t), description: t.description, csp: siteCsp(page, pageOrigin), root: "", assets, site: page, body: spec.body(ctx, options.bun, false) }),
+      ),
+    );
+  }
   for (const doc of DOCS) {
     for (const zh of [false, true]) {
       const source = readFileSync(join(options.root, sourceOf(doc, zh)), "utf8");

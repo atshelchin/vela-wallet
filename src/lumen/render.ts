@@ -10,6 +10,12 @@
 //   - data and header cells as rounded squares with an ink gap on their right and bottom sides.
 //
 // The output is RGBA bytes (canvas ImageData order), independent of the byte order of the machine.
+//
+// The same frame can also be composed in two layers, as the reference sender does on a GPU:
+// cellPixels() gives one pixel per cell, and maskLayer() the full-size fixed parts with the
+// coloured interior of every data and header cell transparent. The cell image scaled up by the
+// cell size with nearest-neighbour sampling, with the mask drawn over it, is pixel for pixel the
+// image of draw().
 
 import { CELL_INK, CELL_PAPER } from "./frame.ts";
 import { CELL_DATA, CELL_HEADER, type GridLayout } from "./layout.ts";
@@ -162,6 +168,65 @@ export class FrameRenderer {
       }
     }
     return pixels;
+  }
+
+  /**
+   * The fixed layer with the coloured part (the spans) of every data and header cell transparent:
+   * width · height RGBA pixels, alpha 0 or 255 only. Drawn once over the cell image of
+   * cellPixels() scaled up `cellSize` times, it gives the image of draw().
+   */
+  maskLayer(): Uint8ClampedArray {
+    const { X, Y, kind } = this.layout;
+    const pixels = this.fixedLayer.slice();
+    const s = this.cellSize;
+    for (let cy = 0; cy < Y; cy++) {
+      for (let cx = 0; cx < X; cx++) {
+        const i = cy * X + cx;
+        if (kind[i] !== CELL_DATA && kind[i] !== CELL_HEADER) {
+          continue;
+        }
+        const left = (cx + this.quiet) * s;
+        const top = (cy + this.quiet) * s;
+        for (let y = 0; y < s; y++) {
+          const span = this.spans[y]!;
+          if (span !== null) {
+            const rowStart = (top + y) * this.width + left;
+            pixels.fill(0, (rowStart + span[0]) * 4, (rowStart + span[1]) * 4);
+          }
+        }
+      }
+    }
+    return pixels;
+  }
+
+  /**
+   * One pixel per cell, the quiet zone included: (X + 2 · quiet) × (Y + 2 · quiet) RGBA pixels in
+   * `out`. The quiet zone is ink; under the mask only the data and header cells show.
+   */
+  cellPixels(cells: Uint8Array, out: Uint8ClampedArray): void {
+    const { X, Y } = this.layout;
+    const W = X + 2 * this.quiet;
+    if (cells.length !== X * Y || out.length !== W * (Y + 2 * this.quiet) * 4) {
+      throw new RangeError("cells or output buffer of the wrong size");
+    }
+    fillPixels(out, 0, W * this.quiet, INK);
+    fillPixels(out, W * (Y + this.quiet), W * (Y + 2 * this.quiet), INK);
+    for (let cy = 0; cy < Y; cy++) {
+      const row = (cy + this.quiet) * W;
+      fillPixels(out, row, row + this.quiet, INK);
+      fillPixels(out, row + this.quiet + X, row + W, INK);
+      for (let cx = 0; cx < X; cx++) {
+        const colour = this.colours[cells[cy * X + cx]!];
+        if (colour === undefined) {
+          throw new RangeError("a cell value is 0 … 9");
+        }
+        const o = (row + this.quiet + cx) * 4;
+        out[o] = colour[0];
+        out[o + 1] = colour[1];
+        out[o + 2] = colour[2];
+        out[o + 3] = 255;
+      }
+    }
   }
 
   /** Draws `cells` (X · Y values, as encodeFrameCells makes them) into `out` (width · height · 4 bytes). */

@@ -9,9 +9,10 @@
 //   anything else → the executions and dangerous calls the page read inside it, if any (e.g. the
 //                   calldata inside a userOpHash); otherwise its values are the substance (the tree, opened)
 
-import type { CallView, FieldView, ListView, RecipeView, StepView, ValueView } from "../core/index.ts";
+import { type CallView, type FieldView, formatUnits, type ListView, type NetworkView, type RecipeView, type SignedTokens, type StepView, type TokenAmount, type ValueView } from "../core/index.ts";
 
 export type Eip712Step = Extract<StepView, { op: "eip712" }>;
+export type CallStep = Extract<StepView, { op: "call" }>;
 
 /** A wrapper the page walked through, outermost first. Its values are signed. */
 export interface Wrapper {
@@ -19,7 +20,12 @@ export interface Wrapper {
   /** The account: `safe` of a SafeOp, the domain's verifyingContract otherwise. */
   account: string | null;
   chainId: string | null;
+  /** The network the chain id names, when the page knows it (the core's page fact). */
+  network: NetworkView | null;
 }
+
+/** A chain's own coin, as the core names it for a network the page knows. */
+export type Coin = NonNullable<NetworkView["coin"]>;
 
 /**
  * One execution, read from signed bytes. `to` is the address called, `value` the native value
@@ -30,8 +36,12 @@ export type Line =
   | { kind: "call"; to: string | null; value: string | null; call: CallView; delegate?: true }
   /** No data: only native value moves. */
   | { kind: "send"; to: string; value: string }
-  /** Data the page does not recognise. `opaque` is the core's mark (SPEC §4.3). `delegate`: made by delegatecall (only in an account's setup). */
-  | { kind: "unread"; to: string | null; value: string | null; bytes: number; opaque: boolean; delegate?: true }
+  /**
+   * Data the page does not recognise. `opaque` is the core's mark (SPEC §4). `delegate`: made by
+   * delegatecall (only in an account's setup). `written`: the data was written in the request as a
+   * call step the page does not recognise; its function name and argument names are claims.
+   */
+  | { kind: "unread"; to: string | null; value: string | null; bytes: number; opaque: boolean; delegate?: true; written?: CallStep }
   /**
    * Each entry is one execution: multiSend (run by delegatecall when `delegate`, else sent
    * through `to`), or `own`: an account's own batch (executeBatch, an ERC-7579 batch).
@@ -92,6 +102,11 @@ export interface Reading {
   creation: Creation | null;
   /** For a SafeOp with initCode the page does not read as a creation: it deploys the account first. */
   deploys: { bytes: number; opaque: boolean } | null;
+  /**
+   * The coin native values and the fee are paid in: the coin of the network a SafeOp's or SafeTx's
+   * domain names, when the page knows it; null otherwise (values found inside a hash, an unknown chain).
+   */
+  coin: Coin | null;
 }
 
 // ---- small helpers ----
@@ -145,7 +160,6 @@ function isExecution(call: CallView): boolean {
 
 // ---- executions ----
 
-/** One execution (to, value, operation, data) as a line. */
 /**
  * Hex of every value the core marked opaque. Decoded calldata is read from bytes, so an unread
  * call inside it carries no mark of its own; the mark sits on the literal the request wrote. The
@@ -166,8 +180,42 @@ export function opaqueHex(root: unknown): Set<string> {
   return found;
 }
 
-/** One execution (to, value, operation, data) as a line. `opaque`: from opaqueHex(). */
-export function executionLine(to: string | null, value: string | null, operation: string | null, data: ValueView, opaque: ReadonlySet<string>): Line {
+/**
+ * Every call step the request wrote, by the hex of its result. Calldata the page decoded is read
+ * from bytes, so a call it cannot read inside it has lost the request's own form; the same bytes
+ * are that call, so a line can still name the function the request wrote (a claim).
+ */
+export function writtenCalls(root: unknown): Map<string, CallStep> {
+  const found = new Map<string, CallStep>();
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+    } else if (typeof value === "object" && value !== null) {
+      const object = value as Record<string, unknown>;
+      if (object.kind === "step" && object.op === "call" && typeof object.display === "string" && !found.has(object.display)) found.set(object.display, object as unknown as CallStep);
+      Object.values(object).forEach(visit);
+    }
+  };
+  visit(root);
+  return found;
+}
+
+/** What the lines are read with: the opaque marks (opaqueHex) and the calls as written (writtenCalls). */
+interface Known {
+  opaque: ReadonlySet<string>;
+  written: ReadonlyMap<string, CallStep>;
+}
+
+/** One execution (to, value, operation, data) as a line. `opaque`: from opaqueHex(); `written`: from writtenCalls(). */
+export function executionLine(
+  to: string | null,
+  value: string | null,
+  operation: string | null,
+  data: ValueView,
+  opaque: ReadonlySet<string>,
+  written: ReadonlyMap<string, CallStep> = new Map(),
+): Line {
+  const known: Known = { opaque, written };
   const decoded = decodedOf(data);
   const delegate = operation === "1";
   if (decoded === null) {
@@ -177,13 +225,15 @@ export function executionLine(to: string | null, value: string | null, operation
     const marked = data.kind !== "list" && ((data.kind === "leaf" && data.opaque === true) || opaque.has(data.display));
     const line: Line = { kind: "unread", to, value, bytes: bytesOf(data), opaque: marked };
     if (delegate) line.delegate = true;
+    const step = data.kind === "step" && data.op === "call" ? data : data.kind === "leaf" ? written.get(data.display) : undefined;
+    if (step !== undefined) line.written = step;
     return line;
   }
-  return callLine(to, value, delegate, decoded, opaque);
+  return callLine(to, value, delegate, decoded, known);
 }
 
-function callLine(to: string | null, value: string | null, delegate: boolean, call: CallView, opaque: ReadonlySet<string>): Line {
-  const entries = (call.entries ?? []).map((entry) => entryLine(entry, opaque));
+function callLine(to: string | null, value: string | null, delegate: boolean, call: CallView, known: Known): Line {
+  const entries = (call.entries ?? []).map((entry) => entryLine(entry, known));
   if (call.entries !== undefined && !isAccountCall(call)) {
     return { kind: "batch", to, value, delegate, entries };
   }
@@ -197,25 +247,25 @@ function callLine(to: string | null, value: string | null, delegate: boolean, ca
     const inner =
       data === null
         ? ({ kind: "unread", to: null, value: null, bytes: 0, opaque: false } as const)
-        : executionLine(display(field(call.args, "to")), display(field(call.args, "value")), display(field(call.args, "operation")), data, opaque);
+        : executionLine(display(field(call.args, "to")), display(field(call.args, "value")), display(field(call.args, "operation")), data, known.opaque, known.written);
     return { kind: "account", to, value, call, inner, extra };
   }
   return delegate ? { kind: "call", to, value, call, delegate: true } : { kind: "call", to, value, call };
 }
 
-function entryLine(entry: ListView, opaque: ReadonlySet<string>): Line {
+function entryLine(entry: ListView, known: Known): Line {
   const data = field(entry.items, "data");
   const to = display(field(entry.items, "to"));
   const value = display(field(entry.items, "value"));
   const operation = display(field(entry.items, "operation"));
-  return data === null ? { kind: "unread", to, value, bytes: 0, opaque: false } : executionLine(to, value, operation, data, opaque);
+  return data === null ? { kind: "unread", to, value, bytes: 0, opaque: false } : executionLine(to, value, operation, data, known.opaque, known.written);
 }
 
 /**
  * A SafeOp's callData is called on the account itself. When it is the account's own execute
  * function, the account executes what is inside, so that is the line.
  */
-function safeOpLines(step: Eip712Step, opaque: ReadonlySet<string>): Line[] {
+function safeOpLines(step: Eip712Step, known: Known): Line[] {
   const safe = display(field(step.message.items, "safe"));
   const callData = field(step.message.items, "callData");
   if (callData === null) {
@@ -223,20 +273,20 @@ function safeOpLines(step: Eip712Step, opaque: ReadonlySet<string>): Line[] {
   }
   const decoded = decodedOf(callData);
   if (decoded !== null && isAccountCall(decoded)) {
-    const inner = callLine(safe, null, false, decoded, opaque);
+    const inner = callLine(safe, null, false, decoded, known);
     return inner.kind === "account" ? [inner.inner] : [inner];
   }
-  return [executionLine(safe, null, "0", callData, opaque)];
+  return [executionLine(safe, null, "0", callData, known.opaque, known.written)];
 }
 
-function safeTxLines(step: Eip712Step, opaque: ReadonlySet<string>): Line[] {
+function safeTxLines(step: Eip712Step, known: Known): Line[] {
   const items = step.message.items;
   const data = field(items, "data");
-  return data === null ? [] : [executionLine(display(field(items, "to")), display(field(items, "value")), display(field(items, "operation")), data, opaque)];
+  return data === null ? [] : [executionLine(display(field(items, "to")), display(field(items, "value")), display(field(items, "operation")), data, known.opaque, known.written)];
 }
 
 /** A SafeOp whose initCode the core read as account creation: the values that decide who controls it. */
-function creationOf(step: Eip712Step, opaque: ReadonlySet<string>): Creation | null {
+function creationOf(step: Eip712Step, known: Known): Creation | null {
   const initCode = field(step.message.items, "initCode");
   const call = initCode === null ? null : decodedOf(initCode);
   if (call === null || call.creation === undefined) {
@@ -256,7 +306,7 @@ function creationOf(step: Eip712Step, opaque: ReadonlySet<string>): Creation | n
     threshold: arg("threshold"),
     fallbackHandler: arg("fallbackHandler"),
     // Safe's setup delegatecalls `to` with `data` unless `to` is the zero address.
-    setup: to === null || data === null || /^0x0{40}$/.test(to) ? null : executionLine(to, null, "1", data, opaque),
+    setup: to === null || data === null || /^0x0{40}$/.test(to) ? null : executionLine(to, null, "1", data, known.opaque, known.written),
     payment: payment === null || payment === "0" ? null : { token: arg("paymentToken") ?? "", amount: payment, receiver: arg("paymentReceiver") ?? "" },
   };
 }
@@ -338,7 +388,7 @@ const HASH_OPS = new Set(["keccak256", "sha256", "eip191", "eip712"]);
  * ERC-7579 call type it does not read), as an unread line. Bytes are decoded once, so a decoded
  * region is not searched again; below a hashing step decoding starts afresh, and so does this.
  */
-function foundLines(value: ValueView, opaque: ReadonlySet<string>): Line[] {
+function foundLines(value: ValueView, known: Known): Line[] {
   const lines: Line[] = [];
   const visit = (node: unknown, inDecoded: boolean): void => {
     if (Array.isArray(node)) {
@@ -349,12 +399,12 @@ function foundLines(value: ValueView, opaque: ReadonlySet<string>): Line[] {
     const object = node as Record<string, unknown>;
     const decoded = object.decoded as CallView | undefined;
     if (decoded !== undefined && (isExecution(decoded) || decoded.dangerous === true)) {
-      const line = callLine(null, null, false, decoded, opaque);
+      const line = callLine(null, null, false, decoded, known);
       lines.push(line.kind === "account" ? line.inner : line);
     }
     const step = object.kind === "step" ? (object as unknown as StepView) : null;
     if (step !== null && step.op === "call" && decoded === undefined && !inDecoded && ACCOUNT_CALLS.has(step.function.text) && step.function.source === "page") {
-      lines.push({ kind: "unread", to: null, value: null, bytes: step.bytes, opaque: false });
+      lines.push({ kind: "unread", to: null, value: null, bytes: step.bytes, opaque: false, written: step });
     }
     const inner = step !== null && HASH_OPS.has(step.op) ? false : inDecoded || decoded !== undefined;
     for (const [key, member] of Object.entries(object)) {
@@ -366,42 +416,45 @@ function foundLines(value: ValueView, opaque: ReadonlySet<string>): Line[] {
 }
 
 /** A value with nothing recognised around it: the calls found inside, or the values themselves. */
-function valuesOrFound(value: ValueView, opaque: ReadonlySet<string>): Substance {
-  const lines = foundLines(value, opaque);
+function valuesOrFound(value: ValueView, known: Known): Substance {
+  const lines = foundLines(value, known);
   return lines.length > 0 ? { kind: "actions", lines, refund: null, found: true } : { kind: "values", value };
 }
 
 /** The substance of a recipe, and the wrappers walked through to reach it. */
 export function readingOf(view: RecipeView): Reading {
-  const reading: Reading = { wrappers: [], substance: { kind: "values", value: view.root }, fee: null, expiry: null, creation: null, deploys: null };
-  const opaque = opaqueHex(view.root);
+  const reading: Reading = { wrappers: [], substance: { kind: "values", value: view.root }, fee: null, expiry: null, creation: null, deploys: null, coin: null };
+  const known: Known = { opaque: opaqueHex(view.root), written: writtenCalls(view.root) };
   let value: ValueView = view.root;
   // Wrappers nest at most as deep as the recipe; the loop ends at the first value that is not one.
   for (;;) {
     if (value.kind !== "step") {
-      reading.substance = valuesOrFound(value, opaque);
+      reading.substance = valuesOrFound(value, known);
       return reading;
     }
     switch (value.op) {
       case "eip712": {
         const chainId = domainValue(value, "chainId");
+        const network = value.network ?? null;
         if (isSafeMessage(value)) {
-          reading.wrappers.push({ kind: "SafeMessage", account: domainValue(value, "verifyingContract"), chainId });
+          reading.wrappers.push({ kind: "SafeMessage", account: domainValue(value, "verifyingContract"), chainId, network });
           value = unwrapAbi(value.message.items[0]!.value);
           continue;
         }
         if (value.shape === "SafeOp") {
-          reading.wrappers.push({ kind: "SafeOp", account: display(field(value.message.items, "safe")), chainId });
-          reading.substance = { kind: "actions", lines: safeOpLines(value, opaque), refund: null };
+          reading.wrappers.push({ kind: "SafeOp", account: display(field(value.message.items, "safe")), chainId, network });
+          reading.coin = network?.coin ?? null;
+          reading.substance = { kind: "actions", lines: safeOpLines(value, known), refund: null };
           reading.fee = maxFee(value);
           reading.expiry = expiryOf(value);
-          reading.creation = creationOf(value, opaque);
+          reading.creation = creationOf(value, known);
           reading.deploys = deploysOf(value);
           return reading;
         }
         if (value.shape === "SafeTx") {
-          reading.wrappers.push({ kind: "SafeTx", account: domainValue(value, "verifyingContract"), chainId });
-          reading.substance = { kind: "actions", lines: safeTxLines(value, opaque), refund: refundOf(value) };
+          reading.wrappers.push({ kind: "SafeTx", account: domainValue(value, "verifyingContract"), chainId, network });
+          reading.coin = network?.coin ?? null;
+          reading.substance = { kind: "actions", lines: safeTxLines(value, known), refund: refundOf(value) };
           return reading;
         }
         reading.substance = { kind: "typed", step: value };
@@ -414,7 +467,7 @@ export function readingOf(view: RecipeView): Reading {
         reading.substance = { kind: "text", text: value.text };
         return reading;
       default:
-        reading.substance = valuesOrFound(value, opaque);
+        reading.substance = valuesOrFound(value, known);
         return reading;
     }
   }
@@ -445,6 +498,52 @@ export function shownLines(reading: Reading): Line[] {
 /** Every line, depth first: for checks over the whole list. */
 export function allLines(lines: readonly Line[]): Line[] {
   return lines.flatMap((line) => [line, ...(line.kind === "batch" ? allLines(line.entries) : line.kind === "account" ? allLines([line.inner]) : [])]);
+}
+
+// ---- what the request moves, in the table's units (SPEC §4.3) ----
+
+const TOKEN_CALLS = new Set(["transfer(address,uint256)", "approve(address,uint256)", "transferFrom(address,address,uint256)"]);
+const MAX_UINT256 = ((1n << 256n) - 1n).toString();
+
+/** A value sent with a container (a batch, another account's call) moves the chain's coin too: not read here. */
+const nothing = (value: string | null) => value === null || value === "0";
+
+/**
+ * What the request moves in tokens and coins of the table (core SignedTokens), for comparing the
+ * requester's claims with it; null unless every execution the first screen shows is a transfer,
+ * approve or transferFrom of a token the page names, or a send of a coin it names, and nothing
+ * else moves value: no account deployed by unread initCode, no creation payment, no gas refund.
+ * Then the amounts are everything the request moves, and a claim that names something else is a
+ * definite difference.
+ */
+export function signedTokens(reading: Reading): SignedTokens | null {
+  if (reading.substance.kind !== "actions" || reading.substance.refund !== null || reading.deploys !== null || (reading.creation !== null && reading.creation.payment !== null)) return null;
+  const coin = reading.coin;
+  const amounts: TokenAmount[] = [];
+  for (const line of allLines(shownLines(reading))) {
+    switch (line.kind) {
+      case "batch":
+      case "account":
+        if (!nothing(line.value)) return null;
+        break;
+      case "send":
+        if (coin === null) return null;
+        amounts.push({ symbol: coin.symbol, amount: formatUnits(line.value, coin.decimals) });
+        break;
+      case "call": {
+        const call = line.call;
+        const amount = display(field(call.args, "amount"));
+        if (line.delegate === true || !nothing(line.value) || call.token === undefined || call.function.source !== "page" || !TOKEN_CALLS.has(call.function.text) || amount === null) return null;
+        amounts.push({ symbol: call.token.symbol, amount: amount === MAX_UINT256 ? null : formatUnits(amount, call.token.decimals) });
+        break;
+      }
+      case "unread":
+        return null;
+    }
+  }
+  if (amounts.length === 0) return null;
+  const fee = reading.fee === null || coin === null ? null : formatUnits(reading.fee.wei, coin.decimals);
+  return { amounts, coin: coin === null ? null : { symbol: coin.symbol, fee } };
 }
 
 // ---- plain words ----

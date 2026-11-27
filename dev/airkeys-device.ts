@@ -1,5 +1,6 @@
-// DEV ONLY — not part of the signing page or dist/. The AirKeys side of AIRKEYS.md §2–§4, as pure
-// functions, for the simulator page (airkeys-sim.ts), the tests and the browser runs:
+// DEV ONLY — not part of the signing page or dist/. The phone's side of AirKeys PROTOCOL §9.2–§9.5,
+// as pure functions, for the simulator page (airkeys-sim.ts), the tests and the browser runs. AirKeys'
+// document is the authority: where this simulator differs from it, the simulator is wrong.
 //
 //   readMessage(bytes)                  airkeys-passkey.json, read strictly
 //   whatToAsk(message)                  confirm only, type the nickname, or type it twice
@@ -40,7 +41,7 @@ const fail = (reason: string): never => {
   throw new AirKeysError(reason);
 };
 
-/** AIRKEYS.md §2, page → AirKeys: `"airkeys": 1`, lowercase hex without 0x, unknown fields rejected. */
+/** AirKeys PROTOCOL §9.2, page → AirKeys: `"airkeys": 1`, lowercase hex without 0x, unknown fields rejected. */
 export function readMessage(bytes: Uint8Array): Message {
   let text = "";
   let json: unknown;
@@ -60,7 +61,7 @@ export function readMessage(bytes: Uint8Array): Message {
   const allowed = ["airkeys", "type", "id", "method", "rpId", "clientDataHash", ...(method === "get" ? ["credentials"] : ["name", "algs"])];
   for (const key of Object.keys(m)) if (!allowed.includes(key)) fail(`unknown_field:${key}`);
   if (typeof m.id !== "string" || readPlainHex(m.id) === null || m.id.length === 0) fail("bad_id");
-  // AIRKEYS.md §6: a lowercase host name, not an IP address.
+  // AirKeys PROTOCOL §9.5: a lowercase domain name, not an IP address.
   if (typeof m.rpId !== "string" || !/^(?=.{1,253}$)[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(m.rpId) || /^[0-9.]+$/.test(m.rpId)) fail("bad_rp_id");
   const hash = readPlainHex(m.clientDataHash);
   if (hash === null || hash.length !== 32) fail("bad_client_data_hash");
@@ -68,7 +69,7 @@ export function readMessage(bytes: Uint8Array): Message {
   if (method === "get") {
     if (Object.hasOwn(m, "credentials")) {
       const list = m.credentials;
-      // AIRKEYS.md §6: 1–16 ids, each exactly 18 bytes, none repeated.
+      // AirKeys PROTOCOL §9.2, §9.5: 1–16 ids, each exactly 18 bytes, none repeated.
       if (!Array.isArray(list) || list.length < 1 || list.length > 16 || !list.every((id) => readPlainHex(id)?.length === 18)) fail("bad_credentials");
       if (new Set(list as string[]).size !== (list as string[]).length) fail("repeated_credential");
       message.credentials = [...(list as string[])];
@@ -104,7 +105,7 @@ export function whatToAsk(m: Message): Ask {
   return own.length === 1 && m.credentials.length === 1 ? { kind: "confirm", passkey: own[0]! } : { kind: "nickname" };
 }
 
-/** What the phone shows for the person to compare with the page (AIRKEYS.md §3). */
+/** What the phone shows for the person to compare with the page (AirKeys PROTOCOL §9.4). */
 export function compareLine(m: Message, pk: Passkey): string {
   return `${m.rpId} · ${pk.mark} · ${plainHex(m.clientDataHash.slice(0, 4))}`;
 }
@@ -153,7 +154,7 @@ export function coseKey(x: Uint8Array, y: Uint8Array): Uint8Array {
   );
 }
 
-/** AIRKEYS.md §4 step 3. AAGUID: 16 zero bytes. */
+/** AirKeys PROTOCOL §9.3. AAGUID: 16 zero bytes. */
 export function authenticatorData(rpId: string, create: { credentialId: Uint8Array; coseKey: Uint8Array } | null): Uint8Array {
   const head = concatBytes([sha256(utf8Encode(rpId)), Uint8Array.of(create === null ? 0x05 : 0x45, 0, 0, 0, 0)]);
   if (create === null) return head;
@@ -164,12 +165,12 @@ export function authenticatorData(rpId: string, create: { credentialId: Uint8Arr
 export interface Response {
   passkey: Passkey;
   privateKey: bigint;
-  /** The reply object, in the member order of AIRKEYS.md §2. */
+  /** The reply object, in the member order of AirKeys PROTOCOL §9.3. */
   reply: Record<string, unknown>;
   bytes: Uint8Array;
 }
 
-/** AIRKEYS.md §4 AirKeys steps 1–4: the key, authenticatorData, the signature, the reply. */
+/** AirKeys PROTOCOL §9.1, §9.3: the key, authenticatorData, the signature, the reply. */
 export async function respond(m: Message, seed: Uint8Array, typed?: string, typedAgain?: string): Promise<Response> {
   const pk = choosePasskey(m, typed, typedAgain);
   const { privateKey, publicKey } = await passkeyKey(seed, pk);

@@ -4,32 +4,59 @@ import type { Key, Strings } from "./types.ts";
 
 export const strings: Strings = {
   // ---- document ----
-  title: "SignThis — 自分で検証できるパスキー署名ページ",
-  description:
-    "SignThisは、署名者がパスキーであるイーサリアムのスマートコントラクトアカウントのための署名ページです。署名される内容をすべて表示し、チャレンジを自ら組み立て、それだけに署名します。",
+  title: "SignThis — 見たものだけに署名する",
+  description: "SignThisは、署名者がパスキーであるイーサリアムのスマートコントラクトアカウントのための署名ページです。署名される内容をすべて表示し、チャレンジを自ら組み立て、それだけに署名します。",
   skip: "本文へスキップ",
   navDemo: "デモ",
+  navSecurity: "セキュリティ",
   navVersions: "バージョン",
   navDevelopers: "開発者向け",
   navDocs: "仕様",
   language: "言語",
   noscript: "デモとバージョン一覧にはJavaScriptが必要です。それ以外の部分はJavaScriptなしで利用できます。",
 
-  // ---- the first screen ----
-  heroTitle: "自分で検証できるパスキー署名ページ",
-  heroLead:
-    "SignThisは、パスキーがイーサリアムのスマートコントラクトアカウントのために署名するページです。署名される内容をすべて表示し、そのバイト列は公開されているため、誰でも検証できます。",
-  ruleLabel: "プロトコル全体が、ひとつのルールです",
-  rule: "リクエストは、チャレンジが何から作られるかを示します。ページはそのすべてを表示し、チャレンジを自ら組み立て、それだけに署名します。",
-  heroForTitle: "対象",
-  heroFor:
-    "スマートコントラクトアカウントの署名にパスキーを使うウォレットとアプリ。ページはアカウントもコントラクトも署名アルゴリズムも知りません。それらはリクエストに含まれて届きます。",
-  heroAgainstTitle: "防げるもの",
-  heroAgainst: "汚染された依存パッケージ、見えない内容への署名、ファイルのすり替え（ただしWebでは、ウォレットの確認とブラウザの取得の間に起きたすり替えは検出されません）。",
-  heroRemainsTitle: "防げないもの",
-  heroRemains: "ドメインの乗っ取り、そしてはっきり表示された悪意あるトランザクションを本人が承認してしまうこと。",
-  heroTry: "試してみる",
-  heroRead: "仕様を読む",
+  // ---- the homepage ----
+  heroTitle: "**見たものだけ**に署名する",
+  heroHint: "数字をひとつ変えると、指紋が変わります。",
+  heroTry: "実際に署名してみる",
+  heroDevelopers: "開発者の方へ",
+  slipLabel: "見本。何にも署名しません。",
+  slipAction: "トークンを送る",
+  slipAmount: "数量",
+  slipLess: "1単位減らす",
+  slipMore: "1単位増やす",
+  slipUnit: "トークンの最小単位",
+  slipTo: "送り先",
+  slipFlip: "1文字変える",
+  slipToken: "トークン",
+  slipClaim: "リクエスト元の申告「{claim}」",
+  slipUnchecked: "未検証",
+  slipDiffers: "署名内容と異なる",
+  slipFingerprint: "指紋",
+  slipWas: "元は {fingerprint}",
+  slipReset: "元に戻す",
+  slipAnnounce: "新しい指紋：{fingerprint}",
+  slipInvalid: "指紋なし：数量が範囲内の整数ではありません。",
+  statement: "ページはすべての部分を見せ、**署名するバイト列を自分で組み立て**、それだけに署名します。",
+  hashLine: "自身のハッシュで名付けられているので、ウォレットは開く前に確認できます。",
+  hashHow: "確認のしかた",
+  airLine: "AirKeys：一度もネットにつながないスマートフォンが、このようなコードを使い、カメラ越しに署名します。",
+  codeAlt: "「{text}」というテキストを運ぶLumen Code",
+  ownDemo: "デモ",
+  ownLine: "パスキーは自分のドメインに従います。そのドメインを運営する者が、署名を求めるページを用意します。",
+  ownDeploy: "自分のドメイン",
+  ownDeployNote: "：署名ページをそこに置く。",
+  ownExtension: "Chrome 拡張機能",
+  ownExtensionNote: "（このリポジトリからビルドして読み込めます）：既定では Vela Wallet の `getvela.app` を使い、自分の管理するどのドメインにも変えられます。",
+  cardSpec: "リクエスト、レシピ、応答",
+  cardChannels: "URL、postMessage、Lumen Code",
+  cardDeploy: "公開、完全性、脅威",
+  cardExamples: "実際のウォレット操作",
+  cardTokens: "ページが知っているネットワークとトークン",
+  cardVersions: "全バージョンをハッシュで",
+
+  // ---- the security page ----
+  securityLead: "署名ページが何を表示し、何を防ぎ、何を防げないか。そしてバージョンを自分で確かめる方法。",
 
   // ---- fact or claim ----
   factTitle: "どの行も、事実か申告のどちらかです",
@@ -38,22 +65,17 @@ export const strings: Strings = {
   tagPage: "ページ",
   tagClaim: "申告",
   factSignedTitle: "事実：署名する内容の一部",
-  factSigned:
-    "EIP-712の型名、フィールド名、ドメイン、そしてすべての値がハッシュされ、チャレンジに含まれます。ひとつでも変えれば、コントラクトはその署名を拒否します。",
+  factSigned: "EIP-712の型名、フィールド名、ドメイン、そしてすべての値がハッシュされ、チャレンジに含まれます。ひとつでも変えれば、コントラクトはその署名を拒否します。",
   factPageTitle: "事実：ページが導き出したもの",
-  factPageExample: "トークン{token}を{amount}（最小単位）、{to}へ送金",
-  factPage:
-    "ページは署名されるバイト列を自ら解読し、それが何をするかを示します。形式の認識は常に構造によるもので、アドレスによることはありません。",
+  factPageExample: "トークン{token}を{amount}（最小単位で{base}）、{to}へ送金",
+  factPage: "ページは署名されるバイト列を自ら解読し、それが何をするかを示します。呼び出しは構造で認識し、トークンやネットワークの名前は、署名されるチェーンとアドレスをもとに、ページに組み込まれた表からだけ示します。",
   factClaimTitle: "申告：リクエスト元が述べていること",
-  factClaim:
-    "トークンシンボル、小数点以下の桁数、リクエスト元自身の名前。読めるように表示しますが、検証も署名もされません。",
-  factOpaque:
-    "長い`bytes`リテラルのように内容を隠しうる値は、**不透明**と表示されて数が示され、署名するにはもう一度確認が必要です。",
+  factClaim: "リクエスト元が自分の言葉で述べること。たとえば自身の名前や「25 USDC」。読めるように表示しますが、検証も署名もされません。",
+  factOpaque: "長い`bytes`リテラルのように内容を隠しうる値は、**不透明**と表示されて数が示され、署名するにはもう一度確認が必要です。",
 
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "防げるもの、防げないもの",
-  threatsLead:
-    "以下は[デプロイ文書](doc:deploy)にある脅威表の各行です。ページは自らがすり替えられていないことを証明できません。証明はページの外から得られます。",
+  threatsLead: "以下は[デプロイ文書](doc:deploy)にある脅威表の各行です。ページは自らがすり替えられていないことを証明できません。証明はページの外から得られます。",
   thThreat: "脅威",
   thDefence: "防御",
   thRemains: "残るリスク",
@@ -63,9 +85,9 @@ export const strings: Strings = {
   r1: "Bun自体。再現可能なビルドと第三者による再ビルドで発見できます。",
   t2: "サーバー上のファイルのすり替え",
   d2: "ハッシュで名前が付けられたバージョン、Subresource Integrity、そしてリクエスト元がページを開く前に行うべき`H`の確認。",
-  r2: "その確認の後、ブラウザはページをもう一度取得します。Webでの配信では、その間のすり替えを検出できません。仕様はあるもののまだ作られていないブラウザ拡張機能は、この影響を受けません。",
+  r2: "その確認の後、ブラウザはページをもう一度取得します。Webでの配信では、その間のすり替えを検出できません。バイトがインストール時に固定されるブラウザ拡張機能は、この影響を受けません。",
   t3: "ドメインの乗っ取り",
-  r3: "新しい所有者はどんなページでも配信でき、そのrpIdのパスキーに署名を求められます。高額のアカウントでは、自分が管理するドメインのrpIdを使うブラウザ拡張機能で対処しますが、この拡張機能は仕様があるだけで、まだ作られていません。",
+  r3: "新しい所有者はどんなページでも配信でき、そのrpIdのパスキーに署名を求められます。高額のアカウントでは、自分が管理するドメインをrpIdにして対処します。自分で配信するか、ブラウザ拡張機能を使います。",
   t4: "表示内容と署名内容の不一致",
   d4: "ページは、表示しているまさにその値からチャレンジを組み立てます。",
   t5: "表示されても理解されない",
@@ -84,24 +106,18 @@ export const strings: Strings = {
   r9: "AirKeysは読めないハッシュに署名するため、AirKeysとやり取りするページは信頼できるバージョンでなければなりません。",
 
   // ---- demo ----
-  demoTitle: "動かしてみる",
-  demoLead:
-    "ここでは、このサイトがウォレットの役を務めます。リクエストを作り、署名ページのハッシュを確認し、postMessageチャネルで本物の署名ページを開き、返ってきた応答を確認します。",
+  demoTitle: "このサイトがウォレット役です。ページは本物です。",
   demoTransfer: "トークンの送金に署名する",
-  demoTransferNote: "チェーン`8453`上のSafeの操作で、トークン`0x8335…2913`を`25000000`最小単位、`transfer`で送るものです。リクエスト自身の申告では25 USDCとされており、署名ページはそれを申告として表示します。署名するだけで、どのチェーンにも送信されません。",
   demoSignin: "サインイン",
-  demoSigninNote: "サインインのときと同じ、テキストのチャレンジです。パスキーは指定されていないので、自分で選びます。",
   demoCreate: "デモ用のパスキーを作成する",
-  demoCreateNote:
-    "{rpId}のパスキーがまだない場合は、先に作成してください。ほかのパスキーと同じように端末に保存され、端末から削除することもできます。",
+  demoNote: "これはデモです。どのチェーンにも送信されず、ここのパスキーは実際のアカウント向けではありません。",
+  demoCreateNote: "{rpId}のパスキーがまだありませんか？",
   demoVersionLabel: "署名ページ",
-  demoAccepts: "ウォレットは、受け入れるバージョンの一覧を組み込んで提供されます。このデモは`releases.json`にある最新のバージョンを受け入れます。",
   demoChecking: "{url}を取得し、SHA-256を計算しています…",
-  demoHashOk: "`sign.html`のSHA-256は`H`です。デモが受け入れるバージョンです。",
+  demoHashOk: "署名ページを確認しました。このデモが受け入れるバージョンです。",
   demoHashBad: "取得したページのSHA-256は{got}で、`H`ではありません。デモはこのページを開きません。",
   demoHashError: "署名ページを取得できませんでした：{error}",
   demoNoVersion: "`releases.json`に署名できるバージョンがないため、デモで開けるページがありません。",
-  demoRefetch: "ブラウザはページを開くときにもう一度取得します。Webでの配信では、2回の取得の間のすり替えを検出できません。",
   demoStepRequest: "リクエスト",
   demoExpect: "このサイトがチャレンジを自ら計算し、`expect`として送りました：",
   demoRequestJson: "リクエストのJSON",
@@ -135,8 +151,7 @@ export const strings: Strings = {
 
   // ---- versions (DEPLOY.md §1.2) ----
   versionsTitle: "すべてのバージョンを、そのハッシュで",
-  versionsLead:
-    "バージョンとは`b/<H>/`以下の3つのファイルで、`H`は`sign.html`のSHA-256です。公開されたバージョンは変わることがなく、「最新版」を指すアドレスもありません。開くバージョンはウォレットが指定します。",
+  versionsLead: "バージョンとは`b/<H>/`以下の3つのファイルで、`H`は`sign.html`のSHA-256です。公開されたバージョンは変わることがなく、「最新版」を指すアドレスもありません。開くバージョンはウォレットが指定します。",
   versionsLoading: "`releases.json`を読み込んでいます…",
   versionsError: "`releases.json`を読み込めませんでした：{error}",
   versionsEmpty: "公開されたバージョンはまだありません。",
@@ -157,16 +172,21 @@ export const strings: Strings = {
   verify1Title: "sign.htmlのハッシュを計算する",
   verify1: "`b/<H>/sign.html`をダウンロードし、SHA-256を計算します。結果は`H`と一致しなければなりません。",
   verify2Title: "残りはSRIで固定",
-  verify2:
-    "`sign.html`は、ただひとつのスクリプトとただひとつのスタイルシートを`integrity=\"sha256-…\"`付きで読み込みます。ハッシュが異なるものをブラウザは一切実行せず、ページ自身のポリシーがあらゆるネットワークリクエストを禁止します。",
+  verify2: "`sign.html`は、ただひとつのスクリプトとただひとつのスタイルシートを`integrity=\"sha256-…\"`付きで読み込みます。ハッシュが異なるものをブラウザは一切実行せず、ページ自身のポリシーがあらゆるネットワークリクエストを禁止します。",
   verify3Title: "ソースから再ビルドする",
   verify3: "ビルドは再現可能です。同じソースコミットを`bun run build.ts`とBun {bun}でビルドすれば、どのマシンでも同じ`H`が得られます。ソースはまだ公開されていません。公開されれば、再ビルドが誰にでもできる3つ目の検証になります。",
   verifyHere: "「ここでハッシュを計算」ボタンは、このサイトが配信するコードを実行します。上のコマンドはそうではありません。",
+  siteNoThirdParty: "このサイトが配信するファイルは、ほかのサーバーから何も読み込みません。",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "5分で組み込む",
-  devLead:
-    "ウォレットはすでに、コントラクトが確認するチャレンジを計算しています。署名ページには、そのチャレンジのレシピと、期待する値を送ります。",
+  devLead: "ウォレットはすでに、コントラクトが確認するチャレンジを計算しています。署名ページには、そのチャレンジのレシピと、期待する値を送ります。",
+  devOwn:
+    "signthis.dev はデモです。実際のアカウントには、[署名ページを自分のドメインに置く](doc:deploy)か、このリポジトリから Chrome 拡張機能をビルドして読み込んでください。既定では Vela Wallet の `getvela.app` を使い、自分の管理するどのドメインでも `rpId` にできます。パスキーは、それが属するドメインに従います。",
+  ruleLabel: "プロトコル全体が、ひとつのルールです",
+  rule: "リクエストは、チャレンジが何から作られるかを示します。ページはそのすべてを表示し、チャレンジを自ら組み立て、それだけに署名します。",
+  devForTitle: "対象",
+  devFor: "イーサリアムのスマートコントラクトアカウントの署名にパスキーを使うウォレットとアプリ。ページはアカウントも署名アルゴリズムも知りません。それらはリクエストに含まれて届きます。",
   dev1Title: "リクエストを書く",
   dev1: "レシピはチャレンジが何から作られるかを示し、`expect`は自分で計算したチャレンジです。ここでは、テキストのチャレンジによるサインインを例にします。",
   dev2Title: "送る",
@@ -183,34 +203,16 @@ export const strings: Strings = {
   docsTitle: "仕様",
   docsLanguages: "各文書は英語と簡体字中国語で書かれています。リンク先は英語版です。",
   docSpecName: "プロトコル",
-  docSpec: "リクエスト、レシピ、ページが表示するものと拒否するもの、そして応答。",
   docChannelsName: "チャネル",
-  docChannels: "リクエストがページに届き、応答が戻る経路：URL、postMessage、Lumen Code。",
   docDeployName: "デプロイ",
-  docDeploy: "公開、完全性、rpId、そして脅威表。",
   docExamplesName: "例",
-  docExamples: "実際のウォレット操作のレシピ。",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "セキュリティキーとして使うコールドサイナー。",
+  docTokensName: "トークン",
 
-  // ---- AirKeys ----
-  airTitle: "一度もオンラインにならないスマートフォンを、セキュリティキーに",
-  airLead:
-    "AirKeysはスマートフォンで動くコールドサイナーです。SignThisから見れば、YubiKeyと同じセキュリティキーです。違うのは接続の方法だけで、USBの代わりに、カメラで撮影するアニメーションコード（Lumen Code）を使います。",
-  air1: "鍵はリカバリーフレーズとニックネームから計算されます。スマートフォンが保存するのはフレーズだけです。",
-  air2: "操作はどれも2回のスキャンで行います。まずスマートフォンがページを撮影し、次にページがスマートフォンを撮影します。",
-  air3: "スマートフォンにはサイトとハッシュの先頭の数桁が表示されます。ページの表示と照らし合わせてから確定します。",
-  airTrust:
-    "ほかのセキュリティキーと同じく、AirKeysは読めないハッシュに署名します。何に署名するかは署名ページが決めるため、そのページは信頼できるバージョンでなければなりません。",
-  airRead: "AirKeysの仕組み",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1はドラフトです。",
-  footerNoThirdParty: "このサイトが配信するファイルは、ほかのサーバーから何も読み込みません。",
-  docHome: "SignThisホーム",
   docContents: "目次",
-  docOtherLanguage: "ほかの言語",
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["docAirkeysName"];
+export const sameAsEnglish: readonly Key[] = [];

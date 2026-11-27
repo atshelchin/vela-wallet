@@ -5,31 +5,59 @@ import type { Key, Strings } from "./types.ts";
 
 export const strings: Strings = {
   // ---- document ----
-  title: "SignThis —— 可以核验的通行密钥签名页",
-  description:
-    "SignThis 是为以通行密钥作签名者的以太坊智能合约账户准备的签名页。它把要签的内容逐项摆出来，自己组装挑战码，并且只签它。",
+  title: "SignThis —— 看清楚，再签名",
+  description: "SignThis 是为以通行密钥作签名者的以太坊智能合约账户准备的签名页。它把要签的内容逐项摆出来，自己组装挑战码，并且只签它。",
   skip: "跳到正文",
   navDemo: "演示",
+  navSecurity: "安全",
   navVersions: "版本",
   navDevelopers: "开发者",
   navDocs: "规范",
   language: "语言",
   noscript: "演示和版本列表需要 JavaScript，本页其余内容不需要。",
 
-  // ---- the first screen ----
-  heroTitle: "一个可以核验的通行密钥签名页",
-  heroLead:
-    "SignThis 是通行密钥为以太坊智能合约账户签名的地方。要签的内容一项不落地显示出来；页面本身的每个字节都公开发布，谁都可以核对。",
-  ruleLabel: "整个协议只有一条规则",
-  rule: "请求说明挑战码由什么组成。签名页显示每一个组成部分，自己组装出挑战码，并且只签它。",
-  heroForTitle: "给谁用",
-  heroFor: "用通行密钥签名的智能合约账户，以及管理这类账户的钱包和应用。签名页不认识任何账户、合约或签名算法，它们都写在请求里。",
-  heroAgainstTitle: "防得住",
-  heroAgainst: "被投毒的依赖、看不清内容就签下去，以及被替换的文件；不过在网页部署中，钱包核对之后、浏览器再次获取之前发生的掉包发现不了。",
-  heroRemainsTitle: "防不住",
-  heroRemains: "域名被人接管；以及使用者明明看清了一笔恶意交易，仍然批准了它。",
-  heroTry: "试一试",
-  heroRead: "阅读规范",
+  // ---- the homepage ----
+  heroTitle: "**看清楚**，再签名",
+  heroHint: "改一个数字，指纹就全变了。",
+  heroTry: "真的签一笔试试",
+  heroDevelopers: "面向开发者",
+  slipLabel: "样张，不签任何东西",
+  slipAction: "转出代币",
+  slipAmount: "数量",
+  slipLess: "减少一个单位",
+  slipMore: "增加一个单位",
+  slipUnit: "以代币的最小单位计",
+  slipTo: "收款方",
+  slipFlip: "改一个字符",
+  slipToken: "代币",
+  slipClaim: "请求方声称“{claim}”",
+  slipUnchecked: "未核实",
+  slipDiffers: "与签名内容不符",
+  slipFingerprint: "指纹",
+  slipWas: "原为 {fingerprint}",
+  slipReset: "改回去",
+  slipAnnounce: "新指纹：{fingerprint}",
+  slipInvalid: "没有指纹：数量不是有效范围内的整数。",
+  statement: "签名页把每一部分都摆出来，**自己组装要签的字节**，并且只签这些。",
+  hashLine: "以自身的哈希命名，钱包可以在打开前核对它。",
+  hashHow: "怎样核对",
+  airLine: "AirKeys：一部从不联网的手机，靠摄像头签名，用的就是这样的码。",
+  codeAlt: "一个 Lumen Code，内容是文字“{text}”",
+  ownDemo: "演示",
+  ownLine: "通行密钥听命于它所属的域名：谁掌管这个域名，谁就决定由哪个页面请它签名。",
+  ownDeploy: "你自己的域名",
+  ownDeployNote: "：把签名页部署在那里。",
+  ownExtension: "Chrome 扩展",
+  ownExtensionNote: "（可从本仓库构建后加载）：默认使用 Vela Wallet 的 `getvela.app`，也可以设成任何你掌控的域名。",
+  cardSpec: "请求、配方、答复",
+  cardChannels: "URL、postMessage、Lumen Code",
+  cardDeploy: "发布、完整性、威胁",
+  cardExamples: "真实的钱包操作",
+  cardTokens: "签名页认识的网络和代币",
+  cardVersions: "按哈希列出每个版本",
+
+  // ---- the security page ----
+  securityLead: "签名页显示什么、防得住什么、防不住什么，以及怎样自己核对一个版本。",
 
   // ---- fact or claim ----
   factTitle: "每一行，不是事实就是声明",
@@ -40,10 +68,10 @@ export const strings: Strings = {
   factSignedTitle: "事实：属于签名内容",
   factSigned: "EIP-712 的类型名、字段名、域以及每一个值，都被哈希进了挑战码。改动其中任何一个，合约就会拒绝这个签名。",
   factPageTitle: "事实：由签名页算出",
-  factPageExample: "向 {to} 转账 {amount}（最小单位），代币合约 {token}",
-  factPage: "签名页自己解码被签的字节，再说明它们做什么。它按结构认出一种形状，从不凭地址判断。",
+  factPageExample: "向 {to} 转账 {amount}（最小单位 {base}），代币合约 {token}",
+  factPage: "签名页自己解码被签的字节，再说明它们做什么。它按结构认出调用；代币和网络的名称只取自签名页内置的一张表，依据的是被签名的链和地址。",
   factClaimTitle: "声明：请求方的说法",
-  factClaim: "代币符号、小数位数、请求方自报的名字。显示出来供你参考，但既不核实，也不签名。",
+  factClaim: "请求方用自己的话说的任何内容，比如它自报的名字或“25 USDC”。显示出来供你参考，但既不核实，也不签名。",
   factOpaque: "可能藏有内容的值，比如较长的 `bytes` 字面量，会被标为**不透明**并计数；签这样的请求还要多确认一次。",
 
   // ---- threats (DEPLOY.md §3) ----
@@ -58,9 +86,9 @@ export const strings: Strings = {
   r1: "Bun 本身。可复现构建和他人的独立重建能发现问题。",
   t2: "服务器上的文件被替换",
   d2: "版本以哈希命名，加上子资源完整性（SRI），而且请求方应当在打开页面前先核对 `H`。",
-  r2: "核对之后浏览器还会再取一次页面，网页部署发现不了两次之间的掉包。浏览器扩展不受此影响，但它目前只有规范，尚未实现。",
+  r2: "核对之后浏览器还会再取一次页面，网页部署发现不了两次之间的掉包。浏览器扩展的字节在安装时就已固定，不受此影响。",
   t3: "域名被接管",
-  r3: "新主人可以发布任意页面，并请求这个 rpId 下的通行密钥签名。高价值账户的对策是浏览器扩展，并把 rpId 设在你自己控制的域名上；但扩展目前只有规范，尚未实现。",
+  r3: "新主人可以发布任意页面，并请求这个 rpId 下的通行密钥签名。高价值账户的对策是把 rpId 设在你自己控制的域名上：自己部署，或者使用浏览器扩展。",
   t4: "显示的不是被签的",
   d4: "签名页正是用它显示的那些值组装挑战码。",
   t5: "看到了，但没看懂",
@@ -79,22 +107,18 @@ export const strings: Strings = {
   r9: "AirKeys 签的是一个它读不懂的哈希，所以和它对话的页面必须是可信的版本。",
 
   // ---- demo ----
-  demoTitle: "实际跑一遍",
-  demoLead: "在这里，本站扮演钱包：组装一个请求，核对签名页的哈希，通过 postMessage 通道打开真正的签名页，再核验拿回来的答复。",
+  demoTitle: "本站扮演钱包，签名页是真的。",
   demoTransfer: "签一笔代币转账",
-  demoTransferNote: "链 `8453` 上的一笔 Safe 操作：对代币 `0x8335…2913` 调用 `transfer`，数额 `25000000`（最小单位）。请求自带的声明称之为 25 USDC，签名页把它作为声明显示。只签名，不会发到任何链上。",
   demoSignin: "登录",
-  demoSigninNote: "一个文本挑战码，就像登录时那样。请求里不指定通行密钥，由你自己选。",
   demoCreate: "创建一个演示用的通行密钥",
-  demoCreateNote: "还没有 {rpId} 的通行密钥？先创建一个。它和其他通行密钥一样存在你的设备上，也可以在那里删除。",
+  demoNote: "这是演示：不会发送到任何链上，这里的通行密钥也不该用于真实账户。",
+  demoCreateNote: "还没有 {rpId} 的通行密钥？",
   demoVersionLabel: "签名页",
-  demoAccepts: "钱包会内置一份它接受的版本清单。这个演示接受 `releases.json` 里最新的那个版本。",
   demoChecking: "正在获取 {url} 并计算 SHA-256…",
-  demoHashOk: "`sign.html` 的 SHA-256 等于 `H`，正是演示接受的版本。",
+  demoHashOk: "签名页已核对，是本演示接受的版本。",
   demoHashBad: "取到的页面 SHA-256 是 {got}，不是 `H`。演示不会打开它。",
   demoHashError: "无法获取签名页：{error}",
   demoNoVersion: "`releases.json` 里没有可以签名的版本，演示没有页面可开。",
-  demoRefetch: "浏览器打开页面时会再取一次。网页部署发现不了这两次之间的掉包。",
   demoStepRequest: "请求",
   demoExpect: "本站自己算出了挑战码，作为 `expect` 发送：",
   demoRequestJson: "请求 JSON",
@@ -128,8 +152,7 @@ export const strings: Strings = {
 
   // ---- versions (DEPLOY.md §1.2) ----
   versionsTitle: "每个版本都以哈希为名",
-  versionsLead:
-    "一个版本就是 `b/<H>/` 下的三个文件，`H` 是 `sign.html` 的 SHA-256。版本一经发布就不再改动，也没有哪个地址代表“最新版”：钱包要打开哪个版本，就写明哪个版本。",
+  versionsLead: "一个版本就是 `b/<H>/` 下的三个文件，`H` 是 `sign.html` 的 SHA-256。版本一经发布就不再改动，也没有哪个地址代表“最新版”：钱包要打开哪个版本，就写明哪个版本。",
   versionsLoading: "正在读取 `releases.json`…",
   versionsError: "无法读取 `releases.json`：{error}",
   versionsEmpty: "还没有发布任何版本。",
@@ -150,15 +173,21 @@ export const strings: Strings = {
   verify1Title: "对 sign.html 求哈希",
   verify1: "下载 `b/<H>/sign.html`，计算它的 SHA-256，结果必须等于 `H`。",
   verify2Title: "SRI 锁定其余文件",
-  verify2:
-    "`sign.html` 用 `integrity=\"sha256-…\"` 加载它唯一的脚本和唯一的样式表。哈希不符的内容，浏览器一概不运行；页面自带的安全策略还禁止一切网络请求。",
+  verify2: "`sign.html` 用 `integrity=\"sha256-…\"` 加载它唯一的脚本和唯一的样式表。哈希不符的内容，浏览器一概不运行；页面自带的安全策略还禁止一切网络请求。",
   verify3Title: "从源代码重新构建",
   verify3: "构建是可复现的：同一个源代码提交，用 Bun {bun} 运行 `bun run build.ts`，在任何机器上都得到同一个 `H`。源代码尚未公开；公开之后，重新构建就是任何人都能做的第三项核对。",
   verifyHere: "“在这里算哈希”按钮运行的是本站提供的代码；上面这几条命令不是。",
+  siteNoThirdParty: "本站发布的文件不从任何其他服务器加载内容。",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "五分钟接入",
   devLead: "你的钱包本来就要算出合约将会核验的挑战码。把这个挑战码的配方和你期望的值发给签名页就行。",
+  devOwn:
+    "signthis.dev 只是演示。真实账户请[把签名页部署在你自己的域名上](doc:deploy)，或者从本仓库构建并加载 Chrome 扩展：它默认使用 Vela Wallet 的 `getvela.app`，也可以把任何你掌控的域名设为 `rpId`。通行密钥听命于它所属的域名。",
+  ruleLabel: "整个协议只有一条规则",
+  rule: "请求说明挑战码由什么组成。签名页显示每一个组成部分，自己组装出挑战码，并且只签它。",
+  devForTitle: "给谁用",
+  devFor: "用通行密钥签名的以太坊智能合约账户，以及管理这类账户的钱包和应用。签名页不认识任何账户或签名算法，它们都写在请求里。",
   dev1Title: "写请求",
   dev1: "配方说明挑战码由什么组成；`expect` 是你自己算出的挑战码。这里以一个文本挑战码的登录为例。",
   dev2Title: "发送",
@@ -175,33 +204,16 @@ export const strings: Strings = {
   docsTitle: "规范",
   docsLanguages: "每份文档都有英文原版和中文译本，两者不一致时以英文版为准。",
   docSpecName: "协议",
-  docSpec: "请求、配方、签名页显示什么和拒绝什么，以及答复。",
   docChannelsName: "通道",
-  docChannels: "请求怎样送到签名页、答复怎样返回：URL、postMessage、Lumen Code。",
   docDeployName: "部署",
-  docDeploy: "发布、完整性、rpId，以及威胁表。",
   docExamplesName: "示例",
-  docExamples: "真实钱包操作的配方。",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "把冷签名器当作安全密钥使用。",
+  docTokensName: "代币",
 
-  // ---- AirKeys ----
-  airTitle: "一部从不联网的手机，当作你的安全密钥",
-  airLead:
-    "AirKeys 是装在手机上的冷签名器。对 SignThis 来说，它就是一把安全密钥，和 YubiKey 一样，只是连接方式不同：不走 USB，而是用摄像头拍摄动态码（Lumen Code）。",
-  air1: "密钥由助记词和一个昵称算出来。手机上除了助记词，什么也不存。",
-  air2: "每次操作扫两次码：先是手机拍签名页，再是签名页拍手机。",
-  air3: "手机会显示站点和哈希的前几位。你和签名页上的对一下，再确认。",
-  airTrust: "和所有安全密钥一样，AirKeys 签的是一个它读不懂的哈希。签什么由签名页决定，所以签名页必须是你信任的版本。",
-  airRead: "AirKeys 的工作方式",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1 仍是草案。",
-  footerNoThirdParty: "本站发布的文件不从任何其他服务器加载内容。",
-  docHome: "SignThis 首页",
   docContents: "目录",
-  docOtherLanguage: "其他语言",
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["docAirkeysName"];
+export const sameAsEnglish: readonly Key[] = [];

@@ -25,8 +25,8 @@ import type { RecipeView } from "./view-types.ts";
 
 // ---- limits ----
 
-/** SPEC §1: a request is at most 256 KiB. */
-export const MAX_REQUEST_BYTES = 256 * 1024;
+/** SPEC §1: a request is at most 1 MiB. */
+export const MAX_REQUEST_BYTES = 1024 * 1024;
 /** SPEC §2: `name` is 1 to 64 bytes of UTF-8. */
 export const MAX_NAME_BYTES = 64;
 export const MAX_ALGS = 16;

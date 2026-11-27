@@ -4,8 +4,12 @@
 //   2. prepare() in the core checks the request, builds the challenge and compares it with `expect`.
 //   3. The page shows the view (render.ts) and waits for one decision.
 //   4. On confirm, one WebAuthn ceremony (webauthn.ts); the answer goes back on the same channel.
-//      With AirKeys instead (AIRKEYS.md), the page is the WebAuthn client: it shows the message
+//      With AirKeys instead (CHANNELS.md §3.2), the page is the WebAuthn client: it shows the message
 //      as a code, films the reply and assembles the same answer (airkeys.ts, airkeys-screen.ts).
+//
+// The same bytes run in a web deployment and in the Chrome extension (DEPLOY.md §1.3). In the
+// extension the rpId is a setting, not the host name, and Chrome must have given the extension
+// host permission for it (extension.ts); opened with no request, the page shows that setting.
 //
 // Requests are handled one at a time, in order of arrival.
 
@@ -14,6 +18,7 @@
 import { encodeAnswer, errorAnswer, type Prepared, prepare, RequestError, type Signer } from "../core/index.ts";
 import { airkeysAnswer, airkeysFirst, airkeysMessage, airkeysOffer } from "./airkeys.ts";
 import { airkeysScreen } from "./airkeys-screen.ts";
+import { extensionSettings } from "./extension.ts";
 import type { Incoming } from "./channel.ts";
 import { PostSession } from "./channel-post.ts";
 import { readUrlRequest, urlIncoming } from "./channel-url.ts";
@@ -24,6 +29,7 @@ import { chooseLocale } from "../locale/locales.ts";
 import { rememberedLocale, rememberLocale } from "../locale/remember.ts";
 import { outcomeOf } from "./outcome.ts";
 import { headerNode, messageScreen, type RequestScreen, requestScreen, resultScreen } from "./render.ts";
+import { permissionScreen, settingsScreen } from "./settings-view.ts";
 import { pageVersion } from "./version.ts";
 import { type CredentialsLike, runCeremony } from "./webauthn.ts";
 
@@ -41,8 +47,11 @@ function storage(): Storage | null {
 let s: Strings = stringsFor(chooseLocale(navigator.languages ?? [navigator.language], rememberedLocale(storage())));
 
 const version = pageVersion(document);
+/** The extension's rpId setting when the page runs from the extension package; null on the web. */
+const extension = extensionSettings(location.protocol, (globalThis as { chrome?: unknown }).chrome);
 // signer.version is a label (SPEC §6); a page that is not a built sign.html says so.
-const signer: Signer = { version: version ?? "unknown", rpId: location.hostname };
+// In the extension the rpId is read again for each request (handle()).
+const signer: Signer = { version: version ?? "unknown", rpId: extension === null ? location.hostname : "" };
 
 const app = document.getElementById("app")!;
 const header = h("div");
@@ -136,7 +145,7 @@ function until<T, V extends { element: HTMLElement; ready(): void; dispose(): vo
   });
 }
 
-/** AIRKEYS.md §4: the page as the WebAuthn client, AirKeys as the authenticator. Never throws. */
+/** CHANNELS.md §3.2: the page as the WebAuthn client, AirKeys as the authenticator. Never throws. */
 async function withAirKeys(incoming: Incoming, p: Prepared, offer: NonNullable<ReturnType<typeof airkeysOffer>>): Promise<object> {
   try {
     const request = airkeysMessage(p, offer, location.origin);
@@ -164,10 +173,19 @@ function deliver(incoming: Incoming, answer: object, p: Prepared | null): void {
   const bytes = encodeAnswer(answer);
   const delivery = incoming.reply(bytes);
   const text = new TextDecoder().decode(bytes);
-  showDrawn(() => resultScreen(s, outcomeOf(s, answer, p?.method ?? null, signer.rpId), text, incoming.destination, delivery));
+  const wrongRp = extension !== null && (answer as { error?: { code?: string } }).error?.code === "wrong_rp";
+  showDrawn(() => {
+    const result = resultScreen(s, outcomeOf(s, answer, p?.method ?? null, signer.rpId), text, incoming.destination, delivery);
+    // In the extension the rpId is a setting the person can change: point to it.
+    if (wrongRp) append(result, h("p", {}, h("a", { class: "button", href: "sign.html", target: "_blank", rel: "noopener" }, s.t.settings.open)));
+    return result;
+  });
 }
 
 async function handle(incoming: Incoming): Promise<void> {
+  if (extension !== null) {
+    signer.rpId = (await extension.load()).rpId;
+  }
   if ("error" in incoming.request) {
     deliver(incoming, errorAnswer({}, signer, "malformed", incoming.request.error), null);
     return;
@@ -182,6 +200,15 @@ async function handle(incoming: Incoming): Promise<void> {
       deliver(incoming, errorAnswer({}, signer, "failed", "internal_error"), null);
     }
     return;
+  }
+  if (extension !== null && !(await extension.permitted(p.rpId))) {
+    // Chrome refuses a ceremony for an rpId the extension has no host permission for: ask first.
+    const { value: granted } = await until(() => permissionScreen(s, extension, p.rpId), (view) => view.outcome);
+    redraw = () => {};
+    if (!granted) {
+      deliver(incoming, errorAnswer(p, signer, "wrong_rp", "no_host_permission"), p);
+      return;
+    }
   }
   const credentials = webauthn();
   // AirKeys needs no WebAuthn in the browser, only a camera for the reply.
@@ -304,10 +331,17 @@ function startPost(): void {
 }
 
 const fragment = parseFragment(location.hash);
-switch (fragment.kind) {
+if (extension !== null && fragment.kind === "none" && extension.inPopup(window)) {
+  // The toolbar icon shows sign.html as a popup: open it in a tab, where it has room, and close.
+  void extension.openInTab().then((opened) => {
+    if (opened) window.close();
+    else showDrawn(() => settingsScreen(s, extension, version));
+  });
+} else switch (fragment.kind) {
   case "none":
     // A channel that needs no fragment (Lumen Code, CHANNELS.md §3, "scan") starts here.
-    showDrawn(() => messageScreen(s.t.noRequest));
+    // In the extension, a page opened with no request shows its settings.
+    showDrawn(() => (extension === null ? messageScreen(s.t.noRequest) : settingsScreen(s, extension, version)));
     break;
   case "bad":
     enqueue(

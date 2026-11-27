@@ -4,37 +4,65 @@
 //   `code`           code, hex, field names: never translated
 //   **bold**
 //   [text](#demo)    a link to a section of the homepage
-//   [text](doc:spec) a link to a document (spec, channels, deploy, examples, airkeys)
+//   [text](doc:spec) a link to a document (spec, channels, deploy, examples)
 // {name} is a value filled in by the page: keep it as it is.
 
 export const strings = {
   // ---- document ----
-  title: "SignThis — a passkey signing page you can check",
+  title: "SignThis — see what you sign, sign only that",
   description:
     "SignThis is a signing page for Ethereum smart-contract accounts whose signer is a passkey. It shows every part of what is signed, builds the challenge itself, and signs only that.",
   skip: "Skip to the content",
   navDemo: "Demo",
+  navSecurity: "Security",
   navVersions: "Versions",
   navDevelopers: "Developers",
   navDocs: "Specification",
   language: "Language",
   noscript: "The demo and the version list need JavaScript. Everything else on this page works without it.",
 
-  // ---- the first screen ----
-  heroTitle: "The passkey signing page you can check",
-  heroLead:
-    "SignThis is the page where a passkey signs for an Ethereum smart-contract account. It shows every part of what is signed, and its bytes are published so that anyone can check them.",
-  ruleLabel: "The whole protocol is one rule",
-  rule: "The request says what the challenge is made of. The page shows every part, builds the challenge itself, and signs only that.",
-  heroForTitle: "For",
-  heroFor:
-    "Wallets and apps whose smart-contract accounts are signed with passkeys. The page knows no account, no contract and no signature algorithm: they arrive in the request.",
-  heroAgainstTitle: "Defends against",
-  heroAgainst: "Poisoned dependencies, signing what you cannot see, and swapped files — though on the web, a swap between the wallet's check and the browser's fetch goes unseen.",
-  heroRemainsTitle: "Does not defend against",
-  heroRemains: "A taken-over domain, and a person who approves a malicious transaction that is clearly shown.",
-  heroTry: "Try it",
-  heroRead: "Read the specification",
+  // ---- the homepage ----
+  heroTitle: "See what you sign. **Sign only that.**",
+  heroHint: "Change one digit. The fingerprint changes.",
+  heroTry: "Sign one for real",
+  heroDevelopers: "For developers",
+  slipLabel: "Specimen. It signs nothing.",
+  slipAction: "Send tokens",
+  slipAmount: "Amount",
+  slipLess: "One unit less",
+  slipMore: "One unit more",
+  slipUnit: "in the token's smallest unit",
+  slipTo: "To",
+  slipFlip: "Change one character",
+  slipToken: "Token",
+  slipClaim: "The requester says “{claim}”",
+  slipUnchecked: "not checked",
+  slipDiffers: "differs from what is signed",
+  slipFingerprint: "Fingerprint",
+  slipWas: "was {fingerprint}",
+  slipReset: "Put it back",
+  slipAnnounce: "New fingerprint: {fingerprint}",
+  slipInvalid: "No fingerprint: the amount is not a whole number in range.",
+  statement: "The page shows every part, **builds the bytes itself**, and signs only those.",
+  hashLine: "Named by its own hash, so a wallet can check it before opening it.",
+  hashHow: "How to check",
+  airLine: "AirKeys: a phone that never goes online signs by camera, in codes like this.",
+  codeAlt: "A Lumen Code that carries the text “{text}”",
+  ownDemo: "demo",
+  ownLine: "Whoever runs a passkey's domain serves the page that asks it to sign.",
+  ownDeploy: "Your own domain",
+  ownDeployNote: ": deploy the page there.",
+  ownExtension: "The Chrome extension",
+  ownExtensionNote: " (built from this repository): it defaults to `getvela.app`, for Vela Wallet, and accepts any domain you control.",
+  cardSpec: "Request, recipe, answer",
+  cardChannels: "URL, postMessage, Lumen Code",
+  cardDeploy: "Hosting, integrity, threats",
+  cardExamples: "Real wallet operations",
+  cardTokens: "Networks and tokens the page knows",
+  cardVersions: "Every version by its hash",
+
+  // ---- the security page ----
+  securityLead: "What the signing page shows, what it stops and what it does not, and how to check a version yourself.",
 
   // ---- fact or claim ----
   factTitle: "Every line is a fact or a claim",
@@ -46,12 +74,12 @@ export const strings = {
   factSigned:
     "EIP-712 type names, field names, the domain and every value are hashed into the challenge. Change one and the contract rejects the signature.",
   factPageTitle: "Fact: worked out by the page",
-  factPageExample: "Transfer {amount} (base units) of token {token} to {to}",
+  factPageExample: "Transfer {amount} ({base} in base units) of token {token} to {to}",
   factPage:
-    "The page decodes the signed bytes itself and says what they do. It recognises a shape by its structure, never by an address.",
+    "The page decodes the signed bytes itself and says what they do. It recognises a call by its structure, and names a token or a network only from a table built into the page, by the chain and the address that are signed.",
   factClaimTitle: "Claim: the requester's word",
   factClaim:
-    "A token symbol, a number of decimals, the requester's own name. Shown so that you can read it, never checked and never signed.",
+    "Anything the requester says in its own words, such as its own name or “25 USDC”. Shown so that you can read it, never checked and never signed.",
   factOpaque:
     "A value that may hide content, such as a long `bytes` literal, is marked **opaque** and counted, and signing it needs one more confirmation.",
 
@@ -68,9 +96,9 @@ export const strings = {
   r1: "Bun itself. Reproducible builds and independent rebuilds can find it.",
   t2: "Files replaced on the server",
   d2: "Versions named by their hash, Subresource Integrity, and a requester should check `H` before it opens the page.",
-  r2: "The browser fetches the page again after that check, and a web deployment cannot detect a swap in between. The browser extension, specified but not yet built, is not exposed to this.",
+  r2: "The browser fetches the page again after that check, and a web deployment cannot detect a swap in between. The browser extension, whose bytes are fixed at install, is not exposed to this.",
   t3: "Domain taken over",
-  r3: "The new owner can serve any page and ask the passkeys of that rpId to sign. For a high-value account, the answer is the browser extension with an rpId on a domain you control, but the extension is specified and not built yet.",
+  r3: "The new owner can serve any page and ask the passkeys of that rpId to sign. For a high-value account, the answer is an rpId on a domain you control, through your own deployment or the browser extension.",
   t4: "What is shown is not what is signed",
   d4: "The page builds the challenge from the very values it shows.",
   t5: "Shown but not understood",
@@ -89,24 +117,18 @@ export const strings = {
   r9: "AirKeys signs a hash it cannot read, so the page that talks to it must be a trusted version.",
 
   // ---- demo ----
-  demoTitle: "See it work",
-  demoLead:
-    "Here this site plays the wallet. It builds a request, checks the signing page's hash, opens the real signing page over the postMessage channel, and checks the answer that comes back.",
+  demoTitle: "This site plays the wallet. The page is real.",
   demoTransfer: "Sign a token transfer",
-  demoTransferNote: "A Safe operation on chain `8453`: a `transfer` of `25000000` base units of token `0x8335…2913`. The request's own claims call it 25 USDC, and the signing page shows that as a claim. It is only signed: nothing is sent to any chain.",
   demoSignin: "Sign in",
-  demoSigninNote: "A text challenge, as when you sign in. No passkey is named: you choose one.",
   demoCreate: "Create a demo passkey",
-  demoCreateNote:
-    "No passkey for {rpId} yet? Create one first. Your device keeps it like any other passkey, and you can delete it there.",
+  demoNote: "A demo: nothing is sent to any chain, and its passkeys are not for real accounts.",
+  demoCreateNote: "No passkey for {rpId} yet?",
   demoVersionLabel: "Signing page",
-  demoAccepts: "A wallet ships the list of versions it accepts. This demo accepts the newest one in `releases.json`.",
   demoChecking: "Fetching {url} and computing its SHA-256…",
-  demoHashOk: "SHA-256 of `sign.html` is `H`: this is the version the demo accepts.",
+  demoHashOk: "Signing page checked: it is the version this demo accepts.",
   demoHashBad: "SHA-256 of the fetched page is {got}, not `H`. The demo will not open it.",
   demoHashError: "Could not fetch the signing page: {error}",
   demoNoVersion: "`releases.json` lists no version that can sign, so the demo has nothing to open.",
-  demoRefetch: "The browser fetches the page once more when it opens it. A web deployment cannot detect a swap between the two fetches.",
   demoStepRequest: "The request",
   demoExpect: "This site computed the challenge itself and sent it as `expect`:",
   demoRequestJson: "Request JSON",
@@ -167,11 +189,19 @@ export const strings = {
   verify3Title: "Rebuild from source",
   verify3: "The build is reproducible: the same source commit, built with `bun run build.ts` and Bun {bun}, gives the same `H` on any machine. The source is not public yet; once it is, rebuilding is the third check anyone can do.",
   verifyHere: "The \"Hash it here\" button runs code served by this site. The commands above do not.",
+  siteNoThirdParty: "The files this site ships load nothing from any other server.",
 
-  // ---- developers ----
+  // ---- the developers page ----
   devTitle: "Integrate in five minutes",
   devLead:
     "Your wallet already computes the challenge its contract will check. Send the signing page the recipe of that challenge and the value you expect.",
+  devOwn:
+    "signthis.dev is a demonstration. For real accounts, [deploy the page on your own domain](doc:deploy), or build the Chrome extension from this repository and load it: it defaults to `getvela.app`, for Vela Wallet, and accepts any domain you control as `rpId`. A passkey answers to the domain it belongs to.",
+  ruleLabel: "The whole protocol is one rule",
+  rule: "The request says what the challenge is made of. The page shows every part, builds the challenge itself, and signs only that.",
+  devForTitle: "For",
+  devFor:
+    "Wallets and apps whose Ethereum smart-contract accounts are signed with passkeys. The page knows no account and no signature algorithm: they arrive in the request.",
   dev1Title: "Write the request",
   dev1: "The recipe says what the challenge is made of; `expect` is the challenge you computed. Here, a sign-in with a text challenge.",
   dev2Title: "Send it",
@@ -188,33 +218,15 @@ export const strings = {
   docsTitle: "The specification",
   docsLanguages: "Each document is also available in Simplified Chinese.",
   docSpecName: "Protocol",
-  docSpec: "The request, the recipe, what the page shows and refuses, and the answer.",
   docChannelsName: "Channels",
-  docChannels: "How a request reaches the page and the answer returns: URL, postMessage, Lumen Code.",
   docDeployName: "Deployment",
-  docDeploy: "Publishing, integrity, the rpId, and the threat table.",
   docExamplesName: "Examples",
-  docExamples: "Recipes for real wallet operations.",
-  docAirkeysName: "AirKeys",
-  docAirkeys: "A cold signer used as a security key.",
+  docTokensName: "Tokens",
 
-  // ---- AirKeys ----
-  airTitle: "A phone that never goes online, as your security key",
-  airLead:
-    "AirKeys is a cold signer on a phone. To SignThis it is a security key, like a YubiKey. Only the wire is different: animated codes filmed by a camera (Lumen Code) instead of USB.",
-  air1: "The key is computed from the recovery phrase and a nickname. The phone stores nothing but the phrase.",
-  air2: "Every operation is two scans: the phone films the page, then the page films the phone.",
-  air3: "The phone shows the site and the first digits of the hash. You compare them with the page, then confirm.",
-  airTrust:
-    "Like any security key, AirKeys signs a hash it cannot read. The signing page decides what is signed, so it must be a version you trust.",
-  airRead: "How AirKeys works",
 
   // ---- footer and document pages ----
   footerDraft: "SignThis v1 is a draft.",
-  footerNoThirdParty: "The files this site ships load nothing from any other server.",
-  docHome: "SignThis home",
   docContents: "Contents",
-  docOtherLanguage: "Other language",
 };
 
 /** English is the source: nothing is "the same as English" by accident. */

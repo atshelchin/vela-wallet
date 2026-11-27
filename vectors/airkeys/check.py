@@ -1,12 +1,19 @@
-# Independent check of airkeys-test-vectors.json: Python stdlib (PBKDF2, HMAC-SHA512, SHA-256,
+# Independent check of test-vectors.json beside this file: Python stdlib (PBKDF2, HMAC-SHA512, SHA-256,
 # unicodedata) and the 'cryptography' package (OpenSSL) for P-256 and deterministic ECDSA (RFC 6979).
-import hashlib, hmac, json, re, sys, unicodedata
+#
+# test-vectors.json is AirKeys' own (AirKeys PROTOCOL §9), copied unchanged from the AirKeys repository,
+# core/wallet/tests/data/signthis-airkeys-vectors.json, sha256
+# e43f8e258bcb9d078a1333ddf56a521e4f86e2edc4d5dbc32ff694b10df8034f. AirKeys' copy is the authoritative
+# one: to update, copy it again; never edit it here.
+#
+#   python3 vectors/airkeys/check.py [file]
+import hashlib, hmac, json, os, re, sys, unicodedata
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
 
 N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
-v = json.load(open(sys.argv[1]))
+v = json.load(open(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "test-vectors.json")))
 ok = True
 def check(name, a, b):
     global ok

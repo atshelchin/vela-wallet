@@ -1,43 +1,84 @@
-/* SignThis signing page. System fonts, no images, no web fonts. Light and dark by prefers-color-scheme. */
+/* SignThis signing page. System fonts, no images, no web fonts. Light and dark by prefers-color-scheme.
+
+   Paper and ink: SignThis is a slip you sign. Warm paper, near-black ink, one highlighter yellow
+   for the one value the eye should land on, red for warnings only, green for the verified origin
+   only. Three voices: a serif for headlines, monospace for everything that is signed, a small
+   sans for labels and small print. */
 
 :root {
   color-scheme: light dark;
-  --bg: #f6f6f3;
-  --card: #ffffff;
-  --text: #1c1c1a;
-  --muted: #5d5d57;
-  --line: #d9d9d2;
-  --code-bg: #f0f0ea;
-  --accent: #1f5fbf;
-  --accent-text: #ffffff;
+  --bg: #efe9dc;
+  --slip: #fbf8f1;
+  --card: var(--slip);
+  --text: #1c1a15;
+  --muted: #5c564a;
+  --rule: #d5ccb8;
+  --line: var(--rule);
+  --leader: #a39a86;
+  --code-bg: #f0eadc;
+  /* The primary button: ink, with paper-coloured text. */
+  --ink: #1c1a15;
+  --ink-text: #fbf8f1;
+  --accent: var(--ink);
+  --accent-text: var(--ink-text);
+  /* The highlighter (the yellow of the Lumen Code cells), behind ink. */
+  --marker: #ffd629;
   --signed: #1d6b3a;
-  --page: #1f5fbf;
-  --claim: #8a5a00;
+  --page: #2c4a7a;
+  --claim: #865700;
   --danger: #b3261e;
-  --danger-bg: #fbeceb;
-  --opaque: #8a5a00;
-  --opaque-bg: #fbf3e2;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --danger-bg: #f9e2dc;
+  --opaque: #865700;
+  --opaque-bg: #f7ebcf;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --serif: "Iowan Old Style", "New York", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161615;
-    --card: #1f1f1d;
-    --text: #ecece6;
-    --muted: #a3a39b;
-    --line: #3a3a36;
-    --code-bg: #2a2a27;
-    --accent: #7aa7ee;
-    --accent-text: #0f1a2b;
+    --bg: #16150f;
+    --slip: #211f18;
+    --text: #ede6d6;
+    --muted: #a8a08d;
+    --rule: #3d392e;
+    --leader: #6b6556;
+    --code-bg: #2b2820;
+    --ink: #ede6d6;
+    --ink-text: #16150f;
+    /* A full highlight under paper-coloured text fails contrast: a dim stroke instead. */
+    --marker: rgba(255, 212, 0, 0.3);
+    /* The dimmed middle of an address under the marker, still AA on the dim stroke. */
+    --mark-dim: #e2dac8;
     --signed: #7fd39b;
-    --page: #8db4f2;
-    --claim: #f0c060;
+    --page: #9fb8e3;
+    --claim: #eebf5e;
     --danger: #ff8a80;
-    --danger-bg: #3a1e1c;
-    --opaque: #f0c060;
+    --danger-bg: #3b1f1b;
+    --opaque: #eebf5e;
     --opaque-bg: #33291a;
   }
+}
+
+/* Serif headlines per script: the Latin serif first, then the system's own serif for the script. */
+:root:lang(zh-Hans) {
+  --serif: "Iowan Old Style", Georgia, "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+}
+
+:root:lang(zh-Hant-TW) {
+  --serif: "Iowan Old Style", Georgia, "Songti TC", "Noto Serif CJK TC", "Source Han Serif TC", PMingLiU, serif;
+}
+
+:root:lang(zh-Hant-HK) {
+  --serif: "Iowan Old Style", Georgia, "Songti TC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Source Han Serif HC", PMingLiU, serif;
+}
+
+:root:lang(ja) {
+  --serif: "Iowan Old Style", Georgia, "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif CJK JP", "Source Han Serif JP", serif;
+}
+
+:root:lang(ko) {
+  --serif: "Iowan Old Style", Georgia, "AppleMyungjo", "Nanum Myeongjo", "Noto Serif CJK KR", "Source Han Serif K", Batang, serif;
 }
 
 * {
@@ -54,7 +95,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 100%/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  font: 100%/1.5 var(--sans);
 }
 
 body:lang(zh-Hans) {
@@ -82,11 +123,16 @@ body:lang(ko) {
   word-break: keep-all;
 }
 
+::selection {
+  background: var(--marker);
+  color: var(--text);
+}
+
 /* A column as tall as the window, so the action bar rests at the bottom even under a short request. */
 main {
   max-width: 760px;
   margin: 0 auto;
-  padding: 0 12px;
+  padding: 0 16px;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
@@ -101,14 +147,22 @@ main {
   flex-direction: column;
 }
 
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 h1 {
-  font-size: 1.15rem;
-  margin: 0 0 6px;
-  line-height: 1.3;
+  font-size: 1.6rem;
+  margin: 0 0 8px;
+  letter-spacing: -0.01em;
 }
 
 h2 {
-  font-size: 1rem;
+  font-size: 1.15rem;
   margin: 0 0 6px;
 }
 
@@ -128,12 +182,13 @@ textarea {
   font-size: 0.875rem;
 }
 
+/* A plain panel of paper: messages, the AirKeys steps, the sheet. */
 .card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin: 8px 0;
+  background: var(--slip);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 14px 18px;
+  margin: 10px 0;
 }
 
 /* ---- the bar at the top: the name and the language menu ---- */
@@ -143,31 +198,39 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 10px 0 8px;
+  border-bottom: 1px solid var(--text);
 }
 
 .brand {
+  font-family: var(--serif);
+  font-size: 1.2rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 select.lang {
   font: inherit;
   font-size: 0.875rem;
   color: var(--text);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
   padding: 3px 6px;
   max-width: 55%;
   min-height: 32px;
 }
 
-/* ---- values: monospace; an address in groups of four that wrap only between groups ---- */
+select.lang option {
+  background: var(--slip);
+  color: var(--text);
+}
+
+/* ---- values: monospace, never shortened ---- */
 
 .value {
   background: var(--code-bg);
-  border-radius: 4px;
+  border-radius: 2px;
   padding: 1px 4px;
   overflow-wrap: anywhere;
   word-break: break-all;
@@ -182,37 +245,32 @@ select.lang {
   white-space: nowrap;
 }
 
-/* An address: two halves of five groups, each moving to the next line as one piece. */
-.value.hex-groups {
-  background: none;
-  padding: 0;
-  word-break: normal;
-  overflow-wrap: normal;
+/* A value on the slip: plain monospace, no box. One unbroken string; it wraps only when the
+   line is narrower than the value. */
+.v {
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
 }
 
-.hex-groups > .half {
-  display: inline-block;
-  max-width: 100%;
-  background: var(--code-bg);
-  border-radius: 4px;
-  padding: 0 4px;
-  line-height: 1.45;
-}
-
-.hex-groups > wbr + .half {
-  margin-left: 0.3em;
-}
-
-.hex-groups .half > * {
-  white-space: nowrap;
-}
-
-.hex-groups .half > * + * {
-  margin-left: 0.3em;
-}
-
-.hex-groups b {
+/* An address or a hash: the first six and the last four characters strong, the middle dimmed. */
+.v.hex b {
   font-weight: 700;
+  color: var(--text);
+}
+
+.v.hex .dim {
+  color: var(--muted);
+}
+
+.v.num {
+  overflow-wrap: anywhere;
+}
+
+/* Text shown whole: it wraps, and keeps its line breaks. */
+.v.text {
+  white-space: pre-wrap;
+  font-size: 0.9rem;
 }
 
 .value.text,
@@ -225,10 +283,6 @@ pre.value {
 pre.value {
   margin: 4px 0;
   padding: 8px;
-}
-
-pre.big {
-  font-size: 1rem;
 }
 
 .value.full {
@@ -258,17 +312,19 @@ details.hex[open] > summary {
 .badge {
   display: inline-block;
   padding: 0 6px;
-  border-radius: 4px;
+  border-radius: 2px;
+  font-family: var(--sans);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.5;
   white-space: nowrap;
   vertical-align: 1px;
+  margin-left: 6px;
 }
 
 .badge-verified {
   background: var(--signed);
-  color: var(--card);
+  color: var(--slip);
   border: 1px solid var(--signed);
 }
 
@@ -292,10 +348,12 @@ details.hex[open] > summary {
   text-transform: uppercase;
 }
 
-/* ---- who asked ---- */
+/* ---- who asked: one small line ---- */
 
 .who {
-  margin: 8px 0 0;
+  margin: 16px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 
 .who p {
@@ -303,152 +361,23 @@ details.hex[open] > summary {
   overflow-wrap: anywhere;
 }
 
-/* ---- what is signed: the solid card ---- */
-
-.facts {
-  border-color: var(--text);
-  border-width: 1.5px;
-}
-
-.facts h1 {
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-
-.facts h1:lang(zh),
-.facts h1:lang(ja),
-.facts h1:lang(ko) {
-  letter-spacing: 0;
-}
-
-.lead-in {
-  font-weight: 600;
-}
-
-.lines {
-  margin: 4px 0;
-  padding-left: 1.6em;
-}
-
-.lines.single {
-  list-style: none;
-  padding-left: 0;
-}
-
-.lines .lines {
-  margin: 2px 0;
-}
-
-.line {
-  margin: 4px 0;
-  overflow-wrap: anywhere;
-}
-
-.lines.top.single > .line > .say {
-  font-size: 1.05rem;
-  line-height: 1.55;
-}
-
-.batch-head {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.also-value {
-  margin-left: 0.4em;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.line.dangerous > .say {
-  color: var(--danger);
-  background: var(--danger-bg);
-  border: 2px solid var(--danger);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-weight: 600;
-}
-
-.line.unread > .say {
-  border-left: 3px dashed var(--opaque);
-  padding-left: 8px;
-}
-
-.also {
-  margin: 4px 0;
-}
-
-/* The context of what is signed and the network fee: quiet lines under the facts. */
-.context {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
-}
-
-.quiet {
-  color: var(--muted);
-  font-size: 0.82rem;
-  margin: 2px 0;
-  overflow-wrap: anywhere;
-}
-
-.quiet strong {
+.who .value.origin {
+  background: none;
+  padding: 0;
   color: var(--text);
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
-.quiet code {
-  font-size: 0.78rem;
-}
+/* ---- warnings: directly above the slip, never folded away ---- */
 
-.context .item {
-  white-space: normal;
-}
-
-/* Named values as rows: typed data, arguments of a call the page has no words for. */
-dl.rows {
-  display: grid;
-  grid-template-columns: minmax(4em, max-content) minmax(0, 1fr);
-  gap: 3px 10px;
-  margin: 4px 0;
-}
-
-dl.rows dt {
-  font-family: var(--mono);
-  font-size: 0.8rem;
-  color: var(--muted);
-  padding-top: 2px;
-  overflow-wrap: anywhere;
-}
-
-dl.rows dd {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-dl.rows dl.rows {
-  margin: 2px 0 2px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
-}
-
-.call-rows {
-  margin-top: 4px;
-}
-
-.quiet .fname {
-  font-family: var(--mono);
-  font-size: 0.78rem;
+.warnings {
+  margin: 12px 0 0;
 }
 
 .alert {
-  border-radius: 6px;
-  padding: 6px 10px;
+  border-radius: 2px;
+  padding: 9px 14px;
   margin: 6px 0;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -467,106 +396,580 @@ dl.rows dl.rows {
   border: 2px solid var(--danger);
 }
 
-.creation {
-  margin: 4px 0 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
-}
-
-.creation > .say {
-  margin: 4px 0 2px;
-}
-
-.creation .owners {
-  list-style: none;
-  padding-left: 0;
-  margin: 2px 0 4px;
-}
-
-.creation .owners li {
-  margin: 2px 0;
-}
-
 .alert-opaque {
   color: var(--opaque);
   background: var(--opaque-bg);
   border: 2px dashed var(--opaque);
 }
 
-/* ---- the requester's claims: a dashed box apart from the card ---- */
+/* ---- the slip: what is signed ----
+   A slip of paper torn from a pad: its top and bottom edges perforated (a mask, no image), a
+   hairline over its small print, generous margins. No shadow, no rounded card. */
 
-.claims {
-  border: 1.5px dashed var(--claim);
-  border-radius: 8px;
-  padding: 6px 12px 8px;
-  margin: 8px 0;
-  font-size: 0.9rem;
+.slip {
+  --hole: 4px;
+  --pitch: 13px;
+  position: relative;
+  background: var(--slip);
+  padding: 34px 40px 30px;
+  margin: 14px 0 6px;
+  -webkit-mask:
+    radial-gradient(circle var(--hole) at 50% 0, #0000 96%, #000) top / var(--pitch) 51% repeat-x,
+    radial-gradient(circle var(--hole) at 50% 100%, #0000 96%, #000) bottom / var(--pitch) 51% repeat-x;
+  mask:
+    radial-gradient(circle var(--hole) at 50% 0, #0000 96%, #000) top / var(--pitch) 51% repeat-x,
+    radial-gradient(circle var(--hole) at 50% 100%, #0000 96%, #000) bottom / var(--pitch) 51% repeat-x;
 }
 
-.claims h2 {
-  font-size: 0.8rem;
+/* A slip that changes who controls the account carries a red edge, as its headline is red. */
+.slip.danger {
+  box-shadow: inset 6px 0 0 var(--danger);
+}
+
+.headline {
+  font-family: var(--serif);
+  font-size: 2.35rem;
   font-weight: 700;
-  color: var(--claim);
-  margin: 0 0 2px;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
-.claims h2 .muted {
-  font-weight: 400;
-  font-size: inherit;
+h3.headline {
+  font-size: 1.25rem;
+  letter-spacing: 0;
+  margin: 0 0 8px;
 }
 
-.claims dl {
-  margin: 0;
+.headline.danger {
+  color: var(--danger);
 }
 
-.claim {
-  display: inline;
+.type-name {
+  font-family: var(--mono);
+  font-size: 0.8em;
+  font-weight: 600;
 }
 
-.claim + .claim::before {
-  content: " · ";
+.lead {
+  margin: -10px 0 12px;
+}
+
+/* The highlighter: a stroke behind the one value the eye should land on, its ends a little
+   uneven, as a marker leaves them. It follows the value over line breaks. */
+.mark {
+  background: linear-gradient(to bottom, transparent 30%, var(--marker) 30%, var(--marker) 90%, transparent 90%);
+  border-radius: 0.6em 0.25em 0.5em 0.2em / 0.3em 0.5em 0.25em 0.6em;
+  padding: 0 0.12em;
+  margin: 0 -0.12em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.mark .v.hex .dim {
+  color: var(--mark-dim, var(--muted));
+}
+
+/* One marker a slip: the entries of a batch and the steps of a new account keep their
+   figures bold, unmarked, so no one of them outshouts the others. */
+.entry .mark,
+.group .mark {
+  background: none;
+}
+
+/* The figure: what the action leads with, set large. */
+.figure {
+  margin: 0 0 6px;
+}
+
+.figure-amount {
+  line-height: 1.15;
+}
+
+.figure-amount .unit {
+  margin-left: 0.35em;
+}
+
+.figure-amount .v {
+  font-size: clamp(1.75rem, 1.1rem + 3vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.unit {
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* An amount the page knows the units of (TOKENS.md): the symbol beside it, a little smaller and in
+   the sans voice; the signed integer right under it in small print, still whole and selectable. */
+.symbol {
+  font-family: var(--sans);
+  font-weight: 600;
+}
+
+.figure-amount .symbol {
+  font-size: clamp(1.25rem, 0.95rem + 1.6vw, 1.85rem);
+  margin-left: 0.15em;
+}
+
+.figure-base {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 
-.claims dt,
-.claims dd {
-  display: inline;
+/* Small print wherever the figure stands (a batch entry sets its figure smaller, not this). */
+.figure-amount.figure-known .figure-base .v {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.figure-base .unit {
+  margin-left: 0;
+  font-size: 0.8125rem;
+}
+
+/* The signed integer beside an amount in a row or the foot: quieter than the amount. */
+.base {
+  color: var(--muted);
+}
+
+.base .v {
+  color: var(--muted);
+}
+
+.network {
+  font-family: var(--sans);
+}
+
+/* The largest uint256: no limit. Said in words, in the warning colour. */
+.unit.max {
+  color: var(--danger);
+  font-weight: 700;
+  white-space: normal;
+}
+
+.eyebrow {
+  margin: 0 0 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.eyebrow:lang(zh),
+.eyebrow:lang(ja),
+.eyebrow:lang(ko) {
+  letter-spacing: 0;
+}
+
+.figure-value {
   margin: 0;
+  line-height: 1.2;
+}
+
+.figure-plain .figure-value .v {
+  font-size: clamp(1.4rem, 1rem + 2vw, 2rem);
+  font-weight: 600;
+}
+
+.figure-hex .figure-value .v {
+  font-size: 1.15rem;
+}
+
+/* A text to sign, set as a note on the slip: whole, monospace, the marker down its side. */
+.figure-text {
+  margin: 0 0 4px;
+  padding: 2px 0 2px 16px;
+  border-left: 5px solid var(--marker);
+}
+
+.figure-text .v.text {
+  font-size: 1.2rem;
+  line-height: 1.55;
+}
+
+/* Small print under the figure: the token of an amount, the amount of an allowance, a name. */
+dl.small-print {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+}
+
+.sp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5em;
+  align-items: baseline;
+}
+
+.sp-row dt {
+  color: var(--muted);
+}
+
+.sp-row dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.sp-row .v {
+  font-size: 0.8125rem;
+}
+
+/* From and to: one whole address a line, the arrow between them. */
+dl.flow {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 18px;
+  align-items: baseline;
+  margin: 22px 0 0;
+}
+
+.flow-row {
+  display: contents;
+}
+
+.flow-row dt {
+  grid-column: 1;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.flow-row dt:lang(zh),
+.flow-row dt:lang(ja),
+.flow-row dt:lang(ko) {
+  letter-spacing: 0;
+}
+
+.flow-row dd {
+  grid-column: 2;
+  margin: 0;
+  min-width: 0;
+}
+
+.flow-row .v {
+  font-size: 1.05rem;
+}
+
+/* The arrow is drawn, not text: it is not copied with the addresses. */
+.flow-row + .flow-row::before {
+  content: "↓";
+  content: "↓" / "";
+  grid-column: 2;
+  display: block;
+  padding-left: 0.2em;
+  font-size: 1.1rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* Rows read like a slip: the label, dotted leaders, the value. A value too long for the line
+   moves under its label as one piece; one that takes lines of its own (.block) sits under it. */
+dl.kv {
+  margin: 4px 0 0;
+}
+
+.kv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding: 4px 0;
+}
+
+.kv-row > dt {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: baseline;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-.claims dt {
+.kv-row > dt::after {
+  content: "";
+  flex: 1 1 auto;
+  min-width: 1.5rem;
+  margin: 0 0.5em;
+  border-bottom: 1.5px dotted var(--leader);
+  transform: translateY(-0.3em);
+}
+
+.kv-row > dd {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  text-align: right;
+}
+
+.kv-row.block > dt::after {
+  display: none;
+}
+
+.kv-row.block > dd {
+  flex-basis: 100%;
+  text-align: left;
+}
+
+.kv dt.raw {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+/* A name the requester gave (a function or argument it named): a claim. */
+.kv dt.claimed {
   font-style: italic;
+  text-decoration: underline dashed var(--claim);
+  text-underline-offset: 3px;
+}
+
+.kv dd .item + .item {
+  margin-top: 2px;
+}
+
+.kv .unread {
+  color: var(--opaque);
+  font-weight: 600;
+}
+
+.kv.quiet {
+  margin-top: 10px;
+}
+
+.kv.quiet .kv-row {
+  padding: 1px 0;
+}
+
+.kv.quiet dt {
+  font-size: 0.78rem;
+}
+
+.kv.quiet .v {
+  font-size: 0.8rem;
+}
+
+.kv.nested {
+  padding-left: 12px;
+  border-left: 1px solid var(--rule);
+}
+
+.kv.nested .kv-row {
+  padding: 1px 0;
+}
+
+.more-rows {
+  margin: 6px 0 0;
+}
+
+/* The foot of the slip: its small print in one run, under a hairline. */
+dl.foot {
+  margin: 26px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.78rem;
+  line-height: 1.7;
   color: var(--muted);
 }
 
-.claims dt::after {
-  content: " ";
+/* An item moves to the next line whole: a label never ends a line without its value. */
+.foot-item {
+  display: inline-block;
+  max-width: 100%;
 }
 
-.claims dd {
-  white-space: pre-wrap;
+.foot-item:not(:last-child)::after {
+  content: "·";
+  content: "·" / "";
+  margin: 0 0.7em;
+  font-weight: 700;
+}
+
+.foot dt,
+.foot dd {
+  display: inline;
+  margin: 0;
+}
+
+.foot dt.raw {
+  font-family: var(--mono);
+}
+
+.foot .v {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.foot .v.hex .dim {
+  color: var(--muted);
+}
+
+/* A batch: each entry one compact unit, numbered in the margin. */
+ol.entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: entry;
+}
+
+.entry {
+  counter-increment: entry;
+  position: relative;
+  padding: 16px 0 14px 2.4rem;
+  border-top: 1px solid var(--rule);
+}
+
+.entry::before {
+  content: counter(entry);
+  position: absolute;
+  left: 0;
+  top: 13px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.entry.danger::before {
+  color: var(--danger);
+}
+
+.entry.danger {
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+
+.entry > details > summary {
+  cursor: pointer;
+  font-family: var(--serif);
+  font-weight: 700;
+}
+
+.entry > details > summary + .action > .headline {
+  display: none;
+}
+
+.entry .figure-amount .v {
+  font-size: 1.5rem;
+}
+
+.entry .figure-amount .symbol {
+  font-size: 1.1rem;
+}
+
+.entry dl.flow {
+  margin-top: 10px;
+}
+
+.entry .flow-row .v {
+  font-size: 0.95rem;
+}
+
+.entry dl.foot {
+  margin-top: 8px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* What follows the main action: a new account's setup and the operation; what a passkey also signs. */
+.group {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.group-title {
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+
+.group-title:lang(zh),
+.group-title:lang(ja),
+.group-title:lang(ko) {
+  letter-spacing: 0;
+}
+
+/* ---- what the requester says: one small line in the margin, under the slip's torn edge ---- */
+
+.claims {
+  margin: 2px 40px 12px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.claims-title {
+  font-weight: 600;
+  color: var(--claim);
+  margin-right: 4px;
+}
+
+.claim {
   font-style: italic;
+  white-space: pre-wrap;
 }
 
-/* ---- one step away: All values and Details ---- */
-
-.one-step {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0 18px;
-  margin: 0 2px 10px;
+.claim-key {
+  font-style: normal;
+  opacity: 0.85;
 }
 
-.one-step > details[open] {
-  flex: 1 1 100%;
+/* Where the requester's words plainly contradict what is signed (SPEC §4.3): the words marked in
+   red ink, and one line under them that states both. A caution, not a refusal: red ink and a rule
+   in the margin, no box. */
+
+.claims-block .claims {
+  margin-bottom: 4px;
 }
 
-details.all-values > summary,
+mark.claim-differs {
+  background: none;
+  color: var(--danger);
+  font-weight: 600;
+  text-decoration: underline wavy var(--danger);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.mismatch {
+  margin: 0 40px 14px;
+  padding: 1px 0 1px 10px;
+  border-left: 3px solid var(--danger);
+  color: var(--danger);
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mismatch-value {
+  font-weight: 700;
+}
+
+/* ---- Details: one disclosure holding All values and the request ---- */
+
+details.more {
+  margin: 0 0 14px;
+}
+
 details.more > summary {
   cursor: pointer;
-  padding: 6px 0;
+  padding: 8px 0;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -576,19 +979,15 @@ details.more > summary {
   font-weight: 600;
 }
 
-details.all-values[open],
 details.more[open] {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0 12px 8px;
-  margin: 6px 0;
+  background: var(--slip);
+  border-top: 1px solid var(--text);
+  padding: 0 16px 12px;
 }
 
-.facts details.all-values[open] {
-  background: none;
-  border: 0;
-  padding: 0;
+details.more h2 {
+  font-size: 1.05rem;
+  margin: 16px 0 4px;
 }
 
 dl.facts-list {
@@ -610,6 +1009,59 @@ dl.facts-list dd {
 }
 
 @media (max-width: 480px) {
+  main {
+    padding: 0 12px;
+  }
+  .slip {
+    padding: 26px 18px 22px;
+    margin-left: -4px;
+    margin-right: -4px;
+  }
+  .headline {
+    font-size: 1.85rem;
+    margin-bottom: 16px;
+  }
+  .claims,
+  .mismatch {
+    margin-left: 14px;
+    margin-right: 14px;
+  }
+  /* A phone: from and to under their labels, so an address keeps the whole width. */
+  dl.flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flow-row dt,
+  .flow-row dd,
+  .flow-row + .flow-row::before {
+    grid-column: 1;
+  }
+  /* A whole address (42 characters) fits the width of a 390 px phone. */
+  .v,
+  .flow-row .v,
+  .figure-hex .figure-value .v,
+  .entry .flow-row .v {
+    font-size: 0.8rem;
+  }
+  .foot .v {
+    font-size: 0.75rem;
+  }
+  /* A batch entry: the number beside its headline only, so its addresses keep the whole width. */
+  .entry {
+    padding-left: 0;
+  }
+  .entry h3.headline,
+  .entry > details > summary {
+    padding-left: 2rem;
+  }
+  .entry.danger {
+    padding-left: 10px;
+  }
+  .entry.danger::before {
+    left: 10px;
+  }
+  .entry.danger h3.headline {
+    padding-left: 2rem;
+  }
   dl.facts-list {
     grid-template-columns: 1fr;
     gap: 2px;
@@ -625,7 +1077,8 @@ dl.facts-list dd {
   display: inline-block;
   margin: 0 4px;
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: 2px;
+  font-family: var(--sans);
   font-size: 0.7rem;
   font-weight: 600;
   line-height: 1.5;
@@ -638,7 +1091,7 @@ dl.facts-list dd {
 /* signed: solid filled */
 .tag-signed {
   background: var(--signed);
-  color: var(--card);
+  color: var(--slip);
   border: 1px solid var(--signed);
 }
 
@@ -711,7 +1164,7 @@ dl.facts-list dd {
 .body {
   margin-left: 10px;
   padding-left: 10px;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--rule);
 }
 
 .step-result {
@@ -722,7 +1175,7 @@ dl.facts-list dd {
   margin: 4px 0 6px;
   padding: 6px 8px;
   border: 1px solid var(--page);
-  border-radius: 6px;
+  border-radius: 2px;
 }
 
 .decoded.dangerous {
@@ -746,7 +1199,7 @@ details.written > summary {
 }
 
 details.written[open] {
-  border-left: 1px dashed var(--line);
+  border-left: 1px dashed var(--rule);
   padding-left: 8px;
 }
 
@@ -757,58 +1210,96 @@ details.written[open] {
   bottom: 0;
   margin-top: auto;
   z-index: 1;
-  background: var(--card);
-  border-top: 1px solid var(--line);
-  margin-left: -12px;
-  margin-right: -12px;
-  padding: 6px 12px calc(8px + env(safe-area-inset-bottom));
-  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.1);
+  background: var(--bg);
+  border-top: 1px solid var(--text);
+  margin-left: -16px;
+  margin-right: -16px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   max-height: 60vh;
   overflow-y: auto;
 }
 
-/* The fingerprint, and the one way to learn more beside it. */
-.checkrow {
+/* The stamp and the way to an explainer, then the buttons; one row when they fit. */
+.bar-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 8px;
-  margin-bottom: 6px;
+  gap: 10px 16px;
 }
 
-.fingerprint {
+.checkrow {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+}
+
+/* The fingerprint as a stamp: the eight digits people compare, in an inked frame, its label
+   small inside it, turned a little as a stamp lands. */
+.stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 10px 4px;
+  border: 2px solid var(--text);
+  outline: 1px solid var(--text);
+  outline-offset: 2px;
+  border-radius: 3px;
+  transform: rotate(-1.5deg);
+  line-height: 1.1;
   white-space: nowrap;
-  font-size: 0.8rem;
-  color: var(--muted);
+  margin: 4px 2px;
 }
 
-.fingerprint code {
-  font-size: 0.9rem;
-  color: var(--muted);
-}
-
-.fingerprint strong {
+.stamp-label {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--text);
-  font-size: 0.95rem;
 }
 
-button.explain-button {
+.stamp-label:lang(zh),
+.stamp-label:lang(ja),
+.stamp-label:lang(ko) {
+  letter-spacing: 0.06em;
+}
+
+.stamp-value {
+  font-size: 1.05rem;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.stamp-value strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* The way to an explainer: quiet text, not a box. */
+button.link {
   min-height: 32px;
-  padding: 2px 8px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--accent);
-  border-color: var(--accent);
-  background: transparent;
-  margin-left: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+button.link:hover {
+  text-decoration-style: solid;
 }
 
 .ack {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  margin-bottom: 6px;
+  margin-bottom: 10px;
   font-weight: 600;
   font-size: 0.9rem;
   line-height: 1.35;
@@ -819,6 +1310,7 @@ button.explain-button {
   width: 20px;
   height: 20px;
   margin: 2px 0 0;
+  accent-color: var(--ink);
 }
 
 .buttons {
@@ -828,17 +1320,30 @@ button.explain-button {
   justify-content: flex-end;
 }
 
+.buttons.main {
+  margin-left: auto;
+}
+
 .buttons.start {
   justify-content: flex-start;
 }
 
 .actionbar .buttons.main button {
   min-height: 44px;
-  padding: 6px 14px;
+  padding: 6px 16px;
   font-size: 0.95rem;
 }
 
 @media (max-width: 480px) {
+  .actionbar {
+    margin-left: -12px;
+    margin-right: -12px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .buttons.main {
+    flex: 1 1 100%;
+  }
   .buttons.main > button {
     flex: 1 1 40%;
   }
@@ -850,9 +1355,9 @@ button,
   font-weight: 600;
   min-height: 44px;
   padding: 8px 18px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--card);
+  border-radius: 3px;
+  border: 1px solid var(--text);
+  background: transparent;
   color: var(--text);
   cursor: pointer;
   text-decoration: none;
@@ -860,15 +1365,26 @@ button,
   text-align: center;
 }
 
+button:hover:not(:disabled),
+.button:hover {
+  background: var(--slip);
+}
+
 button.primary,
 .button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ink-text);
+}
+
+button.primary:hover:not(:disabled),
+.button.primary:hover {
+  background: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--marker);
 }
 
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
@@ -877,7 +1393,7 @@ button:focus-visible,
 summary:focus-visible,
 select:focus-visible,
 input:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--text);
   outline-offset: 2px;
 }
 
@@ -891,16 +1407,15 @@ dialog.sheet {
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
+  padding: 18px 20px;
+  border: 1px solid var(--text);
+  border-radius: 2px;
+  background: var(--slip);
   color: var(--text);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
 }
 
 dialog.sheet::backdrop {
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(22, 21, 15, 0.5);
 }
 
 dialog.sheet p {
@@ -908,31 +1423,26 @@ dialog.sheet p {
 }
 
 dialog.sheet .buttons {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 dialog.sheet .buttons.start > * {
   flex: 1 1 40%;
 }
 
-.explainer-code {
-  margin: 8px auto 0;
-  max-width: 340px;
-}
+/* ---- result: a slip, its headline in the serif ---- */
 
-/* ---- result ---- */
+.result {
+  margin-bottom: 24px;
+}
 
 .result h1 {
-  font-size: 1.25rem;
-  margin-bottom: 6px;
+  font-size: 2rem;
+  margin-bottom: 10px;
 }
 
-.result.ok {
-  border-left: 4px solid var(--signed);
-}
-
-.result.failed {
-  border-left: 4px solid var(--muted);
+.result.failed h1 {
+  color: var(--muted);
 }
 
 .result p {
@@ -944,10 +1454,14 @@ textarea.answer {
   width: 100%;
   margin: 8px 0;
   resize: vertical;
+  color: var(--text);
+  background: var(--code-bg);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
 }
 
 .answer-box {
-  margin-top: 10px;
+  margin-top: 14px;
 }
 
 .answer-box > summary {
@@ -955,6 +1469,17 @@ textarea.answer {
   font-weight: 600;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+/* A plain message (loading, waiting, nothing to sign): a line of type on the paper, no box. */
+.message {
+  background: none;
+  border: 0;
+  border-left: 3px solid var(--text);
+  padding: 4px 0 4px 14px;
+  margin: 22px 0 10px;
+  font-family: var(--serif);
+  font-size: 1.15rem;
 }
 
 .message p {
@@ -965,37 +1490,209 @@ textarea.answer {
   display: none;
 }
 
-.result {
-  margin-bottom: 24px;
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
-/* ---- Lumen Code: an animated code on a canvas (CHANNELS.md §3) ---- */
+/* ---- Lumen Code: a code over the whole window (CHANNELS.md §3.1, lumen-code.ts) ----
+   One line of text on top, the code in all the space between, one row of controls below. The
+   view is a modal dialog, above everything else; nothing covers the code. */
 
-.lumen {
-  margin: 6px 0;
+dialog.code-view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
 }
 
-/* One canvas pixel per CSS pixel; the device pixel ratio scales it without blurring the cells. */
+dialog.code-view[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+dialog.code-view::backdrop {
+  background: var(--bg);
+}
+
+.code-view-top {
+  padding: 8px 12px 4px;
+  padding-top: max(8px, env(safe-area-inset-top));
+  text-align: center;
+}
+
+.code-view-top p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.code-view-title {
+  font-weight: 600;
+}
+
+.code-view-top .compare-line {
+  margin: 4px 0 2px;
+}
+
+.code-view-note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* The canvas fills the area; the script gives it exactly the area's device pixels and draws the
+   code centred in it. pixelated keeps a cell sharp should the browser still scale by a pixel. */
+.code-view-area {
+  position: relative;
+  min-height: 0;
+}
+
 .lumen-canvas {
-  display: block;
-  margin: 0 auto;
-  max-width: 100%;
-  height: auto;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   image-rendering: pixelated;
-  border-radius: 4px;
 }
 
-.lumen-controls {
+.code-view-bar {
   display: flex;
-  justify-content: center;
-  margin-top: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--card);
 }
 
-.lumen-controls button {
-  min-height: 36px;
-  padding: 4px 12px;
+.code-view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* The sending speed: one radio group drawn as a segmented control, with the chosen speed's few
+   words beside it. The radios stay in the page for the keyboard and screen readers; the labels
+   are what is seen. */
+.lumen-speed {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.lumen-speed legend {
+  float: left;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.lumen-speed-options {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.lumen-speed-options label {
+  position: relative;
+  display: block;
+  margin: 0;
+}
+
+.lumen-speed-options label + label {
+  border-left: 1px solid var(--line);
+}
+
+.lumen-speed-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.lumen-speed-options span {
+  display: block;
+  min-width: 60px;
+  min-height: 40px;
+  padding: 9px 12px;
   font-size: 0.875rem;
   font-weight: 500;
+  line-height: 22px;
+  text-align: center;
+  color: var(--text);
+}
+
+.lumen-speed-options input:checked + span {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.lumen-speed-options input:focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.lumen-speed-options input:checked:focus-visible + span {
+  outline-color: var(--text);
+}
+
+.lumen-speed-hint {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* A phone: the speed control without its words (they stay for screen readers) and the buttons
+   share one row when they fit, two when they do not. */
+@media (max-width: 480px) {
+  .code-view-bar {
+    gap: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .lumen-speed legend,
+  .lumen-speed-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lumen-speed-options span {
+    min-width: 0;
+    padding: 9px 10px;
+  }
+  .code-view-actions {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+  }
+  .code-view-actions > button {
+    padding: 8px 12px;
+  }
 }
 
 [hidden] {
@@ -1156,11 +1853,11 @@ textarea.answer {
 }
 
 
-/* ---- AirKeys (AIRKEYS.md): one step at a time ---- */
+/* ---- AirKeys (CHANNELS.md §3.2): one step at a time ---- */
 
 .airkeys h1 {
-  font-size: 1.15rem;
-  margin: 10px 0 0;
+  font-size: 1.85rem;
+  margin: 18px 0 0;
 }
 
 .airkeys-steps .card h2 {
@@ -1175,15 +1872,43 @@ textarea.answer {
   margin: 2px 0;
 }
 
+/* What AirKeys must show: each part large, with a tiny caption under it. */
 .compare-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0 12px;
   font-family: var(--mono);
-  font-size: 1.15rem;
+  font-size: 1.4rem;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
 
 .compare-line code {
   font-size: inherit;
+}
+
+.compare-part {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.compare-part small {
+  font-family: var(--sans);
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
+.compare-sep {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .nickname {
@@ -1202,6 +1927,11 @@ textarea.answer {
 }
 
 @media (max-width: 480px) {
+  /* One line for "site · mark · digits" on a phone. */
+  .compare-line {
+    font-size: 1rem;
+    gap: 0 6px;
+  }
   .airkeys .actionbar .buttons.main > button {
     flex: 1 1 40%;
   }
@@ -1251,5 +1981,114 @@ textarea.answer {
 @media (max-width: 719.98px) {
   .airkeys-steps.scanning .step-show {
     display: none;
+  }
+}
+
+/* ---- the Chrome extension's rpId (settings-view.ts) ----
+   The same slip as a request: the domain is the one marked value, set as large as an amount; the
+   rule sits under the slip's edge like what a requester says; changing it is a plain field and a
+   from → to line; allowing it waits in the action bar. */
+
+.settings .figure-value .v {
+  font-size: clamp(1.75rem, 1.1rem + 3vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.rp-default {
+  margin-left: 0.4em;
+  white-space: nowrap;
+}
+
+.rp-note {
+  margin: 10px 0 0;
+  max-width: 34em;
+}
+
+.rp-allowed {
+  margin: 14px 0 0;
+  font-weight: 600;
+}
+
+.rp-allowed.no {
+  color: var(--muted);
+}
+
+.rp-advice {
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.rp-change {
+  margin: 18px 0 14px;
+}
+
+.rp-change .eyebrow {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.rp-row {
+  display: flex;
+  gap: 10px;
+}
+
+.rp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: 1rem var(--mono);
+  color: var(--text);
+  background: var(--slip);
+  border: 1px solid var(--rule);
+  border-bottom: 2px solid var(--text);
+  border-radius: 2px;
+}
+
+.rp-input::placeholder {
+  color: var(--leader);
+}
+
+.rp-problem {
+  color: var(--opaque);
+  font-size: 0.875rem;
+}
+
+.rp-switch-box:not(:empty) {
+  margin-top: 14px;
+  padding: 12px 0 0;
+  border-top: 1px dashed var(--rule);
+}
+
+.rp-switch {
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.rp-switch .v {
+  font-size: 1.15rem;
+}
+
+.rp-arrow {
+  color: var(--muted);
+}
+
+.rp-switch-box .buttons {
+  margin-top: 10px;
+}
+
+.rp-chrome {
+  flex: 1 1 18em;
+  margin: 0;
+}
+
+.rp-status {
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .rp-row {
+    flex-direction: column;
   }
 }

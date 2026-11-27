@@ -4,7 +4,8 @@ import policy from "../../vectors/policy.json" with { type: "json" };
 import recipes from "../../vectors/recipes.json" with { type: "json" };
 import { LOCALE_CODES, LOCALES } from "../locale/locales.ts";
 import { CALL_NAMES, DICTS, format, type Plural, slots, stringsFor } from "./i18n.ts";
-import { allLines, callValues, fill, functionName, readingOf } from "./reading.ts";
+import { type Cell, lineAction } from "./card.ts";
+import { allLines, functionName, readingOf } from "./reading.ts";
 
 const CATEGORIES = new Set(["zero", "one", "two", "few", "many", "other"]);
 
@@ -35,14 +36,15 @@ const SAME_EVERYWHERE = new Set(["appName", "op.abi", "op.packed", "op.keccak256
 
 /** Values a language writes as English does, on purpose (a loanword, a shared technical term). */
 const SAME_IN: Partial<Record<string, string[]>> = {
-  fr: ["message", "opaque", "tag.page", "op.call", "creationFallback"],
-  it: ["account", "factory", "creationFallback"],
-  "es-MX": ["op.call", "creationFallback"],
-  "pt-BR": ["op.call", "creationFallback"],
-  tr: ["op.call", "domain", "creationFallback"],
-  ru: ["creationFallback"],
-  vi: ["domain", "factory", "creationFallback"],
-  id: ["domain", "factory", "creationFallback"],
+  de: ["speedUltra", "label.token", "label.guard", "label.handler", "label.index", "label.chain", "label.name", "label.text", "label.factory", "settings.version"],
+  fr: ["message", "opaque", "tag.page", "op.call", "label.message", "label.module", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler", "label.site", "airkeysCompareSite", "settings.extension", "settings.version"],
+  it: ["factory", "label.token", "label.factory", "label.index", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler", "label.account"],
+  "es-MX": ["op.call", "label.token", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler"],
+  "pt-BR": ["op.call", "label.token", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler", "label.site", "airkeysCompareSite"],
+  tr: ["op.call", "domain", "label.token", "label.guard", "label.handler", "label.site", "label.fallbackHandler", "airkeysCompareSite"],
+  ru: ["label.guard", "label.fallbackHandler"],
+  vi: ["domain", "factory", "label.factory", "label.token", "label.module", "label.guard", "label.moduleGuard", "label.fallbackHandler"],
+  id: ["domain", "factory", "label.factory", "label.token", "label.data", "label.module", "label.guard", "label.handler", "label.moduleGuard", "label.chain", "label.fallbackHandler"],
 };
 
 describe("dictionaries", () => {
@@ -121,7 +123,7 @@ const SAMPLES = (
   recipe: { op: "keccak256", data: { op: "call", function: "execute(address,uint256,bytes)", args: [SELF, "0", { op: "call", function: fn, args }] } },
 }));
 
-describe("plain words for every recognised call, in every language", () => {
+describe("a headline and rows for every recognised call, in every language", () => {
   const vectors = [...(recipes as { name: string; recipe: unknown }[]), ...(policy as { name: string; recipe: unknown }[]), ...SAMPLES];
   const lines = vectors.flatMap((v) => {
     try {
@@ -132,9 +134,26 @@ describe("plain words for every recognised call, in every language", () => {
     }
   });
 
-  test("the vectors and samples hold every call the page has words for", () => {
+  test("the vectors and samples hold every call the page has a headline for", () => {
     const seen = new Set(lines.flatMap(({ line }) => (line.kind === "call" ? [functionName(line.call)] : [])));
     for (const name of CALL_NAMES) expect(`${name} ${seen.has(name)}`).toBe(`${name} true`);
+  });
+
+  /** Every value a card's rows show, as text. */
+  const shown = (cells: Cell[]): string[] =>
+    cells.flatMap((cell) =>
+      cell.kind === "hex" ? [cell.hex] : cell.kind === "amount" ? [cell.digits] : cell.kind === "plain" || cell.kind === "text" ? [cell.text] : cell.kind === "step" ? [cell.hex] : cell.kind === "list" ? shown(cell.cells) : cell.kind === "rows" ? shown(cell.rows.map((r) => r.cell)) : [],
+    );
+
+  test("the card leaves out no argument of a recognised call", () => {
+    for (const { name, line } of lines) {
+      if (line.kind !== "call" || line.call.function.source !== "page") continue;
+      const values = shown(lineAction(line, null).rows.map((row) => row.cell));
+      for (const arg of line.call.args) {
+        if (arg.value.kind === "list") continue;
+        expect(`${name}: ${values.includes(arg.value.display) ? "shown" : arg.value.display}`).toBe(`${name}: shown`);
+      }
+    }
   });
 
   for (const code of LOCALE_CODES) {
@@ -142,13 +161,14 @@ describe("plain words for every recognised call, in every language", () => {
       const t = DICTS[code];
       for (const { name, line } of lines) {
         if (line.kind !== "call" || line.call.function.source !== "page") continue;
-        const fn = functionName(line.call) as keyof typeof t.calls;
-        const template = t.calls[fn];
-        expect(`${name}: ${fn} ${template === undefined ? "no words" : "ok"}`).toBe(`${name}: ${fn} ok`);
-        const parts = fill(template, { token: "x", account: "x", ...callValues(line) });
-        // Every slot of the sentence is a value read from the signed bytes.
-        expect(parts.filter((p) => "value" in p).length).toBe(slots(template).length);
-        expect(parts.some((p) => "text" in p && /[{}]/.test(p.text))).toBe(false);
+        const fn = functionName(line.call) as keyof typeof t.head.calls;
+        const headline = t.head.calls[fn];
+        expect(`${name}: ${fn} ${typeof headline === "string" && headline.length > 0 ? "ok" : "no headline"}`).toBe(`${name}: ${fn} ok`);
+        // A headline names the action; the values are in the rows, never in the headline.
+        expect(slots(headline)).toEqual([]);
+        for (const row of lineAction(line, null).rows) {
+          if (typeof row.label === "string") expect(`${row.label}: ${typeof t.label[row.label]}`).toBe(`${row.label}: string`);
+        }
       }
     });
   }

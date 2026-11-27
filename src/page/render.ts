@@ -1,71 +1,54 @@
 // What the page shows (SPEC §4), built from the core's view model with dom.ts only.
 //
-// The request screen holds what signing needs, and nothing else:
-//   1. who asked, and whether the browser verified it (one line);
-//   2. what is signed, read by the page from the signed bytes (reading.ts), in one solid card,
-//      with one quiet context line (account · chain · expiry) and the network fee under it;
-//   3. warnings, when there are any;
-//   4. the requester's claims, apart, in a dashed box;
-//   5–7. in the sticky action bar: the fingerprint (the challenge's first 8 hex digits), the way
-//      to an explainer (SPEC §4.1), the acknowledgement when one is needed, and the buttons.
-// One step away: "All values", the complete recipe tree where every name carries its source tag
-// ("signed", "page" or "claim"), and "Details" (where the answer goes, the passkey's site, the
-// page version, the request's other parameters). On the first screen the structure carries the
-// fact-or-claim distinction: the solid card is read from what is signed, the dashed box is not.
+// The request screen holds what signing needs, and nothing else, in this order:
+//   1. who asked, and whether the browser verified it (one small line);
+//   2. warnings, when there are any;
+//   3. the slip (card.ts): a serif headline that names the action, the one value the eye should
+//      land on set large behind a marker stroke (an amount, who may spend, a passkey's site, a
+//      text), from and to one whole address a line, other values in rows with dotted leaders, and
+//      the context (account, chain, expiry, fee) in small print at the foot. Every value in it is
+//      read from what is signed, or is the page's own; the passkey name the requester suggests is
+//      marked so. An amount of a token or coin the page knows (TOKENS.md) is set in its units with
+//      its symbol, and the signed integer stays beside it in small print;
+//   4. what the requester says, in one small line under the slip's torn edge, apart from it,
+//      marked "not checked";
+//   5. "Details", closed: All values (the complete recipe tree, every name with its source tag:
+//      "signed", "page" or "claim") and the request's own facts (where the answer goes, the
+//      passkey's site, the page version, the other parameters). It opens by itself only when the
+//      page can put nothing of what is signed in the card (card.ts: Card.open);
+//   6. in the sticky action bar: the acknowledgement when one is needed, then the fingerprint (set
+//      as a stamp), the way to an explainer (SPEC §4.1), and the buttons.
+// On the first screen the structure carries the fact-or-claim distinction: the slip holds what
+// the page read from what is signed; the requester's line stands under it, apart.
+// Three voices, used consistently: a serif for headlines, monospace for everything signed, a
+// small sans for labels and small print.
 //
-// Addresses are never shortened (address poisoning relies on it): they are set in groups of four
-// digits that wrap only between groups, the first and last groups in bold. Hex over 32 bytes is
-// folded into a <details> that shows every byte when opened, and counted.
+// Addresses are never shortened (address poisoning relies on it): one unbroken string, the first
+// six and the last four characters strong and the middle dimmed. Hex over 32 bytes is folded into
+// a <details> that shows every byte when opened, and counted.
 
 /// <reference lib="dom" />
 
-import type { CallView, FieldView, LeafView, ListView, NameSource, NameView, Prepared, RecipeView, StepView, ValueView } from "../core/index.ts";
+import { type CallView, claimMismatches, type ClaimMismatch, type FieldView, type LeafView, type ListView, type NameSource, type NameView, type NetworkView, type Prepared, type RecipeView, type StepView, type TokenAmount, type ValueView } from "../core/index.ts";
+import { type Action, type Card, type Cell, cardOf, type Head, type Row, slipOf } from "./card.ts";
 import type { Delivery, Destination, Requester } from "./channel.ts";
 import { type Child, h } from "./dom.ts";
 import { EXPLAINER, explainerHost, explainerName, inspectUrl, REQUEST_FILE } from "./explainer.ts";
 import { type LocaleCode, LOCALE_CODES, LOCALES, type Strings } from "./i18n.ts";
-import { codeDisplay } from "./lumen-code.ts";
-import {
-  callValues,
-  type Creation,
-  fill,
-  functionName,
-  hexGroups,
-  type Line,
-  type Part,
-  plainTime,
-  type Reading,
-  readingOf,
-  shownLines,
-  treeIsSubstance,
-  unreadCalls,
-  type Wrapper,
-} from "./reading.ts";
+import { codeView } from "./lumen-code.ts";
+import { plainTime, readingOf, shownLines, signedTokens, unreadCalls } from "./reading.ts";
 import { answerElsewhere, COSE_NAMES, countValues, foldHex, needsAcknowledgement } from "./view-model.ts";
 
 // ---- values ----
 
 /**
- * A hex value of up to 32 bytes in groups of four digits, the first and last in bold. It breaks
- * only between halves (an address: five groups and five), or between groups when a half is still
- * too wide; copying it gives the value without spaces.
+ * Hex of up to 32 bytes (an address, a hash) whole, as one string: the first six and the last
+ * four characters strong, the middle dimmed. Dimming is not shortening: every digit is there, and
+ * copying gives the value as it is. It wraps only when the line is narrower than the value.
  */
-function hexNode(hex: string): HTMLElement {
-  const groups = hexGroups(hex);
-  if (groups.length === 1) return h("code", { class: "value" }, hex);
-  const last = groups.length - 1;
-  const group = (text: string, i: number) => (i === 0 || i === last ? h("b", {}, text) : h("span", {}, text));
-  const middle = Math.ceil(groups.length / 2);
-  const half = (from: number, to: number) => h("span", { class: "half" }, ...groups.slice(from, to).flatMap((text, j) => [j > 0 ? h("wbr") : null, group(text, from + j)]));
-  return h("code", { class: "value hex-groups" }, half(0, middle), h("wbr"), half(middle, groups.length));
-}
-
-/** A value in a sentence or a row: grouped hex, a folded long hex, or a number or word that never breaks. */
-function valueNode(s: Strings, value: string, multiline = false): HTMLElement {
-  if (value.startsWith("0x")) {
-    return foldHex(value) === null ? hexNode(value) : foldedNode(s, value);
-  }
-  return h("code", { class: multiline ? "value text" : value.length > 30 ? "value" : "value num" }, value);
+function hexValue(hex: string): HTMLElement {
+  if (!/^0x[0-9a-f]+$/.test(hex) || hex.length < 14) return h("code", { class: "v" }, hex);
+  return h("code", { class: "v hex" }, h("b", {}, hex.slice(0, 6)), h("span", { class: "dim" }, hex.slice(6, -4)), h("b", {}, hex.slice(-4)));
 }
 
 function foldedNode(s: Strings, display: string): HTMLElement {
@@ -78,19 +61,10 @@ function foldedNode(s: Strings, display: string): HTMLElement {
   );
 }
 
-/** Slots that hold a count the page made, not a value read from the request: shown as words. */
-const COUNT_SLOTS = new Set(["n", "bytes"]);
-
-/**
- * A filled template: the language's words as text, the values as values. `words`: slots that
- * hold words of the page here, not a value (the address called, when the page does not know it).
- */
-function partNodes(s: Strings, parts: Part[], words: ReadonlySet<string> = COUNT_SLOTS): Child[] {
-  return parts.map((part) => ("text" in part ? part.text : COUNT_SLOTS.has(part.slot) || words.has(part.slot) ? part.value : valueNode(s, part.value)));
+/** Hex as signed: whole when short, folded (every byte one tap away) when over 32 bytes. */
+function hexNode(s: Strings, hex: string): HTMLElement {
+  return foldHex(hex) === null ? hexValue(hex) : foldedNode(s, hex);
 }
-
-/** When a line's target is not known, the slots that name it hold words. */
-const UNKNOWN_TARGET_SLOTS: ReadonlySet<string> = new Set(["account", "token"]);
 
 /** A template whose slots hold elements (a value with its badge, a name). */
 function sentence(template: string, nodes: Record<string, Child>): Child[] {
@@ -105,6 +79,10 @@ function sentence(template: string, nodes: Record<string, Child>): Child[] {
   }
   if (at < template.length) out.push(template.slice(at));
   return out;
+}
+
+function muted(text: string): HTMLElement {
+  return h("span", { class: "muted" }, text);
 }
 
 function opaqueBadge(s: Strings): HTMLElement {
@@ -226,8 +204,14 @@ function keyRow(key: string, ...rest: Child[]): HTMLElement {
   return h("div", { class: "row" }, h("span", { class: "key" }, key), ...rest);
 }
 
-function domainNode(s: Strings, domain: FieldView[]): HTMLElement {
-  return h("details", { class: "node", open: true }, h("summary", {}, h("span", { class: "key" }, s.t.domain), typeNode("EIP712Domain")), fieldsBody(s, domain));
+/** The domain; the network its chainId names, when the page knows it, beside that value (a page fact). */
+function domainNode(s: Strings, domain: FieldView[], network: NetworkView | undefined): HTMLElement {
+  const body = fieldsBody(s, domain);
+  const at = domain.findIndex((field) => field.name?.text === "chainId");
+  if (network !== undefined && at >= 0) {
+    body.children[at]?.querySelector(".row")?.append(h("span", { class: "time" }, `= ${network.name} `, tag(s, "page")));
+  }
+  return h("details", { class: "node", open: true }, h("summary", {}, h("span", { class: "key" }, s.t.domain), typeNode("EIP712Domain")), body);
 }
 
 function stepInputs(s: Strings, step: StepView): Child[] {
@@ -235,7 +219,7 @@ function stepInputs(s: Strings, step: StepView): Child[] {
     case "eip712":
       return [
         keyRow(s.t.primaryType, nameNode(s, step.primaryType), step.shape !== undefined ? h("span", { class: "muted" }, s.text(s.t.shape, { shape: step.shape }), " ", tag(s, "page")) : null),
-        domainNode(s, step.domain),
+        domainNode(s, step.domain, step.network),
         treeValue(s, step.message, [h("span", { class: "key" }, s.t.message)]),
       ];
     case "eip191":
@@ -262,6 +246,8 @@ function callNode(s: Strings, call: CallView): HTMLElement {
     call.creation !== undefined ? keyRow(s.t.factory, tag(s, "page"), valueText(s, call.creation.factory)) : null,
     // ERC-7579: the two bytes of the mode the page reads.
     call.mode !== undefined ? h("div", { class: "row" }, tag(s, "page"), h("span", { class: "muted" }, s.text(s.t.execMode, call.mode))) : null,
+    // A token the page knows at this address on the chain that is signed (TOKENS.md).
+    call.token !== undefined ? h("div", { class: "row" }, tag(s, "page"), h("span", { class: "muted" }, s.text(s.t.tokenFact, { symbol: call.token.symbol, decimals: call.token.decimals }))) : null,
     fieldsBody(s, call.args),
     call.entries !== undefined
       ? h(
@@ -274,16 +260,14 @@ function callNode(s: Strings, call: CallView): HTMLElement {
   );
 }
 
-/** "All values (N)": the complete recipe tree, with how many values it holds, folds and marks opaque. */
-function allValuesNode(s: Strings, p: Prepared, open: boolean): HTMLElement {
+/** "All values (N)": the complete recipe tree, with what each tag means. */
+function allValuesNode(s: Strings, p: Prepared): HTMLElement {
   const counts = countValues(p.view.root);
-  const notes = countNotes(s, counts.folded, p.view.opaque);
   return h(
-    "details",
-    { class: "all-values", open },
-    h("summary", {}, h("span", { class: "summary-title" }, s.text(s.t.allValues, { n: counts.values })), notes.length > 0 ? h("span", { class: "muted" }, ` · ${notes.join(" · ")}`) : null),
-    // Where the tree is what is signed, the lead-in above it already says what it is.
-    open ? null : h("p", { class: "muted" }, s.t.allValuesNote),
+    "section",
+    { class: "all-values" },
+    h("h2", {}, s.text(s.t.allValues, { n: counts.values })),
+    h("p", { class: "muted" }, s.t.allValuesNote),
     h("p", { class: "legend muted" }, tag(s, "signed"), ` ${s.t.legendSigned} · `, tag(s, "page"), ` ${s.t.legendPage} · `, tag(s, "requester"), ` ${s.t.legendClaim}`),
     // The challenge is the root's result; when the fingerprint is not its start, say what it is.
     h("div", { class: "tree" }, stepNode(s, p.view.root, [], p.view.fingerprintOf === "sha256" ? h("span", { class: "muted" }, s.t.fingerprintSha256) : null)),
@@ -332,277 +316,275 @@ export function whoNode(s: Strings, requester: Requester, destination: Destinati
     { class: "who" },
     h("p", {}, ...sentence(s.t.from, { who: h("span", { class: "keep" }, ...requesterNodes(s, requester)) })),
     answerElsewhere(requester, destination)
-      ? h("p", { class: "muted" }, ...sentence(s.t.answerTo, { dest: h("span", { class: "keep" }, ...destinationNodes(s, destination)) }))
+      ? h("p", {}, ...sentence(s.t.answerTo, { dest: h("span", { class: "keep" }, ...destinationNodes(s, destination)) }))
       : null,
   );
 }
 
-// ---- what is signed ----
+// ---- what is signed: the slip (card.ts) ----
 
-/** One execution in plain words, read from signed bytes. */
-function lineNode(s: Strings, line: Line): HTMLElement {
-  const to = line.to ?? s.t.unknownTarget;
-  const also = (value: string | null): Child =>
-    value !== null && value !== "0" ? h("span", { class: "also-value" }, ...partNodes(s, fill(s.t.withValue, { value }))) : null;
-  switch (line.kind) {
-    case "call": {
-      const name = functionName(line.call) as keyof Strings["t"]["calls"];
-      const template = line.call.function.source === "page" ? s.t.calls[name] : undefined;
-      const dangerous = line.call.dangerous === true;
-      const head: Child[] =
-        template !== undefined
-          ? partNodes(s, fill(template, { token: to, account: to, ...callValues(line) }), line.to === null ? UNKNOWN_TARGET_SLOTS : COUNT_SLOTS)
-          : sentence(s.t.otherCall, { to: line.to === null ? to : valueNode(s, to), function: h("code", { class: "value fn" }, line.call.function.text) });
-      return h(
-        "li",
-        { class: dangerous ? "line dangerous" : "line" },
-        h(
-          "div",
-          { class: "say" },
-          dangerous ? dangerBadge(s) : null,
-          dangerous ? " " : null,
-          ...head,
-          line.delegate === true ? h("span", { class: "also-value" }, s.t.byDelegatecall) : null,
-          also(line.value),
-        ),
-        template === undefined ? rowsNode(s, line.call.args) : null,
-      );
-    }
-    case "send":
-      return h("li", { class: "line" }, h("div", { class: "say" }, ...partNodes(s, fill(s.t.send, { to: line.to, value: line.value }))));
-    case "unread":
-      return h(
-        "li",
-        { class: line.opaque ? "line unread opaque" : "line unread" },
-        h(
-          "div",
-          { class: "say" },
-          ...partNodes(
-            s,
-            fill(s.form(line.delegate === true ? s.t.unreadDelegate : line.to === null ? s.t.unreadNoTarget : s.t.unread, line.bytes), { to, bytes: String(line.bytes) }),
-            line.to === null ? new Set(["to"]) : COUNT_SLOTS,
-          ),
-          also(line.value),
-          line.opaque ? " " : null,
-          line.opaque ? opaqueBadge(s) : null,
-        ),
-      );
-    case "batch": {
-      const n = line.entries.length;
-      // A batch run by delegatecall is run by one of the MultiSend contracts SPEC §5 accepts (any
-      // other is refused; in an account's setup, the setup line already names it), so its address
-      // says nothing more; it is under All values. An account's own batch is sent through nothing.
-      const head =
-        n === 0
-          ? [s.t.batchEmpty]
-          : line.delegate || line.own === true
-            ? partNodes(s, fill(s.form(s.t.batchDelegate, n), { n: String(n) }))
-            : partNodes(s, fill(s.form(s.t.batchCall, n), { n: String(n), to }), line.to === null ? new Set(["to"]) : COUNT_SLOTS);
-      return h(
-        "li",
-        { class: "line batch" },
-        h("div", { class: "say batch-head" }, ...head, also(line.value)),
-        n === 0 ? null : h("ol", { class: "lines" }, ...line.entries.map((entry) => lineNode(s, entry))),
-      );
-    }
-    case "account":
-      return h(
-        "li",
-        { class: "line account" },
-        h("div", { class: "say" }, ...partNodes(s, fill(s.t.accountExecutes, { to }), line.to === null ? new Set(["to"]) : COUNT_SLOTS), also(line.value)),
-        h("ul", { class: "lines" }, lineNode(s, line.inner)),
-        line.extra.length > 0 ? h("div", { class: "also" }, h("p", { class: "muted" }, s.t.alsoSigned), rowsNode(s, line.extra)) : null,
-      );
-  }
+type Amount = Extract<Cell, { kind: "amount" }>;
+
+/** The words after an amount: its unit, or that it is the largest uint256 (said loud). */
+function unitNode(s: Strings, cell: Amount): HTMLElement {
+  return h("span", { class: cell.max ? "unit max" : "unit" }, cell.max ? s.t.unitMax : cell.unit === "wei" ? "wei" : s.t.unitBase);
 }
 
-function linesNode(s: Strings, lines: Line[]): HTMLElement {
-  // One execution reads as a sentence; several as a numbered list.
-  return h(lines.length > 1 ? "ol" : "ul", { class: lines.length > 1 ? "lines top" : "lines top single" }, ...lines.map((line) => lineNode(s, line)));
+/** The signed integer with its unit, as it is signed; the unit never goes to a line of its own (U+00A0). */
+function signedAmount(s: Strings, cell: Amount): Child[] {
+  return [h("code", { class: "v num" }, cell.digits), "\u00a0", unitNode(s, cell)];
 }
 
-/**
- * Named values as rows, without source tags: typed data, the arguments of a call the page has
- * no words for. Nested structures are rows inside rows; a step shows its result and what it is.
- */
-function rowsNode(s: Strings, fields: FieldView[]): HTMLElement {
-  return h(
-    "dl",
-    { class: "rows" },
-    ...fields.flatMap((field, i) => [h("dt", {}, field.name?.text ?? `[${i}]`), h("dd", {}, ...rowValue(s, field.value))]),
-  );
+/** An amount the page knows the units of: the amount and its symbol, then the signed integer in small print. */
+function knownAmount(s: Strings, cell: Amount, known: NonNullable<Amount["known"]>): Child[] {
+  return [h("code", { class: "v num" }, known.amount), "\u00a0", h("span", { class: "symbol" }, known.symbol), h("span", { class: "base" }, " · ", ...signedAmount(s, cell))];
 }
 
-function rowValue(s: Strings, value: ValueView): Child[] {
-  if (value.kind === "list") return [rowsNode(s, value.items)];
-  if (value.kind === "leaf") {
-    return [
-      valueNode(s, value.display, value.text === true || value.type === "string"),
-      value.opaque === true ? opaqueBadge(s) : null,
-      value.time !== undefined && value.display !== "0" ? h("span", { class: "muted" }, ` = ${plainTime(value.time)}`) : null,
-      value.decoded !== undefined ? callRows(s, value.decoded) : null,
-    ];
-  }
-  return [valueNode(s, value.display), h("span", { class: "muted" }, ` ${opLabel(s, value)}`), value.decoded !== undefined ? callRows(s, value.decoded) : null];
-}
-
-function callRows(s: Strings, call: CallView): HTMLElement {
-  return h("div", { class: "call-rows" }, h("code", { class: "value fn" }, call.function.text), call.dangerous === true ? dangerBadge(s) : null, rowsNode(s, call.args));
-}
-
-/** The substance itself. `allValues` is placed here when the tree is the substance. */
-function substanceBody(s: Strings, p: Prepared, reading: Reading, allValues: HTMLElement): Child[] {
-  const substance = reading.substance;
-  switch (substance.kind) {
-    case "actions":
-      return [
-        substance.found === true ? h("p", { class: "lead-in" }, s.t.callsInside) : null,
-        linesNode(s, substance.lines),
-        substance.refund !== null
-          ? h(
-              "p",
-              { class: "quiet" },
-              ...partNodes(
-                s,
-                fill(s.t.refund, {
-                  gasPrice: substance.refund.gasPrice,
-                  baseGas: substance.refund.baseGas ?? "?",
-                  safeTxGas: substance.refund.safeTxGas ?? "?",
-                  gasToken: substance.refund.gasToken ?? "?",
-                  refundReceiver: substance.refund.refundReceiver ?? "?",
-                }),
-              ),
-            )
-          : null,
-      ];
-    case "message": {
-      const value = substance.value;
-      if (value.kind === "leaf" && value.text === true) {
-        return [h("p", { class: "lead-in" }, s.t.messageText), h("pre", { class: "value text whole big" }, value.display)];
-      }
-      return [h("p", { class: "lead-in" }, s.t.messageBytes), h("div", {}, ...rowValue(s, value))];
-    }
-    case "typed":
-      return [
-        h("p", { class: "lead-in" }, ...partNodes(s, fill(s.t.typed, { type: substance.step.primaryType.text }))),
-        rowsNode(s, substance.step.message.items),
-      ];
+/** One value of a row. */
+function cellNode(s: Strings, cell: Cell): Child[] {
+  switch (cell.kind) {
+    case "hex":
+      return [hexNode(s, cell.hex), cell.opaque ? opaqueBadge(s) : null];
+    case "amount":
+      return cell.known === undefined ? signedAmount(s, cell) : knownAmount(s, cell, cell.known);
+    case "token":
+      return [h("span", { class: "symbol" }, cell.symbol), " ", hexValue(cell.hex)];
+    case "chain":
+      return cell.name === null ? [h("code", { class: "v" }, cell.id)] : [h("span", { class: "network" }, cell.name), " ", h("code", { class: "v" }, `(${cell.id})`)];
+    case "plain":
+      return [h("code", { class: "v" }, cell.text)];
     case "text":
-      return [h("p", { class: "lead-in" }, s.t.textChallenge), h("pre", { class: "value text whole big" }, substance.text)];
-    case "values": {
-      const value = substance.value;
-      const head = value.kind === "step" && (value.op === "keccak256" || value.op === "sha256") ? s.t.valuesOf[value.op] : s.t.valuesOf.plain;
-      if (treeIsSubstance(p.view, reading)) {
-        return [h("p", { class: "lead-in" }, head), allValues];
-      }
-      return [h("p", { class: "lead-in" }, head), h("div", {}, ...rowValue(s, value))];
-    }
+      return [h("span", { class: "v text" }, cell.text)];
+    case "time":
+      return [h("code", { class: "v num" }, plainTime(cell.iso))];
+    case "fn":
+      return [h("code", { class: "v fn" }, cell.text), cell.claim ? tag(s, "requester") : null];
+    case "unknown":
+      return [muted(s.t.unknownTarget)];
+    case "unread":
+      return [h("span", { class: "unread" }, s.count(s.t.unreadBytes, cell.bytes)), cell.opaque ? opaqueBadge(s) : null];
+    case "size":
+      return [h("span", {}, s.count(s.t.bytes, cell.bytes)), cell.opaque ? opaqueBadge(s) : null];
+    case "step":
+      return [hexNode(s, cell.hex), " ", muted(s.t.op[cell.op])];
+    case "list":
+      return cell.cells.map((inner) => h("div", { class: "item" }, ...cellNode(s, inner)));
+    case "rows":
+      return [rowsNode(s, cell.rows, "nested")];
   }
 }
 
-/** One quiet line: items joined by " · ". */
-function contextLine(items: Child[][]): HTMLElement {
-  return h("p", { class: "quiet context" }, ...items.flatMap((item, j) => [j > 0 ? " · " : null, h("span", { class: "item" }, ...item)]));
-}
-
-/**
- * The context of what is signed, one quiet line each: the EIP-712 domain of typed data (signed
- * names and values), the wrappers' account and chain, when it expires; then the network fee.
- */
-function contextNodes(s: Strings, reading: Reading): HTMLElement[] {
-  const lines: HTMLElement[] = [];
-  if (reading.substance.kind === "typed" && reading.substance.step.domain.length > 0) {
-    lines.push(
-      contextLine([
-        [h("strong", {}, s.t.domain)],
-        ...reading.substance.step.domain.map((field) => [h("span", { class: "fname" }, field.name?.text ?? ""), " ", ...rowValue(s, field.value)]),
-      ]),
-    );
-  }
-  const wrappers = reading.wrappers.map((wrapper: Wrapper, i) => {
-    const items: Child[][] = [[h("strong", {}, s.t.wrapper[wrapper.kind])]];
-    if (wrapper.account !== null) items.push(partNodes(s, fill(s.t.account, { account: wrapper.account })));
-    if (wrapper.chainId !== null) items.push(partNodes(s, fill(s.t.chain, { chain: wrapper.chainId })));
-    // The expiry belongs to the innermost wrapper (a SafeOp).
-    if (i === reading.wrappers.length - 1) {
-      if (reading.expiry?.after != null) items.push(partNodes(s, fill(s.t.notBefore, { time: plainTime(reading.expiry.after) })));
-      if (reading.expiry?.until != null) items.push(partNodes(s, fill(s.t.expires, { time: plainTime(reading.expiry.until) })));
-    }
-    return contextLine(items);
-  });
-  lines.push(...wrappers);
-  if (reading.fee !== null) {
-    lines.push(h("p", { class: "quiet" }, ...partNodes(s, fill(s.t.maxFee, { fee: reading.fee.wei })), reading.fee.paymaster ? ` ${s.t.paymaster}` : null));
-  }
-  if (reading.deploys !== null) {
-    lines.push(h("p", { class: "quiet" }, s.count(s.t.deploys, reading.deploys.bytes), reading.deploys.opaque ? " " : null, reading.deploys.opaque ? opaqueBadge(s) : null));
-  }
-  return lines;
-}
-
-/**
- * An account creation (SPEC §5): who will control the new account, then what its setup runs.
- * It runs before the operation's calls, so it comes first.
- */
-function creationNode(s: Strings, creation: Creation): HTMLElement {
-  const quiet = (template: string, values: Record<string, string>) => h("p", { class: "quiet" }, ...partNodes(s, fill(template, values)));
-  return h(
-    "div",
-    { class: "creation" },
-    h("p", { class: "say" }, s.count(s.t.creationOwners, creation.owners.length)),
-    h("ul", { class: "owners" }, ...creation.owners.map((owner) => h("li", {}, valueNode(s, owner)))),
-    creation.threshold !== null ? h("p", { class: "say" }, ...partNodes(s, fill(s.t.creationThreshold, { threshold: creation.threshold }))) : null,
-    creation.singleton !== null ? quiet(s.t.creationContracts, { singleton: creation.singleton, factory: creation.factory }) : null,
-    creation.fallbackHandler !== null ? quiet(s.t.creationFallback, { handler: creation.fallbackHandler }) : null,
-    creation.payment !== null ? quiet(s.t.creationPayment, { amount: creation.payment.amount, token: creation.payment.token, receiver: creation.payment.receiver }) : null,
-    creation.setup !== null ? h("p", { class: "quiet" }, s.t.creationSetup) : null,
-    creation.setup !== null ? h("ul", { class: "lines single" }, lineNode(s, creation.setup)) : null,
-  );
-}
-
-function bannersNode(s: Strings, p: Prepared, unread: number): Child[] {
-  const view = p.view;
-  const dangerous = view.findings.filter((f) => f.kind === "dangerous").length;
+/** What is said about a row's value: the hash it goes into, the requester's suggestion, a paymaster. */
+function rowNotes(s: Strings, row: Row): Child[] {
   return [
-    dangerous > 0 ? h("p", { class: "alert alert-danger", role: "alert" }, `⚠ ${s.count(s.t.dangerBanner, dangerous)}`) : null,
-    view.findings.some((f) => f.kind === "creation") ? h("p", { class: "alert alert-creation", role: "alert" }, `⚠ ${s.t.creationBanner}`) : null,
-    view.opaque > 0 ? h("p", { class: "alert alert-opaque", role: "note" }, `⚠ ${s.count(s.t.opaqueBanner, view.opaque)}`) : null,
-    unread > 0 ? h("p", { class: "alert alert-opaque", role: "note" }, `⚠ ${s.count(s.t.unreadBanner, unread)}`) : null,
+    row.op !== undefined ? muted(` ${s.t.op[row.op]}`) : null,
+    row.suggested === true ? h("span", { class: "badge badge-claim" }, s.t.suggested) : null,
+    row.paymaster === true ? h("span", { class: "muted paymaster" }, ` ${s.t.paymaster}`) : null,
   ];
 }
 
-function factsNode(s: Strings, p: Prepared, reading: Reading, unread: number, allValues: HTMLElement): HTMLElement {
-  const context = contextNodes(s, reading);
-  return h(
-    "section",
-    { class: "card facts" },
-    h("h1", {}, p.method === "create" ? s.t.factsCreate : s.t.factsGet),
-    ...bannersNode(s, p, unread),
-    p.method === "create" ? h("p", { class: "lead-in" }, s.t.createBound) : null,
-    reading.creation !== null ? creationNode(s, reading.creation) : null,
-    ...substanceBody(s, p, reading, allValues),
-    context.length > 0 ? h("div", { class: "context" }, ...context) : null,
-  );
+function valueNodes(s: Strings, row: Row): Child[] {
+  return [...cellNode(s, row.cell), ...rowNotes(s, row)];
 }
 
-/** The requester's claims and, for create, the name it asks for: compact, apart, marked unverified. */
-function claimsNode(s: Strings, p: Prepared): HTMLElement | null {
-  const items = [...(p.method === "create" ? [{ key: s.t.passkeyName, display: p.nameDisplay ?? "" }] : []), ...p.claims];
-  if (items.length === 0) return null;
+function labelText(s: Strings, row: Row): string {
+  return typeof row.label === "string" ? s.t.label[row.label] : row.label.raw;
+}
+
+function labelNode(s: Strings, row: Row): HTMLElement {
+  if (typeof row.label === "string") return h("dt", {}, s.t.label[row.label]);
+  // A name from the recipe, as written: monospace; a name the requester gave is marked as a claim.
+  return h("dt", { class: row.label.claim ? "raw claimed" : "raw" }, row.label.raw);
+}
+
+/** A value that takes lines of its own (a struct, a list, a long text): under its label, not beside it. */
+function isBlock(cell: Cell): boolean {
+  return cell.kind === "rows" || cell.kind === "list" || (cell.kind === "text" && (cell.text.length > 40 || cell.text.includes("\n")));
+}
+
+/** Labelled rows, read like a slip: the label, dotted leaders, the value. */
+function rowsNode(s: Strings, rows: Row[], cls: string): HTMLElement {
   return h(
-    "section",
-    { class: "claims" },
-    h("h2", {}, s.t.claims, " ", h("span", { class: "muted" }, `· ${s.t.claimsNote}`)),
-    h(
-      "dl",
-      {},
-      ...items.map((item) => h("div", { class: "claim" }, h("dt", {}, item.key), h("dd", {}, item.display))),
+    "dl",
+    { class: `kv ${cls}` },
+    ...rows.map((row) =>
+      h(
+        "div",
+        { class: ["kv-row", typeof row.label === "string" ? `row-${row.label}` : null, isBlock(row.cell) ? "block" : null].filter((c) => c !== null).join(" ") },
+        labelNode(s, row),
+        h("dd", {}, ...valueNodes(s, row)),
+      ),
     ),
   );
 }
 
+/** Small print: label and value on one line each, set small (a token, a passkey's name). */
+function smallRowsNode(s: Strings, rows: Row[]): HTMLElement {
+  return h("dl", { class: "small-print" }, ...rows.map((row) => h("div", { class: "sp-row" }, labelNode(s, row), h("dd", {}, ...valueNodes(s, row)))));
+}
+
+/**
+ * The value the eye should land on, large, behind a marker stroke: an amount with its unit beside
+ * it, a text whole, an address or a site under a small label.
+ */
+function figureNode(s: Strings, row: Row): HTMLElement {
+  const cell = row.cell;
+  if (cell.kind === "amount" && cell.known !== undefined) {
+    // The amount in the token's or coin's units is what the eye lands on; the signed integer is right under it.
+    return h(
+      "div",
+      { class: "figure figure-amount figure-known" },
+      h("p", { class: "figure-value" }, h("code", { class: "v num mark" }, cell.known.amount), "\u00a0", h("span", { class: "symbol" }, cell.known.symbol)),
+      h("p", { class: "figure-base" }, ...signedAmount(s, cell)),
+    );
+  }
+  if (cell.kind === "amount") {
+    return h("p", { class: "figure figure-amount" }, h("code", { class: "v num mark" }, cell.digits), " ", unitNode(s, cell));
+  }
+  if (cell.kind === "text") {
+    return h("p", { class: "figure figure-text" }, h("span", { class: "v text" }, cell.text));
+  }
+  return h(
+    "div",
+    { class: `figure figure-${cell.kind}` },
+    h("p", { class: "eyebrow" }, labelText(s, row)),
+    h("p", { class: "figure-value" }, h("span", { class: "mark" }, ...cellNode(s, cell)), ...rowNotes(s, row)),
+  );
+}
+
+/** From and to, one whole address a line, an arrow between them. */
+function flowNode(s: Strings, rows: Row[]): HTMLElement {
+  return h("dl", { class: "flow" }, ...rows.map((row) => h("div", { class: "flow-row" }, labelNode(s, row), h("dd", {}, ...valueNodes(s, row)))));
+}
+
+/** The foot of the slip, small print in one run: account, chain, expiry, fee; what a new passkey also signs. */
+function footNode(s: Strings, rows: Row[]): HTMLElement {
+  return h("dl", { class: "foot" }, ...rows.map((row) => h("div", { class: "foot-item" }, labelNode(s, row), " ", h("dd", {}, ...valueNodes(s, row)))));
+}
+
+function headText(s: Strings, head: Head): Child[] {
+  switch (head.kind) {
+    case "known":
+      return [s.t.head.calls[head.name]];
+    case "typed":
+      return sentence(s.t.head.typed, { type: h("code", { class: "type-name" }, head.type) });
+    case "actions":
+      return [s.count(s.t.head.actions, head.n)];
+    default:
+      return [s.t.head[head.kind]];
+  }
+}
+
+/** A batch's entries are listed in full up to this many; above it, each is one tap away. */
+const ENTRIES_IN_FULL = 4;
+
+/**
+ * One action on the slip: its headline, the value it leads with (slipOf), from and to, the other
+ * rows; a batch, its numbered entries in the same vocabulary. `level`: the headline's element.
+ * Returns the action and its own foot (small print that belongs at the foot of the slip).
+ */
+function actionNode(s: Strings, action: Action, level: "h1" | "h3"): { node: HTMLElement; foot: Row[] } {
+  const slip = slipOf(action);
+  const headline = h(level, { class: action.danger ? "headline danger" : "headline" }, action.danger ? "⚠ " : null, ...headText(s, action.head));
+  const lead = action.lead === null ? null : h("p", { class: "lead muted" }, s.t.valuesOf[action.lead]);
+  const full = action.entries.length <= ENTRIES_IN_FULL;
+  const entryNode = (entry: Action): HTMLElement => {
+    const inner = actionNode(s, entry, "h3");
+    const body = inner.foot.length > 0 ? [inner.node, footNode(s, inner.foot)] : [inner.node];
+    return h("li", { class: entry.danger ? "entry danger" : "entry" }, ...(full ? body : [h("details", {}, h("summary", {}, ...headText(s, entry.head)), ...body)]));
+  };
+  const node = h(
+    "div",
+    { class: `action action-${action.head.kind}` },
+    headline,
+    lead,
+    slip.figure !== null ? figureNode(s, slip.figure) : null,
+    slip.under.length > 0 ? smallRowsNode(s, slip.under) : null,
+    slip.flow.length > 0 ? flowNode(s, slip.flow) : null,
+    slip.rows.length > 0 ? rowsNode(s, slip.rows, "primary") : null,
+    action.entries.length > 0 ? h("ol", { class: "entries" }, ...action.entries.map(entryNode)) : null,
+    action.more > 0 ? h("p", { class: "muted more-rows" }, s.count(s.t.more, action.more)) : null,
+    action.quiet.length > 0 ? rowsNode(s, action.quiet, "quiet") : null,
+  );
+  return { node, foot: slip.foot };
+}
+
+/** The slip: what is signed, with its small print at the foot. Torn along its edges; red-edged when it is dangerous. */
+function cardNode(s: Strings, card: Card): HTMLElement {
+  const main = actionNode(s, card.action, "h1");
+  const groups = card.groups.map((group) => ({ title: group.title, ...actionNode(s, group.action, "h3"), danger: group.action.danger }));
+  const foot = [...main.foot, ...groups.flatMap((group) => group.foot), ...card.context];
+  const danger = card.action.danger || groups.some((group) => group.danger);
+  return h(
+    "section",
+    { class: danger ? "slip action-card danger" : "slip action-card" },
+    main.node,
+    ...groups.map((group) => h("div", { class: "group" }, h("h2", { class: "group-title" }, s.t.group[group.title]), group.node)),
+    foot.length > 0 ? footNode(s, foot) : null,
+  );
+}
+
+/** Warnings, directly above the card: they are never folded away. */
+function bannersNode(s: Strings, p: Prepared, unread: number): HTMLElement | null {
+  const view = p.view;
+  const dangerous = view.findings.filter((f) => f.kind === "dangerous").length;
+  const banners = [
+    dangerous > 0 ? h("p", { class: "alert alert-danger", role: "alert" }, `⚠ ${s.count(s.t.dangerBanner, dangerous)}`) : null,
+    view.findings.some((f) => f.kind === "creation") ? h("p", { class: "alert alert-creation", role: "alert" }, `⚠ ${s.t.creationBanner}`) : null,
+    view.opaque > 0 ? h("p", { class: "alert alert-opaque", role: "note" }, `⚠ ${s.count(s.t.opaqueBanner, view.opaque)}`) : null,
+    unread > 0 ? h("p", { class: "alert alert-opaque", role: "note" }, `⚠ ${s.count(s.t.unreadBanner, unread)}`) : null,
+  ].filter((banner) => banner !== null);
+  return banners.length === 0 ? null : h("div", { class: "warnings" }, ...banners);
+}
+
+/** An amount the page knows, as the slip writes it: "25 USDC", or the token with no limit. */
+function tokenAmountText(s: Strings, fact: TokenAmount): string {
+  return fact.amount === null ? `${fact.symbol} ${s.t.unitMax}` : `${fact.amount}\u00a0${fact.symbol}`;
+}
+
+/**
+ * Where the requester's words plainly contradict what is signed (core claimMismatches, SPEC §4.3):
+ * one line under the claims, "The requester says USDT. What is signed is 25 USDC." It states the
+ * two and never says which is right, or that a claim is true.
+ */
+function mismatchNode(s: Strings, mismatches: readonly ClaimMismatch[]): HTMLElement | null {
+  if (mismatches.length === 0) return null;
+  // A token named in place of another is said by its symbol; an amount, as written.
+  const said = [...new Set(mismatches.map((m) => (m.kind === "symbol" ? m.symbol : m.words)))];
+  const facts: TokenAmount[] = [];
+  for (const m of mismatches) for (const fact of m.signed) if (!facts.includes(fact)) facts.push(fact);
+  const value = (text: string) => h("b", { class: "mismatch-value" }, text);
+  return h(
+    "p",
+    { class: "mismatch", role: "alert" },
+    "⚠ ",
+    ...sentence(s.t.claimDiffers, { said: value(s.list(said)), signed: value(s.list(facts.map((fact) => tokenAmountText(s, fact)))) }),
+  );
+}
+
+/** What the requester says: one small line under the card, apart from it, marked "not checked"; words that contradict what is signed marked, and said. */
+function claimsNode(s: Strings, p: Prepared, mismatches: readonly ClaimMismatch[]): HTMLElement | null {
+  if (p.claims.length === 0) return null;
+  const differs = new Set(mismatches.map((m) => m.index));
+  const line = h(
+    "p",
+    { class: "claims" },
+    h("span", { class: "claims-title" }, s.t.claims),
+    " ",
+    ...p.claims.flatMap((claim, i) => [
+      i > 0 ? h("span", { class: "sep" }, " · ") : null,
+      h("span", { class: "claim" }, h("span", { class: "claim-key" }, claim.key), " ", differs.has(i) ? h("mark", { class: "claim-differs", title: s.t.claimDiffersTitle }, claim.display) : claim.display),
+    ]),
+    " ",
+    h("span", { class: "badge badge-claim" }, s.t.claimsNote),
+  );
+  return mismatches.length === 0 ? line : h("div", { class: "claims-block" }, line, mismatchNode(s, mismatches));
+}
+
+// ---- Details: All values, and the request ----
+
 /** Where the answer goes, whose passkey, the page version and the request's other parameters. */
-function detailsNode(s: Strings, p: Prepared, requester: Requester, destination: Destination, version: string | null): HTMLElement {
+function requestFactsNode(s: Strings, p: Prepared, requester: Requester, destination: Destination, version: string | null): HTMLElement {
   const rows: Child[] = [];
   const row = (label: string, ...value: Child[]) => rows.push(h("dt", {}, label), h("dd", {}, ...value));
   row(s.t.askedBy, ...requesterNodes(s, requester));
@@ -623,7 +605,20 @@ function detailsNode(s: Strings, p: Prepared, requester: Requester, destination:
     row(s.t.route, route.join(", "), " ", unverifiedBadge(s));
   }
   row(s.t.pageVersion, version === null ? s.t.versionUnknown : h("code", { class: "value" }, version));
-  return h("details", { class: "more" }, h("summary", {}, h("span", { class: "summary-title" }, s.t.details)), h("dl", { class: "facts-list" }, ...rows));
+  return h("section", { class: "request-facts" }, h("h2", {}, s.t.requestFacts), h("dl", { class: "facts-list" }, ...rows));
+}
+
+/** "Details": one disclosure; its summary says how many values it holds and how many are folded or opaque. */
+function detailsNode(s: Strings, p: Prepared, open: boolean, facts: HTMLElement): HTMLElement {
+  const counts = countValues(p.view.root);
+  const notes = [s.count(s.t.valueCount, counts.values), ...countNotes(s, counts.folded, p.view.opaque)];
+  return h(
+    "details",
+    { class: "more", open },
+    h("summary", {}, h("span", { class: "summary-title" }, s.t.details), h("span", { class: "muted" }, ` · ${notes.join(" · ")}`)),
+    allValuesNode(s, p),
+    facts,
+  );
 }
 
 // ---- the fingerprint and the explainer (SPEC §4.1) ----
@@ -633,15 +628,16 @@ function fingerprintValue(view: RecipeView, cls?: string): HTMLElement {
   return h("code", cls === undefined ? {} : { class: cls }, "0x", h("strong", {}, view.fingerprint));
 }
 
+/** The fingerprint as a stamp: the thing people compare, set as an object; its label small inside it. */
 function fingerprintNode(s: Strings, view: RecipeView, name: string): HTMLElement {
   const title = view.fingerprintOf === "sha256" ? s.t.fingerprintSha256 : s.text(s.t.fingerprintTitle, { name });
-  return h("span", { class: "fingerprint", title }, h("span", { class: "label" }, s.t.fingerprint), " ", fingerprintValue(view));
+  return h("span", { class: "stamp", title }, h("span", { class: "stamp-label" }, s.t.fingerprint), " ", fingerprintValue(view, "stamp-value"));
 }
 
 /**
- * "Understand with Elume": a button that opens a small sheet. The sheet says what using an
- * explainer means first, then offers the link and the code. Nothing is sent unless the person
- * opens the link or films the code.
+ * "Understand with Elume": a link-style button that opens a small sheet. The sheet says what
+ * using an explainer means first, then offers the link and the code. Nothing is sent unless the
+ * person opens the link or films the code.
  */
 function explainerSheet(s: Strings, p: Prepared, requestBytes: Uint8Array): { button: HTMLElement; sheet: HTMLDialogElement; stop(): void } {
   const host = explainerHost(EXPLAINER);
@@ -649,26 +645,22 @@ function explainerSheet(s: Strings, p: Prepared, requestBytes: Uint8Array): { bu
   const link = h("a", { class: "button primary", href: inspectUrl(EXPLAINER, requestBytes), target: "_blank", rel: "noopener noreferrer" }, `${s.text(s.t.explainerOpen, { host })} ↗`);
   const toggle = h("button", { type: "button" }, s.t.explainerShowCode);
   const close = h("button", { type: "button", class: "close" }, s.t.close);
-  const holder = h("div", { class: "explainer-code", hidden: true });
-  let code: ReturnType<typeof codeDisplay> | null = null;
-  const hideCode = () => {
-    code?.stop();
-    holder.hidden = true;
-    toggle.textContent = s.t.explainerShowCode;
-  };
+  // The code over the whole window (lumen-code.ts), above this sheet; closing it comes back here.
+  const holder = h("div", { class: "explainer-code" });
+  let code: ReturnType<typeof codeView> | null = null;
+  const hideCode = () => code?.close();
   toggle.addEventListener("click", () => {
-    if (!holder.hidden) {
-      hideCode();
-      return;
-    }
     // Built on the first click only: nothing is compressed or drawn unless the person asks.
     if (code === null) {
-      code = codeDisplay(s, REQUEST_FILE, requestBytes);
-      holder.append(code.element, h("p", { class: "muted" }, s.text(s.t.explainerCodeNote, { name }), " ", h("code", {}, REQUEST_FILE)));
+      const hide = h("button", { type: "button" }, s.t.explainerHideCode);
+      hide.addEventListener("click", hideCode);
+      code = codeView(s, REQUEST_FILE, requestBytes, {
+        top: [h("p", { class: "code-view-title" }, s.text(s.t.explainerCodeNote, { name }), " ", h("code", {}, REQUEST_FILE))],
+        actions: [hide],
+      });
+      holder.append(code.element);
     }
-    holder.hidden = false;
-    toggle.textContent = s.t.explainerHideCode;
-    code.start();
+    code.open();
   });
   const sheet = h(
     "dialog",
@@ -686,7 +678,7 @@ function explainerSheet(s: Strings, p: Prepared, requestBytes: Uint8Array): { bu
   };
   close.addEventListener("click", shut);
   sheet.addEventListener("close", hideCode);
-  const button = h("button", { type: "button", class: "explain-button" }, s.text(s.t.understand, { name }));
+  const button = h("button", { type: "button", class: "link explain-link" }, s.text(s.t.understand, { name }));
   button.addEventListener("click", () => {
     if (typeof sheet.showModal === "function") sheet.showModal();
     else sheet.setAttribute("open", "");
@@ -735,9 +727,13 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
   const explainer = explainerSheet(s, p, options.requestBytes);
   const status = h("p", { class: "status muted", role: "status" });
   const reading = readingOf(p.view);
-  // SPEC §4: a dangerous call, an account creation, an opaque value or a call the page cannot read needs one extra acknowledgement.
+  // SPEC §4: a dangerous call, an account creation, an opaque value, a call the page cannot read or
+  // a claim that contradicts what is signed needs one extra acknowledgement.
   const unread = unreadCalls(shownLines(reading));
-  const ackNeeded = needsAcknowledgement(p.view) || unread > 0;
+  // SPEC §4.3: the requester's words plainly contradict what is signed; that needs the acknowledgement too.
+  const signed = signedTokens(reading);
+  const mismatches = signed === null ? [] : claimMismatches(p.claims, signed);
+  const ackNeeded = needsAcknowledgement(p.view) || unread > 0 || mismatches.length > 0;
   const ackBox = h("input", { type: "checkbox", id: "ack", disabled: true });
   const dangerous = p.view.findings.filter((f) => f.kind === "dangerous").length;
   const ackItems = [
@@ -745,6 +741,7 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
     p.view.findings.some((f) => f.kind === "creation") ? s.t.ackCreation : null,
     p.view.opaque > 0 ? s.count(s.t.ackOpaque, p.view.opaque) : null,
     unread > 0 ? s.count(s.t.ackUnread, unread) : null,
+    mismatches.length > 0 ? s.t.ackClaimDiffers : null,
   ].filter((item) => item !== null);
   const ack = ackNeeded ? h("label", { class: "ack", for: "ack" }, ackBox, h("span", {}, s.text(s.t.ack, { items: s.list(ackItems) }))) : null;
 
@@ -772,25 +769,28 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
     reject.addEventListener("click", () => decide("reject"));
   });
 
-  const inSubstance = treeIsSubstance(p.view, reading);
-  // Open when the page recognised nothing: then the tree is what is signed, and it sits in that section.
-  const allValues = allValuesNode(s, p, inSubstance);
+  const card = cardOf(p, reading);
 
   const element = h(
     "article",
     { class: "request asking" },
     whoNode(s, requester, destination),
-    factsNode(s, p, reading, unread, allValues),
-    claimsNode(s, p),
-    h("div", { class: "one-step" }, inSubstance ? null : allValues, detailsNode(s, p, requester, destination, options.version)),
+    bannersNode(s, p, unread),
+    cardNode(s, card),
+    claimsNode(s, p, mismatches),
+    detailsNode(s, p, card.open, requestFactsNode(s, p, requester, destination, options.version)),
     explainer.sheet,
     h(
       "div",
       { class: "actionbar" },
-      h("div", { class: "checkrow" }, fingerprintNode(s, p.view, explainerName(EXPLAINER)), explainer.button),
       ack,
-      // The main button is last (rightmost).
-      h("div", { class: "buttons main" }, reject, ...(airkeysFirst ? [confirm, airkeys] : [airkeys, confirm])),
+      h(
+        "div",
+        { class: "bar-row" },
+        h("div", { class: "checkrow" }, fingerprintNode(s, p.view, explainerName(EXPLAINER)), explainer.button),
+        // The main button is last (rightmost).
+        h("div", { class: "buttons main" }, reject, ...(airkeysFirst ? [confirm, airkeys] : [airkeys, confirm])),
+      ),
       status,
     ),
   );
@@ -854,7 +854,7 @@ export function resultScreen(s: Strings, outcome: Outcome, answerText: string, d
   }
   return h(
     "section",
-    { class: outcome.ok ? "card result ok" : "card result failed", role: "status" },
+    { class: outcome.ok ? "slip result ok" : "slip result failed", role: "status" },
     h("h1", {}, outcome.ok ? (outcome.method === "create" ? s.t.doneCreate : s.t.doneGet) : s.t.notSigned),
     ...outcome.explanation.map((line) => h("p", {}, line)),
     where,

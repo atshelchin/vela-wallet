@@ -78,7 +78,7 @@ describe("Vela's profile (deployments/getvela.json)", () => {
     expect([...vela.files.keys()].sort()).toEqual(["_headers", `b/${vela.H}/${vela.css}`, `b/${vela.H}/${vela.js}`, `b/${vela.H}/sign.html`, "releases.json"].sort());
     const headers = decode(vela.files.get("_headers")!);
     expect(headers).toContain("frame-ancestors 'none'");
-    expect(headers).toContain("/b/*\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *");
+    expect(headers).toContain("/b/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable, no-transform\n  Access-Control-Allow-Origin: *");
     expect(headers).not.toContain("/s/*");
     const releases = JSON.parse(decode(vela.files.get("releases.json")!)).releases as { H: string }[];
     expect(releases.map((r) => r.H)).toEqual([vela.H]);

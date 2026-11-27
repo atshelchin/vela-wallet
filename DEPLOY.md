@@ -32,6 +32,7 @@ The same three files run on the web and in the extension. The page finds out whe
 ### 1.2 Web deployment
 
 - Each version is published at `<base>/b/<H>/` and never changes (`Cache-Control: immutable`).
+- Every response carries `Cache-Control: no-transform`: a network in front of the host must not change a byte. Some add a script to every page for their own statistics (Cloudflare's Web Analytics does when it is switched on for the domain). The page's CSP keeps such a script from running, but the bytes a browser receives would no longer be the bytes that were hashed. Switch such features off for the host as well.
 - No address means "the latest version that can sign". `<base>/` is only an index.
 - `<base>/releases.json` lists every version: `H`, the three file names, the source commit, the date, and whether it is revoked.
 - Every path MUST be served with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`. They cannot be set from inside the page.

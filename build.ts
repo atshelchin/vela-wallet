@@ -160,15 +160,21 @@ function headers(site: boolean): string {
     "  X-Frame-Options: DENY",
     "  X-Content-Type-Options: nosniff",
     "  Referrer-Policy: no-referrer",
+    // no-transform on every path: a network in front of the host must not change a byte (some add
+    // a script to pages for their own statistics; the page's CSP stops it running, but the bytes
+    // served would no longer be the bytes that were hashed).
+    "  Cache-Control: public, max-age=0, must-revalidate, no-transform",
     "/b/*",
-    "  Cache-Control: public, max-age=31536000, immutable",
+    "  ! Cache-Control",
+    "  Cache-Control: public, max-age=31536000, immutable, no-transform",
     // A requester fetches a version and checks its hash before opening it (DEPLOY.md §1.5).
     "  Access-Control-Allow-Origin: *",
     "/releases.json",
-    "  Cache-Control: no-cache",
+    "  ! Cache-Control",
+    "  Cache-Control: no-cache, no-transform",
     "  Access-Control-Allow-Origin: *",
     // The site's own files are named by their hash, like a version.
-    ...(site ? ["/s/*", "  Cache-Control: public, max-age=31536000, immutable"] : []),
+    ...(site ? ["/s/*", "  ! Cache-Control", "  Cache-Control: public, max-age=31536000, immutable, no-transform"] : []),
     "",
   ].join("\n");
 }

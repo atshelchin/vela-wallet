@@ -196,7 +196,9 @@ describe("_headers and releases.json", () => {
     expect(all).toContain("  Content-Security-Policy: frame-ancestors 'none'");
     expect(all).toContain("  X-Frame-Options: DENY");
     const versions = rules.find((r) => r.startsWith("/b/*\n"))!;
-    expect(versions).toContain("  Cache-Control: public, max-age=31536000, immutable");
+    expect(versions).toContain("  Cache-Control: public, max-age=31536000, immutable, no-transform");
+    // Every path forbids a network in front of the host to change the bytes it serves.
+    for (const rule of rules) expect(rule).toContain("no-transform");
     // No Cross-Origin-Opener-Policy: it would cut window.opener, which the postMessage channel needs.
     expect(headers).not.toContain("Cross-Origin-Opener-Policy");
   });
@@ -324,14 +326,18 @@ describe("the site beside the signing page", () => {
         "  X-Frame-Options: DENY",
         "  X-Content-Type-Options: nosniff",
         "  Referrer-Policy: no-referrer",
+        "  Cache-Control: public, max-age=0, must-revalidate, no-transform",
         "/b/*",
-        "  Cache-Control: public, max-age=31536000, immutable",
+        "  ! Cache-Control",
+        "  Cache-Control: public, max-age=31536000, immutable, no-transform",
         "  Access-Control-Allow-Origin: *",
         "/releases.json",
-        "  Cache-Control: no-cache",
+        "  ! Cache-Control",
+        "  Cache-Control: no-cache, no-transform",
         "  Access-Control-Allow-Origin: *",
         "/s/*",
-        "  Cache-Control: public, max-age=31536000, immutable",
+        "  ! Cache-Control",
+        "  Cache-Control: public, max-age=31536000, immutable, no-transform",
         "",
       ].join("\n"),
     );

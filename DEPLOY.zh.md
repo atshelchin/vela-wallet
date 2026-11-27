@@ -34,6 +34,7 @@ sign.<sha256>.css
 ### 1.2 网页部署
 
 - 每个版本发布在 `<base>/b/<H>/`，永不改变（`Cache-Control: immutable`）。
+- 每个响应都带 `Cache-Control: no-transform`：主机前面的网络不得改动任何一个字节。有的网络会为自己的统计往每个页面里加一段脚本（Cloudflare 的 Web Analytics 在域名上开启时就是这样）。页面的 CSP 不会让这样的脚本运行，但浏览器收到的字节就不再是被哈希的那些字节了。这类功能在该主机上也应当关闭。
 - 没有任何地址表示「可以签名的最新版」。`<base>/` 只是索引。
 - `<base>/releases.json` 列出每个版本：`H`、三个文件名、源码 commit、日期、是否已撤销。
 - 每个路径必须带 `Content-Security-Policy: frame-ancestors 'none'` 和 `X-Frame-Options: DENY`。这两项无法在页面内部设置。

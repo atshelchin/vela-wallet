@@ -47,9 +47,10 @@ sign.<sha256>.css
 
 1. 用钉死版本的 Bun（`package.json` 里的 `packageManager`）构建：`bun run build`。选项：`--outdir <目录>`（默认 `dist/`）；`--explainer <https 源>`（默认 `https://elume.dev`；它被编译进脚本，换一个解释器就是另一个 `H`）。`--page-origin` 只影响本仓库的演示站，从不改变 `H`。
 2. 上传 `b/<H>/`（那三个文件）和 `releases.json`。产物里的其余部分（`index.html`、`docs/`、`s/`）是本仓库自己的站点，用不到。
-3. 按上面的要求设置响应头。构建会把它们写进 `_headers`（Cloudflare Pages、Netlify 的格式）；换别的主机，就设置同样的几项。
-4. 主机名就是 rpId。换一个主机名就是另一套钥匙，所以一次选定。
-5. 把应当接受的 `H` 告诉使用它的钱包（第 1.5 节）。
+3. 每个文件都按它的原路径提供，包括 `sign.html`，不能重定向到去掉 `.html` 的路径：请求方会从别的来源读取 `…/b/<H>/sign.html`，重定向会让这项核对失败。Cloudflare Pages 总是把 `.html` 重定向掉，所以不合适；用 Cloudflare Worker 以 `html_handling: "none"` 提供这些文件则可以（本仓库的 `wrangler.jsonc`）。
+4. 按上面的要求设置响应头。构建会把它们写进 `_headers`（Cloudflare 静态资源和 Netlify 的格式）；换别的主机，就设置同样的几项。
+5. 主机名就是 rpId。换一个主机名就是另一套钥匙，所以一次选定。
+6. 把应当接受的 `H` 告诉使用它的钱包（第 1.5 节）。
 
 ### 1.3 Chrome 扩展部署
 

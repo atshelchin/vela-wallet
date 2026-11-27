@@ -91,6 +91,7 @@ describe("build", () => {
       expect(names).toEqual(
         [
           "_headers",
+          "_redirects",
           "releases.json",
           "sign.html",
           result.js,

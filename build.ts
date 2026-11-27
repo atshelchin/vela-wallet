@@ -7,6 +7,7 @@
 //   <out>/b/<H>/                    the same three files: the content-addressed version
 //   <out>/releases.json             every version: H, file names, source commit, date, revoked
 //   <out>/_headers                  response headers a <meta> cannot set (frame-ancestors, …)
+//   <out>/_redirects                "/" shows index.html on a host that serves every file at its exact path
 //   <out>/index.html, developers.html, security.html, docs/, s/
 //                                   the site: homepage, its two other pages, specification pages, its
 //                                   own hashed files (src/site/build-site.ts)
@@ -165,6 +166,9 @@ export async function buildFiles(options: BuildOptions = {}): Promise<BuildResul
   files.set("releases.json", encoder.encode(releases({ H, files: ["sign.html", js, css], ...source, revoked: false })));
   files.set("_headers", encoder.encode(headers()));
   if (options.site !== false) {
+    // The page must be served at exactly …/sign.html (DEPLOY.md §1.2), so the host is set not to
+    // rewrite .html paths; "/" then needs this one rule to show the homepage. 200: no redirect.
+    files.set("_redirects", encoder.encode("/ /index.html 200\n"));
     for (const [name, bytes] of await buildSite({ root: ROOT, bun: PINNED_BUN, pageOrigin: options.pageOrigin, H })) {
       if (files.has(name)) throw new Error(`the site would overwrite ${name}`);
       files.set(name, bytes);

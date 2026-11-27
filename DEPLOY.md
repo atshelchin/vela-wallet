@@ -45,9 +45,10 @@ The same three files run on the web and in the extension. The page finds out whe
 
 1. Build with the pinned Bun (`packageManager` in `package.json`): `bun run build`. Options: `--outdir <dir>` (default `dist/`); `--explainer <https origin>` (default `https://elume.dev`; it is compiled in, so another explainer is another `H`). `--page-origin` affects only this repository's demo site, never `H`.
 2. Upload `b/<H>/` (the three files) and `releases.json`. The rest of the output (`index.html`, `docs/`, `s/`) is this repository's own site and is not needed.
-3. Serve the headers above. The build writes them to `_headers` (Cloudflare Pages, Netlify); on another host, set the same ones.
-4. The host name is the rpId. Another host name is another set of keys, so choose it once.
-5. Give the wallets that use it the `H` they should accept (§1.5).
+3. Serve every file at its exact path, `sign.html` included, with no redirect to a path without `.html`: a requester fetches `…/b/<H>/sign.html` from another origin, and a redirect breaks that check. Cloudflare Pages always redirects `.html` away, so it does not fit; a Cloudflare Worker that serves the files with `html_handling: "none"` does (this repository's `wrangler.jsonc`).
+4. Serve the headers above. The build writes them to `_headers` (the format of Cloudflare's static assets and of Netlify); on another host, set the same ones.
+5. The host name is the rpId. Another host name is another set of keys, so choose it once.
+6. Give the wallets that use it the `H` they should accept (§1.5).
 
 ### 1.3 Chrome extension deployment
 

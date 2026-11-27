@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Receiver, scanCellGrid, Sender } from "../lumen/index.ts";
-import { EXPLAINER, explainerHost, inspectUrl, isExplainerOrigin } from "./explainer.ts";
+import { DEFAULT_EXPLAINER, EXPLAINER, explainerHost, explainerName, inspectUrl, isExplainerOrigin } from "./explainer.ts";
 import { base64urlDecode } from "./base64url.ts";
 import { framesPerPass, MIN_CELLS, Pacer, planCode, QUIET, STEPS } from "./lumen-plan.ts";
 
@@ -94,6 +94,11 @@ describe("explainer hand-off (SPEC §4.1)", () => {
     const url = inspectUrl(EXPLAINER, bytes);
     expect(url.startsWith("https://elume.dev/inspect#r=")).toBe(true);
     expect(base64urlDecode(url.slice(url.indexOf("#r=") + 3))).toEqual(bytes);
+  });
+
+  test("the page names the explainer after its host", () => {
+    expect(explainerName(DEFAULT_EXPLAINER)).toBe("Elume");
+    expect(explainerName("https://explain.example:8443")).toBe("Explain");
   });
 
   test("only an https origin is accepted as an explainer", () => {

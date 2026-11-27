@@ -1,7 +1,10 @@
 // The AirKeys screen (AIRKEYS.md §3, §4): the message as a code, what the phone must show, and
-// the camera for the reply. Two scans, one clear step at a time:
-//   wide screen: the code and the camera side by side; "Scan the reply" is the next step;
-//   narrow screen: the code first; "Scan the reply" replaces it with the camera.
+// the camera for the reply. One step at a time, the next one always in the action bar:
+//   first: the code, what AirKeys must show, and "Scan the reply";
+//   then:  the camera. On a narrow screen it takes the code's place ("Show the code again" brings
+//          the code back); on a wide one the code stays, small, beside a large camera.
+// When the reply is read the camera closes at once; the view shows it done (DONE_HOLD_MS) and
+// then the screen gives the outcome.
 // The decisions (message, reply check, answer) are in airkeys.ts; this file is DOM only.
 
 /// <reference lib="dom" />
@@ -13,7 +16,8 @@ import type { Destination, Requester } from "./channel.ts";
 import { h } from "./dom.ts";
 import type { Strings } from "./i18n.ts";
 import { codeDisplay } from "./lumen-code.ts";
-import { partiesNode } from "./render.ts";
+import { whoNode } from "./render.ts";
+import { DONE_HOLD_MS } from "./scan-state.ts";
 
 /** The two scans may take the same time a browser prompt may stay open (webauthn.ts). */
 export const AIRKEYS_TIMEOUT_MS = 5 * 60 * 1000;
@@ -32,6 +36,8 @@ export interface AirKeysScreen {
   /** Starts the code; called once the screen is in the document. */
   ready(): void;
   outcome: Promise<AirKeysOutcome>;
+  /** Stops the code, the camera and the timer without an outcome (the screen is drawn again). */
+  dispose(): void;
 }
 
 export function airkeysScreen(
@@ -47,13 +53,22 @@ export function airkeysScreen(
   let finish: (outcome: AirKeysOutcome) => void = () => {};
   const outcome = new Promise<AirKeysOutcome>((resolve) => (finish = resolve));
   let done = false;
-  const end = (result: AirKeysOutcome) => {
+  /** `holdMs`: the camera view shows that the reply was read this long before the screen goes. */
+  const end = (result: AirKeysOutcome, holdMs = 0) => {
     if (done) return;
     done = true;
     cancelTimer();
     code.stop();
-    camera.stop();
-    finish(result);
+    const leave = () => {
+      camera.stop();
+      finish(result);
+    };
+    if (holdMs <= 0) {
+      leave();
+      return;
+    }
+    for (const button of [scan, showCode, cancel]) button.disabled = true;
+    timer(leave, holdMs);
   };
 
   const camera = cameraView(
@@ -61,8 +76,10 @@ export function airkeysScreen(
     MAX_REPLY_BYTES,
     (name, bytes) => {
       const check = checkReply(p, offer, name, bytes);
-      if (check.kind === "other") return s.airkeysNotReply;
-      end(check.kind === "reply" ? { kind: "reply", reply: check.reply } : { kind: "bad", reason: check.reason });
+      if (check.kind === "other") return s.t.airkeysNotReply;
+      // The camera closes now (on `true`); a reply that reads shows as done for a moment first.
+      if (check.kind === "reply") end({ kind: "reply", reply: check.reply }, DONE_HOLD_MS);
+      else end({ kind: "bad", reason: check.reason });
       return true;
     },
     (running) => {
@@ -80,51 +97,54 @@ export function airkeysScreen(
   );
 
   // The next step is always in the action bar, in view on any screen.
-  const scan = h("button", { type: "button", class: "primary" }, s.airkeysScan);
-  const showCode = h("button", { type: "button", class: "show-code", hidden: true }, s.airkeysShowCode);
-  const cancel = h("button", { type: "button" }, s.airkeysCancel);
-  scan.addEventListener("click", () => camera.start());
-  showCode.addEventListener("click", () => camera.stop());
+  const scan = h("button", { type: "button", class: "primary" }, s.t.airkeysScan);
+  const showCode = h("button", { type: "button", class: "show-code", hidden: true }, s.t.airkeysShowCode);
+  const cancel = h("button", { type: "button" }, s.t.airkeysCancel);
+  scan.addEventListener("click", () => {
+    scanStep.hidden = false;
+    camera.start();
+  });
+  showCode.addEventListener("click", () => {
+    camera.stop();
+    scanStep.hidden = true;
+  });
   cancel.addEventListener("click", () => end({ kind: "cancel" }));
   const cancelTimer = timer(() => end({ kind: "timeout" }), AIRKEYS_TIMEOUT_MS);
 
   const compare = [p.rpId, ...(offer.mark !== null ? [offer.mark] : []), hashDigits(request.clientDataHash)];
   const nickname =
-    p.method === "create" ? s.airkeysTypeNameTwice(p.nameDisplay ?? "") : offer.mark === null ? s.airkeysTypeName : null;
+    p.method === "create" ? s.text(s.t.airkeysTypeNameTwice, { name: p.nameDisplay ?? "" }) : offer.mark === null ? s.t.airkeysTypeName : null;
 
+  const scanStep = h("section", { class: "card step-scan", hidden: true }, h("h2", {}, s.t.airkeysStep2), camera.element);
   const steps = h(
     "div",
     { class: "airkeys-steps" },
     h(
       "section",
       { class: "card step-show" },
-      h("h2", {}, s.airkeysStep1),
+      h("h2", {}, s.t.airkeysStep1),
       code.element,
       h(
         "div",
         { class: "compare" },
-        h("p", { class: "muted" }, s.airkeysCompare),
+        h("p", { class: "muted" }, s.t.airkeysCompare),
         h("p", { class: "compare-line" }, ...compare.flatMap((value, i) => [i > 0 ? " · " : null, h("code", {}, value)])),
-        h("p", { class: "muted" }, s.airkeysCompareLegend(offer.mark !== null), ". ", s.airkeysCompareNote),
-        nickname !== null ? h("p", {}, nickname) : null,
+        h("p", { class: "muted" }, offer.mark !== null ? s.t.airkeysCompareLegendMark : s.t.airkeysCompareLegend),
+        h("p", { class: "muted" }, s.t.airkeysCompareNote),
       ),
+      nickname !== null ? h("p", { class: "nickname" }, nickname) : null,
+      h("p", { class: "then" }, s.text(s.t.airkeysThen, { scan: s.t.airkeysScan })),
     ),
-    h(
-      "section",
-      { class: "card step-scan" },
-      h("h2", {}, s.airkeysStep2),
-      h("p", { class: "muted" }, s.airkeysStep2Note),
-      camera.element,
-    ),
+    scanStep,
   );
 
   const element = h(
     "article",
     { class: "request airkeys" },
-    h("h1", {}, p.method === "create" ? s.airkeysTitleCreate : s.airkeysTitleGet),
-    partiesNode(s, requester, destination, p.rpId),
+    h("h1", {}, p.method === "create" ? s.t.airkeysTitleCreate : s.t.airkeysTitleGet),
+    whoNode(s, requester, destination),
     steps,
-    h("div", { class: "actionbar" }, h("div", { class: "actionrow" }, h("span", {}), h("div", { class: "buttons" }, cancel, showCode, scan))),
+    h("div", { class: "actionbar" }, h("div", { class: "buttons main" }, cancel, showCode, scan)),
   );
 
   return {
@@ -133,5 +153,11 @@ export function airkeysScreen(
       code.start();
     },
     outcome,
+    dispose() {
+      done = true;
+      cancelTimer();
+      code.stop();
+      camera.stop();
+    },
   };
 }

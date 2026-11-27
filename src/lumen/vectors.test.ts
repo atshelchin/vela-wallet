@@ -1,9 +1,7 @@
 // Lumen Code conformance (PROTOCOL §15) against the official vectors, every category.
 //
 // vectors/lumen/test-vectors.json is an unchanged copy of the MIT-licensed file
-//   lumen-code/test/vectors/test-vectors.json  (format "lumen-code test vectors", version 2)
-// copied from /Volumes/data/production2/airkeys/app-web/airkeys.app/node_modules/lumen-code/
-// (byte-identical to /Volumes/data/production/qr/test/vectors/test-vectors.json),
+//   lumen-code/test/vectors/test-vectors.json  (format "lumen-code test vectors", version 2),
 // sha256 5ac1e18b18a285b5bc843e1f8afce20237d7a86bb379658cc85632e83e70a49f.
 //
 // The "differential" section holds digests of the reference decoders' outcomes on pseudo-random

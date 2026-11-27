@@ -1,0 +1,217 @@
+// The site's French text, written from en.ts.
+
+import type { Key, Strings } from "./types.ts";
+
+export const strings: Strings = {
+  // ---- document ----
+  title: "SignThis — une page de signature par clé d’accès que vous pouvez vérifier",
+  description:
+    "SignThis est une page de signature pour les comptes Ethereum à contrat intelligent dont le signataire est une clé d’accès. Elle affiche chaque élément de ce qui est signé, construit elle-même le défi et ne signe que lui.",
+  skip: "Aller au contenu",
+  navDemo: "Démo",
+  navVersions: "Versions",
+  navDevelopers: "Développeurs",
+  navDocs: "Spécification",
+  language: "Langue",
+  noscript: "La démo et la liste des versions nécessitent JavaScript. Tout le reste de cette page fonctionne sans.",
+
+  // ---- the first screen ----
+  heroTitle: "La page de signature par clé d’accès que vous pouvez vérifier",
+  heroLead:
+    "SignThis est la page où une clé d’accès signe pour un compte Ethereum à contrat intelligent. Elle affiche chaque élément de ce qui est signé, et ses octets sont publiés pour que chacun puisse les vérifier.",
+  ruleLabel: "Tout le protocole tient en une règle",
+  rule: "La demande dit de quoi le défi est fait. La page en affiche chaque élément, construit elle-même le défi et ne signe que lui.",
+  heroForTitle: "Pour",
+  heroFor:
+    "Les portefeuilles et les applications dont les comptes à contrat intelligent sont signés par des clés d’accès. La page ne connaît aucun compte, aucun contrat, aucun algorithme de signature : ils arrivent dans la demande.",
+  heroAgainstTitle: "Protège contre",
+  heroAgainst: "Les dépendances empoisonnées, la signature de ce que vous ne voyez pas et les fichiers remplacés, même si, sur le web, un remplacement entre la vérification du portefeuille et la récupération par le navigateur passe inaperçu.",
+  heroRemainsTitle: "Ne protège pas contre",
+  heroRemains: "La prise de contrôle du domaine, et une personne qui valide une transaction malveillante pourtant clairement affichée.",
+  heroTry: "Essayer",
+  heroRead: "Lire la spécification",
+
+  // ---- fact or claim ----
+  factTitle: "Chaque ligne est un fait ou une déclaration",
+  factLead: "La page de signature indique d’où vient chaque nom affiché à l’écran. Une déclaration n’est jamais signée.",
+  tagSigned: "signé",
+  tagPage: "page",
+  tagClaim: "déclaration",
+  factSignedTitle: "Fait : une partie de ce que vous signez",
+  factSigned:
+    "Les noms de type EIP-712, les noms de champ, le domaine et chaque valeur entrent dans le hash du défi. Modifiez-en un, et le contrat rejette la signature.",
+  factPageTitle: "Fait : établi par la page",
+  factPageExample: "Transférer {amount} (unités de base) du jeton {token} à l’adresse {to}",
+  factPage:
+    "La page décode elle-même les octets signés et dit ce qu’ils font. Elle reconnaît une forme à sa structure, jamais à une adresse.",
+  factClaimTitle: "Déclaration : la parole du demandeur",
+  factClaim:
+    "Le symbole d’un jeton, un nombre de décimales, le nom que le demandeur se donne. Affichés pour que vous puissiez les lire, jamais vérifiés et jamais signés.",
+  factOpaque:
+    "Une valeur susceptible de cacher du contenu, comme un long littéral `bytes`, est marquée **opaque** et comptée, et la signer demande une confirmation de plus.",
+
+  // ---- threats (DEPLOY.md §3) ----
+  threatsTitle: "Ce contre quoi elle protège, et ce contre quoi elle ne protège pas",
+  threatsLead:
+    "Voici les lignes du tableau des menaces du [document de déploiement](doc:deploy). Une page ne peut pas prouver qu’elle n’a pas été remplacée : la preuve vient de l’extérieur.",
+  thThreat: "Menace",
+  thDefence: "Défense",
+  thRemains: "Ce qui reste",
+  none: "Aucune",
+  t1: "Dépendance empoisonnée",
+  d1: "Aucune dépendance à l’exécution. La compilation ne dépend que de Bun.",
+  r1: "Bun lui-même. Les compilations reproductibles et les recompilations indépendantes peuvent le détecter.",
+  t2: "Fichiers remplacés sur le serveur",
+  d2: "Versions désignées par leur hash, Subresource Integrity, et le demandeur devrait vérifier `H` avant d’ouvrir la page.",
+  r2: "Le navigateur récupère de nouveau la page après cette vérification, et un déploiement web ne peut pas détecter un remplacement entre les deux. L’extension de navigateur, spécifiée mais pas encore réalisée, n’y est pas exposée.",
+  t3: "Prise de contrôle du domaine",
+  r3: "Le nouveau propriétaire peut servir n’importe quelle page et demander aux clés d’accès de ce rpId de signer. Pour un compte de grande valeur, la réponse est l’extension de navigateur, avec un rpId sur un domaine que vous contrôlez, mais cette extension est spécifiée et pas encore réalisée.",
+  t4: "Ce qui est affiché n’est pas ce qui est signé",
+  d4: "La page construit le défi à partir des valeurs mêmes qu’elle affiche.",
+  t5: "Affiché mais pas compris",
+  d5: "Les marques d’opacité, et les formes que la page reconnaît et décrit.",
+  r5: "Une forme non reconnue est affichée en entier mais pas expliquée, et une valeur opaque est marquée, pas décodée. Vous pouvez consulter un outil d’explication.",
+  t6: "Un site d’hameçonnage utilise la vraie page",
+  d6: "La page affiche le contenu signé et l’origine vérifiée par le navigateur.",
+  r6: "Une personne peut toujours valider une transaction malveillante pourtant clairement affichée.",
+  t7: "Une autre application enregistre le même schéma `signthis-<app>`",
+  d7: "Le demandeur vérifie chaque réponse.",
+  r7: "Elle peut intercepter une réponse, et le demandeur attend en vain. Elle ne peut pas en falsifier une.",
+  t8: "Une page injectée envoie des données à l’extérieur",
+  d8: "La politique de la page interdit toute connexion réseau, et cette politique fait partie des octets couverts par le hash.",
+  t9: "Une fausse page demande à AirKeys de signer",
+  d9: "La clé ne touche jamais un réseau. Le téléphone affiche le rpId et les premiers chiffres du hash.",
+  r9: "AirKeys signe un hash qu’il ne peut pas lire : la page qui lui parle doit donc être une version de confiance.",
+
+  // ---- demo ----
+  demoTitle: "La voir fonctionner",
+  demoLead:
+    "Ici, ce site joue le rôle du portefeuille. Il construit une demande, vérifie le hash de la page de signature, ouvre la vraie page de signature par le canal postMessage et vérifie la réponse qui revient.",
+  demoTransfer: "Signer un transfert de jetons",
+  demoTransferNote: "Une opération Safe sur la chaîne `8453` : un appel `transfer` de `25000000` unités de base du jeton `0x8335…2913`. Les déclarations de la demande elle-même parlent de 25 USDC, et la page de signature l’affiche comme une déclaration. L’opération est seulement signée : rien n’est envoyé sur aucune chaîne.",
+  demoSignin: "Se connecter",
+  demoSigninNote: "Un défi textuel, comme lors d’une connexion. Aucune clé d’accès n’est désignée : vous en choisissez une.",
+  demoCreate: "Créer une clé d’accès de démonstration",
+  demoCreateNote:
+    "Pas encore de clé d’accès pour {rpId} ? Créez-en une d’abord. Votre appareil la conserve comme n’importe quelle autre clé d’accès, et vous pouvez l’y supprimer.",
+  demoVersionLabel: "Page de signature",
+  demoAccepts: "Un portefeuille est livré avec la liste des versions qu’il accepte. Cette démo accepte la plus récente du fichier `releases.json`.",
+  demoChecking: "Récupération de la page {url} et calcul de son SHA-256…",
+  demoHashOk: "Le SHA-256 du fichier `sign.html` est `H` : c’est la version que la démo accepte.",
+  demoHashBad: "Le SHA-256 de la page récupérée est {got}, et non `H`. La démo ne l’ouvrira pas.",
+  demoHashError: "Impossible de récupérer la page de signature : {error}",
+  demoNoVersion: "Le fichier `releases.json` ne liste aucune version capable de signer : la démo n’a donc rien à ouvrir.",
+  demoRefetch: "Le navigateur récupère la page une fois de plus en l’ouvrant. Un déploiement web ne peut pas détecter un remplacement entre les deux récupérations.",
+  demoStepRequest: "La demande",
+  demoExpect: "Ce site a calculé le défi lui-même et l’a envoyé dans le champ `expect` :",
+  demoRequestJson: "JSON de la demande",
+  demoStepPage: "La page de signature",
+  demoWaiting: "La page de signature est ouverte dans sa propre fenêtre. Lisez-la, puis signez ou refusez dans cette fenêtre.",
+  demoBlocked: "Le navigateur a bloqué la fenêtre. Autorisez les fenêtres pop-up pour ce site et réessayez.",
+  demoClosed: "La fenêtre de signature s’est fermée sans réponse.",
+  demoAnswered: "La page de signature a répondu, et ce site a fermé sa fenêtre.",
+  demoStepAnswer: "La réponse, et ce que ce site a vérifié",
+  demoAnswerJson: "JSON de la réponse",
+  demoSigned: "Signé.",
+  demoCreated: "Clé d’accès créée : {id}",
+  demoError: "Réponse reçue avec l’erreur `{code}`.",
+  demoAllPass: "Toutes les vérifications ont réussi.",
+  demoSomeFail: "Une vérification a échoué : un portefeuille rejetterait cette réponse.",
+  pass: "réussi",
+  fail: "échec",
+  skipped: "non vérifié",
+  chkVersion: "La réponse est en version 1",
+  chkId: "`id` est celui de la demande en attente",
+  chkRequestHash: "`requestHash` est le SHA-256 des octets de la demande envoyée par ce site",
+  chkChallenge: "Le défi signé est celui que ce site a calculé",
+  chkType: "`clientDataJSON.type` vaut {type}",
+  chkOrigin: "`clientDataJSON.origin` est la page de signature que ce site accepte",
+  chkRpId: "`authenticatorData` commence par le SHA-256 du rpId",
+  chkUv: "L’indicateur de vérification de l’utilisateur est activé",
+  chkSignature: "La signature est valide pour la clé publique de la clé d’accès",
+  chkSignatureUnknown:
+    "Ce site ne connaît pas la clé publique de cette clé d’accès. Il l’apprend quand vous créez la clé d’accès ici.",
+  chkKey: "La clé de l’attestation est celle du champ `publicKey` de la réponse",
+  chkShape: "La réponse a la structure que lui donne la spécification",
+
+  // ---- versions (DEPLOY.md §1.2) ----
+  versionsTitle: "Chaque version, par son hash",
+  versionsLead:
+    "Une version, ce sont trois fichiers sous `b/<H>/`, où `H` est le SHA-256 du fichier `sign.html`. Une version publiée ne change jamais, et aucune URL ne signifie « la dernière » : un portefeuille désigne la version qu’il ouvre.",
+  versionsLoading: "Lecture du fichier `releases.json`…",
+  versionsError: "Impossible de lire le fichier `releases.json` : {error}",
+  versionsEmpty: "Aucune version n’est encore publiée.",
+  colVersion: "Version `H`",
+  colDate: "Date",
+  colSource: "Commit source",
+  colStatus: "Statut",
+  statusValid: "non révoquée",
+  statusRevoked: "révoquée",
+  dirty: "compilée avec des modifications non commitées",
+  unknown: "inconnu",
+  openVersion: "Ouvrir",
+  hashHere: "Calculer le hash ici",
+  hashHereOk: "Le SHA-256 correspond à `H`",
+  hashHereBad: "Le SHA-256 vaut {got}",
+  verifyTitle: "Vérifier une version vous-même",
+  verifyLead: "De ce site, vous n’avez besoin que des octets.",
+  verify1Title: "Calculer le hash de sign.html",
+  verify1: "Téléchargez `b/<H>/sign.html` et calculez son SHA-256. Il doit être égal à `H`.",
+  verify2Title: "SRI verrouille le reste",
+  verify2:
+    "Le fichier `sign.html` charge son unique script et son unique feuille de style avec `integrity=\"sha256-…\"`. Le navigateur n’exécute rien dont le hash diffère, et la politique de la page elle-même interdit toute connexion réseau.",
+  verify3Title: "Recompiler depuis les sources",
+  verify3: "La compilation est reproductible : le même commit source, compilé avec `bun run build.ts` et Bun {bun}, donne le même `H` sur n’importe quelle machine. Les sources ne sont pas encore publiques ; une fois qu’elles le seront, les recompiler sera la troisième vérification à la portée de chacun.",
+  verifyHere: "Le bouton « Calculer le hash ici » exécute du code servi par ce site. Les commandes ci-dessus, non.",
+
+  // ---- developers ----
+  devTitle: "Intégrer en cinq minutes",
+  devLead:
+    "Votre portefeuille calcule déjà le défi que son contrat vérifiera. Envoyez à la page de signature la recette de ce défi et la valeur que vous attendez.",
+  dev1Title: "Écrire la demande",
+  dev1: "La recette dit de quoi le défi est fait ; `expect` est le défi que vous avez calculé. Ici, une connexion avec un défi textuel.",
+  dev2Title: "L’envoyer",
+  dev2: "Ouvrez la page avec `#ch=post`, attendez `ready`, puis envoyez la demande sous forme de chaîne. Une application native la place plutôt dans l’URL : `#r=<base64url(request)>`.",
+  dev3Title: "Lire la réponse",
+  dev3: "La réponse contient le champ `id` de la demande, le SHA-256 des octets de la demande et la sortie de l’authentificateur, inchangée.",
+  dev4Title: "La vérifier",
+  dev4: "Une réponse est un moyen de transport, pas une autorité. Avant de l’utiliser, vérifiez que :",
+  devCheck1: "`id` est en attente, et `requestHash` correspond à sa demande ;",
+  devCheck2: "`clientDataJSON.challenge` est le défi que vous avez calculé, et `type` vaut `webauthn.get` ou `webauthn.create` ;",
+  devCheck3: "`authenticatorData` commence par le SHA-256 du rpId et porte l’indicateur UV ;",
+  devCheck4: "`clientDataJSON.origin` est une page de signature que vous acceptez ;",
+  devCheck5: "la signature est valide pour une clé du compte.",
+  docsTitle: "La spécification",
+  docsLanguages: "Les documents sont rédigés en anglais et en chinois simplifié. Les liens ouvrent la version anglaise.",
+  docSpecName: "Protocole",
+  docSpec: "La demande, la recette, ce que la page affiche et refuse, et la réponse.",
+  docChannelsName: "Canaux",
+  docChannels: "Comment une demande parvient à la page et comment la réponse revient : URL, postMessage, Lumen Code.",
+  docDeployName: "Déploiement",
+  docDeploy: "Publication, intégrité, le rpId et le tableau des menaces.",
+  docExamplesName: "Exemples",
+  docExamples: "Des recettes pour de vraies opérations de portefeuille.",
+  docAirkeysName: "AirKeys",
+  docAirkeys: "Un signataire hors ligne utilisé comme clé de sécurité.",
+
+  // ---- AirKeys ----
+  airTitle: "Un téléphone qui ne se connecte jamais, comme clé de sécurité",
+  airLead:
+    "AirKeys est un signataire hors ligne sur un téléphone. Pour SignThis, c’est une clé de sécurité, comme une YubiKey. Seule la liaison change : des codes animés filmés par une caméra (Lumen Code) au lieu de l’USB.",
+  air1: "La clé est calculée à partir de la phrase de récupération et d’un surnom. Le téléphone ne stocke rien d’autre que la phrase.",
+  air2: "Chaque opération demande deux lectures : le téléphone filme la page, puis la page filme le téléphone.",
+  air3: "Le téléphone affiche le site et les premiers chiffres du hash. Vous les comparez avec la page, puis vous confirmez.",
+  airTrust:
+    "Comme toute clé de sécurité, AirKeys signe un hash qu’il ne peut pas lire. C’est la page de signature qui décide de ce qui est signé : elle doit donc être une version en laquelle vous avez confiance.",
+  airRead: "Comment fonctionne AirKeys",
+
+  // ---- footer and document pages ----
+  footerDraft: "SignThis v1 est un brouillon.",
+  footerNoThirdParty: "Les fichiers que ce site fournit ne chargent rien depuis un autre serveur.",
+  docHome: "Accueil SignThis",
+  docContents: "Sommaire",
+  docOtherLanguage: "Autre langue",
+};
+
+/** Keys whose text is the same as the English on purpose. */
+export const sameAsEnglish: readonly Key[] = ["navVersions", "tagPage", "colVersion", "colDate", "docAirkeysName"];

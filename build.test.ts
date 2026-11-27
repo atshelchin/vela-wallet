@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, buildFiles, type BuildResult } from "./build.ts";
@@ -7,6 +7,7 @@ import { bytesToHex, sha256 } from "./src/core/index.ts";
 import { base64Encode } from "./src/page/base64url.ts";
 import { CSP } from "./src/page/html.ts";
 import { pageVersion } from "./src/page/version.ts";
+import { DOC_CSP, homeCsp } from "./src/site/build-site.ts";
 
 const ROOT = import.meta.dir;
 const DEPLOY_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'";
@@ -31,6 +32,23 @@ function readTree(dir: string, prefix = ""): Map<string, Uint8Array> {
 let first: BuildResult;
 const html = () => decode(first.files.get("sign.html")!);
 
+/** The signing page's own files: sign.html, its script and stylesheet, at the root and under b/<H>/. */
+const pageFiles = (result: BuildResult) => [...result.files.keys()].filter((name) => /^(b\/[0-9a-f]{64}\/)?sign\./.test(name)).sort();
+
+/** The sources a rebuild needs: the build, the sources, and the documents the site renders. */
+function copySources(work: string): void {
+  for (const path of ["build.ts", "package.json", "tsconfig.json", "src", ...readdirSync(ROOT).filter((n) => n.endsWith(".md"))]) {
+    cpSync(join(ROOT, path), join(work, path), { recursive: true, filter: (p) => !p.endsWith(".test.ts") });
+  }
+}
+
+function buildIn(work: string, ...args: string[]): Map<string, Uint8Array> {
+  const out = join(work, "out");
+  const run = Bun.spawnSync([process.execPath, "run", join(work, "build.ts"), "--outdir", out, ...args], { cwd: work, stdout: "pipe", stderr: "pipe" });
+  if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+  return readTree(out);
+}
+
 describe("build", () => {
   test("builds", async () => {
     first = await buildFiles();
@@ -50,13 +68,9 @@ describe("build", () => {
     () => {
       const work = mkdtempSync(join(tmpdir(), "signthis-rebuild-"));
       try {
-        for (const path of ["build.ts", "package.json", "tsconfig.json", "src"]) {
-          cpSync(join(ROOT, path), join(work, path), { recursive: true, filter: (p) => !p.endsWith(".test.ts") });
-        }
-        const out = join(work, "out");
-        const run = Bun.spawnSync([process.execPath, "run", join(work, "build.ts"), "--out", out], { cwd: work, stdout: "pipe", stderr: "pipe" });
-        expect(run.exitCode).toBe(0);
-        const tree = readTree(out);
+        copySources(work);
+        const tree = buildIn(work);
+        expect([...tree.keys()].sort()).toEqual([...first.files.keys()].sort());
         for (const [name, bytes] of first.files) {
           // releases.json carries the source commit, which a copy without .git does not have.
           if (name === "releases.json") continue;
@@ -73,7 +87,7 @@ describe("build", () => {
     const out = mkdtempSync(join(tmpdir(), "signthis-dist-"));
     try {
       const result = await build(out);
-      const names = [...readTree(out).keys()].sort();
+      const names = [...readTree(out).keys()].filter((n) => !/^(index\.html|docs\/|s\/)/.test(n)).sort();
       expect(names).toEqual(
         [
           "_headers",
@@ -192,5 +206,125 @@ describe("_headers and releases.json", () => {
     expect(entry.files).toEqual(["sign.html", first.js, first.css]);
     expect(entry.revoked).toBe(false);
     expect(Object.keys(entry).sort()).toEqual(["H", "commit", "date", "dirty", "files", "revoked"]);
+  });
+});
+
+describe("the site beside the signing page", () => {
+  const site = (name: string) => decode(first.files.get(name)!);
+  const siteFiles = () => [...first.files.keys()].filter((n) => /^(index\.html|docs\/|s\/)/.test(n));
+
+  test("index.html, the ten document pages, and the site's own hashed files", () => {
+    const names = siteFiles();
+    expect(names).toContain("index.html");
+    expect(names.filter((n) => n.startsWith("docs/")).length).toBe(10);
+    const own = names.filter((n) => n.startsWith("s/"));
+    expect(own.map((n) => n.replace(/[0-9a-f]{64}/, "<sha256>")).sort()).toEqual(["s/mark.<sha256>.svg", "s/site.<sha256>.css", "s/site.<sha256>.js"]);
+    for (const name of own) expect(name).toContain(hex(first.files.get(name)!));
+  });
+
+  test("H and the page's three files are the same with and without the site", async () => {
+    const without = await buildFiles({ site: false });
+    expect(without.H).toBe(first.H);
+    expect(pageFiles(without)).toEqual(pageFiles(first));
+    for (const name of pageFiles(first)) expect(hex(without.files.get(name)!)).toBe(hex(first.files.get(name)!));
+    expect([...without.files.keys()].some((n) => /^(index\.html|docs\/|s\/)/.test(n))).toBe(false);
+  });
+
+  test(
+    "H does not move when the site's sources and the documents change",
+    () => {
+      const work = mkdtempSync(join(tmpdir(), "signthis-site-change-"));
+      try {
+        copySources(work);
+        appendFileSync(join(work, "src/site/site.css"), "\n/* changed */\n");
+        const en = join(work, "src/site/i18n/en.ts");
+        writeFileSync(en, readFileSync(en, "utf8").replace('heroTry: "Try it"', 'heroTry: "Try it now"'));
+        appendFileSync(join(work, "SPEC.md"), "\nOne more paragraph.\n");
+        writeFileSync(join(work, "src/site/mark.svg"), readFileSync(join(work, "src/site/mark.svg"), "utf8").replace("#1f5fbf", "#123456"));
+        const tree = buildIn(work, "--page-origin", "http://localhost:8791");
+        expect(hex(tree.get("sign.html")!)).toBe(first.H);
+        for (const name of pageFiles(first)) expect(`${name} ${hex(tree.get(name)!)}`).toBe(`${name} ${hex(first.files.get(name)!)}`);
+        // …while the site itself did change.
+        expect(decode(tree.get("index.html")!)).not.toBe(site("index.html"));
+        expect(decode(tree.get("docs/spec.html")!)).toContain("One more paragraph.");
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
+
+  test("the homepage declares its own strict CSP, loads only its own files, with SRI", () => {
+    const doc = site("index.html");
+    const metas = [...doc.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/g)];
+    expect(metas.map((m) => m[1])).toEqual([homeCsp()]);
+    expect(homeCsp()).toBe("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'");
+    expect(doc.indexOf("Content-Security-Policy")).toBeLessThan(doc.indexOf("<link"));
+    const sri = (bytes: Uint8Array) => `sha256-${base64Encode(sha256(bytes))}`;
+    const js = siteFiles().find((n) => n.endsWith(".js"))!;
+    const css = siteFiles().find((n) => n.endsWith(".css"))!;
+    expect(doc).toContain(`<script src="${js}" integrity="${sri(first.files.get(js)!)}" defer></script>`);
+    expect(doc).toContain(`<link rel="stylesheet" href="${css}" integrity="${sri(first.files.get(css)!)}">`);
+  });
+
+  test("no inline script, style or handler; no subresource from anywhere else", () => {
+    for (const name of siteFiles().filter((n) => n.endsWith(".html"))) {
+      const doc = site(name);
+      expect(doc.match(/<script/g)?.length ?? 0).toBe(name === "index.html" ? 1 : 0);
+      expect(doc).not.toMatch(/<style/i);
+      expect(doc).not.toMatch(/<[a-z][^>]*\sstyle=/i);
+      expect(doc).not.toMatch(/<[a-z][^>]*\son[a-z]+=/i);
+      expect(doc).not.toMatch(/<(iframe|object|embed|video|audio|source|base|form)\b/i);
+      expect(doc).not.toMatch(/<(script|link|img)\b[^>]*(src|href)="(https?:)?\/\//);
+      if (name !== "index.html") {
+        expect([...doc.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/g)].map((m) => m[1])).toEqual([DOC_CSP]);
+      }
+    }
+    expect(DOC_CSP).not.toContain("script-src");
+  });
+
+  test("the site's script is not minified and names no machine path; the DOM is built without HTML strings", () => {
+    const js = site(siteFiles().find((n) => n.endsWith(".js"))!);
+    expect(js).toContain("// src/site/site.ts");
+    expect(js).not.toContain(ROOT);
+    expect(js).not.toMatch(/\/(Users|home|Volumes|private|tmp)\//);
+    // The dev harness is not part of the site (its logic is copied into src/requester/).
+    expect(js.match(/^ {2}\/\/ dev\//m)).toBeNull();
+    expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
+    expect(js).not.toContain("SIGNTHIS_PAGE_ORIGIN");
+  });
+
+  test("--page-origin reaches the demo and connect-src only; a path or another scheme is refused", async () => {
+    const other = await buildFiles({ pageOrigin: "http://localhost:8791" });
+    expect(other.H).toBe(first.H);
+    const doc = decode(other.files.get("index.html")!);
+    expect(doc).toContain(`content="${homeCsp("http://localhost:8791")}"`);
+    expect(homeCsp("http://localhost:8791")).toContain("connect-src 'self' http://localhost:8791;");
+    const js = [...other.files.keys()].find((n) => n.startsWith("s/site.") && n.endsWith(".js"))!;
+    expect(decode(other.files.get(js)!)).toContain('"http://localhost:8791"');
+    await expect(buildFiles({ pageOrigin: "http://localhost:8791/b" })).rejects.toThrow("origin");
+    await expect(buildFiles({ pageOrigin: "javascript:alert(1)" })).rejects.toThrow("origin");
+  });
+
+  test("_headers: the site's files are immutable; every rule for the page is unchanged", () => {
+    const headers = decode(first.files.get("_headers")!);
+    expect(headers).toBe(
+      [
+        "/*",
+        "  Content-Security-Policy: frame-ancestors 'none'",
+        "  X-Frame-Options: DENY",
+        "  X-Content-Type-Options: nosniff",
+        "  Referrer-Policy: no-referrer",
+        "/b/*",
+        "  Cache-Control: public, max-age=31536000, immutable",
+        "  Access-Control-Allow-Origin: *",
+        "/releases.json",
+        "  Cache-Control: no-cache",
+        "  Access-Control-Allow-Origin: *",
+        "/s/*",
+        "  Cache-Control: public, max-age=31536000, immutable",
+        "",
+      ].join("\n"),
+    );
   });
 });

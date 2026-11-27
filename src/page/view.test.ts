@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { analyse } from "../core/index.ts";
 import policy from "../../vectors/policy.json" with { type: "json" };
 import recipes from "../../vectors/recipes.json" with { type: "json" };
-import { pickStrings, type Strings } from "./i18n.ts";
+import { type Strings, stringsFor } from "./i18n.ts";
 import { explain, outcomeOf } from "./outcome.ts";
-import { challengeParts, countFolded, countValues, foldHex, headline, needsAcknowledgement, recognisedCalls } from "./view-model.ts";
+import { answerElsewhere, countFolded, countValues, foldHex, headline, needsAcknowledgement, recognisedCalls } from "./view-model.ts";
 
 const vectors = [...(recipes as { name: string; recipe: unknown }[]), ...(policy as { name: string; recipe: unknown }[])];
 const view = (name: string) => analyse(vectors.find((v) => v.name === name)!.recipe).view;
@@ -49,8 +49,23 @@ describe("view readings", () => {
     expect(headline(view("eip712/spec-mail-example").root)).toEqual({ kind: "eip712", primaryType: "Mail" });
   });
 
-  test("the challenge's first 8 hex digits", () => {
-    expect(challengeParts("0xd9bcfc22dd323d54")).toEqual({ prefix: "0x", lead: "d9bcfc22", rest: "dd323d54" });
+  test("the first screen says where the answer goes only when it is not back to who asked", () => {
+    const a = { kind: "origin", origin: "https://wallet.example" } as const;
+    expect(answerElsewhere(a, { kind: "origin", origin: "https://wallet.example" })).toBe(false);
+    expect(answerElsewhere(a, { kind: "origin", origin: "https://other.example" })).toBe(true);
+    expect(answerElsewhere({ kind: "app", app: "dev" }, { kind: "scheme", scheme: "signthis-dev" })).toBe(false);
+    expect(answerElsewhere({ kind: "app", app: null }, { kind: "scheme", scheme: "signthis" })).toBe(false);
+    expect(answerElsewhere({ kind: "unknown" }, { kind: "manual" })).toBe(true);
+    expect(answerElsewhere(a, { kind: "manual" })).toBe(true);
+  });
+
+  test("the fingerprint comes from the core: the challenge's start for a hash, its SHA-256's start otherwise", () => {
+    const hash = view("vela/safeop-erc20-send");
+    expect(hash).toMatchObject({ fingerprintOf: "challenge", fingerprint: hash.challenge.slice(2, 10) });
+    const text = view("text/vela-signin");
+    expect(text.fingerprintOf).toBe("sha256");
+    expect(text.fingerprint).not.toBe(text.challenge.slice(2, 10));
+    expect(text.fingerprint).toMatch(/^[0-9a-f]{8}$/);
   });
 
   test("every vector the core accepts can be read", () => {
@@ -68,42 +83,16 @@ describe("view readings", () => {
   });
 });
 
-/** The keys (and nested keys) of a dictionary, with the type of each leaf. */
-function shape(value: unknown, prefix = ""): string[] {
-  if (typeof value === "object" && value !== null) {
-    return Object.entries(value).flatMap(([k, v]) => shape(v, `${prefix}${k}.`));
-  }
-  return [`${prefix}:${typeof value}`];
-}
-
 describe("strings", () => {
-  const en = pickStrings("en-US");
-  const zh = pickStrings("zh-CN");
-
-  test("language choice", () => {
-    expect(pickStrings("zh").lang).toBe("zh-CN");
-    expect(pickStrings("zh-TW").lang).toBe("zh-CN");
-    expect(pickStrings("fr").lang).toBe("en");
-    expect(pickStrings(undefined).lang).toBe("en");
-  });
-
-  test("Chinese has every English string", () => {
-    expect(shape(zh).sort()).toEqual(shape(en).sort());
-  });
+  const en = stringsFor("en");
+  const zh = stringsFor("zh-CN");
 
   test("every refusal reason of SPEC §5 has an explanation", () => {
     for (const s of [en, zh]) {
       for (const reason of ["hash_of_signed_message", "bad_operation", "delegatecall_target", "delegatecall_data", "delegatecall_in_batch", "no_expiry"]) {
-        expect(s.refusal[reason]).toBeString();
+        expect(s.t.refusal[reason as keyof Strings["t"]["refusal"]]).toBeString();
       }
     }
-  });
-
-  test("the acknowledgement names the counts", () => {
-    expect(en.ack(2, 3)).toContain("2 dangerous calls");
-    expect(en.ack(2, 3)).toContain("3 opaque values");
-    expect(en.ack(0, 1)).toBe("I have checked the opaque value and still want to sign.");
-    expect(zh.ack(1, 4)).toContain("4 个不透明数值");
   });
 
   test("explanations for every answer code", () => {
@@ -111,28 +100,33 @@ describe("strings", () => {
     for (const code of ["malformed", "unsupported", "wrong_rp", "mismatch", "refused", "not_discoverable", "user_rejected", "failed"]) {
       expect(explain(s, code, "x", "signthis.dev").length).toBeGreaterThan(0);
     }
-    expect(explain(s, "refused", "no_expiry", "")).toEqual([en.explain.refused, en.refusal.no_expiry!]);
-    expect(explain(s, "user_rejected", "timeout", "")).toEqual([en.explain.user_rejected.timeout]);
+    expect(explain(s, "refused", "no_expiry", "")).toEqual([en.t.explain.refused, en.t.refusal.no_expiry]);
+    expect(explain(s, "user_rejected", "timeout", "")).toEqual([en.t.explain.timeout]);
+    expect(explain(s, "wrong_rp", "", "signthis.dev")).toEqual(["The request is for the passkeys of another site; this page signs for signthis.dev."]);
+    expect(explain(s, "wrong_rp", "", "")).toEqual([en.t.explain.wrong_rp_none]);
     expect(outcomeOf(s, { v: 1, result: {} }, "get", "x")).toEqual({ ok: true, method: "get", explanation: [] });
     expect(outcomeOf(s, { v: 1, error: { code: "mismatch", reason: "bytes_differ" } }, null, "x")).toEqual({
       ok: false,
       method: null,
       code: "mismatch",
       reason: "bytes_differ",
-      explanation: [en.explain.mismatch],
+      explanation: [en.t.explain.mismatch],
     });
   });
 });
 
 describe("page sources", () => {
   const dir = import.meta.dir;
-  const sources = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+  const sources = [...readdirSync(dir), ...readdirSync(join(dir, "i18n")).map((f) => `i18n/${f}`)].filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
   const read = (f: string) => readFileSync(join(dir, f), "utf8");
 
-  test("import only sibling files and the public surfaces of the core and of Lumen Code", () => {
+  test("import only sibling files, the dictionaries, the locale rules and the public surfaces of the core and of Lumen Code", () => {
     for (const file of sources) {
+      const allowed = file.startsWith("i18n/")
+        ? /: \.\.\/i18n\.ts$/
+        : /: (\.\/[a-z0-9-]+\.ts|\.\/i18n\/[a-zA-Z-]+\.ts|\.\.\/(core|lumen)\/index\.ts|\.\.\/locale\/(locales|remember)\.ts)$/;
       for (const [, specifier] of read(file).matchAll(/\bfrom\s+"([^"]+)"/g)) {
-        expect(`${file}: ${specifier}`).toMatch(/: (\.\/[a-z0-9-]+\.ts|\.\.\/(core|lumen)\/index\.ts)$/);
+        expect(`${file}: ${specifier}`).toMatch(allowed);
       }
       expect(read(file)).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
     }

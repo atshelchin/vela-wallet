@@ -2,6 +2,7 @@
 // The view model already carries every fact; these only pick and fold for display.
 
 import type { CallView, RecipeView, StepView } from "../core/index.ts";
+import type { Destination, Requester } from "./channel.ts";
 
 /** Hex values longer than this many bytes are folded (SPEC §4.1: folded but reachable, and counted). */
 export const FOLD_BYTES = 32;
@@ -75,7 +76,7 @@ export function recognisedCalls(root: StepView): CallView[] {
 }
 
 export type Headline =
-  | { kind: "SafeOp" | "SafeTx" | "eip191" | "keccak256" | "sha256" | "text" }
+  | { kind: "SafeOp" | "SafeTx" | "eip191" | "keccak256" | "sha256" | "text" | "packed" }
   | { kind: "eip712"; primaryType: string };
 
 /** One line naming what the top step is. */
@@ -87,6 +88,7 @@ export function headline(root: StepView): Headline {
     case "keccak256":
     case "sha256":
     case "text":
+    case "packed":
       return { kind: root.op };
     default:
       // The core allows no other top step (SPEC §3.1); kept total for the type checker.
@@ -94,16 +96,22 @@ export function headline(root: StepView): Headline {
   }
 }
 
-/** The challenge split for display: the first 8 hex digits are the ones a person compares. */
-export function challengeParts(hex: string): { prefix: string; lead: string; rest: string } {
-  const digits = hex.startsWith("0x") ? hex.slice(2) : hex;
-  return { prefix: "0x", lead: digits.slice(0, 8), rest: digits.slice(8) };
-}
-
-/** Whether confirming needs the extra acknowledgement (dangerous findings or opaque values). */
+/** Whether confirming needs the extra acknowledgement (findings: dangerous calls or an account creation; or opaque values). */
 export function needsAcknowledgement(view: RecipeView): boolean {
   return view.findings.length > 0 || view.opaque > 0;
 }
 
 /** Names of known COSE algorithms, shown beside the number (the number is what is passed on). */
 export const COSE_NAMES: Record<number, string> = { [-7]: "ES256", [-8]: "EdDSA", [-35]: "ES384", [-36]: "ES512", [-257]: "RS256" };
+
+/**
+ * Whether the first screen says where the answer goes (SPEC §4.5; Details always does). It does
+ * when the answer does not simply go back to whoever asked: a page that answers another origin,
+ * or an answer the person copies by hand. Back to the same origin, or to the app that the URL
+ * channel names (its return scheme comes from the same address), it is not worth a line.
+ */
+export function answerElsewhere(requester: Requester, destination: Destination): boolean {
+  if (requester.kind === "origin" && destination.kind === "origin") return requester.origin !== destination.origin;
+  if (requester.kind === "app" && destination.kind === "scheme") return false;
+  return true;
+}

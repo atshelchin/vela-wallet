@@ -13,12 +13,12 @@
 import { plainHex } from "../src/page/airkeys.ts";
 import { cameraView } from "../src/page/camera.ts";
 import { h } from "../src/page/dom.ts";
-import { pickStrings } from "../src/page/i18n.ts";
+import { stringsFor } from "../src/page/i18n.ts";
 import { codeDisplay } from "../src/page/lumen-code.ts";
 import { bip39Seed, foldTyped, formatPath, isNickname, passkeyFromNickname } from "./airkeys-keys.ts";
 import { AirKeysError, type Message, MESSAGE_FILE, readMessage, REPLY_FILE, respond, suggestionNote, whatToAsk } from "./airkeys-device.ts";
 
-const s = pickStrings("en");
+const s = stringsFor("en");
 const DEFAULT_PHRASE = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 const phrase = h("textarea", { id: "phrase", rows: "2", spellcheck: "false" });

@@ -6,14 +6,19 @@
 // Each region of bytes is decoded once: when an encoding step (call, abi, packed) yields
 // recognised calldata, its inputs are part of that decoded view and are not decoded again.
 // Hashing steps hide their inputs from the bytes around them, so below them decoding starts afresh.
+//
+// A SafeOp's initCode is read as account creation (readCreation), whatever form the recipe gives
+// it. Inside it, a literal equal to a part the creation decodes (the factory call, setup, setup's
+// batch) is read in that place, not on its own, and the creation marks what it cannot read.
 
 import { type AbiType, type ElementaryType, formatAbiType, parseAbiType, parseFunctionSignature } from "./abi-types.ts";
 import { bytesToBigint, bytesToHex, hexToBytes } from "./bytes.ts";
-import { isRecognisedSignature, readCalldata, readExecution } from "./calldata.ts";
+import { CREATE_PROXY, creationRegions, isRecognisedSignature, readCalldata, readCreation, readExecution, readWords, SAFE_SETUP } from "./calldata.ts";
 import { leafView, nameView, utcTime } from "./display.ts";
 import { DOMAIN_FIELDS, type Eip712Field, type Eip712Schema, type Eip712Type, parseEip712Types } from "./eip712.ts";
 import { refused } from "./errors.ts";
 import { evaluate, type Op } from "./evaluate.ts";
+import { sha256 } from "./sha256.ts";
 import { hasOwn, isPlainObject, type JsonObject } from "./shape.ts";
 import { printableText, showText } from "./text.ts";
 import { resolveElementary, type StepEvaluator } from "./values.ts";
@@ -29,6 +34,14 @@ export interface Analysis {
 /** The result of every step of the recipe, by step object. */
 type Results = Map<object, Uint8Array>;
 
+/** Inside the initCode of a SafeOp that the page reads as account creation. */
+interface Creation {
+  /** The byte strings the creation decodes (lowercase hex). */
+  regions: ReadonlySet<string>;
+  /** The literals of the recipe equal to one of them, found while visiting the initCode. */
+  literals: Set<string>;
+}
+
 /** How bytes values at a place of the recipe are read as calldata. */
 interface Scope {
   /** Attach decoded views here (false inside bytes that are already decoded). */
@@ -37,6 +50,14 @@ interface Scope {
   depth: number;
   /** The address calldata here is sent to, when known. */
   target: string | null;
+  /** These bytes are a SafeOp's initCode: read them as account creation when they are one. */
+  initCode?: true;
+  /** These bytes are the challenge: not calldata themselves, but their inputs are read as usual. */
+  challenge?: true;
+  /** Inside a decoded region: bytes32 values it reads in full (an ERC-7579 mode word), not opaque here. */
+  read?: ReadonlySet<string>;
+  /** Inside the bytes of an account creation. */
+  creation?: Creation;
 }
 
 const FRESH: Scope = { decode: true, depth: 0, target: null };
@@ -66,7 +87,14 @@ function isHashStep(json: unknown): boolean {
 
 /** hash_of_signed_message: keccak256 over data starting 0x19, unless that data is visibly a hash. */
 function checkKeccakData(step: JsonObject, results: Results): void {
-  const data = step.data;
+  checkSignedMessage(step.data, results);
+}
+
+/**
+ * hash_of_signed_message: `data` (keccak256 data, or a top-level packed challenge) starts 0x19, the
+ * first byte of a signed-message preimage, and is not visibly a hash.
+ */
+function checkSignedMessage(data: unknown, results: Results): void {
   const bytes = isPlainObject(data) ? results.get(data)! : hexToBytes(data as string);
   if (bytes[0] !== 0x19 || isHashStep(data)) {
     return;
@@ -123,6 +151,17 @@ function literalView(type: ElementaryType, value: unknown, scope: Scope): LeafVi
   const leaf = leafView(type, resolved);
   if (type.kind === "bytes") {
     const bytes = resolved as Uint8Array;
+    const hex = bytesToHex(bytes);
+    if (scope.creation?.regions.has(hex)) {
+      // A part of the account creation: read there, and what it hides is marked there.
+      scope.creation.literals.add(hex);
+      return leaf;
+    }
+    const creation = scope.initCode ? readCreation(bytes, () => true) : null;
+    if (creation !== null) {
+      leaf.decoded = creation;
+      return leaf;
+    }
     // Read even where no view is attached: a literal the page can read is not opaque.
     const decoded = readCalldata(bytes, { depth: scope.depth, target: scope.target, markOpaque: true });
     if (decoded !== null && scope.decode) {
@@ -131,7 +170,7 @@ function literalView(type: ElementaryType, value: unknown, scope: Scope): LeafVi
     if (decoded === null && bytes.length > 4) {
       leaf.opaque = true;
     }
-  } else if (type.kind === "fixedBytes" && type.size === 32) {
+  } else if (type.kind === "fixedBytes" && type.size === 32 && !scope.read?.has(leaf.display)) {
     leaf.opaque = true;
   }
   return leaf;
@@ -233,6 +272,10 @@ function eip712View(step: JsonObject, results: Results) {
     // The SafeTx data is the data of an execution at depth 1, sent to `to`.
     fieldScopes.set("data", { decode: true, depth: 1, target: checkSafeTx(message, results) });
   }
+  if (shape === "SafeOp" && schema.structs.get(primaryType)!.some((f) => f.name === "initCode" && f.typeString === "bytes")) {
+    // SPEC §5: the page reads a SafeOp's initCode itself, as account creation when it is one.
+    fieldScopes.set("initCode", { ...FRESH, initCode: true });
+  }
   const domain = domainView(step.domain as JsonObject, results);
   const messageView = structView(schema, primaryType, message, FRESH, results, fieldScopes);
   if (shape === "SafeOp") {
@@ -293,12 +336,31 @@ function stepView(step: JsonObject, slot: string, scope: Scope, results: Results
     display: slot === "uint256" ? bytesToBigint(result).toString() : bytesToHex(result),
     bytes: result.length,
   };
-  const decoded = slot === "bytes" && scope.decode ? readCalldata(result, { depth: scope.depth, target: scope.target, markOpaque: false }) : null;
+  // An account creation is read before the step's inputs (its rules first); the opaque marks
+  // depend on which of its parts the request wrote as literals, so it is read again after them.
+  const creationView = slot === "bytes" && scope.initCode ? readCreation(result, () => false) : null;
+  const regions = creationView !== null ? creationRegions(result) : null;
+  const creation: Creation | undefined = regions !== null ? { regions, literals: new Set() } : scope.creation;
+  const decoded =
+    creationView ?? (slot === "bytes" && scope.decode ? readCalldata(result, { depth: scope.depth, target: scope.target, markOpaque: false }) : null);
   if (decoded !== null) {
     base.decoded = decoded;
   }
   // The inputs of an encoding step are inside its result: decoded already if the result is.
-  const inner: Scope = { decode: scope.decode && decoded === null, depth: 0, target: null };
+  const inner: Scope = { decode: (scope.decode || scope.challenge === true) && decoded === null, depth: 0, target: null };
+  if (creation !== undefined) inner.creation = creation;
+  // A bytes32 the decoded region reads in full is not opaque where the request wrote it.
+  const read = decoded !== null ? readWords(decoded) : scope.read;
+  if (read !== undefined && read.size > 0) inner.read = read;
+  const view = stepBody(step, base, inner, scope, results);
+  if (regions !== null) {
+    const literals = creation!.literals;
+    view.decoded = readCreation(result, (bytes) => literals.has(bytesToHex(bytes)))!;
+  }
+  return view;
+}
+
+function stepBody(step: JsonObject, base: StepBase, inner: Scope, scope: Scope, results: Results): StepView {
   const op = step.op as Op;
   switch (op) {
     case "eip712":
@@ -312,7 +374,9 @@ function stepView(step: JsonObject, slot: string, scope: Scope, results: Results
       return { ...base, op, data: elementaryView(BYTES, step.data, FRESH, results) };
     case "call": {
       const signature = step.function as string;
-      const source = isRecognisedSignature(signature) ? "page" : "requester";
+      // createProxyWithNonce and setup are recognised in an account creation, as the parts it decodes.
+      const inCreation = (signature === CREATE_PROXY || signature === SAFE_SETUP) && scope.creation?.regions.has(base.display) === true;
+      const source = isRecognisedSignature(signature) || inCreation ? "page" : "requester";
       return { ...base, op, function: nameView(signature, source), args: callArgs(step, inner, results) };
     }
     case "abi":
@@ -341,9 +405,23 @@ function collect(value: unknown, path: string, out: { opaque: number; findings: 
   if (object.dangerous === true) {
     out.findings.push({ kind: "dangerous", function: (object.function as { text: string }).text, path });
   }
+  if (typeof object.creation === "object" && object.creation !== null) {
+    out.findings.push({ kind: "creation", function: (object.function as { text: string }).text, path });
+  }
   for (const [key, member] of Object.entries(object)) {
     collect(member, `${path}/${key}`, out);
   }
+}
+
+/**
+ * The fingerprint a person compares (SPEC §4): the first 4 bytes of a challenge that is a hash, and
+ * of SHA-256(challenge) for one that is not (`text`, a top-level `packed`), whose first bytes say
+ * little. Eight lowercase hex digits, without "0x".
+ */
+export function challengeFingerprint(topOp: string, challenge: Uint8Array): { fingerprint: string; fingerprintOf: "challenge" | "sha256" } {
+  const of = topOp === "text" || topOp === "packed" ? "sha256" : "challenge";
+  const bytes = of === "sha256" ? sha256(challenge) : challenge;
+  return { fingerprint: bytesToHex(bytes.subarray(0, 4)).slice(2), fingerprintOf: of };
 }
 
 /**
@@ -354,9 +432,17 @@ function collect(value: unknown, path: string, out: { opaque: number; findings: 
 export function analyse(recipe: unknown): Analysis {
   const results: Results = new Map();
   const challenge = evaluate(recipe, (step, result) => results.set(step, result));
-  // The challenge itself is not calldata; its inputs are read as usual.
-  const root = stepView(recipe as JsonObject, "bytes", { ...FRESH, decode: false }, results);
+  const top = recipe as JsonObject;
+  // A packed challenge must not be a signed-message preimage written by hand (as keccak256 data).
+  if (top.op === "packed") {
+    checkSignedMessage(top, results);
+  }
+  // The challenge itself is not calldata; its inputs are read as usual (a `packed` challenge's too).
+  const root = stepView(top, "bytes", { ...FRESH, decode: false, challenge: true }, results);
   const out = { opaque: 0, findings: [] as Finding[] };
   collect(root, "", out);
-  return { challenge, view: { challenge: bytesToHex(challenge), root, opaque: out.opaque, findings: out.findings } };
+  return {
+    challenge,
+    view: { challenge: bytesToHex(challenge), ...challengeFingerprint(top.op as string, challenge), root, opaque: out.opaque, findings: out.findings },
+  };
 }

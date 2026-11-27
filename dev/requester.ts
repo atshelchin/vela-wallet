@@ -20,6 +20,8 @@ const DIST = new URLSearchParams(location.search).get("dist") ?? `${location.pro
 const STORE = "signthis-dev-credentials";
 const KEYS = "signthis-dev-keys";
 const FIXED = new URLSearchParams(location.search).get("fixed") === "1";
+/** `?nick=<nickname>`: the AirKeys passkey the one-credential sample names (1–32 of a–z, 0–9). */
+const NICK = /^[a-z0-9]{1,32}$/.exec(new URLSearchParams(location.search).get("nick") ?? "")?.[0];
 
 /** Fresh random bytes, or with ?fixed=1 the sequence SHA-256("signthis-dev-fixed-<n>"), restarting for each sample list. */
 function randomSource(): () => Uint8Array {
@@ -73,7 +75,7 @@ function remember(id: string): void {
 const rpId = () => new URL(pageInput.value).hostname;
 
 function current(): Sample {
-  const all = samples({ rpId: rpId(), credentials: credentials(), random16: randomSource() });
+  const all = samples({ rpId: rpId(), credentials: credentials(), random16: randomSource(), airkeysNickname: NICK });
   return all.find((s) => s.key === sampleSelect.value) ?? all[0]!;
 }
 
@@ -263,7 +265,7 @@ function button(label: string, id: string, onClick: () => void): HTMLElement {
   return b;
 }
 
-for (const sample of samples({ rpId: "localhost", credentials: [], random16: () => new Uint8Array(16) })) {
+for (const sample of samples({ rpId: "localhost", credentials: [], random16: () => new Uint8Array(16), airkeysNickname: NICK })) {
   sampleSelect.append(h("option", { value: sample.key }, `${sample.label}  → expects ${sample.expected}`));
 }
 

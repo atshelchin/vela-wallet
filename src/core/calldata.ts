@@ -2,34 +2,51 @@
 // whatever produced the bytes. Reading an execution applies the execution rules of SPEC §5:
 // it throws RecipeError("refused", reason) for bad_operation, delegatecall_target,
 // delegatecall_data and delegatecall_in_batch.
+//
+// Account creation (readCreation) is read only from a SafeOp's initCode: there the Safe's `setup`
+// runs a batch whose entries may be delegatecalls, and the delegatecall rules do not apply to them.
 
 import { abiDecodeStrict } from "./abi-decode.ts";
 import { type AbiValue, functionSelector } from "./abi-encode.ts";
-import { type ElementaryType, parseFunctionSignature } from "./abi-types.ts";
+import { type AbiType, type ElementaryType, formatAbiType, parseAbiType, parseFunctionSignature } from "./abi-types.ts";
 import { bytesToBigint, bytesToHex } from "./bytes.ts";
 import { leafView, nameView } from "./display.ts";
 import { refused } from "./errors.ts";
-import type { CallView, FieldView, LeafView, ListView } from "./view-types.ts";
+import type { CallView, FieldView, LeafView, ListView, ValueView } from "./view-types.ts";
 
 /** SPEC §5: executions nest at most 8 deep. */
 export const MAX_EXECUTION_DEPTH = 8;
 
-/** SPEC §5: the only delegatecall targets the page accepts (lowercase). */
+/** SPEC §5: the only delegatecall targets the page accepts (lowercase), with the names it shows. */
 export const DELEGATECALL_TARGETS: ReadonlyMap<string, string> = new Map([
-  ["0x38869bf66a61cf6bdb996a6ae40d5853fd43b526", "MultiSend"],
-  ["0x9641d764fc13c8b624c04430c7356c1c7c8102e2", "MultiSendCallOnly"],
+  ["0x38869bf66a61cf6bdb996a6ae40d5853fd43b526", "MultiSend 1.4.1"],
+  ["0x9641d764fc13c8b624c04430c7356c1c7c8102e2", "MultiSendCallOnly 1.4.1"],
+  ["0x218543288004cd07832472d464648173c77d7eb7", "MultiSend 1.5.0"],
+  ["0xa83c336b20401af773b6219ba5027174338d1836", "MultiSendCallOnly 1.5.0"],
 ]);
 
 export const MULTI_SEND = "multiSend(bytes)";
 const MULTI_SEND_SELECTOR = bytesToHex(functionSelector(MULTI_SEND));
 
-type Role = "erc20" | "dangerous" | "account" | "batch";
+/**
+ * What a recognised function is to the page:
+ *   erc20         a token call, described in words
+ *   dangerous     changes who controls the account (SPEC §5)
+ *   account       an account's execution (to, value, data, operation, …), Safe style
+ *   execute       an account's execution (to, value, data), always a call
+ *   executeBatch  an account's calls as (to, value, data)[]
+ *   executeArrays an account's calls as parallel arrays (to[], data[]) or (to[], value[], data[])
+ *   erc7579       ERC-7579 execute(mode, executionCalldata)
+ *   batch         multiSend
+ */
+export type Role = "erc20" | "dangerous" | "account" | "execute" | "executeBatch" | "executeArrays" | "erc7579" | "batch";
 
-/** The functions the page recognises, with the parameter names it shows. */
+/** The functions the page recognises anywhere, with the parameter names it shows. */
 const FUNCTIONS: readonly { signature: string; role: Role; params: readonly string[] }[] = [
   { signature: "transfer(address,uint256)", role: "erc20", params: ["to", "amount"] },
   { signature: "approve(address,uint256)", role: "erc20", params: ["spender", "amount"] },
   { signature: "transferFrom(address,address,uint256)", role: "erc20", params: ["from", "to", "amount"] },
+  // Safe (OwnerManager, ModuleManager, GuardManager, FallbackManager; setModuleGuard is Safe 1.5.0).
   { signature: "addOwnerWithThreshold(address,uint256)", role: "dangerous", params: ["owner", "threshold"] },
   { signature: "removeOwner(address,address,uint256)", role: "dangerous", params: ["prevOwner", "owner", "threshold"] },
   { signature: "swapOwner(address,address,address)", role: "dangerous", params: ["prevOwner", "oldOwner", "newOwner"] },
@@ -38,8 +55,20 @@ const FUNCTIONS: readonly { signature: string; role: Role; params: readonly stri
   { signature: "disableModule(address,address)", role: "dangerous", params: ["prevModule", "module"] },
   { signature: "setGuard(address)", role: "dangerous", params: ["guard"] },
   { signature: "setFallbackHandler(address)", role: "dangerous", params: ["handler"] },
+  { signature: "setModuleGuard(address)", role: "dangerous", params: ["moduleGuard"] },
+  // Coinbase Smart Wallet (MultiOwnable).
+  { signature: "addOwnerPublicKey(bytes32,bytes32)", role: "dangerous", params: ["x", "y"] },
+  { signature: "addOwnerAddress(address)", role: "dangerous", params: ["owner"] },
+  { signature: "removeOwnerAtIndex(uint256,bytes)", role: "dangerous", params: ["index", "owner"] },
+  { signature: "removeLastOwner(uint256,bytes)", role: "dangerous", params: ["index", "owner"] },
+  // UUPS (ERC-1822 proxies: OpenZeppelin, Solady).
+  { signature: "upgradeToAndCall(address,bytes)", role: "dangerous", params: ["newImplementation", "data"] },
+  { signature: "upgradeTo(address)", role: "dangerous", params: ["newImplementation"] },
+  // ERC-7579 module configuration.
+  { signature: "installModule(uint256,address,bytes)", role: "dangerous", params: ["moduleTypeId", "module", "initData"] },
+  { signature: "uninstallModule(uint256,address,bytes)", role: "dangerous", params: ["moduleTypeId", "module", "deInitData"] },
   { signature: MULTI_SEND, role: "batch", params: ["transactions"] },
-  // Account calls: the first four parameters are always (to, value, data, operation).
+  // Safe account calls: the first four parameters are always (to, value, data, operation).
   { signature: "executeUserOp(address,uint256,bytes,uint8)", role: "account", params: ["to", "value", "data", "operation"] },
   {
     signature: "executeUserOpWithErrorString(address,uint256,bytes,uint8)",
@@ -56,21 +85,51 @@ const FUNCTIONS: readonly { signature: string; role: Role; params: readonly stri
     role: "account",
     params: ["to", "value", "data", "operation", "safeTxGas", "baseGas", "gasPrice", "gasToken", "refundReceiver", "signatures"],
   },
+  // Other account interfaces (Coinbase Smart Wallet, SimpleAccount, Kernel and other ERC-7579 accounts).
+  { signature: "execute(address,uint256,bytes)", role: "execute", params: ["to", "value", "data"] },
+  { signature: "executeBatch((address,uint256,bytes)[])", role: "executeBatch", params: ["calls"] },
+  { signature: "executeBatch(address[],bytes[])", role: "executeArrays", params: ["to", "data"] },
+  { signature: "executeBatch(address[],uint256[],bytes[])", role: "executeArrays", params: ["to", "value", "data"] },
+  { signature: "execute(bytes32,bytes)", role: "erc7579", params: ["mode", "executionCalldata"] },
 ];
+
+/** Account creation (SPEC §5): recognised only in a SafeOp's initCode, never as a call anywhere. */
+export const CREATE_PROXY = "createProxyWithNonce(address,bytes,uint256)";
+export const SAFE_SETUP = "setup(address[],uint256,address,bytes,address,address,uint256,address)";
+const CREATE_PROXY_PARAMS = ["singleton", "initializer", "saltNonce"] as const;
+const SETUP_PARAMS = ["owners", "threshold", "to", "data", "fallbackHandler", "paymentToken", "payment", "paymentReceiver"] as const;
 
 interface KnownFunction {
   signature: string;
+  /** The 4-byte selector, lowercase hex. */
+  selector: string;
   role: Role;
   params: readonly string[];
-  types: ElementaryType[];
+  types: AbiType[];
 }
 
+const known = (signature: string, role: Role, params: readonly string[]): KnownFunction => ({
+  signature,
+  selector: bytesToHex(functionSelector(signature)),
+  role,
+  params,
+  types: parseFunctionSignature(signature).params,
+});
+
 const BY_SELECTOR: ReadonlyMap<string, KnownFunction> = new Map(
-  FUNCTIONS.map((entry) => [
-    bytesToHex(functionSelector(entry.signature)),
-    { ...entry, types: parseFunctionSignature(entry.signature).params as ElementaryType[] },
-  ]),
+  FUNCTIONS.map((entry) => known(entry.signature, entry.role, entry.params)).map((fn) => [fn.selector, fn]),
 );
+
+const CREATE_PROXY_FUNCTION = known(CREATE_PROXY, "account", CREATE_PROXY_PARAMS);
+const SETUP_FUNCTION = known(SAFE_SETUP, "account", SETUP_PARAMS);
+
+/** Every signature the page recognises, with its selector and role ("creation" for the two read only from initCode). */
+export function recognisedFunctions(): { signature: string; selector: string; role: Role | "creation" }[] {
+  return [
+    ...FUNCTIONS.map((entry) => ({ signature: entry.signature, selector: bytesToHex(functionSelector(entry.signature)), role: entry.role })),
+    ...[CREATE_PROXY_FUNCTION, SETUP_FUNCTION].map((fn) => ({ signature: fn.signature, selector: fn.selector, role: "creation" as const })),
+  ];
+}
 
 const RECOGNISED = new Set(FUNCTIONS.map((entry) => entry.signature));
 
@@ -83,9 +142,15 @@ const BYTES: ElementaryType = { kind: "bytes" };
 const ADDRESS: ElementaryType = { kind: "address" };
 const UINT8: ElementaryType = { kind: "uint", bits: 8 };
 const UINT256: ElementaryType = { kind: "uint", bits: 256 };
+const CALLS: AbiType = parseAbiType("(address,uint256,bytes)[]");
 
 const CALL = 0n;
 const DELEGATECALL = 1n;
+
+/** ERC-7579 call types (first byte of the mode). Others (0xfe staticcall, anything new) are not read. */
+const CALLTYPE_SINGLE = 0x00;
+const CALLTYPE_BATCH = 0x01;
+const CALLTYPE_DELEGATECALL = 0xff;
 
 /** Where a piece of calldata sits. */
 export interface Place {
@@ -104,7 +169,7 @@ export interface Execution {
   data: Uint8Array;
 }
 
-function field(name: string, value: LeafView): FieldView {
+function field(name: string, value: ValueView): FieldView {
   return { name: nameView(name, "page"), value };
 }
 
@@ -119,13 +184,52 @@ function bytesLeaf(data: Uint8Array, decoded: CallView | null, markOpaque: boole
   return leaf;
 }
 
+/**
+ * A decoded argument. `bytes` is read as calldata (as every bytes value is); a bytes32 may hide
+ * content as a bytes32 literal does, so it is opaque when the calldata came from a literal.
+ */
+function argView(type: AbiType, value: AbiValue, place: Place): ValueView {
+  switch (type.kind) {
+    case "array":
+    case "tuple":
+      return {
+        kind: "list",
+        type: formatAbiType(type),
+        items: (value as AbiValue[]).map((item, i) => ({ name: null, value: argView(type.kind === "array" ? type.element : type.components[i]!, item, place) })),
+      };
+    case "bytes":
+      return bytesLeaf(value as Uint8Array, readCalldata(value as Uint8Array, { ...place, target: null }), place.markOpaque);
+    default: {
+      const leaf = leafView(type, value);
+      if (type.kind === "fixedBytes" && type.size === 32 && place.markOpaque) {
+        leaf.opaque = true;
+      }
+      return leaf;
+    }
+  }
+}
+
+function simpleArgs(fn: KnownFunction, values: AbiValue[], place: Place): FieldView[] {
+  return fn.types.map((type, i) => field(fn.params[i]!, argView(type, values[i]!, place)));
+}
+
 /** True if `data` is a well-formed multiSend(bytes) whose entries the page can read at this depth. */
 function isReadableMultiSend(data: Uint8Array, depth: number): boolean {
-  if (depth + 1 > MAX_EXECUTION_DEPTH || data.length < 4 || bytesToHex(data.subarray(0, 4)) !== MULTI_SEND_SELECTOR) {
-    return false;
+  return depth + 1 <= MAX_EXECUTION_DEPTH && multiSendPayload(data) !== null;
+}
+
+/** The entries of `data` when it is a well-formed multiSend(bytes), else null. */
+function multiSendPayload(data: Uint8Array): { payload: Uint8Array; entries: BatchEntry[] } | null {
+  if (data.length < 4 || bytesToHex(data.subarray(0, 4)) !== MULTI_SEND_SELECTOR) {
+    return null;
   }
   const values = abiDecodeStrict([BYTES], data.subarray(4));
-  return values !== null && decodeBatch(values[0] as Uint8Array) !== null;
+  if (values === null) {
+    return null;
+  }
+  const payload = values[0] as Uint8Array;
+  const entries = decodeBatch(payload);
+  return entries === null ? null : { payload, entries };
 }
 
 /**
@@ -154,12 +258,12 @@ export function readExecution(execution: Execution, depth: number, markOpaque: b
   return readCalldata(data, { depth, target: to, markOpaque });
 }
 
-function executionSummary(to: string, value: bigint, operation: bigint): string {
-  const kind = operation === DELEGATECALL ? `delegatecall to ${DELEGATECALL_TARGETS.get(to)} ${to}` : `call to ${to}`;
-  return `Account executes: ${kind}, value ${value} (base units)`;
+function executionSummary(to: string, value: bigint | null, operation: bigint): string {
+  const kind = operation === DELEGATECALL ? `delegatecall to ${DELEGATECALL_TARGETS.get(to) ?? "a contract not on the page's list"} ${to}` : `call to ${to}`;
+  return `Account executes: ${kind}${value === null ? "" : `, value ${value} (base units)`}`;
 }
 
-function readAccountCall(known: KnownFunction, values: AbiValue[], place: Place): CallView | null {
+function readAccountCall(fn: KnownFunction, values: AbiValue[], place: Place): CallView | null {
   const depth = place.depth + 1;
   if (depth > MAX_EXECUTION_DEPTH) {
     return null;
@@ -169,19 +273,147 @@ function readAccountCall(known: KnownFunction, values: AbiValue[], place: Place)
   const data = values[2] as Uint8Array;
   const operation = values[3] as bigint;
   const decodedData = readExecution({ to, operation, data }, depth, place.markOpaque);
-  const args = known.types.map((type, i) => {
-    const arg = values[i]!;
+  const args = fn.types.map((type, i) => {
     if (i === 2) {
-      return field(known.params[i]!, bytesLeaf(data, decodedData, place.markOpaque));
+      return field(fn.params[i]!, bytesLeaf(data, decodedData, place.markOpaque));
     }
-    if (type.kind === "bytes") {
-      // Any other bytes argument (execTransaction's signatures) is read as calldata too.
-      const decoded = readCalldata(arg as Uint8Array, { ...place, target: null });
-      return field(known.params[i]!, bytesLeaf(arg as Uint8Array, decoded, place.markOpaque));
-    }
-    return field(known.params[i]!, leafView(type, arg));
+    // Any other bytes argument (execTransaction's signatures) is read as calldata too.
+    return field(fn.params[i]!, argView(type, values[i]!, place));
   });
-  return { function: nameView(known.signature, "page"), summary: executionSummary(to, value, operation), args };
+  return { function: nameView(fn.signature, "page"), summary: executionSummary(to, value, operation), args };
+}
+
+/** execute(address,uint256,bytes): one call. */
+function readExecute(fn: KnownFunction, values: AbiValue[], place: Place): CallView | null {
+  const depth = place.depth + 1;
+  if (depth > MAX_EXECUTION_DEPTH) {
+    return null;
+  }
+  const to = bytesToHex(values[0] as Uint8Array);
+  const data = values[2] as Uint8Array;
+  const decoded = readExecution({ to, operation: CALL, data }, depth, place.markOpaque);
+  return {
+    function: nameView(fn.signature, "page"),
+    summary: executionSummary(to, values[1] as bigint, CALL),
+    args: [field("to", leafView(ADDRESS, values[0]!)), field("value", leafView(UINT256, values[1]!)), field("data", bytesLeaf(data, decoded, place.markOpaque))],
+  };
+}
+
+interface Call {
+  to: Uint8Array;
+  value: bigint | null;
+  data: Uint8Array;
+}
+
+/** A batch of calls made by the account itself: each entry (to, value, data) is an execution. */
+function callEntries(calls: readonly Call[], depth: number, markOpaque: boolean): ListView[] {
+  return calls.map((call) => {
+    const decoded = readExecution({ to: bytesToHex(call.to), operation: CALL, data: call.data }, depth, markOpaque);
+    const items = [field("to", leafView(ADDRESS, call.to))];
+    if (call.value !== null) items.push(field("value", leafView(UINT256, call.value)));
+    items.push(field("data", bytesLeaf(call.data, decoded, markOpaque)));
+    return { kind: "list", type: call.value === null ? "(address,bytes)" : "(address,uint256,bytes)", items };
+  });
+}
+
+function batchSummary(n: number): string {
+  return `Account executes a batch of ${n} call${n === 1 ? "" : "s"}`;
+}
+
+/** executeBatch((address,uint256,bytes)[]) and executeBatch(address[],[uint256[],]bytes[]): the calls are the entries. */
+function readExecuteBatch(fn: KnownFunction, values: AbiValue[], place: Place): CallView | null {
+  const depth = place.depth + 1;
+  if (depth > MAX_EXECUTION_DEPTH) {
+    return null;
+  }
+  let calls: Call[];
+  if (fn.role === "executeBatch") {
+    calls = (values[0] as AbiValue[][]).map(([to, value, data]) => ({ to: to as Uint8Array, value: value as bigint, data: data as Uint8Array }));
+  } else {
+    const targets = values[0] as Uint8Array[];
+    const amounts = values.length === 3 ? (values[1] as bigint[]) : null;
+    const datas = values[values.length - 1] as Uint8Array[];
+    // Strict: every array has one element per call, or the batch is not read.
+    if (datas.length !== targets.length || (amounts !== null && amounts.length !== targets.length)) {
+      return null;
+    }
+    calls = targets.map((to, i) => ({ to, value: amounts === null ? null : amounts[i]!, data: datas[i]! }));
+  }
+  return { function: nameView(fn.signature, "page"), summary: batchSummary(calls.length), args: [], entries: callEntries(calls, depth, place.markOpaque) };
+}
+
+/**
+ * ERC-7579 execute(bytes32 mode, bytes executionCalldata). The mode's first byte is the call type:
+ * 0x00 one call (target ‖ value ‖ calldata, packed), 0x01 a batch (abi.encode of (address,uint256,bytes)[]),
+ * 0xff a delegatecall (target ‖ calldata, packed). Any other call type, or a payload that does not
+ * parse exactly, is not read. The second byte, the exec type, is shown and not interpreted.
+ */
+function readErc7579(fn: KnownFunction, values: AbiValue[], place: Place): CallView | null {
+  const depth = place.depth + 1;
+  if (depth > MAX_EXECUTION_DEPTH) {
+    return null;
+  }
+  const modeWord = values[0] as Uint8Array;
+  const payload = values[1] as Uint8Array;
+  const callType = modeWord[0]!;
+  const mode = { callType: bytesToHex(modeWord.subarray(0, 1)), execType: bytesToHex(modeWord.subarray(1, 2)) };
+  const base = { function: nameView(fn.signature, "page"), mode };
+  // The page reads the call type and exec type; the mode hides nothing when the rest is zero.
+  const modeField = field("mode", argView({ kind: "fixedBytes", size: 32 }, modeWord, { ...place, markOpaque: place.markOpaque && !isReadMode(modeWord) }));
+  if (callType === CALLTYPE_BATCH) {
+    const decoded = abiDecodeStrict([CALLS], payload);
+    if (decoded === null) {
+      return null;
+    }
+    const calls = (decoded[0] as AbiValue[][]).map(([to, value, data]) => ({ to: to as Uint8Array, value: value as bigint, data: data as Uint8Array }));
+    return { ...base, summary: batchSummary(calls.length), args: [modeField], entries: callEntries(calls, depth, place.markOpaque) };
+  }
+  if (callType === CALLTYPE_SINGLE && payload.length >= 52) {
+    const to = payload.slice(0, 20);
+    const value = bytesToBigint(payload.subarray(20, 52));
+    const data = payload.slice(52);
+    const decoded = readExecution({ to: bytesToHex(to), operation: CALL, data }, depth, place.markOpaque);
+    return {
+      ...base,
+      summary: executionSummary(bytesToHex(to), value, CALL),
+      args: [modeField, field("to", leafView(ADDRESS, to)), field("value", leafView(UINT256, value)), field("data", bytesLeaf(data, decoded, place.markOpaque)), field("operation", leafView(UINT8, CALL))],
+    };
+  }
+  if (callType === CALLTYPE_DELEGATECALL && payload.length >= 20) {
+    const to = payload.slice(0, 20);
+    const data = payload.slice(20);
+    // A delegatecall: the rules of SPEC §5 apply as to any other.
+    const decoded = readExecution({ to: bytesToHex(to), operation: DELEGATECALL, data }, depth, place.markOpaque);
+    return {
+      ...base,
+      summary: executionSummary(bytesToHex(to), null, DELEGATECALL),
+      args: [modeField, field("to", leafView(ADDRESS, to)), field("data", bytesLeaf(data, decoded, place.markOpaque)), field("operation", leafView(UINT8, DELEGATECALL))],
+    };
+  }
+  return null;
+}
+
+/** An ERC-7579 mode word the page reads in full: call type and exec type, and zero in bytes 2–31. */
+export function isReadMode(word: Uint8Array): boolean {
+  return word.length === 32 && word.subarray(2).every((byte) => byte === 0);
+}
+
+/**
+ * The bytes32 values inside a decoded view that the page reads in full (ERC-7579 mode words whose
+ * bytes 2–31 are zero), lowercase hex. A bytes32 literal equal to one is not opaque there.
+ */
+export function readWords(view: unknown, out: Set<string> = new Set()): Set<string> {
+  if (Array.isArray(view)) {
+    for (const item of view) readWords(item, out);
+  } else if (typeof view === "object" && view !== null) {
+    const object = view as Record<string, unknown>;
+    if (object.mode !== undefined && Array.isArray(object.args)) {
+      const mode = (object.args as FieldView[])[0]?.value;
+      if (mode?.kind === "leaf" && mode.type === "bytes32" && /^0x[0-9a-f]{4}0{60}$/.test(mode.display)) out.add(mode.display);
+    }
+    for (const member of Object.values(object)) readWords(member, out);
+  }
+  return out;
 }
 
 interface BatchEntry {
@@ -219,42 +451,57 @@ export function decodeBatch(payload: Uint8Array): BatchEntry[] | null {
   return entries;
 }
 
-function readMultiSend(known: KnownFunction, payload: Uint8Array, place: Place): CallView | null {
+/**
+ * A multiSend view. `setup`: the batch a new Safe runs from `setup` (account creation), where an
+ * entry may be a delegatecall: only bad_operation applies to the entries themselves, and their
+ * data is read as calldata as usual.
+ */
+function multiSendView(payload: Uint8Array, entries: readonly BatchEntry[], depth: number, markOpaque: boolean, setup: boolean): CallView {
+  const views: ListView[] = entries.map((entry) => {
+    const to = bytesToHex(entry.to);
+    const operation = BigInt(entry.operation);
+    let decoded: CallView | null;
+    if (setup) {
+      if (operation !== CALL && operation !== DELEGATECALL) {
+        throw refused("bad_operation", operation.toString());
+      }
+      decoded = readCalldata(entry.data, { depth, target: to, markOpaque });
+    } else {
+      decoded = readExecution({ to, operation, data: entry.data }, depth, markOpaque, true);
+    }
+    return {
+      kind: "list",
+      type: "(uint8,address,uint256,uint256,bytes)",
+      items: [
+        field("operation", leafView(UINT8, operation)),
+        field("to", leafView(ADDRESS, entry.to)),
+        field("value", leafView(UINT256, entry.value)),
+        field("length", leafView(UINT256, BigInt(entry.data.length))),
+        field("data", bytesLeaf(entry.data, decoded, markOpaque)),
+      ],
+    };
+  });
+  return {
+    function: nameView(MULTI_SEND, "page"),
+    summary: `Batch of ${entries.length} transaction${entries.length === 1 ? "" : "s"}`,
+    // The payload is shown whole; it is read in `entries`, so it is not opaque.
+    args: [field("transactions", leafView(BYTES, payload))],
+    entries: views,
+  };
+}
+
+function readMultiSend(payload: Uint8Array, place: Place): CallView | null {
   const depth = place.depth + 1;
   if (depth > MAX_EXECUTION_DEPTH) {
     return null;
   }
   const entries = decodeBatch(payload);
-  if (entries === null) {
-    return null;
-  }
-  const views: ListView[] = entries.map((entry) => {
-    const to = bytesToHex(entry.to);
-    const decoded = readExecution({ to, operation: BigInt(entry.operation), data: entry.data }, depth, place.markOpaque, true);
-    return {
-      kind: "list",
-      type: "(uint8,address,uint256,uint256,bytes)",
-      items: [
-        field("operation", leafView(UINT8, BigInt(entry.operation))),
-        field("to", leafView(ADDRESS, entry.to)),
-        field("value", leafView(UINT256, entry.value)),
-        field("length", leafView(UINT256, BigInt(entry.data.length))),
-        field("data", bytesLeaf(entry.data, decoded, place.markOpaque)),
-      ],
-    };
-  });
-  return {
-    function: nameView(known.signature, "page"),
-    summary: `Batch of ${entries.length} transaction${entries.length === 1 ? "" : "s"}`,
-    // The payload is shown whole; it is read in `entries`, so it is not opaque.
-    args: [field(known.params[0]!, leafView(BYTES, payload))],
-    entries: views,
-  };
+  return entries === null ? null : multiSendView(payload, entries, depth, place.markOpaque, false);
 }
 
-function erc20Summary(known: KnownFunction, values: AbiValue[], target: string | null): string {
+function erc20Summary(fn: KnownFunction, values: AbiValue[], target: string | null): string {
   const hex = (i: number) => bytesToHex(values[i] as Uint8Array);
-  const name = known.signature.slice(0, known.signature.indexOf("("));
+  const name = fn.signature.slice(0, fn.signature.indexOf("("));
   const token = `token ${target ?? "not known to the page"}`;
   const amount = `amount ${values[values.length - 1]} (base units)`;
   switch (name) {
@@ -267,8 +514,12 @@ function erc20Summary(known: KnownFunction, values: AbiValue[], target: string |
   }
 }
 
-function simpleArgs(known: KnownFunction, values: AbiValue[]): FieldView[] {
-  return known.types.map((type, i) => field(known.params[i]!, leafView(type, values[i]!)));
+/** The arguments of `data` as a call to `fn`, strictly decoded, or null (other selector, not canonical). */
+function decodeCall(data: Uint8Array, fn: KnownFunction | undefined): AbiValue[] | null {
+  if (fn === undefined || data.length < 4 || bytesToHex(data.subarray(0, 4)) !== fn.selector) {
+    return null;
+  }
+  return abiDecodeStrict(fn.types, data.subarray(4));
 }
 
 /**
@@ -280,31 +531,129 @@ export function readCalldata(data: Uint8Array, place: Place): CallView | null {
   if (data.length < 4) {
     return null;
   }
-  const known = BY_SELECTOR.get(bytesToHex(data.subarray(0, 4)));
-  if (known === undefined) {
+  const fn = BY_SELECTOR.get(bytesToHex(data.subarray(0, 4)));
+  const values = decodeCall(data, fn);
+  if (fn === undefined || values === null) {
     return null;
   }
-  const values = abiDecodeStrict(known.types, data.subarray(4));
-  if (values === null) {
-    return null;
-  }
-  switch (known.role) {
+  switch (fn.role) {
     case "account":
-      return readAccountCall(known, values, place);
+      return readAccountCall(fn, values, place);
+    case "execute":
+      return readExecute(fn, values, place);
+    case "executeBatch":
+    case "executeArrays":
+      return readExecuteBatch(fn, values, place);
+    case "erc7579":
+      return readErc7579(fn, values, place);
     case "batch":
-      return readMultiSend(known, values[0] as Uint8Array, place);
+      return readMultiSend(values[0] as Uint8Array, place);
     case "erc20":
       return {
-        function: nameView(known.signature, "page"),
-        summary: erc20Summary(known, values, place.target),
-        args: simpleArgs(known, values),
+        function: nameView(fn.signature, "page"),
+        summary: erc20Summary(fn, values, place.target),
+        args: simpleArgs(fn, values, place),
       };
     case "dangerous":
       return {
-        function: nameView(known.signature, "page"),
+        function: nameView(fn.signature, "page"),
         dangerous: true,
         summary: "Changes who controls the account",
-        args: simpleArgs(known, values),
+        args: simpleArgs(fn, values, place),
       };
   }
+}
+
+// ---- account creation ----
+
+/** The parts of a Safe initCode the page reads: factory ‖ createProxyWithNonce(singleton, setup(…), saltNonce). */
+interface CreationParts {
+  factory: Uint8Array;
+  /** createProxyWithNonce calldata (initCode after the factory). */
+  factoryCall: Uint8Array;
+  proxy: AbiValue[];
+  /** setup calldata (the initializer). */
+  initializer: Uint8Array;
+  setup: AbiValue[];
+  /** setup's `data`, and its entries when it is a well-formed multiSend. */
+  setupData: Uint8Array;
+  batch: { payload: Uint8Array; entries: BatchEntry[] } | null;
+}
+
+function creationParts(initCode: Uint8Array): CreationParts | null {
+  if (initCode.length < 20 + 4) {
+    return null;
+  }
+  const factoryCall = initCode.slice(20);
+  const proxy = decodeCall(factoryCall, CREATE_PROXY_FUNCTION);
+  if (proxy === null) {
+    return null;
+  }
+  const initializer = proxy[1] as Uint8Array;
+  const setup = decodeCall(initializer, SETUP_FUNCTION);
+  if (setup === null) {
+    return null;
+  }
+  const setupData = setup[3] as Uint8Array;
+  return { factory: initCode.slice(0, 20), factoryCall, proxy, initializer, setup, setupData, batch: multiSendPayload(setupData) };
+}
+
+/**
+ * The byte strings a creation decodes in full (lowercase hex): initCode, the factory call, setup,
+ * and setup's data and its payload when that is a multiSend. Null if `initCode` is not a creation.
+ * A literal of the request equal to one of them is read, not opaque.
+ */
+export function creationRegions(initCode: Uint8Array): Set<string> | null {
+  const parts = creationParts(initCode);
+  if (parts === null) {
+    return null;
+  }
+  const regions = [initCode, parts.factoryCall, parts.initializer];
+  if (parts.batch !== null) regions.push(parts.setupData, parts.batch.payload);
+  return new Set(regions.map(bytesToHex));
+}
+
+/**
+ * A SafeOp's initCode read as account creation (SPEC §5), or null when it is not
+ * factory ‖ createProxyWithNonce(address,bytes,uint256) whose initializer is Safe's setup.
+ *
+ * `literal(bytes)` says whether the request wrote these exact bytes as a literal. Bytes inside that
+ * the page cannot read are opaque when an enclosing part came from a literal (as for any calldata).
+ * setup's `to` is delegatecalled by the new account with `data`: no delegatecall rule applies to it,
+ * nor to the entries of its batch; their data is read as calldata as usual, and bad_operation holds.
+ */
+export function readCreation(initCode: Uint8Array, literal: (bytes: Uint8Array) => boolean): CallView | null {
+  const parts = creationParts(initCode);
+  if (parts === null) {
+    return null;
+  }
+  const { proxy, setup } = parts;
+  const markProxy = literal(initCode) || literal(parts.factoryCall);
+  const markSetup = markProxy || literal(parts.initializer);
+  const setupPlace: Place = { depth: 1, target: null, markOpaque: markSetup };
+  let dataView: LeafView;
+  if (parts.batch !== null) {
+    const markBatch = markSetup || literal(parts.setupData) || literal(parts.batch.payload);
+    const batch = multiSendView(parts.batch.payload, parts.batch.entries, 2, markBatch, true);
+    dataView = bytesLeaf(parts.setupData, batch, markSetup);
+  } else {
+    // Only a batch is read here: other data is shown as bytes.
+    dataView = bytesLeaf(parts.setupData, null, markSetup);
+  }
+  const setupView: CallView = {
+    function: nameView(SAFE_SETUP, "page"),
+    summary: "Sets up the new account: owners, threshold, setup call (delegatecall to `to` with `data`), fallback handler, payment",
+    args: SETUP_FUNCTION.types.map((type, i) => field(SETUP_PARAMS[i]!, i === 3 ? dataView : argView(type, setup[i]!, setupPlace))),
+  };
+  const factory = bytesToHex(parts.factory);
+  return {
+    function: nameView(CREATE_PROXY, "page"),
+    summary: `Creates the account: factory ${factory}, singleton ${bytesToHex(proxy[0] as Uint8Array)}`,
+    args: [
+      field("singleton", leafView(ADDRESS, proxy[0]!)),
+      field("initializer", bytesLeaf(parts.initializer, setupView, markProxy)),
+      field("saltNonce", leafView(UINT256, proxy[2]!)),
+    ],
+    creation: { factory },
+  };
 }

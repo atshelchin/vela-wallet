@@ -1,7 +1,7 @@
 // Public surface of the SignThis core: the recipe evaluator and its primitives, the request and the answer.
 
 export { evaluate, MAX_LEVELS, MAX_STEPS, type StepObserver } from "./evaluate.ts";
-export { analyse, type Analysis } from "./analyse.ts";
+export { analyse, challengeFingerprint, type Analysis } from "./analyse.ts";
 export type {
   CallView,
   FieldView,

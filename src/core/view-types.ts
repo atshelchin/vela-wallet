@@ -103,15 +103,27 @@ export interface CallView {
   dangerous?: true;
   /** A plain-words description by the page; it adds to `args` and never replaces them. */
   summary?: string;
-  /** The decoded arguments, named by the page. */
+  /**
+   * The decoded arguments, named by the page. For ERC-7579 execute of one call or a delegatecall,
+   * the execution read from executionCalldata follows the mode as (to, value, data, operation).
+   * For a batch whose argument is its list of calls, the calls are in `entries` and `args` is empty.
+   */
   args: FieldView[];
-  /** For multiSend only: each batch entry as (operation, to, value, length, data). */
+  /**
+   * Each execution of a batch, in order: (operation, to, value, length, data) for multiSend;
+   * (to, value, data) for executeBatch and an ERC-7579 batch; (to, data) for executeBatch(address[],bytes[]).
+   */
   entries?: ListView[];
+  /** ERC-7579 execute only: the mode's call type and exec type bytes as hex ("0x00"); the exec type is not interpreted. */
+  mode?: { callType: string; execType: string };
+  /** Account creation read from a SafeOp's initCode (SPEC §5): the factory, its first 20 bytes. */
+  creation?: { factory: string };
 }
 
 /** A finding the person must see before confirming. */
 export interface Finding {
-  kind: "dangerous";
+  /** "dangerous": a call that changes who controls the account; "creation": the operation creates the account. */
+  kind: "dangerous" | "creation";
   /** The recognised function signature. */
   function: string;
   /** JSON pointer, from `RecipeView.root`, to the CallView it was found in. */
@@ -122,10 +134,14 @@ export interface Finding {
 export interface RecipeView {
   /** The challenge the page built, lowercase hex. */
   challenge: string;
+  /** What a person compares with the wallet or an explainer: 8 lowercase hex digits, without "0x". */
+  fingerprint: string;
+  /** "challenge": the first 4 bytes of the challenge (a hash); "sha256": of SHA-256(challenge) (`text`, top-level `packed`). */
+  fingerprintOf: "challenge" | "sha256";
   /** The recipe tree. */
   root: StepView;
   /** How many values are marked opaque. */
   opaque: number;
-  /** Dangerous calls, in display order. */
+  /** Dangerous calls and account creation, in display order. */
   findings: Finding[];
 }

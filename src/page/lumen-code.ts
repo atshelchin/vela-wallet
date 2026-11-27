@@ -36,8 +36,8 @@ function random(max: number): number {
 }
 
 export function codeDisplay(s: Strings, name: string, file: Uint8Array): CodeDisplay {
-  const canvas = h("canvas", { class: "lumen-canvas", role: "img", "aria-label": s.codeLabel(name), width: "1", height: "1" });
-  const slower = h("button", { type: "button", class: "slower" }, s.slower);
+  const canvas = h("canvas", { class: "lumen-canvas", role: "img", "aria-label": s.text(s.t.codeLabel, { name }), width: "1", height: "1" });
+  const slower = h("button", { type: "button", class: "slower" }, s.t.slower);
   const element = h("div", { class: "lumen" }, canvas, h("div", { class: "lumen-controls" }, slower));
   const ctx = canvas.getContext("2d", { alpha: false });
 
@@ -106,7 +106,7 @@ export function codeDisplay(s: Strings, name: string, file: Uint8Array): CodeDis
     step++;
     if (step === STEPS.length - 1) {
       slower.disabled = true;
-      slower.textContent = s.slowest;
+      slower.textContent = s.t.slowest;
     }
     restart();
   });

@@ -13,22 +13,22 @@ export function outcomeOf(s: Strings, answer: object, method: "create" | "get" |
 }
 
 export function explain(s: Strings, code: string, reason: string, rpId: string): string[] {
-  const e = s.explain;
+  const e = s.t.explain;
   switch (code) {
     case "malformed":
       return [e.malformed];
     case "unsupported":
       return [reason === "no_webauthn" ? e.no_webauthn : e.unsupported];
     case "wrong_rp":
-      return [e.wrong_rp(rpId)];
+      return [rpId === "" ? e.wrong_rp_none : s.text(e.wrong_rp, { rpId })];
     case "mismatch":
       return [e.mismatch];
     case "refused":
-      return [e.refused, s.refusal[reason] ?? reason];
+      return [e.refused, s.t.refusal[reason as keyof Strings["t"]["refusal"]] ?? reason];
     case "not_discoverable":
       return [e.not_discoverable];
     case "user_rejected":
-      return [reason === "timeout" ? e.user_rejected.timeout : reason === "declined" ? e.user_rejected.declined : e.user_rejected.cancelled];
+      return [reason === "timeout" ? e.timeout : reason === "declined" ? e.declined : e.cancelled];
     default:
       return [e.failed, reason];
   }

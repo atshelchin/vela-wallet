@@ -36,3 +36,12 @@ export function inspectUrl(explainer: string, requestBytes: Uint8Array): string 
 export function explainerHost(explainer: string): string {
   return new URL(explainer).host;
 }
+
+/**
+ * What the page calls the explainer on its button: the first label of its host name, capitalised
+ * ("elume.dev" → "Elume"). Derived, so that a build with another explainer names no other one.
+ */
+export function explainerName(explainer: string): string {
+  const label = new URL(explainer).hostname.split(".")[0] ?? "";
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}

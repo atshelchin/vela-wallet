@@ -19,27 +19,67 @@ import { PostSession } from "./channel-post.ts";
 import { readUrlRequest, urlIncoming } from "./channel-url.ts";
 import { append, h, replace } from "./dom.ts";
 import { parseFragment } from "./fragment.ts";
-import { pickStrings } from "./i18n.ts";
+import { type LocaleCode, type Strings, stringsFor } from "./i18n.ts";
+import { chooseLocale } from "../locale/locales.ts";
+import { rememberedLocale, rememberLocale } from "../locale/remember.ts";
 import { outcomeOf } from "./outcome.ts";
-import { headerNode, messageScreen, partiesNode, requestScreen, resultScreen } from "./render.ts";
+import { headerNode, messageScreen, type RequestScreen, requestScreen, resultScreen } from "./render.ts";
 import { pageVersion } from "./version.ts";
 import { type CredentialsLike, runCeremony } from "./webauthn.ts";
 
-const s = pickStrings(navigator.language);
-document.documentElement.lang = s.lang;
+// ---- language: a remembered choice, else the browser's languages, else English ----
+
+/** Local storage, when the browser allows it; the page works without (the choice then lasts for this visit). */
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+let s: Strings = stringsFor(chooseLocale(navigator.languages ?? [navigator.language], rememberedLocale(storage())));
 
 const version = pageVersion(document);
 // signer.version is a label (SPEC §6); a page that is not a built sign.html says so.
 const signer: Signer = { version: version ?? "unknown", rpId: location.hostname };
 
 const app = document.getElementById("app")!;
+const header = h("div");
 const notice = h("div", { class: "notice" });
 const screen = h("div", { class: "screen" });
-replace(app, headerNode(s, version), notice, screen);
+replace(app, header, notice, screen);
+
+/** Draws the current screen again in the current language (set by each screen as it is shown). */
+let redraw: () => void = () => {};
+/** Draws the notice above the screen again (a queued request, a session that ended). */
+let redrawNotice: () => void = () => replace(notice);
+
+function drawChrome(): void {
+  document.documentElement.lang = s.lang;
+  document.title = s.t.appName;
+  replace(header, headerNode(s, setLocale));
+}
+
+function setLocale(code: LocaleCode): void {
+  rememberLocale(storage(), code);
+  s = stringsFor(code);
+  drawChrome();
+  redrawNotice();
+  redraw();
+}
+
+drawChrome();
 
 function show(element: HTMLElement): void {
   replace(screen, element);
   window.scrollTo(0, 0);
+}
+
+/** Shows a screen that is a function of the language only. */
+function showDrawn(draw: () => HTMLElement): void {
+  redraw = () => replace(screen, draw());
+  show(draw());
 }
 
 /**
@@ -73,14 +113,38 @@ function hasCamera(): boolean {
 
 // ---- one request ----
 
+/**
+ * Shows a screen built by `build` and waits for its result. When the language changes before
+ * then, the screen is built again in the new language (what was ticked or typed starts over).
+ */
+function until<T, V extends { element: HTMLElement; ready(): void; dispose(): void }>(build: () => V, result: (view: V) => Promise<T>): Promise<{ value: T; view: V }> {
+  return new Promise((resolve) => {
+    let current: V | null = null;
+    const draw = (first: boolean) => {
+      current?.dispose();
+      const view = build();
+      current = view;
+      if (first) show(view.element);
+      else replace(screen, view.element);
+      view.ready();
+      void result(view).then((value) => {
+        if (current === view) resolve({ value, view });
+      });
+    };
+    redraw = () => draw(false);
+    draw(true);
+  });
+}
+
 /** AIRKEYS.md §4: the page as the WebAuthn client, AirKeys as the authenticator. Never throws. */
 async function withAirKeys(incoming: Incoming, p: Prepared, offer: NonNullable<ReturnType<typeof airkeysOffer>>): Promise<object> {
   try {
     const request = airkeysMessage(p, offer, location.origin);
-    const screenView = airkeysScreen(s, p, offer, request, incoming.requester, incoming.destination, timer);
-    show(screenView.element);
-    screenView.ready();
-    const outcome = await screenView.outcome;
+    const { value: outcome } = await until(
+      () => airkeysScreen(s, p, offer, request, incoming.requester, incoming.destination, timer),
+      (view) => view.outcome,
+    );
+    redraw = () => {};
     switch (outcome.kind) {
       case "reply":
         return airkeysAnswer(p, signer, request.clientDataJSON, outcome.reply);
@@ -99,16 +163,8 @@ async function withAirKeys(incoming: Incoming, p: Prepared, offer: NonNullable<R
 function deliver(incoming: Incoming, answer: object, p: Prepared | null): void {
   const bytes = encodeAnswer(answer);
   const delivery = incoming.reply(bytes);
-  const outcome = outcomeOf(s, answer, p?.method ?? null, signer.rpId);
   const text = new TextDecoder().decode(bytes);
-  show(
-    h(
-      "article",
-      { class: "request" },
-      h("section", { class: "card" }, partiesNode(s, incoming.requester, incoming.destination, signer.rpId)),
-      resultScreen(s, outcome, text, incoming.destination, delivery),
-    ),
-  );
+  showDrawn(() => resultScreen(s, outcomeOf(s, answer, p?.method ?? null, signer.rpId), text, incoming.destination, delivery));
 }
 
 async function handle(incoming: Incoming): Promise<void> {
@@ -134,23 +190,20 @@ async function handle(incoming: Incoming): Promise<void> {
     deliver(incoming, errorAnswer(p, signer, "unsupported", "no_webauthn"), p);
     return;
   }
+  const requestBytes = incoming.request.bytes;
+  const options = { passkey: credentials !== null, airkeys: offer === null ? null : { first: airkeysFirst(p) }, requestBytes, version };
 
-  let view;
+  let decided: { value: "confirm" | "airkeys" | "reject"; view: RequestScreen };
   try {
-    view = requestScreen(s, p, incoming.requester, incoming.destination, {
-      passkey: credentials !== null,
-      airkeys: offer === null ? null : { first: airkeysFirst(p) },
-      requestBytes: incoming.request.bytes,
-    });
+    decided = await until(() => requestScreen(s, p, incoming.requester, incoming.destination, options), (v) => v.decision);
   } catch {
     // A view the page cannot draw is not shown, so it is not signed.
+    redraw = () => {};
     deliver(incoming, errorAnswer(p, signer, "failed", "render_error"), p);
     return;
   }
-  show(view.element);
-  view.ready();
-
-  const choice = await view.decision;
+  redraw = () => {};
+  const { value: choice, view } = decided;
   if (choice === "reject") {
     deliver(incoming, errorAnswer(p, signer, "user_rejected", "declined"), p);
     return;
@@ -181,12 +234,14 @@ function enqueue(incoming: Incoming): void {
 
 async function drain(): Promise<void> {
   if (running) {
-    replace(notice, queue.length > 0 ? h("p", { class: "card message" }, s.queued(queue.length)) : null);
+    redrawNotice = () => replace(notice, queue.length > 0 ? h("p", { class: "card message" }, s.count(s.t.queued, queue.length)) : null);
+    redrawNotice();
     return;
   }
   running = true;
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    replace(notice);
+    redrawNotice = () => replace(notice);
+    redrawNotice();
     await handle(next);
   }
   running = false;
@@ -196,7 +251,7 @@ async function drain(): Promise<void> {
 // ---- channels ----
 
 function startUrl(payload: string, compressed: boolean, appTag: string | null): void {
-  show(messageScreen(s.loading));
+  showDrawn(() => messageScreen(s.t.loading));
   void readUrlRequest(payload, compressed).then((request) => enqueue(urlIncoming(request, appTag, navigateToApp)));
 }
 
@@ -211,23 +266,35 @@ function startPost(): void {
     onEnd: (reason) => {
       if (poll !== null) clearInterval(poll);
       queue.length = 0;
-      const ended = h("p", { class: "card message ended", role: "status" }, s.ended[reason]);
+      const ended = () => h("p", { class: "card message ended", role: "status" }, s.t.ended[reason]);
       if (running) {
         // The screen keeps the request or answer in front of the person; the answer box stays.
-        replace(notice, ended);
+        redrawNotice = () => replace(notice, ended());
+        redrawNotice();
       } else {
-        replace(notice);
-        show(ended);
+        redrawNotice = () => replace(notice);
+        redrawNotice();
+        showDrawn(ended);
       }
     },
   });
   afterLast = () => {
     if (!session.ended && session.origin !== null) {
-      append(screen, messageScreen(s.waitingNext(session.origin)));
+      const origin = session.origin;
+      const waiting = h("div");
+      const drawWaiting = () => replace(waiting, messageScreen(s.text(s.t.waitingNext, { origin })));
+      drawWaiting();
+      append(screen, waiting);
+      const result = redraw;
+      redraw = () => {
+        result();
+        drawWaiting();
+        append(screen, waiting);
+      };
     }
   };
   window.addEventListener("message", (event) => session.handle(event));
-  show(messageScreen(s.waitingFirst));
+  showDrawn(() => messageScreen(s.t.waitingFirst));
   session.start();
   if (!session.ended) {
     poll = setInterval(() => {
@@ -240,7 +307,7 @@ const fragment = parseFragment(location.hash);
 switch (fragment.kind) {
   case "none":
     // A channel that needs no fragment (Lumen Code, CHANNELS.md §3, "scan") starts here.
-    show(messageScreen(s.noRequest));
+    showDrawn(() => messageScreen(s.t.noRequest));
     break;
   case "bad":
     enqueue(

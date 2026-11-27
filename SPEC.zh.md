@@ -110,8 +110,8 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 
 - 步骤可以放在 `bytes` 值的位置；结果恰好 N 字节时可以放在 `bytesN` 值的位置；结果恰好 32 字节时可以放在 `uint256` 值的位置。
 - 一项是 `{ "type", "value", "name" }`，`name` 可选。`packed` 里类型为 `bytes` 的项可以加 `"lengthPrefix": "uint256"`。
-- 最顶层的步骤必须是 `eip712`（不带 `output`，或 `output` 为 `"hash"`）、`eip191`、`keccak256`、`sha256` 或 `text`。
-- `text` 用于不是哈希的挑战码，例如登录用的 nonce。它只能出现在最顶层，长度为 1 到 1024 字节，并且**绝不能是 32 字节**：长度等于哈希的挑战码，必须由看得见的各部分算出。
+- 最顶层的步骤必须是 `eip712`（不带 `output`，或 `output` 为 `"hash"`）、`eip191`、`keccak256`、`sha256`、`text` 或 `packed`。
+- `text` 和顶层的 `packed` 用于不是哈希的挑战码，例如登录用的 nonce，或某种账户自己规定的拼接结构。两者的长度都是 1 到 1024 字节，并且**绝不能是 32 字节**：长度等于哈希的挑战码，必须由看得见的各部分算出。`text` 只能出现在最顶层。
 - 整数是十进制字符串，不带正号，不带前导零（`intN` 的负数带 `-`）。JSON 数字不是整数值。
 - 步骤最多 32 层（最顶层的步骤是第 1 层），总共最多 4096 个步骤；类型内部和值内部的嵌套也最多 32 层。
 
@@ -140,26 +140,33 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 
 ## 4. 签名页显示什么
 
-1. **配方里的每一个值**，连同类型。很长的值可以折叠，但必须能展开，并且页面写明折叠了多少个。
-2. **每个名字连同它的来源：**
+**首屏**只放做决定所需要的东西：
 
-   | 来源 | 类别 | 例子 | 为什么 |
-   | --- | --- | --- | --- |
-   | 被签 | 事实 | EIP-712 的类型名、字段名、域 | 被哈希进了挑战码。改了名字，得到的签名会被合约拒绝 |
-   | 页面 | 事实 | 页面认得的形状：「ERC-20 转账：代币 0x… → 0x…，数量 1000000000」。符号和小数位不在被签内容里，属于声明 | 页面用这些值自己算出来的 |
-   | 请求方 | 声明 | `name`、`names`、`claims`、页面不认得的 `function` 名 | 无法核实 |
+1. **谁在请求** —— 浏览器核实过的是事实，否则是声明；答复不是交回请求者时，还显示答复去哪里。
+2. **签的是什么**，用大白话写出。页面会穿过它认得的包装（`SafeMessage`、`SafeOp`、`SafeTx`），显示里面的东西：每一笔调用、作为文本的消息、类型化数据的各个字段。账户、链和过期时间写在一行里；`SafeOp` 再加上网络手续费的上限。创建账户（第 5 节）排在最前面。
+3. **警告**：危险调用、创建账户、不透明的值、页面读不懂的调用。
+4. **请求方的说法**，单独放在一个框里，标明未经核实、也不被签名。
+5. **指纹**、通往解释器的入口（第 4.1 节），以及两个按钮。
 
-3. **不透明的值，标出并计数。** 超过 4 字节的 `bytes` 字面量，或 `bytes32` 字面量，可能藏着内容。页面把它标为「不透明」，并在确认按钮旁显示个数。 页面读得懂的字面量不算不透明：它认得的 calldata（第 5 节，以及 ERC-20 的 `transfer`、`approve`、`transferFrom`）解码后显示；`eip191` 的消息若是可打印的 UTF-8，则作为文本显示。
-4. **看不见的字符**显示为码位，如 `[U+202E]`。 `text` 挑战码作为文本完整显示。
-5. **谁在请求、答复去哪里** —— 浏览器核实过的是事实，否则是声明。
+在首屏上，事实和声明靠位置区分：一个框里是页面从被签内容中读出来的，另一个框里是请求方说的。
 
-页面**按结构**认形状（EIP-712 类型、函数 selector），绝不按地址。页面认得的函数名是事实；其他函数名都是声明，因为 selector 只是名字哈希的前 4 个字节。它不认得的形状照样完整显示，其中的名字是声明。人话描述是加在完整显示之上的，绝不替代它。
+**其余内容一步可达**，都在「全部值」里：配方里的每一个值及其类型，每一个名字及其来源。它标明自己包含多少个值，其中多少个被折叠、多少个不透明。长的值可以折叠，但必须点得到。页面什么都认不出时，「全部值」默认展开。
 
-**首屏**放的是实质内容和两个按钮。页面会穿过它认得的包装（`SafeMessage`、`SafeOp`、`SafeTx`），显示里面的东西：每一笔调用用大白话写出，消息显示为文本，类型化数据显示全部字段。对 `SafeOp`，页面再加上两条自己算出的事实：网络手续费的上限，以及签名何时过期。其余内容都在「全部值」里，一步可达；它标明自己包含多少个值，其中多少个被折叠、多少个不透明。页面什么都认不出时，「全部值」默认展开。
+| 名字的来源 | 性质 | 例子 | 理由 |
+| --- | --- | --- | --- |
+| 被签 | 事实 | EIP-712 的类型名、字段名、域 | 它们被哈希进了挑战码。名字一改，合约就不认这个签名 |
+| 页面 | 事实 | 页面按 selector 认出的函数；「向 0x… 转账 1000000000，代币 0x…」 | 页面用这些值自己算出来的 |
+| 请求方 | 声明 | `name`、`names`、`claims`、页面不认得的 `function` 名、代币符号和小数位 | 无法核对 |
 
-同一段字节只显示一次。页面解码了的地方，先显示解码结果，请求里的原始写法收在展开项里。
+凡是显示出来的内容，都遵守这些规则：
 
-请求里有危险调用、不透明的值，或页面读不懂的调用时，签名前必须**多确认一次**。
+- **指纹。** 八位十六进制，用来和钱包或解释器核对：取挑战码的前 4 个字节；顶层步骤是 `text` 或 `packed` 时，取 SHA-256(挑战码) 的前 4 个字节。
+- **不透明的值要标出并计数。** 超过 4 字节的 `bytes` 字面量，或 `bytes32` 字面量，可能藏着内容。页面读得懂的字面量不算不透明：它认得的 calldata（第 5 节，以及 ERC-20 的 `transfer`、`approve`、`transferFrom`）、用来创建账户的 `SafeOp` `initCode`、第 2–31 字节全为零的 ERC-7579 `mode`，以及内容是可打印 UTF-8 的 `eip191` 消息。
+- 请求里有危险调用、创建账户、不透明的值，或页面读不懂的调用时，签名前必须**多确认一次**。
+- **被签的值在任何语言下长得都一样。** 金额用最小单位，写成纯数字。时间用 UTC。地址完整显示，绝不缩写。
+- **不可见字符**显示成码点，例如 `[U+202E]`。`text` 挑战码完整显示。
+- **同一段字节只显示一次。** 页面解码了的地方，先显示解码结果，请求里的原始写法收在展开项里。
+- 页面**按结构**认形状（EIP-712 类型、函数 selector），绝不按地址。大白话的描述是加在完整显示之上的，绝不替代它。
 
 页面从不修改请求。结果只有「签」和「不签」。
 
@@ -173,7 +180,7 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 | Lumen Code | 页面把请求显示成动态码（`signthis-request.json`），解释器在任意设备上拍下 |
 
 - 请求原样逐字节交出，并且只在使用者要求时交出。
-- 解释器必须（MUST）自己按配方算出挑战码并显示。使用者把它和签名页上的挑战码比对。
+- 解释器必须（MUST）自己按配方算出挑战码，并显示它的指纹。使用者把它和签名页上的指纹比对。
 - 页面从不内嵌解释器，从不加载它的任何内容，也从不读回任何东西。解释属于声明，只留在解释器自己的页面上。
 - 使用解释器会把请求发给第三方。页面在打开链接前说明这一点。
 
@@ -189,14 +196,16 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 | --- | --- |
 | Safe 交易 | 主类型为 `SafeTx` 的 `eip712` 步骤，带字段 `to: address`、`data: bytes`、`operation: uint8` |
 | Safe 4337 操作 | 主类型为 `SafeOp` 的 `eip712` 步骤，带字段 `callData: bytes`、`validUntil: uint48`；执行在 `callData` 里面 |
-| 账户调用 | `executeUserOp(address,uint256,bytes,uint8)`、`executeUserOpWithErrorString(address,uint256,bytes,uint8)`、`execTransactionFromModule(address,uint256,bytes,uint8)` 或 `execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)` 的 calldata |
-| 批量里的一项 | `multiSend(bytes)` 里的每一个 `(uint8 operation, address to, uint256 value, uint256 length, bytes data)` |
+| Safe 账户调用 | `executeUserOp(address,uint256,bytes,uint8)`、`executeUserOpWithErrorString(address,uint256,bytes,uint8)`、`execTransactionFromModule(address,uint256,bytes,uint8)` 或 `execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)` 的 calldata |
+| Safe 批量里的一项 | `multiSend(bytes)` 里的每一个 `(uint8 operation, address to, uint256 value, uint256 length, bytes data)` |
+| 常见的账户调用 | `execute(address,uint256,bytes)`：一笔调用。`executeBatch((address,uint256,bytes)[])`、`executeBatch(address[],bytes[])`、`executeBatch(address[],uint256[],bytes[])`：多笔调用（各数组长度必须相等） |
+| ERC-7579 账户调用 | `execute(bytes32 mode, bytes data)`，按 `mode` 的第一个字节区分：`0x00` 一笔调用，`data` = 目标 ‖ value ‖ calldata；`0x01` 多笔调用，`data` = `abi.encode((address,uint256,bytes)[])`；`0xff` 一次 delegatecall，`data` = 目标 ‖ calldata。第一个字节是其他值，或 `data` 不能严格解析时，算作页面读不懂的调用 |
 
 执行的 `data` 按同样的方式再读，所以执行可以嵌套，最多 8 层。更深的 calldata 不再读：它显示为不透明；到达这个深度的 delegatecall 会被拒绝（`delegatecall_data`）。
 
 | `reason` | 何时拒绝 | 为什么 |
 | --- | --- | --- |
-| `hash_of_signed_message` | 对第一个字节是 `0x19` 的数据做 `keccak256`，除非 `data` 是一个哈希步骤，或是第一项为哈希步骤的 `packed` 或 `abi` 步骤 | 必须写成 `eip712` 或 `eip191`，这样才会按它本来的样子显示 |
+| `hash_of_signed_message` | 对第一个字节是 `0x19` 的数据做 `keccak256`，或顶层 `packed` 的第一个字节是 `0x19`，除非这个字节来自哈希步骤：`data` 本身是哈希步骤，或是第一项为哈希步骤的 `packed` 或 `abi` 步骤 | 必须写成 `eip712` 或 `eip191`，这样才会按它本来的样子显示 |
 | `bad_operation` | 执行的 `operation` 既不是 0（call）也不是 1（delegatecall） | |
 | `delegatecall_target` | delegatecall 的目标不在下面的名单里 | delegatecall 把账户交给那个地址上的代码 |
 | `delegatecall_data` | delegatecall 的 `data` 不是格式正确的 `multiSend(bytes)` | 页面必须能读出每一项 |
@@ -205,16 +214,27 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 
 对同一次执行，各条规则按表中的顺序检查。没有任何一项的批量是格式正确的。批量规则适用于页面读到的每一个 `multiSend(bytes)`，包括以普通调用方式到达的。
 
-页面不认得的 calldata 会完整显示，不适用任何规则。
+**创建账户。** 在 `SafeOp` 里，`initCode` 按「工厂地址（20 字节）‖ calldata」来读。calldata 是 `createProxyWithNonce(address,bytes,uint256)`，且它的初始化数据是 `setup(address[],uint256,address,bytes,address,address,uint256,address)` 时，页面把它解码、排在最前面显示，并要求多确认一次，因为它决定了谁控制这个账户。`setup` 运行的内容可以是 delegatecall：`delegatecall_*` 这几条规则在它里面不适用，`bad_operation` 仍然适用。其他形式的 `initCode` 按字节显示。
 
-认得的调用若改变账户的控制权，标为**危险**：`addOwnerWithThreshold`、`removeOwner`、`swapOwner`、`changeThreshold`、`enableModule`、`disableModule`、`setGuard`、`setFallbackHandler`。
+认得的调用若改变账户的控制权，标为**危险**：
 
-页面接受的 delegatecall 目标 —— 这是页面唯一依赖地址的地方：
+| 账户 | 调用 |
+| --- | --- |
+| Safe | `addOwnerWithThreshold`、`removeOwner`、`swapOwner`、`changeThreshold`、`enableModule`、`disableModule`、`setGuard`、`setModuleGuard`、`setFallbackHandler` |
+| Coinbase Smart Wallet | `addOwnerPublicKey`、`addOwnerAddress`、`removeOwnerAtIndex`、`removeLastOwner` |
+| 可升级的账户 | `upgradeTo`、`upgradeToAndCall` |
+| ERC-7579 | `installModule`、`uninstallModule` |
+
+页面接受的 delegatecall 目标 —— 这是页面唯一依赖地址的地方。出了新的 MultiSend，就需要发布新版本的页面：
 
 | 合约 | 地址 |
 | --- | --- |
-| MultiSend | `0x38869bf66a61cf6bdb996a6ae40d5853fd43b526` |
-| MultiSendCallOnly | `0x9641d764fc13c8b624c04430c7356c1c7c8102e2` |
+| MultiSend 1.4.1 | `0x38869bf66a61cf6bdb996a6ae40d5853fd43b526` |
+| MultiSendCallOnly 1.4.1 | `0x9641d764fc13c8b624c04430c7356c1c7c8102e2` |
+| MultiSend 1.5.0 | `0x218543288004cd07832472d464648173c77d7eb7` |
+| MultiSendCallOnly 1.5.0 | `0xa83c336b20401af773b6219ba5027174338d1836` |
+
+**这些规则管不到的地方。** 它们保护的是页面认得的东西。任何账户都可以用本页面签名，因为配方说明了它的挑战码怎么算；但对页面不认得的 calldata，页面只显示字节，把名字当作声明，什么都不拒绝。`no_expiry`、手续费和过期时间只从 `SafeOp` 里读。
 
 ## 6. 答复
 

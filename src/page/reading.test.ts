@@ -1,12 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { analyse, type RecipeView } from "../core/index.ts";
 import policy from "../../vectors/policy.json" with { type: "json" };
 import recipes from "../../vectors/recipes.json" with { type: "json" };
-import { pickStrings } from "./i18n.ts";
-import { allLines, callValues, type Eip712Step, fill, functionName, type Line, maxFee, plainTime, readingOf, treeIsSubstance, unreadCalls } from "./reading.ts";
-import { countValues } from "./view-model.ts";
+import { allLines, callValues, type Eip712Step, fill, functionName, hexGroups, type Line, maxFee, plainTime, readingOf, shownLines, treeIsSubstance, unreadCalls } from "./reading.ts";
+import { countValues, needsAcknowledgement } from "./view-model.ts";
 
-const vectors = [...(recipes as { name: string; recipe: unknown }[]), ...(policy as { name: string; recipe: unknown }[])];
+/** The round-2 vectors, when present (vectors/ is written apart from this code). */
+const optional = (file: string): { name: string; recipe: unknown }[] => {
+  const path = join(import.meta.dir, "..", "..", "vectors", file);
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : [];
+};
+const vectors = [...(recipes as { name: string; recipe: unknown }[]), ...(policy as { name: string; recipe: unknown }[]), ...optional("policy2.json"), ...optional("accounts.json")];
 const view = (name: string): RecipeView => analyse(vectors.find((v) => v.name === name)!.recipe).view;
 const accepted = vectors.flatMap((v) => {
   try {
@@ -78,8 +84,29 @@ describe("the substance behind the wrappers", () => {
     expect(line.extra.map((f) => f.name?.text)).toEqual(["safeTxGas", "baseGas", "gasPrice", "gasToken", "refundReceiver", "signatures"]);
   });
 
-  test("an undeployed account: the SafeOp also deploys it", () => {
-    expect(readingOf(view("vela/safeop-undeployed-with-initcode")).deploys).toMatchObject({ opaque: true });
+  test("an undeployed account: the SafeOp creates it first, and the page reads who controls it", () => {
+    const v = view("vela/safeop-undeployed-with-initcode");
+    const r = readingOf(v);
+    expect(r.deploys).toBeNull();
+    expect(r.creation).toMatchObject({
+      factory: "0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec67",
+      singleton: "0x29fcb43b46531bca003ddc8fcb67ffe91900c762",
+      owners: ["0x94a4f6affbd8975951142c3999aeab7ecee555c2"],
+      threshold: "1",
+      fallbackHandler: "0x75cf11467937ce3f2f357ce24ffc3dbf8fd5c226",
+      payment: null,
+    });
+    // setup delegatecalls MultiSend, whose two entries are delegatecalls the page cannot read: opaque, from the literal.
+    const setup = r.creation!.setup!;
+    expect(setup).toMatchObject({ kind: "batch", delegate: true, to: "0x38869bf66a61cf6bdb996a6ae40d5853fd43b526" });
+    if (setup.kind !== "batch") return;
+    expect(setup.entries.map((e) => [e.kind, e.kind === "unread" && e.delegate, e.kind === "unread" && e.opaque])).toEqual([
+      ["unread", true, true],
+      ["unread", true, true],
+    ]);
+    expect(v.findings.map((f) => f.kind)).toEqual(["creation"]);
+    expect(v.opaque).toBe(2);
+    expect(unreadCalls(shownLines(r))).toBe(0);
   });
 
   test("a multisig approval: SafeMessage, then the SafeTx inside, then its execution", () => {
@@ -128,23 +155,14 @@ describe("the substance behind the wrappers", () => {
     expect(readingOf(view("eip712/spec-mail-example")).substance.kind).toBe("typed");
   });
 
-  test("every accepted vector can be read; every recognised call has words in both languages", () => {
-    const en = pickStrings("en");
-    const zh = pickStrings("zh");
+  test("every accepted vector can be read; every dangerous finding is a dangerous line", () => {
     for (const { name, view: v } of accepted) {
       const r = readingOf(v);
       if (r.substance.kind !== "actions") continue;
-      const lines = allLines(r.substance.lines);
-      // Every dangerous finding shows as a dangerous line on the first screen.
-      expect(`${name}: ${lines.filter((l) => l.kind === "call" && l.call.dangerous === true).length}`).toBe(`${name}: ${v.findings.length}`);
-      for (const line of lines) {
-        if (line.kind !== "call" || line.call.function.source !== "page") continue;
-        for (const s of [en, zh]) {
-          const template = s.calls[functionName(line.call)];
-          expect(`${name}: ${functionName(line.call)} ${template === undefined ? "no words" : "ok"}`).toBe(`${name}: ${functionName(line.call)} ok`);
-          expect(() => fill(template!, { token: "x", account: "x", ...callValues(line) })).not.toThrow();
-        }
-      }
+      const lines = allLines(shownLines(r));
+      const dangerous = v.findings.filter((f) => f.kind === "dangerous").length;
+      expect(`${name}: ${lines.filter((l) => l.kind === "call" && l.call.dangerous === true).length}`).toBe(`${name}: ${dangerous}`);
+      expect(`${name}: ${r.creation !== null}`).toBe(`${name}: ${v.findings.some((f) => f.kind === "creation")}`);
     }
   });
 
@@ -190,26 +208,119 @@ describe("the SafeOp fee", () => {
 
 describe("plain words", () => {
   test("fill puts values in their places and refuses a gap", () => {
-    expect(fill("Send {value} wei to {to}", { value: "5", to: "0xab" })).toEqual([{ text: "Send " }, { value: "5" }, { text: " wei to " }, { value: "0xab" }]);
-    expect(fill("{a}{b}", { a: "1", b: "2" })).toEqual([{ value: "1" }, { value: "2" }]);
+    expect(fill("Send {value} wei to {to}", { value: "5", to: "0xab" })).toEqual([
+      { text: "Send " },
+      { value: "5", slot: "value" },
+      { text: " wei to " },
+      { value: "0xab", slot: "to" },
+    ]);
+    expect(fill("{a}{b}", { a: "1", b: "2" })).toEqual([{ value: "1", slot: "a" }, { value: "2", slot: "b" }]);
     expect(() => fill("to {to}", {})).toThrow();
   });
 
-  test("every template of both languages has the same placeholders", () => {
-    const en = pickStrings("en");
-    const zh = pickStrings("zh");
-    const holes = (t: string) => [...t.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]).sort();
-    for (const key of Object.keys(en.calls)) {
-      expect(`${key} ${holes(zh.calls[key]!)}`).toBe(`${key} ${holes(en.calls[key]!)}`);
-    }
-    for (const key of ["otherCall", "send", "unread", "unreadNoTarget", "withValue", "batchDelegate", "batchCall", "accountExecutes", "refund"] as const) {
-      expect(`${key} ${holes(zh[key])}`).toBe(`${key} ${holes(en[key])}`);
-    }
+  test("an address is set in groups of four, nothing left out", () => {
+    const address = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+    const groups = hexGroups(address);
+    expect(groups).toEqual(["0x8335", "89fc", "d6ed", "b6e0", "8f4c", "7c32", "d4f7", "1b54", "bda0", "2913"]);
+    expect(groups.join("")).toBe(address);
+    const hash = `0x${"ab".repeat(32)}`;
+    expect(hexGroups(hash).join("")).toBe(hash);
+    expect(hexGroups(hash)).toHaveLength(16);
+    // Short hex, decimals and odd lengths are left as they are; an odd tail is its own short group.
+    expect(hexGroups("0xabcd")).toEqual(["0xabcd"]);
+    expect(hexGroups("25000000")).toEqual(["25000000"]);
+    expect(hexGroups("0x1234567890abc").join("")).toBe("0x1234567890abc");
   });
 
   test("UTC times read plainly", () => {
     expect(plainTime("2027-01-15T08:30:00Z")).toBe("2027-01-15 08:30 UTC");
     expect(plainTime("1970-01-01T00:00:01Z")).toBe("1970-01-01 00:00:01 UTC");
     expect(plainTime("8921556-12-07T10:44:15Z")).toBe("8921556-12-07 10:44:15 UTC");
+  });
+});
+
+describe("other accounts, and calls found inside a hash", () => {
+  const ACCOUNT = "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe";
+  const TOKEN = "0xe91d153e0b41518a2ce8dd3d7944fa863463a97d";
+  const BOB = "0x2222222222222222222222222222222222222222";
+  const CAROL = "0x3333333333333333333333333333333333333333";
+  const MULTI_SEND = "0x38869bf66a61cf6bdb996a6ae40d5853fd43b526";
+  const transfer = (amount: string) => ({ op: "call", function: "transfer(address,uint256)", args: [BOB, amount] });
+  const keccak = (data: unknown) => ({ op: "keccak256", data });
+  /** A v0.6 userOpHash around `callData`, as the account vectors write it. */
+  const userOp = (callData: unknown) =>
+    keccak({
+      op: "abi",
+      items: [
+        { type: "bytes32", value: keccak({ op: "abi", items: [{ type: "address", value: ACCOUNT, name: "sender" }, { type: "uint256", value: "1", name: "nonce" }, { type: "bytes32", value: keccak(callData), name: "callData" }] }), name: "userOp" },
+        { type: "address", value: "0x5ff137d4b0fdcd49dca30c7cf57e578a026d2789", name: "entryPoint" },
+        { type: "uint256", value: "100", name: "chainId" },
+      ],
+    });
+  const kernel = (mode: string, items: unknown[]) => ({ op: "call", function: "execute(bytes32,bytes)", args: [mode, { op: "packed", items }] });
+  const read = (recipe: unknown) => {
+    const v = analyse(recipe).view;
+    return { v, r: readingOf(v) };
+  };
+
+  test("a Coinbase Smart Wallet execute inside a userOpHash: the inner call is the line", () => {
+    const { v, r } = read(userOp({ op: "call", function: "execute(address,uint256,bytes)", args: [TOKEN, "0", transfer("7")] }));
+    expect(r.substance).toMatchObject({ kind: "actions", found: true });
+    if (r.substance.kind !== "actions") return;
+    expect(kinds(r.substance.lines)).toEqual(["call transfer"]);
+    expect(r.substance.lines[0]).toMatchObject({ to: TOKEN });
+    expect(treeIsSubstance(v, r)).toBe(false);
+    expect(r.fee).toBeNull();
+    expect(r.expiry).toBeNull();
+  });
+
+  test("executeBatch: the account's own batch, each call a line", () => {
+    const { r } = read(userOp({ op: "call", function: "executeBatch((address,uint256,bytes)[])", args: [[[TOKEN, "0", transfer("1")], [CAROL, "5", "0x"]]] }));
+    if (r.substance.kind !== "actions") throw new Error("not actions");
+    const batch = r.substance.lines[0]!;
+    expect(batch).toMatchObject({ kind: "batch", own: true, delegate: false });
+    if (batch.kind !== "batch") return;
+    expect(kinds(batch.entries)).toEqual(["call transfer", "send"]);
+  });
+
+  test("Kernel: a single call, and a delegatecall to MultiSend shown as the Safe batch is", () => {
+    const kernelSingle = read(userOp(kernel(`0x${"00".repeat(32)}`, [{ type: "address", value: TOKEN }, { type: "uint256", value: "0" }, { type: "bytes", value: transfer("3") }])));
+    const single = kernelSingle.r;
+    if (single.substance.kind !== "actions") throw new Error("not actions");
+    expect(kinds(single.substance.lines)).toEqual(["call transfer"]);
+    // Its mode word is read in full: nothing to acknowledge.
+    expect(needsAcknowledgement(kernelSingle.v) || unreadCalls(shownLines(single)) > 0).toBe(false);
+    const ms = { op: "call", function: "multiSend(bytes)", args: [{ op: "packed", items: [{ type: "uint8", value: "0" }, { type: "address", value: TOKEN }, { type: "uint256", value: "0" }, { type: "bytes", value: transfer("4"), lengthPrefix: "uint256" }] }] };
+    const delegated = read(userOp(kernel(`0xff${"00".repeat(31)}`, [{ type: "address", value: MULTI_SEND }, { type: "bytes", value: ms }]))).r;
+    if (delegated.substance.kind !== "actions") throw new Error("not actions");
+    expect(delegated.substance.lines[0]).toMatchObject({ kind: "batch", delegate: true, to: MULTI_SEND });
+  });
+
+  test("an ERC-7579 call type the page does not read is a call it cannot read, and is counted", () => {
+    const { r } = read(userOp(kernel(`0xfe${"00".repeat(31)}`, [{ type: "address", value: TOKEN }, { type: "bytes", value: transfer("3") }])));
+    if (r.substance.kind !== "actions") throw new Error("not actions");
+    expect(r.substance.lines).toEqual([{ kind: "unread", to: null, value: null, bytes: 196, opaque: false }]);
+    expect(unreadCalls(r.substance.lines)).toBe(1);
+  });
+
+  test("a dangerous call inside a hash is a line too", () => {
+    const addOwner = { op: "call", function: "addOwnerAddress(address)", args: [CAROL] };
+    const { v, r } = read(userOp({ op: "call", function: "executeWithoutChainIdValidation(bytes[])", args: [[addOwner]] }));
+    if (r.substance.kind !== "actions") throw new Error("not actions");
+    expect(r.substance.lines.map((l) => l.kind === "call" && l.call.dangerous)).toEqual([true]);
+    expect(v.findings.map((f) => f.kind)).toEqual(["dangerous"]);
+  });
+
+  test("a Daimo-style packed challenge: the calls inside the userOpHash it holds", () => {
+    const { v, r } = read({ op: "packed", items: [{ type: "uint48", value: "1800001800", name: "validUntil" }, { type: "bytes32", value: userOp({ op: "call", function: "executeBatch((address,uint256,bytes)[])", args: [[[TOKEN, "0", transfer("1")]]] }), name: "userOpHash" }] });
+    expect(v.root.bytes).toBe(38);
+    if (r.substance.kind !== "actions") throw new Error("not actions");
+    expect(r.substance.lines[0]).toMatchObject({ kind: "batch", own: true });
+  });
+
+  test("nothing found: the tree is still the substance", () => {
+    const { v, r } = read(userOp({ op: "call", function: "deposit(uint256)", args: ["1"] }));
+    expect(r.substance.kind).toBe("values");
+    expect(treeIsSubstance(v, r)).toBe(true);
   });
 });

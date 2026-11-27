@@ -449,10 +449,25 @@ describe("op", () => {
     expectCode({ ...step, output: "preimage" }, "malformed", "top_preimage");
   });
 
-  test("the top step must be eip712, eip191, keccak256 or sha256", () => {
+  test("the top step must be eip712, eip191, keccak256, sha256, text or packed", () => {
     expectCode({ op: "call", function: "f()", args: [] }, "malformed", "bad_top_op");
     expectCode({ op: "abi", items: [] }, "malformed", "bad_top_op");
-    expectCode({ op: "packed", items: [] }, "malformed", "bad_top_op");
+  });
+
+  test("packed at the top is the challenge itself: 1 to 1024 bytes, never 32", () => {
+    // Daimo: abi.encodePacked(uint48 validUntil, bytes32 userOpHash), 38 bytes.
+    const daimo = { op: "packed", items: [{ type: "uint48", value: "1800001800" }, { type: "bytes32", value: { op: "keccak256", data: "0x" } }] };
+    expect(bytesToHex(evaluate(daimo))).toBe("0x00006b49d908c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470");
+    expectCode({ op: "packed", items: [] }, "malformed", "bad_packed_length");
+    expectCode({ op: "packed", items: [{ type: "bytes32", value: `0x${"11".repeat(32)}` }] }, "malformed", "bad_packed_length");
+    expectCode({ op: "packed", items: [{ type: "uint128", value: "1" }, { type: "uint128", value: "2" }] }, "malformed", "bad_packed_length");
+    expectCode({ op: "packed", items: [{ type: "bytes", value: `0x${"00".repeat(1025)}` }] }, "malformed", "bad_packed_length");
+    expect(evaluate({ op: "packed", items: [{ type: "bytes", value: `0x${"00".repeat(1024)}` }] }).length).toBe(1024);
+    expect(evaluate({ op: "packed", items: [{ type: "bytes31", value: `0x${"00".repeat(31)}` }] }).length).toBe(31);
+    expect(evaluate({ op: "packed", items: [{ type: "bytes1", value: "0x01" }] }).length).toBe(1);
+    // Nested, packed is unchanged: 32 bytes and empty results are fine there.
+    expect(evaluate({ op: "keccak256", data: { op: "packed", items: [] } }).length).toBe(32);
+    expect(() => evaluate({ op: "keccak256", data: { op: "packed", items: [{ type: "bytes32", value: `0x${"11".repeat(32)}` }] } })).not.toThrow();
   });
 });
 

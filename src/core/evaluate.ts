@@ -30,9 +30,12 @@ const STEP_FIELDS: Record<Op, { required: string[]; optional: string[] }> = {
 };
 
 /** SPEC §3.1: the top step MUST be one of these. */
-const TOP_OPS: readonly Op[] = ["eip712", "eip191", "keccak256", "sha256", "text"];
+const TOP_OPS: readonly Op[] = ["eip712", "eip191", "keccak256", "sha256", "text", "packed"];
 
-/** SPEC §3.1: a `text` challenge is 1 to 1024 bytes and never 32 bytes, the length of a hash. */
+/**
+ * SPEC §3.1: a challenge that is not a hash (`text`, or `packed` at the top) is 1 to 1024 bytes
+ * and never 32 bytes, the length of a hash: a challenge that long is always built from visible parts.
+ */
 export const MAX_TEXT_BYTES = 1024;
 export const HASH_BYTES = 32;
 
@@ -178,14 +181,19 @@ function evaluateAbi(step: JsonObject, child: StepEvaluator): Uint8Array {
   );
 }
 
-function evaluatePacked(step: JsonObject, child: StepEvaluator): Uint8Array {
+function evaluatePacked(step: JsonObject, level: number, child: StepEvaluator): Uint8Array {
   const items = parseItems(step.items, true);
   const packedItems: PackedItem[] = items.map((item) => ({
     type: item.type,
     value: resolveAbiValue(item.type, item.json, child),
     lengthPrefix: item.lengthPrefix,
   }));
-  return abiEncodePacked(packedItems);
+  const bytes = abiEncodePacked(packedItems);
+  // At the top the result is the challenge itself, which is not a hash: the rule of `text`.
+  if (level === 1 && (bytes.length === 0 || bytes.length > MAX_TEXT_BYTES || bytes.length === HASH_BYTES)) {
+    throw malformed("bad_packed_length");
+  }
+  return bytes;
 }
 
 // ---- the tree walk ----
@@ -218,7 +226,7 @@ function evaluateOp(op: Op, step: JsonObject, level: number, child: StepEvaluato
     case "abi":
       return evaluateAbi(step, child);
     case "packed":
-      return evaluatePacked(step, child);
+      return evaluatePacked(step, level, child);
     case "keccak256":
       return keccak256(resolveBytes(step.data, child));
     case "sha256":

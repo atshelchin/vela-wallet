@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { analyse } from "./analyse.ts";
+import { analyse, challengeFingerprint } from "./analyse.ts";
 import { bytesToHex } from "./bytes.ts";
 import { RecipeError } from "./errors.ts";
 import { evaluate } from "./evaluate.ts";
@@ -405,6 +405,33 @@ describe("opaque values (SPEC §4.3)", () => {
   });
 });
 
+describe("the fingerprint (SPEC §4)", () => {
+  test("a hash challenge: its first 4 bytes", () => {
+    for (const recipe of [safeMessage("0x01"), keccakOf("0x"), { op: "sha256", data: "0x" }, { op: "eip191", message: "0x48656c6c6f" }]) {
+      const v = view(recipe);
+      expect(v.fingerprintOf).toBe("challenge");
+      expect(v.fingerprint).toBe(v.challenge.slice(2, 10));
+    }
+    expect(view(keccakOf("0x")).fingerprint).toBe("c5d24601");
+  });
+
+  test("a text or packed challenge: the first 4 bytes of its SHA-256", () => {
+    const text = view({ op: "text", text: "vela-signin-1700000000000-0123456789abcdef" });
+    expect(text.fingerprintOf).toBe("sha256");
+    expect(text.challenge.slice(2, 10)).toBe("76656c61");
+    expect(text.fingerprint).toBe(bytesToHex(evaluate({ op: "sha256", data: text.challenge })).slice(2, 10));
+    const packed = view({ op: "packed", items: [{ type: "uint48", value: "1800001800" }, { type: "bytes32", value: keccakOf("0x") }] });
+    expect(packed.fingerprintOf).toBe("sha256");
+    expect(packed.fingerprint).toBe(bytesToHex(evaluate({ op: "sha256", data: packed.challenge })).slice(2, 10));
+    expect(packed.fingerprint).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  test("challengeFingerprint is the same rule, for an explainer", () => {
+    expect(challengeFingerprint("keccak256", new Uint8Array([1, 2, 3, 4, 5]))).toEqual({ fingerprint: "01020304", fingerprintOf: "challenge" });
+    expect(challengeFingerprint("text", new Uint8Array())).toEqual({ fingerprint: "e3b0c442", fingerprintOf: "sha256" });
+  });
+});
+
 describe("the view model", () => {
   test("is plain JSON", () => {
     const result = view(safeOp(executeUserOp(MULTI_SEND, multiSend([{ op: "0", to: TOKEN, data: transfer() }]), "1")));
@@ -453,3 +480,204 @@ describe("the view model", () => {
 // The SPEC §5 entries of vectors/recipes.json (not in vectors.test.ts, which leaves them as todo).
 const RECIPES = join(import.meta.dir, "..", "..", "vectors", "recipes.json");
 
+
+// ---- account creation, read from the bytes of a SafeOp's initCode, however it is written ----
+
+describe("account creation (SPEC §5)", () => {
+  const FACTORY = "0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec67";
+  const SINGLETON = "0x29fcb43b46531bca003ddc8fcb67ffe91900c762";
+  const MODULE_SETUP = "0x2dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47";
+  const SIGNER = "0x94a4f6affbd8975951142c3999aeab7ecee555c2";
+  const MODULE = "0x75cf11467937ce3f2f357ce24ffc3dbf8fd5c226";
+  const SETUP = "setup(address[],uint256,address,bytes,address,address,uint256,address)";
+  const CREATE = "createProxyWithNonce(address,bytes,uint256)";
+
+  const enableModules = { op: "call", function: "enableModules(address[])", args: [[MODULE]] };
+  const configure = { op: "call", function: "configure((uint256,uint256,uint176))", args: [["1", "2", "256"]] };
+  const resultOf = (step: unknown): string => {
+    const results = new Map<object, Uint8Array>();
+    evaluate(keccakOf(step), (s, r) => results.set(s, r));
+    return bytesToHex(results.get(step as object)!);
+  };
+  const batch = (entry: unknown = configure) =>
+    multiSend([
+      { op: "1", to: MODULE_SETUP, data: enableModules },
+      { op: "1", to: SIGNER, data: entry },
+    ]);
+  const setup = (data: unknown) => ({ op: "call", function: SETUP, args: [[SIGNER], "1", MULTI_SEND, data, MODULE, ZERO, "0", ZERO] });
+  const proxy = (initializer: unknown) => ({ op: "call", function: CREATE, args: [SINGLETON, initializer, "7"] });
+  const initCode = (factoryCall: unknown) => ({ op: "packed", items: [{ type: "address", value: FACTORY }, { type: "bytes", value: factoryCall }] });
+  const withInitCode = (code: unknown) => {
+    const recipe = safeOp(executeUserOp(BOB, "0x", "0")) as { message: Record<string, unknown> };
+    recipe.message.initCode = code;
+    return recipe;
+  };
+
+  /** The same initCode in several forms, from all visible steps to one literal. */
+  function forms(entry: unknown = configure) {
+    const stepsSetup = setup(batch(entry));
+    const allSteps = initCode(proxy(stepsSetup));
+    return {
+      allSteps,
+      setupDataLiteral: initCode(proxy(setup(resultOf(batch(entry))))),
+      setupLiteral: initCode(proxy(resultOf(stepsSetup))),
+      factoryCallLiteral: initCode(resultOf(proxy(stepsSetup))),
+      literal: resultOf(allSteps),
+    };
+  }
+  const outcome = (recipe: unknown) => {
+    try {
+      const { view, challenge } = analyse(recipe);
+      return { challenge: bytesToHex(challenge), findings: view.findings, opaque: view.opaque };
+    } catch (error) {
+      return { refused: (error as RecipeError).reason };
+    }
+  };
+
+  test("the same creation, however written: same challenge, same finding, accepted", () => {
+    const results = Object.entries(forms()).map(([name, code]) => [name, outcome(withInitCode(code))] as const);
+    const first = results[0]![1];
+    expect("findings" in first && first.findings).toEqual([{ kind: "creation", function: CREATE, path: "/message/items/2/value/decoded" }]);
+    for (const [, result] of results) {
+      expect(result).toMatchObject({ challenge: (first as { challenge: string }).challenge, findings: (first as { findings: unknown }).findings });
+    }
+  });
+
+  test("same opaque count whenever the unreadable parts are literals; visible steps are not opaque", () => {
+    // enableModules and configure, which the page does not recognise, are inside a literal in every form but the first.
+    const opaque = Object.fromEntries(Object.entries(forms()).map(([name, code]) => [name, outcome(withInitCode(code)).opaque]));
+    expect(opaque).toEqual({ allSteps: 0, setupDataLiteral: 2, setupLiteral: 2, factoryCallLiteral: 2, literal: 2 });
+    // Written as steps down to the batch, with the two unread entries as literals: 2 as well.
+    const literalData = initCode(proxy(setup(multiSend([
+      { op: "1", to: MODULE_SETUP, data: resultOf(enableModules) },
+      { op: "1", to: SIGNER, data: resultOf(configure) },
+    ]))));
+    expect(outcome(withInitCode(literalData)).opaque).toBe(2);
+  });
+
+  test("a refusal inside the setup batch is the same in every form", () => {
+    // An entry whose data is an account call that delegatecalls an unlisted address.
+    const bad = executeUserOp(CAROL, multiSend([]), "1");
+    for (const code of Object.values(forms(bad))) {
+      expect(outcome(withInitCode(code))).toEqual({ refused: "delegatecall_target" });
+    }
+  });
+
+  test("delegatecall rules still apply to the SafeOp's own callData", () => {
+    const recipe = withInitCode(forms().literal) as { message: Record<string, unknown> };
+    recipe.message.callData = executeUserOp(MULTI_SEND, batch(), "1");
+    expect(refusal(recipe)).toBe("delegatecall_target");
+  });
+
+  test("the parts are read in place: names are page facts inside the creation, claims outside", () => {
+    const root = view(withInitCode(forms().allSteps)).root;
+    const code = fieldOf(messageOf(root).items, "initCode") as Step<"packed">;
+    expect(code.decoded!.creation).toEqual({ factory: FACTORY });
+    const factoryCall = code.items[1]!.value as Step<"call">;
+    expect(factoryCall.function).toEqual({ text: CREATE, source: "page" });
+    expect(factoryCall.decoded).toBeUndefined();
+    expect((factoryCall.args[1]!.value as Step<"call">).function).toEqual({ text: SETUP, source: "page" });
+    const outside = view(safeMessage(proxy(setup("0x")))).root;
+    expect((fieldOf(messageOf(outside).items, "message") as Step<"call">).function.source).toBe("requester");
+  });
+
+  test("empty initCode: nothing; an initCode that is not a Safe creation is shown as before", () => {
+    expect(view(withInitCode("0x")).findings).toEqual([]);
+    const coinbase = { op: "packed", items: [{ type: "address", value: FACTORY }, { type: "bytes", value: { op: "call", function: "createAccount(bytes[],uint256)", args: [["0x1234"], "0"] } }] };
+    expect(outcome(withInitCode(coinbase))).toMatchObject({ findings: [], opaque: 0 });
+    expect(outcome(withInitCode(resultOf(coinbase)))).toMatchObject({ findings: [], opaque: 1 });
+    // A creation in a SafeMessage or a SafeTx is not read as one.
+    expect(view(safeMessage(forms().literal)).findings).toEqual([]);
+  });
+
+  test("the view stays plain JSON", () => {
+    const result = view(withInitCode(forms().setupLiteral));
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+  });
+});
+
+describe("a packed challenge (SPEC §3.1)", () => {
+  test("hash_of_signed_message: refused when it starts 0x19, unless its first item is a hash step", () => {
+    // An EIP-712 preimage rebuilt by hand: 0x1901 ‖ domain separator ‖ struct hash.
+    const preimage = { op: "packed", items: [{ type: "bytes2", value: "0x1901" }, { type: "bytes32", value: `0x${"11".repeat(32)}` }, { type: "bytes32", value: `0x${"22".repeat(32)}` }] };
+    expect(refusal(preimage)).toBe("hash_of_signed_message");
+    expect(refusal({ op: "packed", items: [{ type: "uint8", value: "25" }, { type: "uint48", value: "1" }] })).toBe("hash_of_signed_message");
+    expect(refusal({ op: "packed", items: [{ type: "bytes", value: "0x1945" }] })).toBe("hash_of_signed_message");
+    // Not refused: another first byte, or a hash step first whose result happens to start 0x19.
+    expect(() => analyse({ op: "packed", items: [{ type: "uint8", value: "24" }, { type: "uint48", value: "1" }] })).not.toThrow();
+    let hashStep: unknown;
+    for (let n = 0; hashStep === undefined; n++) {
+      const candidate = keccakOf(`0x${n.toString(16).padStart(8, "0")}`);
+      if (evaluate(candidate)[0] === 0x19) hashStep = candidate;
+    }
+    expect(() => analyse({ op: "packed", items: [{ type: "bytes32", value: hashStep }, { type: "uint48", value: "1" }] })).not.toThrow();
+    // The same bytes with the hash given as a literal are refused.
+    const literal = bytesToHex(evaluate(hashStep));
+    expect(refusal({ op: "packed", items: [{ type: "bytes32", value: literal }, { type: "uint48", value: "1" }] })).toBe("hash_of_signed_message");
+  });
+
+  test("a text challenge starting U+0019 is not refused, and shows the character as a code point", () => {
+    const result = view({ op: "text", text: "\u0019Ethereum Signed Message:\n11Hello world" });
+    expect((result.root as Step<"text">).text).toBe("[U+0019]Ethereum Signed Message:\n11Hello world");
+  });
+
+  test("its inputs are read and the rules apply to them, as below any other step", () => {
+    const bad = executeUserOp(CAROL, multiSend([{ op: "0", to: TOKEN, data: transfer() }]), "1");
+    expect(refusal({ op: "packed", items: [{ type: "uint48", value: "1" }, { type: "bytes", value: bad }] })).toBe("delegatecall_target");
+    const ok = view({ op: "packed", items: [{ type: "uint48", value: "1" }, { type: "bytes", value: transfer() }] });
+    expect((ok.root as Step<"packed">).items[1]!.value).toMatchObject({ decoded: { function: { text: "transfer(address,uint256)" } } });
+  });
+
+  test("is shown as its values, with the calls inside read", () => {
+    const userOpHash = keccakOf({ op: "abi", items: [{ type: "bytes32", value: keccakOf({ op: "call", function: "executeBatch((address,uint256,bytes)[])", args: [[[TOKEN, "0", transfer()]]] }) }] });
+    const result = view({ op: "packed", items: [{ type: "uint48", value: "1800001800", name: "validUntil" }, { type: "bytes32", value: userOpHash, name: "userOpHash" }] });
+    expect(result.root.op).toBe("packed");
+    expect(result.root.bytes).toBe(38);
+    expect(result.opaque).toBe(0);
+    expect(JSON.stringify(result.root)).toContain('"function":{"text":"executeBatch((address,uint256,bytes)[])","source":"page"}');
+  });
+});
+
+describe("other account interfaces in recipes (SPEC §5)", () => {
+  const kernel = (mode: string, execution: unknown) => keccakOf({ op: "call", function: "execute(bytes32,bytes)", args: [mode, execution] });
+  const DELEGATE = `0xff${"00".repeat(31)}`;
+
+  test("a Kernel delegatecall to an unlisted address is refused, as a Safe one is", () => {
+    const takeOver = { op: "call", function: "takeOver(address)", args: [BOB] };
+    expect(refusal(kernel(DELEGATE, { op: "packed", items: [{ type: "address", value: CAROL }, { type: "bytes", value: takeOver }] }))).toBe("delegatecall_target");
+    const ok = kernel(DELEGATE, { op: "packed", items: [{ type: "address", value: MULTI_SEND }, { type: "bytes", value: multiSend([{ op: "0", to: TOKEN, data: transfer() }]) }] });
+    expect(() => analyse(ok)).not.toThrow();
+    // The mode word is a bytes32 literal the page reads in full (bytes 2–31 zero): not opaque.
+    expect(view(ok).opaque).toBe(0);
+  });
+
+  test("an ERC-7579 mode word is opaque only when it holds something the page does not read", () => {
+    const single = (mode: string) => kernel(mode, { op: "packed", items: [{ type: "address", value: TOKEN }, { type: "uint256", value: "0" }, { type: "bytes", value: transfer() }] });
+    expect(view(single(`0x${"00".repeat(32)}`)).opaque).toBe(0);
+    expect(view(single(`0x0001${"00".repeat(30)}`)).opaque).toBe(0);
+    expect(view(single(`0x0000${"00".repeat(4)}deadbeef${"00".repeat(22)}`)).opaque).toBe(1);
+    expect(view(single(`0x00${"00".repeat(30)}01`)).opaque).toBe(1);
+    // Inside a SafeOp's callData, written as steps, and as one literal: the same.
+    const step = { op: "call", function: "execute(bytes32,bytes)", args: [`0x${"00".repeat(32)}`, { op: "packed", items: [{ type: "address", value: TOKEN }, { type: "uint256", value: "0" }, { type: "bytes", value: transfer() }] }] };
+    expect(view(safeOp(step)).opaque).toBe(0);
+    const results = new Map<object, Uint8Array>();
+    evaluate(keccakOf(step), (s, r) => results.set(s, r));
+    expect(view(safeOp(bytesToHex(results.get(step)!))).opaque).toBe(0);
+    // A bytes32 literal elsewhere with the same bytes is still opaque.
+    expect(view(keccakOf({ op: "abi", items: [{ type: "bytes32", value: `0x${"00".repeat(32)}` }] })).opaque).toBe(1);
+  });
+
+  test("a dangerous call of another account is found at any depth", () => {
+    const addOwner = { op: "call", function: "addOwnerPublicKey(bytes32,bytes32)", args: [`0x${"11".repeat(32)}`, `0x${"22".repeat(32)}`] };
+    const result = view(keccakOf({ op: "call", function: "execute(address,uint256,bytes)", args: [ACCOUNT, "0", addOwner] }));
+    expect(result.findings.map((f) => `${f.kind} ${f.function}`)).toEqual(["dangerous addOwnerPublicKey(bytes32,bytes32)"]);
+    expect(result.opaque).toBe(2);
+    // The same calldata as one literal: same finding, same opaque count.
+    const results = new Map<object, Uint8Array>();
+    const step = { op: "call", function: "execute(address,uint256,bytes)", args: [ACCOUNT, "0", addOwner] };
+    evaluate(keccakOf(step), (s, r) => results.set(s, r));
+    const literal = view(keccakOf(bytesToHex(results.get(step)!)));
+    expect(literal.findings.map((f) => f.function)).toEqual(["addOwnerPublicKey(bytes32,bytes32)"]);
+    expect(literal.opaque).toBe(2);
+  });
+});

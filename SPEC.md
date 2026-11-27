@@ -108,8 +108,8 @@ A recipe is a tree. Leaves are values; nodes are steps. A value has a Solidity A
 
 - A step may stand in place of a `bytes` value, of a `bytesN` value when its result is N bytes long, or of a `uint256` value when its result is 32 bytes long.
 - An item is `{ "type", "value", "name" }`; `name` is optional. A `packed` item of type `bytes` MAY add `"lengthPrefix": "uint256"`.
-- The top step MUST be `eip712` (with `output` absent or `"hash"`), `eip191`, `keccak256`, `sha256` or `text`.
-- `text` is for challenges that are not hashes, such as a sign-in nonce. It is allowed at the top only, is 1 to 1024 bytes long, and is **never 32 bytes**: a challenge the length of a hash is always built from visible parts.
+- The top step MUST be `eip712` (with `output` absent or `"hash"`), `eip191`, `keccak256`, `sha256`, `text` or `packed`.
+- `text` and a top `packed` are for challenges that are not hashes, such as a sign-in nonce or an account's own packed structure. Each is 1 to 1024 bytes long and **never 32 bytes**: a challenge the length of a hash is always built from visible parts. `text` is allowed at the top only.
 - Integers are decimal strings without sign or leading zeros (`-` for a negative `intN`). A JSON number is not an integer value.
 - At most 32 levels of steps (the top step is level 1), 4096 steps in all, and 32 levels of nesting inside a type or a value.
 
@@ -138,26 +138,33 @@ The contract that verifies the signature decides which challenge is valid. The p
 
 ## 4. What the page shows
 
-1. **Every value of the recipe**, with its type. Long values MAY be folded but MUST be reachable, and the page says how many are folded.
-2. **Every name with its source:**
+**The first screen** holds only what the decision needs:
 
-   | Source | Kind | Example | Why |
-   | --- | --- | --- | --- |
-   | Signed | Fact | EIP-712 type names, field names, domain | Hashed into the challenge. A changed name gives a signature the contract rejects |
-   | Page | Fact | "ERC-20 transfer: token 0x… → 0x…, amount 1000000000" for a shape the page recognises. Symbol and decimals are not signed, so they are claims | Computed by the page from the values |
-   | Requester | Claim | `name`, `names`, `claims`, an unrecognised `function` name | Cannot be checked |
+1. **Who asks** — a fact when the browser verified it, a claim otherwise — and where the answer goes when that is somewhere else.
+2. **What is signed**, in plain words. The page looks through the wrappers it recognises (`SafeMessage`, `SafeOp`, `SafeTx`) and shows what is inside: each call, a message as text, typed data with its fields. One line gives the account, the chain and the expiry; for a `SafeOp`, also the highest network fee. An account creation (§5) comes first.
+3. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read.
+4. **What the requester says**, in a box of its own, marked as unverified and not signed.
+5. **The fingerprint**, a way to an explainer (§4.1), and the two buttons.
 
-3. **Opaque values, marked and counted.** A `bytes` literal over 4 bytes, or a `bytes32` literal, may hide content. The page marks it "opaque" and shows the count beside the confirm button. A literal the page can read is not opaque: calldata it recognises (§5, and ERC-20 `transfer`, `approve`, `transferFrom`) is shown decoded, and an `eip191` message that is printable UTF-8 is shown as text.
-4. **Invisible characters** as code points, e.g. `[U+202E]`. A `text` challenge is shown whole, as text.
-5. **Who asked and where the answer goes** — a fact when the browser verified it, a claim otherwise.
+On this screen a fact and a claim are told apart by where they stand: one box holds what the page read from what is signed, the other what the requester says.
 
-The page recognises shapes **by structure** (an EIP-712 type, a function selector), never by address. A recognised function name is a fact; any other function name is a claim, because a selector is only 4 bytes of the name's hash. A shape it does not recognise is still shown in full; its names are claims. A plain-words description is added to the full display and never replaces it.
+**Everything else is one step away**, under "All values": every value of the recipe with its type, and every name with its source. It states how many values it holds and how many are folded or opaque. Long values MAY be folded but MUST be reachable. When the page recognises nothing, "All values" is open.
 
-**The first screen** holds the substance and the two buttons. The page looks through the wrappers it recognises (`SafeMessage`, `SafeOp`, `SafeTx`) and shows what is inside: each call in plain words, a message as text, typed data with all its fields. For a `SafeOp` it adds two facts it computes: the highest network fee and when the signature expires. Everything else is one step away under "All values", which states how many values it holds and how many are folded or opaque. When the page recognises nothing, "All values" is open.
+| Source of a name | Kind | Example | Why |
+| --- | --- | --- | --- |
+| Signed | Fact | EIP-712 type names, field names, domain | Hashed into the challenge. A changed name gives a signature the contract rejects |
+| Page | Fact | A function the page recognises by its selector; "transfer 1000000000 of token 0x… to 0x…" | Computed by the page from the values |
+| Requester | Claim | `name`, `names`, `claims`, an unrecognised `function` name, a token symbol or decimals | Cannot be checked |
 
-A region of bytes is shown once. Where the page decoded it, the decoded reading comes first and the request's own form sits behind a disclosure.
+Rules for everything shown:
 
-**One extra acknowledgement** is required before signing when the request contains a dangerous call, an opaque value, or a call the page cannot read.
+- **Fingerprint.** Eight hex digits to compare with the wallet or the explainer: the first 4 bytes of the challenge, or of SHA-256(challenge) when the top step is `text` or `packed`.
+- **Opaque values are marked and counted.** A `bytes` literal over 4 bytes, or a `bytes32` literal, may hide content. A literal the page can read is not opaque: calldata it recognises (§5, and ERC-20 `transfer`, `approve`, `transferFrom`), a `SafeOp` `initCode` that creates the account, an ERC-7579 `mode` whose bytes 2–31 are zero, and an `eip191` message that is printable UTF-8.
+- **One extra acknowledgement** before signing when the request holds a dangerous call, an account creation, an opaque value, or a call the page cannot read.
+- **A signed value looks the same in every language.** An amount is in base units, in plain digits. A time is in UTC. An address is shown whole, never shortened.
+- **Invisible characters** are shown as code points, e.g. `[U+202E]`. A `text` challenge is shown whole.
+- **A region of bytes is shown once.** Where the page decoded it, the decoded reading comes first and the request's own form sits behind a disclosure.
+- The page recognises shapes **by structure** (an EIP-712 type, a function selector), never by address. A plain-words line is added to the full display and never replaces it.
 
 The page never edits a request. The only outcomes are "sign" and "do not sign".
 
@@ -171,7 +178,7 @@ The page shows what is signed. It does not say what a contract will do with it. 
 | Lumen Code | The page shows the request as a code (`signthis-request.json`); the explainer films it on any device |
 
 - The request is handed over byte for byte, only when the person asks.
-- The explainer MUST build the challenge from the recipe itself and show it. The person compares it with the challenge on the signing page.
+- The explainer MUST build the challenge from the recipe itself and show its fingerprint. The person compares it with the fingerprint on the signing page.
 - The page never embeds an explainer, never loads anything from it and never reads anything back. An explanation is a claim and stays on the explainer's own page.
 - Using an explainer sends the request to a third party. The page says so before it opens the link.
 
@@ -187,14 +194,16 @@ The rules look at the **bytes the recipe produces**, not at how the recipe is wr
 | --- | --- |
 | Safe transaction | An `eip712` step whose primary type is `SafeTx` with fields `to: address`, `data: bytes`, `operation: uint8` |
 | Safe 4337 operation | An `eip712` step whose primary type is `SafeOp` with fields `callData: bytes`, `validUntil: uint48`; the execution is inside `callData` |
-| Account call | Calldata of `executeUserOp(address,uint256,bytes,uint8)`, `executeUserOpWithErrorString(address,uint256,bytes,uint8)`, `execTransactionFromModule(address,uint256,bytes,uint8)` or `execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)` |
-| Batch entry | Each `(uint8 operation, address to, uint256 value, uint256 length, bytes data)` inside `multiSend(bytes)` |
+| Safe account call | Calldata of `executeUserOp(address,uint256,bytes,uint8)`, `executeUserOpWithErrorString(address,uint256,bytes,uint8)`, `execTransactionFromModule(address,uint256,bytes,uint8)` or `execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)` |
+| Safe batch entry | Each `(uint8 operation, address to, uint256 value, uint256 length, bytes data)` inside `multiSend(bytes)` |
+| Common account call | `execute(address,uint256,bytes)`: one call. `executeBatch((address,uint256,bytes)[])`, `executeBatch(address[],bytes[])`, `executeBatch(address[],uint256[],bytes[])`: calls (arrays of equal length) |
+| ERC-7579 account call | `execute(bytes32 mode, bytes data)`, by the first byte of `mode`: `0x00` one call, `data` = target ‖ value ‖ calldata; `0x01` calls, `data` = `abi.encode((address,uint256,bytes)[])`; `0xff` a delegatecall, `data` = target ‖ calldata. Any other first byte, or `data` that does not parse exactly, is a call the page cannot read |
 
 The `data` of an execution is read the same way, so executions nest, at most 8 deep. Deeper calldata is not read: it is shown as opaque, and a delegatecall that reaches that depth is refused (`delegatecall_data`).
 
 | `reason` | Refused when | Why |
 | --- | --- | --- |
-| `hash_of_signed_message` | `keccak256` over data whose first byte is `0x19`, unless `data` is a hash step, or a `packed` or `abi` step whose first item is a hash step | It must be written as `eip712` or `eip191`, so that it is shown as what it is |
+| `hash_of_signed_message` | `keccak256` over data whose first byte is `0x19`, or a top `packed` whose first byte is `0x19`, unless that byte comes from a hash step: `data` is a hash step, or a `packed` or `abi` step whose first item is one | It must be written as `eip712` or `eip191`, so that it is shown as what it is |
 | `bad_operation` | An execution's `operation` is neither 0 (call) nor 1 (delegatecall) | |
 | `delegatecall_target` | A delegatecall to an address outside the list below | A delegatecall hands the account to the code at that address |
 | `delegatecall_data` | A delegatecall whose `data` is not a well-formed `multiSend(bytes)` | The page must be able to read every entry |
@@ -203,16 +212,27 @@ The `data` of an execution is read the same way, so executions nest, at most 8 d
 
 For one execution the rules are checked in the order of the table. A batch with no entries is well formed. The batch rules apply to every `multiSend(bytes)` the page reads, including one reached by a plain call.
 
-Calldata the page does not recognise is shown in full and no rule applies to it.
+**Account creation.** In a `SafeOp`, `initCode` is read as factory (20 bytes) ‖ calldata. When the calldata is `createProxyWithNonce(address,bytes,uint256)` and its initializer is `setup(address[],uint256,address,bytes,address,address,uint256,address)`, the page decodes it, shows it first, and asks for the extra acknowledgement, because it fixes who controls the account. What `setup` runs may be delegatecalls: the `delegatecall_*` rules do not apply inside it; `bad_operation` does. Any other `initCode` is shown as bytes.
 
-A recognised call that changes who controls the account is marked **dangerous**: `addOwnerWithThreshold`, `removeOwner`, `swapOwner`, `changeThreshold`, `enableModule`, `disableModule`, `setGuard`, `setFallbackHandler`.
+A recognised call that changes who controls the account is marked **dangerous**:
 
-Delegatecall targets the page accepts — the one place where the page depends on addresses:
+| Account | Calls |
+| --- | --- |
+| Safe | `addOwnerWithThreshold`, `removeOwner`, `swapOwner`, `changeThreshold`, `enableModule`, `disableModule`, `setGuard`, `setModuleGuard`, `setFallbackHandler` |
+| Coinbase Smart Wallet | `addOwnerPublicKey`, `addOwnerAddress`, `removeOwnerAtIndex`, `removeLastOwner` |
+| Upgradeable accounts | `upgradeTo`, `upgradeToAndCall` |
+| ERC-7579 | `installModule`, `uninstallModule` |
+
+Delegatecall targets the page accepts — the one place where the page depends on addresses. A new MultiSend needs a new version of the page:
 
 | Contract | Address |
 | --- | --- |
-| MultiSend | `0x38869bf66a61cf6bdb996a6ae40d5853fd43b526` |
-| MultiSendCallOnly | `0x9641d764fc13c8b624c04430c7356c1c7c8102e2` |
+| MultiSend 1.4.1 | `0x38869bf66a61cf6bdb996a6ae40d5853fd43b526` |
+| MultiSendCallOnly 1.4.1 | `0x9641d764fc13c8b624c04430c7356c1c7c8102e2` |
+| MultiSend 1.5.0 | `0x218543288004cd07832472d464648173c77d7eb7` |
+| MultiSendCallOnly 1.5.0 | `0xa83c336b20401af773b6219ba5027174338d1836` |
+
+**What these rules do not cover.** They protect what the page recognises. Any account can be signed for, because the recipe says how its challenge is built; but for calldata the page does not recognise, it shows the bytes, treats the names as claims and refuses nothing. `no_expiry`, the fee and the expiry are read from a `SafeOp` only.
 
 ## 6. Answer
 

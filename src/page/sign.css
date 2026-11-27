@@ -49,11 +49,37 @@ html {
   text-size-adjust: 100%;
 }
 
+/* System fonts; the CJK, Cyrillic and Vietnamese faces each system has, by the document's language. */
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 100%/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font: 100%/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+
+body:lang(zh-Hans) {
+  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+}
+
+body:lang(zh-Hant-TW) {
+  font-family: system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", sans-serif;
+}
+
+body:lang(zh-Hant-HK) {
+  font-family: system-ui, -apple-system, "PingFang HK", "Microsoft JhengHei", "Noto Sans CJK HK", "Noto Sans HK", sans-serif;
+}
+
+body:lang(ja) {
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+}
+
+body:lang(ko) {
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", sans-serif;
+}
+
+/* CJK text breaks between characters; Korean between words. */
+body:lang(ko) {
+  word-break: keep-all;
 }
 
 /* A column as tall as the window, so the action bar rests at the bottom even under a short request. */
@@ -76,17 +102,18 @@ main {
 }
 
 h1 {
-  font-size: 1.25rem;
-  margin: 10px 0 4px;
+  font-size: 1.15rem;
+  margin: 0 0 6px;
+  line-height: 1.3;
 }
 
 h2 {
-  font-size: 1.05rem;
-  margin: 0 0 8px;
+  font-size: 1rem;
+  margin: 0 0 6px;
 }
 
 p {
-  margin: 6px 0;
+  margin: 4px 0;
 }
 
 code,
@@ -94,20 +121,6 @@ pre,
 textarea {
   font-family: var(--mono);
   font-size: 0.875rem;
-}
-
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.brand {
-  font-weight: 700;
 }
 
 .muted {
@@ -120,39 +133,493 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 12px;
-  margin: 10px 0;
+  margin: 8px 0;
 }
 
-/* ---- facts list ---- */
+/* ---- the bar at the top: the name and the language menu ---- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-weight: 700;
+}
+
+select.lang {
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 6px;
+  max-width: 55%;
+  min-height: 32px;
+}
+
+/* ---- values: monospace; an address in groups of four that wrap only between groups ---- */
+
+.value {
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 1px 4px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.value.num,
+.value.origin {
+  word-break: normal;
+}
+
+.value.num {
+  white-space: nowrap;
+}
+
+/* An address: two halves of five groups, each moving to the next line as one piece. */
+.value.hex-groups {
+  background: none;
+  padding: 0;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.hex-groups > .half {
+  display: inline-block;
+  max-width: 100%;
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 0 4px;
+  line-height: 1.45;
+}
+
+.hex-groups > wbr + .half {
+  margin-left: 0.3em;
+}
+
+.hex-groups .half > * {
+  white-space: nowrap;
+}
+
+.hex-groups .half > * + * {
+  margin-left: 0.3em;
+}
+
+.hex-groups b {
+  font-weight: 700;
+}
+
+.value.text,
+pre.value {
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+pre.value {
+  margin: 4px 0;
+  padding: 8px;
+}
+
+pre.big {
+  font-size: 1rem;
+}
+
+.value.full {
+  display: block;
+  margin: 4px 0;
+}
+
+details.hex {
+  display: inline;
+}
+
+details.hex > summary {
+  display: inline;
+  cursor: pointer;
+}
+
+details.hex[open] > summary {
+  display: block;
+}
+
+/* Moves to the next line as one piece; wraps inside only when wider than a whole line. */
+.keep {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+
+.badge-verified {
+  background: var(--signed);
+  color: var(--card);
+  border: 1px solid var(--signed);
+}
+
+.badge-claim {
+  color: var(--claim);
+  border: 1px dashed var(--claim);
+  font-style: italic;
+  font-weight: 600;
+}
+
+.badge-opaque {
+  color: var(--opaque);
+  background: var(--opaque-bg);
+  border: 1px solid var(--opaque);
+}
+
+.badge-danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 2px solid var(--danger);
+  text-transform: uppercase;
+}
+
+/* ---- who asked ---- */
+
+.who {
+  margin: 8px 0 0;
+}
+
+.who p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- what is signed: the solid card ---- */
 
 .facts {
+  border-color: var(--text);
+  border-width: 1.5px;
+}
+
+.facts h1 {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.facts h1:lang(zh),
+.facts h1:lang(ja),
+.facts h1:lang(ko) {
+  letter-spacing: 0;
+}
+
+.lead-in {
+  font-weight: 600;
+}
+
+.lines {
+  margin: 4px 0;
+  padding-left: 1.6em;
+}
+
+.lines.single {
+  list-style: none;
+  padding-left: 0;
+}
+
+.lines .lines {
+  margin: 2px 0;
+}
+
+.line {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.lines.top.single > .line > .say {
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+.batch-head {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.also-value {
+  margin-left: 0.4em;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.line.dangerous > .say {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 2px solid var(--danger);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-weight: 600;
+}
+
+.line.unread > .say {
+  border-left: 3px dashed var(--opaque);
+  padding-left: 8px;
+}
+
+.also {
+  margin: 4px 0;
+}
+
+/* The context of what is signed and the network fee: quiet lines under the facts. */
+.context {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.quiet {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.quiet strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.quiet code {
+  font-size: 0.78rem;
+}
+
+.context .item {
+  white-space: normal;
+}
+
+/* Named values as rows: typed data, arguments of a call the page has no words for. */
+dl.rows {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 6px 12px;
+  grid-template-columns: minmax(4em, max-content) minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 4px 0;
+}
+
+dl.rows dt {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+dl.rows dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+dl.rows dl.rows {
+  margin: 2px 0 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+
+.call-rows {
+  margin-top: 4px;
+}
+
+.quiet .fname {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.alert {
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 6px 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.alert-danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 3px solid var(--danger);
+}
+
+/* An account creation: it fixes who controls the account, so it needs the acknowledgement too. */
+.alert-creation {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 2px solid var(--danger);
+}
+
+.creation {
+  margin: 4px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.creation > .say {
+  margin: 4px 0 2px;
+}
+
+.creation .owners {
+  list-style: none;
+  padding-left: 0;
+  margin: 2px 0 4px;
+}
+
+.creation .owners li {
+  margin: 2px 0;
+}
+
+.alert-opaque {
+  color: var(--opaque);
+  background: var(--opaque-bg);
+  border: 2px dashed var(--opaque);
+}
+
+/* ---- the requester's claims: a dashed box apart from the card ---- */
+
+.claims {
+  border: 1.5px dashed var(--claim);
+  border-radius: 8px;
+  padding: 6px 12px 8px;
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+
+.claims h2 {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--claim);
+  margin: 0 0 2px;
+}
+
+.claims h2 .muted {
+  font-weight: 400;
+  font-size: inherit;
+}
+
+.claims dl {
   margin: 0;
 }
 
-.facts dt {
+.claim {
+  display: inline;
+}
+
+.claim + .claim::before {
+  content: " · ";
+  color: var(--muted);
+}
+
+.claims dt,
+.claims dd {
+  display: inline;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.claims dt {
+  font-style: italic;
+  color: var(--muted);
+}
+
+.claims dt::after {
+  content: " ";
+}
+
+.claims dd {
+  white-space: pre-wrap;
+  font-style: italic;
+}
+
+/* ---- one step away: All values and Details ---- */
+
+.one-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 18px;
+  margin: 0 2px 10px;
+}
+
+.one-step > details[open] {
+  flex: 1 1 100%;
+}
+
+details.all-values > summary,
+details.more > summary {
+  cursor: pointer;
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.summary-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+details.all-values[open],
+details.more[open] {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px 8px;
+  margin: 6px 0;
+}
+
+.facts details.all-values[open] {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+dl.facts-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 4px 0 0;
+}
+
+dl.facts-list dt {
   color: var(--muted);
   font-size: 0.875rem;
 }
 
-.facts dd {
+dl.facts-list dd {
   margin: 0;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 480px) {
-  .facts {
+  dl.facts-list {
     grid-template-columns: 1fr;
     gap: 2px;
   }
-  .facts dd {
-    margin-bottom: 8px;
+  dl.facts-list dd {
+    margin-bottom: 6px;
   }
 }
 
-/* ---- source tags: text, border style and colour all differ ---- */
+/* ---- the tree of All values: every name with its source tag ---- */
 
 .tag {
   display: inline-block;
@@ -201,240 +668,6 @@ textarea {
   text-underline-offset: 3px;
 }
 
-.badge {
-  display: inline-block;
-  margin: 0 4px;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.badge-opaque {
-  color: var(--opaque);
-  background: var(--opaque-bg);
-  border: 1px solid var(--opaque);
-}
-
-.badge-danger {
-  color: var(--danger);
-  background: var(--danger-bg);
-  border: 2px solid var(--danger);
-  text-transform: uppercase;
-}
-
-/* ---- who asked ---- */
-
-.parties p {
-  margin: 2px 0;
-  overflow-wrap: anywhere;
-}
-
-.parties .label {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-/* ---- what is signed ---- */
-
-.substance h2 {
-  margin-bottom: 6px;
-}
-
-.wrapper {
-  font-size: 0.875rem;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.wrapper strong {
-  color: var(--text);
-}
-
-.lead-in {
-  font-weight: 600;
-}
-
-.lines {
-  margin: 6px 0;
-  padding-left: 1.6em;
-}
-
-.lines.single {
-  list-style: none;
-  padding-left: 0;
-}
-
-.lines .lines {
-  margin: 4px 0 2px;
-}
-
-.line {
-  margin: 6px 0;
-  overflow-wrap: anywhere;
-}
-
-.lines.top > .line > div:first-child {
-  font-size: 1.02rem;
-}
-
-.line.dangerous > div:first-child {
-  color: var(--danger);
-  background: var(--danger-bg);
-  border: 2px solid var(--danger);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-weight: 600;
-}
-
-.line.unread > div:first-child {
-  border-left: 3px dashed var(--opaque);
-  padding-left: 8px;
-}
-
-.also {
-  margin: 4px 0;
-}
-
-.refund {
-  font-size: 0.9rem;
-  overflow-wrap: anywhere;
-}
-
-.money {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
-}
-
-.money p {
-  margin: 2px 0;
-}
-
-.money .label {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.money code {
-  font-size: 0.8rem;
-}
-
-/* Moves to the next line as one piece; wraps inside only when wider than a whole line. */
-.keep {
-  display: inline-block;
-  max-width: 100%;
-}
-
-.value.num {
-  white-space: nowrap;
-  word-break: normal;
-}
-
-.alert {
-  border-radius: 6px;
-  padding: 8px 10px;
-  margin: 8px 0;
-  overflow-wrap: anywhere;
-}
-
-.alert ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
-}
-
-.alert-danger {
-  color: var(--danger);
-  background: var(--danger-bg);
-  border: 3px solid var(--danger);
-  font-size: 1.02rem;
-}
-
-.alert-opaque {
-  color: var(--opaque);
-  background: var(--opaque-bg);
-  border: 2px dashed var(--opaque);
-}
-
-/* ---- claims: visibly not part of the card of facts ---- */
-
-.claims {
-  border: 1px dashed var(--claim);
-  border-radius: 8px;
-  padding: 8px 12px;
-  margin: 10px 0;
-}
-
-.claims h2 {
-  font-size: 0.95rem;
-  margin: 0 0 4px;
-}
-
-.claims h2 .muted {
-  font-weight: 400;
-}
-
-.claims ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.claims li {
-  margin: 2px 0;
-  overflow-wrap: anywhere;
-}
-
-.claims .text {
-  white-space: pre-wrap;
-}
-
-/* ---- values ---- */
-
-.value {
-  background: var(--code-bg);
-  border-radius: 4px;
-  padding: 1px 4px;
-  overflow-wrap: anywhere;
-  word-break: break-all;
-}
-
-.value.text,
-dd.text,
-pre.value {
-  white-space: pre-wrap;
-  word-break: normal;
-  overflow-wrap: anywhere;
-}
-
-pre.value {
-  margin: 4px 0;
-  padding: 8px;
-}
-
-pre.big {
-  font-size: 1rem;
-}
-
-.value.full {
-  display: block;
-  margin: 4px 0;
-}
-
-details.hex {
-  display: inline;
-}
-
-details.hex > summary {
-  display: inline;
-  cursor: pointer;
-}
-
-details.hex[open] > summary {
-  display: block;
-}
-
 .type {
   color: var(--muted);
   font-family: var(--mono);
@@ -461,10 +694,8 @@ details.hex[open] > summary {
   margin-left: 4px;
 }
 
-/* ---- tree ---- */
-
 .tree {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .row {
@@ -499,34 +730,8 @@ details.hex[open] > summary {
   background: var(--danger-bg);
 }
 
-.summary-line {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
 .legend {
   margin: 6px 0;
-}
-
-/* ---- all values, request details ---- */
-
-details.all-values > summary,
-details.more > summary {
-  cursor: pointer;
-  padding: 4px 0;
-}
-
-details.more {
-  margin: 10px 2px;
-}
-
-details.more > summary {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-details.more .facts {
-  margin-top: 6px;
 }
 
 details.written {
@@ -556,35 +761,47 @@ details.written[open] {
   border-top: 1px solid var(--line);
   margin-left: -12px;
   margin-right: -12px;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  padding: 6px 12px calc(8px + env(safe-area-inset-bottom));
   box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.1);
   max-height: 60vh;
   overflow-y: auto;
 }
 
-.actionrow {
+/* The fingerprint, and the one way to learn more beside it. */
+.checkrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 12px;
+  gap: 4px 8px;
+  margin-bottom: 6px;
 }
 
-.check {
-  font-size: 0.875rem;
-  color: var(--muted);
+.fingerprint {
   white-space: nowrap;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
-.actionbar button {
-  min-height: 44px;
-  padding: 6px 14px;
+.fingerprint code {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.fingerprint strong {
+  color: var(--text);
   font-size: 0.95rem;
 }
 
-.check strong {
-  color: var(--text);
-  font-size: 1rem;
+button.explain-button {
+  min-height: 32px;
+  padding: 2px 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  border-color: var(--accent);
+  background: transparent;
+  margin-left: auto;
 }
 
 .ack {
@@ -611,8 +828,20 @@ details.written[open] {
   justify-content: flex-end;
 }
 
-.result .buttons {
-  margin-top: 6px;
+.buttons.start {
+  justify-content: flex-start;
+}
+
+.actionbar .buttons.main button {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 480px) {
+  .buttons.main > button {
+    flex: 1 1 40%;
+  }
 }
 
 button,
@@ -628,6 +857,7 @@ button,
   cursor: pointer;
   text-decoration: none;
   display: inline-block;
+  text-align: center;
 }
 
 button.primary,
@@ -645,25 +875,57 @@ button:disabled {
 button:focus-visible,
 .button:focus-visible,
 summary:focus-visible,
+select:focus-visible,
 input:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
-}
-
-@media (max-width: 480px) {
-  .actionrow .buttons {
-    flex: 1 1 100%;
-  }
-  .buttons button {
-    flex: 1 1 40%;
-  }
 }
 
 .status:empty {
   display: none;
 }
 
+/* ---- the explainer's sheet (SPEC §4.1) ---- */
+
+dialog.sheet {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+}
+
+dialog.sheet::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+dialog.sheet p {
+  overflow-wrap: anywhere;
+}
+
+dialog.sheet .buttons {
+  margin-top: 10px;
+}
+
+dialog.sheet .buttons.start > * {
+  flex: 1 1 40%;
+}
+
+.explainer-code {
+  margin: 8px auto 0;
+  max-width: 340px;
+}
+
 /* ---- result ---- */
+
+.result h1 {
+  font-size: 1.25rem;
+  margin-bottom: 6px;
+}
 
 .result.ok {
   border-left: 4px solid var(--signed);
@@ -673,6 +935,10 @@ input:focus-visible {
   border-left: 4px solid var(--muted);
 }
 
+.result p {
+  overflow-wrap: anywhere;
+}
+
 textarea.answer {
   display: block;
   width: 100%;
@@ -680,9 +946,15 @@ textarea.answer {
   resize: vertical;
 }
 
+.answer-box {
+  margin-top: 10px;
+}
+
 .answer-box > summary {
   cursor: pointer;
   font-weight: 600;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .message p {
@@ -726,22 +998,170 @@ textarea.answer {
   font-weight: 500;
 }
 
-.buttons.start {
-  justify-content: flex-start;
-}
-
-@media (max-width: 480px) {
-  .buttons.start > .button {
-    flex: 1 1 40%;
-    text-align: center;
-  }
-}
-
 [hidden] {
   display: none !important;
 }
 
-/* ---- AirKeys (AIRKEYS.md) ---- */
+/* The camera (camera.ts), as the Lumen Code receivers show it: the picture, with corner guides
+   until a code is found and then the code's outline (drawn on the overlay canvas); under it the
+   state with a dot that turns green, the percentage, the progress bar and one hint. The view
+   takes the camera's shape and is never taller than half the window. */
+.camera {
+  margin-top: 8px;
+}
+
+.camera[data-phase="idle"] {
+  display: none;
+}
+
+.camera-view {
+  position: relative;
+  width: min(100%, calc(50vh * 4 / 3));
+  margin: 0 auto;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.camera-view.r16x9 {
+  width: min(100%, calc(50vh * 16 / 9));
+  aspect-ratio: 16 / 9;
+}
+
+.camera-view.r1x1 {
+  width: min(100%, 50vh);
+  aspect-ratio: 1;
+}
+
+.camera-view.r3x4 {
+  width: min(100%, calc(50vh * 3 / 4));
+  aspect-ratio: 3 / 4;
+}
+
+.camera-view.r9x16 {
+  width: min(100%, calc(50vh * 9 / 16));
+  aspect-ratio: 9 / 16;
+}
+
+.camera-preview,
+.camera-overlay {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.camera-preview {
+  object-fit: contain;
+}
+
+/* A camera that faces the person is shown as a mirror; the overlay maps the outline to match. */
+.camera-view.mirrored .camera-preview {
+  transform: scaleX(-1);
+}
+
+.camera-overlay {
+  pointer-events: none;
+}
+
+.camera-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.camera-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.camera[data-phase="seen"] .camera-dot,
+.camera[data-phase="receiving"] .camera-dot,
+.camera[data-phase="done"] .camera-dot {
+  background: #2bdc74;
+  box-shadow: 0 0 0 4px rgba(43, 220, 116, 0.15);
+}
+
+.camera[data-phase="failed"] .camera-dot {
+  display: none;
+}
+
+.camera-state {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.camera-pct {
+  font-family: var(--mono);
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-pct:empty {
+  display: none;
+}
+
+/* The bar of the reference receiver: 8 px, round, the code's colours. */
+.camera-bar {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--line);
+  color: #ff3d9a;
+}
+
+.camera-bar::-webkit-progress-bar {
+  background: var(--line);
+  border-radius: 99px;
+}
+
+.camera-bar::-webkit-progress-value {
+  background: linear-gradient(90deg, #22d8ff, #ff3d9a, #ffd60a);
+  border-radius: 99px;
+}
+
+.camera-bar::-moz-progress-bar {
+  background: linear-gradient(90deg, #22d8ff, #ff3d9a, #ffd60a);
+  border-radius: 99px;
+}
+
+.camera[data-phase="starting"] .camera-bar,
+.camera[data-phase="failed"] .camera-bar {
+  display: none;
+}
+
+.camera-tip {
+  margin: 6px 0 0;
+  min-height: 1.5em;
+  font-size: 0.875rem;
+  color: var(--claim);
+}
+
+.camera[data-phase="failed"] .camera-tip {
+  display: none;
+}
+
+
+/* ---- AirKeys (AIRKEYS.md): one step at a time ---- */
+
+.airkeys h1 {
+  font-size: 1.15rem;
+  margin: 10px 0 0;
+}
 
 .airkeys-steps .card h2 {
   margin-bottom: 4px;
@@ -752,7 +1172,7 @@ textarea.answer {
 }
 
 .compare p {
-  margin: 4px 0;
+  margin: 2px 0;
 }
 
 .compare-line {
@@ -766,37 +1186,65 @@ textarea.answer {
   font-size: inherit;
 }
 
-.camera {
+.nickname {
+  font-weight: 600;
   margin-top: 8px;
 }
 
-.camera-preview {
-  display: block;
-  width: 100%;
-  max-height: 50vh;
-  background: #000;
-  border-radius: 6px;
-  object-fit: contain;
-  aspect-ratio: 4 / 3;
+.then {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
-.camera-status {
-  margin: 6px 0 0;
-  font-weight: 600;
+.airkeys .actionbar .buttons.main > button {
+  flex: 0 1 auto;
 }
 
-.camera-status:empty {
-  display: none;
+@media (max-width: 480px) {
+  .airkeys .actionbar .buttons.main > button {
+    flex: 1 1 40%;
+  }
 }
 
-/* Wide screens: the code and the camera side by side. Narrow: one after the other, and while
-   the camera runs the code gives it its place. */
+/* Wide screens: the code alone, centred; once the camera opens, the code stays small beside a
+   large camera. Narrow: the camera takes the code's place. */
 @media (min-width: 720px) {
-  .airkeys-steps {
+  .airkeys-steps:not(.scanning) .step-show {
+    max-width: 400px;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
+  }
+  .airkeys-steps.scanning,
+  .airkeys-steps:has(> .step-scan:not([hidden])) {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     gap: 0 12px;
     align-items: start;
+  }
+  main:has(.airkeys-steps.scanning),
+  main:has(.airkeys-steps > .step-scan:not([hidden])) {
+    max-width: 1100px;
+  }
+  .airkeys-steps.scanning .then,
+  .airkeys-steps.scanning .nickname {
+    display: none;
+  }
+  .step-scan .camera-view {
+    width: min(100%, calc(62vh * 4 / 3));
+  }
+  .step-scan .camera-view.r16x9 {
+    width: min(100%, calc(62vh * 16 / 9));
+  }
+  .step-scan .camera-view.r1x1 {
+    width: min(100%, 62vh);
+  }
+  .step-scan .camera-view.r3x4 {
+    width: min(100%, calc(62vh * 3 / 4));
+  }
+  .step-scan .camera-view.r9x16 {
+    width: min(100%, calc(62vh * 9 / 16));
   }
 }
 
@@ -804,18 +1252,4 @@ textarea.answer {
   .airkeys-steps.scanning .step-show {
     display: none;
   }
-}
-
-/* ---- explainer hand-off (SPEC §4.1) ---- */
-
-details.explainer > summary {
-  color: var(--muted);
-}
-
-details.explainer p {
-  overflow-wrap: anywhere;
-}
-
-.explainer-code {
-  margin-top: 8px;
 }

@@ -1,4 +1,5 @@
-// Builds one version of the signing page (DEPLOY.md §1): `bun run build.ts [--out <dir>] [--explainer <origin>]`.
+// Builds one version of the signing page (DEPLOY.md §1) and the site beside it:
+// `bun run build.ts [--outdir <dir>] [--explainer <origin>] [--page-origin <origin>]`.
 //
 //   <out>/sign.html                 the page; H = SHA-256 of these bytes
 //   <out>/sign.<sha256>.js          src/page/sign.ts bundled for the browser, not minified
@@ -6,6 +7,8 @@
 //   <out>/b/<H>/                    the same three files: the content-addressed version
 //   <out>/releases.json             every version: H, file names, source commit, date, revoked
 //   <out>/_headers                  response headers a <meta> cannot set (frame-ancestors, …)
+//   <out>/index.html, docs/, s/     the site: homepage, specification pages, its own hashed files
+//                                   (src/site/build-site.ts)
 //
 // Reproducible: the output depends only on the source files and this Bun version. Nothing reads
 // the clock or the machine; paths in the bundle are relative to the repository. The source commit
@@ -13,6 +16,11 @@
 //
 // --explainer sets the explainer of SPEC §4.1 (an https origin; default src/page/explainer.ts).
 // It is compiled into the script, so a build with another explainer has another H.
+//
+// The site is built after the page, from its own sources, into other file names: it cannot change
+// a byte of the page's three files or H (build.test.ts checks this). --page-origin tells the
+// site's demo to open the signing page on another origin (for local testing); by default the demo
+// opens <this site>/b/<H>/sign.html, the deployment of DEPLOY.md §1.2.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +28,7 @@ import { bytesToHex, sha256 } from "./src/core/index.ts";
 import { base64Encode } from "./src/page/base64url.ts";
 import { DEFAULT_EXPLAINER, isExplainerOrigin } from "./src/page/explainer.ts";
 import { signHtml } from "./src/page/html.ts";
+import { buildSite } from "./src/site/build-site.ts";
 
 const ROOT = import.meta.dir;
 
@@ -56,6 +65,10 @@ function hex(bytes: Uint8Array): string {
 export interface BuildOptions {
   /** The explainer's origin (SPEC §4.1). */
   explainer?: string;
+  /** Build the site too (default true). The signing page's files are the same either way. */
+  site?: boolean;
+  /** Where the site's demo opens the signing page: "" (default) for the site's own origin. */
+  pageOrigin?: string;
 }
 
 /** Bundles the page script: one file, browser target, no minification, no source map. */
@@ -125,6 +138,9 @@ function headers(): string {
     "/releases.json",
     "  Cache-Control: no-cache",
     "  Access-Control-Allow-Origin: *",
+    // The site's own files are named by their hash, like a version.
+    "/s/*",
+    "  Cache-Control: public, max-age=31536000, immutable",
     "",
   ].join("\n");
 }
@@ -147,6 +163,12 @@ export async function buildFiles(options: BuildOptions = {}): Promise<BuildResul
   const source = sourceInfo();
   files.set("releases.json", encoder.encode(releases({ H, files: ["sign.html", js, css], ...source, revoked: false })));
   files.set("_headers", encoder.encode(headers()));
+  if (options.site !== false) {
+    for (const [name, bytes] of await buildSite({ root: ROOT, bun: PINNED_BUN, pageOrigin: options.pageOrigin })) {
+      if (files.has(name)) throw new Error(`the site would overwrite ${name}`);
+      files.set(name, bytes);
+    }
+  }
   return { H, js, css, files };
 }
 
@@ -166,10 +188,16 @@ if (import.meta.main) {
   if (Bun.version !== PINNED_BUN) {
     console.warn(`warning: Bun ${Bun.version} is not the pinned ${PINNED_BUN}; H may differ from a pinned build`);
   }
-  const at = process.argv.indexOf("--out");
-  const outDir = at === -1 ? join(ROOT, "dist") : process.argv[at + 1]!;
-  const ex = process.argv.indexOf("--explainer");
-  const result = await build(outDir, ex === -1 ? {} : { explainer: process.argv[ex + 1]! });
+  const option = (...names: string[]): string | undefined => {
+    const at = process.argv.findIndex((arg) => names.includes(arg));
+    if (at === -1) return undefined;
+    const value = process.argv[at + 1];
+    if (value === undefined || value.startsWith("--")) throw new Error(`${process.argv[at]} needs a value`);
+    return value;
+  };
+  // --out is the earlier name of --outdir.
+  const outDir = option("--outdir", "--out") ?? join(ROOT, "dist");
+  const result = await build(outDir, { explainer: option("--explainer"), pageOrigin: option("--page-origin") });
   for (const [name, bytes] of [...result.files].sort(([a], [b]) => a.localeCompare(b))) {
     console.log(`${String(bytes.length).padStart(8)}  ${name}`);
   }

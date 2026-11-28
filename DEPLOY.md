@@ -45,7 +45,7 @@ The same three files run on the web and in the extension. The page finds out whe
 **Deploy your own.**
 
 1. Build with the pinned Bun (`packageManager` in `package.json`): `bun run build`. Options: `--outdir <dir>` (default `dist/`); `--explainer <https origin>` (default `https://elume.dev`; it is compiled in, so another explainer is another `H`); a deployment's own options (§1.6). `--page-origin` affects only this repository's demo site, never `H`.
-2. Upload `b/<H>/` (the three files) and `releases.json`. The rest of the output (`index.html`, `docs/`, `s/`) is this repository's own site and is not needed.
+2. Upload `b/<H>/` (the three files) and `releases.json`. The rest of the output (`index.html`, `docs/`, `s/`) is this repository's site and is not needed; `--no-site` leaves it out. A deployment MAY serve it too. On any host but `signthis.dev` the site says, under its bar on every page and in the homepage's section about domains, that it is that domain's own deployment and not the official site, and its demo opens the deployment's own page: a passkey created there is a real passkey of the deployment's rpId.
 3. Serve every file at its exact path, `sign.html` included, with no redirect to a path without `.html`: a requester fetches `…/b/<H>/sign.html` from another origin, and a redirect breaks that check. Cloudflare Pages always redirects `.html` away, so it does not fit; a Cloudflare Worker that serves the files with `html_handling: "none"` does (this repository's `wrangler.jsonc`).
 4. Serve the headers above. The build writes them to `_headers` (the format of Cloudflare's static assets and of Netlify); on another host, set the same ones.
 5. The rpId is the host name, or a domain the host is under when the build fixes it (§1.6, §2). Another rpId is another set of keys, so choose it once.
@@ -137,7 +137,7 @@ The Chrome extension takes none of these options (`build:extension` refuses them
 
 ```json
 { "rpId": "getvela.app",
-  "knownOrigins": ["https://wallet.getvela.app", "https://getvela.app", "chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl"],
+  "knownOrigins": ["https://wallet.getvela.app", "https://getvela.app", "https://signthis.getvela.app", "chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl"],
   "knownApps": ["vela"],
   "others": "warn" }
 ```
@@ -145,11 +145,11 @@ The Chrome extension takes none of these options (`build:extension` refuses them
 From the repository's root:
 
 ```sh
-bun run build.ts --profile deployments/getvela.json --no-site --outdir out-getvela
+bun run build.ts --profile deployments/getvela.json --outdir out-getvela
 wrangler deploy --config deployments/getvela.wrangler.jsonc
 ```
 
-Wrangler resolves the paths of a configuration from the folder it is in, so `deployments/getvela.wrangler.jsonc` names `../out-getvela`. The page is served at `https://signthis.getvela.app/b/<H>/sign.html` and signs with the passkeys of `getvela.app`. The wallet's site and extension are known; the answer to a link from its apps returns to `signthis-vela://`; anyone else may ask, under a warning.
+Wrangler resolves the paths of a configuration from the folder it is in, so `deployments/getvela.wrangler.jsonc` names `../out-getvela`. The page is served at `https://signthis.getvela.app/b/<H>/sign.html` and signs with the passkeys of `getvela.app`. It is built with the site, so `https://signthis.getvela.app/` shows the homepage, marked as `getvela.app`'s own deployment; the deployment's own origin is known because the homepage's demo asks the page. The wallet's site and extension are known; the answer to a link from its apps returns to `signthis-vela://`; anyone else may ask, under a warning.
 
 To try it locally, build with `--dev-localhost` into another directory, serve it with `SIGNTHIS_DIST=<dir> bun run dev/server.ts`, and open the harness with `?rp=getvela.app`. There every screen and answer can be tried except the ceremony itself, which the browser refuses because `getvela.app` is not the host's.
 

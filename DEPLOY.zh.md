@@ -47,7 +47,7 @@ sign.<sha256>.css
 **部署你自己的。**
 
 1. 用钉死版本的 Bun（`package.json` 里的 `packageManager`）构建：`bun run build`。选项：`--outdir <目录>`（默认 `dist/`）；`--explainer <https 源>`（默认 `https://elume.dev`；它被编译进脚本，换一个解释器就是另一个 `H`）；部署自己的选项（第 1.6 节）。`--page-origin` 只影响本仓库的演示站，从不改变 `H`。
-2. 上传 `b/<H>/`（那三个文件）和 `releases.json`。产物里的其余部分（`index.html`、`docs/`、`s/`）是本仓库自己的站点，用不到。
+2. 上传 `b/<H>/`（那三个文件）和 `releases.json`。产物里的其余部分（`index.html`、`docs/`、`s/`）是本仓库的站点，用不到；`--no-site` 会把它略去。部署也可以把它一起提供。只要主机不是 `signthis.dev`，站点就会在每一页的顶栏下方、以及首页讲域名的那一节里说明：这是该域名自己部署的一份，不是官网。它的演示打开的是这份部署自己的签名页：在那里创建的 passkey，是这份部署的 rpId 下真实的 passkey。
 3. 每个文件都按它的原路径提供，包括 `sign.html`，不能重定向到去掉 `.html` 的路径：请求方会从别的来源读取 `…/b/<H>/sign.html`，重定向会让这项核对失败。Cloudflare Pages 总是把 `.html` 重定向掉，所以不合适；用 Cloudflare Worker 以 `html_handling: "none"` 提供这些文件则可以（本仓库的 `wrangler.jsonc`）。
 4. 按上面的要求设置响应头。构建会把它们写进 `_headers`（Cloudflare 静态资源和 Netlify 的格式）；换别的主机，就设置同样的几项。
 5. rpId 是主机名；构建固定了 rpId 时，则是主机所在的那个域名（第 1.6 节、第 2 节）。换一个 rpId 就是另一套钥匙，所以一次选定。
@@ -139,7 +139,7 @@ Chrome 扩展不接受这些选项（`build:extension` 会拒绝）：它的 rpI
 
 ```json
 { "rpId": "getvela.app",
-  "knownOrigins": ["https://wallet.getvela.app", "https://getvela.app", "chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl"],
+  "knownOrigins": ["https://wallet.getvela.app", "https://getvela.app", "https://signthis.getvela.app", "chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl"],
   "knownApps": ["vela"],
   "others": "warn" }
 ```
@@ -147,11 +147,11 @@ Chrome 扩展不接受这些选项（`build:extension` 会拒绝）：它的 rpI
 在仓库根目录下：
 
 ```sh
-bun run build.ts --profile deployments/getvela.json --no-site --outdir out-getvela
+bun run build.ts --profile deployments/getvela.json --outdir out-getvela
 wrangler deploy --config deployments/getvela.wrangler.jsonc
 ```
 
-Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deployments/getvela.wrangler.jsonc` 写的是 `../out-getvela`。页面在 `https://signthis.getvela.app/b/<H>/sign.html` 提供，用 `getvela.app` 的 passkey 签名。钱包自己的网站和扩展是已知的；它的 App 发出的链接，答复回到 `signthis-vela://`；其他任何人也可以请求，但会看到警告。
+Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deployments/getvela.wrangler.jsonc` 写的是 `../out-getvela`。页面在 `https://signthis.getvela.app/b/<H>/sign.html` 提供，用 `getvela.app` 的 passkey 签名。它带着站点一起构建，所以 `https://signthis.getvela.app/` 显示首页，并标明这是 `getvela.app` 自己部署的一份；这份部署自己的来源也在已知之列，因为首页的演示会向签名页发请求。钱包自己的网站和扩展是已知的；它的 App 发出的链接，答复回到 `signthis-vela://`；其他任何人也可以请求，但会看到警告。
 
 要在本地试用：加 `--dev-localhost` 构建到另一个目录，用 `SIGNTHIS_DIST=<目录> bun run dev/server.ts` 提供，再用 `?rp=getvela.app` 打开测试台。除了仪式本身，每个画面和答复都能试到；仪式会被浏览器拒绝，因为 `getvela.app` 不是这台主机的域名。
 

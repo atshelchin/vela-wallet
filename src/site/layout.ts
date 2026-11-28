@@ -11,6 +11,18 @@ import { el, type VChild, type VNode } from "./vnode.ts";
 export const DOCS = ["spec", "channels", "deploy", "examples", "tokens"] as const;
 export type DocName = (typeof DOCS)[number];
 
+/** The official site's host. A copy of the site on any other host is that host's own deployment. */
+export const OFFICIAL_HOST = "signthis.dev";
+
+/**
+ * Whose own deployment the site is, by the rpId it signs for: the one its build fixed, else the
+ * host it is served from. Null on the official site.
+ */
+export function ownerOf(fixedRpId: string, host: string): string | null {
+  if (fixedRpId !== "") return fixedRpId;
+  return host === OFFICIAL_HOST ? null : host;
+}
+
 /** AirKeys' page about its passkeys, for people (AirKeys documents them itself; this site does not). */
 export const AIRKEYS_SITE = "https://airkeys.app/passkey/";
 
@@ -42,6 +54,12 @@ export interface PageContext {
   page?: SitePage;
   /** H of the signing page this site opens, as far as it is known (the homepage shows it). */
   version?: string | null;
+  /**
+   * The rpId of the deployment this site belongs to, when it is someone's own deployment and not
+   * the official site (ownerOf): the bar says so on every page, and the homepage's demo and its
+   * section about domains speak of this rpId.
+   */
+  own?: string | null;
 }
 
 /** A document's page: the Chinese text for Simplified Chinese, the English one for every other locale. */
@@ -84,6 +102,16 @@ function wordmark(ctx: PageContext): VNode {
   );
 }
 
+/** On someone's own deployment: whose it is, that it is not the official site, and where that is. */
+function ownNotice(ctx: PageContext): VNode | null {
+  if (ctx.own === undefined || ctx.own === null) return null;
+  return el(
+    "p",
+    { class: "own-site" },
+    el("span", { class: "wrap" }, ...tx(ctx, "ownSite", { rpId: `\`${ctx.own}\`` }), " ", el("a", { href: `https://${OFFICIAL_HOST}/`, translate: "no" }, OFFICIAL_HOST)),
+  );
+}
+
 /** The bar at the top of every page. `switcher`: the language menu (a page drawn with JavaScript). */
 export function topBar(ctx: PageContext, extra: VChild = null, switcher = false): VNode {
   const here = (page: SitePage) => (ctx.page === page ? "page" : undefined);
@@ -116,6 +144,7 @@ export function topBar(ctx: PageContext, extra: VChild = null, switcher = false)
         : null,
       extra,
     ),
+    ownNotice(ctx),
   );
 }
 

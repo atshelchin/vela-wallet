@@ -18,8 +18,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "Veja o que você assina. **Assine só isso.**",
-  heroHint: "Mude um dígito. A impressão digital muda.",
-  heroTry: "Assinar uma de verdade",
+  heroHint: "Experimente: mude um dígito e a impressão digital muda.",
+  heroTry: "Experimentar assinar",
   heroDevelopers: "Para desenvolvedores",
   slipLabel: "Amostra. Não assina nada.",
   slipAction: "Enviar tokens",
@@ -44,7 +44,13 @@ export const strings: Strings = {
   airLine: "AirKeys: um celular que nunca fica online assina pela câmera, com códigos como este.",
   codeAlt: "Um Lumen Code que leva o texto “{text}”",
   ownDemo: "demo",
-  ownLine: "Uma chave de acesso responde ao seu domínio: quem administra o domínio serve a página que pede a ela uma assinatura.",
+  ownSite:
+    "Este não é o site oficial do SignThis. É a implantação própria de {rpId} e assina com as chaves de acesso de {rpId}. Site oficial:",
+  ownHere: "este site",
+  ownHereLine:
+    "Este site é a implantação própria de {rpId}, então assinar aqui usa as chaves de acesso de {rpId}. Para assinar para outro domínio:",
+  ownLine:
+    "Uma chave de acesso pertence a um único domínio, o seu `rpId`, e só uma página desse domínio pode pedir a ela uma assinatura. Para contas reais, use um domínio que você controle:",
   ownDeploy: "Seu próprio domínio",
   ownDeployNote: ": publique a página nele.",
   ownExtension: "A extensão do Chrome",
@@ -60,8 +66,8 @@ export const strings: Strings = {
   securityLead: "O que a página de assinatura mostra, contra o que protege e contra o que não protege, e como conferir uma versão você mesmo.",
 
   // ---- fact or claim ----
-  factTitle: "Cada linha é um fato ou uma declaração",
-  factLead: "A página de assinatura indica de onde vem cada nome na tela. Uma declaração nunca é assinada.",
+  factTitle: "Fatos e declarações",
+  factLead: "Cada nome na tela indica de onde vem. As declarações não fazem parte do que é assinado.",
   tagSigned: "assinado",
   tagPage: "página",
   tagClaim: "declaração",
@@ -80,7 +86,7 @@ export const strings: Strings = {
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "Contra o que protege e contra o que não protege",
   threatsLead:
-    "Estas são as linhas da tabela de ameaças do [documento de implantação](doc:deploy). Uma página não consegue provar que não foi substituída: a prova vem de fora dela.",
+    "Estas são as linhas da tabela de ameaças do [documento de implantação](doc:deploy). Uma página não consegue mostrar que não foi substituída, então a conferência precisa ser feita de fora dela: veja abaixo.",
   thThreat: "Ameaça",
   thDefence: "Defesa",
   thRemains: "O que resta",
@@ -114,11 +120,13 @@ export const strings: Strings = {
   r9: "O AirKeys assina um hash que não consegue ler, então a página que conversa com ele precisa ser uma versão de confiança.",
 
   // ---- demo ----
-  demoTitle: "Este site faz o papel da carteira. A página é real.",
+  demoTitle: "Demo: este site faz o papel da carteira e abre a página de assinatura real",
   demoTransfer: "Assinar uma transferência de token",
   demoSignin: "Entrar",
   demoCreate: "Criar uma chave de acesso de demonstração",
   demoNote: "É uma demo: nada é enviado a nenhuma rede, e as chaves de acesso daqui não são para contas reais.",
+  demoNoteOwn:
+    "É uma demo: nada é enviado a nenhuma rede. Uma chave de acesso criada aqui é uma chave de acesso real de {rpId}.",
   demoCreateNote: "Ainda sem chave de acesso para {rpId}?",
   demoVersionLabel: "Página de assinatura",
   demoChecking: "Baixando {url} e calculando o SHA-256…",
@@ -158,9 +166,9 @@ export const strings: Strings = {
   chkShape: "A resposta tem a estrutura que a especificação define",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "Cada versão, pelo seu hash",
+  versionsTitle: "Versões",
   versionsLead:
-    "Uma versão são três arquivos em `b/<H>/`, onde `H` é o SHA-256 do arquivo `sign.html`. Uma versão publicada nunca muda, e nenhuma URL significa “a mais recente”: a carteira indica a versão que abre.",
+    "Uma versão são três arquivos em `b/<H>/`, onde `H` é o SHA-256 do arquivo `sign.html`. Uma versão publicada nunca muda. Não existe URL para “a mais recente”: a carteira indica a versão que abre.",
   versionsLoading: "Lendo `releases.json`…",
   versionsError: "Não foi possível ler `releases.json`: {error}",
   versionsEmpty: "Nenhuma versão foi publicada ainda.",
@@ -177,7 +185,7 @@ export const strings: Strings = {
   hashHereOk: "O SHA-256 confere com `H`",
   hashHereBad: "O SHA-256 é {got}",
   verifyTitle: "Confira uma versão você mesmo",
-  verifyLead: "Você não precisa de nada deste site além dos bytes.",
+  verifyLead: "Deste site, você só precisa dos arquivos.",
   verify1Title: "Calcule o hash de sign.html",
   verify1: "Baixe `b/<H>/sign.html` e calcule o SHA-256. Ele precisa ser igual a `H`.",
   verify2Title: "O SRI fixa o resto",
@@ -190,12 +198,12 @@ export const strings: Strings = {
   siteNoThirdParty: "Os arquivos que este site entrega não carregam nada de nenhum outro servidor.",
 
   // ---- the developers page ----
-  devTitle: "Integre em cinco minutos",
+  devTitle: "Integração",
   devLead:
     "Sua carteira já calcula o desafio que o contrato dela vai conferir. Envie à página de assinatura a receita desse desafio e o valor que você espera.",
   devOwn:
-    "signthis.dev é uma demonstração. Para contas reais, [publique a página no seu próprio domínio](doc:deploy) ou compile a extensão do Chrome a partir deste repositório e carregue-a: usa por padrão `getvela.app`, da Vela Wallet, e aceita como `rpId` qualquer domínio que você controle. Uma chave de acesso responde ao domínio a que pertence.",
-  ruleLabel: "O protocolo inteiro é uma única regra",
+    "signthis.dev é uma demonstração. Para contas reais, [publique a página no seu próprio domínio](doc:deploy) ou compile a extensão do Chrome a partir deste repositório e carregue-a: usa por padrão `getvela.app`, da Vela Wallet, e aceita como `rpId` qualquer domínio que você controle. Uma chave de acesso só pode ser usada por páginas do domínio a que pertence.",
+  ruleLabel: "A regra",
   rule: "A solicitação diz do que o desafio é feito. A página mostra cada parte, monta o desafio por conta própria e assina só isso.",
   devForTitle: "Para",
   devFor:
@@ -208,7 +216,7 @@ export const strings: Strings = {
   dev3Title: "Leia a resposta",
   dev3: "A resposta traz o `id` da solicitação, o SHA-256 dos bytes da solicitação e a saída do autenticador, sem alterações.",
   dev4Title: "Verifique",
-  dev4: "Uma resposta é transporte, não autoridade. Antes de usá-la, confira se:",
+  dev4: "Uma resposta pode ser falsificada ou alterada no caminho. Antes de usá-la, confira se:",
   devCheck1: "`id` está pendente e `requestHash` corresponde à solicitação dele;",
   devCheck2: "`clientDataJSON.challenge` é o desafio que você calculou, e `type` é `webauthn.get` ou `webauthn.create`;",
   devCheck3: "`authenticatorData` começa com o SHA-256 do rpId e tem o indicador UV;",

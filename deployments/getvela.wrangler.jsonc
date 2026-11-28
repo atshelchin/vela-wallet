@@ -1,13 +1,14 @@
 // Vela Wallet's deployment of SignThis, https://signthis.getvela.app, on Cloudflare Workers: static
 // files only, no Worker code (DEPLOY.md §1.2, §1.6). From the repository's root:
-//   bun run build.ts --profile deployments/getvela.json --no-site --outdir out-getvela
+//   bun run build.ts --profile deployments/getvela.json --outdir out-getvela
 //   wrangler deploy --config deployments/getvela.wrangler.jsonc
 // Wrangler resolves "assets.directory" from this file's own folder, not from where it is run:
 // "../out-getvela" is the repository's out-getvela/, whatever the working directory.
 // Every file is served at its exact path (html_handling "none"): …/b/<H>/sign.html must answer
 // itself, with no redirect, so that a requester on another origin can fetch it and check its hash.
-// The response headers come from out-getvela/_headers, written by the build. Nothing answers "/":
-// a wallet opens b/<H>/sign.html.
+// The response headers come from out-getvela/_headers, written by the build. "/" shows the site's
+// homepage (out-getvela/_redirects), which says that it is getvela.app's own deployment and not the
+// official site; a wallet opens b/<H>/sign.html.
 {
 	"name": "signthis-getvela",
 	"compatibility_date": "2026-11-13",

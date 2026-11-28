@@ -17,8 +17,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "**보이는 것만** 서명하세요",
-  heroHint: "숫자 하나만 바꿔도 지문이 바뀌어요.",
-  heroTry: "실제로 서명해 보기",
+  heroHint: "숫자 하나를 바꿔 보세요. 지문이 함께 바뀌어요.",
+  heroTry: "서명해 보기",
   heroDevelopers: "개발자용",
   slipLabel: "견본이에요. 아무것도 서명하지 않아요.",
   slipAction: "토큰 보내기",
@@ -43,7 +43,10 @@ export const strings: Strings = {
   airLine: "AirKeys: 온라인에 연결되지 않는 휴대폰이 이런 코드로, 카메라를 통해 서명해요.",
   codeAlt: "“{text}”라는 텍스트를 담은 Lumen Code",
   ownDemo: "데모",
-  ownLine: "패스키는 자기 도메인을 따라요. 그 도메인을 운영하는 쪽이 서명을 요청하는 페이지를 내보내요.",
+  ownSite: "이곳은 SignThis 공식 사이트가 아니에요. {rpId}가 직접 배포한 사이트이고, {rpId}의 패스키로 서명해요. 공식 사이트:",
+  ownHere: "이 사이트",
+  ownHereLine: "이 사이트는 {rpId}가 직접 배포한 사이트라서, 여기서 서명하면 {rpId}의 패스키를 써요. 다른 도메인용으로 서명하려면:",
+  ownLine: "패스키는 한 도메인, 즉 자신의 `rpId`에 속하고, 그 도메인의 페이지만 패스키에 서명을 요청할 수 있어요. 실제 계정에는 내가 관리하는 도메인을 쓰세요:",
   ownDeploy: "내 도메인",
   ownDeployNote: ": 서명 페이지를 그곳에 배포해요.",
   ownExtension: "Chrome 확장 프로그램",
@@ -59,8 +62,8 @@ export const strings: Strings = {
   securityLead: "서명 페이지가 무엇을 보여 주고 무엇을 막으며 무엇을 막지 못하는지, 그리고 버전을 직접 확인하는 방법이에요.",
 
   // ---- fact or claim ----
-  factTitle: "모든 줄은 사실이거나 주장이에요",
-  factLead: "서명 페이지는 화면에 보이는 각 이름이 어디에서 왔는지 표시해요. 주장은 절대 서명되지 않아요.",
+  factTitle: "사실과 주장",
+  factLead: "화면에 보이는 각 이름에는 어디에서 왔는지 표시돼요. 주장은 서명되는 내용에 포함되지 않아요.",
   tagSigned: "서명됨",
   tagPage: "페이지",
   tagClaim: "주장",
@@ -75,7 +78,8 @@ export const strings: Strings = {
 
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "막아 주는 것과 막지 못하는 것",
-  threatsLead: "아래는 [배포 문서](doc:deploy)에 있는 위협 표의 항목이에요. 페이지는 자신이 바뀌지 않았다는 것을 스스로 증명할 수 없어요. 증명은 페이지 바깥에서 와요.",
+  threatsLead:
+    "아래는 [배포 문서](doc:deploy)에 있는 위협 표의 항목이에요. 페이지는 자신이 바뀌지 않았다는 것을 스스로 보여 줄 수 없어서, 확인은 페이지 바깥에서 해야 해요. 아래를 보세요.",
   thThreat: "위협",
   thDefence: "방어",
   thRemains: "남는 문제",
@@ -106,11 +110,12 @@ export const strings: Strings = {
   r9: "AirKeys는 읽을 수 없는 해시에 서명하므로, AirKeys와 통신하는 페이지는 신뢰할 수 있는 버전이어야 해요.",
 
   // ---- demo ----
-  demoTitle: "이 사이트가 지갑 역할을 해요. 페이지는 진짜예요.",
+  demoTitle: "데모: 이 사이트가 지갑 역할을 하며 실제 서명 페이지를 열어요",
   demoTransfer: "토큰 전송에 서명하기",
   demoSignin: "로그인",
   demoCreate: "데모용 패스키 만들기",
   demoNote: "데모예요. 어떤 체인에도 보내지 않으며, 여기 패스키는 실제 계정용이 아니에요.",
+  demoNoteOwn: "데모예요. 어떤 체인에도 보내지 않아요. 여기서 만든 패스키는 {rpId}의 실제 패스키예요.",
   demoCreateNote: "{rpId}용 패스키가 없나요?",
   demoVersionLabel: "서명 페이지",
   demoChecking: "{url} 주소의 페이지를 받아 SHA-256 해시를 계산하는 중…",
@@ -150,8 +155,9 @@ export const strings: Strings = {
   chkShape: "응답이 명세에 정해진 형태를 갖추고 있어요",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "해시로 구분되는 모든 버전",
-  versionsLead: "버전 하나는 `b/<H>/` 아래의 파일 세 개예요. 여기서 `H` 값은 `sign.html` 파일의 SHA-256 해시예요. 공개된 버전은 절대 바뀌지 않고, “최신 버전”을 뜻하는 주소도 없어요. 지갑이 열 버전을 직접 지정해요.",
+  versionsTitle: "버전",
+  versionsLead:
+    "버전 하나는 `b/<H>/` 아래의 파일 세 개예요. 여기서 `H` 값은 `sign.html` 파일의 SHA-256 해시예요. 공개된 버전은 바뀌지 않아요. “최신 버전”을 가리키는 주소는 없고, 지갑이 열 버전을 직접 지정해요.",
   versionsLoading: "`releases.json` 파일을 읽는 중…",
   versionsError: "`releases.json` 파일을 읽지 못했어요: {error}",
   versionsEmpty: "아직 공개된 버전이 없어요.",
@@ -168,7 +174,7 @@ export const strings: Strings = {
   hashHereOk: "SHA-256 해시가 `H` 값과 일치",
   hashHereBad: "SHA-256 해시: {got}",
   verifyTitle: "버전을 직접 확인하기",
-  verifyLead: "이 사이트에서 필요한 건 바이트뿐이에요.",
+  verifyLead: "이 사이트에서 필요한 건 파일뿐이에요.",
   verify1Title: "sign.html 해시 계산하기",
   verify1: "`b/<H>/sign.html` 파일을 내려받아 SHA-256 해시를 계산하세요. 결과가 `H` 값과 같아야 해요.",
   verify2Title: "나머지는 SRI가 고정해요",
@@ -180,11 +186,11 @@ export const strings: Strings = {
   siteNoThirdParty: "이 사이트가 제공하는 파일은 다른 서버에서 아무것도 불러오지 않아요.",
 
   // ---- the developers page ----
-  devTitle: "5분 만에 연동하기",
+  devTitle: "연동",
   devLead: "지갑은 이미 컨트랙트가 확인할 챌린지를 계산하고 있어요. 서명 페이지에는 그 챌린지의 레시피와 기대하는 값을 보내세요.",
   devOwn:
-    "signthis.dev는 데모예요. 실제 계정에는 [서명 페이지를 내 도메인에 배포](doc:deploy)하거나 이 저장소에서 Chrome 확장 프로그램을 빌드해 불러오세요. 기본값은 Vela Wallet의 `getvela.app`이고, 내가 관리하는 어떤 도메인도 `rpId`로 쓸 수 있어요. 패스키는 자기가 속한 도메인을 따라요.",
-  ruleLabel: "프로토콜 전체가 규칙 하나예요",
+    "signthis.dev는 데모예요. 실제 계정에는 [서명 페이지를 내 도메인에 배포](doc:deploy)하거나 이 저장소에서 Chrome 확장 프로그램을 빌드해 불러오세요. 기본값은 Vela Wallet의 `getvela.app`이고, 내가 관리하는 어떤 도메인도 `rpId`로 쓸 수 있어요. 패스키는 자기가 속한 도메인의 페이지에서만 쓸 수 있어요.",
+  ruleLabel: "규칙",
   rule: "요청은 챌린지가 무엇으로 이루어지는지 알려 줘요. 페이지는 그 구성 요소를 모두 보여 주고, 챌린지를 직접 만들고, 그 챌린지에만 서명해요.",
   devForTitle: "대상",
   devFor: "이더리움 스마트 컨트랙트 계정에 패스키로 서명하는 지갑과 앱. 페이지는 계정도, 서명 알고리즘도 미리 알지 못해요. 모두 요청에 담겨 와요.",
@@ -195,7 +201,7 @@ export const strings: Strings = {
   dev3Title: "응답 읽기",
   dev3: "응답에는 요청의 `id` 값, 요청 바이트의 SHA-256 해시, 인증기의 출력이 바뀌지 않은 채 담겨 있어요.",
   dev4Title: "검증하기",
-  dev4: "응답은 전달 수단일 뿐 권한이 아니에요. 사용하기 전에 다음을 확인하세요:",
+  dev4: "응답은 전달 중에 위조되거나 바뀔 수 있어요. 사용하기 전에 다음을 확인하세요:",
   devCheck1: "`id` 값이 대기 중인 요청의 것이고, `requestHash` 값이 그 요청과 일치하는지",
   devCheck2: "`clientDataJSON.challenge` 값이 직접 계산한 챌린지이고, `type` 값이 `webauthn.get` 또는 `webauthn.create` 중 하나인지",
   devCheck3: "`authenticatorData` 값이 rpId의 SHA-256 해시로 시작하고 UV 플래그가 있는지",

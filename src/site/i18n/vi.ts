@@ -18,8 +18,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "Thấy rõ điều bạn ký. **Chỉ ký đúng điều đó.**",
-  heroHint: "Đổi một chữ số. Dấu vân tay đổi theo.",
-  heroTry: "Ký thật một lần",
+  heroHint: "Hãy thử: đổi một chữ số thì dấu vân tay cũng đổi theo.",
+  heroTry: "Thử ký một lần",
   heroDevelopers: "Dành cho nhà phát triển",
   slipLabel: "Mẫu thử. Nó không ký gì cả.",
   slipAction: "Gửi token",
@@ -44,7 +44,13 @@ export const strings: Strings = {
   airLine: "AirKeys: một chiếc điện thoại không bao giờ lên mạng ký qua camera, bằng những mã như thế này.",
   codeAlt: "Một Lumen Code mang dòng chữ “{text}”",
   ownDemo: "bản demo",
-  ownLine: "Khóa truy cập nghe theo tên miền của nó: ai quản lý tên miền thì người đó cung cấp trang yêu cầu nó ký.",
+  ownSite:
+    "Đây không phải trang web chính thức của SignThis. Đây là bản triển khai riêng của {rpId} và ký bằng khóa truy cập của {rpId}. Trang chính thức:",
+  ownHere: "trang này",
+  ownHereLine:
+    "Trang này là bản triển khai riêng của {rpId}, nên ký ở đây sẽ dùng khóa truy cập của {rpId}. Để ký cho một tên miền khác:",
+  ownLine:
+    "Khóa truy cập thuộc về một tên miền, tức `rpId` của nó, và chỉ trang trên tên miền đó mới có thể yêu cầu nó ký. Với tài khoản thật, hãy dùng một tên miền bạn kiểm soát:",
   ownDeploy: "Tên miền của riêng bạn",
   ownDeployNote: ": triển khai trang ở đó.",
   ownExtension: "Tiện ích Chrome",
@@ -60,8 +66,8 @@ export const strings: Strings = {
   securityLead: "Trang ký hiển thị gì, chặn được gì và không chặn được gì, và cách tự kiểm tra một phiên bản.",
 
   // ---- fact or claim ----
-  factTitle: "Mỗi dòng là một sự thật hoặc một tuyên bố",
-  factLead: "Trang ký đánh dấu nguồn gốc của từng tên trên màn hình. Tuyên bố không bao giờ được ký.",
+  factTitle: "Sự thật và tuyên bố",
+  factLead: "Mỗi tên trên màn hình đều được đánh dấu nguồn gốc. Tuyên bố không nằm trong nội dung được ký.",
   tagSigned: "đã ký",
   tagPage: "trang",
   tagClaim: "tuyên bố",
@@ -79,7 +85,7 @@ export const strings: Strings = {
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "Những gì được bảo vệ, và những gì không",
   threatsLead:
-    "Đây là các dòng của bảng mối đe dọa trong [tài liệu triển khai](doc:deploy). Một trang không thể tự chứng minh rằng nó chưa bị thay thế: bằng chứng phải đến từ bên ngoài.",
+    "Đây là các dòng của bảng mối đe dọa trong [tài liệu triển khai](doc:deploy). Một trang không thể tự cho thấy rằng nó chưa bị thay thế, nên việc kiểm tra phải làm từ bên ngoài trang: xem bên dưới.",
   thThreat: "Mối đe dọa",
   thDefence: "Biện pháp phòng vệ",
   thRemains: "Còn lại",
@@ -113,11 +119,12 @@ export const strings: Strings = {
   r9: "AirKeys ký một mã băm mà nó không đọc được, nên trang giao tiếp với nó phải là một phiên bản bạn tin cậy.",
 
   // ---- demo ----
-  demoTitle: "Trang web này đóng vai ví. Trang ký là thật.",
+  demoTitle: "Bản demo: trang web này đóng vai ví và mở trang ký thật",
   demoTransfer: "Ký một lệnh chuyển token",
   demoSignin: "Đăng nhập",
   demoCreate: "Tạo khóa truy cập demo",
   demoNote: "Đây là bản demo: không gửi lên chuỗi nào, và khóa truy cập ở đây không dành cho tài khoản thật.",
+  demoNoteOwn: "Đây là bản demo: không gửi lên chuỗi nào. Khóa truy cập tạo ở đây là khóa truy cập thật của {rpId}.",
   demoCreateNote: "Chưa có khóa truy cập cho {rpId}?",
   demoVersionLabel: "Trang ký",
   demoChecking: "Đang tải {url} và tính SHA-256…",
@@ -157,9 +164,9 @@ export const strings: Strings = {
   chkShape: "Câu trả lời có đúng cấu trúc mà đặc tả quy định",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "Mọi phiên bản, theo mã băm",
+  versionsTitle: "Phiên bản",
   versionsLead:
-    "Một phiên bản là ba tệp trong `b/<H>/`, trong đó `H` là SHA-256 của `sign.html`. Phiên bản đã công bố không bao giờ thay đổi, và không có địa chỉ nào mang nghĩa “mới nhất”: ví chỉ định rõ phiên bản mà nó mở.",
+    "Một phiên bản là ba tệp trong `b/<H>/`, trong đó `H` là SHA-256 của `sign.html`. Phiên bản đã công bố không bao giờ thay đổi. Không có địa chỉ nào cho bản “mới nhất”: ví chỉ định rõ phiên bản mà nó mở.",
   versionsLoading: "Đang đọc `releases.json`…",
   versionsError: "Không đọc được `releases.json`: {error}",
   versionsEmpty: "Chưa có phiên bản nào được công bố.",
@@ -176,7 +183,7 @@ export const strings: Strings = {
   hashHereOk: "SHA-256 khớp với `H`",
   hashHereBad: "SHA-256 là {got}",
   verifyTitle: "Tự kiểm tra một phiên bản",
-  verifyLead: "Bạn không cần gì từ trang web này ngoài các byte.",
+  verifyLead: "Từ trang web này, bạn chỉ cần các tệp.",
   verify1Title: "Băm sign.html",
   verify1: "Tải `b/<H>/sign.html` về và tính SHA-256. Kết quả phải bằng `H`.",
   verify2Title: "SRI cố định phần còn lại",
@@ -189,11 +196,11 @@ export const strings: Strings = {
   siteNoThirdParty: "Các tệp mà trang web này cung cấp không tải gì từ máy chủ khác.",
 
   // ---- the developers page ----
-  devTitle: "Tích hợp trong năm phút",
+  devTitle: "Tích hợp",
   devLead: "Ví của bạn vốn đã tính challenge mà hợp đồng sẽ kiểm tra. Hãy gửi cho trang ký công thức của challenge đó và giá trị bạn mong đợi.",
   devOwn:
-    "signthis.dev chỉ là bản trình diễn. Với tài khoản thật, hãy [triển khai trang trên tên miền của riêng bạn](doc:deploy), hoặc dựng tiện ích Chrome từ kho mã này rồi tải vào: mặc định dùng `getvela.app` của Vela Wallet, và nhận làm `rpId` bất kỳ tên miền nào bạn kiểm soát. Khóa truy cập nghe theo tên miền mà nó thuộc về.",
-  ruleLabel: "Toàn bộ giao thức là một quy tắc",
+    "signthis.dev chỉ là bản trình diễn. Với tài khoản thật, hãy [triển khai trang trên tên miền của riêng bạn](doc:deploy), hoặc dựng tiện ích Chrome từ kho mã này rồi tải vào: mặc định dùng `getvela.app` của Vela Wallet, và nhận làm `rpId` bất kỳ tên miền nào bạn kiểm soát. Khóa truy cập chỉ dùng được với các trang trên tên miền mà nó thuộc về.",
+  ruleLabel: "Quy tắc",
   rule: "Yêu cầu cho biết challenge được tạo từ những gì. Trang hiển thị mọi thành phần, tự dựng challenge và chỉ ký đúng challenge đó.",
   devForTitle: "Dành cho",
   devFor:
@@ -206,7 +213,7 @@ export const strings: Strings = {
   dev3Title: "Đọc câu trả lời",
   dev3: "Câu trả lời mang `id` của yêu cầu, SHA-256 của các byte yêu cầu, và đầu ra của trình xác thực, giữ nguyên không đổi.",
   dev4Title: "Xác minh",
-  dev4: "Câu trả lời chỉ là phương tiện truyền tải, không phải thẩm quyền. Trước khi dùng, hãy kiểm tra rằng:",
+  dev4: "Câu trả lời có thể bị giả mạo hoặc bị sửa trên đường đi. Trước khi dùng, hãy kiểm tra rằng:",
   devCheck1: "`id` đang chờ xử lý, và `requestHash` khớp với yêu cầu tương ứng;",
   devCheck2: "`clientDataJSON.challenge` là challenge bạn đã tính, và `type` là `webauthn.get` hoặc `webauthn.create`;",
   devCheck3: "`authenticatorData` bắt đầu bằng SHA-256 của rpId và có cờ UV;",

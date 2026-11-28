@@ -203,7 +203,7 @@ export async function buildFiles(options: BuildOptions = {}): Promise<BuildResul
     // The page must be served at exactly …/sign.html (DEPLOY.md §1.2), so the host is set not to
     // rewrite .html paths; "/" then needs this one rule to show the homepage. 200: no redirect.
     files.set("_redirects", encoder.encode("/ /index.html 200\n"));
-    for (const [name, bytes] of await buildSite({ root: ROOT, bun: PINNED_BUN, pageOrigin: options.pageOrigin, H })) {
+    for (const [name, bytes] of await buildSite({ root: ROOT, bun: PINNED_BUN, pageOrigin: options.pageOrigin, H, rpId: deployment?.rpId ?? undefined })) {
       if (files.has(name)) throw new Error(`the site would overwrite ${name}`);
       files.set(name, bytes);
     }

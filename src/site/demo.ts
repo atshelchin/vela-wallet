@@ -15,6 +15,7 @@ import { hashPage, newest, type Releases } from "./versions.ts";
 import { el, toDom, type VNode } from "./vnode.ts";
 
 declare const SIGNTHIS_PAGE_ORIGIN: string;
+declare const SIGNTHIS_RP_ID: string;
 
 const KEYS = "signthis-demo-keys";
 
@@ -91,6 +92,11 @@ export class Demo {
   }
 
   /** The signing page of version H: on this site's origin, unless the build named another. */
+  /** The rpId the page signs for: the one its build fixed (DEPLOY.md §1.6), else its host name. */
+  private rpId(): string {
+    return SIGNTHIS_RP_ID !== "" ? SIGNTHIS_RP_ID : new URL(this.pageUrl()).hostname;
+  }
+
   private pageUrl(): string {
     return new URL(`b/${this.H}/sign.html`, SIGNTHIS_PAGE_ORIGIN === "" ? location.href : `${SIGNTHIS_PAGE_ORIGIN}/`).href;
   }
@@ -110,7 +116,7 @@ export class Demo {
 
   private async start(kind: Kind): Promise<void> {
     const url = this.pageUrl();
-    const rpId = new URL(url).hostname;
+    const rpId = this.rpId();
     const known = [...this.keys.keys()];
     const built = kind === "transfer" ? transferRequest(rpId, known) : kind === "signin" ? signinRequest(rpId) : createRequest(rpId, known);
     const text = JSON.stringify(built.request);
@@ -187,13 +193,15 @@ export class Demo {
     const busy = this.run?.status === "waiting";
     const button = (kind: Kind, label: Key, kindClass: string) =>
       el("button", { type: "button", class: kindClass, "data-run": kind, disabled: !ready || busy }, ctx.t[label]);
-    const rpId = this.H === null ? "…" : `\`${new URL(this.pageUrl()).hostname}\``;
+    const rpId = this.H === null ? "…" : `\`${this.rpId()}\``;
+    // On someone's own deployment the passkeys are that domain's real ones, and the note says so.
+    const note = ctx.own === undefined || ctx.own === null ? tx(ctx, "demoNote") : tx(ctx, "demoNoteOwn", { rpId: `\`${ctx.own}\`` });
     return el(
       "div",
       {},
       this.pageView(ctx),
       el("p", { class: "demo-actions" }, button("transfer", "demoTransfer", "primary"), button("signin", "demoSignin", "secondary")),
-      el("p", { class: "demo-note" }, ...tx(ctx, "demoNote"), " ", ...tx(ctx, "demoCreateNote", { rpId }), " ", button("create", "demoCreate", "link")),
+      el("p", { class: "demo-note" }, ...note, " ", ...tx(ctx, "demoCreateNote", { rpId }), " ", button("create", "demoCreate", "link")),
       this.run === null ? null : this.runView(ctx, this.run),
     );
   }

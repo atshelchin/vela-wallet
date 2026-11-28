@@ -9,7 +9,7 @@ import { rememberedLocale, rememberLocale, type StorageLike } from "../locale/re
 import { Demo } from "./demo.ts";
 import { hashGrid, LUMEN_TEXT } from "./home.ts";
 import { fill, textOf } from "./i18n/index.ts";
-import { isSitePage, type PageContext } from "./layout.ts";
+import { isSitePage, ownerOf, type PageContext } from "./layout.ts";
 import { LumenFigure } from "./lumen-figure.ts";
 import { PAGES } from "./pages.ts";
 import { Specimen } from "./specimen.ts";
@@ -17,6 +17,7 @@ import { newest, readReleases, type Releases, Versions } from "./versions.ts";
 import { toDom } from "./vnode.ts";
 
 declare const SIGNTHIS_BUN: string;
+declare const SIGNTHIS_RP_ID: string;
 
 /** Local storage, or null where reading it throws (storage turned off). */
 const storage: StorageLike | null = (() => {
@@ -37,13 +38,15 @@ let locale = chooseLocale(navigator.languages ?? [navigator.language], remembere
 let releases: Releases = { state: "loading" };
 const versions = new Versions();
 const demo = new Demo();
+// Whose own deployment this is, or null on the official site (layout.ts).
+const own = ownerOf(SIGNTHIS_RP_ID, location.hostname);
 const specimen = new Specimen();
 const lumen = new LumenFigure(LUMEN_TEXT);
 // H of the signing page, as the build wrote it on the homepage; releases.json has the last word.
 let version: string | null = document.getElementById("version-hash")?.dataset.h ?? null;
 
 function render(): void {
-  const ctx: PageContext = { t: textOf(locale), locale, root: "", mark, page, version };
+  const ctx: PageContext = { t: textOf(locale), locale, root: "", mark, page, version, own };
   const html = document.documentElement;
   html.lang = LOCALES[locale].htmlLang;
   html.dir = LOCALES[locale].dir;

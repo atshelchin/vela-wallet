@@ -26,11 +26,13 @@ const profileBuild = (text: string, extra: string[] = []) => {
 };
 
 let plain: BuildResult;
+let plainSite: BuildResult;
 let vela: BuildResult;
 
 describe("a build without options", () => {
   test("builds", async () => {
     plain = await buildFiles({ site: false });
+    plainSite = await buildFiles({});
     vela = await buildFiles(optionsOf(["--profile", PROFILE, "--no-site"]).options);
   });
 
@@ -60,7 +62,7 @@ describe("Vela's profile (deployments/getvela.json)", () => {
     expect(vela.css).toBe(plain.css);
     expect(vela.deployment).toEqual({
       rpId: "getvela.app",
-      known: { origins: ["chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl", "https://getvela.app", "https://wallet.getvela.app"], apps: ["vela"], others: "warn" },
+      known: { origins: ["chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl", "https://getvela.app", "https://signthis.getvela.app", "https://wallet.getvela.app"], apps: ["vela"], others: "warn" },
       dev: false,
     });
   });
@@ -68,11 +70,36 @@ describe("Vela's profile (deployments/getvela.json)", () => {
   test("the options are in the script for anyone to read, and the explainer is the default", () => {
     const js = script(vela);
     const has = (text: string) => js.includes(text);
-    expect(has('var DEPLOYMENT = { rpId: "getvela.app", known: { origins: ["chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl", "https://getvela.app", "https://wallet.getvela.app"], apps: ["vela"], others: "warn" }, dev: false };')).toBe(true);
+    expect(has('var DEPLOYMENT = { rpId: "getvela.app", known: { origins: ["chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl", "https://getvela.app", "https://signthis.getvela.app", "https://wallet.getvela.app"], apps: ["vela"], others: "warn" }, dev: false };')).toBe(true);
     expect(has('"https://elume.dev"')).toBe(true);
     expect(has("SIGNTHIS_")).toBe(false);
     expect(has(DEPLOYMENT_WORDS["zh-CN"].ackAsker)).toBe(true);
   });
+
+  test("with the site: every page says it is getvela.app's own deployment, and the demo signs for getvela.app", async () => {
+    const full = await buildFiles(optionsOf(["--profile", PROFILE]).options);
+    // the site cannot change the page
+    expect(full.H).toBe(vela.H);
+    expect(decode(full.files.get("_redirects")!)).toBe("/ /index.html 200\n");
+    for (const page of ["index.html", "developers.html", "security.html", "docs/deploy.html", "docs/deploy.zh.html"]) {
+      const html = decode(full.files.get(page)!);
+      expect(html).toContain('<p class="own-site">');
+      expect(html).toContain("<code>getvela.app</code>");
+      expect(html).toContain('<a href="https://signthis.dev/" translate="no">signthis.dev</a>');
+    }
+    const home = decode(full.files.get("index.html")!);
+    expect(home).toContain("This is not the official SignThis site.");
+    // the section about domains shows this rpId, not the official demo's corrected to "yours.example"
+    expect(home).toContain("<mark>getvela.app</mark>");
+    expect(home).not.toContain("yours.example");
+    // the script knows the rpId the page was built for: the demo asks for it, not for the host name
+    const script = decode(full.files.get([...full.files.keys()].find((n) => /^s\/site\.[0-9a-f]{64}\.js$/.test(n))!)!);
+    expect(script).toContain('ownerOf("getvela.app", location.hostname)');
+    // the official build says none of this
+    const official = decode(plainSite.files.get("index.html")!);
+    expect(official).not.toContain("own-site");
+    expect(official).toContain("yours.example");
+  }, 30_000);
 
   test("--no-site: only what the deployment serves", () => {
     expect([...vela.files.keys()].sort()).toEqual(["_headers", `b/${vela.H}/${vela.css}`, `b/${vela.H}/${vela.js}`, `b/${vela.H}/sign.html`, "releases.json"].sort());
@@ -100,7 +127,7 @@ describe("Vela's profile (deployments/getvela.json)", () => {
         for (const path of ["build.ts", "package.json", "tsconfig.json", "src", "deployments", ...readdirSync(ROOT).filter((n) => n.endsWith(".md"))]) {
           cpSync(join(ROOT, path), join(work, path), { recursive: true, filter: (p) => !p.endsWith(".test.ts") });
         }
-        const run = Bun.spawnSync([process.execPath, "run", "build.ts", "--profile", "deployments/getvela.json", "--no-site", "--outdir", join(work, "out-getvela")], { cwd: work, stdout: "pipe", stderr: "pipe" });
+        const run = Bun.spawnSync([process.execPath, "run", "build.ts", "--profile", "deployments/getvela.json", "--outdir", join(work, "out-getvela")], { cwd: work, stdout: "pipe", stderr: "pipe" });
         expect(run.exitCode).toBe(0);
         expect(run.stdout.toString()).toContain(`H = ${vela.H}`);
         expect(hex(new Uint8Array(readFileSync(join(work, "out-getvela", "b", vela.H, "sign.html"))))).toBe(vela.H);
@@ -151,6 +178,7 @@ describe("the command line", () => {
       "--rp-id", "getvela.app",
       "--known-origin", "https://wallet.getvela.app",
       "--known-origin", "https://getvela.app",
+      "--known-origin", "https://signthis.getvela.app",
       "--known-origin", "chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl",
       "--known-app", "vela",
       "--others", "warn",

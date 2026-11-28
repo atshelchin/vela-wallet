@@ -18,8 +18,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "Sehen Sie, was Sie signieren. **Nur das.**",
-  heroHint: "Ändern Sie eine Ziffer. Der Fingerabdruck ändert sich.",
-  heroTry: "Einmal echt signieren",
+  heroHint: "Probieren Sie es aus: Ändern Sie eine Ziffer, und der Fingerabdruck ändert sich.",
+  heroTry: "Eine Signatur ausprobieren",
   heroDevelopers: "Für Entwickler",
   slipLabel: "Muster. Es signiert nichts.",
   slipAction: "Tokens senden",
@@ -44,7 +44,13 @@ export const strings: Strings = {
   airLine: "AirKeys: Ein Telefon, das nie online geht, signiert per Kamera, mit Codes wie diesem.",
   codeAlt: "Ein Lumen Code mit dem Text „{text}“",
   ownDemo: "Demo",
-  ownLine: "Ein Passkey gehört zu seiner Domain: Wer die Domain betreibt, liefert die Seite, die ihn um eine Signatur bittet.",
+  ownSite:
+    "Dies ist nicht die offizielle SignThis-Website. Es ist die eigene Bereitstellung von {rpId} und signiert mit den Passkeys von {rpId}. Offizielle Website:",
+  ownHere: "diese Website",
+  ownHereLine:
+    "Diese Website ist die eigene Bereitstellung von {rpId}, daher signieren Sie hier mit den Passkeys von {rpId}. Um für eine andere Domain zu signieren:",
+  ownLine:
+    "Ein Passkey gehört zu genau einer Domain, seiner `rpId`, und nur eine Seite auf dieser Domain kann ihn um eine Signatur bitten. Nutzen Sie für echte Konten eine Domain, die Sie kontrollieren:",
   ownDeploy: "Ihre eigene Domain",
   ownDeployNote: ": Betreiben Sie die Seite dort.",
   ownExtension: "Die Chrome-Erweiterung",
@@ -60,8 +66,9 @@ export const strings: Strings = {
   securityLead: "Was die Signierseite zeigt, wovor sie schützt und wovor nicht, und wie Sie eine Version selbst prüfen.",
 
   // ---- fact or claim ----
-  factTitle: "Jede Zeile ist ein Fakt oder eine Angabe",
-  factLead: "Die Signierseite kennzeichnet, woher jeder Name auf dem Bildschirm stammt. Eine Angabe wird nie signiert.",
+  factTitle: "Fakten und Angaben",
+  factLead:
+    "Bei jedem Namen auf dem Bildschirm ist angegeben, woher er stammt. Angaben gehören nicht zu dem, was signiert wird.",
   tagSigned: "signiert",
   tagPage: "Seite",
   tagClaim: "Angabe",
@@ -81,7 +88,7 @@ export const strings: Strings = {
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "Wovor die Seite schützt und wovor nicht",
   threatsLead:
-    "Das sind die Zeilen der Bedrohungstabelle aus dem [Dokument zur Bereitstellung](doc:deploy). Eine Seite kann nicht beweisen, dass sie nicht ausgetauscht wurde: Der Beweis kommt von außen.",
+    "Das sind die Zeilen der Bedrohungstabelle aus dem [Dokument zur Bereitstellung](doc:deploy). Eine Seite kann nicht zeigen, dass sie nicht ausgetauscht wurde, daher muss die Prüfung von außen erfolgen: siehe unten.",
   thThreat: "Bedrohung",
   thDefence: "Schutz",
   thRemains: "Was bleibt",
@@ -115,11 +122,13 @@ export const strings: Strings = {
   r9: "AirKeys signiert einen Hash, den es nicht lesen kann. Die Seite, die mit AirKeys spricht, muss daher eine Version sein, der Sie vertrauen.",
 
   // ---- demo ----
-  demoTitle: "Diese Website spielt die Wallet. Die Seite ist echt.",
+  demoTitle: "Demo: Diese Website übernimmt die Rolle der Wallet und öffnet die echte Signierseite",
   demoTransfer: "Eine Token-Übertragung signieren",
   demoSignin: "Anmelden",
   demoCreate: "Einen Demo-Passkey erstellen",
   demoNote: "Eine Demo: Nichts wird an eine Chain gesendet, und ihre Passkeys sind nicht für echte Konten gedacht.",
+  demoNoteOwn:
+    "Eine Demo: Nichts wird an eine Chain gesendet. Ein hier erstellter Passkey ist ein echter Passkey von {rpId}.",
   demoCreateNote: "Noch kein Passkey für {rpId}?",
   demoVersionLabel: "Signierseite",
   demoChecking: "{url} wird abgerufen und der SHA-256-Hash berechnet…",
@@ -160,9 +169,9 @@ export const strings: Strings = {
   chkShape: "Die Antwort hat die Form, die die Spezifikation vorgibt",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "Jede Version, nach ihrem Hash",
+  versionsTitle: "Versionen",
   versionsLead:
-    "Eine Version besteht aus drei Dateien unter `b/<H>/`, wobei `H` der SHA-256-Hash von `sign.html` ist. Eine veröffentlichte Version ändert sich nie, und keine Adresse bedeutet „die neueste“: Eine Wallet nennt die Version, die sie öffnet.",
+    "Eine Version besteht aus drei Dateien unter `b/<H>/`, wobei `H` der SHA-256-Hash von `sign.html` ist. Eine veröffentlichte Version ändert sich nie. Es gibt keine Adresse für „die neueste“: Eine Wallet nennt die Version, die sie öffnet.",
   versionsLoading: "`releases.json` wird gelesen…",
   versionsError: "`releases.json` konnte nicht gelesen werden: {error}",
   versionsEmpty: "Es ist noch keine Version veröffentlicht.",
@@ -179,7 +188,7 @@ export const strings: Strings = {
   hashHereOk: "SHA-256 stimmt mit `H` überein",
   hashHereBad: "SHA-256 ist {got}",
   verifyTitle: "Eine Version selbst prüfen",
-  verifyLead: "Sie brauchen von dieser Website nichts außer den Bytes.",
+  verifyLead: "Von dieser Website brauchen Sie nur die Dateien.",
   verify1Title: "sign.html hashen",
   verify1: "Laden Sie `b/<H>/sign.html` herunter und berechnen Sie den SHA-256-Hash. Er muss gleich `H` sein.",
   verify2Title: "SRI legt den Rest fest",
@@ -192,12 +201,12 @@ export const strings: Strings = {
   siteNoThirdParty: "Die Dateien, die diese Website ausliefert, laden nichts von einem anderen Server.",
 
   // ---- the developers page ----
-  devTitle: "In fünf Minuten integriert",
+  devTitle: "Integration",
   devLead:
     "Ihre Wallet berechnet bereits die Challenge, die ihr Smart Contract prüfen wird. Schicken Sie der Signierseite das Rezept dieser Challenge und den Wert, den Sie erwarten.",
   devOwn:
-    "signthis.dev ist eine Demonstration. Für echte Konten [betreiben Sie die Seite auf Ihrer eigenen Domain](doc:deploy) oder bauen die Chrome-Erweiterung aus diesem Repository und laden sie: Sie nutzt standardmäßig `getvela.app` von Vela Wallet und nimmt jede Domain, die Sie kontrollieren, als `rpId` an. Ein Passkey gehört zu seiner Domain.",
-  ruleLabel: "Das ganze Protokoll ist eine einzige Regel",
+    "signthis.dev ist eine Demonstration. Für echte Konten [betreiben Sie die Seite auf Ihrer eigenen Domain](doc:deploy) oder bauen die Chrome-Erweiterung aus diesem Repository und laden sie: Sie nutzt standardmäßig `getvela.app` von Vela Wallet und nimmt jede Domain, die Sie kontrollieren, als `rpId` an. Ein Passkey kann nur von Seiten auf der Domain verwendet werden, zu der er gehört.",
+  ruleLabel: "Die Regel",
   rule: "Die Anfrage gibt an, woraus die Challenge besteht. Die Seite zeigt jeden Bestandteil, bildet die Challenge selbst und signiert nur diese.",
   devForTitle: "Für",
   devFor:
@@ -211,7 +220,7 @@ export const strings: Strings = {
   dev3Title: "Die Antwort lesen",
   dev3: "Die Antwort enthält die `id` der Anfrage, den SHA-256-Hash der Anfrage-Bytes und die Ausgabe des Authenticators, unverändert.",
   dev4Title: "Die Antwort prüfen",
-  dev4: "Eine Antwort ist nur Transport, keine Autorität. Prüfen Sie vor der Verwendung, dass:",
+  dev4: "Eine Antwort kann unterwegs gefälscht oder verändert werden. Prüfen Sie vor der Verwendung, dass:",
   devCheck1: "`id` zu einer offenen Anfrage gehört und `requestHash` zu dieser Anfrage passt;",
   devCheck2: "`clientDataJSON.challenge` die Challenge ist, die Sie berechnet haben, und `type` gleich `webauthn.get` oder `webauthn.create` ist;",
   devCheck3: "`authenticatorData` mit dem SHA-256-Hash der rpId beginnt und das UV-Flag gesetzt hat;",
@@ -232,4 +241,4 @@ export const strings: Strings = {
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["navDemo", "slipToken", "cardChannels", "colVersion", "colStatus"];
+export const sameAsEnglish: readonly Key[] = ["navDemo", "slipToken", "cardChannels", "colVersion", "colStatus", "devTitle"];

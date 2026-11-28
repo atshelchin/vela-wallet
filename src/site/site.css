@@ -182,6 +182,18 @@ mark, h1 strong, h2 strong, .statement strong {
 
 .top { border-bottom: 1px solid var(--line); }
 
+/* On someone's own deployment: the line under the bar that says whose it is, and that it is not
+   the official site. Marker yellow, so that it is not taken for part of the bar. */
+.own-site {
+  margin: 0;
+  background: var(--marker);
+  color: var(--marker-ink);
+  font: 0.88rem/1.45 var(--sans);
+}
+.own-site .wrap { display: block; padding-top: 7px; padding-bottom: 7px; }
+.own-site a { color: var(--marker-ink); font-weight: 600; }
+.own-site code { background: none; padding: 0; color: inherit; font-weight: 600; }
+
 .bar {
   display: flex;
   flex-wrap: wrap;

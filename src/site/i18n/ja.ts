@@ -17,8 +17,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "**見たものだけ**に署名する",
-  heroHint: "数字をひとつ変えると、指紋が変わります。",
-  heroTry: "実際に署名してみる",
+  heroHint: "試しに数字をひとつ変えてみてください。指紋が変わります。",
+  heroTry: "署名を試す",
   heroDevelopers: "開発者の方へ",
   slipLabel: "見本。何にも署名しません。",
   slipAction: "トークンを送る",
@@ -43,7 +43,10 @@ export const strings: Strings = {
   airLine: "AirKeys：一度もネットにつながないスマートフォンが、このようなコードを使い、カメラ越しに署名します。",
   codeAlt: "「{text}」というテキストを運ぶLumen Code",
   ownDemo: "デモ",
-  ownLine: "パスキーは自分のドメインに従います。そのドメインを運営する者が、署名を求めるページを用意します。",
+  ownSite: "ここはSignThisの公式サイトではありません。{rpId}が独自にデプロイしたもので、{rpId}のパスキーで署名します。公式サイト：",
+  ownHere: "このサイト",
+  ownHereLine: "このサイトは{rpId}が独自にデプロイしたものなので、ここで署名すると{rpId}のパスキーを使います。別のドメインのために署名するには：",
+  ownLine: "パスキーはひとつのドメイン（その`rpId`）に属し、そのドメイン上のページだけが署名を求められます。実際のアカウントには、自分が管理するドメインを使ってください：",
   ownDeploy: "自分のドメイン",
   ownDeployNote: "：署名ページをそこに置く。",
   ownExtension: "Chrome 拡張機能",
@@ -59,8 +62,8 @@ export const strings: Strings = {
   securityLead: "署名ページが何を表示し、何を防ぎ、何を防げないか。そしてバージョンを自分で確かめる方法。",
 
   // ---- fact or claim ----
-  factTitle: "どの行も、事実か申告のどちらかです",
-  factLead: "署名ページは、画面上の各名称がどこから来たものかを示します。申告が署名されることはありません。",
+  factTitle: "事実と申告",
+  factLead: "画面上の各名称には、どこから来たものかが示されます。申告は署名される内容に含まれません。",
   tagSigned: "署名済み",
   tagPage: "ページ",
   tagClaim: "申告",
@@ -75,7 +78,7 @@ export const strings: Strings = {
 
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "防げるもの、防げないもの",
-  threatsLead: "以下は[デプロイ文書](doc:deploy)にある脅威表の各行です。ページは自らがすり替えられていないことを証明できません。証明はページの外から得られます。",
+  threatsLead: "以下は[デプロイ文書](doc:deploy)にある脅威表の各行です。ページは自らがすり替えられていないことを示せないため、確認はページの外から行う必要があります。下記を参照してください。",
   thThreat: "脅威",
   thDefence: "防御",
   thRemains: "残るリスク",
@@ -106,11 +109,12 @@ export const strings: Strings = {
   r9: "AirKeysは読めないハッシュに署名するため、AirKeysとやり取りするページは信頼できるバージョンでなければなりません。",
 
   // ---- demo ----
-  demoTitle: "このサイトがウォレット役です。ページは本物です。",
+  demoTitle: "デモ：このサイトがウォレットとして動き、本物の署名ページを開きます",
   demoTransfer: "トークンの送金に署名する",
   demoSignin: "サインイン",
   demoCreate: "デモ用のパスキーを作成する",
   demoNote: "これはデモです。どのチェーンにも送信されず、ここのパスキーは実際のアカウント向けではありません。",
+  demoNoteOwn: "これはデモです。どのチェーンにも送信されません。ここで作成したパスキーは、{rpId}の本物のパスキーです。",
   demoCreateNote: "{rpId}のパスキーがまだありませんか？",
   demoVersionLabel: "署名ページ",
   demoChecking: "{url}を取得し、SHA-256を計算しています…",
@@ -150,8 +154,9 @@ export const strings: Strings = {
   chkShape: "応答は仕様が定める形式どおり",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "すべてのバージョンを、そのハッシュで",
-  versionsLead: "バージョンとは`b/<H>/`以下の3つのファイルで、`H`は`sign.html`のSHA-256です。公開されたバージョンは変わることがなく、「最新版」を指すアドレスもありません。開くバージョンはウォレットが指定します。",
+  versionsTitle: "バージョン",
+  versionsLead:
+    "バージョンとは`b/<H>/`以下の3つのファイルで、`H`は`sign.html`のSHA-256です。公開されたバージョンは変わることがありません。「最新版」を指すアドレスはなく、開くバージョンはウォレットが指定します。",
   versionsLoading: "`releases.json`を読み込んでいます…",
   versionsError: "`releases.json`を読み込めませんでした：{error}",
   versionsEmpty: "公開されたバージョンはまだありません。",
@@ -168,7 +173,7 @@ export const strings: Strings = {
   hashHereOk: "SHA-256は`H`と一致",
   hashHereBad: "SHA-256は{got}",
   verifyTitle: "バージョンを自分で検証する",
-  verifyLead: "このサイトから必要なのは、バイト列だけです。",
+  verifyLead: "このサイトから必要なのは、ファイルだけです。",
   verify1Title: "sign.htmlのハッシュを計算する",
   verify1: "`b/<H>/sign.html`をダウンロードし、SHA-256を計算します。結果は`H`と一致しなければなりません。",
   verify2Title: "残りはSRIで固定",
@@ -179,11 +184,11 @@ export const strings: Strings = {
   siteNoThirdParty: "このサイトが配信するファイルは、ほかのサーバーから何も読み込みません。",
 
   // ---- the developers page ----
-  devTitle: "5分で組み込む",
+  devTitle: "組み込み",
   devLead: "ウォレットはすでに、コントラクトが確認するチャレンジを計算しています。署名ページには、そのチャレンジのレシピと、期待する値を送ります。",
   devOwn:
-    "signthis.dev はデモです。実際のアカウントには、[署名ページを自分のドメインに置く](doc:deploy)か、このリポジトリから Chrome 拡張機能をビルドして読み込んでください。既定では Vela Wallet の `getvela.app` を使い、自分の管理するどのドメインでも `rpId` にできます。パスキーは、それが属するドメインに従います。",
-  ruleLabel: "プロトコル全体が、ひとつのルールです",
+    "signthis.dev はデモです。実際のアカウントには、[署名ページを自分のドメインに置く](doc:deploy)か、このリポジトリから Chrome 拡張機能をビルドして読み込んでください。既定では Vela Wallet の `getvela.app` を使い、自分の管理するどのドメインでも `rpId` にできます。パスキーは、それが属するドメイン上のページからしか使えません。",
+  ruleLabel: "ルール",
   rule: "リクエストは、チャレンジが何から作られるかを示します。ページはそのすべてを表示し、チャレンジを自ら組み立て、それだけに署名します。",
   devForTitle: "対象",
   devFor: "イーサリアムのスマートコントラクトアカウントの署名にパスキーを使うウォレットとアプリ。ページはアカウントも署名アルゴリズムも知りません。それらはリクエストに含まれて届きます。",
@@ -194,7 +199,7 @@ export const strings: Strings = {
   dev3Title: "応答を読む",
   dev3: "応答には、リクエストの`id`、リクエストのバイト列のSHA-256、そして認証器の出力がそのまま含まれます。",
   dev4Title: "検証する",
-  dev4: "応答はデータを運ぶだけで、それ自体に権限はありません。使う前に、次の点を確認してください：",
+  dev4: "応答は途中で偽造や改ざんをされるおそれがあります。使う前に、次の点を確認してください：",
   devCheck1: "`id`が保留中で、`requestHash`がそのリクエストと一致すること",
   devCheck2: "`clientDataJSON.challenge`が自分で計算したチャレンジで、`type`が`webauthn.get`または`webauthn.create`であること",
   devCheck3: "`authenticatorData`がrpIdのSHA-256で始まり、UVフラグが立っていること",

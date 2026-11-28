@@ -23,8 +23,8 @@ export const strings = {
 
   // ---- the homepage ----
   heroTitle: "See what you sign. **Sign only that.**",
-  heroHint: "Change one digit. The fingerprint changes.",
-  heroTry: "Sign one for real",
+  heroHint: "Try it: change a digit and the fingerprint changes.",
+  heroTry: "Try signing one",
   heroDevelopers: "For developers",
   slipLabel: "Specimen. It signs nothing.",
   slipAction: "Send tokens",
@@ -49,7 +49,10 @@ export const strings = {
   airLine: "AirKeys: a phone that never goes online signs by camera, in codes like this.",
   codeAlt: "A Lumen Code that carries the text “{text}”",
   ownDemo: "demo",
-  ownLine: "Whoever runs a passkey's domain serves the page that asks it to sign.",
+  ownSite: "This is not the official SignThis site. It is {rpId}'s own deployment and signs with the passkeys of {rpId}. Official site:",
+  ownHere: "this site",
+  ownHereLine: "This site is {rpId}'s own deployment, so signing here uses the passkeys of {rpId}. To sign for another domain:",
+  ownLine: "A passkey belongs to one domain, its `rpId`, and only a page on that domain can ask it to sign. For real accounts, use a domain you control:",
   ownDeploy: "Your own domain",
   ownDeployNote: ": deploy the page there.",
   ownExtension: "The Chrome extension",
@@ -65,8 +68,8 @@ export const strings = {
   securityLead: "What the signing page shows, what it stops and what it does not, and how to check a version yourself.",
 
   // ---- fact or claim ----
-  factTitle: "Every line is a fact or a claim",
-  factLead: "The signing page marks where each name on the screen comes from. A claim is never signed.",
+  factTitle: "Facts and claims",
+  factLead: "Each name on the screen is marked with where it comes from. Claims are not part of what is signed.",
   tagSigned: "signed",
   tagPage: "page",
   tagClaim: "claim",
@@ -86,7 +89,7 @@ export const strings = {
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "What it protects against, and what it does not",
   threatsLead:
-    "These are the rows of the threat table in the [deployment document](doc:deploy). A page cannot prove that it was not replaced: the proof comes from outside it.",
+    "These are the rows of the threat table in the [deployment document](doc:deploy). A page cannot show that it was not replaced, so the check has to be made from outside it: see below.",
   thThreat: "Threat",
   thDefence: "Defence",
   thRemains: "What remains",
@@ -117,11 +120,12 @@ export const strings = {
   r9: "AirKeys signs a hash it cannot read, so the page that talks to it must be a trusted version.",
 
   // ---- demo ----
-  demoTitle: "This site plays the wallet. The page is real.",
+  demoTitle: "Demo: this site acts as a wallet and opens the real signing page",
   demoTransfer: "Sign a token transfer",
   demoSignin: "Sign in",
   demoCreate: "Create a demo passkey",
   demoNote: "A demo: nothing is sent to any chain, and its passkeys are not for real accounts.",
+  demoNoteOwn: "A demo: nothing is sent to any chain. A passkey created here is a real passkey of {rpId}.",
   demoCreateNote: "No passkey for {rpId} yet?",
   demoVersionLabel: "Signing page",
   demoChecking: "Fetching {url} and computing its SHA-256…",
@@ -161,9 +165,9 @@ export const strings = {
   chkShape: "The answer has the shape the specification gives it",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "Every version, by its hash",
+  versionsTitle: "Versions",
   versionsLead:
-    "A version is three files under `b/<H>/`, where `H` is the SHA-256 of `sign.html`. A published version never changes, and no address means \"the latest\": a wallet names the version it opens.",
+    "A version is three files under `b/<H>/`, where `H` is the SHA-256 of `sign.html`. A published version never changes. There is no address for \"the latest\": a wallet names the version it opens.",
   versionsLoading: "Reading `releases.json`…",
   versionsError: "Could not read `releases.json`: {error}",
   versionsEmpty: "No version is published yet.",
@@ -180,7 +184,7 @@ export const strings = {
   hashHereOk: "SHA-256 matches `H`",
   hashHereBad: "SHA-256 is {got}",
   verifyTitle: "Check a version yourself",
-  verifyLead: "You need nothing from this site but the bytes.",
+  verifyLead: "The files are all you need from this site.",
   verify1Title: "Hash sign.html",
   verify1: "Download `b/<H>/sign.html` and compute its SHA-256. It must equal `H`.",
   verify2Title: "SRI pins the rest",
@@ -192,12 +196,12 @@ export const strings = {
   siteNoThirdParty: "The files this site ships load nothing from any other server.",
 
   // ---- the developers page ----
-  devTitle: "Integrate in five minutes",
+  devTitle: "Integration",
   devLead:
     "Your wallet already computes the challenge its contract will check. Send the signing page the recipe of that challenge and the value you expect.",
   devOwn:
-    "signthis.dev is a demonstration. For real accounts, [deploy the page on your own domain](doc:deploy), or build the Chrome extension from this repository and load it: it defaults to `getvela.app`, for Vela Wallet, and accepts any domain you control as `rpId`. A passkey answers to the domain it belongs to.",
-  ruleLabel: "The whole protocol is one rule",
+    "signthis.dev is a demonstration. For real accounts, [deploy the page on your own domain](doc:deploy), or build the Chrome extension from this repository and load it: it defaults to `getvela.app`, for Vela Wallet, and accepts any domain you control as `rpId`. A passkey can only be used by pages on the domain it belongs to.",
+  ruleLabel: "The rule",
   rule: "The request says what the challenge is made of. The page shows every part, builds the challenge itself, and signs only that.",
   devForTitle: "For",
   devFor:
@@ -209,7 +213,7 @@ export const strings = {
   dev3Title: "Read the answer",
   dev3: "The answer carries the request's `id`, the SHA-256 of the request bytes, and the authenticator's output, unchanged.",
   dev4Title: "Verify it",
-  dev4: "An answer is transport, not authority. Before you use it, check that:",
+  dev4: "An answer can be forged or changed on its way. Before you use it, check that:",
   devCheck1: "`id` is pending, and `requestHash` matches its request;",
   devCheck2: "`clientDataJSON.challenge` is the challenge you computed, and `type` is `webauthn.get` or `webauthn.create`;",
   devCheck3: "`authenticatorData` starts with the SHA-256 of the rpId and has the UV flag;",

@@ -18,8 +18,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "**看清楚**，再签名",
-  heroHint: "改一个数字，指纹就全变了。",
-  heroTry: "真的签一笔试试",
+  heroHint: "试试改一个数字，指纹会跟着变。",
+  heroTry: "试签一笔",
   heroDevelopers: "面向开发者",
   slipLabel: "样张，不签任何东西",
   slipAction: "转出代币",
@@ -38,13 +38,16 @@ export const strings: Strings = {
   slipReset: "改回去",
   slipAnnounce: "新指纹：{fingerprint}",
   slipInvalid: "没有指纹：数量不是有效范围内的整数。",
-  statement: "签名页把每一部分都摆出来，**自己组装要签的字节**，并且只签这些。",
-  hashLine: "以自身的哈希命名，钱包可以在打开前核对它。",
+  statement: "签名页列出请求的每一部分，**自己组装要签的字节**，只签这些字节。",
+  hashLine: "每个版本以自身的哈希命名，钱包可以在打开前核对。",
   hashHow: "怎样核对",
   airLine: "AirKeys：一部从不联网的手机，靠摄像头签名，用的就是这样的码。",
   codeAlt: "一个 Lumen Code，内容是文字“{text}”",
   ownDemo: "演示",
-  ownLine: "通行密钥听命于它所属的域名：谁掌管这个域名，谁就决定由哪个页面请它签名。",
+  ownSite: "这里不是 SignThis 官网，是 {rpId} 自己部署的一份，签名用的是 {rpId} 的通行密钥。官网：",
+  ownHere: "本站",
+  ownHereLine: "本站是 {rpId} 自己部署的，在这里签名用的是 {rpId} 的通行密钥。要为别的域名签名：",
+  ownLine: "通行密钥绑定在一个域名上，也就是它的 `rpId`，只有这个域名下的页面能请它签名。真实账户请用你自己控制的域名：",
   ownDeploy: "你自己的域名",
   ownDeployNote: "：把签名页部署在那里。",
   ownExtension: "Chrome 扩展",
@@ -60,8 +63,8 @@ export const strings: Strings = {
   securityLead: "签名页显示什么、防得住什么、防不住什么，以及怎样自己核对一个版本。",
 
   // ---- fact or claim ----
-  factTitle: "每一行，不是事实就是声明",
-  factLead: "签名页会标出屏幕上每个名称从哪里来。声明永远不会被签。",
+  factTitle: "事实和声明",
+  factLead: "屏幕上的每个名称都标明了来源。声明不在签名内容里。",
   tagSigned: "已签名",
   tagPage: "页面",
   tagClaim: "声明",
@@ -76,7 +79,7 @@ export const strings: Strings = {
 
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "能防什么，不能防什么",
-  threatsLead: "下表逐行取自[部署文档](doc:deploy)中的威胁表。一个页面无法证明自己没被替换过，证明只能来自页面之外。",
+  threatsLead: "下表逐行取自[部署文档](doc:deploy)中的威胁表。页面没法自己证明没被替换过，所以核对要在页面之外做，见下文。",
   thThreat: "威胁",
   thDefence: "防御",
   thRemains: "仍然存在的风险",
@@ -107,11 +110,12 @@ export const strings: Strings = {
   r9: "AirKeys 签的是一个它读不懂的哈希，所以和它对话的页面必须是可信的版本。",
 
   // ---- demo ----
-  demoTitle: "本站扮演钱包，签名页是真的。",
+  demoTitle: "演示：本站充当钱包，打开真实的签名页",
   demoTransfer: "签一笔代币转账",
   demoSignin: "登录",
   demoCreate: "创建一个演示用的通行密钥",
   demoNote: "这是演示：不会发送到任何链上，这里的通行密钥也不该用于真实账户。",
+  demoNoteOwn: "这是演示：不会发送到任何链上。在这里创建的通行密钥是 {rpId} 的真实通行密钥。",
   demoCreateNote: "还没有 {rpId} 的通行密钥？",
   demoVersionLabel: "签名页",
   demoChecking: "正在获取 {url} 并计算 SHA-256…",
@@ -151,8 +155,8 @@ export const strings: Strings = {
   chkShape: "答复符合规范规定的结构",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "每个版本都以哈希为名",
-  versionsLead: "一个版本就是 `b/<H>/` 下的三个文件，`H` 是 `sign.html` 的 SHA-256。版本一经发布就不再改动，也没有哪个地址代表“最新版”：钱包要打开哪个版本，就写明哪个版本。",
+  versionsTitle: "版本",
+  versionsLead: "一个版本就是 `b/<H>/` 下的三个文件，`H` 是 `sign.html` 的 SHA-256。版本发布后不再改动。没有代表“最新版”的地址：钱包要打开哪个版本，就写明哪个版本。",
   versionsLoading: "正在读取 `releases.json`…",
   versionsError: "无法读取 `releases.json`：{error}",
   versionsEmpty: "还没有发布任何版本。",
@@ -169,7 +173,7 @@ export const strings: Strings = {
   hashHereOk: "SHA-256 与 `H` 一致",
   hashHereBad: "SHA-256 是 {got}",
   verifyTitle: "自己核对一个版本",
-  verifyLead: "除了这些字节，你不需要本站提供任何东西。",
+  verifyLead: "核对只需要从本站下载这几个文件。",
   verify1Title: "对 sign.html 求哈希",
   verify1: "下载 `b/<H>/sign.html`，计算它的 SHA-256，结果必须等于 `H`。",
   verify2Title: "SRI 锁定其余文件",
@@ -180,11 +184,11 @@ export const strings: Strings = {
   siteNoThirdParty: "本站发布的文件不从任何其他服务器加载内容。",
 
   // ---- the developers page ----
-  devTitle: "五分钟接入",
+  devTitle: "接入",
   devLead: "你的钱包本来就要算出合约将会核验的挑战码。把这个挑战码的配方和你期望的值发给签名页就行。",
   devOwn:
-    "signthis.dev 只是演示。真实账户请[把签名页部署在你自己的域名上](doc:deploy)，或者从本仓库构建并加载 Chrome 扩展：它默认使用 Vela Wallet 的 `getvela.app`，也可以把任何你掌控的域名设为 `rpId`。通行密钥听命于它所属的域名。",
-  ruleLabel: "整个协议只有一条规则",
+    "signthis.dev 只是演示。真实账户请[把签名页部署在你自己的域名上](doc:deploy)，或者从本仓库构建并加载 Chrome 扩展：它默认使用 Vela Wallet 的 `getvela.app`，也可以把任何你掌控的域名设为 `rpId`。通行密钥只能由它所属域名下的页面使用。",
+  ruleLabel: "协议的规则",
   rule: "请求说明挑战码由什么组成。签名页显示每一个组成部分，自己组装出挑战码，并且只签它。",
   devForTitle: "给谁用",
   devFor: "用通行密钥签名的以太坊智能合约账户，以及管理这类账户的钱包和应用。签名页不认识任何账户或签名算法，它们都写在请求里。",
@@ -195,7 +199,7 @@ export const strings: Strings = {
   dev3Title: "读答复",
   dev3: "答复带着请求的 `id`、请求字节的 SHA-256，以及认证器原样输出的结果。",
   dev4Title: "核验",
-  dev4: "答复只是传输的结果，本身不具备权威。使用之前，请核对：",
+  dev4: "答复在途中可能被伪造或改动。使用之前，请核对：",
   devCheck1: "`id` 是待处理的请求，且 `requestHash` 与该请求相符；",
   devCheck2: "`clientDataJSON.challenge` 是你算出的挑战码，`type` 是 `webauthn.get` 或 `webauthn.create`；",
   devCheck3: "`authenticatorData` 以 rpId 的 SHA-256 开头，并带有 UV 标志；",

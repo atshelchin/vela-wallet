@@ -18,8 +18,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "Lihat apa yang Anda tanda tangani. **Tanda tangani itu saja.**",
-  heroHint: "Ubah satu digit. Sidik jarinya berubah.",
-  heroTry: "Coba tanda tangan sungguhan",
+  heroHint: "Coba ubah satu digit, sidik jarinya ikut berubah.",
+  heroTry: "Coba menandatangani",
   heroDevelopers: "Untuk pengembang",
   slipLabel: "Contoh. Tidak menandatangani apa pun.",
   slipAction: "Kirim token",
@@ -44,7 +44,13 @@ export const strings: Strings = {
   airLine: "AirKeys: ponsel yang tidak pernah online menandatangani lewat kamera, dengan kode seperti ini.",
   codeAlt: "Lumen Code yang membawa teks “{text}”",
   ownDemo: "demo",
-  ownLine: "Kunci sandi tunduk pada domainnya: siapa pun yang mengelola domain itu menyajikan halaman yang memintanya menandatangani.",
+  ownSite:
+    "Ini bukan situs resmi SignThis. Ini penerapan milik {rpId} sendiri dan menandatangani dengan kunci sandi {rpId}. Situs resmi:",
+  ownHere: "situs ini",
+  ownHereLine:
+    "Situs ini adalah penerapan milik {rpId} sendiri, jadi menandatangani di sini memakai kunci sandi {rpId}. Untuk menandatangani bagi domain lain:",
+  ownLine:
+    "Kunci sandi milik satu domain, yaitu `rpId`-nya, dan hanya halaman di domain itu yang bisa memintanya menandatangani. Untuk akun sungguhan, gunakan domain yang Anda kendalikan:",
   ownDeploy: "Domain Anda sendiri",
   ownDeployNote: ": pasang halaman di sana.",
   ownExtension: "Ekstensi Chrome",
@@ -60,8 +66,8 @@ export const strings: Strings = {
   securityLead: "Apa yang ditampilkan halaman tanda tangan, apa yang dicegahnya dan apa yang tidak, dan cara memeriksa sebuah versi sendiri.",
 
   // ---- fact or claim ----
-  factTitle: "Setiap baris adalah fakta atau klaim",
-  factLead: "Halaman penandatanganan menandai asal setiap nama di layar. Klaim tidak pernah ditandatangani.",
+  factTitle: "Fakta dan klaim",
+  factLead: "Setiap nama di layar diberi tanda asalnya. Klaim tidak termasuk dalam apa yang ditandatangani.",
   tagSigned: "ditandatangani",
   tagPage: "halaman",
   tagClaim: "klaim",
@@ -81,7 +87,7 @@ export const strings: Strings = {
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "Apa yang dilindungi, dan apa yang tidak",
   threatsLead:
-    "Ini adalah baris-baris tabel ancaman dalam [dokumen penerapan](doc:deploy). Sebuah halaman tidak bisa membuktikan bahwa dirinya tidak diganti: buktinya datang dari luar.",
+    "Ini adalah baris-baris tabel ancaman dalam [dokumen penerapan](doc:deploy). Sebuah halaman tidak bisa menunjukkan bahwa dirinya tidak diganti, jadi pemeriksaannya harus dilakukan dari luar halaman: lihat di bawah.",
   thThreat: "Ancaman",
   thDefence: "Pertahanan",
   thRemains: "Yang tersisa",
@@ -115,11 +121,13 @@ export const strings: Strings = {
   r9: "AirKeys menandatangani hash yang tidak bisa dibacanya, jadi halaman yang berkomunikasi dengannya harus versi yang Anda percayai.",
 
   // ---- demo ----
-  demoTitle: "Situs ini berperan sebagai dompet. Halamannya asli.",
+  demoTitle: "Demo: situs ini berperan sebagai dompet dan membuka halaman penandatanganan yang asli",
   demoTransfer: "Tanda tangani transfer token",
   demoSignin: "Masuk",
   demoCreate: "Buat kunci sandi demo",
   demoNote: "Ini demo: tidak ada yang dikirim ke chain mana pun, dan kunci sandinya bukan untuk akun sungguhan.",
+  demoNoteOwn:
+    "Ini demo: tidak ada yang dikirim ke chain mana pun. Kunci sandi yang dibuat di sini adalah kunci sandi sungguhan milik {rpId}.",
   demoCreateNote: "Belum punya kunci sandi untuk {rpId}?",
   demoVersionLabel: "Halaman penandatanganan",
   demoChecking: "Mengambil {url} dan menghitung SHA-256…",
@@ -159,9 +167,9 @@ export const strings: Strings = {
   chkShape: "Jawaban memiliki bentuk yang ditetapkan spesifikasi",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "Setiap versi, menurut hash-nya",
+  versionsTitle: "Versi",
   versionsLead:
-    "Satu versi terdiri dari tiga file di bawah `b/<H>/`, dengan `H` adalah SHA-256 dari `sign.html`. Versi yang sudah dipublikasikan tidak pernah berubah, dan tidak ada alamat yang berarti “terbaru”: dompet menyebutkan versi yang dibukanya.",
+    "Satu versi terdiri dari tiga file di bawah `b/<H>/`, dengan `H` adalah SHA-256 dari `sign.html`. Versi yang sudah dipublikasikan tidak pernah berubah. Tidak ada alamat untuk “terbaru”: dompet menyebutkan versi yang dibukanya.",
   versionsLoading: "Membaca `releases.json`…",
   versionsError: "Tidak bisa membaca `releases.json`: {error}",
   versionsEmpty: "Belum ada versi yang dipublikasikan.",
@@ -178,7 +186,7 @@ export const strings: Strings = {
   hashHereOk: "SHA-256 cocok dengan `H`",
   hashHereBad: "SHA-256 adalah {got}",
   verifyTitle: "Periksa sendiri sebuah versi",
-  verifyLead: "Dari situs ini, Anda hanya memerlukan byte-nya.",
+  verifyLead: "Dari situs ini, Anda hanya memerlukan file-filenya.",
   verify1Title: "Hitung hash sign.html",
   verify1: "Unduh `b/<H>/sign.html` dan hitung SHA-256 file tersebut. Hasilnya harus sama dengan `H`.",
   verify2Title: "SRI mengunci sisanya",
@@ -191,12 +199,12 @@ export const strings: Strings = {
   siteNoThirdParty: "File yang disajikan situs ini tidak memuat apa pun dari server lain.",
 
   // ---- the developers page ----
-  devTitle: "Integrasi dalam lima menit",
+  devTitle: "Integrasi",
   devLead:
     "Dompet Anda sudah menghitung challenge yang akan diperiksa kontraknya. Kirimkan ke halaman penandatanganan resep challenge tersebut dan nilai yang Anda harapkan.",
   devOwn:
-    "signthis.dev adalah demonstrasi. Untuk akun sungguhan, [pasang halaman di domain Anda sendiri](doc:deploy), atau bangun ekstensi Chrome dari repositori ini lalu muat: secara bawaan memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan sebagai `rpId`. Kunci sandi tunduk pada domain tempatnya berada.",
-  ruleLabel: "Seluruh protokol adalah satu aturan",
+    "signthis.dev adalah demonstrasi. Untuk akun sungguhan, [pasang halaman di domain Anda sendiri](doc:deploy), atau bangun ekstensi Chrome dari repositori ini lalu muat: secara bawaan memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan sebagai `rpId`. Kunci sandi hanya bisa dipakai oleh halaman di domain tempatnya terdaftar.",
+  ruleLabel: "Aturannya",
   rule:
     "Permintaan menyebutkan dari apa challenge disusun. Halaman menampilkan setiap bagiannya, menyusun challenge sendiri, dan hanya menandatangani challenge itu.",
   devForTitle: "Untuk",
@@ -211,7 +219,7 @@ export const strings: Strings = {
   dev3Title: "Baca jawaban",
   dev3: "Jawaban membawa `id` permintaan, SHA-256 dari byte permintaan, dan output autentikator, tanpa diubah.",
   dev4Title: "Verifikasi",
-  dev4: "Jawaban hanyalah sarana pengiriman, bukan otoritas. Sebelum menggunakannya, periksa bahwa:",
+  dev4: "Jawaban bisa dipalsukan atau diubah di perjalanan. Sebelum menggunakannya, periksa bahwa:",
   devCheck1: "`id` masih tertunda, dan `requestHash` cocok dengan permintaannya;",
   devCheck2: "`clientDataJSON.challenge` adalah challenge yang Anda hitung, dan `type` adalah `webauthn.get` atau `webauthn.create`;",
   devCheck3: "`authenticatorData` diawali SHA-256 dari rpId dan memiliki flag UV;",

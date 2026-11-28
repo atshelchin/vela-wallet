@@ -18,8 +18,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "Ne imzaladığınızı görün. **Yalnızca onu imzalayın.**",
-  heroHint: "Bir rakamı değiştirin. Parmak izi değişir.",
-  heroTry: "Gerçekten imzalayın",
+  heroHint: "Deneyin: bir rakamı değiştirdiğinizde parmak izi de değişir.",
+  heroTry: "İmzalamayı deneyin",
   heroDevelopers: "Geliştiriciler için",
   slipLabel: "Örnek. Hiçbir şey imzalamaz.",
   slipAction: "Token gönder",
@@ -44,7 +44,13 @@ export const strings: Strings = {
   airLine: "AirKeys: hiç internete bağlanmayan bir telefon, bunun gibi kodlarla kamera üzerinden imzalar.",
   codeAlt: "“{text}” metnini taşıyan bir Lumen Code",
   ownDemo: "demo",
-  ownLine: "Bir geçiş anahtarı kendi alan adına bağlıdır: alan adını kim yönetiyorsa, imza isteyen sayfayı da o sunar.",
+  ownSite:
+    "Bu, resmî SignThis sitesi değil. Bu site {rpId} alan adının kendi dağıtımıdır ve {rpId} geçiş anahtarlarıyla imzalar. Resmî site:",
+  ownHere: "bu site",
+  ownHereLine:
+    "Bu site {rpId} alan adının kendi dağıtımıdır; bu yüzden burada imzalarken {rpId} geçiş anahtarları kullanılır. Başka bir alan adı adına imzalamak için:",
+  ownLine:
+    "Bir geçiş anahtarı tek bir alan adına, yani kendi `rpId` değerine aittir ve ondan yalnızca o alan adındaki bir sayfa imza isteyebilir. Gerçek hesaplar için denetlediğiniz bir alan adı kullanın:",
   ownDeploy: "Kendi alan adınız",
   ownDeployNote: ": sayfayı orada yayınlayın.",
   ownExtension: "Chrome uzantısı",
@@ -60,8 +66,8 @@ export const strings: Strings = {
   securityLead: "İmza sayfasının neyi gösterdiği, neyi engellediği ve neyi engellemediği, ve bir sürümü kendiniz nasıl kontrol edeceğiniz.",
 
   // ---- fact or claim ----
-  factTitle: "Her satır ya bir olgu ya da bir beyandır",
-  factLead: "İmza sayfası, ekrandaki her adın nereden geldiğini işaretler. Bir beyan asla imzalanmaz.",
+  factTitle: "Olgular ve beyanlar",
+  factLead: "Ekrandaki her adın nereden geldiği işaretlidir. Beyanlar imzalanan şeyin parçası değildir.",
   tagSigned: "imzalı",
   tagPage: "sayfa",
   tagClaim: "beyan",
@@ -79,7 +85,7 @@ export const strings: Strings = {
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "Neye karşı korur, neye karşı korumaz",
   threatsLead:
-    "Bunlar [dağıtım belgesindeki](doc:deploy) tehdit tablosunun satırlarıdır. Bir sayfa, değiştirilmediğini kendisi kanıtlayamaz: kanıt dışarıdan gelir.",
+    "Bunlar [dağıtım belgesindeki](doc:deploy) tehdit tablosunun satırlarıdır. Bir sayfa değiştirilmediğini kendisi gösteremez; bu yüzden kontrolün sayfanın dışından yapılması gerekir: aşağıya bakın.",
   thThreat: "Tehdit",
   thDefence: "Savunma",
   thRemains: "Geriye kalan",
@@ -112,11 +118,13 @@ export const strings: Strings = {
   r9: "AirKeys okuyamadığı bir hash'i imzalar; bu yüzden onunla konuşan sayfa güvendiğiniz bir sürüm olmalıdır.",
 
   // ---- demo ----
-  demoTitle: "Bu site cüzdan rolünde. Sayfa gerçek.",
+  demoTitle: "Demo: bu site cüzdan rolünü üstlenir ve gerçek imza sayfasını açar",
   demoTransfer: "Bir token transferini imzalayın",
   demoSignin: "Giriş yapın",
   demoCreate: "Demo geçiş anahtarı oluşturun",
   demoNote: "Bu bir demo: hiçbir ağa gönderilmez ve buradaki geçiş anahtarları gerçek hesaplar için değildir.",
+  demoNoteOwn:
+    "Bu bir demo: hiçbir ağa gönderilmez. Burada oluşturulan bir geçiş anahtarı, {rpId} için gerçek bir geçiş anahtarıdır.",
   demoCreateNote: "{rpId} için geçiş anahtarınız yok mu?",
   demoVersionLabel: "İmza sayfası",
   demoChecking: "{url} adresi indiriliyor ve SHA-256 değeri hesaplanıyor…",
@@ -156,9 +164,9 @@ export const strings: Strings = {
   chkShape: "Yanıt, spesifikasyonun belirlediği biçimde",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "Her sürüm, kendi hash'iyle",
+  versionsTitle: "Sürümler",
   versionsLead:
-    "Bir sürüm, `b/<H>/` altındaki üç dosyadır; burada `H` değeri, `sign.html` dosyasının SHA-256 değeridir. Yayımlanmış bir sürüm asla değişmez ve hiçbir adres “en yeni” anlamına gelmez: cüzdan açacağı sürümü kendisi belirtir.",
+    "Bir sürüm, `b/<H>/` altındaki üç dosyadır; burada `H` değeri, `sign.html` dosyasının SHA-256 değeridir. Yayımlanmış bir sürüm asla değişmez. “En yeni” sürüm için bir adres yoktur: cüzdan açacağı sürümü kendisi belirtir.",
   versionsLoading: "`releases.json` dosyası okunuyor…",
   versionsError: "`releases.json` dosyası okunamadı: {error}",
   versionsEmpty: "Henüz yayımlanmış bir sürüm yok.",
@@ -175,7 +183,7 @@ export const strings: Strings = {
   hashHereOk: "SHA-256, `H` ile eşleşiyor",
   hashHereBad: "SHA-256 değeri: {got}",
   verifyTitle: "Bir sürümü kendiniz kontrol edin",
-  verifyLead: "Bu siteden baytlar dışında hiçbir şeye ihtiyacınız yok.",
+  verifyLead: "Bu siteden yalnızca dosyalara ihtiyacınız var.",
   verify1Title: "sign.html için hash hesaplayın",
   verify1: "`b/<H>/sign.html` dosyasını indirin ve SHA-256 değerini hesaplayın. Sonuç `H` ile aynı olmalıdır.",
   verify2Title: "Gerisini SRI sabitler",
@@ -188,11 +196,11 @@ export const strings: Strings = {
   siteNoThirdParty: "Bu sitenin sunduğu dosyalar başka hiçbir sunucudan bir şey yüklemez.",
 
   // ---- the developers page ----
-  devTitle: "Beş dakikada entegre edin",
+  devTitle: "Entegrasyon",
   devLead: "Cüzdanınız, sözleşmenin kontrol edeceği sınamayı zaten hesaplıyor. İmza sayfasına o sınamanın tarifini ve beklediğiniz değeri gönderin.",
   devOwn:
-    "signthis.dev bir tanıtımdır. Gerçek hesaplar için [sayfayı kendi alan adınızda yayınlayın](doc:deploy) ya da Chrome uzantısını bu depodan derleyip yükleyin: varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır, denetlediğiniz herhangi bir alan adını da `rpId` olarak kabul eder. Bir geçiş anahtarı ait olduğu alan adına bağlıdır.",
-  ruleLabel: "Protokolün tamamı tek bir kuraldır",
+    "signthis.dev bir tanıtımdır. Gerçek hesaplar için [sayfayı kendi alan adınızda yayınlayın](doc:deploy) ya da Chrome uzantısını bu depodan derleyip yükleyin: varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır, denetlediğiniz herhangi bir alan adını da `rpId` olarak kabul eder. Bir geçiş anahtarını yalnızca ait olduğu alan adındaki sayfalar kullanabilir.",
+  ruleLabel: "Kural",
   rule: "İstek, sınamanın (challenge) nelerden oluştuğunu söyler. Sayfa her parçayı gösterir, sınamayı kendisi oluşturur ve yalnızca onu imzalar.",
   devForTitle: "Kimler için",
   devFor:
@@ -205,7 +213,7 @@ export const strings: Strings = {
   dev3Title: "Yanıtı okuyun",
   dev3: "Yanıt; isteğin `id` alanını, istek baytlarının SHA-256 değerini ve doğrulayıcının (authenticator) çıktısını değiştirmeden taşır.",
   dev4Title: "Doğrulayın",
-  dev4: "Yanıt bir taşıma aracıdır, yetki değildir. Kullanmadan önce şunları kontrol edin:",
+  dev4: "Bir yanıt sahte olabilir ya da yolda değiştirilmiş olabilir. Kullanmadan önce şunları kontrol edin:",
   devCheck1: "`id` alanı bekleyen bir isteğe ait ve `requestHash` alanı o istekle eşleşiyor;",
   devCheck2: "`clientDataJSON.challenge` alanı sizin hesapladığınız sınama, `type` alanı ise `webauthn.get` ya da `webauthn.create`;",
   devCheck3: "`authenticatorData` alanı rpId değerinin SHA-256 hash'iyle başlıyor ve UV bayrağını taşıyor;",

@@ -17,8 +17,8 @@ export const strings: Strings = {
 
   // ---- the homepage ----
   heroTitle: "**看清楚**，才簽署",
-  heroHint: "改一個數字，指紋就完全不同。",
-  heroTry: "真的簽一筆試試",
+  heroHint: "試試改一個數字，指紋會隨之改變。",
+  heroTry: "試簽一筆",
   heroDevelopers: "開發者專區",
   slipLabel: "樣本，不會簽署任何東西",
   slipAction: "轉出代幣",
@@ -37,13 +37,16 @@ export const strings: Strings = {
   slipReset: "改回原狀",
   slipAnnounce: "新指紋：{fingerprint}",
   slipInvalid: "沒有指紋：數量不是有效範圍內的整數。",
-  statement: "簽署頁把每一部分都擺出來，**自行組成要簽的位元組**，並且只簽這些。",
-  hashLine: "以其自身的哈希值命名，錢包可在開啟前核實。",
+  statement: "簽署頁列出請求的每一部分，**自行組成要簽的位元組**，只簽這些位元組。",
+  hashLine: "每個版本以其自身的哈希值命名，錢包可在開啟前核實。",
   hashHow: "如何核實",
   airLine: "AirKeys：一部永不上網的手機，靠鏡頭簽署，用的就是這樣的碼。",
   codeAlt: "一個 Lumen Code，內容是文字「{text}」",
   ownDemo: "示範",
-  ownLine: "通行密鑰聽命於所屬的網域：誰管理這個網域，誰就決定由哪個頁面請它簽署。",
+  ownSite: "這裏不是 SignThis 官網，而是 {rpId} 自行部署的一份，簽署用的是 {rpId} 的通行密鑰。官網：",
+  ownHere: "本站",
+  ownHereLine: "本站是 {rpId} 自行部署的，在這裏簽署用的是 {rpId} 的通行密鑰。要為其他網域簽署：",
+  ownLine: "通行密鑰綁定在一個網域上，即它的 `rpId`，只有這個網域下的頁面才能請它簽署。真實帳戶請使用你自己管理的網域：",
   ownDeploy: "你自己的網域",
   ownDeployNote: "：把簽署頁部署在那裏。",
   ownExtension: "Chrome 擴充功能",
@@ -59,8 +62,8 @@ export const strings: Strings = {
   securityLead: "簽署頁顯示什麼、可以防範什麼、不能防範什麼，以及如何自行核實一個版本。",
 
   // ---- fact or claim ----
-  factTitle: "每一行都是事實或聲明",
-  factLead: "簽署頁面會標明畫面上每個名稱的來源。聲明永遠不會被簽署。",
+  factTitle: "事實和聲明",
+  factLead: "畫面上每個名稱都標明了來源。聲明不屬於簽署內容。",
   tagSigned: "已簽署",
   tagPage: "頁面",
   tagClaim: "聲明",
@@ -75,7 +78,7 @@ export const strings: Strings = {
 
   // ---- threats (DEPLOY.md §3) ----
   threatsTitle: "可以防範什麼，不能防範什麼",
-  threatsLead: "以下各行取自[部署文件](doc:deploy)中的威脅表。頁面無法證明自己沒有被替換：證明只能來自頁面之外。",
+  threatsLead: "以下各行取自[部署文件](doc:deploy)中的威脅表。頁面無法自行證明沒有被替換，所以核實要在頁面之外進行，詳見下文。",
   thThreat: "威脅",
   thDefence: "防禦",
   thRemains: "仍然存在的風險",
@@ -106,11 +109,12 @@ export const strings: Strings = {
   r9: "AirKeys 簽署的是它無法讀取的哈希值，因此與它通訊的頁面必須是可信的版本。",
 
   // ---- demo ----
-  demoTitle: "本站扮演錢包，簽署頁是真的。",
+  demoTitle: "示範：本站充當錢包，開啟真正的簽署頁",
   demoTransfer: "簽署一筆代幣轉帳",
   demoSignin: "登入",
   demoCreate: "建立示範通行密鑰",
   demoNote: "這是示範：不會發送到任何鏈上，這裏的通行密鑰亦不應用於真實帳戶。",
+  demoNoteOwn: "這是示範：不會發送到任何鏈上。在這裏建立的通行密鑰是 {rpId} 的真實通行密鑰。",
   demoCreateNote: "還沒有 {rpId} 的通行密鑰？",
   demoVersionLabel: "簽署頁面",
   demoChecking: "正在取得 {url} 並計算其 SHA-256……",
@@ -150,8 +154,8 @@ export const strings: Strings = {
   chkShape: "回覆的結構符合規格所定",
 
   // ---- versions (DEPLOY.md §1.2) ----
-  versionsTitle: "每個版本，以其哈希值識別",
-  versionsLead: "一個版本是 `b/<H>/` 下的三個檔案，其中 `H` 是 `sign.html` 的 SHA-256。已發布的版本永不改變，亦沒有任何網址代表「最新版本」：錢包會指明它開啟的版本。",
+  versionsTitle: "版本",
+  versionsLead: "一個版本是 `b/<H>/` 下的三個檔案，其中 `H` 是 `sign.html` 的 SHA-256。已發布的版本永不改變。沒有任何網址代表「最新版本」：錢包會指明它開啟的版本。",
   versionsLoading: "正在讀取 `releases.json`……",
   versionsError: "未能讀取 `releases.json`：{error}",
   versionsEmpty: "暫時未有已發布的版本。",
@@ -168,7 +172,7 @@ export const strings: Strings = {
   hashHereOk: "SHA-256 與 `H` 相符",
   hashHereBad: "SHA-256 為 {got}",
   verifyTitle: "自行核實版本",
-  verifyLead: "除了位元組本身，你毋須從本網站取得任何東西。",
+  verifyLead: "核實只需要從本網站下載這幾個檔案。",
   verify1Title: "計算 sign.html 的哈希值",
   verify1: "下載 `b/<H>/sign.html` 並計算其 SHA-256，結果必須等於 `H`。",
   verify2Title: "SRI 鎖定其餘檔案",
@@ -179,11 +183,11 @@ export const strings: Strings = {
   siteNoThirdParty: "本網站提供的檔案不會從任何其他伺服器載入內容。",
 
   // ---- the developers page ----
-  devTitle: "五分鐘完成整合",
+  devTitle: "整合",
   devLead: "你的錢包本來就會計算合約將要驗證的挑戰碼。把該挑戰碼的配方及你預期的值發送給簽署頁面即可。",
   devOwn:
-    "signthis.dev 只是示範。真實帳戶請[把簽署頁部署在你自己的網域上](doc:deploy)，或從本程式庫建置並載入 Chrome 擴充功能：它預設使用 Vela Wallet 的 `getvela.app`，亦可把任何你管理的網域設為 `rpId`。通行密鑰聽命於所屬的網域。",
-  ruleLabel: "整個協定只有一條規則",
+    "signthis.dev 只是示範。真實帳戶請[把簽署頁部署在你自己的網域上](doc:deploy)，或從本程式庫建置並載入 Chrome 擴充功能：它預設使用 Vela Wallet 的 `getvela.app`，亦可把任何你管理的網域設為 `rpId`。通行密鑰只能由所屬網域下的頁面使用。",
+  ruleLabel: "協定的規則",
   rule: "請求說明挑戰碼由什麼組成。頁面顯示每個部分，自行組成挑戰碼，並只簽署它。",
   devForTitle: "適用於",
   devFor: "以通行密鑰簽署以太坊智能合約帳戶的錢包及應用程式。頁面本身不認識任何帳戶或簽名算法：這些都隨請求傳入。",
@@ -194,7 +198,7 @@ export const strings: Strings = {
   dev3Title: "讀取回覆",
   dev3: "回覆會帶有請求的 `id`、請求位元組的 SHA-256，以及原封不動的驗證器輸出。",
   dev4Title: "驗證回覆",
-  dev4: "回覆只負責傳遞，並不代表授權。使用之前，請確認：",
+  dev4: "回覆在傳送途中可能被偽造或篡改。使用之前，請確認：",
   devCheck1: "`id` 正在等候處理，而且 `requestHash` 與其請求相符；",
   devCheck2: "`clientDataJSON.challenge` 是你計算出的挑戰碼，而 `type` 為 `webauthn.get` 或 `webauthn.create`；",
   devCheck3: "`authenticatorData` 以 rpId 的 SHA-256 開頭，並帶有 UV 旗標；",

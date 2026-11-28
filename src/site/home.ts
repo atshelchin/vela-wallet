@@ -7,7 +7,7 @@
 //   the domain the keys answer to, corrected from this demo's to the visitor's own; one line of
 //   links for developers.
 
-import { AIRKEYS_SITE, DOC_NAMES, docHref, pageBody, pageHref, tx, type DocName, type PageContext } from "./layout.ts";
+import { AIRKEYS_SITE, DOC_NAMES, docHref, OFFICIAL_HOST, pageBody, pageHref, tx, type DocName, type PageContext } from "./layout.ts";
 import { slipView, SPECIMEN } from "./specimen.ts";
 import { el, type VNode } from "./vnode.ts";
 
@@ -82,25 +82,29 @@ function demo(ctx: PageContext): VNode {
 
 /** Whose keys: the domain a passkey answers to, corrected from this demo's to the visitor's own. */
 function ownership(ctx: PageContext): VNode {
+  const own = ctx.own ?? null;
   return el(
     "section",
     { class: "own", id: "own", "aria-labelledby": "own-line" },
     el(
       "div",
       { class: "wrap" },
-      el(
-        "p",
-        { class: "own-correction", translate: "no" },
-        el("span", { class: "own-key" }, "rpId"),
-        " ",
-        el("s", {}, "signthis.dev"),
-        el("span", { class: "own-demo" }, ctx.t.ownDemo),
-        " ",
-        el("span", { class: "own-arrow", "aria-hidden": "true" }, "→"),
-        " ",
-        el("mark", {}, "yours.example"),
-      ),
-      el("p", { class: "own-line", id: "own-line" }, ...tx(ctx, "ownLine")),
+      own === null
+        ? el(
+            "p",
+            { class: "own-correction", translate: "no" },
+            el("span", { class: "own-key" }, "rpId"),
+            " ",
+            el("s", {}, OFFICIAL_HOST),
+            el("span", { class: "own-demo" }, ctx.t.ownDemo),
+            " ",
+            el("span", { class: "own-arrow", "aria-hidden": "true" }, "→"),
+            " ",
+            el("mark", {}, "yours.example"),
+          )
+        : // Someone's own deployment: its rpId, with nothing to correct.
+          el("p", { class: "own-correction", translate: "no" }, el("span", { class: "own-key" }, "rpId"), " ", el("mark", {}, own), el("span", { class: "own-demo" }, ctx.t.ownHere)),
+      el("p", { class: "own-line", id: "own-line" }, ...(own === null ? tx(ctx, "ownLine") : tx(ctx, "ownHereLine", { rpId: `\`${own}\`` }))),
       el(
         "ul",
         { class: "own-ways" },

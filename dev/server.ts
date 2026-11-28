@@ -28,18 +28,23 @@ const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
   ".json": "application/json; charset=utf-8",
 };
 
 /** Rules of a Cloudflare Pages / Netlify `_headers` file: a path pattern, then indented headers. */
-function readHeaderRules(): { pattern: string; headers: [string, string][] }[] {
+function readHeaderRules(): { pattern: string; headers: [string, string | null][] }[] {
   const file = join(DIST, "_headers");
   if (!existsSync(file)) return [];
-  const rules: { pattern: string; headers: [string, string][] }[] = [];
+  const rules: { pattern: string; headers: [string, string | null][] }[] = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (line.trim() === "") continue;
     if (!line.startsWith(" ")) {
       rules.push({ pattern: line.trim(), headers: [] });
+    } else if (line.trim().startsWith("! ")) {
+      // "! Name": a rule takes back a header an earlier, wider rule set (the build writes it so
+      // that /b/* answers with one Cache-Control, not two).
+      rules.at(-1)?.headers.push([line.trim().slice(2).trim(), null]);
     } else {
       const colon = line.indexOf(":");
       rules.at(-1)?.headers.push([line.slice(0, colon).trim(), line.slice(colon + 1).trim()]);
@@ -65,7 +70,10 @@ Bun.serve({
     // Read the rules on every request, so a rebuild needs no restart.
     for (const rule of readHeaderRules()) {
       if (matches(rule.pattern, path)) {
-        for (const [name, value] of rule.headers) headers.append(name, value);
+        for (const [name, value] of rule.headers) {
+          if (value === null) headers.delete(name);
+          else headers.append(name, value);
+        }
       }
     }
     return new Response(Bun.file(file), { headers });

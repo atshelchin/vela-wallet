@@ -34,6 +34,8 @@ export interface SiteOptions {
   pageOrigin?: string;
   /** H of the signing page built with the site: the homepage shows it before releases.json is read. */
   H?: string;
+  /** The rpId the page's build fixed (DEPLOY.md §1.6): the site is then that domain's own deployment. */
+  rpId?: string;
 }
 
 /** The homepage's policy: its own files only, and fetch only from itself (releases.json, the page it checks). */
@@ -132,8 +134,8 @@ function docLink(target: string): Record<string, string> {
 }
 
 /** One document page. */
-export function docPage(source: string, doc: DocName, zh: boolean, assets: Assets): string {
-  const ctx: PageContext = { t: stringsOf(zh ? "zh-CN" : "en"), locale: zh ? "zh-CN" : "en", root: "../", mark: assets.mark };
+export function docPage(source: string, doc: DocName, zh: boolean, assets: Assets, own: string | null = null): string {
+  const ctx: PageContext = { t: stringsOf(zh ? "zh-CN" : "en"), locale: zh ? "zh-CN" : "en", root: "../", mark: assets.mark, own };
   const converted = markdown(source, docLink);
   const other = zh
     ? el("a", { class: "other-language", href: `${doc}.html`, hreflang: "en", lang: "en" }, "English")
@@ -169,7 +171,7 @@ async function bundle(options: SiteOptions): Promise<Uint8Array> {
     minify: false,
     sourcemap: "none",
     splitting: false,
-    define: { SIGNTHIS_PAGE_ORIGIN: JSON.stringify(options.pageOrigin ?? ""), SIGNTHIS_BUN: JSON.stringify(options.bun) },
+    define: { SIGNTHIS_PAGE_ORIGIN: JSON.stringify(options.pageOrigin ?? ""), SIGNTHIS_BUN: JSON.stringify(options.bun), SIGNTHIS_RP_ID: JSON.stringify(options.rpId ?? "") },
   });
   if (!result.success || result.outputs.length !== 1) {
     throw new AggregateError(result.logs, "bundling src/site/site.ts failed");
@@ -201,7 +203,9 @@ export async function buildSite(options: SiteOptions): Promise<Map<string, Uint8
 
   const t = stringsOf("en");
   for (const page of Object.keys(SITE_PAGES) as SitePage[]) {
-    const ctx: PageContext = { t, locale: "en", root: "", mark: assets.mark, page, version: options.H ?? null };
+    // Written as the official site unless the build fixed an rpId; on another host the script
+    // draws the page again as that host's own deployment (layout.ts ownerOf).
+    const ctx: PageContext = { t, locale: "en", root: "", mark: assets.mark, page, version: options.H ?? null, own: options.rpId ?? null };
     const spec = PAGES[page];
     files.set(
       SITE_PAGES[page],
@@ -213,7 +217,7 @@ export async function buildSite(options: SiteOptions): Promise<Map<string, Uint8
   for (const doc of DOCS) {
     for (const zh of [false, true]) {
       const source = readFileSync(join(options.root, sourceOf(doc, zh)), "utf8");
-      files.set(`docs/${doc}${zh ? ".zh" : ""}.html`, encoder.encode(docPage(source, doc, zh, assets)));
+      files.set(`docs/${doc}${zh ? ".zh" : ""}.html`, encoder.encode(docPage(source, doc, zh, assets, options.rpId ?? null)));
     }
   }
   return files;

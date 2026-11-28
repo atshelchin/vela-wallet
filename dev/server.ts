@@ -5,14 +5,10 @@
 //   http://localhost:8788/airkeys-sim   dev/airkeys-sim.html, the AirKeys side (AirKeys PROTOCOL §9)
 //
 // Two ports, so the harness is a different origin from the page, as a real requester is.
-// The page's rpId is its host name: "localhost".
+// The page's rpId is its host name: "localhost". The harness on localhost:8788 is a site of that
+// rpId (CHANNELS.md §2.1); reached as 127.0.0.1:8788 it is another origin, and the page says so.
 //
-// SIGNTHIS_DIST=<dir> serves another build instead of dist/, e.g. a deployment's development build
-// (DEPLOY.md §1.6): `bun run build.ts --profile deployments/getvela.json --dev-localhost --no-site
-// --outdir out-getvela-dev`, then `SIGNTHIS_DIST=out-getvela-dev bun run dev/server.ts`. Such a
-// page signs for its fixed rpId even here, so a browser refuses the passkey ceremony on localhost;
-// the screens, the warnings and the answers before it can all be tried. Open the harness with
-// ?rp=<rpId> so that its requests name that rpId.
+// SIGNTHIS_DIST=<dir> serves another build instead of dist/ (one built with --outdir <dir>).
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize, resolve } from "node:path";
@@ -53,8 +49,13 @@ function readHeaderRules(): { pattern: string; headers: [string, string | null][
   return rules;
 }
 
+/** A pattern is a path, a path ending in `*` (any rest), or a path with `:name` for one segment. */
 function matches(pattern: string, path: string): boolean {
-  return pattern.endsWith("*") ? path.startsWith(pattern.slice(0, -1)) : path === pattern;
+  if (pattern.endsWith("*")) return path.startsWith(pattern.slice(0, -1));
+  if (!pattern.includes(":")) return path === pattern;
+  const want = pattern.split("/");
+  const have = path.split("/");
+  return want.length === have.length && want.every((part, i) => (part.startsWith(":") ? have[i] !== "" : part === have[i]));
 }
 
 Bun.serve({

@@ -73,7 +73,7 @@ export interface Prepared {
   method: Method;
   /** SHA-256 of the request bytes exactly as received, hex. */
   requestHash: string;
-  /** The page's rpId (already checked against the request's, if given). */
+  /** The rpId to sign for: the page's, or the one the request named and the page accepted (PageRpId). */
   rpId: string;
   /** The challenge the page built; already equal to `expect`. */
   challenge: Uint8Array;
@@ -129,11 +129,21 @@ export class RequestError extends Error {
 // ---- prepare ----
 
 /**
- * Parses, validates, analyses and compares with `expect`. `pageRpId` is the rpId this deployment
- * signs for ("" when none is configured → wrong_rp). Throws RequestError, nothing else for any
- * request bytes.
+ * The rpId the page signs for, as prepare() takes it:
+ *   - one rpId ("" when none is configured → wrong_rp / no_rp_id). A request that names another is
+ *     wrong_rp / rp_id_differs. The Chrome extension: its setting (DEPLOY.md §2).
+ *   - a rule, given the rpId the request names (undefined when it names none), that returns the
+ *     rpId to sign for, or null to refuse it (wrong_rp / rp_id_differs). The web: the host name, or
+ *     a domain the host is under (DEPLOY.md §2). It runs at step 5, after the envelope is read and
+ *     before the params, so a request's first fault is reported as for one rpId.
  */
-export function prepare(requestBytes: Uint8Array, pageRpId: string): Prepared {
+export type PageRpId = string | ((named: string | undefined) => string | null);
+
+/**
+ * Parses, validates, analyses and compares with `expect`. `pageRpId` is the rpId this page signs
+ * for (PageRpId). Throws RequestError, nothing else for any request bytes.
+ */
+export function prepare(requestBytes: Uint8Array, pageRpId: PageRpId): Prepared {
   // Filled in as soon as each is known, so every later error carries it.
   const ref: RequestRef = {};
   try {
@@ -147,7 +157,7 @@ export function prepare(requestBytes: Uint8Array, pageRpId: string): Prepared {
   }
 }
 
-function prepareRequest(requestBytes: Uint8Array, pageRpId: string, ref: RequestRef): Prepared {
+function prepareRequest(requestBytes: Uint8Array, pageRpId: PageRpId, ref: RequestRef): Prepared {
   // 1. Size.
   if (requestBytes.length > MAX_REQUEST_BYTES) {
     throw malformed("too_large");
@@ -194,7 +204,9 @@ function prepareRequest(requestBytes: Uint8Array, pageRpId: string, ref: Request
   if (pageRpId === "") {
     throw new RequestError("wrong_rp", "no_rp_id", ref);
   }
-  if (hasOwn(request, "rpId") && request.rpId !== pageRpId) {
+  const named = hasOwn(request, "rpId") ? (request.rpId as string) : undefined;
+  const rpId = typeof pageRpId === "string" ? (named === undefined || named === pageRpId ? pageRpId : null) : pageRpId(named);
+  if (rpId === null) {
     throw new RequestError("wrong_rp", "rp_id_differs", ref);
   }
 
@@ -216,7 +228,7 @@ function prepareRequest(requestBytes: Uint8Array, pageRpId: string, ref: Request
     id,
     method,
     requestHash,
-    rpId: pageRpId,
+    rpId,
     challenge,
     view,
     claims,

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, buildFiles, type BuildResult } from "./build.ts";
+import { readExtensionArgs } from "./build-extension.ts";
+import { build, buildFiles, type BuildResult, optionsOf, readArgs } from "./build.ts";
 import { bytesToHex, sha256 } from "./src/core/index.ts";
 import { base64Encode } from "./src/page/base64url.ts";
 import { CSP } from "./src/page/html.ts";
@@ -171,6 +172,90 @@ describe("sign.html", () => {
   });
 });
 
+describe("one build (DEPLOY.md §1.6)", () => {
+  test("the script holds nothing of a deployment's options: no list, no policy, no fixed rpId", () => {
+    const js = decode(first.files.get(first.js)!);
+    const absent = [
+      "SIGNTHIS_DEPLOY",
+      "DEPLOYMENT",
+      "knownOrigins",
+      "knownApps",
+      "known: {",
+      // the policy for the others, as the build wrote it: others: "warn" / others: "refuse"
+      'others: "',
+      '"warn"',
+      "Others",
+      "standing",
+      "verdictOf",
+      "unknown_requester",
+      "wrong_host",
+      "placeAllowed",
+      "localhost\", \"127.0.0.1",
+      "// src/page/deployment",
+      // the words of a list: "not on this page's list", "the unknown requester"
+      "this page's list",
+      "unknown requester",
+    ];
+    // (Not toContain: on a failure it would print the whole script.)
+    expect(absent.filter((text) => js.includes(text))).toEqual([]);
+    // What replaces them is in it: the rule for the rpId and the line about who asks.
+    expect(js).toContain("// src/page/rp-id.ts");
+    expect(js).toContain("// src/page/asker.ts");
+  });
+
+  test("two builds into different directories give the same H and the same files", async () => {
+    const a = mkdtempSync(join(tmpdir(), "signthis-one-a-"));
+    const b = mkdtempSync(join(tmpdir(), "signthis-one-b-"));
+    try {
+      const one = await build(join(a, "out"), optionsOf(["--outdir", join(a, "out")]).options);
+      const two = await build(join(b, "elsewhere"), optionsOf(["--outdir", join(b, "elsewhere"), "--no-site"]).options);
+      expect(one.H).toBe(first.H);
+      expect(two.H).toBe(one.H);
+      for (const name of ["sign.html", one.js, one.css]) {
+        const x = new Uint8Array(readFileSync(join(a, "out", "b", one.H, name)));
+        const y = new Uint8Array(readFileSync(join(b, "elsewhere", "b", two.H, name)));
+        expect(`${name} ${hex(y)}`).toBe(`${name} ${hex(x)}`);
+      }
+      expect(hex(new Uint8Array(readFileSync(join(b, "elsewhere", "b", two.H, "sign.html"))))).toBe(one.H);
+    } finally {
+      rmSync(a, { recursive: true, force: true });
+      rmSync(b, { recursive: true, force: true });
+    }
+  });
+
+  test("the command line takes no deployment option; the extension's takes none of the site's", () => {
+    for (const flag of ["--profile", "--rp-id", "--known-origin", "--known-app", "--others", "--dev-localhost"]) {
+      expect(() => readArgs([flag, "x"])).toThrow("unknown argument");
+    }
+    expect(readArgs(["--no-site", "--outdir", "x"]).has("--no-site")).toBe(true);
+    expect(() => readArgs(["--outdir", "a", "--outdir", "b"])).toThrow("twice");
+    expect(() => readArgs(["--outdir"])).toThrow("needs a value");
+    expect(() => optionsOf(["--no-site", "--page-origin", "http://localhost:8791"])).toThrow("--no-site");
+    for (const flag of ["--no-site", "--page-origin"]) {
+      expect(() => readExtensionArgs([flag, "x"])).toThrow("not of the extension");
+    }
+    expect(() => readExtensionArgs(["--profile", "x"])).toThrow("unknown argument");
+  });
+
+  test("Vela's copy is deployed from the ordinary build output, the one signthis.dev's is", () => {
+    expect(existsSync(join(ROOT, "deployments/getvela.json"))).toBe(false);
+    const jsonc = (path: string) => JSON.parse(readFileSync(join(ROOT, path), "utf8").replace(/^\s*\/\/.*$/gm, ""));
+    const vela = jsonc("deployments/getvela.wrangler.jsonc");
+    const official = jsonc("wrangler.jsonc");
+    expect(vela).toEqual({
+      name: "signthis-getvela",
+      compatibility_date: "2026-11-13",
+      // Wrangler resolves it from the configuration's own folder: the repository's out/.
+      assets: { directory: "../out", html_handling: "none", not_found_handling: "none" },
+      routes: [{ pattern: "signthis.getvela.app", custom_domain: true }],
+      workers_dev: false,
+      preview_urls: false,
+    });
+    expect(join(ROOT, "deployments", vela.assets.directory)).toBe(join(ROOT, official.assets.directory));
+    expect({ ...vela.assets, directory: "" }).toEqual({ ...official.assets, directory: "" });
+  });
+});
+
 describe("explainer (SPEC §4.1)", () => {
   test("the default explainer is compiled into the script", () => {
     const js = decode(first.files.get(first.js)!);
@@ -197,6 +282,12 @@ describe("_headers and releases.json", () => {
     expect(all).toContain("  X-Frame-Options: DENY");
     const versions = rules.find((r) => r.startsWith("/b/*\n"))!;
     expect(versions).toContain("  Cache-Control: public, max-age=31536000, immutable, no-transform");
+    // sign.html is asked for again each time: a copy changed on the way must not stay in a browser.
+    const page = rules.find((r) => r.startsWith("/b/:version/sign.html\n"))!;
+    expect(page).toContain("  ! Cache-Control");
+    expect(page).toContain("  Cache-Control: no-cache, no-transform");
+    expect(page).not.toContain("immutable");
+    expect(rules.indexOf(page)).toBeGreaterThan(rules.indexOf(versions));
     // Every path forbids a network in front of the host to change the bytes it serves.
     for (const rule of rules) expect(rule).toContain("no-transform");
     // No Cross-Origin-Opener-Policy: it would cut window.opener, which the postMessage channel needs.
@@ -331,6 +422,9 @@ describe("the site beside the signing page", () => {
         "  ! Cache-Control",
         "  Cache-Control: public, max-age=31536000, immutable, no-transform",
         "  Access-Control-Allow-Origin: *",
+        "/b/:version/sign.html",
+        "  ! Cache-Control",
+        "  Cache-Control: no-cache, no-transform",
         "/releases.json",
         "  ! Cache-Control",
         "  Cache-Control: no-cache, no-transform",

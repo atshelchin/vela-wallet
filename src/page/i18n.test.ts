@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { analyse } from "../core/index.ts";
 import policy from "../../vectors/policy.json" with { type: "json" };
 import recipes from "../../vectors/recipes.json" with { type: "json" };
 import { LOCALE_CODES, LOCALES } from "../locale/locales.ts";
 import { CALL_NAMES, DICTS, format, type Plural, slots, stringsFor } from "./i18n.ts";
 import { type Cell, lineAction } from "./card.ts";
-import { allLines, functionName, readingOf } from "./reading.ts";
+import { allLines, functionName, readingOf, shownLines } from "./reading.ts";
 
 const CATEGORIES = new Set(["zero", "one", "two", "few", "many", "other"]);
 
@@ -37,7 +39,7 @@ const SAME_EVERYWHERE = new Set(["appName", "op.abi", "op.packed", "op.keccak256
 /** Values a language writes as English does, on purpose (a loanword, a shared technical term). */
 const SAME_IN: Partial<Record<string, string[]>> = {
   de: ["speedUltra", "label.token", "label.guard", "label.handler", "label.index", "label.chain", "label.name", "label.text", "label.factory", "settings.version"],
-  fr: ["message", "opaque", "tag.page", "op.call", "label.message", "label.module", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler", "label.site", "airkeysCompareSite", "settings.extension", "settings.version"],
+  fr: ["message", "opaque", "tag.page", "op.call", "label.message", "label.module", "label.modules", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler", "label.site", "airkeysCompareSite", "settings.extension", "settings.version"],
   it: ["factory", "label.token", "label.factory", "label.index", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler", "label.account"],
   "es-MX": ["op.call", "label.token", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler"],
   "pt-BR": ["op.call", "label.token", "label.guard", "label.handler", "label.moduleGuard", "label.fallbackHandler", "label.site", "airkeysCompareSite"],
@@ -123,12 +125,19 @@ const SAMPLES = (
   recipe: { op: "keccak256", data: { op: "call", function: "execute(address,uint256,bytes)", args: [SELF, "0", { op: "call", function: fn, args }] } },
 }));
 
+/** Vela's requests in vectors/vela/: their recipes (an account founded with several passkeys holds createSigner). */
+const VELA = readdirSync(join(import.meta.dir, "..", "..", "vectors", "vela")).map((file) => {
+  const fixture = JSON.parse(readFileSync(join(import.meta.dir, "..", "..", "vectors", "vela", file), "utf8")) as { name: string; request: string };
+  return { name: fixture.name, recipe: (JSON.parse(fixture.request) as { params: { challenge: unknown } }).params.challenge };
+});
+
 describe("a headline and rows for every recognised call, in every language", () => {
-  const vectors = [...(recipes as { name: string; recipe: unknown }[]), ...(policy as { name: string; recipe: unknown }[]), ...SAMPLES];
+  const vectors = [...(recipes as { name: string; recipe: unknown }[]), ...(policy as { name: string; recipe: unknown }[]), ...SAMPLES, ...VELA];
   const lines = vectors.flatMap((v) => {
     try {
       const r = readingOf(analyse(v.recipe).view);
-      return r.substance.kind === "actions" ? allLines(r.substance.lines).map((line) => ({ name: v.name, line })) : [];
+      // A new account's setup runs first (its setup calls, SPEC §5), then the actions.
+      return allLines(shownLines(r)).map((line) => ({ name: v.name, line }));
     } catch {
       return [];
     }

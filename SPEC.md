@@ -11,7 +11,7 @@ Everything on the screen is a **fact** or a **claim**:
 - **Fact** — it goes into the challenge, or the page worked it out from what does.
 - **Claim** — the requester says so and the page cannot check it. A claim is never signed.
 
-The page knows no account and no signature algorithm. They arrive in the request. The only contracts it knows by address are the MultiSend contracts of §5 and the tokens of its built-in table (§4.2), which it only names.
+The page knows no account and no signature algorithm. They arrive in the request. The only contracts it knows by address are the MultiSend contracts of §5, the three contracts whose setup calls it reads in an account creation (§5), and the tokens of its built-in table (§4.2), which it only names.
 
 Other documents: [CHANNELS.md](CHANNELS.md) (how a request travels), [DEPLOY.md](DEPLOY.md) (publishing, integrity, rpId, threats), [EXAMPLES.md](EXAMPLES.md), [TOKENS.md](TOKENS.md) (the networks and tokens the page knows). AirKeys, a cold signer used as a security key: the page's side in [CHANNELS.md](CHANNELS.md) §3.2, the phone's in [AirKeys PROTOCOL §9](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone).
 
@@ -28,7 +28,7 @@ Status: draft. "MUST", "SHOULD" and "MAY" are used as in RFC 2119.
 | `v` | yes | `1` |
 | `id` | yes | 16 random bytes, new for every request |
 | `method` | yes | `create` or `get` |
-| `rpId` | no | The rpId the requester expects; a different one is answered `wrong_rp` |
+| `rpId` | no | The rpId to sign for. On the web: the page's host name, or a domain the host is under; absent, the host name ([DEPLOY.md](DEPLOY.md) §2). In the Chrome extension: the rpId the person set. Any other is answered `wrong_rp` |
 | `params` | yes | §2, §3 |
 | `claims` | no | Free-form statements by the requester, at most 32 keys, e.g. `{"requester": "Example Wallet"}`. Shown as claims; values that are not strings are shown as compact JSON |
 
@@ -140,15 +140,15 @@ The contract that verifies the signature decides which challenge is valid. The p
 
 **The first screen** holds only what the decision needs:
 
-1. **Who asks** — a fact when the browser verified it, a claim otherwise — and where the answer goes when that is somewhere else.
-2. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read. In a deployment that warns about requesters it does not know, such a requester comes first ([CHANNELS.md](CHANNELS.md) §2).
+1. **Who asks** — a fact when the browser verified it, a claim otherwise — and where the answer goes when that is somewhere else. When the rpId is not the page's host name, whose passkeys sign: for `get` on a line of its own here, for `create` as the passkey's site in the card.
+2. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read. Before them, one line when the page saw that something changed it (§4.4), then one line about who asks when the request does not come from a site of the rpId, or comes by a link ([CHANNELS.md](CHANNELS.md) §2.1). These two lines are statements and ask for no acknowledgement.
 3. **What is signed**, in one card: a headline that names the action, the value that matters most set large (the amount sent, who may spend, the passkey's site, the text), and the other values that matter, each with its label. The page looks through the wrappers it recognises (`SafeMessage`, `SafeOp`, `SafeTx`) and shows what is inside: each call, a message as text, typed data with its fields. Small print at the card's foot gives the account, the chain and the expiry; for a `SafeOp`, also the highest network fee. When a token or the chain's coin leaves the account itself, the account is given as where it comes from. An account creation (§5) comes first. For `create`, the card gives the passkey's site, the name the requester suggests (marked as its suggestion) and what the challenge is.
 4. **What the requester says**, on a line of its own under the card, marked as not checked; and where it plainly contradicts what is signed, that difference (§4.3).
 5. **The fingerprint**, a way to an explainer (§4.1), and the two buttons.
 
 On this screen a fact and a claim are told apart by where they stand: the card holds what the page read from what is signed, the line under it what the requester says.
 
-**Everything else is one step away**, under "Details": "All values" (every value of the recipe with its type, and every name with its source) and the request's other parameters. It states how many values it holds and how many are folded or opaque. Long values MAY be folded but MUST be reachable. "Details" is closed, unless the page can put nothing of what is signed in the card (an opaque challenge).
+**Everything else is one step away**, under "Details": "All values" (every value of the recipe with its type, and every name with its source) and the request's other parameters; first, when the page saw changes made to it, what it saw (§4.4). It states how many values it holds and how many are folded or opaque. Long values MAY be folded but MUST be reachable. "Details" is closed, unless the page can put nothing of what is signed in the card (an opaque challenge).
 
 | Source of a name | Kind | Example | Why |
 | --- | --- | --- | --- |
@@ -159,12 +159,12 @@ On this screen a fact and a claim are told apart by where they stand: the card h
 Rules for everything shown:
 
 - **Fingerprint.** Eight hex digits to compare with the wallet or the explainer: the first 4 bytes of the challenge, or of SHA-256(challenge) when the top step is `text` or `packed`.
-- **Opaque values are marked and counted.** A `bytes` literal over 4 bytes, or a `bytes32` literal, may hide content. A literal the page can read is not opaque: calldata it recognises (§5, and ERC-20 `transfer`, `approve`, `transferFrom`), a `SafeOp` `initCode` that creates the account, an ERC-7579 `mode` whose bytes 2–31 are zero, and an `eip191` message that is printable UTF-8.
-- **One extra acknowledgement** before signing when the request holds a dangerous call, an account creation, an opaque value, or a call the page cannot read, when a claim contradicts what is signed (§4.3), or when a deployment that warns does not know the requester ([CHANNELS.md](CHANNELS.md) §2). It is one checkbox whose sentence lists every item that applies, the unknown requester first.
+- **Opaque values are marked and counted.** A `bytes` literal over 4 bytes, or a `bytes32` literal, may hide content. A literal the page can read is not opaque: calldata it recognises (§5, and ERC-20 `transfer`, `approve`, `transferFrom`), a `SafeOp` `initCode` that creates the account and the setup calls the page reads in it (§5), an ERC-7579 `mode` whose bytes 2–31 are zero, and an `eip191` message that is printable UTF-8.
+- **One extra acknowledgement** before signing when the request holds a dangerous call, an account creation, an opaque value, or a call the page cannot read, or when a claim contradicts what is signed (§4.3). It is one checkbox whose sentence lists every item that applies. Who asks, and what changed the page (§4.4), are never among them.
 - **A signed value looks the same in every language.** An amount is the signed integer, in plain digits; for a token or coin the page knows (§4.2) it is also given in that token's units, exactly. A time is in UTC. An address is shown whole, never shortened.
 - **Invisible characters** are shown as code points, e.g. `[U+202E]`. A `text` challenge is shown whole.
 - **A region of bytes is shown once.** Where the page decoded it, the decoded reading comes first and the request's own form sits behind a disclosure.
-- The page recognises shapes **by structure** (an EIP-712 type, a function selector), never by address; it names a token or a network only as §4.2 says. What the card says is added to the full display and never replaces it.
+- The page recognises shapes **by structure** (an EIP-712 type, a function selector), never by address, except the setup calls of an account creation (§5), each read only at its published address. It names a token or a network only as §4.2 says. What the card says is added to the full display and never replaces it.
 
 The page never edits a request. The only outcomes are "sign" and "do not sign".
 
@@ -206,6 +206,17 @@ The page compares the claims with its own facts only to point out a difference. 
 - **An amount differs** when its symbol agrees with a token the request moves and none of its numbers lies in one of that token's ranges or in their sum. Ranges: an amount, exactly; an approval with no limit, from 0 without limit; the chain's coin, from 0 to the highest network fee when the page shows one.
 - **Shown.** The words that differ are marked in the requester's line, and a line under it states both: "The requester says USDT. What is signed is 25 USDC." Signing then needs the extra acknowledgement (§4).
 
+### 4.4 When something changed the page
+
+On a web deployment, a browser extension the person gave access to the page's site can change what the page shows and replace the function the page calls to ask the passkey. It runs before the page's own script, in the same world, so nothing the page checks can be trusted against an extension that means harm ([DEPLOY.md](DEPLOY.md) §3). The page cannot prevent this. It says what it can see.
+
+- **What it looks at.** The elements directly under `<html>`, `<head>` and `<body>`, against those of `sign.html` ([DEPLOY.md](DEPLOY.md) §1.1): the page adds none there itself. The attributes of `<html>` and `<body>`, against `lang` on `<html>`, which the page sets itself. And whether `navigator.credentials.get` and `navigator.credentials.create`, the functions it asks the passkey with, are still the browser's own. A password manager that keeps passkeys replaces them; it is then that extension that signs.
+- **When.** When the page starts, when it shows a request, and when a sign button is pressed. What it saw once stays listed.
+- **Shown.** When it saw anything: one line above the slip, drawn as a caution like the line about who asks, stating that something in the browser, or on the way to it, changed the page, and that the page cannot tell what else was changed. Details lists what it saw: each element by its tag and where it is, each attribute, each function. The AirKeys screen shows the same line under who asks.
+- **A statement.** The line is not an item of the acknowledgement and blocks nothing. The challenge, the answer and the buttons are the same with or without it.
+- **What it does not say.** An extension that runs before the page can also hide its changes from it, and many changes are not in the places the page looks. A page without the line may have been changed.
+- The rules MUST NOT fire on a page nothing changed: in a browser without extensions, the line does not appear. In the Chrome extension the same code runs; other extensions cannot reach that page ([DEPLOY.md](DEPLOY.md) §1.3).
+
 ## 5. What the page refuses
 
 A request that cannot be evaluated is `malformed`. A request that can be evaluated but that the page will not sign is `refused`.
@@ -238,6 +249,20 @@ For one execution the rules are checked in the order of the table. A batch with 
 
 **Account creation.** In a `SafeOp`, `initCode` is read as factory (20 bytes) ‖ calldata. When the calldata is `createProxyWithNonce(address,bytes,uint256)` and its initializer is `setup(address[],uint256,address,bytes,address,address,uint256,address)`, the page decodes it, shows it first, and asks for the extra acknowledgement, because it fixes who controls the account. What `setup` runs may be delegatecalls: the `delegatecall_*` rules do not apply inside it; `bad_operation` does. Any other `initCode` is shown as bytes.
 
+**Setup calls.** When `setup`'s `data` is a batch, three kinds of entry are read: an entry with exactly this operation, to exactly this address, whose data is exactly this call, strictly decoded (canonical offsets and lengths, no trailing bytes).
+
+| Contract | Address | Operation | Call | Shown |
+| --- | --- | --- | --- | --- |
+| SafeModuleSetup 0.3.0 | `0x2dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47` | delegatecall (1) | `enableModules(address[])` | The modules the account turns on |
+| SafeWebAuthnSharedSigner 0.2.1 | `0x94a4f6affbd8975951142c3999aeab7ecee555c2` | delegatecall (1) | `configure((uint256,uint256,uint176))` | The passkey that signs for the account: its public key `x` and `y`, as 32-byte hex, and `verifiers` |
+| SafeWebAuthnSignerFactory 0.2.1 | `0x1d31f259ee307358a26dfb23eb365939e8641195` | call (0) | `createSigner(uint256,uint256,uint176)` | One more passkey for the account: its public key `x` and `y`, as 32-byte hex, and `verifiers`. An account founded with several passkeys has one such entry for each passkey after the first |
+
+- Each is an ordinary line only with the values the page knows: `enableModules` with one module, Safe4337Module 0.3.0 at `0x75cf11467937ce3f2f357ce24ffc3dbf8fd5c226`; `configure` and `createSigner` with `verifiers` = 256 (`0x100`: no precompile, and the P-256 verifier at address `0x0000000000000000000000000000000000000100`, RIP-7212).
+- With any other value — another module, more than one, none, other verifiers — the call is still read and shown with its values, and it is marked **dangerous**. A module can do anything with the account; a verifier that accepts any signature gives the account away.
+- `createSigner` makes the signer contract of one passkey, at an address derived from the key. Whether that passkey controls the account is decided by `setup`'s owners, which the page shows as addresses. The page shows the key; it does not check that it is the key behind an owner address.
+- The same selector anywhere else is not read: at another address, with the other operation, with data that does not decode exactly, or outside the batch of a creation's `setup`. There the general rules apply: bytes from a literal are opaque, and a delegatecall outside `setup` is subject to the `delegatecall_*` rules.
+- These three addresses are not delegatecall targets the page accepts.
+
 A recognised call that changes who controls the account is marked **dangerous**:
 
 | Account | Calls |
@@ -246,8 +271,9 @@ A recognised call that changes who controls the account is marked **dangerous**:
 | Coinbase Smart Wallet | `addOwnerPublicKey`, `addOwnerAddress`, `removeOwnerAtIndex`, `removeLastOwner` |
 | Upgradeable accounts | `upgradeTo`, `upgradeToAndCall` |
 | ERC-7579 | `installModule`, `uninstallModule` |
+| Safe account creation | `enableModules`, `configure` and `createSigner`, the setup calls above, with values other than those the page knows |
 
-Delegatecall targets the page accepts — the one place where the page depends on addresses. A new MultiSend needs a new version of the page:
+Delegatecall targets the page accepts. With the setup calls above, these are the only places where the page depends on addresses. A new MultiSend needs a new version of the page:
 
 | Contract | Address |
 | --- | --- |
@@ -266,7 +292,7 @@ Delegatecall targets the page accepts — the one place where the page depends o
   "result": { } }
 ```
 
-On failure `result` is replaced by `"error": { "code": "…", "reason": "…" }`. `signer.version` is the page's version hash ([DEPLOY.md](DEPLOY.md)); it is a label, not proof.
+On failure `result` is replaced by `"error": { "code": "…", "reason": "…" }`. `signer.version` is the page's version hash ([DEPLOY.md](DEPLOY.md)); it is a label, not proof. `signer.rpId` is the rpId the page used: the request's when the page accepted it (§1), otherwise the host name on the web and the setting in the extension.
 
 `create` result:
 
@@ -290,10 +316,10 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 | --- | --- |
 | `user_rejected` | The person declined or cancelled. `reason: "timeout"` when the prompt timed out |
 | `mismatch` | The challenge the page built is not `expect` |
-| `refused` | A rule of §5. `reason` names it. Also `unknown_requester`: a deployment that refuses requesters it does not know ([CHANNELS.md](CHANNELS.md) §2) |
+| `refused` | A rule of §5. `reason` names it |
 | `malformed` | The request cannot be evaluated: it does not parse, has an unknown field, a value does not fit its type, or a limit is exceeded |
 | `unsupported` | Unknown `method`, `op` or version; no WebAuthn; no offered algorithm available |
-| `wrong_rp` | The rpId does not match, none is configured, the extension may not use it (`no_host_permission`), or the page runs on a host that is not under the rpId its build fixes (`wrong_host`) ([DEPLOY.md](DEPLOY.md) §2) |
+| `wrong_rp` | The request's `rpId` is not one the page may sign for (`rp_id_differs`): on the web, neither the host name nor a domain the host is under; in the extension, not its setting. Or none is configured (`no_rp_id`), or the extension may not use it (`no_host_permission`) ([DEPLOY.md](DEPLOY.md) §2) |
 | `not_discoverable` | `create` produced a credential that is not discoverable |
 | `failed` | Any other WebAuthn error; `reason` is the platform's text |
 
@@ -301,7 +327,7 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 
 1. `id` is pending and `requestHash` matches its request.
 2. `clientDataJSON.challenge` is the challenge it computed itself, and `type` is `webauthn.create` or `webauthn.get`.
-3. `authenticatorData` starts with `SHA-256(rpId)` and has the UV flag.
+3. `signer.rpId` is the rpId it expects; `authenticatorData` starts with `SHA-256(rpId)` of that rpId and has the UV flag.
 4. `clientDataJSON.origin` is a signing page it accepts.
 5. The signature verifies for a key of the account.
 

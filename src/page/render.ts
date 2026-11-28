@@ -1,8 +1,11 @@
 // What the page shows (SPEC §4), built from the core's view model with dom.ts only.
 //
 // The request screen holds what signing needs, and nothing else, in this order:
-//   1. who asked, and whether the browser verified it (one small line);
-//   2. warnings, when there are any;
+//   1. who asked, and whether the browser verified it (one small line); for `get`, whose passkeys
+//      sign when that is not the page's host name (for `create` the slip says it);
+//   2. warnings, when there are any: first, a line when the page saw that something changed it
+//      (changed.ts), then a line about who asks when the request does not come from a site of the
+//      rpId or comes by a link (asker.ts); both statements, nothing to acknowledge;
 //   3. the slip (card.ts): a serif headline that names the action, the one value the eye should
 //      land on set large behind a marker stroke (an amount, who may spend, a passkey's site, a
 //      text), from and to one whole address a line, other values in rows with dotted leaders, and
@@ -15,7 +18,8 @@
 //   5. "Details", closed: All values (the complete recipe tree, every name with its source tag:
 //      "signed", "page" or "claim") and the request's own facts (where the answer goes, the
 //      passkey's site, the page version, the other parameters). It opens by itself only when the
-//      page can put nothing of what is signed in the card (card.ts: Card.open);
+//      page can put nothing of what is signed in the card (card.ts: Card.open). When the page saw
+//      changes made to it, Details lists them first;
 //   6. in the sticky action bar: the acknowledgement when one is needed, then the fingerprint (set
 //      as a stamp), the way to an explainer (SPEC §4.1), and the buttons.
 // On the first screen the structure carries the fact-or-claim distinction: the slip holds what
@@ -32,20 +36,15 @@
 import { type CallView, claimMismatches, type ClaimMismatch, type FieldView, type LeafView, type ListView, type NameSource, type NameView, type NetworkView, type Prepared, type RecipeView, type StepView, type TokenAmount, type ValueView } from "../core/index.ts";
 import { type Action, type Card, type Cell, cardOf, type Head, type Row, slipOf } from "./card.ts";
 import type { Delivery, Destination, Requester } from "./channel.ts";
-import { type Child, h } from "./dom.ts";
+import { type Child, h, replace } from "./dom.ts";
 import { EXPLAINER, explainerHost, explainerName, inspectUrl, REQUEST_FILE } from "./explainer.ts";
 import { type LocaleCode, LOCALE_CODES, LOCALES, type Strings } from "./i18n.ts";
 import { codeView } from "./lumen-code.ts";
 import { plainTime, readingOf, shownLines, signedTokens, unreadCalls } from "./reading.ts";
 import { answerElsewhere, COSE_NAMES, countValues, foldHex, needsAcknowledgement } from "./view-model.ts";
-// Last, so that a build without a deployment's options, which leaves them out, bundles as before.
-import { warnsAbout } from "./deployment.ts";
-import { askerAckItem, standingText, withAskerWarning, wordsFor } from "./deployment-view.ts";
-
-// A build with a deployment's options (deployment.ts): true there, false in every other build, and
-// not defined under `bun test`. Each use below is written so that without options it is the code
-// as it was, byte for byte.
-declare const SIGNTHIS_DEPLOYED: boolean | undefined;
+import { type AskerNote, askerNote, askerText } from "./asker.ts";
+import { passkeysLine } from "./rp-id.ts";
+import { changeWords, type PageChange } from "./changed.ts";
 
 // ---- values ----
 
@@ -316,9 +315,10 @@ function destinationNodes(s: Strings, destination: Destination): Child[] {
 
 /**
  * Who asked: one line. Where the answer goes is said only when it is not simply back to who
- * asked (answerElsewhere); it is always under Details.
+ * asked (answerElsewhere); it is always under Details. `passkeysOf`: an rpId to name under it,
+ * whose passkeys sign (SPEC §4: for `get`, when it is not the page's host name).
  */
-export function whoNode(s: Strings, requester: Requester, destination: Destination): HTMLElement {
+export function whoNode(s: Strings, requester: Requester, destination: Destination, passkeysOf: string | null = null): HTMLElement {
   return h(
     "div",
     { class: "who" },
@@ -326,8 +326,10 @@ export function whoNode(s: Strings, requester: Requester, destination: Destinati
     answerElsewhere(requester, destination)
       ? h("p", {}, ...sentence(s.t.answerTo, { dest: h("span", { class: "keep" }, ...destinationNodes(s, destination)) }))
       : null,
+    passkeysOf !== null ? h("p", { class: "passkeys-of" }, ...sentence(s.t.passkeysOf, { rpId: h("code", { class: "value" }, passkeysOf) })) : null,
   );
 }
+
 
 // ---- what is signed: the slip (card.ts) ----
 
@@ -532,17 +534,42 @@ function cardNode(s: Strings, card: Card): HTMLElement {
   );
 }
 
-/** Warnings, directly above the card: they are never folded away. */
-function bannersNode(s: Strings, p: Prepared, unread: number): HTMLElement | null {
+/**
+ * The line that something changed the page (changed.ts): a caution, like who asks, and a statement.
+ * `details`: it also says that the list is under Details (the request screen; the AirKeys screen
+ * has no Details).
+ */
+export function changedNode(s: Strings, details: boolean): HTMLElement {
+  return h("p", { class: "alert alert-opaque alert-changed", role: "note" }, `⚠ ${details ? s.text(s.t.changedLineDetails, { line: s.t.changedLine }) : s.t.changedLine}`);
+}
+
+/** Under Details: what the page saw, each item with its tag, attribute or function as code. */
+function changesNode(s: Strings, changes: readonly PageChange[]): HTMLElement | null {
+  if (changes.length === 0) return null;
+  const item = (change: PageChange) => {
+    const words = changeWords(s, change);
+    const values = Object.fromEntries(Object.entries(words.values).map(([key, value]) => [key, h("code", { class: "value" }, value)]));
+    return h("li", {}, ...sentence(words.template, values));
+  };
+  return h("section", { class: "page-changes" }, h("h2", {}, s.t.changedTitle), h("p", { class: "muted" }, s.t.changedNote), h("ul", {}, ...changes.map(item)));
+}
+
+/**
+ * Warnings, directly above the card: they are never folded away. First, who asks when the page has
+ * something to say about it: drawn as a caution (the opaque value's), not as a danger, because it
+ * is a statement about where the request comes from, not a finding about what is signed. The line
+ * about changes to the page comes before them; requestScreen draws it (it can change on a press).
+ */
+function bannersNode(s: Strings, p: Prepared, unread: number, asker: AskerNote | null): HTMLElement[] {
   const view = p.view;
   const dangerous = view.findings.filter((f) => f.kind === "dangerous").length;
-  const banners = [
+  return [
+    asker !== null ? h("p", { class: "alert alert-opaque alert-asker", role: "note" }, `⚠ ${askerText(s, asker, p.rpId)}`) : null,
     dangerous > 0 ? h("p", { class: "alert alert-danger", role: "alert" }, `⚠ ${s.count(s.t.dangerBanner, dangerous)}`) : null,
     view.findings.some((f) => f.kind === "creation") ? h("p", { class: "alert alert-creation", role: "alert" }, `⚠ ${s.t.creationBanner}`) : null,
     view.opaque > 0 ? h("p", { class: "alert alert-opaque", role: "note" }, `⚠ ${s.count(s.t.opaqueBanner, view.opaque)}`) : null,
     unread > 0 ? h("p", { class: "alert alert-opaque", role: "note" }, `⚠ ${s.count(s.t.unreadBanner, unread)}`) : null,
   ].filter((banner) => banner !== null);
-  return banners.length === 0 ? null : h("div", { class: "warnings" }, ...banners);
 }
 
 /** An amount the page knows, as the slip writes it: "25 USDC", or the token with no limit. */
@@ -597,9 +624,6 @@ function requestFactsNode(s: Strings, p: Prepared, requester: Requester, destina
   const row = (label: string, ...value: Child[]) => rows.push(h("dt", {}, label), h("dd", {}, ...value));
   row(s.t.askedBy, ...requesterNodes(s, requester));
   row(s.t.answerGoesTo, ...destinationNodes(s, destination));
-  // A deployment that names its requesters says here, and only here, whether this one is on its
-  // list: on the first screen a known requester looks as it does without a list (CHANNELS §2).
-  typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED && requester.standing !== undefined && row(wordsFor(s).listLabel, standingText(s, requester.standing));
   row(s.t.passkeyFor, h("code", { class: "value" }, p.rpId));
   if (p.method === "create") {
     row(s.t.algorithms, (p.algs ?? []).map((alg) => (COSE_NAMES[alg] === undefined ? String(alg) : `${alg} (${COSE_NAMES[alg]})`)).join(", "));
@@ -620,13 +644,14 @@ function requestFactsNode(s: Strings, p: Prepared, requester: Requester, destina
 }
 
 /** "Details": one disclosure; its summary says how many values it holds and how many are folded or opaque. */
-function detailsNode(s: Strings, p: Prepared, open: boolean, facts: HTMLElement): HTMLElement {
+function detailsNode(s: Strings, p: Prepared, open: boolean, changes: HTMLElement, facts: HTMLElement): HTMLElement {
   const counts = countValues(p.view.root);
   const notes = [s.count(s.t.valueCount, counts.values), ...countNotes(s, counts.folded, p.view.opaque)];
   return h(
     "details",
     { class: "more", open },
     h("summary", {}, h("span", { class: "summary-title" }, s.t.details), h("span", { class: "muted" }, ` · ${notes.join(" · ")}`)),
+    changes,
     allValuesNode(s, p),
     facts,
   );
@@ -710,6 +735,10 @@ export interface SignOptions {
   requestBytes: Uint8Array;
   /** The page's version hash, for Details. */
   version: string | null;
+  /** The page's host name (location.hostname): when the rpId is another, the first screen says whose passkeys sign. */
+  host: string;
+  /** What the page has seen so far that changed it (changed.ts); read each time the screen is drawn. */
+  changes: () => readonly PageChange[];
 }
 
 export interface RequestScreen {
@@ -722,6 +751,8 @@ export interface RequestScreen {
   busy(): void;
   /** Stops what the screen runs (the explainer's code) when it is replaced before a decision. */
   dispose(): void;
+  /** Draws the line about changes to the page, and its list under Details, again (after a check on a press). */
+  showChanges(changes: readonly PageChange[]): void;
 }
 
 /** The request screen: what signing needs on the first screen, the rest one step away, the sticky action bar. */
@@ -744,8 +775,7 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
   // SPEC §4.3: the requester's words plainly contradict what is signed; that needs the acknowledgement too.
   const signed = signedTokens(reading);
   const mismatches = signed === null ? [] : claimMismatches(p.claims, signed);
-  // So does a requester that a deployment which warns does not know (CHANNELS §2).
-  const ackNeeded = (typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED && warnsAbout(requester)) || needsAcknowledgement(p.view) || unread > 0 || mismatches.length > 0;
+  const ackNeeded = needsAcknowledgement(p.view) || unread > 0 || mismatches.length > 0;
   const ackBox = h("input", { type: "checkbox", id: "ack", disabled: true });
   const dangerous = p.view.findings.filter((f) => f.kind === "dangerous").length;
   const ackItems = [
@@ -755,8 +785,6 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
     unread > 0 ? s.count(s.t.ackUnread, unread) : null,
     mismatches.length > 0 ? s.t.ackClaimDiffers : null,
   ].filter((item) => item !== null);
-  // The unknown requester first, as its warning is first.
-  typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED && warnsAbout(requester) && ackItems.unshift(askerAckItem(s, requester)!);
   const ack = ackNeeded ? h("label", { class: "ack", for: "ack" }, ackBox, h("span", {}, s.text(s.t.ack, { items: s.list(ackItems) }))) : null;
 
   let rendered = false;
@@ -785,14 +813,26 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
 
   const card = cardOf(p, reading);
 
+  // The warnings, with the line about changes to the page first; it and its list under Details are
+  // drawn again when a check on a press finds more (showChanges).
+  const banners = bannersNode(s, p, unread, askerNote(requester, p.rpId));
+  const warnings = h("div", { class: "warnings" });
+  const changesHolder = h("div", { class: "page-changes-holder" });
+  const drawChanges = (changes: readonly PageChange[]) => {
+    replace(warnings, changes.length > 0 ? changedNode(s, true) : null, ...banners);
+    warnings.hidden = warnings.childElementCount === 0;
+    replace(changesHolder, changesNode(s, changes));
+  };
+  drawChanges(options.changes());
+
   const element = h(
     "article",
     { class: "request asking" },
-    whoNode(s, requester, destination),
-    typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED ? withAskerWarning(s, requester, bannersNode(s, p, unread)) : bannersNode(s, p, unread),
+    whoNode(s, requester, destination, passkeysLine(p.method, p.rpId, options.host)),
+    warnings,
     cardNode(s, card),
     claimsNode(s, p, mismatches),
-    detailsNode(s, p, card.open, requestFactsNode(s, p, requester, destination, options.version)),
+    detailsNode(s, p, card.open, changesHolder, requestFactsNode(s, p, requester, destination, options.version)),
     explainer.sheet,
     h(
       "div",
@@ -822,6 +862,7 @@ export function requestScreen(s: Strings, p: Prepared, requester: Requester, des
     dispose() {
       explainer.stop();
     },
+    showChanges: drawChanges,
   };
 }
 

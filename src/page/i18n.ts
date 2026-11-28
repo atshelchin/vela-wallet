@@ -58,6 +58,10 @@ export interface CallWords {
   upgradeTo: string;
   installModule: string;
   uninstallModule: string;
+  /** SPEC §5 setup calls, read only in an account creation: SafeModuleSetup, SafeWebAuthnSharedSigner, SafeWebAuthnSignerFactory. */
+  enableModules: string;
+  configure: string;
+  createSigner: string;
 }
 
 /** The label of each row of the action card (card.ts: LabelKey). */
@@ -80,12 +84,14 @@ export interface RowLabels {
   newOwner: string;
   threshold: string;
   module: string;
+  modules: string;
   moduleType: string;
   guard: string;
   handler: string;
   moduleGuard: string;
   keyX: string;
   keyY: string;
+  verifiers: string;
   index: string;
   newCode: string;
   pointer: string;
@@ -127,6 +133,9 @@ export const CALL_NAMES = [
   "upgradeTo",
   "installModule",
   "uninstallModule",
+  "enableModules",
+  "configure",
+  "createSigner",
 ] as const satisfies readonly (keyof CallWords)[];
 
 export interface Dict {
@@ -157,6 +166,33 @@ export interface Dict {
   schemeDest: string;
   schemeNote: string;
   manualDest: string;
+  /** {rpId}: under who asked, for `get`, when the rpId is not the page's host name (SPEC §4) */
+  passkeysOf: string;
+  // Who asks, above the slip (CHANNELS.md §2.1). A statement: nothing to acknowledge.
+  /** {origin} {rpId}: postMessage from an origin that is not a site of the rpId */
+  askerOrigin: string;
+  /** {origin} {rpId}: postMessage from a browser extension */
+  askerExtension: string;
+  /** {app}: a link that names an app */
+  askerLink: string;
+  /** a link that names no app */
+  askerLinkNoApp: string;
+  // What changed the page (changed.ts, SPEC §4). A statement: nothing to acknowledge, nothing blocked.
+  // It never says or implies that a page without the line was not changed.
+  /** that something changed the page, and the page cannot tell what else (the AirKeys screen shows it alone) */
+  changedLine: string;
+  /** {line}: changedLine, then that what the page found is under Details (above the slip) */
+  changedLineDetails: string;
+  /** the heading of the list under Details */
+  changedTitle: string;
+  /** under it: where the list comes from, and that what the page cannot see is not in it */
+  changedNote: string;
+  /** {element} {parent}: an element the page did not make, e.g. <script> in <body> */
+  changedElement: string;
+  /** {attribute} {element}: an attribute the page did not set, on <html> or <body> */
+  changedAttribute: string;
+  /** {function}: navigator.credentials.get or .create is not the browser's own */
+  changedFunction: string;
 
   // ---- what is signed: the action card (card.ts) ----
   /** The headline: the action, in two to five words. */

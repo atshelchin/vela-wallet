@@ -78,7 +78,7 @@ function remember(id: string): void {
 }
 
 /** The rpId the requests name and the answers are checked against. */
-// ?rp=<rpId> also for a web page whose rpId is fixed at build time (DEPLOY.md §1.6).
+// ?rp=<rpId> also for a web page on a host under that domain (DEPLOY.md §2).
 const rpId = () => new URLSearchParams(location.search).get("rp") ?? (new URL(pageInput.value).protocol === "chrome-extension:" ? "getvela.app" : new URL(pageInput.value).hostname);
 
 function current(): Sample {

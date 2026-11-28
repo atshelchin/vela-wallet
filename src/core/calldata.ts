@@ -5,6 +5,9 @@
 //
 // Account creation (readCreation) is read only from a SafeOp's initCode: there the Safe's `setup`
 // runs a batch whose entries may be delegatecalls, and the delegatecall rules do not apply to them.
+// Three of those entries are read only there, at their published addresses: SafeModuleSetup's
+// enableModules and SafeWebAuthnSharedSigner's configure (delegatecalls), and
+// SafeWebAuthnSignerFactory's createSigner (a call) (readSetupCall).
 
 import { abiDecodeStrict } from "./abi-decode.ts";
 import { type AbiValue, functionSelector } from "./abi-encode.ts";
@@ -124,11 +127,40 @@ const BY_SELECTOR: ReadonlyMap<string, KnownFunction> = new Map(
 const CREATE_PROXY_FUNCTION = known(CREATE_PROXY, "account", CREATE_PROXY_PARAMS);
 const SETUP_FUNCTION = known(SAFE_SETUP, "account", SETUP_PARAMS);
 
-/** Every signature the page recognises, with its selector and role ("creation" for the two read only from initCode). */
+/**
+ * The setup calls of an account creation (SPEC §5): read only as an entry of the batch a new Safe's
+ * `setup` runs, each only with its operation and at its published address (lowercase), never
+ * anywhere else. Addresses as in safe-global/safe-modules-deployments, and in Vela Wallet's core (safe.rs).
+ */
+export const SAFE_MODULE_SETUP = "0x2dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47"; // SafeModuleSetup 0.3.0
+export const WEBAUTHN_SHARED_SIGNER = "0x94a4f6affbd8975951142c3999aeab7ecee555c2"; // SafeWebAuthnSharedSigner 0.2.1
+export const WEBAUTHN_SIGNER_FACTORY = "0x1d31f259ee307358a26dfb23eb365939e8641195"; // SafeWebAuthnSignerFactory 0.2.1
+/** The one module an ordinary enableModules turns on: Safe4337Module 0.3.0. */
+export const SAFE_4337_MODULE = "0x75cf11467937ce3f2f357ce24ffc3dbf8fd5c226";
+/**
+ * The verifiers an ordinary configure or createSigner sets. P256.Verifiers is uint16(precompile) << 160 | uint160(fallback):
+ * 0x100 is no precompile, and the verifier at address 0x…0100 (the RIP-7212 P-256 precompile).
+ */
+export const WEBAUTHN_VERIFIERS = 0x100n;
+export const ENABLE_MODULES = "enableModules(address[])";
+export const CONFIGURE_SIGNER = "configure((uint256,uint256,uint176))";
+export const CREATE_SIGNER = "createSigner(uint256,uint256,uint176)";
+
+/** By address: the one call read there, and the one operation it is read with (both contracts delegatecalled, the factory called). */
+const SETUP_CALLS: ReadonlyMap<string, { fn: KnownFunction; operation: bigint }> = new Map([
+  [SAFE_MODULE_SETUP, { fn: known(ENABLE_MODULES, "account", ["modules"]), operation: 1n }],
+  [WEBAUTHN_SHARED_SIGNER, { fn: known(CONFIGURE_SIGNER, "account", ["signer"]), operation: 1n }],
+  [WEBAUTHN_SIGNER_FACTORY, { fn: known(CREATE_SIGNER, "account", ["x", "y", "verifiers"]), operation: 0n }],
+]);
+
+/** The signatures the page reads only inside an account creation (as the parts it decodes there). */
+export const CREATION_SIGNATURES: ReadonlySet<string> = new Set([CREATE_PROXY, SAFE_SETUP, ENABLE_MODULES, CONFIGURE_SIGNER, CREATE_SIGNER]);
+
+/** Every signature the page recognises, with its selector and role ("creation" for those read only from initCode). */
 export function recognisedFunctions(): { signature: string; selector: string; role: Role | "creation" }[] {
   return [
     ...FUNCTIONS.map((entry) => ({ signature: entry.signature, selector: bytesToHex(functionSelector(entry.signature)), role: entry.role })),
-    ...[CREATE_PROXY_FUNCTION, SETUP_FUNCTION].map((fn) => ({ signature: fn.signature, selector: fn.selector, role: "creation" as const })),
+    ...[CREATE_PROXY_FUNCTION, SETUP_FUNCTION, ...[...SETUP_CALLS.values()].map((call) => call.fn)].map((fn) => ({ signature: fn.signature, selector: fn.selector, role: "creation" as const })),
   ];
 }
 
@@ -143,6 +175,8 @@ const BYTES: ElementaryType = { kind: "bytes" };
 const ADDRESS: ElementaryType = { kind: "address" };
 const UINT8: ElementaryType = { kind: "uint", bits: 8 };
 const UINT256: ElementaryType = { kind: "uint", bits: 256 };
+const UINT176: ElementaryType = { kind: "uint", bits: 176 };
+const BYTES32: ElementaryType = { kind: "fixedBytes", size: 32 };
 const CALLS: AbiType = parseAbiType("(address,uint256,bytes)[]");
 
 const CALL = 0n;
@@ -471,7 +505,7 @@ function multiSendView(payload: Uint8Array, entries: readonly BatchEntry[], dept
       if (operation !== CALL && operation !== DELEGATECALL) {
         throw refused("bad_operation", operation.toString());
       }
-      decoded = readCalldata(entry.data, { depth, target: to, markOpaque, chain });
+      decoded = readSetupCall(to, operation, entry.data) ?? readCalldata(entry.data, { depth, target: to, markOpaque, chain });
     } else {
       decoded = readExecution({ to, operation, data: entry.data }, depth, markOpaque, true, chain);
     }
@@ -577,6 +611,47 @@ export function readCalldata(data: Uint8Array, place: Place): CallView | null {
 
 // ---- account creation ----
 
+/**
+ * A setup call (SPEC §5) in the batch of a new Safe's `setup`, or null: only with its operation, to
+ * the published address of SafeModuleSetup, SafeWebAuthnSharedSigner or SafeWebAuthnSignerFactory,
+ * with that contract's call, strictly decoded. Read with any values; marked dangerous unless they
+ * are the ones the page knows (the ERC-4337 module alone; the RIP-7212 verifiers): a module can do
+ * anything with the account, and a verifier that accepts any signature gives it away.
+ */
+function readSetupCall(to: string, operation: bigint, data: Uint8Array): CallView | null {
+  const setup = SETUP_CALLS.get(to);
+  const fn = setup !== undefined && setup.operation === operation ? setup.fn : undefined;
+  const values = decodeCall(data, fn);
+  if (fn === undefined || values === null) {
+    return null;
+  }
+  const name = nameView(fn.signature, "page");
+  if (fn.signature === ENABLE_MODULES) {
+    const modules = values[0] as Uint8Array[];
+    const ordinary = modules.length === 1 && bytesToHex(modules[0]!) === SAFE_4337_MODULE;
+    const list: ListView = { kind: "list", type: "address[]", items: modules.map((module) => ({ name: null, value: leafView(ADDRESS, module) })) };
+    return {
+      function: name,
+      ...(ordinary ? {} : { dangerous: true as const }),
+      summary: ordinary ? `Turns on Safe4337Module 0.3.0 (${SAFE_4337_MODULE}) for the new account` : "Turns on modules the page does not know for the new account: a module can do anything with it",
+      args: [field("modules", list)],
+    };
+  }
+  // configure((x, y, verifiers)) and createSigner(x, y, verifiers): static, so x and y are the words right after the selector.
+  const verifiers = (fn.signature === CREATE_SIGNER ? values[2] : (values[0] as AbiValue[])[2]) as bigint;
+  const ordinary = verifiers === WEBAUTHN_VERIFIERS;
+  const what = fn.signature === CREATE_SIGNER ? "Makes the signer of one more passkey for the new account (whether it is an owner is setup's owners' to say)" : "Sets the passkey that signs for the new account";
+  return {
+    function: name,
+    ...(ordinary ? {} : { dangerous: true as const }),
+    summary: ordinary
+      ? `${what}: public key x, y, checked by the P-256 verifier at 0x…0100 (RIP-7212)`
+      : `${what}, with verifiers the page does not know: a verifier that accepts any signature gives the account away`,
+    // The page's reading: the key's coordinates as 32-byte hex, as a public key is written.
+    args: [field("x", leafView(BYTES32, data.slice(4, 36))), field("y", leafView(BYTES32, data.slice(36, 68))), field("verifiers", leafView(UINT176, verifiers))],
+  };
+}
+
 /** The parts of a Safe initCode the page reads: factory ‖ createProxyWithNonce(singleton, setup(…), saltNonce). */
 interface CreationParts {
   factory: Uint8Array;
@@ -620,7 +695,13 @@ export function creationRegions(initCode: Uint8Array): Set<string> | null {
     return null;
   }
   const regions = [initCode, parts.factoryCall, parts.initializer];
-  if (parts.batch !== null) regions.push(parts.setupData, parts.batch.payload);
+  if (parts.batch !== null) {
+    regions.push(parts.setupData, parts.batch.payload);
+    // The data of each setup call the page reads in the batch.
+    for (const entry of parts.batch.entries) {
+      if (readSetupCall(bytesToHex(entry.to), BigInt(entry.operation), entry.data) !== null) regions.push(entry.data);
+    }
+  }
   return new Set(regions.map(bytesToHex));
 }
 

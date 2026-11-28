@@ -4,9 +4,6 @@ node_modules
 # output
 out
 dist
-# a deployment's build (deployments/), and its development builds
-out-getvela
-out-*-dev
 *.tgz
 
 # code coverage

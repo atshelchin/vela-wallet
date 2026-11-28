@@ -24,9 +24,9 @@
 //   key                         only with --key or a file extension.pub (DEPLOY.md §1.3): the public
 //                               key that fixes the extension id for an unpacked install.
 //
-// A web deployment's options (build.ts --profile, --rp-id, --known-origin, --known-app, --others,
-// DEPLOY.md §1.6) do not apply here and stop this build: the extension's rpId is a setting the
-// person chooses (DEPLOY.md §2), and its three files are always the default build's.
+// The web build's options about the site (build.ts --no-site, --page-origin) do not apply here and
+// stop this build: the package holds the page's three files only, the web build's byte for byte,
+// and the extension's rpId is a setting the person chooses (DEPLOY.md §2).
 //
 // Reproducible: the same commit gives the same bytes (build-extension.test.ts checks this).
 // `bun run build` empties dist/, extension included: build the extension after it.
@@ -98,16 +98,16 @@ export function manifest(options: { version: string; key: string | null }): obje
   };
 }
 
-/** A web deployment's options (build.ts): refused here. */
-const DEPLOYMENT_FLAGS = ["--profile", "--rp-id", "--known-origin", "--known-app", "--others", "--dev-localhost", "--no-site", "--page-origin"];
+/** The web build's options about the site (build.ts): refused here. */
+const WEB_FLAGS = ["--no-site", "--page-origin"];
 
 /** Reads the command line strictly; returns the value of each flag given. */
 export function readExtensionArgs(argv: string[]): (name: string) => string | undefined {
   const values = new Map<string, string>();
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]!;
-    if (DEPLOYMENT_FLAGS.includes(flag)) {
-      throw new Error(`${flag} is an option of a web deployment (build.ts, DEPLOY.md §1.6), not of the extension: its rpId is a setting the person chooses (DEPLOY.md §2), and its files are the default build's`);
+    if (WEB_FLAGS.includes(flag)) {
+      throw new Error(`${flag} is an option of the web build (build.ts), not of the extension: the package holds the page's three files only, the web build's byte for byte (DEPLOY.md §1.3)`);
     }
     if (!["--outdir", "--explainer", "--version", "--key"].includes(flag)) throw new Error(`unknown argument: ${flag}`);
     const value = argv[++i];

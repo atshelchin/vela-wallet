@@ -38,23 +38,28 @@ export const strings: Strings = {
   slipReset: "Kembalikan",
   slipAnnounce: "Sidik jari baru: {fingerprint}",
   slipInvalid: "Tidak ada sidik jari: jumlahnya bukan bilangan bulat yang valid.",
-  statement: "Halaman menampilkan setiap bagian, **menyusun sendiri byte-nya**, dan hanya menandatangani itu.",
-  hashLine: "Dinamai dengan hash-nya sendiri, jadi dompet bisa memeriksanya sebelum membukanya.",
+  statement: "**Halaman menandatangani apa yang ditampilkannya.** Halaman menyusun byte yang akan ditandatangani dari nilai yang tampil di layar, dan hanya menandatangani byte itu.",
+  countDeps: "**0** dependensi",
+  countRequests: "**0** permintaan setelah dimuat",
+  countFiles: "**3** file",
+  countHash: "**1** hash",
+  hashLine: "Setiap penerapan menyajikan file yang sama ini, jadi hash-nya sama di mana pun. Dompet memeriksanya sebelum membuka halaman penandatanganan.",
   hashHow: "Cara memeriksa",
   airLine: "AirKeys: ponsel yang tidak pernah online menandatangani lewat kamera, dengan kode seperti ini.",
   codeAlt: "Lumen Code yang membawa teks “{text}”",
+  ownTitle: "Jalankan di domain Anda sendiri",
   ownDemo: "demo",
   ownSite:
-    "Ini bukan situs resmi SignThis. Ini penerapan milik {rpId} sendiri dan menandatangani dengan kunci sandi {rpId}. Situs resmi:",
+    "Ini bukan situs resmi SignThis. Ini penerapan di {host}. Situs resmi:",
   ownHere: "situs ini",
   ownHereLine:
-    "Situs ini adalah penerapan milik {rpId} sendiri, jadi menandatangani di sini memakai kunci sandi {rpId}. Untuk menandatangani bagi domain lain:",
+    "Situs ini adalah penerapan di {host}. Halaman penandatanganannya memakai kunci sandi {host}, atau kunci sandi domain induknya bila sebuah permintaan menyebutkan domain itu. Untuk menandatangani bagi domain lain:",
   ownLine:
     "Kunci sandi milik satu domain, yaitu `rpId`-nya, dan hanya halaman di domain itu yang bisa memintanya menandatangani. Untuk akun sungguhan, gunakan domain yang Anda kendalikan:",
   ownDeploy: "Domain Anda sendiri",
-  ownDeployNote: ": pasang halaman di sana.",
+  ownDeployNote: ": taruh file yang sama ini di sana. Hash-nya tidak berubah.",
   ownExtension: "Ekstensi Chrome",
-  ownExtensionNote: " (dibangun dari repositori ini): secara bawaan memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan.",
+  ownExtensionNote: " (dibangun dari repositori ini): ekstensi lain tidak dapat mengubah halamannya. Secara bawaan ekstensi ini memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan.",
   cardSpec: "Permintaan, resep, jawaban",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Publikasi, integritas, ancaman",
@@ -119,6 +124,9 @@ export const strings: Strings = {
   t9: "Halaman palsu meminta AirKeys menandatangani",
   d9: "Kunci tidak pernah menyentuh jaringan. Ponsel menampilkan rpId dan digit pertama dari hash.",
   r9: "AirKeys menandatangani hash yang tidak bisa dibacanya, jadi halaman yang berkomunikasi dengannya harus versi yang Anda percayai.",
+  t10: "Ekstensi browser yang dapat mengubah halaman",
+  d10: "Pada penerapan web, tidak ada: tidak ada halaman web yang bisa bertahan dari ini. Halaman memberi tahu saat melihat sesuatu telah mengubahnya, tetapi tidak melihat semua perubahan. Ekstensi lain tidak dapat mengubah halaman ekstensi browser.",
+  r10: "Ekstensi yang Anda beri akses ke situs itu dapat mengubah apa yang ditampilkan halaman dan mengganti fungsi yang dipanggil halaman untuk meminta kunci sandi menandatangani, sehingga kunci sandi menandatangani hal lain. Ekstensi itu berjalan sebelum halaman, jadi pemeriksaan halaman tidak bisa diandalkan terhadapnya. Hal ini berlaku untuk setiap dompet web. Tidak terdampak: ekstensi browser, browser sistem di ponsel, profil browser atau jendela pribadi tanpa ekstensi, dan akun yang juga memerlukan kunci di luar browser, seperti AirKeys.",
 
   // ---- demo ----
   demoTitle: "Demo: situs ini berperan sebagai dompet dan membuka halaman penandatanganan yang asli",
@@ -127,7 +135,7 @@ export const strings: Strings = {
   demoCreate: "Buat kunci sandi demo",
   demoNote: "Ini demo: tidak ada yang dikirim ke chain mana pun, dan kunci sandinya bukan untuk akun sungguhan.",
   demoNoteOwn:
-    "Ini demo: tidak ada yang dikirim ke chain mana pun. Kunci sandi yang dibuat di sini adalah kunci sandi sungguhan milik {rpId}.",
+    "Ini demo: tidak ada yang dikirim ke chain mana pun. Kunci sandi yang dibuat di sini adalah kunci sandi sungguhan milik {host}.",
   demoCreateNote: "Belum punya kunci sandi untuk {rpId}?",
   demoVersionLabel: "Halaman penandatanganan",
   demoChecking: "Mengambil {url} dan menghitung SHA-256…",
@@ -203,7 +211,7 @@ export const strings: Strings = {
   devLead:
     "Dompet Anda sudah menghitung challenge yang akan diperiksa kontraknya. Kirimkan ke halaman penandatanganan resep challenge tersebut dan nilai yang Anda harapkan.",
   devOwn:
-    "signthis.dev adalah demonstrasi. Untuk akun sungguhan, [pasang halaman di domain Anda sendiri](doc:deploy), atau bangun ekstensi Chrome dari repositori ini lalu muat: secara bawaan memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan sebagai `rpId`. Kunci sandi hanya bisa dipakai oleh halaman di domain tempatnya terdaftar.",
+    "signthis.dev adalah demonstrasi. Untuk akun sungguhan, [pasang halaman di domain Anda sendiri](doc:deploy), atau bangun ekstensi Chrome dari repositori ini lalu muat. Ekstensi lain tidak dapat mengubah halamannya. Secara bawaan ekstensi ini memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan sebagai `rpId`. Kunci sandi hanya bisa dipakai oleh halaman di domain tempatnya terdaftar.",
   ruleLabel: "Aturannya",
   rule:
     "Permintaan menyebutkan dari apa challenge disusun. Halaman menampilkan setiap bagiannya, menyusun challenge sendiri, dan hanya menandatangani challenge itu.",
@@ -240,4 +248,4 @@ export const strings: Strings = {
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "colStatus"];
+export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "colStatus", "countHash"];

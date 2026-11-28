@@ -38,23 +38,28 @@ export const strings: Strings = {
   slipReset: "Rimetti com’era",
   slipAnnounce: "Nuova impronta: {fingerprint}",
   slipInvalid: "Nessuna impronta: l’importo non è un intero valido.",
-  statement: "La pagina mostra ogni parte, **costruisce da sé i byte** e firma solo quelli.",
-  hashLine: "Prende il nome dal suo stesso hash, così un wallet può controllarla prima di aprirla.",
+  statement: "**La pagina firma ciò che mostra.** Costruisce i byte da firmare a partire dai valori sullo schermo e firma solo quelli.",
+  countDeps: "**0** dipendenze",
+  countRequests: "**0** richieste dopo il caricamento",
+  countFiles: "**3** file",
+  countHash: "**1** hash",
+  hashLine: "Ogni distribuzione serve questi stessi file, quindi l’hash è lo stesso ovunque. Un wallet lo controlla prima di aprire la pagina di firma.",
   hashHow: "Come controllare",
   airLine: "AirKeys: un telefono che non va mai online firma con la fotocamera, con codici come questo.",
   codeAlt: "Un Lumen Code che porta il testo «{text}»",
+  ownTitle: "Usalo sul tuo dominio",
   ownDemo: "demo",
   ownSite:
-    "Questo non è il sito ufficiale di SignThis. È la distribuzione propria di {rpId} e firma con le passkey di {rpId}. Sito ufficiale:",
+    "Questo non è il sito ufficiale di SignThis. È una distribuzione su {host}. Sito ufficiale:",
   ownHere: "questo sito",
   ownHereLine:
-    "Questo sito è la distribuzione propria di {rpId}, quindi qui si firma con le passkey di {rpId}. Per firmare per un altro dominio:",
+    "Questo sito è una distribuzione su {host}. Qui la pagina di firma usa le passkey di {host}, o quelle di un dominio superiore quando una richiesta lo indica. Per firmare per un altro dominio:",
   ownLine:
     "Una passkey appartiene a un solo dominio, il suo `rpId`, e solo una pagina su quel dominio può chiederle di firmare. Per account reali, usa un dominio che controlli:",
   ownDeploy: "Il tuo dominio",
-  ownDeployNote: ": pubblica lì la pagina.",
+  ownDeployNote: ": metti lì questi stessi file. L’hash non cambia.",
   ownExtension: "L’estensione Chrome",
-  ownExtensionNote: " (si compila da questo repository): usa per impostazione predefinita `getvela.app`, di Vela Wallet, e accetta qualsiasi dominio che controlli.",
+  ownExtensionNote: " (si compila da questo repository): le altre estensioni non possono modificare la sua pagina. Usa per impostazione predefinita `getvela.app`, di Vela Wallet, e accetta qualsiasi dominio che controlli.",
   cardSpec: "Richiesta, ricetta, risposta",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Hosting, integrità, minacce",
@@ -119,6 +124,9 @@ export const strings: Strings = {
   t9: "Una pagina falsa chiede ad AirKeys di firmare",
   d9: "La chiave non tocca mai una rete. Il telefono mostra l'rpId e le prime cifre dell'hash.",
   r9: "AirKeys firma un hash che non può leggere, quindi la pagina che comunica con AirKeys deve essere una versione di cui ti fidi.",
+  t10: "Un'estensione del browser che può modificare la pagina",
+  d10: "In una distribuzione via web, nessuna: nessuna pagina web può difendersi da questo. La pagina avvisa quando vede che qualcosa l'ha modificata, ma non vede ogni modifica. Le altre estensioni non possono modificare la pagina dell'estensione del browser.",
+  r10: "Un'estensione a cui hai dato accesso al sito può modificare ciò che la pagina mostra e sostituire la funzione che la pagina chiama per chiedere la firma alla tua passkey, così che la passkey firmi altro. Viene eseguita prima della pagina, quindi niente di ciò che la pagina controlla è affidabile contro di essa. Vale per ogni wallet web. Non esposti: l'estensione del browser, il browser di sistema di un telefono, un profilo del browser o una finestra privata senza estensioni, e un account che richiede anche una chiave fuori dal browser, come AirKeys.",
 
   // ---- demo ----
   demoTitle: "Demo: questo sito fa da wallet e apre la vera pagina di firma",
@@ -126,7 +134,7 @@ export const strings: Strings = {
   demoSignin: "Accedi",
   demoCreate: "Crea una passkey per la demo",
   demoNote: "È una demo: nulla viene inviato ad alcuna rete e le sue passkey non sono per account reali.",
-  demoNoteOwn: "È una demo: nulla viene inviato ad alcuna rete. Una passkey creata qui è una vera passkey di {rpId}.",
+  demoNoteOwn: "È una demo: nulla viene inviato ad alcuna rete. Una passkey creata qui è una vera passkey di {host}.",
   demoCreateNote: "Nessuna passkey per {rpId}?",
   demoVersionLabel: "Pagina di firma",
   demoChecking: "Scaricamento di {url} e calcolo dello SHA-256…",
@@ -202,7 +210,7 @@ export const strings: Strings = {
   devLead:
     "Il tuo wallet calcola già la challenge che il suo contratto verificherà. Invia alla pagina di firma la ricetta di quella challenge e il valore che ti aspetti.",
   devOwn:
-    "signthis.dev è una dimostrazione. Per account reali, [pubblica la pagina sul tuo dominio](doc:deploy) oppure compila l’estensione Chrome da questo repository e caricala: usa per impostazione predefinita `getvela.app`, di Vela Wallet, e accetta come `rpId` qualsiasi dominio che controlli. Una passkey può essere usata solo dalle pagine del dominio a cui appartiene.",
+    "signthis.dev è una dimostrazione. Per account reali, [pubblica la pagina sul tuo dominio](doc:deploy) oppure compila l’estensione Chrome da questo repository e caricala. Le altre estensioni non possono modificare la sua pagina. Usa per impostazione predefinita `getvela.app`, di Vela Wallet, e accetta come `rpId` qualsiasi dominio che controlli. Una passkey può essere usata solo dalle pagine del dominio a cui appartiene.",
   ruleLabel: "La regola",
   rule: "La richiesta dice di cosa è fatta la challenge. La pagina ne mostra ogni parte, costruisce da sé la challenge e firma solo quella.",
   devForTitle: "Per chi",
@@ -237,4 +245,4 @@ export const strings: Strings = {
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels"];
+export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "countHash"];

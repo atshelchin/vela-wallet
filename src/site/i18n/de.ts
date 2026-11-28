@@ -38,23 +38,28 @@ export const strings: Strings = {
   slipReset: "Zurücksetzen",
   slipAnnounce: "Neuer Fingerabdruck: {fingerprint}",
   slipInvalid: "Kein Fingerabdruck: Der Betrag ist keine ganze Zahl im gültigen Bereich.",
-  statement: "Die Seite zeigt jeden Teil, **baut die Bytes selbst** und signiert nur diese.",
-  hashLine: "Nach ihrem eigenen Hash benannt, damit eine Wallet sie vor dem Öffnen prüfen kann.",
+  statement: "**Was die Seite zeigt, signiert sie auch.** Sie baut die zu signierenden Bytes aus den Werten auf dem Bildschirm und signiert nur diese.",
+  countDeps: "**0** Abhängigkeiten",
+  countRequests: "**0** Anfragen nach dem Laden",
+  countFiles: "**3** Dateien",
+  countHash: "**1** Hash",
+  hashLine: "Jede Bereitstellung liefert dieselben Dateien aus, daher ist der Hash überall gleich. Eine Wallet prüft ihn, bevor sie die Signierseite öffnet.",
   hashHow: "So prüfen Sie",
   airLine: "AirKeys: Ein Telefon, das nie online geht, signiert per Kamera, mit Codes wie diesem.",
   codeAlt: "Ein Lumen Code mit dem Text „{text}“",
+  ownTitle: "Auf Ihrer eigenen Domain betreiben",
   ownDemo: "Demo",
   ownSite:
-    "Dies ist nicht die offizielle SignThis-Website. Es ist die eigene Bereitstellung von {rpId} und signiert mit den Passkeys von {rpId}. Offizielle Website:",
+    "Dies ist nicht die offizielle SignThis-Website. Es ist eine Bereitstellung auf {host}. Offizielle Website:",
   ownHere: "diese Website",
   ownHereLine:
-    "Diese Website ist die eigene Bereitstellung von {rpId}, daher signieren Sie hier mit den Passkeys von {rpId}. Um für eine andere Domain zu signieren:",
+    "Diese Website ist eine Bereitstellung auf {host}. Die Signierseite hier signiert mit den Passkeys von {host} oder mit denen einer übergeordneten Domain, wenn eine Anfrage diese nennt. Um für eine andere Domain zu signieren:",
   ownLine:
     "Ein Passkey gehört zu genau einer Domain, seiner `rpId`, und nur eine Seite auf dieser Domain kann ihn um eine Signatur bitten. Nutzen Sie für echte Konten eine Domain, die Sie kontrollieren:",
   ownDeploy: "Ihre eigene Domain",
-  ownDeployNote: ": Betreiben Sie die Seite dort.",
+  ownDeployNote: ": Legen Sie dieselben Dateien dort ab. Der Hash bleibt gleich.",
   ownExtension: "Die Chrome-Erweiterung",
-  ownExtensionNote: " (aus diesem Repository gebaut): Sie nutzt standardmäßig `getvela.app` von Vela Wallet und nimmt jede Domain an, die Sie kontrollieren.",
+  ownExtensionNote: " (aus diesem Repository gebaut): Andere Erweiterungen können ihre Seite nicht verändern. Sie nutzt standardmäßig `getvela.app` von Vela Wallet und nimmt jede Domain an, die Sie kontrollieren.",
   cardSpec: "Anfrage, Rezept, Antwort",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Hosting, Integrität, Bedrohungen",
@@ -120,6 +125,9 @@ export const strings: Strings = {
   t9: "Eine falsche Seite lässt AirKeys signieren",
   d9: "Der Schlüssel berührt nie ein Netzwerk. Das Telefon zeigt die rpId und die ersten Ziffern des Hashes.",
   r9: "AirKeys signiert einen Hash, den es nicht lesen kann. Die Seite, die mit AirKeys spricht, muss daher eine Version sein, der Sie vertrauen.",
+  t10: "Eine Browsererweiterung, die die Seite verändern kann",
+  d10: "Bei einer Web-Bereitstellung keine: Keine Webseite kann sich dagegen schützen. Die Seite sagt, wenn sie sieht, dass etwas sie verändert hat, sieht aber nicht jede Änderung. Andere Erweiterungen können die Seite der Browsererweiterung nicht verändern.",
+  r10: "Eine Erweiterung, der Sie Zugriff auf die Website gegeben haben, kann verändern, was die Seite zeigt, und die Funktion ersetzen, mit der die Seite den Passkey anfragt, sodass der Passkey etwas anderes signiert. Sie läuft vor der Seite, daher ist nichts, was die Seite prüft, ihr gegenüber verlässlich. Das gilt für jede Web-Wallet. Nicht betroffen: die Browsererweiterung, der Systembrowser eines Telefons, ein Browserprofil oder privates Fenster ohne Erweiterungen und ein Konto, das zusätzlich einen Schlüssel außerhalb des Browsers braucht, etwa AirKeys.",
 
   // ---- demo ----
   demoTitle: "Demo: Diese Website übernimmt die Rolle der Wallet und öffnet die echte Signierseite",
@@ -128,7 +136,7 @@ export const strings: Strings = {
   demoCreate: "Einen Demo-Passkey erstellen",
   demoNote: "Eine Demo: Nichts wird an eine Chain gesendet, und ihre Passkeys sind nicht für echte Konten gedacht.",
   demoNoteOwn:
-    "Eine Demo: Nichts wird an eine Chain gesendet. Ein hier erstellter Passkey ist ein echter Passkey von {rpId}.",
+    "Eine Demo: Nichts wird an eine Chain gesendet. Ein hier erstellter Passkey ist ein echter Passkey von {host}.",
   demoCreateNote: "Noch kein Passkey für {rpId}?",
   demoVersionLabel: "Signierseite",
   demoChecking: "{url} wird abgerufen und der SHA-256-Hash berechnet…",
@@ -205,7 +213,7 @@ export const strings: Strings = {
   devLead:
     "Ihre Wallet berechnet bereits die Challenge, die ihr Smart Contract prüfen wird. Schicken Sie der Signierseite das Rezept dieser Challenge und den Wert, den Sie erwarten.",
   devOwn:
-    "signthis.dev ist eine Demonstration. Für echte Konten [betreiben Sie die Seite auf Ihrer eigenen Domain](doc:deploy) oder bauen die Chrome-Erweiterung aus diesem Repository und laden sie: Sie nutzt standardmäßig `getvela.app` von Vela Wallet und nimmt jede Domain, die Sie kontrollieren, als `rpId` an. Ein Passkey kann nur von Seiten auf der Domain verwendet werden, zu der er gehört.",
+    "signthis.dev ist eine Demonstration. Für echte Konten [betreiben Sie die Seite auf Ihrer eigenen Domain](doc:deploy) oder bauen die Chrome-Erweiterung aus diesem Repository und laden sie. Andere Erweiterungen können ihre Seite nicht verändern. Sie nutzt standardmäßig `getvela.app` von Vela Wallet und nimmt jede Domain, die Sie kontrollieren, als `rpId` an. Ein Passkey kann nur von Seiten auf der Domain verwendet werden, zu der er gehört.",
   ruleLabel: "Die Regel",
   rule: "Die Anfrage gibt an, woraus die Challenge besteht. Die Seite zeigt jeden Bestandteil, bildet die Challenge selbst und signiert nur diese.",
   devForTitle: "Für",

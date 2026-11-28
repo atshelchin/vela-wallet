@@ -99,16 +99,17 @@ describe("the substance behind the wrappers", () => {
       fallbackHandler: "0x75cf11467937ce3f2f357ce24ffc3dbf8fd5c226",
       payment: null,
     });
-    // setup delegatecalls MultiSend, whose two entries are delegatecalls the page cannot read: opaque, from the literal.
+    // setup delegatecalls MultiSend, whose two entries are the setup calls the page reads (SPEC §5):
+    // delegatecalls to SafeModuleSetup and SafeWebAuthnSharedSigner, with the values it knows.
     const setup = r.creation!.setup!;
     expect(setup).toMatchObject({ kind: "batch", delegate: true, to: "0x38869bf66a61cf6bdb996a6ae40d5853fd43b526" });
     if (setup.kind !== "batch") return;
-    expect(setup.entries.map((e) => [e.kind, e.kind === "unread" && e.delegate, e.kind === "unread" && e.opaque])).toEqual([
-      ["unread", true, true],
-      ["unread", true, true],
+    expect(setup.entries.map((e) => (e.kind === "call" ? [e.to, functionName(e.call), e.delegate, e.call.dangerous] : [e.kind]))).toEqual([
+      ["0x2dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47", "enableModules", true, undefined],
+      ["0x94a4f6affbd8975951142c3999aeab7ecee555c2", "configure", true, undefined],
     ]);
     expect(v.findings.map((f) => f.kind)).toEqual(["creation"]);
-    expect(v.opaque).toBe(2);
+    expect(v.opaque).toBe(0);
     expect(unreadCalls(shownLines(r))).toBe(0);
   });
 

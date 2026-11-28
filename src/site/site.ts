@@ -17,7 +17,6 @@ import { newest, readReleases, type Releases, Versions } from "./versions.ts";
 import { toDom } from "./vnode.ts";
 
 declare const SIGNTHIS_BUN: string;
-declare const SIGNTHIS_RP_ID: string;
 
 /** Local storage, or null where reading it throws (storage turned off). */
 const storage: StorageLike | null = (() => {
@@ -39,7 +38,7 @@ let releases: Releases = { state: "loading" };
 const versions = new Versions();
 const demo = new Demo();
 // Whose own deployment this is, or null on the official site (layout.ts).
-const own = ownerOf(SIGNTHIS_RP_ID, location.hostname);
+const own = ownerOf(location.hostname);
 const specimen = new Specimen();
 const lumen = new LumenFigure(LUMEN_TEXT);
 // H of the signing page, as the build wrote it on the homepage; releases.json has the last word.

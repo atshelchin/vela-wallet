@@ -7,21 +7,21 @@
 //      With AirKeys instead (CHANNELS.md §3.2), the page is the WebAuthn client: it shows the message
 //      as a code, films the reply and assembles the same answer (airkeys.ts, airkeys-screen.ts).
 //
-// The same bytes run in a web deployment and in the Chrome extension (DEPLOY.md §1.3). In the
-// extension the rpId is a setting, not the host name, and Chrome must have given the extension
-// host permission for it (extension.ts); opened with no request, the page shows that setting.
-//
-// A build with a deployment's options (deployment.ts, DEPLOY.md §1.6) may fix the rpId to a domain
-// its host is under, and may name the requesters it knows. Then, before a request is read, the page
-// checks where it runs (on any other host it answers wrong_rp / wrong_host) and who asks (refused /
-// unknown_requester, or a warning: render.ts). Every use of those options is behind the flag
-// SIGNTHIS_DEPLOYED and is, in a build without options, the code as it was, byte for byte.
+// The same bytes run in every web deployment and in the Chrome extension (DEPLOY.md §1.3, §1.6).
+// On the web the rpId is the one the request names, when the host is that domain or under it, and
+// otherwise the host name (rp-id.ts, DEPLOY.md §2). In the extension the rpId is a setting, and
+// Chrome must have given the extension host permission for it (extension.ts); opened with no
+// request, the page shows that setting.
 //
 // Requests are handled one at a time, in order of arrival.
+//
+// The page looks for changes made to it (changed.ts) when it starts, when it shows a request and
+// when a sign button is pressed. What it finds it states, above the slip and under Details; it
+// blocks nothing and adds nothing to the acknowledgement.
 
 /// <reference lib="dom" />
 
-import { encodeAnswer, errorAnswer, type Prepared, prepare, RequestError, type Signer } from "../core/index.ts";
+import { encodeAnswer, errorAnswer, type PageRpId, type Prepared, prepare, RequestError, type Signer } from "../core/index.ts";
 import { airkeysAnswer, airkeysFirst, airkeysMessage, airkeysOffer } from "./airkeys.ts";
 import { airkeysScreen } from "./airkeys-screen.ts";
 import { extensionSettings } from "./extension.ts";
@@ -38,11 +38,27 @@ import { headerNode, messageScreen, type RequestScreen, requestScreen, resultScr
 import { permissionScreen, settingsScreen } from "./settings-view.ts";
 import { pageVersion } from "./version.ts";
 import { type CredentialsLike, runCeremony } from "./webauthn.ts";
-// Last, so that a build without a deployment's options, which leaves them out, bundles as before.
-import { DEPLOYMENT, placeAllowed, verdictOf } from "./deployment.ts";
-import { wrongHostLine } from "./deployment-view.ts";
+import { webRpId } from "./rp-id.ts";
+import { credentialChanges, documentChanges, mergeChanges, type PageChange } from "./changed.ts";
 
-declare const SIGNTHIS_DEPLOYED: boolean | undefined;
+// ---- what changed the page (changed.ts), looked at first ----
+
+/** Function.prototype.toString as the page found it: it reads whether a function is the browser's own. */
+const sourceOf = Function.prototype.toString;
+/** Everything the page has seen so far that changed it. */
+let changes: readonly PageChange[] = [];
+
+/** Looks again and returns everything seen so far. Never throws: a check that cannot run adds nothing. */
+function checkPage(): readonly PageChange[] {
+  try {
+    changes = mergeChanges(changes, [...documentChanges(document), ...credentialChanges(navigator.credentials, (fn) => sourceOf.call(fn))]);
+  } catch {
+    // Nothing to add.
+  }
+  return changes;
+}
+
+checkPage();
 
 // ---- language: a remembered choice, else the browser's languages, else English ----
 
@@ -61,21 +77,20 @@ const version = pageVersion(document);
 /** The extension's rpId setting when the page runs from the extension package; null on the web. */
 const extension = extensionSettings(location.protocol, (globalThis as { chrome?: unknown }).chrome);
 // signer.version is a label (SPEC §6); a page that is not a built sign.html says so.
-// In the extension the rpId is read again for each request (handle()).
-// A deployment may fix the rpId (DEPLOY.md §2): it is then that domain, wherever the page runs.
-const signer: Signer = { version: version ?? "unknown", rpId: (typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED && DEPLOYMENT!.rpId) || (extension === null ? location.hostname : "") };
+// signer.rpId is the rpId an answer reports when the request's could not be used: on the web the
+// host name, in the extension its setting, read again for each request (handle()). An answer to a
+// request the page accepted reports the rpId it used (Prepared.rpId).
+const signer: Signer = { version: version ?? "unknown", rpId: extension === null ? location.hostname : "" };
 
-/** A deployment's page may sign here: over https, on a host under its rpId (deployment.ts placeAllowed). */
-function placeOk(): boolean {
-  return placeAllowed(DEPLOYMENT!, location.protocol, location.hostname);
-}
-
-/** The bar, and under it, on a host where a deployment's page may not sign, a line that says so. */
-function barHere(bar: HTMLElement): Node {
-  if (placeOk()) return bar;
-  const both = document.createDocumentFragment();
-  both.append(bar, wrongHostLine(s, signer.rpId, location.host === "" ? location.origin : location.host));
-  return both;
+/**
+ * The rpId prepare() signs for (core PageRpId): in the extension its setting; on the web the
+ * request's, when the host is that domain or under it, else the host name (rp-id.ts). A page with
+ * no host name (a file) has no rpId: wrong_rp / no_rp_id.
+ */
+function pageRpId(): PageRpId {
+  if (extension !== null || location.hostname === "") return signer.rpId;
+  const host = location.hostname;
+  return (named) => webRpId(named, host);
 }
 
 const app = document.getElementById("app")!;
@@ -92,7 +107,7 @@ let redrawNotice: () => void = () => replace(notice);
 function drawChrome(): void {
   document.documentElement.lang = s.lang;
   document.title = s.t.appName;
-  replace(header, typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED ? barHere(headerNode(s, setLocale)) : headerNode(s, setLocale));
+  replace(header, headerNode(s, setLocale));
 }
 
 function setLocale(code: LocaleCode): void {
@@ -171,11 +186,11 @@ function until<T, V extends { element: HTMLElement; ready(): void; dispose(): vo
 }
 
 /** CHANNELS.md §3.2: the page as the WebAuthn client, AirKeys as the authenticator. Never throws. */
-async function withAirKeys(incoming: Incoming, p: Prepared, offer: NonNullable<ReturnType<typeof airkeysOffer>>): Promise<object> {
+async function withAirKeys(incoming: Incoming, p: Prepared, signer: Signer, offer: NonNullable<ReturnType<typeof airkeysOffer>>): Promise<object> {
   try {
     const request = airkeysMessage(p, offer, location.origin);
     const { value: outcome } = await until(
-      () => airkeysScreen(s, p, offer, request, incoming.requester, incoming.destination, timer),
+      () => airkeysScreen(s, p, offer, request, incoming.requester, incoming.destination, timer, changes),
       (view) => view.outcome,
     );
     redraw = () => {};
@@ -194,13 +209,13 @@ async function withAirKeys(incoming: Incoming, p: Prepared, offer: NonNullable<R
   }
 }
 
-function deliver(incoming: Incoming, answer: object, p: Prepared | null): void {
+function deliver(incoming: Incoming, answer: object, p: Prepared | null, rpId: string = signer.rpId): void {
   const bytes = encodeAnswer(answer);
   const delivery = incoming.reply(bytes);
   const text = new TextDecoder().decode(bytes);
   const wrongRp = extension !== null && (answer as { error?: { code?: string } }).error?.code === "wrong_rp";
   showDrawn(() => {
-    const result = resultScreen(s, outcomeOf(s, answer, p?.method ?? null, signer.rpId), text, incoming.destination, delivery);
+    const result = resultScreen(s, outcomeOf(s, answer, p?.method ?? null, rpId), text, incoming.destination, delivery);
     // In the extension the rpId is a setting the person can change: point to it.
     if (wrongRp) append(result, h("p", {}, h("a", { class: "button", href: "sign.html", target: "_blank", rel: "noopener" }, s.t.settings.open)));
     return result;
@@ -217,7 +232,7 @@ async function handle(incoming: Incoming): Promise<void> {
   }
   let p: Prepared;
   try {
-    p = prepare(incoming.request.bytes, signer.rpId);
+    p = prepare(incoming.request.bytes, pageRpId());
   } catch (error) {
     if (error instanceof RequestError) {
       deliver(incoming, errorAnswer({ id: error.id, requestHash: error.requestHash }, signer, error.code, error.reason), null);
@@ -226,12 +241,14 @@ async function handle(incoming: Incoming): Promise<void> {
     }
     return;
   }
+  // From here on, every answer reports the rpId this request is signed for.
+  const here: Signer = { version: signer.version, rpId: p.rpId };
   if (extension !== null && !(await extension.permitted(p.rpId))) {
     // Chrome refuses a ceremony for an rpId the extension has no host permission for: ask first.
     const { value: granted } = await until(() => permissionScreen(s, extension, p.rpId), (view) => view.outcome);
     redraw = () => {};
     if (!granted) {
-      deliver(incoming, errorAnswer(p, signer, "wrong_rp", "no_host_permission"), p);
+      deliver(incoming, errorAnswer(p, here, "wrong_rp", "no_host_permission"), p, here.rpId);
       return;
     }
   }
@@ -239,11 +256,12 @@ async function handle(incoming: Incoming): Promise<void> {
   // AirKeys needs no WebAuthn in the browser, only a camera for the reply.
   const offer = hasCamera() ? airkeysOffer(p) : null;
   if (credentials === null && offer === null) {
-    deliver(incoming, errorAnswer(p, signer, "unsupported", "no_webauthn"), p);
+    deliver(incoming, errorAnswer(p, here, "unsupported", "no_webauthn"), p, here.rpId);
     return;
   }
   const requestBytes = incoming.request.bytes;
-  const options = { passkey: credentials !== null, airkeys: offer === null ? null : { first: airkeysFirst(p) }, requestBytes, version };
+  const options = { passkey: credentials !== null, airkeys: offer === null ? null : { first: airkeysFirst(p) }, requestBytes, version, host: location.hostname, changes: () => changes };
+  checkPage();
 
   let decided: { value: "confirm" | "airkeys" | "reject"; view: RequestScreen };
   try {
@@ -251,54 +269,28 @@ async function handle(incoming: Incoming): Promise<void> {
   } catch {
     // A view the page cannot draw is not shown, so it is not signed.
     redraw = () => {};
-    deliver(incoming, errorAnswer(p, signer, "failed", "render_error"), p);
+    deliver(incoming, errorAnswer(p, here, "failed", "render_error"), p, here.rpId);
     return;
   }
   redraw = () => {};
   const { value: choice, view } = decided;
   if (choice === "reject") {
-    deliver(incoming, errorAnswer(p, signer, "user_rejected", "declined"), p);
+    deliver(incoming, errorAnswer(p, here, "user_rejected", "declined"), p, here.rpId);
     return;
   }
+  // A sign button was pressed: look again, and show what was found. Nothing waits for it.
+  view.showChanges(checkPage());
   if (choice === "airkeys" && offer !== null) {
-    deliver(incoming, await withAirKeys(incoming, p, offer), p);
+    deliver(incoming, await withAirKeys(incoming, p, here, offer), p, here.rpId);
     return;
   }
   view.busy();
-  const answer = await runCeremony(p, signer, {
+  const answer = await runCeremony(p, here, {
     credentials,
     random16: () => crypto.getRandomValues(new Uint8Array(16)),
     timer,
   });
-  deliver(incoming, answer, p);
-}
-
-/** The id and requestHash of a request, when they can be read: for an answer given before it is shown. */
-function refOf(request: Incoming["request"]): { id?: string; requestHash?: string } {
-  if ("error" in request) return {};
-  try {
-    const p = prepare(request.bytes, signer.rpId);
-    return { id: p.id, requestHash: p.requestHash };
-  } catch (error) {
-    return error instanceof RequestError ? { id: error.id, requestHash: error.requestHash } : {};
-  }
-}
-
-/**
- * A deployment's rules, before the request is read (deployment.ts verdictOf): on a host where it
- * may not sign, every request is answered wrong_rp / wrong_host; a requester it does not know is
- * answered refused / unknown_requester under `refuse`, and shown with a warning under `warn`
- * (render.ts reads the standing set here). No screen with a sign button is shown for the first two.
- */
-async function handleHere(incoming: Incoming): Promise<void> {
-  const verdict = verdictOf(DEPLOYMENT!, placeOk(), incoming.requester);
-  if (verdict.kind === "serve") {
-    await handle(verdict.standing === undefined ? incoming : { ...incoming, requester: { ...incoming.requester, standing: verdict.standing } });
-    return;
-  }
-  const ref = refOf(incoming.request);
-  const answer = verdict.kind === "wrong_host" ? errorAnswer(ref, signer, "wrong_rp", "wrong_host") : errorAnswer(ref, signer, "refused", "unknown_requester");
-  deliver(incoming, answer, null);
+  deliver(incoming, answer, p, here.rpId);
 }
 
 // ---- the queue ----
@@ -322,7 +314,7 @@ async function drain(): Promise<void> {
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
     redrawNotice = () => replace(notice);
     redrawNotice();
-    await (typeof SIGNTHIS_DEPLOYED === "boolean" && SIGNTHIS_DEPLOYED ? handleHere(next) : handle(next));
+    await handle(next);
   }
   running = false;
   afterLast?.();

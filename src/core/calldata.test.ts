@@ -568,8 +568,10 @@ describe("account creation (SPEC §5)", () => {
     const batch = (s.args[3]!.value as LeafView).decoded!;
     // Delegatecall entries are shown with their operation and not refused.
     expect(batch.entries!.map((e) => (e.items[0]!.value as LeafView).display)).toEqual(["1", "1"]);
-    // What the page cannot read inside a literal creation is opaque; 4 bytes or fewer is not.
-    expect(batch.entries!.map((e) => (e.items[4]!.value as LeafView).opaque)).toEqual([true, undefined]);
+    // enableModules at SafeModuleSetup is read (SPEC §5): CAROL is not the ERC-4337 module, so dangerous.
+    // The second entry is a bare selector: not read, and 4 bytes or fewer is not opaque.
+    expect(batch.entries!.map((e) => (e.items[4]!.value as LeafView).decoded?.dangerous)).toEqual([true, undefined]);
+    expect(batch.entries!.map((e) => (e.items[4]!.value as LeafView).opaque)).toEqual([undefined, undefined]);
   });
 
   test("the setup target need not be on the delegatecall list; any setup data is accepted", () => {

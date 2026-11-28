@@ -15,11 +15,11 @@ export type DocName = (typeof DOCS)[number];
 export const OFFICIAL_HOST = "signthis.dev";
 
 /**
- * Whose own deployment the site is, by the rpId it signs for: the one its build fixed, else the
- * host it is served from. Null on the official site.
+ * Whose own deployment the site is: the host it is served from. Null on the official site.
+ * Every deployment serves the same files (DEPLOY.md §1.6), so only the browser can tell: the
+ * pages are written as the official site and the script draws them again where they are served.
  */
-export function ownerOf(fixedRpId: string, host: string): string | null {
-  if (fixedRpId !== "") return fixedRpId;
+export function ownerOf(host: string): string | null {
   return host === OFFICIAL_HOST ? null : host;
 }
 
@@ -55,9 +55,9 @@ export interface PageContext {
   /** H of the signing page this site opens, as far as it is known (the homepage shows it). */
   version?: string | null;
   /**
-   * The rpId of the deployment this site belongs to, when it is someone's own deployment and not
-   * the official site (ownerOf): the bar says so on every page, and the homepage's demo and its
-   * section about domains speak of this rpId.
+   * The host this site is served from, when it is someone's own deployment and not the official
+   * site (ownerOf): the bar says so on every page the script draws, and the homepage's demo and
+   * its section about domains speak of this host.
    */
   own?: string | null;
 }
@@ -108,7 +108,7 @@ function ownNotice(ctx: PageContext): VNode | null {
   return el(
     "p",
     { class: "own-site" },
-    el("span", { class: "wrap" }, ...tx(ctx, "ownSite", { rpId: `\`${ctx.own}\`` }), " ", el("a", { href: `https://${OFFICIAL_HOST}/`, translate: "no" }, OFFICIAL_HOST)),
+    el("span", { class: "wrap" }, ...tx(ctx, "ownSite", { host: `\`${ctx.own}\`` }), " ", el("a", { href: `https://${OFFICIAL_HOST}/`, translate: "no" }, OFFICIAL_HOST)),
   );
 }
 

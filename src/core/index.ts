@@ -63,6 +63,7 @@ export {
   type GetResult,
   type Hint,
   type Method,
+  type PageRpId,
   type Prepared,
   type RequestErrorCode,
   type RequestRef,

@@ -17,7 +17,8 @@ import type { Destination, Requester } from "./channel.ts";
 import { h } from "./dom.ts";
 import type { Strings } from "./i18n.ts";
 import { codeView } from "./lumen-code.ts";
-import { whoNode } from "./render.ts";
+import type { PageChange } from "./changed.ts";
+import { changedNode, whoNode } from "./render.ts";
 import { DONE_HOLD_MS } from "./scan-state.ts";
 
 /** The two scans may take the same time a browser prompt may stay open (webauthn.ts). */
@@ -47,6 +48,8 @@ export function airkeysScreen(
   requester: Requester,
   destination: Destination,
   timer: (fn: () => void, ms: number) => () => void,
+  /** What the page has seen that changed it (changed.ts): the same line as on the request screen. */
+  changes: readonly PageChange[] = [],
 ): AirKeysScreen {
   let finish: (outcome: AirKeysOutcome) => void = () => {};
   const outcome = new Promise<AirKeysOutcome>((resolve) => (finish = resolve));
@@ -166,6 +169,7 @@ export function airkeysScreen(
     { class: "request airkeys" },
     h("h1", {}, p.method === "create" ? s.t.airkeysTitleCreate : s.t.airkeysTitleGet),
     whoNode(s, requester, destination),
+    changes.length > 0 ? h("div", { class: "warnings" }, changedNode(s, false)) : null,
     steps,
     h("div", { class: "actionbar" }, h("div", { class: "buttons main" }, cancel, showCode, scan)),
     view.element,

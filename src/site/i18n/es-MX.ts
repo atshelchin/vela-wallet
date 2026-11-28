@@ -38,23 +38,28 @@ export const strings: Strings = {
   slipReset: "Dejarlo como estaba",
   slipAnnounce: "Nueva huella: {fingerprint}",
   slipInvalid: "Sin huella: la cantidad no es un entero válido.",
-  statement: "La página muestra cada parte, **arma ella misma los bytes** y firma solo esos.",
-  hashLine: "Lleva el nombre de su propio hash, así que una billetera puede comprobarla antes de abrirla.",
+  statement: "**La página firma lo que muestra.** Arma los bytes que va a firmar a partir de los valores que aparecen en pantalla, y firma solo esos.",
+  countDeps: "**0** dependencias",
+  countRequests: "**0** solicitudes tras cargar",
+  countFiles: "**3** archivos",
+  countHash: "**1** hash",
+  hashLine: "Todos los despliegues sirven estos mismos archivos, así que el hash es el mismo en todos lados. Una billetera lo comprueba antes de abrir la página de firma.",
   hashHow: "Cómo comprobarlo",
   airLine: "AirKeys: un celular que nunca se conecta firma por cámara, con códigos como este.",
   codeAlt: "Un Lumen Code que lleva el texto “{text}”",
+  ownTitle: "Publícalo en tu propio dominio",
   ownDemo: "demo",
   ownSite:
-    "Este no es el sitio oficial de SignThis. Es el despliegue propio de {rpId} y firma con las llaves de acceso de {rpId}. Sitio oficial:",
+    "Este no es el sitio oficial de SignThis. Es un despliegue en {host}. Sitio oficial:",
   ownHere: "este sitio",
   ownHereLine:
-    "Este sitio es el despliegue propio de {rpId}, así que al firmar aquí se usan las llaves de acceso de {rpId}. Para firmar para otro dominio:",
+    "Este sitio es un despliegue en {host}. Aquí la página de firma usa las llaves de acceso de {host}, o las de un dominio superior si una solicitud lo indica. Para firmar para otro dominio:",
   ownLine:
     "Una llave de acceso pertenece a un solo dominio, su `rpId`, y solo una página de ese dominio puede pedirle que firme. Para cuentas reales, usa un dominio que controles:",
   ownDeploy: "Tu propio dominio",
-  ownDeployNote: ": publica ahí la página.",
+  ownDeployNote: ": pon ahí estos mismos archivos. El hash no cambia.",
   ownExtension: "La extensión de Chrome",
-  ownExtensionNote: " (se compila desde este repositorio): usa por omisión `getvela.app`, de Vela Wallet, y acepta cualquier dominio que controles.",
+  ownExtensionNote: " (se compila desde este repositorio): otras extensiones no pueden cambiar su página. Usa por omisión `getvela.app`, de Vela Wallet, y acepta cualquier dominio que controles.",
   cardSpec: "Solicitud, receta, respuesta",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Publicación, integridad, amenazas",
@@ -119,6 +124,9 @@ export const strings: Strings = {
   t9: "Una página falsa le pide a AirKeys que firme",
   d9: "La clave nunca toca una red. El celular muestra el rpId y los primeros dígitos del hash.",
   r9: "AirKeys firma un hash que no puede leer, así que la página que se comunica con él debe ser una versión de confianza.",
+  t10: "Una extensión del navegador que puede cambiar la página",
+  d10: "En un despliegue web, ninguna: ninguna página web puede defenderse de esto. La página avisa cuando ve que algo la cambió, pero no ve todos los cambios. Otras extensiones no pueden cambiar la página de la extensión del navegador.",
+  r10: "Una extensión a la que le diste acceso al sitio puede cambiar lo que muestra la página y reemplazar la función que la página llama para pedirle la firma a tu llave de acceso, de modo que la llave firme otra cosa. Se ejecuta antes que la página, así que nada de lo que la página revise es confiable frente a ella. Lo mismo pasa con cualquier billetera web. Sin esta exposición: la extensión del navegador, el navegador del sistema de un celular, un perfil del navegador o una ventana privada sin extensiones, y una cuenta que también necesita una llave fuera del navegador, como AirKeys.",
 
   // ---- demo ----
   demoTitle: "Demo: este sitio hace de billetera y abre la página de firma real",
@@ -127,7 +135,7 @@ export const strings: Strings = {
   demoCreate: "Crear una llave de acceso de demostración",
   demoNote: "Es una demo: no se envía nada a ninguna cadena y sus llaves de acceso no son para cuentas reales.",
   demoNoteOwn:
-    "Es una demo: no se envía nada a ninguna cadena. Una llave de acceso creada aquí es una llave de acceso real de {rpId}.",
+    "Es una demo: no se envía nada a ninguna cadena. Una llave de acceso creada aquí es una llave de acceso real de {host}.",
   demoCreateNote: "¿Aún no tienes llave de acceso para {rpId}?",
   demoVersionLabel: "Página de firma",
   demoChecking: "Descargando {url} y calculando su SHA-256…",
@@ -203,7 +211,7 @@ export const strings: Strings = {
   devLead:
     "Tu billetera ya calcula el desafío que su contrato va a comprobar. Envíale a la página de firma la receta de ese desafío y el valor que esperas.",
   devOwn:
-    "signthis.dev es una demostración. Para cuentas reales, [publica la página en tu propio dominio](doc:deploy) o compila la extensión de Chrome desde este repositorio y cárgala: usa por omisión `getvela.app`, de Vela Wallet, y acepta como `rpId` cualquier dominio que controles. Una llave de acceso solo la pueden usar las páginas del dominio al que pertenece.",
+    "signthis.dev es una demostración. Para cuentas reales, [publica la página en tu propio dominio](doc:deploy) o compila la extensión de Chrome desde este repositorio y cárgala. Otras extensiones no pueden cambiar su página. Usa por omisión `getvela.app`, de Vela Wallet, y acepta como `rpId` cualquier dominio que controles. Una llave de acceso solo la pueden usar las páginas del dominio al que pertenece.",
   ruleLabel: "La regla",
   rule: "La solicitud dice de qué está hecho el desafío. La página muestra cada parte, construye el desafío por sí misma y firma solo eso.",
   devForTitle: "Para",
@@ -238,4 +246,4 @@ export const strings: Strings = {
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "docTokensName"];
+export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "docTokensName", "countHash"];

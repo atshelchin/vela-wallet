@@ -118,7 +118,7 @@ export type StepView = StepBase &
 export interface CallView {
   /** The recognised function signature, source "page". */
   function: NameView;
-  /** The call changes who controls the account (SPEC §5). */
+  /** The call changes who controls the account (SPEC §5); a setup call with values the page does not know. */
   dangerous?: true;
   /** A plain-words description by the page; it adds to `args` and never replaces them. */
   summary?: string;
@@ -131,6 +131,7 @@ export interface CallView {
    * The decoded arguments, named by the page. For ERC-7579 execute of one call or a delegatecall,
    * the execution read from executionCalldata follows the mode as (to, value, data, operation).
    * For a batch whose argument is its list of calls, the calls are in `entries` and `args` is empty.
+   * For the setup calls configure and createSigner (SPEC §5), (x, y, verifiers), the key's coordinates as bytes32.
    */
   args: FieldView[];
   /**

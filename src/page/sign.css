@@ -990,6 +990,17 @@ details.more h2 {
   margin: 16px 0 4px;
 }
 
+/* What the page saw that changed it (changed.ts): one item a line, the names in monospace. */
+.page-changes ul {
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+}
+
+.page-changes li {
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+
 dl.facts-list {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

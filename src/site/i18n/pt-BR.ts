@@ -38,23 +38,28 @@ export const strings: Strings = {
   slipReset: "Voltar ao original",
   slipAnnounce: "Nova impressão digital: {fingerprint}",
   slipInvalid: "Sem impressão digital: a quantia não é um inteiro válido.",
-  statement: "A página mostra cada parte, **monta ela mesma os bytes** e assina só esses.",
-  hashLine: "Tem o nome do seu próprio hash, então uma carteira pode conferi-la antes de abri-la.",
+  statement: "**A página assina o que mostra.** Ela monta os bytes a assinar a partir dos valores na tela e assina só esses.",
+  countDeps: "**0** dependências",
+  countRequests: "**0** requisições depois de carregar",
+  countFiles: "**3** arquivos",
+  countHash: "**1** hash",
+  hashLine: "Toda implantação serve estes mesmos arquivos, então o hash é o mesmo em qualquer lugar. Uma carteira confere o hash antes de abrir a página de assinatura.",
   hashHow: "Como conferir",
   airLine: "AirKeys: um celular que nunca fica online assina pela câmera, com códigos como este.",
   codeAlt: "Um Lumen Code que leva o texto “{text}”",
+  ownTitle: "Publique no seu próprio domínio",
   ownDemo: "demo",
   ownSite:
-    "Este não é o site oficial do SignThis. É a implantação própria de {rpId} e assina com as chaves de acesso de {rpId}. Site oficial:",
+    "Este não é o site oficial do SignThis. É uma implantação em {host}. Site oficial:",
   ownHere: "este site",
   ownHereLine:
-    "Este site é a implantação própria de {rpId}, então assinar aqui usa as chaves de acesso de {rpId}. Para assinar para outro domínio:",
+    "Este site é uma implantação em {host}. A página de assinatura daqui assina com as chaves de acesso de {host}, ou com as de um domínio superior quando uma solicitação o indica. Para assinar para outro domínio:",
   ownLine:
     "Uma chave de acesso pertence a um único domínio, o seu `rpId`, e só uma página desse domínio pode pedir a ela uma assinatura. Para contas reais, use um domínio que você controle:",
   ownDeploy: "Seu próprio domínio",
-  ownDeployNote: ": publique a página nele.",
+  ownDeployNote: ": coloque estes mesmos arquivos nele. O hash não muda.",
   ownExtension: "A extensão do Chrome",
-  ownExtensionNote: " (compilada a partir deste repositório): usa por padrão `getvela.app`, da Vela Wallet, e aceita qualquer domínio que você controle.",
+  ownExtensionNote: " (compilada a partir deste repositório): outras extensões não conseguem alterar a página dela. Usa por padrão `getvela.app`, da Vela Wallet, e aceita qualquer domínio que você controle.",
   cardSpec: "Solicitação, receita, resposta",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Publicação, integridade, ameaças",
@@ -118,6 +123,9 @@ export const strings: Strings = {
   t9: "Uma página falsa pede ao AirKeys que assine",
   d9: "A chave nunca toca uma rede. O celular mostra o rpId e os primeiros dígitos do hash.",
   r9: "O AirKeys assina um hash que não consegue ler, então a página que conversa com ele precisa ser uma versão de confiança.",
+  t10: "Uma extensão do navegador que pode alterar a página",
+  d10: "Numa implantação web, nenhuma: nenhuma página web consegue se defender disso. A página avisa quando vê que algo a alterou, mas não vê todas as alterações. Outras extensões não conseguem alterar a página da extensão do navegador.",
+  r10: "Uma extensão a que você deu acesso ao site pode alterar o que a página mostra e substituir a função que a página chama para pedir a assinatura da sua chave de acesso, de modo que a chave assine outra coisa. Ela roda antes da página, então nada do que a página verifica é confiável contra ela. O mesmo vale para qualquer carteira web. Sem essa exposição: a extensão do navegador, o navegador do sistema de um celular, um perfil do navegador ou janela anônima sem extensões, e uma conta que também precisa de uma chave fora do navegador, como o AirKeys.",
 
   // ---- demo ----
   demoTitle: "Demo: este site faz o papel da carteira e abre a página de assinatura real",
@@ -126,7 +134,7 @@ export const strings: Strings = {
   demoCreate: "Criar uma chave de acesso de demonstração",
   demoNote: "É uma demo: nada é enviado a nenhuma rede, e as chaves de acesso daqui não são para contas reais.",
   demoNoteOwn:
-    "É uma demo: nada é enviado a nenhuma rede. Uma chave de acesso criada aqui é uma chave de acesso real de {rpId}.",
+    "É uma demo: nada é enviado a nenhuma rede. Uma chave de acesso criada aqui é uma chave de acesso real de {host}.",
   demoCreateNote: "Ainda sem chave de acesso para {rpId}?",
   demoVersionLabel: "Página de assinatura",
   demoChecking: "Baixando {url} e calculando o SHA-256…",
@@ -202,7 +210,7 @@ export const strings: Strings = {
   devLead:
     "Sua carteira já calcula o desafio que o contrato dela vai conferir. Envie à página de assinatura a receita desse desafio e o valor que você espera.",
   devOwn:
-    "signthis.dev é uma demonstração. Para contas reais, [publique a página no seu próprio domínio](doc:deploy) ou compile a extensão do Chrome a partir deste repositório e carregue-a: usa por padrão `getvela.app`, da Vela Wallet, e aceita como `rpId` qualquer domínio que você controle. Uma chave de acesso só pode ser usada por páginas do domínio a que pertence.",
+    "signthis.dev é uma demonstração. Para contas reais, [publique a página no seu próprio domínio](doc:deploy) ou compile a extensão do Chrome a partir deste repositório e carregue-a. Outras extensões não conseguem alterar a página dela. Ela usa por padrão `getvela.app`, da Vela Wallet, e aceita como `rpId` qualquer domínio que você controle. Uma chave de acesso só pode ser usada por páginas do domínio a que pertence.",
   ruleLabel: "A regra",
   rule: "A solicitação diz do que o desafio é feito. A página mostra cada parte, monta o desafio por conta própria e assina só isso.",
   devForTitle: "Para",
@@ -237,4 +245,4 @@ export const strings: Strings = {
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "colStatus", "docTokensName"];
+export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "colStatus", "docTokensName", "countHash"];

@@ -38,23 +38,28 @@ export const strings: Strings = {
   slipReset: "Remettre comme avant",
   slipAnnounce: "Nouvelle empreinte : {fingerprint}",
   slipInvalid: "Pas d’empreinte : le montant n’est pas un entier valide.",
-  statement: "La page montre chaque élément, **construit elle-même les octets**, et ne signe que ceux-là.",
-  hashLine: "Elle porte le nom de son propre hash : un portefeuille peut le vérifier avant de l’ouvrir.",
+  statement: "**La page signe ce qu’elle affiche.** Elle construit les octets à signer à partir des valeurs affichées à l’écran, et ne signe que ceux-là.",
+  countDeps: "**0** dépendance",
+  countRequests: "**0** requête après chargement",
+  countFiles: "**3** fichiers",
+  countHash: "**1** hash",
+  hashLine: "Tous les déploiements servent ces mêmes fichiers, donc le hash est le même partout. Un portefeuille le vérifie avant d’ouvrir la page de signature.",
   hashHow: "Comment vérifier",
   airLine: "AirKeys : un téléphone qui ne se connecte jamais signe par caméra, avec des codes comme celui-ci.",
   codeAlt: "Un Lumen Code qui porte le texte « {text} »",
+  ownTitle: "Déployer sur votre propre domaine",
   ownDemo: "démo",
   ownSite:
-    "Ce n’est pas le site officiel de SignThis. C’est le déploiement propre à {rpId}, qui signe avec les clés d’accès de {rpId}. Site officiel :",
+    "Ce n’est pas le site officiel de SignThis. C’est un déploiement sur {host}. Site officiel :",
   ownHere: "ce site",
   ownHereLine:
-    "Ce site est le déploiement propre à {rpId} : signer ici utilise donc les clés d’accès de {rpId}. Pour signer pour un autre domaine :",
+    "Ce site est un déploiement sur {host}. Sa page de signature signe avec les clés d’accès de {host}, ou avec celles d’un domaine parent quand une demande le désigne. Pour signer pour un autre domaine :",
   ownLine:
     "Une clé d’accès appartient à un seul domaine, son `rpId`, et seule une page de ce domaine peut lui demander de signer. Pour de vrais comptes, utilisez un domaine que vous contrôlez :",
   ownDeploy: "Votre propre domaine",
-  ownDeployNote: " : déployez-y la page.",
+  ownDeployNote: " : placez-y ces mêmes fichiers. Le hash ne change pas.",
   ownExtension: "L’extension Chrome",
-  ownExtensionNote: " (à construire depuis ce dépôt) : par défaut `getvela.app`, celui de Vela Wallet, et tout domaine que vous contrôlez.",
+  ownExtensionNote: " (à construire depuis ce dépôt) : les autres extensions ne peuvent pas modifier sa page. Par défaut, elle prend `getvela.app`, celui de Vela Wallet, et accepte tout domaine que vous contrôlez.",
   cardSpec: "Demande, recette, réponse",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Hébergement, intégrité, menaces",
@@ -119,6 +124,9 @@ export const strings: Strings = {
   t9: "Une fausse page demande à AirKeys de signer",
   d9: "La clé ne touche jamais un réseau. Le téléphone affiche le rpId et les premiers chiffres du hash.",
   r9: "AirKeys signe un hash qu’il ne peut pas lire : la page qui lui parle doit donc être une version de confiance.",
+  t10: "Une extension de navigateur qui peut modifier la page",
+  d10: "Sur un déploiement web, aucune : aucune page web ne peut s’en défendre. La page signale quand elle voit que quelque chose l’a modifiée, mais elle ne voit pas toutes les modifications. Les autres extensions ne peuvent pas modifier la page de l’extension de navigateur.",
+  r10: "Une extension à laquelle vous avez donné accès au site peut modifier ce que la page affiche et remplacer la fonction que la page appelle pour solliciter votre clé d’accès, de sorte que la clé signe autre chose. Elle s’exécute avant la page : rien de ce que la page vérifie n’est fiable face à elle. C’est vrai de tout portefeuille web. Sans cette exposition : l’extension de navigateur, le navigateur système d’un téléphone, un profil de navigateur ou une fenêtre privée sans extensions, et un compte qui demande aussi une clé hors du navigateur, comme AirKeys.",
 
   // ---- demo ----
   demoTitle: "Démo : ce site fait office de portefeuille et ouvre la vraie page de signature",
@@ -127,7 +135,7 @@ export const strings: Strings = {
   demoCreate: "Créer une clé d’accès de démonstration",
   demoNote: "Une démo : rien n’est envoyé à aucune chaîne, et ses clés d’accès ne sont pas faites pour de vrais comptes.",
   demoNoteOwn:
-    "Une démo : rien n’est envoyé à aucune chaîne. Une clé d’accès créée ici est une vraie clé d’accès de {rpId}.",
+    "Une démo : rien n’est envoyé à aucune chaîne. Une clé d’accès créée ici est une vraie clé d’accès de {host}.",
   demoCreateNote: "Pas encore de clé d’accès pour {rpId} ?",
   demoVersionLabel: "Page de signature",
   demoChecking: "Récupération de la page {url} et calcul de son SHA-256…",
@@ -203,7 +211,7 @@ export const strings: Strings = {
   devLead:
     "Votre portefeuille calcule déjà le défi que son contrat vérifiera. Envoyez à la page de signature la recette de ce défi et la valeur que vous attendez.",
   devOwn:
-    "signthis.dev est une démonstration. Pour de vrais comptes, [déployez la page sur votre propre domaine](doc:deploy), ou construisez l’extension Chrome depuis ce dépôt et chargez-la : par défaut elle prend `getvela.app`, celui de Vela Wallet, et accepte comme `rpId` tout domaine que vous contrôlez. Une clé d’accès ne peut être utilisée que par les pages du domaine auquel elle appartient.",
+    "signthis.dev est une démonstration. Pour de vrais comptes, [déployez la page sur votre propre domaine](doc:deploy), ou construisez l’extension Chrome depuis ce dépôt et chargez-la. Les autres extensions ne peuvent pas modifier sa page. Par défaut elle prend `getvela.app`, celui de Vela Wallet, et accepte comme `rpId` tout domaine que vous contrôlez. Une clé d’accès ne peut être utilisée que par les pages du domaine auquel elle appartient.",
   ruleLabel: "La règle",
   rule: "La demande dit de quoi le défi est fait. La page en affiche chaque élément, construit elle-même le défi et ne signe que lui.",
   devForTitle: "Pour",
@@ -238,4 +246,4 @@ export const strings: Strings = {
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["navVersions", "cardChannels", "tagPage", "colVersion", "colDate", "versionsTitle"];
+export const sameAsEnglish: readonly Key[] = ["navVersions", "cardChannels", "tagPage", "colVersion", "colDate", "versionsTitle", "countHash"];

@@ -38,23 +38,28 @@ export const strings: Strings = {
   slipReset: "Eski hâline getir",
   slipAnnounce: "Yeni parmak izi: {fingerprint}",
   slipInvalid: "Parmak izi yok: miktar geçerli bir tam sayı değil.",
-  statement: "Sayfa her parçayı gösterir, **baytları kendisi oluşturur** ve yalnızca onları imzalar.",
-  hashLine: "Kendi hash'iyle adlandırılır; bir cüzdan bunu açmadan önce kontrol edebilir.",
+  statement: "**Sayfa ne gösteriyorsa onu imzalar.** İmzalanacak baytları ekrandaki değerlerden kendisi oluşturur ve yalnızca onları imzalar.",
+  countDeps: "**0** bağımlılık",
+  countRequests: "**0** yükleme sonrası istek",
+  countFiles: "**3** dosya",
+  countHash: "**1** hash",
+  hashLine: "Her dağıtım aynı dosyaları sunar, bu yüzden hash her yerde aynıdır. Bir cüzdan imza sayfasını açmadan önce bu hash'i kontrol eder.",
   hashHow: "Nasıl kontrol edilir",
   airLine: "AirKeys: hiç internete bağlanmayan bir telefon, bunun gibi kodlarla kamera üzerinden imzalar.",
   codeAlt: "“{text}” metnini taşıyan bir Lumen Code",
+  ownTitle: "Kendi alan adınızda çalıştırın",
   ownDemo: "demo",
   ownSite:
-    "Bu, resmî SignThis sitesi değil. Bu site {rpId} alan adının kendi dağıtımıdır ve {rpId} geçiş anahtarlarıyla imzalar. Resmî site:",
+    "Bu, resmî SignThis sitesi değil. {host} üzerindeki bir dağıtımdır. Resmî site:",
   ownHere: "bu site",
   ownHereLine:
-    "Bu site {rpId} alan adının kendi dağıtımıdır; bu yüzden burada imzalarken {rpId} geçiş anahtarları kullanılır. Başka bir alan adı adına imzalamak için:",
+    "Bu site {host} üzerindeki bir dağıtımdır. Buradaki imza sayfası {host} geçiş anahtarlarıyla, bir istek üst alan adını belirtirse de o alan adının geçiş anahtarlarıyla imzalar. Başka bir alan adı adına imzalamak için:",
   ownLine:
     "Bir geçiş anahtarı tek bir alan adına, yani kendi `rpId` değerine aittir ve ondan yalnızca o alan adındaki bir sayfa imza isteyebilir. Gerçek hesaplar için denetlediğiniz bir alan adı kullanın:",
   ownDeploy: "Kendi alan adınız",
-  ownDeployNote: ": sayfayı orada yayınlayın.",
+  ownDeployNote: ": aynı dosyaları oraya koyun. Hash değişmez.",
   ownExtension: "Chrome uzantısı",
-  ownExtensionNote: " (bu depodan derlenir): varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır; denetlediğiniz herhangi bir alan adını da kabul eder.",
+  ownExtensionNote: " (bu depodan derlenir): başka uzantılar onun sayfasını değiştiremez. Varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır; denetlediğiniz herhangi bir alan adını da kabul eder.",
   cardSpec: "İstek, tarif, yanıt",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Yayımlama, bütünlük, tehditler",
@@ -116,6 +121,9 @@ export const strings: Strings = {
   t9: "Sahte bir sayfa AirKeys uygulamasından imza ister",
   d9: "Anahtar hiçbir zaman bir ağa dokunmaz. Telefon, rpId değerini ve hash'in ilk hanelerini gösterir.",
   r9: "AirKeys okuyamadığı bir hash'i imzalar; bu yüzden onunla konuşan sayfa güvendiğiniz bir sürüm olmalıdır.",
+  t10: "Sayfayı değiştirebilen bir tarayıcı uzantısı",
+  d10: "Web dağıtımında yok: hiçbir web sayfası buna karşı korunamaz. Sayfa, bir şeyin kendisini değiştirdiğini gördüğünde bunu söyler, ama her değişikliği göremez. Tarayıcı uzantısının sayfasını başka uzantılar değiştiremez.",
+  r10: "Siteye erişim izni verdiğiniz bir uzantı, sayfanın gösterdiklerini değiştirebilir ve sayfanın geçiş anahtarından imza istemek için çağırdığı işlevi değiştirerek geçiş anahtarına başka bir şey imzalatabilir. Sayfadan önce çalıştığı için sayfanın yaptığı denetimlere buna karşı güvenilemez. Her web cüzdanında durum aynıdır. Etkilenmeyenler: tarayıcı uzantısı, telefonun sistem tarayıcısı, uzantı çalışmayan bir tarayıcı profili ya da gizli pencere ve tarayıcı dışında bir anahtar da gerektiren bir hesap, örneğin AirKeys.",
 
   // ---- demo ----
   demoTitle: "Demo: bu site cüzdan rolünü üstlenir ve gerçek imza sayfasını açar",
@@ -124,7 +132,7 @@ export const strings: Strings = {
   demoCreate: "Demo geçiş anahtarı oluşturun",
   demoNote: "Bu bir demo: hiçbir ağa gönderilmez ve buradaki geçiş anahtarları gerçek hesaplar için değildir.",
   demoNoteOwn:
-    "Bu bir demo: hiçbir ağa gönderilmez. Burada oluşturulan bir geçiş anahtarı, {rpId} için gerçek bir geçiş anahtarıdır.",
+    "Bu bir demo: hiçbir ağa gönderilmez. Burada oluşturulan bir geçiş anahtarı, {host} için gerçek bir geçiş anahtarıdır.",
   demoCreateNote: "{rpId} için geçiş anahtarınız yok mu?",
   demoVersionLabel: "İmza sayfası",
   demoChecking: "{url} adresi indiriliyor ve SHA-256 değeri hesaplanıyor…",
@@ -199,7 +207,7 @@ export const strings: Strings = {
   devTitle: "Entegrasyon",
   devLead: "Cüzdanınız, sözleşmenin kontrol edeceği sınamayı zaten hesaplıyor. İmza sayfasına o sınamanın tarifini ve beklediğiniz değeri gönderin.",
   devOwn:
-    "signthis.dev bir tanıtımdır. Gerçek hesaplar için [sayfayı kendi alan adınızda yayınlayın](doc:deploy) ya da Chrome uzantısını bu depodan derleyip yükleyin: varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır, denetlediğiniz herhangi bir alan adını da `rpId` olarak kabul eder. Bir geçiş anahtarını yalnızca ait olduğu alan adındaki sayfalar kullanabilir.",
+    "signthis.dev bir tanıtımdır. Gerçek hesaplar için [sayfayı kendi alan adınızda yayınlayın](doc:deploy) ya da Chrome uzantısını bu depodan derleyip yükleyin. Başka uzantılar onun sayfasını değiştiremez. Varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır, denetlediğiniz herhangi bir alan adını da `rpId` olarak kabul eder. Bir geçiş anahtarını yalnızca ait olduğu alan adındaki sayfalar kullanabilir.",
   ruleLabel: "Kural",
   rule: "İstek, sınamanın (challenge) nelerden oluştuğunu söyler. Sayfa her parçayı gösterir, sınamayı kendisi oluşturur ve yalnızca onu imzalar.",
   devForTitle: "Kimler için",
@@ -234,4 +242,4 @@ export const strings: Strings = {
 };
 
 /** Keys whose text is the same as the English on purpose. */
-export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels"];
+export const sameAsEnglish: readonly Key[] = ["ownDemo", "navDemo", "slipToken", "cardChannels", "countHash"];

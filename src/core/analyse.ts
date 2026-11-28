@@ -13,7 +13,7 @@
 
 import { type AbiType, type ElementaryType, formatAbiType, parseAbiType, parseFunctionSignature } from "./abi-types.ts";
 import { bytesToBigint, bytesToHex, hexToBytes } from "./bytes.ts";
-import { CREATE_PROXY, creationRegions, isRecognisedSignature, readCalldata, readCreation, readExecution, readWords, SAFE_SETUP } from "./calldata.ts";
+import { CREATION_SIGNATURES, creationRegions, isRecognisedSignature, readCalldata, readCreation, readExecution, readWords } from "./calldata.ts";
 import { leafView, nameView, utcTime } from "./display.ts";
 import { DOMAIN_FIELDS, type Eip712Field, type Eip712Schema, type Eip712Type, parseEip712Types } from "./eip712.ts";
 import { refused } from "./errors.ts";
@@ -397,8 +397,8 @@ function stepBody(step: JsonObject, base: StepBase, inner: Scope, scope: Scope, 
       return { ...base, op, data: elementaryView(BYTES, step.data, FRESH, results) };
     case "call": {
       const signature = step.function as string;
-      // createProxyWithNonce and setup are recognised in an account creation, as the parts it decodes.
-      const inCreation = (signature === CREATE_PROXY || signature === SAFE_SETUP) && scope.creation?.regions.has(base.display) === true;
+      // createProxyWithNonce, setup and its setup calls are recognised in an account creation, as the parts it decodes.
+      const inCreation = CREATION_SIGNATURES.has(signature) && scope.creation?.regions.has(base.display) === true;
       const source = isRecognisedSignature(signature) || inCreation ? "page" : "requester";
       return { ...base, op, function: nameView(signature, source), args: callArgs(step, inner, results) };
     }

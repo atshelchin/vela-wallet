@@ -47,12 +47,14 @@ export type LabelKey =
   | "newOwner"
   | "threshold"
   | "module"
+  | "modules"
   | "moduleType"
   | "guard"
   | "handler"
   | "moduleGuard"
   | "keyX"
   | "keyY"
+  | "verifiers"
   | "index"
   | "newCode"
   | "pointer"
@@ -219,12 +221,14 @@ const ARG_LABELS: [string, LabelKey][] = [
   ["newOwner", "newOwner"],
   ["threshold", "threshold"],
   ["module", "module"],
+  ["modules", "modules"],
   ["moduleTypeId", "moduleType"],
   ["guard", "guard"],
   ["handler", "handler"],
   ["moduleGuard", "moduleGuard"],
   ["x", "keyX"],
   ["y", "keyY"],
+  ["verifiers", "verifiers"],
   ["newImplementation", "newCode"],
   ["index", "index"],
   ["data", "data"],
@@ -236,6 +240,8 @@ const ARG_LABELS: [string, LabelKey][] = [
 const ARG_ORDER = new Map(ARG_LABELS.map(([name], i) => [name, i]));
 const ARG_LABEL = new Map(ARG_LABELS);
 const ERC20 = new Set(["transfer", "approve", "transferFrom"]);
+/** The setup calls of an account creation (SPEC §5): the address is the contract called or whose code runs, not an account. */
+const SETUP_CALLS = new Set(["enableModules", "configure", "createSigner"]);
 const KNOWN = new Set<string>(CALL_NAMES);
 
 function isKnown(name: string): name is CallName {
@@ -261,9 +267,15 @@ function callAction(call: CallView, to: string | null, self: string | null): Act
     if (erc20 && arg.name?.text === "amount" && value.kind === "leaf") {
       return { label: "amount", cell: tokenAmount(value.display, call) };
     }
+    // The modules a new account turns on: each address whole, one a line.
+    if (arg.name?.text === "modules" && value.kind === "list") {
+      return { label: "modules", cell: { kind: "list", cells: value.items.map((item) => leafCell(item.value)) } };
+    }
     return { label: label ?? rawLabel(arg, i), cell: leafCell(value) };
   });
-  if (erc20) {
+  if (SETUP_CALLS.has(name)) {
+    rows.push({ label: "contract", cell: addressCell(to) });
+  } else if (erc20) {
     rows.push({ label: "token", cell: to !== null && call.token !== undefined ? { kind: "token", hex: to, symbol: call.token.symbol } : addressCell(to) });
   } else if (to === null || to !== self) {
     rows.push({ label: "account", cell: addressCell(to) });

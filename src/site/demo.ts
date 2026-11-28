@@ -15,7 +15,6 @@ import { hashPage, newest, type Releases } from "./versions.ts";
 import { el, toDom, type VNode } from "./vnode.ts";
 
 declare const SIGNTHIS_PAGE_ORIGIN: string;
-declare const SIGNTHIS_RP_ID: string;
 
 const KEYS = "signthis-demo-keys";
 
@@ -92,9 +91,9 @@ export class Demo {
   }
 
   /** The signing page of version H: on this site's origin, unless the build named another. */
-  /** The rpId the page signs for: the one its build fixed (DEPLOY.md §1.6), else its host name. */
+  /** The rpId the demo asks for: the signing page's own host name, so a demo passkey is never one of a parent domain. */
   private rpId(): string {
-    return SIGNTHIS_RP_ID !== "" ? SIGNTHIS_RP_ID : new URL(this.pageUrl()).hostname;
+    return new URL(this.pageUrl()).hostname;
   }
 
   private pageUrl(): string {
@@ -194,8 +193,8 @@ export class Demo {
     const button = (kind: Kind, label: Key, kindClass: string) =>
       el("button", { type: "button", class: kindClass, "data-run": kind, disabled: !ready || busy }, ctx.t[label]);
     const rpId = this.H === null ? "…" : `\`${this.rpId()}\``;
-    // On someone's own deployment the passkeys are that domain's real ones, and the note says so.
-    const note = ctx.own === undefined || ctx.own === null ? tx(ctx, "demoNote") : tx(ctx, "demoNoteOwn", { rpId: `\`${ctx.own}\`` });
+    // On someone's own deployment the passkeys are that host's real ones, and the note says so.
+    const note = ctx.own === undefined || ctx.own === null ? tx(ctx, "demoNote") : tx(ctx, "demoNoteOwn", { host: `\`${ctx.own}\`` });
     return el(
       "div",
       {},

@@ -543,16 +543,40 @@ describe("account creation (SPEC §5)", () => {
     }
   });
 
-  test("same opaque count whenever the unreadable parts are literals; visible steps are not opaque", () => {
-    // enableModules and configure, which the page does not recognise, are inside a literal in every form but the first.
+  test("the setup calls are read in every form: nothing opaque, however written", () => {
+    // enableModules and configure at their published addresses are read (SPEC §5), as literals too.
     const opaque = Object.fromEntries(Object.entries(forms()).map(([name, code]) => [name, outcome(withInitCode(code)).opaque]));
-    expect(opaque).toEqual({ allSteps: 0, setupDataLiteral: 2, setupLiteral: 2, factoryCallLiteral: 2, literal: 2 });
-    // Written as steps down to the batch, with the two unread entries as literals: 2 as well.
+    expect(opaque).toEqual({ allSteps: 0, setupDataLiteral: 0, setupLiteral: 0, factoryCallLiteral: 0, literal: 0 });
+    // Written as steps down to the batch, with the two entries' data as literals: read there, so 0 as well.
     const literalData = initCode(proxy(setup(multiSend([
       { op: "1", to: MODULE_SETUP, data: resultOf(enableModules) },
       { op: "1", to: SIGNER, data: resultOf(configure) },
     ]))));
-    expect(outcome(withInitCode(literalData)).opaque).toBe(2);
+    expect(outcome(withInitCode(literalData)).opaque).toBe(0);
+    // Written as call steps: their names are the page's, since it reads those bytes in the creation.
+    const view = analyse(withInitCode(forms().allSteps)).view;
+    const names = new Map<string, string>();
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (typeof v === "object" && v !== null) {
+        const o = v as Record<string, unknown>;
+        if (o.op === "call" && typeof o.function === "object") names.set((o.function as { text: string }).text, (o.function as { source: string }).source);
+        Object.values(o).forEach(walk);
+      }
+    };
+    walk(view.root);
+    expect(names.get("enableModules(address[])")).toBe("page");
+    expect(names.get("configure((uint256,uint256,uint176))")).toBe("page");
+  });
+
+  test("the same calls to other addresses are not read: opaque inside a literal, as any unread calldata", () => {
+    const elsewhere = multiSend([
+      { op: "1", to: CAROL, data: enableModules },
+      { op: "1", to: CAROL, data: configure },
+    ]);
+    const steps = initCode(proxy(setup(elsewhere)));
+    expect(outcome(withInitCode(steps)).opaque).toBe(0);
+    expect(outcome(withInitCode(resultOf(steps))).opaque).toBe(2);
   });
 
   test("a refusal inside the setup batch is the same in every form", () => {

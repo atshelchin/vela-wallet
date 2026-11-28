@@ -34,6 +34,7 @@ function threats(ctx: PageContext): VNode {
     ["t7", "d7", "r7"],
     ["t8", "d8", null],
     ["t9", "d9", "r9"],
+    ["t10", "d10", "r10"],
   ];
   const cell = (label: Key, key: Key | null, fallback: string) => el("td", { "data-label": ctx.t[label] }, ...(key === null ? [fallback] : tx(ctx, key)));
   return section(

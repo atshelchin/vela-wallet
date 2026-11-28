@@ -18,7 +18,7 @@ Out:
 
 - The request is in the fragment and never reaches the server.
 - `z=1` (optional): the request is compressed with `deflate-raw`.
-- `a` (optional): the requester's app tag, `[a-z0-9]{1,32}`.
+- `a` (optional): the requester's app tag, `[a-z0-9]{1,32}`. It names where the answer goes, not who made the link: anyone can write a link, with any `a` (§2.1).
 - The fragment SHOULD stay under 8 KB.
 
 Back, as a top-level navigation:
@@ -30,7 +30,6 @@ signthis://sign-result?r=<base64url(answer)>            otherwise
 
 - The requester registers its own scheme `signthis-<app>`. Nothing else in the return address can be chosen: a website cannot register such a scheme, so a phishing site cannot receive an answer over this channel.
 - The page shows the destination, e.g. "The answer goes to the app registered as signthis-vela". It cannot verify which app that is.
-- A deployment may name the apps it knows (§2.1). A listed app is a known destination, never a known asker.
 - The requester finds the pending request by `id` and silently drops an answer it is not waiting for.
 - Closing the page sends nothing. The requester SHOULD time out.
 - A browser opens an app link only right after a click. When the answer is ready without one (an error found on load, a slow ceremony), the page shows a button "Open the app with the answer" and the answer itself for copying.
@@ -55,29 +54,27 @@ The requester opens `<signing page>#ch=post` with `window.open`, then:
 
 - The request travels as a string so that `requestHash` is defined over exact bytes.
 - The page accepts messages only from `window.opener`. The origin of the first request (`event.origin`, reported by the browser) fixes the session: the page answers only that origin and ignores every other.
-- The page shows that origin as both the requester and the destination, marked as verified by the browser.
+- The page shows that origin as both the requester and the destination, marked as verified by the browser, and says when it is not a site of the rpId (§2.1).
 - The session ends on `bye`, when either window closes, or after 5 minutes without a request.
 
 **The Chrome extension** ([DEPLOY.md](DEPLOY.md) §1.3). The requester opens `chrome-extension://<id>/sign.html#ch=post`. Chrome keeps `window.opener` for it, and `event.origin` of the page's messages is `chrome-extension://<id>`: the requester accepts only the origin it pins. When the extension is not installed, the window shows Chrome's error page and no `ready` arrives, so the requester SHOULD give up after a short time.
 
 A Safari extension has no `window.opener`, so this channel does not reach it. Not defined in v1.
 
-### 2.1 Known requesters
+### 2.1 Who asks
 
-A deployment MAY compile in the requesters it knows ([DEPLOY.md](DEPLOY.md) §1.6): origins for postMessage, app names (`a`) for the URL channel; and what it does for every other requester: `refuse` or `warn`. The list is part of the hashed bytes, so such a build has its own version hash. "Known" means something different on each channel:
+The page keeps no list of requesters. It states who asks, as a fact, from what the channel tells it:
 
-| Channel | Known when | What it says | What it does not say |
-| --- | --- | --- | --- |
-| postMessage | The origin of the session (the browser reports it) is on the list | The request comes from that site | That the request is honest, or that the site wrote it: a wallet may relay a site's request (SPEC §1, `claims`) |
-| URL | The link's `a` is on the list | The answer returns only to `signthis-<app>://`, which that app registered (where no other app took the scheme), and that app drops an answer to a request it did not make | Who made the link: anyone can write one, with any `a` |
+| Channel and requester | Above the slip |
+| --- | --- |
+| postMessage, from an `https` origin whose host is the rpId or a name under it, label by label | Nothing: such a site could ask those keys to sign without the page ([DEPLOY.md](DEPLOY.md) §2) |
+| postMessage, from any other origin (another site, an `http` origin, a browser extension) | One line: the request comes from that origin, which is not a site of the rpId; for `chrome-extension://…`, that it comes from a browser extension |
+| URL | One line: anyone can make such a link; the answer goes to the app that opens `signthis-<a>://` links. For a link without `a`, that it names no app |
 
-A requester that is not known is an origin not on the list, a link whose `a` is not on it, or a link with no `a`.
-
-- **`refuse`.** A requester that is not known gets no screen with a sign button. Each of its requests is answered on its own channel `refused` / `unknown_requester`, with `id` and `requestHash` when they can be read, and the page says that it serves only the requesters on its list. A link whose `a` is on the list is served.
-- **`warn`.** Every request is shown. For a requester that is not known, the first warning above the slip says that the page does not know who is asking (for a link: that anyone can make one, and which app it names, if any), and "the unknown requester" is the first item of the acknowledgement (SPEC §4).
-- **A known requester** is shown as without a list. Only Details says that it is on the list ("yes, this origin"; for a link, "the app the answer goes to; who made the link is not known"). The first screen does not, because a mark there would read as a guarantee about the request.
-
-A listed `a` removes the warning because a warning cannot help there: the page cannot tell the app's own link from anyone else's, so it would show on every one of that app's requests and tell the person nothing; and what any link with that `a` obtains goes only to that app, which drops an answer it did not ask for. What remains is an app that took the scheme ([DEPLOY.md](DEPLOY.md) §3), and the answer the page also shows for copying.
+- The line is a statement, drawn as a caution. It is not an item of the acknowledgement (SPEC §4), and it does not say that the request is honest or dishonest: a site of the rpId may relay a request it did not write (SPEC §1, `claims`), and another origin may be honest.
+- The origin is shown as the browser reports it, as always (§2).
+- During development on `localhost`, the same rule is applied to the host name: an origin whose host is `localhost` is a site of the rpId `localhost`, over `http` too.
+- In the Chrome extension the rpId is the person's setting ([DEPLOY.md](DEPLOY.md) §2), and the rule is the same.
 
 ## 3. Lumen Code
 

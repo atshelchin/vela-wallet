@@ -317,8 +317,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* ================================================================================================
-   The homepage. Seven sections, each its own form: a slip, a sentence, an inscription, a band, a row of actions,
-   a correction, a line.
+   The homepage. Seven sections, each its own form: a slip, a sentence, four counts over an inscription, a correction,
+   a band, a row of actions, a line.
    ================================================================================================ */
 
 body[data-page="home"] main > section { border-top: 0; }
@@ -580,6 +580,21 @@ main > section.statement { padding: 24px 0 88px; }
 /* ---- 3. the hash of the signing page, set as an inscription ---- */
 
 main > section.inscription { padding: 0 0 88px; }
+
+/* Four counts, their numerals in the hash's own type; the last one is the hash below. */
+.counts {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 34px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 2.4em;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.counts li { display: flex; align-items: baseline; gap: 0.45em; white-space: nowrap; }
+.counts strong { font: 400 clamp(2rem, 4.4vw, 3.1rem)/1 var(--mono); color: var(--ink); }
 
 .inscription-label {
   font-size: 0.8rem;

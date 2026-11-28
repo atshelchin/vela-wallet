@@ -1,11 +1,16 @@
 // The homepage. It shows SignThis with its own material rather than describing it, and no two
-// sections have the same form:
+// sections have the same form. The first four carry the three things SignThis is for:
 //
-//   the headline beside a slip the visitor can tamper with (specimen.ts: its fingerprint is the
-//   one the signing page would show); one sentence set large; the hash of the signing page this
-//   site opens, set as an inscription; a small real Lumen Code, moving, on an ink band; the demo;
-//   the domain the keys answer to, corrected from this demo's to the visitor's own; one line of
-//   links for developers.
+//   what it shows is what it signs: the headline beside a slip the visitor can tamper with
+//   (specimen.ts: its fingerprint is the one the signing page would show), then that sentence, set
+//   large;
+//   anyone can check it: four counts (no dependency, no request once loaded, three files, one
+//   hash) above the hash of the signing page this site opens, set as an inscription;
+//   it runs on a domain of your own: the domain the keys answer to, corrected from this demo's to
+//   the visitor's own.
+//
+//   Then a small real Lumen Code, moving, on an ink band; the demo; one line of links for
+//   developers.
 
 import { AIRKEYS_SITE, DOC_NAMES, docHref, OFFICIAL_HOST, pageBody, pageHref, tx, type DocName, type PageContext } from "./layout.ts";
 import { slipView, SPECIMEN } from "./specimen.ts";
@@ -52,6 +57,9 @@ function inscription(ctx: PageContext): VNode {
     el(
       "div",
       { class: "wrap" },
+      // Each count is a fact the build's tests hold: package.json names no dependency, the page's
+      // policy is default-src 'none', a version is three files (home.test.ts).
+      el("ul", { class: "counts" }, ...(["countDeps", "countRequests", "countFiles", "countHash"] as const).map((key) => el("li", {}, ...tx(ctx, key)))),
       el("p", { class: "inscription-label", id: "version-label" }, el("code", {}, "b/<H>/sign.html"), " · SHA-256"),
       hashGrid(ctx.version),
       el("p", { class: "inscription-note" }, ...tx(ctx, "hashLine"), " ", el("a", { href: pageHref(ctx, "security", "#verify") }, ctx.t.hashHow)),
@@ -85,10 +93,11 @@ function ownership(ctx: PageContext): VNode {
   const own = ctx.own ?? null;
   return el(
     "section",
-    { class: "own", id: "own", "aria-labelledby": "own-line" },
+    { class: "own", id: "own", "aria-labelledby": "own-title" },
     el(
       "div",
       { class: "wrap" },
+      el("h2", { id: "own-title" }, ...tx(ctx, "ownTitle")),
       own === null
         ? el(
             "p",
@@ -104,7 +113,7 @@ function ownership(ctx: PageContext): VNode {
           )
         : // Someone's own deployment: its rpId, with nothing to correct.
           el("p", { class: "own-correction", translate: "no" }, el("span", { class: "own-key" }, "rpId"), " ", el("mark", {}, own), el("span", { class: "own-demo" }, ctx.t.ownHere)),
-      el("p", { class: "own-line", id: "own-line" }, ...(own === null ? tx(ctx, "ownLine") : tx(ctx, "ownHereLine", { rpId: `\`${own}\`` }))),
+      el("p", { class: "own-line", id: "own-line" }, ...(own === null ? tx(ctx, "ownLine") : tx(ctx, "ownHereLine", { host: `\`${own}\`` }))),
       el(
         "ul",
         { class: "own-ways" },
@@ -142,5 +151,5 @@ function developers(ctx: PageContext): VNode {
 /** The children of the homepage's <body>. `interactive`: drawn in the browser, with the language menu and working controls. */
 export function homeBody(context: PageContext, interactive: boolean): VNode[] {
   const ctx: PageContext = { ...context, page: "home" };
-  return pageBody(ctx, interactive, hero(ctx, interactive), statement(ctx), inscription(ctx), band(ctx), demo(ctx), ownership(ctx), developers(ctx));
+  return pageBody(ctx, interactive, hero(ctx, interactive), statement(ctx), inscription(ctx), ownership(ctx), band(ctx), demo(ctx), developers(ctx));
 }

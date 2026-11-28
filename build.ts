@@ -1,9 +1,5 @@
 // Builds one version of the signing page (DEPLOY.md §1) and the site beside it:
-// `bun run build.ts [--outdir <dir>] [--explainer <origin>] [--page-origin <origin>]`,
-// and a deployment's own version (DEPLOY.md §1.6):
-// `bun run build.ts --profile <file.json> [--dev-localhost] [--no-site] [--outdir <dir>]`, or the
-// same options one by one: `--rp-id <domain> --known-origin <origin>… --known-app <name>…
-// --others refuse|warn`.
+// `bun run build.ts [--outdir <dir>] [--no-site] [--explainer <origin>] [--page-origin <origin>]`.
 //
 //   <out>/sign.html                 the page; H = SHA-256 of these bytes
 //   <out>/sign.<sha256>.js          src/page/sign.ts bundled for the browser, not minified
@@ -23,12 +19,9 @@
 // --explainer sets the explainer of SPEC §4.1 (an https origin; default src/page/explainer.ts).
 // It is compiled into the script, so a build with another explainer has another H.
 //
-// A deployment's options (src/page/deployment.ts: the rpId, the known requesters and the policy for
-// the others) are checked here and compiled into the script, so a deployment has its own H. Without
-// them the script is byte for byte what it was before they existed. A profile is a JSON file with
-// the keys rpId, knownOrigins, knownApps, others, explainer (and "about", text that is ignored); its
-// releases.json lists the versions in <profile>.releases.json beside it, when there is one.
-// --dev-localhost makes a development build (also runs on localhost; never deploy it).
+// There is one build (DEPLOY.md §1.6): it takes no option that belongs to a deployment, so every
+// deployment serves the same three files and the same H. Where the page runs and what the request
+// names decide the rpId (src/page/rp-id.ts); nothing about a host is compiled in.
 // --no-site writes only what a deployment serves: b/<H>/, releases.json and _headers.
 //
 // The site is built after the page, from its own sources, into other file names: it cannot change
@@ -40,8 +33,6 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node
 import { join } from "node:path";
 import { bytesToHex, sha256 } from "./src/core/index.ts";
 import { base64Encode } from "./src/page/base64url.ts";
-import type { Deployment } from "./src/page/deployment.ts";
-import { type DeploymentInput, readDeployment } from "./src/page/deployment-check.ts";
 import { DEFAULT_EXPLAINER, isExplainerOrigin } from "./src/page/explainer.ts";
 import { signHtml } from "./src/page/html.ts";
 import { buildSite } from "./src/site/build-site.ts";
@@ -66,8 +57,6 @@ export interface BuildResult {
   js: string;
   css: string;
   files: Map<string, Uint8Array>;
-  /** The deployment compiled in, as checked; null for a build without options. */
-  deployment: Deployment | null;
 }
 
 const encoder = new TextEncoder();
@@ -87,16 +76,12 @@ export interface BuildOptions {
   site?: boolean;
   /** Where the site's demo opens the signing page: "" (default) for the site's own origin. */
   pageOrigin?: string;
-  /** A deployment's options (DEPLOY.md §1.6), checked by readDeployment. Absent: none. */
-  deployment?: DeploymentInput;
   /** Also write the page's three files at the root of the output, beside b/<H>/ (default true). */
   rootCopy?: boolean;
-  /** The releases.json whose versions this one's lists (default: the repository's); null: none. */
-  history?: string | null;
 }
 
 /** Bundles the page script: one file, browser target, no minification, no source map. */
-async function bundle(options: BuildOptions, deployment: Deployment | null): Promise<Uint8Array> {
+async function bundle(options: BuildOptions): Promise<Uint8Array> {
   const explainer = options.explainer ?? DEFAULT_EXPLAINER;
   if (!isExplainerOrigin(explainer)) {
     throw new Error(`the explainer must be an https origin with no path: ${explainer}`);
@@ -112,10 +97,6 @@ async function bundle(options: BuildOptions, deployment: Deployment | null): Pro
     define: {
       // explainer.ts reads this name; the build always sets it, so the address is visible in the script.
       SIGNTHIS_EXPLAINER: JSON.stringify(explainer),
-      // deployment.ts: the flag every use of a deployment's options stands behind (false folds each
-      // use back to the code as it was), and the options themselves, in the script for anyone to read.
-      SIGNTHIS_DEPLOYED: deployment === null ? "false" : "true",
-      SIGNTHIS_DEPLOYMENT: deployment === null ? "undefined" : JSON.stringify(deployment),
     },
   });
   if (!result.success || result.outputs.length !== 1) {
@@ -146,8 +127,9 @@ function sourceInfo(): { commit: string | null; dirty: boolean; date: string | n
  * releases.json: the versions listed in the repository's own releases.json (if any; that file is
  * where a version is marked revoked), with this build's version added when it is new.
  */
-function releases(current: Release, historyFile: string | null): string {
-  const history: Release[] = historyFile !== null && existsSync(historyFile) ? JSON.parse(readFileSync(historyFile, "utf8")).releases : [];
+function releases(current: Release): string {
+  const historyFile = join(ROOT, "releases.json");
+  const history: Release[] = existsSync(historyFile) ? JSON.parse(readFileSync(historyFile, "utf8")).releases : [];
   const list = history.some((r) => r.H === current.H) ? history : [...history, current];
   return `${JSON.stringify({ releases: list }, null, 2)}\n`;
 }
@@ -169,6 +151,12 @@ function headers(site: boolean): string {
     "  Cache-Control: public, max-age=31536000, immutable, no-transform",
     // A requester fetches a version and checks its hash before opening it (DEPLOY.md §1.5).
     "  Access-Control-Allow-Origin: *",
+    // sign.html itself is asked for again each time (a 304 when unchanged): a copy that something
+    // changed on the way must not stay in a browser for a year. The script and the stylesheet are
+    // held by its integrity attributes, so they keep the long life.
+    "/b/:version/sign.html",
+    "  ! Cache-Control",
+    "  Cache-Control: no-cache, no-transform",
     "/releases.json",
     "  ! Cache-Control",
     "  Cache-Control: no-cache, no-transform",
@@ -181,8 +169,7 @@ function headers(site: boolean): string {
 
 /** Builds every output file in memory. */
 export async function buildFiles(options: BuildOptions = {}): Promise<BuildResult> {
-  const deployment = readDeployment(options.deployment ?? {});
-  const jsBytes = await bundle(options, deployment);
+  const jsBytes = await bundle(options);
   const cssBytes = new Uint8Array(readFileSync(join(ROOT, "src/page/sign.css")));
   const js = `sign.${hex(jsBytes)}.js`;
   const css = `sign.${hex(cssBytes)}.css`;
@@ -196,19 +183,18 @@ export async function buildFiles(options: BuildOptions = {}): Promise<BuildResul
     files.set(`${dir}${css}`, cssBytes);
   }
   const source = sourceInfo();
-  const history = options.history === undefined ? join(ROOT, "releases.json") : options.history;
-  files.set("releases.json", encoder.encode(releases({ H, files: ["sign.html", js, css], ...source, revoked: false }, history)));
+  files.set("releases.json", encoder.encode(releases({ H, files: ["sign.html", js, css], ...source, revoked: false })));
   files.set("_headers", encoder.encode(headers(options.site !== false)));
   if (options.site !== false) {
     // The page must be served at exactly …/sign.html (DEPLOY.md §1.2), so the host is set not to
     // rewrite .html paths; "/" then needs this one rule to show the homepage. 200: no redirect.
     files.set("_redirects", encoder.encode("/ /index.html 200\n"));
-    for (const [name, bytes] of await buildSite({ root: ROOT, bun: PINNED_BUN, pageOrigin: options.pageOrigin, H, rpId: deployment?.rpId ?? undefined })) {
+    for (const [name, bytes] of await buildSite({ root: ROOT, bun: PINNED_BUN, pageOrigin: options.pageOrigin, H })) {
       if (files.has(name)) throw new Error(`the site would overwrite ${name}`);
       files.set(name, bytes);
     }
   }
-  return { H, js, css, files, deployment };
+  return { H, js, css, files };
 }
 
 /** Builds into `outDir`, which is emptied first. */
@@ -223,24 +209,9 @@ export async function build(outDir: string, options: BuildOptions = {}): Promise
   return result;
 }
 
-/** The keys a profile may hold (DEPLOY.md §1.6). */
-const PROFILE_KEYS = ["about", "rpId", "knownOrigins", "knownApps", "others", "explainer"];
-
-/** Reads a profile: a JSON object of the keys above, nothing else. */
-export function readProfile(text: string): { deployment: DeploymentInput; explainer?: string } {
-  const profile: unknown = JSON.parse(text);
-  if (typeof profile !== "object" || profile === null || Array.isArray(profile)) throw new Error("a profile is a JSON object");
-  for (const key of Object.keys(profile)) {
-    if (!PROFILE_KEYS.includes(key)) throw new Error(`a profile has no key ${JSON.stringify(key)} (keys: ${PROFILE_KEYS.join(", ")})`);
-  }
-  const { rpId, knownOrigins, knownApps, others, explainer } = profile as Record<string, unknown>;
-  if (explainer !== undefined && typeof explainer !== "string") throw new Error("the explainer must be a string");
-  return { deployment: { rpId, knownOrigins, knownApps, others }, explainer };
-}
-
 /** The flags of the command line: each takes one value, unless it is a switch. */
-const VALUE_FLAGS = ["--outdir", "--out", "--explainer", "--page-origin", "--profile", "--rp-id", "--known-origin", "--known-app", "--others"];
-const SWITCHES = ["--dev-localhost", "--no-site"];
+const VALUE_FLAGS = ["--outdir", "--out", "--explainer", "--page-origin"];
+const SWITCHES = ["--no-site"];
 
 /** Reads the command line strictly: an unknown flag, or one without its value, stops the build. */
 export function readArgs(argv: string[]): Map<string, string[]> {
@@ -258,7 +229,7 @@ export function readArgs(argv: string[]): Map<string, string[]> {
     }
   }
   for (const [flag, values] of args) {
-    if (values.length > 1 && flag !== "--known-origin" && flag !== "--known-app") throw new Error(`${flag} is given twice`);
+    if (values.length > 1) throw new Error(`${flag} is given twice`);
   }
   return args;
 }
@@ -269,23 +240,8 @@ export function optionsOf(argv: string[]): { outDir: string; options: BuildOptio
   const one = (flag: string) => args.get(flag)?.[0];
   const outDir = one("--outdir") ?? one("--out") ?? join(ROOT, "dist");
   const site = !args.has("--no-site");
-  const dev = args.has("--dev-localhost") ? true : undefined;
   if (!site && args.has("--page-origin")) throw new Error("--page-origin is for the site, which --no-site leaves out");
   const options: BuildOptions = { explainer: one("--explainer"), pageOrigin: one("--page-origin"), site, rootCopy: site };
-  const profilePath = one("--profile");
-  if (profilePath !== undefined) {
-    for (const flag of ["--explainer", "--rp-id", "--known-origin", "--known-app", "--others"]) {
-      if (args.has(flag)) throw new Error(`${flag} cannot be combined with --profile: the profile holds the whole deployment`);
-    }
-    const profile = readProfile(readFileSync(profilePath, "utf8"));
-    options.explainer = profile.explainer;
-    options.deployment = { ...profile.deployment, dev };
-    options.history = profilePath.replace(/\.json$/, "") + ".releases.json";
-  } else {
-    options.deployment = { rpId: one("--rp-id"), knownOrigins: args.get("--known-origin"), knownApps: args.get("--known-app"), others: one("--others"), dev };
-    // A deployment built from flags has no history of its own; without options, the repository's.
-    if (readDeployment(options.deployment) !== null) options.history = null;
-  }
   return { outDir, options };
 }
 
@@ -297,10 +253,6 @@ if (import.meta.main) {
   const result = await build(outDir, options);
   for (const [name, bytes] of [...result.files].sort(([a], [b]) => a.localeCompare(b))) {
     console.log(`${String(bytes.length).padStart(8)}  ${name}`);
-  }
-  if (result.deployment !== null) {
-    console.log(`deployment: ${JSON.stringify(result.deployment)}`);
-    if (result.deployment.dev) console.warn("warning: a development build (--dev-localhost): it also runs on localhost. Never deploy it.");
   }
   console.log(`H = ${result.H}`);
 }

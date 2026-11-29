@@ -1787,7 +1787,9 @@
     "extensionBrowser": "ブラウザ",
     "extensionNoBrowser": "このコンピュータに Chrome、Edge、Brave、Chromium がありません。",
     "useWebOnce": "今回はウェブページを使う",
-    "extensionUpdate": "この SignThis 拡張機能は Vela が受け付けないバージョンです。更新してください。何も署名されていません。"
+    "extensionUpdate": "この SignThis 拡張機能は Vela が受け付けないバージョンです。更新してください。何も署名されていません。",
+    "extensionPhone": "このアカウントは SignThis 拡張機能で署名します。スマホではまだ開けません。何も署名されていません。",
+    "recoveryUsbOnly": "リカバリーモードでは、セキュリティキーは USB-C で接続した場合のみ使えます。"
    }
   },
   "signingApprove": {

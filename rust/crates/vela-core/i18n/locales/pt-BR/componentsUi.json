@@ -401,7 +401,9 @@
         "extensionBrowser": "Navegador",
         "extensionNoBrowser": "Não há Chrome, Edge, Brave nem Chromium neste computador.",
         "useWebOnce": "Usar a página web desta vez",
-        "extensionUpdate": "O Vela não aceita esta versão da extensão SignThis. Atualize-a. Nada foi assinado."
+        "extensionUpdate": "O Vela não aceita esta versão da extensão SignThis. Atualize-a. Nada foi assinado.",
+        "extensionPhone": "Esta conta assina na extensão SignThis, que um celular ainda não consegue abrir. Nada foi assinado.",
+        "recoveryUsbOnly": "No modo de recuperação, uma chave de segurança só funciona conectada por USB-C."
       }
     },
     "signingApprove": {

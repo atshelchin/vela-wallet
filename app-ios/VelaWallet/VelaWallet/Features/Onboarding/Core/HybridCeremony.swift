@@ -85,7 +85,8 @@ final class HybridCeremony {
 
     func register(
         name: String,
-        excludeCredentialIds: [String]
+        excludeCredentialIds: [String],
+        rpId: String? = nil
     ) async throws -> Registration {
         try await run(forGet: false) { port, plaintext, host, session in
             try ctapRegisterCable(
@@ -96,14 +97,16 @@ final class HybridCeremony {
                 advertPlaintext: plaintext,
                 product: Self.hybridProduct,
                 name: name,
-                excludeCredentialIds: excludeCredentialIds
+                excludeCredentialIds: excludeCredentialIds,
+                rpId: rpId
             ).toRegistration()
         }
     }
 
     func assert(
         challenge: Data,
-        credentialIdHex: String?
+        credentialIdHex: String?,
+        rpId: String? = nil
     ) async throws -> Assertion {
         try await run(forGet: true) { port, plaintext, host, session in
             try ctapAssertCable(
@@ -114,7 +117,8 @@ final class HybridCeremony {
                 advertPlaintext: plaintext,
                 product: Self.hybridProduct,
                 challenge: challenge,
-                credentialIdHex: credentialIdHex ?? ""
+                credentialIdHex: credentialIdHex ?? "",
+                rpId: rpId
             ).toAssertion()
         }
     }

@@ -251,7 +251,7 @@ struct WireParityI1Tests {
         let paths = registry.asked.map(\.path)
         #expect(paths == ["/api/challenge", "/api/register"])
         let register = registry.asked.last?.body ?? [:]
-        #expect(register["rpId"] as? String == PasskeyExecutor.relyingParty, "no page: the wallet's own party")
+        #expect(register["rpId"] as? String == signthisRpId(), "no page: SignThis's party, getvela.app (spec 110)")
         let sent = (register["members"] as? [[String: Any]])?.first
         #expect((sent?["proof"] as? [String: Any])?["signature"] as? String == "cc", "the creation proof, replayed")
     }

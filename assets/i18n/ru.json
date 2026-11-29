@@ -1797,7 +1797,9 @@
     "extensionBrowser": "Браузер",
     "extensionNoBrowser": "На этом компьютере нет Chrome, Edge, Brave или Chromium.",
     "useWebOnce": "На этот раз через веб-страницу",
-    "extensionUpdate": "Эту версию расширения SignThis Vela не принимает. Обновите его. Ничего не подписано."
+    "extensionUpdate": "Эту версию расширения SignThis Vela не принимает. Обновите его. Ничего не подписано.",
+    "extensionPhone": "Этот аккаунт подписывает в расширении SignThis, которое телефон пока не может открыть. Ничего не подписано.",
+    "recoveryUsbOnly": "В режиме восстановления ключ безопасности работает только при подключении по USB-C."
    }
   },
   "signingApprove": {

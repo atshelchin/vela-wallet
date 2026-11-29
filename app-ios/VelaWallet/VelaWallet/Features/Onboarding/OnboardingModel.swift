@@ -319,9 +319,15 @@ final class OnboardingModel {
     /// something else.
     var trustedSigner: TrustedSignerCeremonyPort?
 
+    /// Spec 110: SignThis, where every `getvela.app` ceremony runs. Set by
+    /// the host; `nil` in previews and the gallery (a ceremony fails closed).
+    var signThis: SignThisPort?
+
     /// The person's words, for the one sentence the executor says itself.
     /// Set by the host; the key itself until then.
-    var words: (String) -> String = { $0 }
+    var words: (String) -> String = { $0 } {
+        didSet { passkey.words = words }
+    }
 
     /// Spec 102: the page chosen on the sign-in sheet's "Use a trusted signing
     /// page", for the sign-in it is about to start. `nil` signs in in the app.
@@ -414,10 +420,24 @@ final class OnboardingModel {
     }
 
     func toggleAck(_ index: Int) { create?.dispatch(Self.event("ack_toggled", ["index": index])) }
-    func submit() { create?.dispatch(Self.event("submit")) }
+    func submit() {
+        sayRecoveryToCreate()
+        create?.dispatch(Self.event("submit"))
+    }
     func addKey(_ method: KeyMethod) {
         passkey.methodPickedAfresh()
+        sayRecoveryToCreate()
         create?.dispatch(Self.event("add_key", ["name": "", "method": method.rawValue]))
+    }
+
+    /// Spec 110 D14, D15: the person's Recovery mode, said before a key —
+    /// the core fixes it for the flow at its first key and ignores it after.
+    /// The app is served from no domain, so a key made here is never "only
+    /// outside" it.
+    private func sayRecoveryToCreate() {
+        create?.dispatch(Self.event("recovery_known", [
+            "rp_id": RecoveryMode.shared.rpId ?? NSNull(), "served_rp_id": NSNull(),
+        ]))
     }
     func confirmKey(_ index: Int) { create?.dispatch(Self.event("confirm_key", ["index": index])) }
     func removeKey(_ index: Int) { create?.dispatch(Self.event("remove_key", ["index": index])) }
@@ -485,6 +505,9 @@ final class OnboardingModel {
             login = driver
             driver.dispatch(Self.event("start"))
         }
+        // Spec 110 D14, D15: the person's Recovery mode, said before the
+        // sign-in starts; the core fixes it for this sign-in.
+        login?.dispatch(Self.event("recovery_known", ["rp_id": RecoveryMode.shared.rpId ?? NSNull()]))
         login?.dispatch(Self.event("sign_in", ["method": method.rawValue, "page": page ?? NSNull()]))
     }
 
@@ -558,6 +581,7 @@ final class OnboardingModel {
         OnboardingExecutor(
             passkey: passkey, registry: registry, store: store, deps: self,
             trustedSigner: trustedSigner,
+            signThis: signThis,
             // The page's card says whose wallet this is. Sign-in has no name
             // yet — the page then shows the request alone.
             walletName: { [weak self] in self?.createView?.name ?? "" },

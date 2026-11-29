@@ -272,15 +272,45 @@ enum SigningRouteWire: Equatable {
     case inVela
     case page(url: String)
     case blocked(VenueBlockWire)
+    /// Spec 110: SignThis — `"web"`, or `"extension"` when the account's
+    /// record says the person chose it.
+    case signthis(channel: String)
+    /// Spec 110 D14, D15: Recovery mode is on for the rpId the account's
+    /// passkeys are under — the full sheet and the app's own authenticator.
+    case recovery(rpId: String)
 
     /// The core's route for `accountJson` and `method`, or `nil` — a record
     /// this build cannot read, or a method no venue signs.
     static func of(accountJson: String, method: String) -> SigningRouteWire? {
-        guard let json = signingRoute(accountJson: accountJson, method: method),
-              let object = try? CoreJSON.object(json)
+        guard let json = signingRoute(accountJson: accountJson, method: method) else { return nil }
+        return parse(json)
+    }
+
+    /// Spec 110 on a native shell (`signing_route_native`): SignThis for a
+    /// `getvela.app` account, its page or its block for a custom-domain one,
+    /// Recovery for the rpId Recovery mode is on for (`recovery`, the stored
+    /// setting as it is). The parallel space keeps R7: its keys are fixtures
+    /// no SignThis can reach.
+    static func native(accountJson: String, method: String, recovery: String?) -> SigningRouteWire? {
+        guard let json = signingRouteNative(accountJson: accountJson, method: method, recoveryStored: recovery)
         else { return nil }
+        return parse(json)
+    }
+
+    /// Spec 110 for a key ceremony: the page the machine named, else SignThis,
+    /// else Recovery for the rpId the flow fixed when it started.
+    static func ceremony(page: String?, recoveryRpId: String?) -> SigningRouteWire? {
+        parse(ceremonyRouteNative(page: page, recoveryRpId: recoveryRpId))
+    }
+
+    static func parse(_ json: String) -> SigningRouteWire? {
+        guard let object = try? CoreJSON.object(json) else { return nil }
         switch object["type"] as? String {
         case "in_vela": return .inVela
+        case "signthis": return .signthis(channel: object["channel"] as? String ?? "web")
+        case "recovery":
+            guard let rpId = object["rp_id"] as? String, !rpId.isEmpty else { return nil }
+            return .recovery(rpId: rpId)
         case "page":
             guard let url = object["url"] as? String, !url.isEmpty else { return nil }
             return .page(url: url)

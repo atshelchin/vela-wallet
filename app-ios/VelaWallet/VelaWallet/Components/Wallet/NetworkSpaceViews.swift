@@ -84,6 +84,9 @@ struct NetworkSpaceLayer: ViewModifier {
             if space.testnet {
                 TestnetBar(text: loc.t("networkSpace.bar")) { space.switcherOpen = true }
             }
+            // Spec 110 D14: while Recovery mode is on, a standing mark says
+            // so — and that SignThis is back once it answers again.
+            RecoveryModeMark(loc: loc) { RecoveryModePresenter.present(loc: loc) }
             #if DEBUG
             // Stacked for the same reason, and under the bar: the amber
             // owns the status bar's band.

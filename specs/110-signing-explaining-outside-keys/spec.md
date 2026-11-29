@@ -389,6 +389,9 @@ no account yet. While recovery mode is on they are done in Vela, for the recover
 | B14 | **In recovery a native app signs with a phone or a security key, not with "This device".** Creating a passkey on this device is refused with a sentence; a signature by such a key is asked from the phone the same passkey is on. | The system's passkey API needs a file served by the domain, and recovery is for a domain that does not serve |
 | B15 | **Recovery mode can be turned on before there is an account.** The first screen of every shell carries a quiet link to the same setting. | Finding an account is allowed in recovery (D14, D15), and a shell with no account has no settings screen to open |
 | B16 | **"Another host answered", per shell.** The web wallet asks its own origin, Vela's Chrome extension and the native apps ask the RPC pool. Never the relay or the registry. | Those may be served by the same domain that is gone, and would then count a dead domain as a dead network |
+| B17 | **In recovery an iPhone reaches a phone by hybrid or a USB-C security key, and nothing else.** NFC and Lightning keys are refused with a sentence. | Only Apple's own sheet reaches those keys, and that sheet needs the domain bound to the app, which D2 gave up |
+| B18 | **On a phone, an account set to the extension is refused with "Use the web page this time"** until the camera channel (S3) exists. | The phone has no way to the extension yet, and the route must not change by itself |
+| B19 | **The phone opens the signing page in a private browser session** (`ASWebAuthenticationSession`, ephemeral; a Custom Tab on Android). | The page keeps nothing the wallet needs between two signatures, passkeys do not live in the session, and a shared session would add the system's "wants to use … to sign in" question to every signature. To be confirmed on a real phone |
 
 ## Security review
 

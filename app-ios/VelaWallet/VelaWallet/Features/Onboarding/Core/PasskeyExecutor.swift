@@ -2,7 +2,14 @@
 //  PasskeyExecutor.swift
 //  VelaWallet
 //
-//  Every WebAuthn ceremony this app performs, and nothing else.
+//  Every WebAuthn ceremony this app performs ITSELF, and nothing else.
+//
+//  Spec 110 D2: the app no longer asks the system for passkeys. Every
+//  signature and ceremony of a `getvela.app` account runs on SignThis
+//  (`SignThisSigner`); what is left here runs only in Recovery mode (D14,
+//  D15), for its rpId, through the core's own authenticator: a phone by
+//  hybrid (`HybridCeremony`) or a security key over USB-C
+//  (`SmartCardCtapCeremony`). No `ASAuthorization` request is made anywhere.
 //
 //  iOS reaches WebAuthn through AuthenticationServices rather than through a
 //  JSON request document, so unlike the web and Android paths this file BUILDS
@@ -15,7 +22,6 @@
 //  into the vocabulary the core branches on (`FailureKind`) and stops.
 //
 
-import AuthenticationServices
 import Foundation
 import VelaCore
 
@@ -194,21 +200,6 @@ final class PasskeyExecutor: NSObject {
     /// (no request is then made: `platformRelyingParty()` throws first).
     var relyingPartyId: String { (try? relyingPartyAnswer.get()) ?? "" }
 
-    /// The relying party for a system-sheet request, or — a test build on a
-    /// device with no test domain — the ceremony's failure in the core's
-    /// words. The app-owned CTAP paths (USB CCID, caBLE) name their own
-    /// party in the core and are not gated by an association file.
-    private func platformRelyingParty() throws -> String {
-        switch relyingPartyAnswer {
-        case .success(let rpId): return rpId
-        case .failure(let unavailable):
-            throw PasskeyFailure(kind: .notSupported, message: unavailable.message)
-        }
-    }
-
-    private var continuation: CheckedContinuation<ASAuthorization, Error>?
-    private var controller: ASAuthorizationController?
-
     /// The app-owned CTAP2-over-CCID path (`vela_core::ctap`, the same protocol
     /// the desktop and Android run), for a USB-C security key reached with NO
     /// Apple service and NO domain association.
@@ -218,8 +209,10 @@ final class PasskeyExecutor: NSObject {
     /// uses the KEY's own PIN/fingerprint, never the phone's. When it cannot
     /// reach the key — a Lightning iPhone, an NFC key, firmware below 5.8, or
     /// the person asking for it on "Insert your security key" — it says so
-    /// (`SystemSheetFallback`) and the same request goes to the system's
-    /// security-key provider. `nil` on surfaces with no UI to prompt through
+    /// (`SystemSheetFallback`), and since spec 110 the ceremony ends there,
+    /// with a sentence: the system's security-key provider is the system's
+    /// passkey API, which the app no longer uses (D2) and recovery cannot
+    /// (D3). `nil` on surfaces with no UI to prompt through
     /// (previews, the gallery).
     var smartCard: SmartCardCtapCeremony?
 
@@ -245,172 +238,51 @@ final class PasskeyExecutor: NSObject {
         super.init()
     }
 
-    /// Whether a passkey ceremony can be attempted at all.
-    ///
-    /// The question is whether the SERVICE exists, not whether a credential does
-    /// or whether a biometric is enrolled. Answering `false` for "no passkeys
-    /// saved yet" would make the core raise "this device cannot create a wallet"
-    /// on a device that can — and leave no way back, because a person cannot
-    /// enrol a credential from inside a flow that refuses to start.
-    ///
-    /// The deployment target is 17.4 (research D6), so the provider is always
-    /// present; the check exists so the operation is performed rather than
-    /// assumed.
-    func supported() -> Bool {
-        ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: relyingPartyId)
-            .createCredentialRegistrationRequest(
-                challenge: Data(count: 32),
-                name: "probe",
-                userID: Data(count: 1)
-            ) != nil
-    }
+    /// Whether a passkey ceremony can be attempted at all. Always: since spec
+    /// 110 every ceremony runs on SignThis (or, in Recovery mode, on the
+    /// core's own authenticator), and neither asks this device's system
+    /// passkey service anything (D2).
+    func supported() -> Bool { true }
 
-    /// Registration.
-    ///
-    /// `method` NARROWS the sheet; it does not define it. Asking for a security
-    /// key issues only the security-key request, because the person said which
-    /// object they were holding. Every other method offers the platform request
-    /// AND the security-key request together, so the system sheet lists Face ID,
-    /// another device, and a security key, and the person picks.
-    ///
-    /// That last part is a fix, not a flourish. The FIRST founding key is minted
-    /// from the name screen, before a key list exists, so it carries the core's
-    /// default method — platform — and iOS was therefore offering exactly two
-    /// ways in: this device, or a QR to another phone. Somebody holding a
-    /// YubiKey could not start a wallet with it at all, on a wallet whose whole
-    /// design is that a key set can mix (founder-found 2026-08-26). Android had
-    /// no such gap: its default request carries no attachment constraint, so
-    /// Credential Manager listed security keys from the start.
-    ///
-    /// `Hybrid` never arrives as a method — the key screen offers it as
-    /// present-and-unavailable rather than issuing a ceremony no transport can
-    /// run, because on iOS the QR flow is the SYSTEM's to offer inside the
-    /// platform sheet, not ours to request.
+    /// The person's words for a corpus key — the sentences said here. Set
+    /// by the app; the key itself until then.
+    var words: (String) -> String = { $0 }
+
+    /// Spec 110 D2, D14, B14: a key made IN THE APP — only in Recovery mode,
+    /// for its `rpId`, through the core's own authenticator: on a phone by
+    /// hybrid, or on a security key over USB-C. Never the system's passkey
+    /// API, and never "This device": the system needs a file the domain
+    /// serves, and recovery is for a domain that does not serve.
     func register(
         name: String,
         excludeCredentialIds: [String],
-        method: KeyMethod
+        method: KeyMethod,
+        rpId: String
     ) async throws -> Registration {
-        // The app-owned CCID path is the security-key route FIRST. The person
-        // chose "USB security key", and our implementation is the point of
-        // that choice: the key's own PIN/fingerprint, no Apple service, no
-        // domain association (founder direction 2026-08-27). When no card is
-        // plugged in it prompts to plug one in.
-        //
-        // It hands over to the system's security-key provider only where it
-        // cannot work: a Lightning iPhone (that sheet waited for ever), a key
-        // that does not answer FIDO over CCID, or the person's own "Use
-        // Apple's security-key sheet". The request below is then the
-        // security-key one alone — same ES256, resident key, verification.
-        if method == .securityKey, let smartCard {
+        switch method {
+        case .hybrid:
+            guard let hybrid else { throw unavailable() }
+            return try await hybrid.register(name: name, excludeCredentialIds: excludeCredentialIds, rpId: rpId)
+        case .securityKey:
+            guard let smartCard else { throw unavailable() }
             do {
-                return try await smartCard.register(name: name, excludeCredentialIds: excludeCredentialIds)
+                return try await smartCard.register(name: name, excludeCredentialIds: excludeCredentialIds, rpId: rpId)
             } catch is SmartCardCtapCeremony.SystemSheetFallback {
-                // Fall through to the system sheet.
+                throw usbOnly()
             }
+        case .platform:
+            throw PasskeyFailure(kind: .notSupported, message: words(Self.recoveryKeysKey))
         }
-        // The scan method mints the key on the OTHER phone over OUR caBLE —
-        // BLE-only capable, unlike the QR inside the system sheet.
-        if method == .hybrid, let hybrid {
-            return try await hybrid.register(name: name, excludeCredentialIds: excludeCredentialIds)
-        }
-
-        let relyingPartyId = try platformRelyingParty()
-        let challenge = Self.random(32)
-        let userId = Data(Self.encodeUserHandle(name).utf8)
-        let excluded = try excludeCredentialIds.map { hex in
-            ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: try fromHex(s: hex))
-        }
-
-        var requests: [ASAuthorizationRequest] = []
-
-        if method != .securityKey {
-            let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-                relyingPartyIdentifier: relyingPartyId
-            )
-            let platformRequest = provider.createCredentialRegistrationRequest(
-                challenge: challenge,
-                name: name,
-                userID: userId
-            )
-            // The reason this feature raised the deployment target to 17.4
-            // (research D6): a multi-key wallet registers each founding key
-            // separately, and the provider must refuse to silently REPLACE an
-            // earlier one — the Safe address depends on every key in the set.
-            platformRequest.excludedCredentials = excluded
-            requests.append(platformRequest)
-        }
-
-        do {
-            let provider = ASAuthorizationSecurityKeyPublicKeyCredentialProvider(
-                relyingPartyIdentifier: relyingPartyId
-            )
-            let securityKeyRequest = provider.createCredentialRegistrationRequest(
-                challenge: challenge,
-                displayName: name,
-                name: name,
-                userID: userId
-            )
-            // ES256 (P-256) ONLY, deliberately without an RS256 fallback. The
-            // on-chain verifier is the RIP-7212 P-256 precompile and
-            // two-signature recovery is ECDSA math, so an RSA credential can
-            // never become a working wallet: it would pass creation and then die
-            // during key extraction — after minting an orphan passkey on the
-            // person's key.
-            securityKeyRequest.credentialParameters = [
-                ASAuthorizationPublicKeyCredentialParameters(algorithm: .ES256)
-            ]
-            // Discoverable, or the credential never appears in the picker and
-            // the wallet dies with this device (issue #1).
-            securityKeyRequest.residentKeyPreference = .required
-            securityKeyRequest.userVerificationPreference = .required
-            securityKeyRequest.attestationPreference = .direct
-            securityKeyRequest.excludedCredentials = try excludeCredentialIds.map { hex in
-                ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor(
-                    credentialID: try fromHex(s: hex),
-                    transports: ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport.allSupported
-                )
-            }
-            requests.append(securityKeyRequest)
-        }
-
-        let authorization = try await perform(requests)
-
-        guard let credential = authorization.credential
-            as? ASAuthorizationPublicKeyCredentialRegistration
-        else {
-            throw PasskeyFailure(kind: .other, message: "No credential returned")
-        }
-        guard let attestation = credential.rawAttestationObject else {
-            throw PasskeyFailure(kind: .other, message: "The authenticator returned no attestation")
-        }
-
-        // What the person actually used, not what was asked for. With both
-        // requests on the sheet the two can differ — that is the point of
-        // offering both — and a row labelled from the REQUEST would call a
-        // YubiKey "this device".
-        let usedSecurityKey =
-            credential is ASAuthorizationSecurityKeyPublicKeyCredentialRegistration
-        return Registration(
-            credentialIdHex: toHex(data: credential.credentialID, prefixed: false),
-            attestationObjectHex: toHex(data: attestation, prefixed: false),
-            clientDataJsonHex: toHex(data: credential.rawClientDataJSON, prefixed: false),
-            authenticatorAttachment: usedSecurityKey ? "cross-platform" : "platform",
-            transports: usedSecurityKey ? "usb,nfc" : "internal,hybrid"
-        )
     }
 
-    /// Which way an assertion goes. **The METHOD decides; transports are only
-    /// the allow-list's hint** — the rule Android keeps (2026-09-26), so the two
-    /// phones send the same route down the same path.
+    /// Which way an assertion goes in the app. **The METHOD decides;
+    /// transports are only the allow-list's hint.**
     enum AssertionPath: Equatable {
-        /// OUR caBLE initiator — the scan method.
+        /// OUR caBLE initiator — the scan method, and (B14) a key that lives on
+        /// this device, asked from the phone the same passkey is on.
         case hybrid
         /// The app-owned CCID path to a security key.
         case securityKey
-        /// The system sheet: the platform request, and the security-key
-        /// request beside it unless the key is known to live on a phone.
-        case system(offersSecurityKey: Bool)
     }
 
     private static let removableTransports: Set<String> = ["usb", "nfc", "ble"]
@@ -424,177 +296,60 @@ final class PasskeyExecutor: NSObject {
 
     /// Does the credential live ONLY on something the person has to present —
     /// a USB stick, an NFC card — and nowhere a vault can be consulted?
-    ///
-    /// A list that also names `internal` or `hybrid` does not: a sign-in route
-    /// names the method's own transports AND where the sign-in found the key,
-    /// so "This device" answered by a key on the desk reads
-    /// `internal,usb,nfc,ble,hybrid`. The system sheet reaches that key with
-    /// every hint and offers the security key itself (NFC included); the
-    /// app-owned USB path could only ask for it to be plugged in.
     static func onlyPresented(_ transports: String) -> Bool {
         let hints = Set(tokens(transports))
         return !hints.isDisjoint(with: removableTransports) && hints.isDisjoint(with: ["internal", "hybrid"])
     }
 
-    /// Whether the system sheet offers the security-key request beside the
-    /// platform one. Only a key known NOT to be removable goes without it — an
-    /// unknown set still offers both, which is what a mixed founding set needs.
-    private static func offersSecurityKey(_ transports: String) -> Bool {
-        let hints = Set(tokens(transports))
-        return hints.isEmpty || !hints.isDisjoint(with: removableTransports)
-    }
-
     static func assertionPath(transports: String, method: KeyMethod) -> AssertionPath {
-        // THE METHOD OUTRANKS THE TRANSPORT HINTS. A caBLE credential is
-        // cross-platform, so its recovery proof arrives carrying the WIDE hint
-        // set ("usb,nfc,ble,hybrid") — with the removable branch first, a person
-        // who had just signed in by scanning a QR was told to plug in a USB
-        // security key they never owned (device-found 2026-08-28). The scan
-        // method reaches the credential on the OTHER phone over OUR caBLE.
+        // The method outranks the hints: a caBLE credential carries the wide
+        // hint set, and a person who signed in by scanning was once told to
+        // plug in a security key they never owned (2026-08-28).
         if method == .hybrid { return .hybrid }
-        // A person who chose the hardware key, or a credential that is only
-        // ever presented, takes the app-owned CCID path first (founder
-        // direction 2026-08-27); when no card is present it prompts to plug
-        // one in, and that path hands over to the system's security-key
-        // provider where it cannot reach the key (`assert`).
         if method == .securityKey || onlyPresented(transports) { return .securityKey }
-        return .system(offersSecurityKey: offersSecurityKey(transports))
+        // A passkey on this device: the system's own API is not ours to use
+        // (D2), so it is asked from the phone the same passkey is on (B14).
+        return .hybrid
     }
 
-    /// An assertion. `credentialIdHex` pins it to one credential; `nil` is the
-    /// "who are you?" ceremony sign-in starts with.
-    /// - Parameter transports: WHERE the credential lives — the route's list,
-    ///   or what its authenticator reported at registration (`hybrid,internal`,
-    ///   `usb,nfc`, …), or empty when unknown. It is the allow-list's hint; the
-    ///   method picks the path (`assertionPath`).
+    /// An assertion IN THE APP — only in Recovery mode, for its `rpId`, by
+    /// the core's own authenticator. `credentialIdHex` pins it to one
+    /// credential; `nil` is the "who are you?" ceremony sign-in starts with.
     func assert(
         challenge: Data,
         credentialIdHex: String?,
         transports: String = "",
         method: KeyMethod = .platform,
-        deadlineMs: Double? = nil
+        rpId: String
     ) async throws -> Assertion {
-        var securityKeyOnly = false
         switch Self.assertionPath(transports: transports, method: method) {
         case .hybrid:
-            if let hybrid {
-                return try await hybrid.assert(challenge: challenge, credentialIdHex: credentialIdHex)
-            }
+            guard let hybrid else { throw unavailable() }
+            return try await hybrid.assert(challenge: challenge, credentialIdHex: credentialIdHex, rpId: rpId)
         case .securityKey:
-            if let smartCard {
-                do {
-                    return try await smartCard.assert(challenge: challenge, credentialIdHex: credentialIdHex)
-                } catch is SmartCardCtapCeremony.SystemSheetFallback {
-                    // The app-owned path cannot reach this key (a Lightning
-                    // iPhone, NFC, firmware below 5.8, or the person asked):
-                    // Apple's security-key sheet, and only it — the person
-                    // said which object they are holding.
-                    securityKeyOnly = true
-                }
+            guard let smartCard else { throw unavailable() }
+            do {
+                return try await smartCard.assert(challenge: challenge, credentialIdHex: credentialIdHex, rpId: rpId)
+            } catch is SmartCardCtapCeremony.SystemSheetFallback {
+                throw usbOnly()
             }
-        case .system:
-            break
         }
-        let requests = try systemRequests(
-            challenge: challenge, credentialIdHex: credentialIdHex, transports: transports,
-            securityKeyOnly: securityKeyOnly
-        )
-        let authorization = try await perform(requests, deadlineMs: deadlineMs)
-
-        guard let credential = authorization.credential
-            as? ASAuthorizationPublicKeyCredentialAssertion
-        else {
-            throw PasskeyFailure(kind: .other, message: "No credential returned")
-        }
-
-        return Assertion(
-            credentialIdHex: toHex(data: credential.credentialID, prefixed: false),
-            // `signatureDerHex`, not `signatureHex`: the platform hands back a
-            // DER signature and the core normalises it (including low-S) itself.
-            // Naming it otherwise would invite a shell to "helpfully" convert.
-            signatureDerHex: toHex(data: credential.signature, prefixed: false),
-            authenticatorDataHex: toHex(data: credential.rawAuthenticatorData, prefixed: false),
-            clientDataJsonHex: toHex(data: credential.rawClientDataJSON, prefixed: false),
-            // Absent, not empty: no user handle is a different fact from an
-            // empty one, and the core's name resolution branches on it.
-            userIdHex: credential.userID.flatMap { $0.isEmpty ? nil : toHex(data: $0, prefixed: false) },
-            authenticatorAttachment: credential is ASAuthorizationSecurityKeyPublicKeyCredentialAssertion
-                ? "cross-platform"
-                : "platform"
-        )
     }
 
-    /// The system sheet's requests, pinned to `credentialIdHex` when there is
-    /// one: the platform request (this phone, or a nearby one over the system's
-    /// own hybrid), and the security-key request ALONGSIDE it — not instead of
-    /// it — naming every removable cable the route lists. A wallet whose
-    /// founding set mixes a phone passkey and a hardware key has to be able to
-    /// sign with whichever is at hand, and the person picks in the sheet.
-    ///
-    /// `securityKeyOnly` is the security-key method handed over from the
-    /// app-owned path: the security-key request alone, whatever the hints say.
-    func systemRequests(
-        challenge: Data, credentialIdHex: String?, transports: String, securityKeyOnly: Bool = false
-    ) throws -> [ASAuthorizationRequest] {
-        let relyingPartyId = try platformRelyingParty()
-        var requests: [ASAuthorizationRequest] = []
-        if !securityKeyOnly {
-            let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-                relyingPartyIdentifier: relyingPartyId
-            )
-            let request = provider.createCredentialAssertionRequest(challenge: challenge)
-            request.userVerificationPreference = .required
-            if let credentialIdHex {
-                request.allowedCredentials = [
-                    ASAuthorizationPlatformPublicKeyCredentialDescriptor(
-                        credentialID: try fromHex(s: credentialIdHex)
-                    )
-                ]
-            }
-            requests.append(request)
-            guard Self.offersSecurityKey(transports) else { return requests }
-        }
-        let securityKeyProvider = ASAuthorizationSecurityKeyPublicKeyCredentialProvider(
-            relyingPartyIdentifier: relyingPartyId
-        )
-        let securityKeyRequest = securityKeyProvider.createCredentialAssertionRequest(
-            challenge: challenge
-        )
-        securityKeyRequest.userVerificationPreference = .required
-        if let credentialIdHex {
-            securityKeyRequest.allowedCredentials = [
-                ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor(
-                    credentialID: try fromHex(s: credentialIdHex),
-                    // Handed over because USB did not reach it: every cable
-                    // the system knows, NFC and Lightning among them.
-                    transports: securityKeyOnly
-                        ? ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport.allSupported
-                        : Self.securityKeyTransports(transports)
-                )
-            ]
-        }
-        requests.append(securityKeyRequest)
-        return requests
+    /// The corpus key of "In recovery mode, sign with a phone or a security
+    /// key." — "This device" is refused with it (B14).
+    static let recoveryKeysKey = "componentsUi.signing.signthis.recoveryKeys"
+
+    /// A key the app-owned USB path cannot reach — a Lightning iPhone, an NFC
+    /// key, firmware below 5.8. Apple's security-key sheet is the system's
+    /// passkey API, which recovery cannot use.
+    private func usbOnly() -> PasskeyFailure {
+        PasskeyFailure(kind: .notSupported, message: words("componentsUi.signing.signthis.recoveryUsbOnly"))
     }
 
-    /// The cables a security-key entry names: the route's, in its order, or
-    /// every supported one when it names none. A credential known to live on a
-    /// security key should say which cable.
-    private static func securityKeyTransports(
-        _ transports: String
-    ) -> [ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport] {
-        let mapped: [ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport] =
-            tokens(transports).compactMap { hint in
-                switch hint {
-                case "usb": return .usb
-                case "nfc": return .nfc
-                case "ble": return .bluetooth
-                default: return nil
-                }
-            }
-        return mapped.isEmpty
-            ? ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport.allSupported
-            : mapped
+    /// No screen to run the ceremony's prompts on (previews, the gallery).
+    private func unavailable() -> PasskeyFailure {
+        PasskeyFailure(kind: .notSupported, message: words(SignThisEnd.unavailable.key))
     }
 
     static func random(_ count: Int) -> Data {
@@ -618,70 +373,9 @@ final class PasskeyExecutor: NSObject {
         "\(name)\u{0}\(UUID().uuidString)"
     }
 
-    // MARK: - The delegate bridge
-
-    /// - Parameter deadlineMs: the prompt's own deadline (send-11) — the
-    ///   signing prompt's is the core's (`passkey_sign_timeout_ms`). The
-    ///   system sheet takes no timeout on iOS, so the prompt is cancelled
-    ///   here when it runs out, and ends as a cancel AT the deadline: what
-    ///   `passkey_ceremony_end` reads as timed out. `nil`: no deadline (the
-    ///   sign-in and create ceremonies, as before).
-    private func perform(
-        _ requests: [ASAuthorizationRequest], deadlineMs: Double? = nil
-    ) async throws -> ASAuthorization {
-        try await withCheckedThrowingContinuation { continuation in
-            // A previous request is abandoned rather than left dangling: the
-            // system refuses a second concurrent ceremony, which would surface
-            // as a spurious failure on a flow the person did not cancel.
-            self.continuation?.resume(
-                throwing: PasskeyFailure(kind: .cancelled, message: "Superseded by a newer request")
-            )
-            self.continuation = continuation
-
-            let controller = ASAuthorizationController(authorizationRequests: requests)
-            controller.delegate = self
-            controller.presentationContextProvider = self
-            self.controller = controller
-            controller.performRequests()
-            if let deadlineMs, deadlineMs.isFinite, deadlineMs > 0 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + deadlineMs / 1000) { [weak self, weak controller] in
-                    MainActor.assumeIsolated {
-                        // Only the prompt this deadline was set for: one that
-                        // ended, or a newer one, is not touched.
-                        guard let self, let controller, self.controller === controller else { return }
-                        controller.cancel()
-                        self.finish(.failure(
-                            PasskeyFailure(kind: .cancelled, message: "The passkey prompt timed out")
-                        ))
-                    }
-                }
-            }
-        }
-    }
-
-    private func finish(_ result: Result<ASAuthorization, Error>) {
-        guard let continuation else { return }
-        self.continuation = nil
-        self.controller = nil
-        continuation.resume(with: result)
-    }
 }
 
-extension PasskeyExecutor: ASAuthorizationControllerDelegate {
-    func authorizationController(
-        controller: ASAuthorizationController,
-        didCompleteWithAuthorization authorization: ASAuthorization
-    ) {
-        finish(.success(authorization))
-    }
-
-    func authorizationController(
-        controller: ASAuthorizationController,
-        didCompleteWithError error: Error
-    ) {
-        finish(.failure(Self.classify(error)))
-    }
-
+extension PasskeyExecutor {
     /// The platform's error, in the core's vocabulary: its kind is the
     /// core's reading of the error's facts (`passkey_error_words`, real-device
     /// S3 — one rule on every platform), and the facts ride along so the
@@ -692,23 +386,5 @@ extension PasskeyExecutor: ASAuthorizationControllerDelegate {
         let kind = FailureKind(rawValue: facts.words.failure) ?? .other
         let message = kind == .cancelled ? "User cancelled the operation" : facts.message
         return PasskeyFailure(kind: kind, message: message, facts: facts)
-    }
-}
-
-extension PasskeyExecutor: ASAuthorizationControllerPresentationContextProviding {
-    /// The anchor the system sheet attaches to.
-    ///
-    /// The KEY WINDOW of the foreground active scene, resolved at call time
-    /// rather than captured at construction: a window held from `init` is the
-    /// wrong one after a scene change, and the sheet then presents over nothing
-    /// or not at all.
-    func presentationAnchor(for session: ASAuthorizationController) -> ASPresentationAnchor {
-        let scenes = UIApplication.shared.connectedScenes
-        let window = scenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }?
-            .windows
-            .first { $0.isKeyWindow }
-        return window ?? ASPresentationAnchor()
     }
 }

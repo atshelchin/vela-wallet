@@ -370,37 +370,18 @@ struct RelyingPartyTests {
         #expect(PasskeyRelyingParty.configuredDomain([PasskeyRelyingParty.infoKey: "vela-test.example"]) == "vela-test.example")
     }
 
-    /// The system sheet's requests are made for the core's relying party;
-    /// with none, the ceremony fails with the core's sentence before any
-    /// request is made.
-    @Test func theCeremonyAsksForTheCoresPartyOrFailsInItsWords() async throws {
-        let challenge = Data(repeating: 7, count: 32)
-        let device = PasskeyExecutor(relyingParty: .success("vela-test.example"))
-        let requests = try device.systemRequests(challenge: challenge, credentialIdHex: nil, transports: "")
-        #expect(!requests.isEmpty)
-        for request in requests {
-            if let platform = request as? ASAuthorizationPlatformPublicKeyCredentialAssertionRequest {
-                #expect(platform.relyingPartyIdentifier == "vela-test.example")
-            } else if let key = request as? ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest {
-                #expect(key.relyingPartyIdentifier == "vela-test.example")
-            }
-        }
-
-        let sentence = "This test build has no passkey domain."
-        let unset = PasskeyExecutor(relyingParty: .failure(.init(message: sentence)))
-        #expect(unset.relyingPartyId == "")
+    /// Spec 110 D2: no system passkey request is made at all — whatever
+    /// this build's relying party, every ceremony runs on SignThis, or in
+    /// Recovery mode on the core's own authenticator for the recovery rpId.
+    /// "This device" makes no key in the app.
+    @Test func noCeremonyAsksTheSystem() async throws {
+        let unset = PasskeyExecutor(relyingParty: .failure(.init(message: "no domain")))
+        #expect(unset.supported(), "SignThis needs no system passkey service")
         do {
-            _ = try unset.systemRequests(challenge: challenge, credentialIdHex: nil, transports: "")
-            Issue.record("no request may be made without a relying party")
+            _ = try await unset.register(name: "Mine", excludeCredentialIds: [], method: .platform, rpId: "getvela.app")
+            Issue.record("a key was made on this device in the app")
         } catch let failure as PasskeyFailure {
-            #expect(failure.message == sentence)
             #expect(failure.kind == .notSupported)
-        }
-        do {
-            _ = try await unset.register(name: "Mine", excludeCredentialIds: [], method: .platform)
-            Issue.record("no registration may be asked without a relying party")
-        } catch let failure as PasskeyFailure {
-            #expect(failure.message == sentence)
         }
     }
 }

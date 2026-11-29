@@ -257,6 +257,9 @@ struct RootView: View {
     /// domain and venue (`signingPlan`), for "Where you review and sign" and
     /// the keys block's domain line.
     @State private var signingPlan: (address: String, plan: SigningPlanWire?)?
+    /// Spec 110: the active account's own sends go to SignThis — the send
+    /// confirm is the short sheet, its button "Continue in SignThis".
+    @State private var sendSignThis = false
     /// Bumped whenever a create or sign-in finishes. Signing in to the SAME
     /// account with another key changes which key it signs with (and so which
     /// row the keys list marks) without changing the address the keys walk is
@@ -515,6 +518,13 @@ struct RootView: View {
             .task {
                 if let link = DevLaunchInputs.launchLink { openLink(link) }
             }
+            // Spec 110's live proof (`VELA_SIGNTHIS_PROBE`): one signature or
+            // ceremony through the functions the screens end in.
+            .task {
+                await SignThisProbe.runIfAsked(
+                    spine: graph.spine, signer: graph.spine.signThis, accounts: graph.accounts
+                )
+            }
         #endif
     }
 
@@ -770,6 +780,10 @@ struct RootView: View {
         // callback nothing is waiting for is dropped here in silence. Every
         // other URL is routed exactly as before.
         if TrustedSignerCallbacks.deliver(url) { return }
+        // Spec 110: SignThis's answer (`signthis-vela://sign-result?r=…`) —
+        // an event for a request that is waiting, dropped in silence when
+        // none is, never a navigation.
+        if SignThisAnswers.shared.deliver(url) { return }
         // Native parity N-I3: every link the app claims, read by the core
         // (`AppLink`) — a door, a payment, a multisig link.
         switch AppLink.read(url) {
@@ -992,6 +1006,12 @@ struct RootView: View {
         case .handoff:
             #if DEBUG
             HandoffGalleryScreen(loc: loc, state: PageOverride.state ?? "sheet")
+            #else
+            EmptyView()
+            #endif
+        case .signthis:
+            #if DEBUG
+            SignThisGalleryScreen(loc: loc, state: PageOverride.state ?? "tx")
             #else
             EmptyView()
             #endif
@@ -3113,6 +3133,13 @@ struct RootView: View {
                     live.handoff = handoff
                     live.cta = loc.t("componentsUi.signing.openSigner")
                 }
+                // Spec 110 B11: the send confirm is the short sheet — its own
+                // figures and choices, and one button that opens SignThis; a
+                // check that did not pass is said in the button's place.
+                if sendSignThis, sendHandoff == nil {
+                    live.signthisGate = SignThisGateModel.of(.shared, loc: loc)
+                    live.cta = loc.t("componentsUi.signing.signthis.open")
+                }
                 model.base = .sendConfirm(live)
             }
             // The fee session's coins — or, before it has said anything, the
@@ -3655,6 +3682,10 @@ struct RootView: View {
             handoffKeyLabel: live?.venueKeyLabel,
             handoffLine: live?.venuePage.map { SignerPageChecks.shared.line(for: $0) },
             handoffPageName: live?.venuePage.flatMap(savedPageName),
+            signthis: live?.signthisRoute ?? false,
+            signthisGate: (live?.signthisRoute ?? false) ? SignThisGateModel.of(.shared, loc: loc) : nil,
+            recoveryRpId: live?.recoveryRpId,
+            signthisBack: live?.recoveryRpId != nil && SignThisChecks.shared.answersAgain,
             networks: walletNetworks,
             // cs-14: a fetched description names the descriptor service —
             // the person's chain-data endpoint, else Vela's.
@@ -3997,6 +4028,7 @@ struct RootView: View {
             // …and, for an account that signs on a page, the core's ruling on
             // that page: nothing opens unchecked (spec 102 R6).
             return SendLive.confirmCtaDisabled(view) || sendHandoff.map { !$0.opens } ?? false
+                || (sendSignThis && sendHandoff == nil && !SignThisChecks.shared.opensNow)
         default: return false
         }
     }
@@ -4389,7 +4421,7 @@ struct RootView: View {
             primeSigningPages()
         }
         .task(id: session.view.address) { await checkEthereumBackup() }
-        .task(id: "\(session.view.address)#\(signInEpoch)") {
+        .task(id: "\(session.view.address)#\(signInEpoch)#\(RecoveryMode.shared.rpId ?? "")") {
             await readSigningPlan()
             await readWalletKeys()
         }
@@ -4556,9 +4588,21 @@ struct RootView: View {
     private func readSigningPlan() async {
         let address = session.view.address
         guard !address.isEmpty else { return }
-        let plan = await sendAccountPort.accountJson(of: address).flatMap(SigningPlanWire.of(accountJson:))
+        let json = await sendAccountPort.accountJson(of: address)
+        let plan = json.flatMap(SigningPlanWire.of(accountJson:))
         signingPlan = (address, plan)
         if let page = plan?.venue.pageUrl { SignerPageChecks.shared.prime(page) }
+        // Spec 110: where the wallet's own send goes (`""`), as the spine will
+        // route it — and, for SignThis, the page's check starts now.
+        let route = ParallelSpaceHook.isActive
+            ? nil
+            : json.flatMap { SigningRouteWire.native(accountJson: $0, method: "", recovery: RecoveryMode.shared.stored) }
+        if case .signthis = route {
+            sendSignThis = true
+            SignThisChecks.shared.prime()
+        } else {
+            sendSignThis = false
+        }
     }
 
     /// The send confirm's hand-off (spec 102), for the active account.
@@ -5108,7 +5152,6 @@ struct RootView: View {
         } else if onboarding.pendingInsertKey != nil {
             UsbInsertKeySheet(
                 loc: loc,
-                onUseSystemSheet: { onboarding.answerInsertKey(.useSystemSheet) },
                 onCancel: { onboarding.answerInsertKey(.cancelled) }
             )
                 .themed(scheme)
@@ -5223,6 +5266,8 @@ enum PageOverride {
         case settings, settingsLive, settingsGallery, explore, signing
         /// Spec 102's hand-off boards (`HandoffGalleryScreen`).
         case handoff
+        /// Spec 110's boards (`SignThisGalleryScreen`).
+        case signthis
         /// PR 2's boards (`CorrectnessGalleryScreen`).
         case correctness
         /// PR 3's boards (`UIBatchGalleryScreen`).
@@ -5254,6 +5299,7 @@ enum PageOverride {
         case "explore": .explore
         case "signing": .signing
         case "handoff": .handoff
+        case "signthis": .signthis
         case "pr2": .correctness
         case "pr3": .uiBatch
         case "pr3b": .integration

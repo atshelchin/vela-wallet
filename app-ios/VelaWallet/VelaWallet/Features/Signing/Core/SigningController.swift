@@ -280,6 +280,13 @@ final class SigningController {
     /// from the plan the spine signs by.
     private(set) var venuePlan: SigningPlanWire?
     var trustedSignerRoute: Bool { venuePage != nil }
+    /// Spec 110: where this request goes, the core's native route, read when
+    /// the sheet opens (the mode and its rpId are fixed for the request).
+    private(set) var venueRoute: SigningRouteWire?
+    /// The short sheet: this request goes to SignThis.
+    var signthisRoute: Bool { if case .signthis = venueRoute { return true } else { return false } }
+    /// Recovery mode's rpId, when this request is signed in the app for it.
+    var recoveryRpId: String? { if case .recovery(let rpId) = venueRoute { return rpId } else { return nil } }
     /// The page, when the venue is one.
     var venuePage: String? { venuePlan?.venue.pageUrl }
     /// "Confirm with …" — the plan's own name for the key (D-17).
@@ -530,10 +537,20 @@ final class SigningController {
         request = incoming
         let nowMs = Date().timeIntervalSince1970 * 1000
         venuePlan = nil
+        venueRoute = nil
         Task { [weak self, spine, wallet] in
             let plan = await spine.plan(account: wallet.address)
+            let route = await spine.route(account: wallet.address, method: incoming.method)
             guard let self, self.request == incoming else { return }
             self.venuePlan = plan
+            self.venueRoute = route
+            // Spec 110: "The fetch-and-hash check of the page starts when the
+            // sheet opens" — and, in Recovery mode, it is what says SignThis
+            // is back.
+            switch route {
+            case .signthis, .recovery: SignThisChecks.shared.prime()
+            default: break
+            }
             // The card's line: checked now, unless a fresh ruling stands.
             if let page = plan?.venue.pageUrl { SignerPageChecks.shared.prime(page) }
         }

@@ -980,6 +980,9 @@ struct SendConfirmModel {
     /// Spec 102: this account reviews and signs on a trusted page — the
     /// page, the key, its integrity line — and the CTA goes there.
     var handoff: HandoffCardModel? = nil
+    /// Spec 110: the wallet's own send goes to SignThis — the CTA opens it,
+    /// and a check that did not pass is said in its place.
+    var signthisGate: SignThisGateModel? = nil
     /// PR 2 §3: the confirm is held while this account's previous
     /// transaction on this network is in flight — the core's one line, drawn
     /// under the held CTA for as long as it holds, whatever the fee says.

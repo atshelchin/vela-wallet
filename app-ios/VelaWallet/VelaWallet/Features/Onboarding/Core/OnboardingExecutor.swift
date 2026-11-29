@@ -82,6 +82,10 @@ final class OnboardingExecutor {
     /// `nil` on a surface with no screen to open a page on (previews, the
     /// gallery), where an operation naming a page fails closed.
     private let trustedSigner: TrustedSignerCeremonyPort?
+    /// Spec 110: SignThis, where every `getvela.app` ceremony runs. `nil` on
+    /// a surface with no screen (previews, the gallery): such a ceremony
+    /// fails closed.
+    private let signThis: SignThisPort?
     /// The wallet the page's card names.
     private let walletName: () -> String
     /// The person's words for a corpus key — the one sentence this file says
@@ -94,6 +98,7 @@ final class OnboardingExecutor {
         store: AccountStore,
         deps: OnboardingExecutorDeps,
         trustedSigner: TrustedSignerCeremonyPort? = nil,
+        signThis: SignThisPort? = nil,
         walletName: @escaping () -> String = { "" },
         words: @escaping (String) -> String = { $0 }
     ) {
@@ -102,6 +107,7 @@ final class OnboardingExecutor {
         self.store = store
         self.deps = deps
         self.trustedSigner = trustedSigner
+        self.signThis = signThis
         self.walletName = walletName
         self.words = words
     }
@@ -122,13 +128,14 @@ final class OnboardingExecutor {
             return ["type": "passkey_support", "supported": passkey.supported()]
 
         case "register_passkey":
-            if let answer = try await onTheTrustedSigner(operation) {
+            if let answer = try await elsewhere(operation) {
                 return ["type": "passkey_registered", "registration": answer, "now_iso": Self.nowISO()]
             }
             let registration = try await passkey.register(
                 name: operation["name"] as? String ?? "",
                 excludeCredentialIds: operation["exclude_credential_ids"] as? [String] ?? [],
-                method: KeyMethod(rawValue: operation["method"] as? String ?? "") ?? .platform
+                method: KeyMethod(rawValue: operation["method"] as? String ?? "") ?? .platform,
+                rpId: try Self.inVela(operation)
             )
             return [
                 "type": "passkey_registered",
@@ -143,7 +150,7 @@ final class OnboardingExecutor {
             ]
 
         case "sign_proof":
-            if let answer = try await onTheTrustedSigner(operation) {
+            if let answer = try await elsewhere(operation) {
                 return ["type": "proof_signed", "assertion": answer, "now_iso": Self.nowISO()]
             }
             let assertion = try await passkey.assert(
@@ -152,7 +159,8 @@ final class OnboardingExecutor {
                 transports: operation["transports"] as? String ?? "",
                 // The route the person signed in with. Recovery's second
                 // signature over caBLE goes back to the same phone.
-                method: KeyMethod(rawValue: operation["method"] as? String ?? "") ?? .platform
+                method: KeyMethod(rawValue: operation["method"] as? String ?? "") ?? .platform,
+                rpId: try Self.inVela(operation)
             )
             return ["type": "proof_signed", "assertion": assertion.wire, "now_iso": Self.nowISO()]
 
@@ -188,7 +196,7 @@ final class OnboardingExecutor {
             let groupPublicKey = operation["group_public_key_hex"] as? String ?? ""
             let publicKey = operation["public_key_hex"] as? String ?? ""
             let attestation = operation["attestation_hex"] as? String ?? ""
-            let rpId = trustedSignerRegistryRpId(signerOrigin: Self.page(of: operation)) ?? passkey.relyingPartyId
+            let rpId = trustedSignerRegistryRpId(signerOrigin: Self.page(of: operation)) ?? Self.walletRpId(operation)
             let challenge = try await Self.bounded(seconds: Self.indexAskSeconds) {
                 try await registry.memberChallenge(
                     groupPublicKey: groupPublicKey, publicKey: publicKey,
@@ -198,7 +206,7 @@ final class OnboardingExecutor {
             // Spec 075: the page fetches its own challenge for the same
             // inputs and the core demands the two be EQUAL — which is why
             // the bytes the wallet fetched ride along.
-            if let answer = try await onTheTrustedSigner(
+            if let answer = try await elsewhere(
                 operation, memberChallenge: try fromHex(s: Self.stripHex(challenge))
             ) {
                 return ["type": "member_proof_signed", "proof": try Self.memberProof(answer)]
@@ -209,7 +217,8 @@ final class OnboardingExecutor {
                 transports: operation["transports"] as? String ?? "",
                 // The route that minted this key confirms it — a key created on
                 // a phone over caBLE is confirmed on that phone.
-                method: KeyMethod(rawValue: operation["method"] as? String ?? "") ?? .platform
+                method: KeyMethod(rawValue: operation["method"] as? String ?? "") ?? .platform,
+                rpId: try Self.inVela(operation)
             )
             return ["type": "member_proof_signed", "proof": try Self.memberProof(assertion)]
 
@@ -220,13 +229,14 @@ final class OnboardingExecutor {
             return ["type": "legacy_name", "name": name ?? NSNull()]
 
         case "authenticate_passkey":
-            if let answer = try await onTheTrustedSigner(operation) {
+            if let answer = try await elsewhere(operation) {
                 return ["type": "passkey_authenticated", "assertion": answer, "now_iso": Self.nowISO()]
             }
             let assertion = try await passkey.assert(
                 challenge: PasskeyExecutor.random(Self.challengeBytes),
                 credentialIdHex: nil,
-                method: KeyMethod(rawValue: operation["method"] as? String ?? "") ?? .platform
+                method: KeyMethod(rawValue: operation["method"] as? String ?? "") ?? .platform,
+                rpId: try Self.inVela(operation)
             )
             return [
                 "type": "passkey_authenticated",
@@ -348,7 +358,7 @@ final class OnboardingExecutor {
         // publish names the page its keys live on (`page`, R3), and the
         // unit's party is that page's domain — the wallet's own otherwise.
         let page = Self.page(of: operation)
-        let unitRpId = trustedSignerRegistryRpId(signerOrigin: page) ?? passkey.relyingPartyId
+        let unitRpId = trustedSignerRegistryRpId(signerOrigin: page) ?? Self.walletRpId(operation)
         let challenge = try await registry.groupChallenge(
             metadataHex: metadataHex,
             groupPublicKey: groupPublicKey,
@@ -373,17 +383,19 @@ final class OnboardingExecutor {
             // A wallet on its own domain proves its members on its page — the
             // one the CORE named on this publish (`page`, R3) — never on a
             // platform sheet that cannot see the key.
-            if let answer = try await onTheTrustedSigner(
-                Self.memberProofOperation(member, groupPublicKey: groupPublicKey, method: method, page: page),
-                memberChallenge: bytes
-            ) {
+            let proofOperation = Self.memberProofOperation(
+                member, groupPublicKey: groupPublicKey, method: method, page: page,
+                rpId: operation["rp_id"] as? String
+            )
+            if let answer = try await elsewhere(proofOperation, memberChallenge: bytes) {
                 proven.append(ProvenMember(member: member, proof: try Self.memberProof(answer)))
                 continue
             }
             let assertion = try await passkey.assert(
                 challenge: bytes,
                 credentialIdHex: member.credentialIdHex,
-                method: method
+                method: method,
+                rpId: try Self.inVela(proofOperation)
             )
             proven.append(ProvenMember(member: member, proof: try Self.memberProof(assertion)))
         }
@@ -452,6 +464,74 @@ final class OnboardingExecutor {
         return ["type": "registry_published"]
     }
 
+    // MARK: - Spec 110: where a ceremony runs
+
+    /// Recovery mode's rpId, as the machine fixed it for this ceremony's flow
+    /// when it started (the operation's own `rp_id`, read by the core: only a
+    /// domain counts). `nil`: not in recovery, whatever the setting says now.
+    static func recoveryRpId(_ operation: [String: Any]) -> String? {
+        recoveryMode(stored: operation["rp_id"] as? String)
+    }
+
+    /// The rpId a unit with no page is filed under: Recovery mode's for a
+    /// wallet made or found in it, else SignThis's (`getvela.app`).
+    static func walletRpId(_ operation: [String: Any]) -> String {
+        recoveryRpId(operation) ?? signthisRpId()
+    }
+
+    /// The rpId the app's own authenticator names for `operation` — only in
+    /// Recovery mode. Anything else that reaches the app's own ceremony is
+    /// refused: a `getvela.app` ceremony runs on SignThis (D1, D2), never on
+    /// this app's passkey call.
+    static func inVela(_ operation: [String: Any]) throws -> String {
+        if let rpId = recoveryRpId(operation) { return rpId }
+        throw PasskeyFailure(kind: .notSupported, message: "This ceremony does not run in the app.")
+    }
+
+    /// Runs `operation` where the core routes it (`ceremony_route_native`):
+    /// on its page (a custom-domain wallet's, R3), or on SignThis's web
+    /// deployment. `nil` only in Recovery mode — the caller then runs it in
+    /// the app, for the rpId the flow fixed.
+    private func elsewhere(
+        _ operation: [String: Any], memberChallenge: Data? = nil
+    ) async throws -> [String: Any]? {
+        if Self.page(of: operation) != nil {
+            return try await onTheTrustedSigner(operation, memberChallenge: memberChallenge)
+        }
+        switch SigningRouteWire.ceremony(page: nil, recoveryRpId: Self.recoveryRpId(operation)) {
+        case .recovery:
+            return nil
+        case .signthis:
+            guard let signThis else {
+                throw PasskeyFailure(kind: .notSupported, message: words(SignThisEnd.unavailable.key))
+            }
+            let type = operation["type"] as? String ?? ""
+            let member = type == "sign_member_proof"
+            let deployment = member ? await registry.deployment() : nil
+            let memberKey = member
+                ? WalletKeyRecord(
+                    credentialId: operation["credential_id"] as? String ?? "",
+                    publicKeyHex: operation["public_key_hex"] as? String ?? ""
+                )
+                : nil
+            // The first key's name IS the wallet's name.
+            let name = type == "register_passkey" ? (operation["name"] as? String ?? "") : walletName()
+            let step = await signThis.ceremony(
+                operationJson: CoreJSON.string(operation), walletName: name,
+                registry: await registry.base(), deployment: deployment,
+                memberChallenge: memberChallenge, memberKey: memberKey
+            )
+            switch step {
+            case .registered(let json), .asserted(let json):
+                return try CoreJSON.object(json)
+            case .failed(let kind, let message):
+                throw PasskeyFailure(kind: kind, message: message ?? "")
+            }
+        default:
+            throw PasskeyFailure(kind: .notSupported, message: words(SignThisEnd.unavailable.key))
+        }
+    }
+
     // MARK: - Spec 102 R3: a ceremony on the wallet's own page
 
     /// Runs `operation` on its page when it names one, and answers the core's
@@ -515,7 +595,8 @@ final class OnboardingExecutor {
     /// one the wallet fetched. `method` is the place the publish names, which
     /// the page passes to the browser as hints.
     static func memberProofOperation(
-        _ member: PublishMember, groupPublicKey: String, method: KeyMethod, page: String?
+        _ member: PublishMember, groupPublicKey: String, method: KeyMethod, page: String?,
+        rpId: String? = nil
     ) -> [String: Any] {
         var operation: [String: Any] = [
             "type": "sign_member_proof",
@@ -527,6 +608,7 @@ final class OnboardingExecutor {
             "group_public_key_hex": groupPublicKey,
         ]
         if let page { operation["page"] = page }
+        if let rpId { operation["rp_id"] = rpId }
         return operation
     }
 

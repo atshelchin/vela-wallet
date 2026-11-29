@@ -102,24 +102,26 @@ final class SmartCardCtapCeremony {
         return await Self.firstValidCard(manager) != nil
     }
 
-    func register(name: String, excludeCredentialIds: [String]) async throws -> Registration {
+    func register(name: String, excludeCredentialIds: [String], rpId: String? = nil) async throws -> Registration {
         try await run { port, host in
             try ctapRegisterCcid(
                 port: port,
                 host: host,
                 name: name,
-                excludeCredentialIds: excludeCredentialIds
+                excludeCredentialIds: excludeCredentialIds,
+                rpId: rpId
             ).toRegistration()
         }
     }
 
-    func assert(challenge: Data, credentialIdHex: String?) async throws -> Assertion {
+    func assert(challenge: Data, credentialIdHex: String?, rpId: String? = nil) async throws -> Assertion {
         try await run { port, host in
             try ctapAssertCcid(
                 port: port,
                 host: host,
                 challenge: challenge,
-                credentialIdHex: credentialIdHex ?? ""
+                credentialIdHex: credentialIdHex ?? "",
+                rpId: rpId
             ).toAssertion()
         }
     }

@@ -485,17 +485,28 @@ struct FlowHost: View {
                         // A BUTTON — the same primary button the signing sheet
                         // confirms with since issue #461, so the two confirm
                         // screens are one control.
-                        VelaButton(title: m.cta, kind: .primary, haptic: .confirm) {
-                            if let onConfirm { onConfirm() } else { onNavigate(.sendReceipt) }
+                        if let gate = m.signthisGate, gate.failed != nil {
+                            // Spec 110: the page's check did not pass — what
+                            // failed, in place of the button, and "Try again".
+                            SignThisGate(model: gate, onRecoveryMode: SignThisRecoveryDoor.open) {}
+                        } else {
+                            VelaButton(title: m.cta, kind: .primary, loading: m.signthisGate?.checking ?? false,
+                                       haptic: .confirm) {
+                                if let onConfirm { onConfirm() } else { onNavigate(.sendReceipt) }
+                            }
+                            .disabled(sendCtaDisabled)
+                            .opacity(sendCtaDisabled ? Tokens.Opacity.disabled : 1)
+                            .accessibilityIdentifier(m.signthisGate == nil ? "send.confirm" : "signthis.continue")
                         }
-                        .disabled(sendCtaDisabled)
-                        .opacity(sendCtaDisabled ? Tokens.Opacity.disabled : 1)
                         // PR 2 §3: why the confirm is held — the previous
                         // transaction on this network — one plain line under it.
                         if let held = m.heldNote {
                             HeldConfirmNote(text: held)
                         }
                     }
+                    // Spec 110: the page's check starts when the confirm opens
+                    // (a passed one younger than a minute is reused, B13).
+                    .task { if m.signthisGate != nil { SignThisChecks.shared.prime() } }
                 }
             }
         case .sendReceipt(let m):

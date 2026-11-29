@@ -396,7 +396,7 @@ final class UserOpSpine {
                 // A message carries no calls and no operation: the page reads
                 // the site's own params.
                 guard let asked else { return nil }
-                return try trustedSignerRequest(
+                return SpineAsk(
                     input: Self.trustedSignerInput(
                         asked: asked, chainId: chainId, account: account,
                         accountName: accountName, keys: offered, keyRouteJson: keyRoute, calls: []
@@ -617,7 +617,7 @@ final class UserOpSpine {
             buildRequest: { accountName, offered, keyRoute in
                 // The ASSEMBLED operation — the one the digest covers — and
                 // the calls before its fee leg, which the core appends last.
-                try trustedSignerRequest(
+                SpineAsk(
                     input: Self.trustedSignerInput(
                         asked: asked, chainId: chainId, account: account,
                         accountName: accountName, keys: offered, keyRouteJson: keyRoute, calls: calls
@@ -728,7 +728,7 @@ final class UserOpSpine {
         keys: [WalletKeyRecord],
         challenge: Data,
         method: String,
-        buildRequest: (_ accountName: String?, _ offered: [WalletKeyRecord], _ keyRouteJson: String?) throws -> String?
+        buildRequest: (_ accountName: String?, _ offered: [WalletKeyRecord], _ keyRouteJson: String?) throws -> SpineAsk?
     ) async throws -> (assertion: WebAuthnAssertion, credentialIdHex: String) {
         // The plan is the CORE's: the key the account signed in with, where
         // it lives, and where this account reviews and signs (R4, R5).
@@ -739,41 +739,77 @@ final class UserOpSpine {
             // (`venue_blocked`), never retried.
             throw Refused(failure: .venueBlocked(blocked))
         }
-        // R7 (owner 2026-10-30): where THIS request goes is the core's route
-        // for the account and the method — the page everywhere, on every
-        // surface — never this shell's reading of the venue.
+        // Spec 110: where THIS request goes is the core's native route for the
+        // account, the method and the person's Recovery mode — SignThis for a
+        // `getvela.app` account, its own page for a custom-domain one, the
+        // app's own authenticator in recovery — never this shell's reading.
         let route = await route(account: account, method: method)
+        // An account with a sign-in key signs with that key alone: the page is
+        // offered it and no other, and an answer by any other founding key is
+        // refused like any mismatch. A record from before the sign-in key
+        // offers every founding key, as it did.
+        let offered = plan?.key.map { key in
+            keys.filter { $0.credentialId.caseInsensitiveCompare(key.credentialId) == .orderedSame }
+        } ?? keys
         let page: String
         switch route {
         case .blocked(let block):
             throw Refused(failure: .venueBlocked(block))
         case .page(let url):
             page = url
+        case .signthis(let channel):
+            guard let signThis else { throw Refused(failure: .trustedSigner(.signthis(.unavailable))) }
+            let accountName = await accounts.name(of: account)
+            guard let ask = try? buildRequest(accountName, offered, plan?.key?.json) else {
+                throw Refused(failure: .trustedSigner(.signthis(.unavailable)))
+            }
+            PerfMarks.passkeyRaised()
+            switch await signThis.sign(
+                input: ask.input, draft: ask.draft, digest: challenge, keys: offered, channel: channel
+            ) {
+            case .accepted(let credentialIdHex, let assertion):
+                return (assertion, credentialIdHex)
+            case .failed(let end):
+                throw Refused(failure: .trustedSigner(.signthis(end)))
+            }
+        case .recovery(let rpId):
+            // D14, D15: the app's own authenticator for the recovery rpId,
+            // its answer taken only as the core takes it (`accept_own`).
+            let assertion = try await assertRecovery(
+                account: account, pinned: pinned, key: plan?.key, challenge: challenge, rpId: rpId
+            )
+            switch signthisAcceptOwn(
+                rpId: rpId, digest: challenge, keys: keys,
+                credentialIdHex: assertion.credentialIdHex,
+                authenticatorDataHex: assertion.authenticatorDataHex,
+                clientDataJsonHex: assertion.clientDataJsonHex,
+                signatureDerHex: assertion.signatureDerHex
+            ) {
+            case .accepted(let credentialIdHex, let accepted):
+                return (accepted, credentialIdHex)
+            case .refused(let refusal):
+                VelaLog.failure(.sign, kind: "recovery_answer", refusal.code)
+                throw Refused(failure: .trustedSigner(.signthis(.unverified)))
+            }
         case .inVela:
+            // Only the parallel space's fixture keys sign here (R7, kept for
+            // a developer build): a `getvela.app` account is never routed to
+            // the app's own sheet by the native route.
             let assertion = try await assert(account: account, pinned: pinned, key: plan?.key, challenge: challenge)
             return (Self.webAuthn(assertion), assertion.credentialIdHex)
         case nil:
             // No route: a record this build cannot read, or a method no venue
-            // signs. An account whose venue is a page is refused rather than
-            // signed in the app behind its back; any other signs as before.
-            guard plan?.venue.pageUrl == nil else { throw Refused(failure: .trustedSigner(.unavailable)) }
-            let assertion = try await assert(account: account, pinned: pinned, key: plan?.key, challenge: challenge)
-            return (Self.webAuthn(assertion), assertion.credentialIdHex)
+            // signs. Refused — never signed in the app behind its back.
+            throw Refused(failure: .trustedSigner(.signthis(.unavailable)))
         }
         guard let plan else { throw Refused(failure: .trustedSigner(.unavailable)) }
         guard let trustedSigner else {
             throw Refused(failure: .trustedSigner(.unavailable))
         }
-        // An account with a sign-in key signs there with that key alone: the
-        // page is offered it and no other, and an answer by any other
-        // founding key is refused like any mismatch — the rule a passkey
-        // ceremony pinned to it keeps. A record from before the sign-in key
-        // offers every founding key, as it did.
-        let offered = plan.key.map { key in
-            keys.filter { $0.credentialId.caseInsensitiveCompare(key.credentialId) == .orderedSame }
-        } ?? keys
         let accountName = await accounts.name(of: account)
-        guard let request = try? buildRequest(accountName, offered, plan.key?.json) else {
+        guard let ask = try? buildRequest(accountName, offered, plan.key?.json),
+              let request = try? trustedSignerRequest(input: ask.input, draft: ask.draft)
+        else {
             throw Refused(failure: .trustedSigner(.unavailable))
         }
         PerfMarks.passkeyRaised()
@@ -803,6 +839,55 @@ final class UserOpSpine {
         }
     }
 
+    #if DEBUG
+    /// A unit test host: XCTest is loaded into the process.
+    static let underUnitTests = NSClassFromString("XCTestCase") != nil
+    #endif
+
+    /// Spec 110: SignThis, for every signature of a `getvela.app` account.
+    /// `nil` where there is no screen to open it on — such a signature is
+    /// then refused, never signed in the app.
+    var signThis: SignThisPort?
+
+    /// Recovery mode's stored value, read when a signature starts (the mode
+    /// and its rpId are fixed for that signature). Injected by tests.
+    var recoveryStored: @MainActor () -> String? = { RecoveryMode.shared.stored }
+
+    /// The app's own authenticator in Recovery mode (D14, B14): a phone by
+    /// hybrid, a security key over USB-C — never the system's passkey API,
+    /// never "This device". Set by the app; `nil` refuses.
+    var recoveryAuthenticator: RecoveryAuthenticator?
+
+    /// One assertion over `challenge` for `rpId`, in the app, by the key the
+    /// account signs with: a key that lives on this device is asked from the
+    /// phone the same passkey is on (hybrid, B14).
+    private func assertRecovery(
+        account: String, pinned: WalletKeyRecord, key: KeyRouteWire?, challenge: Data, rpId: String
+    ) async throws -> Assertion {
+        guard let recoveryAuthenticator else { throw Refused(failure: .trustedSigner(.signthis(.unavailable))) }
+        let routing: (credentialId: String, method: KeyMethod)
+        if let key, !key.credentialId.isEmpty, let place = key.place {
+            routing = (key.credentialId, place)
+        } else {
+            let stored = await accounts.routing(of: account)
+            routing = (pinned.credentialId, stored.method)
+        }
+        PerfMarks.passkeyRaised()
+        do {
+            return try await recoveryAuthenticator.assert(
+                challenge: challenge, credentialIdHex: routing.credentialId, method: routing.method, rpId: rpId
+            )
+        } catch let failure as PasskeyFailure {
+            if failure.kind == .cancelled { throw Refused(failure: .passkeyCancelled) }
+            throw Refused(failure: .signer(
+                kind: failure.kind,
+                message: failure.message.isEmpty ? "the passkey ceremony failed" : failure.message
+            ))
+        } catch is CancellationError {
+            throw Refused(failure: .passkeyCancelled)
+        }
+    }
+
     /// A multisig member's own passkey over `challenge`, in Vela (native
     /// multisig: an approval, or the owner proof a creation asks). The key is
     /// the account's plan's, as for every signature; WHERE it signs — in
@@ -815,7 +900,32 @@ final class UserOpSpine {
         }
         let plan = await plan(account: account)
         if let blocked = plan?.blocked { throw Refused(failure: .venueBlocked(blocked)) }
-        return try await assert(account: account, pinned: pinned, key: plan?.key, challenge: challenge)
+        switch await route(account: account, method: "vela_multisigApprove") {
+        case .recovery(let rpId):
+            // D14, D15: the app's own authenticator, the answer held by the
+            // core to the recovery rpId, the challenge and the member's keys.
+            let assertion = try await assertRecovery(
+                account: account, pinned: pinned, key: plan?.key, challenge: challenge, rpId: rpId
+            )
+            if case .refused(let refusal) = signthisAcceptOwn(
+                rpId: rpId, digest: challenge, keys: keys,
+                credentialIdHex: assertion.credentialIdHex,
+                authenticatorDataHex: assertion.authenticatorDataHex,
+                clientDataJsonHex: assertion.clientDataJsonHex,
+                signatureDerHex: assertion.signatureDerHex
+            ) {
+                VelaLog.failure(.sign, kind: "recovery_answer", refusal.code)
+                throw Refused(failure: .trustedSigner(.signthis(.unverified)))
+            }
+            return assertion
+        case .inVela:
+            // The parallel space's fixture keys alone.
+            return try await assert(account: account, pinned: pinned, key: plan?.key, challenge: challenge)
+        default:
+            // Spec 110: a `getvela.app` member approves on SignThis (the
+            // caller's), never in the app's own sheet.
+            throw Refused(failure: .trustedSigner(.signthis(.unavailable)))
+        }
     }
 
     /// A multisig member's owner proof (§16): `challenge` — the genesis
@@ -842,7 +952,7 @@ final class UserOpSpine {
             account: account, pinned: pinned, keys: keys, challenge: challenge,
             method: asked.method,
             buildRequest: { accountName, offered, keyRoute in
-                try trustedSignerRequest(
+                SpineAsk(
                     input: Self.trustedSignerInput(
                         asked: asked, chainId: chainId, account: account,
                         accountName: accountName, keys: offered, keyRouteJson: keyRoute, calls: []
@@ -865,7 +975,19 @@ final class UserOpSpine {
     /// `signing_route`). `nil` for an account with no readable record or a
     /// method no venue signs.
     func route(account: String, method: String) async -> SigningRouteWire? {
-        await accounts.accountJson(of: account).flatMap { SigningRouteWire.of(accountJson: $0, method: method) }
+        guard let json = await accounts.accountJson(of: account) else { return nil }
+        // The parallel space (a developer build's fixture keys) keeps R7: its
+        // keys are no passkey SignThis can reach.
+        if ParallelSpaceHook.isActive { return SigningRouteWire.of(accountJson: json, method: method) }
+        #if DEBUG
+        // The unit tests' spines (scripted signers, no screen and so no
+        // SignThis) exercise the money path under R7, as they were written
+        // to; spec 110's routes are tested on their own (`SignThisPhoneTests`).
+        // Debug builds under XCTest only: a release build has no such door,
+        // and the app always has SignThis.
+        if signThis == nil, Self.underUnitTests { return SigningRouteWire.of(accountJson: json, method: method) }
+        #endif
+        return SigningRouteWire.native(accountJson: json, method: method, recovery: recoveryStored())
     }
 
     /// What the page is told: a site's request as it asked, or — `asked`
@@ -967,6 +1089,13 @@ final class UserOpSpine {
         }
         return out
     }
+}
+
+/// What a signature hands a signing page: the input the core builds its
+/// request from, and the assembled operation a transaction's digest covers.
+struct SpineAsk {
+    let input: TrustedSignerInput
+    let draft: UserOpDraft?
 }
 
 /// The core's clearance for one POST (spec 082 RJ1), as the executors wait

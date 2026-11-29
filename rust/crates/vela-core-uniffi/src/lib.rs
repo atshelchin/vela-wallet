@@ -39,6 +39,8 @@ mod settings_bridge;
 mod shell_rules_bridge;
 /// Where a signature goes and how a page's answer is taken (F0.2).
 mod signing_bridge;
+/// Spec 110: signing through SignThis by the URL channel, and Recovery mode.
+mod signthis_bridge;
 mod trusted_signer_bridge;
 /// What a view costs per answer (a bench, ignored by default).
 #[cfg(test)]

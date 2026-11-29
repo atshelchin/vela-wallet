@@ -121,26 +121,11 @@ struct SignInRouteTests {
         ])
     }
 
-    /// …and that ceremony goes to the SYSTEM sheet, not the app-owned USB path:
-    /// the method decides, and transports are only the allow-list's hint. The
-    /// sheet is pinned to the key on both of its requests, and the security-key
-    /// request names every removable cable the route lists — so the system can
-    /// still offer the key over NFC, or a nearby device.
-    @Test func aPlatformRouteWithEveryTransportGoesToTheSystemSheetWithThemAll() throws {
-        let transports = "internal,usb,nfc,ble,hybrid"
-        #expect(PasskeyExecutor.assertionPath(transports: transports, method: .platform)
-                == .system(offersSecurityKey: true))
-
-        let requests = try PasskeyExecutor().systemRequests(
-            challenge: Data(repeating: 7, count: 32), credentialIdHex: second, transports: transports
-        )
-        #expect(requests.count == 2)
-        let platform = try #require(requests.first as? ASAuthorizationPlatformPublicKeyCredentialAssertionRequest)
-        #expect(platform.allowedCredentials.map(\.credentialID) == [Data([0xb2, 0xb2, 0xb2, 0xb2])])
-        let securityKey = try #require(requests.last as? ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest)
-        #expect(securityKey.allowedCredentials.map(\.credentialID) == [Data([0xb2, 0xb2, 0xb2, 0xb2])])
-        #expect(securityKey.allowedCredentials.first?.transports == [.usb, .nfc, .bluetooth])
-
+    /// …and in the app (Recovery mode only, spec 110) that ceremony goes to
+    /// the phone the same passkey is on (B14), not the app-owned USB path:
+    /// the method decides, and transports are only the allow-list's hint.
+    @Test func aPlatformRouteWithEveryTransportGoesToThePhone() {
+        #expect(PasskeyExecutor.assertionPath(transports: "internal,usb,nfc,ble,hybrid", method: .platform) == .hybrid)
         // A security-key sign-in is the app-owned path whatever else it lists.
         #expect(PasskeyExecutor.assertionPath(transports: "usb,nfc,ble,hybrid", method: .securityKey) == .securityKey)
     }
@@ -159,8 +144,9 @@ struct SignInRouteTests {
             if method == .hybrid { return .hybrid }
             let removable = !hints.isDisjoint(with: ["usb", "nfc", "ble"])
             if removable || method == .securityKey { return .securityKey }
-            let platformOnly = !hints.isEmpty && hints.isDisjoint(with: ["usb", "nfc", "ble"])
-            return .system(offersSecurityKey: !platformOnly)
+            // Spec 110 D2: no system sheet — this device's key is asked from
+            // the phone the same passkey is on (B14).
+            return .hybrid
         }
         let lists = [
             "", "internal", "hybrid,internal", "internal,hybrid", "hybrid", "usb,nfc", "usb", "nfc", "ble",

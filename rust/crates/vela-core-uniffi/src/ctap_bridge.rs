@@ -31,6 +31,26 @@ const RELYING_PARTY: &str = "getvela.app";
 const RELYING_PARTY_NAME: &str = "Vela Wallet";
 const ORIGIN: &str = "https://getvela.app";
 
+/// Spec 110 D14, D15: the relying party a ceremony names — Recovery mode's
+/// rpId when the shell runs one in Vela for it (the rpId its flow fixed when
+/// it started), else [`RELYING_PARTY`].
+fn relying_party(rp_id: Option<&str>) -> &str {
+    rp_id
+        .map(str::trim)
+        .filter(|rp| !rp.is_empty())
+        .unwrap_or(RELYING_PARTY)
+}
+
+/// The origin the clientDataJSON claims: the relying party's own
+/// (`https://<rp_id>`), which `signthis::recovery::accept_own` holds an
+/// answer in recovery to.
+fn origin_of(rp_id: Option<&str>) -> String {
+    match rp_id.map(str::trim).filter(|rp| !rp.is_empty()) {
+        Some(rp_id) => format!("https://{rp_id}"),
+        None => ORIGIN.to_owned(),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The two seams, as Kotlin sees them
 // ---------------------------------------------------------------------------
@@ -277,21 +297,22 @@ fn open_cable(
 /// `RegisterPasskey` over USB: mint a founding key on the plugged-in security
 /// key. The touch, the PIN, the discoverability gate — all the core's; this
 /// only carries the bytes and the prompts.
-#[uniffi::export]
+#[uniffi::export(default(rp_id = None))]
 pub fn ctap_register(
     port: Arc<dyn UsbHidPort>,
     host: Arc<dyn CtapCeremonyHost>,
     name: String,
     exclude_credential_ids: Vec<String>,
+    rp_id: Option<String>,
 ) -> Result<CtapRegistration, CtapError> {
     let mut cable = open_cable(port, Arc::clone(&host))?;
     let host_adapter = HostAdapter { inner: host };
     let registration = ceremony::Client {
         cable: &mut cable,
         host: &host_adapter,
-        rp_id: RELYING_PARTY,
+        rp_id: relying_party(rp_id.as_deref()),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &origin_of(rp_id.as_deref()),
     }
     .register(&name, &exclude_credential_ids)?;
 
@@ -306,12 +327,13 @@ pub fn ctap_register(
 
 /// `SignProof` / `SignMemberProof` / `AuthenticatePasskey` over USB: one
 /// assertion. `credential_id_hex` empty is the "who are you?" sign-in ceremony.
-#[uniffi::export]
+#[uniffi::export(default(rp_id = None))]
 pub fn ctap_assert(
     port: Arc<dyn UsbHidPort>,
     host: Arc<dyn CtapCeremonyHost>,
     challenge: Vec<u8>,
     credential_id_hex: String,
+    rp_id: Option<String>,
 ) -> Result<CtapAssertion, CtapError> {
     let mut cable = open_cable(port, Arc::clone(&host))?;
     let host_adapter = HostAdapter { inner: host };
@@ -323,9 +345,9 @@ pub fn ctap_assert(
     let assertion = ceremony::Client {
         cable: &mut cable,
         host: &host_adapter,
-        rp_id: RELYING_PARTY,
+        rp_id: relying_party(rp_id.as_deref()),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &origin_of(rp_id.as_deref()),
     }
     .assert(&challenge, pinned)?;
 
@@ -430,21 +452,22 @@ fn open_apdu_cable(
 }
 
 /// `RegisterPasskey` over CCID/NFC: mint a founding key on the presented card.
-#[uniffi::export]
+#[uniffi::export(default(rp_id = None))]
 pub fn ctap_register_ccid(
     port: Arc<dyn CcidPort>,
     host: Arc<dyn CtapCeremonyHost>,
     name: String,
     exclude_credential_ids: Vec<String>,
+    rp_id: Option<String>,
 ) -> Result<CtapRegistration, CtapError> {
     let mut cable = open_apdu_cable(port, Arc::clone(&host))?;
     let host_adapter = HostAdapter { inner: host };
     let registration = ceremony::Client {
         cable: &mut cable,
         host: &host_adapter,
-        rp_id: RELYING_PARTY,
+        rp_id: relying_party(rp_id.as_deref()),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &origin_of(rp_id.as_deref()),
     }
     .register(&name, &exclude_credential_ids)?;
 
@@ -460,12 +483,13 @@ pub fn ctap_register_ccid(
 }
 
 /// One assertion over CCID/NFC. `credential_id_hex` empty is sign-in.
-#[uniffi::export]
+#[uniffi::export(default(rp_id = None))]
 pub fn ctap_assert_ccid(
     port: Arc<dyn CcidPort>,
     host: Arc<dyn CtapCeremonyHost>,
     challenge: Vec<u8>,
     credential_id_hex: String,
+    rp_id: Option<String>,
 ) -> Result<CtapAssertion, CtapError> {
     let mut cable = open_apdu_cable(port, Arc::clone(&host))?;
     let host_adapter = HostAdapter { inner: host };
@@ -477,9 +501,9 @@ pub fn ctap_assert_ccid(
     let assertion = ceremony::Client {
         cable: &mut cable,
         host: &host_adapter,
-        rp_id: RELYING_PARTY,
+        rp_id: relying_party(rp_id.as_deref()),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &origin_of(rp_id.as_deref()),
     }
     .assert(&challenge, pinned)?;
 
@@ -720,7 +744,7 @@ fn establish_cable(
 }
 
 /// `RegisterPasskey` over caBLE: mint a founding key that lives on the phone.
-#[uniffi::export]
+#[uniffi::export(default(rp_id = None))]
 #[allow(clippy::too_many_arguments)]
 pub fn ctap_register_cable(
     port: Arc<dyn CableFramePort>,
@@ -731,6 +755,7 @@ pub fn ctap_register_cable(
     product: String,
     name: String,
     exclude_credential_ids: Vec<String>,
+    rp_id: Option<String>,
 ) -> Result<CtapRegistration, CtapError> {
     let mut cable = establish_cable(
         port,
@@ -744,9 +769,9 @@ pub fn ctap_register_cable(
     let registration = ceremony::Client {
         cable: &mut cable,
         host: &host_adapter,
-        rp_id: RELYING_PARTY,
+        rp_id: relying_party(rp_id.as_deref()),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &origin_of(rp_id.as_deref()),
     }
     .register(&name, &exclude_credential_ids)?;
     // See `ctap_assert_cable`: the shutdown frame is the polite goodbye.
@@ -764,7 +789,7 @@ pub fn ctap_register_cable(
 
 /// One assertion over caBLE. `credential_id_hex` empty is the "who are you?"
 /// sign-in ceremony (the phone offers whatever Vela passkeys it holds).
-#[uniffi::export]
+#[uniffi::export(default(rp_id = None))]
 #[allow(clippy::too_many_arguments)]
 pub fn ctap_assert_cable(
     port: Arc<dyn CableFramePort>,
@@ -775,6 +800,7 @@ pub fn ctap_assert_cable(
     product: String,
     challenge: Vec<u8>,
     credential_id_hex: String,
+    rp_id: Option<String>,
 ) -> Result<CtapAssertion, CtapError> {
     let mut cable = establish_cable(
         port,
@@ -793,9 +819,9 @@ pub fn ctap_assert_cable(
     let assertion = ceremony::Client {
         cable: &mut cable,
         host: &host_adapter,
-        rp_id: RELYING_PARTY,
+        rp_id: relying_party(rp_id.as_deref()),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &origin_of(rp_id.as_deref()),
     }
     .assert(&challenge, pinned)?;
     // Say goodbye before the shell drops the socket: the caBLE shutdown frame

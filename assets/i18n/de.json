@@ -1787,7 +1787,9 @@
     "extensionBrowser": "Browser",
     "extensionNoBrowser": "Kein Chrome, Edge, Brave oder Chromium auf diesem Computer.",
     "useWebOnce": "Diesmal die Webseite nutzen",
-    "extensionUpdate": "Vela akzeptiert diese Version der SignThis-Erweiterung nicht. Aktualisiere sie. Nichts wurde signiert."
+    "extensionUpdate": "Vela akzeptiert diese Version der SignThis-Erweiterung nicht. Aktualisiere sie. Nichts wurde signiert.",
+    "extensionPhone": "Dieses Konto signiert in der SignThis-Erweiterung, die ein Handy noch nicht öffnen kann. Nichts wurde signiert.",
+    "recoveryUsbOnly": "Im Wiederherstellungsmodus funktioniert ein Sicherheitsschlüssel nur per USB-C eingesteckt."
    }
   },
   "signingApprove": {

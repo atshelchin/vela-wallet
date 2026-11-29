@@ -51,7 +51,7 @@ final class SessionExecutor {
     init(
         store: AccountStore,
         registryTransport: @escaping RegistryClient.Transport = RegistryClient.urlSession,
-        relyingPartyId: String = PasskeyExecutor.relyingParty
+        relyingPartyId: String = signthisRpId()
     ) {
         self.store = store
         self.registryTransport = registryTransport
@@ -198,7 +198,11 @@ final class SessionExecutor {
         }
         let metadataHex = pending["metadata_hex"] as? String ?? ""
         let page = (pending["page"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let rpId = trustedSignerRegistryRpId(signerOrigin: page) ?? walletRpId
+        // Spec 110 D15: a wallet made in Recovery mode is filed under the
+        // recovery rpId its publish names.
+        let rpId = trustedSignerRegistryRpId(signerOrigin: page)
+            ?? recoveryMode(stored: pending["rp_id"] as? String)
+            ?? walletRpId
 
         let challenge = try await registry.groupChallenge(
             metadataHex: metadataHex, groupPublicKey: groupPublicKey, members: members, rpId: rpId

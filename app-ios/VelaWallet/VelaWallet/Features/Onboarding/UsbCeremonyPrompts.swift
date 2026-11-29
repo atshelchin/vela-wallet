@@ -282,8 +282,10 @@ struct UsbInsertKeySheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
     let loc: Loc
-    /// Hand this ceremony to Apple's security-key sheet instead.
-    var onUseSystemSheet: () -> Void = {}
+    /// Hand this ceremony to Apple's security-key sheet instead. `nil` since
+    /// spec 110 D2: the app no longer asks the system for passkeys, and in
+    /// Recovery mode the system's API cannot be used at all.
+    var onUseSystemSheet: (() -> Void)? = nil
     let onCancel: () -> Void
 
     /// What the content comes to at a default text size: the height the
@@ -308,6 +310,7 @@ struct UsbInsertKeySheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if let onUseSystemSheet {
             VStack(spacing: Tokens.Space.s8) {
                 VelaButton(title: loc.t(I18nKeys.Flow.insertKeyAppleSheet), kind: .secondary) {
                     onUseSystemSheet()
@@ -321,6 +324,7 @@ struct UsbInsertKeySheet: View {
                     .oneLineSubtitle(typeSize)
             }
             .padding(.top, Tokens.Space.s8)
+            }
 
             // Close stays the last thing, at the bottom, as on every
             // ceremony sheet.

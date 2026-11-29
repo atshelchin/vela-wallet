@@ -519,6 +519,10 @@ struct SettingsScreen: View {
             .accessibilityIdentifier("settings.refuseBlind")
         }
 
+        // Spec 110 D14, D15: Recovery mode — off by default, turned on by
+        // hand, with its rpId; its own screen asks once.
+        RecoveryModeRow(loc: loc) { RecoveryModePresenter.present(loc: loc) }
+
         ForEach(model.sections) { section in
             if let label = section.label {
                 SettingsSectionLabel(

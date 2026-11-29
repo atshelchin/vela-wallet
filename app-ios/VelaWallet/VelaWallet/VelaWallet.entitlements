@@ -3,26 +3,27 @@
 <plist version="1.0">
 <dict>
 	<!--
-	  The relying-party association (spec 019 T138).
+	  Associated domains: LINKS ONLY.
 
-	  Without this entry the passkey provider refuses every ceremony for
-	  getvela.app, so the app cannot create OR use a wallet — the whole feature
-	  is inert. The file was empty until this feature checked it, which is
-	  exactly the kind of gap that only shows up on a device.
+	  Spec 110 D2 (owner, 2026-11-27): Vela gives up binding its domain to
+	  its apps for passkeys. The `webcredentials:getvela.app` entry that
+	  stood here (spec 019 T138) is gone: the app no longer asks the system
+	  for getvela.app passkeys. Every signature and ceremony runs on SignThis
+	  (https://signthis.getvela.app) in ASWebAuthenticationSession, its answer
+	  returning on the custom scheme `signthis-vela` (Info.plist), which needs
+	  no domain bound to the app; Recovery mode uses the core's own CTAP
+	  (hybrid, USB-C security keys), which needs none either.
 
-	  The other half already exists and was verified live: the
-	  apple-app-site-association file on the production domain returns 200 as
-	  application/json and lists this app under `webcredentials`:
+	  What getvela.app SERVES is unchanged (app-web/getvela.app, and
+	  app-ios/universal-links): released versions of the app still read its
+	  apple-app-site-association `webcredentials` list, and when it stops
+	  being served is the owner's decision.
 
-	      {"webcredentials":{"apps":["F9W689P9NE.app.getvela.VelaWallet", …]}}
-
-	  Both halves must name the same domain. `webcredentials:` is what passkeys
-	  read; `applinks:` is the separate association the /sign deep link uses, and
-	  it is listed in the same AASA file.
+	  `applinks:getvela.app` stays: it is the `/pay` link's (and the old
+	  `/sign` relay's) association, not a passkey's.
 	-->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>webcredentials:getvela.app</string>
 		<string>applinks:getvela.app</string>
 		<!--
 		  Native parity N-I3: the web wallet's own host, where every link the

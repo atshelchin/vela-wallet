@@ -1787,7 +1787,9 @@
     "extensionBrowser": "瀏覽器",
     "extensionNoBrowser": "這部電腦沒有 Chrome、Edge、Brave 或 Chromium。",
     "useWebOnce": "今次用網頁",
-    "extensionUpdate": "這個 SignThis 擴充功能的版本 Vela 不接受。請更新它。未簽署任何內容。"
+    "extensionUpdate": "這個 SignThis 擴充功能的版本 Vela 不接受。請更新它。未簽署任何內容。",
+    "extensionPhone": "這個帳戶在 SignThis 擴充功能中簽名，手機暫時無法打開它。未簽署任何內容。",
+    "recoveryUsbOnly": "恢復模式下，安全密鑰只能透過 USB-C 插入使用。"
    }
   },
   "currency": {

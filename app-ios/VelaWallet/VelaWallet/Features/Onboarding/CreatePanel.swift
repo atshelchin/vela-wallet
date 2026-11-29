@@ -550,13 +550,23 @@ struct KeyMethodRows: View {
     let chooser: KeyChooser
     /// The places a key may be picked from; the rest draw dimmed.
     var allowed: [KeyMethod] = KeyMethod.allCases
+    /// Recovery mode (spec 110 D14), read as it stands.
+    var recovery: RecoveryMode = .shared
     let onPick: (KeyMethod) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(KeyMethod.allCases.enumerated()), id: \.element) { index, method in
-                let available = allowed.contains(method)
-                let copy = methodCopy(method, chooser: chooser, loc: loc)
+                // Spec 110 B14: in Recovery mode the app signs through its own
+                // authenticator, which reaches a phone or a security key but
+                // not this device's own passkeys: "This device" is refused,
+                // in the mode's own words, wherever it is asked.
+                let refusedHere = recovery.isOn && method == .platform
+                let available = allowed.contains(method) && !refusedHere
+                let copy = refusedHere
+                    ? (title: methodCopy(method, chooser: chooser, loc: loc).title,
+                       body: loc.t(PasskeyExecutor.recoveryKeysKey))
+                    : methodCopy(method, chooser: chooser, loc: loc)
                 if index > 0 { SettingsDivider() }
                 Button { onPick(method) } label: {
                     HStack(spacing: Tokens.Space.s12) {
@@ -566,12 +576,14 @@ struct KeyMethodRows: View {
                                 .foregroundStyle(theme.fgBase)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
+                                .opacity(available ? 1 : Tokens.Opacity.disabled)
                             if !copy.body.isEmpty {
                                 Text(copy.body)
                                     .typeRole(Typography.flowCaption)
-                                    .foregroundStyle(theme.fgMuted)
+                                    .foregroundStyle(refusedHere ? theme.fgBase : theme.fgMuted)
                                     .multilineTextAlignment(.leading)
-                                    .oneLineSubtitle(typeSize)
+                                    .modifier(RefusedLine(refused: refusedHere, typeSize: typeSize))
+                                    .opacity(available || refusedHere ? 1 : Tokens.Opacity.disabled)
                             }
                         }
                         Spacer(minLength: Tokens.Space.s8)
@@ -586,8 +598,23 @@ struct KeyMethodRows: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!available)
-                .opacity(available ? 1 : Tokens.Opacity.disabled)
+                .accessibilityIdentifier(refusedHere ? "keyMethod.platform.refused" : "keyMethod.\(method.rawValue)")
             }
+        }
+    }
+}
+
+/// Spec 110 B14: the refusal of "This device" in Recovery mode is a sentence
+/// to read, not a one-line hint — it wraps.
+private struct RefusedLine: ViewModifier {
+    let refused: Bool
+    let typeSize: DynamicTypeSize
+
+    func body(content: Content) -> some View {
+        if refused {
+            content.fixedSize(horizontal: false, vertical: true)
+        } else {
+            content.oneLineSubtitle(typeSize)
         }
     }
 }

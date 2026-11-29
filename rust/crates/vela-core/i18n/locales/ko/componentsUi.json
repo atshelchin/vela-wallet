@@ -401,7 +401,9 @@
         "extensionBrowser": "브라우저",
         "extensionNoBrowser": "이 컴퓨터에 Chrome, Edge, Brave, Chromium이 없습니다.",
         "useWebOnce": "이번에는 웹 페이지 사용",
-        "extensionUpdate": "이 SignThis 확장 프로그램은 Vela가 받지 않는 버전입니다. 업데이트하세요. 아무것도 서명되지 않았습니다."
+        "extensionUpdate": "이 SignThis 확장 프로그램은 Vela가 받지 않는 버전입니다. 업데이트하세요. 아무것도 서명되지 않았습니다.",
+        "extensionPhone": "이 계정은 SignThis 확장 프로그램에서 서명하며, 휴대폰에서는 아직 열 수 없습니다. 아무것도 서명되지 않았습니다.",
+        "recoveryUsbOnly": "복구 모드에서는 보안 키를 USB-C로 꽂아야만 사용할 수 있습니다."
       }
     },
     "signingApprove": {

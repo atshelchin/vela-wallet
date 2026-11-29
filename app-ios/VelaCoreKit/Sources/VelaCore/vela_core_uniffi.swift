@@ -13089,6 +13089,75 @@ public func FfiConverterTypeQrScanSize_lower(_ value: QrScanSize) -> RustBuffer 
 }
 
 
+/**
+ * A typed rpId, as Recovery mode would store it.
+ */
+public struct RecoveryRpId: Equatable, Hashable {
+    /**
+     * The value to store: trimmed, lower case. `None` when refused.
+     */
+    public var rpId: String?
+    /**
+     * `empty` | `not_a_domain` | `not_public` when refused.
+     */
+    public var refusal: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The value to store: trimmed, lower case. `None` when refused.
+         */rpId: String?, 
+        /**
+         * `empty` | `not_a_domain` | `not_public` when refused.
+         */refusal: String?) {
+        self.rpId = rpId
+        self.refusal = refusal
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecoveryRpId: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecoveryRpId: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecoveryRpId {
+        return
+            try RecoveryRpId(
+                rpId: FfiConverterOptionString.read(from: &buf), 
+                refusal: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecoveryRpId, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.rpId, into: &buf)
+        FfiConverterOptionString.write(value.refusal, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecoveryRpId_lift(_ buf: RustBuffer) throws -> RecoveryRpId {
+    return try FfiConverterTypeRecoveryRpId.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecoveryRpId_lower(_ value: RecoveryRpId) -> RustBuffer {
+    return FfiConverterTypeRecoveryRpId.lower(value)
+}
+
+
 public struct SafeAddressInfo: Equatable, Hashable {
     public var address: String
     public var saltNonce: Data
@@ -13241,6 +13310,369 @@ public func FfiConverterTypeServiceDefaults_lift(_ buf: RustBuffer) throws -> Se
 #endif
 public func FfiConverterTypeServiceDefaults_lower(_ value: ServiceDefaults) -> RustBuffer {
     return FfiConverterTypeServiceDefaults.lower(value)
+}
+
+
+/**
+ * A request the core built, as the shell keeps it until the answer: the
+ * kind it was built as, its id, its exact bytes and the SignThis it is
+ * handed to (`"web"` or `"extension"`).
+ */
+public struct SignThisKept: Equatable, Hashable {
+    public var kind: String
+    /**
+     * `0x` and 32 lowercase hex digits.
+     */
+    public var id: String
+    /**
+     * SPEC §1 `requestHash`.
+     */
+    public var requestHash: String
+    /**
+     * The request exactly as it is sent.
+     */
+    public var request: String
+    /**
+     * `"web"` | `"extension"`.
+     */
+    public var channel: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: String, 
+        /**
+         * `0x` and 32 lowercase hex digits.
+         */id: String, 
+        /**
+         * SPEC §1 `requestHash`.
+         */requestHash: String, 
+        /**
+         * The request exactly as it is sent.
+         */request: String, 
+        /**
+         * `"web"` | `"extension"`.
+         */channel: String) {
+        self.kind = kind
+        self.id = id
+        self.requestHash = requestHash
+        self.request = request
+        self.channel = channel
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SignThisKept: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisKept: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisKept {
+        return
+            try SignThisKept(
+                kind: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                requestHash: FfiConverterString.read(from: &buf), 
+                request: FfiConverterString.read(from: &buf), 
+                channel: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SignThisKept, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.requestHash, into: &buf)
+        FfiConverterString.write(value.request, into: &buf)
+        FfiConverterString.write(value.channel, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisKept_lift(_ buf: RustBuffer) throws -> SignThisKept {
+    return try FfiConverterTypeSignThisKept.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisKept_lower(_ value: SignThisKept) -> RustBuffer {
+    return FfiConverterTypeSignThisKept.lower(value)
+}
+
+
+/**
+ * An answer link, read: the `id` it names (routing only: which pending
+ * request to hand it to) and the answer's JSON verbatim.
+ */
+public struct SignThisLinkAnswer: Equatable, Hashable {
+    public var id: String?
+    public var answer: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String?, answer: String) {
+        self.id = id
+        self.answer = answer
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SignThisLinkAnswer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisLinkAnswer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisLinkAnswer {
+        return
+            try SignThisLinkAnswer(
+                id: FfiConverterOptionString.read(from: &buf), 
+                answer: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SignThisLinkAnswer, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.id, into: &buf)
+        FfiConverterString.write(value.answer, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisLinkAnswer_lift(_ buf: RustBuffer) throws -> SignThisLinkAnswer {
+    return try FfiConverterTypeSignThisLinkAnswer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisLinkAnswer_lower(_ value: SignThisLinkAnswer) -> RustBuffer {
+    return FfiConverterTypeSignThisLinkAnswer.lower(value)
+}
+
+
+/**
+ * What the shell saw on one try of the web page's check.
+ */
+public struct SignThisObservation: Equatable, Hashable {
+    /**
+     * SHA-256 hex of the body; `None` when nothing came back.
+     */
+    public var web: String?
+    /**
+     * The fetch ended before the shell stopped waiting.
+     */
+    public var ended: Bool
+    /**
+     * A host the wallet already talks to (the RPC pool, B16) answered.
+     */
+    public var otherHost: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * SHA-256 hex of the body; `None` when nothing came back.
+         */web: String?, 
+        /**
+         * The fetch ended before the shell stopped waiting.
+         */ended: Bool, 
+        /**
+         * A host the wallet already talks to (the RPC pool, B16) answered.
+         */otherHost: Bool) {
+        self.web = web
+        self.ended = ended
+        self.otherHost = otherHost
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SignThisObservation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisObservation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisObservation {
+        return
+            try SignThisObservation(
+                web: FfiConverterOptionString.read(from: &buf), 
+                ended: FfiConverterBool.read(from: &buf), 
+                otherHost: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SignThisObservation, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.web, into: &buf)
+        FfiConverterBool.write(value.ended, into: &buf)
+        FfiConverterBool.write(value.otherHost, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisObservation_lift(_ buf: RustBuffer) throws -> SignThisObservation {
+    return try FfiConverterTypeSignThisObservation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisObservation_lower(_ value: SignThisObservation) -> RustBuffer {
+    return FfiConverterTypeSignThisObservation.lower(value)
+}
+
+
+/**
+ * Why an answer was not taken: the core's code (`not_this_request`,
+ * `unknown_version`, `wrong_origin`, `wrong_challenge`, `foreign_key`,
+ * `bad_signature`, `not_verified`, `declined`, `refused`, `malformed`, …)
+ * and, for the page's own refusal, the page's code (`wrong_rp`, …).
+ */
+public struct SignThisRefusal: Equatable, Hashable {
+    public var code: String
+    public var pageCode: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(code: String, pageCode: String?) {
+        self.code = code
+        self.pageCode = pageCode
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SignThisRefusal: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisRefusal: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisRefusal {
+        return
+            try SignThisRefusal(
+                code: FfiConverterString.read(from: &buf), 
+                pageCode: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SignThisRefusal, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterOptionString.write(value.pageCode, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisRefusal_lift(_ buf: RustBuffer) throws -> SignThisRefusal {
+    return try FfiConverterTypeSignThisRefusal.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisRefusal_lower(_ value: SignThisRefusal) -> RustBuffer {
+    return FfiConverterTypeSignThisRefusal.lower(value)
+}
+
+
+/**
+ * The reminder (D14), as a shell acts on it.
+ */
+public struct SignThisReminder: Equatable, Hashable {
+    /**
+     * The failure sheet may add its line and the button to the setting.
+     */
+    public var due: Bool
+    /**
+     * The last try found an accepted SignThis: with Recovery mode on, the
+     * sheet and the mark may say SignThis is back.
+     */
+    public var signthisAnswers: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The failure sheet may add its line and the button to the setting.
+         */due: Bool, 
+        /**
+         * The last try found an accepted SignThis: with Recovery mode on, the
+         * sheet and the mark may say SignThis is back.
+         */signthisAnswers: Bool) {
+        self.due = due
+        self.signthisAnswers = signthisAnswers
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SignThisReminder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisReminder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisReminder {
+        return
+            try SignThisReminder(
+                due: FfiConverterBool.read(from: &buf), 
+                signthisAnswers: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SignThisReminder, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.due, into: &buf)
+        FfiConverterBool.write(value.signthisAnswers, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisReminder_lift(_ buf: RustBuffer) throws -> SignThisReminder {
+    return try FfiConverterTypeSignThisReminder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisReminder_lower(_ value: SignThisReminder) -> RustBuffer {
+    return FfiConverterTypeSignThisReminder.lower(value)
 }
 
 
@@ -16450,6 +16882,356 @@ public func FfiConverterTypeRelayRejection_lower(_ value: RelayRejection) -> Rus
 
 
 /**
+ * Why no request was built: `refused`, `unsupported`, `malformed` or
+ * `mismatch` (its `expect` is not the digest the shell signs), with the
+ * core's words.
+ */
+public 
+enum SignThisBuildError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case NotBuilt(kind: String, detail: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension SignThisBuildError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisBuildError: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisBuildError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisBuildError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .NotBuilt(
+            kind: try FfiConverterString.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SignThisBuildError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .NotBuilt(kind,detail):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(kind, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisBuildError_lift(_ buf: RustBuffer) throws -> SignThisBuildError {
+    return try FfiConverterTypeSignThisBuildError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisBuildError_lower(_ value: SignThisBuildError) -> RustBuffer {
+    return FfiConverterTypeSignThisBuildError.lower(value)
+}
+
+
+/**
+ * A ceremony's answer as the machines take it: the core's `Registration` or
+ * `Assertion` wire JSON.
+ */
+
+public enum SignThisCeremonyOutcome: Equatable, Hashable {
+    
+    /**
+     * `{credential_id, attestation_object_hex, client_data_json_hex,
+     * authenticator_attachment, transports}`.
+     */
+    case registered(registrationJson: String
+    )
+    /**
+     * `{credential_id, signature_der_hex, authenticator_data_hex,
+     * client_data_json_hex, user_id_hex, authenticator_attachment}`.
+     */
+    case asserted(assertionJson: String
+    )
+    case refused(refusal: SignThisRefusal
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SignThisCeremonyOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisCeremonyOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisCeremonyOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisCeremonyOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .registered(registrationJson: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .asserted(assertionJson: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .refused(refusal: try FfiConverterTypeSignThisRefusal.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SignThisCeremonyOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .registered(registrationJson):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(registrationJson, into: &buf)
+            
+        
+        case let .asserted(assertionJson):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(assertionJson, into: &buf)
+            
+        
+        case let .refused(refusal):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypeSignThisRefusal.write(refusal, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisCeremonyOutcome_lift(_ buf: RustBuffer) throws -> SignThisCeremonyOutcome {
+    return try FfiConverterTypeSignThisCeremonyOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisCeremonyOutcome_lower(_ value: SignThisCeremonyOutcome) -> RustBuffer {
+    return FfiConverterTypeSignThisCeremonyOutcome.lower(value)
+}
+
+
+
+/**
+ * How a hand-over can begin.
+ */
+
+public enum SignThisLaunch: Equatable, Hashable {
+    
+    /**
+     * Open exactly this address in the system's in-app browser.
+     */
+    case `open`(url: String
+    )
+    /**
+     * The web deployment's check did not admit the page: nothing opens.
+     */
+    case notAdmitted(line: SignerIntegrityLine
+    )
+    /**
+     * B12: the request would not fit in an address. Not cut, not sent
+     * another way, not signed in the app.
+     */
+    case tooLarge(fragmentBytes: UInt64
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SignThisLaunch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisLaunch: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisLaunch
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisLaunch {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`open`(url: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .notAdmitted(line: try FfiConverterTypeSignerIntegrityLine.read(from: &buf)
+        )
+        
+        case 3: return .tooLarge(fragmentBytes: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SignThisLaunch, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .`open`(url):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(url, into: &buf)
+            
+        
+        case let .notAdmitted(line):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeSignerIntegrityLine.write(line, into: &buf)
+            
+        
+        case let .tooLarge(fragmentBytes):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt64.write(fragmentBytes, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisLaunch_lift(_ buf: RustBuffer) throws -> SignThisLaunch {
+    return try FfiConverterTypeSignThisLaunch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisLaunch_lower(_ value: SignThisLaunch) -> RustBuffer {
+    return FfiConverterTypeSignThisLaunch.lower(value)
+}
+
+
+
+/**
+ * SignThis's answer to a signature by a key the account holds, judged.
+ */
+
+public enum SignThisOutcome: Equatable, Hashable {
+    
+    /**
+     * Over exactly the digest, by one of the account's keys: sign with it.
+     */
+    case accepted(credentialIdHex: String, assertion: WebAuthnAssertion
+    )
+    case refused(refusal: SignThisRefusal
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SignThisOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .accepted(credentialIdHex: try FfiConverterString.read(from: &buf), assertion: try FfiConverterTypeWebAuthnAssertion.read(from: &buf)
+        )
+        
+        case 2: return .refused(refusal: try FfiConverterTypeSignThisRefusal.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SignThisOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .accepted(credentialIdHex,assertion):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(credentialIdHex, into: &buf)
+            FfiConverterTypeWebAuthnAssertion.write(assertion, into: &buf)
+            
+        
+        case let .refused(refusal):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeSignThisRefusal.write(refusal, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisOutcome_lift(_ buf: RustBuffer) throws -> SignThisOutcome {
+    return try FfiConverterTypeSignThisOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisOutcome_lower(_ value: SignThisOutcome) -> RustBuffer {
+    return FfiConverterTypeSignThisOutcome.lower(value)
+}
+
+
+
+/**
  * Why a check could not be completed. Every one of these opens nothing.
  */
 
@@ -18135,6 +18917,30 @@ fileprivate struct FfiConverterOptionTypeQrMatrix: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeQrMatrix.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSignThisLinkAnswer: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisLinkAnswer?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSignThisLinkAnswer.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSignThisLinkAnswer.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -21793,14 +22599,15 @@ public func cableTryDecryptAdvert(qrSecret: Data, candidate: Data) -> CableAdver
  * `SignProof` / `SignMemberProof` / `AuthenticatePasskey` over USB: one
  * assertion. `credential_id_hex` empty is the "who are you?" sign-in ceremony.
  */
-public func ctapAssert(port: UsbHidPort, host: CtapCeremonyHost, challenge: Data, credentialIdHex: String)throws  -> CtapAssertion  {
+public func ctapAssert(port: UsbHidPort, host: CtapCeremonyHost, challenge: Data, credentialIdHex: String, rpId: String? = nil)throws  -> CtapAssertion  {
     return try  FfiConverterTypeCtapAssertion_lift(try rustCallWithError(FfiConverterTypeCtapError_lift) {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_ctap_assert(
         FfiConverterTypeUsbHidPort_lower(port),
         FfiConverterTypeCtapCeremonyHost_lower(host),
         FfiConverterData.lower(challenge),
-        FfiConverterString.lower(credentialIdHex),uniffiCallStatus
+        FfiConverterString.lower(credentialIdHex),
+        FfiConverterOptionString.lower(rpId),uniffiCallStatus
     )
 })
 }
@@ -21808,7 +22615,7 @@ public func ctapAssert(port: UsbHidPort, host: CtapCeremonyHost, challenge: Data
  * One assertion over caBLE. `credential_id_hex` empty is the "who are you?"
  * sign-in ceremony (the phone offers whatever Vela passkeys it holds).
  */
-public func ctapAssertCable(port: CableFramePort, host: CtapCeremonyHost, staticSeed: Data, qrSecret: Data, advertPlaintext: Data, product: String, challenge: Data, credentialIdHex: String)throws  -> CtapAssertion  {
+public func ctapAssertCable(port: CableFramePort, host: CtapCeremonyHost, staticSeed: Data, qrSecret: Data, advertPlaintext: Data, product: String, challenge: Data, credentialIdHex: String, rpId: String? = nil)throws  -> CtapAssertion  {
     return try  FfiConverterTypeCtapAssertion_lift(try rustCallWithError(FfiConverterTypeCtapError_lift) {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_ctap_assert_cable(
@@ -21819,21 +22626,23 @@ public func ctapAssertCable(port: CableFramePort, host: CtapCeremonyHost, static
         FfiConverterData.lower(advertPlaintext),
         FfiConverterString.lower(product),
         FfiConverterData.lower(challenge),
-        FfiConverterString.lower(credentialIdHex),uniffiCallStatus
+        FfiConverterString.lower(credentialIdHex),
+        FfiConverterOptionString.lower(rpId),uniffiCallStatus
     )
 })
 }
 /**
  * One assertion over CCID/NFC. `credential_id_hex` empty is sign-in.
  */
-public func ctapAssertCcid(port: CcidPort, host: CtapCeremonyHost, challenge: Data, credentialIdHex: String)throws  -> CtapAssertion  {
+public func ctapAssertCcid(port: CcidPort, host: CtapCeremonyHost, challenge: Data, credentialIdHex: String, rpId: String? = nil)throws  -> CtapAssertion  {
     return try  FfiConverterTypeCtapAssertion_lift(try rustCallWithError(FfiConverterTypeCtapError_lift) {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_ctap_assert_ccid(
         FfiConverterTypeCcidPort_lower(port),
         FfiConverterTypeCtapCeremonyHost_lower(host),
         FfiConverterData.lower(challenge),
-        FfiConverterString.lower(credentialIdHex),uniffiCallStatus
+        FfiConverterString.lower(credentialIdHex),
+        FfiConverterOptionString.lower(rpId),uniffiCallStatus
     )
 })
 }
@@ -21842,21 +22651,22 @@ public func ctapAssertCcid(port: CcidPort, host: CtapCeremonyHost, challenge: Da
  * key. The touch, the PIN, the discoverability gate — all the core's; this
  * only carries the bytes and the prompts.
  */
-public func ctapRegister(port: UsbHidPort, host: CtapCeremonyHost, name: String, excludeCredentialIds: [String])throws  -> CtapRegistration  {
+public func ctapRegister(port: UsbHidPort, host: CtapCeremonyHost, name: String, excludeCredentialIds: [String], rpId: String? = nil)throws  -> CtapRegistration  {
     return try  FfiConverterTypeCtapRegistration_lift(try rustCallWithError(FfiConverterTypeCtapError_lift) {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_ctap_register(
         FfiConverterTypeUsbHidPort_lower(port),
         FfiConverterTypeCtapCeremonyHost_lower(host),
         FfiConverterString.lower(name),
-        FfiConverterSequenceString.lower(excludeCredentialIds),uniffiCallStatus
+        FfiConverterSequenceString.lower(excludeCredentialIds),
+        FfiConverterOptionString.lower(rpId),uniffiCallStatus
     )
 })
 }
 /**
  * `RegisterPasskey` over caBLE: mint a founding key that lives on the phone.
  */
-public func ctapRegisterCable(port: CableFramePort, host: CtapCeremonyHost, staticSeed: Data, qrSecret: Data, advertPlaintext: Data, product: String, name: String, excludeCredentialIds: [String])throws  -> CtapRegistration  {
+public func ctapRegisterCable(port: CableFramePort, host: CtapCeremonyHost, staticSeed: Data, qrSecret: Data, advertPlaintext: Data, product: String, name: String, excludeCredentialIds: [String], rpId: String? = nil)throws  -> CtapRegistration  {
     return try  FfiConverterTypeCtapRegistration_lift(try rustCallWithError(FfiConverterTypeCtapError_lift) {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_ctap_register_cable(
@@ -21867,21 +22677,23 @@ public func ctapRegisterCable(port: CableFramePort, host: CtapCeremonyHost, stat
         FfiConverterData.lower(advertPlaintext),
         FfiConverterString.lower(product),
         FfiConverterString.lower(name),
-        FfiConverterSequenceString.lower(excludeCredentialIds),uniffiCallStatus
+        FfiConverterSequenceString.lower(excludeCredentialIds),
+        FfiConverterOptionString.lower(rpId),uniffiCallStatus
     )
 })
 }
 /**
  * `RegisterPasskey` over CCID/NFC: mint a founding key on the presented card.
  */
-public func ctapRegisterCcid(port: CcidPort, host: CtapCeremonyHost, name: String, excludeCredentialIds: [String])throws  -> CtapRegistration  {
+public func ctapRegisterCcid(port: CcidPort, host: CtapCeremonyHost, name: String, excludeCredentialIds: [String], rpId: String? = nil)throws  -> CtapRegistration  {
     return try  FfiConverterTypeCtapRegistration_lift(try rustCallWithError(FfiConverterTypeCtapError_lift) {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_ctap_register_ccid(
         FfiConverterTypeCcidPort_lower(port),
         FfiConverterTypeCtapCeremonyHost_lower(host),
         FfiConverterString.lower(name),
-        FfiConverterSequenceString.lower(excludeCredentialIds),uniffiCallStatus
+        FfiConverterSequenceString.lower(excludeCredentialIds),
+        FfiConverterOptionString.lower(rpId),uniffiCallStatus
     )
 })
 }
@@ -23215,6 +24027,374 @@ public func trustedSignerSignatureAccept(requestJson: String, resultJson: String
 })
 }
 /**
+ * Spec 110 for a native shell's key ceremonies: `page` the page the
+ * machine named (`None` for none), `recovery_rp_id` the rpId the flow fixed
+ * when it started (the operation's own `rp_id`). `{type: 'page', url}`,
+ * `{type: 'signthis', channel: 'web'}` or `{type: 'recovery', rp_id}`.
+ */
+public func ceremonyRouteNative(page: String?, recoveryRpId: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_ceremony_route_native(
+        FfiConverterOptionString.lower(page),
+        FfiConverterOptionString.lower(recoveryRpId),uniffiCallStatus
+    )
+})
+}
+/**
+ * The rpId Recovery mode signs for, from its stored value (`prefs::
+ * recovery_mode`): a domain as [`recovery_rp_id`] writes it, else `None`
+ * (off).
+ */
+public func recoveryMode(stored: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_recovery_mode(
+        FfiConverterOptionString.lower(stored),uniffiCallStatus
+    )
+})
+}
+/**
+ * The store key of Recovery mode (`vela.recoveryMode`).
+ */
+public func recoveryModeKey() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_recovery_mode_key(uniffiCallStatus
+    )
+})
+}
+/**
+ * D15: the rpId a person typed, read by the core (`prefs::recovery_rp_id`).
+ */
+public func recoveryRpId(typed: String) -> RecoveryRpId  {
+    return try!  FfiConverterTypeRecoveryRpId_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_recovery_rp_id(
+        FfiConverterString.lower(typed),uniffiCallStatus
+    )
+})
+}
+/**
+ * The rpId Recovery mode signs for unless the person sets another.
+ */
+public func recoveryRpIdDefault() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_recovery_rp_id_default(uniffiCallStatus
+    )
+})
+}
+/**
+ * Spec 110 for a native shell: where a request of `method` by the stored
+ * account goes (`signthis::recovery::signing_route_native`), as the
+ * `SigningRoute` JSON — `{type: 'signthis', channel}` for a `getvela.app`
+ * account, its own page or its block for a custom-domain one, and
+ * `{type: 'recovery', rp_id}` for an account whose keys are under the rpId
+ * Recovery mode is on for. `recovery_stored` is the setting's STORED value
+ * (read here by `prefs::recovery_mode`: anything but a domain is off).
+ * `None` for a record this build cannot read or a method no venue signs.
+ */
+public func signingRouteNative(accountJson: String, method: String, recoveryStored: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signing_route_native(
+        FfiConverterString.lower(accountJson),
+        FfiConverterString.lower(method),
+        FfiConverterOptionString.lower(recoveryStored),uniffiCallStatus
+    )
+})
+}
+/**
+ * SignThis's answer to a signature, an approval, an owner's or a member
+ * proof (`signthis::answer::accept_over`, rules 1–5): taken only over
+ * exactly `digest` (the request's own `expect`), by one of `keys`.
+ */
+public func signthisAccept(kept: SignThisKept, answer: String, keys: [WalletKeyRecord], digest: Data) -> SignThisOutcome  {
+    return try!  FfiConverterTypeSignThisOutcome_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_accept(
+        FfiConverterTypeSignThisKept_lower(kept),
+        FfiConverterString.lower(answer),
+        FfiConverterSequenceTypeWalletKeyRecord.lower(keys),
+        FfiConverterData.lower(digest),uniffiCallStatus
+    )
+})
+}
+/**
+ * SignThis's answer to creating a passkey (`accept_create`, rules 1–5), as
+ * the core's `Registration` JSON.
+ */
+public func signthisAcceptCreate(kept: SignThisKept, answer: String) -> SignThisCeremonyOutcome  {
+    return try!  FfiConverterTypeSignThisCeremonyOutcome_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_accept_create(
+        FfiConverterTypeSignThisKept_lower(kept),
+        FfiConverterString.lower(answer),uniffiCallStatus
+    )
+})
+}
+/**
+ * SignThis's answer to a sign-in or a proof (`accept_discovery`, rules 1–4;
+ * rule 5 is the machine's once the key is known), as the core's
+ * `Assertion` JSON.
+ */
+public func signthisAcceptDiscovery(kept: SignThisKept, answer: String) -> SignThisCeremonyOutcome  {
+    return try!  FfiConverterTypeSignThisCeremonyOutcome_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_accept_discovery(
+        FfiConverterTypeSignThisKept_lower(kept),
+        FfiConverterString.lower(answer),uniffiCallStatus
+    )
+})
+}
+/**
+ * A member proof's answer, by the member's own key, over exactly the
+ * registry's challenge this app fetched (`accept_over`), as the core's
+ * `Assertion` JSON.
+ */
+public func signthisAcceptMemberProof(kept: SignThisKept, answer: String, key: WalletKeyRecord, memberChallenge: Data) -> SignThisCeremonyOutcome  {
+    return try!  FfiConverterTypeSignThisCeremonyOutcome_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_accept_member_proof(
+        FfiConverterTypeSignThisKept_lower(kept),
+        FfiConverterString.lower(answer),
+        FfiConverterTypeWalletKeyRecord_lower(key),
+        FfiConverterData.lower(memberChallenge),uniffiCallStatus
+    )
+})
+}
+/**
+ * The app's own signature in Recovery mode, taken only as the core takes it
+ * (`signthis::recovery::accept_own`): for `rp_id` (its hash, the user
+ * verified), from the origin this app's CTAP client writes for it
+ * (`https://<rp_id>`), over exactly `digest`, by one of `keys`. The parts
+ * are hex, as a CTAP assertion carries them.
+ */
+public func signthisAcceptOwn(rpId: String, digest: Data, keys: [WalletKeyRecord], credentialIdHex: String, authenticatorDataHex: String, clientDataJsonHex: String, signatureDerHex: String) -> SignThisOutcome  {
+    return try!  FfiConverterTypeSignThisOutcome_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_accept_own(
+        FfiConverterString.lower(rpId),
+        FfiConverterData.lower(digest),
+        FfiConverterSequenceTypeWalletKeyRecord.lower(keys),
+        FfiConverterString.lower(credentialIdHex),
+        FfiConverterString.lower(authenticatorDataHex),
+        FfiConverterString.lower(clientDataJsonHex),
+        FfiConverterString.lower(signatureDerHex),uniffiCallStatus
+    )
+})
+}
+/**
+ * The scheme the answer returns to: `signthis-vela`.
+ */
+public func signthisAnswerScheme() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_answer_scheme(uniffiCallStatus
+    )
+})
+}
+/**
+ * The SignThis request for a multisig member's approval
+ * (`signthis::approval_request_over`), as [`signthis_signature_request`]
+ * answers.
+ *
+ * # Errors
+ * [`SignThisBuildError`].
+ */
+public func signthisApprovalRequest(input: TrustedSignerApprovalInput, id: Data, digest: Data, channel: String)throws  -> SignThisKept  {
+    return try  FfiConverterTypeSignThisKept_lift(try rustCallWithError(FfiConverterTypeSignThisBuildError_lift) {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_approval_request(
+        FfiConverterTypeTrustedSignerApprovalInput_lower(input),
+        FfiConverterData.lower(id),
+        FfiConverterData.lower(digest),
+        FfiConverterString.lower(channel),uniffiCallStatus
+    )
+})
+}
+/**
+ * The corpus key of the line a ceremony's wait is said with on SignThis:
+ * create, find your account, confirm. `None` for an operation that is not
+ * a ceremony.
+ */
+public func signthisCeremonyLineKey(operationJson: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_ceremony_line_key(
+        FfiConverterString.lower(operationJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * The SignThis request for a key ceremony (`signthis::ceremony::request`):
+ * `operation_json` is the machine's operation (`register_passkey`,
+ * `authenticate_passkey`, `sign_proof`, `sign_member_proof`) as its wire
+ * JSON; `member_challenge` the registry's challenge this app fetched for a
+ * member proof; `now_ms` the shell's clock; `nonce` 8 random bytes. Always
+ * for the web deployment: there is no account yet whose choice of the
+ * extension could be read.
+ *
+ * # Errors
+ * [`SignThisBuildError`]: `malformed` for an operation that is not a
+ * ceremony.
+ */
+public func signthisCeremonyRequest(operationJson: String, walletName: String, registry: String, deployment: SignerRegistryDeployment?, memberChallenge: Data?, nowMs: UInt64, nonce: Data, id: Data)throws  -> SignThisKept  {
+    return try  FfiConverterTypeSignThisKept_lift(try rustCallWithError(FfiConverterTypeSignThisBuildError_lift) {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_ceremony_request(
+        FfiConverterString.lower(operationJson),
+        FfiConverterString.lower(walletName),
+        FfiConverterString.lower(registry),
+        FfiConverterOptionTypeSignerRegistryDeployment.lower(deployment),
+        FfiConverterOptionData.lower(memberChallenge),
+        FfiConverterUInt64.lower(nowMs),
+        FfiConverterData.lower(nonce),
+        FfiConverterData.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Is `url` this app's answer link (`signthis-vela://sign-result?…`)? A
+ * shell asks this first; whether it reads is [`signthis_read_answer_link`]'s.
+ */
+public func signthisIsAnswerLink(url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_is_answer_link(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The address to open for `kept` (`signthis::url::launch`), from the hash
+ * the shell observed when it checked the page (`observed`, `None` for no
+ * body) and the clock then: the core admits it again here, so an address is
+ * only ever built over a hash the core accepts. On the extension's channel
+ * no admission exists (a `chrome-extension://` address cannot be read) and
+ * `observed` is not read.
+ */
+public func signthisLaunch(kept: SignThisKept, observed: String?, checkedAtMs: UInt64) -> SignThisLaunch  {
+    return try!  FfiConverterTypeSignThisLaunch_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_launch(
+        FfiConverterTypeSignThisKept_lower(kept),
+        FfiConverterOptionString.lower(observed),
+        FfiConverterUInt64.lower(checkedAtMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * Read an answer link strictly (`signthis::url::read_answer_link`). `None`
+ * for anything else, or this app's address without an answer that reads:
+ * drop it in silence (CHANNELS §1).
+ */
+public func signthisReadAnswerLink(url: String) -> SignThisLinkAnswer?  {
+    return try!  FfiConverterOptionTypeSignThisLinkAnswer.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_read_answer_link(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the reminder is due at `now_ms`, from what was reported.
+ */
+public func signthisReminder(nowMs: UInt64) -> SignThisReminder  {
+    return try!  FfiConverterTypeSignThisReminder_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_reminder(
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * The rpId SignThis signs for: `getvela.app`.
+ */
+public func signthisRpId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_rp_id(uniffiCallStatus
+    )
+})
+}
+/**
+ * The SignThis request for a transaction, a batch, the wallet's own send
+ * (`method` empty), a multisig executor's operation, a site's message or
+ * typed data, or a multisig owner's proof (`signthis::request_over`): the
+ * same input [`crate::trusted_signer_bridge::trusted_signer_request`] takes,
+ * `id` (16 random bytes from the shell, new for every request), `digest`
+ * (the bytes the shell signs with the answer: the request's `expect` must be
+ * them) and `channel` (`"web"` | `"extension"`). Chain and token names are
+ * not sent (spec 110: SignThis knows the main ones itself).
+ *
+ * # Errors
+ * [`SignThisBuildError`].
+ */
+public func signthisSignatureRequest(input: TrustedSignerInput, draft: UserOpDraft?, id: Data, digest: Data, channel: String)throws  -> SignThisKept  {
+    return try  FfiConverterTypeSignThisKept_lift(try rustCallWithError(FfiConverterTypeSignThisBuildError_lift) {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_signature_request(
+        FfiConverterTypeTrustedSignerInput_lower(input),
+        FfiConverterOptionTypeUserOpDraft.lower(draft),
+        FfiConverterData.lower(id),
+        FfiConverterData.lower(digest),
+        FfiConverterString.lower(channel),uniffiCallStatus
+    )
+})
+}
+/**
+ * Forget every try (tests). It can only quiet the reminder.
+ */
+public func signthisTriesForget()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_tries_forget(uniffiCallStatus
+    )
+}
+}
+/**
+ * Report one try of the web page's check (`recovery::Log::record`), read by
+ * the core's pins and kept in this process's memory only. A phone reaches no
+ * SignThis extension (step 6, camera): every try looked, and none was there.
+ */
+public func signthisTryReport(observation: SignThisObservation, nowMs: UInt64) -> SignThisReminder  {
+    return try!  FfiConverterTypeSignThisReminder_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_try_report(
+        FfiConverterTypeSignThisObservation_lower(observation),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * The core's ruling on what [`signthis_web_check_url`] served: `observed`
+ * the SHA-256 hex of the body, `None` when nothing came back. The line the
+ * sheet draws; `opens` only for the version this build opens.
+ */
+public func signthisWebAdmit(observed: String?, nowMs: UInt64) -> SignerIntegrityLine  {
+    return try!  FfiConverterTypeSignerIntegrityLine_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_web_admit(
+        FfiConverterOptionString.lower(observed),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * What a shell fetches and hashes before it opens the web deployment:
+ * `https://signthis.getvela.app/b/<H>/sign.html`, `H` the version the core
+ * opens. Fetch it with [`crate::trusted_signer_bridge::signer_page_check_headers`],
+ * follow no redirect, and hash the body (SHA-256).
+ */
+public func signthisWebCheckUrl() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_web_check_url(uniffiCallStatus
+    )
+})
+}
+/**
  * Spec 102: the line to draw while a check of a page runs — `previous`'s
  * verdict while it still vouches for the page (a background refresh does not
  * make a good line flicker), else "checking" (a stale check re-running at
@@ -24238,22 +25418,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vela_core_uniffi_checksum_func_cable_try_decrypt_advert() != 35997) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vela_core_uniffi_checksum_func_ctap_assert() != 37376) {
+    if (uniffi_vela_core_uniffi_checksum_func_ctap_assert() != 33690) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vela_core_uniffi_checksum_func_ctap_assert_cable() != 11807) {
+    if (uniffi_vela_core_uniffi_checksum_func_ctap_assert_cable() != 11087) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vela_core_uniffi_checksum_func_ctap_assert_ccid() != 57013) {
+    if (uniffi_vela_core_uniffi_checksum_func_ctap_assert_ccid() != 12154) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vela_core_uniffi_checksum_func_ctap_register() != 44834) {
+    if (uniffi_vela_core_uniffi_checksum_func_ctap_register() != 23781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vela_core_uniffi_checksum_func_ctap_register_cable() != 23638) {
+    if (uniffi_vela_core_uniffi_checksum_func_ctap_register_cable() != 17134) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vela_core_uniffi_checksum_func_ctap_register_ccid() != 13458) {
+    if (uniffi_vela_core_uniffi_checksum_func_ctap_register_ccid() != 992) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_func_qr_matrix() != 49318) {
@@ -24545,6 +25725,81 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_func_trusted_signer_signature_accept() != 53726) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_ceremony_route_native() != 6581) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_recovery_mode() != 57411) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_recovery_mode_key() != 61650) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_recovery_rp_id() != 33317) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_recovery_rp_id_default() != 55170) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signing_route_native() != 30186) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_accept() != 41928) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_accept_create() != 46126) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_accept_discovery() != 4516) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_accept_member_proof() != 55435) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_accept_own() != 39564) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_answer_scheme() != 130) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_approval_request() != 9245) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_ceremony_line_key() != 23378) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_ceremony_request() != 61265) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_is_answer_link() != 22110) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_launch() != 25221) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_read_answer_link() != 14824) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_reminder() != 54031) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_rp_id() != 34804) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_signature_request() != 46258) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_tries_forget() != 14443) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_try_report() != 53136) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_web_admit() != 42518) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_web_check_url() != 31719) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_func_signer_integrity_line_while_checking() != 50930) {

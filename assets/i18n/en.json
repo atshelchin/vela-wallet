@@ -1839,7 +1839,9 @@
     "extensionBrowser": "Browser",
     "extensionNoBrowser": "No Chrome, Edge, Brave or Chromium on this computer.",
     "useWebOnce": "Use the web page this time",
-    "extensionUpdate": "This SignThis extension is a version Vela doesn't accept. Update it. Nothing was signed."
+    "extensionUpdate": "This SignThis extension is a version Vela doesn't accept. Update it. Nothing was signed.",
+    "extensionPhone": "This account signs in the SignThis extension, which a phone can't open yet. Nothing was signed.",
+    "recoveryUsbOnly": "In recovery mode, a security key works only when plugged in by USB-C."
    }
   },
   "currency": {

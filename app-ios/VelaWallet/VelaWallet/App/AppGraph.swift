@@ -212,6 +212,27 @@ final class AppGraph {
         }
         spine.trustedSigner = trustedSigner
         onboarding.trustedSigner = trustedSigner
+        // Spec 110: SignThis — every signature and ceremony of a
+        // `getvela.app` account, by the URL channel in the system's in-app
+        // browser. "Another host the wallet already talks to" (B16) is the
+        // RPC pool, never the relay or the registry.
+        let signThis = SignThisSigner(loc: loc)
+        spine.signThis = signThis
+        onboarding.signThis = signThis
+        spine.recoveryAuthenticator = RecoveryAuthenticator(loc: loc)
+        SignThisRecoveryDoor.open = { [loc] in RecoveryModePresenter.present(loc: loc) }
+        SignThisChecks.shared.otherHostAnswered = { [pool] in
+            let answered = Task { @MainActor in
+                if case .ok = await pool.call(chainId: 1, method: "eth_chainId") { return true }
+                return false
+            }
+            let timeout = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                answered.cancel()
+            }
+            defer { timeout.cancel() }
+            return await answered.value
+        }
         onboarding.words = { [loc] key in loc.t(key) }
         // Spec 102: the choosers' "Use a trusted signing page" lists the pages
         // Settings keeps — read by the same machine, so the two never differ.

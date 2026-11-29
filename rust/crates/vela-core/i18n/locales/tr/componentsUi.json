@@ -401,7 +401,9 @@
         "extensionBrowser": "Tarayıcı",
         "extensionNoBrowser": "Bu bilgisayarda Chrome, Edge, Brave veya Chromium yok.",
         "useWebOnce": "Bu sefer web sayfasını kullan",
-        "extensionUpdate": "Bu SignThis uzantısı Vela'nın kabul etmediği bir sürüm. Güncelleyin. Hiçbir şey imzalanmadı."
+        "extensionUpdate": "Bu SignThis uzantısı Vela'nın kabul etmediği bir sürüm. Güncelleyin. Hiçbir şey imzalanmadı.",
+        "extensionPhone": "Bu hesap SignThis uzantısında imzalıyor; telefon onu henüz açamıyor. Hiçbir şey imzalanmadı.",
+        "recoveryUsbOnly": "Kurtarma modunda güvenlik anahtarı yalnızca USB-C ile takıldığında çalışır."
       }
     },
     "signingApprove": {

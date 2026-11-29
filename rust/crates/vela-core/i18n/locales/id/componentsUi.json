@@ -401,7 +401,9 @@
         "extensionBrowser": "Browser",
         "extensionNoBrowser": "Tidak ada Chrome, Edge, Brave, atau Chromium di komputer ini.",
         "useWebOnce": "Pakai halaman web kali ini",
-        "extensionUpdate": "Versi ekstensi SignThis ini tidak diterima Vela. Perbarui. Tidak ada yang ditandatangani."
+        "extensionUpdate": "Versi ekstensi SignThis ini tidak diterima Vela. Perbarui. Tidak ada yang ditandatangani.",
+        "extensionPhone": "Akun ini menandatangani di ekstensi SignThis, yang belum bisa dibuka ponsel. Tidak ada yang ditandatangani.",
+        "recoveryUsbOnly": "Dalam mode pemulihan, kunci keamanan hanya berfungsi jika dicolokkan lewat USB-C."
       }
     },
     "signingApprove": {

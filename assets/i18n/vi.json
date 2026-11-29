@@ -1787,7 +1787,9 @@
     "extensionBrowser": "Trình duyệt",
     "extensionNoBrowser": "Máy này không có Chrome, Edge, Brave hay Chromium.",
     "useWebOnce": "Lần này dùng trang web",
-    "extensionUpdate": "Phiên bản tiện ích SignThis này không được Vela chấp nhận. Hãy cập nhật. Chưa ký gì."
+    "extensionUpdate": "Phiên bản tiện ích SignThis này không được Vela chấp nhận. Hãy cập nhật. Chưa ký gì.",
+    "extensionPhone": "Tài khoản này ký trong tiện ích SignThis, điện thoại chưa mở được. Chưa ký gì.",
+    "recoveryUsbOnly": "Ở chế độ khôi phục, khoá bảo mật chỉ dùng được khi cắm qua USB-C."
    }
   },
   "signingApprove": {

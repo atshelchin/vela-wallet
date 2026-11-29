@@ -332,6 +332,10 @@ struct SigningModel {
     /// What still stands under the card: the request's status, how the page
     /// last ended, and every warning the wallet has about this request.
     var handoffBlocks: [SigningBlock] = []
+    /// Spec 110 B11: this is SignThis's short sheet — the line, the choices,
+    /// what only the wallet knows, and one button, `signthisGate`'s.
+    var signthis = false
+    var signthisGate: SignThisGateModel?
     /// Spec 079: once the person has approved, the sheet stops being a form
     /// and shows this — the send receipt's own model and words, so a dApp
     /// transaction and a send look the same while they land. Also the ending

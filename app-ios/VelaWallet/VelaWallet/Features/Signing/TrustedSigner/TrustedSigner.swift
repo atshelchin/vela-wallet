@@ -120,6 +120,8 @@ enum TrustedSignerNotice: Equatable {
     case unavailable
     /// R6: the page's check did not admit it; it was never opened.
     case notOpened(SignerIntegrityLine)
+    /// Spec 110: SignThis ended without a signature the wallet takes.
+    case signthis(SignThisEnd)
 
     init(_ refusal: TrustedSignerRefusal) {
         switch refusal {
@@ -152,6 +154,7 @@ enum TrustedSignerNotice: Equatable {
         case .timeout: "componentsUi.signing.trustedSignerTimeout"
         case .unavailable: "componentsUi.signing.signerDown"
         case .notOpened(let line): line.key
+        case .signthis(let end): end.key
         }
     }
 
@@ -159,13 +162,15 @@ enum TrustedSignerNotice: Equatable {
     func text(_ loc: Loc) -> String {
         switch self {
         case .notOpened(let line): line.text(loc)
+        case .signthis(.notOpened(let line)):
+            line.state == .checking ? loc.t(key) : line.signthisText(loc, slow: false)
         default: loc.t(key)
         }
     }
 
     /// Closed is the person's own decision, told calmly; everything else is
     /// not.
-    var calm: Bool { self == .closed }
+    var calm: Bool { self == .closed || self == .signthis(.closed) || self == .signthis(.declined) }
 
     /// Round 7 (`PageFailure`): why the account's trusted signing page did
     /// not sign, when the person did not decline there — the core's word,
@@ -184,6 +189,7 @@ enum TrustedSignerNotice: Equatable {
         case .mismatch: "mismatch"
         case .notOpened, .unavailable: "not_opened"
         case .refused: "refused"
+        case .signthis(let end): end.pageFailure
         }
     }
 

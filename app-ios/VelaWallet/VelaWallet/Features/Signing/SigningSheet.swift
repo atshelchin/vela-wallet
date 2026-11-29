@@ -254,14 +254,21 @@ struct SigningSheet: View {
                 AgentAdviceCard(model: advice)
             }
 
-            Divider().overlay(theme.borderBase).padding(.top, Tokens.Space.s4)
+            if model.signthis {
+                // Spec 110 B11: the short sheet — the choices (the fee, its
+                // coin and speed) and nothing of the field-by-field reading:
+                // the page shows every part, read from the signed bytes.
+                feeView
+            } else {
+                Divider().overlay(theme.borderBase).padding(.top, Tokens.Space.s4)
 
-            if !model.tech.isEmpty {
-                TechDetailsView(tech: model.tech, open: techOpen)
+                if !model.tech.isEmpty {
+                    TechDetailsView(tech: model.tech, open: techOpen)
+                }
+                feeView
+                SigningSignerRow(label: model.signer.label, name: model.signer.name,
+                                 seed: model.signer.seed)
             }
-            feeView
-            SigningSignerRow(label: model.signer.label, name: model.signer.name,
-                             seed: model.signer.seed)
         }
     }
 
@@ -287,7 +294,15 @@ struct SigningSheet: View {
         // all. It is not disabled — it is absent, because the wallet
         // never offered it. Spec 079: approved, the receipt has its own
         // button.
-        if model.receipt == nil, let confirm = model.confirm {
+        if model.receipt == nil, model.confirm != nil, let gate = model.signthisGate, gate.failed != nil {
+            // Spec 110: the page's check did not pass — what failed, in place
+            // of the button, with "Try again" (and, when the core says
+            // SignThis has really failed, the way to Recovery mode).
+            FlowFooter {
+                SignThisGate(model: gate, onRecoveryMode: SignThisRecoveryDoor.open) {}
+            }
+            .overlay(alignment: .top) { edge(shown: bodyEdges.below) }
+        } else if model.receipt == nil, let confirm = model.confirm {
             // signer-11: an open confirm after a prompt that signed nothing
             // says so in the same room — "closed" or "timed out".
             let note = confirm.enabled ? model.passkeyNote : model.confirmBlockLine
@@ -314,7 +329,8 @@ struct SigningSheet: View {
                         // The Trusted Signer route's button opens a page; it
                         // signs nothing here, so it carries its own hook
                         // (Android and desktop: `signing-open-signer`).
-                        .accessibilityIdentifier(model.confirmAsButton ? "signing.openSigner" : "signing.confirm")
+                        .accessibilityIdentifier(model.signthis ? "signthis.continue"
+                            : model.confirmAsButton ? "signing.openSigner" : "signing.confirm")
                     // Spec 099 R7: a shut confirm says why — the core's line
                     // for the part of the gate that is shut, and the action
                     // that opens it.

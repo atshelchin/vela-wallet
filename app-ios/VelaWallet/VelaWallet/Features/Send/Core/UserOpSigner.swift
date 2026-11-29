@@ -44,7 +44,11 @@ protocol UserOpSigner {
     ) async throws -> Assertion
 }
 
-/// The real thing: the same ceremony sign-in uses, with the same rpId.
+/// Outside the parallel space nothing signs a user operation IN THE APP with
+/// the system's passkey (spec 110 D1, D2): the spine hands it to SignThis, or
+/// — in Recovery mode — to the core's own authenticator
+/// (`RecoveryAuthenticator`). This signer is what the spine's in-app door
+/// falls to when no fixture keyset is installed, and it refuses.
 @MainActor
 struct PasskeyUserOpSigner: UserOpSigner {
     let passkey: PasskeyExecutor
@@ -55,14 +59,6 @@ struct PasskeyUserOpSigner: UserOpSigner {
         transports: String,
         method: KeyMethod
     ) async throws -> Assertion {
-        // The core's deadline (send-11): the prompt is cancelled at it, so
-        // the spine's `passkey_ceremony_end` reads the end as timed out.
-        try await passkey.assert(
-            challenge: challenge,
-            credentialIdHex: credentialIdHex,
-            transports: transports,
-            method: method,
-            deadlineMs: passkeySignTimeoutMs()
-        )
+        throw PasskeyFailure(kind: .notSupported, message: passkey.words(SignThisEnd.unavailable.key))
     }
 }

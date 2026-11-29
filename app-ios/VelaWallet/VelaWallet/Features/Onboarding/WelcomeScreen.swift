@@ -90,6 +90,9 @@ struct WelcomeScreen: View {
                     model.send(.openSignIn)
                 }
             }
+            // Spec 110 B15: the quiet link to Recovery mode, reachable before
+            // any account exists (finding an account is allowed in recovery).
+            RecoveryModeLink(loc: loc) { RecoveryModePresenter.present(loc: loc) }
         }
         .padding(.top, Tokens.Space.s32)
         .padding(.horizontal, Tokens.Layout.screenPaddingX)

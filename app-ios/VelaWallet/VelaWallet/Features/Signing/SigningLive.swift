@@ -78,6 +78,16 @@ enum SigningLive {
         var handoffLine: SignerIntegrityLine?
         /// The person's own label for that page, when they gave it one.
         var handoffPageName: String?
+        /// Spec 110: this request goes to SignThis — the short sheet (B11):
+        /// the line, the choices, what only the wallet knows, one button.
+        var signthis = false
+        /// The SignThis button's words and the page's check, as they stand.
+        var signthisGate: SignThisGateModel?
+        /// Spec 110 D14: Recovery mode is on for this account's rpId — the
+        /// full sheet, with the line that this is not SignThis.
+        var recoveryRpId: String?
+        /// With the mode on, an accepted SignThis answered again.
+        var signthisBack = false
         /// The clock the landing's pace is read at (spec 099 R6); the screen
         /// counts the seconds itself once a countdown runs.
         var nowMs: Double = Date().timeIntervalSince1970 * 1000
@@ -125,6 +135,36 @@ enum SigningLive {
         let port = URL(string: origin)?.port.map { ":\($0)" } ?? ""
         let base = "https://\(host)\(port)"
         return ["\(base)/apple-touch-icon.png", "\(base)/favicon.ico"]
+    }
+
+    /// Spec 110 B11: what the short sheet keeps of the clear-signing reading —
+    /// what the request does (its intent and figures), the choices the wallet
+    /// offers (an allowance), and what only the wallet knows (warnings, the
+    /// verdict). The calls, parties, rows and raw bytes are the page's.
+    static func shortSheetKeeps(_ block: SigningBlock) -> Bool {
+        switch block {
+        case .intent, .amount, .swap, .nft, .allowance, .warning, .balances, .positive: true
+        case .sentence(_, let tone): tone != .neutral
+        case .party, .rows, .code, .card, .source: false
+        }
+    }
+
+    /// Spec 110 D14: on the full sheet in Recovery mode, the line that this is
+    /// not SignThis — and, once an accepted SignThis answers again, that it is
+    /// back and the mode can be turned off.
+    static func recoveryBlocks(_ context: Context, loc: Loc) -> [SigningBlock] {
+        guard context.recoveryRpId != nil else { return [] }
+        var blocks: [SigningBlock] = [
+            .warning(tone: .caution, text: loc.t("componentsUi.signing.signthis.recoveryOn")),
+        ]
+        if context.signthisBack { blocks.append(.positive(loc.t("componentsUi.signing.signthis.modeBack"))) }
+        return blocks
+    }
+
+    /// While SignThis has the request: "Waiting for SignThis…".
+    static func signthisWaitingBlocks(sign: SignViewWire, context: Context, loc: Loc) -> [SigningBlock] {
+        guard context.signthis, sign.phase == .awaitingSignature else { return [] }
+        return [.sentence(text: loc.t("componentsUi.signing.signthis.waiting"), tone: .caution)]
     }
 
     /// The Trusted Signer's ending, when it left the request unsigned. Closed is
@@ -300,13 +340,19 @@ enum SigningLive {
         // What stands above the simulation's verdict, and the verdict: kept
         // apart so the sheet can hold the verdict's PLACE from the first
         // frame (final note F2, `verdictPlace` below).
+        let content = self.blocks(clear: clear, to: facts?.to, valueHex: facts?.value,
+                                  dataBytes: dataBytes, context: context)
         let lead = refused
             ? statusBlocks(sign: sign, loc: loc)
                 + trustedSignerBlocks(context.trustedSignerNotice, loc: loc)
-            : statusBlocks(sign: sign, loc: loc, signerPageOpen: context.signerPageOpen(sign))
+            : recoveryBlocks(context, loc: loc)
+                + statusBlocks(sign: sign, loc: loc, signerPageOpen: context.signerPageOpen(sign))
+                + signthisWaitingBlocks(sign: sign, context: context, loc: loc)
                 + trustedSignerBlocks(context.trustedSignerNotice, loc: loc)
-                + self.blocks(clear: clear, to: facts?.to, valueHex: facts?.value,
-                              dataBytes: dataBytes, context: context)
+                // Spec 110 B11: on the short sheet, what the request does and
+                // every choice — never the field-by-field reading, which is
+                // the page's, read from the bytes that are signed.
+                + (context.signthis ? content.filter(shortSheetKeeps) : content)
         let verdict = refused || quietSim != nil ? [] : balances
         let blocks = refused ? lead : lead + verdict + guardBlocks(guardView, loc: loc)
 
@@ -368,14 +414,16 @@ enum SigningLive {
                 // something it checks could not be read (`anyway`) — the
                 // core's rule, never one kept here.
                 : (action: (gate ?? .shut).anyway ? s(loc, "certain.signAnyway") : confirmLabel(clear: clear, loc: loc),
-                   enabled: (gate ?? .shut).enabled && (handoff?.opens ?? true)),
+                   enabled: (gate ?? .shut).enabled && (handoff?.opens ?? true)
+                       // Spec 110: the page's check must have passed (B13).
+                       && (!context.signthis || (context.signthisGate?.opens ?? false))),
             panelTitle: s(loc, "signatureRequest")
         )
         // Spec 079: the ✕, and — once approved — the send receipt in place of
         // the form. A refused request never gets that far.
         model.closeLabel = loc.t("onboarding.common.close")
-        model.confirmAsButton = !refused && context.trustedSignerRoute
-        model.confirmButtonLabel = s(loc, "openSigner")
+        model.confirmAsButton = !refused && (context.trustedSignerRoute || context.signthis)
+        model.confirmButtonLabel = context.signthis ? s(loc, "signthis.open") : s(loc, "openSigner")
         // R22 (review 1-3): the confirm's friction is the core's — the danger
         // style for every "… anyway" and every danger, held for `hold_ms`
         // (or pressed twice through the accessible path). The hand-off card's
@@ -410,10 +458,18 @@ enum SigningLive {
             )
         }
         model.receipt = refused ? nil : receipt(sign: sign, blocks: blocks, context: context)
+        // Spec 110: the short sheet's one button is SignThis's, and while the
+        // page's check has not passed the sheet says what failed in its place.
+        if context.signthis, !refused {
+            model.signthis = true
+            model.signthisGate = context.signthisGate
+        }
         // Spec 099 R7: a shut confirm says which part of the gate is shut —
         // the core's line for it — never a dead control with no reason.
         if !refused, let gate, !gate.enabled, let key = gate.key {
             model.confirmBlockLine = loc.t(key)
+        } else if !refused, context.signthis, context.signthisGate?.checking ?? true {
+            model.confirmBlockLine = s(loc, "signthis.checking")
         }
         // signer-11: an open confirm after a prompt that signed nothing says
         // so — closed, or out of time — and the confirm is the way to try

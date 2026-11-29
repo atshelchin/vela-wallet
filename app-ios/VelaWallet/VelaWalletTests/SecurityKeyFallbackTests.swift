@@ -232,36 +232,24 @@ struct SecurityKeyFallbackTests {
         #expect(PasskeyExecutor.assertionPath(transports: "", method: .securityKey) == .securityKey)
     }
 
-    /// Handed over, the system sheet is asked for the security key alone —
-    /// the person said which object they are holding — pinned to the same
-    /// credential, with user verification, over every cable the system knows
-    /// (the reason for the hand-over is that USB did not reach it).
-    @Test func theHandOverAsksForTheSecurityKeyAlone() throws {
-        let credential = "b2b2b2b2"
-        let challenge = Data(repeating: 7, count: 32)
-        let handed = try PasskeyExecutor().systemRequests(
-            challenge: challenge, credentialIdHex: credential, transports: "usb", securityKeyOnly: true
-        )
-        #expect(handed.count == 1)
-        let request = try #require(handed.first as? ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest)
-        #expect(request.allowedCredentials.map(\.credentialID) == [Data([0xb2, 0xb2, 0xb2, 0xb2])])
-        #expect(request.userVerificationPreference == .required)
-        #expect(request.allowedCredentials.first?.transports
-                == ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport.allSupported)
-
-        // …even for a route whose hints name no removable cable at all.
-        let phoneOnly = try PasskeyExecutor().systemRequests(
-            challenge: challenge, credentialIdHex: nil, transports: "internal", securityKeyOnly: true
-        )
-        #expect(phoneOnly.count == 1)
-        #expect(phoneOnly.first is ASAuthorizationSecurityKeyPublicKeyCredentialAssertionRequest)
-
-        // Not handed over, nothing changed: the platform request first, the
-        // security key beside it.
-        let system = try PasskeyExecutor().systemRequests(
-            challenge: challenge, credentialIdHex: credential, transports: "usb,nfc"
-        )
-        #expect(system.count == 2)
-        #expect(system.first is ASAuthorizationPlatformPublicKeyCredentialAssertionRequest)
+    /// Spec 110 D2: there is no hand-over to the system any more. A key on
+    /// this device is asked from the phone the same passkey is on (B14), a
+    /// key the USB path cannot reach is refused with a sentence, and "This
+    /// device" cannot make a key in the app at all.
+    @Test func nothingIsHandedToTheSystem() async {
+        #expect(PasskeyExecutor.assertionPath(transports: "internal", method: .platform) == .hybrid)
+        #expect(PasskeyExecutor.assertionPath(transports: "", method: .platform) == .hybrid)
+        #expect(PasskeyExecutor.assertionPath(transports: "usb,nfc", method: .platform) == .securityKey)
+        let executor = PasskeyExecutor()
+        executor.words = { "said:\($0)" }
+        do {
+            _ = try await executor.register(name: "k", excludeCredentialIds: [], method: .platform, rpId: "getvela.app")
+            Issue.record("a key was made on this device in the app")
+        } catch let failure as PasskeyFailure {
+            #expect(failure.kind == .notSupported)
+            #expect(failure.message == "said:\(PasskeyExecutor.recoveryKeysKey)")
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
     }
 }

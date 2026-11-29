@@ -196,7 +196,7 @@ final class MultisigLive: MultisigPorts {
         }
         let keys = await deps.accountPort.keys(of: owner)
         if purpose["kind"] as? String == "approve" {
-            switch SigningRouteWire.of(accountJson: accountJson, method: "vela_multisigApprove") {
+            switch await deps.spine.route(account: owner, method: "vela_multisigApprove") {
             case .blocked(let block):
                 return Self.passkeyFailed(.venueBlocked(block))
             case .page(let page):
@@ -204,7 +204,15 @@ final class MultisigLive: MultisigPorts {
                     owner: owner, name: record["name"] as? String, chainId: chainId,
                     purpose: purpose, keys: keys, accountJson: accountJson, page: page
                 )
-            case .inVela, nil:
+            case .signthis(let channel):
+                // Spec 110: the member's `SafeMessage` over the `SafeTx`, on
+                // SignThis, over exactly the challenge the machine computed.
+                return await approveOnSignThis(
+                    owner: owner, name: record["name"] as? String, chainId: chainId,
+                    purpose: purpose, keys: keys, accountJson: accountJson,
+                    challenge: op["challenge"] as? String, channel: channel
+                )
+            case .inVela, .recovery, nil:
                 break
             }
         }
@@ -251,6 +259,50 @@ final class MultisigLive: MultisigPorts {
         } catch {
             // Real-device S3: the core's words for the platform's error.
             return Self.passkeyFailed(Self.passkeyError(error))
+        }
+    }
+
+    /// The member's approval on SignThis (spec 110): the core builds the
+    /// request over exactly the machine's challenge and takes the answer only
+    /// over it, by one of the member's keys; the machine then assembles the
+    /// approval from the assertion, as from any.
+    private func approveOnSignThis(
+        owner: String, name: String?, chainId: Int, purpose: [String: Any],
+        keys: [WalletKeyRecord], accountJson: String, challenge: String?, channel: String
+    ) async -> [String: Any] {
+        guard let digest = Self.bytes(challenge) else {
+            return Self.passkeyFailed(.unknown("the challenge does not read"))
+        }
+        guard let signThis = deps.spine.signThis else {
+            return Self.passkeyFailed(.pageSignFailed(page: "not_opened", message: nil))
+        }
+        let plan = SigningPlanWire.of(accountJson: accountJson)
+        let offered = plan?.key.map { key in
+            keys.filter { $0.credentialId.caseInsensitiveCompare(key.credentialId) == .orderedSame }
+        } ?? keys
+        let txJson = (purpose["tx"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            .map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let input = TrustedSignerApprovalInput(
+            chainId: UInt64(chainId), chainName: nil, nativeSymbol: nil,
+            multisig: purpose["multisig"] as? String ?? "",
+            multisigName: purpose["name"] as? String,
+            txJson: txJson, member: owner, memberName: name,
+            credentialIdsHex: offered.map(\.credentialId),
+            keyRouteJson: plan?.key?.json,
+            anyway: false, owners: nil, threshold: nil
+        )
+        switch await signThis.approve(input: input, digest: digest, keys: offered, channel: channel) {
+        case .accepted(let credentialIdHex, let assertion):
+            return [
+                "type": "asserted",
+                "credential_id": credentialIdHex,
+                "authenticator_data": Self.hex0x(Self.hexOf(assertion.authenticatorData)),
+                "client_data_json": Self.hex0x(Self.hexOf(assertion.clientDataJson)),
+                "signature": Self.hex0x(Self.hexOf(assertion.signatureDer)),
+            ]
+        case .failed(let end):
+            guard let failure = end.pageFailure else { return ["type": "passkey_cancelled"] }
+            return Self.passkeyFailed(.pageSignFailed(page: failure, message: nil))
         }
     }
 

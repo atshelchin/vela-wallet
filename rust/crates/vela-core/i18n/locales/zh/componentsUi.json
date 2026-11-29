@@ -401,7 +401,9 @@
         "extensionBrowser": "浏览器",
         "extensionNoBrowser": "这台电脑上没有 Chrome、Edge、Brave 或 Chromium。",
         "useWebOnce": "这次用网页",
-        "extensionUpdate": "这个 SignThis 扩展的版本 Vela 不接受。请更新它。未签名任何内容。"
+        "extensionUpdate": "这个 SignThis 扩展的版本 Vela 不接受。请更新它。未签名任何内容。",
+        "extensionPhone": "这个账户在 SignThis 扩展中签名，手机暂时打不开它。未签名任何内容。",
+        "recoveryUsbOnly": "恢复模式下，安全密钥只能通过 USB-C 插入使用。"
       }
     },
     "currency": {

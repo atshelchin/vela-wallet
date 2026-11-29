@@ -1530,8 +1530,15 @@ for (let i = 1; i < PATHS.length; i++) {
 //   SignThis extension" (its title, off and on lines, "Browser", "no browser"),
 //   "Use the web page this time" and the extension that must be updated.
 //   2404 + 7 = 2411 paths, 2285 leaves, 126 branches.
-if (PATHS.length !== 2411) fail(`expected 2411 paths (2285 leaf + 126 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2285) fail(`expected 2285 leaf paths, got ${leafSet.size}`);
+// 2413 (spec 110, iOS, 2026-11-29): + 2 under `componentsUi.signing.
+//   signthis` — `extensionPhone`: an account set to the SignThis extension
+//   is refused on a phone, which reaches the extension only by camera (step
+//   6), with "Use the web page this time" offered; `recoveryUsbOnly`: in
+//   recovery a phone reaches a security key over USB-C only (NFC and
+//   Lightning keys are the system's passkey API's). 2411 + 2 = 2413 paths,
+//   2287 leaves, 126 branches.
+if (PATHS.length !== 2413) fail(`expected 2413 paths (2287 leaf + 126 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2287) fail(`expected 2287 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 126) fail(`expected 126 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):

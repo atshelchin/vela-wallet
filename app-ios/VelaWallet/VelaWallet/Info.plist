@@ -135,6 +135,22 @@
 				<string>velawallet</string>
 			</array>
 		</dict>
+		<!--
+		  Spec 110: SignThis's answer returns as signthis-vela://sign-result?r=…
+		  (CHANNELS §1). Anyone can register this scheme: a link that arrives
+		  is transport, never authority — the core rules on the answer against
+		  the request this app kept.
+		-->
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.getvela.VelaWallet.signthis</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>signthis-vela</string>
+			</array>
+		</dict>
 	</array>
 	<!--
 	  Export compliance (spec 088, audit I7). The encryption in this app:

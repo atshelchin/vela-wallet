@@ -7,6 +7,7 @@ import {
 	resolveExtensionMessages,
 	resolveFlowMessages,
 	resolveHandoffMessages,
+	resolveSignThisMessages,
 	resolveIntroMessages,
 	resolveWelcomeMessages
 } from '#lib/i18n/engine.server.ts';
@@ -35,6 +36,8 @@ export const load: LayoutServerLoad = ({ params }) => {
 		 * the Safari package every create and sign-in runs on the page.
 		 */
 		handoff: resolveHandoffMessages(locale),
+		/** Spec 110 step 3: a key ceremony on SignThis — its line and its button. */
+		signthis: resolveSignThisMessages(locale),
 		/** First-run intro copy (spec 020), same raw-template contract. */
 		intro: resolveIntroMessages(locale),
 		/** The packaged extension's notices (spec 094); unused on the site. */

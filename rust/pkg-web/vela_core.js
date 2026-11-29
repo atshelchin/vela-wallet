@@ -7585,6 +7585,397 @@ export function signRequestTtlMs() {
 }
 
 /**
+ * SignThis's answer to a signature by a key the account holds
+ * (`signthis::answer::accept`, rules 1–5), as the shell's passkey assertion
+ * (`{credentialId, signatureHex, authenticatorDataHex, clientDataJSONHex}`,
+ * hex, the signature DER) — or an error whose message is the refusal's code
+ * (`not_this_request`, `unknown_version`, `wrong_origin`, `wrong_challenge`,
+ * `foreign_key`, `bad_signature`, `not_verified`, `declined`,
+ * `refused:<the page's code>`, `malformed`, …). Over exactly `digestHex`:
+ * the core's `accept_over` refuses `wrong_challenge` otherwise.
+ * @param {string} args_json
+ * @returns {string}
+ */
+export function signThisAccept(args_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisAccept(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * SignThis's answer to creating a passkey (`signthis::answer::
+ * accept_create`, rules 1–5): `{credentialId, publicKeyHex,
+ * attestationObjectHex, clientDataJSONHex, transports, attachment}` — or an
+ * error as `signThisAccept`'s.
+ * @param {string} args_json
+ * @returns {string}
+ */
+export function signThisAcceptCreate(args_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisAcceptCreate(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * SignThis's answer to a sign-in or a proof (`signthis::answer::
+ * accept_discovery`, rules 1–4; rule 5 is the caller's once the key is
+ * known): `{credentialId, signatureHex, authenticatorDataHex,
+ * clientDataJSONHex, userHandleHex, attachment}` — or an error as
+ * `signThisAccept`'s.
+ * @param {string} args_json
+ * @returns {string}
+ */
+export function signThisAcceptDiscovery(args_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisAcceptDiscovery(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The SignThis request for a multisig member's approval of a SafeTx
+ * (`signthis::approval_request`), as `signThisSignatureRequest` answers.
+ * @param {string} args_json
+ * @param {string} id_hex
+ * @returns {string}
+ */
+export function signThisApprovalRequest(args_json, id_hex) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(id_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisApprovalRequest(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * The SignThis request for a key ceremony (`signthis::ceremony::request`):
+ * the challenge is the core's (a creation's and a sign-in's from the
+ * shell's clock and 8 random bytes; a member proof's the registry's), as
+ * `signThisSignatureRequest` answers. `malformed: …` for an operation that
+ * is not a ceremony.
+ * @param {string} args_json
+ * @param {string} id_hex
+ * @returns {string}
+ */
+export function signThisCeremonyRequest(args_json, id_hex) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(id_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisCeremonyRequest(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Where this shell runs a key ceremony (`signing_venue::ceremony_route_web`):
+ * `page` is the page the machine named on the operation (`null` for none),
+ * `rp_id` the relying party this shell's own WebAuthn call would name. A
+ * `SigningRoute`: `{type: 'page', url}`, `{type: 'signthis', channel:
+ * 'web'}`, or `{type: 'in_vela'}`.
+ * @param {string | null | undefined} page
+ * @param {string} rp_id
+ * @returns {string}
+ */
+export function signThisCeremonyRouteWeb(page, rp_id) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        var ptr0 = isLikeNone(page) ? 0 : passStringToWasm0(page, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisCeremonyRouteWeb(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The core's ruling on the extension's page (`handoff::admit_extension`,
+ * spec 110 S6): `observed` is the SHA-256 hex of what `extensionPage`
+ * served, `null` when nothing could be fetched. `{found: 'absent' |
+ * 'accepted' | 'not_accepted', version, launch}` — `launch` (the address
+ * to open) is `null` unless the bytes are a version this build accepts.
+ * @param {string | null} [observed]
+ * @returns {string}
+ */
+export function signThisExtensionAdmit(observed) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        var ptr0 = isLikeNone(observed) ? 0 : passStringToWasm0(observed, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisExtensionAdmit(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The deployments this build accepts an answer from, as JSON: `{rpId,
+ * webOrigin, webCheckUrl, webLaunch, launchVersion, webVersions,
+ * extensionId, extensionOrigin, extensionPage, extensionVersions}`.
+ * `webCheckUrl` is what a shell fetches and hashes before it opens
+ * `webLaunch` (`b/<H>/sign.html` and the same with `#ch=post`); whether the
+ * hash is accepted is `signThisWebAdmit`'s, never the shell's.
+ * @returns {string}
+ */
+export function signThisPins() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.signThisPins();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Forget every try (tests; it can only shut recovery, never open it).
+ */
+export function signThisRecoveryForget() {
+    wasm.signThisRecoveryForget();
+}
+
+/**
+ * Spec 110 D3 — whether a request of `method` by the stored account may be
+ * OFFERED recovery from this shell now: its route is SignThis, it is not a
+ * key ceremony, and the core's log says no accepted SignThis can be had.
+ * @param {string} account_json
+ * @param {string} method
+ * @param {string} rp_id
+ * @param {number} now_ms
+ * @returns {boolean}
+ */
+export function signThisRecoveryOffered(account_json, method, rp_id, now_ms) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.signThisRecoveryOffered(ptr0, len0, ptr1, len1, ptr2, len2, now_ms);
+    return ret !== 0;
+}
+
+/**
+ * What the shell saw on one try of the web page's check, at `now_ms`:
+ * `{web: sha256 hex | null, ended, otherHost, extensionChecked, extension:
+ * sha256 hex | null}` (`signthis::recovery::Observation`). The core reads it
+ * by its own pins and keeps it; the answer is the standing now — `{state:
+ * 'open', failed, failures}` or `{state: 'shut', shut: {why, …}}`.
+ * @param {string} observation_json
+ * @param {number} now_ms
+ * @returns {string}
+ */
+export function signThisRecoveryReport(observation_json, now_ms) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(observation_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisRecoveryReport(ptr0, len0, now_ms);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Whether recovery may be offered at `now_ms`, from what was reported:
+ * the standing, as `signThisRecoveryReport` answers.
+ * @param {number} now_ms
+ * @returns {string}
+ */
+export function signThisRecoveryStanding(now_ms) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.signThisRecoveryStanding(now_ms);
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Spec 110, additive — where a request of `method` by the stored account
+ * WOULD go with SignThis as its venue (`signing_venue::signthis_route`):
+ * `{type: 'signthis', channel: 'web' | 'extension'}` for a `getvela.app`
+ * account, `{type: 'blocked', block}` otherwise (SignThis is a page on
+ * `getvela.app`, or the account's plan is blocked). `null` as for
+ * `signingRoute`. Asked for explicitly: `signingRoute` is unchanged by it.
+ * @param {string} account_json
+ * @param {string} method
+ * @returns {string | undefined}
+ */
+export function signThisRoute(account_json, method) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.signThisRoute(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * The SignThis request for a transaction, a batch, the wallet's own send
+ * (`method: ""`), a multisig executor's operation, a site's message or typed
+ * data, or a multisig owner's proof (`signthis::request`), with the request
+ * id `id_hex` (16 random bytes from the shell). `{kind, id, expect,
+ * requestHash, request}`, or an error `refused: …` | `unsupported: …` |
+ * `malformed: …` — or `mismatch: …` when `digestHex` is given and the
+ * request's `expect` is not it.
+ * @param {string} args_json
+ * @param {string} id_hex
+ * @returns {string}
+ */
+export function signThisSignatureRequest(args_json, id_hex) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(id_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisSignatureRequest(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * The core's ruling on the web deployment's page (`handoff::admit_web`):
+ * `observed` is the SHA-256 hex of what `webCheckUrl` served (`null` when it
+ * could not be fetched); `now_ms` the shell's clock. `{line, launch}` — the
+ * `IntegrityLine` the hand-off card draws, and the address to open, `null`
+ * unless the bytes are the version this build opens.
+ * @param {string | null | undefined} observed
+ * @param {number} now_ms
+ * @returns {string}
+ */
+export function signThisWebAdmit(observed, now_ms) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        var ptr0 = isLikeNone(observed) ? 0 : passStringToWasm0(observed, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisWebAdmit(ptr0, len0, now_ms);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * An amount already written in the person's marks, signed the one way
  * money is signed in Vela (r11 S4): U+2212 when `outgoing`, `+` when not,
  * nothing when `undefined`. See `vela_core::l10n::signed_amount_text`.
@@ -7758,6 +8149,87 @@ export function signingRoute(account_json, method, surface) {
     var ptr2 = isLikeNone(surface) ? 0 : passStringToWasm0(surface, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     var len2 = WASM_VECTOR_LEN;
     const ret = wasm.signingRoute(ptr0, len0, ptr1, len1, ptr2, len2);
+    let v4;
+    if (ret[0] !== 0) {
+        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v4;
+}
+
+/**
+ * Spec 110 step 3 — where the web wallet (and the Chrome extension, which
+ * packages it) sends a request of `method` by the stored account
+ * (`signing_venue::signing_route_web`): `{type: 'signthis', channel}` for a
+ * `getvela.app` account, whatever its stored venue; `signingRoute`'s answer
+ * for any other. `null` as for `signingRoute`. `signingRoute` itself, which
+ * the other shells read, is unchanged.
+ * @param {string} account_json
+ * @param {string} method
+ * @returns {string | undefined}
+ */
+export function signingRouteWeb(account_json, method) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.signingRouteWeb(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * Spec 110 D3 — [`signing_route_web_on`], or `{type: 'recovery'}` when the
+ * core's own log of this session's tries says no accepted SignThis can be
+ * had (`signthis::recovery::standing`) AND the person `chosen` recovery for
+ * this signature. Never recovery for a key ceremony, never without the tries
+ * reported through `signThisRecoveryReport`, never by `chosen` alone.
+ * `now_ms` is the shell's clock. `null` as for `signingRoute`.
+ * @param {string} account_json
+ * @param {string} method
+ * @param {string} rp_id
+ * @param {boolean} chosen
+ * @param {number} now_ms
+ * @returns {string | undefined}
+ */
+export function signingRouteWebNow(account_json, method, rp_id, chosen, now_ms) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.signingRouteWebNow(ptr0, len0, ptr1, len1, ptr2, len2, chosen, now_ms);
+    let v4;
+    if (ret[0] !== 0) {
+        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v4;
+}
+
+/**
+ * [`signing_route_web`] where the web wallet runs for `rp_id` — the relying
+ * party its own WebAuthn call names (`signing_venue::signing_route_web_on`):
+ * off `getvela.app` (a development host, a preview, a self-hosted copy) the
+ * route is `signingRoute`'s, unchanged.
+ * @param {string} account_json
+ * @param {string} method
+ * @param {string} rp_id
+ * @returns {string | undefined}
+ */
+export function signingRouteWebOn(account_json, method, rp_id) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.signingRouteWebOn(ptr0, len0, ptr1, len1, ptr2, len2);
     let v4;
     if (ret[0] !== 0) {
         v4 = getStringFromWasm0(ret[0], ret[1]).slice();

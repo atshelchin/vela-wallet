@@ -952,6 +952,344 @@ export function trustedSignerFromBytes(): string[] {
 	return JSON.parse(wasm.trustedSignerFromBytes()) as string[];
 }
 
+// ---------------------------------------------------------------------------
+// Spec 110 I1: signing through SignThis (`vela_core::signthis`)
+// ---------------------------------------------------------------------------
+
+/**
+ * A SignThis request as the core built it, kept by the shell until its
+ * answer: `request` is the exact string to send (CHANNELS §2), and the core
+ * reads `id`, `expect` and the credentials back from it when the answer
+ * comes (`signThisAccept` and kin). `kind` is the core's name for it.
+ */
+export interface SignThisKept {
+	kind: string;
+	id: string;
+	expect: string;
+	requestHash: string;
+	request: string;
+	/**
+	 * The SignThis the request was handed to — set by the hand-off when it
+	 * opens one. The core takes an answer only from that deployment's origin
+	 * (an answer from the other one is `wrong_origin`); absent is the web page.
+	 */
+	channel?: SignThisChannel;
+}
+
+/** Which SignThis: the web deployment, or the extension (`SignThisChannel`). */
+export type SignThisChannel = 'web' | 'extension';
+
+/** The request as the core reads it back: its kind, its exact bytes, where it went. */
+function sentRequest(kept: SignThisKept) {
+	return { kind: kept.kind, request: kept.request, channel: kept.channel ?? 'web' };
+}
+
+/** The deployments this build accepts an answer from (`signthis::pins`). */
+export interface SignThisPins {
+	rpId: string;
+	webOrigin: string;
+	/** What the shell fetches and hashes before it opens `webLaunch`. */
+	webCheckUrl: string;
+	/** `webCheckUrl` with `#ch=post`. */
+	webLaunch: string;
+	launchVersion: string;
+	webVersions: string[];
+	extensionId: string;
+	extensionOrigin: string;
+	extensionPage: string;
+	/** `extensionPage` with `#ch=post`. */
+	extensionLaunch: string;
+	extensionVersions: string[];
+}
+
+export function signThisPins(): SignThisPins {
+	return JSON.parse(wasm.signThisPins()) as SignThisPins;
+}
+
+/**
+ * The core's ruling on the web page's bytes (`signthis::handoff::admit_web`):
+ * `observed` is the SHA-256 hex of what `webCheckUrl` served, `null` when it
+ * could not be fetched. `launch` is `null` unless they are the version this
+ * build opens.
+ */
+export function signThisWebAdmit(
+	observed: string | null,
+	nowMs: number
+): { line: IntegrityLine; launch: string | null } {
+	return JSON.parse(wasm.signThisWebAdmit(observed ?? undefined, nowMs)) as {
+		line: IntegrityLine;
+		launch: string | null;
+	};
+}
+
+/**
+ * The core's ruling on the SignThis extension's page (`signthis::handoff::
+ * admit_extension`, spec 110 S6): `observed` is the SHA-256 hex of what
+ * `extensionPage` served, `null` when nothing could be fetched. `launch` is
+ * `null` unless the bytes are a version this build accepts.
+ */
+export function signThisExtensionAdmit(observed: string | null): {
+	found: 'absent' | 'accepted' | 'not_accepted';
+	version: string;
+	launch: string | null;
+} {
+	return JSON.parse(wasm.signThisExtensionAdmit(observed ?? undefined)) as ReturnType<
+		typeof signThisExtensionAdmit
+	>;
+}
+
+/**
+ * Where this shell runs a key ceremony (`signing_venue::ceremony_route_web`):
+ * `page` the page the machine named on the operation, `rpId` the relying party
+ * this shell's own WebAuthn call would name. `{type: 'page', url}` as before,
+ * `{type: 'signthis', channel: 'web'}` for `getvela.app`, `{type: 'in_vela'}`
+ * for any other host's own passkeys.
+ */
+export function signThisCeremonyRouteWeb(page: string | null, rpId: string): SigningRoute {
+	return JSON.parse(wasm.signThisCeremonyRouteWeb(page ?? undefined, rpId)) as SigningRoute;
+}
+
+/**
+ * The SignThis request for a transaction, a batch, the wallet's own send
+ * (`method: ''`), a multisig executor's operation, a site's message or typed
+ * data, or a multisig owner's proof (`signthis::request`) — the arguments of
+ * {@link trustedSignerSignatureRequest}, with `digestHex`: the bytes this
+ * shell signs with the answer, which must be the request's `expect`. `idHex`
+ * is 16 random bytes. Throws `refused: …` | `unsupported: …` | `malformed: …`.
+ */
+export function signThisSignatureRequest(
+	args: Parameters<typeof trustedSignerSignatureRequest>[0] & { digestHex: string },
+	idHex: string
+): SignThisKept {
+	return JSON.parse(wasm.signThisSignatureRequest(JSON.stringify(args), idHex)) as SignThisKept;
+}
+
+/** The SignThis request for a multisig member's approval (`signthis::approval_request`). */
+export function signThisApprovalRequest(
+	args: {
+		chainId: number;
+		multisig: string;
+		multisigName?: string | null;
+		tx: unknown;
+		member: string;
+		memberName?: string | null;
+		credentialIdsHex: string[];
+		keyRoute?: unknown;
+		digestHex: string;
+	},
+	idHex: string
+): SignThisKept {
+	return JSON.parse(wasm.signThisApprovalRequest(JSON.stringify(args), idHex)) as SignThisKept;
+}
+
+/**
+ * The SignThis request for a key ceremony (`signthis::ceremony::request`):
+ * `operation` the machine's `RegisterPasskey` / `AuthenticatePasskey` /
+ * `SignProof` / `SignMemberProof`, `nowMs` the clock and `nonceHex` 8 random
+ * bytes that a creation's and a sign-in's challenge are made of.
+ */
+export function signThisCeremonyRequest(
+	args: {
+		operation: unknown;
+		walletName: string;
+		registry?: string;
+		deployment?: { chainId: number; contract: string } | null;
+		memberChallengeHex?: string | null;
+		nowMs: number;
+		nonceHex: string;
+	},
+	idHex: string
+): SignThisKept {
+	return JSON.parse(wasm.signThisCeremonyRequest(JSON.stringify(args), idHex)) as SignThisKept;
+}
+
+/**
+ * SignThis's answer (the page's `response` string, verbatim) to a signature by
+ * one of the account's `keys`, as the passkey's `Assertion` — accepted only by
+ * `signthis::answer::accept` (spec 110's five rules), over exactly
+ * `digestHex`. Throws the refusal's code: `declined` (the person's no),
+ * `refused:<the page's code>`, or the core's own (`not_this_request`,
+ * `unknown_version`, `wrong_origin`, `wrong_challenge`, `foreign_key`,
+ * `bad_signature`, `not_verified`, `malformed`, …).
+ */
+export function signThisAccept(args: {
+	request: SignThisKept;
+	answer: string;
+	keys: { credentialId: string; publicKeyHex: string }[];
+	digestHex: string;
+}): Assertion {
+	const accepted = JSON.parse(
+		wasm.signThisAccept(
+			JSON.stringify({
+				request: sentRequest(args.request),
+				answer: args.answer,
+				keys: args.keys,
+				digestHex: args.digestHex
+			})
+		)
+	) as Omit<Assertion, 'authenticatorAttachment'>;
+	return { ...accepted, authenticatorAttachment: '' };
+}
+
+/** A sign-in's or a proof's answer (`accept_discovery`, rules 1–4); throws as {@link signThisAccept}. */
+export function signThisAcceptDiscovery(args: { request: SignThisKept; answer: string }): {
+	credentialId: string;
+	signatureHex: string;
+	authenticatorDataHex: string;
+	clientDataJSONHex: string;
+	userHandleHex: string | null;
+	attachment: string | null;
+} {
+	return JSON.parse(
+		wasm.signThisAcceptDiscovery(
+			JSON.stringify({
+				request: sentRequest(args.request),
+				answer: args.answer
+			})
+		)
+	) as ReturnType<typeof signThisAcceptDiscovery>;
+}
+
+/** A new passkey's answer (`accept_create`, rules 1–5); throws as {@link signThisAccept}. */
+export function signThisAcceptCreate(args: { request: SignThisKept; answer: string }): {
+	credentialId: string;
+	publicKeyHex: string;
+	attestationObjectHex: string;
+	clientDataJSONHex: string;
+	transports: string[];
+	attachment: string | null;
+} {
+	return JSON.parse(
+		wasm.signThisAcceptCreate(
+			JSON.stringify({
+				request: sentRequest(args.request),
+				answer: args.answer
+			})
+		)
+	) as ReturnType<typeof signThisAcceptCreate>;
+}
+
+/**
+ * Spec 110, additive — where a request of `method` by the stored `account`
+ * WOULD go with SignThis as its venue (`signing_venue::signthis_route`):
+ * `{type: 'signthis', channel}` for a `getvela.app` account, `{type:
+ * 'blocked', block}` otherwise. `signingRoute` is unchanged by it. `null` as
+ * there.
+ */
+export function signThisRoute(account: unknown, method: string): SigningRoute | null {
+	const route = wasm.signThisRoute(JSON.stringify(account), method);
+	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
+}
+
+/**
+ * Spec 110 step 3 — where THIS shell (the web wallet, and the Chrome
+ * extension that packages it) sends a request of `method` by the stored
+ * `account` (`signing_venue::signing_route_web`): `{type: 'signthis',
+ * channel}` for every `getvela.app` account, whatever venue it stored;
+ * `signingRoute`'s answer for any other (a custom domain's page, a block).
+ * The record is read as stored, and nothing in it changes. `null` as there.
+ */
+export function signingRouteWeb(account: unknown, method: string): SigningRoute | null {
+	const route = wasm.signingRouteWeb(JSON.stringify(account), method);
+	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
+}
+
+/**
+ * {@link signingRouteWeb} where this shell runs for `rpId` — the relying party
+ * its own WebAuthn call names (`signing_venue::signing_route_web_on`). Off
+ * `getvela.app` (a development host, a preview or self-hosted copy, whose
+ * keys are that host's own) it is `signingRoute`'s answer, unchanged.
+ */
+export function signingRouteWebOn(
+	account: unknown,
+	method: string,
+	rpId: string
+): SigningRoute | null {
+	const route = wasm.signingRouteWebOn(JSON.stringify(account), method, rpId);
+	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
+}
+
+// ---------------------------------------------------------------------------
+// Spec 110 D3: recovery (`vela_core::signthis::recovery`)
+// ---------------------------------------------------------------------------
+
+/**
+ * What this shell saw on one try of the web page's check
+ * (`signthis::recovery::Observation`): the SHA-256 of what came back (`null`:
+ * nothing), whether the fetch ended before the shell stopped waiting, whether
+ * a host the wallet already talks to answered then, and what the SignThis
+ * extension's page served (`null`: not there) when it was looked for. Facts,
+ * never a ruling: the core reads them by its own pins.
+ */
+export interface SignThisObservation {
+	web: string | null;
+	ended: boolean;
+	otherHost: boolean;
+	extensionChecked: boolean;
+	extension: string | null;
+}
+
+/** Whether recovery may be offered now (`signthis::recovery::Standing`). */
+export type SignThisRecoveryStanding =
+	| { state: 'open'; failed: 'not_accepted' | 'unreachable' | 'slow'; failures: number }
+	| {
+			state: 'shut';
+			shut: {
+				why: 'not_tried' | 'answers' | 'extension_there' | 'not_now' | 'stale' | 'too_few';
+				counted?: number;
+			};
+	  };
+
+/**
+ * Report one try to the core, which keeps it in its own memory for this
+ * session (never in storage) and answers what stands now.
+ */
+export function signThisRecoveryReport(
+	observation: SignThisObservation,
+	nowMs: number
+): SignThisRecoveryStanding {
+	return JSON.parse(
+		wasm.signThisRecoveryReport(JSON.stringify(observation), nowMs)
+	) as SignThisRecoveryStanding;
+}
+
+/** What stands now, from the tries reported this session. */
+export function signThisRecoveryStanding(nowMs: number): SignThisRecoveryStanding {
+	return JSON.parse(wasm.signThisRecoveryStanding(nowMs)) as SignThisRecoveryStanding;
+}
+
+/** Forget every try reported (tests). It can only shut recovery. */
+export function signThisRecoveryForget(): void {
+	wasm.signThisRecoveryForget();
+}
+
+/**
+ * {@link signingRouteWebOn}, or `{type: 'recovery'}` when the core's own
+ * tries say no accepted SignThis can be had AND the person `chosen` recovery
+ * for this signature (`signthis::recovery::signing_route_web_now`). Never for
+ * a key ceremony; never on `chosen` alone.
+ */
+export function signingRouteWebNow(
+	account: unknown,
+	method: string,
+	rpId: string,
+	chosen: boolean,
+	nowMs: number
+): SigningRoute | null {
+	const route = wasm.signingRouteWebNow(JSON.stringify(account), method, rpId, chosen, nowMs);
+	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
+}
+
+/** Whether a request of `method` by `account` may be OFFERED recovery here now. */
+export function signThisRecoveryOffered(
+	account: unknown,
+	method: string,
+	rpId: string,
+	nowMs: number
+): boolean {
+	return wasm.signThisRecoveryOffered(JSON.stringify(account), method, rpId, nowMs);
+}
+
 /**
  * How an account signs on this device — `vela_core::app::Account::
  * signing_plan`: its signing DOMAIN (the RP ID its keys live under), its

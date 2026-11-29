@@ -41,6 +41,83 @@ pub fn signing_route(account_json: &str, method: &str, surface: Option<String>) 
     )
 }
 
+/// Spec 110, additive — where a request of `method` by the stored account
+/// WOULD go with SignThis as its venue (`signing_venue::signthis_route`):
+/// `{type: 'signthis', channel: 'web' | 'extension'}` for a `getvela.app`
+/// account, `{type: 'blocked', block}` otherwise (SignThis is a page on
+/// `getvela.app`, or the account's plan is blocked). `null` as for
+/// `signingRoute`. Asked for explicitly: `signingRoute` is unchanged by it.
+#[wasm_bindgen(js_name = signThisRoute)]
+#[must_use]
+pub fn signthis_route(account_json: &str, method: &str) -> Option<String> {
+    vela_core::app::signthis_route_json(account_json, method)
+}
+
+/// Spec 110 step 3 — where the web wallet (and the Chrome extension, which
+/// packages it) sends a request of `method` by the stored account
+/// (`signing_venue::signing_route_web`): `{type: 'signthis', channel}` for a
+/// `getvela.app` account, whatever its stored venue; `signingRoute`'s answer
+/// for any other. `null` as for `signingRoute`. `signingRoute` itself, which
+/// the other shells read, is unchanged.
+#[wasm_bindgen(js_name = signingRouteWeb)]
+#[must_use]
+pub fn signing_route_web(account_json: &str, method: &str) -> Option<String> {
+    vela_core::app::signing_route_web_json(account_json, method)
+}
+
+/// [`signing_route_web`] where the web wallet runs for `rp_id` — the relying
+/// party its own WebAuthn call names (`signing_venue::signing_route_web_on`):
+/// off `getvela.app` (a development host, a preview, a self-hosted copy) the
+/// route is `signingRoute`'s, unchanged.
+#[wasm_bindgen(js_name = signingRouteWebOn)]
+#[must_use]
+pub fn signing_route_web_on(account_json: &str, method: &str, rp_id: &str) -> Option<String> {
+    vela_core::app::signing_route_web_on_json(account_json, method, rp_id)
+}
+
+/// Spec 110 D3 — [`signing_route_web_on`], or `{type: 'recovery'}` when the
+/// core's own log of this session's tries says no accepted SignThis can be
+/// had (`signthis::recovery::standing`) AND the person `chosen` recovery for
+/// this signature. Never recovery for a key ceremony, never without the tries
+/// reported through `signThisRecoveryReport`, never by `chosen` alone.
+/// `now_ms` is the shell's clock. `null` as for `signingRoute`.
+#[wasm_bindgen(js_name = signingRouteWebNow)]
+#[must_use]
+pub fn signing_route_web_now(
+    account_json: &str,
+    method: &str,
+    rp_id: &str,
+    chosen: bool,
+    now_ms: f64,
+) -> Option<String> {
+    vela_core::app::signing_route_web_now_json(
+        account_json,
+        method,
+        rp_id,
+        &crate::signthis::recovery_standing(now_ms),
+        chosen,
+    )
+}
+
+/// Spec 110 D3 — whether a request of `method` by the stored account may be
+/// OFFERED recovery from this shell now: its route is SignThis, it is not a
+/// key ceremony, and the core's log says no accepted SignThis can be had.
+#[wasm_bindgen(js_name = signThisRecoveryOffered)]
+#[must_use]
+pub fn signthis_recovery_offered(
+    account_json: &str,
+    method: &str,
+    rp_id: &str,
+    now_ms: f64,
+) -> bool {
+    vela_core::app::recovery_offered_json(
+        account_json,
+        method,
+        rp_id,
+        &crate::signthis::recovery_standing(now_ms),
+    )
+}
+
 /// Every venue an account on `domain` could pick, as a JSON `VenueChoice[]` —
 /// Vela's sheet, the official page, then the saved pages, each reachable or
 /// blocked with its reason (spec 102 R1, R2). `active_json` is the account's

@@ -18,7 +18,16 @@
 	 * (`machines.members`): this draws their views.
 	 */
 	import AddressText from '#lib/ui/AddressText.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import SignThisDoorLine from '#lib/signing/ui/SignThisDoorLine.svelte';
+	import {
+		openSignThisInPress,
+		releaseSignThisWindow,
+		signThisDoor,
+		signThisWindowHeld
+	} from '#lib/signing/signthis-handoff.svelte.ts';
+	import { prepareSignThisFor, signsOnSignThis } from '#lib/signing/signthis-route.ts';
+
 	import Button from '#lib/ui/Button.svelte';
 	import { fillTemplate } from '#lib/i18n/fill.ts';
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';
@@ -216,9 +225,26 @@
 	let sharing = $state(false);
 	let shareFailure = $state<string | null>(null);
 
+	/**
+	 * Spec 110 step 3: the owner's proof is signed on SignThis — its window
+	 * opens in this press (a browser may block one opened later), once the
+	 * page's check, started when the button shows, has passed.
+	 */
+	const shareOnSignThis = $derived(
+		!shared &&
+			!!founders[0] &&
+			!!m.signthis &&
+			signsOnSignThis(founders[0].address, 'vela_multisigCreate')
+	);
+	$effect(() => {
+		if (shareOnSignThis)
+			untrack(() => void prepareSignThisFor(founders[0]?.address, 'vela_multisigCreate'));
+	});
+
 	async function share() {
 		const owner = founders[0];
 		if (!owner || sharing) return;
+		if (shareOnSignThis && !openSignThisInPress()) return;
 		sharing = true;
 		shareFailure = null;
 		// The owner's passkey is this device's: the machine is told who is here.
@@ -228,6 +254,8 @@
 			(view) => (view.share_again[key] !== 'working' ? view.share_again[key] : undefined)
 		);
 		sharing = false;
+		// Stopped before its proof was asked: the window waits on nothing.
+		if (signThisWindowHeld()) releaseSignThisWindow();
 		if (phase === 'done') return findRenameChain();
 		if (phase !== 'failed') return;
 		const passkey = multisig.view?.share_again_failure[key];
@@ -367,10 +395,19 @@
 			     from this device — never of a creation still sharing. -->
 			{#if !recordWaiting}<p class="note">{m.settings.shareAgainNote}</p>{/if}
 			<div class="row-actions">
-				<Button variant="secondary" shape="rounded" disabled={sharing} onclick={() => void share()}
-					>{m.settings.shareAgain}</Button
+				<Button
+					variant="secondary"
+					shape="rounded"
+					disabled={sharing || (shareOnSignThis && signThisDoor.phase !== 'ready')}
+					onclick={() => void share()}>{m.settings.shareAgain}</Button
 				>
 			</div>
+			{#if shareOnSignThis && m.signthis}
+				<SignThisDoorLine
+					m={m.signthis}
+					onretry={() => void prepareSignThisFor(founders[0]?.address, 'vela_multisigCreate', true)}
+				/>
+			{/if}
 			{#if shareFailure}<p class="error" role="alert">{shareFailure}</p>{/if}
 		{/if}
 	{/if}

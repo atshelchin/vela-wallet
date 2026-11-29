@@ -41,7 +41,9 @@ import {
 	SIM_COULD_NOT_CHECK_KEY,
 	SIM_WILL_FAIL_KEY,
 	SIM_WILL_FAIL_REASON_KEY,
+	SIGNTHIS_KEYS,
 	type HandoffMessages,
+	type SignThisMessages,
 	type SigningMessages
 } from '#lib/signing/messages.ts';
 import { CLEAR_TERMS, INTENT_TERMS } from '#lib/signing/terms.ts';
@@ -1738,8 +1740,18 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		sentToTokenContract: k('componentsUi.signing.sendingToTokenContract'),
 		// The page, everywhere (2026-10-30): an account that reviews and signs
 		// on its trusted page is handed there from every signing sheet.
-		handoff: resolveHandoffMessages(locale)
+		handoff: resolveHandoffMessages(locale),
+		// Spec 110 step 3: the short sheet of an account that signs on SignThis.
+		signthis: resolveSignThisMessages(locale)
 	};
+}
+
+/** Spec 110 step 3: `componentsUi.signing.signthis`, by its leaves. */
+export function resolveSignThisMessages(locale: Locale): SignThisMessages {
+	activate(locale);
+	return Object.fromEntries(
+		SIGNTHIS_KEYS.map((key) => [key, t(locale, `componentsUi.signing.signthis.${key}`)])
+	) as SignThisMessages;
 }
 
 /** The multisig screens' copy: every leaf of `home.multisig`, by the shape's keys. */
@@ -1766,6 +1778,7 @@ export function resolveMultisigMessages(locale: Locale): MultisigMessages {
 	return {
 		...words,
 		handoff: resolveHandoffMessages(locale),
+		signthis: resolveSignThisMessages(locale),
 		// r18-8 (§28, §32): a test build's refusal, in its own words.
 		testBuild: { productionWriteRefused: t(locale, 'common.testBuild.productionWriteRefused') },
 		// R22 / r21-1: the held confirm's words and an expired execution's.

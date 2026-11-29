@@ -144,6 +144,51 @@ export const CERTAIN_KEYS = [
 ] as const;
 export type CertainKey = (typeof CERTAIN_KEYS)[number];
 
+/** The leaves of `componentsUi.signing.signthis` (spec 110 step 3). */
+export const SIGNTHIS_KEYS = [
+	'open',
+	'checking',
+	'waiting',
+	'waitingHint',
+	'unreachable',
+	'notAccepted',
+	'slow',
+	'blocked',
+	'retry',
+	'declined',
+	'refused',
+	'unverified',
+	'notOpened',
+	'closed',
+	'wrongRp',
+	'extensionGone',
+	'extensionNotAccepted',
+	'ceremonyCreate',
+	'ceremonySignIn',
+	'ceremonyConfirm',
+	'ceremonyOpen',
+	'offer',
+	'offerUse',
+	'offerKeep',
+	'venueWeb',
+	'venueWebBody',
+	'venueExtension',
+	'venueExtensionBody',
+	'recoveryDown',
+	'recoveryNotAccepted',
+	'recoveryWhat',
+	'recoveryUse',
+	'recoveryOn',
+	'accountNotHere'
+] as const;
+
+/**
+ * Spec 110 step 3: the short sheet's words, for an account that signs on
+ * SignThis — the button, the page's check, the wait, why the page cannot be
+ * opened (said in place of the button), and the four outcomes kept apart.
+ */
+export type SignThisMessages = Record<(typeof SIGNTHIS_KEYS)[number], string>;
+
 export interface SigningMessages {
 	/**
 	 * The hand-off card, for an account that reviews and signs on its trusted
@@ -151,6 +196,8 @@ export interface SigningMessages {
 	 * draw no hand-off.
 	 */
 	handoff?: HandoffMessages;
+	/** Spec 110 step 3: the short sheet's words. Absent in fixtures that draw none. */
+	signthis?: SignThisMessages;
 	panelTitle: string;
 	signingAccount: string;
 	advancedToggle: string;

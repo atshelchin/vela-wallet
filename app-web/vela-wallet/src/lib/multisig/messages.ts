@@ -29,6 +29,8 @@ export interface MultisigMessages {
 	 * (`resolveHandoffMessages`). Absent in fixtures that draw no hand-off.
 	 */
 	handoff?: import('#lib/signing/messages.ts').HandoffMessages;
+	/** Spec 110 step 3: a member who approves on SignThis — the button, the check, the outcomes. */
+	signthis?: import('#lib/signing/messages.ts').SignThisMessages;
 	/**
 	 * r18-8 (§28, §32): this test build refused to write to the live service —
 	 * `common.testBuild.productionWriteRefused`, resolved beside the multisig

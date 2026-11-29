@@ -61,7 +61,9 @@
 	import { currency } from '#lib/settings/core/currency.svelte.ts';
 	import { feeTierPreference } from '#lib/settings/core/fee-tier.svelte.ts';
 	import { signingVenueBlock, signingVenueChoices } from '#lib/core/kernels.ts';
-	import { venueModel } from '#lib/settings/venue.ts';
+	import { signThisVenueModel, venueModel } from '#lib/settings/venue.ts';
+	import { signsOnSignThis } from '#lib/signing/signthis-route.ts';
+	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
 	import { track } from '#lib/analytics/index.ts';
 	import { analyticsConsent } from '#lib/analytics/consent.svelte.ts';
 	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
@@ -1048,9 +1050,23 @@
 	 * pages of its own: the official page, and the account's own.
 	 */
 	const activeAccount = $derived(view.accounts[view.active_index]?.account);
+	// Spec 110 D13: whether the SignThis extension is here, for the choice below.
+	$effect(() => {
+		if (activeAccount && signsOnSignThis(activeAccount.address, '')) void findSignThisExtension();
+	});
 	const liveVenue = $derived.by(() => {
 		if (!activeAccount) return undefined;
 		const domain = activeAccount.signing_domain;
+		// Spec 110 step 3: an account this shell signs on SignThis for — its web
+		// page, or its extension when found (D13).
+		const signthis = data.signingMessages.signthis;
+		if (signthis !== undefined && signsOnSignThis(activeAccount.address, '')) {
+			return signThisVenueModel(
+				{ domain, venue: activeAccount.signing_venue, found: signThisExtension.found },
+				signthis,
+				m
+			);
+		}
 		return venueModel(
 			{
 				domain,

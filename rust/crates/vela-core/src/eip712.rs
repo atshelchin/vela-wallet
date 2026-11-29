@@ -39,6 +39,15 @@ pub fn hash_typed_data(typed_data_json: &str) -> Result<Vec<u8>, CoreError> {
     Ok(hash.to_vec())
 }
 
+/// The payload exactly as [`hash_typed_data`] reads it — the domain aligned
+/// with its declared type, under-width values padded — for a reader that must
+/// write out the values that hash rather than the hash (spec 110: the SignThis
+/// recipe, [`crate::signthis::recipe::typed_data`]).
+pub(crate) fn typed_data(typed_data_json: &str) -> Result<TypedData, CoreError> {
+    let raw = normalize_payload(parse_payload(typed_data_json)?)?;
+    serde_json::from_value(raw).map_err(|e| CoreError::Eip712Parse(format!("typed data: {e}")))
+}
+
 /// The EIP-712 `encodeType` string of the payload's primary type — exposed for
 /// clear-signing display (e.g. "Mail(Person from,Person to,string contents)Person(…)").
 pub fn encode_type(typed_data_json: &str) -> Result<String, CoreError> {

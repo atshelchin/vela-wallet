@@ -27,7 +27,7 @@ function unreachable(value: never): never {
 }
 
 /** The transient status line. */
-export function statusKeyToI18n(status: StatusKey): string {
+export function statusKeyToI18n(status: StatusKey, onSignThis = false): string {
 	switch (status) {
 		case 'setting_up_identity':
 			return 'onboarding.create.statusSettingUpIdentity';
@@ -40,7 +40,10 @@ export function statusKeyToI18n(status: StatusKey): string {
 		case 'syncing_key':
 			return 'onboarding.create.statusSyncingKey';
 		case 'setup_cancelled':
-			return 'onboarding.create.statusSetupCancelled';
+			// Spec 110 step 3: on SignThis there was no system prompt of ours to close.
+			return onSignThis
+				? 'onboarding.create.statusSetupCancelledSignThis'
+				: 'onboarding.create.statusSetupCancelled';
 		case 'verify_cancelled':
 			return 'onboarding.create.statusVerifyCancelled';
 		default:
@@ -196,7 +199,12 @@ export type PromptCopy = {
 };
 
 /** One entry per notice or question the core can raise. */
-export function promptCopy(kind: PromptKind, t: Translate): PromptCopy {
+/**
+ * `onSignThis`: the ceremony ran on SignThis (spec 110 step 3) — its failure
+ * is SignThis's own, so no system-prompt or biometric advice is given, and
+ * the place chosen (a hint there) does not make it a phone-link failure.
+ */
+export function promptCopy(kind: PromptKind, t: Translate, onSignThis = false): PromptCopy {
 	switch (kind.type) {
 		case 'not_supported_create':
 		case 'not_supported_login':
@@ -267,7 +275,7 @@ export function promptCopy(kind: PromptKind, t: Translate): PromptCopy {
 							kind.detail === SAFARI_PASSKEY_REFUSED
 							? t('onboarding.common.safariPasskeyBody')
 							: // Issue #446: the link to the other device failed — the core says which.
-								kind.phone_link
+								kind.phone_link && !onSignThis
 								? t('onboarding.common.phoneLinkFailed')
 								: // Round 10: the core's sentence for the platform's error,
 									// never the browser's English in a translated sheet.
@@ -319,7 +327,7 @@ export function promptCopy(kind: PromptKind, t: Translate): PromptCopy {
 							: kind.detail === SAFARI_PASSKEY_REFUSED
 								? t('onboarding.common.safariPasskeyBody')
 								: // Issue #446: not "set up Face ID" when it was the phone link.
-									kind.phone_link
+									kind.phone_link && !onSignThis
 									? t('onboarding.common.phoneLinkFailed')
 									: // Round 10: the core's sentence for the error — the platform's,
 										// or (§39, r22-8) its own, such as a registry group that does
@@ -327,7 +335,9 @@ export function promptCopy(kind: PromptKind, t: Translate): PromptCopy {
 										// biometric advice under a failure no biometric had a part in.
 										kind.words_key
 										? t(kind.words_key)
-										: t('onboarding.login.alertSignInFailedBody', { message: kind.detail })
+										: onSignThis
+											? t('onboarding.login.alertSignInFailedSignThis', { message: kind.detail })
+											: t('onboarding.login.alertSignInFailedBody', { message: kind.detail })
 			};
 		default:
 			return unreachable(kind);

@@ -120,6 +120,28 @@ export interface SendLiveInputs {
 	m: WalletFlowMessages;
 	/** The review on screen is one the person's AI agent drafted (spec 103). */
 	draftedByAgent?: boolean;
+	/**
+	 * Spec 110 step 3: the account signs on SignThis, and where the page's
+	 * check stands (`signThisDoor`) — the confirm screen then opens the page
+	 * in its press, and says the SignThis outcomes in their own words.
+	 */
+	signthis?: {
+		state: 'checking' | 'ready' | 'failed';
+		failure: 'unreachable' | 'not_accepted' | 'slow' | 'blocked' | null;
+		/** The page's own code for the last refusal (`wrong_rp`: the extension signs for another domain). */
+		refusal?: string | null;
+		/** The chosen extension could not be used, and the web page opens instead. */
+		notice?: 'extension_gone' | 'extension_not_accepted' | null;
+		/** Spec 110 D3: the core offers recovery — what the last try found; `null`: no offer. */
+		recovery?: 'unreachable' | 'not_accepted' | 'slow' | null;
+	};
+	/**
+	 * Spec 110 D3: the person chose recovery on this confirm and the core
+	 * gives it — the confirm is the wallet's own, and says it is not SignThis.
+	 */
+	recoveryOn?: boolean;
+	/** Spec 110 D1: the send was refused — this account has no readable record here. */
+	accountNotHere?: boolean;
 	currency: CurrencyView;
 	/**
 	 * r18-9 (spec 105): the space in front — the testnet space shows no fiat
@@ -1689,7 +1711,10 @@ function confirmHolds(
  */
 export function liveSendConfirm(model: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
 	const drafted = inputs.draftedByAgent ? inputs.m['send.draftedByAgent'] : undefined;
-	const page = { ...liveSendConfirmPage(model, inputs), drafted };
+	const page = inRecovery(
+		onSignThis({ ...liveSendConfirmPage(model, inputs), drafted }, inputs),
+		inputs
+	);
 	const { send, m } = inputs;
 	if (!send.multisig || !inputs.multisig) return page;
 	const feeLabels = new Set([m['send.estFeeLabel'], m['send.feeTokenEstimate']]);
@@ -1715,6 +1740,83 @@ export function liveSendConfirm(model: SendConfirmModel, inputs: SendLiveInputs)
 		facts: page.facts.map((fact) => (feeLabels.has(fact.label) ? approvals : fact)),
 		cta: inputs.multisig.confirm
 	};
+}
+
+/**
+ * Spec 110 step 3: the confirm of an account that signs on SignThis. The
+ * screen already holds only what the person chose and what the wallet knows
+ * (the amount, the recipient, the network, the fee and its coin): it keeps
+ * all of it. Its button opens the signing page; the page's check, started
+ * when the screen opened, shuts it while it runs and stands in its place
+ * when it failed. A failed signature says which of the four it was.
+ */
+function onSignThis(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
+	const door = inputs.signthis;
+	if (door === undefined) return page;
+	const { send, m } = inputs;
+	const w = (leaf: string) => m[`componentsUi.signing.signthis.${leaf}` as keyof typeof m];
+	const failure =
+		door.state !== 'failed'
+			? undefined
+			: door.failure === 'not_accepted'
+				? w('notAccepted')
+				: door.failure === 'slow'
+					? w('slow')
+					: door.failure === 'blocked'
+						? w('blocked')
+						: w('unreachable');
+	const outcome =
+		send.tx_error === 'page_refused'
+			? door.refusal === 'wrong_rp'
+				? w('wrongRp')
+				: w('refused')
+			: send.tx_error === 'page_mismatch'
+				? w('unverified')
+				: send.tx_error === 'page_not_opened'
+					? w('notOpened')
+					: send.tx_error === 'page_unanswered'
+						? w('closed')
+						: send.passkey_note === 'cancelled'
+							? w('declined')
+							: undefined;
+	return {
+		...page,
+		cta: w('open'),
+		error: outcome !== undefined && page.error ? { ...page.error, text: outcome } : page.error,
+		signthis: {
+			state: door.state,
+			...(door.state === 'checking'
+				? { note: w('checking') }
+				: door.state === 'ready' && door.notice
+					? {
+							// The chosen extension could not be used: the web page opens. Said once.
+							note: w(door.notice === 'extension_gone' ? 'extensionGone' : 'extensionNotAccepted')
+						}
+					: {}),
+			...(failure !== undefined ? { failure, retry: w('retry') } : {}),
+			...(door.state === 'failed' && door.recovery
+				? {
+						recovery: {
+							line: w(door.recovery === 'not_accepted' ? 'recoveryNotAccepted' : 'recoveryDown'),
+							what: w('recoveryWhat'),
+							use: w('recoveryUse')
+						}
+					}
+				: {})
+		}
+	};
+}
+
+/** Spec 110 D3: the wallet's own confirm, in recovery — said plainly as not SignThis. */
+function inRecovery(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
+	if (inputs.accountNotHere === true && page.error) {
+		page = {
+			...page,
+			error: { ...page.error, text: inputs.m['componentsUi.signing.signthis.accountNotHere'] }
+		};
+	}
+	if (inputs.recoveryOn !== true) return page;
+	return { ...page, recovery: inputs.m['componentsUi.signing.signthis.recoveryOn'] };
 }
 
 /** SD3 — the confirm screen: what is about to be signed. */

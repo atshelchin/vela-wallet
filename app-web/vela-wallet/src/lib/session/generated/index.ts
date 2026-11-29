@@ -19,4 +19,5 @@ export * from './SessionSignOutView';
 export * from './SessionUnsynced';
 export * from './SessionView';
 export * from './SignInKey';
+export * from './SignThisChannel';
 export * from './SigningVenue';

@@ -34,6 +34,15 @@
 	 */
 	import { onMount, untrack } from 'svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import SignThisDoorLine from '#lib/signing/ui/SignThisDoorLine.svelte';
+	import {
+		openSignThisInPress,
+		releaseSignThisWindow,
+		signThisDoor,
+		signThisWindowHeld
+	} from '#lib/signing/signthis-handoff.svelte.ts';
+	import { prepareSignThisFor, signsOnSignThis } from '#lib/signing/signthis-route.ts';
+
 	import Dropdown from '#lib/settings/ui/Dropdown.svelte';
 	import { contactsBook } from '#lib/contacts/core/contacts-book.svelte.ts';
 	import { checksumAddress } from '#lib/core/kernels.ts';
@@ -391,8 +400,22 @@
 		);
 	}
 
+	/**
+	 * Spec 110 step 3: the creator's proof is signed on SignThis — its window
+	 * opens in this press, once the page's check (started when the creator is
+	 * known) has passed.
+	 */
+	const createOnSignThis = $derived(
+		!!creator && !!m.signthis && signsOnSignThis(creator.address, 'vela_multisigCreate')
+	);
+	$effect(() => {
+		const who = creator?.address;
+		if (createOnSignThis) untrack(() => void prepareSignThisFor(who, 'vela_multisigCreate'));
+	});
+
 	async function create() {
 		if (!creator || !draft || !nameOk || chainId === null) return;
+		if (createOnSignThis && !openSignThisInPress()) return;
 		busy = true;
 		failure = null;
 		// The creator's passkey is this device's: the machine is told who is here.
@@ -414,6 +437,8 @@
 			(view) => (view.create.address || view.create.phase !== 'working' ? view.create : undefined)
 		);
 		busy = false;
+		// Stopped before its proof was asked: the window waits on nothing.
+		if (signThisWindowHeld()) releaseSignThisWindow();
 		if (first.address) {
 			created = first.address;
 			step = 'created';
@@ -845,10 +870,21 @@
 					variant="primary"
 					shape="rounded"
 					loading={busy}
-					disabled={busy || !creator || !draft || networks.length === 0 || chainId === null}
+					disabled={busy ||
+						!creator ||
+						!draft ||
+						networks.length === 0 ||
+						chainId === null ||
+						(createOnSignThis && signThisDoor.phase !== 'ready')}
 					onclick={create}>{m.create.create}</Button
 				>
 			</div>
+			{#if createOnSignThis && m.signthis}
+				<SignThisDoorLine
+					m={m.signthis}
+					onretry={() => void prepareSignThisFor(creator?.address, 'vela_multisigCreate', true)}
+				/>
+			{/if}
 		{:else if created}
 			<div class="nav two">
 				<Button variant="secondary" shape="rounded" onclick={copy}>

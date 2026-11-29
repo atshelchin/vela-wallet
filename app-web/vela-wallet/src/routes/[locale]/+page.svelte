@@ -54,8 +54,10 @@
 	} from '#lib/intro/gate.ts';
 	import PromptSheet from '#lib/ui/onboarding/v2/PromptSheet.svelte';
 	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
+	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
 	import { SIGNING_SURFACE } from '#lib/signing/surface.ts';
 	import { harnessSigningPage } from '#lib/dev/harness-page.ts';
+	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
 	import { fillTemplate } from '#lib/i18n/fill.ts';
 	import { SUPPORTED_LOCALES, FALLBACK_LOCALE } from '#lib/i18n/locales.ts';
 	import { SITE_ORIGIN } from '#lib/site.ts';
@@ -162,7 +164,11 @@
 		else if (kind.type === 'not_supported_login' || kind.type === 'incompatible_login')
 			signInEnded('unsupported');
 		return new Promise((settle) => {
-			pending = { copy: promptCopy(kind, strings), resolve: settle };
+			// Spec 110 step 3: a sign-in on SignThis fails in SignThis's words.
+			pending = {
+				copy: promptCopy(kind, strings, ceremoniesOnSignThis(harnessSigningPage())),
+				resolve: settle
+			};
 		});
 	}
 
@@ -412,7 +418,11 @@
 				<div class="signInNotice" role="status">
 					<p class="noticeTitle">{strings('onboarding.login.statusCancelledTitle')}</p>
 					<p class="noticeBody">
-						{strings('onboarding.login.statusCancelledBody')}
+						{strings(
+							ceremoniesOnSignThis(harnessSigningPage())
+								? 'onboarding.login.statusCancelledSignThis'
+								: 'onboarding.login.statusCancelledBody'
+						)}
 						{strings('onboarding.login.noPasskeyHint')}
 					</p>
 				</div>
@@ -464,6 +474,9 @@
 	closeLabel={strings('common.cancel')}
 	kind="ceremony"
 />
+
+<!-- Spec 110 step 3: a getvela.app ceremony on SignThis — its line and its button. -->
+<SignThisCeremonySheet m={data.signthis} closeLabel={strings('common.cancel')} />
 
 {#if pending}
 	<PromptSheet

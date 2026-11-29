@@ -3,6 +3,12 @@
  * (2026-10-29): the trusted signing page the member chose gets the SafeTx
  * itself; Vela's sheet keeps the member's own passkey prompt; a member whose
  * keys nothing here can reach is refused with the core's reason.
+ *
+ * Spec 110 step 3: on the web every `getvela.app` member approves on
+ * SignThis, whatever venue it stored — Vela's sheet or `sign.getvela.app` —
+ * with the SafeTx; neither the trusted page nor its own passkey is asked. A
+ * custom-domain member keeps its page. R7's old routes are now the parallel
+ * space's (fixture keys) alone, and are tested there.
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,10 +29,15 @@ vi.mock('../core/page-approval.svelte', () => ({
 const inVela = vi.fn(async () => {
 	throw new Error('signed in Vela');
 });
+const onSignThis = vi.fn(async () => {
+	throw new Error('signed on SignThis');
+});
 vi.mock('#lib/signing/sign-challenge.ts', async (original) => ({
 	...(await original<typeof import('#lib/signing/sign-challenge.ts')>()),
-	signChallenge: (...args: unknown[]) => inVela(...(args as []))
+	signChallenge: (...args: unknown[]) => inVela(...(args as [])),
+	approveOnSignThis: (...args: unknown[]) => onSignThis(...(args as []))
 }));
+const { setParallelActive } = await import('#lib/dev/parallel-flag.svelte.ts');
 
 const { liveDeps } = await import('./live');
 const deps = liveDeps({ peer: {} as never, notice: () => {} });
@@ -97,10 +108,33 @@ beforeEach(() => {
 	storage.clear();
 	onPage.mockClear();
 	inVela.mockClear();
+	onSignThis.mockClear();
+	setParallelActive(false);
+});
+
+describe('spec 110 step 3: a getvela.app member approves on SignThis, whatever it stored', () => {
+	for (const venue of [{ type: 'in_vela' }, { type: 'page', url: 'https://sign.getvela.app/' }]) {
+		it(`stored venue ${venue.type}: SignThis is handed the SafeTx — no page, no prompt in Vela`, async () => {
+			const owner = keep(account('getvela.app', venue));
+			await signApproval(owner, 5042002, HASH, {
+				multisig: '0x' + '44'.repeat(20),
+				name: 'Team fund',
+				tx: TX
+			});
+			expect(onSignThis).toHaveBeenCalledTimes(1);
+			const input = (onSignThis.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
+			expect(input.tx).toEqual(TX);
+			expect(input.multisig).toBe('0x' + '44'.repeat(20));
+			expect(onPage).not.toHaveBeenCalled();
+			expect(inVela).not.toHaveBeenCalled();
+		});
+	}
 });
 
 describe('a member approves where it reviews and signs', () => {
 	it('on its trusted signing page: the page is handed the SafeTx, no prompt in Vela', async () => {
+		// R7's route, now the parallel space's alone (fixture keys).
+		setParallelActive(true);
 		const owner = keep(account('getvela.app', { type: 'page', url: 'https://sign.getvela.app/' }));
 		await signApproval(owner, 5042002, HASH, {
 			multisig: '0x' + '44'.repeat(20),
@@ -134,6 +168,8 @@ describe('a member approves where it reviews and signs', () => {
 	});
 
 	it("in Vela: the member's own passkey prompt, as before", async () => {
+		// R7's route, now the parallel space's alone (fixture keys).
+		setParallelActive(true);
 		const owner = keep(account('getvela.app', { type: 'in_vela' }));
 		const answer = await signApproval(owner, 5042002, HASH, {
 			multisig: '0x' + '44'.repeat(20),

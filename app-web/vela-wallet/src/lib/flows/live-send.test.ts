@@ -874,6 +874,57 @@ describe('one figure for one balance (spec 078)', () => {
 	});
 });
 
+describe('the confirm screen, spec 110 D3', () => {
+	const send = {
+		selected_token: ETH,
+		confirm_amount: '0.5',
+		recipient: '0x' + 'ab'.repeat(20),
+		fee: QUOTE
+	};
+	it('a failed check the core offers recovery for: what failed, what it is, the way in', () => {
+		const offered = liveSendConfirm(confirmModel(), {
+			...inputs(send),
+			signthis: { state: 'failed', failure: 'unreachable', recovery: 'unreachable' }
+		});
+		expect(offered.signthis?.recovery).toEqual({
+			line: m['componentsUi.signing.signthis.recoveryDown'],
+			what: m['componentsUi.signing.signthis.recoveryWhat'],
+			use: m['componentsUi.signing.signthis.recoveryUse']
+		});
+		const bytes = liveSendConfirm(confirmModel(), {
+			...inputs(send),
+			signthis: { state: 'failed', failure: 'not_accepted', recovery: 'not_accepted' }
+		});
+		expect(bytes.signthis?.recovery?.line).toBe(
+			m['componentsUi.signing.signthis.recoveryNotAccepted']
+		);
+		// No offer from the core: none drawn — whatever failed.
+		for (const failure of ['unreachable', 'blocked', 'slow'] as const) {
+			const plain = liveSendConfirm(confirmModel(), {
+				...inputs(send),
+				signthis: { state: 'failed', failure, recovery: null }
+			});
+			expect(plain.signthis?.recovery).toBeUndefined();
+		}
+	});
+
+	it('refused for an account with no readable record here: its own sentence, not the raw error', () => {
+		const failed = { ...send, tx_status: 'error' as const, tx_error: 'generic' as const };
+		const model = liveSendConfirm(confirmModel(), { ...inputs(failed), accountNotHere: true });
+		expect(model.error?.text).toBe(m['componentsUi.signing.signthis.accountNotHere']);
+		const plain = liveSendConfirm(confirmModel(), inputs(failed));
+		expect(plain.error?.text).not.toBe(m['componentsUi.signing.signthis.accountNotHere']);
+	});
+
+	it('in recovery: the wallet’s own confirm, said plainly as not SignThis', () => {
+		const model = liveSendConfirm(confirmModel(), { ...inputs(send), recoveryOn: true });
+		expect(model.recovery).toBe(m['componentsUi.signing.signthis.recoveryOn']);
+		expect(model.signthis).toBeUndefined();
+		expect(model.cta).not.toBe(m['componentsUi.signing.signthis.open']);
+		expect(liveSendConfirm(confirmModel(), inputs(send)).recovery).toBeUndefined();
+	});
+});
+
 describe('the confirm screen', () => {
 	it('states the amount, the parties and the fee the core settled on', () => {
 		const model = liveSendConfirm(

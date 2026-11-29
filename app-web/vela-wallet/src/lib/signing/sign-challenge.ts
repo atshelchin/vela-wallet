@@ -28,6 +28,18 @@
  *   core computes from that request, which must be `challenge`, by one of the
  *   account's keys, user-verified, under the Safe verifier's client-data
  *   rules. Nothing the page says about what it signed is read;
+ * - `signthis` — spec 110 step 3, every `getvela.app` account on this shell
+ *   (`routeHere` → `signingRouteWeb`): the core's SignThis request over
+ *   exactly the digest (the core refuses one whose `expect` is not it), the
+ *   window the confirm's press opened (`signthis-handoff.svelte.ts`), and
+ *   the answer the core accepts (`signThisAccept`). No card, and no
+ *   fallback to the wallet's own passkey;
+ * - `recovery` — spec 110 D3, and only where the core gives it
+ *   (`signingRouteWebNow`): the person chose recovery on the sheet, and the
+ *   core's tries of the deployment say no accepted SignThis can be had. The
+ *   deployment is tried once more first — the core checks on every request
+ *   — and only if it still cannot be had is the wallet's own passkey asked,
+ *   after its own full sheet;
  * - `blocked` — nothing on this device can reach the account's keys; the
  *   refusal carries the core's reason to the sign/send core
  *   (`venue_blocked`), which says it in the person's language.
@@ -35,14 +47,22 @@
  * A multisig member's approval goes to its page through
  * `multisig/core/page-approval.svelte.ts` (the page needs the raw SafeTx, not
  * a digest); one that reaches here routed to a page is refused, never signed
- * in Vela behind the person's choice. A member's owner proof
+ * in Vela behind the person's choice.
+ *
+ * An account this device holds no readable record of signs nothing here
+ * where this shell's passkeys are `getvela.app`'s (spec 110 D1): the wallet's
+ * own passkey call would sign outside SignThis, and SignThis cannot be asked
+ * without the account's keys. Off `getvela.app` it signs as it always did. A
+ * member's owner proof
  * (`vela_multisigCreate`, §16) is a signature like the others here: the page
  * is handed the multisig's genesis, never the challenge.
  */
 
 import {
 	signingPlan,
-	signingRoute,
+	signThisAccept,
+	signThisApprovalRequest,
+	signThisSignatureRequest,
 	toHex,
 	trustedSignerSignatureAccept,
 	trustedSignerSignatureRequest,
@@ -62,6 +82,14 @@ import {
 	PageHandoffError,
 	type PageHandoffDeps
 } from './page-handoff.svelte';
+import {
+	handOffToSignThis,
+	prepareSignThis,
+	signThisSession,
+	type SignThisDeps
+} from './signthis-handoff.svelte';
+import { backToWebPage, routeHere, signsForVelaHere } from './signthis-route';
+import { clearAccountNotHere, markAccountNotHere } from './account-not-here.svelte';
 
 export interface ChallengeSigner {
 	/** The Safe the signature is for. */
@@ -172,6 +200,19 @@ export class PageSignFailedError extends Error {
 	}
 }
 
+/**
+ * Spec 110 D1: no readable record of the account on this device, where this
+ * shell's passkeys are `getvela.app`'s — another tab removed it, or a newer
+ * build wrote one this build cannot read. Nothing was signed: the wallet's
+ * own passkey call would be a signature outside SignThis.
+ */
+export class AccountNotHereError extends Error {
+	constructor() {
+		super('This account cannot be read on this device — nothing was signed');
+		this.name = 'AccountNotHereError';
+	}
+}
+
 /** The kinds the page decodes from an assembled operation (`SignatureKind::{UserOperation, Batch}`). */
 const OPERATION_METHODS = new Set([
 	'',
@@ -202,19 +243,72 @@ export async function signChallenge(
 	);
 	// The STORED record, read by the core: it migrates one from before 102.
 	const plan = record === undefined ? null : signingPlan(record);
-	if (record === undefined || plan === null) return signAsBefore(challenge, signer);
+	clearAccountNotHere();
+	if (record === undefined || plan === null) {
+		// D1: on getvela.app nothing signs outside SignThis — and SignThis
+		// cannot be asked for an account this device cannot read. The sheet
+		// says so in its own sentence.
+		if (signsForVelaHere()) {
+			markAccountNotHere(signer.account);
+			throw new AccountNotHereError();
+		}
+		return signAsBefore(challenge, signer);
+	}
 	if (plan.blocked != null) throw new VenueBlockedError(plan.blocked);
-	// R7: the core's one rule. A method it routes nowhere (one no venue
-	// signs) can still be signed in Vela by an account whose venue is Vela —
-	// as before — and never behind a page the person chose.
-	const route = signingRoute(record, signer.request.method);
+	// Spec 110 step 3: the core's rule for this shell (`signingRouteWeb`) —
+	// SignThis for every `getvela.app` account, whatever it stored; R7 for
+	// any other. A method it routes nowhere (one no venue signs) is never
+	// signed in Vela for an account whose venue is SignThis or a page.
+	let route = routeHere(record, signer.request.method);
+	if (route?.type === 'recovery') {
+		// D3: the core checks on every request. The deployment is tried once
+		// more now; if an accepted SignThis answers, the route is SignThis
+		// again and the person signs there.
+		await prepareSignThis(signThisDeps, true, { channel: 'web' }).catch(() => {});
+		route = routeHere(record, signer.request.method);
+	}
 	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
 	if (route?.type === 'page') {
 		return signOnPage(challenge, signer, route.url, record.name, plan, operation);
 	}
-	if (route === null && plan.venue.type === 'page') {
-		throw new PageSignFailedError('unsupported', signer.request.method);
+	if (route?.type === 'signthis') {
+		// The web page, or the extension the person chose (D13): the window
+		// the press opened shows one of them, and the core takes the answer
+		// from that one's origin only.
+		return signOnSignThis(challenge, signer, record.name, plan, operation);
 	}
+	if (route?.type === 'recovery') {
+		// D3, chosen by the person and given by the core: the wallet's own
+		// full sheet showed it; its own passkey call signs, on its own origin.
+		return signInVela(challenge, signer, record, plan);
+	}
+	if (route === null) {
+		// A method no venue signs, for an account whose signatures go to
+		// SignThis (in recovery too) or a page: refused here, as the page would.
+		const any = routeHere(record, '');
+		if (
+			signsForVelaHere() ||
+			any?.type === 'signthis' ||
+			any?.type === 'recovery' ||
+			plan.venue.type === 'page'
+		) {
+			throw new PageSignFailedError('unsupported', signer.request.method);
+		}
+	}
+	// What remains is R7's own sheet: the parallel space, the Safari
+	// package, a host whose passkeys are its own. Never a getvela.app
+	// signature here outside recovery.
+	if (signsForVelaHere()) throw new PageSignFailedError('unsupported', route?.type ?? 'none');
+	return signInVela(challenge, signer, record, plan);
+}
+
+/** The wallet's own passkey call: the key the account signs with, over the route it reaches it by. */
+function signInVela(
+	challenge: Uint8Array,
+	signer: ChallengeSigner,
+	record: object,
+	plan: NonNullable<ReturnType<typeof signingPlan>>
+): Promise<Assertion> {
 	const key = plan.key ?? null;
 	if (key === null) return signAsBefore(challenge, signer);
 	// The one credential, over the transports the core names — where it was
@@ -294,6 +388,157 @@ async function signOnPage(
 	}
 }
 
+/** Stands in for the browser in tests (`signthis-handoff.svelte.ts`). */
+let signThisDeps: SignThisDeps | undefined;
+export function setSignThisDeps(deps: SignThisDeps | undefined): void {
+	signThisDeps = deps;
+}
+
+/** A hand-off's ending, as every signing path already reads one. */
+function handoffOutcome(error: unknown): unknown {
+	if (!(error instanceof PageHandoffError)) return error;
+	if (error.failure === 'gone') return new AskerGoneError('sign');
+	if (error.byPerson) return new PageDeclinedError();
+	return new PageSignFailedError(error.failure, error.code);
+}
+
+/**
+ * Spec 110: SignThis reviews and signs — the core's SignThis request over
+ * exactly `challenge`, the page checked by its hash and opened on the card's
+ * Open, and back the answer the core accepted (`signThisAccept`), as an
+ * `Assertion` over `challenge` that every path continues with unchanged.
+ */
+async function signOnSignThis(
+	challenge: Uint8Array,
+	signer: ChallengeSigner,
+	name: string,
+	plan: NonNullable<ReturnType<typeof signingPlan>>,
+	operation: OperationForPage | undefined
+): Promise<Assertion> {
+	const { method, params, origin, chainId } = signer.request;
+	// An approval is the multisig's to hand over (it carries the SafeTx).
+	if (method === 'vela_multisigApprove') throw new PageSignFailedError('unsupported', method);
+	if (OPERATION_METHODS.has(method) && operation === undefined) {
+		throw new PageSignFailedError('unsupported', 'no operation');
+	}
+	const digestHex = toHex(challenge);
+	const stored = loadAccounts().find(
+		(a) => a.address.toLowerCase() === signer.account.toLowerCase()
+	);
+	const here = stored === undefined ? null : routeHere(stored, method);
+	try {
+		return await handOffToSignThis<Assertion>(
+			{
+				kind: 'signature',
+				signer: name,
+				keyLabel: plan.key_label,
+				channel: here?.type === 'signthis' ? here.channel : 'web',
+				onUnusable: () => backToWebPage(signer.account),
+				build: (idHex) =>
+					signThisSignatureRequest(
+						{
+							method,
+							params,
+							origin,
+							chainId,
+							account: signer.account,
+							accountName: name,
+							credentialIdsHex: signer.keys.map((k) => k.credentialId),
+							keyRoute: plan.key ?? undefined,
+							userOp: OPERATION_METHODS.has(method) ? operation?.userOp : null,
+							calls: OPERATION_METHODS.has(method) ? operation?.calls : [],
+							digestHex
+						},
+						idHex
+					),
+				accept: (answer, kept) =>
+					signThisAccept({ request: kept, answer, keys: signer.keys, digestHex }),
+				keepAlive: signer.keepAlive
+			},
+			signThisDeps
+		);
+	} catch (error) {
+		const outcome = handoffOutcome(error);
+		if (outcome !== error) throw outcome;
+		// The core would not build a request for this: nothing was opened.
+		throw new PageSignFailedError(
+			'unsupported',
+			error instanceof Error ? error.message : String(error)
+		);
+	}
+}
+
+/** A multisig member's approval, as SignThis is handed it. */
+export interface SignThisApproval {
+	/** The member's stored record. */
+	member: { address: string; name: string } & Record<string, unknown>;
+	chainId: number;
+	multisig: string;
+	multisigName: string | null;
+	/** The raw SafeTx the machine carries (`MultisigPasskeyPurpose.tx`). */
+	tx: unknown;
+	keys: TrustedSignerKey[];
+	signal?: AbortSignal;
+}
+
+/**
+ * Spec 110: a member's approval that Vela's sheet signs today, on SignThis —
+ * the core's approval request over exactly `challenge` (the member's
+ * `SafeMessage` over the SafeTx), back as an `Assertion` over `challenge`
+ * that the machine continues with as it does with its own passkey's — for
+ * every member whose route here is SignThis (`routeHere`).
+ */
+export async function approveOnSignThis(
+	challenge: Uint8Array,
+	approval: SignThisApproval
+): Promise<Assertion> {
+	const record = approval.member;
+	const next = routeHere(record, 'vela_multisigApprove');
+	if (next?.type === 'blocked') throw new VenueBlockedError(next.block);
+	if (next?.type !== 'signthis') {
+		throw new PageSignFailedError('unsupported', next?.type ?? 'vela_multisigApprove');
+	}
+	const plan = signingPlan(record);
+	const digestHex = toHex(challenge);
+	try {
+		return await handOffToSignThis<Assertion>(
+			{
+				kind: 'approval',
+				signer: record.name,
+				keyLabel: plan?.key_label ?? null,
+				channel: next.channel,
+				onUnusable: () => backToWebPage(record.address),
+				build: (idHex) =>
+					signThisApprovalRequest(
+						{
+							chainId: approval.chainId,
+							multisig: approval.multisig,
+							multisigName: approval.multisigName,
+							tx: approval.tx,
+							member: record.address,
+							memberName: record.name,
+							credentialIdsHex: approval.keys.map((k) => k.credentialId),
+							keyRoute: plan?.key ?? undefined,
+							digestHex
+						},
+						idHex
+					),
+				accept: (answer, kept) =>
+					signThisAccept({ request: kept, answer, keys: approval.keys, digestHex }),
+				signal: approval.signal
+			},
+			signThisDeps
+		);
+	} catch (error) {
+		const outcome = handoffOutcome(error);
+		if (outcome !== error) throw outcome;
+		throw new PageSignFailedError(
+			'unsupported',
+			error instanceof Error ? error.message : String(error)
+		);
+	}
+}
+
 /**
  * Whether the sign-in found the key where the person chose it to be: the route
  * names nothing beyond what the choice alone would. "What the choice alone
@@ -324,4 +569,5 @@ function signAsBefore(challenge: Uint8Array, signer: ChallengeSigner): Promise<A
 export function cancelChallenge(): void {
 	cancelSign();
 	if (pageHandoff.current?.kind === 'signature') pageHandoff.current.cancel();
+	if (signThisSession.current?.kind === 'signature') signThisSession.current.cancel();
 }

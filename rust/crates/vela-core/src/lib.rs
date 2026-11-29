@@ -85,6 +85,9 @@ pub mod sign_message;
 /// the rules that keep that choice able to reach the account's keys (spec 102).
 pub mod signed_review;
 pub mod signing_venue;
+/// Spec 110 I1: the SignThis request every signature is asked for by, the
+/// answer the core accepts, and the deployments it accepts one from.
+pub mod signthis;
 pub mod storage_catalog;
 pub mod trusted_signer;
 /// One reading of a transaction request's calls — the `value` rule every

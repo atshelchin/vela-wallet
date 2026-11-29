@@ -348,6 +348,34 @@ export const WALLET_FLOW_KEYS = [
 	'componentsUi.signing.trustedSignerMismatch',
 	'componentsUi.signing.trustedSignerRefused',
 	'componentsUi.signing.integrity.couldNotCheck',
+	// Spec 110 step 3: the send's confirm for an account that signs on
+	// SignThis — its button, the page's check in its place, the wait, and the
+	// four outcomes kept apart.
+	'componentsUi.signing.signthis.open',
+	'componentsUi.signing.signthis.checking',
+	'componentsUi.signing.signthis.waiting',
+	'componentsUi.signing.signthis.unreachable',
+	'componentsUi.signing.signthis.notAccepted',
+	'componentsUi.signing.signthis.slow',
+	'componentsUi.signing.signthis.blocked',
+	'componentsUi.signing.signthis.retry',
+	'componentsUi.signing.signthis.declined',
+	'componentsUi.signing.signthis.refused',
+	'componentsUi.signing.signthis.unverified',
+	'componentsUi.signing.signthis.notOpened',
+	'componentsUi.signing.signthis.closed',
+	'componentsUi.signing.signthis.wrongRp',
+	'componentsUi.signing.signthis.extensionGone',
+	'componentsUi.signing.signthis.extensionNotAccepted',
+	// Spec 110 D3: the offer of recovery on a failed check, and the line of a
+	// confirm signed in recovery.
+	'componentsUi.signing.signthis.recoveryDown',
+	'componentsUi.signing.signthis.recoveryNotAccepted',
+	'componentsUi.signing.signthis.recoveryWhat',
+	'componentsUi.signing.signthis.recoveryUse',
+	'componentsUi.signing.signthis.recoveryOn',
+	// Spec 110 D1: no readable record of the account here — nothing was signed.
+	'componentsUi.signing.signthis.accountNotHere',
 	'send.maxMoved',
 	// §34: the press froze the fee and the amount (`SendView.fee_signing_key`);
 	// a quote that moved before the signature stopped it (`SendView.fee_moved`).

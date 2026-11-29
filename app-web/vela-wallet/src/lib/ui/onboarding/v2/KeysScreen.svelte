@@ -63,6 +63,11 @@
 		onFinish: () => void;
 		/** The core's `can_cancel`: a passkey prompt is waiting (ob-7). */
 		canCancel?: boolean;
+		/**
+		 * Spec 110 step 3: the key is made on SignThis — the line under a
+		 * pending key says so, never the wallet's own system prompt.
+		 */
+		onSignThis?: boolean;
 		onCancel?: () => void;
 		/**
 		 * The core's status line (`CreateView.status`), in words: a passkey that
@@ -91,6 +96,7 @@
 		onRemoveKey,
 		onFinish,
 		canCancel = false,
+		onSignThis = false,
 		onCancel,
 		statusText
 	}: Props = $props();
@@ -260,7 +266,11 @@
 
 	{#if canCancel}
 		<!-- ob-7: the prompt is up; the way out is said, not hidden behind it. -->
-		<p class="waiting" role="status">{strings('onboarding.common.confirmInPrompt')}</p>
+		<p class="waiting" role="status">
+			{strings(
+				onSignThis ? 'onboarding.common.confirmInSignThis' : 'onboarding.common.confirmInPrompt'
+			)}
+		</p>
 		<button class="cancel" type="button" onclick={() => onCancel?.()}>
 			{strings('common.cancel')}
 		</button>

@@ -18,9 +18,12 @@
 	import PromptSheet from '#lib/ui/onboarding/v2/PromptSheet.svelte';
 	import IdenticonViewerHost from '#lib/wallet/ui/IdenticonViewerHost.svelte';
 	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
+	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
 	import { fillTemplate } from '#lib/i18n/fill.ts';
 	import { pluralTemplate } from '#lib/i18n/plural.ts';
 	import { promptCopy, type PromptCopy } from '#lib/onboarding/core/copy.ts';
+	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
+	import { harnessSigningPage } from '#lib/dev/harness-page.ts';
 	import { onMount } from 'svelte';
 	import { session } from '#lib/session/core/session.svelte.ts';
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
@@ -61,7 +64,11 @@
 	// rather than a second flag that could disagree with it.
 	function prompt(kind: PromptKind): Promise<boolean> {
 		return new Promise((settle) => {
-			pending = { copy: promptCopy(kind, strings), resolve: settle };
+			// Spec 110 step 3: a key made on SignThis fails in SignThis's words.
+			pending = {
+				copy: promptCopy(kind, strings, ceremoniesOnSignThis(harnessSigningPage())),
+				resolve: settle
+			};
 		});
 	}
 
@@ -104,6 +111,9 @@
 	closeLabel={strings('common.cancel')}
 	kind="ceremony"
 />
+
+<!-- Spec 110 step 3: a getvela.app ceremony on SignThis — its line and its button. -->
+<SignThisCeremonySheet m={data.signthis} closeLabel={strings('common.cancel')} />
 
 <!-- The done screen's artwork opens the viewer, as every artwork does. -->
 <IdenticonViewerHost copy={data.identiconViewer} />

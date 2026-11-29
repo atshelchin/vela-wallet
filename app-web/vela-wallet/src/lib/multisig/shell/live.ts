@@ -32,11 +32,13 @@ import {
 	type SignFn
 } from '#lib/services/safe-transaction.ts';
 import {
+	approveOnSignThis,
 	PageDeclinedError,
 	PageSignFailedError,
 	signChallenge,
 	VenueBlockedError
 } from '#lib/signing/sign-challenge.ts';
+import { routeHere } from '#lib/signing/signthis-route.ts';
 import { requestFirstPartyTransaction } from '#lib/backup/ethereum-backup.ts';
 import { signRequest } from '#lib/signing/core/sign-resident.svelte.ts';
 import { riskConfirmation } from '../core/gate.svelte';
@@ -124,7 +126,15 @@ async function passkey(op: Op<'passkey'>, signal: AbortSignal): Promise<Multisig
 	}
 	const keys = keysOf(record.address);
 	try {
-		if (op.purpose.kind === 'approve') {
+		// Spec 110 step 3: a member whose route here is SignThis approves
+		// there, with the SafeTx it shows — whatever venue it stored.
+		const here = routeHere(record, 'vela_multisigApprove')?.type;
+		const onSignThis = op.purpose.kind === 'approve' && here === 'signthis';
+		// Spec 110 D3: the person chose recovery and the core gave it — the
+		// member's own full sheet showed it, and its own passkey signs
+		// (`signChallenge`, which tries the deployment once more first).
+		const inRecovery = op.purpose.kind === 'approve' && here === 'recovery';
+		if (op.purpose.kind === 'approve' && !onSignThis && !inRecovery) {
 			const route = multisigApprovalRoute(record);
 			if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
 			if (route?.type === 'page') {
@@ -151,12 +161,23 @@ async function passkey(op: Op<'passkey'>, signal: AbortSignal): Promise<Multisig
 			}
 		}
 		const request = passkeyRequest(op.purpose);
-		const assertion = await signChallenge(bytes(op.challenge), {
-			account: record.address,
-			keys,
-			credentials: keys.map((k) => ({ id: k.credentialId })),
-			request: { ...request, origin: '', chainId: op.chain_id }
-		});
+		const assertion =
+			onSignThis && op.purpose.kind === 'approve'
+				? await approveOnSignThis(bytes(op.challenge), {
+						member: record,
+						chainId: op.chain_id,
+						multisig: op.purpose.multisig,
+						multisigName: op.purpose.name,
+						tx: op.purpose.tx,
+						keys,
+						signal
+					})
+				: await signChallenge(bytes(op.challenge), {
+						account: record.address,
+						keys,
+						credentials: keys.map((k) => ({ id: k.credentialId })),
+						request: { ...request, origin: '', chainId: op.chain_id }
+					});
 		return {
 			type: 'asserted',
 			credential_id: assertion.credentialId,

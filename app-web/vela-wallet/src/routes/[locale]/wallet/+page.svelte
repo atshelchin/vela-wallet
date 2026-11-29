@@ -1,4 +1,26 @@
 <script lang="ts">
+	import {
+		openSignThisInPress,
+		releaseSignThisWindow,
+		signThisDoor,
+		signThisSession,
+		signThisWindowHeld
+	} from '#lib/signing/signthis-handoff.svelte.ts';
+	import {
+		prepareSignThisFor,
+		recoveryOfferedHere,
+		routeHere,
+		signsOnSignThis
+	} from '#lib/signing/signthis-route.ts';
+	import { notHere } from '#lib/signing/account-not-here.svelte.ts';
+	import {
+		chooseRecovery,
+		forgetRecoveryChoice,
+		recoveryOnlyFor,
+		signThisRecovery
+	} from '#lib/signing/signthis-recovery.svelte.ts';
+	import { loadAccounts as storedAccounts } from '#lib/onboarding/core/storage.ts';
+	import SignThisExtensionOffer from '#lib/signing/ui/SignThisExtensionOffer.svelte';
 	import { accountName } from '#lib/multisig/core/account-name.ts';
 	/**
 	 * The wallet a signed-in person lands in — the web's answer to the iOS root
@@ -1263,7 +1285,15 @@
 					continueDisabled: !sendView.can_continue,
 					continueBusy: sendView.estimating_gas,
 					// An agent's review is held a moment before the person's tap counts.
-					confirmDisabled: !sendView.can_confirm || transfers.settling,
+					confirmDisabled:
+						!sendView.can_confirm ||
+						transfers.settling ||
+						(sendSignsOnSignThis() && signThisDoor.phase !== 'ready'),
+					// Spec 110 step 3: the signing page's check, asked again.
+					signThisRetry: () => checkSendPage(true),
+					// Spec 110 D3: the person takes the recovery the core offers,
+					// for this confirm alone.
+					signThisRecovery: () => chooseRecovery('send'),
 					confirmBusy:
 						sendView.sending ||
 						sendView.tx_status === 'preparing' ||
@@ -1496,10 +1526,107 @@
 		return 'reading';
 	}
 
+	/**
+	 * Spec 110 step 3: this send is signed on SignThis — the active account's
+	 * route here (`signingRouteWeb`), or, for a multisig's proposal, a member
+	 * on this device whose approval goes there. The confirm then opens the
+	 * page in its press, and the page is checked when the confirm opens.
+	 */
+	const sendOnSignThis = $derived.by(() => sendSignsOnSignThis());
+	function sendSignsOnSignThis(): boolean {
+		return sendSigner() !== null;
+	}
+	/** Who signs this send on SignThis, and as what: the account's own send, or a member's approval. */
+	function sendSigner(): { address: string; method: string } | null {
+		if (!sendView || sendView.stage !== 'confirm' || !identity) return null;
+		if (!sendView.multisig) {
+			return signsOnSignThis(identity.address, '')
+				? { address: identity.address, method: '' }
+				: null;
+		}
+		try {
+			const member = storedAccounts().find(
+				(account) => routeHere(account, 'vela_multisigApprove')?.type === 'signthis'
+			);
+			return member ? { address: member.address, method: 'vela_multisigApprove' } : null;
+		} catch {
+			return null;
+		}
+	}
+	function checkSendPage(again = false): void {
+		const signer = sendSigner();
+		if (signer) void prepareSignThisFor(signer.address, signer.method, again);
+	}
+	/**
+	 * Spec 110 D3: who signs this send in recovery — the person chose it on
+	 * this confirm and the core gives it (`routeHere` → `recovery`) — or none.
+	 */
+	function sendRecoverySigner(): { address: string; method: string } | null {
+		if (!sendView || sendView.stage !== 'confirm' || !identity) return null;
+		void signThisRecovery.version;
+		try {
+			if (!sendView.multisig) {
+				const own = storedAccounts().find(
+					(account) => account.address.toLowerCase() === identity.address.toLowerCase()
+				);
+				return own && routeHere(own, '')?.type === 'recovery'
+					? { address: identity.address, method: '' }
+					: null;
+			}
+			const member = storedAccounts().find(
+				(account) => routeHere(account, 'vela_multisigApprove')?.type === 'recovery'
+			);
+			return member ? { address: member.address, method: 'vela_multisigApprove' } : null;
+		} catch {
+			return null;
+		}
+	}
+	const sendInRecovery = $derived(sendRecoverySigner() !== null);
+	/** The core offers recovery on this confirm: what the last try found, or none. */
+	const sendRecoveryOffer = $derived.by((): 'unreachable' | 'not_accepted' | 'slow' | null => {
+		const signer = sendOnSignThis ? sendSigner() : null;
+		if (signer === null || signThisDoor.phase !== 'failed') return null;
+		if (signThisDoor.failure === 'blocked') return null;
+		if (!recoveryOfferedHere(signer.address, signer.method)) return null;
+		const standing = signThisRecovery.standing;
+		return standing?.state === 'open' ? standing.failed : null;
+	});
+	// D3: the choice is this confirm's: it goes when the confirm does.
+	$effect(() => {
+		const onConfirm = sendView?.stage === 'confirm';
+		untrack(() => (onConfirm ? recoveryOnlyFor('send') : forgetRecoveryChoice('send')));
+	});
+	$effect(() => {
+		if (sendOnSignThis) untrack(() => checkSendPage());
+	});
+	// A window the press opened whose send stopped before its signature.
+	$effect(() => {
+		const stopped = sendView?.tx_error != null || sendView?.passkey_note != null;
+		if (stopped && untrack(() => signThisWindowHeld())) releaseSignThisWindow();
+	});
+
 	const sendInputs = $derived(
 		sendView && identity
 			? {
 					send: sendView,
+					...(sendOnSignThis
+						? {
+								signthis: {
+									state:
+										signThisDoor.phase === 'ready'
+											? ('ready' as const)
+											: signThisDoor.phase === 'failed'
+												? ('failed' as const)
+												: ('checking' as const),
+									failure: signThisDoor.failure,
+									refusal: signThisSession.lastRefusal,
+									notice: signThisDoor.notice,
+									recovery: sendRecoveryOffer
+								}
+							}
+						: {}),
+					recoveryOn: sendInRecovery,
+					accountNotHere: sendView.tx_error != null && notHere(identity.address),
 					fee: feeInForce,
 					m: data.flowMessages,
 					draftedByAgent: transfers.agentReview(),
@@ -2417,6 +2544,10 @@
 	 * only place the button is drawn, so there is always one.
 	 */
 	function confirmSend(): void {
+		// Spec 110 step 3: the signing page opens IN this press, its check
+		// already passed; the request follows once the operation is built.
+		// Not opened: nothing is confirmed, and the screen says why.
+		if (sendSignsOnSignThis() && !openSignThisInPress()) return;
 		// The review the button is drawn on: the view the page shows now — a
 		// click handled after another review took its place confirms nothing.
 		const review = sendView?.review_digest ?? undefined;
@@ -2928,6 +3059,15 @@
 		mode="panel"
 		messages={data.requestMessages}
 		locale={data.locale ?? 'en'}
+	/>
+{/if}
+
+<!-- Spec 110 D13: SignThis's extension found in this browser — asked once per account. -->
+{#if data.signingMessages.signthis !== undefined}
+	<SignThisExtensionOffer
+		m={data.signingMessages.signthis}
+		address={identity?.address ?? null}
+		closeLabel={data.signingMessages.close}
 	/>
 {/if}
 

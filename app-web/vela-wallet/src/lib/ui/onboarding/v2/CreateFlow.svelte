@@ -27,6 +27,7 @@
 		type CreateWalletSession
 	} from '#lib/onboarding/core/sessions.ts';
 	import { progressFor, statusKeyToI18n, submitLabelToI18n } from '#lib/onboarding/core/copy.ts';
+	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
 	import type { CreateView } from '#lib/onboarding/generated/CreateView.ts';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
@@ -215,8 +216,17 @@
 		}
 	});
 
+	/**
+	 * Spec 110 step 3: this wallet's keys are made on SignThis (the core's
+	 * rule for this shell and the page the machine names) — the screen says
+	 * "Confirm in the SignThis window", never the system prompt of the
+	 * wallet's own, which is not raised.
+	 */
+	const keysOnSignThis = $derived(ceremoniesOnSignThis(view?.signing_page ?? null));
 	const statusText = $derived(
-		view?.status && !progressFor(view.status) ? strings(statusKeyToI18n(view.status)) : undefined
+		view?.status && !progressFor(view.status)
+			? strings(statusKeyToI18n(view.status, keysOnSignThis))
+			: undefined
 	);
 
 	/**
@@ -323,7 +333,8 @@
 	{#if fatal}
 		<p class="fatal" role="alert">{fatal}</p>
 	{:else if !view}
-		<p class="loading">{strings('onboarding.common.confirmInPrompt')}</p>
+		<!-- The core is loading: nothing to confirm anywhere yet, so nothing is said. -->
+		<p class="loading" aria-busy="true"></p>
 	{:else if screen === 'form'}
 		<NameScreen
 			name={view.name}
@@ -366,6 +377,7 @@
 			onRemoveKey={(index) => send({ type: 'remove_key', index })}
 			onFinish={() => send({ type: 'finish_keys' })}
 			canCancel={view.can_cancel}
+			onSignThis={keysOnSignThis}
 			onCancel={() => send({ type: 'cancel_pending' })}
 			{statusText}
 		/>

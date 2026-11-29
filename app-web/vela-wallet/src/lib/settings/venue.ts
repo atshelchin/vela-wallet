@@ -311,3 +311,61 @@ export function signingPagesModel(input: SigningPagesInput, m: Words): SigningPa
 		removeLabel: m.signing.pageRemove
 	};
 }
+
+/**
+ * Spec 110 step 3, D13: where a `getvela.app` account signs from the web
+ * wallet and the Chrome extension — SignThis's web page, or SignThis's
+ * extension. The extension's row is offered when the extension was found at a
+ * version the core accepts (`found`), or while it is the account's choice (so
+ * the screen never hides where it signs). Picking a row sends its venue back
+ * (`signing_venue_chosen`); the core rules on it (R1).
+ */
+export function signThisVenueModel(
+	input: {
+		domain: string;
+		/** The account's stored venue. */
+		venue: SigningVenue;
+		/** What the look for the extension found. */
+		found: 'unknown' | 'absent' | 'accepted' | 'not_accepted';
+	},
+	words: {
+		venueWeb: string;
+		venueWebBody: string;
+		venueExtension: string;
+		venueExtensionBody: string;
+	},
+	m: Words
+): VenueModel {
+	const chose = input.venue.type === 'signthis' && input.venue.channel === 'extension';
+	const rows: VenueRowModel[] = [
+		{
+			id: 'signthis:web',
+			venue: { type: 'signthis', channel: 'web' },
+			icon: 'shield-check',
+			title: words.venueWeb,
+			body: words.venueWebBody,
+			keysOn: keysOnText(input.domain, m),
+			active: !chose
+		}
+	];
+	if (chose || input.found === 'accepted') {
+		rows.push({
+			id: 'signthis:extension',
+			venue: { type: 'signthis', channel: 'extension' },
+			icon: 'shield-check',
+			title: words.venueExtension,
+			body: words.venueExtensionBody,
+			keysOn: keysOnText(input.domain, m),
+			active: chose
+		});
+	}
+	const value = chose ? words.venueExtension : words.venueWeb;
+	return {
+		title: m.venue.title,
+		subtitle: m.venue.subtitle,
+		value,
+		summary: value,
+		domainLine: keysOnText(input.domain, m),
+		rows
+	};
+}

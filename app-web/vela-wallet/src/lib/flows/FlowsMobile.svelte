@@ -115,6 +115,10 @@
 		sendAgain?: () => void;
 		/** The confirm's "Check again" over the recipient's check (round 3). */
 		retryRiskCheck?: () => void;
+		/** Spec 110 step 3: the signing page's check, asked again. */
+		signThisRetry?: () => void;
+		/** Spec 110 D3: the person takes the recovery the core offers. */
+		signThisRecovery?: () => void;
 	}
 
 	/** The add-token sheet's handlers, when the `manage_tokens` core is live. */
@@ -352,6 +356,8 @@
 				onfeeretry={send?.refreshFee ? () => send.refreshFee?.() : undefined}
 				onfeecoins={send ? () => go('fee-token') : undefined}
 				onriskretry={send?.retryRiskCheck ? () => send.retryRiskCheck?.() : undefined}
+				onsignthisretry={send?.signThisRetry ? () => send.signThisRetry?.() : undefined}
+				onsignthisrecovery={send?.signThisRecovery ? () => send.signThisRecovery?.() : undefined}
 			/>
 		</FlowScreen>
 	{:else}

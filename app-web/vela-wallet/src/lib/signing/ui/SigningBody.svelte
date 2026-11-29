@@ -45,6 +45,10 @@
 		onmessageunread?: (unread: boolean) => void;
 		/** dapp-15: "Check again" on the verdict's could-not-check line. */
 		onrecheck?: () => void;
+		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
+		onretrycheck?: () => void;
+		/** Spec 110 D3: the person takes the recovery the core offers. */
+		onrecovery?: () => void;
 		/**
 		 * The host draws the action (`SigningAction`) in its own pinned foot:
 		 * nothing is drawn after the signing account here.
@@ -66,7 +70,9 @@
 		onfeerefresh,
 		onopenpage,
 		onmessageunread,
-		onrecheck
+		onrecheck,
+		onretrycheck,
+		onrecovery
 	}: Props = $props();
 
 	// cs29 ships the disclosure open; anything after that is the person's call.
@@ -105,28 +111,42 @@
 		</div>
 	{/if}
 
-	<div class="footer">
-		<TechDetails tech={model.tech} open={techOpen} ontoggle={() => (techOverride = !techOpen)} />
-		{#if !model.dismissOnly}
-			<FeeRow
-				fee={model.fee}
-				ontoggle={onfee}
-				onpick={onfeepick}
-				{onspeed}
-				{onspeedpick}
-				onrefresh={onfeerefresh}
-			/>
-		{/if}
-		<SignerRow
-			label={model.signer.label}
-			name={model.signer.name}
-			identiconSvg={model.signer.identiconSvg}
-			address={model.signer.address}
-		/>
-		{#if !pinned}
-			<SigningAction {model} {onconfirm} {onclose} />
-		{/if}
-	</div>
+	<!-- The short sheet of a message keeps nothing under its line but the
+	     button, which a pinned host draws in its own foot. -->
+	{#if model.signthis === undefined || model.fee.kind !== 'hidden' || !pinned}
+		<div class="footer">
+			<!-- Spec 110 step 3: the short sheet keeps no technical details and no
+		     signing-account row — the page reads the bytes and names the account. -->
+			{#if model.signthis === undefined}
+				<TechDetails
+					tech={model.tech}
+					open={techOpen}
+					ontoggle={() => (techOverride = !techOpen)}
+				/>
+			{/if}
+			{#if !model.dismissOnly && (model.signthis === undefined || model.fee.kind !== 'hidden')}
+				<FeeRow
+					fee={model.fee}
+					ontoggle={onfee}
+					onpick={onfeepick}
+					{onspeed}
+					{onspeedpick}
+					onrefresh={onfeerefresh}
+				/>
+			{/if}
+			{#if model.signthis === undefined}
+				<SignerRow
+					label={model.signer.label}
+					name={model.signer.name}
+					identiconSvg={model.signer.identiconSvg}
+					address={model.signer.address}
+				/>
+			{/if}
+			{#if !pinned}
+				<SigningAction {model} {onconfirm} {onclose} {onretrycheck} {onrecovery} />
+			{/if}
+		</div>
+	{/if}
 {/if}
 
 <style>

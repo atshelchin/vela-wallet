@@ -31,9 +31,21 @@
 		 * and holds the fee row still until it ends.
 		 */
 		onphase?: (phase: HoldPhase) => void;
+		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
+		onretrycheck?: () => void;
+		/** Spec 110 D3: the person takes the recovery the core offers. */
+		onrecovery?: () => void;
 	}
 
-	let { model, onconfirm, onclose, held = false, onphase }: Props = $props();
+	let {
+		model,
+		onconfirm,
+		onclose,
+		held = false,
+		onphase,
+		onretrycheck,
+		onrecovery
+	}: Props = $props();
 
 	/** R22: the held confirm's phase — "Press again to confirm" once armed. */
 	let phase = $state<HoldPhase>('idle');
@@ -82,6 +94,38 @@
 				{model.dismissOnly}
 			</Button>
 		</div>
+	{:else if model.signthis?.state === 'failed'}
+		<!--
+			Spec 110 step 3: the signing page did not pass its check (or could not
+			be reached, or the browser blocked its window). It is never opened:
+			what failed stands where the button would be, with the way to check
+			again — and, once the core says no accepted SignThis can be had,
+			the person's way into recovery (D3), never taken for them.
+		-->
+		<div class="door-failed" role="alert" data-testid="signthis-door-failed">
+			{#if model.signthis.recovery}
+				<p data-testid="signthis-recovery-line">{model.signthis.recovery.line}</p>
+				<p class="what">{model.signthis.recovery.what}</p>
+				<Button
+					variant="primary"
+					shape="rounded"
+					testid="signthis-recovery-use"
+					onclick={() => onrecovery?.()}
+				>
+					{model.signthis.recovery.use}
+				</Button>
+			{:else}
+				<p>{model.signthis.failure}</p>
+			{/if}
+			<Button
+				variant="secondary"
+				shape="rounded"
+				testid="signthis-door-retry"
+				onclick={() => onretrycheck?.()}
+			>
+				{model.signthis.retry}
+			</Button>
+		</div>
 	{:else}
 		<!--
 			Issue 461: a tap confirms, as it does on the Send screen — the shared
@@ -91,6 +135,10 @@
 			approved the status replaces the form, so the button is never seen
 			dimmed by its own press.
 		-->
+		{#if model.recovery}
+			<!-- Spec 110 D3: signed in Vela itself, not in SignThis — said plainly. -->
+			<p class="recovery" role="status" data-testid="signing-recovery-on">{model.recovery}</p>
+		{/if}
 		<div class="confirm">
 			<!-- R22: an "… anyway" or a danger is HELD (the core's `hold_ms`), or
 			     pressed twice with assistive technology; otherwise a plain press. -->
@@ -112,6 +160,12 @@
 				{model.confirm.action}
 			</HoldConfirm>
 		</div>
+		{#if model.signthis?.notice}
+			<!-- Spec 110 D13: the chosen extension could not be used; the web page opens. -->
+			<p class="door-notice" role="status" data-testid="signthis-door-notice">
+				{model.signthis.notice}
+			</p>
+		{/if}
 		{#if noteLine}
 			<!-- Spec 099 R7: a shut confirm says why, in the core's words. One
 			     element for both states — read on every frame, so the line it
@@ -151,6 +205,35 @@
 	.dismiss,
 	.confirm {
 		display: flex;
+	}
+	.door-failed {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+	}
+	.door-failed p {
+		margin: 0;
+		font-size: calc(var(--text-base) * var(--text-scale, 1));
+		color: var(--color-fg-base);
+		text-align: center;
+	}
+	.door-failed p.what {
+		margin-top: calc(-1 * var(--space-sm));
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+	}
+	.door-notice {
+		margin: 0;
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+		text-align: center;
+	}
+	.recovery {
+		margin: 0;
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		font-weight: var(--weight-medium);
+		color: var(--color-fg-base);
+		text-align: center;
 	}
 	.dismiss > :global(*),
 	.confirm > :global(*) {

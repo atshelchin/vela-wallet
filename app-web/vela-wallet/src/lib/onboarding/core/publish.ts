@@ -16,6 +16,8 @@ import { buildGroupProof, buildMemberProof, groupPublicKeyFromSeed, toHex } from
 import * as Registry from './registry';
 import * as Passkey from './passkey';
 import { ceremonyOnPage } from './page-ceremony';
+import { ceremonyOnSignThis } from './signthis-ceremony.svelte';
+import { signThisCeremonyRouteWeb } from '#lib/core/kernels.ts';
 import type { KeyMethod } from '../generated/KeyMethod';
 import type { RegistryProof } from '../generated/RegistryProof';
 import type { RegistryPublishMember } from '../generated/RegistryPublishMember';
@@ -152,6 +154,30 @@ export async function publish(args: PublishArgs): Promise<string | null> {
 					{ walletName: '', memberChallengeHex: stripHex(derived.challenge) }
 				);
 				if (answer.type !== 'asserted') throw new Error('the page did not sign');
+				proof = buildMemberProof(
+					answer.assertion.authenticator_data_hex,
+					answer.assertion.client_data_json_hex,
+					answer.assertion.signature_der_hex
+				) as RegistryProof;
+			} else if (
+				!Passkey.hasPasskeyOverride() &&
+				signThisCeremonyRouteWeb(null, args.rpId).type === 'signthis'
+			) {
+				// Spec 110 step 3: a `getvela.app` key proves itself on SignThis.
+				const answer = await ceremonyOnSignThis(
+					{
+						type: 'sign_member_proof',
+						credential_id: member.credential_id,
+						public_key_hex: member.public_key_hex,
+						attestation_hex: member.attestation_hex,
+						transports: member.transports,
+						method: args.method ?? 'platform',
+						group_public_key_hex: groupPublicKey,
+						page: null
+					},
+					{ walletName: '', memberChallengeHex: stripHex(derived.challenge) }
+				);
+				if (answer.type !== 'asserted') throw new Error('SignThis did not sign');
 				proof = buildMemberProof(
 					answer.assertion.authenticator_data_hex,
 					answer.assertion.client_data_json_hex,

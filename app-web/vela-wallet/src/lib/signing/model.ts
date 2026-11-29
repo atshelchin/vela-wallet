@@ -615,6 +615,38 @@ export interface SigningModel {
 	 * the phones build to.
 	 */
 	handoff?: HandoffModel;
+	/**
+	 * Spec 110 step 3: the short sheet of an account that signs on SignThis
+	 * (`short-sheet.ts`) — no field-by-field reading, no technical details,
+	 * no signing account row; the confirm opens the signing page. `state` is
+	 * the page's check, started when the sheet opened: while `checking` the
+	 * confirm is shut and says so; once `failed`, `failure` stands in place
+	 * of the confirm, with `retry`. Absent for every other sheet.
+	 */
+	signthis?: {
+		state: 'checking' | 'ready' | 'failed';
+		failure?: string;
+		retry?: string;
+		/**
+		 * The extension the person chose could not be used (gone, or a
+		 * version the core does not accept): the web page opens instead —
+		 * said once, under the button.
+		 */
+		notice?: string;
+		/**
+		 * Spec 110 D3: the core says no accepted SignThis can be had, so the
+		 * failed check offers recovery — what failed (`line`, in place of
+		 * `failure`), what recovery is (`what`), and the person's way in
+		 * (`use`). Absent unless the core offers it for this signature.
+		 */
+		recovery?: { line: string; what: string; use: string };
+	};
+	/**
+	 * Spec 110 D3: the person chose recovery and the core gave it — this full
+	 * sheet is signed by the wallet itself, and says so plainly ("not
+	 * SignThis"), above the confirm. Absent on every other sheet.
+	 */
+	recovery?: string;
 	/** Desktop third-column heading — "签名请求". */
 	panelTitle: string;
 }

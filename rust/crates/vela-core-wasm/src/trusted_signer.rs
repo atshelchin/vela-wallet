@@ -318,7 +318,7 @@ struct SignatureRequestArgs {
     origin_seen_by_browser: bool,
 }
 
-fn hex_quantity(value: &str) -> String {
+pub(crate) fn hex_quantity(value: &str) -> String {
     let value = value.trim();
     if let Some(hex) = value
         .strip_prefix("0x")

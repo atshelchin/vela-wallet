@@ -64,7 +64,29 @@
 	import { adviceStanding, openReview, sheetBeside } from '#lib/agent/advice.svelte.ts';
 	import { adviceCard } from '#lib/agent/advisor.ts';
 	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
+	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
 	import { pageHandoff } from '#lib/signing/page-handoff.svelte.ts';
+	import {
+		openSignThisInPress,
+		releaseSignThisWindow,
+		signThisDoor,
+		signThisSession,
+		signThisWindowHeld
+	} from '#lib/signing/signthis-handoff.svelte.ts';
+	import {
+		inRecoveryHere,
+		prepareSignThisFor,
+		recoveryOfferedHere,
+		signsOnSignThis
+	} from '#lib/signing/signthis-route.ts';
+	import { clearAccountNotHere, notHere } from '#lib/signing/account-not-here.svelte.ts';
+	import {
+		chooseRecovery,
+		forgetRecoveryChoice,
+		recoveryOnlyFor,
+		signThisRecovery
+	} from '#lib/signing/signthis-recovery.svelte.ts';
+	import { shortSheet } from '#lib/signing/short-sheet.ts';
 	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
 	import { ownNodeSettingsHref } from '#lib/settings/own-node-href.ts';
 	import { ownNodes } from '#lib/services/own-node.svelte.ts';
@@ -393,6 +415,92 @@
 
 	const view = $derived(session.view);
 	const signView = $derived(signRequest.view);
+
+	/**
+	 * Spec 110 step 3: this request is signed on SignThis from here — the
+	 * account's route (`signingRouteWeb`): every `getvela.app` account. Its
+	 * sheet is the short sheet, the page's check starts as it opens, and its
+	 * confirm opens the page in the same press.
+	 */
+	const onSignThis = $derived.by(() => {
+		const request = signView.request;
+		if (!request || signView.surface === 'hidden' || messages.signthis === undefined) return false;
+		return signsOnSignThis(request.signer_address ?? view.address, request.method);
+	});
+	$effect(() => {
+		const id = signView.request?.id ?? null;
+		if (id === null || !onSignThis) return;
+		const request = untrack(() => signView.request);
+		untrack(
+			() => void prepareSignThisFor(request?.signer_address ?? view.address, request?.method ?? '')
+		);
+	});
+	/**
+	 * Spec 110 D3: recovery is chosen on this sheet, for this request — and
+	 * goes with it. A request that is not the one it was chosen for (or no
+	 * request) never inherits it.
+	 */
+	const recoveryKey = $derived(
+		signView.request && signView.surface !== 'hidden' ? `sign:${signView.request.id}` : null
+	);
+	$effect(() => {
+		const key = recoveryKey;
+		untrack(() => {
+			// A new request (or none): the last one's "not on this device" goes.
+			clearAccountNotHere();
+			// A request on screen: its choice, or none — never another sheet's.
+			if (key !== null) return recoveryOnlyFor(key);
+			// No request: a request's choice goes with it.
+			if (signThisRecovery.chosenFor?.startsWith('sign:')) forgetRecoveryChoice();
+		});
+	});
+	/** The core offers recovery for this request (its door failed, and its tries say so). */
+	const recoveryOffer = $derived.by((): 'unreachable' | 'not_accepted' | 'slow' | null => {
+		const request = signView.request;
+		if (!request || !onSignThis || signThisDoor.phase !== 'failed') return null;
+		if (signThisDoor.failure === 'blocked') return null;
+		if (!recoveryOfferedHere(request.signer_address ?? view.address, request.method)) return null;
+		const standing = signThisRecovery.standing;
+		return standing?.state === 'open' ? standing.failed : null;
+	});
+	/** The person chose recovery here, and the core gives it: the full sheet, said as not SignThis. */
+	const inRecovery = $derived.by(() => {
+		const request = signView.request;
+		if (!request || signView.surface === 'hidden' || messages.signthis === undefined) return false;
+		return inRecoveryHere(request.signer_address ?? view.address, request.method);
+	});
+	/**
+	 * A window the press opened that no request was handed to — the core
+	 * would not approve, the operation failed before its digest, the request
+	 * went — is closed: nothing waits on it.
+	 */
+	$effect(() => {
+		const failed = signView.error !== null;
+		const gone = !signView.request || signView.surface === 'hidden';
+		if ((failed || gone) && untrack(() => signThisWindowHeld())) releaseSignThisWindow();
+	});
+	/**
+	 * The four outcomes of a signature on SignThis, kept apart in its words
+	 * (the person declining there is the core's refusal, 4001, as before):
+	 * the page refused it, could not be reached or verified, its answer did
+	 * not check out, its window closed or timed out.
+	 */
+	const sheetMessages = $derived.by((): SigningMessages => {
+		const words = messages.signthis;
+		if (!onSignThis || words === undefined) return messages;
+		return {
+			...messages,
+			signerReasons: {
+				...messages.signerReasons,
+				// The extension signs for another domain: said so, with where to fix it.
+				page_refused: signThisSession.lastRefusal === 'wrong_rp' ? words.wrongRp : words.refused,
+				page_not_opened: words.notOpened,
+				page_mismatch: words.unverified,
+				page_unanswered: words.closed
+			},
+			status: { ...messages.status, pageSigning: words.waiting }
+		};
+	});
 
 	const identity = $derived(
 		view.has_wallet
@@ -733,12 +841,14 @@
 	 */
 	let signedOnPage = $state<string | null>(null);
 	$effect(() => {
-		if (pageHandoff.current?.kind !== 'signature') return;
+		if (pageHandoff.current?.kind !== 'signature' && signThisSession.current?.kind !== 'signature')
+			return;
 		const id = untrack(() => signView.request?.id ?? null);
 		if (id !== null) signedOnPage = id;
 	});
 	const onPage = $derived(
 		pageHandoff.current?.kind === 'signature' ||
+			signThisSession.current?.kind === 'signature' ||
 			(signedOnPage !== null && signedOnPage === (signView.request?.id ?? null))
 	);
 
@@ -774,7 +884,7 @@
 			currency: currency.view,
 			// r18-9: the testnet space shows no fiat on the sheet.
 			space: networkSpace.current,
-			m: messages,
+			m: sheetMessages,
 			identity,
 			identicon: identiconSvgForClient
 		});
@@ -788,12 +898,41 @@
 	 * for, within the core's band; otherwise greyed, as given for an earlier
 	 * version or another fee. Nothing else of the model reads it.
 	 */
-	const model = $derived.by(() => {
+	const advised = $derived.by(() => {
 		const sheet = built;
 		const held = sheetBeside.advice;
 		if (!sheet || !held || held.requestId !== signView.request?.id) return sheet;
 		const standing = adviceStanding(held.advice, openReview());
 		return { ...sheet, advice: adviceCard(held.advice, standing, messages.agentAdvice) };
+	});
+	/**
+	 * Spec 110 step 3: on SignThis, the short sheet — the form only; a status
+	 * stays whole. D3: in recovery, the full sheet, saying it is not SignThis.
+	 */
+	const model = $derived.by(() => {
+		const sheet = advised;
+		const words = messages.signthis;
+		// D1: the account has no readable record here — said in its own words.
+		if (
+			sheet?.status?.stage === 'failed' &&
+			words !== undefined &&
+			notHere(signView.request?.signer_address ?? view.address)
+		) {
+			return { ...sheet, status: { ...sheet.status, captions: [words.accountNotHere] } };
+		}
+		if (!sheet || words === undefined || sheet.status) return sheet;
+		if (inRecovery) return { ...sheet, recovery: words.recoveryOn };
+		if (!onSignThis) return sheet;
+		return shortSheet(
+			sheet,
+			{
+				phase: signThisDoor.phase,
+				failure: signThisDoor.failure,
+				notice: signThisDoor.notice,
+				recovery: recoveryOffer
+			},
+			words
+		);
 	});
 
 	/**
@@ -901,6 +1040,12 @@
 		onclose={closeSheet}
 		onretry={() => signRequest.dispatch({ type: 'retry_tapped' })}
 		onconfirm={() => {
+			// Spec 110 step 3: the signing page opens IN this press (a browser
+			// opens a window only inside one), its check already passed; the
+			// request follows once the core has built it. Not opened (the check
+			// not passed, the window blocked): nothing is approved, and the
+			// sheet says why in place of the button.
+			if (onSignThis && !openSignThisInPress()) return;
 			// R22 (D4): a hand-off card this confirm raises carries its posture.
 			const confirm = model.confirm;
 			pageHandoff.posture =
@@ -916,6 +1061,17 @@
 		}}
 		onmessageunread={(unread) => (unreadFor = unread ? (signView.request?.id ?? null) : null)}
 		onrecheck={() => simAgain?.()}
+		onretrycheck={() =>
+			void prepareSignThisFor(
+				signView.request?.signer_address ?? view.address,
+				signView.request?.method ?? '',
+				true
+			)}
+		onrecovery={() => {
+			// D3: the person's choice, for this request alone. The core still
+			// decides on every request whether it gives recovery.
+			if (recoveryKey !== null) chooseRecovery(recoveryKey);
+		}}
 		onconfirmphase={onConfirmPhase}
 		onchip={guardChip}
 		oncustom={guardCustom}
@@ -997,6 +1153,12 @@
 		closeLabel={messages.close}
 		kind="signature"
 	/>
+{/if}
+
+<!-- Spec 110 step 3: a key's proof the wallet still owes the registry (a
+     pending upload), on SignThis — its line and its button. -->
+{#if messages.signthis !== undefined}
+	<SignThisCeremonySheet m={messages.signthis} closeLabel={messages.close} />
 {/if}
 
 <style>

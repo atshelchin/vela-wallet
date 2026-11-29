@@ -21,7 +21,9 @@ import * as Storage from './storage';
 import { StorageError } from './storage';
 import { publish } from './publish';
 import { trustedSignerRegistryRpId } from '#lib/core/kernels.ts';
-import { ceremonyOnPage, pageOf } from './page-ceremony';
+import { ceremonyOnPage, pageOf, type PageCeremony } from './page-ceremony';
+import { ceremonyOnSignThis } from './signthis-ceremony.svelte';
+import { signThisCeremonyRouteWeb } from '#lib/core/kernels.ts';
 import { groupPublicKeyFromSeed, toHex } from './wasm-client';
 
 import type { Assertion as AssertionWire } from '../generated/Assertion';
@@ -65,6 +67,12 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 
 			case 'register_passkey': {
 				walletName = operation.name;
+				// Spec 110 step 3: a `getvela.app` key is made on SignThis.
+				if (onSignThis(operation)) {
+					const made = await ceremonyOnSignThis(operation, { walletName, signal });
+					if (made.type !== 'registered') throw new Error('SignThis did not make a key');
+					return { type: 'passkey_registered', registration: made.registration, now_iso: nowIso() };
+				}
 				// Spec 102 R3/R8: on the page the core names — a custom-domain
 				// wallet's, or every ceremony in the Safari package.
 				if (pageOf(operation)) {
@@ -98,6 +106,13 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 			}
 
 			case 'sign_proof': {
+				if (onSignThis(operation)) {
+					return {
+						type: 'proof_signed',
+						assertion: await assertedOnSignThis(operation, walletName, signal),
+						now_iso: nowIso()
+					};
+				}
 				if (pageOf(operation)) {
 					return {
 						type: 'proof_signed',
@@ -147,6 +162,21 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					attestation: operation.attestation_hex
 				});
 				const { buildMemberProof } = await import('./wasm-client');
+				// SignThis builds the challenge from the core's recipe and refuses
+				// to sign unless it is the one fetched here (`expect`).
+				if (onSignThis(operation)) {
+					const asserted = await assertedOnSignThis(operation, walletName, signal, {
+						memberChallengeHex: stripHex(challenge.challenge)
+					});
+					return {
+						type: 'member_proof_signed',
+						proof: buildMemberProof(
+							asserted.authenticator_data_hex,
+							asserted.client_data_json_hex,
+							asserted.signature_der_hex
+						)
+					};
+				}
 				// The page computes the challenge for the same inputs itself, and
 				// the core demands the two be EQUAL.
 				if (pageOf(operation)) {
@@ -182,6 +212,13 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				return { type: 'legacy_name', name: await Registry.legacyName(operation.credential_id) };
 
 			case 'authenticate_passkey': {
+				if (onSignThis(operation)) {
+					return {
+						type: 'passkey_authenticated',
+						assertion: await assertedOnSignThis(operation, '', signal),
+						now_iso: nowIso()
+					};
+				}
 				if (pageOf(operation)) {
 					return {
 						type: 'passkey_authenticated',
@@ -303,6 +340,41 @@ async function assertedOnPage(
 ): Promise<AssertionWire> {
 	const answer = await ceremonyOnPage(operation, { walletName, signal, ...extra });
 	if (answer.type !== 'asserted') throw new Error('the page did not sign');
+	return answer.assertion;
+}
+
+/**
+ * Spec 110 step 3: does this ceremony run on SignThis from this shell? The
+ * core's rule (`signThisCeremonyRouteWeb`): a page the machine named stays
+ * its page; a `getvela.app` ceremony goes to SignThis; any other host's own
+ * passkeys stay in the wallet. The developer parallel space's fixture
+ * signer (`hasPasskeyOverride`) is not a passkey and stays as it is.
+ */
+export function onSignThis(operation: PageCeremony): boolean {
+	if (Passkey.hasPasskeyOverride()) return false;
+	return signThisCeremonyRouteWeb(pageOf(operation), Passkey.relyingPartyId()).type === 'signthis';
+}
+
+/**
+ * Whether this shell's ceremonies run on SignThis, for the page `page` the
+ * machine names (`null` for none) — the same rule as {@link onSignThis}, for
+ * the words a screen says about a ceremony ("Confirm in the SignThis window",
+ * not "the system prompt").
+ */
+export function ceremoniesOnSignThis(page: string | null): boolean {
+	if (Passkey.hasPasskeyOverride()) return false;
+	return signThisCeremonyRouteWeb(page, Passkey.relyingPartyId()).type === 'signthis';
+}
+
+/** A sign-in, a proof or a member proof on SignThis, as the machine's `Assertion`. */
+async function assertedOnSignThis(
+	operation: PageCeremony,
+	walletName: string,
+	signal: AbortSignal,
+	extra: { memberChallengeHex?: string } = {}
+): Promise<AssertionWire> {
+	const answer = await ceremonyOnSignThis(operation, { walletName, signal, ...extra });
+	if (answer.type !== 'asserted') throw new Error('SignThis did not sign');
 	return answer.assertion;
 }
 

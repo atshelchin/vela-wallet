@@ -79,6 +79,26 @@ pub enum SigningVenue {
     /// A trusted signing page, by its base address as
     /// [`trusted_signer::signer_url`] normalises it (`https://sign.getvela.app/`).
     Page { url: String },
+    /// Spec 110: SignThis, on the web deployment or in its extension — the
+    /// venue that replaces both of the above. Read, never written yet: no
+    /// rule of this build gives it (the second half of spec 110 step 3 does);
+    /// a record that carries it is read as it says, and reaches only
+    /// `getvela.app` keys ([`crate::signthis::pins::RP_ID`]).
+    #[serde(rename = "signthis")]
+    SignThis { channel: SignThisChannel },
+}
+
+/// Spec 110, "Channels, by shell": which SignThis a signature is handed to.
+/// Its JSON is `"web"` | `"extension"`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum SignThisChannel {
+    /// `https://signthis.getvela.app/b/<H>/sign.html` — the default.
+    #[default]
+    Web,
+    /// SignThis's Chrome extension, when the person has it and chose it.
+    Extension,
 }
 
 impl SigningVenue {
@@ -103,7 +123,7 @@ impl SigningVenue {
     #[must_use]
     pub fn page_url(&self) -> Option<&str> {
         match self {
-            Self::InVela => None,
+            Self::InVela | Self::SignThis { .. } => None,
             Self::Page { url } => Some(url),
         }
     }
@@ -114,6 +134,7 @@ impl SigningVenue {
         match self {
             Self::InVela => APP_DOMAIN.to_owned(),
             Self::Page { url } => domain_of_page(url),
+            Self::SignThis { .. } => crate::signthis::pins::RP_ID.to_owned(),
         }
     }
 
@@ -124,6 +145,7 @@ impl SigningVenue {
         match (self, other) {
             (Self::InVela, Self::InVela) => true,
             (Self::Page { url: a }, Self::Page { url: b }) => same_page(a, b),
+            (Self::SignThis { channel: a }, Self::SignThis { channel: b }) => a == b,
             _ => false,
         }
     }
@@ -239,6 +261,13 @@ pub fn reachability(domain: &str, venue: &SigningVenue) -> Result<(), VenueBlock
                 })
             }
         }
+        // Spec 110: SignThis signs for `getvela.app` on both deployments; for
+        // any other domain it is a page on another domain.
+        SigningVenue::SignThis { .. } if is_app_domain(&domain) => Ok(()),
+        SigningVenue::SignThis { .. } => Err(VenueBlock::PageOnOtherDomain {
+            page_domain: crate::signthis::pins::RP_ID.to_owned(),
+            domain,
+        }),
     }
 }
 
@@ -460,7 +489,9 @@ pub fn venue_for(kind: SignatureKind, domain: &str, venue: &SigningVenue) -> Sig
 }
 
 /// Where one signature goes (R7). Its JSON is `{type: 'in_vela' | 'page' |
-/// 'blocked', url?, block?}`.
+/// 'blocked', url?, block?}`, and since spec 110 also `{type: 'signthis',
+/// channel}` and `{type: 'recovery'}` (given by no rule of R7: by
+/// [`crate::signthis::recovery::signing_route_web_now`] alone).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -474,6 +505,20 @@ pub enum SigningRoute {
     Page { url: String },
     /// Nothing on this device can sign for the account, and why.
     Blocked { block: VenueBlock },
+    /// Spec 110: SignThis. The shell checks the deployment (the web page by
+    /// fetch-and-hash, `signthis::handoff::admit_web`), hands it the request
+    /// the core built (`signthis::request`) and accepts only an answer the
+    /// core accepts (`signthis::answer`). [`signing_route`] gives it only to
+    /// a record whose venue says so, which no rule of this build writes;
+    /// [`signthis_route`] says where a signature WOULD go.
+    #[serde(rename = "signthis")]
+    SignThis { channel: SignThisChannel },
+    /// Spec 110 D3: no accepted SignThis can be had for the account's rpId,
+    /// and the person chose recovery: the wallet's own sheet and its own
+    /// passkey call. Given only by
+    /// [`crate::signthis::recovery::signing_route_web_now`], from what the
+    /// shell reported of the deployment — never by a rule here.
+    Recovery,
 }
 
 /// R7 — where a signature of `kind` by an account with `plan` goes, on every
@@ -497,6 +542,126 @@ pub fn signing_route(plan: &SigningPlan, kind: SignatureKind) -> SigningRoute {
     match venue_for(kind, &plan.domain, &plan.venue) {
         SigningVenue::InVela => SigningRoute::InVela,
         SigningVenue::Page { url } => SigningRoute::Page { url },
+        SigningVenue::SignThis { channel } => SigningRoute::SignThis { channel },
+    }
+}
+
+/// Spec 110 I1, additive: where a signature of `kind` by an account with
+/// `plan` goes once SignThis is the venue — asked for explicitly, beside
+/// [`signing_route`], which it does not change.
+///
+/// - a blocked plan stays blocked, with the plan's reason;
+/// - a `getvela.app` account → SignThis, on the channel its venue names
+///   (D13: the extension when the person chose it), else the web
+///   deployment — for every kind, a key ceremony included ("creating a
+///   passkey: all of these go to SignThis like every other signature");
+/// - any other domain → blocked: SignThis signs for `getvela.app` only, so
+///   it is a page on another domain ([`VenueBlock::PageOnOtherDomain`]).
+///
+/// Recovery (D3) is never given here: the core opens it only from what a
+/// shell reports about the deployment ([`crate::signthis::recovery`]).
+#[must_use]
+pub fn signthis_route(plan: &SigningPlan, _kind: SignatureKind) -> SigningRoute {
+    if let Some(block) = &plan.blocked {
+        return SigningRoute::Blocked {
+            block: block.clone(),
+        };
+    }
+    let channel = match plan.venue {
+        SigningVenue::SignThis { channel } => channel,
+        _ => SignThisChannel::Web,
+    };
+    match reachability(&plan.domain, &SigningVenue::SignThis { channel }) {
+        Ok(()) => SigningRoute::SignThis { channel },
+        Err(block) => SigningRoute::Blocked { block },
+    }
+}
+
+/// [`signthis_route`] for a request's JSON-RPC `method` — `None` for a
+/// method no venue signs ([`SignatureKind::of_method`]).
+#[must_use]
+pub fn signthis_route_for_method(plan: &SigningPlan, method: &str) -> Option<SigningRoute> {
+    SignatureKind::of_method(method).map(|kind| signthis_route(plan, kind))
+}
+
+/// Spec 110 step 3, second half: where the WEB wallet (and the Chrome
+/// extension, which packages it) sends a signature of `kind` — the one
+/// shell this step moves. Every other shell keeps [`signing_route`].
+///
+/// - SignThis wherever [`signthis_route`] reaches it: every `getvela.app`
+///   account, whatever its stored venue (Vela's sheet or
+///   `sign.getvela.app`). Nothing stored changes: the record is read as it
+///   is, and only the route this function gives is new;
+/// - otherwise [`signing_route`], unchanged: a custom-domain account keeps
+///   its own page (or its block), a blocked plan its reason.
+///
+/// Never [`SigningRoute::InVela`] for a `getvela.app` account, so the web
+/// wallet's own passkey call is never the venue of one. Never
+/// [`SigningRoute::Recovery`] either: that is
+/// [`crate::signthis::recovery::signing_route_web_now`]'s, on top of this.
+#[must_use]
+pub fn signing_route_web(plan: &SigningPlan, kind: SignatureKind) -> SigningRoute {
+    match signthis_route(plan, kind) {
+        route @ SigningRoute::SignThis { .. } => route,
+        _ => signing_route(plan, kind),
+    }
+}
+
+/// [`signing_route_web`] where the web wallet runs for `rp_id` — the relying
+/// party its own WebAuthn call names (`getvela.app` on Vela's hosts and in
+/// the Chrome extension). On any other (a development host, a preview or a
+/// self-hosted copy, whose passkeys are that host's own and which SignThis,
+/// signing for `getvela.app` only, cannot reach) R7 is unchanged — the same
+/// rule as [`ceremony_route_web`].
+#[must_use]
+pub fn signing_route_web_on(plan: &SigningPlan, kind: SignatureKind, rp_id: &str) -> SigningRoute {
+    if is_app_domain(rp_id) {
+        signing_route_web(plan, kind)
+    } else {
+        signing_route(plan, kind)
+    }
+}
+
+/// [`signing_route_web`] for a request's JSON-RPC `method` — `None` for a
+/// method no venue signs, which the shell refuses.
+#[must_use]
+pub fn signing_route_web_for_method(plan: &SigningPlan, method: &str) -> Option<SigningRoute> {
+    SignatureKind::of_method(method).map(|kind| signing_route_web(plan, kind))
+}
+
+/// Spec 110 step 3, the ceremonies: where the WEB wallet (and the Chrome
+/// extension that packages it) runs a key ceremony — creating a passkey,
+/// signing in, a proof, a member proof — that the machine asked for with
+/// `page` (the page it names, `None` for none) and that this shell would run
+/// for `rp_id` (the relying party its own WebAuthn call would name).
+///
+/// - a page named → that page, as before (spec 102 R3: a custom-domain
+///   wallet's; R8: every ceremony in the Safari package);
+/// - `rp_id` is `getvela.app` → SignThis's web deployment ("Finding an account
+///   on a new device, adding a device, creating a passkey: all of these go to
+///   SignThis like every other signature"). Before an account exists there
+///   is no choice of the extension to read, so it is the web deployment;
+/// - any other `rp_id` (a development host, a preview or self-hosted copy of
+///   the wallet, whose passkeys are that host's own) → in the wallet, as
+///   before: SignThis signs for `getvela.app` only.
+///
+/// Never [`SigningRoute::Recovery`]: a ceremony is not recovery (D3) — it
+/// stays on SignThis and is refused when SignThis cannot be had.
+#[must_use]
+pub fn ceremony_route_web(page: Option<&str>, rp_id: &str) -> SigningRoute {
+    if let Some(url) = page
+        .map(str::trim)
+        .filter(|page| !page.is_empty())
+        .and_then(|page| trusted_signer::signer_url(page).ok())
+    {
+        return SigningRoute::Page { url };
+    }
+    if is_app_domain(rp_id) {
+        SigningRoute::SignThis {
+            channel: SignThisChannel::Web,
+        }
+    } else {
+        SigningRoute::InVela
     }
 }
 
@@ -1330,5 +1495,261 @@ mod tests {
         let back: SigningVenue =
             serde_json::from_str(&json).unwrap_or_else(|_| unreachable!("reads"));
         assert_eq!(back, page(OWN));
+    }
+
+    /// Spec 110, additive: the new values are read and written as the wire
+    /// names them, and reach `getvela.app` keys only.
+    #[test]
+    fn the_signthis_values_read_on_the_wire_and_reach_only_getvela_app() {
+        let web = SigningVenue::SignThis {
+            channel: SignThisChannel::Web,
+        };
+        let extension = SigningVenue::SignThis {
+            channel: SignThisChannel::Extension,
+        };
+        assert_eq!(
+            serde_json::to_string(&web).unwrap_or_default(),
+            r#"{"type":"signthis","channel":"web"}"#
+        );
+        let read: SigningVenue =
+            serde_json::from_str(r#"{"type":"signthis","channel":"extension"}"#)
+                .unwrap_or_else(|_| unreachable!("reads"));
+        assert_eq!(read, extension);
+        assert!(serde_json::from_str::<SigningVenue>(r#"{"type":"signthis"}"#).is_err());
+        for (route, json) in [
+            (
+                SigningRoute::SignThis {
+                    channel: SignThisChannel::Web,
+                },
+                r#"{"type":"signthis","channel":"web"}"#,
+            ),
+            (SigningRoute::Recovery, r#"{"type":"recovery"}"#),
+        ] {
+            assert_eq!(serde_json::to_string(&route).unwrap_or_default(), json);
+            let back: SigningRoute =
+                serde_json::from_str(json).unwrap_or_else(|_| unreachable!("reads"));
+            assert_eq!(back, route);
+        }
+        assert_eq!(web.domain(), APP_DOMAIN);
+        assert_eq!(web.page_url(), None);
+        assert!(web.same_as(&web.clone()));
+        assert!(!web.same_as(&extension));
+        assert!(!web.same_as(&SigningVenue::InVela));
+        assert!(reachability(APP_DOMAIN, &web).is_ok());
+        assert!(reachability(APP_DOMAIN, &extension).is_ok());
+        assert_eq!(
+            reachability("sign.example.com", &web),
+            Err(VenueBlock::PageOnOtherDomain {
+                page_domain: APP_DOMAIN.to_owned(),
+                domain: "sign.example.com".to_owned()
+            })
+        );
+    }
+
+    /// Spec 110, additive: `signthis_route` says SignThis for a `getvela.app`
+    /// account whatever its venue today, and blocks any other with the
+    /// existing reasons — while `signing_route` answers as it always did.
+    #[test]
+    fn the_spec_110_route_is_asked_beside_r7_and_changes_nothing_of_it() {
+        let plan = |domain: &str, venue: SigningVenue, blocked: Option<VenueBlock>| SigningPlan {
+            domain: domain.to_owned(),
+            venue,
+            blocked,
+            key: None,
+            key_label: KeyLabel::default(),
+        };
+        let web = SigningRoute::SignThis {
+            channel: SignThisChannel::Web,
+        };
+        let every = [
+            SignatureKind::UserOperation,
+            SignatureKind::Batch,
+            SignatureKind::PersonalSign,
+            SignatureKind::TypedData,
+            SignatureKind::MultisigApproval,
+            SignatureKind::KeyCeremony,
+        ];
+        for kind in every {
+            for venue in [SigningVenue::InVela, SigningVenue::official()] {
+                let p = plan(APP_DOMAIN, venue, None);
+                assert_eq!(signthis_route(&p, kind), web, "{kind:?}");
+                // R7 is untouched: Vela's sheet or the page, as before.
+                assert!(
+                    matches!(
+                        signing_route(&p, kind),
+                        SigningRoute::InVela | SigningRoute::Page { .. }
+                    ),
+                    "{kind:?}"
+                );
+            }
+            // D13: a person who chose the extension keeps it.
+            let chose = plan(
+                APP_DOMAIN,
+                SigningVenue::SignThis {
+                    channel: SignThisChannel::Extension,
+                },
+                None,
+            );
+            assert_eq!(
+                signthis_route(&chose, kind),
+                SigningRoute::SignThis {
+                    channel: SignThisChannel::Extension
+                }
+            );
+            // A custom-domain account: SignThis is a page on another domain.
+            assert_eq!(
+                signthis_route(&plan("sign.example.com", page(OWN), None), kind),
+                SigningRoute::Blocked {
+                    block: VenueBlock::PageOnOtherDomain {
+                        page_domain: APP_DOMAIN.to_owned(),
+                        domain: "sign.example.com".to_owned()
+                    }
+                }
+            );
+            // A blocked plan stays blocked, with its own reason.
+            let block = VenueBlock::AppCannotReach {
+                domain: "sign.example.com".to_owned(),
+            };
+            assert_eq!(
+                signthis_route(
+                    &plan(
+                        "sign.example.com",
+                        SigningVenue::InVela,
+                        Some(block.clone())
+                    ),
+                    kind
+                ),
+                SigningRoute::Blocked { block }
+            );
+        }
+        // A method no venue signs is still signed nowhere.
+        assert_eq!(
+            signthis_route_for_method(&plan(APP_DOMAIN, SigningVenue::InVela, None), "eth_sign"),
+            None
+        );
+        assert_eq!(
+            signthis_route_for_method(&plan(APP_DOMAIN, SigningVenue::InVela, None), ""),
+            Some(web)
+        );
+    }
+
+    /// Spec 110 step 3: off `getvela.app` the web wallet's keys are its
+    /// host's own, so its route there is R7's, unchanged.
+    #[test]
+    fn off_getvela_app_the_web_route_is_r7() {
+        let plan = SigningPlan {
+            domain: APP_DOMAIN.to_owned(),
+            venue: SigningVenue::InVela,
+            blocked: None,
+            key: None,
+            key_label: KeyLabel::default(),
+        };
+        for kind in [SignatureKind::PersonalSign, SignatureKind::Batch] {
+            assert_eq!(
+                signing_route_web_on(&plan, kind, APP_DOMAIN),
+                signing_route_web(&plan, kind)
+            );
+            assert_eq!(
+                signing_route_web_on(&plan, kind, "localhost"),
+                SigningRoute::InVela
+            );
+        }
+    }
+
+    /// Spec 110 step 3: a ceremony on the web goes to the page the machine
+    /// names, else to SignThis for `getvela.app`, else stays in the wallet.
+    #[test]
+    fn a_web_ceremony_goes_to_signthis_for_getvela_app() {
+        let web = SigningRoute::SignThis {
+            channel: SignThisChannel::Web,
+        };
+        assert_eq!(ceremony_route_web(None, APP_DOMAIN), web);
+        assert_eq!(ceremony_route_web(Some(""), "GetVela.app"), web);
+        // A custom-domain wallet's page (or the Safari package's page) stays.
+        assert!(matches!(
+            ceremony_route_web(Some(OWN), APP_DOMAIN),
+            SigningRoute::Page { .. }
+        ));
+        // A development or self-hosted host's own passkeys: in the wallet.
+        for host in [
+            "localhost",
+            "127.0.0.1",
+            "preview.example.com",
+            "evilgetvela.app",
+        ] {
+            assert_eq!(
+                ceremony_route_web(None, host),
+                SigningRoute::InVela,
+                "{host}"
+            );
+        }
+    }
+
+    /// Spec 110 step 3: the web wallet's route is SignThis for every
+    /// `getvela.app` account whatever it stored, and R7 for every other —
+    /// while R7 itself, which the other shells read, is unchanged.
+    #[test]
+    fn the_web_route_is_signthis_for_getvela_app_and_r7_elsewhere() {
+        let plan = |domain: &str, venue: SigningVenue, blocked: Option<VenueBlock>| SigningPlan {
+            domain: domain.to_owned(),
+            venue,
+            blocked,
+            key: None,
+            key_label: KeyLabel::default(),
+        };
+        let web = SigningRoute::SignThis {
+            channel: SignThisChannel::Web,
+        };
+        let every = [
+            SignatureKind::UserOperation,
+            SignatureKind::Batch,
+            SignatureKind::PersonalSign,
+            SignatureKind::TypedData,
+            SignatureKind::MultisigApproval,
+            SignatureKind::KeyCeremony,
+        ];
+        for kind in every {
+            // Vela's sheet, or sign.getvela.app: both take SignThis now.
+            for venue in [SigningVenue::InVela, SigningVenue::official()] {
+                let p = plan(APP_DOMAIN, venue.clone(), None);
+                assert_eq!(signing_route_web(&p, kind), web, "{kind:?} {venue:?}");
+                assert_ne!(signing_route(&p, kind), web, "R7 unchanged: {kind:?}");
+            }
+            // A custom-domain account keeps its page, exactly as R7 says.
+            let custom = plan("sign.example.com", page(OWN), None);
+            assert_eq!(
+                signing_route_web(&custom, kind),
+                signing_route(&custom, kind),
+                "{kind:?}"
+            );
+            assert!(matches!(
+                signing_route_web(&custom, kind),
+                SigningRoute::Page { .. }
+            ));
+            // A blocked plan stays blocked with its own reason.
+            let block = VenueBlock::AppCannotReach {
+                domain: "sign.example.com".to_owned(),
+            };
+            let blocked = plan(
+                "sign.example.com",
+                SigningVenue::InVela,
+                Some(block.clone()),
+            );
+            assert_eq!(
+                signing_route_web(&blocked, kind),
+                SigningRoute::Blocked { block }
+            );
+        }
+        assert_eq!(
+            signing_route_web_for_method(&plan(APP_DOMAIN, SigningVenue::InVela, None), "eth_sign"),
+            None
+        );
+        assert_eq!(
+            signing_route_web_for_method(
+                &plan(APP_DOMAIN, SigningVenue::InVela, None),
+                "personal_sign"
+            ),
+            Some(web)
+        );
     }
 }

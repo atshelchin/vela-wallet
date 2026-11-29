@@ -68,6 +68,10 @@
 		onrecheck?: () => void;
 		/** §39 (A1): the held confirm's phase (`SigningAction`'s `onphase`). */
 		onconfirmphase?: (phase: HoldPhase) => void;
+		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
+		onretrycheck?: () => void;
+		/** Spec 110 D3: the person takes the recovery the core offers. */
+		onrecovery?: () => void;
 	}
 
 	let {
@@ -87,7 +91,9 @@
 		onopenpage,
 		onmessageunread,
 		onrecheck,
-		onconfirmphase
+		onconfirmphase,
+		onretrycheck,
+		onrecovery
 	}: Props = $props();
 
 	/** The ✕'s own path: the host reads the close's meaning, then the exit plays. */
@@ -241,7 +247,15 @@
      never under a fold and never moved by what is read above it. -->
 {#snippet foot()}
 	<div class="foot" data-signing-foot>
-		<SigningAction {model} {held} onconfirm={confirmNow} {onclose} onphase={onconfirmphase} />
+		<SigningAction
+			{model}
+			{held}
+			onconfirm={confirmNow}
+			{onclose}
+			onphase={onconfirmphase}
+			{onretrycheck}
+			{onrecovery}
+		/>
 	</div>
 {/snippet}
 
@@ -314,6 +328,8 @@
 			{onopenpage}
 			{onmessageunread}
 			{onrecheck}
+			{onretrycheck}
+			{onrecovery}
 		/>
 	{/if}
 </BottomSheet>

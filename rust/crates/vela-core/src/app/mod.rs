@@ -399,6 +399,84 @@ pub fn signing_route_json_on(
     serde_json::to_string(&route).ok()
 }
 
+/// Spec 110, additive: where a request of `method` by the stored account
+/// WOULD go with SignThis as its venue ([`crate::signing_venue::
+/// signthis_route_for_method`]) — `{type: 'signthis', channel}` for a
+/// `getvela.app` account, `{type: 'blocked', block}` otherwise. Asked for
+/// explicitly; [`signing_route_json`] is unchanged by it. `None` as there.
+#[must_use]
+pub fn signthis_route_json(account_json: &str, method: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let route = crate::signing_venue::signthis_route_for_method(&account.signing_plan(), method)?;
+    serde_json::to_string(&route).ok()
+}
+
+/// Spec 110 step 3: where the WEB wallet sends a request of `method` by the
+/// stored account ([`crate::signing_venue::signing_route_web_for_method`]) —
+/// SignThis for a `getvela.app` account, R7 for any other. The record is
+/// read as stored; nothing in it changes. `None` as [`signing_route_json`].
+#[must_use]
+pub fn signing_route_web_json(account_json: &str, method: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let route =
+        crate::signing_venue::signing_route_web_for_method(&account.signing_plan(), method)?;
+    serde_json::to_string(&route).ok()
+}
+
+/// [`signing_route_web_json`] where the web wallet runs for `rp_id`
+/// ([`crate::signing_venue::signing_route_web_on`]): R7 unchanged off
+/// `getvela.app`.
+#[must_use]
+pub fn signing_route_web_on_json(account_json: &str, method: &str, rp_id: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let kind = crate::signing_venue::SignatureKind::of_method(method)?;
+    let route = crate::signing_venue::signing_route_web_on(&account.signing_plan(), kind, rp_id);
+    serde_json::to_string(&route).ok()
+}
+
+/// Spec 110 D3: [`signing_route_web_on_json`], or `{type: 'recovery'}` when
+/// the core's `standing` is open and the person `chosen` recovery for this
+/// signature ([`crate::signthis::recovery::signing_route_web_now`]). `None`
+/// as [`signing_route_json`].
+#[must_use]
+pub fn signing_route_web_now_json(
+    account_json: &str,
+    method: &str,
+    rp_id: &str,
+    standing: &crate::signthis::recovery::Standing,
+    chosen: bool,
+) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let kind = crate::signing_venue::SignatureKind::of_method(method)?;
+    let route = crate::signthis::recovery::signing_route_web_now(
+        &account.signing_plan(),
+        kind,
+        rp_id,
+        standing,
+        chosen,
+    );
+    serde_json::to_string(&route).ok()
+}
+
+/// Spec 110 D3: whether a request of `method` by the stored account may be
+/// offered recovery from the web wallet now
+/// ([`crate::signthis::recovery::offers`]). `false` for a record this build
+/// cannot read, a method no venue signs, and a key ceremony.
+#[must_use]
+pub fn recovery_offered_json(
+    account_json: &str,
+    method: &str,
+    rp_id: &str,
+    standing: &crate::signthis::recovery::Standing,
+) -> bool {
+    let Ok(account) = serde_json::from_str::<Account>(account_json) else {
+        return false;
+    };
+    crate::signing_venue::SignatureKind::of_method(method).is_some_and(|kind| {
+        crate::signthis::recovery::offers(&account.signing_plan(), kind, rp_id, standing)
+    })
+}
+
 /// Which of the wallet's keys this device signs with, and where that key
 /// lives: the one the person created the wallet with, or last signed in with,
 /// HERE.

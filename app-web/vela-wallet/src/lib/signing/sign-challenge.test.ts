@@ -35,6 +35,7 @@ import { bytesToHex } from '#lib/onboarding/core/passkey.ts';
 import { saveAccount } from '#lib/onboarding/core/storage.ts';
 import type { Account } from '#lib/onboarding/generated/Account.ts';
 import { HARNESS_PAGE_KEY } from '#lib/dev/harness-page.ts';
+import { setParallelActive } from '#lib/dev/parallel-flag.svelte.ts';
 import { safariManifest } from '../../../extension/lib/safari-manifest.js';
 import {
 	PageDeclinedError,
@@ -73,7 +74,16 @@ class MemoryStorage implements Storage {
 	}
 }
 
+/*
+ * Spec 110 step 3: these are R7's routes (`signingRoute`) — Vela's own
+ * passkey call and the trusted page for a `getvela.app` account. On the web
+ * they are now the parallel space's alone (fixture keys stand in for the
+ * authenticator), and the Safari package's; every other `getvela.app`
+ * signature goes to SignThis (`signthis-handoff.test.ts`). So the parallel
+ * space is on here, and the last block holds the new rule beside them.
+ */
 beforeEach(() => {
+	setParallelActive(true);
 	asked = [];
 	const location = { protocol: 'https:', hostname: 'getvela.app' };
 	vi.stubGlobal('localStorage', new MemoryStorage());
@@ -92,6 +102,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	setParallelActive(false);
 	vi.unstubAllGlobals();
 	setPageHandoffDeps(undefined);
 	pageHandoff.current = null;

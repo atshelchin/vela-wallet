@@ -152,6 +152,19 @@
 		unreadWords
 	} from '../core/review-door';
 	import Sheet from './Sheet.svelte';
+	import { openSignThisInPress, signThisDoor } from '#lib/signing/signthis-handoff.svelte.ts';
+	import {
+		inRecoveryHere,
+		prepareSignThisFor,
+		recoveryOfferedHere,
+		signsOnSignThis
+	} from '#lib/signing/signthis-route.ts';
+	import {
+		chooseRecovery,
+		forgetRecoveryChoice,
+		recoveryOnlyFor,
+		signThisRecovery
+	} from '#lib/signing/signthis-recovery.svelte.ts';
 
 	interface Props {
 		m: MultisigMessages;
@@ -526,7 +539,50 @@
 	/** §12: the review is being read (or not asked yet): said, and nothing is signed. */
 	const reviewHolding = $derived(door.shows === 'loading');
 	/** §12: every button that signs is shut unless the core's door is open. */
-	const signShut = $derived(!door.enabled);
+	/**
+	 * Spec 110 step 3: the member acting here signs on SignThis (its route,
+	 * `signingRouteWeb`). The page is checked when the sheet opens; its press
+	 * opens the page; until the check passed the press is shut, and a check
+	 * that failed is said where the press is, with a way to try again.
+	 */
+	function onSignThisHere(): boolean {
+		return !!actor && !!m.signthis && signsOnSignThis(actor.address, 'vela_multisigApprove');
+	}
+	$effect(() => {
+		if (onSignThisHere())
+			untrack(() => void prepareSignThisFor(actor?.address, 'vela_multisigApprove'));
+	});
+	function signThisShut(): boolean {
+		return onSignThisHere() && signThisDoor.phase !== 'ready';
+	}
+	/** Inside the press: the page, opened for `requests` signatures, or nothing pressed. */
+	function openPage(requests = 1): boolean {
+		return !onSignThisHere() || openSignThisInPress(undefined, requests);
+	}
+	/**
+	 * Spec 110 D3: recovery, chosen on this sheet for this transaction — and
+	 * gone with the sheet, or when it shows another.
+	 */
+	const recoveryKey = $derived(`proposal:${item?.safeTxHash ?? 'draft'}`);
+	$effect(() => {
+		const key = recoveryKey;
+		// This sheet on screen: no other sheet's choice carries into it.
+		untrack(() => recoveryOnlyFor(key));
+		return () => forgetRecoveryChoice(key);
+	});
+	/** The core offers recovery here: what the last try found, or none. */
+	function recoveryOffer(): 'unreachable' | 'not_accepted' | 'slow' | null {
+		if (!onSignThisHere() || signThisDoor.phase !== 'failed') return null;
+		if (signThisDoor.failure === 'blocked') return null;
+		if (!recoveryOfferedHere(actor?.address, 'vela_multisigApprove')) return null;
+		const standing = signThisRecovery.standing;
+		return standing?.state === 'open' ? standing.failed : null;
+	}
+	/** The person chose recovery here and the core gives it: signed in Vela, said so. */
+	function inRecovery(): boolean {
+		return !!actor && !!m.signthis && inRecoveryHere(actor.address, 'vela_multisigApprove');
+	}
+	const signShut = $derived(!door.enabled || signThisShut());
 	/**
 	 * r11-4: the core refuses it (`review.refused`: a batch nested too deep,
 	 * a delegatecall, a refund, a state change) — or it is no kind Vela signs
@@ -1014,6 +1070,8 @@
 	}
 
 	async function onPropose() {
+		// Spec 110: a proposal that executes at once signs twice — one window.
+		if (!openPage(executeNow ? 2 : 1)) return;
 		notePosture();
 		// §3.6: the proposer's own transaction goes on to its passkey (the host closes this).
 		// r5reg-5: the member shown under "As" proposes it — never another, silently.
@@ -1081,6 +1139,7 @@
 
 	async function onApprove() {
 		if (!item || !actor) return;
+		if (!openPage()) return;
 		notePosture();
 		phase = { kind: 'busy', what: 'approve' };
 		const error = await approveAs(actor);
@@ -1095,6 +1154,12 @@
 
 	async function onExecute() {
 		if (!item || !actor || !members) return;
+		// "Approve and execute" signs twice (the approval, then the operation).
+		// "Approve and execute" is ONE signature (the core's `approve_execute`:
+		// the executor's own operation, its approval counted as `msg.sender`),
+		// so the page is opened for one request — never held for a second
+		// that does not come.
+		if (!openPage(1)) return;
 		notePosture();
 		// "Approve and execute" is the machine's one press (`approve_execute`):
 		// both or nothing (r16-4, §26) — stopped before its signature, nothing
@@ -1642,6 +1707,57 @@
 		}
 	}
 </script>
+
+{#snippet signThisLine()}
+	{#if m.signthis && inRecovery()}
+		<!-- Spec 110 D3: signed in Vela itself, not in SignThis — said plainly. -->
+		<p class="recovery-on" role="status" data-testid="signing-recovery-on">
+			{m.signthis.recoveryOn}
+		</p>
+	{:else if onSignThisHere() && m.signthis && signThisDoor.phase !== 'ready'}
+		<!-- Spec 110 step 3: the signing page's check — out, or failed: then
+		     what failed, and the way to check again. A page that failed it is
+		     never opened. -->
+		{#if signThisDoor.phase === 'failed'}
+			<div class="signthis-door" role="alert" data-testid="signthis-door-failed">
+				{#if recoveryOffer() !== null}
+					<!-- Spec 110 D3: the core says no accepted SignThis can be had. -->
+					<p data-testid="signthis-recovery-line">
+						{recoveryOffer() === 'not_accepted'
+							? m.signthis.recoveryNotAccepted
+							: m.signthis.recoveryDown}
+					</p>
+					<p class="what">{m.signthis.recoveryWhat}</p>
+					<Button
+						variant="primary"
+						shape="rounded"
+						testid="signthis-recovery-use"
+						onclick={() => chooseRecovery(recoveryKey)}>{m.signthis.recoveryUse}</Button
+					>
+				{:else}
+					<p>
+						{signThisDoor.failure === 'not_accepted'
+							? m.signthis.notAccepted
+							: signThisDoor.failure === 'slow'
+								? m.signthis.slow
+								: signThisDoor.failure === 'blocked'
+									? m.signthis.blocked
+									: m.signthis.unreachable}
+					</p>
+				{/if}
+				<Button
+					variant="secondary"
+					shape="rounded"
+					testid="signthis-door-retry"
+					onclick={() => void prepareSignThisFor(actor?.address, 'vela_multisigApprove', true)}
+					>{m.signthis.retry}</Button
+				>
+			</div>
+		{:else}
+			<p class="fine" role="status">{m.signthis.checking}</p>
+		{/if}
+	{/if}
+{/snippet}
 
 <Sheet title={m.proposal.title} {closeLabel} {wide} {busy} {onclose}>
 	{#if drafting && !item}
@@ -2195,6 +2311,7 @@
 			{#if candidates.length > 1 && item.review.action !== null && !readOnly && !signBlocked}
 				{@render actorChoice()}
 			{/if}
+			{@render signThisLine()}
 			<!-- r4D-19: in the desktop's capped dialog the actions stay in view. -->
 			<div class="two" class:actions={wide} data-testid="proposal-actions">
 				<!-- r4D-13: a site's request is declined; S4 (r7): the person's own, not
@@ -2282,6 +2399,7 @@
 				{/if}
 			{/if}
 
+			{@render signThisLine()}
 			<!-- r4D-19: in the desktop's capped dialog the actions stay in view. -->
 			<div class="primary" class:actions={wide} data-testid="proposal-actions">
 				{#if executors.length > 0 && actor}
@@ -3061,5 +3179,23 @@
 	.text-button.link-ink {
 		color: var(--color-fg-base);
 		text-decoration: underline;
+	}
+	.signthis-door {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+		margin-bottom: var(--space-md);
+	}
+	.signthis-door p {
+		margin: 0;
+		text-align: center;
+	}
+	.signthis-door p.what {
+		color: var(--color-fg-muted);
+	}
+	.recovery-on {
+		margin: 0 0 var(--space-md);
+		text-align: center;
+		font-weight: var(--weight-medium);
 	}
 </style>

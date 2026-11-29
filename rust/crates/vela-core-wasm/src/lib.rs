@@ -34,6 +34,8 @@ mod settings;
 mod shell_rules;
 /// Where an account's signatures go: its sign-in key.
 mod signing;
+/// Spec 110 I1: signing through SignThis — the request, the answer, the pins.
+mod signthis;
 /// Only the REGISTRY's relying party: the web wallet offers no Trusted Signer
 /// (owner, 2026-09-23), but it can publish a unit whose keys were minted on
 /// one.

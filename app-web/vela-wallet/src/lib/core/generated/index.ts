@@ -459,6 +459,7 @@ export * from './SignSponsorship';
 export * from './SignSubmitOutcome';
 export * from './SignSurface';
 export * from './SignSwipeAction';
+export * from './SignThisChannel';
 export * from './SignTrackerHandoff';
 export * from './SignTrackerWithdraw';
 export * from './SignView';

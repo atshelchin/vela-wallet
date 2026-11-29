@@ -38,6 +38,10 @@
 		onfeecoins?: () => void;
 		/** The recipient check's "Check again" (`retry_risk_check`, round 3). */
 		onriskretry?: () => void;
+		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
+		onsignthisretry?: () => void;
+		/** Spec 110 D3: the person takes the recovery the core offers. */
+		onsignthisrecovery?: () => void;
 	}
 
 	let {
@@ -48,7 +52,9 @@
 		onretry,
 		onfeeretry,
 		onfeecoins,
-		onriskretry
+		onriskretry,
+		onsignthisretry,
+		onsignthisrecovery
 	}: Props = $props();
 
 	/** The action a pressable fact's tap names, if this screen was given it. */
@@ -158,14 +164,51 @@
 				{/if}
 			</div>
 		{/if}
-		<Button
-			variant="value"
-			shape="rounded"
-			disabled={ctaDisabled && !ctaBusy}
-			loading={ctaBusy}
-			testid="send-confirm"
-			onclick={onconfirm}>{model.cta}</Button
-		>
+		{#if model.signthis?.state === 'failed'}
+			<!-- Spec 110 step 3: the signing page did not pass its check, could
+			     not be reached, or its window was blocked. It is never opened:
+			     what failed stands where the button would be. -->
+			<div class="error" role="alert" data-testid="signthis-door-failed">
+				{#if model.signthis.recovery && onsignthisrecovery !== undefined}
+					<!-- Spec 110 D3: the core says no accepted SignThis can be had —
+					     what failed, what recovery is, and the person's way in. -->
+					<p data-testid="signthis-recovery-line">{model.signthis.recovery.line}</p>
+					<p class="what">{model.signthis.recovery.what}</p>
+					<Button
+						variant="primary"
+						shape="rounded"
+						testid="signthis-recovery-use"
+						onclick={onsignthisrecovery}>{model.signthis.recovery.use}</Button
+					>
+				{:else}
+					<p>{model.signthis.failure}</p>
+				{/if}
+				{#if onsignthisretry !== undefined}
+					<Button
+						variant="secondary"
+						shape="rounded"
+						testid="signthis-door-retry"
+						onclick={onsignthisretry}>{model.signthis.retry}</Button
+					>
+				{/if}
+			</div>
+		{:else}
+			{#if model.recovery !== undefined}
+				<!-- Spec 110 D3: signed in Vela itself, not in SignThis — said plainly. -->
+				<p class="recovery" role="status" data-testid="signing-recovery-on">{model.recovery}</p>
+			{/if}
+			<Button
+				variant="value"
+				shape="rounded"
+				disabled={(ctaDisabled || model.signthis?.state === 'checking') && !ctaBusy}
+				loading={ctaBusy}
+				testid="send-confirm"
+				onclick={onconfirm}>{model.cta}</Button
+			>
+			{#if model.signthis?.note !== undefined && !ctaBusy}
+				<p class="held" role="status">{model.signthis.note}</p>
+			{/if}
+		{/if}
 		<!-- One plain line under the held confirm while the account's last
 		     transaction on this network is in flight — no countdown, nothing in
 		     its place; it goes when the core lets the confirm open. -->
@@ -316,6 +359,17 @@
 	}
 	.error.calm :global(button) {
 		margin-top: var(--space-sm);
+	}
+	/* Spec 110 D3: what recovery is, under what failed — quiet. */
+	.error p.what {
+		color: var(--color-fg-muted);
+	}
+	.recovery {
+		margin: 0;
+		text-align: center;
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		font-weight: var(--weight-medium);
+		color: var(--color-fg-base);
 	}
 	/* Why a fact reads as it does (issue 686: a speed taken because it was
 	   free). Quiet, under its row and inside the same card, so the reason is

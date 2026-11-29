@@ -75,6 +75,8 @@ const FLOW_CHROME_KEYS = [
 	'onboarding.create.technicalDetails',
 	'onboarding.common.stepCounter',
 	'onboarding.common.confirmInPrompt',
+	// Spec 110 step 3: a ceremony made on SignThis — no system prompt of the wallet's.
+	'onboarding.common.confirmInSignThis',
 	'onboarding.common.waitedSeconds'
 ] as const;
 
@@ -242,6 +244,8 @@ const FLOW_PROMPT_KEYS = [
 	'onboarding.login.alertIncompatibleBodyCreate',
 	'onboarding.login.alertSignInFailedTitle',
 	'onboarding.login.alertSignInFailedBody',
+	// Spec 110 step 3: a sign-in on SignThis failed — no biometric advice.
+	'onboarding.login.alertSignInFailedSignThis',
 	'onboarding.login.alertSelectorUnresponsive',
 	'onboarding.common.siteAccessBody',
 	'onboarding.common.safariPasskeyBody',
@@ -272,6 +276,8 @@ const FLOW_PROMPT_KEYS = [
 	'onboarding.login.switchDeviceBtn',
 	'onboarding.login.statusCancelledTitle',
 	'onboarding.login.statusCancelledBody',
+	// Spec 110 step 3: SignThis closed or declined — not "the system passkey sheet".
+	'onboarding.login.statusCancelledSignThis',
 	// ob-13: said under it — a device with no Vela passkey looks the same.
 	'onboarding.login.noPasskeyHint',
 	'onboarding.settings.warningText',
@@ -289,6 +295,8 @@ const FLOW_STATUS_KEYS = [
 	'onboarding.create.statusComputingAddress',
 	'onboarding.create.statusSyncingKey',
 	'onboarding.create.statusSetupCancelled',
+	// Spec 110 step 3: the key was not made on SignThis — no system prompt.
+	'onboarding.create.statusSetupCancelledSignThis',
 	'onboarding.create.statusVerifyCancelled'
 ] as const;
 

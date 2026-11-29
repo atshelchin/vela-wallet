@@ -2102,6 +2102,135 @@ export function signNotConfirmedDetail(user_op_hash: string): string;
 export function signRequestTtlMs(): number;
 
 /**
+ * SignThis's answer to a signature by a key the account holds
+ * (`signthis::answer::accept`, rules 1–5), as the shell's passkey assertion
+ * (`{credentialId, signatureHex, authenticatorDataHex, clientDataJSONHex}`,
+ * hex, the signature DER) — or an error whose message is the refusal's code
+ * (`not_this_request`, `unknown_version`, `wrong_origin`, `wrong_challenge`,
+ * `foreign_key`, `bad_signature`, `not_verified`, `declined`,
+ * `refused:<the page's code>`, `malformed`, …). Over exactly `digestHex`:
+ * the core's `accept_over` refuses `wrong_challenge` otherwise.
+ */
+export function signThisAccept(args_json: string): string;
+
+/**
+ * SignThis's answer to creating a passkey (`signthis::answer::
+ * accept_create`, rules 1–5): `{credentialId, publicKeyHex,
+ * attestationObjectHex, clientDataJSONHex, transports, attachment}` — or an
+ * error as `signThisAccept`'s.
+ */
+export function signThisAcceptCreate(args_json: string): string;
+
+/**
+ * SignThis's answer to a sign-in or a proof (`signthis::answer::
+ * accept_discovery`, rules 1–4; rule 5 is the caller's once the key is
+ * known): `{credentialId, signatureHex, authenticatorDataHex,
+ * clientDataJSONHex, userHandleHex, attachment}` — or an error as
+ * `signThisAccept`'s.
+ */
+export function signThisAcceptDiscovery(args_json: string): string;
+
+/**
+ * The SignThis request for a multisig member's approval of a SafeTx
+ * (`signthis::approval_request`), as `signThisSignatureRequest` answers.
+ */
+export function signThisApprovalRequest(args_json: string, id_hex: string): string;
+
+/**
+ * The SignThis request for a key ceremony (`signthis::ceremony::request`):
+ * the challenge is the core's (a creation's and a sign-in's from the
+ * shell's clock and 8 random bytes; a member proof's the registry's), as
+ * `signThisSignatureRequest` answers. `malformed: …` for an operation that
+ * is not a ceremony.
+ */
+export function signThisCeremonyRequest(args_json: string, id_hex: string): string;
+
+/**
+ * Where this shell runs a key ceremony (`signing_venue::ceremony_route_web`):
+ * `page` is the page the machine named on the operation (`null` for none),
+ * `rp_id` the relying party this shell's own WebAuthn call would name. A
+ * `SigningRoute`: `{type: 'page', url}`, `{type: 'signthis', channel:
+ * 'web'}`, or `{type: 'in_vela'}`.
+ */
+export function signThisCeremonyRouteWeb(page: string | null | undefined, rp_id: string): string;
+
+/**
+ * The core's ruling on the extension's page (`handoff::admit_extension`,
+ * spec 110 S6): `observed` is the SHA-256 hex of what `extensionPage`
+ * served, `null` when nothing could be fetched. `{found: 'absent' |
+ * 'accepted' | 'not_accepted', version, launch}` — `launch` (the address
+ * to open) is `null` unless the bytes are a version this build accepts.
+ */
+export function signThisExtensionAdmit(observed?: string | null): string;
+
+/**
+ * The deployments this build accepts an answer from, as JSON: `{rpId,
+ * webOrigin, webCheckUrl, webLaunch, launchVersion, webVersions,
+ * extensionId, extensionOrigin, extensionPage, extensionVersions}`.
+ * `webCheckUrl` is what a shell fetches and hashes before it opens
+ * `webLaunch` (`b/<H>/sign.html` and the same with `#ch=post`); whether the
+ * hash is accepted is `signThisWebAdmit`'s, never the shell's.
+ */
+export function signThisPins(): string;
+
+/**
+ * Forget every try (tests; it can only shut recovery, never open it).
+ */
+export function signThisRecoveryForget(): void;
+
+/**
+ * Spec 110 D3 — whether a request of `method` by the stored account may be
+ * OFFERED recovery from this shell now: its route is SignThis, it is not a
+ * key ceremony, and the core's log says no accepted SignThis can be had.
+ */
+export function signThisRecoveryOffered(account_json: string, method: string, rp_id: string, now_ms: number): boolean;
+
+/**
+ * What the shell saw on one try of the web page's check, at `now_ms`:
+ * `{web: sha256 hex | null, ended, otherHost, extensionChecked, extension:
+ * sha256 hex | null}` (`signthis::recovery::Observation`). The core reads it
+ * by its own pins and keeps it; the answer is the standing now — `{state:
+ * 'open', failed, failures}` or `{state: 'shut', shut: {why, …}}`.
+ */
+export function signThisRecoveryReport(observation_json: string, now_ms: number): string;
+
+/**
+ * Whether recovery may be offered at `now_ms`, from what was reported:
+ * the standing, as `signThisRecoveryReport` answers.
+ */
+export function signThisRecoveryStanding(now_ms: number): string;
+
+/**
+ * Spec 110, additive — where a request of `method` by the stored account
+ * WOULD go with SignThis as its venue (`signing_venue::signthis_route`):
+ * `{type: 'signthis', channel: 'web' | 'extension'}` for a `getvela.app`
+ * account, `{type: 'blocked', block}` otherwise (SignThis is a page on
+ * `getvela.app`, or the account's plan is blocked). `null` as for
+ * `signingRoute`. Asked for explicitly: `signingRoute` is unchanged by it.
+ */
+export function signThisRoute(account_json: string, method: string): string | undefined;
+
+/**
+ * The SignThis request for a transaction, a batch, the wallet's own send
+ * (`method: ""`), a multisig executor's operation, a site's message or typed
+ * data, or a multisig owner's proof (`signthis::request`), with the request
+ * id `id_hex` (16 random bytes from the shell). `{kind, id, expect,
+ * requestHash, request}`, or an error `refused: …` | `unsupported: …` |
+ * `malformed: …` — or `mismatch: …` when `digestHex` is given and the
+ * request's `expect` is not it.
+ */
+export function signThisSignatureRequest(args_json: string, id_hex: string): string;
+
+/**
+ * The core's ruling on the web deployment's page (`handoff::admit_web`):
+ * `observed` is the SHA-256 hex of what `webCheckUrl` served (`null` when it
+ * could not be fetched); `now_ms` the shell's clock. `{line, launch}` — the
+ * `IntegrityLine` the hand-off card draws, and the address to open, `null`
+ * unless the bytes are the version this build opens.
+ */
+export function signThisWebAdmit(observed: string | null | undefined, now_ms: number): string;
+
+/**
  * An amount already written in the person's marks, signed the one way
  * money is signed in Vela (r11 S4): U+2212 when `outgoing`, `+` when not,
  * nothing when `undefined`. See `vela_core::l10n::signed_amount_text`.
@@ -2172,6 +2301,34 @@ export function signingPlan(account_json: string): string | undefined;
  * extension, exactly as before.
  */
 export function signingRoute(account_json: string, method: string, surface?: string | null): string | undefined;
+
+/**
+ * Spec 110 step 3 — where the web wallet (and the Chrome extension, which
+ * packages it) sends a request of `method` by the stored account
+ * (`signing_venue::signing_route_web`): `{type: 'signthis', channel}` for a
+ * `getvela.app` account, whatever its stored venue; `signingRoute`'s answer
+ * for any other. `null` as for `signingRoute`. `signingRoute` itself, which
+ * the other shells read, is unchanged.
+ */
+export function signingRouteWeb(account_json: string, method: string): string | undefined;
+
+/**
+ * Spec 110 D3 — [`signing_route_web_on`], or `{type: 'recovery'}` when the
+ * core's own log of this session's tries says no accepted SignThis can be
+ * had (`signthis::recovery::standing`) AND the person `chosen` recovery for
+ * this signature. Never recovery for a key ceremony, never without the tries
+ * reported through `signThisRecoveryReport`, never by `chosen` alone.
+ * `now_ms` is the shell's clock. `null` as for `signingRoute`.
+ */
+export function signingRouteWebNow(account_json: string, method: string, rp_id: string, chosen: boolean, now_ms: number): string | undefined;
+
+/**
+ * [`signing_route_web`] where the web wallet runs for `rp_id` — the relying
+ * party its own WebAuthn call names (`signing_venue::signing_route_web_on`):
+ * off `getvela.app` (a development host, a preview, a self-hosted copy) the
+ * route is `signingRoute`'s, unchanged.
+ */
+export function signingRouteWebOn(account_json: string, method: string, rp_id: string): string | undefined;
 
 /**
  * R1: why `venue_json` cannot reach the keys of an account on `domain`, as a
@@ -2986,6 +3143,21 @@ export interface InitOutput {
     readonly signMessageHash: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signNotConfirmedDetail: (a: number, b: number) => [number, number];
     readonly signRequestTtlMs: () => number;
+    readonly signThisAccept: (a: number, b: number) => [number, number, number, number];
+    readonly signThisAcceptCreate: (a: number, b: number) => [number, number, number, number];
+    readonly signThisAcceptDiscovery: (a: number, b: number) => [number, number, number, number];
+    readonly signThisApprovalRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signThisCeremonyRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signThisCeremonyRouteWeb: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signThisExtensionAdmit: (a: number, b: number) => [number, number];
+    readonly signThisPins: () => [number, number];
+    readonly signThisRecoveryForget: () => void;
+    readonly signThisRecoveryOffered: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly signThisRecoveryReport: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly signThisRecoveryStanding: (a: number) => [number, number];
+    readonly signThisRoute: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signThisSignatureRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signThisWebAdmit: (a: number, b: number, c: number) => [number, number];
     readonly signedAmountText: (a: number, b: number, c: number) => [number, number];
     readonly signerCheckFresh: (a: number, b: number) => number;
     readonly signerCheckRefreshDue: (a: number, b: number, c: number, d: number, e: number) => number;
@@ -2994,6 +3166,9 @@ export interface InitOutput {
     readonly signingPageDomain: (a: number, b: number) => [number, number];
     readonly signingPlan: (a: number, b: number) => [number, number];
     readonly signingRoute: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly signingRouteWeb: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signingRouteWebNow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly signingRouteWebOn: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly signingVenueBlock: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signingVenueChoices: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly signingpagescore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];

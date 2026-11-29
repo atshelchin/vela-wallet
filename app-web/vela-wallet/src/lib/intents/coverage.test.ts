@@ -208,6 +208,43 @@ const FUNCTIONS: Record<string, Place> = {
 	'signing/dapp-receipt.handoffLands': { machine: 'a read' },
 	'signing/dapp-receipt.landingToRaise': { machine: 'a read' },
 	'signing/dapp-receipt.autoCloseAfterMs': { machine: 'a read' },
+	// Spec 110 step 3: SignThis signs. The window opens inside the person's
+	// own press (a browser allows nothing else); the check and the route are
+	// reads; the short sheet is what the sheet draws.
+	'signing/signthis-handoff.openSignThisInPress': {
+		none: "the signing page, opened inside the person's own press on the confirm"
+	},
+	'signing/signthis-handoff.prepareSignThis': { machine: 'a read: the signing page, checked' },
+	'signing/signthis-handoff.releaseSignThisWindow': {
+		machine: 'the signing page the press opened, closed when nothing came for it'
+	},
+	'signing/signthis-handoff.signThisWindowHeld': { machine: 'a read' },
+	'signing/signthis-route.signsOnSignThis': { machine: 'a read' },
+	'signing/signthis-route.routeHere': { machine: 'a read' },
+	'signing/signthis-route.prepareSignThisFor': { machine: 'a read: the signing page, checked' },
+	// Spec 110 D3: whether the core offers recovery, and whether it gives it —
+	// reads; taking it is the person's own press on the sheet whose check
+	// failed, never an agent's (the core still decides on every request).
+	'signing/signthis-route.recoveryOfferedHere': { machine: 'a read: the core offers recovery' },
+	'signing/signthis-route.inRecoveryHere': { machine: 'a read: the core gives recovery' },
+	'signing/signthis-recovery.chooseRecovery': {
+		none: "the person's own choice of recovery, on the sheet whose signing page cannot be had"
+	},
+	'signing/signthis-recovery.forgetRecoveryChoice': {
+		machine: "the sheet's choice of recovery, gone with the sheet"
+	},
+	'signing/account-not-here.notHere': {
+		machine: 'a read: the account has no readable record here'
+	},
+	'signing/account-not-here.clearAccountNotHere': {
+		machine: 'the last refusal for an account not here, forgotten with its request'
+	},
+	'signing/signthis-recovery.recoveryOnlyFor': {
+		machine: "no other sheet's choice of recovery carries into the one on screen"
+	},
+	// D13: whether SignThis's extension is in this browser — a fetch and a hash.
+	'signing/signthis-offer.findSignThisExtension': { machine: 'a read: the extension, looked for' },
+	'signing/short-sheet.shortSheet': { view: 'what the sheet draws' },
 	'backup/ethereum-backup.foundingKeyOf': { machine: 'a read' },
 	'backup/ethereum-backup.startEthereumBackup': {
 		later: "copying the wallet's record to Ethereum (spec 107 phase 4)"

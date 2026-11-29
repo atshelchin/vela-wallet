@@ -1474,10 +1474,42 @@ for (let i = 1; i < PATHS.length; i++) {
 //   asks for a network of the other space, and the window offers the switch
 //   ("{{host}} wants to use {{network}}.", over the spaces' own switch
 //   words). 2349 + 1 = 2350 paths, 2225 leaves.
-if (PATHS.length !== 2350) fail(`expected 2350 paths (2225 leaf + 125 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2225) fail(`expected 2225 leaf paths, got ${leafSet.size}`);
+// 2365 (spec 110 step 3, 2026-11-28): + the branch
+//   `componentsUi.signing.signthis` and its 14 leaves — the web wallet's
+//   short sheet for an account that signs on SignThis: the one button
+//   (`open`), the page's check (`checking`), the wait (`waiting`,
+//   `waitingHint`), why the page cannot be opened in place of the button
+//   (`unreachable`, `notAccepted`, `slow`, `blocked`, `retry`), and the four
+//   outcomes kept apart — the person declined (`declined`), the page refused
+//   (`refused`), the page could not be reached or its answer verified
+//   (`notOpened`, `unverified`), the window closed or timed out (`closed`).
+//   2350 + 14 + 1 = 2365 paths, 2239 leaves, 126 branches.
+// 2379 (spec 110 step 3, second half, 2026-11-28): + 14 leaves under
+//   `componentsUi.signing.signthis` — the extension (D13, S6): its refusal
+//   when it signs for another domain (`wrongRp`), the line when it is gone or
+//   not accepted and the web page opens instead (`extensionGone`,
+//   `extensionNotAccepted`), the once-per-account offer (`offer`, `offerUse`,
+//   `offerKeep`) and the two Settings rows (`venueWeb`, `venueWebBody`,
+//   `venueExtension`, `venueExtensionBody`); the ceremonies' one line and one
+//   button (`ceremonyCreate`, `ceremonySignIn`, `ceremonyConfirm`,
+//   `ceremonyOpen`). 2365 + 14 = 2379 paths, 2253 leaves, 126 branches.
+// 2388 (spec 110 step 3, stage 3, 2026-11-28): + 5 leaves under
+//   `componentsUi.signing.signthis` — recovery (D3): the offer on a failed
+//   check, what failed (`recoveryDown`, `recoveryNotAccepted`), what recovery
+//   is (`recoveryWhat`), the way in (`recoveryUse`), and the line of a sheet
+//   signed in recovery (`recoveryOn`); + 4 leaves of `onboarding` for a
+//   ceremony on SignThis, where the system prompt they replace is not the
+//   wallet's: `common.confirmInSignThis`, `login.statusCancelledSignThis`,
+//   `create.statusSetupCancelledSignThis`, `login.alertSignInFailedSignThis`.
+//   2379 + 9 = 2388 paths, 2262 leaves, 126 branches.
+// 2389 (spec 110 D1, stage 3 follow-up): + `componentsUi.signing.signthis.
+//   accountNotHere` — a signature refused because the account has no record
+//   this device can read: it isn't here, or its record can't be read;
+//   nothing was signed. 2388 + 1 = 2389 paths, 2263 leaves, 126 branches.
+if (PATHS.length !== 2389) fail(`expected 2389 paths (2263 leaf + 126 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2263) fail(`expected 2263 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 125) fail(`expected 125 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 126) fail(`expected 126 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):
 // a key dropped from one namespace and not landed in the other fails here.
 // 579 (round 6, the outside owner's connect page, 2026-10-30): + 17

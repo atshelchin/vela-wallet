@@ -1072,6 +1072,26 @@ export interface BatchImportModel {
 export interface SendConfirmModel {
 	header: FlowHeaderModel;
 	/**
+	 * Spec 110 step 3: the account signs on SignThis — the confirm opens the
+	 * signing page in its press. `checking`: the page's check, started when
+	 * this screen opened, is out (the confirm is shut and says so in `note`);
+	 * `failed`: what failed stands in place of the confirm, with `retry`.
+	 * Absent for an account that signs elsewhere.
+	 */
+	signthis?: {
+		state: 'checking' | 'ready' | 'failed';
+		note?: string;
+		failure?: string;
+		retry?: string;
+		/** Spec 110 D3: the core offers recovery — what failed, what it is, the way in. */
+		recovery?: { line: string; what: string; use: string };
+	};
+	/**
+	 * Spec 110 D3: the person chose recovery and the core gave it — this
+	 * confirm is signed by the wallet itself, and says it is not SignThis.
+	 */
+	recovery?: string;
+	/**
 	 * The coin being sent, drawn above the figure (founder, 2026-09-17).
 	 * The confirm page named the asset in words only while every row beneath
 	 * it carried art — the one screen where "which coin is this?" must be

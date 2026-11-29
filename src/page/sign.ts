@@ -1,6 +1,8 @@
 // sign.html's script: reads a request from a channel, shows it, and signs it on one confirmation.
 //
 //   1. The fragment picks the channel (fragment.ts). Each channel hands over `Incoming` requests.
+//      With no fragment the person may film a request (camera, CHANNELS.md §3.3) or, last,
+//      paste one (§4); in the extension, `#ch=native` connects to a desktop app's host (§5).
 //   2. prepare() in the core checks the request, builds the challenge and compares it with `expect`.
 //   3. The page shows the view (render.ts) and waits for one decision.
 //   4. On confirm, one WebAuthn ceremony (webauthn.ts); the answer goes back on the same channel.
@@ -28,14 +30,19 @@ import { extensionSettings } from "./extension.ts";
 import type { Incoming } from "./channel.ts";
 import { PostSession } from "./channel-post.ts";
 import { readUrlRequest, urlIncoming } from "./channel-url.ts";
+import { cameraIncoming } from "./channel-camera.ts";
+import { nativeHost, NativeSession } from "./channel-native.ts";
+import { pasteIncoming } from "./channel-paste.ts";
+import { pasteScreen, scanScreen, type StartActions, startScreen } from "./start-view.ts";
+import type { CodeView } from "./lumen-code.ts";
 import { append, h, replace } from "./dom.ts";
 import { parseFragment } from "./fragment.ts";
 import { type LocaleCode, type Strings, stringsFor } from "./i18n.ts";
 import { chooseLocale } from "../locale/locales.ts";
 import { rememberedLocale, rememberLocale } from "../locale/remember.ts";
 import { outcomeOf } from "./outcome.ts";
-import { headerNode, messageScreen, type RequestScreen, requestScreen, resultScreen } from "./render.ts";
-import { permissionScreen, settingsScreen } from "./settings-view.ts";
+import { answerCodeView, headerNode, messageScreen, type RequestScreen, requestScreen, resultScreen } from "./render.ts";
+import { nativeScreen, permissionScreen, settingsScreen } from "./settings-view.ts";
 import { pageVersion } from "./version.ts";
 import { type CredentialsLike, runCeremony } from "./webauthn.ts";
 import { webRpId } from "./rp-id.ts";
@@ -214,12 +221,29 @@ function deliver(incoming: Incoming, answer: object, p: Prepared | null, rpId: s
   const delivery = incoming.reply(bytes);
   const text = new TextDecoder().decode(bytes);
   const wrongRp = extension !== null && (answer as { error?: { code?: string } }).error?.code === "wrong_rp";
+  // The camera channel: the answer is a code over the whole window, shown at once (CHANNELS.md §3.3).
+  let code: CodeView | null = null;
   showDrawn(() => {
-    const result = resultScreen(s, outcomeOf(s, answer, p?.method ?? null, rpId), text, incoming.destination, delivery);
+    code?.close();
+    code = delivery.code === undefined ? null : answerCodeView(s, delivery.code);
+    const shown = code;
+    const actions =
+      shown === null
+        ? {}
+        : {
+            showCode: () => shown.open(),
+            next: () => {
+              shown.close();
+              void scan();
+            },
+          };
+    const result = resultScreen(s, outcomeOf(s, answer, p?.method ?? null, rpId), text, incoming.destination, delivery, actions);
+    if (shown !== null) append(result, shown.element);
     // In the extension the rpId is a setting the person can change: point to it.
     if (wrongRp) append(result, h("p", {}, h("a", { class: "button", href: "sign.html", target: "_blank", rel: "noopener" }, s.t.settings.open)));
     return result;
   });
+  (code as CodeView | null)?.open();
 }
 
 async function handle(incoming: Incoming): Promise<void> {
@@ -227,7 +251,7 @@ async function handle(incoming: Incoming): Promise<void> {
     signer.rpId = (await extension.load()).rpId;
   }
   if ("error" in incoming.request) {
-    deliver(incoming, errorAnswer({}, signer, "malformed", incoming.request.error), null);
+    deliver(incoming, errorAnswer({}, signer, incoming.request.code ?? "malformed", incoming.request.error), null);
     return;
   }
   let p: Prepared;
@@ -263,9 +287,15 @@ async function handle(incoming: Incoming): Promise<void> {
   const options = { passkey: credentials !== null, airkeys: offer === null ? null : { first: airkeysFirst(p) }, requestBytes, version, host: location.hostname, changes: () => changes };
   checkPage();
 
-  let decided: { value: "confirm" | "airkeys" | "reject"; view: RequestScreen };
+  let decided: { value: "confirm" | "airkeys" | "reject" | "withdrawn"; view: RequestScreen };
+  // A channel that loses its other end before the person decides withdraws the request (native
+  // messaging, CHANNELS.md §5): nothing is signed for an answer no one can receive.
+  const withdrawn = incoming.withdrawn?.then(() => "withdrawn" as const);
   try {
-    decided = await until(() => requestScreen(s, p, incoming.requester, incoming.destination, options), (v) => v.decision);
+    decided = await until(
+      () => requestScreen(s, p, incoming.requester, incoming.destination, options),
+      (v) => (withdrawn === undefined ? v.decision : Promise.race([v.decision, withdrawn])),
+    );
   } catch {
     // A view the page cannot draw is not shown, so it is not signed.
     redraw = () => {};
@@ -274,6 +304,14 @@ async function handle(incoming: Incoming): Promise<void> {
   }
   redraw = () => {};
   const { value: choice, view } = decided;
+  if (choice === "withdrawn") {
+    view.dispose();
+    // One line says it: the notice that the connection closed would repeat it.
+    redrawNotice = () => replace(notice);
+    redrawNotice();
+    showDrawn(() => messageScreen(s.t.native.withdrawn));
+    return;
+  }
   if (choice === "reject") {
     deliver(incoming, errorAnswer(p, here, "user_rejected", "declined"), p, here.rpId);
     return;
@@ -375,18 +413,101 @@ function startPost(): void {
   }
 }
 
+// ---- with no request: the camera (CHANNELS.md §3.3) and, last, paste (§4) ----
+
+const startActions: StartActions = { camera: hasCamera(), onScan: () => void scan(), onPaste: () => void paste() };
+
+/** The page with no request: on the web the start screen, in the extension its settings. `notice`: a line to add. */
+function showStart(notice: (() => string) | null = null): void {
+  showDrawn(() => (extension === null ? startScreen(s, startActions, notice?.() ?? null) : settingsScreen(s, extension, version, startActions)));
+}
+
+async function scan(): Promise<void> {
+  const { value } = await until(() => scanScreen(s, timer), (view) => view.outcome);
+  redraw = () => {};
+  if (value.kind === "request") enqueue(cameraIncoming(value.bytes));
+  else showStart(value.kind === "timeout" ? () => s.t.scanTimeout : null);
+}
+
+async function paste(): Promise<void> {
+  const { value } = await until(() => pasteScreen(s), (view) => view.outcome);
+  redraw = () => {};
+  if (value.kind === "request") enqueue(pasteIncoming(value.request));
+  else showStart();
+}
+
+// ---- native messaging, in the extension (CHANNELS.md §5) ----
+
+async function startNative(settings: NonNullable<typeof extension>, app: string): Promise<void> {
+  const host = nativeHost(app);
+  if (!(await settings.nativeAllowed())) {
+    const { value: choice } = await until(() => nativeScreen(s, settings, host), (view) => view.outcome);
+    redraw = () => {};
+    if (choice !== "granted") {
+      showDrawn(() => messageScreen(choice === "declined" ? s.t.native.declined : s.t.native.refused));
+      return;
+    }
+  }
+  if (!settings.canConnectNative()) {
+    // Granted, but this page's chrome.runtime has no connectNative yet: load it again (the fragment stays).
+    location.reload();
+    return;
+  }
+  const rpId = (await settings.load()).rpId;
+  const session = new NativeSession(
+    {
+      connect: (name) => settings.connectNative(name),
+      lastError: () => settings.lastError(),
+      timer,
+      onRequest: enqueue,
+      onEnd: (reason) => {
+        queue.length = 0;
+        const words = () =>
+          reason === "bye" || reason === "idle" ? s.t.ended[reason] : s.text(s.t.native.ended[reason], { host });
+        const ended = () => h("p", { class: "card message ended", role: "status" }, words());
+        if (running) {
+          redrawNotice = () => replace(notice, ended());
+          redrawNotice();
+        } else {
+          redrawNotice = () => replace(notice);
+          redrawNotice();
+          showDrawn(ended);
+        }
+      },
+    },
+    app,
+    { version: signer.version, rpId },
+  );
+  afterLast = () => {
+    if (!session.ended) {
+      const waiting = h("div");
+      const drawWaiting = () => replace(waiting, messageScreen(s.text(s.t.waitingNext, { origin: host })));
+      drawWaiting();
+      append(screen, waiting);
+      const result = redraw;
+      redraw = () => {
+        result();
+        drawWaiting();
+        append(screen, waiting);
+      };
+    }
+  };
+  showDrawn(() => messageScreen(s.text(s.t.native.waiting, { host })));
+  session.start();
+}
+
 const fragment = parseFragment(location.hash);
 if (extension !== null && fragment.kind === "none" && extension.inPopup(window)) {
   // The toolbar icon shows sign.html as a popup: open it in a tab, where it has room, and close.
   void extension.openInTab().then((opened) => {
     if (opened) window.close();
-    else showDrawn(() => settingsScreen(s, extension, version));
+    else showStart();
   });
 } else switch (fragment.kind) {
   case "none":
-    // A channel that needs no fragment (Lumen Code, CHANNELS.md §3, "scan") starts here.
-    // In the extension, a page opened with no request shows its settings.
-    showDrawn(() => (extension === null ? messageScreen(s.t.noRequest) : settingsScreen(s, extension, version)));
+    // No request: the camera and paste channels start here (CHANNELS.md §3.3, §4).
+    // In the extension, a page opened with no request shows its settings, which offer them too.
+    showStart();
     break;
   case "bad":
     enqueue(
@@ -405,5 +526,18 @@ if (extension !== null && fragment.kind === "none" && extension.inPopup(window))
     break;
   case "post":
     startPost();
+    break;
+  case "native":
+    if (extension === null) {
+      // A web page has no native messaging: answered as a fragment it cannot use, on the screen only.
+      enqueue({
+        request: { error: "no_native_messaging", code: "unsupported" },
+        requester: { kind: "unknown" },
+        destination: { kind: "manual" },
+        reply: () => ({ sent: false }),
+      });
+    } else {
+      void startNative(extension, fragment.app);
+    }
     break;
 }

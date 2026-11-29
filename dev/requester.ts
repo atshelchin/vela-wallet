@@ -17,6 +17,7 @@
 
 import { bytesToHex, sha256, utf8Encode } from "../src/core/index.ts";
 import { base64urlDecode, base64urlEncode } from "../src/page/base64url.ts";
+import { readAnswerText, requestText as pasteText } from "../src/page/channel-paste.ts";
 import { checkAnswer, type Check, type Pending } from "./checks.ts";
 import { type Sample, samples } from "./samples.ts";
 import { type KeyStore, verifySignature } from "./verify.ts";
@@ -209,6 +210,12 @@ async function urlFor(sample: Sample): Promise<string> {
 
 function checkPasted(): void {
   const text = pasteArea.value.trim();
+  // The paste channel's answer text (CHANNELS.md §4).
+  const block = readAnswerText(text);
+  if (block !== null) {
+    void receive(new TextDecoder().decode(block), "paste channel");
+    return;
+  }
   const match = /^signthis(?:-[a-z0-9]{1,32})?:\/\/sign-result\?r=([A-Za-z0-9_-]*)$/.exec(text);
   if (match !== null) {
     const bytes = base64urlDecode(match[1]!);
@@ -254,7 +261,8 @@ const pageInput = h("input", { type: "text", id: "page", value: `${DIST}/sign.ht
 const sampleSelect = h("select", { id: "sample" }) as HTMLSelectElement;
 const compressBox = h("input", { type: "checkbox", id: "compress" }) as HTMLInputElement;
 const appInput = h("input", { type: "text", id: "app", value: "dev" }) as HTMLInputElement;
-const pasteArea = h("textarea", { id: "paste", rows: "4", placeholder: "signthis-dev://sign-result?r=…  or the answer JSON" }) as HTMLTextAreaElement;
+const pasteArea = h("textarea", { id: "paste", rows: "4", placeholder: "signthis-dev://sign-result?r=…, -----BEGIN SIGNTHIS ANSWER-----…, or the answer JSON" }) as HTMLTextAreaElement;
+const requestTextArea = h("textarea", { id: "request-text", rows: "6", readonly: "" }) as HTMLTextAreaElement;
 const statusLine = h("p", { id: "status", class: "muted" });
 const credentialList = h("div", { class: "muted", id: "credentials" });
 const logBox = h("div", { id: "log" });
@@ -320,6 +328,18 @@ document.getElementById("harness")!.append(
         status(`opened the URL channel (${url.length} characters)`);
       });
     }),
+    h("h2", {}, "Paste channel"),
+    h("p", { class: "muted" }, "Open the signing page with no request, choose “Or paste a request as text”, paste this, then paste the answer below."),
+    button("Make the request's text", "paste-request", () => {
+      const sample = current();
+      const text = JSON.stringify(sample.request);
+      requestTextArea.value = pasteText(track(sample, text, "paste"));
+      requestTextArea.select();
+      status(`the text of ${sample.key} (${sample.request.id}) is in the box`);
+    }),
+    requestTextArea,
+    h("p", { class: "muted" }, "Camera channel: ", h("a", { href: "/camera-requester", target: "_blank" }, "open the camera requester"), " on a second device."),
+    h("h2", {}, "Answers by hand"),
     h("p", { class: "muted" }, "A web page cannot register signthis-<app>://, so copy the return link or the answer from the signing page and paste it here."),
     pasteArea,
     button("Check pasted answer", "check-paste", checkPasted),

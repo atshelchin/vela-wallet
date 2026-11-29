@@ -72,6 +72,14 @@ describe("what the page says about who asks", () => {
     expect(askerNote(link(null), "getvela.app")).toEqual({ kind: "link", app: null });
   });
 
+  test("a code filmed, a text pasted, a native host: always a line, whatever the rpId (CHANNELS.md §2.1)", () => {
+    for (const rpId of ["getvela.app", "localhost", ""]) {
+      expect(askerNote({ kind: "camera" }, rpId)).toEqual({ kind: "camera" });
+      expect(askerNote({ kind: "paste" }, rpId)).toEqual({ kind: "paste" });
+      expect(askerNote({ kind: "native", host: "dev.signthis.example" }, rpId)).toEqual({ kind: "native", host: "dev.signthis.example" });
+    }
+  });
+
   test("an unreadable address: nothing (it is answered malformed, never shown)", () => {
     expect(askerNote({ kind: "unknown" }, "getvela.app")).toBeNull();
   });
@@ -87,6 +95,9 @@ describe("the words", () => {
     expect(askerText(en, { kind: "link", app: "vela" }, "getvela.app")).toBe("Anyone can make a link to this page. The answer goes to the app that opens signthis-vela:// links.");
     expect(askerText(en, { kind: "link", app: null }, "getvela.app")).toBe("Anyone can make a link to this page, and this one names no app.");
     expect(en.text(en.t.passkeysOf, { rpId: "getvela.app" })).toBe("Signs with the passkeys of getvela.app");
+    expect(askerText(en, { kind: "camera" }, "getvela.app")).toBe("Anyone can show this page a code. The answer is shown as a code, for whoever films it.");
+    expect(askerText(en, { kind: "paste" }, "getvela.app")).toBe("Anyone can give you text to paste. The answer is shown here, for you to copy.");
+    expect(askerText(en, { kind: "native", host: "dev.signthis.example" }, "getvela.app")).toBe("Any program on this computer can register as dev.signthis.example. The answer goes back to it.");
   });
 
   test("Chinese", () => {
@@ -104,6 +115,8 @@ describe("the words", () => {
       expect(`${code}: ${named!.includes("signthis-zz9://")}`).toBe(`${code}: true`);
       expect(`${code}: ${none!.length > 0 && !/[{}]/.test(none!)}`).toBe(`${code}: true`);
       expect(`${code}: ${s.text(s.t.passkeysOf, { rpId: "r.example" }).includes("r.example")}`).toBe(`${code}: true`);
+      for (const note of [{ kind: "camera" }, { kind: "paste" }] as AskerNote[]) expect(`${code}: ${askerText(s, note, "r.example").length > 10}`).toBe(`${code}: true`);
+      expect(`${code}: ${askerText(s, { kind: "native", host: "dev.signthis.zz9" }, "r.example").includes("dev.signthis.zz9")}`).toBe(`${code}: true`);
     }
   });
 });

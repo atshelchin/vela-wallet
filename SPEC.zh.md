@@ -15,7 +15,7 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 
 签名页不认识任何账户、任何签名算法。它们都随请求到来。它凭地址认识的合约只有第 5 节的 MultiSend 合约、创建账户时它读其设置调用的三个合约（第 5 节），以及内置表里的代币（第 4.2 节）；对代币它只给出名称。
 
-其他文档：[CHANNELS.zh.md](CHANNELS.zh.md)（请求怎样传递）、[DEPLOY.zh.md](DEPLOY.zh.md)（发布、完整性、rpId、威胁）、[EXAMPLES.zh.md](EXAMPLES.zh.md)、[TOKENS.zh.md](TOKENS.zh.md)（签名页认识的网络和代币）。AirKeys 把冷签名器当作安全密钥使用：页面这一侧见 [CHANNELS.zh.md](CHANNELS.zh.md) 第 3.2 节，手机那一侧见 [AirKeys PROTOCOL 第 9 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)。
+其他文档：[CHANNELS.zh.md](CHANNELS.zh.md)（请求怎样传递：URL、postMessage、摄像头、粘贴或本地消息）、[DEPLOY.zh.md](DEPLOY.zh.md)（发布、完整性、rpId、威胁）、[EXAMPLES.zh.md](EXAMPLES.zh.md)、[TOKENS.zh.md](TOKENS.zh.md)（签名页认识的网络和代币）。AirKeys 把冷签名器当作安全密钥使用：页面这一侧见 [CHANNELS.zh.md](CHANNELS.zh.md) 第 3.2 节，手机那一侧见 [AirKeys PROTOCOL 第 9 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)。
 
 状态：草案。「必须」「应当」「可以」按 RFC 2119 理解。
 
@@ -320,7 +320,7 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 | `mismatch` | 签名页组装出的挑战码不等于 `expect` |
 | `refused` | 第 5 节的某条规则。`reason` 指明是哪条 |
 | `malformed` | 请求无法求值：解析失败、有未知字段、值放不进其类型，或超出限制 |
-| `unsupported` | 不认识的 `method`、`op` 或版本；没有 WebAuthn；给出的算法都不可用 |
+| `unsupported` | 不认识的 `method`、`op` 或版本；没有 WebAuthn；给出的算法都不可用；这个部署没有的通道（`no_native_messaging`，[CHANNELS.zh.md](CHANNELS.zh.md) 第 5 节） |
 | `wrong_rp` | 请求的 `rpId` 不是页面可以为之签名的（`rp_id_differs`）：在网页上，既不是主机名，也不是主机所在的域名；在扩展里，不是它的设置。或者没有配置 rpId（`no_rp_id`），或扩展无权使用它（`no_host_permission`）（见 [DEPLOY.zh.md](DEPLOY.zh.md) 第 2 节） |
 | `not_discoverable` | `create` 得到的凭据不可发现 |
 | `failed` | 其他 WebAuthn 错误；`reason` 是平台的原文 |
@@ -341,4 +341,3 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 
 - **EOA。** passkey 产生不了 secp256k1 签名。SignThis 面向智能合约账户。
 - **Safari 扩展作为请求方。** 见 [CHANNELS.zh.md](CHANNELS.zh.md)。
-- **通过 Lumen Code 传入请求。** 请求只通过 URL 或 postMessage 到达。Lumen Code 只用于连接 AirKeys 和解释器。

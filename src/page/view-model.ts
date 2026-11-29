@@ -108,10 +108,15 @@ export const COSE_NAMES: Record<number, string> = { [-7]: "ES256", [-8]: "EdDSA"
  * Whether the first screen says where the answer goes (SPEC §4.5; Details always does). It does
  * when the answer does not simply go back to whoever asked: a page that answers another origin,
  * or an answer the person copies by hand. Back to the same origin, or to the app that the URL
- * channel names (its return scheme comes from the same address), it is not worth a line.
+ * channel names (its return scheme comes from the same address), it is not worth a line; nor on
+ * the camera, paste and native channels, whose line about who asks says where the answer goes.
  */
 export function answerElsewhere(requester: Requester, destination: Destination): boolean {
   if (requester.kind === "origin" && destination.kind === "origin") return requester.origin !== destination.origin;
   if (requester.kind === "app" && destination.kind === "scheme") return false;
+  // The camera, paste and native channels: the line about who asks already says where it goes.
+  if (requester.kind === "camera" && destination.kind === "code") return false;
+  if (requester.kind === "paste" && destination.kind === "text") return false;
+  if (requester.kind === "native" && destination.kind === "native") return requester.host !== destination.host;
   return true;
 }

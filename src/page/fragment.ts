@@ -2,15 +2,19 @@
 //
 //   #r=<base64url(request)>&z=1&a=<app>   URL channel (§1); z and a are optional
 //   #ch=post                              postMessage channel (§2)
-//   (nothing)                             no request; a later channel (Lumen Code, §3) starts here
+//   #ch=native&a=<app>                    native messaging (§5), in the Chrome extension only
+//   (nothing)                             no request; the camera (§3.3) and paste (§4) start here
 //
 // Parsing is strict: an unknown or repeated key, or a value outside its alphabet, is an error.
+// Whether a channel exists where the page runs (native messaging does not on the web) is
+// sign.ts's to decide, after the fragment is read.
 
 import { base64urlEncode } from "./base64url.ts";
 
 export type Fragment =
   | { kind: "none" }
   | { kind: "post" }
+  | { kind: "native"; app: string }
   | { kind: "url"; payload: string; compressed: boolean; app: string | null }
   /**
    * A fragment that cannot be read. `returnTo` is set when it was meant for the URL channel and
@@ -51,6 +55,14 @@ export function parseFragment(hash: string): Fragment {
   if (pairs.has("ch")) {
     if (pairs.size === 1 && pairs.get("ch") === "post") {
       return { kind: "post" };
+    }
+    if (pairs.get("ch") === "native") {
+      const app = pairs.get("a");
+      if (pairs.size !== 2 || app === undefined) {
+        return { kind: "bad", reason: "bad_fragment", returnTo: null };
+      }
+      // The host's name is made from the tag: without a readable tag there is no host to answer.
+      return APP.test(app) ? { kind: "native", app } : { kind: "bad", reason: "bad_app", returnTo: null };
     }
     return { kind: "bad", reason: "bad_fragment", returnTo: null };
   }

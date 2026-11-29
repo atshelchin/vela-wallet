@@ -93,3 +93,97 @@ Vela 网页钱包的每一种 passkey 操作都能映射到本协议。从「交
 ```
 
 这里没有任何 EIP-712，所以每个名字都标为「请求方的说法」；每个值都显示出来，被哈希的就是它们。
+
+## 同一个请求，走每一条通道
+
+[CHANNELS.zh.md](CHANNELS.zh.md) 的各条通道运送同样的字节。请求是开发者页面上的示例，一次 `signthis.dev` 的登录，326 字节的 JSON，换行也算在内；每个字节都有分量，因为 `requestHash` 是这些字节的 SHA-256：
+
+```json
+{
+  "v": 1,
+  "id": "0x5c1f0e2a9b7d4c3e8f6a1b2c3d4e5f60",
+  "method": "get",
+  "rpId": "signthis.dev",
+  "params": {
+    "challenge": {
+      "op": "text",
+      "text": "example-signin-5c1f0e2a"
+    },
+    "expect": "0x6578616d706c652d7369676e696e2d3563316630653261"
+  },
+  "claims": {
+    "requester": "Example Wallet"
+  }
+}
+```
+
+答复是使用者拒绝了，出自一个版本号这里写成全零的页面（真实页面写的是它的 `H`）：
+
+```json
+{"v":1,"id":"0x5c1f0e2a9b7d4c3e8f6a1b2c3d4e5f60","requestHash":"0xf5af68c4167e3a55f3b00da0f1bdc55110e52d84917fd70d60ca3f9926aabc69","signer":{"version":"0x0000000000000000000000000000000000000000000000000000000000000000","rpId":"signthis.dev"},"error":{"code":"user_rejected","reason":"declined"}}
+```
+
+在每条通道上，请求方接受它，都是因为它的 `id` 正在等待，`requestHash` 是它发出的那些字节的哈希。`vectors/channels.json` 逐字节收录了这一切。
+
+### URL
+
+```
+<签名页>#r=ewogICJ2IjogMSwKICAiaWQiOiAiMHg1YzFm…ICB9Cn0&a=example
+```
+
+答复以 `signthis-example://sign-result?r=<base64url(答复)>` 返回。
+
+### postMessage
+
+```js
+{ signthis: "ready", v: 1 }                                   // 签名页 → 打开者
+{ signthis: "request", request: "{\n  \"v\": 1,\n  …\n}" }    // 打开者 → 签名页：这 326 字节，作为字符串
+{ signthis: "response", response: "{\"v\":1,\"id\":…}" }      // 签名页 → 打开者
+```
+
+### 摄像头
+
+手机显示一个 Lumen Code，文件名为 `signthis-request.json`，内容是这 326 字节。页面拍下它，显示请求；使用者作出决定后，页面显示一个文件名为 `signthis-answer.json`、内容为答复的 Lumen Code。手机拍下它。
+
+### 粘贴
+
+请求方交给使用者这段文字：
+
+```
+-----BEGIN SIGNTHIS REQUEST-----
+ewogICJ2IjogMSwKICAiaWQiOiAiMHg1YzFmMGUyYTliN2Q0YzNlOGY2YTFiMmMz
+ZDRlNWY2MCIsCiAgIm1ldGhvZCI6ICJnZXQiLAogICJycElkIjogInNpZ250aGlz
+LmRldiIsCiAgInBhcmFtcyI6IHsKICAgICJjaGFsbGVuZ2UiOiB7CiAgICAgICJv
+cCI6ICJ0ZXh0IiwKICAgICAgInRleHQiOiAiZXhhbXBsZS1zaWduaW4tNWMxZjBl
+MmEiCiAgICB9LAogICAgImV4cGVjdCI6ICIweDY1Nzg2MTZkNzA2YzY1MmQ3MzY5
+Njc2ZTY5NmUyZDM1NjMzMTY2MzA2NTMyNjEiCiAgfSwKICAiY2xhaW1zIjogewog
+ICAgInJlcXVlc3RlciI6ICJFeGFtcGxlIFdhbGxldCIKICB9Cn0
+-----END SIGNTHIS REQUEST-----
+```
+
+再收回这一段：
+
+```
+-----BEGIN SIGNTHIS ANSWER-----
+eyJ2IjoxLCJpZCI6IjB4NWMxZjBlMmE5YjdkNGMzZThmNmExYjJjM2Q0ZTVmNjAi
+LCJyZXF1ZXN0SGFzaCI6IjB4ZjVhZjY4YzQxNjdlM2E1NWYzYjAwZGEwZjFiZGM1
+NTExMGU1MmQ4NDkxN2ZkNzBkNjBjYTNmOTkyNmFhYmM2OSIsInNpZ25lciI6eyJ2
+ZXJzaW9uIjoiMHgwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw
+MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicnBJZCI6InNpZ250aGlzLmRl
+diJ9LCJlcnJvciI6eyJjb2RlIjoidXNlcl9yZWplY3RlZCIsInJlYXNvbiI6ImRl
+Y2xpbmVkIn19
+-----END SIGNTHIS ANSWER-----
+```
+
+### 本地消息
+
+一个标签为 `example` 的桌面 App 安装了宿主 `dev.signthis.example`，并打开 `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html#ch=native&a=example`。连接上的每条消息是 4 字节的长度（在 Chrome 运行的所有电脑上都是小端序），然后是它的 JSON：
+
+| 发送方 | 长度 | 消息 |
+| --- | --- | --- |
+| 签名页 | `7f 00 00 00` (127) | `{"signthis":"ready","v":1,"version":"0x0000…0000","rpId":"signthis.dev"}` |
+| 宿主 | `9c 01 00 00` (412) | `{"signthis":"request","request":"{\n  \"v\": 1,\n  …\n}"}` |
+| 签名页 | `6c 01 00 00` (364) | `{"signthis":"response","response":"{\"v\":1,\"id\":…}"}` |
+| 宿主 | `12 00 00 00` (18) | `{"signthis":"bye"}` |
+
+宿主只在收到 `ready` 之后、并核对过 `version` 和 `rpId` 是它的 App 接受的之后，才发出请求。

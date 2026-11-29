@@ -38,7 +38,7 @@ describe("the extension package (DEPLOY.md §1.3)", () => {
   test("the manifest: exactly the keys decided on; no background, no content script, no remote host required", () => {
     const m = manifestOf(ext);
     expect(Object.keys(m).sort()).toEqual(
-      ["action", "content_security_policy", "description", "icons", "manifest_version", "minimum_chrome_version", "name", "optional_host_permissions", "options_ui", "permissions", "version", "web_accessible_resources"].sort(),
+      ["action", "content_security_policy", "description", "icons", "manifest_version", "minimum_chrome_version", "name", "optional_host_permissions", "optional_permissions", "options_ui", "permissions", "version", "web_accessible_resources"].sort(),
     );
     expect(m.manifest_version).toBe(3);
     expect(m).not.toHaveProperty("background");
@@ -46,6 +46,8 @@ describe("the extension package (DEPLOY.md §1.3)", () => {
     expect(m).not.toHaveProperty("host_permissions");
     expect(m).not.toHaveProperty("externally_connectable");
     expect(m.permissions).toEqual(["storage"]);
+    // Native messaging (CHANNELS.md §5) is asked for on a click, never granted at install.
+    expect(m.optional_permissions).toEqual(["nativeMessaging"]);
     expect(m.optional_host_permissions).toEqual(["https://*/*"]);
     expect(m.minimum_chrome_version).toBe("122");
   });

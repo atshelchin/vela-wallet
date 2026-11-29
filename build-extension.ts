@@ -16,6 +16,9 @@
 //   optional_host_permissions   "https://*/*": so that the page can ask, on a click, for the one
 //                               https://<rpId>/* Chrome requires before it lets an extension use a
 //                               web rpId. Optional: nothing is granted at install.
+//   optional_permissions        "nativeMessaging": so that the page can talk to a desktop app's host
+//                               (CHANNELS.md §5), asked for on a click the first time an app uses it.
+//                               Optional: nothing is granted at install.
 //   web_accessible_resources    sign.html only, for every site: a requester opens it with
 //                               window.open or a link. Its script and stylesheet need not be listed.
 //   content_security_policy     the page's own policy plus frame-ancestors 'none': no site can
@@ -91,6 +94,7 @@ export function manifest(options: { version: string; key: string | null }): obje
     action: { default_title: "SignThis", default_icon: icon([16, 32]), default_popup: "sign.html" },
     options_ui: { page: "sign.html", open_in_tab: true },
     permissions: ["storage"],
+    optional_permissions: ["nativeMessaging"],
     optional_host_permissions: ["https://*/*"],
     web_accessible_resources: [{ resources: ["sign.html"], matches: ["<all_urls>"] }],
     content_security_policy: { extension_pages: EXTENSION_CSP },

@@ -362,6 +362,8 @@ export interface Dict {
     cancelled: string;
     timeout: string;
     no_webauthn: string;
+    /** a web page opened for native messaging, which only the extension has (CHANNELS.md §5) */
+    no_native_messaging: string;
   };
   refusal: {
     hash_of_signed_message: string;
@@ -417,6 +419,63 @@ export interface Dict {
   cameraMissing: string;
   /** {name} */
   cameraFailed: string;
+
+  // ---- with no request: the camera and paste channels (CHANNELS.md §3.3, §4; start-view.ts) ----
+  /** the screen without a request, when the browser has a camera */
+  noRequestScan: string;
+  /** the main button there, and the title of the screen that films */
+  scanRequest: string;
+  /** the quiet link after it: the last resort */
+  pasteRequest: string;
+  scanNote: string;
+  scanLooking: string;
+  scanReceiving: string;
+  scanProgress: string;
+  scanDone: string;
+  scanTooLarge: string;
+  scanNotRequest: string;
+  scanTimeout: string;
+  pasteTitle: string;
+  pasteNote: string;
+  pasteRead: string;
+  pasteNotRequest: string;
+  pasteEmpty: string;
+  // Who asks on these channels and on native messaging (CHANNELS.md §2.1): in "From {who}"
+  fromCamera: string;
+  fromPaste: string;
+  /** {host} */
+  fromNative: string;
+  askerCamera: string;
+  askerPaste: string;
+  /** {host} */
+  askerNative: string;
+  /** where the answer goes: a code on the screen */
+  destCode: string;
+  /** {host} */
+  destNative: string;
+  // The answer on these channels
+  answerCodeLine: string;
+  answerCodeTitle: string;
+  showAnswerCode: string;
+  scanNext: string;
+  copyAnswerLine: string;
+
+  // ---- native messaging, in the extension (CHANNELS.md §5; settings-view.ts) ----
+  native: {
+    askTitle: string;
+    /** {host} */
+    askBody: string;
+    chromeWords: string;
+    allow: string;
+    decline: string;
+    declined: string;
+    refused: string;
+    /** {host} */
+    waiting: string;
+    withdrawn: string;
+    /** {host}: how the connection ended, when not by bye or idleness (those are `ended`) */
+    ended: { host_closed: string; no_host: string; forbidden: string };
+  };
 
   // ---- the Chrome extension's rpId (DEPLOY.md §2; settings-view.ts) ----
   settings: {

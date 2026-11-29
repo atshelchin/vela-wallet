@@ -5,7 +5,11 @@
 //     because such a site could ask those keys to sign without the page;
 //   - postMessage from any other origin: that it is not a site of the rpId (for chrome-extension://,
 //     that it is a browser extension);
-//   - a link: that anyone can make one, and which app the answer goes to, if it names one.
+//   - a link: that anyone can make one, and which app the answer goes to, if it names one;
+//   - a code the camera filmed, or a text pasted: that anyone can make one, and that the answer is
+//     shown on the screen (CHANNELS.md §3.3, §4);
+//   - native messaging: that any program on this computer can register under the host's name,
+//     and that the answer goes back to it (CHANNELS.md §5).
 // Each is a statement, drawn as a caution. None is an item of the acknowledgement.
 //
 // On localhost, during development, the same rule is applied to the host name: an origin whose
@@ -22,7 +26,13 @@ export type AskerNote =
   /** postMessage from a browser extension. */
   | { kind: "extension"; origin: string }
   /** The URL channel: anyone can make a link; `app` is where the answer goes (null: the link names none). */
-  | { kind: "link"; app: string | null };
+  | { kind: "link"; app: string | null }
+  /** The camera channel: anyone can show the page a code; the answer is a code for whoever films it. */
+  | { kind: "camera" }
+  /** The paste channel: anyone can give the person a text; the answer is shown, for them to copy. */
+  | { kind: "paste" }
+  /** Native messaging: any program can register as `host`; the answer goes back to it. */
+  | { kind: "native"; host: string };
 
 /** True when `origin` (as the browser reports it) is an https site whose host is `rpId` or under it. */
 export function isSiteOf(origin: string, rpId: string): boolean {
@@ -45,6 +55,12 @@ export function askerNote(requester: Requester, rpId: string): AskerNote | null 
       return requester.origin.startsWith("chrome-extension://") ? { kind: "extension", origin: requester.origin } : { kind: "other-origin", origin: requester.origin };
     case "app":
       return { kind: "link", app: requester.app };
+    case "camera":
+      return { kind: "camera" };
+    case "paste":
+      return { kind: "paste" };
+    case "native":
+      return { kind: "native", host: requester.host };
     case "unknown":
       return null;
   }
@@ -59,5 +75,11 @@ export function askerText(s: Strings, note: AskerNote, rpId: string): string {
       return s.text(s.t.askerExtension, { origin: note.origin, rpId });
     case "link":
       return note.app === null ? s.t.askerLinkNoApp : s.text(s.t.askerLink, { app: note.app });
+    case "camera":
+      return s.t.askerCamera;
+    case "paste":
+      return s.t.askerPaste;
+    case "native":
+      return s.text(s.t.askerNative, { host: note.host });
   }
 }

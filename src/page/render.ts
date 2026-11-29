@@ -39,7 +39,8 @@ import type { Delivery, Destination, Requester } from "./channel.ts";
 import { type Child, h, replace } from "./dom.ts";
 import { EXPLAINER, explainerHost, explainerName, inspectUrl, REQUEST_FILE } from "./explainer.ts";
 import { type LocaleCode, LOCALE_CODES, LOCALES, type Strings } from "./i18n.ts";
-import { codeView } from "./lumen-code.ts";
+import { type CodeView, codeView } from "./lumen-code.ts";
+import { ANSWER_FILE } from "./channel-camera.ts";
 import { plainTime, readingOf, shownLines, signedTokens, unreadCalls } from "./reading.ts";
 import { answerElsewhere, COSE_NAMES, countValues, foldHex, needsAcknowledgement } from "./view-model.ts";
 import { type AskerNote, askerNote, askerText } from "./asker.ts";
@@ -297,6 +298,13 @@ function requesterNodes(s: Strings, requester: Requester): Child[] {
       return [h("code", { class: "value origin" }, requester.origin), " ", verifiedBadge(s)];
     case "app":
       return requester.app === null ? [s.t.appUnnamed] : [s.text(s.t.app, { app: requester.app }), " ", unverifiedBadge(s)];
+    // Nobody the page can name: the line about who asks says so (asker.ts).
+    case "camera":
+      return [s.t.fromCamera];
+    case "paste":
+      return [s.t.fromPaste];
+    case "native":
+      return [s.text(s.t.fromNative, { host: requester.host }), " ", unverifiedBadge(s)];
     case "unknown":
       return [s.t.appUnnamed];
   }
@@ -308,6 +316,11 @@ function destinationNodes(s: Strings, destination: Destination): Child[] {
       return [h("code", { class: "value origin" }, destination.origin), " ", verifiedBadge(s)];
     case "scheme":
       return [s.text(s.t.schemeDest, { scheme: destination.scheme }), " ", unverifiedBadge(s, s.t.schemeNote)];
+    case "code":
+      return [s.t.destCode];
+    case "native":
+      return [s.text(s.t.destNative, { host: destination.host }), " ", unverifiedBadge(s)];
+    case "text":
     case "manual":
       return [s.t.manualDest];
   }
@@ -892,14 +905,30 @@ function copyButton(s: Strings, area: HTMLTextAreaElement): HTMLElement {
   return button;
 }
 
+/** What the result screen offers besides the answer box (camera channel: the code again, the next request). */
+export interface ResultActions {
+  /** Opens the answer's code over the window again. */
+  showCode?: () => void;
+  /** Scans the next request. */
+  next?: () => void;
+}
+
 /** The result: what happened, and the one next step (nothing, a button, or copying the answer). */
-export function resultScreen(s: Strings, outcome: Outcome, answerText: string, destination: Destination, delivery: Delivery): HTMLElement {
+export function resultScreen(s: Strings, outcome: Outcome, answerText: string, destination: Destination, delivery: Delivery, actions: ResultActions = {}): HTMLElement {
   const area = h("textarea", { class: "value answer", readonly: true, rows: "8", spellcheck: "false" });
-  area.value = answerText;
-  const manual = !delivery.sent || destination.kind !== "origin";
+  // The paste channel gives the answer's text form (CHANNELS.md §4); every other, its JSON.
+  area.value = delivery.copy ?? answerText;
+  const handed = delivery.sent && (destination.kind === "origin" || destination.kind === "native" || destination.kind === "code");
+  const manual = !handed;
   let where: Child;
   if (delivery.sent && destination.kind === "origin") {
     where = h("p", {}, ...sentence(s.t.sentOrigin, { origin: h("code", { class: "value origin" }, destination.origin) }));
+  } else if (delivery.sent && destination.kind === "native") {
+    where = h("p", {}, ...sentence(s.t.sentOrigin, { origin: h("code", { class: "value origin" }, destination.host) }));
+  } else if (delivery.sent && destination.kind === "code") {
+    where = h("p", {}, s.t.answerCodeLine);
+  } else if (delivery.sent && destination.kind === "text") {
+    where = h("p", {}, s.t.copyAnswerLine);
   } else if (delivery.sent && destination.kind === "scheme") {
     where = h("p", {}, s.text(s.t.sentScheme, { scheme: destination.scheme }));
   } else if (delivery.link !== undefined && destination.kind === "scheme") {
@@ -907,6 +936,20 @@ export function resultScreen(s: Strings, outcome: Outcome, answerText: string, d
   } else {
     where = h("p", { class: "alert alert-opaque" }, s.t.notSent);
   }
+  const buttons: HTMLElement[] = [];
+  if (actions.showCode !== undefined) {
+    const again = h("button", { type: "button", class: "primary" }, s.t.showAnswerCode);
+    again.addEventListener("click", actions.showCode);
+    buttons.push(again);
+  }
+  if (actions.next !== undefined) {
+    const next = h("button", { type: "button" }, s.t.scanNext);
+    next.addEventListener("click", actions.next);
+    buttons.push(next);
+  }
+  // Pasted in, copied out: Copy is the main button (CHANNELS.md §4).
+  const copy = copyButton(s, area);
+  if (destination.kind === "text" && delivery.sent) copy.classList.add("primary");
   return h(
     "section",
     { class: outcome.ok ? "slip result ok" : "slip result failed", role: "status" },
@@ -914,14 +957,26 @@ export function resultScreen(s: Strings, outcome: Outcome, answerText: string, d
     ...outcome.explanation.map((line) => h("p", {}, line)),
     where,
     delivery.link !== undefined ? h("p", {}, h("a", { class: "button primary", href: delivery.link }, s.t.openApp)) : null,
+    buttons.length > 0 ? h("div", { class: "buttons start result-actions" }, ...buttons) : null,
     h(
       "details",
       { class: "answer-box", open: manual },
       h("summary", {}, s.t.answer, outcome.code !== undefined ? h("span", { class: "muted" }, ` · ${outcome.code}${outcome.reason ? ` (${outcome.reason})` : ""}`) : null),
       area,
-      h("div", { class: "buttons start" }, copyButton(s, area)),
+      h("div", { class: "buttons start" }, copy),
     ),
   );
+}
+
+/** The answer as a code over the whole window (CHANNELS.md §3.3): what to do above it, Close below. */
+export function answerCodeView(s: Strings, answer: Uint8Array): CodeView {
+  const done = h("button", { type: "button", class: "primary" }, s.t.close);
+  const view = codeView(s, ANSWER_FILE, answer, {
+    top: [h("p", { class: "code-view-title" }, s.t.answerCodeTitle), h("p", { class: "code-view-note" }, h("code", {}, ANSWER_FILE))],
+    actions: [done],
+  });
+  done.addEventListener("click", () => view.close());
+  return view;
 }
 
 /** A plain message screen (loading, waiting, no request, session ended). */

@@ -18,7 +18,7 @@ export function explain(s: Strings, code: string, reason: string, rpId: string):
     case "malformed":
       return [e.malformed];
     case "unsupported":
-      return [reason === "no_webauthn" ? e.no_webauthn : e.unsupported];
+      return [reason === "no_webauthn" ? e.no_webauthn : reason === "no_native_messaging" ? e.no_native_messaging : e.unsupported];
     case "wrong_rp":
       if (reason === "no_host_permission") return [s.text(e.wrong_rp_permission, { rpId })];
       return [rpId === "" ? e.wrong_rp_none : s.text(e.wrong_rp, { rpId })];

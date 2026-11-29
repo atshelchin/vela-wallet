@@ -2103,3 +2103,110 @@ dialog.code-view::backdrop {
     flex-direction: column;
   }
 }
+
+/* ---- with no request: scan a request, or paste one (start-view.ts; CHANNELS.md §3.3, §4) ----
+   One point a screen. Scanning is the main button; pasting is a quiet link under it, the last
+   resort. The camera is the AirKeys screen's, filming a request instead of a reply. */
+
+.screen > article.start,
+.screen > article.scan,
+.screen > article.paste {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.start .message {
+  margin-top: 28px;
+  max-width: 34em;
+}
+
+.start-notice {
+  font-weight: 600;
+}
+
+.start .actionbar .buttons.main button,
+.start-bar .buttons.main button {
+  min-width: 12em;
+}
+
+.paste-line {
+  margin: 6px 0 0;
+  text-align: right;
+}
+
+.paste-line button.link {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.scan h1,
+.paste h1 {
+  margin: 18px 0 2px;
+}
+
+.scan-note {
+  margin-bottom: 4px;
+}
+
+.scan .step-scan .camera-view {
+  width: min(100%, calc(56vh * 4 / 3));
+}
+
+.scan .step-scan .camera-view.r16x9 {
+  width: min(100%, calc(56vh * 16 / 9));
+}
+
+.scan .step-scan .camera-view.r1x1 {
+  width: min(100%, 56vh);
+}
+
+.scan .step-scan .camera-view.r3x4 {
+  width: min(100%, calc(56vh * 3 / 4));
+}
+
+.scan .step-scan .camera-view.r9x16 {
+  width: min(100%, calc(56vh * 9 / 16));
+}
+
+textarea.paste-box {
+  display: block;
+  width: 100%;
+  min-height: 11em;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  resize: vertical;
+  color: var(--text);
+  background: var(--slip);
+  border: 1px solid var(--rule);
+  border-bottom: 2px solid var(--text);
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+}
+
+textarea.paste-box::placeholder {
+  color: var(--leader);
+}
+
+.paste-problem {
+  color: var(--opaque);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.result-actions {
+  margin-top: 12px;
+}
+
+@media (max-width: 480px) {
+  .paste-line {
+    text-align: center;
+  }
+  .start .actionbar .buttons.main button,
+  .start-bar .buttons.main button {
+    min-width: 0;
+  }
+  .result-actions > button {
+    flex: 1 1 100%;
+  }
+}

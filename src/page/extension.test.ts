@@ -1,17 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import { errorAnswer, prepare, RequestError, utf8Encode } from "../core/index.ts";
 import { signinRequest } from "../requester/requests.ts";
-import { type ChromeLike, extensionSettings, ExtensionSettings, isExtensionPage } from "./extension.ts";
+import type { PortLike } from "./channel-native.ts";
+import { type ChromeLike, extensionSettings, ExtensionSettings, isExtensionPage, type PermissionSet } from "./extension.ts";
 
 const ID = "abcdefghijklmnopabcdefghijklmnop";
 
 /** A stand-in for the parts of `chrome` the page uses, recording every call in order. */
-function fakeChrome(options: { stored?: Record<string, unknown>; granted?: string[]; answer?: boolean | "throw" | "reject"; storageFails?: boolean } = {}) {
+function fakeChrome(options: { stored?: Record<string, unknown>; granted?: string[]; answer?: boolean | "throw" | "reject"; storageFails?: boolean; native?: boolean } = {}) {
   const calls: string[] = [];
   const store: Record<string, unknown> = { ...options.stored };
   const granted = new Set(options.granted ?? []);
+  /** Host patterns and API permissions alike, as one list. */
+  const names = (set: PermissionSet) => [...(set.origins ?? []), ...(set.permissions ?? [])];
+  const ports: string[] = [];
+  const runtime: ChromeLike["runtime"] = { id: ID, getURL: (path) => `chrome-extension://${ID}/${path}` };
   const chrome: ChromeLike = {
-    runtime: { id: ID, getURL: (path) => `chrome-extension://${ID}/${path}` },
+    runtime,
     storage: {
       local: {
         async get(key) {
@@ -27,21 +32,28 @@ function fakeChrome(options: { stored?: Record<string, unknown>; granted?: strin
       },
     },
     permissions: {
-      async contains({ origins }) {
-        calls.push(`contains ${origins.join(" ")}`);
-        return origins.every((o) => granted.has(o));
+      async contains(set) {
+        calls.push(`contains ${names(set).join(" ")}`);
+        return names(set).every((o) => granted.has(o));
       },
-      request({ origins }) {
-        calls.push(`request ${origins.join(" ")}`);
+      request(set) {
+        calls.push(`request ${names(set).join(" ")}`);
         if (options.answer === "throw") throw new Error("This function must be called during a user gesture");
         if (options.answer === "reject") return Promise.reject(new Error("Only permissions specified in the manifest may be requested."));
         const yes = options.answer ?? true;
-        if (yes) for (const o of origins) granted.add(o);
+        if (yes) for (const o of names(set)) granted.add(o);
+        // Chrome adds connectNative once "nativeMessaging" is held.
+        if (yes && granted.has("nativeMessaging") && options.native !== false) {
+          runtime.connectNative = (host: string): PortLike => {
+            ports.push(host);
+            return { postMessage() {}, disconnect() {}, onMessage: { addListener() {} }, onDisconnect: { addListener() {} } };
+          };
+        }
         return Promise.resolve(yes);
       },
-      async remove({ origins }) {
-        calls.push(`remove ${origins.join(" ")}`);
-        for (const o of origins) granted.delete(o);
+      async remove(set) {
+        calls.push(`remove ${names(set).join(" ")}`);
+        for (const o of names(set)) granted.delete(o);
         return true;
       },
     },
@@ -53,7 +65,7 @@ function fakeChrome(options: { stored?: Record<string, unknown>; granted?: strin
     },
     extension: { getViews: ({ type }) => (type === "popup" ? [POPUP] : []) },
   };
-  return { chrome, calls, store, granted };
+  return { chrome, calls, store, granted, ports, runtime };
 }
 
 const POPUP = { popup: true };
@@ -159,6 +171,53 @@ describe("changing the rpId", () => {
     const { chrome, calls } = fakeChrome({ stored: { rpId: "bad value" } });
     expect(await new ExtensionSettings(chrome).choose("example.com", "")).toBe("granted");
     expect(calls.some((c) => c.startsWith("remove"))).toBe(false);
+  });
+});
+
+describe("native messaging (CHANNELS.md §5)", () => {
+  test("nothing is held at first; asking reaches Chrome inside the click; once granted, connectNative is there", async () => {
+    const { chrome, calls, ports } = fakeChrome();
+    const settings = new ExtensionSettings(chrome);
+    expect(await settings.nativeAllowed()).toBe(false);
+    expect(settings.canConnectNative()).toBe(false);
+    expect(() => settings.connectNative("dev.signthis.example")).toThrow();
+    const asked = settings.allowNative();
+    expect(calls.at(-1)).toBe("request nativeMessaging");
+    expect(await asked).toBe("granted");
+    expect(await settings.nativeAllowed()).toBe(true);
+    expect(settings.canConnectNative()).toBe(true);
+    settings.connectNative("dev.signthis.example");
+    expect(ports).toEqual(["dev.signthis.example"]);
+  });
+
+  test("refused, or an error: nothing to connect", async () => {
+    const refused = new ExtensionSettings(fakeChrome({ answer: false }).chrome);
+    expect(await refused.allowNative()).toBe("refused");
+    expect(refused.canConnectNative()).toBe(false);
+    expect(await new ExtensionSettings(fakeChrome({ answer: "throw" }).chrome).allowNative()).toBe("error");
+    expect(await new ExtensionSettings(fakeChrome({ answer: "reject" }).chrome).allowNative()).toBe("error");
+    expect(await new ExtensionSettings({ runtime: { id: ID, getURL: (p) => p } }).allowNative()).toBe("error");
+  });
+
+  test("the host permission and the native permission are apart", async () => {
+    const { chrome } = fakeChrome({ granted: ["https://getvela.app/*"] });
+    const settings = new ExtensionSettings(chrome);
+    expect(await settings.permitted("getvela.app")).toBe(true);
+    expect(await settings.nativeAllowed()).toBe(false);
+  });
+
+  test("the page reads Chrome's own runtime each time: connectNative appears after the grant, lastError inside a listener", () => {
+    const runtime: Record<string, unknown> = { id: ID, getURL: (p: string) => p };
+    const settings = extensionSettings("chrome-extension:", { runtime })!;
+    expect(settings.canConnectNative()).toBe(false);
+    const hosts: string[] = [];
+    runtime.connectNative = (host: string) => (hosts.push(host), { postMessage() {}, disconnect() {}, onMessage: { addListener() {} }, onDisconnect: { addListener() {} } });
+    expect(settings.canConnectNative()).toBe(true);
+    settings.connectNative("dev.signthis.zz9");
+    expect(hosts).toEqual(["dev.signthis.zz9"]);
+    expect(settings.lastError()).toBeUndefined();
+    runtime.lastError = { message: "Specified native messaging host not found." };
+    expect(settings.lastError()).toBe("Specified native messaging host not found.");
   });
 });
 

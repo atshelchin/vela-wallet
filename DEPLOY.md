@@ -37,7 +37,7 @@ The same three files run on the web and in the extension. The page finds out whe
 - `<base>/releases.json` lists every version: `H`, the three file names, the source commit, the date, and whether it is revoked.
 - Every path MUST be served with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`. They cannot be set from inside the page.
 - `<base>/b/` and `releases.json` MUST be served with `Access-Control-Allow-Origin: *`, so that a web requester can fetch a version and check its hash.
-- The page MUST NOT be served with a `Permissions-Policy` that blocks the camera: it films the AirKeys reply.
+- The page MUST NOT be served with a `Permissions-Policy` that blocks the camera: it films the AirKeys reply and a request from another device ([CHANNELS.md](CHANNELS.md) §3).
 - The page MUST NOT be served with `Cross-Origin-Opener-Policy`: it would cut the link to the page that opened it and break the postMessage channel.
 
 **How the page knows its own `H`.** `H` cannot be written into the page without changing it, and the page cannot fetch itself. The page rebuilds the text of `sign.html` from the fixed template and the file names and `integrity` values of its own `<script>` and `<link>`, and hashes that. `signer.version` is therefore a label: a changed `sign.html` that loads the same script reports the original `H`.
@@ -65,6 +65,7 @@ Its `manifest.json` (Manifest V3) asks for as little as it can:
 | --- | --- | --- |
 | `permissions` | `storage` | Keeps the rpId (`chrome.storage.local`). Shows no install warning |
 | `optional_host_permissions` | `https://*/*` | Lets the page ask, on a click, for the one `https://<rpId>/*` Chrome requires (§2). Nothing is granted at install |
+| `optional_permissions` | `nativeMessaging` | Lets the page talk to a desktop app's host ([CHANNELS.md](CHANNELS.md) §5), asked for on a click the first time an app uses it. Nothing is granted at install |
 | `web_accessible_resources` | `sign.html`, for every site | A requester opens it (CHANNELS.md). Its script and stylesheet need not be listed |
 | `content_security_policy.extension_pages` | The policy of §1.1 plus `frame-ancestors 'none'` | No site can frame the page |
 | `action.default_popup`, `options_ui` | `sign.html` | The toolbar icon and the extension's options open the settings in a tab |
@@ -100,7 +101,24 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 
 **The Chrome Web Store.** SignThis is not published there: a release is installed from a folder, under the id above. (A store item would have the id of the store's key instead.)
 
-**What the person is asked.** Installing asks for nothing. The first use asks for the host permission of the rpId. Filming an AirKeys reply asks for the camera ("SignThis wants to use available cameras").
+**What the person is asked.** Installing asks for nothing. The first use asks for the host permission of the rpId. Filming an AirKeys reply or a request asks for the camera ("SignThis wants to use available cameras"). The first request from a desktop app asks to let the extension "Communicate with cooperating native applications".
+
+**A desktop app's host** ([CHANNELS.md](CHANNELS.md) §5). An app that sends requests by native messaging installs one host manifest, named after its tag:
+
+```json
+{
+  "name": "dev.signthis.example",
+  "description": "Example's link to SignThis",
+  "path": "/Applications/Example.app/Contents/MacOS/signthis-host",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/"]
+}
+```
+
+- `name` is `dev.signthis.<app>`, `<app>` the tag of the app's links (`[a-z0-9]{1,32}`). `allowed_origins` names the extension's origin, with its trailing `/`; a fork's own id is another origin.
+- `path` is the host program, absolute. Chrome starts it with the caller's origin, `chrome-extension://<id>/`, as its first argument, and speaks to it on its standard input and output. The host SHOULD check that argument.
+- The file is `dev.signthis.<app>.json` in Chrome's folder of hosts for the person: on macOS `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`, on Linux `~/.config/google-chrome/NativeMessagingHosts/`; on Windows a registry key `HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\dev.signthis.<app>` whose default value is the file's path. Chrome looks in the folder `NativeMessagingHosts` of the profile it runs with, so a browser started with `--user-data-dir` has a folder of its own.
+- Measured on 2026-11-29 in Chromium 159 (Playwright's build, headless) on macOS, with a throwaway profile and the test host `dev/native-host.ts` in its folder: the page states its version first; requests of 300 bytes and of 900 KB are answered on the connection; a message from the host over 1 MiB, a host that exits, no host of that name, a host whose manifest names another extension, and the page closing each end as CHANNELS.md §5 says. The page's own question before Chrome's was tried with the package as built; Chrome's prompt itself cannot be answered in a headless browser, so the rest ran with a copy whose manifest grants `nativeMessaging` at install (the page's three files unchanged). Not measured: Chrome's prompt, Windows, Linux, the system-wide folders, other browsers.
 
 ### 1.4 Reproducible build
 
@@ -173,6 +191,9 @@ Wrangler resolves the paths of a configuration from the folder it is in, so `dep
 | A browser extension that can change the page | On a web deployment, none: no web page can defend against this. The page says when it sees that something changed it (SPEC §4.4), but sees only some changes. The extension's page cannot be changed by other extensions (§1.3) | On a web deployment, an extension the person gave access to the site can change what the page shows and replace the function the page calls to ask the passkey, so that the passkey signs something else. It runs before the page, in the same world, so nothing the page checks afterwards can be trusted against an extension that means harm. The same is true of every web wallet. Places without this exposure: the Chrome extension; a phone's system browser session, which runs no desktop extensions; a browser profile or private window where extensions do not run; an account that also needs a key outside the browser, such as a second owner on AirKeys |
 | Other bytes under the extension's id | Chrome installs one extension per id; the person chooses the folder they load | The `key` is public: whoever controls the browser can load other bytes under the same id. The id does not prove the bytes; the requester can check `H` (§1.5) |
 | A site learns that the extension is installed | — | `sign.html` is web-accessible, so any page can fetch it and learn the installed version |
+| A code to film or a text to paste made by someone else ([CHANNELS.md](CHANNELS.md) §3.3, §4) | The page says that anyone can show it a code or give a text, and shows what is signed | A person can still approve a clearly shown request they did not mean |
+| A program installs a host under another app's name ([CHANNELS.md](CHANNELS.md) §5) | The requester verifies every answer | That program can send requests in that app's name and receive their answers. It cannot forge an answer, and a program the person runs can already read their files |
+| A site opens the extension with `#ch=native` | The page asks before Chrome gives the permission; the host sends a request only when its app has one | Chrome starts the app's host. The site receives nothing |
 | A false page asks AirKeys to sign ([AirKeys PROTOCOL §9.9](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)) | The key never touches a network; the phone shows the rpId and the hash digits | AirKeys signs a hash it cannot read, and no browser binds its keys to a domain. Any page the person films can obtain a signature, so the page must be a trusted version |
 
 A page cannot prove that it was not replaced. Proof comes from outside it: the requester's check, the fixed bytes of an extension package, and a rebuild that anyone can do.

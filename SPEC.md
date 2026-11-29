@@ -13,7 +13,7 @@ Everything on the screen is a **fact** or a **claim**:
 
 The page knows no account and no signature algorithm. They arrive in the request. The only contracts it knows by address are the MultiSend contracts of §5, the three contracts whose setup calls it reads in an account creation (§5), and the tokens of its built-in table (§4.2), which it only names.
 
-Other documents: [CHANNELS.md](CHANNELS.md) (how a request travels), [DEPLOY.md](DEPLOY.md) (publishing, integrity, rpId, threats), [EXAMPLES.md](EXAMPLES.md), [TOKENS.md](TOKENS.md) (the networks and tokens the page knows). AirKeys, a cold signer used as a security key: the page's side in [CHANNELS.md](CHANNELS.md) §3.2, the phone's in [AirKeys PROTOCOL §9](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone).
+Other documents: [CHANNELS.md](CHANNELS.md) (how a request travels: by URL, postMessage, camera, paste or native messaging), [DEPLOY.md](DEPLOY.md) (publishing, integrity, rpId, threats), [EXAMPLES.md](EXAMPLES.md), [TOKENS.md](TOKENS.md) (the networks and tokens the page knows). AirKeys, a cold signer used as a security key: the page's side in [CHANNELS.md](CHANNELS.md) §3.2, the phone's in [AirKeys PROTOCOL §9](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone).
 
 Status: draft. "MUST", "SHOULD" and "MAY" are used as in RFC 2119.
 
@@ -318,7 +318,7 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 | `mismatch` | The challenge the page built is not `expect` |
 | `refused` | A rule of §5. `reason` names it |
 | `malformed` | The request cannot be evaluated: it does not parse, has an unknown field, a value does not fit its type, or a limit is exceeded |
-| `unsupported` | Unknown `method`, `op` or version; no WebAuthn; no offered algorithm available |
+| `unsupported` | Unknown `method`, `op` or version; no WebAuthn; no offered algorithm available; a channel this deployment does not have (`no_native_messaging`, [CHANNELS.md](CHANNELS.md) §5) |
 | `wrong_rp` | The request's `rpId` is not one the page may sign for (`rp_id_differs`): on the web, neither the host name nor a domain the host is under; in the extension, not its setting. Or none is configured (`no_rp_id`), or the extension may not use it (`no_host_permission`) ([DEPLOY.md](DEPLOY.md) §2) |
 | `not_discoverable` | `create` produced a credential that is not discoverable |
 | `failed` | Any other WebAuthn error; `reason` is the platform's text |
@@ -339,4 +339,3 @@ An implementation MUST pass every vector in `vectors/`: the result of each step 
 
 - **EOAs.** A passkey cannot make a secp256k1 signature. SignThis is for smart-contract accounts.
 - **Safari extension requesters.** See [CHANNELS.md](CHANNELS.md).
-- **Requests by Lumen Code.** A request arrives by URL or postMessage. Lumen Code is used only towards AirKeys and an explainer.

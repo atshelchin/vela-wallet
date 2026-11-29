@@ -3,6 +3,7 @@
 //   http://localhost:8787/   dist/, with the response headers of dist/_headers applied
 //   http://localhost:8788/   dev/requester.html, bundled by Bun's built-in HTML bundler
 //   http://localhost:8788/airkeys-sim   dev/airkeys-sim.html, the AirKeys side (AirKeys PROTOCOL §9)
+//   http://localhost:8788/camera-requester   dev/camera-requester.html, a requester on another device (CHANNELS.md §3.3)
 //
 // Two ports, so the harness is a different origin from the page, as a real requester is.
 // The page's rpId is its host name: "localhost". The harness on localhost:8788 is a site of that
@@ -13,6 +14,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize, resolve } from "node:path";
 import simulator from "./airkeys-sim.html";
+import cameraRequester from "./camera-requester.html";
 import harness from "./requester.html";
 
 const ROOT = join(import.meta.dir, "..");
@@ -85,9 +87,10 @@ Bun.serve({
   port: HARNESS_PORT,
   hostname: "localhost",
   development: true,
-  routes: { "/": harness, "/airkeys-sim": simulator },
+  routes: { "/": harness, "/airkeys-sim": simulator, "/camera-requester": cameraRequester },
 });
 
 console.log(`signing page:  http://localhost:${PAGE_PORT}/sign.html   (and /b/<H>/sign.html)   from ${DIST}`);
 console.log(`harness:       http://localhost:${HARNESS_PORT}/`);
 console.log(`AirKeys sim:   http://localhost:${HARNESS_PORT}/airkeys-sim`);
+console.log(`camera:        http://localhost:${HARNESS_PORT}/camera-requester`);

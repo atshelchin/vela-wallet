@@ -1,4 +1,5 @@
-// Films a Lumen Code with the device's camera (CHANNELS.md §3): AirKeys' reply.
+// Films a Lumen Code with the device's camera (CHANNELS.md §3): AirKeys' reply, or a request
+// from another device (§3.3). What it says while it films is the caller's (CameraWords).
 //
 // The camera opens only on the person's click and closes the moment the awaited file is complete
 // or the person stops. Video frames are drawn to a canvas that is never shown, and scanImage and
@@ -45,6 +46,22 @@ const TONES: Record<Tone, string> = { good: "#2bdc74", fair: "#ffd60a", poor: "#
 const GUIDE_FADE_MS = 300;
 const FITS: readonly Fit[] = ["contain", "cover", "fill", "none", "scale-down"];
 
+/** What the view says about the file it waits for. */
+export interface CameraWords {
+  looking: string;
+  receiving: string;
+  /** The progress bar's label. */
+  progress: string;
+  done: string;
+  /** A file too large to be the one awaited. */
+  tooLarge: string;
+}
+
+/** AirKeys' reply (CHANNELS.md §3.2): the words the view had before it filmed anything else. */
+export function replyWords(s: Strings): CameraWords {
+  return { looking: s.t.cameraLooking, receiving: s.t.cameraReceiving, progress: s.t.cameraProgress, done: s.t.cameraDone, tooLarge: s.t.cameraTooLarge };
+}
+
 export interface CameraView {
   element: HTMLElement;
   /** Opens the camera and starts scanning. Call from a click. */
@@ -66,6 +83,7 @@ export function cameraView(
   maxSize: number,
   onFile: (name: string, bytes: Uint8Array) => true | string,
   onRunning: (running: boolean) => void = () => {},
+  words: CameraWords = replyWords(s),
 ): CameraView {
   const video = h("video", { class: "camera-preview", muted: true, playsinline: true, autoplay: true, "aria-label": s.t.cameraLabel });
   video.muted = true;
@@ -73,7 +91,7 @@ export function cameraView(
   const view = h("div", { class: "camera-view r4x3", hidden: true }, video, overlay);
   const stateLine = h("span", { class: "camera-state", role: "status" });
   const percent = h("span", { class: "camera-pct", "aria-hidden": "true" });
-  const bar = h("progress", { class: "camera-bar", max: "100", value: "0", "aria-label": s.t.cameraProgress });
+  const bar = h("progress", { class: "camera-bar", max: "100", value: "0", "aria-label": words.progress });
   const tip = h("p", { class: "camera-tip", role: "status" });
   const element = h(
     "div",
@@ -131,7 +149,7 @@ export function cameraView(
       case "notReply":
         return rejectedNote;
       case "tooLarge":
-        return s.t.cameraTooLarge;
+        return words.tooLarge;
       case "checkFailed":
         return s.t.hintCheckFailed;
       default:
@@ -358,10 +376,10 @@ export function cameraView(
     const texts: Record<Phase, string> = {
       idle: "",
       starting: s.t.cameraStarting,
-      searching: s.t.cameraLooking,
+      searching: words.looking,
       seen: s.t.cameraSeen,
-      receiving: s.t.cameraReceiving,
-      done: s.t.cameraDone,
+      receiving: words.receiving,
+      done: words.done,
       failed: failure,
     };
     setText(stateLine, texts[phase]);

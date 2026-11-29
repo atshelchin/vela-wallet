@@ -91,3 +91,97 @@ The module address, the EntryPoint address and the field list of `SafeOp` all co
 ```
 
 Nothing here is EIP-712, so every name is marked "stated by the requester"; every value is shown and is what gets hashed.
+
+## One request on each channel
+
+The channels of [CHANNELS.md](CHANNELS.md) carry the same bytes. The request is the developers' example, a sign-in for `signthis.dev`, 326 bytes of JSON with its line breaks; every byte counts, because `requestHash` is the SHA-256 of these bytes:
+
+```json
+{
+  "v": 1,
+  "id": "0x5c1f0e2a9b7d4c3e8f6a1b2c3d4e5f60",
+  "method": "get",
+  "rpId": "signthis.dev",
+  "params": {
+    "challenge": {
+      "op": "text",
+      "text": "example-signin-5c1f0e2a"
+    },
+    "expect": "0x6578616d706c652d7369676e696e2d3563316630653261"
+  },
+  "claims": {
+    "requester": "Example Wallet"
+  }
+}
+```
+
+The answer is the person declining, from a page whose version is shown here as zeros (a real page writes its `H`):
+
+```json
+{"v":1,"id":"0x5c1f0e2a9b7d4c3e8f6a1b2c3d4e5f60","requestHash":"0xf5af68c4167e3a55f3b00da0f1bdc55110e52d84917fd70d60ca3f9926aabc69","signer":{"version":"0x0000000000000000000000000000000000000000000000000000000000000000","rpId":"signthis.dev"},"error":{"code":"user_rejected","reason":"declined"}}
+```
+
+On every channel the requester takes it because its `id` is pending and its `requestHash` is that of the bytes it sent. `vectors/channels.json` holds all of this, byte for byte.
+
+### URL
+
+```
+<signing page>#r=ewogICJ2IjogMSwKICAiaWQiOiAiMHg1YzFm…ICB9Cn0&a=example
+```
+
+The answer comes back as `signthis-example://sign-result?r=<base64url(answer)>`.
+
+### postMessage
+
+```js
+{ signthis: "ready", v: 1 }                                   // page → opener
+{ signthis: "request", request: "{\n  \"v\": 1,\n  …\n}" }    // opener → page: the 326 bytes as a string
+{ signthis: "response", response: "{\"v\":1,\"id\":…}" }      // page → opener
+```
+
+### Camera
+
+The phone shows a Lumen Code whose file is named `signthis-request.json` and holds the 326 bytes. The page films it, shows the request, and once the person has decided shows a Lumen Code whose file is named `signthis-answer.json` and holds the answer. The phone films that.
+
+### Paste
+
+The requester gives the person this text:
+
+```
+-----BEGIN SIGNTHIS REQUEST-----
+ewogICJ2IjogMSwKICAiaWQiOiAiMHg1YzFmMGUyYTliN2Q0YzNlOGY2YTFiMmMz
+ZDRlNWY2MCIsCiAgIm1ldGhvZCI6ICJnZXQiLAogICJycElkIjogInNpZ250aGlz
+LmRldiIsCiAgInBhcmFtcyI6IHsKICAgICJjaGFsbGVuZ2UiOiB7CiAgICAgICJv
+cCI6ICJ0ZXh0IiwKICAgICAgInRleHQiOiAiZXhhbXBsZS1zaWduaW4tNWMxZjBl
+MmEiCiAgICB9LAogICAgImV4cGVjdCI6ICIweDY1Nzg2MTZkNzA2YzY1MmQ3MzY5
+Njc2ZTY5NmUyZDM1NjMzMTY2MzA2NTMyNjEiCiAgfSwKICAiY2xhaW1zIjogewog
+ICAgInJlcXVlc3RlciI6ICJFeGFtcGxlIFdhbGxldCIKICB9Cn0
+-----END SIGNTHIS REQUEST-----
+```
+
+and takes back this one:
+
+```
+-----BEGIN SIGNTHIS ANSWER-----
+eyJ2IjoxLCJpZCI6IjB4NWMxZjBlMmE5YjdkNGMzZThmNmExYjJjM2Q0ZTVmNjAi
+LCJyZXF1ZXN0SGFzaCI6IjB4ZjVhZjY4YzQxNjdlM2E1NWYzYjAwZGEwZjFiZGM1
+NTExMGU1MmQ4NDkxN2ZkNzBkNjBjYTNmOTkyNmFhYmM2OSIsInNpZ25lciI6eyJ2
+ZXJzaW9uIjoiMHgwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw
+MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicnBJZCI6InNpZ250aGlzLmRl
+diJ9LCJlcnJvciI6eyJjb2RlIjoidXNlcl9yZWplY3RlZCIsInJlYXNvbiI6ImRl
+Y2xpbmVkIn19
+-----END SIGNTHIS ANSWER-----
+```
+
+### Native messaging
+
+A desktop app with the tag `example` installed the host `dev.signthis.example` and opens `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html#ch=native&a=example`. On the connection, each message is its length in 4 bytes (little-endian on every computer Chrome runs on) and its JSON:
+
+| From | Length | Message |
+| --- | --- | --- |
+| page | `7f 00 00 00` (127) | `{"signthis":"ready","v":1,"version":"0x0000…0000","rpId":"signthis.dev"}` |
+| host | `9c 01 00 00` (412) | `{"signthis":"request","request":"{\n  \"v\": 1,\n  …\n}"}` |
+| page | `6c 01 00 00` (364) | `{"signthis":"response","response":"{\"v\":1,\"id\":…}"}` |
+| host | `12 00 00 00` (18) | `{"signthis":"bye"}` |
+
+The host sends its request only after `ready`, and only after checking `version` and `rpId` against what its app accepts.

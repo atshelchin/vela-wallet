@@ -39,7 +39,7 @@ sign.<sha256>.css
 - `<base>/releases.json` 列出每个版本：`H`、三个文件名、源码 commit、日期、是否已撤销。
 - 每个路径必须带 `Content-Security-Policy: frame-ancestors 'none'` 和 `X-Frame-Options: DENY`。这两项无法在页面内部设置。
 - `<base>/b/` 和 `releases.json` 必须带 `Access-Control-Allow-Origin: *`，这样网页请求方才能取到某个版本并核对它的哈希。
-- 页面不得带会禁用摄像头的 `Permissions-Policy`：页面要用摄像头拍 AirKeys 的答复。
+- 页面不得带会禁用摄像头的 `Permissions-Policy`：页面要用摄像头拍 AirKeys 的答复和来自另一台设备的请求（[CHANNELS.zh.md](CHANNELS.zh.md) 第 3 节）。
 - 页面不得带 `Cross-Origin-Opener-Policy`：它会切断页面与打开它的页面之间的联系，postMessage 通道就不能用了。
 
 **页面怎样知道自己的 `H`。** `H` 没法写进页面而不改变页面，页面也不能去取自己。页面用固定的模板，加上它自己的 `<script>` 和 `<link>` 的文件名与 `integrity` 值，重建出 `sign.html` 的文本，再对它求哈希。所以 `signer.version` 只是一个标签：一个被改过、但加载同一份脚本的 `sign.html`，报出的仍是原来的 `H`。
@@ -67,6 +67,7 @@ sign.<sha256>.css
 | --- | --- | --- |
 | `permissions` | `storage` | 保存 rpId（`chrome.storage.local`）。安装时没有警告 |
 | `optional_host_permissions` | `https://*/*` | 让页面能在一次点击里，申请 Chrome 要求的那一个 `https://<rpId>/*`（第 2 节）。安装时什么也不授予 |
+| `optional_permissions` | `nativeMessaging` | 让页面能和桌面 App 的宿主通信（[CHANNELS.zh.md](CHANNELS.zh.md) 第 5 节），在某个 App 第一次使用时经一次点击申请。安装时什么也不授予 |
 | `web_accessible_resources` | `sign.html`，对所有站点 | 请求方要打开它（见 CHANNELS.zh.md）。脚本和样式表不必列出 |
 | `content_security_policy.extension_pages` | 第 1.1 节的策略，加上 `frame-ancestors 'none'` | 任何站点都不能用框架嵌入它 |
 | `action.default_popup`、`options_ui` | `sign.html` | 工具栏图标和扩展的「选项」都会在标签页里打开设置 |
@@ -102,7 +103,24 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 
 **Chrome 应用商店。** SignThis 不在那里发布：发布版从文件夹安装，ID 就是上面那个。（商店里的条目会用商店密钥对应的 ID。）
 
-**会问使用者什么。** 安装时什么也不问。第一次使用时申请 rpId 的主机权限。拍 AirKeys 的答复时申请摄像头（「SignThis 想要使用可用的摄像头」）。
+**会问使用者什么。** 安装时什么也不问。第一次使用时申请 rpId 的主机权限。拍 AirKeys 的答复或拍请求时申请摄像头（「SignThis 想要使用可用的摄像头」）。桌面 App 的第一个请求会申请让扩展「与协作的本机应用通信」（英文界面：「Communicate with cooperating native applications」）。
+
+**桌面 App 的宿主**（[CHANNELS.zh.md](CHANNELS.zh.md) 第 5 节）。用本地消息发送请求的 App 安装一个宿主清单，以它的标签命名：
+
+```json
+{
+  "name": "dev.signthis.example",
+  "description": "Example's link to SignThis",
+  "path": "/Applications/Example.app/Contents/MacOS/signthis-host",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/"]
+}
+```
+
+- `name` 是 `dev.signthis.<app>`，`<app>` 是该 App 链接所用的标签（`[a-z0-9]{1,32}`）。`allowed_origins` 写扩展的来源，带结尾的 `/`；分叉版本自己的 id 是另一个来源。
+- `path` 是宿主程序，绝对路径。Chrome 启动它时把调用方的来源 `chrome-extension://<id>/` 作为第一个参数，并通过它的标准输入和输出通信。宿主应当检查这个参数。
+- 文件名为 `dev.signthis.<app>.json`，放在 Chrome 为这位使用者准备的宿主目录里：macOS 上是 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`，Linux 上是 `~/.config/google-chrome/NativeMessagingHosts/`；Windows 上是注册表键 `HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\dev.signthis.<app>`，其默认值为文件路径。Chrome 在它所用配置目录下的 `NativeMessagingHosts` 文件夹里查找，所以用 `--user-data-dir` 启动的浏览器有自己的这个文件夹。
+- 2026-11-29 在 macOS 上用 Chromium 159（Playwright 的构建，无界面模式）测过，使用一次性的配置目录，并把测试宿主 `dev/native-host.ts` 放在它的文件夹里：页面先说明自己的版本；300 字节和 900 KB 的请求都在连接上得到答复；宿主发来超过 1 MiB 的消息、宿主退出、没有这个名字的宿主、宿主清单写的是别的扩展、页面关闭，结果都和 CHANNELS.zh.md 第 5 节所写一致。页面自己在 Chrome 之前问的那一步，用原样构建的扩展包试过；Chrome 自己的提示在无界面浏览器里无法应答，所以其余步骤用了一个在安装时就授予 `nativeMessaging` 的清单副本（页面的三个文件不变）。没有测过：Chrome 的提示本身、Windows、Linux、系统级目录、其他浏览器。
 
 ### 1.4 可复现构建
 
@@ -175,6 +193,9 @@ Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deploy
 | 能改动页面的浏览器扩展 | 网页部署上没有：任何网页都防不了这件事。页面看到自己被改动时会说出来（SPEC 第 4.4 节），但它只看得到一部分改动。扩展的页面不能被其他扩展改动（第 1.3 节） | 在网页部署上，使用者给了该网站访问权限的扩展，可以改动页面显示的内容，也可以替换页面用来请求 passkey 的函数，让 passkey 签下别的东西。它在页面之前运行，而且在同一个环境里，所以页面之后做的任何检查，都不能用来对付存心作恶的扩展。每一个网页钱包都是如此。没有这个风险的地方：Chrome 扩展；手机上系统浏览器的会话，那里不运行桌面扩展；不运行扩展的浏览器配置文件或无痕窗口；还需要一把浏览器之外的钥匙的账户，例如 AirKeys 作为第二个所有者 |
 | 用扩展的 ID 装上别的字节 | Chrome 一个 ID 只装一个扩展；加载哪个文件夹由使用者选择 | `key` 是公开的：控制浏览器的人可以用同一个 ID 加载别的字节。ID 不证明字节；请求方可以核对 `H`（第 1.5 节） |
 | 网站得知扩展已安装 | — | `sign.html` 对网页可访问，任何页面都能取回它，得知装的是哪个版本 |
+| 别人做的、供拍摄的码或供粘贴的文字（[CHANNELS.zh.md](CHANNELS.zh.md) 第 3.3、4 节） | 页面说明任何人都能给它看码或给出文字，并显示签名内容 | 使用者仍可能批准一个显示得清清楚楚、却并非本意的请求 |
+| 某个程序以别的 App 的名字安装宿主（[CHANNELS.zh.md](CHANNELS.zh.md) 第 5 节） | 请求方验证每个答复 | 这个程序能以那个 App 的名义发请求并收到答复，但伪造不了答复；使用者运行的程序本来就能读他的文件 |
+| 网站用 `#ch=native` 打开扩展 | Chrome 授予权限之前页面会先问；宿主只在它的 App 有请求时才发请求 | Chrome 会启动那个 App 的宿主。网站什么也收不到 |
 | 假页面让 AirKeys 签名（[AirKeys PROTOCOL 第 9.9 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)） | 密钥从不接触网络；手机显示 rpId 和哈希的那几位 | AirKeys 签的是它读不懂的哈希，也没有浏览器把它的密钥绑定到域名。使用者拍下的任何页面都能拿到签名，所以页面必须是可信的版本 |
 
 页面无法证明自己没被替换。证明来自页面之外：请求方的核对、扩展包固定的字节、以及任何人都能做的重建。

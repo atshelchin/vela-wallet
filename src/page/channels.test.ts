@@ -5,6 +5,10 @@ import { readUrlRequest, urlIncoming } from "./channel-url.ts";
 import { parseFragment, returnUrl } from "./fragment.ts";
 import { inflateRaw } from "./inflate.ts";
 import type { Incoming } from "./channel.ts";
+import { ANSWER_FILE, cameraIncoming, isRequestFile, MAX_FILMED_BYTES, REQUEST_FILE, SCAN_TIMEOUT_MS } from "./channel-camera.ts";
+import { ANSWER_BEGIN, ANSWER_END, answerText, LINE_CHARS, MAX_PASTE_CHARS, pasteIncoming, readAnswerText, readPastedRequest, REQUEST_BEGIN, REQUEST_END, requestText } from "./channel-paste.ts";
+import { disconnectReason, MAX_HOST_MESSAGE_BYTES, nativeHost, type NativeEnv, NativeSession, type PortLike } from "./channel-native.ts";
+import { MAX_REQUEST_BYTES } from "../core/index.ts";
 
 const bytes = (...values: number[]) => Uint8Array.from(values);
 const text = (s: string) => new TextEncoder().encode(s);
@@ -59,6 +63,23 @@ describe("fragment", () => {
     expect(parseFragment("#ch=post")).toEqual({ kind: "post" });
     expect(parseFragment("#ch=lumen").kind).toBe("bad");
     expect(parseFragment("#ch=post&r=abc").kind).toBe("bad");
+  });
+
+  test("native messaging: ch=native and a, nothing else (CHANNELS.md §5)", () => {
+    expect(parseFragment("#ch=native&a=example")).toEqual({ kind: "native", app: "example" });
+    expect(parseFragment("#a=zz9&ch=native")).toEqual({ kind: "native", app: "zz9" });
+    expect(parseFragment(`#ch=native&a=${"x".repeat(32)}`).kind).toBe("native");
+    // No tag, or one that is not [a-z0-9]{1,32}: there is no host to answer.
+    expect(parseFragment("#ch=native")).toEqual({ kind: "bad", reason: "bad_fragment", returnTo: null });
+    for (const app of ["Vela", "a-b", "", "x".repeat(33), "a.b", "%41"]) {
+      expect(parseFragment(`#ch=native&a=${app}`)).toEqual({ kind: "bad", reason: "bad_app", returnTo: null });
+    }
+    // Any other key, or one repeated.
+    expect(parseFragment("#ch=native&a=example&r=abc")).toEqual({ kind: "bad", reason: "bad_fragment", returnTo: null });
+    expect(parseFragment("#ch=native&a=example&z=1").kind).toBe("bad");
+    expect(parseFragment("#ch=native&a=example&a=other").kind).toBe("bad");
+    expect(parseFragment("#ch=native&ch=native&a=example").kind).toBe("bad");
+    expect(parseFragment("#ch=Native&a=example").kind).toBe("bad");
   });
 
   test("URL channel with and without z and a", () => {
@@ -262,5 +283,263 @@ describe("postMessage channel", () => {
     t.session.openerClosed();
     t.session.openerClosed();
     expect(t.ends).toEqual(["opener_closed"]);
+  });
+});
+
+describe("camera channel (CHANNELS.md §3.3)", () => {
+  test("the one file name that is a request; the answer's name; the limits", () => {
+    expect(REQUEST_FILE).toBe("signthis-request.json");
+    expect(ANSWER_FILE).toBe("signthis-answer.json");
+    expect(isRequestFile("signthis-request.json")).toBe(true);
+    for (const name of ["signthis-answer.json", "airkeys-passkey-signed.json", "airkeys-passkey.json", "Signthis-request.json", "signthis-request.json ", "signthis-request", ""]) {
+      expect(isRequestFile(name)).toBe(false);
+    }
+    expect(MAX_FILMED_BYTES).toBe(64 * 1024);
+    expect(SCAN_TIMEOUT_MS).toBe(5 * 60 * 1000);
+  });
+
+  test("the request is the file's bytes, unchanged; the answer is shown as a code of the answer's bytes", () => {
+    const request = text('{"v":1}');
+    const incoming = cameraIncoming(request);
+    expect(incoming.request).toEqual({ bytes: request });
+    expect(incoming.requester).toEqual({ kind: "camera" });
+    expect(incoming.destination).toEqual({ kind: "code" });
+    const answer = text('{"v":1,"id":"0x00"}');
+    expect(incoming.reply(answer)).toEqual({ sent: true, code: answer });
+  });
+});
+
+describe("paste channel (CHANNELS.md §4)", () => {
+  const request = text('{"v":1,"id":"0x5c1f0e2a9b7d4c3e8f6a1b2c3d4e5f60","method":"get","params":{}}');
+  const body = base64urlEncode(request);
+
+  test("a request's text: the two lines, base64url in lines of 64, no line break at the end", () => {
+    const t = requestText(request);
+    const lines = t.split("\n");
+    expect(lines[0]).toBe(REQUEST_BEGIN);
+    expect(lines.at(-1)).toBe(REQUEST_END);
+    expect(lines.slice(1, -1).join("")).toBe(body);
+    for (const line of lines.slice(1, -2)) expect(line.length).toBe(LINE_CHARS);
+    expect(t.endsWith("\n")).toBe(false);
+    expect(t).not.toMatch(/[:/?#]/);
+  });
+
+  test("reads the request back byte for byte, in any line length, with CR LF, blank lines and spaces at the ends", () => {
+    expect(readPastedRequest(requestText(request))).toEqual({ kind: "request", request: { bytes: request } });
+    const variants = [
+      `${REQUEST_BEGIN}\n${body}\n${REQUEST_END}`,
+      `\n\n  ${REQUEST_BEGIN}  \r\n${body.slice(0, 10)}\r\n\t${body.slice(10)}\t\r\n${REQUEST_END}\r\n\n`,
+      `${REQUEST_BEGIN}\n${[...body].join("\n")}\n${REQUEST_END}`,
+      `${REQUEST_BEGIN}\n\n${body}\n\n${REQUEST_END}`,
+    ];
+    for (const v of variants) expect(readPastedRequest(v)).toEqual({ kind: "request", request: { bytes: request } });
+  });
+
+  test("not a request: another text, an address, a link, an answer, a copy cut short, other text around it", () => {
+    const cases = [
+      "",
+      "hello",
+      "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe",
+      `https://signthis.dev/sign.html#r=${body}`,
+      body,
+      answerText(request),
+      `${REQUEST_BEGIN}\n${body}`,
+      `${body}\n${REQUEST_END}`,
+      `Here it is:\n${requestText(request)}`,
+      `${requestText(request)}\nthanks`,
+      `${REQUEST_BEGIN.toLowerCase()}\n${body}\n${REQUEST_END.toLowerCase()}`,
+      `${REQUEST_BEGIN} ${body} ${REQUEST_END}`,
+      REQUEST_BEGIN,
+    ];
+    for (const c of cases) expect(`${JSON.stringify(c).slice(0, 40)} ${readPastedRequest(c).kind}`).toBe(`${JSON.stringify(c).slice(0, 40)} not-request`);
+  });
+
+  test("a request that does not decode is malformed / bad_base64url; one too large, too_large", () => {
+    const bad = (inner: string) => readPastedRequest(`${REQUEST_BEGIN}\n${inner}\n${REQUEST_END}`);
+    expect(bad(`${body}=`)).toEqual({ kind: "request", request: { error: "bad_base64url" } });
+    expect(bad(body.replace(/-/g, "+").replace(/_/g, "/") + "+")).toEqual({ kind: "request", request: { error: "bad_base64url" } });
+    expect(bad("Zh")).toEqual({ kind: "request", request: { error: "bad_base64url" } });
+    expect(bad(`${body} ${body}`)).toEqual({ kind: "request", request: { error: "bad_base64url" } });
+    // Two blocks pasted as one.
+    expect(readPastedRequest(`${requestText(request)}\n${requestText(request)}`)).toEqual({ kind: "request", request: { error: "bad_base64url" } });
+    // An empty body is an empty request: it reaches the core, which answers malformed.
+    expect(readPastedRequest(`${REQUEST_BEGIN}\n${REQUEST_END}`)).toEqual({ kind: "request", request: { bytes: new Uint8Array(0) } });
+    expect(readPastedRequest(requestText(new Uint8Array(MAX_REQUEST_BYTES)))).toEqual({ kind: "request", request: { bytes: new Uint8Array(MAX_REQUEST_BYTES) } });
+    expect(readPastedRequest(requestText(new Uint8Array(MAX_REQUEST_BYTES + 1)))).toEqual({ kind: "request", request: { error: "too_large" } });
+    const long = `${REQUEST_BEGIN}\n${"A".repeat(MAX_PASTE_CHARS)}\n${REQUEST_END}`;
+    expect(readPastedRequest(long)).toEqual({ kind: "request", request: { error: "too_large" } });
+  });
+
+  test("the answer as text, and read back by the requester; a request's text is no answer", () => {
+    const answer = text('{"v":1,"id":"0x00","error":{"code":"user_rejected","reason":"declined"}}');
+    const t = answerText(answer);
+    expect(t.split("\n")[0]).toBe(ANSWER_BEGIN);
+    expect(t.split("\n").at(-1)).toBe(ANSWER_END);
+    expect(readAnswerText(t)).toEqual(answer);
+    expect(readAnswerText(`  ${t.replace(/\n/g, "\r\n")}\n`)).toEqual(answer);
+    expect(readAnswerText(requestText(answer))).toBeNull();
+    expect(readAnswerText("nothing")).toBeNull();
+  });
+
+  test("its Incoming: the requester is nobody the page can name; the answer is given as text", () => {
+    const incoming = pasteIncoming({ bytes: request });
+    expect(incoming.requester).toEqual({ kind: "paste" });
+    expect(incoming.destination).toEqual({ kind: "text" });
+    const answer = text('{"v":1}');
+    expect(incoming.reply(answer)).toEqual({ sent: true, copy: answerText(answer) });
+  });
+});
+
+describe("native messaging channel (CHANNELS.md §5)", () => {
+  function harness(options: { connectThrows?: string } = {}) {
+    const sent: object[] = [];
+    const requests: Incoming[] = [];
+    const ends: [string, string][] = [];
+    const timers: { fn: () => void; ms: number; cancelled: boolean }[] = [];
+    const connected: string[] = [];
+    let message: (m: unknown) => void = () => {};
+    let disconnect: () => void = () => {};
+    let lastError: string | undefined;
+    let disconnects = 0;
+    const port: PortLike = {
+      postMessage: (m) => sent.push(m),
+      disconnect: () => disconnects++,
+      onMessage: { addListener: (fn) => (message = fn) },
+      onDisconnect: { addListener: (fn) => (disconnect = fn) },
+    };
+    const env: NativeEnv = {
+      connect: (host) => {
+        if (options.connectThrows !== undefined) throw new Error(options.connectThrows);
+        connected.push(host);
+        return port;
+      },
+      lastError: () => lastError,
+      timer: (fn, ms) => {
+        const t = { fn, ms, cancelled: false };
+        timers.push(t);
+        return () => (t.cancelled = true);
+      },
+      onRequest: (incoming) => requests.push(incoming),
+      onEnd: (reason, detail) => ends.push([reason, detail]),
+    };
+    const session = new NativeSession(env, "example", { version: `0x${"ab".repeat(32)}`, rpId: "example.com" });
+    return {
+      session,
+      sent,
+      requests,
+      ends,
+      connected,
+      live: () => timers.filter((t) => !t.cancelled),
+      fromHost: (m: unknown) => message(m),
+      close: (error?: string) => {
+        lastError = error;
+        disconnect();
+      },
+      disconnects: () => disconnects,
+    };
+  }
+
+  test("the host is dev.signthis.<app>; Chrome's limit from the host is 1 MiB", () => {
+    expect(nativeHost("example")).toBe("dev.signthis.example");
+    expect(MAX_HOST_MESSAGE_BYTES).toBe(1048576);
+  });
+
+  test("the page connects and states its version and rpId first", () => {
+    const t = harness();
+    t.session.start();
+    expect(t.connected).toEqual(["dev.signthis.example"]);
+    expect(t.sent).toEqual([{ signthis: "ready", v: 1, version: `0x${"ab".repeat(32)}`, rpId: "example.com" }]);
+    expect(t.live().map((x) => x.ms)).toEqual([IDLE_MS]);
+  });
+
+  test("a request: its bytes as the UTF-8 of the string; who asks and where the answer goes is the host; the answer on the connection", () => {
+    const t = harness();
+    t.session.start();
+    t.fromHost({ signthis: "request", request: '{"a":"é"}' });
+    expect(t.requests.length).toBe(1);
+    const incoming = t.requests[0]!;
+    expect(incoming.request).toEqual({ bytes: text('{"a":"é"}') });
+    expect(incoming.requester).toEqual({ kind: "native", host: "dev.signthis.example" });
+    expect(incoming.destination).toEqual({ kind: "native", host: "dev.signthis.example" });
+    // The idle clock stops while a request is open.
+    expect(t.live()).toEqual([]);
+    expect(incoming.reply(text('{"v":1}'))).toEqual({ sent: true });
+    expect(t.sent.at(-1)).toEqual({ signthis: "response", response: '{"v":1}' });
+    expect(t.live().length).toBe(1);
+  });
+
+  test("several requests, in order; a request of the wrong shape is answered malformed; other messages are ignored", () => {
+    const t = harness();
+    t.session.start();
+    t.fromHost({ signthis: "request", request: "{}" });
+    t.fromHost({ signthis: "request", request: { v: 1 } });
+    t.fromHost({ signthis: "request", request: "{}", extra: 1 });
+    for (const ignored of [null, "x", [], { signthis: "ready" }, { signthis: 1 }, { type: "request" }]) t.fromHost(ignored);
+    expect(t.requests.map((r) => r.request)).toEqual([{ bytes: text("{}") }, { error: "bad_message" }, { error: "bad_message" }]);
+    expect(t.ends).toEqual([]);
+  });
+
+  test("bye ends the session and closes the connection; nothing is taken after it", () => {
+    const t = harness();
+    t.session.start();
+    t.fromHost({ signthis: "bye" });
+    expect(t.ends).toEqual([["bye", ""]]);
+    expect(t.disconnects()).toBe(1);
+    t.fromHost({ signthis: "request", request: "{}" });
+    expect(t.requests.length).toBe(0);
+  });
+
+  test("5 minutes without a request end it", () => {
+    const t = harness();
+    t.session.start();
+    t.live()[0]!.fn();
+    expect(t.ends).toEqual([["idle", ""]]);
+    expect(t.disconnects()).toBe(1);
+  });
+
+  test("the host goes away while a request is open: the request is withdrawn and its answer cannot be sent", async () => {
+    const t = harness();
+    t.session.start();
+    t.fromHost({ signthis: "request", request: "{}" });
+    let withdrawn = false;
+    void t.requests[0]!.withdrawn!.then(() => (withdrawn = true));
+    t.close("Native host has exited.");
+    await Promise.resolve();
+    expect(withdrawn).toBe(true);
+    expect(t.ends).toEqual([["host_closed", "Native host has exited."]]);
+    expect(t.requests[0]!.reply(text("{}"))).toEqual({ sent: false });
+    // Chrome closed it: the page does not close it again.
+    expect(t.disconnects()).toBe(0);
+  });
+
+  test("an answered request is not withdrawn", async () => {
+    const t = harness();
+    t.session.start();
+    t.fromHost({ signthis: "request", request: "{}" });
+    let withdrawn = false;
+    void t.requests[0]!.withdrawn!.then(() => (withdrawn = true));
+    t.requests[0]!.reply(text("{}"));
+    t.close("Native host has exited.");
+    await Promise.resolve();
+    expect(withdrawn).toBe(false);
+  });
+
+  test("Chrome's words say why: no host, a host that does not allow the extension, anything else", () => {
+    expect(disconnectReason("Specified native messaging host not found.")).toBe("no_host");
+    expect(disconnectReason("Access to the specified native messaging host is forbidden.")).toBe("forbidden");
+    expect(disconnectReason("Native host has exited.")).toBe("host_closed");
+    expect(disconnectReason("Error when communicating with the native messaging host.")).toBe("host_closed");
+    expect(disconnectReason(undefined)).toBe("host_closed");
+    const t = harness();
+    t.session.start();
+    t.close("Specified native messaging host not found.");
+    expect(t.ends).toEqual([["no_host", "Specified native messaging host not found."]]);
+  });
+
+  test("a connection that cannot be made ends the session at once", () => {
+    const t = harness({ connectThrows: "Invalid native messaging host name specified." });
+    t.session.start();
+    expect(t.ends).toEqual([["host_closed", "Invalid native messaging host name specified."]]);
+    expect(t.session.ended).toBe(true);
   });
 });

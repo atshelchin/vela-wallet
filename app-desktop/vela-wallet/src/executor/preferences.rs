@@ -69,6 +69,16 @@ fn apply(read: Prefs, entries: &[(String, String)]) {
             .find(|(key, _)| key == keys::REFUSE_BLIND_SIGNING)
             .map(|(_, value)| value.as_str()),
     );
+    // Spec 110 D14, D15: Recovery mode, as the core reads the stored value —
+    // the rpId it signs for, or off.
+    *recovery_cell()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = prefs::recovery_mode(
+        entries
+            .iter()
+            .find(|(key, _)| key == keys::RECOVERY_MODE)
+            .map(|(_, value)| value.as_str()),
+    );
     // The text size the person chose, into the ONE store that holds it
     // (`appearance_prefs`, main's). `theme::scaled` reads it there, so a
     // second copy here would be a preference that disagrees with itself.
@@ -183,6 +193,42 @@ fn refuse_blind_cell() -> &'static Mutex<bool> {
     REFUSE.get_or_init(|| Mutex::new(prefs::refuse_blind_signing(None)))
 }
 
+/// Spec 110 D14, D15: the person's Recovery mode — the rpId it signs for
+/// while it is on, `None` while it is off (the default). The core's reading
+/// of the stored value (`prefs::recovery_mode`): anything but a domain as
+/// [`prefs::recovery_rp_id`] writes it is off. Read once per flow, when the
+/// flow starts: a change applies to the next one.
+#[must_use]
+pub fn recovery_mode() -> Option<String> {
+    recovery_cell()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// Settings → Recovery mode, turned on for `rp_id` (as the core writes a
+/// typed domain, `prefs::recovery_rp_id`) or off. Stored under the key every
+/// Vela shares (`vela.recoveryMode`): the rpId itself, or `off`. Only this
+/// app's own store, which only this app writes (wallet.json, 0600), holds it.
+///
+/// # Errors
+/// The core's refusal of a typed rpId that is not a domain name.
+pub fn set_recovery_mode(rp_id: Option<&str>) -> Result<(), prefs::RpIdRefusal> {
+    match rp_id {
+        Some(typed) => {
+            let rp_id = prefs::recovery_rp_id(typed)?;
+            write(keys::RECOVERY_MODE, &rp_id);
+        }
+        None => write(keys::RECOVERY_MODE, "off"),
+    }
+    Ok(())
+}
+
+fn recovery_cell() -> &'static Mutex<Option<String>> {
+    static RECOVERY: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    RECOVERY.get_or_init(|| Mutex::new(prefs::recovery_mode(None)))
+}
+
 /// Store one preference and put it in force. Best effort, as every shell's
 /// preference write is: the in-memory choice holds for this session either
 /// way, and a failed write is said rather than swallowed.
@@ -228,6 +274,40 @@ mod tests {
             );
             load();
             assert!(!refuse_blind_signing());
+        });
+    }
+
+    /// Spec 110 D14, D15: Recovery mode is off until the person turns it on,
+    /// stored as its rpId (or `off`), and only a domain turns it on.
+    #[test]
+    fn recovery_mode_is_off_by_default_and_stored_as_its_rp_id() {
+        with_temp_state("prefs-recovery-mode", || {
+            load();
+            assert_eq!(recovery_mode(), None, "off by default");
+            assert_eq!(set_recovery_mode(Some(" GetVela.app ")), Ok(()));
+            assert_eq!(recovery_mode().as_deref(), Some("getvela.app"));
+            assert_eq!(
+                storage::read_value(keys::RECOVERY_MODE).ok().flatten(),
+                Some(Value::String("getvela.app".to_owned()))
+            );
+            assert_eq!(
+                set_recovery_mode(Some("https://example.com")),
+                Err(prefs::RpIdRefusal::NotADomain)
+            );
+            assert_eq!(recovery_mode().as_deref(), Some("getvela.app"), "unchanged");
+            assert_eq!(set_recovery_mode(Some("sign.example.org")), Ok(()));
+            load();
+            assert_eq!(recovery_mode().as_deref(), Some("sign.example.org"));
+            assert_eq!(set_recovery_mode(None), Ok(()));
+            assert_eq!(recovery_mode(), None);
+            // Anything stored that is not a domain is off.
+            seed(&[(keys::RECOVERY_MODE, json!("on"))]);
+            load();
+            assert_eq!(recovery_mode(), None);
+            if storage::apply_raw(&[(keys::RECOVERY_MODE.to_owned(), None)]).is_err() {
+                unreachable!("remove");
+            }
+            load();
         });
     }
 

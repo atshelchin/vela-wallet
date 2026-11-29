@@ -401,6 +401,18 @@ fn record(base: &str, outcome: Result<Admission, Verdict>, now_ms: u64) {
     }
 }
 
+/// Tell whoever is drawing a line that a check finished elsewhere — spec 110:
+/// SignThis's page check (`executor::signthis`), which the same screens draw.
+pub fn announce() {
+    let listeners = with_board(|board| {
+        board.listeners.retain(|tx| !tx.is_closed());
+        board.listeners.clone()
+    });
+    for listener in listeners {
+        let _ = listener.unbounded_send(());
+    }
+}
+
 /// A stream that says "a check finished" — the screens' cue to draw their
 /// lines again. Nothing is lost by a listener that goes away.
 #[must_use]

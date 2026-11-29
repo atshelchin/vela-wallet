@@ -431,6 +431,13 @@ impl SigningHost {
         self.ctx.handoff()
     }
 
+    /// Spec 110 D14: Recovery mode's rpId when this request is signed in
+    /// Vela for it — the full sheet then says it is not SignThis.
+    #[must_use]
+    pub fn recovery_rp_id(&self) -> Option<String> {
+        self.ctx.recovery_rp_id.clone()
+    }
+
     /// Something on the Trusted Signer's channel changed: hand the browser the
     /// page if a ceremony asked for it, and redraw.
     fn trusted_signer_changed(&mut self, cx: &mut Context<Self>) {
@@ -443,7 +450,7 @@ impl SigningHost {
             return;
         }
         if let Some(url) = self.ctx.trusted_signer.take_page() {
-            cx.open_url(&url);
+            crate::executor::opener::open(&url, cx);
         }
         if self.ctx.trusted_signer.waiting() {
             self.page_asked = true;
@@ -569,7 +576,13 @@ impl SigningHost {
         // ([`sim_plan`]), because the signing machine hears of it in the
         // same step as the request itself.
         let calls = crate::executor::sign_request::calls_of(&request.method, &request.params_json);
-        let plan = sim_plan(calls.as_deref(), self.handoff().is_some());
+        // Spec 110: the short sheet keeps the simulation's verdict — it is
+        // what only the wallet can know — so a SignThis hand-off is
+        // simulated; a spec 102 page's is not (it draws no request).
+        let plan = sim_plan(
+            calls.as_deref(),
+            self.handoff().is_some_and(|handoff| !handoff.signthis),
+        );
         let credential_id = self
             .ctx
             .keys

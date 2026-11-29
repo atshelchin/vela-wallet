@@ -114,6 +114,10 @@ pub struct SignContext {
     /// none), why its keys are out of reach (or not), and the key route.
     pub venue_page: Option<String>,
     pub venue_block: Option<VenueBlock>,
+    /// Spec 110: SignThis signs (see `SendContext::signthis`).
+    pub signthis: bool,
+    /// Spec 110 D14: Recovery mode's rpId, fixed when the request opened.
+    pub recovery_rp_id: Option<String>,
     pub key_route: Option<KeyRoute>,
     pub key_label: KeyLabel,
     pub ceremony: Ceremony,
@@ -210,6 +214,7 @@ impl SignContext {
         crate::executor::send::handoff_of(
             self.venue_page.as_deref(),
             self.venue_block.as_ref(),
+            self.signthis,
             &self.key_label,
         )
     }
@@ -220,6 +225,8 @@ impl SignContext {
         crate::executor::send::signer_for(
             self.trusted_signer.chosen(),
             self.venue_block.as_ref(),
+            self.signthis,
+            self.recovery_rp_id.as_deref(),
             self.key_route.as_ref(),
             ask,
             &self.trusted_signer,
@@ -281,6 +288,8 @@ impl SignContext {
             pinned_credential: send.pinned_credential,
             venue_page: send.venue_page,
             venue_block: send.venue_block,
+            signthis: send.signthis,
+            recovery_rp_id: send.recovery_rp_id,
             key_route: send.key_route,
             key_label: send.key_label,
             ceremony: send.ceremony,
@@ -1502,8 +1511,9 @@ mod tests {
         ctx.follow_venue();
         assert_eq!(ctx.trusted_signer.chosen(), None);
 
-        // Spec 102 R4: the account's venue is the official page — the site's
-        // request goes there, told the sign-in key (R5).
+        // Spec 110: the account's stored venue is the official page of spec
+        // 076 — the site's request goes to SignThis instead, told the
+        // sign-in key (R5); no spec 076 page is chosen.
         let through_page = context_on(
             None,
             Some(vela_core::app::SignInKey {
@@ -1514,10 +1524,8 @@ mod tests {
             vela_core::signing_venue::SigningVenue::official(),
         );
         through_page.follow_venue();
-        assert_eq!(
-            through_page.trusted_signer.chosen().as_deref(),
-            Some("https://sign.getvela.app/")
-        );
+        assert_eq!(through_page.trusted_signer.chosen(), None);
+        assert!(through_page.signthis);
         assert_eq!(
             through_page
                 .key_route

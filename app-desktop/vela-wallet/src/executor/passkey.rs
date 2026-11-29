@@ -382,6 +382,59 @@ pub struct Ceremony {
     /// own prompts and there is nothing to parent.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub window: WindowHandle,
+    /// Spec 110 D14, D15: Recovery mode's rpId, when this ceremony is done in
+    /// Vela for it — the relying party this app's own CTAP client names
+    /// (hybrid, security keys). `None`: [`RELYING_PARTY`], as always. Set
+    /// only by [`Self::for_recovery`], from the rpId the flow fixed when it
+    /// started.
+    pub rp_id: Option<String>,
+}
+
+impl Ceremony {
+    /// This ceremony, done in Vela for Recovery mode's `rp_id` (D15).
+    #[must_use]
+    pub fn for_recovery(&self, rp_id: &str) -> Self {
+        Self {
+            rp_id: Some(rp_id.to_owned()),
+            ..self.clone()
+        }
+    }
+
+    /// The relying party this app's own CTAP client names for it: the
+    /// recovery rpId, else [`RELYING_PARTY`].
+    #[must_use]
+    pub fn relying_party(&self) -> &str {
+        self.rp_id.as_deref().unwrap_or(RELYING_PARTY)
+    }
+
+    /// The origin its clientDataJSON claims: the relying party's.
+    #[must_use]
+    pub fn origin(&self) -> String {
+        match &self.rp_id {
+            Some(rp_id) => format!("https://{rp_id}"),
+            None => ORIGIN.to_owned(),
+        }
+    }
+
+    /// In Recovery mode, the system's own passkey API cannot be used: it
+    /// needs a file the domain serves (spec 110, Recovery, "What signs").
+    fn in_recovery(&self) -> bool {
+        self.rp_id.is_some()
+    }
+}
+
+/// D15: a passkey made in Recovery mode is made on a phone or a security
+/// key — this app's own CTAP client, which names any rpId.
+fn recovery_refuses_platform() -> PasskeyFailure {
+    PasskeyFailure {
+        kind: FailureKind::NotSupported,
+        message: Some(
+            "In recovery mode, sign with a phone or a security key: this device's own \
+             passkeys need a file the domain serves"
+                .to_owned(),
+        ),
+        facts: None,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -527,14 +580,19 @@ fn win_attachment(method: KeyMethod) -> vela_passkey_win::Attachment {
 
 #[cfg(windows)]
 fn register_windows(
-    window: WindowHandle,
+    ceremony: &Ceremony,
     name: &str,
     exclude_credential_ids: &[String],
     method: KeyMethod,
 ) -> Result<Registration, PasskeyFailure> {
+    let window = ceremony.window;
     // Windows Hello is a platform vault: this build's relying party (§35); a
-    // security key through `webauthn.dll` keeps getvela.app.
-    let rp_id = relying_party_for(method)?;
+    // security key through `webauthn.dll` keeps getvela.app — or, in Recovery
+    // mode, names the recovery rpId (D15).
+    let rp_id = match &ceremony.rp_id {
+        Some(rp_id) => rp_id.clone(),
+        None => relying_party_for(method)?,
+    };
     let origin = format!("https://{rp_id}");
     let client_data = ceremony::client_data_json(ClientDataKind::Create, &random(32), &origin);
     let exclude: Vec<Vec<u8>> = exclude_credential_ids
@@ -560,13 +618,18 @@ fn register_windows(
 
 #[cfg(windows)]
 fn assert_windows(
-    window: WindowHandle,
+    ceremony: &Ceremony,
     challenge: &[u8],
     credential_id: Option<&str>,
     method: KeyMethod,
 ) -> Result<Assertion, PasskeyFailure> {
-    // As in `register_windows`: Hello under this build's relying party.
-    let rp_id = relying_party_for(method)?;
+    let window = ceremony.window;
+    // As in `register_windows`: Hello under this build's relying party; the
+    // recovery rpId in Recovery mode.
+    let rp_id = match &ceremony.rp_id {
+        Some(rp_id) => rp_id.clone(),
+        None => relying_party_for(method)?,
+    };
     let origin = format!("https://{rp_id}");
     let client_data = ceremony::client_data_json(ClientDataKind::Get, challenge, &origin);
     let pinned = credential_id.and_then(|id| primitives::from_hex(id).ok());
@@ -702,6 +765,9 @@ pub fn register(
     if crate::parallel_space::active() {
         return crate::parallel_space::signer::register(exclude_credential_ids);
     }
+    if ceremony.in_recovery() && method == KeyMethod::Platform {
+        return Err(recovery_refuses_platform());
+    }
     // The scan method mints the key on a phone over caBLE. The choice labels the
     // key row either way; here it only decides which transport carries the
     // make-credential.
@@ -732,7 +798,7 @@ pub fn register(
         {
             return result;
         }
-        register_windows(ceremony.window, name, exclude_credential_ids, method)
+        register_windows(ceremony, name, exclude_credential_ids, method)
     }
     #[cfg(not(windows))]
     {
@@ -761,6 +827,14 @@ pub fn assert(
     if crate::parallel_space::active() {
         return crate::parallel_space::signer::assert(challenge, credential_id);
     }
+    // Recovery (D15): "This device" is the system's passkey API, which a
+    // domain that is gone cannot vouch for. The same passkey, synced to a
+    // phone, answers over caBLE through this app's own client.
+    let method = if ceremony.in_recovery() && method == KeyMethod::Platform {
+        KeyMethod::Hybrid
+    } else {
+        method
+    };
     // The scan method signs over caBLE, whether the phone offers what it holds
     // (sign-in, no credential id) or is pinned to one credential (recovery's
     // second signature, credential id known — the allow list keeps a multi-key
@@ -783,7 +857,7 @@ pub fn assert(
         {
             return result;
         }
-        assert_windows(ceremony.window, challenge, credential_id, method)
+        assert_windows(ceremony, challenge, credential_id, method)
     }
     #[cfg(not(windows))]
     {
@@ -825,9 +899,9 @@ fn register_ctap(
     let registration = ceremony::Client {
         cable: &mut cable,
         host: &host,
-        rp_id: RELYING_PARTY,
+        rp_id: ceremony.relying_party(),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &ceremony.origin(),
     }
     .register(name, exclude_credential_ids)
     .map_err(ceremony_failure)?;
@@ -874,9 +948,9 @@ fn assert_ctap(
     let assertion = ceremony::Client {
         cable: &mut cable,
         host: &host,
-        rp_id: RELYING_PARTY,
+        rp_id: ceremony.relying_party(),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &ceremony.origin(),
     }
     .assert(challenge, credential_id)
     .map_err(ceremony_failure)?;
@@ -950,9 +1024,9 @@ fn register_ccid(
     let registration = ceremony::Client {
         cable: &mut cable,
         host: &host,
-        rp_id: RELYING_PARTY,
+        rp_id: ceremony.relying_party(),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &ceremony.origin(),
     }
     .register(name, exclude_credential_ids)
     .map_err(ceremony_failure);
@@ -980,9 +1054,9 @@ fn assert_ccid(
     let assertion = ceremony::Client {
         cable: &mut cable,
         host: &host,
-        rp_id: RELYING_PARTY,
+        rp_id: ceremony.relying_party(),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &ceremony.origin(),
     }
     .assert(challenge, credential_id)
     .map_err(ceremony_failure);
@@ -1135,9 +1209,9 @@ fn register_hybrid(
     let outcome = ceremony::Client {
         cable: cable.as_mut(),
         host: &host,
-        rp_id: RELYING_PARTY,
+        rp_id: ceremony.relying_party(),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &ceremony.origin(),
     }
     .register(name, exclude_credential_ids);
     // See `assert_hybrid`: the card comes down on every exit, the goodbye only
@@ -1174,9 +1248,9 @@ fn assert_over(
     let outcome = ceremony::Client {
         cable,
         host: &host,
-        rp_id: RELYING_PARTY,
+        rp_id: ceremony.relying_party(),
         rp_name: RELYING_PARTY_NAME,
-        origin: ORIGIN,
+        origin: &ceremony.origin(),
     }
     .assert(challenge, credential_id);
     // The "check your phone" card comes down on EVERY exit. It used to come
@@ -1266,7 +1340,7 @@ fn open_for(credential_id: &str, ceremony: &Ceremony) -> Result<SecurityKey, Usb
     };
     SecurityKey::open_holding(
         &id,
-        RELYING_PARTY,
+        ceremony.relying_party(),
         &random(32),
         &nonces(),
         Some(&ceremony.touch),
@@ -1764,6 +1838,7 @@ mod tests {
             cancelled: Arc::new(|| false),
             trusted_signer: crate::executor::trusted_signer::Channel::new().0,
             window: 0,
+            rp_id: None,
         };
         // The card is up — the phone had announced a touch.
         (ceremony.touch)(Some(TouchRequest {
@@ -1987,6 +2062,7 @@ mod hardware_tests {
                 Some(0)
             }),
             window: 0,
+            rp_id: None,
         };
 
         let registration = register("Hardware test", &[], KeyMethod::SecurityKey, &ceremony)
@@ -2067,6 +2143,7 @@ mod hardware_tests {
             pin: Arc::new(|_| std::env::var("VELA_TEST_PIN").ok()),
             pick: Arc::new(|_| Some(0)),
             window: 0,
+            rp_id: None,
         };
 
         let first = register("Exclude test", &[], KeyMethod::SecurityKey, &ceremony)

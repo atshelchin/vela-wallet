@@ -67,6 +67,33 @@ pub fn line(page: &str, cx: &mut App) -> IntegrityLine {
     signer_integrity::line(page, crate::executor::now_ms() as u64)
 }
 
+/// Spec 110: SignThis's page line for a sheet now — the core's ruling on
+/// the last fetch-and-hash of `b/<H>/sign.html`, or "checking". "The check
+/// starts when the sheet opens": the first time a sheet (its `channel`)
+/// asks, a check is started in the background — or not, when a passed one
+/// is fresh — and its end redraws whoever read this. A failed check is not
+/// made again by itself: "Try again" ([`signthis_recheck`]) or the next
+/// sheet does. Never blocks.
+pub fn signthis_line(
+    channel: &crate::executor::trusted_signer::Channel,
+    cx: &mut App,
+) -> IntegrityLine {
+    let board = board(cx);
+    let _ = board.read(cx);
+    if channel.first_signthis_look() {
+        crate::executor::signthis::check_in_background(signer_integrity::announce);
+    }
+    crate::executor::signthis::admission()
+        .map_or_else(IntegrityLine::checking, |admission| admission.line)
+}
+
+/// "Try again" on SignThis's failed check.
+pub fn signthis_recheck(cx: &mut App) {
+    let board = board(cx);
+    let _ = board.read(cx);
+    crate::executor::signthis::recheck(signer_integrity::announce);
+}
+
 /// "Check again" on a refused line: forget the refusal, and check.
 pub fn recheck(page: &str, cx: &mut App) {
     signer_integrity::forget_refusal(page);

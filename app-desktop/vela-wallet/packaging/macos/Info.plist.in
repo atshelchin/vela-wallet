@@ -58,6 +58,12 @@
          The same scheme the phones already register. It is not exclusive: any
          app may claim it, which is why the callback carries a one-time token
          and the core still verifies the assertion itself. -->
+    <!-- Spec 110: SignThis answers on the app's own scheme, `signthis-vela`
+         (SignThis CHANNELS §1: `signthis-<app>://sign-result?r=…`, the app
+         tag `a=vela`). A website cannot register it; another app can, which
+         is why the core holds every answer to the request this app handed
+         over. `velawallet` stays: payment links, and the pages of wallets on
+         their own signing domain (spec 076). -->
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -65,6 +71,13 @@
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>velawallet</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleURLName</key>       <string>app.getvela.VelaWallet.signthis</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>signthis-vela</string>
             </array>
         </dict>
     </array>

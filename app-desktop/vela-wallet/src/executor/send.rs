@@ -39,7 +39,9 @@ use vela_core::app::send::{
     SendToken, SendTokenMeta, SendTxRecord,
 };
 use vela_core::app::{Account, KeyMethod};
-use vela_core::signing_venue::{KeyLabel, KeyRoute, VenueBlock};
+use vela_core::signing_venue::{
+    KeyLabel, KeyRoute, SignatureKind, SigningPlan, SigningRoute, VenueBlock,
+};
 use vela_core::user_op::WalletKey;
 
 use crate::diag::vlog;
@@ -100,6 +102,13 @@ pub struct SendContext {
     /// other. `None` for a record from before the sign-in key, whose every
     /// founding key may answer.
     pub key_route: Option<KeyRoute>,
+    /// Spec 110: this account signs through SignThis's web deployment (the
+    /// URL channel) — every `getvela.app` account while Recovery mode is off.
+    pub signthis: bool,
+    /// Spec 110 D14, D15: Recovery mode was on for this account's rpId when
+    /// the flow opened — it signs in Vela, from the full sheet, through this
+    /// app's own CTAP client for that rpId (`ceremony` is already set to it).
+    pub recovery_rp_id: Option<String>,
     /// The account's name: the page points the person at a passkey with it.
     pub account_name: Option<String>,
     /// The key row — 「确认方式 | {key}」 / "Confirm with | {key}" — the
@@ -120,12 +129,18 @@ pub struct SendContext {
 
 /// What the hand-off card (spec 102 D4) is about: the page this request is
 /// reviewed and signed on, the key it is confirmed with — and, when nothing
-/// on this device can reach the account's keys, why.
+/// on this device can reach the account's keys, why. Spec 110: or that it is
+/// signed on SignThis, behind the short sheet's one button.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Handoff {
-    /// The venue page; `None` exactly when [`Self::block`] is set.
+    /// The venue page; `None` when [`Self::block`] is set or the request
+    /// goes to SignThis.
     pub page: Option<String>,
     pub block: Option<VenueBlock>,
+    /// Spec 110: SignThis's web deployment signs. The sheet is the short
+    /// sheet (B11): what this does, the choices, what only the wallet knows,
+    /// and one button — no second card.
+    pub signthis: bool,
     /// The key it is confirmed with — the plan's `key_label`.
     pub key_label: KeyLabel,
 }
@@ -144,6 +159,16 @@ impl SendContext {
     /// again (founder, 2026-09-26). A record from before the sign-in key signs
     /// as it always did: the place its first key recorded when it was minted.
     pub fn new(account: &Account, ceremony: Ceremony) -> Self {
+        Self::with_recovery(
+            account,
+            ceremony,
+            crate::executor::preferences::recovery_mode().as_deref(),
+        )
+    }
+
+    /// [`Self::new`] with Recovery mode's stored value given (`None`: off)
+    /// rather than read — the one place the flow fixes it.
+    pub fn with_recovery(account: &Account, ceremony: Ceremony, recovery: Option<&str>) -> Self {
         let keys = user_op::key_set_of(account);
         let plan = account.signing_plan();
         let (key_method, pinned_credential) = plan
@@ -153,19 +178,16 @@ impl SendContext {
                 place_of(&route.method).map(|place| (place, Some(route.credential_id.clone())))
             })
             .unwrap_or_else(|| first_key_route(account, &keys));
-        // R7 — the one rule every surface routes by (owner, 2026-10-30):
-        // `signing_route`, for the wallet's own send (a batch). A site's
-        // transaction, batch, message or typed data follows the same venue
-        // (`venue_for`), so the dApp column that derives its context from
-        // this one routes them identically; only a key ceremony differs, and
-        // that never reaches a send.
-        let (venue_page, venue_block) = match vela_core::signing_venue::signing_route(
-            &plan,
-            vela_core::signing_venue::SignatureKind::Batch,
-        ) {
-            vela_core::signing_venue::SigningRoute::InVela => (None, None),
-            vela_core::signing_venue::SigningRoute::Page { url } => (Some(url), None),
-            vela_core::signing_venue::SigningRoute::Blocked { block } => (None, Some(block)),
+        // Spec 110 (R7's successor on this shell): the core's native route,
+        // for the wallet's own send (a batch). A site's transaction, batch,
+        // message or typed data, and a multisig execution, follow the same
+        // route, so the dApp column and the multisig executor that derive
+        // their context from this one route identically. Fixed here, when
+        // the flow opens: Recovery mode changed later applies to the next.
+        let venue = Venue::of(&route_with(&plan, SignatureKind::Batch, recovery));
+        let ceremony = match &venue.recovery_rp_id {
+            Some(rp_id) => ceremony.for_recovery(rp_id),
+            None => ceremony,
         };
         Self {
             keys,
@@ -173,8 +195,10 @@ impl SendContext {
             pinned_credential,
             ceremony,
             signing_started: Arc::new(AtomicBool::new(false)),
-            venue_page,
-            venue_block,
+            venue_page: venue.page,
+            venue_block: venue.block,
+            signthis: venue.signthis,
+            recovery_rp_id: venue.recovery_rp_id,
             key_route: plan.key,
             account_name: (!account.name.is_empty()).then(|| account.name.clone()),
             key_label: plan.key_label,
@@ -191,6 +215,7 @@ impl SendContext {
         handoff_of(
             self.venue_page.as_deref(),
             self.venue_block.as_ref(),
+            self.signthis,
             &self.key_label,
         )
     }
@@ -208,6 +233,8 @@ impl SendContext {
         signer_for(
             self.trusted_signer.chosen(),
             self.venue_block.as_ref(),
+            self.signthis,
+            self.recovery_rp_id.as_deref(),
             self.key_route.as_ref(),
             ask,
             &self.trusted_signer,
@@ -221,25 +248,100 @@ impl SendContext {
 pub fn handoff_of(
     page: Option<&str>,
     block: Option<&VenueBlock>,
+    signthis: bool,
     key_label: &KeyLabel,
 ) -> Option<Handoff> {
-    if page.is_none() && block.is_none() {
+    if page.is_none() && block.is_none() && !signthis {
         return None;
     }
     Some(Handoff {
-        page: page.filter(|_| block.is_none()).map(str::to_owned),
+        page: page
+            .filter(|_| block.is_none() && !signthis)
+            .map(str::to_owned),
         block: block.cloned(),
+        signthis: signthis && block.is_none(),
         key_label: key_label.clone(),
     })
 }
 
-/// The one rule every signing path routes by (spec 102 R1, R4): blocked ⇒
-/// nothing signs and the channel says why; a page venue ⇒ the page; else the
-/// native ceremony. `page` is the channel's own, so the screen and the
-/// executor read the same answer.
+/// Where a signature of `kind` by an account with `plan` goes on the
+/// desktop (spec 110): the core's native route
+/// (`signthis::recovery::signing_route_native`) — SignThis's web deployment
+/// for every `getvela.app` account, the account's own page (or its block)
+/// for a custom-domain one, and Recovery for the rpId Recovery mode is on
+/// for. Read when a flow opens, so the mode is fixed for that flow.
+///
+/// The parallel space (a developer build's fixed keyset, spec 032) keeps
+/// R7: its keys are no passkey SignThis can reach.
+#[must_use]
+pub fn route_of(plan: &SigningPlan, kind: SignatureKind) -> SigningRoute {
+    route_with(
+        plan,
+        kind,
+        crate::executor::preferences::recovery_mode().as_deref(),
+    )
+}
+
+/// [`route_of`] with Recovery mode's stored value given (`None`: off).
+#[must_use]
+pub fn route_with(plan: &SigningPlan, kind: SignatureKind, recovery: Option<&str>) -> SigningRoute {
+    #[cfg(feature = "dev-fixtures")]
+    if crate::parallel_space::active() {
+        return vela_core::signing_venue::signing_route(plan, kind);
+    }
+    vela_core::signthis::recovery::signing_route_native(plan, kind, recovery)
+}
+
+/// A route, as the contexts hold it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Venue {
+    pub page: Option<String>,
+    pub block: Option<VenueBlock>,
+    pub signthis: bool,
+    pub recovery_rp_id: Option<String>,
+}
+
+impl Venue {
+    #[must_use]
+    pub fn of(route: &SigningRoute) -> Self {
+        match route {
+            SigningRoute::InVela => Self::default(),
+            SigningRoute::Page { url } => Self {
+                page: Some(url.clone()),
+                ..Self::default()
+            },
+            SigningRoute::Blocked { block } => Self {
+                block: Some(block.clone()),
+                ..Self::default()
+            },
+            SigningRoute::SignThis { .. } => Self {
+                signthis: true,
+                ..Self::default()
+            },
+            SigningRoute::Recovery { rp_id } => Self {
+                recovery_rp_id: Some(rp_id.clone()),
+                ..Self::default()
+            },
+        }
+    }
+}
+
+/// The one rule every signing path routes by (spec 102 R1, R4; spec 110):
+/// blocked ⇒ nothing signs and the channel says why; a page venue ⇒ the
+/// page; SignThis ⇒ SignThis's web deployment; Recovery ⇒ this app's own
+/// passkey prompt for the recovery rpId, its answer held to it by the core;
+/// else the native ceremony (a developer build's parallel space, or an
+/// account the core leaves in Vela). `page` is the channel's own, so the
+/// screen and the executor read the same answer.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the route's four facts, and what each signer needs"
+)]
 pub fn signer_for<'a>(
     page: Option<String>,
     block: Option<&'a VenueBlock>,
+    signthis: bool,
+    recovery_rp_id: Option<&'a str>,
     key_route: Option<&'a KeyRoute>,
     ask: &'a Ask,
     channel: &'a trusted_signer::Channel,
@@ -247,6 +349,19 @@ pub fn signer_for<'a>(
 ) -> Signer<'a> {
     if let Some(block) = block {
         return Signer::Unreachable { block };
+    }
+    if signthis {
+        return Signer::SignThis {
+            ask,
+            channel,
+            key_route,
+        };
+    }
+    if let Some(rp_id) = recovery_rp_id {
+        return Signer::Recovery {
+            sign: native,
+            rp_id,
+        };
     }
     match page {
         Some(page) => Signer::TrustedPage {
@@ -1186,32 +1301,82 @@ mod tests {
         assert_eq!(route.hints, ["hybrid"]);
     }
 
-    /// Spec 102 R4: an account whose venue is a trusted page signs every
-    /// transaction and message there — the venue, not the key, decides — and
-    /// its key route tells the page which key.
+    /// Spec 110: a `getvela.app` account signs through SignThis whatever its
+    /// stored venue — the official page of spec 076 or Vela's own sheet —
+    /// and its key route tells SignThis which key. Nothing is signed in Vela
+    /// and no spec 076 page is opened for it.
     #[test]
-    fn a_page_venue_signs_on_its_page() {
+    fn a_getvela_app_account_signs_through_signthis_whatever_its_stored_venue() {
         let mut on_page = signed_in(account("internal", 2), "cred1", KeyMethod::Platform);
-        on_page.signing_venue = SigningVenue::official();
-        let ctx = SendContext::new(&on_page, ceremony());
-        ctx.follow_venue();
-        assert_eq!(
-            ctx.trusted_signer.chosen().as_deref(),
-            Some(vela_core::trusted_signer::DEFAULT_SIGNER_URL)
-        );
-        assert_eq!(
-            ctx.key_route
-                .as_ref()
-                .map(|route| route.credential_id.as_str()),
-            Some("cred1")
-        );
-        assert_eq!(ctx.account_name.as_deref(), Some("Wallet"));
+        for venue in [SigningVenue::official(), SigningVenue::InVela] {
+            on_page.signing_venue = venue.clone();
+            let ctx = SendContext::new(&on_page, ceremony());
+            ctx.follow_venue();
+            assert!(ctx.signthis, "{venue:?}");
+            assert_eq!(ctx.trusted_signer.chosen(), None, "{venue:?}");
+            assert_eq!(ctx.venue_block, None);
+            assert_eq!(ctx.recovery_rp_id, None);
+            assert_eq!(
+                ctx.ceremony.rp_id, None,
+                "no recovery rpId with the mode off"
+            );
+            assert_eq!(
+                ctx.key_route
+                    .as_ref()
+                    .map(|route| route.credential_id.as_str()),
+                Some("cred1")
+            );
+            assert_eq!(ctx.account_name.as_deref(), Some("Wallet"));
+            let handoff = ctx
+                .handoff()
+                .unwrap_or_else(|| unreachable!("the short sheet"));
+            assert!(handoff.signthis && handoff.page.is_none() && handoff.block.is_none());
+        }
+    }
 
-        // The same account, its venue changed back: in Vela, no page.
-        on_page.signing_venue = SigningVenue::InVela;
-        let ctx = SendContext::new(&on_page, ceremony());
-        ctx.follow_venue();
-        assert_eq!(ctx.trusted_signer.chosen(), None);
+    /// Spec 110 D14, D15: Recovery mode on for the account's rpId signs in
+    /// Vela, through this app's own client for that rpId; on for another
+    /// rpId, the account keeps SignThis. A custom-domain account keeps its
+    /// own page either way (R7).
+    #[test]
+    fn recovery_mode_routes_only_its_own_rp_ids_accounts_into_vela() {
+        let on_vela = signed_in(account("internal", 1), "cred0", KeyMethod::SecurityKey);
+        let ctx = SendContext::with_recovery(&on_vela, ceremony(), Some("getvela.app"));
+        assert!(!ctx.signthis);
+        assert_eq!(ctx.recovery_rp_id.as_deref(), Some("getvela.app"));
+        assert_eq!(ctx.ceremony.rp_id.as_deref(), Some("getvela.app"));
+        assert_eq!(ctx.ceremony.relying_party(), "getvela.app");
+        assert_eq!(ctx.handoff(), None, "the full sheet");
+
+        let ctx = SendContext::with_recovery(&on_vela, ceremony(), Some("sign.example.org"));
+        assert!(
+            ctx.signthis,
+            "another rpId's recovery leaves this account on SignThis"
+        );
+        assert_eq!(ctx.recovery_rp_id, None);
+
+        // Anything stored that is not a domain is off.
+        for off in [
+            Some("on"),
+            Some("GetVela.app"),
+            Some("https://getvela.app"),
+            None,
+        ] {
+            let ctx = SendContext::with_recovery(&on_vela, ceremony(), off);
+            assert!(ctx.signthis, "{off:?}");
+            assert_eq!(ctx.recovery_rp_id, None, "{off:?}");
+        }
+
+        let mut custom = on_vela.clone();
+        custom.signing_domain = "sign.example.com".to_owned();
+        custom.signing_venue = SigningVenue::page("https://sign.example.com/")
+            .unwrap_or_else(|| unreachable!("a page"));
+        let ctx = SendContext::with_recovery(&custom, ceremony(), Some("getvela.app"));
+        assert!(!ctx.signthis);
+        assert_eq!(ctx.venue_page.as_deref(), Some("https://sign.example.com/"));
+        let ctx = SendContext::with_recovery(&custom, ceremony(), Some("sign.example.com"));
+        assert_eq!(ctx.recovery_rp_id.as_deref(), Some("sign.example.com"));
+        assert_eq!(ctx.venue_page, None);
     }
 
     /// A record from before the sign-in key, or one naming a key the wallet

@@ -776,10 +776,12 @@ fn the_page_creates_a_key_and_then_signs_in_with_it() {
         exclude_credential_ids: vec![],
         method: KeyMethod::Platform,
         page: Some(rig.page.clone()),
+        rp_id: None,
     };
     let sign_in = ShellOperation::AuthenticatePasskey {
         method: KeyMethod::Platform,
         page: Some(rig.page.clone()),
+        rp_id: None,
     };
     let registry = vela_core::service_defaults::PASSKEY_INDEX_URL;
 

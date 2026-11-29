@@ -61,6 +61,13 @@ pub(crate) struct MultisigUi {
     pub copied: bool,
     /// "Copied" under the outside-wallet link, until the next sheet.
     pub outside_copied: bool,
+    /// Spec 110: the sheet is whole — its technical details open — for a
+    /// member whose key is outside SignThis: no member here can act and one
+    /// outside can (set where the foot reads the core's split each frame).
+    pub outside_only: bool,
+    /// Spec 110: "Sign with another wallet" was pressed on this sheet — the
+    /// person compares the hashes their wallet shows, so they are open.
+    pub signing_outside: bool,
     /// r10 S4: the link the sheet's foot offers as its main press (what this
     /// person can do next, once their own members have acted) — the
     /// section above then does not offer it a second time.
@@ -447,6 +454,18 @@ impl WalletPage {
                     self.browser_go(go, cx);
                 }
             }
+            // The open signing request's confirm, as the person presses it
+            // (`{"page":"approve_request"}`) — spec 110's live proof: on
+            // SignThis it is the short sheet's one button.
+            Some("approve_request") => {
+                #[cfg(not(target_os = "linux"))]
+                if let Some(host) = self.signing_host.clone() {
+                    // `"anyway": true`: the press held to its end on a request
+                    // the core asks "… anyway" of (R22).
+                    let anyway = ask.get("anyway").and_then(Value::as_bool) == Some(true);
+                    host.update(cx, |host, cx| host.approve(anyway, cx));
+                }
+            }
             // The open connection request's Connect, as the person presses
             // it (`{"page":"consent"}`).
             Some("consent") => {
@@ -574,6 +593,8 @@ impl WalletPage {
         self.multisig.tech = false;
         self.multisig.copied = false;
         self.multisig.outside_copied = false;
+        self.multisig.outside_only = false;
+        self.multisig.signing_outside = false;
         self.multisig.rejecting = false;
         self.multisig.scroll = crate::ui::SmoothScroll::new();
         self.account_switcher = false;
@@ -2787,9 +2808,12 @@ impl WalletPage {
         // (r7-8 — never as if this device's member signed elsewhere). Once
         // this device's own members have acted it is not the main press —
         // asking the others is (r10 S4) — but still a way, quietly.
-        let outside = matches!(plan.kind, FootKind::Nothing)
-            && !crate::multisig::sheet::outside_members(view.signers.get(&key), &|_| false)
-                .is_empty();
+        let outside_members =
+            !crate::multisig::sheet::outside_members(view.signers.get(&key), &|_| false).is_empty();
+        let outside = matches!(plan.kind, FootKind::Nothing) && outside_members;
+        // Spec 110 (the web's `fullSheet`): no member here can act and one
+        // outside can — the hashes that member's wallet shows are open.
+        self.multisig.outside_only = plan.actor.is_none() && outside_members;
         // §41 (P2-5): a quiet link is a plain press — never an "… anyway";
         // an "… anyway" review is asked through the held press below.
         if outside && next_is_asking && !door.anyway {
@@ -2803,6 +2827,7 @@ impl WalletPage {
                     words::t(&loc, "external.signWithWallet").into(),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    this.multisig.signing_outside = true;
                     let host = this.ms_host(cx);
                     let hash = hash.clone();
                     host.update(cx, |host, cx| {
@@ -2999,6 +3024,7 @@ impl WalletPage {
             &hold_words,
             theme,
             cx.listener(move |this, _, _, cx| {
+                this.multisig.signing_outside = true;
                 let host = this.ms_host(cx);
                 let hash = hash.clone();
                 host.update(cx, |host, cx| {
@@ -3508,8 +3534,14 @@ impl WalletPage {
             }
         }
 
-        // The technical details: the SafeTx as signed and its hashes.
-        let open = self.multisig.tech;
+        // The technical details: the SafeTx as signed and its hashes —
+        // behind one closed line (spec 110), open for a member whose key is
+        // outside SignThis (they compare the hashes their device shows) and
+        // in Recovery mode, where signing stays in Vela.
+        let open = self.multisig.tech
+            || self.multisig.outside_only
+            || self.multisig.signing_outside
+            || crate::executor::preferences::recovery_mode().is_some();
         col = col.child(
             text_action(
                 "ms-tech",

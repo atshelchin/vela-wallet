@@ -19,6 +19,11 @@ use std::path::{Path, PathBuf};
 /// screen)`.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
+        "onboarding.rs",
+        "view: create {:?}",
+        "developer script (VELA_ONBOARD_SCRIPT, dev-fixtures only): its own log file, never the screen",
+    ),
+    (
         "sandbox_probe.rs",
         "ERROR {error:?}",
         "developer probe (VELA_SANDBOX_PROBE): stderr only, compiled out of the store build",

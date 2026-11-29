@@ -1028,13 +1028,18 @@ fn method_picker(host: &FlowHost<'_>) -> Div {
     let on_page = host.view.signing_page.is_some()
         && vela_core::signing_venue::locked_to_page(&host.view.signing_domain);
     let entry = |method: KeyMethod| {
-        let here = crate::hardware::place_available(method, on_page);
-        let available = here && host.view.add_methods.contains(&method);
-        let (title_key, _) = crate::hardware::method_words(method);
-        let body = if here {
-            crate::hardware::method_line(loc, method, crate::hardware::Chooser::Create)
+        // Spec 110: refused in Recovery mode ("This device"), open on
+        // SignThis — the flow's own mode once its first key is made.
+        let refusal = if host.view.recovery_rp_id.is_some() {
+            crate::hardware::place_refusal(method, on_page, true, false)
         } else {
-            loc.t("onboarding.create.securityKeyRequiredBody")
+            crate::hardware::place_refusal_now(method, on_page)
+        };
+        let available = refusal.is_none() && host.view.add_methods.contains(&method);
+        let (title_key, _) = crate::hardware::method_words(method);
+        let body = match refusal {
+            None => crate::hardware::method_line(loc, method, crate::hardware::Chooser::Create),
+            Some(key) => loc.t(key),
         };
         let sink = host.sink.clone();
         let event = if available {
@@ -1518,6 +1523,8 @@ mod tests {
 
     fn view(stage: CreateStage, busy: bool, status: Option<StatusKey>) -> CreateView {
         CreateView {
+            keys_only_outside: false,
+            recovery_rp_id: None,
             can_cancel: false,
             name_bytes: 0,
             name_limit: u32::try_from(vela_core::app::MAX_USER_NAME_BYTES).unwrap_or(u32::MAX),

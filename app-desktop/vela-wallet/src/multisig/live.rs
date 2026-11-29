@@ -21,7 +21,7 @@ use vela_core::app::multisig_shell::{
 };
 use vela_core::app::{Account, FailureKind, KeyMethod};
 use vela_core::multisig_review::SimCall;
-use vela_core::signing_venue::{SignatureKind, SigningRoute, signing_route};
+use vela_core::signing_venue::{SignatureKind, SigningRoute};
 
 use super::shell::{Deps, HttpFailure, HttpReply, RecipientFacts, RpcReply};
 use crate::core_host::CoreHost;
@@ -340,6 +340,81 @@ impl Live {
                 .detail(),
             },
         }
+    }
+
+    /// Spec 110: a member's approval on SignThis — the core's request (the
+    /// member's `SafeMessage` over the `SafeTx`, every field on the page)
+    /// over exactly `challenge`, the approval bytes the machine computed, and
+    /// its answer accepted only by the core's rules, by one of the member's
+    /// keys. The machine then reads the assertion as it reads its own.
+    fn approve_on_signthis(
+        &self,
+        account: &Account,
+        chain_id: u64,
+        purpose: (&str, Option<&str>, &vela_core::multisig::SafeTx),
+        challenge: &str,
+    ) -> Res {
+        let (multisig, name, tx) = purpose;
+        let Some(digest) = bytes(challenge) else {
+            return Res::PasskeyFailed {
+                detail: ShellFailure::Unknown {
+                    message: "the challenge is not hex".to_owned(),
+                }
+                .detail(),
+            };
+        };
+        let plan = account.signing_plan();
+        let keys = allowed_keys(account, plan.key.as_ref());
+        let credential_ids: Vec<String> = keys.iter().map(|k| k.credential_id.clone()).collect();
+        let input = vela_core::trusted_signer::approval::ApprovalInput {
+            chain_id,
+            chain_name: None,
+            native_symbol: None,
+            multisig,
+            multisig_name: name,
+            tx,
+            member: &account.address,
+            member_name: Some(account.name.as_str()).filter(|n| !n.is_empty()),
+            credential_ids_hex: &credential_ids,
+            key_route: plan.key.as_ref(),
+            anyway: false,
+            owners: &[],
+            threshold: None,
+        };
+        let answered = crate::executor::signthis::approve(&input, &digest, &keys, &self.trusted);
+        signthis_res(answered)
+    }
+
+    /// Spec 110: a member's owner proof (`vela_multisigCreate`) on SignThis —
+    /// `keccak256` over the packed sponsor challenge the core reads from the
+    /// params, over exactly `challenge`.
+    fn prove_on_signthis(
+        &self,
+        account: &Account,
+        chain_id: u64,
+        challenge: &[u8],
+        params: &Value,
+    ) -> Res {
+        let plan = account.signing_plan();
+        let keys = allowed_keys(account, plan.key.as_ref());
+        let credential_ids: Vec<String> = keys.iter().map(|k| k.credential_id.clone()).collect();
+        let input = vela_core::trusted_signer::RequestInput {
+            method: vela_core::signing_venue::MULTISIG_CREATE_METHOD,
+            params: params.clone(),
+            origin: "",
+            chain_id,
+            chain_name: None,
+            native_symbol: None,
+            account: &account.address,
+            account_name: Some(account.name.as_str()).filter(|n| !n.is_empty()),
+            credential_ids_hex: &credential_ids,
+            key_route: plan.key.as_ref(),
+            user_op: None,
+            calls: &[],
+            origin_seen_by_browser: false,
+        };
+        let answered = crate::executor::signthis::sign(&input, challenge, &keys, &self.trusted);
+        signthis_res(answered)
     }
 
     /// §16: a member's owner proof on its trusted page. The page is handed the
@@ -868,7 +943,7 @@ impl Deps for Live {
             threshold,
         } = purpose
         {
-            match signing_route(&account.signing_plan(), SignatureKind::MultisigApproval) {
+            match route_of(&account.signing_plan(), SignatureKind::MultisigApproval) {
                 SigningRoute::Blocked { block } => {
                     return Res::PasskeyFailed {
                         detail: ShellFailure::VenueBlocked {
@@ -886,7 +961,17 @@ impl Deps for Live {
                         (owners, *threshold),
                     );
                 }
-                SigningRoute::InVela => {}
+                // Spec 110: the member's `SafeMessage` over the `SafeTx`, on
+                // SignThis, over exactly the challenge the machine computed.
+                SigningRoute::SignThis { .. } => {
+                    return self.approve_on_signthis(
+                        &account,
+                        chain_id,
+                        (multisig, name.as_deref(), tx),
+                        challenge,
+                    );
+                }
+                SigningRoute::InVela | SigningRoute::Recovery { .. } => {}
             }
         }
         let Some(challenge) = bytes(challenge) else {
@@ -902,7 +987,7 @@ impl Deps for Live {
         // account's own page, handed the core's params (the genesis) — never
         // signed in Vela behind a page that holds the keys.
         if let PasskeyPurpose::Record { params, .. } = purpose {
-            match signing_route(&account.signing_plan(), SignatureKind::KeyCeremony) {
+            match route_of(&account.signing_plan(), SignatureKind::KeyCeremony) {
                 SigningRoute::Blocked { block } => {
                     return Res::PasskeyFailed {
                         detail: ShellFailure::VenueBlocked {
@@ -914,17 +999,48 @@ impl Deps for Live {
                 SigningRoute::Page { url } => {
                     return self.prove_on_page(&account, &url, chain_id, &challenge, params);
                 }
-                SigningRoute::InVela => {}
+                SigningRoute::SignThis { .. } => {
+                    return self.prove_on_signthis(&account, chain_id, &challenge, params);
+                }
+                SigningRoute::InVela | SigningRoute::Recovery { .. } => {}
             }
         }
+        // In Vela: Recovery mode (D14, D15) — `ctx.ceremony` is set to its
+        // rpId and the answer is held to it by the core — or a developer
+        // build's parallel space. A `getvela.app` account with the mode off
+        // never reaches here: it went to SignThis above.
         let ctx = crate::executor::send::SendContext::new(&account, self.ceremony.clone());
+        if !ctx.signthis && ctx.recovery_rp_id.is_none() && !parallel_space() {
+            return Res::PasskeyFailed {
+                detail: ShellFailure::Unknown {
+                    message: "this account does not sign in Vela".to_owned(),
+                }
+                .detail(),
+            };
+        }
+        if ctx.signthis {
+            // A purpose this build has no SignThis request for is refused,
+            // never signed here (spec 110: "it never falls back to its own
+            // sheet").
+            return Res::PasskeyFailed {
+                detail: ShellFailure::Unknown {
+                    message: "SignThis has no request for this".to_owned(),
+                }
+                .detail(),
+            };
+        }
         let method: KeyMethod = ctx.key_method;
-        match passkey::assert(
+        let answered = passkey::assert(
             &challenge,
             ctx.pinned_credential.as_deref(),
             method,
-            &self.ceremony,
-        ) {
+            &ctx.ceremony,
+        )
+        .and_then(|assertion| match ctx.recovery_rp_id.as_deref() {
+            Some(rp_id) => own_answer(rp_id, &challenge, &ctx.keys, assertion),
+            None => Ok(assertion),
+        });
+        match answered {
             Ok(assertion) => Res::Asserted {
                 credential_id: assertion.credential_id,
                 authenticator_data: hex0x(&assertion.authenticator_data_hex),
@@ -1031,6 +1147,96 @@ impl Deps for Live {
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned));
         Some((status, answer.tx_hash))
+    }
+}
+
+/// Spec 110: where this account's signature of `kind` goes on the desktop
+/// — the one route every signing path reads (`send::route_of`).
+fn route_of(plan: &vela_core::signing_venue::SigningPlan, kind: SignatureKind) -> SigningRoute {
+    crate::executor::send::route_of(plan, kind)
+}
+
+/// A developer build's parallel space: the fixed keyset signs, in Vela.
+fn parallel_space() -> bool {
+    #[cfg(feature = "dev-fixtures")]
+    {
+        crate::parallel_space::active()
+    }
+    #[cfg(not(feature = "dev-fixtures"))]
+    {
+        false
+    }
+}
+
+/// The account's keys a signature may be by: the route's one key when it
+/// names one (R5), every founding key otherwise.
+fn allowed_keys(
+    account: &Account,
+    route: Option<&vela_core::signing_venue::KeyRoute>,
+) -> Vec<vela_core::user_op::WalletKey> {
+    let keys = user_op::key_set_of(account);
+    match route {
+        Some(route) => keys
+            .into_iter()
+            .filter(|key| key.credential_id.eq_ignore_ascii_case(&route.credential_id))
+            .collect(),
+        None => keys,
+    }
+}
+
+/// D14, D15: this app's own assertion in Recovery mode, taken only when the
+/// core holds it to the recovery rpId, the origin this app's client writes,
+/// exactly `challenge`, and one of the account's keys.
+fn own_answer(
+    rp_id: &str,
+    challenge: &[u8],
+    keys: &[vela_core::user_op::WalletKey],
+    assertion: vela_core::app::Assertion,
+) -> Result<vela_core::app::Assertion, passkey::PasskeyFailure> {
+    let hex = |text: &str| vela_core::primitives::from_hex(text).unwrap_or_default();
+    let (auth, client, signature) = (
+        hex(&assertion.authenticator_data_hex),
+        hex(&assertion.client_data_json_hex),
+        hex(&assertion.signature_der_hex),
+    );
+    vela_core::signthis::recovery::accept_own(
+        rp_id,
+        &format!("https://{rp_id}"),
+        challenge,
+        keys,
+        &vela_core::signthis::recovery::OwnAnswer {
+            credential_id_hex: &assertion.credential_id,
+            authenticator_data: &auth,
+            client_data_json: &client,
+            signature_der: &signature,
+        },
+    )
+    .map(|_| assertion)
+    .map_err(|error| {
+        passkey::PasskeyFailure::other(format!("the passkey's answer was not taken: {error}"))
+    })
+}
+
+/// A SignThis approval or proof, as the machine reads an assertion — or the
+/// failure, in the page's wire words.
+fn signthis_res(answered: Result<vela_core::app::Assertion, trusted_signer::PageEnd>) -> Res {
+    match answered {
+        Ok(assertion) => Res::Asserted {
+            credential_id: assertion.credential_id,
+            authenticator_data: hex0x(&assertion.authenticator_data_hex),
+            client_data_json: hex0x(&assertion.client_data_json_hex),
+            signature: hex0x(&assertion.signature_der_hex),
+        },
+        Err(trusted_signer::PageEnd::Passkey(failure)) => passkey_result(&failure),
+        Err(trusted_signer::PageEnd::Declined) => Res::PasskeyFailed {
+            detail: ShellFailure::PageDeclined.detail(),
+        },
+        Err(trusted_signer::PageEnd::Failed(failure)) => Res::PasskeyFailed {
+            detail: ShellFailure::PageApproval {
+                failure: page_failure_word(failure),
+            }
+            .detail(),
+        },
     }
 }
 

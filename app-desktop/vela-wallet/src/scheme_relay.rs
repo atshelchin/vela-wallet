@@ -1,7 +1,9 @@
-//! The Trusted Signer's answer, handed to the wallet that is already running
-//! (spec 076).
+//! A signing page's answer, handed to the wallet that is already running
+//! (spec 076; spec 110).
 //!
-//! The signer page answers by navigating to `velawallet://sign-result?…`. macOS
+//! SignThis answers by navigating to `signthis-vela://sign-result?r=…` (spec
+//! 110, the URL channel), a custom-domain wallet's own page to
+//! `velawallet://sign-result?…` (spec 076). Both take the same road: macOS
 //! delivers that as an Apple Event to the running app. Windows does not: the
 //! scheme's registry key (`installer/VelaWallet.iss`) starts
 //! `VelaWallet.exe "%1"`, a SECOND process, and the request that answer belongs
@@ -13,7 +15,9 @@
 //!
 //! So the first process owns a named pipe, and the second, when it was started
 //! with a callback, writes the URL into it and exits before drawing anything.
-//! What arrives goes to `trusted_signer::deliver_callback`, exactly as a
+//! What arrives goes to `open_link::deliver` (SignThis's answer to
+//! `signthis::deliver_link`, the page's to `trusted_signer::deliver_callback`),
+//! exactly as a
 //! cold-start argument or a macOS event does: the pipe decides nothing about
 //! the answer — whether it is one, and whose, stay the core's.
 //!
@@ -31,9 +35,11 @@
 //!   process hands its URL only to a server in its own session, and connects
 //!   at `SECURITY_IDENTIFICATION` so that server cannot act as it.
 //!
-//! None of that is what keeps a forged answer out: the scheme itself is not
-//! exclusive — any app may register `velawallet` — which is why the callback
-//! carries a one-time token and the core verifies the assertion itself.
+//! None of that is what keeps a forged answer out: neither scheme is
+//! exclusive — any app may register `velawallet` or `signthis-vela` — which
+//! is why the core verifies every answer itself (SignThis's against the
+//! request this app handed over, by its id and hash; the page's by its
+//! one-time token too).
 //!
 //! ## Linux
 //!

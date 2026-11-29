@@ -776,6 +776,13 @@ pub struct WalletPage {
     settings_page: SettingsPage,
     /// The centred dialog over the settings section, when one is open.
     settings_dialog: Option<SettingsDialog>,
+    /// Spec 110 D14, D15: Settings → Security → Recovery mode, being turned
+    /// on — the one screen that says what it means, with the rpId it signs
+    /// for (`getvela.app` unless the person types another).
+    recovery_draft: Option<crate::recovery_mark::Draft>,
+    /// `VELA_RECOVERY_DRAFT` (developer builds): the screen to open with
+    /// this text typed, on the first frame that has a focus handle to give it.
+    recovery_draft_pin: Option<String>,
     /// An erase ran and these keys survived (spec 081 FR-017).
     ///
     /// `Some(empty)` never happens: an empty survivor list IS the success, and
@@ -1685,6 +1692,12 @@ impl WalletPage {
         {
             self.settings_page = page;
         }
+        // `VELA_RECOVERY_DRAFT=<text>`: Settings → Security with Recovery
+        // mode's one screen up and that rpId typed — refused, as "Turn on"
+        // would refuse it, when the core does not read it as a domain.
+        if let Some(text) = crate::dev_env::var!("VELA_RECOVERY_DRAFT") {
+            self.recovery_draft_pin = Some(text);
+        }
         // `VELA_SIGNING_RENAME=<url>`: Signing pages with that saved page's
         // name field open — a rename is a click a screenshot pass cannot make.
         if let Some(url) = crate::dev_env::var!("VELA_SIGNING_RENAME") {
@@ -2078,6 +2091,8 @@ impl WalletPage {
             signing_advanced_open: false,
             settings_page: SettingsPage::Account,
             settings_dialog: None,
+            recovery_draft: None,
+            recovery_draft_pin: None,
             erase_failed: None,
             erase_ack: false,
             settings_expanded_network: None,
@@ -7724,6 +7739,7 @@ impl WalletPage {
             let key = channel
                 .ceremony_key()
                 .map(|key| signing_trusted_signer::KeyRow::of(&self.loc, &key));
+            let signthis = channel.signthis();
             let (reopen, cancel) = (Arc::clone(&channel), channel);
             signing_trusted_signer::waiting_card(
                 theme,
@@ -7732,6 +7748,7 @@ impl WalletPage {
                 heading,
                 key.as_ref(),
                 unreachable,
+                signthis,
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| reopen.reopen(),
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| cancel.cancel(),
             )
@@ -7741,7 +7758,24 @@ impl WalletPage {
                 &self.loc,
                 refusal,
                 channel.not_opened().as_ref(),
+                channel.signthis(),
             );
+            // Spec 110 D14: SignThis has really failed (the core's rule over
+            // this run's tries) — one line and the way to the setting.
+            let reminder = (channel.signthis()
+                && refusal == crate::executor::trusted_signer::Refusal::NotOpened
+                && crate::executor::signthis::reminder().is_due())
+            .then(|| {
+                let read = Arc::clone(&channel);
+                signing_trusted_signer::Reminder {
+                    line: self.loc.t("componentsUi.signing.signthis.reminder"),
+                    open: self.loc.t("componentsUi.signing.signthis.modeTitle"),
+                    on_open: Box::new(cx.listener(move |page, _: &gpui::ClickEvent, _, cx| {
+                        read.forget();
+                        page.open_recovery_settings(cx);
+                    })),
+                }
+            });
             // A self-hosted page asking about its build is answered here:
             // stored on that page and checked again, and the card goes —
             // the next attempt opens it.
@@ -7759,9 +7793,16 @@ impl WalletPage {
                 theme,
                 &mut self.icons,
                 &self.loc,
-                self.loc.t(channel.title_key()),
+                // SignThis's endings: its name over the sentence — the wait's
+                // title ("Waiting for SignThis…") is over.
+                if channel.signthis() {
+                    SharedString::from("SignThis")
+                } else {
+                    self.loc.t(channel.title_key())
+                },
                 said,
                 on_trust,
+                reminder,
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| channel.forget(),
             )
         };
@@ -8252,7 +8293,12 @@ impl WalletPage {
                             flow_fixtures::FlowBody::FeeToken(flows_live::fee_token(&inputs))
                         }
                         FlowPanel::Dsd3 => {
-                            let confirm = flows_live::send_confirm(&inputs);
+                            let mut confirm = flows_live::send_confirm(&inputs);
+                            confirm.recovery_line = self
+                                .send_host
+                                .as_ref()
+                                .and_then(|host| host.read(cx).recovery_rp_id())
+                                .map(|_| self.loc.t("componentsUi.signing.signthis.recoveryOn"));
                             // Spec 102 D4: the account reviews and signs on
                             // its trusted page — the confirm hands off.
                             let handoff = self
@@ -8261,10 +8307,19 @@ impl WalletPage {
                                 .and_then(|host| host.read(cx).handoff());
                             let confirm = match handoff {
                                 Some(handoff) => {
-                                    let line = handoff
-                                        .page
-                                        .as_deref()
-                                        .map(|page| crate::signing::integrity::line(page, cx));
+                                    // Spec 110: SignThis's page, checked when
+                                    // the confirm opened.
+                                    let line = if handoff.signthis {
+                                        self.send_host.as_ref().map(|host| {
+                                            let channel = host.read(cx).trusted_signer();
+                                            crate::signing::integrity::signthis_line(&channel, cx)
+                                        })
+                                    } else {
+                                        handoff
+                                            .page
+                                            .as_deref()
+                                            .map(|page| crate::signing::integrity::line(page, cx))
+                                    };
                                     flows_live::with_handoff(
                                         confirm,
                                         signing_trusted_signer::handoff_model(
@@ -9102,6 +9157,18 @@ impl WalletPage {
                     // The confirm's fee line, when its failure answers a tap
                     // (PR 2 polish): the form row's own tap.
                     actions.open_fee_token = Some(send_fee_tap(host.clone(), cx));
+                    // Spec 110: SignThis's "Try again" on a failed check.
+                    if host
+                        .read(cx)
+                        .handoff()
+                        .is_some_and(|handoff| handoff.signthis)
+                    {
+                        actions.handoff_recheck = Some(Box::new(
+                            |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                                crate::signing::integrity::signthis_recheck(cx);
+                            },
+                        ));
+                    }
                     // Spec 102: the hand-off's own two actions, on its page.
                     if let Some(page) = send.handoff_page.clone() {
                         let again = page.clone();
@@ -10347,7 +10414,7 @@ impl WalletPage {
             SettingsPage::Account => self.settings_account(theme, window, cx),
             SettingsPage::Appearance => self.settings_appearance(theme, cx),
             SettingsPage::Localization => self.settings_localization(theme, cx),
-            SettingsPage::Security => self.settings_security(theme, cx),
+            SettingsPage::Security => self.settings_security(theme, window, cx),
             SettingsPage::Networks => self.settings_networks(theme, window, cx),
             SettingsPage::Endpoints => self.settings_endpoints(theme, window, cx),
             SettingsPage::Agent => self.settings_agent(theme, window, cx),
@@ -13172,13 +13239,11 @@ impl WalletPage {
     /// until the person turns it on (the core's `prefs::refuse_blind_signing`).
     /// On, every "… anyway" — the dApp sheet's confirm, a multisig review's
     /// door — is refused instead of signed through the hold.
-    fn settings_security(&mut self, theme: &Theme, _cx: &mut Context<Self>) -> Div {
+    fn settings_security(&mut self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let on = crate::executor::preferences::refuse_blind_signing();
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(crate::settings::components::toggle_row(
+        let recovery = self.recovery_mode_row(theme, window, cx);
+        div().flex().flex_col().gap(px(16.)).child(recovery).child(
+            crate::settings::components::toggle_row(
                 "settings-refuse-blind",
                 theme,
                 self.settings.refuse_blind_title.clone(),
@@ -13190,7 +13255,128 @@ impl WalletPage {
                     );
                     window.refresh();
                 },
-            ))
+            ),
+        )
+    }
+
+    /// Spec 110 D14, D15: Settings → Security → Recovery mode. Off by
+    /// default. Turning it on shows one screen that says what it means and
+    /// asks once, with the rpId (`getvela.app` unless the person sets
+    /// another; the core checks it is a domain). On, it says which rpId it
+    /// signs for; turning it off is one press. Nothing else opens or closes it.
+    fn recovery_mode_row(&mut self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
+        if let Some(text) = self.recovery_draft_pin.take() {
+            let mut draft = crate::recovery_mark::Draft::new(cx.focus_handle());
+            draft.refused = vela_core::prefs::recovery_rp_id(&text).is_err();
+            draft.text = text;
+            self.recovery_draft = Some(draft);
+        }
+        let mode = crate::executor::preferences::recovery_mode();
+        // The mode was turned on elsewhere (the onboarding's screen): no
+        // half-typed screen stays open under an "on" switch.
+        if mode.is_some() {
+            self.recovery_draft = None;
+        }
+        let t = |key: &str| self.loc.t(key);
+        let body = match &mode {
+            Some(rp_id) => SharedString::from(crate::signing::fill(
+                &t("componentsUi.signing.signthis.modeMark"),
+                &[("rpId", rp_id.as_str())],
+            )),
+            None => t("componentsUi.signing.signthis.modeRowBody"),
+        };
+        let page = cx.entity();
+        let row = crate::settings::components::toggle_row(
+            "settings-recovery-mode",
+            theme,
+            t("componentsUi.signing.signthis.modeTitle"),
+            body,
+            mode.is_some(),
+            {
+                let page = page.clone();
+                move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| {
+                    page.update(cx, |page, cx| {
+                        if crate::executor::preferences::recovery_mode().is_some() {
+                            // Off is one press: it only ends signing in Vela.
+                            let _ = crate::executor::preferences::set_recovery_mode(None);
+                            page.recovery_draft = None;
+                        } else if page.recovery_draft.is_none() {
+                            page.recovery_draft =
+                                Some(crate::recovery_mark::Draft::new(cx.focus_handle()));
+                        } else {
+                            page.recovery_draft = None;
+                        }
+                        cx.notify();
+                    });
+                    window.refresh();
+                }
+            },
+        );
+        let Some(draft) = self.recovery_draft.as_ref().filter(|_| mode.is_none()) else {
+            return div().child(row);
+        };
+        let confirm = crate::recovery_mark::panel(
+            theme,
+            &self.loc,
+            draft,
+            window,
+            crate::recovery_mark::PanelActions {
+                on_change: Box::new({
+                    let page = page.clone();
+                    move |text: String, _: &mut Window, cx: &mut gpui::App| {
+                        page.update(cx, |page, cx| {
+                            if let Some(draft) = page.recovery_draft.as_mut() {
+                                draft.text = text;
+                                draft.refused = false;
+                            }
+                            cx.notify();
+                        });
+                    }
+                }),
+                on_turn_on: Box::new({
+                    let page = page.clone();
+                    move |_: &mut Window, cx: &mut gpui::App| {
+                        page.update(cx, |page, cx| page.turn_recovery_on(cx));
+                    }
+                }),
+                on_cancel: Box::new({
+                    let page = page.clone();
+                    move |_: &mut Window, cx: &mut gpui::App| {
+                        page.update(cx, |page, cx| {
+                            page.recovery_draft = None;
+                            cx.notify();
+                        });
+                    }
+                }),
+            },
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(row)
+            .child(confirm)
+    }
+
+    /// "Turn on": the typed rpId, as the core writes it, or the sentence that
+    /// it is not a domain.
+    fn turn_recovery_on(&mut self, cx: &mut Context<Self>) {
+        let Some(draft) = self.recovery_draft.as_mut() else {
+            return;
+        };
+        if draft.turn_on() {
+            self.recovery_draft = None;
+        }
+        cx.notify();
+    }
+
+    /// The failure card's reminder (D14): Settings → Security, where
+    /// Recovery mode is.
+    pub(crate) fn open_recovery_settings(&mut self, cx: &mut Context<Self>) {
+        self.go_to_section(Section::Settings, cx);
+        self.settings_page = SettingsPage::Security;
+        self.settings_dialog = None;
+        cx.notify();
     }
 
     /// R22: the person's "Check again with a node you trust" — the
@@ -20109,6 +20295,14 @@ impl WalletPage {
             });
         #[cfg(target_os = "linux")]
         let confirm_action: Option<panels::Click> = None;
+        // The gallery's pinned hand-off (`VELA_HANDOFF`): armed as a live
+        // request the core lets approve would be — a press does nothing here.
+        let confirm_action = confirm_action.or_else(|| {
+            (mock && pinned_line.is_some() && model.confirm_enabled).then(|| {
+                Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {})
+                    as panels::Click
+            })
+        });
         // Spec 102 D4: the hand-off card in place of the request — who asked
         // (the header), the page, the key, the integrity line and Open. Open
         // is the approval itself (the page's own slide is the consent), armed
@@ -20117,21 +20311,45 @@ impl WalletPage {
         if kind == signing_live::ColumnKind::Request
             && let Some(handoff) = handoff.as_ref()
         {
+            // Spec 110: SignThis's page line, its check started when this
+            // sheet opened.
+            #[cfg(not(target_os = "linux"))]
+            let signthis_channel = self
+                .signing_host
+                .as_ref()
+                .map(|host| host.read(cx).trusted_signer());
+            #[cfg(target_os = "linux")]
+            let signthis_channel: Option<
+                Arc<crate::executor::trusted_signer::Channel>,
+            > = None;
             let line = pinned_line.clone().or_else(|| {
-                handoff
-                    .page
-                    .as_deref()
-                    .map(|page| crate::signing::integrity::line(page, cx))
+                if handoff.signthis {
+                    signthis_channel
+                        .as_ref()
+                        .map(|channel| crate::signing::integrity::signthis_line(channel, cx))
+                } else {
+                    handoff
+                        .page
+                        .as_deref()
+                        .map(|page| crate::signing::integrity::line(page, cx))
+                }
             });
             let card = signing_trusted_signer::handoff_model(&self.loc, handoff, line.as_ref());
-            let on_recheck: Option<signing_trusted_signer::Click> =
+            let on_recheck: Option<signing_trusted_signer::Click> = if handoff.signthis {
+                Some(
+                    Box::new(|_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                        crate::signing::integrity::signthis_recheck(cx);
+                    }) as signing_trusted_signer::Click,
+                )
+            } else {
                 handoff.page.clone().map(|page| {
                     Box::new(
                         move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
                             crate::signing::integrity::recheck(&page, cx);
                         },
                     ) as signing_trusted_signer::Click
-                });
+                })
+            };
             let on_trust: Option<signing_trusted_signer::Click> =
                 handoff.page.clone().map(|page| {
                     Box::new(
@@ -20159,11 +20377,47 @@ impl WalletPage {
             // The hand-off draws no request and so no verdict: nothing in
             // this column lands late, and its one action is the card's own
             // Open. No foot.
+            //
+            // Spec 110, the short sheet (B11): SignThis reads the request
+            // from the bytes it signs, so the field-by-field reading is the
+            // page's. What stays here is what only the wallet knows — the
+            // line that says what this does, the warnings of clear signing
+            // and the simulation's verdict — above the choices and the one
+            // button.
+            let mut wallet_only = div().flex().flex_col().gap(px(16.));
+            if handoff.signthis {
+                for item in &model.blocks {
+                    match item {
+                        signing_fixtures::Block::Intent { .. }
+                        | signing_fixtures::Block::Warning { .. } => {
+                            wallet_only =
+                                wallet_only.child(signing_components::block_with_actions(
+                                    theme,
+                                    &mut self.icons,
+                                    item,
+                                    Vec::new(),
+                                    None,
+                                    window,
+                                ));
+                        }
+                        signing_fixtures::Block::Verdict { inner, .. } => {
+                            wallet_only = wallet_only.child(signing_components::verdict_room(
+                                theme,
+                                &mut self.icons,
+                                inner,
+                                None,
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+            }
             let column = div()
                 .flex()
                 .flex_col()
                 .gap(px(16.))
                 .children(signing_components::header(theme, &model))
+                .child(wallet_only)
                 .children(fee_block)
                 .child(signing_components::signer_row(
                     theme,
@@ -20207,6 +20461,40 @@ impl WalletPage {
             .flex_col()
             .gap(px(16.))
             .children(signing_components::header(theme, &model));
+        // Spec 110 D14: Recovery mode — this full sheet is all the person has
+        // to read, and it says that it is not SignThis.
+        // "It tries the deployment when a sheet opens": when an accepted
+        // SignThis answers again, this sheet says so — the mode stays on
+        // until the person turns it off.
+        #[cfg(not(target_os = "linux"))]
+        if let Some(host) = self
+            .signing_host
+            .clone()
+            .filter(|host| host.read(cx).recovery_rp_id().is_some())
+        {
+            let channel = host.read(cx).trusted_signer();
+            let _ = crate::signing::integrity::signthis_line(&channel, cx);
+            let mut lines = vec![signing_fixtures::Block::Warning {
+                tone: crate::signing::Tone::Caution,
+                text: self.loc.t("componentsUi.signing.signthis.recoveryOn"),
+            }];
+            if crate::executor::signthis::reminder().signthis_answers() {
+                // Good news, drawn as such.
+                lines.push(signing_fixtures::Block::Positive(
+                    self.loc.t("componentsUi.signing.signthis.modeBack"),
+                ));
+            }
+            for line in &lines {
+                column = column.child(signing_components::block_with_actions(
+                    theme,
+                    &mut self.icons,
+                    line,
+                    Vec::new(),
+                    None,
+                    window,
+                ));
+            }
+        }
 
         // The allowance cards that are controls, in the order the blocks list
         // them: the single approval's, then each batch leg's. Each carries its

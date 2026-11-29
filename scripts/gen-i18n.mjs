@@ -1520,8 +1520,13 @@ for (let i = 1; i < PATHS.length; i++) {
 //   allowed in recovery mode; + `onboarding.create.keysOnlyOutside` — a key
 //   made for an rpId other than the wallet's own works only in Vela's
 //   extension or an app. 2401 + 1 = 2402 paths, 2276 leaves, 126 branches.
-if (PATHS.length !== 2402) fail(`expected 2402 paths (2276 leaf + 126 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2276) fail(`expected 2276 leaf paths, got ${leafSet.size}`);
+// 2404 (spec 110, Desktop, 2026-11-29): + 2 under `componentsUi.signing.
+//   signthis`: `tooLarge` — a request too large for the URL channel's address
+//   ends in a sentence, never in the app's own signing — and `recoveryKeys` —
+//   a native app's recovery signs with a phone or a security key, not the
+//   system's passkeys. 2402 + 2 = 2404 paths, 2278 leaves, 126 branches.
+if (PATHS.length !== 2404) fail(`expected 2404 paths (2278 leaf + 126 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2278) fail(`expected 2278 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 126) fail(`expected 126 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):

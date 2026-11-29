@@ -19,6 +19,8 @@
 //! - [`pins`] — `getvela.app`, the web deployment and the extension.
 //! - [`recovery`] — D3: when no accepted SignThis can be had, and the route
 //!   a person who chose recovery gets.
+//! - [`url`] — the URL channel (CHANNELS §1) of the native shells: the
+//!   address the request travels in, and the answer link it comes back by.
 //!
 //! **`expect` never comes from the recipe.** It is what the core's existing
 //! digest code computes: [`trusted_signer::digest_of`] over today's request
@@ -50,6 +52,9 @@ pub mod recipe;
 /// Spec 110 D3: whether recovery may be offered, decided from what the shell
 /// saw of the deployment; the route a chosen recovery gives.
 pub mod recovery;
+/// The URL channel (CHANNELS §1): the request in the signing page's address,
+/// the answer back by `signthis-vela://sign-result`.
+pub mod url;
 
 use serde_json::{json, Map, Value};
 

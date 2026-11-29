@@ -42,6 +42,7 @@ mod passkey_icons;
 // Phase 4: the launch, frame and dispatch recorder (`VELA_PERF=1`).
 mod perf;
 mod raster;
+mod recovery_mark;
 mod resident;
 mod sandbox_probe;
 mod scheme_relay;
@@ -229,6 +230,8 @@ impl Render for Root {
         // a test wallet must never wear the real one's face.
         // N-D3: the update prompt, in the corner of whichever screen is up.
         let root = updater::prompt::overlay(root, window, cx);
+        // Spec 110 D14: Recovery mode's standing mark, while it is on.
+        let root = recovery_mark::overlay(root, window);
         parallel_space::overlay(root, window).children(perf::frame_probe())
     }
 }

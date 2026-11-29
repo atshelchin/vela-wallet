@@ -87,6 +87,8 @@ pub mod sign_request;
 pub mod signer_integrity;
 /// Spec 102: Settings → Signing pages — the pages this device keeps.
 pub mod signing_pages;
+/// Spec 110 I1: SignThis's web deployment, by the URL channel.
+pub mod signthis;
 pub mod sim;
 pub mod single_flight;
 pub mod storage;
@@ -126,29 +128,34 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             supported: passkey::supported(),
         },
 
-        // Spec 102 R3: a ceremony whose op names a page runs on THAT page — a
-        // wallet on the person's own signing domain, whose keys only its page
-        // can mint or use. It is answered HERE, before the ceremony reaches
-        // any cable, and in the same result variant, so the machines cannot
+        // Spec 110: where a ceremony runs is the core's (`venue_of`): SignThis
+        // for every `getvela.app` ceremony, a custom-domain wallet's own page
+        // (spec 102 R3), or — Recovery mode, fixed for the flow when it
+        // started — this app's own CTAP client for the recovery rpId. Each
+        // answers here, in the same result variant, so the machines cannot
         // tell where it ran. `method` is where the key lives either way.
         ShellOperation::RegisterPasskey {
             name,
             exclude_credential_ids,
             method,
             page: _,
-        } => {
-            if let Some(page) = trusted_signer::page_of(operation) {
-                trusted_signer_ceremony(operation, page, None, ceremony)
-            } else {
-                match passkey::register(name, exclude_credential_ids, *method, ceremony) {
-                    Ok(registration) => ShellResult::PasskeyRegistered {
-                        registration,
-                        now_iso: now_iso(),
-                    },
-                    Err(failure) => passkey_failed(failure),
-                }
-            }
-        }
+            rp_id: _,
+        } => match venue_of(operation) {
+            Venue::Page(page) => trusted_signer_ceremony(operation, page, None, ceremony),
+            Venue::SignThis => signthis_ceremony(operation, None, ceremony),
+            venue => match passkey::register(
+                name,
+                exclude_credential_ids,
+                *method,
+                &venue.ceremony(ceremony),
+            ) {
+                Ok(registration) => ShellResult::PasskeyRegistered {
+                    registration,
+                    now_iso: now_iso(),
+                },
+                Err(failure) => passkey_failed(failure),
+            },
+        },
 
         ShellOperation::SignProof {
             credential_id,
@@ -162,27 +169,25 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             // show no QR.
             method,
             purpose,
-            // Spec 102 R3: the custom-domain wallet's page, where its proof
-            // has to be signed (`trusted_signer::page_of`). `None`: in the app.
+            // Spec 102 R3 / spec 110: `venue_of` reads them.
             page: _,
-        } => {
-            if let Some(page) = trusted_signer::page_of(operation) {
-                trusted_signer_ceremony(operation, page, None, ceremony)
-            } else {
-                match passkey::assert(
-                    &challenge_for(*purpose),
-                    Some(credential_id),
-                    *method,
-                    ceremony,
-                ) {
-                    Ok(assertion) => ShellResult::ProofSigned {
-                        assertion,
-                        now_iso: now_iso(),
-                    },
-                    Err(failure) => passkey_failed(failure),
-                }
-            }
-        }
+            rp_id: _,
+        } => match venue_of(operation) {
+            Venue::Page(page) => trusted_signer_ceremony(operation, page, None, ceremony),
+            Venue::SignThis => signthis_ceremony(operation, None, ceremony),
+            venue => match passkey::assert(
+                &challenge_for(*purpose),
+                Some(credential_id),
+                *method,
+                &venue.ceremony(ceremony),
+            ) {
+                Ok(assertion) => ShellResult::ProofSigned {
+                    assertion,
+                    now_iso: now_iso(),
+                },
+                Err(failure) => passkey_failed(failure),
+            },
+        },
 
         ShellOperation::GenerateGroupKey => {
             // The one-time software group key — the only randomness in the flow
@@ -212,14 +217,18 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             transports: _,
             method,
             group_public_key_hex,
-            // Spec 102 R3: as on `SignProof` — the page the key was just
-            // minted on, where its membership is confirmed, and the relying
+            // Spec 102 R3 / spec 110: as on `SignProof` — and the relying
             // party this member's challenge must be fetched under.
             page: _,
+            rp_id: _,
         } => {
-            let page = trusted_signer::page_of(operation);
-            let member_rp = vela_core::trusted_signer::registry_rp_id(page)
-                .unwrap_or_else(|| passkey::RELYING_PARTY.to_owned());
+            let venue = venue_of(operation);
+            let member_rp = match &venue {
+                Venue::Page(page) => vela_core::trusted_signer::registry_rp_id(Some(page))
+                    .unwrap_or_else(|| passkey::RELYING_PARTY.to_owned()),
+                Venue::Recovery(rp_id) => rp_id.clone(),
+                Venue::SignThis | Venue::InVela => passkey::RELYING_PARTY.to_owned(),
+            };
             // Mixed failure modes: the challenge fetch and the ceremony can each
             // fail, and the core branches differently on the two. Classify by
             // what actually failed rather than by which operation it was.
@@ -239,31 +248,23 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
                     // Spec 075: the page fetches its OWN member challenge and
                     // must agree with these bytes; the core refuses an answer
                     // over anything else.
-                    Ok(bytes) if page.is_some() => trusted_signer_ceremony(
-                        operation,
-                        page.unwrap_or_default(),
-                        Some(&bytes),
-                        ceremony,
-                    ),
-                    Ok(bytes) => {
-                        match passkey::assert(&bytes, Some(credential_id), *method, ceremony) {
-                            Err(failure) => passkey_failed(failure),
-                            Ok(assertion) => match build_member_proof(
-                                &assertion.authenticator_data_hex,
-                                &assertion.client_data_json_hex,
-                                &assertion.signature_der_hex,
-                            ) {
-                                Ok(proof) => ShellResult::MemberProofSigned { proof },
-                                Err(error) => ShellResult::IndexFailed {
-                                    message: format!(
-                                        "could not assemble the member proof: {error}"
-                                    ),
-                                    network: false,
-                                    refused: None,
-                                },
-                            },
+                    Ok(bytes) => match venue {
+                        Venue::Page(page) => {
+                            trusted_signer_ceremony(operation, page, Some(&bytes), ceremony)
                         }
-                    }
+                        // Spec 110: the registry's challenge is the request's
+                        // `expect`; the core holds the answer to it.
+                        Venue::SignThis => signthis_ceremony(operation, Some(&bytes), ceremony),
+                        venue => match passkey::assert(
+                            &bytes,
+                            Some(credential_id),
+                            *method,
+                            &venue.ceremony(ceremony),
+                        ) {
+                            Err(failure) => passkey_failed(failure),
+                            Ok(assertion) => member_proof_signed(&assertion),
+                        },
+                    },
                 },
             }
         }
@@ -275,22 +276,31 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
         // The method is the person's sign-in choice, and now it routes: the scan
         // method signs in through a phone over caBLE, every other method through
         // the plugged-in security key. `passkey::assert` owns the branch.
-        ShellOperation::AuthenticatePasskey { method, page: _ } => {
+        ShellOperation::AuthenticatePasskey {
+            method,
+            page: _,
+            rp_id: _,
+        } => match venue_of(operation) {
             // Spec 102 R3: on the person's own page the CHALLENGE is the
             // page's too — it derives `vela-signin-<ms>-<hex>` itself, so the
-            // wallet's random 32 bytes never leave this process.
-            if let Some(page) = trusted_signer::page_of(operation) {
-                trusted_signer_ceremony(operation, page, None, ceremony)
-            } else {
-                match passkey::assert(&passkey::random(32), None, *method, ceremony) {
-                    Ok(assertion) => ShellResult::PasskeyAuthenticated {
-                        assertion,
-                        now_iso: now_iso(),
-                    },
-                    Err(failure) => passkey_failed(failure),
-                }
-            }
-        }
+            // wallet's random 32 bytes never leave this process. Spec 110: on
+            // SignThis it is the core's (`vela-signin-<ms>-<hex>`, from this
+            // shell's clock and 8 random bytes).
+            Venue::Page(page) => trusted_signer_ceremony(operation, page, None, ceremony),
+            Venue::SignThis => signthis_ceremony(operation, None, ceremony),
+            venue => match passkey::assert(
+                &passkey::random(32),
+                None,
+                *method,
+                &venue.ceremony(ceremony),
+            ) {
+                Ok(assertion) => ShellResult::PasskeyAuthenticated {
+                    assertion,
+                    now_iso: now_iso(),
+                },
+                Err(failure) => passkey_failed(failure),
+            },
+        },
 
         ShellOperation::LoadAccounts => match storage::load_accounts() {
             Ok(accounts) => ShellResult::AccountsLoaded { accounts },
@@ -332,6 +342,7 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             method,
             answer_when_accepted,
             page,
+            rp_id,
         } => published(registry::publish(
             metadata_hex,
             members,
@@ -339,6 +350,7 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             group_public_key_hex,
             *method,
             page.as_deref(),
+            vela_core::prefs::recovery_mode(rp_id.as_deref()).as_deref(),
             *answer_when_accepted,
             Some(ceremony),
         )),
@@ -462,6 +474,8 @@ pub fn perform_session(operation: &SessionOperation) -> SessionShellResult {
             &publish.group_public_key_hex,
             vela_core::app::KeyMethod::default(),
             publish.page.as_deref(),
+            // D15: a unit made in Recovery mode is filed under its rpId.
+            vela_core::prefs::recovery_mode(publish.rp_id.as_deref()).as_deref(),
             false,
             None,
         ) {
@@ -518,6 +532,137 @@ pub fn session_blocks(operation: &SessionOperation) -> bool {
 /// `expected_member_challenge` is the bytes the WALLET fetched from the
 /// registry for this member; the page fetches its own and the core refuses an
 /// answer over anything else.
+/// Spec 110: where a key ceremony runs on the desktop.
+enum Venue<'a> {
+    /// Spec 102 R3: a custom-domain wallet's own page.
+    Page(&'a str),
+    /// SignThis's web deployment: every `getvela.app` ceremony ("finding an
+    /// account on a new device, adding a device, creating a passkey: all of
+    /// these go to SignThis like every other signature").
+    SignThis,
+    /// D14, D15: Recovery mode's rpId, fixed for the flow when it started —
+    /// done in Vela, through this app's own CTAP client for that rpId.
+    Recovery(String),
+    /// In Vela: a developer build's parallel space (its fixed keyset).
+    #[cfg_attr(not(feature = "dev-fixtures"), allow(dead_code))]
+    InVela,
+}
+
+impl Venue<'_> {
+    /// The ceremony this app's own client runs: for the recovery rpId in
+    /// Recovery mode, as it is otherwise.
+    fn ceremony(&self, ceremony: &Ceremony) -> Ceremony {
+        match self {
+            Self::Recovery(rp_id) => ceremony.for_recovery(rp_id),
+            _ => ceremony.clone(),
+        }
+    }
+}
+
+/// Where `operation` runs: the rpId the machine fixed for its flow when
+/// Recovery mode was on (the operation's own `rp_id`, read by the core —
+/// never the setting now), else the core's native route for the page the
+/// operation names (`signthis::recovery::ceremony_route_native`).
+fn venue_of(operation: &ShellOperation) -> Venue<'_> {
+    let rp_id = match operation {
+        ShellOperation::RegisterPasskey { rp_id, .. }
+        | ShellOperation::AuthenticatePasskey { rp_id, .. }
+        | ShellOperation::SignProof { rp_id, .. }
+        | ShellOperation::SignMemberProof { rp_id, .. } => rp_id.as_deref(),
+        _ => None,
+    };
+    if let Some(rp_id) = vela_core::prefs::recovery_mode(rp_id) {
+        return Venue::Recovery(rp_id);
+    }
+    let page = trusted_signer::page_of(operation);
+    #[cfg(feature = "dev-fixtures")]
+    if crate::parallel_space::active() {
+        return page.map_or(Venue::InVela, Venue::Page);
+    }
+    match (
+        vela_core::signthis::recovery::ceremony_route_native(page, None),
+        page,
+    ) {
+        (vela_core::signing_venue::SigningRoute::Page { .. }, Some(page)) => Venue::Page(page),
+        // Anything else the core gives for a `getvela.app` ceremony with the
+        // mode off is SignThis: never this app's own prompt.
+        _ => Venue::SignThis,
+    }
+}
+
+/// A member proof as the registry takes it, from an assertion.
+fn member_proof_signed(assertion: &vela_core::app::Assertion) -> ShellResult {
+    match build_member_proof(
+        &assertion.authenticator_data_hex,
+        &assertion.client_data_json_hex,
+        &assertion.signature_der_hex,
+    ) {
+        Ok(proof) => ShellResult::MemberProofSigned { proof },
+        Err(error) => ShellResult::IndexFailed {
+            message: format!("could not assemble the member proof: {error}"),
+            network: false,
+            refused: None,
+        },
+    }
+}
+
+/// Spec 110: one ceremony on SignThis's web deployment, answered in the
+/// machine's own result variant. `member_challenge` is the registry's
+/// challenge this app fetched for a member proof.
+fn signthis_ceremony(
+    operation: &ShellOperation,
+    member_challenge: Option<&[u8]>,
+    ceremony: &Ceremony,
+) -> ShellResult {
+    use signthis::Ceremonied;
+    let wallet_name = match operation {
+        // The first key's name IS the wallet's name.
+        ShellOperation::RegisterPasskey { name, .. } => name.clone(),
+        _ => ceremony.trusted_signer.wallet_name(),
+    };
+    let deployment = matches!(operation, ShellOperation::SignMemberProof { .. })
+        .then(registry::deployment)
+        .flatten();
+    let answered = signthis::ceremony(
+        operation,
+        &wallet_name,
+        member_challenge,
+        deployment.as_ref(),
+        &ceremony.trusted_signer,
+    );
+    match (operation, answered) {
+        (_, None) => passkey_failed(PasskeyFailure::other(
+            "SignThis was asked for a ceremony it does not run",
+        )),
+        (_, Some(Err(failure))) => passkey_failed(failure),
+        (
+            ShellOperation::RegisterPasskey { .. },
+            Some(Ok(Ceremonied::Registered(registration))),
+        ) => ShellResult::PasskeyRegistered {
+            registration,
+            now_iso: now_iso(),
+        },
+        (ShellOperation::AuthenticatePasskey { .. }, Some(Ok(Ceremonied::Asserted(assertion)))) => {
+            ShellResult::PasskeyAuthenticated {
+                assertion,
+                now_iso: now_iso(),
+            }
+        }
+        (ShellOperation::SignProof { .. }, Some(Ok(Ceremonied::Asserted(assertion)))) => {
+            ShellResult::ProofSigned {
+                assertion,
+                now_iso: now_iso(),
+            }
+        }
+        (ShellOperation::SignMemberProof { .. }, Some(Ok(Ceremonied::Asserted(assertion)))) => {
+            member_proof_signed(&assertion)
+        }
+        _ => passkey_failed(PasskeyFailure::other(
+            "SignThis answered with the wrong kind of answer",
+        )),
+    }
+}
+
 fn trusted_signer_ceremony(
     operation: &ShellOperation,
     page: &str,
@@ -904,6 +1049,7 @@ mod landing_409_tests {
                 group_seed_hex: String::new(),
                 group_public_key_hex: String::new(),
                 page: None,
+                rp_id: None,
             }
         }));
         for local in [

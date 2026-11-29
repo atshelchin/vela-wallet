@@ -104,6 +104,14 @@ Root: HKA; Subkey: "Software\Classes\velawallet"; ValueType: string; ValueName: 
 Root: HKA; Subkey: "Software\Classes\velawallet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\velawallet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
 Root: HKA; Subkey: "Software\Classes\velawallet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+; Spec 110: SignThis answers on the app's own scheme, `signthis-vela://sign-result`
+; (SignThis CHANNELS §1, the app tag `a=vela`). The same keys, the same exe; not
+; exclusive either, which is why the core holds every answer to the request this
+; app handed over.
+Root: HKA; Subkey: "Software\Classes\signthis-vela"; ValueType: string; ValueName: ""; ValueData: "URL:Vela Wallet (SignThis)"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\signthis-vela"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\signthis-vela\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKA; Subkey: "Software\Classes\signthis-vela\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

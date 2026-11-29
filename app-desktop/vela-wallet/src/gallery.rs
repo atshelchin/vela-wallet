@@ -85,6 +85,19 @@ enum Fixture {
     /// key row the core names for it (`Ceremony::key_label`); `true` when
     /// the page could not be reached.
     TrustedSignerWaiting(Option<vela_core::trusted_signer::ceremony::Ceremony>, bool),
+    /// Spec 110: the wait while SignThis has the request — a signature's, or
+    /// a ceremony's with its line.
+    SignThisWaiting(Option<vela_core::trusted_signer::ceremony::Ceremony>),
+    /// Spec 110: how an attempt on SignThis ended, in its words; `true`: the
+    /// failure card carries the Recovery mode reminder (D14).
+    SignThisEnded(
+        crate::executor::trusted_signer::Refusal,
+        Option<crate::executor::trusted_signer::NotOpened>,
+        bool,
+    ),
+    /// Spec 110 D14, D15: Recovery mode's one screen — the typed rpId, and
+    /// whether the core refused it — or (`None`) the screen while it is on.
+    RecoveryScreen(Option<(String, bool)>),
     /// Spec 102: the sign-in chooser — three places and "Use a trusted
     /// signing page", or (with a page) that page heading the places.
     SignIn(Option<String>),
@@ -503,6 +516,7 @@ pub fn handoff_pin() -> Option<(
             crate::executor::send::Handoff {
                 page: Some(vela_core::trusted_signer::DEFAULT_SIGNER_URL.to_owned()),
                 block: None,
+                signthis: false,
                 key_label: place("hybrid"),
             },
             line,
@@ -513,12 +527,33 @@ pub fn handoff_pin() -> Option<(
             crate::executor::send::Handoff {
                 page: Some(OWN_PAGE.to_owned()),
                 block: None,
+                signthis: false,
                 key_label,
             },
             line,
         ))
     };
+    // Spec 110: the short sheet's button, its page checked, being checked,
+    // unreachable, or not a version Vela accepts.
+    let signthis = |line| {
+        Some((
+            crate::executor::send::Handoff {
+                page: None,
+                block: None,
+                signthis: true,
+                key_label: place("hybrid"),
+            },
+            line,
+        ))
+    };
+    let admit = |hash: Option<&str>| vela_core::signthis::handoff::admit_web(hash, 1).line;
     match want.trim() {
+        "signthis" => signthis(admit(Some(vela_core::signthis::pins::WEB_LAUNCH))),
+        "signthis-checking" => {
+            signthis(vela_core::trusted_signer::launch::IntegrityLine::checking())
+        }
+        "signthis-down" => signthis(admit(None)),
+        "signthis-other" => signthis(admit(Some(&"ab".repeat(32)))),
         "checking" => official(vela_core::trusted_signer::launch::IntegrityLine::checking()),
         "matches" => official(official_checked()),
         "refused" => official(could_not_check()),
@@ -583,6 +618,8 @@ struct Entry {
 
 fn base_view() -> CreateView {
     CreateView {
+        keys_only_outside: false,
+        recovery_rp_id: None,
         stage: CreateStage::Form,
         name: String::new(),
         name_editable: true,
@@ -947,6 +984,7 @@ fn entries() -> Vec<Entry> {
     let official_handoff = crate::executor::send::Handoff {
         page: Some(vela_core::trusted_signer::DEFAULT_SIGNER_URL.to_owned()),
         block: None,
+        signthis: false,
         key_label: by_place("hybrid"),
     };
     signer(
@@ -970,6 +1008,7 @@ fn entries() -> Vec<Entry> {
             crate::executor::send::Handoff {
                 page: Some(OWN_PAGE.to_owned()),
                 block: None,
+                signthis: false,
                 key_label: vela_core::signing_venue::KeyLabel::of(
                     Some("YubiKey 5C"),
                     "Savings",
@@ -985,6 +1024,7 @@ fn entries() -> Vec<Entry> {
             crate::executor::send::Handoff {
                 page: Some(OWN_PAGE.to_owned()),
                 block: None,
+                signthis: false,
                 key_label: by_place("security_key"),
             },
             asks_to_trust(),
@@ -998,6 +1038,7 @@ fn entries() -> Vec<Entry> {
                 block: Some(vela_core::signing_venue::VenueBlock::AppCannotReach {
                     domain: "sign.example.com".to_owned(),
                 }),
+                signthis: false,
                 key_label: by_place("platform"),
             },
             vela_core::trusted_signer::launch::IntegrityLine::checking(),
@@ -1046,6 +1087,66 @@ fn entries() -> Vec<Entry> {
         Fixture::TrustedSignerWaiting(None, false),
     );
     signer("sign in · methods", Fixture::SignIn(None));
+    // Spec 110: SignThis's own cards, and Recovery mode's screen, beside
+    // the page's.
+    signer("signthis · waiting", Fixture::SignThisWaiting(None));
+    signer(
+        "signthis · create a passkey",
+        Fixture::SignThisWaiting(Some(
+            vela_core::trusted_signer::ceremony::Ceremony::RegisterPasskey {
+                name: "Savings".to_owned(),
+                exclude_credential_ids: Vec::new(),
+                method: KeyMethod::Hybrid,
+            },
+        )),
+    );
+    let unreachable = || {
+        Some(crate::executor::trusted_signer::NotOpened::Integrity {
+            line: vela_core::signthis::handoff::admit_web(None, 1).line,
+            page: vela_core::signthis::handoff::web_check_url(),
+        })
+    };
+    signer(
+        "signthis · not opened",
+        Fixture::SignThisEnded(
+            crate::executor::trusted_signer::Refusal::NotOpened,
+            unreachable(),
+            false,
+        ),
+    );
+    signer(
+        "signthis · not opened, reminder",
+        Fixture::SignThisEnded(
+            crate::executor::trusted_signer::Refusal::NotOpened,
+            unreachable(),
+            true,
+        ),
+    );
+    signer(
+        "signthis · too large",
+        Fixture::SignThisEnded(
+            crate::executor::trusted_signer::Refusal::TooLarge,
+            None,
+            false,
+        ),
+    );
+    signer(
+        "signthis · declined",
+        Fixture::SignThisEnded(
+            crate::executor::trusted_signer::Refusal::Declined,
+            None,
+            false,
+        ),
+    );
+    signer(
+        "recovery · turn on",
+        Fixture::RecoveryScreen(Some(("getvela.app".to_owned(), false))),
+    );
+    signer(
+        "recovery · refused rpId",
+        Fixture::RecoveryScreen(Some(("https://my.domain/x".to_owned(), true))),
+    );
+    signer("recovery · on", Fixture::RecoveryScreen(None));
     signer(
         "sign in · on a self-hosted page",
         Fixture::SignIn(Some(OWN_PAGE.to_owned())),
@@ -1474,8 +1575,10 @@ impl GalleryView {
                         &self.loc,
                         *refusal,
                         not_opened.as_ref(),
+                        false,
                     ),
                     on_trust,
+                    None,
                     |_, _, _| {},
                 )
             }
@@ -1515,6 +1618,76 @@ impl GalleryView {
             }
             // Bare, like the ended card: a ceremony's own title on the card
             // that has one (page down), its key row on both.
+            Fixture::SignThisWaiting(ceremony) => {
+                let key = ceremony.as_ref().map(|ceremony| {
+                    crate::signing::trusted_signer::KeyRow::of(&self.loc, &ceremony.key_label())
+                });
+                let heading = self.loc.t(match ceremony {
+                    Some(vela_core::trusted_signer::ceremony::Ceremony::RegisterPasskey {
+                        ..
+                    }) => "componentsUi.signing.signthis.ceremonyCreate",
+                    Some(_) => "componentsUi.signing.signthis.ceremonySignIn",
+                    None => "componentsUi.signing.signthis.waiting",
+                });
+                crate::signing::trusted_signer::waiting_card(
+                    theme,
+                    &mut self.icons.borrow_mut(),
+                    &self.loc,
+                    heading,
+                    key.as_ref(),
+                    false,
+                    true,
+                    |_, _, _| {},
+                    |_, _, _| {},
+                )
+            }
+            Fixture::SignThisEnded(refusal, not_opened, reminder) => {
+                let reminder = reminder.then(|| crate::signing::trusted_signer::Reminder {
+                    line: self.loc.t("componentsUi.signing.signthis.reminder"),
+                    open: self.loc.t("componentsUi.signing.signthis.modeTitle"),
+                    on_open: Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {}),
+                });
+                crate::signing::trusted_signer::ended_card(
+                    theme,
+                    &mut self.icons.borrow_mut(),
+                    &self.loc,
+                    SharedString::from("SignThis"),
+                    crate::signing::trusted_signer::ended_words(
+                        &self.loc,
+                        *refusal,
+                        not_opened.as_ref(),
+                        true,
+                    ),
+                    None,
+                    reminder,
+                    |_, _, _| {},
+                )
+            }
+            Fixture::RecoveryScreen(typed) => match typed {
+                Some((text, refused)) => {
+                    let mut draft = crate::recovery_mark::Draft::new(cx.focus_handle());
+                    draft.text = text.clone();
+                    draft.refused = *refused;
+                    div().w(px(420.)).child(crate::recovery_mark::panel(
+                        theme,
+                        &self.loc,
+                        &draft,
+                        window,
+                        crate::recovery_mark::PanelActions {
+                            on_change: Box::new(|_, _, _| {}),
+                            on_turn_on: Box::new(|_, _| {}),
+                            on_cancel: Box::new(|_, _| {}),
+                        },
+                    ))
+                }
+                None => div().w(px(420.)).child(crate::recovery_mark::on_panel(
+                    theme,
+                    &self.loc,
+                    "getvela.app",
+                    Box::new(|_, _| {}),
+                    Box::new(|_, _| {}),
+                )),
+            },
             Fixture::TrustedSignerWaiting(ceremony, unreachable) => {
                 let key = ceremony.as_ref().map(|ceremony| {
                     crate::signing::trusted_signer::KeyRow::of(&self.loc, &ceremony.key_label())
@@ -1530,6 +1703,7 @@ impl GalleryView {
                     heading,
                     key.as_ref(),
                     *unreachable,
+                    false,
                     |_, _, _| {},
                     |_, _, _| {},
                 )
@@ -1556,7 +1730,13 @@ impl GalleryView {
                     theme,
                     &self.loc,
                     &self.passkey_icons,
-                    Some(own_page),
+                    crate::executor::preferences::recovery_mode()
+                        .is_none()
+                        .then_some(own_page),
+                    Some(crate::hardware::RecoveryLink {
+                        label: crate::recovery_mark::link_label(&self.loc),
+                        on_open: Rc::new(|_, _| {}),
+                    }),
                     std::sync::Arc::new(|_, _, _| {}),
                     |_, _, _| {},
                 )

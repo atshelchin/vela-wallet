@@ -412,6 +412,58 @@ pub fn ceremony_route_web_now(
     crate::signing_venue::ceremony_route_web(page, shell_rp_id)
 }
 
+/// Spec 110 "Channels, by shell", for a NATIVE shell (the desktop; the
+/// phones next): where a signature of `kind` by an account with `plan` goes.
+///
+/// - Recovery mode off: SignThis's web deployment for every `getvela.app`
+///   account, whatever venue its record stores (Vela's sheet,
+///   `sign.getvela.app`) — so the app's own passkey call is never the venue
+///   of one; any other account keeps R7 ([`crate::signing_venue::
+///   signing_route`]: its own page, or its block).
+/// - On (`recovery_rp_id`, the setting's STORED value, read here through
+///   [`crate::prefs::recovery_mode`]: anything but a domain is off): the
+///   accounts whose passkeys are under that rpId go to
+///   [`SigningRoute::Recovery`]. A native shell's own authenticator (the
+///   core's CTAP: hybrid, security keys) names any rpId, so every rpId is
+///   reached; every other account keeps its route.
+///
+/// [`signing_route_web_now`] where the shell's own rpId is `getvela.app` and
+/// any rpId is reached.
+#[must_use]
+pub fn signing_route_native(
+    plan: &SigningPlan,
+    kind: SignatureKind,
+    recovery_rp_id: Option<&str>,
+) -> SigningRoute {
+    let recovery = crate::prefs::recovery_mode(recovery_rp_id);
+    signing_route_web_now(
+        plan,
+        kind,
+        crate::signing_venue::APP_DOMAIN,
+        recovery.as_deref(),
+        true,
+    )
+}
+
+/// Spec 110 for a native shell's key ceremonies — finding an account, adding
+/// a device, creating a passkey, the proofs — that the machine asked for
+/// with `page` (`None` for none): that page when one is named (a
+/// custom-domain wallet's, spec 102 R3); else SignThis's web deployment; and
+/// with Recovery mode on (`recovery_rp_id`, the stored value, read through
+/// [`crate::prefs::recovery_mode`]) [`SigningRoute::Recovery`] for its rpId.
+/// [`ceremony_route_web_now`] where the shell's own rpId is `getvela.app` and
+/// any rpId is reached.
+#[must_use]
+pub fn ceremony_route_native(page: Option<&str>, recovery_rp_id: Option<&str>) -> SigningRoute {
+    let recovery = crate::prefs::recovery_mode(recovery_rp_id);
+    ceremony_route_web_now(
+        page,
+        crate::signing_venue::APP_DOMAIN,
+        recovery.as_deref(),
+        true,
+    )
+}
+
 /// Why the wallet's own answer in recovery is not taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum OwnAnswerError {
@@ -1043,6 +1095,112 @@ mod tests {
                 false
             ),
             SigningRoute::InVela
+        );
+    }
+
+    #[test]
+    fn a_native_shell_sends_every_getvela_app_signature_to_signthis_with_the_mode_off() {
+        let web = SigningRoute::SignThis {
+            channel: SignThisChannel::Web,
+        };
+        let stored = [
+            SigningVenue::InVela,
+            SigningVenue::official(),
+            SigningVenue::SignThis {
+                channel: SignThisChannel::Web,
+            },
+        ];
+        for kind in EVERY_SIGNATURE {
+            for venue in &stored {
+                let p = SigningPlan {
+                    venue: venue.clone(),
+                    ..plan(APP_DOMAIN)
+                };
+                // Off, and every way of being off: absent, a word, a URL, an
+                // upper-case spelling.
+                for off in [
+                    None,
+                    Some("off"),
+                    Some("on"),
+                    Some("https://getvela.app"),
+                    Some("GetVela.app"),
+                    Some(""),
+                ] {
+                    let route = signing_route_native(&p, kind, off);
+                    assert_eq!(route, web, "{kind:?} {venue:?} {off:?}");
+                    assert_ne!(route, SigningRoute::InVela);
+                }
+            }
+            // A custom-domain account keeps R7: its page, or its block.
+            assert!(matches!(
+                signing_route_native(&custom(), kind, None),
+                SigningRoute::Page { .. }
+            ));
+            let blocked = SigningPlan {
+                venue: SigningVenue::InVela,
+                blocked: Some(crate::signing_venue::VenueBlock::AppCannotReach {
+                    domain: OWN.to_owned(),
+                }),
+                ..plan(OWN)
+            };
+            assert!(matches!(
+                signing_route_native(&blocked, kind, None),
+                SigningRoute::Blocked { .. }
+            ));
+        }
+    }
+
+    #[test]
+    fn a_native_shell_signs_in_vela_only_for_the_settings_rp_id() {
+        for kind in EVERY_SIGNATURE {
+            assert_eq!(
+                signing_route_native(&plan(APP_DOMAIN), kind, Some(APP_DOMAIN)),
+                recovery(APP_DOMAIN),
+                "{kind:?}"
+            );
+            // Set to another domain: only that domain's accounts, which a
+            // native authenticator can name (unlike the web wallet).
+            assert_eq!(
+                signing_route_native(&custom(), kind, Some(OWN)),
+                recovery(OWN),
+                "{kind:?}"
+            );
+            assert_eq!(
+                signing_route_native(&plan(APP_DOMAIN), kind, Some(OWN)),
+                SigningRoute::SignThis {
+                    channel: SignThisChannel::Web
+                },
+                "{kind:?}"
+            );
+            assert!(matches!(
+                signing_route_native(&custom(), kind, Some(APP_DOMAIN)),
+                SigningRoute::Page { .. }
+            ));
+        }
+    }
+
+    #[test]
+    fn a_native_shells_ceremonies_go_to_signthis_unless_recovery_is_on() {
+        let web = SigningRoute::SignThis {
+            channel: SignThisChannel::Web,
+        };
+        for off in [None, Some("off"), Some("localhost")] {
+            assert_eq!(ceremony_route_native(None, off), web, "{off:?}");
+            assert_eq!(
+                ceremony_route_native(Some("https://sign.example.com/"), off),
+                SigningRoute::Page {
+                    url: "https://sign.example.com/".to_owned()
+                }
+            );
+        }
+        assert_eq!(
+            ceremony_route_native(None, Some(APP_DOMAIN)),
+            recovery(APP_DOMAIN)
+        );
+        assert_eq!(ceremony_route_native(None, Some(OWN)), recovery(OWN));
+        assert_eq!(
+            ceremony_route_native(Some("https://sign.example.com/"), Some(OWN)),
+            recovery(OWN)
         );
     }
 

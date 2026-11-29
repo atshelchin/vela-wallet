@@ -765,6 +765,9 @@ VELA_THEME=light VELA_LANG=zh cargo run    # both
 | `VELA_UPDATE_AUTO_INSTALL=1` | [updater/prompt.rs](src/updater/prompt.rs) | Presses Install 3 s after an offer — `scripts/update-e2e.sh`'s hand |
 | `VELA_UPDATE_RELAUNCH_LOG` | [updater/install_macos.rs](src/updater/install_macos.rs) | Where the relaunched app's stderr goes (`open --stderr`) |
 | `VELA_MULTISIG_NOTIFY=1` | [multisig/notify/deliver.rs](src/multisig/notify/deliver.rs) | Multisig notifications on, whatever the Settings switch says — see [Multisig notifications](#multisig-notifications) |
+| `VELA_ONBOARD_SCRIPT=<steps.json>` | [onboarding.rs](src/onboarding.rs) | `dev-fixtures` only: the welcome screen driven by a script — sign in, create, pick a key place, deliver a `signthis-vela://` answer link through `open_link::deliver` (spec 110's live proof of the ceremonies); log in `VELA_ONBOARD_SCRIPT_LOG`. `VELA_MULTISIG_SCRIPT` gained `{"page":"approve_request"}` and `{"deliver_link_from": file}` for the same proof on a site's request |
+| `VELA_HANDOFF=signthis\|signthis-checking\|signthis-down\|signthis-other` | [gallery.rs](src/gallery.rs) | The short sheet (spec 110) over a pinned drawing (`VELA_PAGE=gallery VELA_SIGNING_STATE=…`, `VELA_FLOW=DSD3`): its one button, the check under way, or what failed in its place |
+| `VELA_RECOVERY_DRAFT=<text>` | [page.rs](src/wallet/page.rs) | Settings → Security (`VELA_SETTINGS_PAGE=security`) with Recovery mode's screen up and `<text>` typed — refused as "Turn on" would refuse it |
 | `VELA_MULTISIG_NOTIFY_TEST=1` | [multisig/notify/deliver.rs](src/multisig/notify/deliver.rs) | One sample notification ("Needs your approval · Send 1.5 xDAI") 4 s after launch, through the same words and the same door as a real one — to see delivery work on a machine |
 
 The last three are writes into the store, as Settings would write them —
@@ -926,14 +929,27 @@ N-D3 and the motion pass, all on every desktop unless said otherwise.
   to the front; under it every movement is the 150 ms crossfade.
   `VELA_REDUCE_MOTION=1|0` pins it in a developer build; a layout probe turns
   motion off.
-- **`velawallet://`** is registered by every package: `Info.plist` on macOS,
-  the installer's `HKCU\Software\Classes\velawallet` on Windows, the
-  `.desktop` file's `MimeType=x-scheme-handler/velawallet` on Linux (RPM and
-  DEB through desktop-file-utils' triggers, Flatpak through its export; a
-  bare tarball needs `xdg-mime default app.getvela.VelaWallet.desktop
-  x-scheme-handler/velawallet`). Windows and Linux hand a link to the running
-  wallet over `scheme_relay`'s pipe / socket. Answered: `sign-result` and
-  `pay`.
+- **`velawallet://`** and **`signthis-vela://`** are registered by every
+  package: `Info.plist` on macOS, the installer's
+  `Software\Classes\velawallet` and `Software\Classes\signthis-vela` on
+  Windows, the `.desktop` file's `MimeType=x-scheme-handler/velawallet;
+  x-scheme-handler/signthis-vela;` on Linux (RPM and DEB through
+  desktop-file-utils' triggers, Flatpak through its export; a bare tarball
+  needs `xdg-mime default app.getvela.VelaWallet.desktop
+  x-scheme-handler/velawallet x-scheme-handler/signthis-vela`). Windows and
+  Linux hand a link to the running wallet over `scheme_relay`'s pipe /
+  socket. Answered: SignThis's `signthis-vela://sign-result` (spec 110), a
+  custom-domain wallet's page's `velawallet://sign-result` (spec 076) and
+  `velawallet://pay`.
+- **Signing (spec 110).** Every signature and passkey ceremony of a
+  `getvela.app` account goes to SignThis's web deployment
+  (`https://signthis.getvela.app/b/<H>/sign.html`, the version the core
+  pins), opened in the default browser with the request in the address
+  (`#r=…&z=1&a=vela`); the answer comes back on `signthis-vela://`. The page
+  is fetched and its hash checked by the core before it is opened. A request
+  too large for an address is refused in a sentence. Settings → Security →
+  Recovery mode (off by default) signs in Vela instead, for one rpId,
+  through this app's own CTAP client (a phone or a security key).
 - **Paste and drop** (`src/inbound.rs`): ⌘V (macOS, through the Edit menu)
   or Ctrl+V (Windows, Linux) with no field taking it, or a file dropped on
   the home or the address book. A picture is read for a QR code; a saved link

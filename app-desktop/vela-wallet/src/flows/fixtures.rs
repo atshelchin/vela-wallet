@@ -931,6 +931,9 @@ pub struct SendConfirm {
     /// page, the key and the integrity line, drawn above the CTA, which then
     /// says where it goes and opens only when the page may. `None` in Vela.
     pub handoff: Option<Box<crate::signing::trusted_signer::HandoffModel>>,
+    /// Spec 110 D14: signed in Vela in Recovery mode — "not SignThis", said
+    /// above the CTA. `None` otherwise.
+    pub recovery_line: Option<SharedString>,
 }
 
 #[derive(Clone)]
@@ -1803,6 +1806,7 @@ fn send_confirm(s: &FlowStrings) -> SendConfirm {
         held: None,
         fee_fact: None,
         handoff: None,
+        recovery_line: None,
     }
 }
 

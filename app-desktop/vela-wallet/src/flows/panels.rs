@@ -3880,7 +3880,29 @@ fn send_confirm(
     // which key, and how the page's check went, right above the button that
     // goes there. The facts above are the person's own send, not a preview
     // of somebody else's request; the page is where it is reviewed.
-    if let Some(handoff) = &model.handoff {
+    // Spec 110 D14: Recovery mode — this confirm is all there is to read,
+    // and it is not SignThis.
+    if let Some(line) = &model.recovery_line {
+        col = col.child(
+            div()
+                .text_size(theme::text_row_sub())
+                .text_color(theme.warning_base)
+                .child(crate::ui::prose(line.clone())),
+        );
+    }
+    // Spec 110: on SignThis there is no second card — the confirm's own
+    // button opens the page; while the page's check has not passed, what it
+    // is doing or what failed is said here, in place of a ready button.
+    if let Some(handoff) = model.handoff.as_ref().filter(|handoff| handoff.signthis) {
+        if !handoff.opens {
+            col = col.child(crate::signing::trusted_signer::signthis_not_yet(
+                theme,
+                icons,
+                handoff,
+                handoff_recheck,
+            ));
+        }
+    } else if let Some(handoff) = &model.handoff {
         col = col.child(
             div()
                 .flex()

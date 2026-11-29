@@ -386,6 +386,20 @@ pub enum Signer<'a> {
     /// prompt and no page: the submit ends `VenueBlocked`, and the core words
     /// why.
     Unreachable { block: &'a VenueBlock },
+    /// Spec 110: SignThis's web deployment, by the URL channel. The core
+    /// builds the request over exactly the digest this path signs with the
+    /// answer, and accepts the answer only by its rules; nothing is signed
+    /// in Vela if it cannot.
+    SignThis {
+        ask: &'a Ask,
+        channel: &'a Channel,
+        key_route: Option<&'a KeyRoute>,
+    },
+    /// Spec 110 D14, D15: Recovery mode — this app's own passkey prompt for
+    /// `rp_id` (the ceremony `sign` closes over is already set to it), its
+    /// answer taken only when the core's `recovery::accept_own` holds it to
+    /// that rpId, the digest and one of the account's keys.
+    Recovery { sign: SignFn<'a>, rp_id: &'a str },
 }
 
 impl Signer<'_> {
@@ -473,9 +487,101 @@ impl Signer<'_> {
                     }
                 })
             }
+            Self::SignThis {
+                ask,
+                channel,
+                key_route,
+            } => {
+                // The one key the route names, when it names one — the same
+                // rule the page and the passkey keep.
+                let allowed: Vec<WalletKey> = match key_route {
+                    Some(route) => keys
+                        .iter()
+                        .filter(|key| key.credential_id.eq_ignore_ascii_case(&route.credential_id))
+                        .cloned()
+                        .collect(),
+                    None => keys.to_vec(),
+                };
+                let credential_ids: Vec<String> = allowed
+                    .iter()
+                    .map(|key| key.credential_id.clone())
+                    .collect();
+                let input = vela_core::trusted_signer::RequestInput {
+                    method: &ask.method,
+                    params: ask.params.clone(),
+                    origin: &ask.origin,
+                    chain_id: u64::from(chain_id),
+                    // Not sent (spec 110: SignThis names the main ones itself).
+                    chain_name: None,
+                    native_symbol: None,
+                    account: safe,
+                    account_name: ask.account_name.as_deref(),
+                    credential_ids_hex: &credential_ids,
+                    key_route: *key_route,
+                    user_op: operation.map(|(op, _)| op),
+                    calls: operation.map_or(&[][..], |(_, calls)| calls),
+                    origin_seen_by_browser: !ask.origin.is_empty(),
+                };
+                crate::executor::signthis::sign(&input, digest, &allowed, channel).map_err(|end| {
+                    match end {
+                        trusted_signer::PageEnd::Passkey(failure) => passkey_failure(failure, 0.0),
+                        trusted_signer::PageEnd::Declined => SubmitFailure::PageDeclined,
+                        trusted_signer::PageEnd::Failed(failure) => {
+                            SubmitFailure::PageFailed(failure)
+                        }
+                    }
+                })
+            }
+            Self::Recovery { sign, rp_id } => {
+                let raised = std::time::Instant::now();
+                let assertion = sign(digest).map_err(|failure| {
+                    passkey_failure(failure, raised.elapsed().as_secs_f64() * 1_000.0)
+                })?;
+                accept_own(rp_id, digest, keys, &assertion)?;
+                Ok(assertion)
+            }
             Self::Unreachable { .. } => unreachable!("answered above"),
         }
     }
+}
+
+/// D14, D15: this app's own signature in Recovery mode is taken only when
+/// the core holds it to the recovery rpId (its hash, the user verified), the
+/// origin this app's CTAP client writes for it, exactly `digest`, and one of
+/// the account's keys (`signthis::recovery::accept_own`).
+fn accept_own(
+    rp_id: &str,
+    digest: &[u8],
+    keys: &[WalletKey],
+    assertion: &Assertion,
+) -> Result<(), SubmitFailure> {
+    let hex = |text: &str| from_hex(text).map_err(|e| other(e.to_string()));
+    let (auth, client, signature) = (
+        hex(&assertion.authenticator_data_hex)?,
+        hex(&assertion.client_data_json_hex)?,
+        hex(&assertion.signature_der_hex)?,
+    );
+    vela_core::signthis::recovery::accept_own(
+        rp_id,
+        &format!("https://{rp_id}"),
+        digest,
+        keys,
+        &vela_core::signthis::recovery::OwnAnswer {
+            credential_id_hex: &assertion.credential_id,
+            authenticator_data: &auth,
+            client_data_json: &client,
+            signature_der: &signature,
+        },
+    )
+    .map(|_| ())
+    .map_err(|error| {
+        vlog!(
+            "signing",
+            "recovery: own answer not taken ({})",
+            error.code()
+        );
+        other(format!("The passkey's answer was not taken: {error}"))
+    })
 }
 
 /// A passkey ceremony that signed nothing, `elapsed_ms` after its prompt was

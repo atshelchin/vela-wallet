@@ -1197,6 +1197,7 @@ pub fn publish(
     group_public_key_hex: &str,
     method: vela_core::app::KeyMethod,
     page: Option<&str>,
+    recovery_rp_id: Option<&str>,
     answer_when_accepted: bool,
     ceremony: Option<&Ceremony>,
 ) -> Result<Published> {
@@ -1221,7 +1222,9 @@ pub fn publish(
     // publish's page's domain for a wallet on the person's own signing page,
     // and the wallet's own relying party otherwise — a wallet's domain is
     // chosen before its first key, so its set cannot mix sites.
-    let unit_rp = unit_rp_id(page);
+    // Spec 110 D15: a wallet made or found in Recovery mode is filed under
+    // the recovery rpId, and its live proofs are made in Vela for it.
+    let unit_rp = recovery_rp_id.map_or_else(|| unit_rp_id(page), str::to_owned);
 
     let challenge: GroupChallenge = post_json(
         "/api/challenge",
@@ -1252,6 +1255,7 @@ pub fn publish(
         &group_public_key,
         method,
         page,
+        recovery_rp_id,
         ceremony,
     );
     if let (Some(_), Some(ceremony)) = (page, ceremony) {
@@ -1285,6 +1289,19 @@ pub fn publish(
             await_task(&id)?;
             Ok(Published::Landed)
         }
+    }
+}
+
+/// A developer build's parallel space (spec 032): its fixed keyset signs, in
+/// Vela, as before spec 110.
+fn parallel_space_active() -> bool {
+    #[cfg(feature = "dev-fixtures")]
+    {
+        crate::parallel_space::active()
+    }
+    #[cfg(not(feature = "dev-fixtures"))]
+    {
+        false
     }
 }
 
@@ -1331,6 +1348,7 @@ fn prove_members(
     group_public_key: &str,
     method: vela_core::app::KeyMethod,
     page: Option<&str>,
+    recovery_rp_id: Option<&str>,
     ceremony: Option<&Ceremony>,
 ) -> Result<Vec<ApiMember>> {
     let mut proven = Vec::with_capacity(members.len());
@@ -1376,7 +1394,17 @@ fn prove_members(
                 // there too. The page derives this same member challenge
                 // itself and will not sign unless the two agree, so what is
                 // passed here is what the wallet was given.
-                let assertion = if let Some(page) = page {
+                // Spec 110: a `getvela.app` wallet's live proof is made on
+                // SignThis, held by the core to this same challenge; in
+                // Recovery mode, in Vela for the recovery rpId.
+                let assertion = if let Some(rp_id) = recovery_rp_id {
+                    passkey::assert(
+                        &challenge_bytes,
+                        Some(&member.credential_id),
+                        method,
+                        &ceremony.for_recovery(rp_id),
+                    )
+                } else if let Some(page) = page {
                     crate::executor::trusted_signer::member_proof(
                         member,
                         page,
@@ -1386,12 +1414,21 @@ fn prove_members(
                         &registry_url(),
                         &ceremony.trusted_signer,
                     )
-                } else {
+                } else if parallel_space_active() {
                     passkey::assert(
                         &challenge_bytes,
                         Some(&member.credential_id),
                         method,
                         ceremony,
+                    )
+                } else {
+                    crate::executor::signthis::member_proof(
+                        member,
+                        method,
+                        group_public_key,
+                        &challenge_bytes,
+                        &ceremony.trusted_signer.wallet_name(),
+                        &ceremony.trusted_signer,
                     )
                 }
                 .map_err(|failure| {

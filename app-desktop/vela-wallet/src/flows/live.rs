@@ -4569,6 +4569,7 @@ pub fn send_confirm(i: &SendInputs<'_>) -> SendConfirm {
         held,
         fee_fact: confirm_fee_control(i).then_some(fee_at),
         handoff: None,
+        recovery_line: None,
     }
 }
 
@@ -9622,6 +9623,7 @@ mod speed_tests {
         let handoff = crate::executor::send::Handoff {
             page: Some(vela_core::trusted_signer::DEFAULT_SIGNER_URL.to_owned()),
             block: None,
+            signthis: false,
             key_label: vela_core::signing_venue::KeyLabel::of(None, "", "hybrid"),
         };
         let armed = |mut confirm: SendConfirm| {

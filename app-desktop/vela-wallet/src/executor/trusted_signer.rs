@@ -112,6 +112,11 @@ pub enum Refusal {
     /// The page was never opened (spec 102): its check did not admit it.
     /// [`Channel::not_opened`] says why, in the words the card draws.
     NotOpened,
+    /// Spec 110: the SignThis request is too large to travel in an address
+    /// (the URL channel, CHANNELS §1 — about 6 kB packed). Nothing was opened
+    /// and nothing is signed anywhere else; the direct link to the extension
+    /// (S5) will carry such requests later.
+    TooLarge,
 }
 
 /// Why a page was not opened at all (spec 102) — said on the card instead of
@@ -154,6 +159,22 @@ impl Refusal {
             // Drawn from `Channel::not_opened` whenever it is known; this is
             // the sentence for a channel that lost it.
             Self::NotOpened => "componentsUi.signing.integrity.couldNotCheck",
+            Self::TooLarge => "componentsUi.signing.signthis.tooLarge",
+        }
+    }
+
+    /// The sentence an attempt on SignThis (spec 110) ended with — the web
+    /// wallet's own words for the same endings.
+    #[must_use]
+    pub fn signthis_key(self) -> &'static str {
+        match self {
+            Self::Closed => "componentsUi.signing.signthis.closed",
+            Self::Declined => "componentsUi.signing.signthis.declined",
+            Self::Refused => "componentsUi.signing.signthis.refused",
+            Self::Mismatch => "componentsUi.signing.signthis.unverified",
+            Self::TimedOut => "componentsUi.signing.signthis.closed",
+            Self::NotOpened => "componentsUi.signing.signthis.notOpened",
+            Self::TooLarge => "componentsUi.signing.signthis.tooLarge",
         }
     }
 }
@@ -197,6 +218,13 @@ struct State {
     /// device" while a key is made, "Confirm with | Phone or tablet" while one
     /// signs in or proves — `None` for a signature.
     ceremony_key: Option<KeyLabel>,
+    /// Spec 110: this attempt is on SignThis (the URL channel), not on a
+    /// spec 076 page — its cards say so in SignThis's words.
+    signthis: bool,
+    /// Spec 110: this sheet has looked at SignThis's page check once — its
+    /// check was started when it opened. Cleared by [`Channel::choose`], a
+    /// new request's sheet.
+    signthis_looked: bool,
 }
 
 /// What one screen and its Trusted Signer attempts say to each other.
@@ -249,8 +277,16 @@ impl Channel {
         self.with(|state| {
             state.chosen = page;
             state.ended = None;
+            state.signthis_looked = false;
         });
         self.announce();
+    }
+
+    /// Spec 110: `true` the first time this sheet asks — the moment its
+    /// SignThis page check starts.
+    #[must_use]
+    pub fn first_signthis_look(&self) -> bool {
+        self.with(|state| !std::mem::replace(&mut state.signthis_looked, true))
     }
 
     /// The page this request goes to, when the account's venue is a page.
@@ -321,9 +357,11 @@ impl Channel {
     #[must_use]
     pub fn title_key(&self) -> &'static str {
         self.with(|state| {
-            state
-                .ceremony_title
-                .unwrap_or("componentsUi.signing.handoffTitle")
+            state.ceremony_title.unwrap_or(if state.signthis {
+                "componentsUi.signing.signthis.waiting"
+            } else {
+                "componentsUi.signing.handoffTitle"
+            })
         })
     }
 
@@ -451,7 +489,7 @@ impl Channel {
     /// attempt's page named on the other's card. A channel belongs to one
     /// screen, so this cannot happen in any flow this app offers; it is
     /// refused rather than left to be true by luck.
-    fn claim(&self) -> Option<Claim<'_>> {
+    pub(crate) fn claim(&self) -> Option<Claim<'_>> {
         let taken = self.with(|state| std::mem::replace(&mut state.claimed, true));
         if taken {
             eprintln!(
@@ -484,12 +522,31 @@ impl Channel {
         self.with(|state| {
             state.ceremony_title = ceremony.map(core_ceremony::Ceremony::title_key);
             state.ceremony_key = ceremony.map(core_ceremony::Ceremony::key_label);
+            state.signthis = false;
         });
+    }
+
+    /// What this attempt on SignThis is, for its cards (spec 110): the
+    /// sentence a ceremony's wait is said with (`None` for a signature) and
+    /// its key row.
+    pub(crate) fn entitle_signthis(&self, title: Option<&'static str>, key: Option<KeyLabel>) {
+        self.with(|state| {
+            state.ceremony_title = title;
+            state.ceremony_key = key;
+            state.signthis = true;
+        });
+    }
+
+    /// The last attempt was on SignThis (spec 110): its cards use
+    /// SignThis's words.
+    #[must_use]
+    pub fn signthis(&self) -> bool {
+        self.with(|state| state.signthis)
     }
 
     /// An attempt starts waiting on `url`; `open` hands it to the browser.
     /// `false` when the screen is gone.
-    fn begin(&self, url: String, open: bool) -> bool {
+    pub(crate) fn begin(&self, url: String, open: bool) -> bool {
         let began = self.with(|state| {
             if state.closed {
                 return false;
@@ -510,12 +567,12 @@ impl Channel {
     }
 
     /// The wallet's name for a ceremony card.
-    fn wallet_name(&self) -> String {
+    pub(crate) fn wallet_name(&self) -> String {
         self.with(|state| state.wallet_name.clone().unwrap_or_default())
     }
 
     /// One attempt is over. `ended` is `None` for one that answered.
-    fn end(&self, ended: Option<Refusal>) {
+    pub(crate) fn end(&self, ended: Option<Refusal>) {
         self.with(|state| {
             state.waiting = None;
             state.open = false;
@@ -527,7 +584,7 @@ impl Channel {
 
     /// The waiting sheet stays up between the requests of one session, but
     /// nothing is being asked for right now.
-    fn rest(&self) {
+    pub(crate) fn rest(&self) {
         self.with(|state| state.open = false);
         self.announce();
     }
@@ -613,7 +670,7 @@ pub trait Line: Send {
 
 /// One attempt's hold on a channel's surfaces, released when it ends however
 /// it ends.
-struct Claim<'a>(&'a Channel);
+pub(crate) struct Claim<'a>(&'a Channel);
 
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
@@ -625,7 +682,7 @@ impl Drop for Claim<'_> {
 /// over the first one's card. Reported as a cancelled passkey, like every
 /// other way an attempt can come to nothing, so the request stays open to be
 /// answered once the first one is out of the way.
-fn busy() -> PasskeyFailure {
+pub(crate) fn busy() -> PasskeyFailure {
     PasskeyFailure {
         kind: FailureKind::Cancelled,
         message: None,
@@ -1103,7 +1160,7 @@ pub enum PageEnd {
 }
 
 impl PageEnd {
-    fn of(refusal: Refusal, cancelled: PasskeyFailure) -> Self {
+    pub(crate) fn of(refusal: Refusal, cancelled: PasskeyFailure) -> Self {
         use vela_core::app::sign_request::PageFailure;
         match refusal {
             Refusal::Closed => Self::Passkey(cancelled),
@@ -1111,13 +1168,15 @@ impl PageEnd {
             Refusal::Refused => Self::Failed(PageFailure::Refused),
             Refusal::Mismatch => Self::Failed(PageFailure::Mismatch),
             Refusal::TimedOut => Self::Failed(PageFailure::Unanswered),
-            Refusal::NotOpened => Self::Failed(PageFailure::NotOpened),
+            // Never opened: a request too large for an address is a page
+            // that was not opened, said in its own sentence on the card.
+            Refusal::NotOpened | Refusal::TooLarge => Self::Failed(PageFailure::NotOpened),
         }
     }
 }
 
 /// Tell the screen how it ended, and the core that a passkey was cancelled.
-fn gave_up(channel: &Channel, refusal: Refusal) -> PasskeyFailure {
+pub(crate) fn gave_up(channel: &Channel, refusal: Refusal) -> PasskeyFailure {
     channel.end(Some(refusal));
     eprintln!("[vela-wallet] trusted signer: ended without an answer ({refusal:?})");
     PasskeyFailure {
@@ -1790,6 +1849,7 @@ pub(crate) mod tests {
             method: KeyMethod::Hybrid,
             purpose: ProofPurpose::Verify,
             page: page.map(str::to_owned),
+            rp_id: None,
         };
         assert_eq!(page_of(&proof(Some(HOSTED))), Some(HOSTED));
         assert_eq!(page_of(&proof(None)), None);
@@ -1797,6 +1857,7 @@ pub(crate) mod tests {
         let sign_in = ShellOperation::AuthenticatePasskey {
             method: KeyMethod::SecurityKey,
             page: Some(HOSTED.to_owned()),
+            rp_id: None,
         };
         assert_eq!(page_of(&sign_in), Some(HOSTED));
         let create = ShellOperation::RegisterPasskey {
@@ -1804,6 +1865,7 @@ pub(crate) mod tests {
             exclude_credential_ids: Vec::new(),
             method: KeyMethod::Platform,
             page: None,
+            rp_id: None,
         };
         assert_eq!(page_of(&create), None);
         assert_eq!(page_of(&ShellOperation::CheckPasskeySupport), None);
@@ -1881,6 +1943,7 @@ pub(crate) mod tests {
         let sign_in = ShellOperation::AuthenticatePasskey {
             method: KeyMethod::SecurityKey,
             page: Some(base.clone()),
+            rp_id: None,
         };
         let ended = run_ceremony(
             &sign_in,

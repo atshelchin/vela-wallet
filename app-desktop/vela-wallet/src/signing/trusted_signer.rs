@@ -81,6 +81,10 @@ pub struct HandoffModel {
     pub open_label: SharedString,
     /// "Try again", under a refused line.
     pub recheck_label: SharedString,
+    /// Spec 110: the short sheet's one button (B11) — no title, no key row,
+    /// no page panel: the button, or, while the page's check has not passed,
+    /// what it is doing or what failed in its place.
+    pub signthis: bool,
 }
 
 /// A key row, worded (spec 102 integration): 「确认方式 | 手机或平板」 /
@@ -193,6 +197,9 @@ pub fn page_host(url: &str) -> String {
 /// board's, for the venue page).
 #[must_use]
 pub fn handoff_model(loc: &Loc, handoff: &Handoff, line: Option<&IntegrityLine>) -> HandoffModel {
+    if handoff.signthis && handoff.block.is_none() {
+        return signthis_model(loc, handoff, line);
+    }
     let blocked = handoff.block.as_ref().map(|block| block_words(loc, block));
     let integrity = line
         .filter(|_| blocked.is_none())
@@ -216,6 +223,46 @@ pub fn handoff_model(loc: &Loc, handoff: &Handoff, line: Option<&IntegrityLine>)
         opens,
         open_label: loc.t("componentsUi.signing.openSigner"),
         recheck_label: loc.t("common.tryAgain"),
+        signthis: false,
+    }
+}
+
+/// Spec 110, "What stays in the wallet": the short sheet's button, from the
+/// core's ruling on SignThis's page (`handoff::admit_web`'s line; `None` or
+/// `Checking` while the check is out). "The button opens the page in the
+/// same press when the check has passed; when it has not, the sheet says
+/// what failed in place of the button."
+#[must_use]
+pub fn signthis_model(loc: &Loc, handoff: &Handoff, line: Option<&IntegrityLine>) -> HandoffModel {
+    let state = line.map_or(IntegrityState::Checking, |line| line.state);
+    let opens = line.is_some_and(|line| line.opens);
+    let said = match state {
+        _ if opens => None,
+        IntegrityState::Checking => Some((
+            loc.t("componentsUi.signing.signthis.checking"),
+            Tone::Neutral,
+        )),
+        IntegrityState::CouldNotCheck => Some((
+            loc.t("componentsUi.signing.signthis.unreachable"),
+            Tone::Danger,
+        )),
+        _ => Some((
+            loc.t("componentsUi.signing.signthis.notAccepted"),
+            Tone::Danger,
+        )),
+    };
+    HandoffModel {
+        title: SharedString::default(),
+        page: None,
+        key: KeyRow::of(loc, &handoff.key_label),
+        refused: !opens && state != IntegrityState::Checking,
+        trust_label: None,
+        integrity: said,
+        blocked: None,
+        opens,
+        open_label: loc.t("componentsUi.signing.signthis.open"),
+        recheck_label: loc.t("componentsUi.signing.signthis.retry"),
+        signthis: true,
     }
 }
 
@@ -424,6 +471,10 @@ pub fn handoff_card(
     friction: &OpenFriction,
     cx: &App,
 ) -> Div {
+    // Spec 110: no second card — the button, or what failed in its place.
+    if model.signthis && !model.opens {
+        return signthis_not_yet(theme, icons, model, on_recheck);
+    }
     let ready = model.opens && on_open.is_some();
     // R22: Open IS the sheet's confirm (spec 102 D4) — it follows the same
     // gate: the danger fill for "… anyway" or a danger, and held when the
@@ -467,6 +518,9 @@ pub fn handoff_card(
             },
         )),
     };
+    if model.signthis {
+        return div().flex().flex_col().child(open);
+    }
     div()
         .flex()
         .flex_col()
@@ -502,6 +556,51 @@ pub fn handoff_card(
         .child(open)
 }
 
+/// Spec 110: in place of the button while SignThis's page has not passed its
+/// check — one quiet line while it is being checked, or what failed and
+/// "Try again".
+pub fn signthis_not_yet(
+    theme: &Theme,
+    icons: &mut IconCache,
+    model: &HandoffModel,
+    on_recheck: Option<Click>,
+) -> Div {
+    let Some((said, tone)) = model.integrity.clone() else {
+        return div();
+    };
+    let colour = integrity::ink(theme, tone);
+    let mut words = div().flex().flex_col().gap(px(6.)).child(
+        div()
+            .text_size(theme::text_row_sub())
+            .line_height(gpui::relative(integrity::LINE_HEIGHT))
+            .text_color(colour)
+            .child(crate::ui::prose(said)),
+    );
+    if let Some(on_recheck) = on_recheck.filter(|_| model.refused) {
+        words = words.child(line_action(
+            theme,
+            icons,
+            "signthis-recheck",
+            Icon::RefreshCw,
+            model.recheck_label.clone(),
+            on_recheck,
+        ));
+    }
+    div()
+        .flex()
+        .items_start()
+        .gap(px(12.))
+        .py(px(12.))
+        .child(div().flex_none().pt(px(1.)).child(icon_img(
+            icons,
+            integrity::icon(tone),
+            false,
+            colour,
+            16.,
+        )))
+        .child(words.flex_1().min_w(px(0.)))
+}
+
 // ---------------------------------------------------------------------------
 // The wait, and how it ended
 // ---------------------------------------------------------------------------
@@ -532,6 +631,7 @@ pub fn waiting_card(
     heading: SharedString,
     key: Option<&KeyRow>,
     unreachable: bool,
+    signthis: bool,
     on_reopen: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
     on_cancel: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
@@ -548,7 +648,14 @@ pub fn waiting_card(
         return card(theme)
             .items_center()
             .child(title(theme, heading))
-            .child(body(theme, loc.t("componentsUi.signing.signerDown")))
+            .child(body(
+                theme,
+                loc.t(if signthis {
+                    "componentsUi.signing.signthis.unreachable"
+                } else {
+                    "componentsUi.signing.signerDown"
+                }),
+            ))
             .children(key)
             .child(
                 div()
@@ -594,12 +701,18 @@ pub fn waiting_card(
         )
         .child(title(
             theme,
-            loc.t("componentsUi.signing.trustedSignerWaiting"),
+            loc.t(if signthis {
+                "componentsUi.signing.signthis.waiting"
+            } else {
+                "componentsUi.signing.trustedSignerWaiting"
+            }),
         ))
         .child(body(
             theme,
             if key.is_some() {
                 heading
+            } else if signthis {
+                loc.t("componentsUi.signing.signthis.waitingHint")
             } else {
                 loc.t("componentsUi.signing.trustedSignerWaitingHint")
             },
@@ -631,12 +744,37 @@ pub fn waiting_card(
 /// How the last attempt ended, in the sentence the card says: one of the four
 /// endings, or — for a page never opened — why (spec 102: its check did not
 /// admit it).
+///
+/// `signthis` (spec 110): the attempt was on SignThis — its endings are the
+/// web wallet's sentences for the same endings, and a page never opened says
+/// whether it could not be reached or is not a version this wallet accepts.
 #[must_use]
-pub fn ended_words(loc: &Loc, refusal: Refusal, not_opened: Option<&NotOpened>) -> SharedString {
+pub fn ended_words(
+    loc: &Loc,
+    refusal: Refusal,
+    not_opened: Option<&NotOpened>,
+    signthis: bool,
+) -> SharedString {
     match (refusal, not_opened) {
+        (Refusal::NotOpened, Some(NotOpened::Integrity { line, .. })) if signthis => {
+            loc.t(if line.state == IntegrityState::CouldNotCheck {
+                "componentsUi.signing.signthis.unreachable"
+            } else {
+                "componentsUi.signing.signthis.notAccepted"
+            })
+        }
         (Refusal::NotOpened, Some(NotOpened::Integrity { line, .. })) => integrity::text(loc, line),
+        (refusal, _) if signthis => loc.t(refusal.signthis_key()),
         (refusal, _) => loc.t(refusal.key()),
     }
+}
+
+/// Spec 110 D14: the failure card's reminder — its one line and the button
+/// that leads to the setting — and what the button does.
+pub struct Reminder {
+    pub line: SharedString,
+    pub open: SharedString,
+    pub on_open: Click,
 }
 
 /// The page whose check asked about its build (`AskToTrust`), when that is
@@ -655,6 +793,10 @@ pub fn asked_page(not_opened: Option<&NotOpened>) -> Option<String> {
 /// sent, whichever sentence it is. `on_trust`: the sentence is a self-hosted
 /// page's "Trust it on this device?" ([`asked_page`]) — its answer, "Trust
 /// this version", under it, as on every surface that asks.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the card's words, and what each of its actions does"
+)]
 pub fn ended_card(
     theme: &Theme,
     icons: &mut IconCache,
@@ -662,12 +804,30 @@ pub fn ended_card(
     heading: SharedString,
     said: SharedString,
     on_trust: Option<Click>,
+    reminder: Option<Reminder>,
     on_done: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
+    let reminder = reminder.map(|reminder| {
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(FLOW_GAP_SM))
+            .child(body(theme, reminder.line))
+            .child(vela_button(
+                "signthis-reminder-open",
+                ButtonVariant::Secondary,
+                reminder.open,
+                theme,
+                reminder.on_open,
+            ))
+    });
     card(theme)
         .items_center()
         .child(title(theme, heading))
         .child(body(theme, said))
+        .children(reminder)
         .children(on_trust.map(|on_trust| {
             line_action(
                 theme,
@@ -720,6 +880,86 @@ mod tests {
         assert_eq!(said.len(), endings, "two endings share one sentence");
     }
 
+    /// Spec 110, the short sheet: one button that opens SignThis only when
+    /// the core admitted its page; while the check is out, or after it
+    /// failed, what it is doing or what failed stands in its place — never a
+    /// page host, a key row card or a second button.
+    #[test]
+    fn signthis_has_one_button_and_says_what_failed_in_its_place() {
+        use vela_core::signthis::handoff::admit_web;
+        use vela_core::signthis::pins::WEB_LAUNCH;
+        let loc = Loc::for_tag("en");
+        let handoff = Handoff {
+            page: None,
+            block: None,
+            signthis: true,
+            key_label: KeyLabel::default(),
+        };
+        let checking = signthis_model(&loc, &handoff, None);
+        assert!(checking.signthis && !checking.opens && !checking.refused);
+        assert_eq!(
+            checking.integrity.as_ref().map(|(said, _)| said.clone()),
+            Some(loc.t("componentsUi.signing.signthis.checking"))
+        );
+        let passed = admit_web(Some(WEB_LAUNCH), 1).line;
+        let ready = handoff_model(&loc, &handoff, Some(&passed));
+        assert!(ready.signthis && ready.opens && ready.integrity.is_none());
+        assert_eq!(
+            ready.open_label,
+            loc.t("componentsUi.signing.signthis.open")
+        );
+        assert_eq!(ready.page, None);
+        let down = signthis_model(&loc, &handoff, Some(&admit_web(None, 1).line));
+        assert!(!down.opens && down.refused);
+        assert_eq!(
+            down.integrity.map(|(said, _)| said),
+            Some(loc.t("componentsUi.signing.signthis.unreachable"))
+        );
+        let other = signthis_model(
+            &loc,
+            &handoff,
+            Some(&admit_web(Some(&"ab".repeat(32)), 1).line),
+        );
+        assert!(!other.opens && other.refused);
+        assert_eq!(
+            other.integrity.map(|(said, _)| said),
+            Some(loc.t("componentsUi.signing.signthis.notAccepted"))
+        );
+    }
+
+    /// Spec 110: an attempt on SignThis ends in SignThis's sentences — the
+    /// too-large refusal included — each a real sentence, not its key.
+    #[test]
+    fn a_signthis_ending_is_said_in_signthis_words() {
+        let loc = Loc::for_tag("en");
+        for refusal in [
+            Refusal::Closed,
+            Refusal::Declined,
+            Refusal::Refused,
+            Refusal::Mismatch,
+            Refusal::TimedOut,
+            Refusal::NotOpened,
+            Refusal::TooLarge,
+        ] {
+            let said = ended_words(&loc, refusal, None, true);
+            assert_ne!(said.as_ref(), refusal.signthis_key(), "{refusal:?}");
+            assert!(!said.is_empty(), "{refusal:?}");
+        }
+        assert_eq!(
+            ended_words(&loc, Refusal::TooLarge, None, true),
+            loc.t("componentsUi.signing.signthis.tooLarge")
+        );
+        // A page never opened: unreachable, or not a version Vela accepts.
+        let down = NotOpened::Integrity {
+            line: vela_core::signthis::handoff::admit_web(None, 1).line,
+            page: String::new(),
+        };
+        assert_eq!(
+            ended_words(&loc, Refusal::NotOpened, Some(&down), true),
+            loc.t("componentsUi.signing.signthis.unreachable")
+        );
+    }
+
     /// A page never opened says WHY — the integrity line's own sentence —
     /// never a generic ending.
     #[test]
@@ -738,7 +978,7 @@ mod tests {
             line,
             page: page.clone(),
         };
-        let said = ended_words(&loc, Refusal::NotOpened, Some(&refused));
+        let said = ended_words(&loc, Refusal::NotOpened, Some(&refused), false);
         assert!(said.contains("cdcdcdcd"), "{said}");
         // A refusal is not a question: nothing to trust.
         assert_eq!(asked_page(Some(&refused)), None);
@@ -757,7 +997,7 @@ mod tests {
         assert_eq!(asked_page(None), None);
         // Any other ending is its own sentence, whatever was last refused.
         assert_eq!(
-            ended_words(&loc, Refusal::Closed, None),
+            ended_words(&loc, Refusal::Closed, None, false),
             loc.t(Refusal::Closed.key())
         );
     }
@@ -771,6 +1011,7 @@ mod tests {
         let handoff = Handoff {
             page: Some("https://sign.getvela.app/".to_owned()),
             block: None,
+            signthis: false,
             key_label: KeyLabel::of(None, "Savings", "security_key"),
         };
         let admitted = IntegrityLine::of(
@@ -855,6 +1096,7 @@ mod tests {
             block: Some(VenueBlock::AppCannotReach {
                 domain: "sign.example.com".to_owned(),
             }),
+            signthis: false,
             key_label: KeyLabel::default(),
         };
         let model = handoff_model(&loc, &stranded, Some(&admitted));

@@ -168,6 +168,10 @@ pub struct OnboardingPage {
     /// The one modal. `Some` ⇒ a machine is waiting for an answer.
     prompt: Option<(Machine, Prompt)>,
     pin: Option<PinDialog>,
+    /// Spec 110 D14, D15: the Recovery mode screen, opened from the failure
+    /// card's reminder — before an account exists there is no Settings to
+    /// open, so the setting's one screen is drawn here.
+    recovery_draft: Option<crate::recovery_mark::Draft>,
     /// The key offered several wallets and one has to be chosen.
     pick: Option<Vec<CredentialChoice>>,
     endpoint: Option<EndpointSurface>,
@@ -296,6 +300,7 @@ impl OnboardingPage {
             window_handle: native_window_handle(window),
             prompt: None,
             pin: None,
+            recovery_draft: None,
             pick: None,
             endpoint: None,
             adding: false,
@@ -308,6 +313,8 @@ impl OnboardingPage {
         // they press a button rather than after.
         let pending = page.login.dispatch(vela_core::app::login::Event::Start);
         page.pump_login(pending, cx);
+        #[cfg(feature = "dev-fixtures")]
+        Self::start_script(cx);
         page
     }
 
@@ -359,6 +366,14 @@ impl OnboardingPage {
         // has no route on the desktop and the picker presents it as unavailable.)
         // Spec 102 R3: with the person's own page chosen, the place is asked
         // ON that page — the core carries it on the ceremony.
+        // Spec 110 D14, D15: the person's Recovery mode, said before the
+        // sign-in starts; the core fixes it for this sign-in.
+        let said = self
+            .login
+            .dispatch(vela_core::app::login::Event::RecoveryKnown {
+                rp_id: crate::executor::preferences::recovery_mode(),
+            });
+        self.pump_login(said, cx);
         let pending = self.login.dispatch(vela_core::app::login::Event::SignIn {
             method,
             page: self.signin_page.clone(),
@@ -527,7 +542,7 @@ impl OnboardingPage {
         // thread cannot do for itself.
         let trusted_signer = self.channel.trusted_signer();
         if let Some(url) = trusted_signer.take_page() {
-            cx.open_url(&url);
+            crate::executor::opener::open(&url, cx);
         }
         // The name the page puts on its ceremony card — how a person
         // recognises their own wallet on a screen the wallet does not draw.
@@ -585,6 +600,15 @@ impl OnboardingPage {
             FlowEvent::StartOver => CreateEvent::StartOver,
             FlowEvent::AddKey(method) => {
                 self.picker_open = false;
+                // Spec 110 D14, D15: the person's Recovery mode, said before the
+                // key — the core fixes it for the flow at its first key and
+                // ignores it after. The app is served from no domain, so a key
+                // made here is never "only outside" it.
+                let said = self.create.dispatch(CreateEvent::RecoveryKnown {
+                    rp_id: crate::executor::preferences::recovery_mode(),
+                    served_rp_id: None,
+                });
+                self.pump_create(said, cx);
                 CreateEvent::AddKey {
                     // Empty ⇒ the core labels it "Key N". The desktop has no
                     // per-key rename control yet, and inventing a name here
@@ -902,6 +926,249 @@ impl OnboardingPage {
     /// for the same reason the cable's dialogs are shared: a person creating a
     /// wallet on a page and a person signing a send on one are looking at the
     /// same moment.
+    /// `VELA_ONBOARD_SCRIPT=<steps.json>` (developer builds with
+    /// `dev-fixtures`): the welcome screen driven by a script, the way the
+    /// person's presses drive it — spec 110's live proof of the ceremonies
+    /// on SignThis, which no other harness can start. Each step is one press
+    /// the person could make, or a wait; nothing here decides:
+    ///
+    /// ```text
+    /// {"wait_ms": 3000}
+    /// {"sign_in": "hybrid" | "security_key" | "platform"}   (a place picked in the sign-in chooser)
+    /// {"create": "Name"}            (Create: the name, every acknowledgement, Continue)
+    /// {"add_key": "hybrid"}         (the key place picked on the keys screen)
+    /// {"deliver_link_from": "<file>", "timeout_ms": 180000}  (an answer link, as the OS would hand it over)
+    /// {"log": "text"}
+    /// ```
+    ///
+    /// Each step, and the machines' views after it, are written to
+    /// `VELA_ONBOARD_SCRIPT_LOG` (else stderr).
+    #[cfg(feature = "dev-fixtures")]
+    fn start_script(cx: &mut Context<Self>) {
+        let Some(path) = crate::dev_env::var!("VELA_ONBOARD_SCRIPT") else {
+            return;
+        };
+        let log = |line: &str| {
+            use std::io::Write as _;
+            let line = format!("[{:.3}] {line}", crate::executor::now_ms() / 1000.0);
+            match std::env::var("VELA_ONBOARD_SCRIPT_LOG") {
+                Ok(file) => {
+                    if let Ok(mut file) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(file)
+                    {
+                        let _ = writeln!(file, "{line}");
+                    }
+                }
+                Err(_) => eprintln!("[onboard-script] {line}"),
+            }
+        };
+        let steps: Vec<serde_json::Value> = match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| serde_json::from_str(&text).map_err(|e| e.to_string()))
+        {
+            Ok(steps) => steps,
+            Err(why) => {
+                log(&format!("FAIL script unreadable: {why}"));
+                return;
+            }
+        };
+        log(&format!("script {path}: {} steps", steps.len()));
+        cx.spawn(async move |page, cx| {
+            let method = |name: &str| match name {
+                "hybrid" => Some(vela_core::app::KeyMethod::Hybrid),
+                "security_key" => Some(vela_core::app::KeyMethod::SecurityKey),
+                "platform" => Some(vela_core::app::KeyMethod::Platform),
+                _ => None,
+            };
+            for (i, step) in steps.iter().enumerate() {
+                log(&format!("step {i} {step}"));
+                if let Some(ms) = step.get("wait_ms").and_then(serde_json::Value::as_u64) {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(ms))
+                        .await;
+                } else if let Some(place) = step
+                    .get("sign_in")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(method)
+                {
+                    let _ = page.update(cx, |page, cx| page.sign_in(place, cx));
+                } else if let Some(name) = step.get("create").and_then(serde_json::Value::as_str) {
+                    use vela_core::app::create_wallet::Event as CreateEvent;
+                    let _ = page.update(cx, |page, cx| {
+                        page.start_create(cx);
+                        let acks = (0..vela_core::app::create_wallet::ACK_COUNT)
+                            .map(|index| CreateEvent::AckToggled { index });
+                        for event in std::iter::once(CreateEvent::NameChanged {
+                            name: name.to_owned(),
+                        })
+                        .chain(acks)
+                        .chain(std::iter::once(CreateEvent::Submit))
+                        {
+                            let pending = page.create.dispatch(event);
+                            page.pump_create(pending, cx);
+                        }
+                    });
+                } else if let Some(place) = step
+                    .get("add_key")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(method)
+                {
+                    use vela_core::app::create_wallet::Event as CreateEvent;
+                    let _ = page.update(cx, |page, cx| {
+                        let said = page.create.dispatch(CreateEvent::RecoveryKnown {
+                            rp_id: crate::executor::preferences::recovery_mode(),
+                            served_rp_id: None,
+                        });
+                        page.pump_create(said, cx);
+                        let pending = page.create.dispatch(CreateEvent::AddKey {
+                            name: String::new(),
+                            method: place,
+                        });
+                        page.pump_create(pending, cx);
+                    });
+                } else if let Some(file) = step
+                    .get("deliver_link_from")
+                    .and_then(serde_json::Value::as_str)
+                {
+                    let timeout = step
+                        .get("timeout_ms")
+                        .and_then(serde_json::Value::as_u64)
+                        .unwrap_or(180_000);
+                    let deadline =
+                        std::time::Instant::now() + std::time::Duration::from_millis(timeout);
+                    loop {
+                        let link = std::fs::read_to_string(file)
+                            .map(|text| text.trim().to_owned())
+                            .unwrap_or_default();
+                        if !link.is_empty() {
+                            let took = crate::open_link::deliver(&link);
+                            log(&format!(
+                                "step {i} delivered a link of {} bytes: taken {took}",
+                                link.len()
+                            ));
+                            // The next ceremony's link goes in the same file.
+                            let _ = std::fs::remove_file(file);
+                            break;
+                        }
+                        if std::time::Instant::now() >= deadline {
+                            log(&format!("step {i} no link in {file} within {timeout} ms"));
+                            return;
+                        }
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(200))
+                            .await;
+                    }
+                } else if let Some(text) = step.get("log").and_then(serde_json::Value::as_str) {
+                    log(text);
+                }
+                let _ = page.update(cx, |page, _| {
+                    log(&format!(
+                        "  view: create {:?} · login busy {} · prompt {}",
+                        page.create_view.stage,
+                        page.login_view.busy,
+                        page.prompt
+                            .as_ref()
+                            .map_or("none".to_owned(), |(_, prompt)| format!(
+                                "{:?} {:?}",
+                                prompt.kind, prompt.details
+                            )),
+                    ));
+                });
+            }
+            log("DONE");
+        })
+        .detach();
+    }
+
+    /// The failure card's reminder (D14) leads here: Recovery mode's one
+    /// screen, the same as Settings → Security draws.
+    fn open_recovery_settings(&mut self, cx: &mut Context<Self>) {
+        self.open_recovery_mode(cx);
+    }
+
+    /// The chooser's "Recovery mode" link, or the reminder: the one screen
+    /// that turns it on — or, while it is on, the one that turns it off.
+    fn open_recovery_mode(&mut self, cx: &mut Context<Self>) {
+        self.recovery_draft = Some(crate::recovery_mark::Draft::new(cx.focus_handle()));
+        cx.notify();
+    }
+
+    fn recovery_prompt(
+        &self,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let draft = self.recovery_draft.as_ref()?;
+        let page = cx.entity();
+        if let Some(rp_id) = crate::executor::preferences::recovery_mode() {
+            let off = page.clone();
+            let panel = crate::recovery_mark::on_panel(
+                theme,
+                &self.loc,
+                &rp_id,
+                Box::new(move |_: &mut Window, cx: &mut App| {
+                    let _ = crate::executor::preferences::set_recovery_mode(None);
+                    off.update(cx, |page, cx| {
+                        page.recovery_draft = None;
+                        cx.notify();
+                    });
+                }),
+                Box::new(move |_: &mut Window, cx: &mut App| {
+                    page.update(cx, |page, cx| {
+                        page.recovery_draft = None;
+                        cx.notify();
+                    });
+                }),
+            );
+            return Some(scrim(theme, "recovery-scrim").child(div().w(px(420.)).child(panel)));
+        }
+        let panel = crate::recovery_mark::panel(
+            theme,
+            &self.loc,
+            draft,
+            window,
+            crate::recovery_mark::PanelActions {
+                on_change: Box::new({
+                    let page = page.clone();
+                    move |text: String, _: &mut Window, cx: &mut App| {
+                        page.update(cx, |page, cx| {
+                            if let Some(draft) = page.recovery_draft.as_mut() {
+                                draft.text = text;
+                                draft.refused = false;
+                            }
+                            cx.notify();
+                        });
+                    }
+                }),
+                on_turn_on: Box::new({
+                    let page = page.clone();
+                    move |_: &mut Window, cx: &mut App| {
+                        page.update(cx, |page, cx| {
+                            if page
+                                .recovery_draft
+                                .as_mut()
+                                .is_some_and(|draft| draft.turn_on())
+                            {
+                                page.recovery_draft = None;
+                            }
+                            cx.notify();
+                        });
+                    }
+                }),
+                on_cancel: Box::new(move |_: &mut Window, cx: &mut App| {
+                    page.update(cx, |page, cx| {
+                        page.recovery_draft = None;
+                        cx.notify();
+                    });
+                }),
+            },
+        );
+        Some(scrim(theme, "recovery-scrim").child(div().w(px(420.)).child(panel)))
+    }
+
     fn trusted_signer_prompt(
         &self,
         theme: &Theme,
@@ -924,6 +1191,7 @@ impl OnboardingPage {
                 self.loc.t(channel.title_key()),
                 key.as_ref(),
                 channel.unreachable(),
+                channel.signthis(),
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| reopen.reopen(),
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| cancel.cancel(),
             )
@@ -933,7 +1201,24 @@ impl OnboardingPage {
                 &self.loc,
                 refusal,
                 channel.not_opened().as_ref(),
+                channel.signthis(),
             );
+            // Spec 110 D14: SignThis has really failed — one line, and the
+            // way to the setting (on this screen: the sign-in's settings).
+            let reminder = (channel.signthis()
+                && refusal == crate::executor::trusted_signer::Refusal::NotOpened
+                && crate::executor::signthis::reminder().is_due())
+            .then(|| {
+                let read = Arc::clone(&channel);
+                trusted_signer_cards::Reminder {
+                    line: self.loc.t("componentsUi.signing.signthis.reminder"),
+                    open: self.loc.t("componentsUi.signing.signthis.modeTitle"),
+                    on_open: Box::new(cx.listener(move |page, _: &gpui::ClickEvent, _, cx| {
+                        read.forget();
+                        page.open_recovery_settings(cx);
+                    })),
+                }
+            });
             let forget = Arc::clone(&channel);
             // A self-hosted page asking about its build is answered here:
             // stored on that page and checked again, and the card goes —
@@ -950,9 +1235,16 @@ impl OnboardingPage {
                 theme,
                 &mut self.icons.borrow_mut(),
                 &self.loc,
-                self.loc.t(channel.title_key()),
+                // SignThis's endings: its name over the sentence — the wait's
+                // title is over.
+                if channel.signthis() {
+                    SharedString::from("SignThis")
+                } else {
+                    self.loc.t(channel.title_key())
+                },
                 said,
                 on_trust,
+                reminder,
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| forget.forget(),
             )
         };
@@ -1216,11 +1508,27 @@ impl OnboardingPage {
                 })
             },
         };
+        // Spec 110 D15: finding an account in Recovery mode — its setting,
+        // reachable before there is an account (the web's welcome link).
+        let recovery = hardware::RecoveryLink {
+            label: crate::recovery_mark::link_label(&self.loc),
+            on_open: {
+                let page = cx.entity();
+                Rc::new(move |_window: &mut Window, cx: &mut App| {
+                    page.update(cx, |page, cx| page.open_recovery_mode(cx));
+                })
+            },
+        };
         let card = hardware::signin_method_card(
             theme,
             &self.loc,
             &self.passkey_icons,
-            Some(own_page),
+            // Recovery mode runs every ceremony in Vela (D15): a page chosen
+            // here would change nothing, so it is not offered.
+            crate::executor::preferences::recovery_mode()
+                .is_none()
+                .then_some(own_page),
+            Some(recovery),
             on_pick,
             cx.listener(|this, _, _, cx| {
                 this.signin_methods_open = false;
@@ -1695,6 +2003,9 @@ impl Render for OnboardingPage {
         }
         // Last, so it sits over the method picker it was opened from.
         if let Some(prompt) = self.trusted_signer_prompt(&theme, cx) {
+            root = root.child(prompt);
+        }
+        if let Some(prompt) = self.recovery_prompt(&theme, window, cx) {
             root = root.child(prompt);
         }
 

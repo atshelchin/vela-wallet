@@ -244,6 +244,56 @@ pub fn place_available(method: KeyMethod, on_page: bool) -> bool {
     on_page || method_available(method)
 }
 
+/// Why a place cannot be asked for here, as the row says it — `None` when it
+/// can (spec 110).
+///
+/// - **Recovery mode on** (D14, D15): the ceremony runs in Vela, through this
+///   app's own CTAP client, which reaches a phone and a security key but not
+///   the system's own passkeys (they need a file the domain serves) — so
+///   "This device" is refused, in the mode's own words, wherever it is asked.
+/// - **On SignThis** (`signthis`, every `getvela.app` ceremony with the mode
+///   off) or on the person's own page (`on_page`, R3): the browser runs the
+///   ceremony, and it reaches every place.
+/// - Otherwise (a developer build's parallel space): as [`place_available`].
+#[must_use]
+pub fn place_refusal(
+    method: KeyMethod,
+    on_page: bool,
+    recovery: bool,
+    signthis: bool,
+) -> Option<&'static str> {
+    if recovery {
+        return (method == KeyMethod::Platform)
+            .then_some("componentsUi.signing.signthis.recoveryKeys");
+    }
+    (!(signthis || place_available(method, on_page)))
+        .then_some("onboarding.create.securityKeyRequiredBody")
+}
+
+/// [`place_refusal`] for this run: Recovery mode as set now, and SignThis
+/// unless a developer build's parallel space signs.
+#[must_use]
+pub fn place_refusal_now(method: KeyMethod, on_page: bool) -> Option<&'static str> {
+    #[cfg(feature = "dev-fixtures")]
+    let signthis = !crate::parallel_space::active();
+    #[cfg(not(feature = "dev-fixtures"))]
+    let signthis = true;
+    place_refusal(
+        method,
+        on_page,
+        crate::executor::preferences::recovery_mode().is_some(),
+        signthis,
+    )
+}
+
+/// Spec 110 D14, D15: the chooser's quiet "Recovery mode" link — reachable
+/// before any account exists — and what pressing it does.
+pub struct RecoveryLink {
+    /// "Recovery mode", or "Recovery mode · On" while it is on.
+    pub label: SharedString,
+    pub on_open: RowAction,
+}
+
 /// What a screen does when the person picks a way to sign in. An `Arc` rather
 /// than a closure per row: the card draws four rows from one handler, and
 /// gpui's own listeners are not `Clone`.
@@ -345,6 +395,7 @@ pub fn signin_method_card(
     loc: &Loc,
     icons: &RefCell<PasskeyIconCache>,
     own_page: Option<OwnPage<'_>>,
+    recovery: Option<RecoveryLink>,
     on_pick: PickMethod,
     on_dismiss: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
@@ -361,13 +412,13 @@ pub fn signin_method_card(
     // from gpui at all, so there the row stays greyed and says why.
     let on_page = own_page.as_ref().is_some_and(|own| own.on_page);
     let entry = |method: KeyMethod| {
-        let available = place_available(method, on_page);
+        let refusal = place_refusal_now(method, on_page);
+        let available = refusal.is_none();
         let (title_key, _) = method_words(method);
         // The one row that can be unavailable says why in its own line.
-        let line = if available {
-            method_line(loc, method, Chooser::SignIn)
-        } else {
-            loc.t("onboarding.create.securityKeyRequiredBody")
+        let line = match refusal {
+            None => method_line(loc, method, Chooser::SignIn),
+            Some(key) => loc.t(key),
         };
         let on_pick = on_pick.clone();
         let mark =
@@ -452,6 +503,21 @@ pub fn signin_method_card(
         ));
     }
     sheet = sheet.child(rows);
+    if let Some(link) = recovery {
+        let on_open = link.on_open;
+        sheet = sheet.child(
+            div()
+                .id("signin-recovery-mode")
+                .w_full()
+                .flex()
+                .justify_center()
+                .cursor_pointer()
+                .text_size(theme::text_row_sub())
+                .text_color(theme.fg_muted)
+                .child(link.label)
+                .on_click(move |_, window, cx| on_open(window, cx)),
+        );
+    }
     sheet.child(vela_button(
         "signin-methods-cancel",
         ButtonVariant::Secondary,
@@ -848,6 +914,35 @@ mod tests {
         assert_eq!(
             method_available(KeyMethod::Platform),
             crate::executor::passkey::platform_supported()
+        );
+    }
+
+    /// Spec 110: in Recovery mode only "This device" is refused, in the
+    /// mode's words; on SignThis the browser runs the ceremony and every
+    /// place is open.
+    #[test]
+    fn recovery_refuses_this_device_and_signthis_opens_every_place() {
+        for method in KeyMethod::ALL {
+            let in_recovery = place_refusal(method, false, true, false);
+            assert_eq!(
+                in_recovery.is_some(),
+                method == KeyMethod::Platform,
+                "{method:?}"
+            );
+            assert_eq!(
+                place_refusal(method, true, true, true),
+                in_recovery,
+                "a page changes nothing in recovery"
+            );
+            assert_eq!(
+                place_refusal(method, false, false, true),
+                None,
+                "{method:?}"
+            );
+        }
+        assert_eq!(
+            place_refusal(KeyMethod::Platform, false, true, true),
+            Some("componentsUi.signing.signthis.recoveryKeys")
         );
     }
 

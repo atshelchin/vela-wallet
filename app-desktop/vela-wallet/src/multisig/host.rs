@@ -28,7 +28,7 @@ use vela_core::app::multisig_shell::{
     ApprovalRoute, LocalAccount, MultisigOperation as Op, MultisigShellResult as Res, OwnerKey,
 };
 use vela_core::multisig_review::{Known, KnownKind};
-use vela_core::signing_venue::{SignatureKind, SigningRoute, signing_route};
+use vela_core::signing_venue::{SignatureKind, SigningRoute};
 
 use super::machines::{Facts, Job, Machines, Screen, Which};
 use super::shell::{self, Deps, Perform, Rooms};
@@ -156,7 +156,7 @@ pub fn host(cx: &mut App) -> Entity<MultisigHost> {
             let alive = weak
                 .update(cx, |host, cx| {
                     if let Some(url) = host.trusted.take_page() {
-                        cx.open_url(&url);
+                        crate::executor::opener::open(&url, cx);
                     }
                     host.touch(cx);
                 })
@@ -195,12 +195,19 @@ pub fn local_accounts() -> Vec<LocalAccount> {
         .unwrap_or_default()
         .into_iter()
         .map(|account| {
-            let route =
-                match signing_route(&account.signing_plan(), SignatureKind::MultisigApproval) {
-                    SigningRoute::InVela => ApprovalRoute::Vela,
-                    SigningRoute::Page { .. } => ApprovalRoute::Page,
-                    SigningRoute::Blocked { .. } => ApprovalRoute::Blocked,
-                };
+            // Spec 110: SignThis and Recovery mode approve from Vela's own
+            // sheet as far as the machines care (the web wallet's mapping);
+            // only a page and a block are routes of their own.
+            let route = match crate::executor::send::route_of(
+                &account.signing_plan(),
+                SignatureKind::MultisigApproval,
+            ) {
+                SigningRoute::InVela
+                | SigningRoute::SignThis { .. }
+                | SigningRoute::Recovery { .. } => ApprovalRoute::Vela,
+                SigningRoute::Page { .. } => ApprovalRoute::Page,
+                SigningRoute::Blocked { .. } => ApprovalRoute::Blocked,
+            };
             LocalAccount {
                 address: account.address.clone(),
                 name: account.name.clone(),

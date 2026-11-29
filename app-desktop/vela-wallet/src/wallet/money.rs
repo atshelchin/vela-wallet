@@ -1578,11 +1578,18 @@ impl SendHost {
         self.ctx.handoff()
     }
 
+    /// Spec 110 D14: Recovery mode's rpId when this send is signed in Vela
+    /// for it.
+    #[must_use]
+    pub fn recovery_rp_id(&self) -> Option<String> {
+        self.ctx.recovery_rp_id.clone()
+    }
+
     /// Something on the Trusted Signer's channel changed: hand the browser the
     /// page if a ceremony asked for it, and redraw.
     fn trusted_signer_changed(&mut self, cx: &mut Context<Self>) {
         if let Some(url) = self.ctx.trusted_signer.take_page() {
-            cx.open_url(&url);
+            crate::executor::opener::open(&url, cx);
         }
         cx.notify();
     }

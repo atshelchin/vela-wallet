@@ -165,6 +165,7 @@ impl CeremonyChannel {
             pick: Arc::new(move |choices| pick_channel.request_choice(choices)),
             trusted_signer: Arc::clone(&self.trusted_signer),
             window,
+            rp_id: None,
         }
     }
 

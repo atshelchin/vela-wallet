@@ -23,6 +23,8 @@
 //!   | {"page": "browse", "url": "http://…"}                    (a site in a new browser tab)
 //!   | {"page": "tabs"}                                         (the browser's tabs, logged)
 //!   | {"page": "consent"}                                      (the open connection request's Connect)
+//!   | {"page": "approve_request"}                              (the open signing request's confirm)
+//! {"deliver_link_from": "<file>", "timeout_ms": 180000}  (an answer link, as the OS would hand it over)
 //!   | {"page": "space_notes"}                                  (the sheets' space-switch notes, logged)
 //!   | {"page": "notify", "on": true}                           (Settings' multisig-notifications switch)
 //! {"answer_risk": true}
@@ -343,6 +345,38 @@ async fn run_step(
             seen.unwrap_or(Value::Null)
         ));
         return true;
+    }
+    // Spec 110's live proof: an answer link the OS would hand the app
+    // (`signthis-vela://sign-result?r=…`), written to a file by whoever
+    // caught the page's navigation, delivered through the function the
+    // system's delivery ends in (`open_link::deliver`) — a development build
+    // is no bundle the OS hands a URL to.
+    if let Some(path) = step.get("deliver_link_from").and_then(Value::as_str) {
+        let timeout = step
+            .get("timeout_ms")
+            .and_then(Value::as_u64)
+            .unwrap_or(180_000);
+        let deadline = Instant::now() + Duration::from_millis(timeout);
+        loop {
+            let link = std::fs::read_to_string(path)
+                .map(|text| text.trim().to_owned())
+                .unwrap_or_default();
+            if !link.is_empty() {
+                let took = cx.update(|_| crate::open_link::deliver(&link));
+                log_line(&format!(
+                    "step {i} delivered a link of {} bytes: taken {took}",
+                    link.len()
+                ));
+                return took;
+            }
+            if Instant::now() >= deadline {
+                log_line(&format!("step {i} no link in {path} within {timeout} ms"));
+                return false;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(200))
+                .await;
+        }
     }
     if step.get("page").is_some() {
         log_line(&format!("step {i} page {step}"));

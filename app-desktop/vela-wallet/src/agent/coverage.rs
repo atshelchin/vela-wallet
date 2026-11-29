@@ -122,6 +122,7 @@ const EVENTS: &[(&str, Place)] = &[
     ("CreateEvent::CancelPending", Later(ONBOARD)),
     ("CreateEvent::GoBack", Later(ONBOARD)),
     ("CreateEvent::NameChanged", Later(ONBOARD)),
+    ("CreateEvent::RecoveryKnown", Later(ONBOARD)),
     ("CreateEvent::RemoveKey", Later(ONBOARD)),
     ("CreateEvent::RetryUpload", Later(ONBOARD)),
     ("CreateEvent::SigningPageChosen", Later(ONBOARD)),
@@ -471,6 +472,7 @@ const EVENTS: &[(&str, Place)] = &[
     // AUDIT M5: a site's request to a multisig, left or told — the site's.
     ("ms_proposals::Event::DappLeave", NotOne(DAPP)),
     ("ms_proposals::Event::DappSettled", NotOne(DAPP)),
+    ("login::Event::RecoveryKnown", Later(ONBOARD)),
     ("login::Event::SignIn", Later(ONBOARD)),
     ("login::Event::Start", Later(ONBOARD)),
     (
@@ -737,7 +739,12 @@ const CALLS: &[(&str, Place)] = &[
         Machine("the store read again after an erase"),
     ),
     ("preferences::pinned_language", Machine("a read")),
+    ("preferences::recovery_mode", Machine("a read")),
     ("preferences::refuse_blind_signing", Machine("a read")),
+    (
+        "preferences::set_recovery_mode",
+        NotOne("spec 110 D14: the person turns recovery on by hand; nothing else opens it"),
+    ),
     (
         "preferences::set_refuse_blind_signing",
         NotOne("the person's own safety switch (R22): no agent turns a protection off"),

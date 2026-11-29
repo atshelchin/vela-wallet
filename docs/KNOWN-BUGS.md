@@ -51,17 +51,17 @@ with no "anyway" for this device's multisigs and for any Safe whose
 again at submit; independently on the signing page (2c649b76). Proved on the
 fork harness (`multisig_fork.rs` `parent::…`).
 
-## R23-F12 (open, S4, 2026-11-13, web, Chrome extension, Safari extension) — found when the browser tests began measuring in the shipped font
+## R23-F12 (open, S4, 2026-11-13, web, Chrome extension) — found when the browser tests began measuring in the shipped font
 
-**Platform:** web, Chrome extension, Safari extension. **Symptom:** In a 240 px fee row, in a face where "Estimating…" is wider than the room beside "Network fee", it drops under the label and the row is one line taller until the fee lands (then shrinks 20 px). Found in Plus Jakarta Sans; since the app draws in the system face (`docs/FONT-POLICY.md`, 2026-11-13) it depends on the machine — SF Pro fits, a wider face may not. `src/lib/signing/ui/FeeRow.svelte.test.ts` measures it: it asserts nothing moves where the word fits, and reports this bug as a skip where it does not. **Severity:** S4. **Workaround:** Cosmetic; wider rows (272 px and up) do not move.
+**Platform:** web, Chrome extension. **Symptom:** In a 240 px fee row, in a face where "Estimating…" is wider than the room beside "Network fee", it drops under the label and the row is one line taller until the fee lands (then shrinks 20 px). Found in Plus Jakarta Sans; since the app draws in the system face (`docs/FONT-POLICY.md`, 2026-11-13) it depends on the machine — SF Pro fits, a wider face may not. `src/lib/signing/ui/FeeRow.svelte.test.ts` measures it: it asserts nothing moves where the word fits, and reports this bug as a skip where it does not. **Severity:** S4. **Workaround:** Cosmetic; wider rows (272 px and up) do not move.
 
-## R23-H1 (open, S4, 2026-11-13, web, Chrome extension, Safari extension) — found when the browser tests began measuring in the shipped font
+## R23-H1 (open, S4, 2026-11-13, web, Chrome extension) — found when the browser tests began measuring in the shipped font
 
-**Platform:** web, Chrome extension, Safari extension. **Symptom:** In the 360 px side panel, an everyday host beside the network chip ("app.uniswap.org" + "Ethereum") wraps at its seam: "app.uniswap." / "org". Whole and readable, two lines instead of one. Pinned as an expected failure in `src/lib/signing/ui/SigningHeader.svelte.test.ts`. **Severity:** S4. **Workaround:** Cosmetic; every character of the origin stays on screen.
+**Platform:** web, Chrome extension. **Symptom:** In the 360 px side panel, an everyday host beside the network chip ("app.uniswap.org" + "Ethereum") wraps at its seam: "app.uniswap." / "org". Whole and readable, two lines instead of one. Pinned as an expected failure in `src/lib/signing/ui/SigningHeader.svelte.test.ts`. **Severity:** S4. **Workaround:** Cosmetic; every character of the origin stays on screen.
 
-## R20b-1 (open, S4, 2026-11-08, web, Chrome extension, Safari extension, desktop) — found in the R20b re-verification of §34
+## R20b-1 (open, S4, 2026-11-08, web, Chrome extension, desktop) — found in the R20b re-verification of §34
 
-**Platform:** web, Chrome extension, Safari extension, desktop. **Symptom:** A red "Insufficient USDC to cover amount + gas fees" can show under a frozen press whose own figures fit (computed against the newer, unshown quote, or the balance re-read after the operation landed). The press either stops or sends correctly; no money effect. **Severity:** S4. **Workaround:** Trust the frozen "Signing at this fee and amount…" line.
+**Platform:** web, Chrome extension, desktop. **Symptom:** A red "Insufficient USDC to cover amount + gas fees" can show under a frozen press whose own figures fit (computed against the newer, unshown quote, or the balance re-read after the operation landed). The press either stops or sends correctly; no money effect. **Severity:** S4. **Workaround:** Trust the frozen "Signing at this fee and amount…" line.
 
 ## R20b-2 (open, S4, 2026-11-08, iOS) — found in the R20b re-verification of §34
 
@@ -111,7 +111,7 @@ fork harness (`multisig_fork.rs` `parent::…`).
 
 **Platform:** iOS. **Symptom:** A deployed multisig's home keeps the first-run cards ("Get it ready / Add funds…"). **Severity:** S4. **Workaround:** Dismiss them with Got it.
 
-## R20-11 (open, S4, 2026-11-08, Safari Web Extension) — found in the R20 release-candidate acceptance
+## R20-11 (closed 2026-11-29: the Safari Web Extension was dropped, spec 110 D11; S4, 2026-11-08) — found in the R20 release-candidate acceptance
 
 **Platform:** Safari Web Extension. **Symptom:** After declining a multisig dApp request and switching the front account, the request tab stays on "Opening the transaction…". **Severity:** S4. **Workaround:** Press Done.
 

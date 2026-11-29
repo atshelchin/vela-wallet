@@ -25,7 +25,6 @@
 	import { pluralTemplate } from '#lib/i18n/plural.ts';
 	import { promptCopy, type PromptCopy } from '#lib/onboarding/core/copy.ts';
 	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
-	import { harnessSigningPage } from '#lib/dev/harness-page.ts';
 	import { onMount } from 'svelte';
 	import { session } from '#lib/session/core/session.svelte.ts';
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
@@ -68,7 +67,7 @@
 		return new Promise((settle) => {
 			// Spec 110 step 3: a key made on SignThis fails in SignThis's words.
 			pending = {
-				copy: promptCopy(kind, strings, ceremoniesOnSignThis(harnessSigningPage())),
+				copy: promptCopy(kind, strings, ceremoniesOnSignThis(null)),
 				resolve: settle
 			};
 		});
@@ -102,10 +101,8 @@
 	</CreateFlow>
 </main>
 
-<!-- Spec 102 R3/R8: a founding key minted, or confirmed, on the signing page
-     (every one in the Safari package, whose pages cannot use a getvela.app
-     passkey) — the hand-off card over this flow, which stays exactly as it
-     was underneath. -->
+<!-- Spec 102 R3: a founding key minted, or confirmed, on the signing page — the
+     hand-off card over this flow, which stays exactly as it was underneath. -->
 <PageHandoffSheet
 	m={data.handoff}
 	locale={data.locale}

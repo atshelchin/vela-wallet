@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { belowFloor } from './syntax-floor';
 
 describe('the extension syntax floor', () => {
-	it('passes the modern syntax Safari 17.4 and Chrome 122 run', () => {
+	it('passes the modern syntax Chrome 122 runs', () => {
 		const ok = `(() => {
 			class A { #x = 1; static { this.y = 2; } get x() { return this.#x; } }
 			const o = { a: 1 }; const v = o?.a ?? 0; let n = 1_000n; n **= 2n;

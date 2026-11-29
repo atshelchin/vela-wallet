@@ -19,8 +19,8 @@
 	  apple-app-site-association `webcredentials` list, and when it stops
 	  being served is the owner's decision.
 
-	  `applinks:getvela.app` stays: it is the `/pay` link's (and the old
-	  `/sign` relay's) association, not a passkey's.
+	  `applinks:getvela.app` stays: it is the `/pay` link's association, not a
+	  passkey's.
 	-->
 	<key>com.apple.developer.associated-domains</key>
 	<array>

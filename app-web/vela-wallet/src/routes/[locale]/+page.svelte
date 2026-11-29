@@ -55,8 +55,6 @@
 	import PromptSheet from '#lib/ui/onboarding/v2/PromptSheet.svelte';
 	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
 	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
-	import { SIGNING_SURFACE } from '#lib/signing/surface.ts';
-	import { harnessSigningPage } from '#lib/dev/harness-page.ts';
 	import { ceremoniesOnSignThis, recoveryRpIdHere } from '#lib/onboarding/core/executor.ts';
 	import { openRecoveryMode, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
 	import RecoveryModeSheet from '#lib/signing/ui/RecoveryModeSheet.svelte';
@@ -169,7 +167,7 @@
 		return new Promise((settle) => {
 			// Spec 110 step 3: a sign-in on SignThis fails in SignThis's words.
 			pending = {
-				copy: promptCopy(kind, strings, ceremoniesOnSignThis(harnessSigningPage())),
+				copy: promptCopy(kind, strings, ceremoniesOnSignThis(null)),
 				resolve: settle
 			};
 		});
@@ -246,9 +244,6 @@
 					}
 				});
 				login.start({ type: 'start' });
-				// R8: where this build runs — in the Safari package the sign-in
-				// and its proofs run on the signing page.
-				login.dispatch({ type: 'surface_known', surface: SIGNING_SURFACE });
 			}
 			// Spec 110 D15: Recovery mode, where this shell can name its rpId —
 			// on, the account is found with this shell's own passkey call for
@@ -257,11 +252,8 @@
 			signInMethod = method;
 			signInOpen = true;
 			track('sign_in_started', { method: analyticsMethod(method) });
-			// `page: null` — no page chosen: in the app, or, where this build's
-			// pages cannot use a passkey (the Safari package, R8), on the
-			// official signing page, which the core names itself.
-			// (The device harness's loopback page, development package only.)
-			login.dispatch({ type: 'sign_in', method, page: harnessSigningPage() });
+			// `page: null` — no page chosen: the core names where it runs.
+			login.dispatch({ type: 'sign_in', method, page: null });
 		} finally {
 			// Handed over to `loginView.busy` — or released, if the core never
 			// came up, so the button can be pressed again.
@@ -426,7 +418,7 @@
 					<p class="noticeTitle">{strings('onboarding.login.statusCancelledTitle')}</p>
 					<p class="noticeBody">
 						{strings(
-							ceremoniesOnSignThis(harnessSigningPage())
+							ceremoniesOnSignThis(null)
 								? 'onboarding.login.statusCancelledSignThis'
 								: 'onboarding.login.statusCancelledBody'
 						)}
@@ -484,9 +476,8 @@
 <RecoveryModeSheet m={data.signthis} closeLabel={strings('common.cancel')} />
 <RecoveryModeMark m={data.signthis} />
 
-<!-- Spec 102 R3/R8: a sign-in the core sends to the signing page (every one in
-     the Safari package, whose pages cannot use a getvela.app passkey) — the
-     hand-off card, under the ceremony's own title. -->
+<!-- Spec 102 R3: a sign-in the core sends to the signing page — the hand-off
+     card, under the ceremony's own title. -->
 <PageHandoffSheet
 	m={data.handoff}
 	{locale}

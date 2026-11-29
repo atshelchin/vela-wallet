@@ -165,26 +165,6 @@
     "rejected": "已取消",
     "pending": "请在 Vela 活动中查看",
     "expired": "此签名请求已过期",
-    "returnHint": "返回 Safari 查看，页面不会刷新",
-    "oneTapTitle": "一键签名已启用",
-    "oneTapHint": "以后在 Safari 里签名会直接打开 Vela。点左上角「‹ Safari」返回即可。",
     "done": "完成"
-  },
-  "safariExt": {
-    "navTitle": "Safari 扩展",
-    "heroTitle": "在 Safari 里用 Vela",
-    "heroBody": "几乎任何 dApp 都能在 Safari 里直接连接 Vela，只有签名会跳到 Vela 用 Face ID 确认。",
-    "stepsLabel": "启用一次即可",
-    "step1": "在 Safari 打开一个 dApp 网站。",
-    "step2": "点「Aa」→「管理扩展」，打开 Vela Wallet。",
-    "step3": "再点「Aa」→ Vela Wallet →「允许」。",
-    "step4": "在网站的「连接钱包」里选 Vela Wallet。",
-    "oneTapTitle": "一键签名",
-    "oneTapBody": "Face ID 确认后自动回到网页。在扩展弹窗点一次「测试一键签名」，连「打开 Vela？」提示都不会再弹。",
-    "cta": "在 Safari 中打开 getvela.app",
-    "ctaHint": "「Aa」菜单就在那里。",
-    "sectionLabel": "浏览器",
-    "settingsTitle": "在 Safari 中使用 Vela",
-    "settingsSubtitle": "在浏览器里连接任意 dApp"
   }
 }

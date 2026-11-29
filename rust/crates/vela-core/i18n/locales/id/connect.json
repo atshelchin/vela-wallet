@@ -165,26 +165,6 @@
     "rejected": "Dibatalkan",
     "pending": "Periksa di Aktivitas Vela",
     "expired": "Permintaan tanda tangan ini kedaluwarsa",
-    "returnHint": "Kembali ke Safari — halaman ini tidak akan dimuat ulang",
-    "oneTapTitle": "Tanda tangan satu ketuk aktif",
-    "oneTapHint": "Menandatangani di Safari kini langsung membuka Vela. Ketuk ‹ Safari di kiri atas untuk kembali.",
     "done": "Selesai"
-  },
-  "safariExt": {
-    "navTitle": "Ekstensi Safari",
-    "heroTitle": "Gunakan Vela di Safari",
-    "heroBody": "Hampir semua dApp bisa terhubung langsung ke Vela di Safari — hanya penandatanganan yang beralih ke Vela untuk konfirmasi Face ID.",
-    "stepsLabel": "Aktifkan sekali saja",
-    "step1": "Buka situs dApp di Safari.",
-    "step2": "Ketuk “Aa” → Kelola Ekstensi, lalu aktifkan Vela Wallet.",
-    "step3": "Ketuk “Aa” → Vela Wallet → Izinkan.",
-    "step4": "Di “Hubungkan Dompet”, pilih Vela Wallet.",
-    "oneTapTitle": "Tanda tangan satu ketuk",
-    "oneTapBody": "Setelah konfirmasi Face ID, otomatis kembali ke halaman. Ketuk sekali “Uji tanda tangan satu ketuk” di popup ekstensi, maka prompt “Buka di Vela?” pun hilang.",
-    "cta": "Buka getvela.app di Safari",
-    "ctaHint": "Menu “Aa” ada di sana.",
-    "sectionLabel": "Browser",
-    "settingsTitle": "Gunakan Vela di Safari",
-    "settingsSubtitle": "Terhubung ke dApp mana pun di browser"
   }
 }

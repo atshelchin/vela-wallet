@@ -22,11 +22,9 @@ import type { SigningPlan } from '#lib/core/generated/SigningPlan.ts';
 import type { Account } from '#lib/core/generated/Account.ts';
 import type { Identity } from '#lib/core/generated/Identity.ts';
 import type { SigningRoute } from '#lib/core/generated/SigningRoute.ts';
-import type { SigningSurface } from '#lib/core/generated/SigningSurface.ts';
 import type { KeyLabel } from '#lib/core/generated/KeyLabel.ts';
 import type { Registration } from '#lib/onboarding/generated/Registration.ts';
 import type { Assertion as CeremonyAssertion } from '#lib/onboarding/generated/Assertion.ts';
-import { SIGNING_SURFACE } from '#lib/signing/surface.ts';
 import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
 import type { VenueBlock } from '#lib/core/generated/VenueBlock.ts';
 import type { VenueChoice } from '#lib/core/generated/VenueChoice.ts';
@@ -777,7 +775,7 @@ export function attestSafeMessageHash(
 export type ApprovalRoute = SigningRoute;
 
 export function multisigApprovalRoute(account: unknown): ApprovalRoute | null {
-	const route = wasm.multisigApprovalRoute(JSON.stringify(account), SIGNING_SURFACE);
+	const route = wasm.multisigApprovalRoute(JSON.stringify(account));
 	return route === undefined ? null : (JSON.parse(route) as ApprovalRoute);
 }
 
@@ -791,18 +789,9 @@ export function multisigApprovalRoute(account: unknown): ApprovalRoute | null {
  * `vela_multisigApprove` for a member's approval. `null` for a record this
  * build cannot read, or a method no venue signs (`eth_sign`, anything
  * unknown).
- *
- * On THIS build's surface (R8, `#lib/signing/surface.ts`): in the Safari
- * package, whose pages cannot use a `getvela.app` passkey, nothing is answered
- * `in_vela` — a Vela-sheet account signs on the official page. `surface`
- * stands in for the build in tests and the shared vectors.
  */
-export function signingRoute(
-	account: unknown,
-	method: string,
-	surface: SigningSurface = SIGNING_SURFACE
-): SigningRoute | null {
-	const route = wasm.signingRoute(JSON.stringify(account), method, surface);
+export function signingRoute(account: unknown, method: string): SigningRoute | null {
+	const route = wasm.signingRoute(JSON.stringify(account), method);
 	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
 }
 

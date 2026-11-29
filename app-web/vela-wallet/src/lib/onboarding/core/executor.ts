@@ -96,8 +96,8 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					if (made.type !== 'registered') throw new Error('SignThis did not make a key');
 					return { type: 'passkey_registered', registration: made.registration, now_iso: nowIso() };
 				}
-				// Spec 102 R3/R8: on the page the core names — a custom-domain
-				// wallet's, or every ceremony in the Safari package.
+				// Spec 102 R3: on the page the core names — a custom-domain
+				// wallet's.
 				if (pageOf(operation)) {
 					const answer = await ceremonyOnPage(operation, { walletName, signal });
 					if (answer.type !== 'registered') throw new Error('the page did not make a key');
@@ -326,8 +326,7 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				const taskId = await publish({
 					// One relying party for the whole unit (ruling, 2026-09-23): the
 					// domain of the page the core names (spec 102 R3, a custom-domain
-					// wallet's, or the official page in the Safari package — R8),
-					// else the wallet's own. A member that proves itself live does
+					// wallet's), else the wallet's own. A member that proves itself live does
 					// so on that page (`publish`, which knows which members sign live).
 					// D15: a wallet made or found in Recovery mode is filed under
 					// its rpId (the core names it).
@@ -403,10 +402,9 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 }
 
 /**
- * Spec 102 R3/R8: a ceremony the core sends to a page runs THERE, never on a
+ * Spec 102 R3: a ceremony the core sends to a page runs THERE, never on a
  * platform sheet — which would look under the wallet's own domain and find
- * nothing, or mint a key for the wrong one (in the Safari package, WebKit
- * refuses the extension's pages a `getvela.app` passkey outright). The page's
+ * nothing, or mint a key for the wrong one. The page's
  * answer comes back as the core verified it, in the machine's own wire types.
  */
 async function assertedOnPage(

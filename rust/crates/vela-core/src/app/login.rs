@@ -89,18 +89,6 @@ pub enum Event {
         #[serde(default)]
         page: Option<String>,
     },
-    /// Spec 102 R8: where this shell runs, said before signing in. On a
-    /// surface whose own pages cannot use a `getvela.app` passkey (the Safari
-    /// Web Extension) the sign-in, its recovery proofs and a recovery's
-    /// publish run on a page: the one chosen with [`Event::SignIn`]'s `page`,
-    /// else the official page ([`crate::signing_venue::ceremony_page_on`]).
-    /// A shell that never says it is
-    /// [`SigningSurface::Standard`](crate::signing_venue::SigningSurface),
-    /// exactly as before. Ignored while a sign-in is under way.
-    SurfaceKnown {
-        #[serde(default)]
-        surface: crate::signing_venue::SigningSurface,
-    },
     /// Spec 110 D14, D15: the person's Recovery mode, said before signing in —
     /// its rpId when it is on (`None`: off). The shell finds the account with
     /// its own passkey call for that rpId; an account found then is saved
@@ -214,8 +202,6 @@ pub struct Model {
     method: KeyMethod,
     /// Spec 102: the signing page the person chose to sign in on, normalised.
     page: Option<String>,
-    /// Spec 102 R8: where this shell runs ([`Event::SurfaceKnown`]).
-    surface: crate::signing_venue::SigningSurface,
     /// Spec 110 D15: the recovery rpId the account is being found under
     /// ([`Event::RecoveryKnown`]); `None`: Recovery mode is off.
     recovery_rp_id: Option<String>,
@@ -266,12 +252,6 @@ impl App for Login {
                 Command::all([probe_health(), render()])
             }
             Event::SignIn { method, page } => sign_in(model, method, page),
-            Event::SurfaceKnown { surface } => {
-                if model.stage == Stage::Idle {
-                    model.surface = surface;
-                }
-                Command::done()
-            }
             Event::RecoveryKnown { rp_id } => {
                 if model.stage == Stage::Idle {
                     model.recovery_rp_id = crate::prefs::recovery_mode(rp_id.as_deref());
@@ -833,15 +813,14 @@ fn sign_in_key(model: &Model) -> Option<SignInKey> {
     })
 }
 
-/// R3 on this shell's surface (R8): the page this sign-in's ceremonies run on
-/// — the chosen page, when it is on a custom domain; on a surface whose pages
-/// cannot use a `getvela.app` passkey, always a page.
+/// R3: the page this sign-in's ceremonies run on — the chosen page, when it is
+/// on a custom domain.
 fn ceremony_page(model: &Model) -> Option<String> {
     if model.recovery_rp_id.is_some() {
         // D15: in Recovery mode every ceremony runs in Vela, for its rpId.
         return None;
     }
-    crate::signing_venue::ceremony_page_on(model.page.as_deref(), model.surface)
+    crate::signing_venue::ceremony_page(model.page.as_deref())
 }
 
 /// Enter as an account this device already holds, found by credential or by

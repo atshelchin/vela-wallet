@@ -306,6 +306,8 @@ struct AppSiteAssociationTests {
             ("https://wallet.getvela.app/en/settings", false),
             ("https://wallet.getvela.app/en", false),
             ("https://getvela.app/download", false),
+            // Spec 110 D11: the Safari extension's sign hand-off, gone with it.
+            ("https://getvela.app/sign", false),
         ]
         for (raw, expected) in samples {
             let url = try #require(URL(string: raw))
@@ -326,7 +328,8 @@ struct AppSiteAssociationTests {
         ) as? [String: Any]
         let apps = (siteJSON?["webcredentials"] as? [String: Any])?["apps"] as? [String]
         #expect(apps?.contains("F9W689P9NE.app.getvela.VelaWallet") == true)
-        #expect(site.contains { $0.path == "/sign" }, "the extension's /sign hand-off is gone")
+        // Spec 110 D11: the Safari extension's `/sign` hand-off is gone.
+        #expect(!site.contains { $0.path == "/sign" }, "the Safari extension's /sign hand-off is still claimed")
     }
 }
 

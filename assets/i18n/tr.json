@@ -95,12 +95,6 @@
    "pageProtects": "İmza sayfası isteği kendisi okur ve size tam olarak gösterdiğini imzalar; bu yüzden kurcalanmış bir Vela ekranı sizi başka bir şeyi imzalamaya kandıramaz.",
    "pageLimit": "Cüzdanın kendisi ele geçirildiyse sizi koruyamaz: geçiş anahtarlarınız {{domain}} için imza atar ve orada çalışan kod yine de doğrudan onlardan imza isteyebilir."
   },
-  "safariExtension": {
-   "title": "Safari uzantısını aç",
-   "subtitle": "Vela'yı Safari'deki web sitelerinde kullan",
-   "body": "Ayarlar'da Safari → Uzantılar → Vela Wallet'ı açın (iOS 18 ve sonrası: Uygulamalar → Safari → Uzantılar → Vela Wallet). Uzantıya İzin Ver'i açın, ardından kullandığınız web sitelerinde izin verin.",
-   "open": "Ayarlar'ı Aç"
-  },
   "advanced": {
    "networksTitle": "Ağlar",
    "networksSubtitle": "RPC, Gezgin ve Bundler URL'leri",
@@ -909,7 +903,6 @@
    "copied": "Kopyalandı",
    "close": "Kapat",
    "siteAccessBody": "Vela'nın site erişimi sınırlı. Üstteki Erişime izin ver'i seçip tekrar deneyin.",
-   "safariPasskeyBody": "Safari, bir uzantının kendi sayfalarının geçiş anahtarı kullanmasına izin vermiyor; bu yüzden Vela bunu imzalama sayfasında yapıyor. Tekrar deneyin.",
    "phoneLinkFailed": "Diğer cihazınız bağlanamadı ya da bağlantı tamamlanmadan koptu. İki cihazı da çevrimiçi ve birbirine yakın tutun, ardından kodu yeniden tarayın.",
    "keyUnavailableTitle": "Güvenlik anahtarı kullanılamıyor",
    "keyUnavailableBody": "Bu cihaz güvenlik anahtarını kullanamadı. Başka bir FIDO2 güvenlik anahtarı deneyin ya da devam etmek için başka bir yol seçin.",
@@ -1247,27 +1240,7 @@
   "rejected": "İptal edildi",
   "pending": "Vela Etkinliği'nde kontrol et",
   "expired": "Bu imza isteğinin süresi doldu",
-  "returnHint": "Safari'ye dönün — bu sayfa yenilenmeyecek",
-  "oneTapTitle": "Tek dokunuşla imzalama etkin",
-  "oneTapHint": "Artık Safari'de imzalamak Vela'yı doğrudan açacak. Dönmek için sol üstteki ‹ Safari'ye dokunun.",
   "done": "Bitti"
- },
- "safariExt": {
-  "navTitle": "Safari Uzantısı",
-  "heroTitle": "Vela’yı Safari’de kullan",
-  "heroBody": "Neredeyse her dApp, Safari içinde doğrudan Vela’ya bağlanır — yalnızca imzalama, Face ID onayı için Vela’ya geçer.",
-  "stepsLabel": "Bir kez etkinleştirin",
-  "step1": "Safari’de bir dApp sitesi açın.",
-  "step2": "“Aa” → Uzantıları Yönet’e dokunun ve Vela Wallet’ı açın.",
-  "step3": "“Aa” → Vela Wallet → İzin Ver’e dokunun.",
-  "step4": "“Cüzdan Bağla” listesinde Vela Wallet’ı seçin.",
-  "oneTapTitle": "Tek dokunuşla imza",
-  "oneTapBody": "Face ID onayından sonra otomatik olarak sayfaya dönersiniz. Uzantı penceresinde bir kez “Tek dokunuşla imzayı test et”e dokunun; “Vela’da açılsın mı?” sorusu bile kaybolur.",
-  "cta": "getvela.app’i Safari’de aç",
-  "ctaHint": "“Aa” menüsü orada.",
-  "sectionLabel": "Tarayıcı",
-  "settingsTitle": "Vela’yı Safari’de kullan",
-  "settingsSubtitle": "Tarayıcıda her dApp’e bağlan"
  },
  "about": {
   "title": "Hakkında",

@@ -26,7 +26,6 @@ export * from './ShellOperation';
 export * from './ShellResult';
 export * from './SignInKey';
 export * from './SignThisChannel';
-export * from './SigningSurface';
 export * from './SigningVenue';
 export * from './StatusKey';
 export * from './SubmitLabel';

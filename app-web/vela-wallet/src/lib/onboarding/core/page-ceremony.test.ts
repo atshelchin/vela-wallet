@@ -1,7 +1,7 @@
 /**
- * A key ceremony on the signing page (spec 102 R3, R8): what the onboarding
- * executor does with an operation the core sent to a page — every one in the
- * Safari package, whose pages cannot use a `getvela.app` passkey.
+ * A key ceremony on the signing page (spec 102 R3): what the onboarding
+ * executor does with an operation the core sent to a page — a custom-domain
+ * wallet's.
  *
  * The browser (the page's host, its window, its messages) is stood in for; the
  * core (the request it builds, the verdict on the answer) and the published

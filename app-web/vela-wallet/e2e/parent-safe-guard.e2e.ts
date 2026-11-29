@@ -19,11 +19,6 @@
  *   sheet is driven by (`vela.requester`, behind the dev gate);
  * - the Chrome extension: a real site's `eth_sendTransaction`, through the
  *   packaged extension's worker and its request window (`DappRequestHost`).
- *
- * The Safari package is the same app build with Safari's manifest
- * (`extension/build.mjs --safari`); Playwright cannot load a Safari
- * extension, so `safari-package.test.ts` proves the built package carries
- * this same guard wiring.
  */
 import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';

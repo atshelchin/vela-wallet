@@ -1295,7 +1295,7 @@ check's request differed from a navigation in everything but `Accept`.
 | --- | --- | --- |
 | **Web wallet, official page** | **from the checked bytes**: `URL.createObjectURL(new Blob([bytes]))` + `#ch=post&lang=…&b=<h>` | a blob document has the wallet's origin; `wallet.getvela.app` may use `getvela.app` passkeys, so WebAuthn works and the host is never asked again |
 | Web wallet, a self-hosted page | the checked address + the Service Worker pin | its keys are its own domain's; the wallet's origin cannot use them, so a blob could not sign |
-| Chrome and Safari extensions | the checked address + the pin | an extension origin cannot use `getvela.app` passkeys, and MV3 extension pages allow no inline script |
+| Chrome extension | the checked address + the pin | an extension origin cannot use `getvela.app` passkeys, and MV3 extension pages allow no inline script |
 | iOS, Android, desktop | the checked address in the system browser + the pin + a 10-minute check | see "the natives" below |
 
 **The core decides** (one rule, every shell):

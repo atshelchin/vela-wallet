@@ -153,19 +153,6 @@ pub enum Event {
         #[serde(default)]
         url: Option<String>,
     },
-    /// Spec 102 R8: where this shell runs, said once before the first key.
-    /// On a surface whose own pages cannot use a `getvela.app` passkey (the
-    /// Safari Web Extension) every ceremony of this wallet — each key made,
-    /// each key's membership confirmed — runs on a page: the one chosen
-    /// with [`Event::SigningPageChosen`], else the official page
-    /// ([`crate::signing_venue::ceremony_page_on`]). A shell that never says
-    /// it is [`SigningSurface::Standard`](crate::signing_venue::SigningSurface),
-    /// exactly as before. Ignored once a key exists: the set's keys are all
-    /// made in one place.
-    SurfaceKnown {
-        #[serde(default)]
-        surface: crate::signing_venue::SigningSurface,
-    },
     /// Spec 110 D14, D15: the person's Recovery mode, said before the first
     /// key — its rpId when it is on and this shell makes keys for it
     /// (`None`: off). Every key of this wallet is then made, and its
@@ -417,8 +404,6 @@ pub struct Model {
     /// Spec 102: the signing page the person chose to create this wallet on
     /// ("Use my own signing page"), normalised. `None`: the app.
     signing_page: Option<String>,
-    /// Spec 102 R8: where this shell runs ([`Event::SurfaceKnown`]).
-    surface: crate::signing_venue::SigningSurface,
     /// Spec 110 D15: Recovery mode's rpId ([`Event::RecoveryKnown`]); `None`: off.
     recovery_rp_id: Option<String>,
     /// The rpId of the domain the wallet is served from, as the shell said it.
@@ -648,12 +633,6 @@ impl App for CreateWallet {
             Event::Submit => submit(model),
             Event::AddKey { name, method } => add_key(model, name, method),
             Event::SigningPageChosen { url } => choose_page(model, url),
-            Event::SurfaceKnown { surface } => {
-                if !model.stage.is_busy() && model.drafts.is_empty() {
-                    model.surface = surface;
-                }
-                Command::done()
-            }
             Event::RecoveryKnown {
                 rp_id,
                 served_rp_id,
@@ -1041,15 +1020,14 @@ fn begin_sign_member(model: &mut Model, index: usize) -> Command<Effect, Event> 
     )
 }
 
-/// R3 on this shell's surface (R8): where this wallet's ceremonies run — the
-/// app, the chosen page on a custom domain, or, on a surface whose pages
-/// cannot use a `getvela.app` passkey, always a page.
+/// R3: where this wallet's ceremonies run — the app, or the chosen page on a
+/// custom domain.
 fn ceremony_page(model: &Model) -> Option<String> {
     if model.recovery_rp_id.is_some() {
         // D15: in Recovery mode every ceremony runs in Vela, for its rpId.
         return None;
     }
-    crate::signing_venue::ceremony_page_on(model.signing_page.as_deref(), model.surface)
+    crate::signing_venue::ceremony_page(model.signing_page.as_deref())
 }
 
 /// The domain this wallet is filed under and how it signs: Recovery mode's
@@ -1200,11 +1178,8 @@ fn pending_publish(model: &Model, prepared: &Prepared) -> Result<PendingPublish,
         group_seed_hex: model.group_seed_hex.clone().unwrap_or_default(),
         group_public_key_hex: model.group_public_key_hex.clone().unwrap_or_default(),
         // The unit is filed under the domain its keys were minted for.
-        page: crate::signing_venue::ceremony_page_on(
-            prepared.signing_venue.page_url(),
-            model.surface,
-        )
-        .filter(|_| model.recovery_rp_id.is_none()),
+        page: crate::signing_venue::ceremony_page(prepared.signing_venue.page_url())
+            .filter(|_| model.recovery_rp_id.is_none()),
         // D15: made in Recovery mode, filed under its rpId.
         rp_id: model.recovery_rp_id.clone(),
     })

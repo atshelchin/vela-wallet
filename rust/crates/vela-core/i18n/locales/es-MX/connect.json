@@ -165,26 +165,6 @@
     "rejected": "Cancelado",
     "pending": "Revísalo en la Actividad de Vela",
     "expired": "Esta solicitud de firma expiró",
-    "returnHint": "Vuelve a Safari — esta página no se recargará",
-    "oneTapTitle": "Firma con un toque activada",
-    "oneTapHint": "Firmar en Safari ahora abrirá Vela directamente. Toca ‹ Safari (arriba a la izquierda) para volver.",
     "done": "Listo"
-  },
-  "safariExt": {
-    "navTitle": "Extensión de Safari",
-    "heroTitle": "Usa Vela en Safari",
-    "heroBody": "Casi cualquier dApp se conecta a Vela directamente en Safari; solo la firma salta a Vela para confirmar con Face ID.",
-    "stepsLabel": "Actívala una vez",
-    "step1": "Abre un sitio dApp en Safari.",
-    "step2": "Toca “Aa” → Administrar extensiones y activa Vela Wallet.",
-    "step3": "Toca “Aa” → Vela Wallet → Permitir.",
-    "step4": "En “Conectar billetera” del sitio, elige Vela Wallet.",
-    "oneTapTitle": "Firma con un toque",
-    "oneTapBody": "Tras confirmar con Face ID, vuelves automáticamente a la página. Toca una vez “Probar firma con un toque” en la ventana de la extensión y hasta el aviso “¿Abrir en Vela?” desaparece.",
-    "cta": "Abrir getvela.app en Safari",
-    "ctaHint": "Ahí está el menú “Aa”.",
-    "sectionLabel": "Navegador",
-    "settingsTitle": "Usa Vela en Safari",
-    "settingsSubtitle": "Conéctate a cualquier dApp en el navegador"
   }
 }

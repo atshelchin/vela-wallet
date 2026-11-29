@@ -28,14 +28,14 @@ model is <a href="https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/SE
 ## Where it runs
 
 The official page is served from **sign.getvela.app**. Every Vela app can send
-it a request: the web wallet, the Chrome and Safari extensions, and the desktop
+it a request: the web wallet, the Chrome extension, and the desktop
 (macOS, Windows, Linux), iPhone and Android apps. You check the request and sign
 with your passkey on the page, and the page hands the signature back.
 
 - **The web wallet** opens the official page **from the very bytes it checked**:
   it fetches the page, hashes it, and opens those bytes in a new window, so the
   host is never asked a second time and cannot swap the page after the check.
-- **The extensions and the phone and desktop apps** open the page at its address
+- **The extension and the phone and desktop apps** open the page at its address
   (the apps in the system browser, where the app cannot reach in). The page
   installs a small service worker that, from the second visit on, serves each
   version only as bytes whose hash is that version. The first visit is trusted
@@ -124,7 +124,7 @@ That depends on which domain your wallet's keys belong to.
   `getvela.app`). The page gives **display assurance**: a wallet interface that
   is wrong or tampered with cannot make the page show you one thing and sign
   another, because the page decodes and computes the digest itself. It is **not
-  an authority boundary**: the web wallet, the extensions and the apps can all
+  an authority boundary**: the web wallet, the extension and the apps can all
   ask the same passkey for a signature directly, so a fully compromised app does
   not need the page. On the web, the check of the page is the wallet's own code,
   so a compromised wallet could also open a page of its choosing. Settings says

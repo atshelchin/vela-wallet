@@ -25,7 +25,7 @@ we will arrange it.
 
 - The component and the version or commit. The version is on each app's About or Settings page,
   for example `0.9.8 (ced8298)`.
-- The platform: web wallet, Chrome extension, Safari extension, iOS, Android, desktop (and which
+- The platform: web wallet, Chrome extension, iOS, Android, desktop (and which
   OS), the signing page, or a service.
 - What an attacker needs before the attack works: a connected site, a malicious RPC, a
   compromised service, an installed app, physical access, and so on.
@@ -91,7 +91,6 @@ In scope: code in these repositories, as released, and these services as Vela ru
 | --- | --- |
 | Shared Rust core (`vela-core`): signing, clear signing, guards, fees, multisig rules | [`rust/`](rust/) |
 | Web wallet (`wallet.getvela.app`) and the Chrome extension | [`app-web/vela-wallet/`](app-web/vela-wallet/) |
-| Safari extension | [`app-ios/VelaWallet/VelaSafariExtension/`](app-ios/VelaWallet/VelaSafariExtension/) |
 | iOS, Android and desktop (macOS, Windows, Linux) apps | [`app-ios/`](app-ios/), [`app-android/`](app-android/), [`app-desktop/`](app-desktop/) |
 | Trusted Signer page (`sign.getvela.app`) | [`app-web/trusted-signer/`](app-web/trusted-signer/) |
 | Website and its API (`getvela.app`), including `/.well-known/` association files | [`app-web/getvela.app/`](app-web/getvela.app/) |

@@ -165,26 +165,6 @@
     "rejected": "Đã hủy",
     "pending": "Kiểm tra trong Hoạt động Vela",
     "expired": "Yêu cầu ký này đã hết hạn",
-    "returnHint": "Quay lại Safari — trang này sẽ không tải lại",
-    "oneTapTitle": "Đã bật ký một chạm",
-    "oneTapHint": "Từ giờ ký trong Safari sẽ mở Vela trực tiếp. Chạm ‹ Safari ở góc trên bên trái để quay lại.",
     "done": "Xong"
-  },
-  "safariExt": {
-    "navTitle": "Tiện ích Safari",
-    "heroTitle": "Dùng Vela trong Safari",
-    "heroBody": "Hầu như mọi dApp đều kết nối trực tiếp với Vela ngay trong Safari — chỉ khi ký mới chuyển sang Vela để xác nhận bằng Face ID.",
-    "stepsLabel": "Chỉ bật một lần",
-    "step1": "Mở một trang dApp trong Safari.",
-    "step2": "Chạm “Aa” → Quản lý tiện ích, rồi bật Vela Wallet.",
-    "step3": "Chạm “Aa” → Vela Wallet → Cho phép.",
-    "step4": "Trong “Kết nối ví”, chọn Vela Wallet.",
-    "oneTapTitle": "Ký một chạm",
-    "oneTapBody": "Sau khi xác nhận Face ID, bạn tự động quay lại trang. Chạm một lần “Kiểm tra ký một chạm” trong cửa sổ tiện ích, cả lời nhắc “Mở trong Vela?” cũng biến mất.",
-    "cta": "Mở getvela.app trong Safari",
-    "ctaHint": "Menu “Aa” ở ngay đó.",
-    "sectionLabel": "Trình duyệt",
-    "settingsTitle": "Dùng Vela trong Safari",
-    "settingsSubtitle": "Kết nối tới mọi dApp trong trình duyệt"
   }
 }

@@ -34,9 +34,7 @@ import { multisigGenesis, safeTxHash } from '#lib/multisig/core/kernel.ts';
 import { bytesToHex } from '#lib/onboarding/core/passkey.ts';
 import { saveAccount } from '#lib/onboarding/core/storage.ts';
 import type { Account } from '#lib/onboarding/generated/Account.ts';
-import { HARNESS_PAGE_KEY } from '#lib/dev/harness-page.ts';
 import { setParallelActive } from '#lib/dev/parallel-flag.svelte.ts';
-import { safariManifest } from '../../../extension/lib/safari-manifest.js';
 import {
 	PageDeclinedError,
 	PageSignFailedError,
@@ -78,7 +76,7 @@ class MemoryStorage implements Storage {
  * Spec 110 step 3: these are R7's routes (`signingRoute`) — Vela's own
  * passkey call and the trusted page for a `getvela.app` account. On the web
  * they are now the parallel space's alone (fixture keys stand in for the
- * authenticator), and the Safari package's; every other `getvela.app`
+ * authenticator); every other `getvela.app`
  * signature goes to SignThis (`signthis-handoff.test.ts`). So the parallel
  * space is on here, and the last block holds the new rule beside them.
  */
@@ -829,9 +827,8 @@ describe('the page, everywhere: the hand-off and the answer the core accepts', (
 	});
 
 	it('a multisig member’s owner proof (§16): the genesis goes to the page, and only the sponsor challenge for the address it makes comes back', async () => {
-		// A key ceremony (R3): on this (standard) surface a getvela.app account
-		// proves in Vela; a custom-domain account proves on its own page — and the
-		// Safari package sends every one to a page (R8, `surface-route.test.ts`).
+		// A key ceremony (R3): a getvela.app account proves in Vela; a
+		// custom-domain account proves on its own page.
 		const OWN = { domain: 'sign.example.com', url: 'https://sign.example.com/' };
 		const { keys, answer } = await pageAccount(OWN);
 		const at = 'https://sign.example.com';
@@ -1160,85 +1157,5 @@ describe('the page, everywhere: the hand-off and the answer the core accepts', (
 		expect(win.closed).toBe(true);
 		// r7-5: told before it closed, in case it does not.
 		expect(sent.some((s) => (s.message as { reason?: string }).reason === 'withdrawn')).toBe(true);
-	});
-});
-
-// ---------------------------------------------------------------------------
-// r11 (Safari): the development package's loopback page, in place of production
-// ---------------------------------------------------------------------------
-
-describe('the page a hand-off goes to, by package (r11: the Safari dev page)', () => {
-	const SOURCE = JSON.parse(
-		readFileSync(
-			fileURLToPath(new URL('../../../extension/manifest.json', import.meta.url)),
-			'utf8'
-		)
-	);
-	const DEV = safariManifest(SOURCE, { development: true });
-	const RELEASE = safariManifest(SOURCE, { development: false });
-	const LOCAL = 'http://127.0.0.1:9694';
-
-	/** A packaged page of `manifest`'s package, with `stored` as the dev setting. */
-	function packagedAs(manifest: unknown, stored: string) {
-		const location = { protocol: __VELA_EXTENSION_PROTOCOL__, hostname: 'x' };
-		vi.stubGlobal('location', location);
-		vi.stubGlobal('window', { location, PublicKeyCredential: function () {} });
-		vi.stubGlobal('chrome', { runtime: { getManifest: () => manifest } });
-		localStorage.setItem(HARNESS_PAGE_KEY, stored);
-	}
-
-	/** Where a message signature for the official-page account is checked and opened. */
-	async function handedTo(): Promise<{ host: string; fetched: string[]; opened: string }> {
-		const { keys } = await pageAccount();
-		const { deps } = browser();
-		const fetched: string[] = [];
-		const fetchFn = deps.fetch;
-		deps.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-			fetched.push(String(input));
-			return fetchFn(input, init);
-		}) as typeof fetch;
-		setPageHandoffDeps(deps);
-		const asks = signature('personal_sign');
-		const pending = signChallenge(asks.challenge!, {
-			account: ADDRESS,
-			keys,
-			credentials: [],
-			request: asks.request
-		}).catch(() => null);
-		await until(() => pageHandoff.current?.phase === 'ready');
-		const host = pageHandoff.current!.host;
-		pageHandoff.current!.open();
-		const opened = String(vi.mocked(deps.open).mock.calls[0]?.[0] ?? '');
-		pageHandoff.current?.cancel();
-		await pending;
-		return { host, fetched, opened };
-	}
-
-	it('the development package checks and opens the dev page named by dev-seed', async () => {
-		// D9 (round 13): named as 127.0.0.1, it is the one loopback origin,
-		// localhost — a passkey's relying party is never an IP address.
-		packagedAs(DEV, `${LOCAL}/`);
-		const PAGE = 'http://localhost:9694';
-		const { host, fetched, opened } = await handedTo();
-		expect(host).toBe('localhost:9694');
-		expect(fetched[0]).toBe(`${PAGE}/index.json`);
-		expect(fetched.every((url) => url.startsWith(`${PAGE}/`))).toBe(true);
-		expect(opened.startsWith(`${PAGE}/b/${VERSION}/sign`)).toBe(true);
-	});
-
-	it('the development package refuses a dev page that is not loopback: production', async () => {
-		packagedAs(DEV, 'https://sign.evil.example:8443/');
-		const { host, fetched, opened } = await handedTo();
-		expect(host).toBe('sign.getvela.app');
-		expect(fetched.every((url) => url.startsWith(`${PAGE_ORIGIN}/`))).toBe(true);
-		expect(opened.startsWith(`${PAGE_ORIGIN}/b/${VERSION}/sign`)).toBe(true);
-	});
-
-	it('the release package never honours the setting: production', async () => {
-		packagedAs(RELEASE, `${LOCAL}/`);
-		const { host, fetched, opened } = await handedTo();
-		expect(host).toBe('sign.getvela.app');
-		expect(fetched.every((url) => url.startsWith(`${PAGE_ORIGIN}/`))).toBe(true);
-		expect(opened.startsWith(`${PAGE_ORIGIN}/b/${VERSION}/sign`)).toBe(true);
 	});
 });

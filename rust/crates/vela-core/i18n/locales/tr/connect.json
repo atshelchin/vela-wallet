@@ -165,26 +165,6 @@
     "rejected": "İptal edildi",
     "pending": "Vela Etkinliği'nde kontrol et",
     "expired": "Bu imza isteğinin süresi doldu",
-    "returnHint": "Safari'ye dönün — bu sayfa yenilenmeyecek",
-    "oneTapTitle": "Tek dokunuşla imzalama etkin",
-    "oneTapHint": "Artık Safari'de imzalamak Vela'yı doğrudan açacak. Dönmek için sol üstteki ‹ Safari'ye dokunun.",
     "done": "Bitti"
-  },
-  "safariExt": {
-    "navTitle": "Safari Uzantısı",
-    "heroTitle": "Vela’yı Safari’de kullan",
-    "heroBody": "Neredeyse her dApp, Safari içinde doğrudan Vela’ya bağlanır — yalnızca imzalama, Face ID onayı için Vela’ya geçer.",
-    "stepsLabel": "Bir kez etkinleştirin",
-    "step1": "Safari’de bir dApp sitesi açın.",
-    "step2": "“Aa” → Uzantıları Yönet’e dokunun ve Vela Wallet’ı açın.",
-    "step3": "“Aa” → Vela Wallet → İzin Ver’e dokunun.",
-    "step4": "“Cüzdan Bağla” listesinde Vela Wallet’ı seçin.",
-    "oneTapTitle": "Tek dokunuşla imza",
-    "oneTapBody": "Face ID onayından sonra otomatik olarak sayfaya dönersiniz. Uzantı penceresinde bir kez “Tek dokunuşla imzayı test et”e dokunun; “Vela’da açılsın mı?” sorusu bile kaybolur.",
-    "cta": "getvela.app’i Safari’de aç",
-    "ctaHint": "“Aa” menüsü orada.",
-    "sectionLabel": "Tarayıcı",
-    "settingsTitle": "Vela’yı Safari’de kullan",
-    "settingsSubtitle": "Tarayıcıda her dApp’e bağlan"
   }
 }

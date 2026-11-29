@@ -18,9 +18,7 @@
  * (`__VELA_WEBAUTHN_PROXY_RPID__`, `relyingPartyId`) to work against
  * SignThis from `localhost`, as the live tests do.
  *
- * The Safari package is not moved (D11: SignThis has no channel that reaches
- * it): there the route is R7's, as before. Nor is the parallel space — the
- * developer environment whose one difference is that a fixed fixture keyset
+ * The parallel space is not moved — the developer environment whose one difference is that a fixed fixture keyset
  * stands in for the authenticator (`#lib/dev/parallel-space.ts`): SignThis
  * cannot reach those keys, so there signatures stay where R7 puts them, on
  * the fixture. A real key never takes that path.
@@ -42,14 +40,13 @@ import {
 import { relyingPartyId } from '#lib/onboarding/core/passkey.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
 import { parallelActive } from '#lib/dev/parallel-flag.svelte.ts';
-import { SIGNING_SURFACE } from './surface';
 import type { SignThisChannel } from '#lib/core/kernels.ts';
 import { prepareSignThis, signThisNow } from './signthis-handoff.svelte';
 import { anyRpHere, recoveryMode, signThisTries } from './signthis-recovery.svelte';
 
 /** Where a request of `method` by the stored `account` goes from this shell. */
 export function routeHere(account: unknown, method: string): SigningRoute | null {
-	if (SIGNING_SURFACE === 'safari_extension' || parallelActive()) {
+	if (parallelActive()) {
 		return signingRoute(account, method);
 	}
 	// The person's Recovery mode, as stored: the core reads it (reactive).
@@ -60,11 +57,10 @@ export function routeHere(account: unknown, method: string): SigningRoute | null
  * Whether this shell's own passkeys are `getvela.app`'s, so that every
  * signature from here goes to SignThis (the core's rule for this rpId,
  * `ceremony_route_web`) — Vela's hosts and the Chrome extension, not a
- * development host, a preview, a self-hosted copy, the Safari package or the
- * parallel space.
+ * development host, a preview, a self-hosted copy or the parallel space.
  */
 export function signsForVelaHere(): boolean {
-	if (SIGNING_SURFACE === 'safari_extension' || parallelActive()) return false;
+	if (parallelActive()) return false;
 	return signThisCeremonyRouteWeb(null, relyingPartyId()).type === 'signthis';
 }
 
@@ -75,7 +71,7 @@ export function signsForVelaHere(): boolean {
  * the mode already on.
  */
 export function reminderHere(address: string | null | undefined, method: string): boolean {
-	if (SIGNING_SURFACE === 'safari_extension' || parallelActive()) return false;
+	if (parallelActive()) return false;
 	if (recoveryMode.on()) return false;
 	const record = storedAccount(address);
 	if (record === undefined) return false;

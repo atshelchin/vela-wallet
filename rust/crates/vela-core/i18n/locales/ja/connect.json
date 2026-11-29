@@ -165,26 +165,6 @@
     "rejected": "キャンセルしました",
     "pending": "Vela のアクティビティで確認してください",
     "expired": "この署名リクエストは期限切れです",
-    "returnHint": "Safari に戻ってください — このページは再読み込みされません",
-    "oneTapTitle": "ワンタップ署名が有効になりました",
-    "oneTapHint": "今後、Safari での署名は Vela を直接開きます。左上の「‹ Safari」で戻れます。",
     "done": "完了"
-  },
-  "safariExt": {
-    "navTitle": "Safari 拡張機能",
-    "heroTitle": "Safari で Vela を使う",
-    "heroBody": "ほとんどの dApp が Safari 内でそのまま Vela に接続でき、署名のときだけ Vela に移って Face ID で確認します。",
-    "stepsLabel": "一度だけ有効化",
-    "step1": "Safari で dApp のサイトを開きます。",
-    "step2": "「ぁあ」→「機能拡張を管理」で Vela Wallet をオンにします。",
-    "step3": "もう一度「ぁあ」→ Vela Wallet →「許可」。",
-    "step4": "サイトの「ウォレットを接続」で Vela Wallet を選びます。",
-    "oneTapTitle": "ワンタップ署名",
-    "oneTapBody": "Face ID で確認すると自動でページに戻ります。拡張機能ポップアップの「ワンタップ署名をテスト」を一度実行すれば、「Vela で開きますか？」の確認も出なくなります。",
-    "cta": "Safari で getvela.app を開く",
-    "ctaHint": "「ぁあ」メニューはそこにあります。",
-    "sectionLabel": "ブラウザ",
-    "settingsTitle": "Safari で Vela を使う",
-    "settingsSubtitle": "ブラウザで任意の dApp に接続"
   }
 }

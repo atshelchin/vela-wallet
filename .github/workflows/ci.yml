@@ -248,14 +248,11 @@ jobs:
         run: bun run lint
       - name: Build (tokens drift + worker types + prerender all locales)
         run: bun run build
-      # Both extension packages (spec 027; Safari 2026-10). The vitest suites
-      # below read them — `src/lib/extension/package.test.ts` and
-      # `safari-package.test.ts` assert on the built manifests and pages — so
-      # they are built before the tests, not after.
+      # The extension package (spec 027). The vitest suites below read it —
+      # `src/lib/extension/package.test.ts` asserts on the built manifest and
+      # pages — so it is built before the tests, not after.
       - name: Build the Chrome extension
         run: bun run build:extension
-      - name: Build the Safari extension
-        run: bun run build:extension:safari
       # vitest's `client` project runs in a real Chromium (vitest-browser-playwright).
       - name: Install Chromium for the browser tests
         run: bun run playwright install --with-deps chromium

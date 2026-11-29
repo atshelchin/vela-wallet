@@ -11,12 +11,6 @@ declare global {
 	 * was started with (§28, `#lib/services/production-guard.ts`); `''` unset.
 	 */
 	const __VELA_ALLOW_PRODUCTION_WRITES__: string;
-	/**
-	 * The scheme the extension's own pages load from: `'chrome-extension:'`,
-	 * or `'safari-web-extension:'` in the Safari package. Every other build
-	 * (the hosted site, the tests) reads `'chrome-extension:'`.
-	 */
-	const __VELA_EXTENSION_PROTOCOL__: 'chrome-extension:' | 'safari-web-extension:';
 
 	namespace App {
 		interface Platform {

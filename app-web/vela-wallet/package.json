@@ -10,7 +10,6 @@
 		"sync:wasm": "node scripts/sync-wasm.mjs",
 		"build": "node scripts/gen-tokens.mjs --check && node scripts/sync-wasm.mjs && wrangler types && vite build",
 		"build:extension": "bun extension/build.mjs",
-		"build:extension:safari": "bun extension/build.mjs --safari",
 		"package:extension": "bun extension/build.mjs --zip",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
 		"prepare": "svelte-kit sync || echo ''",

@@ -36,8 +36,6 @@
 	import type { PromptKind } from '#lib/onboarding/generated/PromptKind.ts';
 	import { track, type AnalyticsEventProps } from '#lib/analytics/index.ts';
 	import { analyticsMethod } from '#lib/analytics/methods.ts';
-	import { SIGNING_SURFACE } from '#lib/signing/surface.ts';
-	import { harnessSigningPage } from '#lib/dev/harness-page.ts';
 
 	interface Props {
 		strings: (key: string, params?: Record<string, string | number>) => string;
@@ -145,17 +143,11 @@
 				});
 				// Spec 102: no `signing_page_chosen` — the web offers no "Use my own
 				// signing page", so every wallet made here is a `getvela.app`
-				// wallet. Its ceremonies run in the app, except where this build's
-				// pages cannot use a passkey (the Safari package, R8): there the
-				// core sends each one to the official signing page.
+				// wallet.
 				session.start({ type: 'start' });
-				send({ type: 'surface_known', surface: SIGNING_SURFACE });
 				// Spec 110 D14, D15: Recovery mode — every key made in Vela for
 				// its rpId, and the wallet filed under it.
 				sayRecovery();
-				// The device harness's loopback page (development package only).
-				const harnessPage = harnessSigningPage();
-				if (harnessPage) send({ type: 'signing_page_chosen', url: harnessPage });
 				// ob-9: a reload (or a return) mid-create finds the name and the
 				// agreements where they were — one step back from the key list,
 				// whose passkeys lived only in the page that minted them.

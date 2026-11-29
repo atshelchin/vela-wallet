@@ -68,8 +68,8 @@ struct DeploymentArgs {
     contract: String,
 }
 
-/// The page request for a key ceremony a machine sent to a page (spec 102 R3,
-/// R8) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
+/// The page request for a key ceremony a machine sent to a page (spec 102
+/// R3) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
 /// `SignMemberProof` as its wire JSON, handed over verbatim
 /// (`trusted_signer::ceremony::request`): `{id, intent, context}`, the key's
 /// place and hints riding along (R5). `deployment_json` is
@@ -453,16 +453,11 @@ pub fn trusted_signer_signature_accept(args_json: &str) -> Result<String, JsValu
 /// Where a multisig member's approval goes — `signingRoute` for
 /// `vela_multisigApprove` (`trusted_signer::approval::approval_route`): `{type: 'in_vela'}`,
 /// `{type: 'page', url}` or `{type: 'blocked', block}` — `null` for a record
-/// this build cannot read. `account_json` is the member's record as stored;
-/// `surface` as `signingRoute`'s (R8: on the Safari Web Extension an
-/// approval is never answered `in_vela`).
+/// this build cannot read. `account_json` is the member's record as stored.
 #[wasm_bindgen(js_name = multisigApprovalRoute)]
 #[must_use]
-pub fn multisig_approval_route(account_json: &str, surface: Option<String>) -> Option<String> {
-    approval::approval_route_json_on(
-        account_json,
-        vela_core::signing_venue::SigningSurface::of_name(surface.as_deref()),
-    )
+pub fn multisig_approval_route(account_json: &str) -> Option<String> {
+    approval::approval_route_json(account_json)
 }
 
 /// The versions a deployment's `index.json` lists — `None` for a body that is

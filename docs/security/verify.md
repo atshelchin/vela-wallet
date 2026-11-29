@@ -6,8 +6,8 @@ Two things Vela ships to browsers are built bytes committed to this repository, 
 browser compiles from source:
 
 - **the web core**: `assets/wasm/vela_core_bg.<source>.wasm` and its glue `rust/pkg-web/`, the
-  Rust core (`rust/crates/vela-core`) compiled to WebAssembly. The web wallet, the Chrome
-  extension and the Safari extension run it, and it makes every decision the native apps'
+  Rust core (`rust/crates/vela-core`) compiled to WebAssembly. The web wallet and the Chrome
+  extension run it, and it makes every decision the native apps'
   core makes;
 - **the signing page**: `app-web/trusted-signer/dist/b/<sha256>/sign.html`, one file with its
   own `default-src 'none'` CSP, published at `https://sign.getvela.app/b/<sha256>/sign`.
@@ -179,7 +179,7 @@ and a wallet ignores any version it does not already know.
 | Where | How the page is opened | What stops a host swapping it after the check |
 | --- | --- | --- |
 | Web wallet (`wallet.getvela.app`), official page | **from the bytes it hashed**, as a `blob:` URL (`CheckedPage::opens_from_bytes`) | the window never asks the host |
-| Web wallet, a self-hosted page; Chrome and Safari extensions | at the checked address | the page's Service Worker pin, after the first visit |
+| Web wallet, a self-hosted page; the Chrome extension | at the checked address | the page's Service Worker pin, after the first visit |
 | iOS, Android, desktop | at the checked address, in the system browser | the Service Worker pin, after the first visit; a check at most 10 minutes old |
 
 The Service Worker (`dist/sw.js`, registered by the page at `b/<h>/`) serves each version only

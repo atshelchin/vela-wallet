@@ -41,8 +41,6 @@
 import type { IntegrityLine } from '#lib/core/generated/IntegrityLine.ts';
 import type { KeyLabel } from '#lib/core/generated/KeyLabel.ts';
 import { trustedSignerPageAdmit, trustedSignerPageTarget } from '#lib/core/kernels.ts';
-import { safariSignerDeps } from '#lib/extension/safari-signer.ts';
-import { handoffPage } from '#lib/dev/harness-page.ts';
 
 /** What a browser sends when it navigates to a page (`launch::CHECK_HEADERS`). */
 const CHECK_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
@@ -102,9 +100,8 @@ export class PageHandoffError extends Error {
 
 /**
  * What is handed to the page: a member's approval, any other signature, or a
- * key ceremony — creating a key, signing in, a proof (spec 102 R3, R8: a
- * custom-domain wallet's, and every one in the Safari package, whose pages
- * cannot use a `getvela.app` passkey).
+ * key ceremony — creating a key, signing in, a proof (spec 102 R3: a
+ * custom-domain wallet's).
  */
 export type HandoffKind = 'approval' | 'signature' | 'ceremony';
 
@@ -200,7 +197,8 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
 	return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const windowDeps: PageHandoffDeps = {
+/** Every build hands off through windows. */
+export const browserDeps: PageHandoffDeps = {
 	fetch: (input, init) => fetch(input, init),
 	// The page must know which window opened it (`window.opener`): no `noopener`.
 	open: (url) => window.open(url, 'vela-signing-page'),
@@ -215,16 +213,6 @@ const windowDeps: PageHandoffDeps = {
 	objectUrl: (bytes) => URL.createObjectURL(new Blob([bytes], { type: 'text/html' })),
 	revokeUrl: (url) => URL.revokeObjectURL(url)
 };
-
-/**
- * The Safari package carries the hand-off through a tab and Vela's content
- * script on the page (`#lib/extension/safari-signer.ts`): iOS Safari gives a
- * page an extension opens no `window.opener`. Every other build: windows.
- */
-export const browserDeps: PageHandoffDeps =
-	__VELA_EXTENSION_PROTOCOL__ === 'safari-web-extension:'
-		? safariSignerDeps(windowDeps)
-		: windowDeps;
 
 function originOf(url: string): string {
 	try {
@@ -338,9 +326,7 @@ export async function handOff<T>(
 	const every = deps.setInterval ?? ((fn: () => void, ms: number) => setInterval(fn, ms));
 	const stop =
 		deps.clearInterval ?? ((id: unknown) => clearInterval(id as ReturnType<typeof setInterval>));
-	// The development package's loopback page stands in for the production
-	// one (`#lib/dev/harness-page.ts`); the release package never does.
-	const page = handoffPage(input.page);
+	const page = input.page;
 	const official = /(^|\.)getvela\.app$/.test(hostOf(page).split(':')[0] ?? '');
 	const base: Omit<PageHandoff, 'phase' | 'line' | 'open' | 'cancel'> = {
 		kind: input.kind,

@@ -18,11 +18,11 @@ xcrun devicectl device install app --device <id> \
 | What | Store / Debug | Device test |
 |---|---|---|
 | app | `app.getvela.VelaWallet` | `app.getvela.VelaWallet.devicetest` |
-| widgets, Safari extension | `….Widgets`, `….SafariExtension` | `….devicetest.Widgets`, `….devicetest.SafariExtension` |
+| widgets | `….Widgets` | `….devicetest.Widgets` |
 | UI test runner | `app.getvela.VelaWalletUITests.xctrunner` | `app.getvela.VelaWalletUITests.devicetest.xctrunner` |
 | entitlements | associated domains, app group | none (`VelaWallet.devicetest.entitlements`) |
 | signing | explicit App ID profile | the team's wildcard development profile; nothing registered |
-| name (home screen, Settings, Safari → Extensions) | Vela Wallet | Vela Test (the display-name override above) |
+| name (home screen, Settings) | Vela Wallet | Vela Test (the display-name override above) |
 
 What the device-test build gives up, and why that is right:
 
@@ -60,14 +60,8 @@ The Debug-only doors work as on a simulator (`DevLaunchInputs`,
 only). `VelaWalletUITests/DeviceHandUITests` is a hand for driving the app on
 the phone from the Mac (it refuses any runner but the `.devicetest` one).
 
-**Tell the two apart.** Without the display-name override both apps — and
-both Safari extensions — are called "Vela Wallet", and Settings → Apps →
-Safari → Extensions lists them side by side. Settings names each row by its
-bundle id (`app.getvela.VelaWallet.devicetest.SafariExtension`): drive it by
-that, never by the label. Safari keeps an extension's switch and website
-access after the app is uninstalled and restores them on the next install
-(real-device pass 2 found an earlier pass's "Other websites: Allow" waiting), so turn
-the extension off and its sites back to "Ask" before uninstalling.
+**Tell the two apart.** Without the display-name override both apps are
+called "Vela Wallet".
 
 Afterwards: `xcrun devicectl device uninstall app --device <id>
 app.getvela.VelaWallet.devicetest` (and the `.devicetest.xctrunner`).

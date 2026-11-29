@@ -5,9 +5,7 @@
  * (`OnboardingExecutor.swift`).
  *
  * The core names a page for a custom-domain wallet (only its page can mint or
- * use its keys), and — in the Safari package — for every ceremony: WebKit
- * refuses an extension page a `getvela.app` passkey, so the Safari wallet
- * creates, signs in and proves on `sign.getvela.app` (`#lib/signing/surface.ts`).
+ * use its keys).
  *
  * The same hand-off every signature uses (`#lib/signing/page-handoff.svelte.ts`):
  * the page checked as the apps check it (R6), the card, Open, and the page's

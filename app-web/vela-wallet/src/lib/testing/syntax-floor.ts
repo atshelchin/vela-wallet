@@ -4,8 +4,7 @@
  * `extension/build.mjs` bundles the page-side scripts with Bun's bundler,
  * which (unlike esbuild's `target`) does not lower syntax for a browser
  * version. So the floor is held here instead: every bundled script must parse
- * as a CLASSIC script on the oldest browsers the packages promise — Safari
- * 17.4 (the iOS app's floor, `extension/lib/safari-manifest.js`) and Chrome
+ * as a CLASSIC script on the oldest browser the package promises — Chrome
  * 122 (`minimum_chrome_version`).
  *
  * What it refuses is the syntax those browsers do not have, plus what a

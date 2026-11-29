@@ -287,8 +287,8 @@ export async function signChallenge(
 			throw new PageSignFailedError('unsupported', signer.request.method);
 		}
 	}
-	// What remains is R7's own sheet: the parallel space, the Safari
-	// package, a host whose passkeys are its own. Never a getvela.app
+	// What remains is R7's own sheet: the parallel space, a host whose
+	// passkeys are its own. Never a getvela.app
 	// signature here outside recovery.
 	if (signsForVelaHere()) throw new PageSignFailedError('unsupported', route?.type ?? 'none');
 	return signInVela(challenge, signer, record, plan);
@@ -382,8 +382,7 @@ async function signOnPage(
 	// the networks), the page reads the address, the members and the rule
 	// from the genesis itself, and the core accepts only an answer over the
 	// sponsor challenge for the address that genesis makes — which must be
-	// `challenge`. The Safari package, which has no passkeys of its own (R8),
-	// creates a multisig this way.
+	// `challenge`.
 	if (OPERATION_METHODS.has(method) && operation === undefined) {
 		throw new PageSignFailedError('unsupported', 'no operation');
 	}

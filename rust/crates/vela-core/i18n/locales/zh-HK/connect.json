@@ -165,26 +165,6 @@
     "rejected": "已取消",
     "pending": "請在 Vela 活動中查看",
     "expired": "此簽署請求已過期",
-    "returnHint": "返回 Safari — 此頁面不會重新整理",
-    "oneTapTitle": "一鍵簽署已啟用",
-    "oneTapHint": "日後在 Safari 簽署會直接開啟 Vela。點按左上角的「‹ Safari」即可返回。",
     "done": "完成"
-  },
-  "safariExt": {
-    "navTitle": "Safari 擴充功能",
-    "heroTitle": "在 Safari 中使用 Vela",
-    "heroBody": "幾乎任何 dApp 都可在 Safari 中直接連接 Vela — 只有簽署會跳至 Vela 進行 Face ID 快速確認。",
-    "stepsLabel": "只需啟用一次",
-    "step1": "在 Safari 開啟一個 dApp 網站。",
-    "step2": "點按「Aa」→「管理擴充功能」，開啟 Vela Wallet。",
-    "step3": "再點按「Aa」→ Vela Wallet →「允許」。",
-    "step4": "在網站的「連接錢包」清單中選擇 Vela Wallet。",
-    "oneTapTitle": "一鍵簽署",
-    "oneTapBody": "Face ID 確認後便會自動返回網頁。在擴充功能彈出視窗中點按一次「測試一鍵簽署」，連「打開 Vela？」的提示也不會再出現。",
-    "cta": "在 Safari 中開啟 getvela.app",
-    "ctaHint": "「Aa」選單就在那裏。",
-    "sectionLabel": "瀏覽器",
-    "settingsTitle": "在 Safari 中使用 Vela",
-    "settingsSubtitle": "在瀏覽器中連接任何 dApp"
   }
 }

@@ -6215,25 +6215,20 @@ export function minGasPriceWei(chain_id) {
  * Where a multisig member's approval goes — `signingRoute` for
  * `vela_multisigApprove` (`trusted_signer::approval::approval_route`): `{type: 'in_vela'}`,
  * `{type: 'page', url}` or `{type: 'blocked', block}` — `null` for a record
- * this build cannot read. `account_json` is the member's record as stored;
- * `surface` as `signingRoute`'s (R8: on the Safari Web Extension an
- * approval is never answered `in_vela`).
+ * this build cannot read. `account_json` is the member's record as stored.
  * @param {string} account_json
- * @param {string | null} [surface]
  * @returns {string | undefined}
  */
-export function multisigApprovalRoute(account_json, surface) {
+export function multisigApprovalRoute(account_json) {
     const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
-    var ptr1 = isLikeNone(surface) ? 0 : passStringToWasm0(surface, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len1 = WASM_VECTOR_LEN;
-    const ret = wasm.multisigApprovalRoute(ptr0, len0, ptr1, len1);
-    let v3;
+    const ret = wasm.multisigApprovalRoute(ptr0, len0);
+    let v2;
     if (ret[0] !== 0) {
-        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v3;
+    return v2;
 }
 
 /**
@@ -8251,31 +8246,22 @@ export function signingPlan(account_json) {
  * `vela_multisigExecute` for a multisig executor's operation,
  * `vela_multisigApprove` for a member's approval). `null` for a record this
  * build cannot read or a method no venue signs (`eth_sign`) — refuse it.
- *
- * `surface` (R8) is where this build runs: `"safari_extension"` for the
- * Safari Web Extension, whose pages cannot use a `getvela.app` passkey — there
- * nothing is answered `in_vela`, every kind goes to a page (the account's, or
- * the official one). Absent or anything else: the web wallet and the Chrome
- * extension, exactly as before.
  * @param {string} account_json
  * @param {string} method
- * @param {string | null} [surface]
  * @returns {string | undefined}
  */
-export function signingRoute(account_json, method, surface) {
+export function signingRoute(account_json, method) {
     const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len1 = WASM_VECTOR_LEN;
-    var ptr2 = isLikeNone(surface) ? 0 : passStringToWasm0(surface, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len2 = WASM_VECTOR_LEN;
-    const ret = wasm.signingRoute(ptr0, len0, ptr1, len1, ptr2, len2);
-    let v4;
+    const ret = wasm.signingRoute(ptr0, len0, ptr1, len1);
+    let v3;
     if (ret[0] !== 0) {
-        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v4;
+    return v3;
 }
 
 /**
@@ -8871,8 +8857,8 @@ export function trustedSignerCeremonyKeyLabel(operation_json) {
 }
 
 /**
- * The page request for a key ceremony a machine sent to a page (spec 102 R3,
- * R8) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
+ * The page request for a key ceremony a machine sent to a page (spec 102
+ * R3) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
  * `SignMemberProof` as its wire JSON, handed over verbatim
  * (`trusted_signer::ceremony::request`): `{id, intent, context}`, the key's
  * place and hints riding along (R5). `deployment_json` is

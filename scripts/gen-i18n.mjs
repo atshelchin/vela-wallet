@@ -1537,10 +1537,17 @@ for (let i = 1; i < PATHS.length; i++) {
 //   recovery a phone reaches a security key over USB-C only (NFC and
 //   Lightning keys are the system's passkey API's). 2411 + 2 = 2413 paths,
 //   2287 leaves, 126 branches.
-if (PATHS.length !== 2413) fail(`expected 2413 paths (2287 leaf + 126 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2287) fail(`expected 2287 leaf paths, got ${leafSet.size}`);
+// 2388 (spec 110 D11, the Safari extension dropped, 2026-11-29): - 25 — the
+//   `safariExt` branch and its 15 words, the `settings.safariExtension`
+//   branch and its 4 (the iOS settings row), `onboarding.common.
+//   safariPasskeyBody` (Safari refused an extension page a passkey) and the
+//   Safari-only words of the old `/sign` hand-off (`signHandoff.returnHint`,
+//   `oneTapTitle`, `oneTapHint`). 2413 - 25 = 2388 paths, 2264 leaves, 124
+//   branches.
+if (PATHS.length !== 2388) fail(`expected 2388 paths (2264 leaf + 124 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2264) fail(`expected 2264 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 126) fail(`expected 126 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 124) fail(`expected 124 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):
 // a key dropped from one namespace and not landed in the other fails here.
 // 579 (round 6, the outside owner's connect page, 2026-10-30): + 17

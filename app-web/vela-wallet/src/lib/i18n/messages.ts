@@ -249,7 +249,6 @@ const FLOW_PROMPT_KEYS = [
 	'onboarding.login.alertSignInFailedSignThis',
 	'onboarding.login.alertSelectorUnresponsive',
 	'onboarding.common.siteAccessBody',
-	'onboarding.common.safariPasskeyBody',
 	// Issue #446 / #450: the link to the other device, a security key this
 	// device could not use. `promptCopy` names them; without them here the
 	// sheet drew the bare key.

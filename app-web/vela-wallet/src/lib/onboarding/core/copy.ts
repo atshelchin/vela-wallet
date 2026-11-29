@@ -12,7 +12,7 @@
  */
 
 import type { KeyMethod } from '../generated/KeyMethod';
-import { SAFARI_PASSKEY_REFUSED, SELECTOR_UNRESPONSIVE, SITE_ACCESS_WITHHELD } from './passkey';
+import { SELECTOR_UNRESPONSIVE, SITE_ACCESS_WITHHELD } from './passkey';
 import type { PromptKind } from '../generated/PromptKind';
 import type { StatusKey } from '../generated/StatusKey';
 import type { SubmitLabel } from '../generated/SubmitLabel';
@@ -271,17 +271,14 @@ export function promptCopy(kind: PromptKind, t: Translate, onSignThis = false): 
 				message:
 					kind.detail === SITE_ACCESS_WITHHELD
 						? t('onboarding.common.siteAccessBody')
-						: // Safari refuses an extension page any passkey (R8) — said as that.
-							kind.detail === SAFARI_PASSKEY_REFUSED
-							? t('onboarding.common.safariPasskeyBody')
-							: // Issue #446: the link to the other device failed — the core says which.
-								kind.phone_link && !onSignThis
-								? t('onboarding.common.phoneLinkFailed')
-								: // Round 10: the core's sentence for the platform's error,
-									// never the browser's English in a translated sheet.
-									kind.words_key
-									? t(kind.words_key)
-									: kind.detail
+						: // Issue #446: the link to the other device failed — the core says which.
+							kind.phone_link && !onSignThis
+							? t('onboarding.common.phoneLinkFailed')
+							: // Round 10: the core's sentence for the platform's error,
+								// never the browser's English in a translated sheet.
+								kind.words_key
+								? t(kind.words_key)
+								: kind.detail
 			};
 		case 'recover_offer':
 			return {
@@ -324,20 +321,18 @@ export function promptCopy(kind: PromptKind, t: Translate, onSignThis = false): 
 						? t('onboarding.login.alertSelectorUnresponsive')
 						: kind.detail === SITE_ACCESS_WITHHELD
 							? t('onboarding.common.siteAccessBody')
-							: kind.detail === SAFARI_PASSKEY_REFUSED
-								? t('onboarding.common.safariPasskeyBody')
-								: // Issue #446: not "set up Face ID" when it was the phone link.
-									kind.phone_link && !onSignThis
-									? t('onboarding.common.phoneLinkFailed')
-									: // Round 10: the core's sentence for the error — the platform's,
-										// or (§39, r22-8) its own, such as a registry group that does
-										// not match its address — never the raw detail, and never the
-										// biometric advice under a failure no biometric had a part in.
-										kind.words_key
-										? t(kind.words_key)
-										: onSignThis
-											? t('onboarding.login.alertSignInFailedSignThis', { message: kind.detail })
-											: t('onboarding.login.alertSignInFailedBody', { message: kind.detail })
+							: // Issue #446: not "set up Face ID" when it was the phone link.
+								kind.phone_link && !onSignThis
+								? t('onboarding.common.phoneLinkFailed')
+								: // Round 10: the core's sentence for the error — the platform's,
+									// or (§39, r22-8) its own, such as a registry group that does
+									// not match its address — never the raw detail, and never the
+									// biometric advice under a failure no biometric had a part in.
+									kind.words_key
+									? t(kind.words_key)
+									: onSignThis
+										? t('onboarding.login.alertSignInFailedSignThis', { message: kind.detail })
+										: t('onboarding.login.alertSignInFailedBody', { message: kind.detail })
 			};
 		default:
 			return unreachable(kind);

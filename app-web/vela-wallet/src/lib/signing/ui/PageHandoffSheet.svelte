@@ -6,8 +6,8 @@
 	 * transaction, a batch, the wallet's own send or a message (the page,
 	 * everywhere — owner, 2026-10-30), the multisig host for a member's
 	 * approval (2026-10-29), and onboarding for a key ceremony — creating a
-	 * key, signing in, a proof — under the ceremony's own title (spec 102 R8:
-	 * every one of them in the Safari package).
+	 * key, signing in, a proof — under the ceremony's own title (spec 102 R3:
+	 * a custom-domain wallet's).
 	 *
 	 * Deliberately not a preview: the page reads the request itself and is the
 	 * authority. The card says that it is reviewed there, which key confirms

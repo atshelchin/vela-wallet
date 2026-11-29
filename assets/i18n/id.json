@@ -95,12 +95,6 @@
    "pageProtects": "Halaman penandatanganan membaca permintaan itu sendiri dan menandatangani persis apa yang ditampilkannya, jadi layar Vela yang dimanipulasi tidak bisa menipu Anda agar menandatangani hal lain.",
    "pageLimit": "Halaman ini tidak bisa melindungi Anda jika dompet ini sendiri telah dibobol: passkey Anda menandatangani untuk {{domain}}, dan kode yang berjalan di sana tetap bisa meminta tanda tangannya."
   },
-  "safariExtension": {
-   "title": "Aktifkan ekstensi Safari",
-   "subtitle": "Gunakan Vela di situs web di Safari",
-   "body": "Di Pengaturan, buka Safari → Ekstensi → Vela Wallet (iOS 18 dan yang lebih baru: Aplikasi → Safari → Ekstensi → Vela Wallet). Aktifkan Izinkan Ekstensi, lalu izinkan di situs web yang Anda gunakan.",
-   "open": "Buka Pengaturan"
-  },
   "advanced": {
    "networksTitle": "Jaringan",
    "networksSubtitle": "URL RPC, Explorer & Bundler",
@@ -909,7 +903,6 @@
    "copied": "Disalin",
    "close": "Tutup",
    "siteAccessBody": "Akses situs Vela dibatasi. Pilih Izinkan akses di bagian atas, lalu coba lagi.",
-   "safariPasskeyBody": "Safari tidak mengizinkan halaman ekstensi sendiri memakai passkey, jadi Vela melakukannya di halaman penandatanganan. Coba lagi.",
    "phoneLinkFailed": "Perangkat lain tidak terhubung, atau koneksinya terputus sebelum selesai. Pastikan kedua perangkat tetap online dan berdekatan, lalu pindai kodenya lagi.",
    "keyUnavailableTitle": "Kunci keamanan tidak tersedia",
    "keyUnavailableBody": "Perangkat ini tidak dapat memakai kunci keamanan tersebut. Coba kunci keamanan FIDO2 lain, atau pilih cara lain untuk melanjutkan.",
@@ -1247,27 +1240,7 @@
   "rejected": "Dibatalkan",
   "pending": "Periksa di Aktivitas Vela",
   "expired": "Permintaan tanda tangan ini kedaluwarsa",
-  "returnHint": "Kembali ke Safari — halaman ini tidak akan dimuat ulang",
-  "oneTapTitle": "Tanda tangan satu ketuk aktif",
-  "oneTapHint": "Menandatangani di Safari kini langsung membuka Vela. Ketuk ‹ Safari di kiri atas untuk kembali.",
   "done": "Selesai"
- },
- "safariExt": {
-  "navTitle": "Ekstensi Safari",
-  "heroTitle": "Gunakan Vela di Safari",
-  "heroBody": "Hampir semua dApp bisa terhubung langsung ke Vela di Safari — hanya penandatanganan yang beralih ke Vela untuk konfirmasi Face ID.",
-  "stepsLabel": "Aktifkan sekali saja",
-  "step1": "Buka situs dApp di Safari.",
-  "step2": "Ketuk “Aa” → Kelola Ekstensi, lalu aktifkan Vela Wallet.",
-  "step3": "Ketuk “Aa” → Vela Wallet → Izinkan.",
-  "step4": "Di “Hubungkan Dompet”, pilih Vela Wallet.",
-  "oneTapTitle": "Tanda tangan satu ketuk",
-  "oneTapBody": "Setelah konfirmasi Face ID, otomatis kembali ke halaman. Ketuk sekali “Uji tanda tangan satu ketuk” di popup ekstensi, maka prompt “Buka di Vela?” pun hilang.",
-  "cta": "Buka getvela.app di Safari",
-  "ctaHint": "Menu “Aa” ada di sana.",
-  "sectionLabel": "Browser",
-  "settingsTitle": "Gunakan Vela di Safari",
-  "settingsSubtitle": "Terhubung ke dApp mana pun di browser"
  },
  "about": {
   "title": "Tentang",

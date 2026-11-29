@@ -95,12 +95,6 @@
    "pageProtects": "Une page de signature lit elle-même la demande et signe exactement ce qu'elle vous montre : une interface Vela trafiquée ne peut donc pas vous faire signer autre chose.",
    "pageLimit": "Elle ne vous protège pas si ce portefeuille lui-même est compromis : vos clés d'accès signent pour {{domain}}, et du code qui s'y exécute pourrait encore leur demander une signature."
   },
-  "safariExtension": {
-   "title": "Activer l'extension Safari",
-   "subtitle": "Utiliser Vela sur les sites web dans Safari",
-   "body": "Dans Réglages, ouvrez Safari → Extensions → Vela Wallet (sous iOS 18 et versions ultérieures : Apps → Safari → Extensions → Vela Wallet). Activez Autoriser l'extension, puis autorisez-la sur les sites que vous utilisez.",
-   "open": "Ouvrir Réglages"
-  },
   "advanced": {
    "networksTitle": "Réseaux",
    "networksSubtitle": "URL RPC, explorateur et Bundler",
@@ -912,7 +906,6 @@
    "copied": "Copié",
    "close": "Fermer",
    "siteAccessBody": "L'accès de Vela aux sites est limité. Choisissez Autoriser l'accès en haut, puis réessayez.",
-   "safariPasskeyBody": "Safari n'autorise pas les pages d'une extension à utiliser une clé d'accès : Vela le fait donc sur sa page de signature. Réessayez.",
    "phoneLinkFailed": "Votre autre appareil ne s'est pas connecté, ou la connexion a été coupée avant la fin. Gardez les deux appareils en ligne et proches, puis scannez à nouveau le code.",
    "keyUnavailableTitle": "Clé de sécurité indisponible",
    "keyUnavailableBody": "Cet appareil n'a pas pu utiliser la clé de sécurité. Essayez une autre clé de sécurité FIDO2 ou choisissez un autre moyen de continuer.",
@@ -1252,27 +1245,7 @@
   "rejected": "Annulé",
   "pending": "À vérifier dans l'activité Vela",
   "expired": "Cette demande de signature a expiré",
-  "returnHint": "Revenez à Safari — cette page ne sera pas rechargée",
-  "oneTapTitle": "Signature en un geste activée",
-  "oneTapHint": "Signer dans Safari ouvrira désormais Vela directement. Touchez ‹ Safari en haut à gauche pour revenir.",
   "done": "Terminé"
- },
- "safariExt": {
-  "navTitle": "Extension Safari",
-  "heroTitle": "Utiliser Vela dans Safari",
-  "heroBody": "Presque toutes les dApps se connectent à Vela directement dans Safari — seule la signature bascule vers Vela pour une confirmation Face ID.",
-  "stepsLabel": "À activer une seule fois",
-  "step1": "Ouvrez un site dApp dans Safari.",
-  "step2": "Touchez « Aa » → Gérer les extensions, puis activez Vela Wallet.",
-  "step3": "Touchez « Aa » → Vela Wallet → Autoriser.",
-  "step4": "Dans « Connecter un portefeuille », choisissez Vela Wallet.",
-  "oneTapTitle": "Signature en un geste",
-  "oneTapBody": "Après Face ID, retour automatique à la page. Touchez une fois « Tester la signature en un geste » dans la fenêtre de l’extension : même l’invite « Ouvrir dans Vela ? » disparaît.",
-  "cta": "Ouvrir getvela.app dans Safari",
-  "ctaHint": "Le menu « Aa » s’y trouve.",
-  "sectionLabel": "Navigateur",
-  "settingsTitle": "Utiliser Vela dans Safari",
-  "settingsSubtitle": "Se connecter à toute dApp dans le navigateur"
  },
  "about": {
   "title": "À propos",

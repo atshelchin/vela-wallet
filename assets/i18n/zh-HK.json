@@ -95,12 +95,6 @@
    "pageProtects": "簽名頁自己讀取請求，顯示甚麼便簽署甚麼——就算 Vela 嘅介面被篡改，都呃唔到你簽其他嘢。",
    "pageLimit": "如果錢包本身被完全攻破，佢就保護唔到你：你嘅通行密鑰為 {{domain}} 簽署，喺嗰度運行嘅程式碼仍然可以直接要求佢哋簽名。"
   },
-  "safariExtension": {
-   "title": "開啟 Safari 延伸功能",
-   "subtitle": "在 Safari 的網站上使用 Vela",
-   "body": "在「設定」中打開 Safari → 延伸功能 → Vela Wallet（iOS 18 或以上版本：App → Safari → 延伸功能 → Vela Wallet）。開啟「允許延伸功能」，再容許它在你使用的網站上運行。",
-   "open": "打開設定"
-  },
   "advanced": {
    "networksTitle": "網絡",
    "networksSubtitle": "RPC、區塊鏈瀏覽器及 Bundler 網址",
@@ -909,7 +903,6 @@
    "copied": "已複製",
    "close": "關閉",
    "siteAccessBody": "網站存取權已受限制。請按頂部的「允許存取」，然後再試一次。",
-   "safariPasskeyBody": "Safari 不容許擴充功能自己的頁面使用通行密鑰，所以 Vela 改在簽署頁上完成這一步。請再試一次。",
    "phoneLinkFailed": "另一部裝置沒有連上，或連接在完成前中斷了。請讓兩部裝置保持連網並彼此靠近，然後重新掃描代碼。",
    "keyUnavailableTitle": "無法使用安全密鑰",
    "keyUnavailableBody": "此裝置無法使用這個安全密鑰。請改用另一個 FIDO2 安全密鑰，或選擇其他方法繼續。",
@@ -1247,27 +1240,7 @@
   "rejected": "已取消",
   "pending": "請在 Vela 活動中查看",
   "expired": "此簽署請求已過期",
-  "returnHint": "返回 Safari — 此頁面不會重新整理",
-  "oneTapTitle": "一鍵簽署已啟用",
-  "oneTapHint": "日後在 Safari 簽署會直接開啟 Vela。點按左上角的「‹ Safari」即可返回。",
   "done": "完成"
- },
- "safariExt": {
-  "navTitle": "Safari 擴充功能",
-  "heroTitle": "在 Safari 中使用 Vela",
-  "heroBody": "幾乎任何 dApp 都可在 Safari 中直接連接 Vela — 只有簽署會跳至 Vela 進行 Face ID 快速確認。",
-  "stepsLabel": "只需啟用一次",
-  "step1": "在 Safari 開啟一個 dApp 網站。",
-  "step2": "點按「Aa」→「管理擴充功能」，開啟 Vela Wallet。",
-  "step3": "再點按「Aa」→ Vela Wallet →「允許」。",
-  "step4": "在網站的「連接錢包」清單中選擇 Vela Wallet。",
-  "oneTapTitle": "一鍵簽署",
-  "oneTapBody": "Face ID 確認後便會自動返回網頁。在擴充功能彈出視窗中點按一次「測試一鍵簽署」，連「打開 Vela？」的提示也不會再出現。",
-  "cta": "在 Safari 中開啟 getvela.app",
-  "ctaHint": "「Aa」選單就在那裏。",
-  "sectionLabel": "瀏覽器",
-  "settingsTitle": "在 Safari 中使用 Vela",
-  "settingsSubtitle": "在瀏覽器中連接任何 dApp"
  },
  "about": {
   "title": "關於",

@@ -33,7 +33,6 @@ import {
 	type SignThisReminder
 } from '#lib/core/kernels.ts';
 import { isPackagedApp } from '#lib/extension/page-url.ts';
-import { SIGNING_SURFACE } from './surface';
 
 const OFF = 'off';
 /**
@@ -152,10 +151,10 @@ export const recoveryMode = new RecoveryMode();
 /**
  * Whether this shell's own passkey call can name any rpId: Vela's Chrome
  * extension (it holds every host's permission). The web wallet can name only
- * the rpId of the domain it is served from; the Safari package none.
+ * the rpId of the domain it is served from.
  */
 export function anyRpHere(): boolean {
-	return isPackagedApp() && SIGNING_SURFACE !== 'safari_extension';
+	return isPackagedApp();
 }
 
 class Tries {

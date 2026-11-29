@@ -6,9 +6,8 @@
 //! address ([`crate::multisig::sponsor_challenge`]): the proof the service
 //! asks before it records the multisig, its members and its rule, where every
 //! member finds it. It moves nothing and approves nothing; it is still a
-//! signature, and a member who reviews and signs on a page — or a surface
-//! that has no passkeys of its own (the Safari extension, R8) — makes it
-//! there, Vela-account grade: the page is handed the multisig's GENESIS, not
+//! signature, and a member who reviews and signs on a page makes it there,
+//! Vela-account grade: the page is handed the multisig's GENESIS, not
 //! a challenge, and reads everything it shows from it.
 //!
 //! - [`params`] — the request's one parameter, as the core builds it for every

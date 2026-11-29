@@ -1,6 +1,7 @@
 /**
  * getvela.app's universal-link association: the iOS lane's file, as JSON, and
- * nothing the site claimed before lost — `/sign` and the passkey apps.
+ * nothing the site claimed before lost — the pay link and the passkey apps.
+ * The Safari extension's `/sign` hand-off went with it (spec 110 D11).
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -59,10 +60,11 @@ describe('/.well-known/apple-app-site-association (getvela.app)', () => {
 		expect(claims(body)).toEqual(claims(IOS));
 	});
 
-	it('claims the pay link, and keeps /sign', async () => {
+	it('claims the pay link, and no longer /sign', async () => {
 		const { body } = await served();
 		const paths = body.applinks.details.flatMap((d) => d.components.map((c) => c['/']));
-		expect(paths).toEqual(expect.arrayContaining(['/sign', '/pay', '/pay/']));
+		expect(paths).toEqual(expect.arrayContaining(['/pay', '/pay/']));
+		expect(paths).not.toContain('/sign');
 	});
 
 	it('lets only the store app use getvela.app passkeys', async () => {

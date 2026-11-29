@@ -6,8 +6,8 @@
   build installed as `app.getvela.VelaWallet.devicetest`, BESIDE the Vela the
   phone already holds, never over it.
 
-  Deliberately empty, for every target of that build (app, widgets, Safari
-  extension, test runners):
+  Deliberately empty, for every target of that build (app, widgets, test
+  runners):
 
   - no associated domains: getvela.app's apple-app-site-association names
     F9W689P9NE.app.getvela.VelaWallet only, so `webcredentials:` could not

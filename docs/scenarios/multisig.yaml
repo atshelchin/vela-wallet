@@ -617,7 +617,7 @@ vector_replays:
     - { file: app-ios/VelaWallet/VelaWalletTests/ProductionWriteGuardTests.swift, note: 'production-writes.json (§28)' }
     - { file: app-ios/VelaWallet/VelaWalletTests/ParentSafeGuardTests.swift, suite: ParentSafeGuardVectorTests, note: 'parent-safe-guard.json (§31)' }
   web:
-    - { file: app-web/vela-wallet/src/lib/signing/surface-route.test.ts }
+    - { file: app-web/vela-wallet/src/lib/signing/signing-route.test.ts, note: 'signing-route/routes.json' }
     - { file: app-web/vela-wallet/src/lib/launch/constants.test.ts }
     - { file: app-web/vela-wallet/src/lib/launch/LaunchAnimation.svelte.test.ts, note: 'launch-timeline.vectors.json' }
     - { file: app-web/vela-wallet/src/lib/dapp/protocol.test.ts }

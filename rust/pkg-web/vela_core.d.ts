@@ -1651,11 +1651,9 @@ export function minGasPriceWei(chain_id: number): string;
  * Where a multisig member's approval goes — `signingRoute` for
  * `vela_multisigApprove` (`trusted_signer::approval::approval_route`): `{type: 'in_vela'}`,
  * `{type: 'page', url}` or `{type: 'blocked', block}` — `null` for a record
- * this build cannot read. `account_json` is the member's record as stored;
- * `surface` as `signingRoute`'s (R8: on the Safari Web Extension an
- * approval is never answered `in_vela`).
+ * this build cannot read. `account_json` is the member's record as stored.
  */
-export function multisigApprovalRoute(account_json: string, surface?: string | null): string | undefined;
+export function multisigApprovalRoute(account_json: string): string | undefined;
 
 /**
  * **Multisig accounts** (`vela_core::multisig`): one door, `method` plus its
@@ -2332,14 +2330,8 @@ export function signingPlan(account_json: string): string | undefined;
  * `vela_multisigExecute` for a multisig executor's operation,
  * `vela_multisigApprove` for a member's approval). `null` for a record this
  * build cannot read or a method no venue signs (`eth_sign`) — refuse it.
- *
- * `surface` (R8) is where this build runs: `"safari_extension"` for the
- * Safari Web Extension, whose pages cannot use a `getvela.app` passkey — there
- * nothing is answered `in_vela`, every kind goes to a page (the account's, or
- * the official one). Absent or anything else: the web wallet and the Chrome
- * extension, exactly as before.
  */
-export function signingRoute(account_json: string, method: string, surface?: string | null): string | undefined;
+export function signingRoute(account_json: string, method: string): string | undefined;
 
 /**
  * Spec 110 step 3 — where the web wallet (and the Chrome extension, which
@@ -2520,8 +2512,8 @@ export function trustedSignerApprovalRequest(args_json: string): string;
 export function trustedSignerCeremonyKeyLabel(operation_json: string): string | undefined;
 
 /**
- * The page request for a key ceremony a machine sent to a page (spec 102 R3,
- * R8) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
+ * The page request for a key ceremony a machine sent to a page (spec 102
+ * R3) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
  * `SignMemberProof` as its wire JSON, handed over verbatim
  * (`trusted_signer::ceremony::request`): `{id, intent, context}`, the key's
  * place and hints riding along (R5). `deployment_json` is
@@ -3068,7 +3060,7 @@ export interface InitOutput {
     readonly matchSelector: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly messageSignature: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly minGasPriceWei: (a: number) => [number, number];
-    readonly multisigApprovalRoute: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly multisigApprovalRoute: (a: number, b: number) => [number, number];
     readonly multisigCall: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly multisigLinkCall: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly multisigaccountscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
@@ -3210,7 +3202,7 @@ export interface InitOutput {
     readonly signerPageCheckHeaders: () => [number, number];
     readonly signingPageDomain: (a: number, b: number) => [number, number];
     readonly signingPlan: (a: number, b: number) => [number, number];
-    readonly signingRoute: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly signingRoute: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signingRouteWeb: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signingRouteWebNow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly signingRouteWebOn: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

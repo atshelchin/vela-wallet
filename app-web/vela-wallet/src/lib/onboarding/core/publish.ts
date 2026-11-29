@@ -45,9 +45,9 @@ type RegistryApiMember = {
 export type PublishArgs = {
 	rpId: string;
 	/**
-	 * Spec 102 R3/R8: the page a member with no replayable proof signs its
-	 * live proof on — a custom-domain wallet's, or every one in the Safari
-	 * package. `null`: here, on the platform's sheet.
+	 * Spec 102 R3: the page a member with no replayable proof signs its
+	 * live proof on — a custom-domain wallet's. `null`: here, on the
+	 * platform's sheet.
 	 */
 	page?: string | null;
 	/**

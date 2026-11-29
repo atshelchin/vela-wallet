@@ -60,6 +60,12 @@ class OnboardingExecutor(
      */
     private val trustedSigner: TrustedSignerCeremonies? = null,
     /**
+     * Spec 110: SignThis, where every `getvela.app` ceremony runs (D1). `null`
+     * on a surface with no screen (previews, the gallery): such a ceremony
+     * fails closed.
+     */
+    private val signThis: app.getvela.wallet.feature.signing.signthis.SignThisPort? = null,
+    /**
      * The corpus, for the few sentences a ceremony that cannot reach its page
      * is told in (`componentsUi.signing.*`). English-free by default: the
      * key itself, which a test can read.
@@ -137,13 +143,14 @@ class OnboardingExecutor(
                 // own `Registration` — which carries `signer_origin`, so the
                 // key remembers where it lives. `method` rides along as the
                 // place the page hints the browser to.
-                val wire = if (pageOf(operation) != null) {
-                    registered(onPage(operation))
-                } else {
+                val wire = elsewhere(operation)?.let { answer ->
+                    if (pageOf(operation) != null) registered(answer as TrustedSignerCeremonyOutcome) else answer as JSONObject
+                } ?: run {
                     val registration = passkey.register(
                         name = operation.optString("name"),
                         excludeCredentialIds = operation.optJSONArray("exclude_credential_ids").strings(),
                         method = method,
+                        rpId = inVela(operation),
                     )
                     JSONObject()
                         .put("credential_id", registration.credentialIdHex)
@@ -164,16 +171,13 @@ class OnboardingExecutor(
                 // signature over caBLE goes back to the same phone; one made
                 // on a custom domain's page goes back to that page (R3).
                 val method = if (wire.isEmpty()) KeyMethod.Platform else KeyMethod.of(wire)
-                val proof = if (pageOf(operation) != null) {
-                    asserted(onPage(operation))
-                } else {
-                    passkey.assert(
-                        challenge = challengeFor(operation.optString("purpose")),
-                        credentialIdHex = operation.optString("credential_id"),
-                        transports = operation.optString("transports"),
-                        method = method,
-                    ).toWire()
-                }
+                val proof = elsewhere(operation)?.let(::assertedWire) ?: passkey.assert(
+                    challenge = challengeFor(operation.optString("purpose")),
+                    credentialIdHex = operation.optString("credential_id"),
+                    transports = operation.optString("transports"),
+                    method = method,
+                    rpId = inVela(operation),
+                ).toWire()
                 result("proof_signed") {
                     put("assertion", proof)
                     put("now_iso", nowIso())
@@ -214,8 +218,10 @@ class OnboardingExecutor(
                 // §35: a key the platform ceremony minted lives under this
                 // build's relying party (the core's rule); one the CTAP routes
                 // minted, under getvela.app.
+                // Spec 110: a key no page made lives under SignThis's rpId
+                // (`getvela.app`), or Recovery mode's for a wallet made in it.
                 val keyRpId = uniffi.vela_core_uniffi.trustedSignerRegistryRpId(pageOf(operation))
-                    ?: passkey.relyingPartyFor(memberMethod)
+                    ?: walletRpId(operation)
                 val challenge = registry.memberChallenge(
                     groupPublicKey = operation.optString("group_public_key_hex"),
                     publicKey = operation.optString("public_key_hex"),
@@ -223,19 +229,17 @@ class OnboardingExecutor(
                     rpId = keyRpId,
                 )
                 val bytes = uniffi.vela_core_uniffi.fromHex(stripHex(challenge))
-                val assertion = if (pageOf(operation) != null) {
-                    // The page fetches its own challenge from the registry for
-                    // the inputs it displays; the core refuses the answer
-                    // unless it equals the one the WALLET fetched here.
-                    assertionOf(asserted(onPage(operation, expectedMemberChallenge = bytes)))
-                } else {
-                    passkey.assert(
+                // A page (or SignThis) fetches its own challenge from the
+                // registry for the inputs it displays; the core refuses the
+                // answer unless it equals the one the WALLET fetched here.
+                val assertion = elsewhere(operation, memberChallenge = bytes)?.let { assertionOf(assertedWire(it)) }
+                    ?: passkey.assert(
                         challenge = bytes,
                         credentialIdHex = operation.optString("credential_id"),
                         transports = operation.optString("transports"),
                         method = memberMethod,
+                        rpId = inVela(operation),
                     )
-                }
                 result("member_proof_signed") {
                     put("proof", JSONObject(memberProof(assertion)))
                 }
@@ -252,11 +256,8 @@ class OnboardingExecutor(
                 // asks the browser for a key on the place `method` names and
                 // signs a challenge IT derived (`vela-signin-…`), so a sign-in
                 // can never be a transaction hash in disguise.
-                val proof = if (pageOf(operation) != null) {
-                    asserted(onPage(operation))
-                } else {
-                    passkey.assert(passkey.random(CHALLENGE_BYTES), null, method = method).toWire()
-                }
+                val proof = elsewhere(operation)?.let(::assertedWire)
+                    ?: passkey.assert(passkey.random(CHALLENGE_BYTES), null, method = method, rpId = inVela(operation)).toWire()
                 result("passkey_authenticated") {
                     put("assertion", proof)
                     put("now_iso", nowIso())
@@ -388,7 +389,9 @@ class OnboardingExecutor(
         // §35: the wallet's own is this build's platform relying party (the
         // core's rule) for a set the platform ceremony minted; getvela.app
         // for one the CTAP routes minted.
-        val unitRpId = uniffi.vela_core_uniffi.trustedSignerRegistryRpId(page) ?: passkey.relyingPartyFor(method)
+        // Spec 110: SignThis's rpId (`getvela.app`), or Recovery mode's for
+        // a wallet made or found in it (the publish names it, `rp_id`).
+        val unitRpId = uniffi.vela_core_uniffi.trustedSignerRegistryRpId(page) ?: walletRpId(operation)
         // Issue #409: the publish is the create's last step, and these three
         // lines split it — the challenge, the write's acceptance, and the
         // landing (the on-chain receipt the core waits for before "Wallet
@@ -423,30 +426,25 @@ class OnboardingExecutor(
                 // provider on this device holds them. The page is told the
                 // place (`method`) and the key's transports, so the browser
                 // goes straight to it.
-                val assertion = if (page != null) {
-                    assertionOf(
-                        asserted(
-                            onPage(
-                                JSONObject()
-                                    .put("type", "sign_member_proof")
-                                    .put("credential_id", member.credentialIdHex)
-                                    .put("public_key_hex", member.publicKeyHex)
-                                    .put("attestation_hex", member.attestationHex)
-                                    .put("transports", member.transports)
-                                    .put("method", method.wire)
-                                    .put("group_public_key_hex", groupPublicKey)
-                                    .put("page", page),
-                                expectedMemberChallenge = bytes,
-                            ),
-                        ),
-                    )
-                } else {
-                    passkey.assert(
+                val proofOperation = JSONObject()
+                    .put("type", "sign_member_proof")
+                    .put("credential_id", member.credentialIdHex)
+                    .put("public_key_hex", member.publicKeyHex)
+                    .put("attestation_hex", member.attestationHex)
+                    .put("transports", member.transports)
+                    .put("method", method.wire)
+                    .put("group_public_key_hex", groupPublicKey)
+                    .apply {
+                        if (page != null) put("page", page)
+                        operation.nullableString("rp_id")?.let { put("rp_id", it) }
+                    }
+                val assertion = elsewhere(proofOperation, memberChallenge = bytes)?.let { assertionOf(assertedWire(it)) }
+                    ?: passkey.assert(
                         challenge = bytes,
                         credentialIdHex = member.credentialIdHex,
                         method = method,
+                        rpId = inVela(proofOperation),
                     )
-                }
                 ProvenMember(member, JSONObject(memberProof(assertion)))
             }
         }
@@ -513,6 +511,63 @@ class OnboardingExecutor(
 
         /** Poll this task until the group has landed, then answer. */
         data class AwaitLanding(val taskId: String) : AfterRegister
+    }
+
+    // -- spec 110: where a ceremony runs ---------------------------------------
+
+    /**
+     * Runs [operation] where the core routes it (`ceremony_route_native`):
+     * on its page (a custom-domain wallet's, R3) — answering the page's
+     * verdict — or on SignThis's web deployment — answering the core's wire
+     * JSON. `null` only in Recovery mode: the caller then runs it in the app,
+     * for the rpId the flow fixed.
+     */
+    private suspend fun elsewhere(operation: JSONObject, memberChallenge: ByteArray? = null): Any? {
+        if (pageOf(operation) != null) return onPage(operation, expectedMemberChallenge = memberChallenge)
+        return when (app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.ceremony(null, recoveryRpId(operation))) {
+            is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.Recovery -> null
+            is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis -> onSignThis(operation, memberChallenge)
+            else -> throw PasskeyFailure(FailureKind.NotSupported, words(PasskeyExecutor.UNAVAILABLE_KEY))
+        }
+    }
+
+    private suspend fun onSignThis(operation: JSONObject, memberChallenge: ByteArray?): JSONObject {
+        val port = signThis ?: throw PasskeyFailure(FailureKind.NotSupported, words(PasskeyExecutor.UNAVAILABLE_KEY))
+        val type = operation.optString("type")
+        val member = type == "sign_member_proof"
+        val deployment = if (member) registry.deployment() else null
+        val memberKey = if (member) {
+            uniffi.vela_core_uniffi.WalletKeyRecord(
+                credentialId = operation.optString("credential_id"),
+                publicKeyHex = operation.optString("public_key_hex"),
+            )
+        } else {
+            null
+        }
+        // The first key's name IS the wallet's name.
+        val name = if (type == "register_passkey") operation.optString("name") else deps.walletName()
+        return when (
+            val step = port.ceremony(
+                operationJson = operation.toString(),
+                walletName = name,
+                registry = registry.baseUrl,
+                deployment = deployment,
+                memberChallenge = memberChallenge,
+                memberKey = memberKey,
+            )
+        ) {
+            is app.getvela.wallet.feature.signing.signthis.SignThisCeremonyStep.Registered -> wire(step.json)
+            is app.getvela.wallet.feature.signing.signthis.SignThisCeremonyStep.Asserted -> wire(step.json)
+            is app.getvela.wallet.feature.signing.signthis.SignThisCeremonyStep.Failed ->
+                throw PasskeyFailure(step.kind, step.message.orEmpty())
+        }
+    }
+
+    /** What [elsewhere] answered for an assertion: a page's verdict, or SignThis's wire JSON. */
+    private fun assertedWire(answer: Any): JSONObject = when (answer) {
+        is TrustedSignerCeremonyOutcome -> asserted(answer)
+        is JSONObject -> answer
+        else -> throw PasskeyFailure(FailureKind.Other, words(SIGNER_MISMATCH))
     }
 
     // -- spec 102 R3: a ceremony on a custom domain's page ---------------------
@@ -677,6 +732,27 @@ class OnboardingExecutor(
          * core sets only for a custom-domain wallet. `null`: in the app.
          */
         fun pageOf(operation: JSONObject): String? = operation.nullableString("page")
+
+        /**
+         * Spec 110 D14, D15: Recovery mode's rpId, as the machine fixed it for
+         * this ceremony's flow when it started (the operation's own `rp_id`,
+         * read by the core: only a domain counts). `null`: not in recovery,
+         * whatever the setting says now.
+         */
+        fun recoveryRpId(operation: JSONObject): String? =
+            uniffi.vela_core_uniffi.recoveryMode(operation.nullableString("rp_id"))
+
+        /** The rpId a unit with no page is filed under: Recovery mode's for a wallet made or found in it, else SignThis's (`getvela.app`). */
+        fun walletRpId(operation: JSONObject): String = recoveryRpId(operation) ?: uniffi.vela_core_uniffi.signthisRpId()
+
+        /**
+         * The rpId the app's own authenticator names for [operation] — only in
+         * Recovery mode. Anything else that reaches the app's own ceremony is
+         * refused: a `getvela.app` ceremony runs on SignThis (D1, D2), never
+         * on this app's passkey call.
+         */
+        fun inVela(operation: JSONObject): String =
+            recoveryRpId(operation) ?: throw PasskeyFailure(FailureKind.NotSupported, "This ceremony does not run in the app.")
 
         /** The corpus lines a ceremony that could not finish on its page is told in. */
         const val SIGNER_DOWN = "componentsUi.signing.signerDown"

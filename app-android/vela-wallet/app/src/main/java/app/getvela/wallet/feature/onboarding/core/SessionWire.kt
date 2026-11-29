@@ -85,6 +85,8 @@ data class PendingPublish(
     val group_public_key_hex: String,
     /** Spec 102 R3: the page the unit is filed under. `null`: the app. */
     val page: String? = null,
+    /** Spec 110 D15: the rpId the unit is filed under when no page names it (a wallet made in Recovery mode). */
+    val rp_id: String? = null,
 )
 
 @Serializable

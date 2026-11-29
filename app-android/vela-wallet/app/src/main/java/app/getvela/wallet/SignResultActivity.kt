@@ -6,7 +6,8 @@ import android.os.Bundle
 import app.getvela.wallet.feature.signing.trustedsigner.TrustedSignerCallbacks
 
 /**
- * Where `velawallet://sign-result?…` lands (spec 076) — and nothing else.
+ * Where `velawallet://sign-result?…` lands (spec 076), and SignThis's
+ * `signthis-vela://sign-result?r=…` (spec 110) — and nothing else.
  *
  * **Why a door of its own rather than [MainActivity]'s.** The rule for this
  * callback is that it changes no route and no state. `MainActivity` is
@@ -33,7 +34,12 @@ class SignResultActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val settled = intent?.data?.toString()?.let(TrustedSignerCallbacks::deliver) == true
+        // Spec 110: SignThis's answer (`signthis-vela://sign-result?r=…`) — an
+        // event for the request it names, dropped in silence when none is
+        // waiting; else spec 076's `velawallet://sign-result`.
+        val url = intent?.data?.toString()
+        val settled = url != null &&
+            (app.getvela.wallet.feature.signing.signthis.SignThisAnswers.deliver(url) || TrustedSignerCallbacks.deliver(url))
         // The answer landed, so the person is done with the page: bring the
         // wallet back over it.
         //

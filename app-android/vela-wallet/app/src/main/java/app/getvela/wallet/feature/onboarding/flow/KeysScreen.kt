@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -423,8 +424,40 @@ private fun KeyBadge(synced: Boolean) {
  * wrapped into the next row's title), a chevron.
  */
 @Composable
-internal fun KeyPlaceRow(title: String, body: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun KeyPlaceRow(
+    title: String,
+    body: String,
+    enabled: Boolean = true,
+    /**
+     * Spec 110 B14: a place this mode cannot use, and why — "This device" in
+     * Recovery mode. The row is shut and says so in a sentence that wraps.
+     */
+    refused: String? = null,
+    onClick: () -> Unit,
+) {
     val colors = VelaTheme.colors
+    if (refused != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = VelaSizing.controlLg)
+                .padding(vertical = VelaSpacing.lg)
+                .testTag("keyMethod.platform.refused")
+                .semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(VelaSpacing.sm),
+        ) {
+            Text(
+                text = title,
+                color = colors.fgBase,
+                fontFamily = VelaFontFamily,
+                fontWeight = VelaFontWeight.semibold,
+                fontSize = VelaTextSize.lg,
+                modifier = Modifier.alpha(VelaOpacity.disabled),
+            )
+            Text(text = refused, color = colors.fgBase, fontFamily = VelaFontFamily, fontSize = VelaTextSize.sm)
+        }
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -558,10 +591,16 @@ private fun AddMethodPicker(
         // control's height, the title and ONE line under it. They had no
         // divider and the subtitle ran on, so one option's second line nearly
         // touched the next option's title.
+        // Spec 110 B14: in Recovery mode the app makes keys with its own
+        // authenticator, which reaches a phone or a USB security key but not
+        // this device's own passkeys: "This device" is refused, in the mode's words.
+        val recovery by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsState()
         KeyMethod.entries.forEachIndexed { index, method ->
             if (index > 0) SettingsDivider()
             val (title, body) = methodCopy(method, KeyChooser.Create, strings)
-            KeyPlaceRow(title = title, body = body, enabled = method in allowed) { onPick(method) }
+            val refused = strings.t(app.getvela.wallet.feature.onboarding.core.PasskeyExecutor.RECOVERY_KEYS_KEY)
+                .takeIf { recovery != null && method == KeyMethod.Platform }
+            KeyPlaceRow(title = title, body = body, enabled = method in allowed, refused = refused) { onPick(method) }
         }
         if (signingPage != null || canChoosePage) {
             // Not a fourth place: its own group, a section's gap below the three.

@@ -40,7 +40,6 @@ import app.getvela.wallet.core.designsystem.theme.VelaTheme
 import app.getvela.wallet.core.designsystem.theme.isDarkEffective
 import app.getvela.wallet.core.i18n.LocalVelaStrings
 import app.getvela.wallet.core.i18n.VelaStrings
-import app.getvela.wallet.feature.onboarding.core.SecurityKeyCeremony
 import app.getvela.wallet.feature.onboarding.gallery.GalleryScreen
 import app.getvela.wallet.navigation.VelaNavHost
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,16 +62,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * The security-key ceremony, built HERE because an activity-result launcher
-     * must be registered before the activity is STARTED — `attach()` runs from
-     * composition, which is already too late and throws.
-     */
-    lateinit var securityKeyCeremony: SecurityKeyCeremony
-        private set
-
-    /**
-     * Runtime Bluetooth permission for the caBLE scan/connect (spec 019). Like
-     * [securityKeyCeremony] it must be registered before STARTED, so it lives
+     * Runtime Bluetooth permission for the caBLE scan/connect (spec 019). An
+     * activity-result launcher must be registered before STARTED, so it lives
      * here and the onboarding flow calls [requestBluetoothPermission].
      */
     /** Spec 046: the camera, for the scanner; registered before STARTED like the others. */
@@ -355,12 +346,19 @@ class MainActivity : ComponentActivity() {
         // changed the store, the process starts again to read them.
         if (BuildConfig.DEBUG && savedInstanceState == null && app.getvela.wallet.dev.LaunchInputsBinding.apply(this)) return
         readDebugOverrides()
+        // Spec 110's live proof (debug builds only): one signature or
+        // ceremony through the functions the screens end in.
+        if (BuildConfig.DEBUG && savedInstanceState == null) {
+            app.getvela.wallet.feature.signing.signthis.SignThisProbe.runIfAsked(
+                this, (application as VelaWalletApplication).container,
+                LaunchExtras.honoured("vela.signthisProbe", intent?.getStringExtra("vela.signthisProbe")),
+            )
+        }
         // A gallery, a board or a developer route opens no camera, whatever
         // is drawn there (the scanner shows its fixture frame): said once,
         // from the extras this build honoured, before anything composes.
         app.getvela.wallet.feature.scan.ScanCamera.fixtureSession =
             app.getvela.wallet.feature.scan.ScanCamera.isFixtureSession(startDestination(), galleryRequested())
-        securityKeyCeremony = SecurityKeyCeremony(this)
         cameraPermissionLauncher = registerForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
         ) { granted ->
@@ -620,6 +618,7 @@ class MainActivity : ComponentActivity() {
                                     settingsDark = settingsDark(),
                                     signingState = signingState(),
                                     exploreState = exploreState(),
+                                    signthisBoard = LaunchExtras.honoured("vela.signthisBoard", intent?.getStringExtra("vela.signthisBoard")),
                                 )
                             }
 

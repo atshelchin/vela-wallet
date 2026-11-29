@@ -456,7 +456,9 @@ fun SigningSheetContent(
                     onRefresh = onRefreshFee,
                 )
             }
-            SignerRow(model.signerLabel, model.signerName, model.signerSeed)
+            // Spec 110 B11: the short sheet names no signer row — the page
+            // shows who signs, from the request.
+            if (model.signthisGate == null) SignerRow(model.signerLabel, model.signerName, model.signerSeed)
             model.trustedSignerNotice?.let { SigningWarning(SigningTone.Caution, it) }
             if (waiting != null) {
                 TrustedSignerWaiting(waiting, onReopen = onTrustedSignerReopen, onCancel = onTrustedSignerCancel)
@@ -506,7 +508,13 @@ fun SigningSheetContent(
                 // danger style, held for `hold_ms` (the accessible path: press
                 // twice); a plain press otherwise. The hint's room is kept so a
                 // verdict that changes the friction moves nothing.
-                app.getvela.wallet.core.designsystem.components.VelaHoldToConfirmButton(
+                // Spec 110: the page's check did not pass — what failed, in
+                // place of the button, with "Try again" (and, when the core
+                // says SignThis has really failed, the way to Recovery mode).
+                val gate = model.signthisGate
+                if (gate?.failed != null) {
+                    app.getvela.wallet.feature.signing.signthis.SignThisGateFailed(gate)
+                } else app.getvela.wallet.core.designsystem.components.VelaHoldToConfirmButton(
                     text = pinned,
                     onConfirm = onConfirm,
                     holdMs = model.confirmHoldMs,

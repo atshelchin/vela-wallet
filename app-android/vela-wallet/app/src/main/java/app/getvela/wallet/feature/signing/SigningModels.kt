@@ -700,6 +700,12 @@ data class SigningScreenModel(
      * `null`: no agent linked, none has spoken, or the request is refused.
      */
     val advice: AdviceModel? = null,
+    /**
+     * Spec 110 B11: this is SignThis's short sheet — its one button's words
+     * and the page's check; while the check has not passed, what failed is
+     * said in the button's place, with "Try again". `null`: not SignThis.
+     */
+    val signthisGate: app.getvela.wallet.feature.signing.signthis.SignThisGateModel? = null,
 )
 
 /**

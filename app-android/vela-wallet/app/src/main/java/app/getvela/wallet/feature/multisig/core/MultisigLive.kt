@@ -155,6 +155,8 @@ class MultisigLive(
     /** The multisig's own fee session: a quote here never supersedes the send screen's. */
     private val fees: () -> SpeedControl,
     private val trustedSigner: () -> TrustedSignerChannel?,
+    /** Spec 110: SignThis, where a `getvela.app` member approves. */
+    private val signThis: () -> app.getvela.wallet.feature.signing.signthis.SignThisPort? = { null },
     /** A chain's name and coin, for the page's request. */
     private val chainLabel: (Int) -> Pair<String?, String?> = { null to null },
     /** Whether this device has ever sent to [address] (`null`: its history does not read). */
@@ -282,6 +284,13 @@ class MultisigLive(
                     return approveOnPage(op, accountJson, page)
                 }
             }
+            // Spec 110: a `getvela.app` member approves on SignThis — the
+            // member's `SafeMessage` over the `SafeTx`, over exactly the
+            // challenge the machine computed (the core's native route).
+            val venue = spine.venueFor(op.owner, "vela_multisigApprove")
+            if (venue is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis) {
+                return approveOnSignThis(op, accountJson, venue.channel)
+            }
         }
         val challenge = unhex(op.challenge) ?: return failed(MultisigShellFailure.Unknown("the challenge does not read"))
         return try {
@@ -303,6 +312,46 @@ class MultisigLive(
         } catch (refused: UserOpSpine.Refused) {
             if (refused.failure == UserOpSpine.Failure.PasskeyCancelled) MultisigShellResult.PasskeyCancelled
             else failed(MultisigShellFailure.of(refused.failure))
+        }
+    }
+
+    /**
+     * The member's approval on SignThis (spec 110): the core builds the
+     * request over exactly the machine's challenge and takes the answer only
+     * over it, by one of the member's keys; the machine then assembles the
+     * approval from the assertion, as from any.
+     */
+    private suspend fun approveOnSignThis(op: MultisigOperation.Passkey, accountJson: String, channel: String): MultisigShellResult {
+        val purpose = op.purpose
+        val digest = unhex(op.challenge) ?: return failed(MultisigShellFailure.Unknown("the challenge does not read"))
+        val port = signThis() ?: return failed(MultisigShellFailure.PageSignFailed("not_opened"))
+        val keys = accountPort.keysOf(op.owner)
+        val plan = app.getvela.wallet.feature.signing.trustedsigner.SigningPlan.of(accountJson)
+        // The sign-in key only, when the plan names one (R5).
+        val offered = plan?.credentialId?.let { id -> keys.filter { it.credentialId.equals(id, ignoreCase = true) }.ifEmpty { keys } } ?: keys
+        val name = runCatching { JSONObject(accountJson).optString("name").ifBlank { null } }.getOrNull()
+        val input = TrustedSignerApprovalInput(
+            chainId = op.chain_id.toULong(),
+            chainName = null,
+            nativeSymbol = null,
+            multisig = purpose["multisig"].str.orEmpty(),
+            multisigName = purpose["name"].str,
+            txJson = (purpose["tx"] ?: JsonObject(emptyMap())).toString(),
+            member = op.owner,
+            memberName = name,
+            credentialIdsHex = offered.map { it.credentialId },
+            keyRouteJson = plan?.keyRouteJson,
+        )
+        return when (val signed = port.approve(input, digest, offered, channel)) {
+            is app.getvela.wallet.feature.signing.signthis.SignThisSigned.Accepted -> MultisigShellResult.Asserted(
+                credential_id = signed.credentialIdHex,
+                authenticator_data = hex0x(app.getvela.wallet.feature.send.core.SendExecutor.hex(signed.assertion.authenticatorData)),
+                client_data_json = hex0x(app.getvela.wallet.feature.send.core.SendExecutor.hex(signed.assertion.clientDataJson)),
+                signature = hex0x(app.getvela.wallet.feature.send.core.SendExecutor.hex(signed.assertion.signatureDer)),
+            )
+            is app.getvela.wallet.feature.signing.signthis.SignThisSigned.Failed ->
+                signed.end.pageFailure?.let { failed(MultisigShellFailure.PageSignFailed(pageWire(it))) }
+                    ?: MultisigShellResult.PasskeyCancelled
         }
     }
 

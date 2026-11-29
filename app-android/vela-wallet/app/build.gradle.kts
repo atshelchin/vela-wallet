@@ -608,13 +608,12 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.play.services.fido)
+    // Spec 110 D2: no Credential Manager and no Play services FIDO2 — the app
+    // no longer asks the system for passkeys. SignThis signs in a Custom Tab;
+    // Recovery mode runs the core's own CTAP (caBLE below, USB HID).
     // The caBLE WebSocket tunnel — the CTAP 2.2 channel of "sign in with your
     // phone". The BLE-only CTAP 2.3 channel needs no HTTP library at all.
     implementation(libs.okhttp)
-    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.core.splashscreen)
     // Phase 4: installs the shipped baseline profile where Play does not (sideloads, benchmarks).
     implementation(libs.androidx.profileinstaller)

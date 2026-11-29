@@ -122,10 +122,12 @@ class HybridCeremony(
         session: Session,
         name: String,
         excludeCredentialIds: List<String>,
+        /** Spec 110: the relying party the core names (Recovery mode's); `null` — `getvela.app`. */
+        rpId: String? = null,
     ): Registration = runCeremony(session) { port, plaintext, host ->
         ctapRegisterCable(
             port, host, session.staticSeed, session.qrSecret, plaintext,
-            HYBRID_PRODUCT, name, excludeCredentialIds,
+            HYBRID_PRODUCT, name, excludeCredentialIds, rpId,
         ).toRegistration()
     }
 
@@ -133,10 +135,11 @@ class HybridCeremony(
         session: Session,
         challenge: ByteArray,
         credentialIdHex: String?,
+        rpId: String? = null,
     ): Assertion = runCeremony(session) { port, plaintext, host ->
         ctapAssertCable(
             port, host, session.staticSeed, session.qrSecret, plaintext,
-            HYBRID_PRODUCT, challenge, credentialIdHex ?: "",
+            HYBRID_PRODUCT, challenge, credentialIdHex ?: "", rpId,
         ).toAssertion()
     }
 

@@ -24,8 +24,6 @@ splashscreen = "1.0.1"
 jna = "5.17.0"
 kotlinxCoroutines = "1.10.2"
 orgJson = "20260814"
-credentials = "1.5.0"
-playServicesFido = "21.1.0"
 # The newest OkHttp that compiles against API 36: okhttp-android 5.4.0 asks
 # for minCompileSdk=36, 5.5.x for 37.
 okhttp = "5.4.0"
@@ -77,20 +75,7 @@ androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycl
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "splashscreen" }
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
-# Credential Manager: the only route to WebAuthn on modern Android. The
-# play-services-auth companion is what serves Google Password Manager as a
-# provider on devices that have it; without it the request reaches only
-# providers that register through Credential Manager directly.
-androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
-androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
-# The FIDO2 API, for the ceremony Credential Manager will not offer: an OEM
-# selector that lists only password managers has no way to reach a USB security
-# key (Galaxy S22: "CreateOptions size=2"), and this is the API behind the
-# system's own "insert or tap your security key" screen.
-play-services-fido = { group = "com.google.android.gms", name = "play-services-fido", version.ref = "playServicesFido" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
-# `Task.await()`, so the FIDO2 pending intent is fetched without a callback.
-kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "kotlinxCoroutines" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 # The wire types of twenty-four Crux machines, decoded by declaration rather
 # than by hand (spec 040 research D2). serde's `tag = "type"` + snake_case is

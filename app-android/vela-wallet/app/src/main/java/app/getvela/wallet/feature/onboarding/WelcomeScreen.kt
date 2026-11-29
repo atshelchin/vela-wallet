@@ -26,6 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -227,7 +229,13 @@ fun WelcomeScreen(
                     onClick = { onIntent(OnboardingIntent.RecoverWallet) },
                     loading = signingIn,
                 )
-                Spacer(modifier = Modifier.height(VelaSpacing.xl))
+                // Spec 110 B15: the quiet link to Recovery mode, reachable
+                // before any account exists (finding an account is allowed in
+                // recovery).
+                val recoveryOn by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsState()
+                Spacer(modifier = Modifier.height(VelaSpacing.sm))
+                app.getvela.wallet.feature.signing.signthis.RecoveryModeLink(strings, on = recoveryOn != null)
+                Spacer(modifier = Modifier.height(VelaSpacing.md))
             }
         }
     }

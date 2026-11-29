@@ -2048,6 +2048,12 @@ fun SendConfirmBody(
      * a fee is on screen once). `null`: the confirm.
      */
     handoff: SendHandoff? = null,
+    /**
+     * Spec 110 B11: the send goes to SignThis — the confirm's button opens it
+     * ("Continue in SignThis"), enabled once the page's check has passed;
+     * a check that did not pass is said in the button's place. `null`: Vela's own confirm.
+     */
+    signthis: app.getvela.wallet.feature.signing.signthis.SignThisGateModel? = null,
     /** PR 2 polish: a tap on the fee line over a failure ([FactRowModel.tap]) — the form row's own tap. */
     onFee: () -> Unit = {},
     /** send-18: "Check again" on the recipient's unfinished check (`retry_risk_check`). */
@@ -2301,14 +2307,29 @@ fun SendConfirmBody(
         Spacer(modifier = Modifier.height(VelaSpacing.xl4))
         if (handoff != null) {
             SendHandoffCard(handoff)
+        } else if (signthis?.failed != null) {
+            // Spec 110: the page's check did not pass — what failed, in place
+            // of the button, and "Try again".
+            app.getvela.wallet.feature.signing.signthis.SignThisGateFailed(signthis)
         } else {
             FlowCta(
-                label = model.cta,
+                label = signthis?.open ?: model.cta,
                 onClick = onConfirm,
                 kind = FlowCtaKind.Value,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = model.ctaEnabled,
+                modifier = Modifier.fillMaxWidth().then(if (signthis != null) Modifier.testTag("signthis.continue") else Modifier),
+                enabled = model.ctaEnabled && (signthis?.opens ?: true),
             )
+            signthis?.takeIf { it.checking }?.let { gate ->
+                Spacer(modifier = Modifier.height(VelaSpacing.sm))
+                Text(
+                    text = gate.checkingText,
+                    color = colors.fgMuted,
+                    fontFamily = VelaFontFamily,
+                    fontSize = VelaTextSize.sm,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         // The held confirm's one line (the previous transaction on this
         // network is in flight) — quiet, centred, as the signing sheet draws

@@ -98,6 +98,17 @@ class UserOpSpine(
      * validity window from (`userOpStampValidity`). A seam for the tests only.
      */
     private val wallClockMs: () -> Long = System::currentTimeMillis,
+    /**
+     * Spec 110: SignThis, for every signature of a `getvela.app` account.
+     * `null` where there is no screen to open it on — such a signature is
+     * then refused, never signed in the app.
+     */
+    private val signThis: () -> app.getvela.wallet.feature.signing.signthis.SignThisPort? = { null },
+    /**
+     * Spec 110 D14: Recovery mode's stored value, read when a signature
+     * starts (the mode and its rpId are fixed for that signature).
+     */
+    private val recoveryStored: () -> String? = { app.getvela.wallet.feature.settings.RecoveryMode.stored },
 ) {
     /**
      * Where one ceremony goes — the core's `signing_plan` (spec 102), read
@@ -125,7 +136,29 @@ class UserOpSpine(
          * refused, never signed in Vela behind the person's choice.
          */
         val unsupported: Boolean = false,
+        /** Spec 110: SignThis's channel (`web` | `extension`) when it signs; `null` otherwise. */
+        val signthis: String? = null,
+        /** Spec 110 D14: Recovery mode's rpId when the app signs itself for it; `null` otherwise. */
+        val recovery: String? = null,
+        /** The parallel space's fixture keys (R7, a developer build's), signing in the app. */
+        val inVela: Boolean = false,
     )
+
+    /**
+     * Where [method] by the stored [record] goes — the core's native route
+     * (`signing_route_native`, spec 110), with the person's Recovery mode.
+     * The parallel space keeps R7: its keys are fixtures no SignThis can
+     * reach. A spine with no SignThis under the JVM tests (debug builds
+     * only, never on a device) keeps R7 too: the money-path suites were
+     * written against scripted signers; spec 110's routes are tested on
+     * their own (`SignThisPhoneTest`).
+     */
+    internal fun venueOf(record: String?, method: String): SigningRoute? =
+        if (legacyRoute()) SigningRoute.of(record, method) else SigningRoute.native(record, method, recoveryStored())
+
+    /** R7's route: the parallel space, or a JVM test's spine with no SignThis. */
+    private fun legacyRoute(): Boolean =
+        app.getvela.wallet.dev.ParallelSpaceHook.active() || (signThis() == null && UNDER_JVM_TESTS)
 
     /**
      * Where this account's signature of [method] goes (spec 102, R7): the
@@ -153,17 +186,27 @@ class UserOpSpine(
         val route = keyed ?: accounts.routingOf(account).let { (transports, method) ->
             Route(first.credentialId, transports, method)
         }
-        // A record the core cannot plan for signs as before: no venue to ask.
-        if (plan == null) return route
+        // A record the core cannot plan for: R7's spine (the JVM tests'
+        // scripted signers, the parallel space) signs as before; a phone's
+        // spine refuses (spec 110: nothing signs in the app behind SignThis).
+        if (plan == null) return if (legacyRoute()) route.copy(inVela = true) else route.copy(unsupported = true)
         // The plan's own block first (the web's `plan.blocked`), then R7.
         if (plan.blocked != null) return route.copy(blocked = plan.blocked, keyLabel = plan.keyLabel)
-        return when (val venue = SigningRoute.of(record, method)) {
+        return when (val venue = venueOf(record, method)) {
             is SigningRoute.Page -> route.copy(page = venue.url, keyLabel = plan.keyLabel)
             is SigningRoute.Blocked -> route.copy(blocked = venue.block, keyLabel = plan.keyLabel)
-            SigningRoute.InVela -> route.copy(keyLabel = plan.keyLabel)
-            // A method no venue signs: in Vela only for an account whose
-            // venue IS Vela; refused for one that chose a page.
-            null -> route.copy(keyLabel = plan.keyLabel, unsupported = plan.page != null)
+            is SigningRoute.SignThis -> route.copy(signthis = venue.channel, keyLabel = plan.keyLabel)
+            is SigningRoute.Recovery -> route.copy(recovery = venue.rpId, keyLabel = plan.keyLabel)
+            SigningRoute.InVela -> route.copy(keyLabel = plan.keyLabel, inVela = true)
+            // A method no venue signs: refused — never signed in the app
+            // behind the person's back (spec 110: the app's own sheet signs
+            // nothing for a `getvela.app` account). R7's spine keeps its
+            // rule: in Vela only for an account whose venue IS Vela.
+            null -> if (legacyRoute()) {
+                route.copy(keyLabel = plan.keyLabel, unsupported = plan.page != null, inVela = plan.page == null)
+            } else {
+                route.copy(keyLabel = plan.keyLabel, unsupported = true)
+            }
         }
     }
 
@@ -201,7 +244,7 @@ class UserOpSpine(
         keys: List<WalletKeyRecord>,
         /** The request's JSON-RPC method (`""`: the wallet's own send) — what the core routes by (R7). */
         method: String,
-        request: (TrustedSignerLabels, List<WalletKeyRecord>, String?) -> String,
+        request: (TrustedSignerLabels, List<WalletKeyRecord>, String?) -> SpineAsk,
     ): Assertion = try {
         val picked = routeFor(account, pinned, method)
         // R1: a custom-domain account whose page this device does not know —
@@ -219,22 +262,53 @@ class UserOpSpine(
             throw Refused(Failure.PageFailed(app.getvela.wallet.feature.signing.core.PageFailure.Refused))
         }
         val page = picked.page
-        if (page != null) {
-            val channel = trustedSigner() ?: other(words(SIGNER_DOWN, emptyMap()))
-            // The sign-in key only: the page is told to allow it alone, and the
-            // answer is judged against it alone.
-            val allowed = if (picked.signInKey) {
-                keys.filter { it.credentialId.equals(picked.credentialId, ignoreCase = true) }.ifEmpty { keys }
-            } else {
-                keys
+        // The sign-in key only: a page is told to allow it alone, and the
+        // answer is judged against it alone.
+        val allowed = if (picked.signInKey) {
+            keys.filter { it.credentialId.equals(picked.credentialId, ignoreCase = true) }.ifEmpty { keys }
+        } else {
+            keys
+        }
+        val signthisChannel = picked.signthis
+        val recoveryRpId = picked.recovery
+        if (signthisChannel != null) {
+            // Spec 110: the request is the core's, over exactly [challenge];
+            // the answer is taken only as the core takes it.
+            val port = signThis() ?: throw Refused(Failure.PageFailed(app.getvela.wallet.feature.signing.core.PageFailure.NotOpened))
+            val labels = trustedSigner()?.describe(chainId, account) ?: TrustedSignerLabels()
+            val ask = runCatching { request(labels, allowed, picked.keyRouteJson) }.getOrElse { error ->
+                if (error is Refused) throw error
+                throw Refused(Failure.PageFailed(app.getvela.wallet.feature.signing.core.PageFailure.NotOpened))
             }
+            when (val signed = port.sign(ask.input, ask.draft, challenge, allowed, signthisChannel)) {
+                is app.getvela.wallet.feature.signing.signthis.SignThisSigned.Accepted -> Assertion(
+                    credentialIdHex = signed.credentialIdHex,
+                    signatureDerHex = SendExecutor.hex(signed.assertion.signatureDer),
+                    authenticatorDataHex = SendExecutor.hex(signed.assertion.authenticatorData),
+                    clientDataJsonHex = SendExecutor.hex(signed.assertion.clientDataJson),
+                    userIdHex = null,
+                    authenticatorAttachment = "",
+                )
+                is app.getvela.wallet.feature.signing.signthis.SignThisSigned.Failed ->
+                    throw Refused(signed.end.pageFailure?.let(Failure::PageFailed) ?: Failure.PageDeclined)
+            }
+        } else if (recoveryRpId != null) {
+            // D14, D15: the app's own authenticator for the recovery rpId,
+            // its answer taken only as the core takes it (`accept_own`).
+            assertRecovery(picked, challenge, allowed, recoveryRpId)
+        } else if (page != null) {
+            val channel = trustedSigner() ?: other(words(SIGNER_DOWN, emptyMap()))
             val requestJson = runCatching {
-                request(channel.describe(chainId, account), allowed, picked.keyRouteJson)
+                val ask = request(channel.describe(chainId, account), allowed, picked.keyRouteJson)
+                trustedSignerRequest(ask.input, ask.draft)
             }.getOrElse { error ->
                 if (error is Refused) throw error
                 other(error.message ?: words(SIGNER_REFUSED, emptyMap()))
             }
             channel.sign(requestJson, challenge, allowed, page, picked.keyLabel, askFirst = !handoffShown)
+        } else if (!picked.inVela) {
+            // No venue this shell signs on: refused, never signed in the app.
+            throw Refused(Failure.PageFailed(app.getvela.wallet.feature.signing.core.PageFailure.NotOpened))
         } else {
             // send-11: the prompt runs to the core's deadline, and how it
             // ended — closed by the person, or out of time — is the core's
@@ -279,6 +353,12 @@ class UserOpSpine(
                     ?: Failure.Signer(FailureKind.Other, VenueWords.block(block, words)),
             )
         }
+        val member = routeFor(account, pinned, MULTISIG_APPROVE_METHOD)
+        member.recovery?.let { rpId -> return assertRecovery(member, challenge, keys, rpId) }
+        // Spec 110: a `getvela.app` member approves on SignThis (the caller's),
+        // never in the app's own sheet; only the parallel space's fixture keys
+        // sign here (R7, a developer build's).
+        if (!member.inVela) throw Refused(Failure.PageFailed(app.getvela.wallet.feature.signing.core.PageFailure.NotOpened))
         val raised = clock()
         return try {
             withTimeoutOrNull(signDeadlineMs) {
@@ -288,6 +368,53 @@ class UserOpSpine(
             throw Refused(ceremonyFailure(failure, clock() - raised))
         }
     }
+
+    /**
+     * Spec 110 D14, B14: one assertion over [challenge] for [rpId], in the
+     * app, by the key the account signs with — through the core's own
+     * authenticator (a phone by hybrid; a security key over USB), never the
+     * system's passkey API, never "This device": a key that lives on this
+     * device is asked from the phone the same passkey is on. The answer is
+     * taken only as the core takes it (`signthis_accept_own`: for [rpId],
+     * from its origin, over exactly [challenge], by one of [keys]).
+     */
+    private suspend fun assertRecovery(picked: Route, challenge: ByteArray, keys: List<WalletKeyRecord>, rpId: String): Assertion {
+        val raised = clock()
+        val made = try {
+            withTimeoutOrNull(signDeadlineMs) {
+                signer().signFor(rpId, challenge, picked.credentialId, picked.transports, picked.method)
+            } ?: throw PasskeyFailure(FailureKind.Cancelled, "the passkey prompt ran out of time")
+        } catch (failure: PasskeyFailure) {
+            throw Refused(ceremonyFailure(failure, clock() - raised))
+        }
+        return when (
+            val outcome = uniffi.vela_core_uniffi.signthisAcceptOwn(
+                rpId, challenge, keys, made.credentialIdHex, made.authenticatorDataHex,
+                made.clientDataJsonHex, made.signatureDerHex,
+            )
+        ) {
+            is uniffi.vela_core_uniffi.SignThisOutcome.Accepted -> Assertion(
+                credentialIdHex = outcome.credentialIdHex,
+                signatureDerHex = SendExecutor.hex(outcome.assertion.signatureDer),
+                authenticatorDataHex = SendExecutor.hex(outcome.assertion.authenticatorData),
+                clientDataJsonHex = SendExecutor.hex(outcome.assertion.clientDataJson),
+                userIdHex = made.userIdHex,
+                authenticatorAttachment = made.authenticatorAttachment,
+            )
+            is uniffi.vela_core_uniffi.SignThisOutcome.Refused -> {
+                VelaLog.event("userop.sign", "recovery answer not taken", "code" to outcome.refusal.code)
+                throw Refused(Failure.PageFailed(app.getvela.wallet.feature.signing.core.PageFailure.Mismatch))
+            }
+        }
+    }
+
+    /**
+     * Spec 110: where [account]'s request of [method] goes, as the screens
+     * draw it — the short sheet for SignThis, the full sheet in Recovery
+     * mode. `null`: a record that does not read, or a method no venue signs.
+     */
+    suspend fun venueFor(account: String, method: String = ""): SigningRoute? =
+        venueOf(runCatching { accounts.accountJson(account) }.getOrNull(), method)
 
     /**
      * A multisig member's owner proof (§16): [challenge] — the genesis
@@ -304,7 +431,7 @@ class UserOpSpine(
         val keys = accounts.keysOf(account)
         val pinned = keys.firstOrNull() ?: other("No passkey credential for this account")
         return ceremony(challenge, chainId, account, pinned, keys, OWNER_PROOF_METHOD) { labels, allowed, keyRoute ->
-            trustedSignerRequest(
+            SpineAsk(
                 TrustedSignerInput(
                     method = OWNER_PROOF_METHOD, paramsJson = paramsJson, origin = "",
                     originSeenByBrowser = false,
@@ -449,13 +576,24 @@ class UserOpSpine(
      */
     class Refused(val failure: Failure, val chainRead: Boolean = false) : Exception()
 
-    private companion object {
+    internal companion object {
         /** The corpus lines a page that cannot be reached, or will not sign, is told in. */
         const val SIGNER_DOWN = "componentsUi.signing.signerDown"
         const val SIGNER_REFUSED = "componentsUi.signing.trustedSignerRefused"
 
         /** §16: a multisig member's owner proof (vela-core `MULTISIG_CREATE_METHOD`). */
         const val OWNER_PROOF_METHOD = "vela_multisigCreate"
+
+        /** A multisig member's approval (vela-core's `vela_multisigApprove`). */
+        const val MULTISIG_APPROVE_METHOD = "vela_multisigApprove"
+
+        /**
+         * The JVM unit tests (debug builds only): never true on a device,
+         * whose runtime is Android's. See [venueOf].
+         */
+        val UNDER_JVM_TESTS: Boolean = app.getvela.wallet.BuildConfig.DEBUG &&
+            System.getProperty("java.vm.name")?.contains("Dalvik", ignoreCase = true) == false &&
+            System.getProperty("java.vendor")?.contains("Android", ignoreCase = true) != true
 
         /** How long the POST waits for a head read still out; past it the head is unknown. */
         const val HEAD_WAIT_MS = 1_500L
@@ -526,7 +664,7 @@ class UserOpSpine(
         val assertion = ceremony(challenge, chainId, account, pinned, keys, method) { labels, allowed, keyRoute ->
             // A message is always a site's request: the page shows that request.
             val asked = intent ?: other(words(SIGNER_REFUSED, emptyMap()))
-            trustedSignerRequest(
+            SpineAsk(
                 TrustedSignerInput(
                     method = asked.method, paramsJson = asked.paramsJson, origin = asked.origin,
                     originSeenByBrowser = asked.seenByBrowser,
@@ -757,7 +895,7 @@ class UserOpSpine(
         // R7: by the site's own method (`eth_sendTransaction`, `wallet_sendCalls`),
         // or `""` — the wallet's own send.
         val assertion = ceremony(challenge, chainId, account, pinned, keys, intent?.method.orEmpty()) { labels, allowed, keyRoute ->
-            trustedSignerRequest(
+            SpineAsk(
                 TrustedSignerInput(
                     method = intent?.method.orEmpty(), paramsJson = intent?.paramsJson ?: "[]", origin = intent?.origin.orEmpty(),
                     originSeenByBrowser = intent?.seenByBrowser ?: false,
@@ -816,6 +954,12 @@ class UserOpSpine(
         }
     }
 }
+
+/**
+ * What a signature hands a signing page: the input the core builds its
+ * request from, and the assembled operation a transaction's digest covers.
+ */
+data class SpineAsk(val input: TrustedSignerInput, val draft: UserOpDraft?)
 
 /**
  * send-11: how a passkey prompt that signed nothing ended — the core's rule

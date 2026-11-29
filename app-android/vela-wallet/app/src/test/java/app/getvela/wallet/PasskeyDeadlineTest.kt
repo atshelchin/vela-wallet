@@ -5,7 +5,6 @@ import app.getvela.wallet.feature.onboarding.core.Assertion
 import app.getvela.wallet.feature.onboarding.core.FailureKind
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
 import app.getvela.wallet.feature.onboarding.core.PasskeyFailure
-import app.getvela.wallet.feature.onboarding.core.assertionRequest
 import app.getvela.wallet.feature.send.core.RelayClient
 import app.getvela.wallet.feature.send.core.StoreAccountPort
 import app.getvela.wallet.feature.send.core.UserOpSigner
@@ -81,13 +80,14 @@ class PasskeyDeadlineTest {
         assertEquals(7, runBlocking { app.getvela.wallet.feature.onboarding.core.withinPasskeyDeadline(5_000) { 7 } })
     }
 
+    /**
+     * The deadline is the core's two minutes. Since spec 110 D2 no system
+     * prompt is asked for it (no Credential Manager request is built): the
+     * spine stops waiting at it, whichever authenticator answers.
+     */
     @Test
-    fun `the deadline is two minutes, the core's, and the prompt is asked for it`() {
+    fun `the deadline is two minutes, the core's`() {
         assertEquals(120_000L, deadline)
-        val asked = assertionRequest(ByteArray(32), "getvela.app", "aabb", "internal", timeoutMs = deadline)
-        assertEquals(deadline, asked.getLong("timeout"))
-        // A sign-in keeps the platform's own.
-        assertFalse(assertionRequest(ByteArray(32), "getvela.app", null, "").has("timeout"))
     }
 
     @Test

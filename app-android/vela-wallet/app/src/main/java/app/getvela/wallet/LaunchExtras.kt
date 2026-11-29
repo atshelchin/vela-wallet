@@ -36,6 +36,10 @@ object LaunchExtras {
         "vela.peerconnectRelay",
         // §28: a test build's opt-in to production writes (off by default).
         "vela.allowProductionWrites",
+        // Spec 110: the live proof's one signature or ceremony, and the
+        // gallery's SignThis boards.
+        "vela.signthisProbe",
+        "vela.signthisBoard",
     )
 
     /** `value` when this build may act on the extra `name`, else `null`. */

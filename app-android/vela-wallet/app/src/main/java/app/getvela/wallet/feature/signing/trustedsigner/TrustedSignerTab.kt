@@ -20,10 +20,18 @@ import java.lang.ref.WeakReference
 class TrustedSignerTab(activity: Activity) {
     private val activity = WeakReference(activity)
 
-    fun open(url: String): Boolean {
+    /**
+     * [private]: spec 110 B19 — SignThis's page opens in a private tab
+     * (`EXTRA_ENABLE_EPHEMERAL_BROWSING`, androidx.browser 1.9's): the page
+     * keeps nothing the wallet needs between two signatures, and passkeys do
+     * not live in the session. A browser that does not know the extra opens
+     * an ordinary tab.
+     */
+    fun open(url: String, private: Boolean = false): Boolean {
         val host = activity.get() ?: return false
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             putExtras(Bundle().apply { putBinder(EXTRA_SESSION, null) })
+            if (private) putExtra(EXTRA_EPHEMERAL, true)
             // A browser, named — never the chooser, where apps that merely
             // claim https links sit beside the browsers (device-found).
             browser(host)?.let(::setPackage)
@@ -77,6 +85,7 @@ class TrustedSignerTab(activity: Activity) {
 
     private companion object {
         const val EXTRA_SESSION = "android.support.customtabs.extra.SESSION"
+        const val EXTRA_EPHEMERAL = "androidx.browser.customtabs.extra.ENABLE_EPHEMERAL_BROWSING"
         const val ACTION_TABS_SERVICE = "android.support.customtabs.action.CustomTabsService"
         const val CHROME = "com.android.chrome"
     }

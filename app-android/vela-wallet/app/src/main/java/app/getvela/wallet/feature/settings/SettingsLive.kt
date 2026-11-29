@@ -946,6 +946,34 @@ object SettingsLive {
         ).let { withDebugMode(it, prefs.debugMode) }.let { withRefuseBlind(it, prefs.refuseBlind) }
     }
 
+    /**
+     * Spec 110 D14, D15: Security's "Recovery mode" row — "Off"'s one line
+     * (what it is for), or "On · <rpId>"; it opens the setting's own screen.
+     */
+    fun withRecoveryMode(model: SettingsScreenModel, rpId: String?, s: VelaStrings): SettingsScreenModel {
+        val row = SettingsRowModel(
+            id = RECOVERY_MODE_ROW,
+            title = s.t("componentsUi.signing.signthis.modeTitle"),
+            icon = SettingsIcon.ShieldCheck,
+            subtitle = if (rpId != null) {
+                "${s.t("componentsUi.signing.signthis.modeOn")} · $rpId"
+            } else {
+                s.t("componentsUi.signing.signthis.modeRowBody")
+            },
+        )
+        return model.copy(
+            sections = model.sections.map { section ->
+                if (section.switches.any { it.id == SettingsFixtures.REFUSE_BLIND_SWITCH }) {
+                    section.copy(rows = section.rows.filter { it.id != RECOVERY_MODE_ROW } + row)
+                } else {
+                    section
+                }
+            },
+        )
+    }
+
+    const val RECOVERY_MODE_ROW = "recovery-mode"
+
     /** R22: Security's "Refuse blind signing" as the preferences hold it (default off). */
     fun withRefuseBlind(model: SettingsScreenModel, on: Boolean): SettingsScreenModel =
         model.copy(

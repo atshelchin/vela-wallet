@@ -68,18 +68,6 @@
 # Obfuscated, those read "a" — so every Throwable keeps its name.
 -keepnames class * extends java.lang.Throwable
 
-# --- the passkey errors ---------------------------------------------------------
-# The ceremony's refusals are classified by exception TYPE and by the DOM
-# error's `type` string (PasskeyExecutor.classifyCreate/classifyGet). Both are
-# compiled references today; the names are kept so the log lines that print
-# `error.type` / `domError.type` and the classes the classifier names stay
-# readable, and so a future lookup by name cannot silently fall through to
-# "other".
--keepnames class androidx.credentials.exceptions.** { *; }
--keep class androidx.credentials.exceptions.domerrors.** {
-    public java.lang.String getType();
-}
-
 # --- line numbers for the crash report -------------------------------------------
 # CrashReport files the stack trace a person sends; with the mapping file
 # (build/outputs/mapping/release/mapping.txt, kept with the release) it can

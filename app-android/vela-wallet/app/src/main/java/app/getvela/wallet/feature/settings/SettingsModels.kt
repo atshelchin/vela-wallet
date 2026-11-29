@@ -236,6 +236,8 @@ enum class SettingsIcon {
     Eye, FileText,
     /** Spec 103: the AI agent's row. */
     Power,
+    /** Spec 110: Recovery mode's row. */
+    ShieldCheck,
     /** Settings → Community: the brands' own monochrome marks. */
     BrandX, BrandTelegram, BrandDiscord,
 }

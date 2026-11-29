@@ -69,6 +69,8 @@ class SendController(
     private val numberPreset: () -> String = { "comma_dot" },
     /** Spec 071/102: the signing page, for an account whose venue is one. */
     trustedSigner: () -> TrustedSigner? = { null },
+    /** Spec 110: SignThis, for every signature of a `getvela.app` account. */
+    private val signThis: () -> app.getvela.wallet.feature.signing.signthis.SignThisPort? = { null },
     /** The corpus, for the sentences a signature that cannot be made is told in (spec 102). */
     words: (key: String, vars: Map<String, String>) -> String = { key, _ -> key },
     /**
@@ -259,6 +261,7 @@ class SendController(
         knownName = knownName,
         ownAddress = ownAddress,
         trustedSigner = trustedSigner,
+        signThis = signThis,
         words = words,
         holdings = holdings,
         // The picker is open: the chains the person holds value on are read
@@ -854,11 +857,29 @@ class SendController(
         val record = accountPort.accountJson(address)
         val plan = app.getvela.wallet.feature.signing.trustedsigner.SigningPlan.of(record) ?: return null
         if (plan.blocked != null) return null
-        // R7: the wallet's own send (`""`) goes where the core routes it.
-        val route = app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.of(record, "")
+        // R7: the wallet's own send (`""`) goes where the core routes it —
+        // since spec 110 its native route: a page only for a custom domain.
+        val route = venueOf(record)
         val page = (route as? app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.Page)?.url ?: return null
         return UserOpSpine.Handoff(page, plan.keyLabel)
     }
+
+    /**
+     * Spec 110: whether [address]'s own send goes to SignThis — the send
+     * confirm is then the short sheet, its button "Continue in SignThis".
+     */
+    suspend fun signsOnSignThis(address: String): Boolean =
+        venueOf(accountPort.accountJson(address)) is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis
+
+    /** The wallet's own send's route, as the spine reads it (the parallel space keeps R7). */
+    private fun venueOf(record: String?): app.getvela.wallet.feature.signing.trustedsigner.SigningRoute? =
+        if (app.getvela.wallet.dev.ParallelSpaceHook.active() || (signThis() == null && UserOpSpine.UNDER_JVM_TESTS)) {
+            app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.of(record, "")
+        } else {
+            app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.native(
+                record, "", app.getvela.wallet.feature.settings.RecoveryMode.stored,
+            )
+        }
 
     fun cancelSigning() = dispatch(SendEvent.CancelSigning)
 

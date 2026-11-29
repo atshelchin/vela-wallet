@@ -100,16 +100,22 @@ fun FlowHost(
      * card in its button's place, under its own fee. `null`: no card.
      */
     sendHandoff: SendHandoff? = null,
+    /**
+     * Spec 110 B11: the send goes to SignThis — the confirm's one button is
+     * "Continue in SignThis", and a check that did not pass is said in its
+     * place. `null`: not SignThis.
+     */
+    sendSignThis: app.getvela.wallet.feature.signing.signthis.SignThisGateModel? = null,
 ) {
     if (model.textScale != 1f) {
         val density = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density.density, density.fontScale * model.textScale),
         ) {
-            FlowHostContent(model, modifier, onBack, onNavigate, onOpen, onOpenUrl, onSendToken, onReceiveToken, onReceiveNetwork, selected, send, addToken, onSaveImage, onDeleteTx, onSheetClosed = onSheetClosed, onLoadRequest = onLoadRequest, onIncludeNetwork = onIncludeNetwork, sendHandoff = sendHandoff)
+            FlowHostContent(model, modifier, onBack, onNavigate, onOpen, onOpenUrl, onSendToken, onReceiveToken, onReceiveNetwork, selected, send, addToken, onSaveImage, onDeleteTx, onSheetClosed = onSheetClosed, onLoadRequest = onLoadRequest, onIncludeNetwork = onIncludeNetwork, sendHandoff = sendHandoff, sendSignThis = sendSignThis)
         }
     } else {
-        FlowHostContent(model, modifier, onBack, onNavigate, onOpen, onOpenUrl, onSendToken, onReceiveToken, onReceiveNetwork, selected, send, addToken, onSaveImage, onDeleteTx, onSheetClosed = onSheetClosed, onLoadRequest = onLoadRequest, onIncludeNetwork = onIncludeNetwork, sendHandoff = sendHandoff)
+        FlowHostContent(model, modifier, onBack, onNavigate, onOpen, onOpenUrl, onSendToken, onReceiveToken, onReceiveNetwork, selected, send, addToken, onSaveImage, onDeleteTx, onSheetClosed = onSheetClosed, onLoadRequest = onLoadRequest, onIncludeNetwork = onIncludeNetwork, sendHandoff = sendHandoff, sendSignThis = sendSignThis)
     }
 }
 
@@ -160,6 +166,7 @@ private fun FlowHostContent(
     onLoadRequest: (suspend (String) -> String?)? = null,
     onIncludeNetwork: ((Boolean) -> Unit)? = null,
     sendHandoff: SendHandoff? = null,
+    sendSignThis: app.getvela.wallet.feature.signing.signthis.SignThisGateModel? = null,
 ) {
     Box(modifier = modifier.fillMaxSize().background(VelaTheme.colors.bgBase)) {
         when (val base = model.base) {
@@ -288,6 +295,7 @@ private fun FlowHostContent(
                     onNoticeSecondary = { send?.onNoticeSecondary?.invoke() },
                     onReport = { send?.onRelayReport?.invoke() },
                     handoff = sendHandoff,
+                    signthis = sendSignThis,
                     // The fee line over a failure: the form row's own tap (PR 2 polish).
                     onFee = { onNavigate(FlowStep.FeeToken) },
                     onRecipientCheckRetry = { send?.onRecipientCheckRetry?.invoke() },

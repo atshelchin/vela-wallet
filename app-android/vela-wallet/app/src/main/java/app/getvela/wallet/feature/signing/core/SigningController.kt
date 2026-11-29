@@ -120,6 +120,8 @@ class SigningController(
     receiptPollMs: Long = 3_000L,
     /** Spec 071/102: the signing page, for an account whose venue is one. */
     trustedSigner: () -> TrustedSigner? = { null },
+    /** Spec 110: SignThis, for every signature of a `getvela.app` account. */
+    signThis: () -> app.getvela.wallet.feature.signing.signthis.SignThisPort? = { null },
     /** The corpus, for the sentences a signature that cannot be made is told in (spec 102). */
     words: (key: String, vars: Map<String, String>) -> String = { key, _ -> key },
     /**
@@ -434,7 +436,7 @@ class SigningController(
 
     // Spec 102 D4: this sheet IS the hand-off card when the venue is a page,
     // so the page opens on its Open — the channel raises no second card.
-    private val spine = UserOpSpine(relay, accounts, signer, measureCall, trustedSigner = trustedSigner, handoffShown = true, words = words)
+    private val spine = UserOpSpine(relay, accounts, signer, measureCall, trustedSigner = trustedSigner, handoffShown = true, words = words, signThis = signThis)
 
     /**
      * Spec 102 D4: this account reviews and signs on a page — the sheet draws
@@ -444,6 +446,15 @@ class SigningController(
      */
     private val _handoff = MutableStateFlow<UserOpSpine.Handoff?>(null)
     val handoff: StateFlow<UserOpSpine.Handoff?> = _handoff
+
+    /**
+     * Spec 110: where this request goes, the core's native route, read when
+     * the sheet opens (the mode and its rpId are fixed for the request):
+     * SignThis draws the short sheet; Recovery the full sheet, with the line
+     * that this is not SignThis. `null` until read, and for any other venue.
+     */
+    private val _venue = MutableStateFlow<app.getvela.wallet.feature.signing.trustedsigner.SigningRoute?>(null)
+    val venue: StateFlow<app.getvela.wallet.feature.signing.trustedsigner.SigningRoute?> = _venue
 
     private val signExecutor = SignExecutor(
         spine = spine,
@@ -624,9 +635,20 @@ class SigningController(
 
     fun open(request: IncomingRequest) {
         _request.value = request
+        _venue.value = null
         scope.launch {
             // R7: the card for THIS request's method — where the core routes it.
             _handoff.value = runCatching { spine.handoffFor(wallet.address, request.method) }.getOrNull()
+            val route = runCatching { spine.venueFor(wallet.address, request.method) }.getOrNull()
+            _venue.value = route
+            // Spec 110: "The fetch-and-hash check of the page starts when the
+            // sheet opens" — and, in Recovery mode, it is what says SignThis
+            // is back.
+            if (route is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis ||
+                route is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.Recovery
+            ) {
+                app.getvela.wallet.feature.signing.signthis.SignThisChecks.prime()
+            }
         }
         // Each request starts at the stored default: a pick is one-shot.
         speedControl.reset()

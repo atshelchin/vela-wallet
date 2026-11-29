@@ -242,7 +242,8 @@ fun MultisigProposalSheet(
                 model.statusLine.takeIf { it.isNotEmpty() }?.let { line ->
                     MsChip(line, Modifier.testTag("multisig.proposal.status"), tone = if (model.standing.kind == "blocked") MsTone.Warning else MsTone.Neutral)
                 }
-                MsText("${words.network(chainId)} · ${words.t("action.numberValue", "nonce" to item.nonce)}", MsType.Sub, color = colors.fgSubtle)
+                // Spec 110: the proposal's number is a technical row — behind "Details".
+                MsText(words.network(chainId), MsType.Sub, color = colors.fgSubtle)
             }
         }
         // §37 (review 1-13): no member vouches for it — said where it is reviewed too.
@@ -579,7 +580,19 @@ fun MultisigProposalSheet(
                 for (line in lines) MsText(line, MsType.Sub, color = colors.fgMuted)
             }
         }
-        MsRow(words.t("proposal.hash"), item.safeTxHash, mono = true, copyable = true)
+        // Spec 110: the hashes and the proposal's number sit behind one
+        // closed line, "Details" — a proposal is also a record a member reads
+        // without signing. Open for a member who signs with a key outside
+        // SignThis: comparing the hash that device shows is that member's check.
+        var detailsOpen by remember(item.safeTxHash, model.outsideCanSign) { mutableStateOf(model.outsideCanSign) }
+        MsTextButton(
+            (if (detailsOpen) "▾ " else "▸ ") + words.t("proposal.details"),
+            tag = "multisig.proposal.details",
+        ) { detailsOpen = !detailsOpen }
+        if (detailsOpen) {
+            MsText(words.t("action.numberValue", "nonce" to item.nonce), MsType.Sub, Modifier.testTag("multisig.proposal.number"), color = colors.fgSubtle)
+            MsRow(words.t("proposal.hash"), item.safeTxHash, mono = true, copyable = true)
+        }
         // r10-7: approvals that "count until it is executed" — not said of one that was.
         if (!model.isDone) MsNote(words.t("proposal.noExpiry"))
     }

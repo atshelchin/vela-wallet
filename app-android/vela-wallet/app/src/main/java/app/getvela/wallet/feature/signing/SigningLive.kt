@@ -115,7 +115,46 @@ object SigningLive {
         val advice: AdviceModel? = null,
         /** A chain's name by id — the space note's `{{network}}` (it names the chain the site was moved to). */
         val networkName: (Int) -> String = { it.toString() },
+        /**
+         * Spec 110 B11: this request goes to SignThis — the short sheet: the
+         * line, the choices, what only the wallet knows, one button
+         * ([signthisGate]'s: the page's check as it stands).
+         */
+        val signthis: Boolean = false,
+        val signthisGate: app.getvela.wallet.feature.signing.signthis.SignThisGateModel? = null,
+        /** Spec 110 D14: Recovery mode is on for this account's rpId — the full sheet, with the line that this is not SignThis. */
+        val recoveryRpId: String? = null,
+        /** With the mode on, an accepted SignThis answered again ("SignThis is back"). */
+        val signthisBack: Boolean = false,
     )
+
+    /**
+     * Spec 110 B11: what the short sheet keeps of the clear-signing reading —
+     * what the request does (its intent and figures), the choices the wallet
+     * offers (an allowance), and what only the wallet knows (warnings, the
+     * verdict). The calls, parties, rows and raw bytes are the page's, read
+     * there from the bytes that are signed.
+     */
+    fun shortSheetKeeps(block: SigningBlock): Boolean = when (block) {
+        is SigningBlock.Intent, is SigningBlock.Amount, is SigningBlock.Swap, is SigningBlock.Nft,
+        is SigningBlock.Allowance, is SigningBlock.Warning, is SigningBlock.Balances, is SigningBlock.Positive,
+        is SigningBlock.Held -> true
+        is SigningBlock.Sentence -> block.tone != SigningTone.Neutral
+        is SigningBlock.Party, is SigningBlock.Rows, is SigningBlock.Code, is SigningBlock.Card, is SigningBlock.Source -> false
+    }
+
+    /**
+     * Spec 110 D14: on the full sheet in Recovery mode, the line that this is
+     * not SignThis — and, once an accepted SignThis answers again, that it is
+     * back and the mode can be turned off.
+     */
+    fun recoveryBlocks(ctx: Context): List<SigningBlock> {
+        if (ctx.recoveryRpId == null) return emptyList()
+        return buildList {
+            add(SigningBlock.Warning(SigningTone.Caution, ctx.strings.t("componentsUi.signing.signthis.recoveryOn")))
+            if (ctx.signthisBack) add(SigningBlock.Positive(ctx.strings.t("componentsUi.signing.signthis.modeBack")))
+        }
+    }
 
     /**
      * Spec 102 D4: the page an account signs on, the key it confirms with (the
@@ -404,12 +443,19 @@ object SigningLive {
         // page is the authority. What stays is what only Vela can decide
         // before it hands off: an approval's amount (the guard), and the fee.
         val handoff = ctx.handoff?.takeIf { !refused }
+        // Spec 110 B11: the short sheet — what the request does and every
+        // choice, never the field-by-field reading (the page's, read from
+        // the bytes that are signed).
+        val short = ctx.signthis && !refused && handoff == null
         val drawn =
             if (refused) statusBlocks(sign, s)
             else if (handoff != null) statusBlocks(sign, s, ctx.trustedSignerWaiting) + guardBlocks(guard, s)
-            else statusBlocks(sign, s, ctx.trustedSignerWaiting) + blocks(clear, facts?.first, dataBytes, ctx) +
+            else if (short) statusBlocks(sign, s, ctx.trustedSignerWaiting) +
+                blocks(clear, facts?.first, dataBytes, ctx).filter(::shortSheetKeeps) + simPlace + guardBlocks(guard, s)
+            else recoveryBlocks(ctx) + statusBlocks(sign, s, ctx.trustedSignerWaiting) + blocks(clear, facts?.first, dataBytes, ctx) +
                 simPlace + guardBlocks(guard, s)
-        val hidePreview = refused || handoff != null
+        val hidePreview = refused || handoff != null || short
+        val gate = ctx.signthisGate?.takeIf { short }
         // The wallet's own request leads with what it does, as the header's
         // title beside the ✕ — so that intent is not said a second time under it.
         val lead = if (own) drawn.indexOfFirst { it is SigningBlock.Intent } else -1
@@ -434,7 +480,7 @@ object SigningLive {
             networkName = ctx.chainName,
             networkDot = ctx.chainDot,
             networkLogoUrl = app.getvela.wallet.core.marks.Marks.chainLogoUrl(ctx.chainId),
-            trustedSignerWait = trustedSignerWait(ctx),
+            trustedSignerWait = if (ctx.signthis) signthisWait(ctx, ctx.trustedSignerWaiting) else trustedSignerWait(ctx),
             trustedSignerNotice = ctx.trustedSignerNotice,
             handoff = handoff?.let { handoffModel(it, s) },
             blocks = blocks,
@@ -467,11 +513,16 @@ object SigningLive {
             // (`ConfirmState.anyway`) — never a shell-side rule.
             confirmAction = when {
                 refused -> null
+                // Spec 110: the one button opens SignThis — "… anyway" stays
+                // the core's posture, said by its danger style and hold.
+                short -> s.t("componentsUi.signing.signthis.open")
                 confirm.anyway -> s.t(SIGN_ANYWAY_KEY)
                 else -> confirmLabel(clear, s)
             },
             // D4: Open is enabled only when the page's check says it opens.
-            confirmEnabled = !refused && confirm.enabled && (handoff == null || handoff.line.opens),
+            // Spec 110 B13: so is SignThis's button — a warning still holds it.
+            confirmEnabled = !refused && confirm.enabled && (handoff == null || handoff.line.opens) &&
+                (!short || gate?.opens == true),
             confirmDanger = confirm.anyway || confirm.danger,
             confirmHoldMs = confirm.hold_ms,
             holdHint = s.t(HOLD_TO_CONFIRM_KEY),
@@ -481,7 +532,8 @@ object SigningLive {
             confirmBlockLine = confirm.key?.takeIf { !refused && !confirm.enabled }?.let { key ->
                 // cs-17: a grant-all waits for "Allow all" or "Revoke", not an amount.
                 if (key.endsWith(".approvalChoice") && guard.detected?.is_boolean_grant == true) s.c("chooseGrant") else s.t(key)
-            },
+            } ?: gate?.takeIf { it.checking || gate.failed == null && !gate.opens }?.checkingText,
+            signthisGate = gate,
             panelTitle = s.s("signatureRequest"),
             closeLabel = s.t(I18nKeys.Flow.CLOSE),
             receipt = if (refused) null else receipt(sign, blocks, ctx),
@@ -489,6 +541,42 @@ object SigningLive {
             // Spec 103: the agent's card — not over a refusal, and not on the
             // hand-off card, where the page is the authority.
             advice = ctx.advice?.takeIf { !refused && handoff == null },
+        )
+    }
+
+    /**
+     * A board's short sheet (the SignThis gallery): a drawn sheet with the
+     * short sheet's rules applied — the same [shortSheetKeeps], the one
+     * button, the gate — as [model] applies them to a live one.
+     */
+    fun shortSheetBoard(
+        drawn: SigningScreenModel,
+        gate: app.getvela.wallet.feature.signing.signthis.SignThisGateModel,
+        s: VelaStrings,
+    ): SigningScreenModel = drawn.copy(
+        blocks = drawn.blocks.filter(::shortSheetKeeps),
+        tech = drawn.tech.copy(summary = null, functionLabel = null, signature = null, params = emptyList(), identities = emptyList(), simResult = null, rawLabel = null, rawHex = null),
+        confirmAction = s.t("componentsUi.signing.signthis.open"),
+        confirmEnabled = drawn.confirmEnabled && gate.opens,
+        confirmBlockLine = drawn.confirmBlockLine.takeIf { !drawn.confirmEnabled } ?: gate.checkingText.takeIf { gate.checking },
+        signthisGate = gate,
+    )
+
+    /** A board's full sheet in Recovery mode: the line that this is not SignThis (and, [back], that SignThis is back). */
+    fun recoveryBoard(drawn: SigningScreenModel, back: Boolean, s: VelaStrings): SigningScreenModel {
+        val ctx = Context(strings = s, chainName = "", chainDot = Color.Unspecified, nativeSymbol = "", walletName = "", walletAddress = "", recoveryRpId = "getvela.app", signthisBack = back)
+        return drawn.copy(blocks = recoveryBlocks(ctx) + drawn.blocks)
+    }
+
+    /** While SignThis has the request: its own wait, in the trusted signer's card (open again, cancel). */
+    fun signthisWait(ctx: Context, waiting: Boolean): TrustedSignerWaitModel? {
+        if (!waiting) return null
+        val s = ctx.strings
+        return TrustedSignerWaitModel(
+            title = s.t("componentsUi.signing.signthis.waiting"),
+            hint = s.t("componentsUi.signing.signthis.waitingHint"),
+            reopen = s.t("componentsUi.signing.signthis.ceremonyOpen"),
+            cancel = s.t("common.cancel"),
         )
     }
 

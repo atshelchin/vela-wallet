@@ -5,7 +5,6 @@ import app.getvela.wallet.feature.onboarding.core.Assertion
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
 import app.getvela.wallet.feature.onboarding.core.SessionController
 import app.getvela.wallet.feature.onboarding.core.SessionExecutor
-import app.getvela.wallet.feature.onboarding.core.assertionRequest
 import app.getvela.wallet.feature.onboarding.core.presentedKeyPath
 import app.getvela.wallet.feature.send.core.RelayClient
 import app.getvela.wallet.feature.send.core.StoreAccountPort
@@ -115,11 +114,13 @@ class SignInKeySigningTest {
         val ceremony = ceremonies.single()
         assertEquals(Ceremony(first, "internal,usb,nfc,ble,hybrid", KeyMethod.Platform, first), ceremony)
 
-        assertFalse("Credential Manager, not the app-owned USB path", presentedKeyPath(ceremony.transports, ceremony.method))
-        val allow = assertionRequest(digest, "getvela.app", ceremony.credentialId, ceremony.transports)
-            .getJSONArray("allowCredentials").getJSONObject(0)
-        val hints = allow.getJSONArray("transports").let { list -> (0 until list.length()).map(list::getString) }
-        assertEquals(listOf("internal", "usb", "nfc", "ble", "hybrid"), hints)
+        assertFalse("not the app-owned USB path", presentedKeyPath(ceremony.transports, ceremony.method))
+        // Spec 110 B14: in the app (Recovery mode only) such a key is asked
+        // from the phone the same passkey is on — never Credential Manager.
+        assertEquals(
+            app.getvela.wallet.feature.onboarding.core.PasskeyExecutor.AssertionPath.Hybrid,
+            app.getvela.wallet.feature.onboarding.core.PasskeyExecutor.assertionPath(ceremony.transports, ceremony.method),
+        )
     }
 
     /**

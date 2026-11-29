@@ -392,6 +392,7 @@ no account yet. While recovery mode is on they are done in Vela, for the recover
 | B17 | **In recovery an iPhone reaches a phone by hybrid or a USB-C security key, and nothing else.** NFC and Lightning keys are refused with a sentence. | Only Apple's own sheet reaches those keys, and that sheet needs the domain bound to the app, which D2 gave up |
 | B18 | **On a phone, an account set to the extension is refused with "Use the web page this time"** until the camera channel (S3) exists. | The phone has no way to the extension yet, and the route must not change by itself |
 | B19 | **The phone opens the signing page in a private browser session** (`ASWebAuthenticationSession`, ephemeral; a Custom Tab on Android). | The page keeps nothing the wallet needs between two signatures, passkeys do not live in the session, and a shared session would add the system's "wants to use … to sign in" question to every signature. To be confirmed on a real phone |
+| B20 | **In recovery an Android phone reaches a phone by hybrid or a USB security key.** NFC keys and this device's own passkeys are refused with a sentence. | The app speaks hybrid and CTAP over USB itself. NFC keys and the device's passkeys were reached only through the system's API, which needs the domain bound to the app (D2) |
 
 ## Security review
 

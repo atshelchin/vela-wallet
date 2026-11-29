@@ -24,10 +24,9 @@ import java.security.SecureRandom
  *  * the person and the platform ([CtapCeremonyHost] — PIN, wallet picker,
  *    randomness, the touch prompt).
  *
- * It is deliberately parallel to [SecurityKeyCeremony], which runs the GMS
- * FIDO2 path: same shape, different route. The executor picks THIS one when a
- * USB FIDO key is plugged in, so a phone without Google services can still make
- * and use a wallet with a hardware key.
+ * Since spec 110 it is the only security-key route in the app (the GMS FIDO2
+ * path went with D2), and it runs only in Recovery mode, for the recovery
+ * rpId: CTAP2 over USB HID, no Google service, no domain association.
  *
  * The ceremony call blocks (it is the Rust protocol driving callbacks), so it
  * runs on [Dispatchers.IO]; the host callbacks bridge back to the UI through
@@ -74,18 +73,21 @@ class UsbSecurityKeyCeremony(
         fun awaitKeyInsertion(otgLooksOff: Boolean, probe: () -> Boolean): Boolean = false
     }
 
+    /** [rpId]: the relying party the core names (spec 110: Recovery mode's); `null` — the core's own, `getvela.app`. */
     suspend fun register(
         name: String,
         excludeCredentialIds: List<String>,
+        rpId: String? = null,
     ): Registration = runCeremony { port, host ->
-        ctapRegister(port, host, name, excludeCredentialIds).toRegistration()
+        ctapRegister(port, host, name, excludeCredentialIds, rpId).toRegistration()
     }
 
     suspend fun assert(
         challenge: ByteArray,
         credentialIdHex: String?,
+        rpId: String? = null,
     ): Assertion = runCeremony { port, host ->
-        ctapAssert(port, host, challenge, credentialIdHex ?: "").toAssertion()
+        ctapAssert(port, host, challenge, credentialIdHex ?: "", rpId).toAssertion()
     }
 
     /**

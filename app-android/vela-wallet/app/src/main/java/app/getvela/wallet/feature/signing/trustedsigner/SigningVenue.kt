@@ -6,7 +6,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.json.JSONObject
 import uniffi.vela_core_uniffi.signingPlan
+import uniffi.vela_core_uniffi.ceremonyRouteNative
 import uniffi.vela_core_uniffi.signingRoute
+import uniffi.vela_core_uniffi.signingRouteNative
 import uniffi.vela_core_uniffi.trustedSignerCeremonyKeyLabel
 import uniffi.vela_core_uniffi.venueBlockLine
 
@@ -117,7 +119,52 @@ sealed interface SigningRoute {
     /** Nothing on this device can reach the keys: the core's `VenueBlock`. */
     data class Blocked(val block: JSONObject) : SigningRoute
 
+    /**
+     * Spec 110: SignThis — `"web"`, or `"extension"` when the account's
+     * record says the person chose it (a phone then refuses, B18).
+     */
+    data class SignThis(val channel: String) : SigningRoute
+
+    /**
+     * Spec 110 D14, D15: Recovery mode is on for the rpId the account's
+     * passkeys are under — the full sheet and the app's own authenticator.
+     */
+    data class Recovery(val rpId: String) : SigningRoute
+
     companion object {
+        /**
+         * Spec 110 on a native shell (`signing_route_native`): SignThis for a
+         * `getvela.app` account, its page or its block for a custom-domain
+         * one, Recovery for the rpId Recovery mode is on for ([recovery], the
+         * stored setting as it is). `null`: a record the core cannot read, or
+         * a method no venue signs.
+         */
+        fun native(accountJson: String?, method: String, recovery: String?): SigningRoute? {
+            val json = accountJson?.let { runCatching { signingRouteNative(it, method, recovery) }.getOrNull() } ?: return null
+            return parse(json)
+        }
+
+        /**
+         * Spec 110 for a key ceremony (`ceremony_route_native`): the page the
+         * machine named, else SignThis, else Recovery for the rpId the flow
+         * fixed when it started.
+         */
+        fun ceremony(page: String?, recoveryRpId: String?): SigningRoute? =
+            parse(runCatching { ceremonyRouteNative(page, recoveryRpId) }.getOrDefault(""))
+
+        /** A `SigningRoute` as the core wrote it; `null` when it does not read. */
+        fun parse(json: String): SigningRoute? {
+            val route = runCatching { JSONObject(json) }.getOrNull() ?: return null
+            return when (route.optString("type")) {
+                "in_vela" -> InVela
+                "page" -> route.optString("url").ifEmpty { null }?.let(::Page)
+                "blocked" -> route.optJSONObject("block")?.let(::Blocked)
+                "signthis" -> SignThis(route.optString("channel").ifEmpty { "web" })
+                "recovery" -> route.optString("rp_id").ifEmpty { null }?.let(::Recovery)
+                else -> null
+            }
+        }
+
         /**
          * The core's route for [method] by the account stored as
          * [accountJson]; `null` when the core routes it nowhere — a method no
@@ -127,13 +174,7 @@ sealed interface SigningRoute {
          */
         fun of(accountJson: String?, method: String): SigningRoute? {
             val json = accountJson?.let { runCatching { signingRoute(it, method) }.getOrNull() } ?: return null
-            val route = runCatching { JSONObject(json) }.getOrNull() ?: return null
-            return when (route.optString("type")) {
-                "in_vela" -> InVela
-                "page" -> route.optString("url").ifEmpty { null }?.let(::Page)
-                "blocked" -> route.optJSONObject("block")?.let(::Blocked)
-                else -> null
-            }
+            return parse(json)
         }
     }
 }

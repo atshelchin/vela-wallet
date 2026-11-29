@@ -32,11 +32,43 @@ interface UserOpSigner {
         transports: String,
         method: KeyMethod,
     ): Assertion
+
+    /**
+     * Spec 110 D14, D15: the same signature in Recovery mode, for [rpId],
+     * through the core's own authenticator. A signer that has none refuses.
+     */
+    suspend fun signFor(
+        rpId: String,
+        challenge: ByteArray,
+        credentialIdHex: String?,
+        transports: String,
+        method: KeyMethod,
+    ): Assertion = throw app.getvela.wallet.feature.onboarding.core.PasskeyFailure(
+        app.getvela.wallet.feature.onboarding.core.FailureKind.NotSupported,
+        "no authenticator of the app's own here",
+    )
 }
 
-/** The real thing: the same ceremony sign-in uses, with the same rpId. */
+/**
+ * The app's own authenticator (spec 110): outside the parallel space nothing
+ * signs a user operation IN THE APP with the system's passkey (D1, D2) — the
+ * spine hands it to SignThis, or, in Recovery mode, to [signFor], the core's
+ * CTAP (hybrid, a USB security key) for the recovery rpId. [sign] is what the
+ * spine's in-app door falls to with no fixture keyset installed: it refuses.
+ */
 class PasskeyUserOpSigner(private val passkey: PasskeyExecutor) : UserOpSigner {
     override suspend fun sign(
+        challenge: ByteArray,
+        credentialIdHex: String?,
+        transports: String,
+        method: KeyMethod,
+    ): Assertion = throw app.getvela.wallet.feature.onboarding.core.PasskeyFailure(
+        app.getvela.wallet.feature.onboarding.core.FailureKind.NotSupported,
+        passkey.words(app.getvela.wallet.feature.signing.signthis.SignThisEnd.Unavailable.key),
+    )
+
+    override suspend fun signFor(
+        rpId: String,
         challenge: ByteArray,
         credentialIdHex: String?,
         transports: String,
@@ -46,9 +78,7 @@ class PasskeyUserOpSigner(private val passkey: PasskeyExecutor) : UserOpSigner {
         credentialIdHex = credentialIdHex,
         transports = transports,
         method = method,
-        // send-11: the prompt is asked for the core's signing deadline, the
-        // clock `passkey_ceremony_end` reads a cancel against.
-        timeoutMs = uniffi.vela_core_uniffi.passkeySignTimeoutMs().toLong(),
+        rpId = rpId,
     )
 }
 

@@ -81,6 +81,7 @@ object MultisigWiring {
             trustedSigner = { container.trustedSigner },
             handoffShown = true,
             words = { key, vars -> container.i18nRuntime.t(key, vars) },
+            signThis = { container.signThis },
         )
         // The hub's machines open no room of their own today (the web hands them
         // rooms whose news goes nowhere); a session gets its own below.
@@ -95,6 +96,7 @@ object MultisigWiring {
             store = store,
             fees = { fees },
             trustedSigner = { container.trustedSigner },
+            signThis = { container.signThis },
             chainLabel = { chainId ->
                 val row = container.settings.networks.value.networks.firstOrNull { it.chain_id.toInt() == chainId }
                 row?.display_name to row?.native_symbol

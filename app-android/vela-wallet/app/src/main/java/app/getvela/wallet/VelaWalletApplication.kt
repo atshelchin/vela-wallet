@@ -42,6 +42,11 @@ import app.getvela.wallet.feature.signing.trustedsigner.SignerPageChecks
 import app.getvela.wallet.feature.signing.trustedsigner.SigningPlan
 import app.getvela.wallet.feature.signing.trustedsigner.TrustedSignerChannel
 import app.getvela.wallet.feature.signing.trustedsigner.TrustedSignerTab
+import app.getvela.wallet.feature.signing.signthis.SignThisChecks
+import app.getvela.wallet.feature.signing.signthis.SignThisDebug
+import app.getvela.wallet.feature.signing.signthis.SignThisProbe
+import app.getvela.wallet.feature.signing.signthis.SignThisSigner
+import app.getvela.wallet.feature.settings.RecoveryMode
 import app.getvela.wallet.feature.send.core.SendHapticKind
 import app.getvela.wallet.feature.send.core.SendController
 import app.getvela.wallet.feature.browser.core.BrowserController
@@ -576,6 +581,19 @@ class AppContainer(private val app: Application) {
     }
 
     /**
+     * Spec 110: SignThis — every signature and ceremony of a `getvela.app`
+     * account, by the URL channel, in a private Custom Tab (B19); the answer
+     * returns on `signthis-vela://sign-result` (SignResultActivity).
+     */
+    val signThis: SignThisSigner by lazy {
+        SignThisSigner(
+            openPage = { url -> trustedSignerTab?.open(url, private = true) ?: false },
+            words = { key -> i18nRuntime.t(key) },
+            probe = { SignThisProbe.mode },
+        )
+    }
+
+    /**
      * Native multisig (M1–M6): the core's multisig machines over one shell —
      * the same core the web drives, over uniffi. Built on first use; booted
      * once a wallet is signed in (the wallet route), so a link that opened the
@@ -719,6 +737,7 @@ class AppContainer(private val app: Application) {
             preferredTier = { settings.feeTier.value.tier },
             numberPreset = { Formats.current.resolvedNumber().wire },
             trustedSigner = { trustedSigner },
+            signThis = { signThis },
             words = { key, vars -> i18nRuntime.t(key, vars) },
             // Spec 078: one source for the picker and the asset list.
             holdings = wallet.holdings,
@@ -1150,6 +1169,7 @@ class AppContainer(private val app: Application) {
                 preferredTier = { settings.feeTier.value.tier },
                 numberPreset = { Formats.current.resolvedNumber().wire },
                 trustedSigner = { trustedSigner },
+                signThis = { signThis },
                 words = { key, vars -> i18nRuntime.t(key, vars) },
                 // The inner calls' own gas floor (spec 062): without it an undeployed
                 // Safe's first contract call goes out with the relay's "no code here" figure.
@@ -1377,17 +1397,27 @@ class AppContainer(private val app: Application) {
             i18nRuntime.initialize(LocaleResolver.resolve(currentLocales()))
             multisigChannels()
         }
+        // Spec 110: "another host the wallet already talks to" is the RPC
+        // pool (B16), never the relay or the registry — asked only when the
+        // signing page could not be had.
+        SignThisChecks.otherHostAnswered = {
+            kotlinx.coroutines.withTimeoutOrNull(5_000L) { pool.call(1, "eth_chainId") is RpcResult.Body } ?: false
+        }
         if (BuildConfig.DEBUG) {
+            SignThisDebug.filesDir = app.filesDir
             // Spec 048: a raw store seed for the device pass, applied before the
             // session reads (see DebugSeed). Release builds boot straight away.
             CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
                 DebugSeed.apply(app, VelaStore(app))
+                // Spec 110 D14: Recovery mode, read before any route is asked.
+                RecoveryMode.load(VelaStore(app))
                 launchFront.value = LaunchFront.read(VelaStore(app))
                 session.boot()
                 startAgent()
             }
         } else {
             CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+                RecoveryMode.load(VelaStore(app))
                 launchFront.value = LaunchFront.read(VelaStore(app))
             }
             session.boot()

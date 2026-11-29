@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Spacer
@@ -113,10 +114,14 @@ fun SignInMethodSheet(
             }
             // The keys screen's rows (issue #475): one design for "a place a
             // key lives" — a hairline between them, one line under the title.
+            // Spec 110 B14: "This device" is refused in Recovery mode.
+            val recovery by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsState()
             KeyMethod.entries.forEachIndexed { index, method ->
                 if (index > 0) SettingsDivider()
                 val (title, body) = methodCopy(method, KeyChooser.SignIn, strings)
-                KeyPlaceRow(title = title, body = body) { onPick(method, chosen) }
+                val refused = strings.t(app.getvela.wallet.feature.onboarding.core.PasskeyExecutor.RECOVERY_KEYS_KEY)
+                    .takeIf { recovery != null && method == KeyMethod.Platform }
+                KeyPlaceRow(title = title, body = body, refused = refused) { onPick(method, chosen) }
             }
             if (ownPage != null) {
                 Spacer(modifier = Modifier.height(VelaSpacing.lg))

@@ -181,6 +181,8 @@ class AgentCoverageTest {
             "send.enterSplit" to Place.Step("prepare_batch_transfer"),
             "send.feeTapped" to Place.Later(FEE_TOKEN),
             "send.handoffFor" to Place.Machine(READ),
+            // Spec 110: whether the confirm is SignThis's short sheet — the core's route, read.
+            "send.signsOnSignThis" to Place.Machine(READ),
             "send.left" to Place.Machine(OPENING),
             "send.open" to Place.Machine(OPENING),
             "send.openBatch" to Place.View(IMPORTER),
@@ -248,6 +250,9 @@ class AgentCoverageTest {
             "themeRepository.setThemePreference" to Place.Intent("set_preference"),
             "trustedSigner.open" to Place.Step("submit_transfer"),
             "trustedSigner.personReturned" to Place.Machine("the person back from the signing page"),
+            // The waiting card's "Open the page again" and Cancel — the page's, not an intent.
+            "trustedSigner.reopen" to Place.Machine("the person back to the signing page"),
+            "trustedSigner.cancel" to Place.Machine("the person leaves the signing page"),
             "wallet.addTokenInput" to Place.Step("add_token"),
             "wallet.addTokenSave" to Place.Intent("add_token"),
             "wallet.assetPicked" to Place.Step("show"),

@@ -226,6 +226,9 @@ object VelaDestinations {
     /** The signing sheet's state gallery (spec 022's CS canon, and the wallet's own backup). */
     const val SIGNING_GALLERY = "signing-gallery"
 
+    /** Spec 110's boards (`SignThisGalleryScreen`, `vela.signthisBoard`). */
+    const val SIGNTHIS_GALLERY = "signthis-gallery"
+
     /** Routes the `vela.startDestination` intent extra may select. */
     val ALL = setOf(
         WELCOME,
@@ -240,6 +243,7 @@ object VelaDestinations {
         SETTINGS,
         SETTINGS_GALLERY,
         SIGNING_GALLERY,
+        SIGNTHIS_GALLERY,
     )
 }
 
@@ -256,6 +260,8 @@ fun VelaNavHost(
     signingState: String? = null,
     /** The explore gallery's state (`vela.exploreState`, debug builds): E1–E7, E2 when unnamed. */
     exploreState: String? = null,
+    /** Spec 110's board (`vela.signthisBoard`, debug builds). */
+    signthisBoard: String? = null,
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -570,17 +576,28 @@ fun VelaNavHost(
     // sees the inset consumed). The mainnet space draws nothing here.
     val space by application.container.networkSpace.space.collectAsStateWithLifecycle()
     val spaceSwitcherOpen by application.container.networkSpace.switcherOpen.collectAsStateWithLifecycle()
+    // Spec 110 D14: while Recovery mode is on, a standing mark says so — and
+    // that SignThis is back once it answers again; it opens the setting.
+    val recoveryMarkRp by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsStateWithLifecycle()
+    val recoveryChecks by app.getvela.wallet.feature.signing.signthis.SignThisChecks.state.collectAsStateWithLifecycle()
+    LaunchedEffect(recoveryMarkRp) { if (recoveryMarkRp != null) app.getvela.wallet.feature.signing.signthis.SignThisChecks.prime() }
     Column {
     if (space.testnet) {
         app.getvela.wallet.feature.wallet.components.NetworkSpaceBar(
             onClick = { application.container.networkSpace.switcherOpen.value = true },
         )
     }
+    app.getvela.wallet.feature.signing.signthis.RecoveryModeMark(
+        strings = LocalVelaStrings.current,
+        rpId = recoveryMarkRp,
+        back = recoveryChecks.reminder.signthisAnswers,
+        topInset = !space.testnet,
+    )
     val settle = application.container.networkSpace.settle
     Box(
         modifier = Modifier
             .weight(1f)
-            .then(if (space.testnet) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+            .then(if (space.testnet || recoveryMarkRp != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
             // Spec 105: a touch that starts just after a switch of space is
             // the switch's (a double tap's second), not the rebuilt screen's.
             // Consumed before any control below sees it.
@@ -1164,8 +1181,17 @@ fun VelaNavHost(
                 // The pages as Settings keeps them: the hand-off card names its
                 // page as Settings does (the label, 「Vela 官方签名页」).
                 val savedSigningPages by application.container.settings.signingPages.collectAsStateWithLifecycle()
-                val trustedSignerNotice by trustedSigner.notice.collectAsStateWithLifecycle()
-                val trustedSignerWaiting = trustedSignerState is app.getvela.wallet.feature.signing.trustedsigner.TrustedSignerChannel.State.Waiting
+                val trustedSignerNoticeOwn by trustedSigner.notice.collectAsStateWithLifecycle()
+                // Spec 110: SignThis, for every `getvela.app` account — its wait
+                // and its sentence stand where the Trusted Signer's do.
+                val signThis = application.container.signThis
+                val signThisCard by signThis.state.collectAsStateWithLifecycle()
+                val signThisNotice by signThis.notice.collectAsStateWithLifecycle()
+                val signThisChecksState by app.getvela.wallet.feature.signing.signthis.SignThisChecks.state.collectAsStateWithLifecycle()
+                val recoveryRpIdNow by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsStateWithLifecycle()
+                val signThisWaiting = signThisCard?.let { it.forSignature && it.stage == app.getvela.wallet.feature.signing.signthis.SignThisSigner.Card.Stage.Waiting } == true
+                val trustedSignerNotice = signThisNotice ?: trustedSignerNoticeOwn
+                val trustedSignerWaiting = signThisWaiting || trustedSignerState is app.getvela.wallet.feature.signing.trustedsigner.TrustedSignerChannel.State.Waiting
                 val trustedSignerUnreachable = (trustedSignerState as? app.getvela.wallet.feature.signing.trustedsigner.TrustedSignerChannel.State.Waiting)?.unreachable == true
                 // Spec 079: back in the wallet with the page still unanswered —
                 // a moment's grace for an answer already on its way, then ask
@@ -1228,6 +1254,9 @@ fun VelaNavHost(
                     // Spec 102 D4: the account signs on a page — the sheet is the
                     // hand-off card, whose line is the page's check as it stands.
                     val handoff by controller.handoff.collectAsStateWithLifecycle()
+                    // Spec 110: where this request goes — the short sheet for
+                    // SignThis, the full sheet with its line in Recovery mode.
+                    val signVenue by controller.venue.collectAsStateWithLifecycle()
                     val handoffChecks by application.container.signerPages.checks.collectAsStateWithLifecycle()
                     LaunchedEffect(handoff?.page) {
                         handoff?.page?.let { page -> runCatching { application.container.signerPages.ensure(page) } }
@@ -1282,6 +1311,10 @@ fun VelaNavHost(
                         simRechecking = simRechecking,
                         advice = adviceCard,
                         descriptorHost = remember(controller) { controller.descriptorHost },
+                        signthis = signVenue is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis,
+                        signthisGate = app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(signThisChecksState, strings),
+                        recoveryRpId = (signVenue as? app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.Recovery)?.rpId,
+                        signthisBack = signThisChecksState.reminder.signthisAnswers,
                     )
                     signRequest?.let { request ->
                         if (signView.surface != app.getvela.wallet.feature.signing.core.SignSurface.Hidden) {
@@ -1321,8 +1354,8 @@ fun VelaNavHost(
                                 onFeePick = { id -> controller.pickFee(id.takeUnless { it == app.getvela.wallet.feature.signing.SigningLive.NATIVE_FEE_ID }) },
                                 onToggleSpeed = { controller.toggleSpeed() },
                                 onPickSpeed = { id -> FeeTier.entries.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let(controller::pickSpeed) },
-                                onTrustedSignerReopen = trustedSigner::reopen,
-                                onTrustedSignerCancel = trustedSigner::cancel,
+                                onTrustedSignerReopen = { if (signThisWaiting) signThis.reopen() else trustedSigner.reopen() },
+                                onTrustedSignerCancel = { if (signThisWaiting) signThis.cancel() else trustedSigner.cancel() },
                                 // Spec 102: "Trust this version" on a self-hosted page's question —
                                 // stored on that page, then the page is checked again.
                                 onHandoffTrust = {
@@ -1717,6 +1750,18 @@ fun VelaNavHost(
                     LaunchedEffect(planHandoff?.page) {
                         planHandoff?.page?.let { page -> runCatching { application.container.signerPages.ensure(page) } }
                     }
+                    // Spec 110 B11: the account's own send goes to SignThis — the
+                    // confirm is the short sheet, its button "Continue in
+                    // SignThis"; the page's check starts when the confirm opens.
+                    val sendOnSignThis by produceState(false, onConfirmPage, shownAddress, recoveryRpIdNow) {
+                        value = onConfirmPage && runCatching { send.signsOnSignThis(shownAddress) }.getOrDefault(false)
+                        if (value) app.getvela.wallet.feature.signing.signthis.SignThisChecks.prime()
+                    }
+                    val sendSignThisGate = if (sendOnSignThis) {
+                        app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(signThisChecksState, strings)
+                    } else {
+                        null
+                    }
                     val attemptCard = (trustedSignerState as? TrustedSignerChannel.State.Handoff)?.takeIf { onConfirmPage }
                     // Open was already chosen on this card: the attempt's own
                     // hand-off is the same card, so it opens rather than asking
@@ -1762,6 +1807,7 @@ fun VelaNavHost(
                         model = flowModel,
                         modifier = Modifier.flowMotion(level = sendView.stage, depth = sendView.stage.ordinal, back = flowBack, reduced = reducedMotion),
                         sendHandoff = sendHandoff,
+                        sendSignThis = sendSignThisGate,
                         onBack = {
                             if (sendView.stage == SendStage.SelectToken || sendView.stage == SendStage.Receipt) {
                                 flows.close()
@@ -3063,6 +3109,7 @@ fun VelaNavHost(
                 // What this device may say about itself in a report — five named
                 // fields, never an address, a balance or an endpoint URL.
                 val feedbackFacts = reportFacts(i18nState.language, SettingsLive.unreachableNetworks(poolView.failed_chains, chainNamesNow, strings))
+                val settingsRecoveryRp by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsStateWithLifecycle()
                 val liveModel = run {
                     // Spec 105: the network list is the space in front's, under its
                     // heading; the add wizard asks which space a network goes to.
@@ -3086,6 +3133,16 @@ fun VelaNavHost(
                     m = SettingsLive.withVenue(m, sessionView.activeRow, signingPages.saved, pageLine, strings) { url ->
                         application.container.signerPages.versionToTrust(url)
                     }
+                    // Spec 110: a `getvela.app` account signs on SignThis whatever
+                    // venue it once stored (Vela's sheet and sign.getvela.app are
+                    // gone), so "Where you review and sign" offers it nothing to
+                    // choose; a custom-domain account keeps its page (spec 102).
+                    // No SignThis extension switch either: a phone cannot reach
+                    // the extension yet (B18).
+                    if (sessionView.activeRow?.signingDomain.equals(uniffi.vela_core_uniffi.signthisRpId(), ignoreCase = true)) {
+                        m = m.copy(venue = null)
+                    }
+                    m = SettingsLive.withRecoveryMode(m, settingsRecoveryRp, strings)
                     storageReport?.let { m = SettingsLive.withStorage(m, it, strings) }
                     m = SettingsLive.withConnections(m, connectedSites.sites, strings)
                     m = SettingsLive.withWalletKeys(
@@ -3391,6 +3448,10 @@ fun VelaNavHost(
                     initialState = signingState,
                 )
             }
+
+            composable(VelaDestinations.SIGNTHIS_GALLERY) {
+                app.getvela.wallet.feature.signing.gallery.SignThisGalleryScreen(board = signthisBoard)
+            }
         }
     }
     identiconViewer?.let { seed ->
@@ -3577,6 +3638,40 @@ fun VelaNavHost(
             }
         }
     }
+    // Spec 110: SignThis's own card — a ceremony's short sheet and its wait,
+    // the extension's refusal (B18), and a signature's wait when no signing
+    // sheet is up to show it (a send) — hosted out here for the reason the
+    // Trusted Signer's are: a create, a sign-in and a send can each raise it.
+    run {
+        val signThisHost = application.container.signThis
+        val card by signThisHost.state.collectAsStateWithLifecycle()
+        val checksState by app.getvela.wallet.feature.signing.signthis.SignThisChecks.state.collectAsStateWithLifecycle()
+        val signingUp by application.container.signing.collectAsStateWithLifecycle()
+        val cardStrings = LocalVelaStrings.current
+        card?.takeIf { !(it.forSignature && signingUp != null) }?.let { shown ->
+            app.getvela.wallet.feature.signing.signthis.SignThisCardSheet(
+                card = shown,
+                gate = app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(checksState, cardStrings),
+                strings = cardStrings,
+                onAnswer = signThisHost::answer,
+                onReopen = signThisHost::reopen,
+            )
+        }
+        // Why nothing was signed is said where the Trusted Signer's is: in the
+        // dApp sheet, or as a toast over a send (the wallet route's notice).
+    }
+    // Spec 110 D14, D15: Recovery mode's one screen, over whatever is up.
+    run {
+        val open by app.getvela.wallet.feature.settings.RecoveryMode.screenOpen.collectAsStateWithLifecycle()
+        val rpId by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsStateWithLifecycle()
+        if (open) {
+            app.getvela.wallet.feature.signing.signthis.RecoveryModeSheet(
+                strings = LocalVelaStrings.current,
+                rpId = rpId,
+                onClose = { app.getvela.wallet.feature.settings.RecoveryMode.close() },
+            )
+        }
+    }
     // The scan method's "Location needs to be on" explainer (API ≤30) — ABOVE
     // the QR sheet, since the ceremony that raised it is the one showing the QR.
     onboarding.pendingLocationAsk?.let {
@@ -3759,6 +3854,7 @@ internal val DEVELOPER_ROUTES = setOf(
     VelaDestinations.FLOWS_GALLERY,
     VelaDestinations.SETTINGS_GALLERY,
     VelaDestinations.SIGNING_GALLERY,
+    VelaDestinations.SIGNTHIS_GALLERY,
     VelaDestinations.IMPORT,
 )
 

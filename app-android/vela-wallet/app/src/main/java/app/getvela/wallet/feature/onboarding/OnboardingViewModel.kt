@@ -38,7 +38,7 @@ import uniffi.vela_core_uniffi.LoginCore
  * Both onboarding machines, and the one Activity-scoped thing they need.
  *
  * `AndroidViewModel` rather than `ViewModel` because a passkey ceremony needs an
- * Activity context — Credential Manager raises system UI, which cannot be done
+ * Activity context — the caBLE path asks for Bluetooth through the activity, which cannot be done
  * from an application context. The Activity is supplied per call by the screen
  * (see [attach]) rather than held here, because holding one in a ViewModel that
  * survives rotation is a leaked Activity.
@@ -291,14 +291,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         if (passkey == null) {
             val isRealActivity = activityContext is app.getvela.wallet.MainActivity
             passkey = PasskeyExecutor(
-                context = activityContext,
-                // Present only from the real activity: the gallery and the
-                // previews have no launcher to run a ceremony through, and a
-                // null one simply means "Credential Manager for everything",
-                // which is what those surfaces want anyway.
-                securityKey = (activityContext as? app.getvela.wallet.MainActivity)
-                    ?.securityKeyCeremony,
-                // The app-owned USB path: available from any real activity,
+                // Spec 110 D2: no Credential Manager and no Play services
+                // FIDO2 any more. What runs in the app runs only in Recovery
+                // mode, on the core's own authenticator. The app-owned USB path: available from any real activity,
                 // needs no launcher (it talks to the key directly). It probes
                 // for a plugged-in key per ceremony and steps aside when none
                 // is there.
@@ -322,12 +317,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                         cableQrCreates = creates
                     }
                 },
-                selectorUnresponsiveMessage = {
-                    strings?.t(app.getvela.wallet.core.i18n.I18nKeys.Login.ALERT_SELECTOR_UNRESPONSIVE)
-                        ?: "The system passkey picker is not responding."
-                },
             )
         }
+        passkey?.words = { key -> this.strings?.t(key) ?: container.i18nRuntime.t(key) }
     }
 
     // -- create --------------------------------------------------------------
@@ -427,11 +419,28 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun submit() {
         markCreateTap("submit")
+        sayRecoveryToCreate()
         send(createDriver, JSONObject().put("type", "submit"))
+    }
+
+    /**
+     * Spec 110 D14, D15: the person's Recovery mode, said before a key — the
+     * core fixes it for the flow at its first key and ignores it after. The
+     * app is served from no domain, so a key made here is never "only
+     * outside" it.
+     */
+    private fun sayRecoveryToCreate() {
+        send(
+            createDriver,
+            JSONObject().put("type", "recovery_known")
+                .put("rp_id", app.getvela.wallet.feature.settings.RecoveryMode.rpId.value ?: JSONObject.NULL)
+                .put("served_rp_id", JSONObject.NULL),
+        )
     }
 
     fun addKey(method: KeyMethod) {
         markCreateTap("add key", "method" to method.wire)
+        sayRecoveryToCreate()
         send(
             createDriver,
             JSONObject().put("type", "add_key").put("name", "").put("method", method.wire),
@@ -495,12 +504,20 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
      * trusted signing page") when one was chosen, which the core runs on that page
      * only for a custom domain (R3).
      */
-    fun signIn(method: KeyMethod = KeyMethod.Platform, page: String? = null) =
+    fun signIn(method: KeyMethod = KeyMethod.Platform, page: String? = null) {
+        // Spec 110 D14, D15: the person's Recovery mode, said before the
+        // sign-in starts; the core fixes it for this sign-in.
+        send(
+            loginDriver,
+            JSONObject().put("type", "recovery_known")
+                .put("rp_id", app.getvela.wallet.feature.settings.RecoveryMode.rpId.value ?: JSONObject.NULL),
+        )
         send(
             loginDriver,
             JSONObject().put("type", "sign_in").put("method", method.wire)
                 .put("page", page ?: JSONObject.NULL),
         )
+    }
 
     /**
      * Start a sign-in, creating the machine if the last one finished.
@@ -636,6 +653,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             trustedSigner = { requestJson, operationJson, expected, page ->
                 container.trustedSigner.ceremony(requestJson, operationJson, expected, page)
             },
+            // Spec 110: every `getvela.app` ceremony runs on SignThis.
+            signThis = container.signThis,
             words = { key -> strings?.t(key) ?: container.i18nRuntime.t(key) },
         )
     }

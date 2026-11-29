@@ -26,18 +26,11 @@ class PendingPublisher(
     /**
      * The wallet's own relying party, for a unit filed under no page — the
      * one the key index records, so the one the unit's keys were made under:
-     * this build's platform relying party, the core's rule (§35,
-     * [RelyingParty.current]) — `getvela.app` for a release build,
-     * `localhost` for a test build on an emulator, the build's
-     * `TEST_RP_DOMAIN` on a device. Read only when a unit needs it; a build
-     * with none refuses the replay in the core's words (the record stays).
+     * since spec 110 every key of a `getvela.app` wallet is made on SignThis,
+     * under its rpId (`getvela.app`), whatever the build; a wallet made in
+     * Recovery mode names its own ([PendingPublish.rp_id]).
      */
-    private val relyingPartyId: () -> String = {
-        when (val answer = RelyingParty.current) {
-            is RelyingParty.Answer.Id -> answer.rpId
-            is RelyingParty.Answer.Unavailable -> throw RegistryFailure(answer.message, network = false)
-        }
-    },
+    private val relyingPartyId: () -> String = { uniffi.vela_core_uniffi.signthisRpId() },
     /** The group proof over the challenge — the core's (`registry_build_group_proof`); a seam for tests. */
     private val groupProof: (seedHex: String, rpId: String, challenge: String) -> String = ::registryBuildGroupProof,
     /** Spec 102's rule from a page to the unit's rpId — the core's; a seam for tests. */
@@ -55,7 +48,7 @@ class PendingPublisher(
         if (publish.group_seed_hex.isBlank() || publish.group_public_key_hex.isBlank()) {
             throw RegistryFailure("the pending publish carries no group key", network = false)
         }
-        val rpId = rpIdOf(publish.page) ?: relyingPartyId()
+        val rpId = rpIdOf(publish.page) ?: uniffi.vela_core_uniffi.recoveryMode(publish.rp_id) ?: relyingPartyId()
         val client = registry()
         val challenge = client.groupChallenge(
             metadataHex = publish.metadata_hex,

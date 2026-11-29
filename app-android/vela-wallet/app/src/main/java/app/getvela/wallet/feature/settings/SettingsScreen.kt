@@ -401,6 +401,8 @@ fun SettingsRoute(
                 SettingsFixtures.SIGNING_PAGES_ROW -> page = SettingsPage.SigningPages
                 SettingsFixtures.AGENT_ROW -> page = SettingsPage.Agent
                 SettingsLive.VENUE_ROW -> page = SettingsPage.Venue
+                // Spec 110 D14: Recovery mode's one screen, over Settings.
+                SettingsLive.RECOVERY_MODE_ROW -> app.getvela.wallet.feature.settings.RecoveryMode.open()
                 "number-format" -> overlay = SettingsOverlay.NumberFormat
                 "date-format" -> overlay = SettingsOverlay.DateFormat
                 "time-format" -> overlay = SettingsOverlay.TimeFormat

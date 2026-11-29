@@ -78,6 +78,8 @@ class SendExecutor(
     private val identity: suspend (String) -> SendRecipientIdentity? = { null },
     /** Spec 071/102: the signing page, for an account whose venue is one. */
     private val trustedSigner: () -> TrustedSigner? = { null },
+    /** Spec 110: SignThis, for every signature of a `getvela.app` account. */
+    private val signThis: () -> app.getvela.wallet.feature.signing.signthis.SignThisPort? = { null },
     /** The corpus, for the sentences a signature that cannot be made is told in (spec 102). */
     private val words: (key: String, vars: Map<String, String>) -> String = { key, _ -> key },
     /**
@@ -590,7 +592,7 @@ class SendExecutor(
     private val spine = UserOpSpine(relay, accounts, signer, measureCall = { chainId, from, to, valueHex, data ->
         (pool.call(chainId, "eth_estimateGas", listOf(JSONObject().put("from", from).put("to", to).put("value", valueHex).put("data", data))) as? RpcResult.Body)
             ?.json?.takeIf { it.has("result") && !it.isNull("result") }?.optString("result")?.takeIf { it.startsWith("0x") }
-    }, trustedSigner = trustedSigner, words = words)
+    }, trustedSigner = trustedSigner, words = words, signThis = signThis)
 
     /** The spine (spec 044 T028): one implementation for a person's transfer and a dApp's transaction. */
     private suspend fun submitInner(op: SendOperation.SubmitUserOp, gate: () -> Unit = {}, ceremonyDone: () -> Unit): UserOpSpine.Submitted = try {
@@ -765,6 +767,8 @@ class SendExecutor(
 
         /** `^0x[0-9a-fA-F]{40}$` — the web's recipient-risk address test. */
         private val ADDRESS = Regex("^0x[0-9a-fA-F]{40}$")
+
+        internal fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
         internal fun unhex(text: String): ByteArray = text.removePrefix("0x").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     }

@@ -1,0 +1,390 @@
+# 110 — One way to sign, one way to understand, keys that may live outside
+
+**Status:** the owner's decisions are in (2026-11-27). Nothing is built in this repository yet. This document is the
+contract; the implementations on both sides of each interface follow it and may change without it changing.
+
+## The problem
+
+Vela grew four ways to make a signature (native passkey APIs bound to `getvela.app`, the wallet's own sheet in the
+browser, the signing page at `sign.getvela.app`, and security keys through the core's CTAP) and its own way to explain
+a request (clear signing in the core). Outside it, the owner built three things that do these jobs better and for
+everyone: **SignThis** (a signing page that builds what it signs from a recipe and shows every part), **Elume** (a
+service that explains what a request does) and **AirKeys** (a phone that never goes online and signs by camera).
+**sub3** carries sign-in and payment between them.
+
+The owner's ask (2026-11-27): bring them together. SignThis replaces Vela's own signing page; Elume makes the preview
+clearer; a multisig can have an owner outside Vela, such as AirKeys, reached by Lumen Code. "接口应该是稳定的，实现可以优化，所以要
+有一个对接规范，基于规范来做才是稳定的可靠的。"
+
+## Owner decisions
+
+| | Decision |
+|---|---|
+| D1 | **Every Vela client signs through SignThis by default**: iOS, Android, desktop, the web wallet and the Chrome extension ("vela wallet 从此刻开始放弃 AASA 也就是默认都得走 signthis"; "chrome 版本默认也要走 signthis"). |
+| D2 | **Vela gives up binding its domain to its apps** (the `webcredentials` association on iOS, the asset links on Android). The apps no longer ask the system for `getvela.app` passkeys. |
+| D3 | **Recovery is the one exception, and it means one thing: the domain cannot serve.** The person's passkeys are under an rpId whose domain no longer gives them a signing page. Then, and only then, a native app may use its own authenticator (the core's CTAP, which speaks both hybrid and security keys, on iOS, Android, Windows, Linux and macOS), which needs no domain bound to the app; the Chrome and web versions may call WebAuthn in the browser directly. A new device is not recovery ("只有当某个域名不可用，但是用户的 passkeys 在这个域名的 rpid 下才算恢复吧，换设备什么的不算恢复"). |
+| D4 | **Vela's deployment of SignThis is `signthis.getvela.app`.** `signthis.dev` is a demonstration only. The Chrome extension of SignThis defaults to the rpId `getvela.app`. |
+| D5 | **Reaching SignThis must not need copying.** Web to page and web to extension talk directly. A desktop app talks to the extension directly. A phone app reaches the extension by Lumen Code. Copy and paste exists, as the last resort. |
+| D6 | **Vela calls Elume's API as the person**, with a credential the client obtains by a sign-in shaped like spec 106, with an Ethereum signature in place of GitHub. |
+| D7 | **A multisig owner may be a key outside Vela, reached by Lumen Code.** AirKeys becomes able to sign for a Safe with an Ethereum account, blind; Elume reads the same code and explains it. |
+| D8 | **Interfaces are fixed here first.** Each side implements the interface; nobody reaches into the other's code. |
+| D9 | **SignThis has one build, the same bytes on every deployment, and keeps no list of requesters.** Vela's deployment answers anyone and says who asks. This replaces the list of known requesters decided on 2026-11-27 ("不作限制，但是不在白名单中的来源必须警告提示") with the owner's decision of 2026-11-28: "砍掉白名单，提示用户签名请求来源就行了"; "只有一个版本号，谁都能核对，比名单更有价值". |
+| D10 | **A site's request reaches SignThis with the site named as a claim.** The requester the browser vouches for is the wallet. |
+| D11 | **The Safari extension is dropped** ("那就不要做 safari 扩展，砍掉它"). SignThis defines no channel a Safari extension can use to reach a signing page, and Vela will not keep the old page alive for it. |
+| D12 | **Elume's paid API is brought up on sub3's sandbox first**; the product on the main network comes later. |
+| D13 | **A web wallet that finds the SignThis extension asks once per account** which to use, and remembers. |
+
+## The pieces and the interfaces between them
+
+```
+                        ┌────────────── I5 Vela Connect (spec 109, unchanged) ──────────────┐
+  a site ───────────────┤                                                                    │
+                        ▼                                                                    │
+  ┌──────────────────────────────┐   I1 sign    ┌──────────────────────────────────────┐    │
+  │ Vela (core + five shells)    │─────────────►│ SignThis: signthis.getvela.app,      │    │
+  │                              │◄─────────────│ or its Chrome extension              │    │
+  │                              │              └───────────────┬──────────────────────┘    │
+  │                              │   I2 explain  ┌──────────────▼───────────┐  I1a (exists)  │
+  │                              │──────────────►│ Elume: elume.dev         │◄── hand-off ───┘
+  │                              │   I3 sign-in  │                          │
+  │                              │──────────────►│  (plans and payment: sub3)│
+  │                              │               └──────────────▲───────────┘
+  │                              │   I4 outside signer          │ films the same code
+  │                              │──── Lumen Code ────►┌────────┴───────┐
+  │                              │◄─── Lumen Code ─────│ AirKeys (phone)│
+  └──────────────────────────────┘                     └────────────────┘
+```
+
+| | Interface | Owned by (the normative text) | State |
+|---|---|---|---|
+| I1 | A client asks SignThis for a signature | SignThis `SPEC.md`, `CHANNELS.md`, `DEPLOY.md` | Request, recipe, answer: fixed. Channels and deployment options: additions below |
+| I2 | A client asks Elume what a request does | Elume `docs/api.md` (`/api/v1`) | Exists; additions below |
+| I3 | A client signs in to Elume | Elume `docs/api.md`; sub3 for plans and payment | New |
+| I4 | A wallet asks an outside signer for an owner's approval | AirKeys `docs/PROTOCOL.md` §10; this spec for the wallet's side | New |
+| I5 | A site asks Vela | `docs/vela-connect/PROTOCOL.md` | Unchanged |
+
+This spec fixes what Vela sends and accepts on I1–I4, and lists what each other project must add. Where it and an
+owning document disagree, the owning document is corrected first, then this one.
+
+## I1 — Signing through SignThis
+
+### What changes in Vela
+
+The signing venue of spec 102 stays the one rule every shell obeys (`signing_route`). Its values change:
+
+| Venue | When | Replaces |
+|---|---|---|
+| `SignThis { web }` | The default on every shell | `Page { url }` (`sign.getvela.app`) and `InVela` |
+| `SignThis { extension }` | When the person has the extension and chose it. A web wallet that finds it offers it once per account (D13); finding it never switches the account by itself | — |
+| `Recovery` | Only when the deployment cannot serve (D3, below) | `InVela` |
+
+On the web, the venue follows the rpId the wallet itself signs for: SignThis where that is `getvela.app` (the released
+web wallet and Vela's Chrome extension); a copy of the wallet on any other host (a development machine, a preview, a
+deployment on someone's own domain) keeps the venue of spec 102, because its passkeys are under that host and
+`signthis.getvela.app` cannot sign for them.
+
+"A shell that cannot carry a kind to the page refuses; it never falls back to its own sheet" still holds, with
+SignThis as the page.
+
+### What stays in the wallet
+
+Two screens answer two questions. The wallet answers **what this will do and how the person wants it done**: that
+needs the network and the person's choices. SignThis answers **what exactly is signed**: that needs only the request.
+Neither repeats the other.
+
+| The venue | The wallet's own screen | Then |
+|---|---|---|
+| `SignThis` | The short sheet (below) and one button | The page shows every part and signs |
+| `Recovery`, and any account whose signature is made in Vela | The full sheet of the core's clear signing, as before this spec, with every choice on it | The wallet's own authenticator |
+
+The short sheet holds, and nothing else:
+
+1. One line that says what the request does, and who asks.
+2. **Every choice that changes what is signed**: the token that pays the network fee, and any other the wallet offers
+   (the fee's speed). The fee and its estimate are shown with the choice.
+3. **What only the wallet can know**: the simulation's verdict (what goes out, what comes in), the warnings of clear
+   signing, a balance that does not cover the fee, Elume's block (I2).
+4. One button that opens the signing page.
+
+It does not hold the field-by-field reading (the calls, their arguments, the typed data's fields, the raw bytes): that
+is the page's, where it is read from the bytes that are signed.
+
+- **Choices come first.** The request, and its `expect`, are built after the last choice. SignThis offers no choice
+  and cannot change a value; a choice changed after the request was built makes a new request with a new `id`.
+- **A warning still holds the button.** The rules that keep the person from confirming before a verdict is in sight
+  are the short sheet's too.
+- **No second card.** The fetch-and-hash check of the page (below) starts when the sheet opens. The button opens the
+  page in the same press when the check has passed; when it has not, the sheet says what failed in place of the
+  button. There is no screen between the sheet and the page.
+- **A request with no choice and nothing to warn of** (a site's `personal_sign`, creating a passkey, signing in) has a
+  sheet of the line and the button.
+
+### The request
+
+The core builds a **SignThis request** (SPEC §1–§3) in place of today's `{intent, context}`:
+
+| Vela signs | `method` | The recipe's top step |
+|---|---|---|
+| A transaction or a batch (a UserOperation) | `get` | `eip712`, the `SafeOp` of the Safe 4337 module, `callData` written as `call` steps down to the calls the person meant |
+| `personal_sign` for a site | `get` | `eip712` `SafeMessage` over an `eip191` step |
+| Typed data for a site | `get` | `eip712` `SafeMessage` over the site's `eip712` step |
+| A multisig member's approval | `get` | `eip712` `SafeMessage` over the `SafeTx`'s 66-byte signing preimage (`0x1901`, the domain separator, the struct hash), the `SafeTx` written as an `eip712` step with `output: "preimage"`. Not over its hash: that would hash it twice |
+| Creating a passkey | `create` | `text` |
+| Sign-in, proofs | `get` | `text`, or `keccak256` over the values as the contract that checks it hashes them: `packed` for the multisig owner's proof, `abi` elsewhere |
+
+- `expect` is the challenge the core computed itself. SignThis refuses on a mismatch before it shows a button.
+- `params.credentials` names the account's passkey. `rpId` is `getvela.app`.
+- `claims` carries what is not signed and cannot be checked: the site's origin when Vela relays for a site
+  (`site`), the account's name. SignThis shows them as claims. Token and network names are no longer sent: SignThis
+  knows the main ones itself and says so as fact (SPEC §4.2), and points out a claim that contradicts what is signed
+  (§4.3).
+- One recipe per request, built in the core, the same on every shell. A new kind of signature is a new recipe, tested
+  against SignThis's vectors; no shell builds one.
+
+### The answer
+
+The core accepts an answer (SPEC §6) only when all of these hold, and reads nothing else the page says:
+
+1. `requestHash` is the SHA-256 of the request bytes it sent, and `id` is its own.
+2. `signer.version` is in the core's list of accepted versions (`H`), and `signer.rpId` is `getvela.app`. (An
+   extension set to another rpId does not get this far: it refuses the request as `wrong_rp` before it signs, and the
+   wallet tells the person to set it to `getvela.app`.)
+3. `clientDataJSON.challenge` is its own `expect`; `type` is `webauthn.get` or `webauthn.create`; `origin` is that
+   of the deployment this request was handed to, `https://signthis.getvela.app` or
+   `chrome-extension://<the extension's id>`. An answer from the other one is refused.
+4. `authenticatorData` starts with SHA-256(`getvela.app`) and has user verification set.
+5. The signature verifies under the account's own key (for `create`: the attestation is well formed and the new key is
+   the one returned; an answer without a public key is refused). Sign-in and the recovery proofs exist to find a key
+   the wallet does not hold yet: for them the core checks rules 1–4 and the credential named, and the signature is
+   checked by whoever resolves the key.
+
+This is today's `accept_signature`, with the origin rule added.
+
+### Deployments Vela accepts
+
+| Deployment | Address | rpId | Who may ask |
+|---|---|---|---|
+| Web | `https://signthis.getvela.app/b/<H>/sign.html` | `getvela.app`, named by the request: the page signs for the rpId a request names when its host is that domain or under it (S1) | Anyone. The page says who asks (S2) |
+| Extension | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html` | `getvela.app` by default; the person may set another | Anyone the person lets open it |
+
+- The core pins the versions it accepts (`H`) and the one it opens, as it does today (`BUILD_ALLOWED`, `LAUNCH`).
+  Before opening the web deployment a shell fetches `b/<H>/sign.html` and checks its hash; a web shell does the same
+  with the extension's `sign.html`.
+- The web deployment serves the files of a SignThis release unchanged, so its `H` is the release's `H`, the one `signthis.dev` and every other deployment serve. It is on Vela's domain because passkeys belong to a domain; `signthis.dev` remains a demonstration.
+- `sign.getvela.app` keeps serving the versions old apps pin until they are gone. No new version of it is made.
+
+### Channels, by shell
+
+| Shell | To the web deployment | To the extension |
+|---|---|---|
+| Web wallet | `window.open` + `postMessage` (CHANNELS §2) | The same, to the extension's page. The wallet finds the extension by fetching its `sign.html` and checking the hash; found, it is offered; not found, the web deployment is used. Nothing is copied |
+| Vela Chrome extension | The same, from the extension's own page | The same |
+| Desktop | The URL channel (CHANNELS §1) in the default browser; the answer returns by the app link `signthis-vela://sign-result` | **Direct link** (addition S5): the app opens the extension's page with the request in the address, or hands it over by native messaging when it is large; the answer returns by the app link or on the same connection. No copying |
+| iOS, Android | The URL channel in the system's in-app browser (`ASWebAuthenticationSession`, a Custom Tab); the answer returns by `signthis-vela://sign-result`. A custom scheme needs no domain bound to the app (D2) | **Camera** (addition S3): the phone shows the request as a Lumen Code, the extension's page on a computer films it and shows the answer as a code, the phone films that |
+| Any | — | **Paste** (addition S4), offered last |
+
+A passkey made by a Vela app under `getvela.app` is kept by the system's password manager, which offers it to a
+browser page on `*.getvela.app`. So D2 does not strand existing accounts: from now on their signatures are made in the browser.
+
+### What SignThis must add
+
+| | Addition | Where it is written |
+|---|---|---|
+| S1 | **On the web, the request names the rpId.** The page signs for it when its host is that domain or a name under it (`signthis.getvela.app` → `getvela.app`); without one it signs for its host name. Nothing is compiled in. The extension is unchanged: its rpId is the person's setting | SPEC §1; DEPLOY §2 |
+| S2 | **No list of requesters; the page says who asks.** A requester on the rpId's own domain is shown as it is: such a site could ask those keys itself. For any other (another site, a browser extension, a link) one line above the slip states the fact. There is no refusal by requester and nothing to tick | CHANNELS §1, §2; SPEC §4 |
+| S3 | **Camera channel.** The page films a request shown as a Lumen Code (`signthis-request.json`) and shows its answer as one (`signthis-answer.json`). The requester is unknown to the browser, so it is shown as a claim | CHANNELS §3 (today "not in v1") |
+| S4 | **Paste channel.** The page takes a request pasted as text and gives the answer to copy. Same rule for the requester. The last resort | CHANNELS, new section |
+| S5 | **Direct link from a desktop app to the extension.** Verified in Chrome 158 on macOS (2026-11-27): a program can open `chrome-extension://<id>/sign.html#r=…&a=<app>` in a running Chrome with no prompt, and the page can hand the answer to the app through `signthis-<app>://sign-result` after one "Open <app>?" dialog that the person can allow for good. So: **(a)** a request that fits about 6 kB once packed (`z=1`) travels in the address, and the answer returns by the app link; **(b)** a larger one, or an app that wants no dialog, uses **native messaging**: the page is opened with `#ch=native&a=<app>`, connects to the host that app installed (`dev.signthis.<app>`, bound to the extension's id), receives the request and returns the answer on that connection. Chrome carries 1 MiB from the host to the page and 64 MiB the other way, enough for a request. `nativeMessaging` is an optional permission, asked for the first time. The extension keeps no background script in either case. Not yet tried: a Chrome that is not running, Windows, Linux | DEPLOY §1.3, CHANNELS §1 and a new section |
+| S6 | **Finding the extension from a web page**: the fetch-and-hash check, written as the rule every web wallet follows | DEPLOY §1.5 |
+
+The Safari extension has no `window.opener` and today uses a same-window relay to `sign.getvela.app`. SignThis does
+not define that channel, and Vela drops the Safari extension (D11): its package, its relay, and the
+`getvela.app/sign` link that hands its signatures to the iOS app.
+
+## I2 — Understanding through Elume
+
+### What the wallet shows
+
+Clear signing in the core stays the wallet's own reading and the only thing that decides risk. Elume adds a block the
+person may read:
+
+- It is a new provenance, **explained**: fetched from a service, never authenticated. Like `Fetched`, it can add a
+  warning and can never lower one, and it never replaces a line the core decoded itself.
+- It is asked for after the sheet is up and never holds the signature back. If it has not come, the sheet says
+  nothing about it.
+- Every line keeps Elume's own grade (fact, simulation, inference, claim, inconclusive) and is drawn as Elume's words.
+- When the wallet hands the request to SignThis, the block stays in the wallet. SignThis cannot fetch anything and
+  takes no explanation from a requester; the person can ask Elume again from SignThis itself (I1a, by link or code),
+  which needs no account.
+
+### The call
+
+`POST https://elume.dev/api/v1/inspect`, with `fields: "gist"`, the wallet's locale, and the request:
+
+| The wallet is about to sign | It sends |
+|---|---|
+| Anything it sends to SignThis | **The SignThis request itself** (addition E1). Elume builds the challenge from the recipe and returns its fingerprint with the report. The wallet shows the block only if the fingerprint is the start of its own `expect` |
+| (until E1 exists) a UserOperation, typed data, a message | The JSON-RPC request Elume reads today (`eth_sendUserOperation`, `eth_signTypedData_v4`, `personal_sign`) |
+
+Sending the SignThis request ties the explanation to the bytes that will be signed, not to a description of them.
+
+- A call costs the person one point of their plan; the same call within a day is free (Elume's rule). With no plan, or
+  signed out, the wallet offers "Read it on Elume": the hand-off link `elume.dev/inspect#r=…`, which runs in the
+  browser and costs nothing.
+- A run takes between about five seconds and forty-five. The wallet shows that it is waiting, and what it has.
+- Errors are Elume's codes (`sign_in`, `payment_required`, `rate_limited`, `busy`, `upstream`…). Only `sign_in` and
+  `payment_required` are shown, as the two offers above; the rest end the wait silently.
+
+### What Elume must add
+
+| | Addition |
+|---|---|
+| E1 | `/api/v1/inspect` reads a SignThis request (up to 1 MiB) and an AirKeys `evm-sign` request, and returns the fingerprint or digest it computed beside the report |
+| E2 | The client credential of I3 is accepted wherever a sub3 session is |
+| E3 | The paid API is switched on: `APP_ORIGIN` set and a product named (today both are empty and every paid call answers `not_configured`). First against sub3's sandbox, where the product `elume/app` exists; the main network later (D12) |
+
+## I3 — Signing in to Elume
+
+### What exists
+
+Elume knows a caller by a sub3 session: a seven-day token for the person's address, issued for exactly one web origin,
+with no refresh and no way to take it back. That fits Elume's own site. It does not fit a wallet: a native app has no
+origin, an extension's origin is refused, and a token that is the person's whole session should not sit in five kinds
+of client.
+
+### The shape
+
+Spec 106's shape, with the wallet's own signature in place of the trip through GitHub. The wallet holds the key, so no
+browser round trip is needed and the flow is the same on every shell:
+
+1. **Begin.** `POST /api/v1/clients/nonce` → `{ nonce, issuedAt, expiresAt }`.
+2. **Sign.** The core builds an EIP-4361 message: domain `elume.dev`, the account's address, the statement "Let this
+   Vela Wallet use your Elume account.", chain: the one sub3 bills on, the nonce, and as resources the client's
+   installation id and its label. The person signs it like any message, through SignThis (I1), and sees those words.
+3. **Exchange.** `POST /api/v1/clients` with `{ message, signature, installation, label }`. Elume checks the signature
+   for a smart account on that chain (ERC-1271, or ERC-6492 before it is deployed) and answers
+   `{ client_token, client_id, address, expires_at }`.
+4. **Use.** `Authorization: Bearer <client_token>` on `/api/v1/inspect`, `/explain` and `/account`.
+
+| | Rule |
+|---|---|
+| The credential | Opaque, made by Elume, kept by it only as a hash. It lets the client read explanations as that address. It cannot buy, cannot change the account, cannot make another credential |
+| One per installation | `installation` is a random id the client makes and keeps for Elume alone, the way spec 106 makes `vela.agent.installation` (it is a separate id, not that one). Signing in again from the same installation replaces the token |
+| Listed and revocable | Elume's account page lists the clients of an address (label, first and last use) and removes one. The wallet's "Disconnect" forgets the token and asks Elume to remove it |
+| Expiry | Ninety days from last use. An expired or removed token answers `sign_in`; the wallet offers to sign in again |
+| Where it is kept | Where spec 106 keeps its token: the Keychain, the Keystore, `wallet.json` (0600), `localStorage` |
+| Per account | Elume's account is the address. Each Vela account signs in for itself; the wallet does it the first time the person asks for an explanation on that account |
+| Plans and payment | Stay on Elume's site, through sub3's checkout. The wallet shows the plan it reads from `/api/v1/account` and links out |
+
+The core gets a pure module in the shape of `clientmcp_link` (`begin`, `sign_request`, `exchange`, `accept`); the
+shells supply randomness and HTTP.
+
+**Phishing.** The message names `elume.dev` and is asked for by the wallet itself. If a site asks for a signature of a
+message whose domain is not the site's own, Vela Connect already refuses it (109: "a SIWE `domain` must equal the
+requester's host"); the same rule covers the extension's and the in-app browsers' requests. So no site can obtain this
+signature through the wallet.
+
+## I4 — An owner outside Vela, by Lumen Code
+
+A multisig is a standard Safe; an owner may be any address. Today an outside owner approves through a browser wallet
+over PeerConnect (multisig-vault-design §11). This adds a second transport for a signer that has no network.
+
+### The exchange
+
+| Step | Who | What |
+|---|---|---|
+| Add the owner | Phone → wallet | The wallet films AirKeys' `accounts` code and learns the address (AirKeys PROTOCOL §4, unchanged). Adding it to the Safe is an ordinary owner change, signed by the present owners |
+| Ask | Wallet → phone | The wallet shows `airkeys-evm-sign.json` as a Lumen Code: `{ airkeys: 1, type: "evm-sign", id, from: { index, address }, typedData }`, the typed data being the Safe's `SafeTx` under the domain `{ chainId, verifyingContract: <the Safe> }` |
+| Understand | Anyone → Elume | The same code, filmed by Elume, is explained. Elume, the wallet and the phone each show the first eight hex digits of the digest, which is the safeTxHash. They must be the same |
+| Approve | Phone | The phone computes the digest itself, shows who signs, the Safe, `to`, `value`, call or delegatecall, the digits, and that it cannot read what the data does. The person holds to sign |
+| Answer | Phone → wallet | `airkeys-evm-signed.json`: `{ airkeys: 1, type: "evm-signed", id, address, digest, signature }`, the signature 65 bytes `r ‖ s ‖ v`, `v` 27 or 28 |
+
+The wallet accepts the answer only when `id` is its own, `digest` is the safeTxHash it computed, and the signature
+recovers to that owner. It then enters the mailbox as the existing approval type `ecdsa { owner, signature }`. Nothing
+else in the multisig machines changes: an approval that came by camera is the same approval.
+
+- The code is shown the way SignThis and AirKeys show codes now: it fills the window, at one of three speeds, always at the
+  reference sender's low density.
+- Vela needs a Lumen Code sender and receiver on each shell that offers this. The web wallet comes first (camera in
+  the browser); the phones have the camera pipeline of the QR scanner to build on.
+- The same transport serves any signer that implements the two messages. They are AirKeys' messages; Vela does not
+  define another format.
+
+### The other way to use AirKeys
+
+An AirKeys **passkey** can be the key of an ordinary Vela account: the account's venue is SignThis, and the person
+presses "Sign with AirKeys" there. That is I1; nothing here is needed for it.
+
+## Recovery (D3)
+
+Recovery is not a ceremony and not a new device. It is the state in which **no accepted SignThis can be had for the
+rpId the person's passkeys are under**: the domain is gone, taken, or serving bytes the core does not accept, and the
+extension is not there. A wallet whose only door is a page on one domain would lose every account with that domain;
+recovery is the second door.
+
+| | Rule |
+|---|---|
+| When it opens | The shell could not fetch the version the core opens from the deployment (unreachable, no answer within the time limit, or no file with an accepted hash), tried again, and found no SignThis extension with an accepted version. Three failed tries at least ten seconds apart within ten minutes, the last no more than two minutes old, each made while another host the wallet already talks to did answer (so a dead or slow network is not a failed deployment). The core decides this from the facts the shell reports, kept in memory only; a shell cannot declare it and nothing stored can open it |
+| Who chooses | The person, from a screen that says what failed and what recovery is. The wallet never enters it by itself |
+| What signs | A native shell runs the core's own authenticator (hybrid, security keys). The Vela Chrome extension calls `navigator.credentials` in its own pages: an extension that holds the host permission for the rpId can do this even when the domain serves nothing. The web wallet lives on that same domain: it can do the same on its own origin only while it can still be loaded (the signing page's host is down, the wallet's is not); when the whole domain is gone, recovery is the apps' and the extension's |
+| What it shows | The wallet's own sheet, built by the core's clear signing, as before this spec. It is all the person has to read, and the sheet says that it is not SignThis |
+| What it is for | Leaving: moving what the account holds, or changing the account to keys under another rpId. Every signature an existing account makes for value is allowed (a transaction, a message, typed data, a multisig approval or execution), because any may be needed to leave. Ceremonies and proofs (creating a passkey, finding an account, an owner's or member's proof) are not: they stay on SignThis and are refused while it cannot be had |
+| When it closes | As soon as an accepted SignThis answers again. The deployment is tried when each sheet opens and once more at the confirm; the person's choice of recovery is for that one sheet |
+
+Finding an account on a new device, adding a device, creating a passkey: all of these go to SignThis like every other
+signature. They go to the web deployment: the choice of the extension is kept per account (D13), and here there is
+no account yet.
+
+## Decisions taken by best practice (and why)
+
+| | Decision | Why |
+|---|---|---|
+| B1 | **The core builds every recipe and checks every answer.** | One implementation, tested against SignThis's vectors, instead of one per shell. It is today's rule for `{intent, context}` |
+| B2 | **Who asks is stated as a fact, not gated.** | A list compiled into the page gives every deployment its own bytes, and then nobody can check a deployment against the release by its hash. What protects the person is what the page shows: every part of what is signed, and the requester the browser vouches for. Vela's own shells (the Chrome extension, the apps) are not sites of `getvela.app`; a rule that made each of their requests cost a tick would teach people to tick |
+| B3 | **The extension is offered, never assumed.** | Its bytes are fixed at install, which the web deployment cannot offer; but it exists only for those who loaded it. The wallet looks, and falls back to the web deployment |
+| B4 | **Elume's words never decide.** | An explanation fetched from a service is not authenticated. The floor-by-provenance rule of clear signing already says how such a source is treated |
+| B5 | **The explanation is bound by fingerprint, not by trust in the wire.** | The wallet can check that Elume explained the bytes about to be signed, with one comparison |
+| B6 | **A client credential, not the person's session.** | A wallet should hold the least that lets it read explanations: narrow, listed, removable, one per installation |
+| B7 | **The wallet signs in directly.** | It has the key. A browser round trip (106's way) would add four return addresses and a second window for no gain. The shape of the core module and the storage are 106's |
+| B8 | **An outside approval is an ordinary `ecdsa` approval.** | The Safe decides what a valid signature is. A new transport must not become a new kind of approval |
+| B9 | **Camera and paste requesters are claims.** | The browser cannot say who showed a code or who filled the clipboard. SignThis shows such a requester as its own claim, as it does for the URL channel without a known app |
+| B10 | **Old paths end by the core's lists, not by a date.** | `LAUNCH` and `BUILD_ALLOWED` already move apps from one page to the next; the same lists retire `sign.getvela.app` |
+| B11 | **Choices in the wallet, the reading on the page.** | A choice must be made before the bytes exist, and a simulation needs the network: both can only be the wallet's. The reading of the bytes can only be trusted where the bytes are signed. Showing the same reading twice teaches the person to skip one of them |
+
+## Security review
+
+To be done on the first build of each interface, as for 109. What it must look at:
+
+- **I1.** That no shell can sign for value outside SignThis; that the origin rule in the answer cannot be met by another page on `getvela.app`; the line about who asks, against every way a page can be opened (popup, link, app link, frame), and whether a site outside `getvela.app` can make itself look like one inside it; a request that names an rpId above the one the wallet uses; the camera and paste channels as ways to show a prompt for a request the wallet did not make; recovery as a way around D1: whether anything but a deployment that truly cannot serve can open it.
+- **I2.** That nothing Elume returns can lower a warning, hide a line of the core's, or be drawn as the wallet's words; what the request reveals to Elume (addresses, calls) and that the person was told before the first call.
+- **I3.** The message as a phishing target; replay of the exchange; what a stolen credential can do and for how long; removal.
+- **I4.** A code shown by something other than the wallet; an answer for another digest or another Safe; delegatecall in what the phone is asked to sign.
+
+## How it is built
+
+Each step leaves every shell working.
+
+| | Step | In |
+|---|---|---|
+| 1 | S1, S2 (one build); `signthis.getvela.app` serves the release's files unchanged | SignThis; Vela (the pin: the release's `H`) |
+| 2 | The recipe builder and the answer check in the core, with vectors; the venue's new values | `vela-core` |
+| 3 | The web wallet and the Chrome extension sign through SignThis (page, then extension by S6) | `app-web/vela-wallet` |
+| 4 | Desktop through the URL channel; then S5 | `app-desktop`, SignThis |
+| 5 | iOS and Android through the URL channel and the custom scheme; the domain associations for passkeys removed; the Safari extension removed (D11); recovery on the core's authenticator | `app-ios`, `app-android`, `app-web/getvela.app` |
+| 6 | S3, S4; the phones reach the extension by camera | SignThis; the phone shells |
+| 7 | E1–E3 on sub3's sandbox; I3 in the core and the shells; the explained block | Elume; Vela |
+| 8 | AirKeys §10; I4 on the web wallet, then the other shells | AirKeys; Vela |
+
+## Open
+
+| | Question | Proposed |
+|---|---|---|
+| O2 | The numbers of recovery: how many failed tries, how far apart, within how long | Built as proposed (Recovery, "When it opens"): three, ten seconds apart, within ten minutes. The owner has not confirmed the numbers |
+| O3 | The sub3 product for Elume on the main network | The owner creates it when the sandbox run is good |
+
+## Later
+
+- A SignThis extension for Safari and Firefox.
+- Vela accounts whose only key is an AirKeys passkey, created from the phone.
+- Outside signers other than AirKeys on the camera transport (the format is AirKeys').
+- A post-quantum owner (AirKeys' notes, 2026-10): a new algorithm in SignThis's `algs` and AirKeys' path, no change here.

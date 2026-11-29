@@ -174,12 +174,24 @@ export const SIGNTHIS_KEYS = [
 	'venueWebBody',
 	'venueExtension',
 	'venueExtensionBody',
-	'recoveryDown',
-	'recoveryNotAccepted',
-	'recoveryWhat',
-	'recoveryUse',
 	'recoveryOn',
-	'accountNotHere'
+	'accountNotHere',
+	'modeTitle',
+	'modeOn',
+	'modeOff',
+	'modeRowBody',
+	'modeConfirmTitle',
+	'modeConfirmBody',
+	'modeRpLabel',
+	'modeRpInvalid',
+	'modeWebOnly',
+	'modeTurnOn',
+	'modeTurnOff',
+	'modeCancel',
+	'modeOnTitle',
+	'modeMark',
+	'modeBack',
+	'reminder'
 ] as const;
 
 /**

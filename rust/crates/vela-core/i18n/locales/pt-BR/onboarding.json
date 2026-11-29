@@ -184,6 +184,7 @@
       "keyUnreadableBody": "Há uma chave de segurança conectada, mas este computador não permite que a carteira a leia. É uma configuração de permissões, não um defeito da chave — no Linux, instale as regras udev de FIDO da sua distribuição (libu2f-udev, ou systemd 252 e posteriores, que as configura sozinho) e reconecte a chave.",
       "keyUnreadableTitle": "Não foi possível abrir sua chave de segurança",
       "keysHint": "O endereço da carteira é definido por este conjunto de chaves — depois de criada, não dá para adicionar nem remover.",
+      "keysOnlyOutside": "Uma chave para {{domain}} só funciona na extensão do Vela ou em um app.",
       "keysLabel": "Adicionadas",
       "keysSubtitle": "Qualquer uma entra sozinha. Até 7.",
       "keysSubtitleBlocked": "Com duas chaves, perder uma ainda deixa um caminho.",

@@ -314,6 +314,7 @@ fn awaiting_second_signature(first: Assertion) -> Sut {
             method: KeyMethod::Platform,
             purpose: ProofPurpose::RecoverSecond,
             page: None,
+            rp_id: None,
         }],
         "accepting asks for the disambiguating second signature"
     );
@@ -440,6 +441,7 @@ fn a_cancelled_phone_ceremony_is_silent_too() {
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Hybrid,
             page: None,
+            rp_id: None,
         }],
         "the phone route shows a code"
     );
@@ -469,6 +471,7 @@ fn a_cancelled_phone_ceremony_is_silent_too() {
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Hybrid,
             page: None,
+            rp_id: None,
         }]
     );
     let next = sut.resolve(ShellResult::PasskeyAuthenticated {
@@ -718,6 +721,7 @@ fn late_result_after_supersede_cannot_overwrite() {
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Platform,
             page: None,
+            rp_id: None,
         }]
     );
 }
@@ -739,6 +743,7 @@ fn the_sign_in_method_choice_reaches_the_ceremony() {
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::SecurityKey,
             page: None,
+            rp_id: None,
         }],
         "the who-are-you ceremony must run on the chosen route"
     );
@@ -1671,6 +1676,49 @@ fn a_recovered_wallet_is_saved_naming_its_sign_in_key() {
     }
 }
 
+/// Spec 110 D15: an account found while Recovery mode is on is filed under
+/// the recovery rpId — its keys are there, and recovery signs for it there; a
+/// value that is not a domain is no recovery rpId at all.
+#[test]
+fn an_account_found_in_recovery_is_saved_under_the_recovery_rp_id() {
+    for (said, saved) in [
+        (Some("sign.example.com"), "sign.example.com"),
+        (Some("https://sign.example.com"), "getvela.app"),
+        (Some("on"), "getvela.app"),
+        (None, "getvela.app"),
+    ] {
+        let mut sut = mounted();
+        sut.dispatch(Event::RecoveryKnown {
+            rp_id: said.map(str::to_owned),
+        });
+        sut.dispatch(Event::SignIn {
+            method: KeyMethod::Platform,
+            page: None,
+        });
+        sut.resolve(ShellResult::PasskeySupport { supported: true });
+        sut.resolve(ShellResult::PasskeyAuthenticated {
+            assertion: support::assertion(CRED),
+            now_iso: NOW.to_owned(),
+        });
+        sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+        let next = sut.resolve(ShellResult::RegistryKeyStatus {
+            registered: true,
+            unit_ids: vec![],
+            verified_by: VerifiedBy::Gnosis,
+        });
+        match next.as_slice() {
+            [ShellOperation::SaveAccount { account }] => {
+                assert_eq!(account.signing_domain, saved, "{said:?}");
+                assert_eq!(
+                    account.signing_venue,
+                    vela_core::signing_venue::SigningVenue::InVela
+                );
+            }
+            other => panic!("expected the save, got {other:?}"),
+        }
+    }
+}
+
 /// An address no browser would run a passkey ceremony on is not a page to
 /// sign in on: nothing starts.
 #[test]
@@ -1700,6 +1748,7 @@ fn a_custom_page_sign_in_is_saved_on_its_domain() {
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Hybrid,
             page: Some("http://localhost:8140/".to_owned()),
+            rp_id: None,
         }]
     );
     let mut assertion = support::assertion(CRED);
@@ -1753,6 +1802,7 @@ fn signing_in_on_the_official_page_runs_in_the_app_and_keeps_the_page() {
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Platform,
             page: None,
+            rp_id: None,
         }]
     );
     let stored = support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222");
@@ -2231,4 +2281,98 @@ fn a_key_status_without_the_verifier_reads_as_unverified() {
     // And the new prompt's wire shape, `local` defaulting for an old reader.
     let prompt: PromptKind = serde_json::from_str(r#"{"type":"registry_unreachable"}"#).unwrap();
     assert_eq!(prompt, PromptKind::RegistryUnreachable { local: false });
+}
+
+/// Spec 110 D14, D15: a key recovered in Recovery mode — every ceremony in
+/// Vela (no page, even one named with the sign-in), and the re-publish filed
+/// and proven under the recovery rpId.
+#[test]
+fn a_key_recovered_in_recovery_mode_is_published_under_its_rp_id() {
+    const RP: &str = "vela-recovery-e2e.example";
+    let (first, second) = support::assertion_pair(CRED);
+    let mut sut = mounted();
+    sut.dispatch(Event::RecoveryKnown {
+        rp_id: Some(RP.to_owned()),
+    });
+    let asked = sut.dispatch(Event::SignIn {
+        method: KeyMethod::Platform,
+        page: Some("http://localhost:8140".to_owned()),
+    });
+    let mut asked = [
+        asked,
+        sut.resolve(ShellResult::PasskeySupport { supported: true }),
+    ]
+    .concat();
+    asked.retain(|op| matches!(op, ShellOperation::AuthenticatePasskey { .. }));
+    assert!(
+        matches!(
+            asked.as_slice(),
+            [ShellOperation::AuthenticatePasskey { page: None, .. }]
+        ),
+        "{asked:?}"
+    );
+    sut.resolve(ShellResult::PasskeyAuthenticated {
+        assertion: first,
+        now_iso: NOW.to_owned(),
+    });
+    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    walk_to_recover_offer(&mut sut);
+    match sut
+        .resolve(ShellResult::PromptAnswered { accepted: true })
+        .as_slice()
+    {
+        [ShellOperation::SignProof { page: None, .. }] => {}
+        other => panic!("expected the second signature in Vela, got {other:?}"),
+    }
+    match sut
+        .resolve(ShellResult::ProofSigned {
+            assertion: second,
+            now_iso: NOW.to_owned(),
+        })
+        .as_slice()
+    {
+        [ShellOperation::RegistryPublish { page, rp_id, .. }] => {
+            assert_eq!(page.as_deref(), None);
+            assert_eq!(rp_id.as_deref(), Some(RP));
+        }
+        other => panic!("expected the publish, got {other:?}"),
+    }
+}
+
+/// Spec 110 D14 ("For which rpId"): a sign-in's mode is fixed when it starts —
+/// the setting changed during it reaches neither its sign-in nor its proof.
+#[test]
+fn a_sign_in_keeps_the_mode_it_started_with() {
+    const RP: &str = "vela-recovery-e2e.example";
+    for (start, later) in [(Some(RP), None), (None, Some(RP))] {
+        let (first, _) = support::assertion_pair(CRED);
+        let mut sut = mounted();
+        sut.dispatch(Event::RecoveryKnown {
+            rp_id: start.map(str::to_owned),
+        });
+        let mut asked = sut.dispatch(Event::SignIn {
+            method: KeyMethod::Platform,
+            page: None,
+        });
+        asked.extend(sut.resolve(ShellResult::PasskeySupport { supported: true }));
+        sut.dispatch(Event::RecoveryKnown {
+            rp_id: later.map(str::to_owned),
+        });
+        sut.resolve(ShellResult::PasskeyAuthenticated {
+            assertion: first,
+            now_iso: NOW.to_owned(),
+        });
+        sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+        walk_to_recover_offer(&mut sut);
+        asked.extend(sut.resolve(ShellResult::PromptAnswered { accepted: true }));
+        let places: Vec<Option<&str>> = asked
+            .iter()
+            .filter_map(|op| match op {
+                ShellOperation::AuthenticatePasskey { rp_id, .. }
+                | ShellOperation::SignProof { rp_id, .. } => Some(rp_id.as_deref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(places, vec![start; 2], "start {start:?}, later {later:?}");
+    }
 }

@@ -57,7 +57,10 @@
 	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
 	import { SIGNING_SURFACE } from '#lib/signing/surface.ts';
 	import { harnessSigningPage } from '#lib/dev/harness-page.ts';
-	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
+	import { ceremoniesOnSignThis, recoveryRpIdHere } from '#lib/onboarding/core/executor.ts';
+	import { openRecoveryMode, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
+	import RecoveryModeSheet from '#lib/signing/ui/RecoveryModeSheet.svelte';
+	import RecoveryModeMark from '#lib/signing/ui/RecoveryModeMark.svelte';
 	import { fillTemplate } from '#lib/i18n/fill.ts';
 	import { SUPPORTED_LOCALES, FALLBACK_LOCALE } from '#lib/i18n/locales.ts';
 	import { SITE_ORIGIN } from '#lib/site.ts';
@@ -247,6 +250,10 @@
 				// and its proofs run on the signing page.
 				login.dispatch({ type: 'surface_known', surface: SIGNING_SURFACE });
 			}
+			// Spec 110 D15: Recovery mode, where this shell can name its rpId —
+			// on, the account is found with this shell's own passkey call for
+			// that rpId, and filed under it.
+			login.dispatch({ type: 'recovery_known', rp_id: recoveryRpIdHere() });
 			signInMethod = method;
 			signInOpen = true;
 			track('sign_in_started', { method: analyticsMethod(method) });
@@ -460,9 +467,22 @@
 				{strings}
 				onPick={(method) => void signIn(method)}
 			/>
+			<!-- Spec 110 D15: finding an account in Recovery mode — its setting,
+			     reachable before there is an account. -->
+			<button
+				type="button"
+				class="recovery-link"
+				data-testid="welcome-recovery-mode"
+				onclick={openRecoveryMode}
+				>{data.signthis.modeTitle}{recoveryMode.rpId() !== null
+					? ` · ${data.signthis.modeOn}`
+					: ''}</button
+			>
 		</div>
 	</BottomSheet>
 {/if}
+<RecoveryModeSheet m={data.signthis} closeLabel={strings('common.cancel')} />
+<RecoveryModeMark m={data.signthis} />
 
 <!-- Spec 102 R3/R8: a sign-in the core sends to the signing page (every one in
      the Safari package, whose pages cannot use a getvela.app passkey) — the
@@ -716,5 +736,16 @@
 			width: auto;
 			min-width: var(--layout-welcomeCtaMin);
 		}
+	}
+	.recovery-link {
+		align-self: center;
+		margin-top: var(--space-md);
+		padding: var(--space-xs);
+		border: none;
+		background: none;
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+		text-decoration: underline;
+		cursor: pointer;
 	}
 </style>

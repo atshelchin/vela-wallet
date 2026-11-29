@@ -75,17 +75,15 @@
 	} from '#lib/signing/signthis-handoff.svelte.ts';
 	import {
 		inRecoveryHere,
+		reminderHere,
 		prepareSignThisFor,
-		recoveryOfferedHere,
 		signsOnSignThis
 	} from '#lib/signing/signthis-route.ts';
 	import { clearAccountNotHere, notHere } from '#lib/signing/account-not-here.svelte.ts';
-	import {
-		chooseRecovery,
-		forgetRecoveryChoice,
-		recoveryOnlyFor,
-		signThisRecovery
-	} from '#lib/signing/signthis-recovery.svelte.ts';
+	import { openRecoveryMode, signThisBack } from '#lib/signing/signthis-recovery.svelte.ts';
+	import { recoveryLine } from '#lib/signing/short-sheet.ts';
+	import RecoveryModeSheet from '#lib/signing/ui/RecoveryModeSheet.svelte';
+	import RecoveryModeMark from '#lib/signing/ui/RecoveryModeMark.svelte';
 	import { shortSheet } from '#lib/signing/short-sheet.ts';
 	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
 	import { ownNodeSettingsHref } from '#lib/settings/own-node-href.ts';
@@ -427,47 +425,42 @@
 		if (!request || signView.surface === 'hidden' || messages.signthis === undefined) return false;
 		return signsOnSignThis(request.signer_address ?? view.address, request.method);
 	});
+	/**
+	 * Spec 110 D14: Recovery mode is on for this account's rpId — the core's
+	 * route: the full sheet, said as not SignThis, signed by the wallet itself.
+	 */
+	const inRecovery = $derived.by(() => {
+		const request = signView.request;
+		if (!request || signView.surface === 'hidden' || messages.signthis === undefined) return false;
+		return inRecoveryHere(request.signer_address ?? view.address, request.method);
+	});
+	/**
+	 * The page's check when the sheet opens — on SignThis, and in Recovery mode
+	 * too: there the wallet still tries the deployment, to say when SignThis
+	 * is back (D14). A new request forgets the last one's "not here".
+	 */
+	let lastRequestId: string | null = null;
 	$effect(() => {
 		const id = signView.request?.id ?? null;
-		if (id === null || !onSignThis) return;
+		// Only a NEW request forgets it: this effect re-runs when the route
+		// moves too (a failed signature can move it), and the failure's own
+		// words must stay on its sheet.
+		if (id !== lastRequestId) {
+			lastRequestId = id;
+			untrack(() => clearAccountNotHere());
+		}
+		if (id === null || !(onSignThis || inRecovery)) return;
 		const request = untrack(() => signView.request);
 		untrack(
 			() => void prepareSignThisFor(request?.signer_address ?? view.address, request?.method ?? '')
 		);
 	});
-	/**
-	 * Spec 110 D3: recovery is chosen on this sheet, for this request — and
-	 * goes with it. A request that is not the one it was chosen for (or no
-	 * request) never inherits it.
-	 */
-	const recoveryKey = $derived(
-		signView.request && signView.surface !== 'hidden' ? `sign:${signView.request.id}` : null
-	);
-	$effect(() => {
-		const key = recoveryKey;
-		untrack(() => {
-			// A new request (or none): the last one's "not on this device" goes.
-			clearAccountNotHere();
-			// A request on screen: its choice, or none — never another sheet's.
-			if (key !== null) return recoveryOnlyFor(key);
-			// No request: a request's choice goes with it.
-			if (signThisRecovery.chosenFor?.startsWith('sign:')) forgetRecoveryChoice();
-		});
-	});
-	/** The core offers recovery for this request (its door failed, and its tries say so). */
-	const recoveryOffer = $derived.by((): 'unreachable' | 'not_accepted' | 'slow' | null => {
+	/** D14: the reminder of Recovery mode is due for this request (its door failed, by the core's rule). */
+	const reminderDue = $derived.by(() => {
 		const request = signView.request;
-		if (!request || !onSignThis || signThisDoor.phase !== 'failed') return null;
-		if (signThisDoor.failure === 'blocked') return null;
-		if (!recoveryOfferedHere(request.signer_address ?? view.address, request.method)) return null;
-		const standing = signThisRecovery.standing;
-		return standing?.state === 'open' ? standing.failed : null;
-	});
-	/** The person chose recovery here, and the core gives it: the full sheet, said as not SignThis. */
-	const inRecovery = $derived.by(() => {
-		const request = signView.request;
-		if (!request || signView.surface === 'hidden' || messages.signthis === undefined) return false;
-		return inRecoveryHere(request.signer_address ?? view.address, request.method);
+		if (!request || !onSignThis || signThisDoor.phase !== 'failed') return false;
+		if (signThisDoor.failure === 'blocked') return false;
+		return reminderHere(request.signer_address ?? view.address, request.method);
 	});
 	/**
 	 * A window the press opened that no request was handed to — the core
@@ -921,7 +914,10 @@
 			return { ...sheet, status: { ...sheet.status, captions: [words.accountNotHere] } };
 		}
 		if (!sheet || words === undefined || sheet.status) return sheet;
-		if (inRecovery) return { ...sheet, recovery: words.recoveryOn };
+		if (inRecovery) {
+			const back = signThisBack();
+			return { ...sheet, recovery: recoveryLine(words, back) };
+		}
 		if (!onSignThis) return sheet;
 		return shortSheet(
 			sheet,
@@ -929,7 +925,7 @@
 				phase: signThisDoor.phase,
 				failure: signThisDoor.failure,
 				notice: signThisDoor.notice,
-				recovery: recoveryOffer
+				reminder: reminderDue
 			},
 			words
 		);
@@ -1067,11 +1063,7 @@
 				signView.request?.method ?? '',
 				true
 			)}
-		onrecovery={() => {
-			// D3: the person's choice, for this request alone. The core still
-			// decides on every request whether it gives recovery.
-			if (recoveryKey !== null) chooseRecovery(recoveryKey);
-		}}
+		onrecovery={openRecoveryMode}
 		onconfirmphase={onConfirmPhase}
 		onchip={guardChip}
 		oncustom={guardCustom}
@@ -1159,6 +1151,10 @@
      pending upload), on SignThis — its line and its button. -->
 {#if messages.signthis !== undefined}
 	<SignThisCeremonySheet m={messages.signthis} closeLabel={messages.close} />
+	<!-- Spec 110 D14: Recovery mode — its one screen, and the standing mark
+	     while it is on, wherever a signature can be asked for. -->
+	<RecoveryModeSheet m={messages.signthis} closeLabel={messages.close} />
+	<RecoveryModeMark m={messages.signthis} />
 {/if}
 
 <style>

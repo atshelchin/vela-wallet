@@ -33,6 +33,8 @@ clearer; a multisig can have an owner outside Vela, such as AirKeys, reached by 
 | D11 | **The Safari extension is dropped** ("那就不要做 safari 扩展，砍掉它"). SignThis defines no channel a Safari extension can use to reach a signing page, and Vela will not keep the old page alive for it. |
 | D12 | **Elume's paid API is brought up on sub3's sandbox first**; the product on the main network comes later. |
 | D13 | **A web wallet that finds the SignThis extension asks once per account** which to use, and remembers. |
+| D14 | **The person turns recovery on by hand, in settings; the wallet only reminds.** Counting failed tries does not open recovery and does not offer it on the sheet: it decides when the wallet may tell the person that the setting exists ("可以支持用户在设置里手动打开恢复模式，这样确定性很高…间隔时间只是用于提醒用户去设置打开恢复模式，而不是自动打开", 2026-11-29). This replaces "then, and only then" in D3: what recovery is for is unchanged, who opens it is the person. |
+| D15 | **Recovery mode signs for `getvela.app` by default, and the person may set another rpId**: an account may have been made under the person's own domain, and that domain may be the one that is gone ("恢复模式，默认用 getvela.app 用作 rpid，同时也支持用户修改 rpid，因为用户可能之前用的是自己的域名做 rpid 然后黑洞了", 2026-11-29). |
 
 ## The pieces and the interfaces between them
 
@@ -116,6 +118,11 @@ is the page's, where it is read from the bytes that are signed.
 - **No second card.** The fetch-and-hash check of the page (below) starts when the sheet opens. The button opens the
   page in the same press when the check has passed; when it has not, the sheet says what failed in place of the
   button. There is no screen between the sheet and the page.
+- **A multisig proposal's sheet follows the same rule.** It shows what the proposal does, who proposed it and how
+  many have approved, the verdict, the warnings, the choices and the button. The hashes, the proposal's number and
+  the technical rows sit behind one closed line, "Details": a proposal is also a record that a member reads without
+  signing. One exception: a member who signs with a key outside SignThis (a hardware wallet, AirKeys by I4) sees the
+  hashes that device will show, open, because comparing them is that member's check.
 - **A request with no choice and nothing to warn of** (a site's `personal_sign`, creating a passkey, signing in) has a
   sheet of the line and the button.
 
@@ -317,23 +324,25 @@ presses "Sign with AirKeys" there. That is I1; nothing here is needed for it.
 
 ## Recovery (D3)
 
-Recovery is not a ceremony and not a new device. It is the state in which **no accepted SignThis can be had for the
-rpId the person's passkeys are under**: the domain is gone, taken, or serving bytes the core does not accept, and the
-extension is not there. A wallet whose only door is a page on one domain would lose every account with that domain;
-recovery is the second door.
+Recovery is not a ceremony and not a new device. It is for the state in which **no accepted SignThis can be had for
+the rpId the person's passkeys are under**: the domain is gone, taken, or serving bytes the core does not accept, and
+the extension is not there. A wallet whose only door is a page on one domain would lose every account with that
+domain; recovery is the second door. The person opens that door by hand (D14): a setting is certain, a guess by the
+wallet about the network is not.
 
 | | Rule |
 |---|---|
-| When it opens | The shell could not fetch the version the core opens from the deployment (unreachable, no answer within the time limit, or no file with an accepted hash), tried again, and found no SignThis extension with an accepted version. Three failed tries at least ten seconds apart within ten minutes, the last no more than two minutes old, each made while another host the wallet already talks to did answer (so a dead or slow network is not a failed deployment). The core decides this from the facts the shell reports, kept in memory only; a shell cannot declare it and nothing stored can open it |
-| Who chooses | The person, from a screen that says what failed and what recovery is. The wallet never enters it by itself |
-| What signs | A native shell runs the core's own authenticator (hybrid, security keys). The Vela Chrome extension calls `navigator.credentials` in its own pages: an extension that holds the host permission for the rpId can do this even when the domain serves nothing. The web wallet lives on that same domain: it can do the same on its own origin only while it can still be loaded (the signing page's host is down, the wallet's is not); when the whole domain is gone, recovery is the apps' and the extension's |
-| What it shows | The wallet's own sheet, built by the core's clear signing, as before this spec. It is all the person has to read, and the sheet says that it is not SignThis |
-| What it is for | Leaving: moving what the account holds, or changing the account to keys under another rpId. Every signature an existing account makes for value is allowed (a transaction, a message, typed data, a multisig approval or execution), because any may be needed to leave. Ceremonies and proofs (creating a passkey, finding an account, an owner's or member's proof) are not: they stay on SignThis and are refused while it cannot be had |
-| When it closes | As soon as an accepted SignThis answers again. The deployment is tried when each sheet opens and once more at the confirm; the person's choice of recovery is for that one sheet |
+| When it opens | When the person turns on **Recovery mode** in settings, and only then. It is off by default and is a setting of this installation. Turning it on shows one screen that says what it means (Vela signs here itself, without a signing page; it is for when the signing page cannot be reached) and asks once. Nothing else opens it: not a failed fetch, not a count, not a request |
+| For which rpId | One rpId, part of the setting: `getvela.app` unless the person sets another (D15), a domain name and nothing else (no scheme, port or path; the core checks it). Recovery covers the accounts whose passkeys are under that rpId, on this installation or found under it (below); every other account keeps its venue. An rpId the person has no passkeys under finds nothing and signs nothing: a passkey answers only for its own rpId, so a wrong or a planted value cannot reach the person's keys. It can still be where a new passkey is made (below), which is why the screen that makes one names the domain. The mode and its rpId are fixed for a ceremony when it starts: a change of the setting applies to the next one |
+| The reminder | The wallet may tell the person the setting exists when SignThis has really failed: three failed tries of the version the core opens (unreachable, no answer within the time limit, or no file with an accepted hash) at least ten seconds apart within ten minutes, the last no more than two minutes old, each made while another host the wallet already talks to did answer (so a dead or slow network is not a failed deployment), and no SignThis extension with an accepted version. The core rules on this from the facts the shell reports, kept in memory. Then the failure sheet adds one line and a button that leads to the setting. Before that it says only what failed, with "Try again" |
+| What signs | **Vela's Chrome extension**, in its own pages, for any rpId: an extension may ask for the passkeys of a host it holds permission for, and Vela's holds it for every host. Measured in Chromium 159 (2026-11-29): an extension page created and used a passkey for a domain that does not resolve; the same call from an extension without that host's permission, and from a web page on another domain, was refused. **A native shell** runs the core's own authenticator (hybrid, security keys), which names any rpId; the system's own passkey API needs a file served by the domain and so cannot be used for a domain that is gone. **The web wallet** can sign only for the rpId of the domain it is served from, and only while it can still be loaded (the signing page's host is down, the wallet's is not): for another rpId its setting says to use the extension or an app |
+| What it shows | The wallet's own sheet, built by the core's clear signing, as before this spec, with every choice on it. It is all the person has to read, and the sheet says that it is not SignThis. While the mode is on, the wallet shows a standing mark that it is on |
+| What it is for | Leaving: moving what the account holds, or changing the account to keys under another rpId. **Everything Vela does with a passkey is allowed, for the recovery rpId**: every signature an existing account makes (a transaction, a message, typed data, a multisig approval or execution), finding an account on an installation that does not have it, creating a passkey, and the proofs that go with these ("创建通行密钥…我觉得也要允许", 2026-11-29). Any of them may be needed to leave, and a mode that can do only part of the wallet's work is harder to reason about than one that does all of it. When a passkey is created under an rpId other than the one the wallet is served from, the screen says that this key will work only through the extension or an app |
+| When it closes | When the person turns it off. The wallet does not turn it off: it tries the deployment when a sheet opens, and when an accepted SignThis answers again it reminds the person, on that sheet and by the standing mark, that SignThis is back and the mode can be turned off |
 
 Finding an account on a new device, adding a device, creating a passkey: all of these go to SignThis like every other
 signature. They go to the web deployment: the choice of the extension is kept per account (D13), and here there is
-no account yet.
+no account yet. While recovery mode is on they are done in Vela, for the recovery rpId (above).
 
 ## Decisions taken by best practice (and why)
 
@@ -355,7 +364,7 @@ no account yet.
 
 To be done on the first build of each interface, as for 109. What it must look at:
 
-- **I1.** That no shell can sign for value outside SignThis; that the origin rule in the answer cannot be met by another page on `getvela.app`; the line about who asks, against every way a page can be opened (popup, link, app link, frame), and whether a site outside `getvela.app` can make itself look like one inside it; a request that names an rpId above the one the wallet uses; the camera and paste channels as ways to show a prompt for a request the wallet did not make; recovery as a way around D1: whether anything but a deployment that truly cannot serve can open it.
+- **I1.** That no shell can sign for value outside SignThis; that the origin rule in the answer cannot be met by another page on `getvela.app`; the line about who asks, against every way a page can be opened (popup, link, app link, frame), and whether a site outside `getvela.app` can make itself look like one inside it; a request that names an rpId above the one the wallet uses; the camera and paste channels as ways to show a prompt for a request the wallet did not make; recovery as a way around D1 now that the person opens it (D14): what a stored setting can be made to do on each shell (on the web a script on the wallet's origin could already ask the passkey itself; a native app's setting must not be writable by anything but the app), whether a person can be talked into turning it on and what that gives an attacker beyond the wallet's own sheet, and whether the standing mark is enough to keep the mode from being left on.
 - **I2.** That nothing Elume returns can lower a warning, hide a line of the core's, or be drawn as the wallet's words; what the request reveals to Elume (addresses, calls) and that the person was told before the first call.
 - **I3.** The message as a phishing target; replay of the exchange; what a stolen credential can do and for how long; removal.
 - **I4.** A code shown by something other than the wallet; an answer for another digest or another Safe; delegatecall in what the phone is asked to sign.
@@ -379,7 +388,7 @@ Each step leaves every shell working.
 
 | | Question | Proposed |
 |---|---|---|
-| O2 | The numbers of recovery: how many failed tries, how far apart, within how long | Built as proposed (Recovery, "When it opens"): three, ten seconds apart, within ten minutes. The owner has not confirmed the numbers |
+| O2 | The numbers of the reminder: how many failed tries, how far apart, within how long | Three, ten seconds apart, within ten minutes. Approved by the owner on 2026-11-29 ("按你推荐做") |
 | O3 | The sub3 product for Elume on the main network | The owner creates it when the sandbox run is good |
 
 ## Later

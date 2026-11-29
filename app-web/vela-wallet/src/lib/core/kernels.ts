@@ -1210,7 +1210,8 @@ export function signingRouteWebOn(
 }
 
 // ---------------------------------------------------------------------------
-// Spec 110 D3: recovery (`vela_core::signthis::recovery`)
+// Spec 110 D3, D14, D15: recovery mode and its reminder
+// (`vela_core::signthis::recovery`, `vela_core::prefs::recovery_mode`)
 // ---------------------------------------------------------------------------
 
 /**
@@ -1229,65 +1230,130 @@ export interface SignThisObservation {
 	extension: string | null;
 }
 
-/** Whether recovery may be offered now (`signthis::recovery::Standing`). */
-export type SignThisRecoveryStanding =
-	| { state: 'open'; failed: 'not_accepted' | 'unreachable' | 'slow'; failures: number }
+/**
+ * Whether the failure sheet may remind the person that Recovery mode exists
+ * (`signthis::recovery::Reminder`). `quiet` with `why: 'answers'`: the last
+ * try found an accepted SignThis — SignThis is back.
+ */
+export type SignThisReminder =
+	| { state: 'due'; failed: 'not_accepted' | 'unreachable' | 'slow'; failures: number }
 	| {
-			state: 'shut';
-			shut: {
+			state: 'quiet';
+			quiet: {
 				why: 'not_tried' | 'answers' | 'extension_there' | 'not_now' | 'stale' | 'too_few';
 				counted?: number;
 			};
 	  };
 
-/**
- * Report one try to the core, which keeps it in its own memory for this
- * session (never in storage) and answers what stands now.
- */
-export function signThisRecoveryReport(
+/** Report one try to the core, which keeps it in its own memory (never in storage). */
+export function signThisTryReport(
 	observation: SignThisObservation,
 	nowMs: number
-): SignThisRecoveryStanding {
-	return JSON.parse(
-		wasm.signThisRecoveryReport(JSON.stringify(observation), nowMs)
-	) as SignThisRecoveryStanding;
+): SignThisReminder {
+	return JSON.parse(wasm.signThisTryReport(JSON.stringify(observation), nowMs)) as SignThisReminder;
 }
 
-/** What stands now, from the tries reported this session. */
-export function signThisRecoveryStanding(nowMs: number): SignThisRecoveryStanding {
-	return JSON.parse(wasm.signThisRecoveryStanding(nowMs)) as SignThisRecoveryStanding;
+/** Whether the reminder is due now, from the tries reported this session. */
+export function signThisReminder(nowMs: number): SignThisReminder {
+	return JSON.parse(wasm.signThisReminder(nowMs)) as SignThisReminder;
 }
 
-/** Forget every try reported (tests). It can only shut recovery. */
-export function signThisRecoveryForget(): void {
-	wasm.signThisRecoveryForget();
+/** Forget every try reported (tests). It can only quiet the reminder. */
+export function signThisTriesForget(): void {
+	wasm.signThisTriesForget();
 }
 
-/**
- * {@link signingRouteWebOn}, or `{type: 'recovery'}` when the core's own
- * tries say no accepted SignThis can be had AND the person `chosen` recovery
- * for this signature (`signthis::recovery::signing_route_web_now`). Never for
- * a key ceremony; never on `chosen` alone.
- */
-export function signingRouteWebNow(
-	account: unknown,
-	method: string,
-	rpId: string,
-	chosen: boolean,
-	nowMs: number
-): SigningRoute | null {
-	const route = wasm.signingRouteWebNow(JSON.stringify(account), method, rpId, chosen, nowMs);
-	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
-}
-
-/** Whether a request of `method` by `account` may be OFFERED recovery here now. */
-export function signThisRecoveryOffered(
+/** Whether the failure sheet for a request of `method` by `account` may remind of Recovery mode now. */
+export function signThisReminderFor(
 	account: unknown,
 	method: string,
 	rpId: string,
 	nowMs: number
 ): boolean {
-	return wasm.signThisRecoveryOffered(JSON.stringify(account), method, rpId, nowMs);
+	return wasm.signThisReminderFor(JSON.stringify(account), method, rpId, nowMs);
+}
+
+/**
+ * D14, D15: the rpId Recovery mode signs for, from the value stored under
+ * {@link recoveryModeKey} — the core's reading (`prefs::recovery_mode`): a
+ * domain as {@link recoveryRpId} writes it, else `null` (off).
+ */
+export function recoveryMode(raw: string | null | undefined): string | null {
+	return wasm.recoveryMode(raw ?? undefined) ?? null;
+}
+
+/** D14: the store key of Recovery mode (`vela.recoveryMode`). */
+export function recoveryModeKey(): string {
+	return wasm.recoveryModeKey();
+}
+
+/** D15: a typed rpId as Recovery mode stores it, or why it is not one. */
+export function recoveryRpId(
+	typed: string
+): { ok: string } | { error: 'empty' | 'not_a_domain' | 'not_public' } {
+	return JSON.parse(wasm.recoveryRpId(typed)) as
+		{ ok: string } | { error: 'empty' | 'not_a_domain' | 'not_public' };
+}
+
+/**
+ * {@link signingRouteWebOn}, or `{type: 'recovery', rp_id}` when Recovery
+ * mode (`recoveryRaw`: the stored value as it is — the core reads it) is on
+ * for the rpId the account's passkeys are under, the signature is one for
+ * value, and this shell can name that rpId (`anyRp`: Vela's Chrome
+ * extension; the web wallet only its own `rpId`).
+ */
+export function signingRouteWebNow(
+	account: unknown,
+	method: string,
+	rpId: string,
+	recoveryRaw: string | null,
+	anyRp: boolean
+): SigningRoute | null {
+	const route = wasm.signingRouteWebNow(
+		JSON.stringify(account),
+		method,
+		rpId,
+		recoveryRaw ?? undefined,
+		anyRp
+	);
+	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
+}
+
+/**
+ * D14, D15: where this shell runs a key ceremony — {@link signThisCeremonyRouteWeb},
+ * or `{type: 'recovery', rp_id}` for every one of them (finding an account,
+ * creating a passkey, a proof) while Recovery mode is on for an rpId this
+ * shell can name.
+ */
+export function ceremonyRouteWebNow(
+	page: string | null,
+	rpId: string,
+	recoveryRaw: string | null,
+	anyRp: boolean
+): SigningRoute {
+	return JSON.parse(
+		wasm.ceremonyRouteWebNow(page ?? undefined, rpId, recoveryRaw ?? undefined, anyRp)
+	) as SigningRoute;
+}
+
+/**
+ * D14, D15: the wallet's own passkey answer in recovery, taken only as the
+ * core takes it (`signthis::recovery::accept_own`). Throws the refusal's code
+ * (`wrong_rp_id_hash`, `wrong_origin`, `wrong_challenge`, `not_verified`,
+ * `foreign_key`, `bad_signature`, `wrong_type`, `malformed`).
+ */
+export function recoveryAccept(args: {
+	rpId: string;
+	origin: string;
+	digestHex: string;
+	keys: { credentialId: string; publicKeyHex: string }[];
+	credentialId: string;
+	authenticatorDataHex: string;
+	clientDataJSONHex: string;
+	signatureHex: string;
+}): void {
+	const { clientDataJSONHex, ...rest } = args;
+	wasm.recoveryAccept(JSON.stringify({ ...rest, clientDataJsonHex: clientDataJSONHex }));
 }
 
 /**

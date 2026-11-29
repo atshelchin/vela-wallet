@@ -10,4 +10,4 @@ export type LoginEvent = { "type": "start" } | { "type": "sign_in", method: KeyM
  * (R2); a `getvela.app` page signs in in the app and becomes the
  * account's venue. `None`: the app, and the account's venue as it was.
  */
-page: string | null, } | { "type": "surface_known", surface: SigningSurface, };
+page: string | null, } | { "type": "surface_known", surface: SigningSurface, } | { "type": "recovery_known", rp_id: string | null, };

@@ -40,7 +40,7 @@
 		onriskretry?: () => void;
 		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
 		onsignthisretry?: () => void;
-		/** Spec 110 D3: the person takes the recovery the core offers. */
+		/** Spec 110 D14: the way to the Recovery mode setting. */
 		onsignthisrecovery?: () => void;
 	}
 
@@ -169,20 +169,7 @@
 			     not be reached, or its window was blocked. It is never opened:
 			     what failed stands where the button would be. -->
 			<div class="error" role="alert" data-testid="signthis-door-failed">
-				{#if model.signthis.recovery && onsignthisrecovery !== undefined}
-					<!-- Spec 110 D3: the core says no accepted SignThis can be had —
-					     what failed, what recovery is, and the person's way in. -->
-					<p data-testid="signthis-recovery-line">{model.signthis.recovery.line}</p>
-					<p class="what">{model.signthis.recovery.what}</p>
-					<Button
-						variant="primary"
-						shape="rounded"
-						testid="signthis-recovery-use"
-						onclick={onsignthisrecovery}>{model.signthis.recovery.use}</Button
-					>
-				{:else}
-					<p>{model.signthis.failure}</p>
-				{/if}
+				<p>{model.signthis.failure}</p>
 				{#if onsignthisretry !== undefined}
 					<Button
 						variant="secondary"
@@ -191,11 +178,34 @@
 						onclick={onsignthisretry}>{model.signthis.retry}</Button
 					>
 				{/if}
+				{#if model.signthis.reminder && onsignthisrecovery !== undefined}
+					<!-- Spec 110 D14: SignThis has really failed — one line, and the
+					     way to the Recovery mode setting. -->
+					<p class="what" data-testid="signthis-recovery-reminder">
+						{model.signthis.reminder.line}
+					</p>
+					<Button
+						variant="secondary"
+						shape="rounded"
+						testid="signthis-recovery-open"
+						onclick={onsignthisrecovery}>{model.signthis.reminder.open}</Button
+					>
+				{/if}
 			</div>
 		{:else}
 			{#if model.recovery !== undefined}
-				<!-- Spec 110 D3: signed in Vela itself, not in SignThis — said plainly. -->
-				<p class="recovery" role="status" data-testid="signing-recovery-on">{model.recovery}</p>
+				<!-- Spec 110 D14: signed in Vela itself, not in SignThis — said plainly. -->
+				<p class="recovery" role="status" data-testid="signing-recovery-on">
+					{model.recovery.line}
+				</p>
+				{#if model.recovery.back && onsignthisrecovery !== undefined}
+					<p class="recovery back" data-testid="signing-recovery-back">
+						{model.recovery.back}
+						<button type="button" class="link" onclick={onsignthisrecovery}
+							>{model.recovery.open}</button
+						>
+					</p>
+				{/if}
 			{/if}
 			<Button
 				variant="value"
@@ -360,7 +370,16 @@
 	.error.calm :global(button) {
 		margin-top: var(--space-sm);
 	}
-	/* Spec 110 D3: what recovery is, under what failed — quiet. */
+	/* Spec 110 D14: the reminder under what failed — quiet. */
+	.recovery.back .link {
+		padding: 0;
+		border: none;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
 	.error p.what {
 		color: var(--color-fg-muted);
 	}

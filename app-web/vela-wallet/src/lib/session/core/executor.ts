@@ -125,7 +125,10 @@ function refusedByThisBuild(error: unknown): boolean {
  */
 function publishPending(pending: PendingPublish): Promise<string | null> {
 	return publish({
-		rpId: trustedSignerRegistryRpId(pending.page ?? null) ?? Passkey.relyingPartyId(),
+		// Spec 110 D15: a wallet made in Recovery mode is filed under its rpId.
+		rpId:
+			pending.rp_id ?? trustedSignerRegistryRpId(pending.page ?? null) ?? Passkey.relyingPartyId(),
+		recoveryRpId: pending.rp_id ?? null,
 		page: pending.page ?? null,
 		metadataHex: pending.metadata_hex,
 		members: pending.members,

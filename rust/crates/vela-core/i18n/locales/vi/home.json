@@ -286,7 +286,8 @@
           "linkChain": "Không kết nối được {{network}} để mở giao dịch này.",
           "linkService": "Không kết nối được dịch vụ multisig để tìm giao dịch này.",
           "linkBoth": "Không kết nối được {{network}} lẫn dịch vụ multisig để mở giao dịch này. Hãy kiểm tra kết nối."
-        }
+        },
+        "details": "Chi tiết"
       },
       "send": {
         "propose": "Đề xuất và duyệt",

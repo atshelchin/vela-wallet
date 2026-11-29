@@ -23,7 +23,8 @@ import { publish } from './publish';
 import { trustedSignerRegistryRpId } from '#lib/core/kernels.ts';
 import { ceremonyOnPage, pageOf, type PageCeremony } from './page-ceremony';
 import { ceremonyOnSignThis } from './signthis-ceremony.svelte';
-import { signThisCeremonyRouteWeb } from '#lib/core/kernels.ts';
+import { ceremonyRouteWebNow } from '#lib/core/kernels.ts';
+import { anyRpHere, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
 import { groupPublicKeyFromSeed, toHex } from './wasm-client';
 
 import type { Assertion as AssertionWire } from '../generated/Assertion';
@@ -67,6 +68,28 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 
 			case 'register_passkey': {
 				walletName = operation.name;
+				// Spec 110 D14, D15: in Recovery mode the key is made in Vela,
+				// for the recovery rpId.
+				const recoveryRp = recoveryRpIdFor(operation);
+				if (recoveryRp !== null) {
+					const registration = await Passkey.register(
+						operation.name,
+						operation.exclude_credential_ids,
+						operation.method,
+						recoveryRp
+					);
+					return {
+						type: 'passkey_registered',
+						registration: {
+							credential_id: registration.credentialId,
+							attestation_object_hex: registration.attestationObjectHex,
+							client_data_json_hex: registration.clientDataJSONHex,
+							authenticator_attachment: registration.authenticatorAttachment,
+							transports: registration.transports
+						},
+						now_iso: nowIso()
+					};
+				}
 				// Spec 110 step 3: a `getvela.app` key is made on SignThis.
 				if (onSignThis(operation)) {
 					const made = await ceremonyOnSignThis(operation, { walletName, signal });
@@ -106,6 +129,19 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 			}
 
 			case 'sign_proof': {
+				// D14, D15: a proof in Recovery mode — the wallet's own call for
+				// the recovery rpId.
+				const recoveryRp = recoveryRpIdFor(operation);
+				if (recoveryRp !== null) {
+					const assertion = await Passkey.sign(
+						challengeFor(operation.purpose),
+						operation.credential_id,
+						operation.transports,
+						operation.method,
+						recoveryRp
+					);
+					return { type: 'proof_signed', assertion: toAssertion(assertion), now_iso: nowIso() };
+				}
 				if (onSignThis(operation)) {
 					return {
 						type: 'proof_signed',
@@ -155,13 +191,36 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				// Spec 102 R3: a proof is filed under the domain of the page it
 				// runs on (a key minted there belongs to that domain, and its
 				// authenticator signs that domain's hash), else the wallet's own.
+				// D15: in Recovery mode the key is the recovery rpId's, and so is
+				// its proof.
+				const recoveryRp = recoveryRpIdFor(operation);
 				const challenge = await Registry.memberChallenge({
-					rpId: trustedSignerRegistryRpId(operation.page ?? null) ?? Passkey.relyingPartyId(),
+					rpId:
+						recoveryRp ??
+						trustedSignerRegistryRpId(operation.page ?? null) ??
+						Passkey.relyingPartyId(),
 					groupPublicKey: operation.group_public_key_hex,
 					publicKey: operation.public_key_hex,
 					attestation: operation.attestation_hex
 				});
 				const { buildMemberProof } = await import('./wasm-client');
+				if (recoveryRp !== null) {
+					const assertion = await Passkey.sign(
+						stripHex(challenge.challenge),
+						operation.credential_id,
+						operation.transports,
+						operation.method,
+						recoveryRp
+					);
+					return {
+						type: 'member_proof_signed',
+						proof: buildMemberProof(
+							assertion.authenticatorDataHex,
+							assertion.clientDataJSONHex,
+							assertion.signatureHex
+						)
+					};
+				}
 				// SignThis builds the challenge from the core's recipe and refuses
 				// to sign unless it is the one fetched here (`expect`).
 				if (onSignThis(operation)) {
@@ -212,6 +271,18 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				return { type: 'legacy_name', name: await Registry.legacyName(operation.credential_id) };
 
 			case 'authenticate_passkey': {
+				// D14, D15: finding an account in Recovery mode — the wallet's own
+				// discovery call for the recovery rpId; the account is then looked
+				// up by its key as always.
+				const recoveryRp = recoveryRpIdFor(operation);
+				if (recoveryRp !== null) {
+					const assertion = await Passkey.authenticate(operation.method, recoveryRp);
+					return {
+						type: 'passkey_authenticated',
+						assertion: toAssertion(assertion),
+						now_iso: nowIso()
+					};
+				}
 				if (onSignThis(operation)) {
 					return {
 						type: 'passkey_authenticated',
@@ -258,7 +329,13 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					// wallet's, or the official page in the Safari package — R8),
 					// else the wallet's own. A member that proves itself live does
 					// so on that page (`publish`, which knows which members sign live).
-					rpId: trustedSignerRegistryRpId(operation.page ?? null) ?? Passkey.relyingPartyId(),
+					// D15: a wallet made or found in Recovery mode is filed under
+					// its rpId (the core names it).
+					rpId:
+						operation.rp_id ??
+						trustedSignerRegistryRpId(operation.page ?? null) ??
+						Passkey.relyingPartyId(),
+					recoveryRpId: operation.rp_id ?? null,
 					page: operation.page ?? null,
 					method: operation.method,
 					metadataHex: operation.metadata_hex,
@@ -351,19 +428,69 @@ async function assertedOnPage(
  * signer (`hasPasskeyOverride`) is not a passkey and stays as it is.
  */
 export function onSignThis(operation: PageCeremony): boolean {
-	if (Passkey.hasPasskeyOverride()) return false;
-	return signThisCeremonyRouteWeb(pageOf(operation), Passkey.relyingPartyId()).type === 'signthis';
+	return ceremonyRoute(operation)?.type === 'signthis';
+}
+
+/**
+ * Spec 110 D14, D15: in Recovery mode every ceremony runs in Vela for its
+ * rpId — finding an account, creating a passkey, and their proofs. The mode
+ * is the one the flow started with, as the machine fixed it and names it on
+ * the operation (`rp_id`) — never the setting as it is now: a change applies
+ * to the next flow. The rpId to name, or `null`.
+ */
+export function recoveryRpIdFor(operation: PageCeremony): string | null {
+	const route = ceremonyRoute(operation);
+	return route?.type === 'recovery' ? route.rp_id : null;
+}
+
+/**
+ * The rpId this shell's ceremonies run under in Recovery mode, `null` when
+ * the mode is off or names an rpId this shell cannot — what a machine is told
+ * before a sign-in or a create (`recovery_known`).
+ */
+export function recoveryRpIdHere(): string | null {
+	if (Passkey.hasPasskeyOverride()) return null;
+	const route = ceremonyRouteWebNow(
+		null,
+		Passkey.relyingPartyId(),
+		recoveryMode.raw(),
+		anyRpHere()
+	);
+	return route.type === 'recovery' ? route.rp_id : null;
+}
+
+/**
+ * The core's route for `operation` here, by the mode its flow started with
+ * (`operation.rp_id`); `null` in the parallel space (its fixture signer is no
+ * passkey).
+ */
+function ceremonyRoute(operation: PageCeremony) {
+	if (Passkey.hasPasskeyOverride()) return null;
+	return ceremonyRouteWebNow(
+		pageOf(operation),
+		Passkey.relyingPartyId(),
+		operation.rp_id ?? null,
+		anyRpHere()
+	);
 }
 
 /**
  * Whether this shell's ceremonies run on SignThis, for the page `page` the
  * machine names (`null` for none) — the same rule as {@link onSignThis}, for
  * the words a screen says about a ceremony ("Confirm in the SignThis window",
- * not "the system prompt").
+ * not "the system prompt"). `recoveryRaw`: the flow's own Recovery mode — a
+ * flow under way passes the one its machine fixed; by default the setting
+ * now, for the flow about to start.
  */
-export function ceremoniesOnSignThis(page: string | null): boolean {
+export function ceremoniesOnSignThis(
+	page: string | null,
+	recoveryRaw: string | null = recoveryMode.raw()
+): boolean {
 	if (Passkey.hasPasskeyOverride()) return false;
-	return signThisCeremonyRouteWeb(page, Passkey.relyingPartyId()).type === 'signthis';
+	return (
+		ceremonyRouteWebNow(page, Passkey.relyingPartyId(), recoveryRaw, anyRpHere()).type ===
+		'signthis'
+	);
 }
 
 /** A sign-in, a proof or a member proof on SignThis, as the machine's `Assertion`. */

@@ -67,6 +67,8 @@
 	import { track } from '#lib/analytics/index.ts';
 	import { analyticsConsent } from '#lib/analytics/consent.svelte.ts';
 	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
+	import SettingsRow from '#lib/settings/ui/SettingsRow.svelte';
+	import { openRecoveryMode, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
 	import {
 		agentSetUp,
 		agentSettings,
@@ -1427,6 +1429,7 @@
 				onprefevent={onPrefEvent}
 				analytics={analyticsRow}
 				security={securitySection}
+				{securityExtra}
 				agent={agentPanel}
 				sites={sitesPanel}
 				onaccountselect={selectAccount}
@@ -1462,6 +1465,7 @@
 				onprefevent={onPrefEvent}
 				analytics={analyticsRow}
 				security={securitySection}
+				{securityExtra}
 				agent={agentPanel}
 				sites={sitesPanel}
 				onaccountselect={selectAccount}
@@ -1557,6 +1561,26 @@
 			}}>{data.multisigMessages.switcher.add}</Button
 		>
 	</div>
+{/snippet}
+
+{#snippet securityExtra()}
+	<!-- Spec 110 D14, D15: Recovery mode — off by default; a tap opens its one
+	     screen (turn on, asked once; turn off, nothing asked). -->
+	{#if data.signingMessages.signthis !== undefined}
+		{@const w = data.signingMessages.signthis}
+		{@const rp = recoveryMode.rpId()}
+		<SettingsRow
+			row={{
+				id: 'recovery-mode',
+				icon: 'shield-check',
+				title: w.modeTitle,
+				subtitle: w.modeRowBody,
+				value: rp === null ? w.modeOff : `${w.modeOn} · ${rp}`,
+				trailing: 'chevron'
+			}}
+			onselect={openRecoveryMode}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet multisigKeys()}

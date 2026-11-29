@@ -81,6 +81,7 @@ fn publish_for(credential_ids: &[&str]) -> PendingPublish {
         group_seed_hex: "5eed".repeat(16),
         group_public_key_hex: "04feed".to_owned(),
         page: None,
+        rp_id: None,
     }
 }
 

@@ -184,6 +184,7 @@
       "keyUnreadableBody": "Ein Sicherheitsschlüssel ist angeschlossen, aber dieser Computer lässt die Wallet ihn nicht lesen. Das ist eine Berechtigungseinstellung und kein Defekt des Schlüssels — installieren Sie unter Linux die FIDO-udev-Regeln Ihrer Distribution (libu2f-udev, oder systemd 252 und neuer, das sie selbst einrichtet), und stecken Sie den Schlüssel danach einmal aus und wieder ein.",
       "keyUnreadableTitle": "Ihr Sicherheitsschlüssel lässt sich nicht öffnen",
       "keysHint": "Die Wallet-Adresse ergibt sich aus diesem Schlüsselsatz — nach dem Erstellen kommt keiner dazu und keiner weg.",
+      "keysOnlyOutside": "Ein Schlüssel für {{domain}} funktioniert nur in Velas Erweiterung oder einer App.",
       "keysLabel": "Hinzugefügt",
       "keysSubtitle": "Jeder einzelne genügt zum Anmelden. Bis zu 7.",
       "keysSubtitleBlocked": "Mit zwei Schlüsseln bleibt dir bei Verlust noch einer.",

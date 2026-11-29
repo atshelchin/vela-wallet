@@ -14,6 +14,7 @@
 //! Pure: the shell reads its store, hands the entries here, and writes back
 //! what [`migrations`] says.
 
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 /// The keys — the record format every shell shares.
@@ -43,6 +44,11 @@ pub mod keys {
     /// R22: "Refuse blind signing" — `on` / `off` (absent: off). See
     /// [`refuse_blind_signing`](super::refuse_blind_signing).
     pub const REFUSE_BLIND_SIGNING: &str = "vela.refuseBlindSigning";
+    /// Spec 110 D14: "Recovery mode" — `on` / `off` (absent: off), a
+    /// setting of this installation for its `getvela.app` accounts (web
+    /// wallet and Chrome extension). See
+    /// [`recovery_mode`](super::recovery_mode).
+    pub const RECOVERY_MODE: &str = "vela.recoveryMode";
 }
 
 /// `system` follows the device; the others pin it.
@@ -216,6 +222,84 @@ pub fn refuse_blind_signing(raw: Option<&str>) -> bool {
 
 /// R22: "Refuse blind signing" is off until the person turns it on.
 pub const REFUSE_BLIND_SIGNING_DEFAULT: bool = false;
+
+/// Spec 110 D14, D15: the person's **Recovery mode**, from the value stored
+/// under [`keys::RECOVERY_MODE`] — the rpId it signs for when it is on,
+/// `None` when it is off. With it on, everything Vela does with a passkey for
+/// that rpId it does itself, without a signing page — every signature, from
+/// the full sheet, for the accounts whose passkeys are under it, and finding
+/// an account, creating a passkey and their proofs
+/// ([`crate::signthis::recovery::signing_route_web_now`],
+/// [`crate::signthis::recovery::ceremony_route_web_now`]).
+///
+/// What is stored is the rpId itself (`getvela.app` unless the person set
+/// another), or `off`. **Off unless it reads exactly as one**: only a domain
+/// name as [`recovery_rp_id`] writes it — lower-case, no scheme, port, path
+/// or space, no trailing dot, two labels at least — turns it on. Absent,
+/// empty, `on`, `true`, `1`, a URL, an address, a JSON object, an upper-case
+/// spelling: off. No malformed or foreign value can open it.
+#[must_use]
+pub fn recovery_mode(raw: Option<&str>) -> Option<String> {
+    let raw = raw?;
+    (recovery_rp_id(raw).as_deref() == Ok(raw)).then(|| raw.to_owned())
+}
+
+/// Why a typed rpId is not one Recovery mode can sign for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RpIdRefusal {
+    /// Nothing typed.
+    Empty,
+    /// A scheme, a port, a path, a query, a user, a space: a domain name and
+    /// nothing else.
+    NotADomain,
+    /// One label only (`localhost`), or an IP address: not a public domain
+    /// a passkey belongs to.
+    NotPublic,
+}
+
+/// Spec 110 D15: the rpId a person typed, as Recovery mode stores it —
+/// trimmed and lower-cased; refused unless it is a domain name and nothing
+/// else (labels of `a-z`, `0-9` and inner `-`, 1–63 characters each, 253 in
+/// all, at least two, the last not all digits).
+///
+/// # Errors
+/// [`RpIdRefusal`].
+pub fn recovery_rp_id(typed: &str) -> Result<String, RpIdRefusal> {
+    let domain = typed.trim().to_ascii_lowercase();
+    if domain.is_empty() {
+        return Err(RpIdRefusal::Empty);
+    }
+    if domain.len() > 253 || domain.ends_with('.') {
+        return Err(RpIdRefusal::NotADomain);
+    }
+    let labels: Vec<&str> = domain.split('.').collect();
+    let label_ok = |label: &&str| {
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    if !labels.iter().all(label_ok) {
+        return Err(RpIdRefusal::NotADomain);
+    }
+    let last_is_number = labels
+        .last()
+        .is_some_and(|last| last.bytes().all(|b| b.is_ascii_digit()));
+    if labels.len() < 2 || last_is_number {
+        return Err(RpIdRefusal::NotPublic);
+    }
+    Ok(domain)
+}
+
+/// Spec 110 D14: Recovery mode is off until the person turns it on.
+pub const RECOVERY_MODE_DEFAULT: bool = false;
+
+/// Spec 110 D15: the rpId Recovery mode signs for unless the person sets
+/// another.
+pub const RECOVERY_RP_ID_DEFAULT: &str = crate::signing_venue::APP_DOMAIN;
 
 // ---------------------------------------------------------------------------
 // Debug mode — the hidden developer switch (spec 091)
@@ -456,6 +540,69 @@ pub fn migrations(entries: &[(String, String)]) -> Vec<(String, Option<String>)>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_mode_is_on_only_for_a_domain_as_stored() {
+        assert_eq!(keys::RECOVERY_MODE, "vela.recoveryMode");
+        const { assert!(!RECOVERY_MODE_DEFAULT) };
+        assert_eq!(RECOVERY_RP_ID_DEFAULT, "getvela.app");
+        assert_eq!(
+            recovery_mode(Some("getvela.app")).as_deref(),
+            Some("getvela.app")
+        );
+        assert_eq!(
+            recovery_mode(Some("sign.example.co.uk")).as_deref(),
+            Some("sign.example.co.uk")
+        );
+        for off in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("on"),
+            Some("true"),
+            Some("1"),
+            Some(" getvela.app"),
+            Some("GetVela.app"),
+            Some("https://getvela.app"),
+            Some("getvela.app:443"),
+            Some("getvela.app/"),
+            Some("getvela.app."),
+            Some("localhost"),
+            Some("127.0.0.1"),
+            Some("{\"rpId\":\"getvela.app\"}"),
+            Some("-bad.example"),
+            Some("a..b"),
+        ] {
+            assert_eq!(recovery_mode(off), None, "{off:?}");
+        }
+    }
+
+    #[test]
+    fn a_typed_rp_id_is_a_domain_and_nothing_else() {
+        assert_eq!(
+            recovery_rp_id("  Example.COM "),
+            Ok("example.com".to_owned())
+        );
+        assert_eq!(
+            recovery_rp_id("xn--bcher-kva.example").as_deref(),
+            Ok("xn--bcher-kva.example")
+        );
+        assert_eq!(recovery_rp_id(" "), Err(RpIdRefusal::Empty));
+        for bad in [
+            "https://example.com",
+            "example.com/x",
+            "example.com:8443",
+            "user@example.com",
+            "exa mple.com",
+            "example.com.",
+            "ex_ample.com",
+        ] {
+            assert_eq!(recovery_rp_id(bad), Err(RpIdRefusal::NotADomain), "{bad}");
+        }
+        for bad in ["localhost", "10.0.0.1"] {
+            assert_eq!(recovery_rp_id(bad), Err(RpIdRefusal::NotPublic), "{bad}");
+        }
+    }
 
     fn entries(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs

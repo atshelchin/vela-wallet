@@ -82,6 +82,8 @@
 		 * found. Absent in the gallery.
 		 */
 		security?: { title: string; row: SwitchRowModel };
+		/** Spec 110 D14: the Security panel's second row — Recovery mode (web only). */
+		securityExtra?: import('svelte').Snippet;
 		/**
 		 * Spec 103: Settings → AI agent, with its live state — web only, so the
 		 * route adds its nav entry. Absent in the gallery.
@@ -136,6 +138,7 @@
 		onprefevent,
 		analytics,
 		security,
+		securityExtra,
 		agent,
 		sites,
 		onchainselect,
@@ -569,6 +572,7 @@
 					row={security.row}
 					onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
 				/>
+				{#if securityExtra}{@render securityExtra()}{/if}
 			{:else if page === 'privacy' && analytics !== undefined}
 				<SwitchRow row={analytics} onchange={(on) => onprefevent?.({ kind: 'analytics', on })} />
 			{:else if page === 'sites' && sites !== undefined}

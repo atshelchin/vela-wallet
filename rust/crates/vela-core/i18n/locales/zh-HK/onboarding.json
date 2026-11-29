@@ -184,6 +184,7 @@
       "keyUnreadableBody": "安全密鑰已插入，但這部電腦不允許錢包讀取它。這是權限設定問題，密鑰本身並無損壞——在 Linux 上，請安裝發行版的 FIDO udev 規則（libu2f-udev；systemd 252 或以上會自動處理），然後拔出密鑰再重新插入。",
       "keyUnreadableTitle": "無法開啟你的安全密鑰",
       "keysHint": "錢包地址由這組密鑰決定，建立後便無法增減。",
+      "keysOnlyOutside": "{{domain}} 的密鑰只能在 Vela 擴充功能或 App 中使用。",
       "keysLabel": "已新增",
       "keysSubtitle": "任何一個均可獨立登入，最多 7 個。",
       "keysSubtitleBlocked": "有兩個密鑰，即使遺失一個，另一個仍可登入。",

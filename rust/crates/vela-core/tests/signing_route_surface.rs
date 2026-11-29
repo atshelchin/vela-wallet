@@ -287,6 +287,7 @@ fn signing_in_on_safari_runs_on_a_page() {
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Hybrid,
             page: Some(OFFICIAL.to_owned()),
+            rp_id: None,
         }]
     );
     assert_eq!(
@@ -297,6 +298,7 @@ fn signing_in_on_safari_runs_on_a_page() {
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Hybrid,
             page: Some("http://localhost:8140/".to_owned()),
+            rp_id: None,
         }]
     );
     for on in [None, Some(SigningSurface::Standard)] {
@@ -305,6 +307,7 @@ fn signing_in_on_safari_runs_on_a_page() {
             vec![ShellOperation::AuthenticatePasskey {
                 method: KeyMethod::Hybrid,
                 page: None,
+                rp_id: None,
             }],
             "{on:?}"
         );

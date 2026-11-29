@@ -69,6 +69,7 @@
 	} from '#lib/agent/advice.svelte.ts';
 	import { adviceCard } from '#lib/agent/advisor.ts';
 	import ReviewTech from './ReviewTech.svelte';
+	import AgentAdviceCard from '#lib/signing/ui/AgentAdviceCard.svelte';
 	import MemberChangeRule from './MemberChangeRule.svelte';
 	import { names } from '../core/names.svelte';
 	import {
@@ -156,15 +157,10 @@
 	import {
 		inRecoveryHere,
 		prepareSignThisFor,
-		recoveryOfferedHere,
+		reminderHere,
 		signsOnSignThis
 	} from '#lib/signing/signthis-route.ts';
-	import {
-		chooseRecovery,
-		forgetRecoveryChoice,
-		recoveryOnlyFor,
-		signThisRecovery
-	} from '#lib/signing/signthis-recovery.svelte.ts';
+	import { openRecoveryMode, signThisBack } from '#lib/signing/signthis-recovery.svelte.ts';
 
 	interface Props {
 		m: MultisigMessages;
@@ -521,6 +517,17 @@
 	 * the review knows of it ("First time sending here").
 	 */
 	const drawnParties = $derived(partyAddresses(readingBlocks(fullReview, readingCtx)));
+	/**
+	 * Spec 110: the reading's addresses nobody has named, which the short
+	 * sheet draws once (short) — whole, under "Details", by their row's label.
+	 */
+	const wholeParties = $derived(
+		readingBlocks(fullReview, readingCtx).flatMap((b) =>
+			b.kind === 'party' && b.address && b.address === b.name
+				? [{ label: b.label, address: b.address }]
+				: []
+		)
+	);
 	const partyBadges = $derived(recipientBadges(fullReview, reviewContext));
 	const partyNames = $derived(recipientNames(fullReview, reviewContext));
 	const tech = $derived(fullReview ? reviewTech(fullReview, reviewContext) : null);
@@ -549,7 +556,8 @@
 		return !!actor && !!m.signthis && signsOnSignThis(actor.address, 'vela_multisigApprove');
 	}
 	$effect(() => {
-		if (onSignThisHere())
+		// D14: in Recovery mode the deployment is still tried, to say when it is back.
+		if (onSignThisHere() || inRecovery())
 			untrack(() => void prepareSignThisFor(actor?.address, 'vela_multisigApprove'));
 	});
 	function signThisShut(): boolean {
@@ -559,26 +567,13 @@
 	function openPage(requests = 1): boolean {
 		return !onSignThisHere() || openSignThisInPress(undefined, requests);
 	}
-	/**
-	 * Spec 110 D3: recovery, chosen on this sheet for this transaction — and
-	 * gone with the sheet, or when it shows another.
-	 */
-	const recoveryKey = $derived(`proposal:${item?.safeTxHash ?? 'draft'}`);
-	$effect(() => {
-		const key = recoveryKey;
-		// This sheet on screen: no other sheet's choice carries into it.
-		untrack(() => recoveryOnlyFor(key));
-		return () => forgetRecoveryChoice(key);
-	});
-	/** The core offers recovery here: what the last try found, or none. */
-	function recoveryOffer(): 'unreachable' | 'not_accepted' | 'slow' | null {
-		if (!onSignThisHere() || signThisDoor.phase !== 'failed') return null;
-		if (signThisDoor.failure === 'blocked') return null;
-		if (!recoveryOfferedHere(actor?.address, 'vela_multisigApprove')) return null;
-		const standing = signThisRecovery.standing;
-		return standing?.state === 'open' ? standing.failed : null;
+	/** D14: the reminder of Recovery mode is due here (the core's rule). */
+	function reminderDue(): boolean {
+		if (!onSignThisHere() || signThisDoor.phase !== 'failed') return false;
+		if (signThisDoor.failure === 'blocked') return false;
+		return reminderHere(actor?.address, 'vela_multisigApprove');
 	}
-	/** The person chose recovery here and the core gives it: signed in Vela, said so. */
+	/** D14: Recovery mode is on for the member acting here: signed in Vela, said so. */
 	function inRecovery(): boolean {
 		return !!actor && !!m.signthis && inRecoveryHere(actor.address, 'vela_multisigApprove');
 	}
@@ -1343,6 +1338,23 @@
 	const partOf = (list: readonly string[] | undefined): string[] =>
 		(list ?? []).filter((o) => missingOwners.some((x) => sameAddress(x, o)));
 	const outside = $derived(partOf(machineSigners?.outside));
+	/**
+	 * Spec 110 ("A multisig proposal's sheet follows the same rule"): what the
+	 * proposal does, who proposed it, the approvals, the verdict, the
+	 * warnings, the choices and the button — and its number, its hash, the
+	 * hashes signed and the technical rows behind one closed line, "Details".
+	 * Whole, as before, for a member whose key is outside SignThis (the person
+	 * here signs with their own wallet: they compare the hashes that device
+	 * shows) — no member here and one outside, or "Sign with another wallet"
+	 * pressed — and in Recovery mode, where signing stays in Vela.
+	 */
+	let signingOutside = $state(false);
+	const fullSheet = $derived(inRecovery() || signingOutside || (!actor && outside.length > 0));
+	/**
+	 * Spec 110: asking the others is the next thing to do here — this member
+	 * has approved (or no member is here) — or the whole sheet is shown.
+	 */
+	const inviteNext = $derived(fullSheet || !actor || actorApproved);
 	/** Vela members elsewhere still to approve: they approve in Vela, from the link. */
 	const elsewhere = $derived(partOf(machineSigners?.in_vela));
 	/** Members nothing says how they sign yet: either way, said once (r7-8). */
@@ -1397,6 +1409,8 @@
 
 	async function onExternal() {
 		if (!item) return;
+		// The person signs with a key outside SignThis: the hashes open.
+		signingOutside = true;
 		// The machine's gate, then the outside member's wallet over a live
 		// session (`Notice::OutsideSign`); its verified answer goes through the
 		// machine's outbox (a link's read-only proposal too).
@@ -1710,41 +1724,34 @@
 
 {#snippet signThisLine()}
 	{#if m.signthis && inRecovery()}
-		<!-- Spec 110 D3: signed in Vela itself, not in SignThis — said plainly. -->
+		<!-- Spec 110 D14: signed in Vela itself, not in SignThis — said plainly;
+		     when SignThis is back, that the mode can be turned off. -->
 		<p class="recovery-on" role="status" data-testid="signing-recovery-on">
 			{m.signthis.recoveryOn}
 		</p>
+		{#if signThisBack()}
+			<p class="recovery-on" data-testid="signing-recovery-back">
+				{m.signthis.modeBack}
+				<button type="button" class="text-button link-ink" onclick={openRecoveryMode}
+					>{m.signthis.modeTitle}</button
+				>
+			</p>
+		{/if}
 	{:else if onSignThisHere() && m.signthis && signThisDoor.phase !== 'ready'}
 		<!-- Spec 110 step 3: the signing page's check — out, or failed: then
 		     what failed, and the way to check again. A page that failed it is
 		     never opened. -->
 		{#if signThisDoor.phase === 'failed'}
 			<div class="signthis-door" role="alert" data-testid="signthis-door-failed">
-				{#if recoveryOffer() !== null}
-					<!-- Spec 110 D3: the core says no accepted SignThis can be had. -->
-					<p data-testid="signthis-recovery-line">
-						{recoveryOffer() === 'not_accepted'
-							? m.signthis.recoveryNotAccepted
-							: m.signthis.recoveryDown}
-					</p>
-					<p class="what">{m.signthis.recoveryWhat}</p>
-					<Button
-						variant="primary"
-						shape="rounded"
-						testid="signthis-recovery-use"
-						onclick={() => chooseRecovery(recoveryKey)}>{m.signthis.recoveryUse}</Button
-					>
-				{:else}
-					<p>
-						{signThisDoor.failure === 'not_accepted'
-							? m.signthis.notAccepted
-							: signThisDoor.failure === 'slow'
-								? m.signthis.slow
-								: signThisDoor.failure === 'blocked'
-									? m.signthis.blocked
-									: m.signthis.unreachable}
-					</p>
-				{/if}
+				<p>
+					{signThisDoor.failure === 'not_accepted'
+						? m.signthis.notAccepted
+						: signThisDoor.failure === 'slow'
+							? m.signthis.slow
+							: signThisDoor.failure === 'blocked'
+								? m.signthis.blocked
+								: m.signthis.unreachable}
+				</p>
 				<Button
 					variant="secondary"
 					shape="rounded"
@@ -1752,6 +1759,17 @@
 					onclick={() => void prepareSignThisFor(actor?.address, 'vela_multisigApprove', true)}
 					>{m.signthis.retry}</Button
 				>
+				{#if reminderDue()}
+					<!-- Spec 110 D14: SignThis has really failed — one line, and the
+					     way to the Recovery mode setting. -->
+					<p class="what" data-testid="signthis-recovery-reminder">{m.signthis.reminder}</p>
+					<Button
+						variant="secondary"
+						shape="rounded"
+						testid="signthis-recovery-open"
+						onclick={openRecoveryMode}>{m.signthis.modeTitle}</Button
+					>
+				{/if}
 			</div>
 		{:else}
 			<p class="fine" role="status">{m.signthis.checking}</p>
@@ -1824,7 +1842,11 @@
 				<!-- r5reg-15: a call read by the signing sheet's machines heads itself
 				     ("Send −0.05 USDC"): its verb is not said twice above it. S4 (r7): nor
 				     is a lone member change, which its own list names ("Add Carol (…)"). -->
-				<p class="title">{shownTitle || '…'}</p>
+				<p class="title">
+					{shownTitle || '…'}{#if !fullSheet}<span class="title-network">
+							· {chainName(chainId)}</span
+						>{/if}
+				</p>
 			{/if}
 			{#if recipient && !(loneCall && item.review.action?.kind === 'transfer')}
 				<!-- A transfer read by the signing sheet's machines names its own recipient (§3.6). -->
@@ -1864,6 +1886,8 @@
 				nativeSymbol={nativeSymbol(chainId)}
 				badges={partyBadges}
 				names={partyNames}
+				compact={!fullSheet}
+				network={fullSheet ? undefined : chainName(chainId)}
 			/>
 			{#if lines.length > 0 && !reading}
 				<ul class="lines">
@@ -1893,13 +1917,46 @@
 			/>
 			<!-- §3.6: the state-diff guard, who each leg reaches, what moves — the signing sheet's blocks. -->
 			<div class="review-checks" data-testid="review-checks">
-				<BlockList blocks={checks} />
+				<BlockList blocks={checks} compact={!fullSheet} />
 			</div>
+			{#if fullSheet}
+				<!-- The short sheet says the network in its first line (spec 110). -->
+				<dl class="facts">
+					<div>
+						<dt>{m.action.network}</dt>
+						<dd>{chainName(chainId)}</dd>
+					</div>
+				</dl>
+			{/if}
+			{#if item.review.action?.kind === 'rename'}
+				<!-- A rename runs on the registry's chain, where only the Safe itself
+				     can call it; it never deploys it there (owner, 2026-10-29). -->
+				<p class="fine" data-testid="rename-where">
+					{fillTemplate(m.proposal.renameRuns, { network: chainName(chainId) })}
+				</p>
+				{#if item.renameUndeployed}
+					<p class="warn" role="alert" data-testid="rename-undeployed">
+						{fillTemplate(m.proposal.renameUndeployed, { network: chainName(chainId) })}
+					</p>
+				{/if}
+			{/if}
+		</header>
+
+		{#if fullReview && tech && adviceModel}
+			<!-- The AI agent's opinion stays in sight: it is a verdict, not a detail. -->
+			<AgentAdviceCard card={adviceModel} />
+		{/if}
+
+		{#snippet detailsBody()}
 			<dl class="facts">
-				<div>
-					<dt>{m.action.network}</dt>
-					<dd>{chainName(chainId)}</dd>
-				</div>
+				{#if !fullSheet}
+					{#each wholeParties as party (party.label + party.address)}
+						<div class="party-row" data-testid="details-party">
+							<dt>{party.label}</dt>
+							<dd class="mono">{party.address}</dd>
+						</div>
+					{/each}
+				{/if}
 				<div>
 					<dt>{m.action.number}</dt>
 					<!-- r4D-13: "#0", "Nr. 0": a number, never "Transaction # 0", a count. -->
@@ -1925,18 +1982,6 @@
 					</dd>
 				</div>
 			</dl>
-			{#if item.review.action?.kind === 'rename'}
-				<!-- A rename runs on the registry's chain, where only the Safe itself
-				     can call it; it never deploys it there (owner, 2026-10-29). -->
-				<p class="fine" data-testid="rename-where">
-					{fillTemplate(m.proposal.renameRuns, { network: chainName(chainId) })}
-				</p>
-				{#if item.renameUndeployed}
-					<p class="warn" role="alert" data-testid="rename-undeployed">
-						{fillTemplate(m.proposal.renameUndeployed, { network: chainName(chainId) })}
-					</p>
-				{/if}
-			{/if}
 			{#if item.review.action?.kind === 'call' && item.review.action.data !== '0x'}
 				<!-- What the call carries, as it will be signed: every member can read it. -->
 				<details class="data">
@@ -1952,16 +1997,23 @@
 					{/each}
 				</details>
 			{/if}
-		</header>
-
-		{#if fullReview && tech}
-			<ReviewTech
-				{m}
-				review={fullReview}
-				{tech}
-				advice={adviceModel}
-				executed={item.status === 'done'}
-			/>
+			{#if fullReview && tech}
+				<ReviewTech
+					{m}
+					review={fullReview}
+					{tech}
+					advice={null}
+					executed={item.status === 'done'}
+				/>
+			{/if}
+		{/snippet}
+		{#if fullSheet}
+			{@render detailsBody()}
+		{:else}
+			<details class="more" data-testid="proposal-details">
+				<summary>{m.proposal.details}</summary>
+				<div class="more-body">{@render detailsBody()}</div>
+			</details>
 		{/if}
 
 		{#if gate.kind === 'refused'}
@@ -2573,8 +2625,24 @@
 
 		<!-- Only while approvals are missing: not once it is being executed, and
 		     never for a transaction nobody can sign (r11-4). -->
+		{#snippet inviteLine(body: import('svelte').Snippet, title: string, testid: string)}
+			<!-- Spec 110: the invite, whole when it is the next thing to do here (this
+			     member has approved, or no member is here); otherwise one line that
+			     opens it. -->
+			{#if inviteNext}
+				{@render body()}
+			{:else}
+				<details class="more invite-more" data-testid={testid}>
+					<summary>{title}</summary>
+					<div class="more-body">{@render body()}</div>
+				</details>
+			{/if}
+		{/snippet}
 		{#if !drafting && !nobodySigns && item.status !== 'done' && phase.kind !== 'sent' && phase.kind !== 'ended' && shownApproved < item.threshold && (velaMissing.length > 0 || (outside.length === 0 && contractMissing.length === 0))}
-			<section class="invite">
+			{@render inviteLine(velaInvite, m.proposal.invite, 'invite-more')}
+		{/if}
+		{#snippet velaInvite()}
+			<section class="invite" data-testid="vela-invite">
 				<h3>{m.proposal.invite}</h3>
 				<p class="fine">{m.proposal.inviteHint}</p>
 				{#if elsewhere.length > 0}
@@ -2617,9 +2685,12 @@
 					{/if}
 				</div>
 			</section>
-		{/if}
+		{/snippet}
 
 		{#if !drafting && !nobodySigns && item.status !== 'done' && phase.kind !== 'sent' && phase.kind !== 'ended' && shownApproved < item.threshold && outsideLink}
+			{@render inviteLine(outsideInvite, m.external.outsideLinkTitle, 'outside-invite-more')}
+		{/if}
+		{#snippet outsideInvite()}
 			<!-- r4C-13: an outside member's own link: it signs from the connect page alone. -->
 			<section class="invite" data-testid="outside-invite">
 				<h3>{m.external.outsideLinkTitle}</h3>
@@ -2638,7 +2709,7 @@
 					</Button>
 				</div>
 			</section>
-		{/if}
+		{/snippet}
 
 		<!-- Any member here may withdraw it, the proposer included, approved or not. -->
 		{#if !drafting && !readOnly && item.status !== 'done' && item.review.action?.kind !== 'cancel' && !item.cancelledBy && rejecter && phase.kind !== 'sent' && phase.kind !== 'ended' && !(phase.kind === 'busy' && phase.what === 'execute')}
@@ -2795,6 +2866,21 @@
 		display: flex;
 		justify-content: space-between;
 		gap: var(--space-md);
+	}
+
+	/* An address whole, under "Details": its label above it, the address wrapping. */
+	.facts div.party-row {
+		flex-direction: column;
+		gap: var(--space-2xs, 2px);
+	}
+	.party-row dd {
+		overflow-wrap: anywhere;
+		font-size: calc(var(--text-xs) * var(--text-scale, 1));
+	}
+
+	.title-network {
+		font-weight: var(--weight-regular, 400);
+		color: var(--color-fg-muted);
 	}
 
 	dt {
@@ -3192,6 +3278,22 @@
 	}
 	.signthis-door p.what {
 		color: var(--color-fg-muted);
+	}
+	/* Spec 110: the one closed line the record's details sit behind. */
+	.more {
+		margin-block: var(--space-md);
+	}
+	.more > summary {
+		cursor: pointer;
+		padding-block: var(--space-sm);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+	}
+	.more-body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+		padding-top: var(--space-sm);
 	}
 	.recovery-on {
 		margin: 0 0 var(--space-md);

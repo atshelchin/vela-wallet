@@ -8,17 +8,12 @@
 	} from '#lib/signing/signthis-handoff.svelte.ts';
 	import {
 		prepareSignThisFor,
-		recoveryOfferedHere,
+		reminderHere,
 		routeHere,
 		signsOnSignThis
 	} from '#lib/signing/signthis-route.ts';
 	import { notHere } from '#lib/signing/account-not-here.svelte.ts';
-	import {
-		chooseRecovery,
-		forgetRecoveryChoice,
-		recoveryOnlyFor,
-		signThisRecovery
-	} from '#lib/signing/signthis-recovery.svelte.ts';
+	import { openRecoveryMode, signThisBack } from '#lib/signing/signthis-recovery.svelte.ts';
 	import { loadAccounts as storedAccounts } from '#lib/onboarding/core/storage.ts';
 	import SignThisExtensionOffer from '#lib/signing/ui/SignThisExtensionOffer.svelte';
 	import { accountName } from '#lib/multisig/core/account-name.ts';
@@ -1291,9 +1286,8 @@
 						(sendSignsOnSignThis() && signThisDoor.phase !== 'ready'),
 					// Spec 110 step 3: the signing page's check, asked again.
 					signThisRetry: () => checkSendPage(true),
-					// Spec 110 D3: the person takes the recovery the core offers,
-					// for this confirm alone.
-					signThisRecovery: () => chooseRecovery('send'),
+					// Spec 110 D14: the way to the Recovery mode setting.
+					signThisRecovery: openRecoveryMode,
 					confirmBusy:
 						sendView.sending ||
 						sendView.tx_status === 'preparing' ||
@@ -1558,12 +1552,11 @@
 		if (signer) void prepareSignThisFor(signer.address, signer.method, again);
 	}
 	/**
-	 * Spec 110 D3: who signs this send in recovery — the person chose it on
-	 * this confirm and the core gives it (`routeHere` → `recovery`) — or none.
+	 * Spec 110 D14: who signs this send in Recovery mode — the core's route for
+	 * the account (or, for a multisig, a member here) is `recovery` — or none.
 	 */
 	function sendRecoverySigner(): { address: string; method: string } | null {
 		if (!sendView || sendView.stage !== 'confirm' || !identity) return null;
-		void signThisRecovery.version;
 		try {
 			if (!sendView.multisig) {
 				const own = storedAccounts().find(
@@ -1582,19 +1575,17 @@
 		}
 	}
 	const sendInRecovery = $derived(sendRecoverySigner() !== null);
-	/** The core offers recovery on this confirm: what the last try found, or none. */
-	const sendRecoveryOffer = $derived.by((): 'unreachable' | 'not_accepted' | 'slow' | null => {
+	/** D14: the reminder of Recovery mode is due on this confirm (the core's rule). */
+	const sendReminder = $derived.by((): boolean => {
 		const signer = sendOnSignThis ? sendSigner() : null;
-		if (signer === null || signThisDoor.phase !== 'failed') return null;
-		if (signThisDoor.failure === 'blocked') return null;
-		if (!recoveryOfferedHere(signer.address, signer.method)) return null;
-		const standing = signThisRecovery.standing;
-		return standing?.state === 'open' ? standing.failed : null;
+		if (signer === null || signThisDoor.phase !== 'failed') return false;
+		if (signThisDoor.failure === 'blocked') return false;
+		return reminderHere(signer.address, signer.method);
 	});
-	// D3: the choice is this confirm's: it goes when the confirm does.
+	// D14: in Recovery mode the deployment is still tried, to say when it is back.
 	$effect(() => {
-		const onConfirm = sendView?.stage === 'confirm';
-		untrack(() => (onConfirm ? recoveryOnlyFor('send') : forgetRecoveryChoice('send')));
+		const signer = sendRecoverySigner();
+		if (signer) untrack(() => void prepareSignThisFor(signer.address, signer.method));
 	});
 	$effect(() => {
 		if (sendOnSignThis) untrack(() => checkSendPage());
@@ -1621,11 +1612,12 @@
 									failure: signThisDoor.failure,
 									refusal: signThisSession.lastRefusal,
 									notice: signThisDoor.notice,
-									recovery: sendRecoveryOffer
+									reminder: sendReminder
 								}
 							}
 						: {}),
 					recoveryOn: sendInRecovery,
+					signThisBack: sendInRecovery && signThisBack(),
 					accountNotHere: sendView.tx_error != null && notHere(identity.address),
 					fee: feeInForce,
 					m: data.flowMessages,

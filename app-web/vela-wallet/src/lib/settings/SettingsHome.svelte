@@ -112,6 +112,8 @@
 		 * found. Absent in the gallery.
 		 */
 		security?: { title: string; row: SwitchRowModel };
+		/** Spec 110 D14: the Security section's second row — Recovery mode (web only). */
+		securityExtra?: import('svelte').Snippet;
 		/**
 		 * Spec 103: Settings → AI agent, with its live state — web only, so the
 		 * route adds the row that opens it. Absent in the gallery.
@@ -174,6 +176,7 @@
 		onprefevent,
 		analytics,
 		security,
+		securityExtra,
 		agent,
 		sites,
 		onaccountselect,
@@ -497,6 +500,7 @@
 								divider={false}
 								onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
 							/>
+							{#if securityExtra}{@render securityExtra()}{/if}
 						{/if}
 						{#if section.label === undefined && index > 0}
 							<!-- A group with no heading still starts a group: without the

@@ -319,6 +319,11 @@ export interface MultisigMessages {
 		 */
 		feeRose: string;
 		/**
+		 * Spec 110: the one closed line the proposal's hashes, its number and
+		 * the technical rows sit behind ("Details").
+		 */
+		details: string;
+		/**
 		 * r18-5: the mark under the fee line while a press is out on it — the
 		 * figure on screen is the one being signed, fixed until the passkey's
 		 * confirm or cancel.
@@ -1253,6 +1258,7 @@ export const MULTISIG_SHAPE: MultisigMessages = {
 		uncheckedReason: '',
 		feeLine: '',
 		feeRose: '',
+		details: '',
 		feeSigning: '',
 		feeChecking: '',
 		feeUnpriced: '',

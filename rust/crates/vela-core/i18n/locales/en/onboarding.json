@@ -184,6 +184,7 @@
       "keyUnreadableBody": "A security key is plugged in, but this computer will not let the wallet read it. That is a permissions setting rather than a fault in the key — on Linux, install your distribution's FIDO udev rules (libu2f-udev, or systemd 252 and later, which sets them up itself), then unplug the key and plug it in again.",
       "keyUnreadableTitle": "Your security key can't be opened",
       "keysHint": "The wallet address is decided by this set of keys — none can be added or removed after creation.",
+      "keysOnlyOutside": "A key for {{domain}} works only in Vela's extension or an app.",
       "keysLabel": "Added",
       "keysSubtitle": "Any one of them can sign in on its own. Up to 7.",
       "keysSubtitleBlocked": "With two keys, losing one still leaves you a way in.",

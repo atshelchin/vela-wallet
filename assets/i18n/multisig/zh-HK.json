@@ -210,7 +210,8 @@
      "linkChain": "無法連接 {{network}}，打不開這筆交易。",
      "linkService": "無法連接多簽服務，找不到這筆交易。",
      "linkBoth": "無法連接 {{network}} 和多簽服務，打不開這筆交易。請檢查網絡連線。"
-    }
+    },
+    "details": "詳情"
    },
    "send": {
     "propose": "發起並批准",

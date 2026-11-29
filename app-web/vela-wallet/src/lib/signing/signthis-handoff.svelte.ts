@@ -51,14 +51,15 @@
  * the core takes the answer only from that deployment (`channel` on the kept
  * request: an answer from the other one is `wrong_origin`).
  *
- * **Recovery** (spec 110 D3, `signthis-recovery.svelte.ts`): every try of
- * the web page's check is reported to the core as what it saw — the hash or
- * nothing, whether the fetch ended, whether another host the wallet already
- * talks to answered, what the SignThis extension served — and a failed check
- * is tried again by itself a few times, {@link RETRY_MS} apart, so that a
- * deployment that truly cannot serve is seen as one. Whether recovery may be
- * offered is the core's ruling on those tries; nothing here falls back to the
- * wallet's own passkey call.
+ * **The reminder of Recovery mode** (spec 110 D14, `signthis-recovery.svelte.ts`):
+ * every try of the web page's check is reported to the core as what it saw —
+ * the hash or nothing, whether the fetch ended, whether another host the
+ * wallet already talks to answered, what the SignThis extension served — and
+ * a failed check is tried again by itself a few times, {@link RETRY_MS}
+ * apart, so that a deployment that truly cannot serve is seen as one. Whether
+ * the sheet may remind the person of the setting is the core's ruling on
+ * those tries. Nothing here falls back to the wallet's own passkey call, and
+ * nothing here turns Recovery mode on or off.
  */
 import type { IntegrityLine } from '#lib/core/generated/IntegrityLine.ts';
 import type { KeyLabel } from '#lib/core/generated/KeyLabel.ts';
@@ -76,7 +77,7 @@ import {
 	READY_MS,
 	type HandoffKind
 } from './page-handoff.svelte';
-import { probeOtherHost, recoveryChosen, reportTry } from './signthis-recovery.svelte';
+import { probeOtherHost, reportTry } from './signthis-recovery.svelte';
 
 /**
  * How long the page has to answer once it has the request: long enough to
@@ -116,7 +117,7 @@ export interface SignThisDeps {
 	randomHex: (n: number) => string;
 	/**
 	 * Spec 110 D3: did a host the wallet already talks to answer just now?
-	 * Absent: no — and then no failed try counts toward recovery.
+	 * Absent: no — and then no failed try counts toward the reminder.
 	 */
 	probe?: () => Promise<boolean>;
 	setInterval?: (fn: () => void, ms: number) => unknown;
@@ -467,7 +468,7 @@ export function prepareSignThis(
  * Spec 110 D3: a check that failed is tried again by itself, {@link RETRY_MS}
  * later, while this run of tries has some left and nothing newer started —
  * so that the core sees a deployment that cannot serve, not one failure. Not
- * once the person chose recovery: their sheet is no longer waiting on it.
+ * when it is no longer the door's run (a newer check began).
  * A blocked window is not a failed check, and is not tried again.
  */
 function retryLater(deps: SignThisDeps, generation: number): void {
@@ -478,7 +479,7 @@ function retryLater(deps: SignThisDeps, generation: number): void {
 	door.retry = timersOf(deps).later(() => {
 		door.retry = null;
 		if (generation !== door.generation || door.phase !== 'failed') return;
-		if (door.failure === 'blocked' || recoveryChosen()) return;
+		if (door.failure === 'blocked') return;
 		void prepareSignThis(deps, true, { channel: door.asked, auto: true });
 	}, RETRY_MS);
 }

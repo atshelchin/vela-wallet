@@ -185,11 +185,15 @@ function hintsFor(method: KeyMethod | null | undefined): { hints?: string[] } {
 	return hints ? { hints } : {};
 }
 
-/** `navigator.credentials.create()`, on the authenticator `method` names. */
+/**
+ * `navigator.credentials.create()`, on the authenticator `method` names, for
+ * `rpId` (spec 110 D15: Recovery mode's rpId) or the wallet's own.
+ */
 export async function register(
 	name: string,
 	excludeCredentialIds: string[],
-	method?: KeyMethod
+	method?: KeyMethod,
+	rpId?: string
 ): Promise<Registration> {
 	assertSupported();
 	const { attachment } = methodRouting(method);
@@ -200,7 +204,7 @@ export async function register(
 		const credential = (await navigator.credentials.create({
 			signal: controller.signal,
 			publicKey: {
-				rp: { id: relyingPartyId(), name: 'Vela Wallet' },
+				rp: { id: rpId ?? relyingPartyId(), name: 'Vela Wallet' },
 				user: {
 					id: new TextEncoder().encode(encodeUserHandle(name)),
 					name,
@@ -365,7 +369,15 @@ function watchForDeadSelector(controller: AbortController): () => void {
  * `navigator.credentials.get()` with no credential named — "who are you?" —
  * looking where `method` says.
  */
-export async function authenticate(method?: KeyMethod): Promise<Assertion> {
+export async function authenticate(
+	method?: KeyMethod,
+	/**
+	 * Spec 110 D15: the relying party to name in Recovery mode — the
+	 * setting's, which Vela's Chrome extension may name for any domain.
+	 * Absent: this shell's own ({@link relyingPartyId}).
+	 */
+	rpId?: string
+): Promise<Assertion> {
 	assertSupported();
 	const controller = new AbortController();
 	const stopWatching = watchForDeadSelector(controller);
@@ -373,7 +385,7 @@ export async function authenticate(method?: KeyMethod): Promise<Assertion> {
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: crypto.getRandomValues(new Uint8Array(32)),
-				rpId: relyingPartyId(),
+				rpId: rpId ?? relyingPartyId(),
 				userVerification: 'required',
 				...hintsFor(method)
 			},
@@ -473,14 +485,21 @@ export function cancelSign(): void {
  */
 export function signWithAny(
 	challengeHex: string,
-	credentials: { id: string; transports?: string }[]
+	credentials: { id: string; transports?: string }[],
+	/**
+	 * Spec 110 D15: the relying party to name in Recovery mode — the
+	 * setting's, which Vela's Chrome extension may name for any domain.
+	 * Absent: this shell's own ({@link relyingPartyId}).
+	 */
+	rpId?: string
 ): Promise<Assertion> {
-	return ceremony(() => signWithAnyOnce(challengeHex, credentials));
+	return ceremony(() => signWithAnyOnce(challengeHex, credentials, rpId));
 }
 
 async function signWithAnyOnce(
 	challengeHex: string,
-	credentials: { id: string; transports?: string }[]
+	credentials: { id: string; transports?: string }[],
+	rpId: string | undefined
 ): Promise<Assertion> {
 	if (override)
 		return override.sign(
@@ -496,7 +515,7 @@ async function signWithAnyOnce(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: hexToBytes(challengeHex) as BufferSource,
-				rpId: relyingPartyId(),
+				rpId: rpId ?? relyingPartyId(),
 				userVerification: 'required',
 				timeout: SIGN_TIMEOUT_MS,
 				...(credentials.length > 0
@@ -543,16 +562,23 @@ export function sign(
 	 */
 	transports = '',
 	/** Where to look first: the method the key was minted, found or signed in over. */
-	method?: KeyMethod
+	method?: KeyMethod,
+	/**
+	 * Spec 110 D15: the relying party to name in Recovery mode — the
+	 * setting's, which Vela's Chrome extension may name for any domain.
+	 * Absent: this shell's own ({@link relyingPartyId}).
+	 */
+	rpId?: string
 ): Promise<Assertion> {
-	return ceremony(() => signOnce(challengeHex, credentialId, transports, method));
+	return ceremony(() => signOnce(challengeHex, credentialId, transports, method, rpId));
 }
 
 async function signOnce(
 	challengeHex: string,
 	credentialId: string,
 	transports: string,
-	method: KeyMethod | undefined
+	method: KeyMethod | undefined,
+	rpId: string | undefined
 ): Promise<Assertion> {
 	if (override) return override.sign(challengeHex, [credentialId]);
 	assertSupported();
@@ -569,7 +595,7 @@ async function signOnce(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: hexToBytes(challengeHex) as BufferSource,
-				rpId: relyingPartyId(),
+				rpId: rpId ?? relyingPartyId(),
 				userVerification: 'required',
 				timeout: SIGN_TIMEOUT_MS,
 				...hintsFor(method),

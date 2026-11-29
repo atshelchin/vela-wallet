@@ -34,12 +34,13 @@
  *   window the confirm's press opened (`signthis-handoff.svelte.ts`), and
  *   the answer the core accepts (`signThisAccept`). No card, and no
  *   fallback to the wallet's own passkey;
- * - `recovery` — spec 110 D3, and only where the core gives it
- *   (`signingRouteWebNow`): the person chose recovery on the sheet, and the
- *   core's tries of the deployment say no accepted SignThis can be had. The
- *   deployment is tried once more first — the core checks on every request
- *   — and only if it still cannot be had is the wallet's own passkey asked,
- *   after its own full sheet;
+ * - `recovery` — spec 110 D14, D15, and only where the core gives it
+ *   (`signingRouteWebNow`): the person turned Recovery mode on, for the rpId
+ *   the account's passkeys are under. The wallet's own passkey call names
+ *   that rpId (the route's `rp_id`), after the wallet's own full sheet, and
+ *   its answer is taken only as the core takes it (`recoveryAccept`: that
+ *   rpId's hash, this page's origin, the digest, the user verified, one of
+ *   the account's keys);
  * - `blocked` — nothing on this device can reach the account's keys; the
  *   refusal carries the core's reason to the sign/send core
  *   (`venue_blocked`), which says it in the person's language.
@@ -59,6 +60,7 @@
  */
 
 import {
+	recoveryAccept,
 	signingPlan,
 	signThisAccept,
 	signThisApprovalRequest,
@@ -82,12 +84,7 @@ import {
 	PageHandoffError,
 	type PageHandoffDeps
 } from './page-handoff.svelte';
-import {
-	handOffToSignThis,
-	prepareSignThis,
-	signThisSession,
-	type SignThisDeps
-} from './signthis-handoff.svelte';
+import { handOffToSignThis, signThisSession, type SignThisDeps } from './signthis-handoff.svelte';
 import { backToWebPage, routeHere, signsForVelaHere } from './signthis-route';
 import { clearAccountNotHere, markAccountNotHere } from './account-not-here.svelte';
 
@@ -254,19 +251,19 @@ export async function signChallenge(
 		}
 		return signAsBefore(challenge, signer);
 	}
-	if (plan.blocked != null) throw new VenueBlockedError(plan.blocked);
 	// Spec 110 step 3: the core's rule for this shell (`signingRouteWeb`) —
 	// SignThis for every `getvela.app` account, whatever it stored; R7 for
 	// any other. A method it routes nowhere (one no venue signs) is never
 	// signed in Vela for an account whose venue is SignThis or a page.
-	let route = routeHere(record, signer.request.method);
+	const route = routeHere(record, signer.request.method);
 	if (route?.type === 'recovery') {
-		// D3: the core checks on every request. The deployment is tried once
-		// more now; if an accepted SignThis answers, the route is SignThis
-		// again and the person signs there.
-		await prepareSignThis(signThisDeps, true, { channel: 'web' }).catch(() => {});
-		route = routeHere(record, signer.request.method);
+		// D14, D15: the person's Recovery mode, for this account's rpId — the
+		// wallet's own full sheet showed it; its own passkey call signs for
+		// that rpId (an account whose page is unknown here too: that is what
+		// the mode is for), and the core takes the answer.
+		return signInRecovery(challenge, signer, record, plan, route.rp_id);
 	}
+	if (plan.blocked != null) throw new VenueBlockedError(plan.blocked);
 	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
 	if (route?.type === 'page') {
 		return signOnPage(challenge, signer, route.url, record.name, plan, operation);
@@ -276,11 +273,6 @@ export async function signChallenge(
 		// the press opened shows one of them, and the core takes the answer
 		// from that one's origin only.
 		return signOnSignThis(challenge, signer, record.name, plan, operation);
-	}
-	if (route?.type === 'recovery') {
-		// D3, chosen by the person and given by the core: the wallet's own
-		// full sheet showed it; its own passkey call signs, on its own origin.
-		return signInVela(challenge, signer, record, plan);
 	}
 	if (route === null) {
 		// A method no venue signs, for an account whose signatures go to
@@ -302,15 +294,58 @@ export async function signChallenge(
 	return signInVela(challenge, signer, record, plan);
 }
 
+/**
+ * D14, D15: the wallet's own passkey call for `rpId`, in Recovery mode, and
+ * its answer held by the core to that rpId, this page's origin, the digest
+ * and the account's keys — refused (nothing signed) otherwise.
+ */
+async function signInRecovery(
+	challenge: Uint8Array,
+	signer: ChallengeSigner,
+	record: object,
+	plan: NonNullable<ReturnType<typeof signingPlan>>,
+	rpId: string
+): Promise<Assertion> {
+	const assertion = await signInVela(challenge, signer, record, plan, rpId);
+	try {
+		recoveryAccept({
+			rpId,
+			origin: typeof location === 'undefined' ? '' : location.origin,
+			digestHex: toHex(challenge),
+			keys: signer.keys,
+			credentialId: assertion.credentialId,
+			authenticatorDataHex: assertion.authenticatorDataHex,
+			clientDataJSONHex: assertion.clientDataJSONHex,
+			signatureHex: assertion.signatureHex
+		});
+	} catch (error) {
+		throw new RecoveryAnswerError(error instanceof Error ? error.message : String(error));
+	}
+	return assertion;
+}
+
+/**
+ * The wallet's own answer in Recovery mode did not check out (the core's
+ * code: another rpId's passkey, another page, another challenge, another
+ * key…). Nothing is used.
+ */
+export class RecoveryAnswerError extends Error {
+	constructor(readonly code: string) {
+		super(`The passkey's answer did not check out (${code}) — nothing was signed`);
+		this.name = 'RecoveryAnswerError';
+	}
+}
+
 /** The wallet's own passkey call: the key the account signs with, over the route it reaches it by. */
 function signInVela(
 	challenge: Uint8Array,
 	signer: ChallengeSigner,
 	record: object,
-	plan: NonNullable<ReturnType<typeof signingPlan>>
+	plan: NonNullable<ReturnType<typeof signingPlan>>,
+	rpId?: string
 ): Promise<Assertion> {
 	const key = plan.key ?? null;
-	if (key === null) return signAsBefore(challenge, signer);
+	if (key === null) return signWithAny(toHex(challenge), signer.credentials, rpId);
 	// The one credential, over the transports the core names — where it was
 	// chosen to be and where the sign-in found it. The chosen method's hint
 	// only when that is the same place: a key the sign-in found somewhere else
@@ -320,7 +355,8 @@ function signInVela(
 		toHex(challenge),
 		key.credential_id,
 		key.transports,
-		foundWhereChosen(record, key) ? (key.method as KeyMethod) : undefined
+		foundWhereChosen(record, key) ? (key.method as KeyMethod) : undefined,
+		rpId
 	);
 }
 

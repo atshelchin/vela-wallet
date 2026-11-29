@@ -874,38 +874,30 @@ describe('one figure for one balance (spec 078)', () => {
 	});
 });
 
-describe('the confirm screen, spec 110 D3', () => {
+describe('the confirm screen, spec 110 D14', () => {
 	const send = {
 		selected_token: ETH,
 		confirm_amount: '0.5',
 		recipient: '0x' + 'ab'.repeat(20),
 		fee: QUOTE
 	};
-	it('a failed check the core offers recovery for: what failed, what it is, the way in', () => {
-		const offered = liveSendConfirm(confirmModel(), {
+	it('a failed check: what failed — and, once the core says so, the reminder and the way to the setting', () => {
+		const plain = liveSendConfirm(confirmModel(), {
 			...inputs(send),
-			signthis: { state: 'failed', failure: 'unreachable', recovery: 'unreachable' }
+			signthis: { state: 'failed', failure: 'unreachable' }
 		});
-		expect(offered.signthis?.recovery).toEqual({
-			line: m['componentsUi.signing.signthis.recoveryDown'],
-			what: m['componentsUi.signing.signthis.recoveryWhat'],
-			use: m['componentsUi.signing.signthis.recoveryUse']
-		});
-		const bytes = liveSendConfirm(confirmModel(), {
+		expect(plain.signthis?.failure).toBe(m['componentsUi.signing.signthis.unreachable']);
+		expect(plain.signthis?.reminder).toBeUndefined();
+		const reminded = liveSendConfirm(confirmModel(), {
 			...inputs(send),
-			signthis: { state: 'failed', failure: 'not_accepted', recovery: 'not_accepted' }
+			signthis: { state: 'failed', failure: 'unreachable', reminder: true }
 		});
-		expect(bytes.signthis?.recovery?.line).toBe(
-			m['componentsUi.signing.signthis.recoveryNotAccepted']
-		);
-		// No offer from the core: none drawn — whatever failed.
-		for (const failure of ['unreachable', 'blocked', 'slow'] as const) {
-			const plain = liveSendConfirm(confirmModel(), {
-				...inputs(send),
-				signthis: { state: 'failed', failure, recovery: null }
-			});
-			expect(plain.signthis?.recovery).toBeUndefined();
-		}
+		// What failed stays said; the reminder is one line and a button under it.
+		expect(reminded.signthis?.failure).toBe(m['componentsUi.signing.signthis.unreachable']);
+		expect(reminded.signthis?.reminder).toEqual({
+			line: m['componentsUi.signing.signthis.reminder'],
+			open: m['componentsUi.signing.signthis.modeTitle']
+		});
 	});
 
 	it('refused for an account with no readable record here: its own sentence, not the raw error', () => {
@@ -916,11 +908,20 @@ describe('the confirm screen, spec 110 D3', () => {
 		expect(plain.error?.text).not.toBe(m['componentsUi.signing.signthis.accountNotHere']);
 	});
 
-	it('in recovery: the wallet’s own confirm, said plainly as not SignThis', () => {
+	it('in Recovery mode: the wallet’s own confirm, said plainly as not SignThis; SignThis back said', () => {
 		const model = liveSendConfirm(confirmModel(), { ...inputs(send), recoveryOn: true });
-		expect(model.recovery).toBe(m['componentsUi.signing.signthis.recoveryOn']);
+		expect(model.recovery).toEqual({
+			line: m['componentsUi.signing.signthis.recoveryOn'],
+			open: m['componentsUi.signing.signthis.modeTitle']
+		});
 		expect(model.signthis).toBeUndefined();
 		expect(model.cta).not.toBe(m['componentsUi.signing.signthis.open']);
+		const back = liveSendConfirm(confirmModel(), {
+			...inputs(send),
+			recoveryOn: true,
+			signThisBack: true
+		});
+		expect(back.recovery?.back).toBe(m['componentsUi.signing.signthis.modeBack']);
 		expect(liveSendConfirm(confirmModel(), inputs(send)).recovery).toBeUndefined();
 	});
 });

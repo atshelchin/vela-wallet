@@ -1817,13 +1817,25 @@ describe('the verdict’s place: there from the first frame, and nothing moves f
 		venueWebBody: 'signthis.getvela.app',
 		venueExtension: 'SignThis extension',
 		venueExtensionBody: 'Installed in this browser.',
-		recoveryDown: "SignThis still can't be reached.",
-		recoveryNotAccepted: "SignThis still serves a version Vela doesn't accept.",
-		recoveryWhat: 'Recovery signs here in Vela, without SignThis.',
-		recoveryUse: 'Use recovery',
-		recoveryOn: 'Recovery: signed in Vela, not in SignThis.',
+		recoveryOn: 'Recovery mode: signed in Vela, not in SignThis.',
 		accountNotHere:
-			"This account isn't on this device, or its record can't be read here. Nothing was signed."
+			"This account isn't on this device, or its record can't be read here. Nothing was signed.",
+		modeTitle: 'Recovery mode',
+		modeOn: 'On',
+		modeOff: 'Off',
+		modeRowBody: "Sign in Vela itself when SignThis can't be reached.",
+		modeConfirmTitle: 'Turn on recovery mode?',
+		modeConfirmBody: 'Vela signs here itself, without SignThis.',
+		modeRpLabel: 'Domain of your passkeys',
+		modeRpInvalid: 'Type a domain name, like getvela.app.',
+		modeWebOnly: 'Here it signs for {{rpId}} only.',
+		modeTurnOn: 'Turn on',
+		modeTurnOff: 'Turn off',
+		modeCancel: 'Cancel',
+		modeOnTitle: 'Recovery mode is on',
+		modeMark: 'Recovery mode: Vela signs for {{rpId}} without SignThis.',
+		modeBack: 'SignThis is back. You can turn off recovery mode.',
+		reminder: 'SignThis keeps failing. You can sign in Vela with recovery mode.'
 	};
 	const ready = { phase: 'ready' as const, failure: null };
 	const short = (m: SigningModel, door: Parameters<typeof shortSheet>[1] = ready) =>
@@ -1899,12 +1911,12 @@ describe('the verdict’s place: there from the first frame, and nothing moves f
 		await view.screen.unmount();
 	});
 
-	it("D3: the core's offer stands in the failed check — what failed, what recovery is, the way in", async () => {
+	it("D14: a failed check says what failed; once the core's rule is met, one line and the way to the setting", async () => {
 		const onconfirm = vi.fn();
 		const onretrycheck = vi.fn();
 		const onrecovery = vi.fn();
 		await page.viewport(390, 844);
-		// A failed check with no offer from the core: no way into recovery.
+		// Before the rule: what failed, and Try again — no reminder.
 		const view = await drawn({
 			model: short(sheetWith(SWAP, true), { phase: 'failed', failure: 'unreachable' }),
 			onconfirm,
@@ -1912,84 +1924,68 @@ describe('the verdict’s place: there from the first frame, and nothing moves f
 			onrecovery
 		});
 		await entered(view.sheet);
-		const use = () =>
-			view.sheet.querySelector('[data-testid="signthis-recovery-use"]') as HTMLButtonElement | null;
-		expect(use()).toBeNull();
+		const open = () =>
+			view.sheet.querySelector(
+				'[data-testid="signthis-recovery-open"]'
+			) as HTMLButtonElement | null;
+		expect(open()).toBeNull();
+		expect(view.sheet.querySelector('[data-testid="signthis-recovery-reminder"]')).toBeNull();
 		expect(view.sheet.textContent).toContain("Can't reach the signing page.");
-		// The core offers it: said in place of the failure, never taken for the person.
+		// The rule met: the same, and one line and the button to the setting.
 		await view.screen.rerender({
 			model: short(sheetWith(SWAP, true), {
 				phase: 'failed',
 				failure: 'unreachable',
-				recovery: 'unreachable'
+				reminder: true
 			})
 		});
 		await tick();
 		const failed = view.sheet.querySelector('[data-testid="signthis-door-failed"]');
-		expect(failed?.textContent).toContain("SignThis still can't be reached.");
-		expect(failed?.textContent).toContain('Recovery signs here in Vela, without SignThis.');
-		expect(failed?.textContent).not.toContain("Can't reach the signing page.");
+		expect(failed?.textContent).toContain("Can't reach the signing page.");
+		expect(failed?.textContent).toContain('SignThis keeps failing.');
 		expect(confirmOf(view.sheet)).toBeNull();
 		expect(onrecovery).not.toHaveBeenCalled();
-		use()!.click();
+		open()!.click();
 		expect(onrecovery).toHaveBeenCalledOnce();
 		expect(onconfirm).not.toHaveBeenCalled();
-		// Try again is still there beside it.
 		(view.sheet.querySelector('[data-testid="signthis-door-retry"]') as HTMLButtonElement).click();
 		expect(onretrycheck).toHaveBeenCalledOnce();
-		// Bytes not accepted: said as that.
-		await view.screen.rerender({
-			model: short(sheetWith(SWAP, true), {
-				phase: 'failed',
-				failure: 'not_accepted',
-				recovery: 'not_accepted'
-			})
-		});
-		await tick();
-		expect(view.sheet.textContent).toContain(
-			"SignThis still serves a version Vela doesn't accept."
-		);
-		// A blocked window is never a recovery: the offer is the core's, and the
-		// sheet draws none it was not given.
-		await view.screen.rerender({
-			model: short(sheetWith(SWAP, true), { phase: 'failed', failure: 'blocked', recovery: null })
-		});
-		await tick();
-		expect(use()).toBeNull();
 		await view.screen.unmount();
 	});
 
-	it('the chosen extension gone: the line is said under an open button (stage 3: it never was)', async () => {
-		await page.viewport(390, 844);
-		const view = await drawn({
-			model: short(sheetWith(SWAP, true), {
-				phase: 'ready',
-				failure: null,
-				notice: 'extension_gone'
-			})
-		});
-		await entered(view.sheet);
-		expect((confirmOf(view.sheet) as HTMLButtonElement).disabled).toBe(false);
-		expect(view.sheet.querySelector('[data-testid="signthis-door-notice"]')?.textContent).toContain(
-			"isn't in this browser any more. Using the web page."
-		);
-		await view.screen.unmount();
-	});
-
-	it('D3: a sheet signed in recovery is the full sheet and says it is not SignThis', async () => {
+	it('D14: in Recovery mode the full sheet says it is not SignThis, and when SignThis is back, the way to turn it off', async () => {
 		const onconfirm = vi.fn();
+		const onrecovery = vi.fn();
 		await page.viewport(390, 844);
 		const view = await drawn({
-			model: { ...sheetWith(SWAP, true, true), recovery: SIGNTHIS.recoveryOn },
-			onconfirm
+			model: {
+				...sheetWith(SWAP, true, true),
+				recovery: { line: SIGNTHIS.recoveryOn, open: SIGNTHIS.modeTitle }
+			},
+			onconfirm,
+			onrecovery
 		});
 		await entered(view.sheet);
 		const line = view.sheet.querySelector('[data-testid="signing-recovery-on"]');
-		expect(line?.textContent).toContain('Recovery: signed in Vela, not in SignThis.');
+		expect(line?.textContent).toContain('Recovery mode: signed in Vela, not in SignThis.');
+		expect(view.sheet.querySelector('[data-testid="signing-recovery-back"]')).toBeNull();
 		// The full reading is there — the parties, the account row.
 		expect(view.sheet.textContent).toContain('Signing account');
 		const button = confirmOf(view.sheet) as HTMLButtonElement;
 		expect(button.textContent).not.toContain('Continue in SignThis');
+		await view.screen.rerender({
+			model: {
+				...sheetWith(SWAP, true, true),
+				recovery: { line: SIGNTHIS.recoveryOn, back: SIGNTHIS.modeBack, open: SIGNTHIS.modeTitle }
+			}
+		});
+		await tick();
+		const back = view.sheet.querySelector('[data-testid="signing-recovery-back"]');
+		expect(back?.textContent).toContain('SignThis is back.');
+		(back?.querySelector('button') as HTMLButtonElement).click();
+		expect(onrecovery).toHaveBeenCalledOnce();
+		// Still signing in Vela: the confirm is the wallet's own.
+		expect(confirmOf(view.sheet)?.textContent).not.toContain('Continue in SignThis');
 		await view.screen.unmount();
 	});
 

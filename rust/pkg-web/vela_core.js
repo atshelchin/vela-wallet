@@ -3998,6 +3998,37 @@ export function canonicalizeSignature(sig) {
 }
 
 /**
+ * Spec 110 D14, D15 — where this shell runs a key ceremony
+ * (`ceremony_route_web`), or `{type: 'recovery', rp_id}` for every one of
+ * them — finding an account, creating a passkey, a proof — when Recovery
+ * mode (`recovery_raw`, read by the core) is on and this shell can name its
+ * rpId.
+ * @param {string | null | undefined} page
+ * @param {string} rp_id
+ * @param {string | null | undefined} recovery_raw
+ * @param {boolean} any_rp
+ * @returns {string}
+ */
+export function ceremonyRouteWebNow(page, rp_id, recovery_raw, any_rp) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        var ptr0 = isLikeNone(page) ? 0 : passStringToWasm0(page, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        var ptr2 = isLikeNone(recovery_raw) ? 0 : passStringToWasm0(recovery_raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len2 = WASM_VECTOR_LEN;
+        const ret = wasm.ceremonyRouteWebNow(ptr0, len0, ptr1, len1, ptr2, len2, any_rp);
+        deferred4_0 = ret[0];
+        deferred4_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
  * `{base}/chainlogos/eip155-{chainId}.png` on the person's chain-data
  * endpoint ("" = the built-in one); `undefined` for chain 0, which names no
  * network.
@@ -6812,6 +6843,95 @@ export function recoverPublicKeyFromAssertions(a_authenticator_data, a_client_da
 }
 
 /**
+ * Spec 110 D14, D15 — the wallet's own passkey answer in recovery, taken
+ * only as the core takes it (`signthis::recovery::accept_own`): the recovery
+ * rpId's hash and the user verified, a `webauthn.get` over exactly the
+ * digest from this page's origin, by one of the account's keys. `{ok: true}`
+ * or the refusal's code as the error.
+ * @param {string} args_json
+ * @returns {string}
+ */
+export function recoveryAccept(args_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.recoveryAccept(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Spec 110 D14, D15: the rpId Recovery mode signs for, from its stored
+ * value (`raw`, `null` for none) — the core's reading
+ * (`prefs::recovery_mode`): a domain as `recoveryRpId` writes it, else
+ * `undefined` (off).
+ * @param {string | null} [raw]
+ * @returns {string | undefined}
+ */
+export function recoveryMode(raw) {
+    var ptr0 = isLikeNone(raw) ? 0 : passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len0 = WASM_VECTOR_LEN;
+    const ret = wasm.recoveryMode(ptr0, len0);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
+ * Spec 110 D14: the store key of Recovery mode (`vela.recoveryMode`).
+ * @returns {string}
+ */
+export function recoveryModeKey() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.recoveryModeKey();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Spec 110 D15 — the rpId a person typed for Recovery mode, as it is stored:
+ * `{ok: rpId}` (trimmed, lower-case) or `{error: 'empty' | 'not_a_domain' |
+ * 'not_public'}`.
+ * @param {string} typed
+ * @returns {string}
+ */
+export function recoveryRpId(typed) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(typed, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.recoveryRpId(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * R22: the person's stored "Refuse blind signing" (`vela.refuseBlindSigning`,
  * `on`/`off`) as a switch — off unless it is `on`.
  * @param {string | null} [raw]
@@ -7813,81 +7933,43 @@ export function signThisPins() {
 }
 
 /**
- * Forget every try (tests; it can only shut recovery, never open it).
- */
-export function signThisRecoveryForget() {
-    wasm.signThisRecoveryForget();
-}
-
-/**
- * Spec 110 D3 — whether a request of `method` by the stored account may be
- * OFFERED recovery from this shell now: its route is SignThis, it is not a
- * key ceremony, and the core's log says no accepted SignThis can be had.
- * @param {string} account_json
- * @param {string} method
- * @param {string} rp_id
- * @param {number} now_ms
- * @returns {boolean}
- */
-export function signThisRecoveryOffered(account_json, method, rp_id, now_ms) {
-    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.signThisRecoveryOffered(ptr0, len0, ptr1, len1, ptr2, len2, now_ms);
-    return ret !== 0;
-}
-
-/**
- * What the shell saw on one try of the web page's check, at `now_ms`:
- * `{web: sha256 hex | null, ended, otherHost, extensionChecked, extension:
- * sha256 hex | null}` (`signthis::recovery::Observation`). The core reads it
- * by its own pins and keeps it; the answer is the standing now — `{state:
- * 'open', failed, failures}` or `{state: 'shut', shut: {why, …}}`.
- * @param {string} observation_json
+ * Whether the reminder is due at `now_ms`, from what was reported.
  * @param {number} now_ms
  * @returns {string}
  */
-export function signThisRecoveryReport(observation_json, now_ms) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(observation_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.signThisRecoveryReport(ptr0, len0, now_ms);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Whether recovery may be offered at `now_ms`, from what was reported:
- * the standing, as `signThisRecoveryReport` answers.
- * @param {number} now_ms
- * @returns {string}
- */
-export function signThisRecoveryStanding(now_ms) {
+export function signThisReminder(now_ms) {
     let deferred1_0;
     let deferred1_1;
     try {
-        const ret = wasm.signThisRecoveryStanding(now_ms);
+        const ret = wasm.signThisReminder(now_ms);
         deferred1_0 = ret[0];
         deferred1_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
     }
+}
+
+/**
+ * Spec 110 D14 — whether the failure sheet for a request of `method` by
+ * the stored account may remind the person of Recovery mode now: its route
+ * is SignThis, it is not a ceremony or a proof, and the core's log of this
+ * session's tries says the reminder is due.
+ * @param {string} account_json
+ * @param {string} method
+ * @param {string} rp_id
+ * @param {number} now_ms
+ * @returns {boolean}
+ */
+export function signThisReminderFor(account_json, method, rp_id, now_ms) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.signThisReminderFor(ptr0, len0, ptr1, len1, ptr2, len2, now_ms);
+    return ret !== 0;
 }
 
 /**
@@ -7947,6 +8029,45 @@ export function signThisSignatureRequest(args_json, id_hex) {
         return getStringFromWasm0(ptr3, len3);
     } finally {
         wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Forget every try (tests). It can only quiet the reminder.
+ */
+export function signThisTriesForget() {
+    wasm.signThisTriesForget();
+}
+
+/**
+ * What the shell saw on one try of the web page's check, at `now_ms`:
+ * `{web: sha256 hex | null, ended, otherHost, extensionChecked, extension:
+ * sha256 hex | null}` (`signthis::recovery::Observation`). The core reads it
+ * by its own pins and keeps it; the answer is the reminder now — `{state:
+ * 'due', failed, failures}` or `{state: 'quiet', quiet: {why, …}}` (`why:
+ * 'answers'` is SignThis serving an accepted version again).
+ * @param {string} observation_json
+ * @param {number} now_ms
+ * @returns {string}
+ */
+export function signThisTryReport(observation_json, now_ms) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(observation_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisTryReport(ptr0, len0, now_ms);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -8183,33 +8304,36 @@ export function signingRouteWeb(account_json, method) {
 }
 
 /**
- * Spec 110 D3 — [`signing_route_web_on`], or `{type: 'recovery'}` when the
- * core's own log of this session's tries says no accepted SignThis can be
- * had (`signthis::recovery::standing`) AND the person `chosen` recovery for
- * this signature. Never recovery for a key ceremony, never without the tries
- * reported through `signThisRecoveryReport`, never by `chosen` alone.
- * `now_ms` is the shell's clock. `null` as for `signingRoute`.
+ * Spec 110 D14, D15 — [`signing_route_web_on`], or `{type: 'recovery',
+ * rp_id}` when the person's Recovery mode (`recovery_raw`: the stored value
+ * as it is, read by the core — anything but a domain is off) is on for the
+ * rpId the account's passkeys are under and this shell can name that rpId
+ * (`any_rp`: Vela's Chrome extension; the web wallet only its own, `rp_id`)
+ * — any signature, a proof as well. Nothing but the setting gives it.
+ * `null` as for `signingRoute`.
  * @param {string} account_json
  * @param {string} method
  * @param {string} rp_id
- * @param {boolean} chosen
- * @param {number} now_ms
+ * @param {string | null | undefined} recovery_raw
+ * @param {boolean} any_rp
  * @returns {string | undefined}
  */
-export function signingRouteWebNow(account_json, method, rp_id, chosen, now_ms) {
+export function signingRouteWebNow(account_json, method, rp_id, recovery_raw, any_rp) {
     const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len1 = WASM_VECTOR_LEN;
     const ptr2 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.signingRouteWebNow(ptr0, len0, ptr1, len1, ptr2, len2, chosen, now_ms);
-    let v4;
+    var ptr3 = isLikeNone(recovery_raw) ? 0 : passStringToWasm0(recovery_raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len3 = WASM_VECTOR_LEN;
+    const ret = wasm.signingRouteWebNow(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, any_rp);
+    let v5;
     if (ret[0] !== 0) {
-        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v5 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v4;
+    return v5;
 }
 
 /**

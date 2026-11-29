@@ -109,6 +109,7 @@ function base(
 		signing_domain: 'getvela.app',
 		signing_page: null,
 		can_choose_page: true,
+		keys_only_outside: false,
 		// ob-7 / ob-12: no prompt waiting; the name's budget against its size.
 		can_cancel: false,
 		name_bytes: new TextEncoder().encode((over.name ?? '').trim()).length,

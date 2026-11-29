@@ -2101,3 +2101,158 @@ fn a_publish_the_test_build_refused_says_so_on_the_retry_screen() {
     });
     assert_eq!(sut.view().sync_error_key, None);
 }
+
+/// Spec 110 D14, D15: a wallet made in Recovery mode — every key made, and
+/// its membership confirmed, in Vela (no page), the unit filed under the
+/// recovery rpId, the account saved under it and signed in Vela; and the
+/// screen says the keys work only through the extension or an app when that
+/// rpId is not the one the wallet is served from.
+#[test]
+fn a_wallet_made_in_recovery_mode_is_made_and_filed_under_its_rp_id() {
+    const RP: &str = "vela-recovery-e2e.example";
+    let mut sut = filled("Ann");
+    sut.dispatch(Event::RecoveryKnown {
+        rp_id: Some(RP.to_owned()),
+        served_rp_id: Some("getvela.app".to_owned()),
+    });
+    let view = sut.view();
+    assert_eq!(view.signing_domain, RP);
+    assert!(view.keys_only_outside);
+    assert!(!view.can_choose_page);
+    sut.dispatch(Event::Submit);
+    sut.resolve(ShellResult::PasskeySupport { supported: true });
+    sut.resolve(group_key_generated());
+    let mut asked = sut.dispatch(Event::AddKey {
+        name: String::new(),
+        method: KeyMethod::Platform,
+    });
+    asked.extend(sut.resolve(ShellResult::PasskeyRegistered {
+        registration: support::registration(CRED),
+        now_iso: NOW.to_owned(),
+    }));
+    assert!(
+        matches!(
+            asked.as_slice(),
+            [
+                ShellOperation::RegisterPasskey { page: None, .. },
+                ShellOperation::SignMemberProof { page: None, .. }
+            ]
+        ),
+        "{asked:?}"
+    );
+    sut.resolve(ShellResult::MemberProofSigned {
+        proof: support::member_proof("k1"),
+    });
+    sut.dispatch(Event::FinishKeys);
+    let requested = sut.resolve(ShellResult::PendingUploadSaved);
+    let next = sut.resolve(ShellResult::AccountSaved);
+    match next.as_slice() {
+        [ShellOperation::RegistryPublish { page, rp_id, .. }] => {
+            assert_eq!(page.as_deref(), None);
+            assert_eq!(rp_id.as_deref(), Some(RP));
+        }
+        other => panic!("expected the publish, got {other:?}"),
+    }
+    match requested.iter().find(|op| is_save_account(op)) {
+        Some(ShellOperation::SaveAccount { account }) => {
+            assert_eq!(account.signing_domain, RP);
+            assert_eq!(
+                account.signing_venue,
+                vela_core::signing_venue::SigningVenue::InVela
+            );
+        }
+        other => panic!("expected the account save, got {other:?}"),
+    }
+}
+
+/// Recovery mode for the rpId the wallet is served from: no line; a malformed
+/// value reads as off and changes nothing; once a key exists it is ignored.
+#[test]
+fn recovery_mode_in_the_create_reads_as_the_core_writes_it() {
+    let mut sut = filled("Ann");
+    sut.dispatch(Event::RecoveryKnown {
+        rp_id: Some("getvela.app".to_owned()),
+        served_rp_id: Some("getvela.app".to_owned()),
+    });
+    assert_eq!(sut.view().signing_domain, "getvela.app");
+    assert!(!sut.view().keys_only_outside);
+    for raw in [
+        "https://evil.example",
+        "Evil.Example",
+        "",
+        "localhost",
+        "off",
+    ] {
+        let mut sut = filled("Ann");
+        sut.dispatch(Event::RecoveryKnown {
+            rp_id: Some(raw.to_owned()),
+            served_rp_id: Some("getvela.app".to_owned()),
+        });
+        assert_eq!(sut.view().signing_domain, "getvela.app", "{raw}");
+        assert!(!sut.view().keys_only_outside, "{raw}");
+        assert!(sut.view().can_choose_page, "{raw}");
+    }
+    let (mut sut, _) = registered_on("https://sign.getvela.app", None);
+    sut.dispatch(Event::RecoveryKnown {
+        rp_id: Some("vela-recovery-e2e.example".to_owned()),
+        served_rp_id: Some("getvela.app".to_owned()),
+    });
+    assert_eq!(sut.view().signing_domain, "getvela.app");
+}
+
+/// Spec 110 D14 ("For which rpId"): the mode and its rpId are fixed for a
+/// create flow at its first key — every key and proof of it goes where the
+/// first one went, whatever the setting says later; a change applies to the
+/// next flow.
+#[test]
+fn every_key_and_proof_of_one_create_goes_where_its_first_key_went() {
+    const RP: &str = "vela-recovery-e2e.example";
+    for (first, later) in [(Some(RP), None), (None, Some(RP))] {
+        let mut sut = filled("Ann");
+        sut.dispatch(Event::RecoveryKnown {
+            rp_id: first.map(str::to_owned),
+            served_rp_id: Some("getvela.app".to_owned()),
+        });
+        sut.dispatch(Event::Submit);
+        sut.resolve(ShellResult::PasskeySupport { supported: true });
+        sut.resolve(group_key_generated());
+        let mut asked = sut.dispatch(Event::AddKey {
+            name: String::new(),
+            method: KeyMethod::Platform,
+        });
+        asked.extend(sut.resolve(ShellResult::PasskeyRegistered {
+            registration: support::registration(CRED),
+            now_iso: NOW.to_owned(),
+        }));
+        sut.resolve(ShellResult::MemberProofSigned {
+            proof: support::member_proof("k1"),
+        });
+        // The setting changes after the first key.
+        sut.dispatch(Event::RecoveryKnown {
+            rp_id: later.map(str::to_owned),
+            served_rp_id: Some("getvela.app".to_owned()),
+        });
+        asked.extend(sut.dispatch(Event::AddKey {
+            name: "Second".to_owned(),
+            method: KeyMethod::Platform,
+        }));
+        asked.extend(sut.resolve(ShellResult::PasskeyRegistered {
+            registration: support::registration(CRED2),
+            now_iso: NOW.to_owned(),
+        }));
+        let places: Vec<Option<&str>> = asked
+            .iter()
+            .filter_map(|op| match op {
+                ShellOperation::RegisterPasskey { rp_id, .. }
+                | ShellOperation::SignMemberProof { rp_id, .. } => Some(rp_id.as_deref()),
+                _ => None,
+            })
+            .collect();
+        // Both keys made, the first confirmed: all where the first key went.
+        assert!(places.len() >= 3, "{asked:?}");
+        assert!(
+            places.iter().all(|place| *place == first),
+            "first {first:?}, later {later:?}: {places:?}"
+        );
+    }
+}

@@ -132,14 +132,16 @@ export interface SendLiveInputs {
 		refusal?: string | null;
 		/** The chosen extension could not be used, and the web page opens instead. */
 		notice?: 'extension_gone' | 'extension_not_accepted' | null;
-		/** Spec 110 D3: the core offers recovery — what the last try found; `null`: no offer. */
-		recovery?: 'unreachable' | 'not_accepted' | 'slow' | null;
+		/** Spec 110 D14: the reminder of Recovery mode is due (the core's rule). */
+		reminder?: boolean;
 	};
 	/**
-	 * Spec 110 D3: the person chose recovery on this confirm and the core
-	 * gives it — the confirm is the wallet's own, and says it is not SignThis.
+	 * Spec 110 D14: Recovery mode is on for this account — the confirm is the
+	 * wallet's own, and says it is not SignThis.
 	 */
 	recoveryOn?: boolean;
+	/** Spec 110 D14: in Recovery mode, SignThis answers again: the mode can be turned off. */
+	signThisBack?: boolean;
 	/** Spec 110 D1: the send was refused — this account has no readable record here. */
 	accountNotHere?: boolean;
 	currency: CurrencyView;
@@ -1794,20 +1796,14 @@ function onSignThis(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirm
 						}
 					: {}),
 			...(failure !== undefined ? { failure, retry: w('retry') } : {}),
-			...(door.state === 'failed' && door.recovery
-				? {
-						recovery: {
-							line: w(door.recovery === 'not_accepted' ? 'recoveryNotAccepted' : 'recoveryDown'),
-							what: w('recoveryWhat'),
-							use: w('recoveryUse')
-						}
-					}
+			...(door.state === 'failed' && door.reminder
+				? { reminder: { line: w('reminder'), open: w('modeTitle') } }
 				: {})
 		}
 	};
 }
 
-/** Spec 110 D3: the wallet's own confirm, in recovery — said plainly as not SignThis. */
+/** Spec 110 D14: the wallet's own confirm in Recovery mode — said plainly as not SignThis. */
 function inRecovery(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
 	if (inputs.accountNotHere === true && page.error) {
 		page = {
@@ -1816,7 +1812,17 @@ function inRecovery(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirm
 		};
 	}
 	if (inputs.recoveryOn !== true) return page;
-	return { ...page, recovery: inputs.m['componentsUi.signing.signthis.recoveryOn'] };
+	const m = inputs.m;
+	return {
+		...page,
+		recovery: {
+			line: m['componentsUi.signing.signthis.recoveryOn'],
+			...(inputs.signThisBack === true
+				? { back: m['componentsUi.signing.signthis.modeBack'] }
+				: {}),
+			open: m['componentsUi.signing.signthis.modeTitle']
+		}
+	};
 }
 
 /** SD3 — the confirm screen: what is about to be signed. */

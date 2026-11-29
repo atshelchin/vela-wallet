@@ -210,7 +210,8 @@
      "linkChain": "{{network}} ist nicht erreichbar, diese Transaktion lässt sich nicht öffnen.",
      "linkService": "Der Multisig-Dienst ist nicht erreichbar, diese Transaktion lässt sich nicht finden.",
      "linkBoth": "Weder {{network}} noch der Multisig-Dienst sind erreichbar, diese Transaktion lässt sich nicht öffnen. Prüfe deine Verbindung."
-    }
+    },
+    "details": "Details"
    },
    "send": {
     "propose": "Vorschlagen und genehmigen",

@@ -369,11 +369,10 @@ export const WALLET_FLOW_KEYS = [
 	'componentsUi.signing.signthis.extensionNotAccepted',
 	// Spec 110 D3: the offer of recovery on a failed check, and the line of a
 	// confirm signed in recovery.
-	'componentsUi.signing.signthis.recoveryDown',
-	'componentsUi.signing.signthis.recoveryNotAccepted',
-	'componentsUi.signing.signthis.recoveryWhat',
-	'componentsUi.signing.signthis.recoveryUse',
 	'componentsUi.signing.signthis.recoveryOn',
+	'componentsUi.signing.signthis.reminder',
+	'componentsUi.signing.signthis.modeTitle',
+	'componentsUi.signing.signthis.modeBack',
 	// Spec 110 D1: no readable record of the account here — nothing was signed.
 	'componentsUi.signing.signthis.accountNotHere',
 	'send.maxMoved',

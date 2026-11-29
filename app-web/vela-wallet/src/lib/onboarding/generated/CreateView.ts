@@ -44,6 +44,17 @@ signing_page?: string | null,
  */
 can_choose_page: boolean, 
 /**
+ * Spec 110 D15: the keys are made in Recovery mode for an rpId other
+ * than the one the wallet is served from — the screen says, in one
+ * line, that they work only through the extension or an app.
+ */
+keys_only_outside: boolean, 
+/**
+ * Spec 110 D14: this flow's keys are made in Recovery mode, for this
+ * rpId (fixed at its first key); `None`: not in recovery.
+ */
+recovery_rp_id?: string | null, 
+/**
  * The places a key may be minted in — always the three.
  */
 add_methods: Array<KeyMethod>, 

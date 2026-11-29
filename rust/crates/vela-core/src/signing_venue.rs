@@ -513,12 +513,13 @@ pub enum SigningRoute {
     /// [`signthis_route`] says where a signature WOULD go.
     #[serde(rename = "signthis")]
     SignThis { channel: SignThisChannel },
-    /// Spec 110 D3: no accepted SignThis can be had for the account's rpId,
-    /// and the person chose recovery: the wallet's own sheet and its own
-    /// passkey call. Given only by
-    /// [`crate::signthis::recovery::signing_route_web_now`], from what the
-    /// shell reported of the deployment — never by a rule here.
-    Recovery,
+    /// Spec 110 D3, D14: the person turned Recovery mode on — the wallet's
+    /// own full sheet and its own passkey call, for any signature or ceremony.
+    /// Given only by [`crate::signthis::recovery::signing_route_web_now`],
+    /// from that setting — never by a rule here. `rp_id` is the relying party
+    /// the wallet's own passkey call names: the setting's (D15), the account's
+    /// own domain.
+    Recovery { rp_id: String },
 }
 
 /// R7 — where a signature of `kind` by an account with `plan` goes, on every
@@ -1523,7 +1524,12 @@ mod tests {
                 },
                 r#"{"type":"signthis","channel":"web"}"#,
             ),
-            (SigningRoute::Recovery, r#"{"type":"recovery"}"#),
+            (
+                SigningRoute::Recovery {
+                    rp_id: APP_DOMAIN.to_owned(),
+                },
+                r#"{"type":"recovery","rp_id":"getvela.app"}"#,
+            ),
         ] {
             assert_eq!(serde_json::to_string(&route).unwrap_or_default(), json);
             let back: SigningRoute =

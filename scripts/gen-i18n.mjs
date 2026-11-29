@@ -1506,8 +1506,22 @@ for (let i = 1; i < PATHS.length; i++) {
 //   accountNotHere` — a signature refused because the account has no record
 //   this device can read: it isn't here, or its record can't be read;
 //   nothing was signed. 2388 + 1 = 2389 paths, 2263 leaves, 126 branches.
-if (PATHS.length !== 2389) fail(`expected 2389 paths (2263 leaf + 126 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2263) fail(`expected 2263 leaf paths, got ${leafSet.size}`);
+// 2401 (spec 110 D14, D15, 2026-11-29): recovery is a setting the person
+//   turns on, for an rpId. − the four words of the offer on the failed sheet
+//   (`recoveryDown`, `recoveryNotAccepted`, `recoveryWhat`, `recoveryUse`);
+//   + 16 under `componentsUi.signing.signthis`: the setting
+//   (`modeTitle`, `modeOn`, `modeOff`, `modeRowBody`), its one screen
+//   (`modeConfirmTitle`, `modeConfirmBody`, `modeRpLabel`, `modeRpInvalid`,
+//   `modeWebOnly`, `modeTurnOn`, `modeTurnOff`, `modeCancel`, `modeOnTitle`),
+//   the standing mark (`modeMark`), SignThis back (`modeBack`) and the
+//   reminder on a failed sheet (`reminder`). 2389 − 4 + 16 = 2401 paths,
+//   2275 leaves, 126 branches.
+// 2402 (spec 110 D14, "What it is for", 2026-11-29): creating a passkey is
+//   allowed in recovery mode; + `onboarding.create.keysOnlyOutside` — a key
+//   made for an rpId other than the wallet's own works only in Vela's
+//   extension or an app. 2401 + 1 = 2402 paths, 2276 leaves, 126 branches.
+if (PATHS.length !== 2402) fail(`expected 2402 paths (2276 leaf + 126 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2276) fail(`expected 2276 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 126) fail(`expected 126 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):
@@ -1649,7 +1663,10 @@ if (branchSet.size !== 126) fail(`expected 126 branch paths, got ${branchSet.siz
   //   could confirm…", with the way to add one's own) and `home.multisig.
   //   proposal.feeRose` (a fee-moved stop said with its reason, r22-4).
   //   700 + 4 = 704.
-  const pins = { multisig: 704 };
+  // 705 (spec 110, 2026-11-29): + `home.multisig.proposal.details` — the one
+  //   closed line the proposal sheet's hashes, number and technical rows sit
+  //   behind. 704 + 1 = 705.
+  const pins = { multisig: 705 };
   for (const [name, docs] of Object.entries(onDemand)) {
     const leaves = new Set();
     for (const lng of LOCALES) walk(docs[lng], '', leaves, new Set());

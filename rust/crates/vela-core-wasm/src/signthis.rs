@@ -20,14 +20,12 @@
 //!   and `signThisExtensionAdmit` (the same for the extension's page: there
 //!   or not, accepted or not).
 //! - **The ceremonies' route** — `signThisCeremonyRouteWeb`.
-//! - **Recovery (D3)** — `signThisRecoveryReport` (what the shell saw on one
+//! - **Recovery (D3, D14)** — `signThisTryReport` (what the shell saw on one
 //!   try of the web page's check, read by the core's pins into the log this
-//!   module holds), `signThisRecoveryStanding` (whether recovery may be
-//!   offered now). The log lives in this instance's memory and nowhere else:
-//!   nothing about recovery is written to storage, and nothing read from
-//!   storage can open it. A shell reports what it fetched; it never says
-//!   what that means, and it cannot hand the core a standing.
-//!
+//!   module holds), `signThisReminder` (whether the failure sheet may remind
+//!   the person that Recovery mode exists). The log lives in this instance's
+//!   memory and nowhere else, and it changes no route: the route follows the
+//!   person's setting alone (`signingRouteWebNow`, `recoveryMode`).//!
 //! Where a signature goes under spec 110 is `signThisRoute` (`signing.rs`).
 
 use vela_core::signthis::{self, handoff, pins, BuildError, Kind, SignThisRequest};
@@ -529,13 +527,13 @@ pub fn signthis_web_admit(observed: Option<String>, now_ms: f64) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Recovery (spec 110 D3)
+// Recovery (spec 110 D3, D14): the tries, for the reminder alone
 // ---------------------------------------------------------------------------
 
 thread_local! {
     /// The tries of this session. In memory only: a page that loads again
     /// starts with none.
-    static RECOVERY: std::cell::RefCell<signthis::recovery::Log> =
+    static TRIES: std::cell::RefCell<signthis::recovery::Log> =
         std::cell::RefCell::new(signthis::recovery::Log::default());
 }
 
@@ -549,34 +547,51 @@ pub(crate) fn clock(now_ms: f64) -> u64 {
     }
 }
 
-/// What stands now, from this instance's log.
-pub(crate) fn recovery_standing(now_ms: f64) -> signthis::recovery::Standing {
-    RECOVERY.with_borrow(|log| log.standing(clock(now_ms)))
+/// Whether the reminder is due now, from this instance's log.
+pub(crate) fn reminder_now(now_ms: f64) -> signthis::recovery::Reminder {
+    TRIES.with_borrow(|log| log.reminder(clock(now_ms)))
 }
 
 /// What the shell saw on one try of the web page's check, at `now_ms`:
 /// `{web: sha256 hex | null, ended, otherHost, extensionChecked, extension:
 /// sha256 hex | null}` (`signthis::recovery::Observation`). The core reads it
-/// by its own pins and keeps it; the answer is the standing now — `{state:
-/// 'open', failed, failures}` or `{state: 'shut', shut: {why, …}}`.
-#[wasm_bindgen(js_name = signThisRecoveryReport)]
-pub fn signthis_recovery_report(observation_json: &str, now_ms: f64) -> Result<String, JsValue> {
+/// by its own pins and keeps it; the answer is the reminder now — `{state:
+/// 'due', failed, failures}` or `{state: 'quiet', quiet: {why, …}}` (`why:
+/// 'answers'` is SignThis serving an accepted version again).
+#[wasm_bindgen(js_name = signThisTryReport)]
+pub fn signthis_try_report(observation_json: &str, now_ms: f64) -> Result<String, JsValue> {
     let observation: signthis::recovery::Observation =
         serde_json::from_str(observation_json).map_err(js)?;
-    let standing = RECOVERY.with_borrow_mut(|log| log.record(&observation, clock(now_ms)));
-    serde_json::to_string(&standing).map_err(js)
+    let reminder = TRIES.with_borrow_mut(|log| log.record(&observation, clock(now_ms)));
+    serde_json::to_string(&reminder).map_err(js)
 }
 
-/// Whether recovery may be offered at `now_ms`, from what was reported:
-/// the standing, as `signThisRecoveryReport` answers.
-#[wasm_bindgen(js_name = signThisRecoveryStanding)]
+/// Whether the reminder is due at `now_ms`, from what was reported.
+#[wasm_bindgen(js_name = signThisReminder)]
 #[must_use]
-pub fn signthis_recovery_standing(now_ms: f64) -> String {
-    serde_json::to_string(&recovery_standing(now_ms)).unwrap_or_default()
+pub fn signthis_reminder(now_ms: f64) -> String {
+    serde_json::to_string(&reminder_now(now_ms)).unwrap_or_default()
 }
 
-/// Forget every try (tests; it can only shut recovery, never open it).
-#[wasm_bindgen(js_name = signThisRecoveryForget)]
-pub fn signthis_recovery_forget() {
-    RECOVERY.with_borrow_mut(signthis::recovery::Log::forget);
+/// Forget every try (tests). It can only quiet the reminder.
+#[wasm_bindgen(js_name = signThisTriesForget)]
+pub fn signthis_tries_forget() {
+    TRIES.with_borrow_mut(signthis::recovery::Log::forget);
+}
+
+/// Spec 110 D14, D15: the rpId Recovery mode signs for, from its stored
+/// value (`raw`, `null` for none) — the core's reading
+/// (`prefs::recovery_mode`): a domain as `recoveryRpId` writes it, else
+/// `undefined` (off).
+#[wasm_bindgen(js_name = recoveryMode)]
+#[must_use]
+pub fn recovery_mode(raw: Option<String>) -> Option<String> {
+    vela_core::prefs::recovery_mode(raw.as_deref())
+}
+
+/// Spec 110 D14: the store key of Recovery mode (`vela.recoveryMode`).
+#[wasm_bindgen(js_name = recoveryModeKey)]
+#[must_use]
+pub fn recovery_mode_key() -> String {
+    vela_core::prefs::keys::RECOVERY_MODE.to_owned()
 }

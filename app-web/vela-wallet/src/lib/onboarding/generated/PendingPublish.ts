@@ -15,4 +15,9 @@ export type PendingPublish = { metadata_hex: string, members: Array<RegistryPubl
  * Spec 102 R3: the page the unit is filed under, as the create's own
  * publish names it. `None`: the app.
  */
-page?: string | null, };
+page?: string | null, 
+/**
+ * Spec 110 D15: the rpId the unit is filed under when no page names it
+ * (a wallet made in Recovery mode). `None`: as `page` says.
+ */
+rp_id?: string | null, };

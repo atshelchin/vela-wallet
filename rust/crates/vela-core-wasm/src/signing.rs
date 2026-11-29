@@ -75,46 +75,141 @@ pub fn signing_route_web_on(account_json: &str, method: &str, rp_id: &str) -> Op
     vela_core::app::signing_route_web_on_json(account_json, method, rp_id)
 }
 
-/// Spec 110 D3 — [`signing_route_web_on`], or `{type: 'recovery'}` when the
-/// core's own log of this session's tries says no accepted SignThis can be
-/// had (`signthis::recovery::standing`) AND the person `chosen` recovery for
-/// this signature. Never recovery for a key ceremony, never without the tries
-/// reported through `signThisRecoveryReport`, never by `chosen` alone.
-/// `now_ms` is the shell's clock. `null` as for `signingRoute`.
+/// Spec 110 D14, D15 — [`signing_route_web_on`], or `{type: 'recovery',
+/// rp_id}` when the person's Recovery mode (`recovery_raw`: the stored value
+/// as it is, read by the core — anything but a domain is off) is on for the
+/// rpId the account's passkeys are under and this shell can name that rpId
+/// (`any_rp`: Vela's Chrome extension; the web wallet only its own, `rp_id`)
+/// — any signature, a proof as well. Nothing but the setting gives it.
+/// `null` as for `signingRoute`.
 #[wasm_bindgen(js_name = signingRouteWebNow)]
 #[must_use]
 pub fn signing_route_web_now(
     account_json: &str,
     method: &str,
     rp_id: &str,
-    chosen: bool,
-    now_ms: f64,
+    recovery_raw: Option<String>,
+    any_rp: bool,
 ) -> Option<String> {
     vela_core::app::signing_route_web_now_json(
         account_json,
         method,
         rp_id,
-        &crate::signthis::recovery_standing(now_ms),
-        chosen,
+        recovery_raw.as_deref(),
+        any_rp,
     )
 }
 
-/// Spec 110 D3 — whether a request of `method` by the stored account may be
-/// OFFERED recovery from this shell now: its route is SignThis, it is not a
-/// key ceremony, and the core's log says no accepted SignThis can be had.
-#[wasm_bindgen(js_name = signThisRecoveryOffered)]
+/// Spec 110 D14, D15 — where this shell runs a key ceremony
+/// (`ceremony_route_web`), or `{type: 'recovery', rp_id}` for every one of
+/// them — finding an account, creating a passkey, a proof — when Recovery
+/// mode (`recovery_raw`, read by the core) is on and this shell can name its
+/// rpId.
+#[wasm_bindgen(js_name = ceremonyRouteWebNow)]
 #[must_use]
-pub fn signthis_recovery_offered(
-    account_json: &str,
-    method: &str,
+pub fn ceremony_route_web_now(
+    page: Option<String>,
     rp_id: &str,
-    now_ms: f64,
-) -> bool {
-    vela_core::app::recovery_offered_json(
+    recovery_raw: Option<String>,
+    any_rp: bool,
+) -> String {
+    use vela_core::signthis::recovery::ceremony_route_web_now;
+    let recovery = vela_core::prefs::recovery_mode(recovery_raw.as_deref());
+    serde_json::to_string(&ceremony_route_web_now(
+        page.as_deref(),
+        rp_id,
+        recovery.as_deref(),
+        any_rp,
+    ))
+    .unwrap_or_default()
+}
+
+/// The wallet's own answer in recovery, as `recoveryAccept` reads it.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OwnAnswerArgs {
+    rp_id: String,
+    origin: String,
+    digest_hex: String,
+    keys: Vec<OwnKey>,
+    credential_id: String,
+    authenticator_data_hex: String,
+    client_data_json_hex: String,
+    signature_hex: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OwnKey {
+    credential_id: String,
+    public_key_hex: String,
+}
+
+/// Spec 110 D14, D15 — the wallet's own passkey answer in recovery, taken
+/// only as the core takes it (`signthis::recovery::accept_own`): the recovery
+/// rpId's hash and the user verified, a `webauthn.get` over exactly the
+/// digest from this page's origin, by one of the account's keys. `{ok: true}`
+/// or the refusal's code as the error.
+#[wasm_bindgen(js_name = recoveryAccept)]
+pub fn recovery_accept(args_json: &str) -> Result<String, JsValue> {
+    use vela_core::signthis::recovery::{accept_own, OwnAnswer};
+    let a: OwnAnswerArgs =
+        serde_json::from_str(args_json).map_err(|_| JsValue::from_str("malformed"))?;
+    let bytes = |hex: &str| {
+        vela_core::primitives::from_hex(hex).map_err(|_| JsValue::from_str("malformed"))
+    };
+    let digest = bytes(&a.digest_hex)?;
+    let auth = bytes(&a.authenticator_data_hex)?;
+    let client = bytes(&a.client_data_json_hex)?;
+    let signature = bytes(&a.signature_hex)?;
+    let keys: Vec<vela_core::user_op::WalletKey> = a
+        .keys
+        .into_iter()
+        .map(|k| vela_core::user_op::WalletKey {
+            credential_id: k.credential_id,
+            public_key_hex: k.public_key_hex,
+        })
+        .collect();
+    accept_own(
+        &a.rp_id,
+        &a.origin,
+        &digest,
+        &keys,
+        &OwnAnswer {
+            credential_id_hex: &a.credential_id,
+            authenticator_data: &auth,
+            client_data_json: &client,
+            signature_der: &signature,
+        },
+    )
+    .map_err(|e| JsValue::from_str(e.code()))?;
+    Ok("{\"ok\":true}".to_owned())
+}
+
+/// Spec 110 D15 — the rpId a person typed for Recovery mode, as it is stored:
+/// `{ok: rpId}` (trimmed, lower-case) or `{error: 'empty' | 'not_a_domain' |
+/// 'not_public'}`.
+#[wasm_bindgen(js_name = recoveryRpId)]
+#[must_use]
+pub fn recovery_rp_id(typed: &str) -> String {
+    match vela_core::prefs::recovery_rp_id(typed) {
+        Ok(rp_id) => serde_json::json!({ "ok": rp_id }).to_string(),
+        Err(why) => serde_json::json!({ "error": why }).to_string(),
+    }
+}
+
+/// Spec 110 D14 — whether the failure sheet for a request of `method` by
+/// the stored account may remind the person of Recovery mode now: its route
+/// is SignThis, it is not a ceremony or a proof, and the core's log of this
+/// session's tries says the reminder is due.
+#[wasm_bindgen(js_name = signThisReminderFor)]
+#[must_use]
+pub fn signthis_reminder_for(account_json: &str, method: &str, rp_id: &str, now_ms: f64) -> bool {
+    vela_core::app::recovery_reminder_json(
         account_json,
         method,
         rp_id,
-        &crate::signthis::recovery_standing(now_ms),
+        &crate::signthis::reminder_now(now_ms),
     )
 }
 

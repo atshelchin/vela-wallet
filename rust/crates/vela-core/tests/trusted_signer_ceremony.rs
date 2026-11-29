@@ -35,6 +35,7 @@ fn register_op() -> ShellOperation {
         exclude_credential_ids: vec!["0a0b".to_owned()],
         method: KeyMethod::SecurityKey,
         page: Some(format!("{PAGE}/")),
+        rp_id: None,
     }
 }
 
@@ -47,6 +48,7 @@ fn member_op() -> ShellOperation {
         method: KeyMethod::SecurityKey,
         group_public_key_hex: "04bb".to_owned(),
         page: Some(format!("{PAGE}/")),
+        rp_id: None,
     }
 }
 
@@ -121,6 +123,7 @@ fn a_ceremony_reads_from_the_operation_a_shell_already_holds() {
         ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Hybrid,
             page: Some(format!("{PAGE}/")),
+            rp_id: None,
         },
     ] {
         let wire = serde_json::to_string(&operation).unwrap();

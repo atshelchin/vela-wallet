@@ -241,6 +241,47 @@ test('(m1) a member approves on SignThis: the approval the core accepted reaches
 	expect(net.reached).toContain(`/b/${H}/sign.html`);
 	step('the sheet checked the page; Approve is open');
 	for (const p of await shots(page, 'i-multisig-approve')) step(`screenshot ${p}`);
+	// The short sheet: the hashes, number and technical rows behind one closed
+	// "Details"; at phone width, one screen.
+	const details = page.getByTestId('proposal-details');
+	await expect(details).toBeVisible();
+	await expect(details).not.toHaveAttribute('open');
+	await expect(page.getByText('The hashes signed')).toBeHidden();
+	const fit = await page.evaluate(() => {
+		const dialog = document.querySelector('[role="dialog"]');
+		const scroller = [dialog, ...(dialog?.querySelectorAll('*') ?? [])].find(
+			(el) =>
+				el instanceof HTMLElement &&
+				el.scrollHeight > el.clientHeight + 1 &&
+				getComputedStyle(el).overflowY !== 'visible'
+		) as HTMLElement | undefined;
+		return scroller
+			? { scrolls: true, over: scroller.scrollHeight - scroller.clientHeight }
+			: { scrolls: false, over: 0 };
+	});
+	step(
+		`at phone width the closed sheet ${fit.scrolls ? `scrolls by ${fit.over} px` : 'fits one screen'}`
+	);
+	const blocks = await page.evaluate(() =>
+		[...document.querySelectorAll('[role="dialog"] *')]
+			.filter(
+				(el) =>
+					el instanceof HTMLElement &&
+					el.offsetHeight > 24 &&
+					el.parentElement?.closest('[role="dialog"]') &&
+					el.parentElement?.childElementCount &&
+					el.parentElement.querySelector(':scope > [data-testid="proposal-details"]')
+			)
+			.map(
+				(el) =>
+					`${(el as HTMLElement).dataset.testid ?? el.className.toString().split(' ')[0] ?? el.tagName}:${(el as HTMLElement).offsetHeight}`
+			)
+	);
+	step(`the sheet's blocks (px): ${blocks.join(', ')}`);
+	await details.locator(':scope > summary').click();
+	await expect(page.getByText('The hashes signed')).toBeVisible();
+	for (const p of await shots(page, 'i-multisig-approve-details')) step(`screenshot ${p}`);
+	await details.locator(':scope > summary').click();
 	const popupOpened = context.waitForEvent('page');
 	await approve.click();
 	const popup = await popupOpened;
@@ -256,6 +297,49 @@ test('(m1) a member approves on SignThis: the approval the core accepted reaches
 	expect(proposal?.approvals).toHaveLength(2);
 	expect(await asks(page)).toBe(0);
 	step('two approvals in the mailbox; the wallet asked no passkey itself');
+});
+
+test('(m5) a member whose key is outside SignThis (an outside wallet): "Approve with another wallet" opens the hashes', async ({
+	context,
+	page
+}) => {
+	const step = (l: string) => console.log(`[multisig m5] ${l}`);
+	const key = await freshKey();
+	const world = new MultisigWorld();
+	world.simulates = true;
+	world.traces = true;
+	// The member here, the proposer (approved), and THIRD — kept as an
+	// outside wallet: its row offers "Sign with another wallet".
+	const ms = await multisigOf([key.address, OUTSIDE.address, THIRD], 3, 'Outside approval', '0x55');
+	world.record(ms);
+	const hash = await world.proposeAsOutsideOwner(
+		100,
+		ms.address,
+		transferTx(RECIPIENT, 10n ** 17n, 0)
+	);
+	step(`multisig ${ms.address}; proposal ${hash}`);
+	await network(context, world);
+	await seed(context, key);
+	await page.setViewportSize(PHONE);
+	await page.goto('/en/wallet');
+	await useWorldNetworks(page);
+	await holdMultisig(page, ms);
+	await page.evaluate((third) => {
+		const rows = JSON.parse(localStorage.getItem('vela.multisigAccounts') ?? '[]');
+		rows[0].members = { ...(rows[0].members ?? {}), [third]: { kind: 'wallet' } };
+		localStorage.setItem('vela.multisigAccounts', JSON.stringify(rows));
+	}, THIRD);
+	await page.reload();
+	await openProposal(page);
+	const outsideButton = page.getByRole('button', { name: 'Approve with another wallet' }).first();
+	await expect(outsideButton).toBeVisible({ timeout: 60_000 });
+	await expect(page.getByTestId('proposal-details')).toBeVisible();
+	await outsideButton.click();
+	await expect(page.getByTestId('proposal-details')).toHaveCount(0, { timeout: 30_000 });
+	await expect(page.getByTestId('review-hashes')).toBeAttached();
+	step('"Approve with another wallet" pressed: the whole sheet, the hashes signed open');
+	await page.getByTestId('review-hashes').scrollIntoViewIfNeeded();
+	for (const p of await shots(page, 'i-multisig-outside-member')) step(`screenshot ${p}`);
 });
 
 test('(m2) "approve and execute": one press, one SignThis window, one signature', async ({

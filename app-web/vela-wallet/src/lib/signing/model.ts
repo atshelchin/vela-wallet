@@ -634,19 +634,20 @@ export interface SigningModel {
 		 */
 		notice?: string;
 		/**
-		 * Spec 110 D3: the core says no accepted SignThis can be had, so the
-		 * failed check offers recovery — what failed (`line`, in place of
-		 * `failure`), what recovery is (`what`), and the person's way in
-		 * (`use`). Absent unless the core offers it for this signature.
+		 * Spec 110 D14: SignThis has really failed (the core's rule), so under
+		 * what failed the sheet adds one line and a button that leads to the
+		 * Recovery mode setting (`open`, its name). Never takes it for the
+		 * person. Absent until the core says the reminder is due.
 		 */
-		recovery?: { line: string; what: string; use: string };
+		reminder?: { line: string; open: string };
 	};
 	/**
-	 * Spec 110 D3: the person chose recovery and the core gave it — this full
-	 * sheet is signed by the wallet itself, and says so plainly ("not
-	 * SignThis"), above the confirm. Absent on every other sheet.
+	 * Spec 110 D14: Recovery mode is on — this full sheet is signed by the
+	 * wallet itself, and says so plainly ("not SignThis"), above the confirm;
+	 * when SignThis answers again, `back` says it is back and the mode can be
+	 * turned off, with the way to the setting (`open`). Absent otherwise.
 	 */
-	recovery?: string;
+	recovery?: { line: string; back?: string; open: string };
 	/** Desktop third-column heading — "签名请求". */
 	panelTitle: string;
 }

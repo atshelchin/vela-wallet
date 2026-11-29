@@ -32,7 +32,14 @@ method: KeyMethod,
  * `None`: in the app. The place (`method`) rides along either way, so
  * a page can hint the browser to it.
  */
-page?: string | null, } | { "type": "sign_proof", credential_id: string, 
+page?: string | null, 
+/**
+ * Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
+ * ceremony belongs to when it started — the shell makes the call
+ * itself, for this rpId. `None`: not in recovery, whatever the
+ * setting says now (a change applies to the next flow).
+ */
+rp_id?: string | null, } | { "type": "sign_proof", credential_id: string, 
 /**
  * What the authenticator reported about ITSELF at registration, comma
  * joined (`hybrid,internal`, `usb,nfc`, …), or empty when unknown.
@@ -53,7 +60,14 @@ method: KeyMethod, purpose: ProofPurpose,
  * Spec 102 R3: the page this proof is signed on — the custom-domain
  * wallet's, as the sign-in's. `None`: in the app.
  */
-page?: string | null, } | { "type": "generate_group_key" } | { "type": "sign_member_proof", credential_id: string, 
+page?: string | null, 
+/**
+ * Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
+ * ceremony belongs to when it started — the shell makes the call
+ * itself, for this rpId. `None`: not in recovery, whatever the
+ * setting says now (a change applies to the next flow).
+ */
+rp_id?: string | null, } | { "type": "generate_group_key" } | { "type": "sign_member_proof", credential_id: string, 
 /**
  * Uncompressed P-256 point, `04‖x‖y` hex.
  */
@@ -97,13 +111,27 @@ method: KeyMethod, group_public_key_hex: string,
  * for the challenge under `registry_rp_id(page)`). `None`: in the
  * app, under the wallet's own relying party.
  */
-page?: string | null, } | { "type": "lookup_legacy_name", credential_id: string, } | { "type": "authenticate_passkey", method: KeyMethod, 
+page?: string | null, 
+/**
+ * Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
+ * ceremony belongs to when it started — the shell makes the call
+ * itself, for this rpId. `None`: not in recovery, whatever the
+ * setting says now (a change applies to the next flow).
+ */
+rp_id?: string | null, } | { "type": "lookup_legacy_name", credential_id: string, } | { "type": "authenticate_passkey", method: KeyMethod, 
 /**
  * Spec 102 R3: sign in on this page — the person's own signing page
  * on a custom domain, the only place its keys answer. `None`: in the
  * app.
  */
-page?: string | null, } | { "type": "load_accounts" } | { "type": "save_account", account: Account, } | { "type": "save_pending_upload", record: PendingUpload, } | { "type": "remove_pending_upload", credential_id: string, } | { "type": "registry_publish", metadata_hex: string, members: Array<RegistryPublishMember>, group_seed_hex: string, group_public_key_hex: string, 
+page?: string | null, 
+/**
+ * Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
+ * ceremony belongs to when it started — the shell makes the call
+ * itself, for this rpId. `None`: not in recovery, whatever the
+ * setting says now (a change applies to the next flow).
+ */
+rp_id?: string | null, } | { "type": "load_accounts" } | { "type": "save_account", account: Account, } | { "type": "save_pending_upload", record: PendingUpload, } | { "type": "remove_pending_upload", credential_id: string, } | { "type": "registry_publish", metadata_hex: string, members: Array<RegistryPublishMember>, group_seed_hex: string, group_public_key_hex: string, 
 /**
  * Which authenticator route a member with no replayable proof must sign
  * its live possession proof over. It matters only on desktop, and only
@@ -133,4 +161,11 @@ answer_when_accepted?: boolean,
  * (`registry_rp_id(page)`) — a custom-domain wallet's. `None`: the
  * app, and the wallet's own relying party.
  */
-page?: string | null, } | { "type": "registry_query_by_public_key", public_key_hex: string, } | { "type": "registry_query_unit", unit_id: number, } | { "type": "probe_index_health" } | { "type": "wait", ms: number, } | { "type": "prompt", kind: PromptKind, confirmable: boolean, } | { "type": "complete_onboarding", mode: CompletionMode, };
+page?: string | null, 
+/**
+ * Spec 110 D15: the rpId the unit is filed under when no page names
+ * it — Recovery mode's, for a wallet made or found in it; a member
+ * with no replayable proof signs its live proof in Vela for it.
+ * `None`: as `page` says.
+ */
+rp_id?: string | null, } | { "type": "registry_query_by_public_key", public_key_hex: string, } | { "type": "registry_query_unit", unit_id: number, } | { "type": "probe_index_health" } | { "type": "wait", ms: number, } | { "type": "prompt", kind: PromptKind, confirmable: boolean, } | { "type": "complete_onboarding", mode: CompletionMode, };

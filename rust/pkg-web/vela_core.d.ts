@@ -1058,6 +1058,15 @@ export function bundlerQuoteCacheable(max_fee_per_gas: string): boolean;
 export function canonicalizeSignature(sig: string): string;
 
 /**
+ * Spec 110 D14, D15 — where this shell runs a key ceremony
+ * (`ceremony_route_web`), or `{type: 'recovery', rp_id}` for every one of
+ * them — finding an account, creating a passkey, a proof — when Recovery
+ * mode (`recovery_raw`, read by the core) is on and this shell can name its
+ * rpId.
+ */
+export function ceremonyRouteWebNow(page: string | null | undefined, rp_id: string, recovery_raw: string | null | undefined, any_rp: boolean): string;
+
+/**
  * `{base}/chainlogos/eip155-{chainId}.png` on the person's chain-data
  * endpoint ("" = the built-in one); `undefined` for chain 0, which names no
  * network.
@@ -1846,6 +1855,35 @@ export function receiveStanding(account_json: string): string | undefined;
 export function recoverPublicKeyFromAssertions(a_authenticator_data: Uint8Array, a_client_data_json: Uint8Array, a_signature_der: Uint8Array, b_authenticator_data: Uint8Array, b_client_data_json: Uint8Array, b_signature_der: Uint8Array): P256PublicKey | undefined;
 
 /**
+ * Spec 110 D14, D15 — the wallet's own passkey answer in recovery, taken
+ * only as the core takes it (`signthis::recovery::accept_own`): the recovery
+ * rpId's hash and the user verified, a `webauthn.get` over exactly the
+ * digest from this page's origin, by one of the account's keys. `{ok: true}`
+ * or the refusal's code as the error.
+ */
+export function recoveryAccept(args_json: string): string;
+
+/**
+ * Spec 110 D14, D15: the rpId Recovery mode signs for, from its stored
+ * value (`raw`, `null` for none) — the core's reading
+ * (`prefs::recovery_mode`): a domain as `recoveryRpId` writes it, else
+ * `undefined` (off).
+ */
+export function recoveryMode(raw?: string | null): string | undefined;
+
+/**
+ * Spec 110 D14: the store key of Recovery mode (`vela.recoveryMode`).
+ */
+export function recoveryModeKey(): string;
+
+/**
+ * Spec 110 D15 — the rpId a person typed for Recovery mode, as it is stored:
+ * `{ok: rpId}` (trimmed, lower-case) or `{error: 'empty' | 'not_a_domain' |
+ * 'not_public'}`.
+ */
+export function recoveryRpId(typed: string): string;
+
+/**
  * R22: the person's stored "Refuse blind signing" (`vela.refuseBlindSigning`,
  * `on`/`off`) as a switch — off unless it is `on`.
  */
@@ -2174,31 +2212,17 @@ export function signThisExtensionAdmit(observed?: string | null): string;
 export function signThisPins(): string;
 
 /**
- * Forget every try (tests; it can only shut recovery, never open it).
+ * Whether the reminder is due at `now_ms`, from what was reported.
  */
-export function signThisRecoveryForget(): void;
+export function signThisReminder(now_ms: number): string;
 
 /**
- * Spec 110 D3 — whether a request of `method` by the stored account may be
- * OFFERED recovery from this shell now: its route is SignThis, it is not a
- * key ceremony, and the core's log says no accepted SignThis can be had.
+ * Spec 110 D14 — whether the failure sheet for a request of `method` by
+ * the stored account may remind the person of Recovery mode now: its route
+ * is SignThis, it is not a ceremony or a proof, and the core's log of this
+ * session's tries says the reminder is due.
  */
-export function signThisRecoveryOffered(account_json: string, method: string, rp_id: string, now_ms: number): boolean;
-
-/**
- * What the shell saw on one try of the web page's check, at `now_ms`:
- * `{web: sha256 hex | null, ended, otherHost, extensionChecked, extension:
- * sha256 hex | null}` (`signthis::recovery::Observation`). The core reads it
- * by its own pins and keeps it; the answer is the standing now — `{state:
- * 'open', failed, failures}` or `{state: 'shut', shut: {why, …}}`.
- */
-export function signThisRecoveryReport(observation_json: string, now_ms: number): string;
-
-/**
- * Whether recovery may be offered at `now_ms`, from what was reported:
- * the standing, as `signThisRecoveryReport` answers.
- */
-export function signThisRecoveryStanding(now_ms: number): string;
+export function signThisReminderFor(account_json: string, method: string, rp_id: string, now_ms: number): boolean;
 
 /**
  * Spec 110, additive — where a request of `method` by the stored account
@@ -2220,6 +2244,21 @@ export function signThisRoute(account_json: string, method: string): string | un
  * request's `expect` is not it.
  */
 export function signThisSignatureRequest(args_json: string, id_hex: string): string;
+
+/**
+ * Forget every try (tests). It can only quiet the reminder.
+ */
+export function signThisTriesForget(): void;
+
+/**
+ * What the shell saw on one try of the web page's check, at `now_ms`:
+ * `{web: sha256 hex | null, ended, otherHost, extensionChecked, extension:
+ * sha256 hex | null}` (`signthis::recovery::Observation`). The core reads it
+ * by its own pins and keeps it; the answer is the reminder now — `{state:
+ * 'due', failed, failures}` or `{state: 'quiet', quiet: {why, …}}` (`why:
+ * 'answers'` is SignThis serving an accepted version again).
+ */
+export function signThisTryReport(observation_json: string, now_ms: number): string;
 
 /**
  * The core's ruling on the web deployment's page (`handoff::admit_web`):
@@ -2313,14 +2352,15 @@ export function signingRoute(account_json: string, method: string, surface?: str
 export function signingRouteWeb(account_json: string, method: string): string | undefined;
 
 /**
- * Spec 110 D3 — [`signing_route_web_on`], or `{type: 'recovery'}` when the
- * core's own log of this session's tries says no accepted SignThis can be
- * had (`signthis::recovery::standing`) AND the person `chosen` recovery for
- * this signature. Never recovery for a key ceremony, never without the tries
- * reported through `signThisRecoveryReport`, never by `chosen` alone.
- * `now_ms` is the shell's clock. `null` as for `signingRoute`.
+ * Spec 110 D14, D15 — [`signing_route_web_on`], or `{type: 'recovery',
+ * rp_id}` when the person's Recovery mode (`recovery_raw`: the stored value
+ * as it is, read by the core — anything but a domain is off) is on for the
+ * rpId the account's passkeys are under and this shell can name that rpId
+ * (`any_rp`: Vela's Chrome extension; the web wallet only its own, `rp_id`)
+ * — any signature, a proof as well. Nothing but the setting gives it.
+ * `null` as for `signingRoute`.
  */
-export function signingRouteWebNow(account_json: string, method: string, rp_id: string, chosen: boolean, now_ms: number): string | undefined;
+export function signingRouteWebNow(account_json: string, method: string, rp_id: string, recovery_raw: string | null | undefined, any_rp: boolean): string | undefined;
 
 /**
  * [`signing_route_web`] where the web wallet runs for `rp_id` — the relying
@@ -2853,6 +2893,7 @@ export interface InitOutput {
     readonly builtinNetworkIds: () => [number, number];
     readonly bundlerQuoteCacheable: (a: number, b: number) => number;
     readonly canonicalizeSignature: (a: number, b: number) => [number, number, number, number];
+    readonly ceremonyRouteWebNow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly chainLogoUrl: (a: number, b: number, c: number) => [number, number];
     readonly chainMark: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly checksumAddress: (a: number, b: number) => [number, number, number, number];
@@ -3095,6 +3136,10 @@ export interface InitOutput {
     readonly receivewatchcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly receivewatchcore_view: (a: number) => [number, number, number, number];
     readonly recoverPublicKeyFromAssertions: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
+    readonly recoveryAccept: (a: number, b: number) => [number, number, number, number];
+    readonly recoveryMode: (a: number, b: number) => [number, number];
+    readonly recoveryModeKey: () => [number, number];
+    readonly recoveryRpId: (a: number, b: number) => [number, number];
     readonly refuseBlindSigning: (a: number, b: number) => number;
     readonly refuseBlindSigningKey: () => [number, number];
     readonly registryBackupStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
@@ -3151,12 +3196,12 @@ export interface InitOutput {
     readonly signThisCeremonyRouteWeb: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signThisExtensionAdmit: (a: number, b: number) => [number, number];
     readonly signThisPins: () => [number, number];
-    readonly signThisRecoveryForget: () => void;
-    readonly signThisRecoveryOffered: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
-    readonly signThisRecoveryReport: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly signThisRecoveryStanding: (a: number) => [number, number];
+    readonly signThisReminder: (a: number) => [number, number];
+    readonly signThisReminderFor: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly signThisRoute: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signThisSignatureRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signThisTriesForget: () => void;
+    readonly signThisTryReport: (a: number, b: number, c: number) => [number, number, number, number];
     readonly signThisWebAdmit: (a: number, b: number, c: number) => [number, number];
     readonly signedAmountText: (a: number, b: number, c: number) => [number, number];
     readonly signerCheckFresh: (a: number, b: number) => number;
@@ -3167,7 +3212,7 @@ export interface InitOutput {
     readonly signingPlan: (a: number, b: number) => [number, number];
     readonly signingRoute: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly signingRouteWeb: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly signingRouteWebNow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly signingRouteWebNow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly signingRouteWebOn: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly signingVenueBlock: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signingVenueChoices: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

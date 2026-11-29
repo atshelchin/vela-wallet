@@ -141,6 +141,7 @@ const DISPATCHED: Record<string, Place> = {
 	// Spec 102 R8: the shell says where it runs (the Safari package sends every
 	// ceremony to the signing page) — the build's fact, not the person's act.
 	'login.surface_known': { machine: 'where this build runs (R8)' },
+	'login.recovery_known': { machine: "the person's Recovery mode, as stored (spec 110 D15)" },
 	// W8: an outside owner's wallet, asked through Vela's live session (the
 	// core's multisig session machine, ExternalSignSheet).
 	'host.mailbox_tick': { machine: 'the mailbox read while an outside wallet is asked' },
@@ -222,25 +223,18 @@ const FUNCTIONS: Record<string, Place> = {
 	'signing/signthis-route.signsOnSignThis': { machine: 'a read' },
 	'signing/signthis-route.routeHere': { machine: 'a read' },
 	'signing/signthis-route.prepareSignThisFor': { machine: 'a read: the signing page, checked' },
-	// Spec 110 D3: whether the core offers recovery, and whether it gives it —
-	// reads; taking it is the person's own press on the sheet whose check
-	// failed, never an agent's (the core still decides on every request).
-	'signing/signthis-route.recoveryOfferedHere': { machine: 'a read: the core offers recovery' },
+	// Spec 110 D14: whether the core says the reminder of Recovery mode is
+	// due, and whether the mode routes a signature to the wallet itself —
+	// reads. Turning the mode on is the person's own, on its one screen.
+	'signing/signthis-route.reminderHere': { machine: 'a read: the core reminds of Recovery mode' },
 	'signing/signthis-route.inRecoveryHere': { machine: 'a read: the core gives recovery' },
-	'signing/signthis-recovery.chooseRecovery': {
-		none: "the person's own choice of recovery, on the sheet whose signing page cannot be had"
-	},
-	'signing/signthis-recovery.forgetRecoveryChoice': {
-		machine: "the sheet's choice of recovery, gone with the sheet"
-	},
+	'signing/signthis-recovery.signThisBack': { machine: 'a read: SignThis answers again' },
+	'signing/short-sheet.recoveryLine': { view: 'what the sheet draws in Recovery mode' },
 	'signing/account-not-here.notHere': {
 		machine: 'a read: the account has no readable record here'
 	},
 	'signing/account-not-here.clearAccountNotHere': {
 		machine: 'the last refusal for an account not here, forgotten with its request'
-	},
-	'signing/signthis-recovery.recoveryOnlyFor': {
-		machine: "no other sheet's choice of recovery carries into the one on screen"
 	},
 	// D13: whether SignThis's extension is in this browser — a fetch and a hash.
 	'signing/signthis-offer.findSignThisExtension': { machine: 'a read: the extension, looked for' },

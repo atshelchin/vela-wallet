@@ -184,6 +184,7 @@
       "keyUnreadableBody": "Una chiave di sicurezza è collegata, ma questo computer non permette al portafoglio di leggerla. È un'impostazione di permessi, non un guasto della chiave: su Linux installa le regole udev FIDO della tua distribuzione (libu2f-udev, oppure systemd 252 e successivi, che le imposta da solo) e ricollega la chiave.",
       "keyUnreadableTitle": "Impossibile aprire la tua chiave di sicurezza",
       "keysHint": "L'indirizzo del wallet è deciso da questo insieme di chiavi: dopo la creazione non se ne aggiungono né tolgono.",
+      "keysOnlyOutside": "Una chiave per {{domain}} funziona solo nell'estensione di Vela o in un'app.",
       "keysLabel": "Aggiunte",
       "keysSubtitle": "Ognuna basta da sola per accedere. Fino a 7.",
       "keysSubtitleBlocked": "Con due chiavi, perderne una ti lascia comunque un accesso.",

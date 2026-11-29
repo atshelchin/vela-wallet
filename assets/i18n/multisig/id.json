@@ -210,7 +210,8 @@
      "linkChain": "Tidak dapat menjangkau {{network}} untuk membuka transaksi ini.",
      "linkService": "Tidak dapat menjangkau layanan multisig untuk menemukan transaksi ini.",
      "linkBoth": "Tidak dapat menjangkau {{network}} maupun layanan multisig untuk membuka transaksi ini. Periksa koneksi Anda."
-    }
+    },
+    "details": "Detail"
    },
    "send": {
     "propose": "Usulkan dan setujui",

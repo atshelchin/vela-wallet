@@ -212,7 +212,8 @@
      "linkChain": "{{network}} est injoignable : impossible d'ouvrir cette transaction.",
      "linkService": "Le service multisig est injoignable : impossible de trouver cette transaction.",
      "linkBoth": "Ni {{network}} ni le service multisig ne répondent : impossible d'ouvrir cette transaction. Vérifiez votre connexion."
-    }
+    },
+    "details": "Détails"
    },
    "send": {
     "propose": "Proposer et approuver",

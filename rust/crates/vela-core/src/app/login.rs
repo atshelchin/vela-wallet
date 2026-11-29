@@ -101,6 +101,16 @@ pub enum Event {
         #[serde(default)]
         surface: crate::signing_venue::SigningSurface,
     },
+    /// Spec 110 D14, D15: the person's Recovery mode, said before signing in —
+    /// its rpId when it is on (`None`: off). The shell finds the account with
+    /// its own passkey call for that rpId; an account found then is saved
+    /// under it (its `signing_domain`), so recovery signs for it. Anything
+    /// but a domain [`crate::prefs::recovery_rp_id`] writes is off. Ignored
+    /// while a sign-in is under way.
+    RecoveryKnown {
+        #[serde(default)]
+        rp_id: Option<String>,
+    },
     /// Internal: a sign-in effect resolved, tagged with the attempt that asked.
     #[serde(skip)]
     ShellCompleted { attempt: u64, result: ShellResult },
@@ -206,6 +216,9 @@ pub struct Model {
     page: Option<String>,
     /// Spec 102 R8: where this shell runs ([`Event::SurfaceKnown`]).
     surface: crate::signing_venue::SigningSurface,
+    /// Spec 110 D15: the recovery rpId the account is being found under
+    /// ([`Event::RecoveryKnown`]); `None`: Recovery mode is off.
+    recovery_rp_id: Option<String>,
     /// Entering as the stored account at this index, whose record is being
     /// re-saved to name the key that just signed in ([`enter_known`]).
     entering: Option<usize>,
@@ -256,6 +269,12 @@ impl App for Login {
             Event::SurfaceKnown { surface } => {
                 if model.stage == Stage::Idle {
                     model.surface = surface;
+                }
+                Command::done()
+            }
+            Event::RecoveryKnown { rp_id } => {
+                if model.stage == Stage::Idle {
+                    model.recovery_rp_id = crate::prefs::recovery_mode(rp_id.as_deref());
                 }
                 Command::done()
             }
@@ -361,6 +380,8 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
                     ShellOperation::AuthenticatePasskey {
                         method: model.method,
                         page,
+                        // D14: the sign-in's mode, fixed when it started.
+                        rp_id: model.recovery_rp_id.clone(),
                     },
                 )
             } else {
@@ -442,6 +463,7 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
                     method: model.method,
                     purpose: ProofPurpose::RecoverSecond,
                     page: ceremony_page(model),
+                    rp_id: model.recovery_rp_id.clone(),
                 },
             )
         }
@@ -786,7 +808,12 @@ fn begin_save(model: &mut Model, mut account: Account) -> Command<Effect, Event>
         return enter_known(model, active_index);
     }
     account.sign_in_key = sign_in_key(model);
-    let (domain, venue) = super::new_signing(model.page.as_deref());
+    let (domain, venue) = match &model.recovery_rp_id {
+        // D15: found in recovery, for its rpId: its keys are under that rpId,
+        // and recovery signs for it there. No page is known for it.
+        Some(rp_id) => (rp_id.clone(), crate::signing_venue::SigningVenue::InVela),
+        None => super::new_signing(model.page.as_deref()),
+    };
     account.signing_domain = domain;
     account.signing_venue = venue;
     account.stamp_page_origin();
@@ -810,6 +837,10 @@ fn sign_in_key(model: &Model) -> Option<SignInKey> {
 /// — the chosen page, when it is on a custom domain; on a surface whose pages
 /// cannot use a `getvela.app` passkey, always a page.
 fn ceremony_page(model: &Model) -> Option<String> {
+    if model.recovery_rp_id.is_some() {
+        // D15: in Recovery mode every ceremony runs in Vela, for its rpId.
+        return None;
+    }
     crate::signing_venue::ceremony_page_on(model.page.as_deref(), model.surface)
 }
 
@@ -1120,7 +1151,13 @@ fn begin_publish(model: &mut Model) -> Command<Effect, Event> {
         .as_ref()
         .map(|assertion| assertion.authenticator_attachment.clone())
         .unwrap_or_default();
-    match registry_publish_op(&account, &attachment, model.method, ceremony_page(model)) {
+    match registry_publish_op(
+        &account,
+        &attachment,
+        model.method,
+        ceremony_page(model),
+        model.recovery_rp_id.clone(),
+    ) {
         Ok(operation) => {
             model.stage = Stage::Publishing;
             request(model, operation)
@@ -1135,6 +1172,7 @@ fn registry_publish_op(
     authenticator_attachment: &str,
     method: KeyMethod,
     page: Option<String>,
+    rp_id: Option<String>,
 ) -> Result<ShellOperation, CoreError> {
     let metadata = RegistryMetadata {
         version: REGISTRY_METADATA_VERSION,
@@ -1171,6 +1209,8 @@ fn registry_publish_op(
         // …and that live signature is made on the page the sign-in ran on,
         // when it ran on one (R3).
         page,
+        // D15: found in Recovery mode — filed, and proven, under its rpId.
+        rp_id,
     })
 }
 

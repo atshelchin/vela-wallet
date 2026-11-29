@@ -286,7 +286,8 @@
           "linkChain": "Couldn't reach {{network}} to open this transaction.",
           "linkService": "Couldn't reach the multisig service to find this transaction.",
           "linkBoth": "Couldn't reach {{network}} or the multisig service to open this transaction. Check your connection."
-        }
+        },
+        "details": "Details"
       },
       "send": {
         "propose": "Propose and approve",

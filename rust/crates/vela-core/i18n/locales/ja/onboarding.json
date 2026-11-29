@@ -184,6 +184,7 @@
       "keyUnreadableBody": "セキュリティキーは接続されていますが、このコンピューターがウォレットに読み取りを許可していません。キーの故障ではなく権限の設定です。Linux では、ディストリビューションの FIDO udev ルール（libu2f-udev。systemd 252 以降は自動設定）を導入し、キーを一度抜き差ししてください。",
       "keyUnreadableTitle": "セキュリティキーを開けません",
       "keysHint": "ウォレットアドレスはこの鍵の組で決まります。作成後は追加も削除もできません。",
+      "keysOnlyOutside": "{{domain}} の鍵は Vela の拡張機能かアプリでしか使えません。",
       "keysLabel": "追加済み",
       "keysSubtitle": "どれか 1 本だけでサインインできます。最大 7 本。",
       "keysSubtitleBlocked": "2 本あれば、1 本失ってももう 1 本で入れます。",

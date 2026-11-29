@@ -17,9 +17,9 @@ import {
 	keccak256,
 	signThisAccept,
 	signThisPins,
-	signThisRecoveryForget,
-	signThisRecoveryStanding,
-	signThisSignatureRequest
+	signThisReminder,
+	signThisSignatureRequest,
+	signThisTriesForget
 } from '#lib/core/kernels.ts';
 import { PARALLEL_FLAG_KEY } from '#lib/dev/parallel-flag.svelte.ts';
 import { notHere } from './account-not-here.svelte';
@@ -47,19 +47,14 @@ import {
 import {
 	inRecoveryHere,
 	prepareSignThisFor,
-	recoveryOfferedHere,
+	reminderHere,
 	routeHere,
 	signsOnSignThis
 } from './signthis-route';
-import {
-	chooseRecovery,
-	forgetRecoveryChoice,
-	recoveryChosen,
-	recoveryOnlyFor,
-	signThisRecovery
-} from './signthis-recovery.svelte';
+import { recoveryMode, signThisBack, signThisTries } from './signthis-recovery.svelte';
 import {
 	AccountNotHereError,
+	RecoveryAnswerError,
 	PageDeclinedError,
 	PageSignFailedError,
 	setPageHandoffDeps,
@@ -91,18 +86,66 @@ class MemoryStorage implements Storage {
 }
 
 let passkeyAsks = 0;
+/** What the wallet's own passkey call named (Recovery mode). */
+let passkeyRpIds: string[] = [];
+/**
+ * The authenticator behind the wallet's own call, when a test gives it a key:
+ * it signs what it is asked, for `hashRpId` (the rpId whose hash it writes;
+ * the one asked for when absent). Without one, the call is refused.
+ */
+let ownKey: { pair: CryptoKeyPair; credentialId: string; hashRpId?: string } | null = null;
+
+async function ownAssertion(options: { publicKey: { challenge: Uint8Array; rpId?: string } }) {
+	const key = ownKey!;
+	const rpId = key.hashRpId ?? options.publicKey.rpId ?? '';
+	const auth = Buffer.concat([
+		createHash('sha256').update(rpId).digest(),
+		Buffer.from([0x05, 0, 0, 0, 1])
+	]);
+	const client = Buffer.from(
+		JSON.stringify({
+			type: 'webauthn.get',
+			challenge: Buffer.from(options.publicKey.challenge).toString('base64url'),
+			origin: 'https://wallet.getvela.app',
+			crossOrigin: false
+		})
+	);
+	const signed = Buffer.concat([auth, createHash('sha256').update(client).digest()]);
+	const raw = new Uint8Array(
+		await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key.pair.privateKey, signed)
+	);
+	const bytes = (b: Uint8Array | Buffer) => new Uint8Array(b).buffer;
+	return {
+		rawId: bytes(Buffer.from(key.credentialId, 'hex')),
+		authenticatorAttachment: 'platform',
+		response: {
+			signature: bytes(der(raw)),
+			authenticatorData: bytes(auth),
+			clientDataJSON: bytes(client),
+			userHandle: null
+		}
+	};
+}
 
 beforeEach(() => {
 	passkeyAsks = 0;
-	const location = { protocol: 'https:', hostname: 'getvela.app' };
+	passkeyRpIds = [];
+	ownKey = null;
+	const location = {
+		protocol: 'https:',
+		hostname: 'getvela.app',
+		origin: 'https://wallet.getvela.app'
+	};
 	vi.stubGlobal('localStorage', new MemoryStorage());
 	vi.stubGlobal('location', location);
 	vi.stubGlobal('window', { location, PublicKeyCredential: function () {} });
 	vi.stubGlobal('PublicKeyCredential', function () {});
 	vi.stubGlobal('navigator', {
 		credentials: {
-			get: () => {
+			get: (options: { publicKey: { challenge: Uint8Array; rpId?: string } }) => {
 				passkeyAsks += 1;
+				passkeyRpIds.push(options.publicKey.rpId ?? '');
+				if (ownKey) return ownAssertion(options);
 				return Promise.reject(new DOMException('cancelled', 'NotAllowedError'));
 			}
 		}
@@ -111,9 +154,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	signThisRecoveryForget();
-	forgetRecoveryChoice();
-	signThisRecovery.standing = null;
+	signThisTriesForget();
+	recoveryMode.forgetVisit();
+	signThisTries.reminder = null;
 	vi.unstubAllGlobals();
 	setSignThisDeps(undefined);
 	setSignThisDefaultDeps(undefined);
@@ -1192,7 +1235,7 @@ describe('the extension (D13, S6): found by its hash, opened only when the core 
  * and the person's to take. Each rule, held here by a test that fails when
  * the core's check is taken away.
  */
-describe('recovery (D3): offered by the core from what was seen, taken by the person', () => {
+describe('Recovery mode (D14, D15): a setting the person turns on; the wallet only reminds', () => {
 	/** The sheet opens, then the door tries again by itself, spaced, until three tries failed. */
 	async function threeFailures(b: ReturnType<typeof browser>, spacing = RETRY_MS) {
 		setSignThisDeps(b.deps);
@@ -1207,30 +1250,32 @@ describe('recovery (D3): offered by the core from what was seen, taken by the pe
 	const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 	const webTries = (b: ReturnType<typeof browser>) =>
 		b.fetched.filter((f) => f.url === `${ORIGIN}/b/${H}/sign.html`).length;
+	/** Stored as the setting writes it, and read back as another document would. */
+	const stored = (value: string | null) => {
+		if (value === null) localStorage.removeItem('vela.recoveryMode');
+		else localStorage.setItem('vela.recoveryMode', value);
+		recoveryMode.forgetVisit();
+	};
 
-	it('a failed check is tried again by itself, spaced: the third failure opens the offer — never the first two', async () => {
+	it('the reminder: a failed check is tried again by itself; the third spaced failure makes it due — never the first two, and it routes nothing', async () => {
 		await account();
 		const b = browser({ served: null });
 		setSignThisDeps(b.deps);
 		setSignThisDefaultDeps(b.deps);
 		await prepareSignThisFor(ADDRESS, 'personal_sign');
 		expect(signThisDoor.failure).toBe('unreachable');
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(false);
+		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
 		b.pass(RETRY_MS);
 		await vi.waitFor(() => expect(webTries(b)).toBe(2));
 		await flush();
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(false);
+		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
 		b.pass(RETRY_MS);
 		await vi.waitFor(() => expect(webTries(b)).toBe(3));
 		await flush();
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(true);
-		expect(signThisRecovery.standing).toEqual({
-			state: 'open',
-			failed: 'unreachable',
-			failures: 3
-		});
-		// Offered is not entered: the route is SignThis until the person chooses.
-		expect(recoveryChosen()).toBe(false);
+		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(true);
+		expect(signThisTries.reminder).toEqual({ state: 'due', failed: 'unreachable', failures: 3 });
+		// A reminder is not recovery: the route is SignThis until the person turns the mode on.
+		expect(recoveryMode.on()).toBe(false);
 		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(true);
 		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(false);
 		// The door stops trying by itself after its few tries.
@@ -1241,15 +1286,32 @@ describe('recovery (D3): offered by the core from what was seen, taken by the pe
 		expect(webTries(b)).toBe(1 + AUTO_RETRIES);
 	});
 
-	it("chosen, the signature is the wallet's own passkey — after one more try of the deployment", async () => {
-		const { keys } = await account();
-		const b = browser({ served: null });
-		await threeFailures(b);
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(true);
-		chooseRecovery('sign:1');
+	it('turned on, every signature for value is the wallet’s own for getvela.app — no try needed — and the core takes the answer', async () => {
+		const { keys, pair, credentialId } = await account();
+		const b = browser();
+		setSignThisDeps(b.deps);
+		setSignThisDefaultDeps(b.deps);
+		recoveryMode.set('getvela.app');
 		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(true);
 		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(false);
-		const before = webTries(b);
+		ownKey = { pair, credentialId };
+		const asks = personalSign();
+		const assertion = await signChallenge(asks.challenge, {
+			account: ADDRESS,
+			keys,
+			credentials: [],
+			request: asks.request
+		});
+		expect(passkeyAsks).toBe(1);
+		expect(passkeyRpIds).toEqual(['getvela.app']);
+		expect(assertion.credentialId).toBe(credentialId);
+		expect(b.deps.open).not.toHaveBeenCalled();
+	});
+
+	it('an answer whose rpId hash is not the recovery rpId’s is refused: nothing is used', async () => {
+		const { keys, pair, credentialId } = await account();
+		recoveryMode.set('getvela.app');
+		ownKey = { pair, credentialId, hashRpId: 'sign.example.com' };
 		const asks = personalSign();
 		const error = await signChallenge(asks.challenge, {
 			account: ADDRESS,
@@ -1257,79 +1319,207 @@ describe('recovery (D3): offered by the core from what was seen, taken by the pe
 			credentials: [],
 			request: asks.request
 		}).catch((e) => e);
-		// The stand-in authenticator refuses after being asked: it WAS asked.
-		expect(passkeyAsks).toBe(1);
-		expect(error).toBeInstanceOf(Error);
-		expect(webTries(b)).toBe(before + 1);
-		expect(b.deps.open).not.toHaveBeenCalled();
+		expect(error).toBeInstanceOf(RecoveryAnswerError);
+		expect((error as RecoveryAnswerError).code).toBe('wrong_rp_id_hash');
 	});
 
-	it('it closes by itself: once an accepted SignThis answers, the route is SignThis, chosen or not', async () => {
-		const { keys } = await account();
+	it('it stays on when SignThis answers again: the wallet says SignThis is back, and signs in Vela still', async () => {
+		await account();
+		const b = browser();
+		setSignThisDeps(b.deps);
+		setSignThisDefaultDeps(b.deps);
+		recoveryMode.set('getvela.app');
+		await prepareSignThisFor(ADDRESS, 'personal_sign');
+		expect(signThisDoor.phase).toBe('ready');
+		expect(signThisBack()).toBe(true);
+		expect(recoveryMode.on()).toBe(true);
+		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(true);
+		// The person turns it off: nothing asked, the next request is SignThis's.
+		recoveryMode.set(null);
+		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(false);
+		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(true);
+	});
+
+	it('a stored value that is not a domain reads as off: no malformed value opens it', async () => {
+		await account();
+		for (const value of [
+			'on',
+			'true',
+			'1',
+			'GetVela.app',
+			' getvela.app',
+			'https://getvela.app',
+			'getvela.app/',
+			'{"rpId":"getvela.app"}',
+			'off',
+			''
+		]) {
+			stored(value);
+			expect(recoveryMode.on(), value).toBe(false);
+			expect(routeHere(storedRecord(), 'personal_sign')?.type, value).toBe('signthis');
+		}
+		stored('getvela.app');
+		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('recovery');
+		stored(null);
+		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
+	});
+
+	it('nothing else turns it on: not the account record, not a venue, not the parallel-space flag, not the tries', async () => {
+		await account();
 		const b = browser({ served: null });
 		await threeFailures(b);
-		chooseRecovery('sign:1');
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(true);
-		// The page is back.
-		b.opts.served = undefined;
+		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(true);
+		localStorage.setItem(PARALLEL_FLAG_KEY, '1');
+		localStorage.setItem('vela.recovery', '1');
+		const records = JSON.parse(localStorage.getItem('vela.accounts') ?? '[]') as Record<
+			string,
+			unknown
+		>[];
+		records[0] = {
+			...records[0],
+			signing_venue: { type: 'recovery' },
+			recovery_mode: 'getvela.app'
+		};
+		localStorage.setItem('vela.accounts', JSON.stringify(records));
+		expect(recoveryMode.on()).toBe(false);
+		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
+	});
+
+	it('the key a screen reads before the core is aboard is the core’s', async () => {
+		const { RECOVERY_MODE_KEY } = await import('./signthis-recovery.svelte.ts');
+		const { recoveryModeKey } = await import('#lib/core/kernels.ts');
+		expect(RECOVERY_MODE_KEY).toBe(recoveryModeKey());
+	});
+
+	it('with the mode on every ceremony and proof is in Vela; with it off none is — by the mode the flow started with', async () => {
+		const { ceremoniesOnSignThis, recoveryRpIdHere, recoveryRpIdFor } =
+			await import('#lib/onboarding/core/executor.ts');
+		await account();
+		const op = (type: string, rp_id: string | null) =>
+			({
+				type,
+				name: 'Ann',
+				exclude_credential_ids: [],
+				credential_id: 'aa',
+				transports: '',
+				method: 'platform',
+				purpose: 'verify',
+				page: null,
+				...(rp_id === null ? {} : { rp_id })
+			}) as unknown as Parameters<typeof recoveryRpIdFor>[0];
+		const kinds = ['register_passkey', 'sign_proof', 'sign_member_proof', 'authenticate_passkey'];
+		// Off: an owner's or member's proof through the sheet, and every ceremony — SignThis.
+		expect(routeHere(storedRecord(), 'vela_multisigCreate')?.type).toBe('signthis');
+		expect(ceremoniesOnSignThis(null)).toBe(true);
+		expect(recoveryRpIdHere()).toBeNull();
+		for (const kind of kinds) expect(recoveryRpIdFor(op(kind, null))).toBeNull();
+		// On: the next flow is told so; a proof through the sheet is in Vela.
+		recoveryMode.set('getvela.app');
+		expect(recoveryRpIdHere()).toBe('getvela.app');
+		expect(ceremoniesOnSignThis(null)).toBe(false);
+		expect(routeHere(storedRecord(), 'vela_multisigCreate')).toEqual({
+			type: 'recovery',
+			rp_id: 'getvela.app'
+		});
+		// A ceremony follows the mode its flow started with (the machine's
+		// `rp_id`), never the setting as it is now.
+		for (const kind of kinds) {
+			expect(recoveryRpIdFor(op(kind, null))).toBeNull();
+			expect(recoveryRpIdFor(op(kind, 'getvela.app'))).toBe('getvela.app');
+		}
+		recoveryMode.set(null);
+		for (const kind of kinds) expect(recoveryRpIdFor(op(kind, 'getvela.app'))).toBe('getvela.app');
+		// An rpId the web wallet cannot name: nothing in Vela, nothing said.
+		recoveryMode.set('sign.example.com');
+		expect(recoveryRpIdHere()).toBeNull();
+		expect(recoveryRpIdFor(op('register_passkey', 'sign.example.com'))).toBeNull();
+		recoveryMode.set(null);
+	});
+
+	it('the rpId: on for another domain, getvela.app accounts keep SignThis; the web wallet never names that domain', async () => {
+		await account();
+		recoveryMode.set('sign.example.com');
+		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
+		// A custom-domain account under that rpId, on the web wallet: not tried here.
+		localStorage.clear();
+		await account({ type: 'page', url: 'https://sign.example.com/' }, 'sign.example.com');
+		recoveryMode.set('sign.example.com');
+		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('page');
+	});
+
+	it('in the Chrome extension, recovery for another domain signs for that domain — the core holds the answer to it', async () => {
+		const extension = {
+			protocol: 'chrome-extension:',
+			hostname: 'bjbdmnmpgcfkocfcfdocopkioacojkhl',
+			origin: 'https://wallet.getvela.app'
+		};
+		vi.stubGlobal('location', extension);
+		vi.stubGlobal('window', { location: extension, PublicKeyCredential: function () {} });
+		const { keys, pair, credentialId } = await account(
+			{ type: 'page', url: 'https://sign.example.com/' },
+			'sign.example.com'
+		);
+		recoveryMode.set('sign.example.com');
+		expect(routeHere(storedRecord(), 'personal_sign')).toEqual({
+			type: 'recovery',
+			rp_id: 'sign.example.com'
+		});
+		ownKey = { pair, credentialId };
 		const asks = personalSign();
-		const pending = signChallenge(asks.challenge, {
+		await signChallenge(asks.challenge, {
 			account: ADDRESS,
 			keys,
 			credentials: [],
 			request: asks.request
 		});
-		pending.catch(() => {});
-		// The one more try found SignThis: the request goes there, not to the passkey.
-		await vi.waitFor(() => expect(signThisSession.current).not.toBeNull());
-		expect(passkeyAsks).toBe(0);
-		expect(signThisRecoveryStanding(b.deps.now())).toEqual({
-			state: 'shut',
-			shut: { why: 'answers' }
-		});
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(false);
-		signThisSession.current?.cancel();
-		await pending.catch(() => {});
+		expect(passkeyRpIds).toEqual(['sign.example.com']);
+		// A getvela.app answer for it is not taken.
+		ownKey = { pair, credentialId, hashRpId: 'getvela.app' };
+		const again = personalSign('again');
+		const error = await signChallenge(again.challenge, {
+			account: ADDRESS,
+			keys,
+			credentials: [],
+			request: again.request
+		}).catch((e) => e);
+		expect(error).toBeInstanceOf(RecoveryAnswerError);
 	});
 
-	it('fewer than three failures are never an offer', async () => {
+	it('with the mode on, the reminder is not said', async () => {
 		await account();
 		const b = browser({ served: null });
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		await prepareSignThisFor(ADDRESS, 'personal_sign');
-		b.pass(RETRY_MS);
-		await vi.waitFor(() => expect(webTries(b)).toBe(2));
-		await flush();
-		chooseRecovery('sign:1');
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(false);
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-	});
-
-	it('failures closer than ten seconds count once: "Try again" pressed fast opens nothing', async () => {
-		await account();
-		const b = browser({ served: null });
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		for (let i = 0; i < 6; i++) {
-			await prepareSignThisFor(ADDRESS, 'personal_sign', true);
-			b.pass(1_500);
-		}
-		expect(webTries(b)).toBe(6);
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(false);
-		chooseRecovery('sign:1');
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(false);
-	});
-
-	it('no other host answering (the device is offline, or slow) counts nothing', async () => {
-		await account();
-		const b = browser({ served: null, otherHost: false });
 		await threeFailures(b);
-		expect(webTries(b)).toBe(3);
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(false);
+		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(true);
+		recoveryMode.set('getvela.app');
+		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
 	});
 
-	it('a check that never ends while another host answers (a blackhole) counts like any failure', async () => {
+	it('fewer than three failures, failures closer than ten seconds, no other host, a slow network, an accepted extension: no reminder', async () => {
+		await account();
+		const cases: { b: ReturnType<typeof browser>; spacing?: number }[] = [
+			{ b: browser({ served: null, otherHost: false }) },
+			{ b: browser({ served: null, extension: 'the page' }) },
+			{ b: browser({ served: null }), spacing: 1_500 }
+		];
+		for (const { b, spacing } of cases) {
+			signThisTriesForget();
+			resetSignThisDoor();
+			await threeFailures(b, spacing);
+			expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
+		}
+		signThisTriesForget();
+		const slow = browser({ never: true, otherHost: false });
+		setSignThisDeps(slow.deps);
+		setSignThisDefaultDeps(slow.deps);
+		for (let i = 0; i < 3; i++) {
+			const run = prepareSignThisFor(ADDRESS, 'personal_sign', true);
+			slow.pass(20_000);
+			await run;
+		}
+		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
+	});
+
+	it('a blackhole (no answer by the time limit while another host answers) counts like any failure', async () => {
 		await account();
 		const b = browser({ never: true });
 		setSignThisDeps(b.deps);
@@ -1338,125 +1528,9 @@ describe('recovery (D3): offered by the core from what was seen, taken by the pe
 			const run = prepareSignThisFor(ADDRESS, 'personal_sign', true);
 			b.pass(20_000);
 			await run;
-			expect(signThisDoor.failure).toBe('slow');
 		}
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(true);
-		expect(signThisRecovery.standing).toEqual({ state: 'open', failed: 'slow', failures: 3 });
-	});
-
-	it('a check that never ends while nothing else answers either (a slow network) counts nothing', async () => {
-		await account();
-		const b = browser({ never: true, otherHost: false });
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		for (let i = 0; i < 3; i++) {
-			const run = prepareSignThisFor(ADDRESS, 'personal_sign', true);
-			b.pass(20_000);
-			await run;
-			expect(signThisDoor.failure).toBe('slow');
-		}
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(false);
-	});
-
-	it('an accepted SignThis extension in the browser keeps it shut', async () => {
-		await account();
-		const b = browser({ served: null, extension: 'the page' });
-		await threeFailures(b);
-		expect(webTries(b)).toBe(3);
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(false);
-		expect(signThisRecovery.standing?.state).toBe('shut');
-	});
-
-	it('the shell cannot assert it: chosen with no failed try reported, the route is SignThis', async () => {
-		const { keys } = await account();
-		const b = browser();
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		chooseRecovery('sign:1');
-		expect(recoveryChosen()).toBe(true);
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-		await prepareSignThis(b.deps);
-		expect(openSignThisInPress(b.deps)).toBe(true);
-		const asks = personalSign();
-		const pending = signChallenge(asks.challenge, {
-			account: ADDRESS,
-			keys,
-			credentials: [],
-			request: asks.request
-		});
-		pending.catch(() => {});
-		await vi.waitFor(() => expect(signThisSession.current).not.toBeNull());
-		expect(passkeyAsks).toBe(0);
-		signThisSession.current?.cancel();
-		await pending.catch(() => {});
-	});
-
-	it('nothing stored opens it: not localStorage, not the account record, not the parallel-space flag', async () => {
-		const { keys } = await account();
-		localStorage.setItem('vela.recovery', '1');
-		localStorage.setItem('vela.signthis.recovery', JSON.stringify({ state: 'open' }));
-		// The parallel space's flag, set without its fixture signer installed.
-		localStorage.setItem(PARALLEL_FLAG_KEY, '1');
-		const b = browser();
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(false);
-		// A record that says "recovery" as its venue: no venue is called that —
-		// the core reads it as no choice, and the route is SignThis.
-		const stored = JSON.parse(localStorage.getItem('vela.accounts') ?? '[]') as Record<
-			string,
-			unknown
-		>[];
-		stored[0] = { ...stored[0], signing_venue: { type: 'recovery' }, recovery: true };
-		localStorage.setItem('vela.accounts', JSON.stringify(stored));
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-		await prepareSignThis(b.deps);
-		expect(openSignThisInPress(b.deps)).toBe(true);
-		const asks = personalSign();
-		const pending = signChallenge(asks.challenge, {
-			account: ADDRESS,
-			keys,
-			credentials: [],
-			request: asks.request
-		});
-		pending.catch(() => {});
-		await vi.waitFor(() => expect(signThisSession.current).not.toBeNull());
-		expect(passkeyAsks).toBe(0);
-		signThisSession.current?.cancel();
-		await pending.catch(() => {});
-	});
-
-	it('a ceremony is never recovery: it stays on SignThis, and is refused while SignThis cannot be had', async () => {
-		await account();
-		const b = browser({ served: null });
-		await threeFailures(b);
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(true);
-		expect(recoveryOfferedHere(ADDRESS, 'vela_multisigCreate')).toBe(false);
-		chooseRecovery('sign:1');
-		expect(routeHere(storedRecord(), 'vela_multisigCreate')?.type).toBe('signthis');
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(true);
-	});
-
-	it("a choice is the sheet's own: a request that arrives over a confirm in recovery does not inherit it", async () => {
-		await account();
-		const b = browser({ served: null });
-		await threeFailures(b);
-		chooseRecovery('send');
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(true);
-		// A site's request comes up over the send's confirm.
-		recoveryOnlyFor('sign:7');
-		expect(recoveryChosen()).toBe(false);
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(false);
-		expect(recoveryOfferedHere(ADDRESS, 'personal_sign')).toBe(true);
-		// Its own choice stays its own.
-		chooseRecovery('sign:7');
-		recoveryOnlyFor('sign:7');
-		expect(recoveryChosen()).toBe(true);
-		forgetRecoveryChoice('send');
-		expect(recoveryChosen()).toBe(true);
-		forgetRecoveryChoice('sign:7');
-		expect(recoveryChosen()).toBe(false);
+		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(true);
+		expect(signThisReminder(b.deps.now())).toEqual({ state: 'due', failed: 'slow', failures: 3 });
 	});
 
 	it('a blocked pop-up is not a try of the deployment, and is not tried again', async () => {
@@ -1471,7 +1545,7 @@ describe('recovery (D3): offered by the core from what was seen, taken by the pe
 		b.pass(RETRY_MS * 3);
 		await flush();
 		expect(webTries(b)).toBe(tries);
-		expect(signThisRecovery.standing).toEqual({ state: 'shut', shut: { why: 'answers' } });
+		expect(signThisTries.reminder).toEqual({ state: 'quiet', quiet: { why: 'answers' } });
 	});
 });
 

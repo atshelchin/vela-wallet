@@ -164,7 +164,8 @@ test.describe('a site asks a multisig', () => {
 			});
 			await expect(win.getByText('0.1 xDAI').first()).toBeVisible();
 			// The review first: nothing signed or sent before the press.
-			await expect(win.getByTestId('review-hashes')).toBeVisible();
+			// Spec 110: the hashes are there, behind the closed "Details".
+			await expect(win.getByTestId('review-hashes')).toBeAttached();
 			expect(world.submissions).toHaveLength(0);
 			await holdPress(win.getByRole('button', { name: 'Propose and approve' }));
 			await expect.poll(() => world.mailbox.length, { timeout: 30_000 }).toBe(1);
@@ -197,8 +198,10 @@ test.describe('a site asks a multisig', () => {
 			await expect(win.getByText(`localhost:${PORT} asks for this transaction.`)).toBeVisible({
 				timeout: 30_000
 			});
-			await expect(win.getByTestId('review-hashes')).toBeVisible();
-			// The next number: the first one ran.
+			// Spec 110: the hashes are there, behind the closed "Details".
+			await expect(win.getByTestId('review-hashes')).toBeAttached();
+			// The next number (among the details): the first one ran.
+			await win.getByTestId('proposal-details').locator(':scope > summary').click();
 			await expect(win.getByText('#1', { exact: true }).first()).toBeVisible();
 			await holdPress(win.getByRole('button', { name: 'Propose and approve' }));
 			const answer = await sent;

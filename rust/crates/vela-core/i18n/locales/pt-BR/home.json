@@ -289,7 +289,8 @@
           "linkChain": "Não foi possível acessar {{network}} para abrir esta transação.",
           "linkService": "Não foi possível acessar o serviço multisig para encontrar esta transação.",
           "linkBoth": "Não foi possível acessar {{network}} nem o serviço multisig para abrir esta transação. Verifique sua conexão."
-        }
+        },
+        "details": "Detalhes"
       },
       "send": {
         "propose": "Propor e aprovar",

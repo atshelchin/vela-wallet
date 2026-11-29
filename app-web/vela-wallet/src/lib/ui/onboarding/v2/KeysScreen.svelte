@@ -56,6 +56,12 @@
 		 */
 		signingDomain?: string;
 		signingPage?: string | null;
+		/**
+		 * Spec 110 D15: the keys are made in Recovery mode for an rpId other
+		 * than the wallet's own (`CreateView.keys_only_outside`) — one line says
+		 * they work only in Vela's extension or an app.
+		 */
+		keysOnlyOutside?: boolean;
 		strings: (key: string, params?: Record<string, string | number>) => string;
 		onAddKey: (method: KeyMethod) => void;
 		onConfirmKey: (index: number) => void;
@@ -90,6 +96,7 @@
 		methodsPinned,
 		signingDomain = '',
 		signingPage = null,
+		keysOnlyOutside = false,
 		strings,
 		onAddKey,
 		onConfirmKey,
@@ -140,6 +147,13 @@
 		<p class="warning">
 			<span class="dot" aria-hidden="true"></span>
 			<span>{strings('onboarding.create.needSecondKeyHint')}</span>
+		</p>
+	{/if}
+
+	{#if keysOnlyOutside}
+		<p class="warning" data-testid="create-keys-only-outside">
+			<span class="dot" aria-hidden="true"></span>
+			<span>{strings('onboarding.create.keysOnlyOutside', { domain: signingDomain })}</span>
 		</p>
 	{/if}
 

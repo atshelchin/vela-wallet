@@ -166,6 +166,21 @@ pub enum Event {
         #[serde(default)]
         surface: crate::signing_venue::SigningSurface,
     },
+    /// Spec 110 D14, D15: the person's Recovery mode, said before the first
+    /// key — its rpId when it is on and this shell makes keys for it
+    /// (`None`: off). Every key of this wallet is then made, and its
+    /// membership confirmed, in Vela for that rpId; the wallet is filed
+    /// under it. `served_rp_id`: the rpId of the domain the wallet is served
+    /// from, so the screen can say when a key made here works only through
+    /// the extension or an app. Anything but a domain
+    /// [`crate::prefs::recovery_rp_id`] writes is off. Ignored once a key
+    /// exists: the set's keys are all made in one place.
+    RecoveryKnown {
+        #[serde(default)]
+        rp_id: Option<String>,
+        #[serde(default)]
+        served_rp_id: Option<String>,
+    },
     /// Drop a not-yet-published draft key. Index 0 (the wallet's pinned first
     /// key) is only removable via `StartOver`.
     RemoveKey {
@@ -404,6 +419,10 @@ pub struct Model {
     signing_page: Option<String>,
     /// Spec 102 R8: where this shell runs ([`Event::SurfaceKnown`]).
     surface: crate::signing_venue::SigningSurface,
+    /// Spec 110 D15: Recovery mode's rpId ([`Event::RecoveryKnown`]); `None`: off.
+    recovery_rp_id: Option<String>,
+    /// The rpId of the domain the wallet is served from, as the shell said it.
+    served_rp_id: Option<String>,
     /// Founding-order draft keys; `drafts[0]` is the pinned first key.
     drafts: Vec<Draft>,
     /// The label of the registration currently in flight, claimed by the
@@ -549,6 +568,15 @@ pub struct CreateView {
     /// May a signing page still be chosen? Only before the first key: the
     /// first key commits the set to one domain.
     pub can_choose_page: bool,
+    /// Spec 110 D15: the keys are made in Recovery mode for an rpId other
+    /// than the one the wallet is served from — the screen says, in one
+    /// line, that they work only through the extension or an app.
+    #[serde(default)]
+    pub keys_only_outside: bool,
+    /// Spec 110 D14: this flow's keys are made in Recovery mode, for this
+    /// rpId (fixed at its first key); `None`: not in recovery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_rp_id: Option<String>,
     /// The places a key may be minted in — always the three.
     pub add_methods: Vec<KeyMethod>,
     /// The corpus key of the heading over them (issue 475):
@@ -625,6 +653,16 @@ impl App for CreateWallet {
                     model.surface = surface;
                 }
                 Command::done()
+            }
+            Event::RecoveryKnown {
+                rp_id,
+                served_rp_id,
+            } => {
+                if !model.stage.is_busy() && model.drafts.is_empty() {
+                    model.recovery_rp_id = crate::prefs::recovery_mode(rp_id.as_deref());
+                    model.served_rp_id = served_rp_id.map(|rp| rp.trim().to_ascii_lowercase());
+                }
+                render()
             }
             Event::RemoveKey { index } => remove_key(model, index),
             Event::KeyNameChanged { index, name } => key_name_changed(model, index, name),
@@ -761,9 +799,16 @@ impl App for CreateWallet {
                 })
                 .collect(),
             can_add_key,
-            signing_domain: super::new_signing(model.signing_page.as_deref()).0,
+            signing_domain: new_signing(model).0,
             signing_page: model.signing_page.clone(),
-            can_choose_page: !busy && !has_draft,
+            can_choose_page: !busy && !has_draft && model.recovery_rp_id.is_none(),
+            recovery_rp_id: model.recovery_rp_id.clone(),
+            keys_only_outside: model.recovery_rp_id.as_ref().is_some_and(|rp| {
+                model
+                    .served_rp_id
+                    .as_ref()
+                    .is_some_and(|served| served != rp)
+            }),
             add_methods: methods_for(),
             add_heading_key: add_heading_key(model.drafts.len()).to_owned(),
             // Still drawn while the first key's prompt is up (ob-7): the
@@ -890,6 +935,8 @@ fn add_key(model: &mut Model, label: String, method: KeyMethod) -> Command<Effec
             exclude_credential_ids,
             method,
             page,
+            // D14: the flow's mode, fixed at its first key.
+            rp_id: model.recovery_rp_id.clone(),
         },
     )
 }
@@ -989,6 +1036,7 @@ fn begin_sign_member(model: &mut Model, index: usize) -> Command<Effect, Event> 
             method: draft.method,
             group_public_key_hex,
             page: ceremony_page(model),
+            rp_id: model.recovery_rp_id.clone(),
         },
     )
 }
@@ -997,7 +1045,20 @@ fn begin_sign_member(model: &mut Model, index: usize) -> Command<Effect, Event> 
 /// app, the chosen page on a custom domain, or, on a surface whose pages
 /// cannot use a `getvela.app` passkey, always a page.
 fn ceremony_page(model: &Model) -> Option<String> {
+    if model.recovery_rp_id.is_some() {
+        // D15: in Recovery mode every ceremony runs in Vela, for its rpId.
+        return None;
+    }
     crate::signing_venue::ceremony_page_on(model.signing_page.as_deref(), model.surface)
+}
+
+/// The domain this wallet is filed under and how it signs: Recovery mode's
+/// rpId, signed in Vela (D15), else the chosen page's (spec 102).
+fn new_signing(model: &Model) -> (String, crate::signing_venue::SigningVenue) {
+    match &model.recovery_rp_id {
+        Some(rp_id) => (rp_id.clone(), crate::signing_venue::SigningVenue::InVela),
+        None => super::new_signing(model.signing_page.as_deref()),
+    }
 }
 
 /// Retry a drafted key's membership confirmation (its row's own recovery).
@@ -1060,7 +1121,7 @@ fn finish_keys(model: &mut Model) -> Command<Effect, Event> {
     // The wallet's creation moment is the first key's mint time — no clock
     // lives in the core.
     let created_at_iso = model.drafts[0].registered_at_iso.clone();
-    let (signing_domain, signing_venue) = super::new_signing(model.signing_page.as_deref());
+    let (signing_domain, signing_venue) = new_signing(model);
     let prepared = Prepared {
         keys,
         address,
@@ -1142,7 +1203,10 @@ fn pending_publish(model: &Model, prepared: &Prepared) -> Result<PendingPublish,
         page: crate::signing_venue::ceremony_page_on(
             prepared.signing_venue.page_url(),
             model.surface,
-        ),
+        )
+        .filter(|_| model.recovery_rp_id.is_none()),
+        // D15: made in Recovery mode, filed under its rpId.
+        rp_id: model.recovery_rp_id.clone(),
     })
 }
 
@@ -1615,6 +1679,7 @@ fn registry_publish_op(prepared: &Prepared, publish: PendingPublish) -> ShellOpe
         method: KeyMethod::default(),
         answer_when_accepted: enters_on_acceptance(prepared),
         page: publish.page,
+        rp_id: publish.rp_id,
     }
 }
 

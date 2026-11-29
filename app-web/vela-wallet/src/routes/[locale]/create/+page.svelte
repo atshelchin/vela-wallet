@@ -19,6 +19,8 @@
 	import IdenticonViewerHost from '#lib/wallet/ui/IdenticonViewerHost.svelte';
 	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
 	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
+	import RecoveryModeSheet from '#lib/signing/ui/RecoveryModeSheet.svelte';
+	import RecoveryModeMark from '#lib/signing/ui/RecoveryModeMark.svelte';
 	import { fillTemplate } from '#lib/i18n/fill.ts';
 	import { pluralTemplate } from '#lib/i18n/plural.ts';
 	import { promptCopy, type PromptCopy } from '#lib/onboarding/core/copy.ts';
@@ -114,6 +116,10 @@
 
 <!-- Spec 110 step 3: a getvela.app ceremony on SignThis — its line and its button. -->
 <SignThisCeremonySheet m={data.signthis} closeLabel={strings('common.cancel')} />
+
+<!-- Spec 110 D14: Recovery mode — its standing mark, and its one screen. -->
+<RecoveryModeSheet m={data.signthis} closeLabel={strings('common.cancel')} />
+<RecoveryModeMark m={data.signthis} />
 
 <!-- The done screen's artwork opens the viewer, as every artwork does. -->
 <IdenticonViewerHost copy={data.identiconViewer} />

@@ -1516,6 +1516,79 @@ describe('a transaction whose number is used (ms-9, ms-10)', () => {
 	});
 });
 
+describe('spec 110: the short sheet — the hashes and the technical rows behind one closed "Details"', () => {
+	const details = () =>
+		document.querySelector<HTMLDetailsElement>('[data-testid="proposal-details"]');
+	const hashes = () => document.querySelector('[data-testid="review-hashes"]');
+
+	it('a member here: "Details" closed, the hashes in it', async () => {
+		const screen = show();
+		await settle();
+		expect(details()).not.toBeNull();
+		expect(details()!.open).toBe(false);
+		expect(details()!.contains(hashes())).toBe(true);
+		expect(details()!.textContent).toContain('action.number');
+		await screen.unmount();
+	});
+
+	it('"Sign with another wallet" (a key outside SignThis): the hashes open, no "Details"', async () => {
+		const screen = show();
+		await settle();
+		press('external.signWithWallet');
+		await settle();
+		expect(details()).toBeNull();
+		expect(hashes()).not.toBeNull();
+		await screen.unmount();
+	});
+
+	it('the network is said in the first line, never a row of its own on the short sheet', async () => {
+		const screen = show();
+		await settle();
+		const outsideDetails = [...document.querySelectorAll('dt')].filter(
+			(dt) => !details()!.contains(dt) && dt.textContent === 'action.network'
+		);
+		expect(outsideDetails).toHaveLength(0);
+		await screen.unmount();
+	});
+
+	it('the invite: one line that opens it until this member has approved; then whole', async () => {
+		const THIRD = '0x00000000000000000000000000000000000000c3';
+		// The others are Vela accounts elsewhere: the Vela link is theirs.
+		fake.vela = [OTHER, THIRD];
+		fake.chain.items = [item({ threshold: 3 })];
+		fake.chain.members = { ...members, owners: [ME, OTHER, THIRD], threshold: 3 };
+		let screen = show();
+		await settle();
+		const more = document.querySelector<HTMLDetailsElement>('[data-testid="invite-more"]');
+		expect(more).not.toBeNull();
+		expect(more!.open).toBe(false);
+		expect(more!.contains(document.querySelector('[data-testid="vela-invite"]'))).toBe(true);
+		await screen.unmount();
+		fake.chain.items = [
+			item({
+				threshold: 3,
+				approved: 1,
+				approvals: [{ owner: ME, counts: true, approval: {}, createdMs: 1 }]
+			})
+		];
+		screen = show();
+		await settle();
+		expect(document.querySelector('[data-testid="invite-more"]')).toBeNull();
+		expect(document.querySelector('[data-testid="vela-invite"]')).not.toBeNull();
+		await screen.unmount();
+	});
+
+	it('no member here and one outside: the whole sheet', async () => {
+		fake.chain.items = [item({ canApprove: [] })];
+		const screen = show();
+		await settle();
+		expect(buttons()).toContain('external.signWithWallet');
+		expect(details()).toBeNull();
+		expect(hashes()).not.toBeNull();
+		await screen.unmount();
+	});
+});
+
 describe('an owner whose wallet is elsewhere (ms-11, ms-23)', () => {
 	it('is offered an outside wallet — a queued transaction too — but a Vela member is not', async () => {
 		fake.chain.items = [item({ status: 'queued' })];

@@ -50,6 +50,12 @@ export type PublishArgs = {
 	 * package. `null`: here, on the platform's sheet.
 	 */
 	page?: string | null;
+	/**
+	 * Spec 110 D14, D15: the Recovery mode rpId the unit was made or found
+	 * under, as the machine fixed it (`rp_id`): a live proof is made in Vela
+	 * for it. `null`: not in recovery.
+	 */
+	recoveryRpId?: string | null;
 	/** Where the key that proves live lives (the operation's `method`), for the page's hints. */
 	method?: KeyMethod;
 	/** The group's opaque metadata blob, already hex-encoded by the core. */
@@ -139,7 +145,22 @@ export async function publish(args: PublishArgs): Promise<string | null> {
 			// with the wallet's own rpId would make an assertion the registry
 			// can never verify. The page computes this member's challenge
 			// itself; the core takes its answer only over the one fetched here.
-			if (args.page) {
+			if (!args.page && args.recoveryRpId) {
+				// Spec 110 D14, D15: a unit made or found in Recovery mode (the
+				// machine names its rpId): the proof is made in Vela, for it.
+				const assertion = await Passkey.sign(
+					stripHex(derived.challenge),
+					member.credential_id,
+					member.transports,
+					args.method,
+					args.recoveryRpId
+				);
+				proof = buildMemberProof(
+					assertion.authenticatorDataHex,
+					assertion.clientDataJSONHex,
+					assertion.signatureHex
+				) as RegistryProof;
+			} else if (args.page) {
 				const answer = await ceremonyOnPage(
 					{
 						type: 'sign_member_proof',

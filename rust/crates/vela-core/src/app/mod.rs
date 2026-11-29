@@ -434,46 +434,50 @@ pub fn signing_route_web_on_json(account_json: &str, method: &str, rp_id: &str) 
     serde_json::to_string(&route).ok()
 }
 
-/// Spec 110 D3: [`signing_route_web_on_json`], or `{type: 'recovery'}` when
-/// the core's `standing` is open and the person `chosen` recovery for this
-/// signature ([`crate::signthis::recovery::signing_route_web_now`]). `None`
-/// as [`signing_route_json`].
+/// Spec 110 D14, D15: [`signing_route_web_on_json`], or `{type: 'recovery',
+/// rp_id}` when the person's Recovery mode is on for the rpId the account's
+/// passkeys are under and this shell can name it
+/// ([`crate::signthis::recovery::signing_route_web_now`]). `recovery_rp_id` is
+/// the setting's stored value; the core reads it ([`crate::prefs::
+/// recovery_mode`]: anything but a domain is off). `None` as
+/// [`signing_route_json`].
 #[must_use]
 pub fn signing_route_web_now_json(
     account_json: &str,
     method: &str,
     rp_id: &str,
-    standing: &crate::signthis::recovery::Standing,
-    chosen: bool,
+    recovery_rp_id: Option<&str>,
+    any_rp: bool,
 ) -> Option<String> {
     let account: Account = serde_json::from_str(account_json).ok()?;
     let kind = crate::signing_venue::SignatureKind::of_method(method)?;
+    let recovery = crate::prefs::recovery_mode(recovery_rp_id);
     let route = crate::signthis::recovery::signing_route_web_now(
         &account.signing_plan(),
         kind,
         rp_id,
-        standing,
-        chosen,
+        recovery.as_deref(),
+        any_rp,
     );
     serde_json::to_string(&route).ok()
 }
 
-/// Spec 110 D3: whether a request of `method` by the stored account may be
-/// offered recovery from the web wallet now
-/// ([`crate::signthis::recovery::offers`]). `false` for a record this build
-/// cannot read, a method no venue signs, and a key ceremony.
+/// Spec 110 D14: whether the failure sheet for a request of `method` by the
+/// stored account may remind the person of Recovery mode now
+/// ([`crate::signthis::recovery::reminds`]). `false` for a record this build
+/// cannot read and a method no venue signs.
 #[must_use]
-pub fn recovery_offered_json(
+pub fn recovery_reminder_json(
     account_json: &str,
     method: &str,
     rp_id: &str,
-    standing: &crate::signthis::recovery::Standing,
+    reminder: &crate::signthis::recovery::Reminder,
 ) -> bool {
     let Ok(account) = serde_json::from_str::<Account>(account_json) else {
         return false;
     };
     crate::signing_venue::SignatureKind::of_method(method).is_some_and(|kind| {
-        crate::signthis::recovery::offers(&account.signing_plan(), kind, rp_id, standing)
+        crate::signthis::recovery::reminds(&account.signing_plan(), kind, rp_id, reminder)
     })
 }
 
@@ -739,6 +743,10 @@ pub struct PendingPublish {
     /// publish names it. `None`: the app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    /// Spec 110 D15: the rpId the unit is filed under when no page names it
+    /// (a wallet made in Recovery mode). `None`: as `page` says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rp_id: Option<String>,
 }
 
 impl PendingPublish {

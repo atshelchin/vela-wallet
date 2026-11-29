@@ -286,7 +286,8 @@
           "linkChain": "无法连接 {{network}}，打不开这笔交易。",
           "linkService": "无法连接多签服务，找不到这笔交易。",
           "linkBoth": "无法连接 {{network}} 和多签服务，打不开这笔交易。请检查网络连接。"
-        }
+        },
+        "details": "详情"
       },
       "send": {
         "propose": "发起并批准",

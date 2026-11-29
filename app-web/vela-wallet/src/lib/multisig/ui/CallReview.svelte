@@ -31,30 +31,55 @@
 		 * reads by it, its address beneath as always.
 		 */
 		names?: Record<string, string>;
+		/** Spec 110: the proposal's short sheet — see `BlockList.compact`. */
+		compact?: boolean;
+		/**
+		 * Spec 110: the network, said in the line that says what it does
+		 * ("Send · Gnosis") instead of a row of its own. Absent: not said here.
+		 */
+		network?: string;
 	}
 
-	let { review, m, nativeSymbol, alerts = [], badges = {}, names = {} }: Props = $props();
+	let {
+		review,
+		m,
+		nativeSymbol,
+		alerts = [],
+		badges = {},
+		names = {},
+		compact = false,
+		network
+	}: Props = $props();
 
 	const ctx = $derived<ReadingContext>({
 		r: m.review.reading,
 		callNumber: m.review.callNumber,
 		nativeSymbol
 	});
-	const blocks = $derived([
-		...alerts.map((text) => ({ kind: 'warning' as const, tone: 'danger' as const, text })),
-		...concernBlocks(review, ctx),
-		...readingBlocks(review, ctx).map((block) => {
+	const read = $derived(
+		readingBlocks(review, ctx).map((block) => {
 			if (block.kind !== 'party' || !block.address) return block;
 			const key = block.address.toLowerCase();
 			const badge = block.badge ?? badges[key];
 			return { ...block, name: names[key] ?? block.name, ...(badge ? { badge } : {}) };
 		})
+	);
+	/** The reading's own first line (a lone call's verb), where the network is said. */
+	const first = $derived(read.findIndex((block) => block.kind === 'intent'));
+	const blocks = $derived([
+		...alerts.map((text) => ({ kind: 'warning' as const, tone: 'danger' as const, text })),
+		...concernBlocks(review, ctx),
+		...read.map((block, i) =>
+			network !== undefined && i === first && block.kind === 'intent'
+				? { ...block, text: `${block.text} · ${network}` }
+				: block
+		)
 	]);
 </script>
 
 {#if blocks.length > 0}
 	<div class="review" data-testid="multisig-call-review">
-		<BlockList {blocks} />
+		<BlockList {blocks} {compact} />
 	</div>
 {/if}
 

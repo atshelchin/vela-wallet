@@ -190,6 +190,9 @@ test('a rejection: a cancellation at the same number, read as one; only one of t
 		await b.getByRole('button', { name: 'Reject', exact: true }).last().click();
 		await expect(review).toBeVisible({ timeout: 30_000 });
 		await expect(review.getByText('Cancel transaction #0').first()).toBeVisible();
+		// Spec 110: its number is among the details, behind one closed line.
+		const details = review.getByTestId('proposal-details');
+		if ((await details.count()) > 0) await details.locator(':scope > summary').click();
 		await expect(review.getByText('#0', { exact: true }).first()).toBeVisible();
 		// Reviewed, not signed: the mailbox holds the one transaction still.
 		expect(world.mailbox).toHaveLength(1);
@@ -235,7 +238,8 @@ test('a rejection: a cancellation at the same number, read as one; only one of t
 		await openRow(b, 'Cancel transaction #0');
 		const sheet = b.getByRole('dialog').last();
 		await expect(sheet.getByText('Cancel transaction #0').first()).toBeVisible();
-		await expect(sheet.getByTestId('review-hashes')).toBeVisible();
+		// Spec 110: the hashes behind the closed "Details".
+		await expect(sheet.getByTestId('review-hashes')).toBeAttached();
 		await expect(sheet.getByText('1/2 approved').first()).toBeVisible();
 		await expect(sheet.getByTestId('proposal-conflict')).toBeVisible();
 		await expect(sheet.getByRole('button', { name: 'Reject', exact: true })).toHaveCount(0);
@@ -277,8 +281,9 @@ async function proposeSend(page: Page, amount: string): Promise<void> {
 	await page
 		.getByRole('button', { name: /^Propose( and approve)?( anyway)?$/ })
 		.click({ delay: HOLD_PRESS_MS });
+	// Spec 110: the review is drawn, its hashes behind the closed "Details".
 	const hashes = page.getByTestId('review-hashes');
-	await expect(hashes).toBeVisible({ timeout: 60_000 });
+	await expect(hashes).toBeAttached({ timeout: 60_000 });
 	const sheet = hashes.locator('xpath=ancestor::*[@role="dialog"][1]');
 	// D1 (real-device pass 2, r13-2): this world's node offers neither a
 	// state-change check nor a simulation — the review is drawn, said in

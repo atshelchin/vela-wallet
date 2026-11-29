@@ -184,6 +184,7 @@
       "keyUnreadableBody": "Khoá bảo mật đã cắm, nhưng máy tính này không cho ví đọc nó. Đây là thiết lập quyền chứ không phải khoá bị hỏng — trên Linux, hãy cài bộ quy tắc udev FIDO của bản phân phối (libu2f-udev, hoặc systemd 252 trở lên vốn tự thiết lập), rồi rút khoá ra và cắm lại.",
       "keyUnreadableTitle": "Không mở được khoá bảo mật của bạn",
       "keysHint": "Địa chỉ ví do bộ khoá này quyết định — tạo xong không thêm bớt được.",
+      "keysOnlyOutside": "Khoá cho {{domain}} chỉ dùng được trong tiện ích Vela hoặc ứng dụng.",
       "keysLabel": "Đã thêm",
       "keysSubtitle": "Bất kỳ khoá nào cũng đăng nhập được. Tối đa 7.",
       "keysSubtitleBlocked": "Có hai khoá, mất một vẫn còn đường vào.",

@@ -8,4 +8,4 @@ import type { VenueBlock } from "./VenueBlock";
  * channel}` and `{type: 'recovery'}` (given by no rule of R7: by
  * [`crate::signthis::recovery::signing_route_web_now`] alone).
  */
-export type SigningRoute = { "type": "in_vela" } | { "type": "page", url: string, } | { "type": "blocked", block: VenueBlock, } | { "type": "signthis", channel: SignThisChannel, } | { "type": "recovery" };
+export type SigningRoute = { "type": "in_vela" } | { "type": "page", url: string, } | { "type": "blocked", block: VenueBlock, } | { "type": "signthis", channel: SignThisChannel, } | { "type": "recovery", rp_id: string, };

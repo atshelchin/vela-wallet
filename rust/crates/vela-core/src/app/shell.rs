@@ -94,6 +94,12 @@ pub enum ShellOperation {
         /// a page can hint the browser to it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<String>,
+        /// Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
+        /// ceremony belongs to when it started — the shell makes the call
+        /// itself, for this rpId. `None`: not in recovery, whatever the
+        /// setting says now (a change applies to the next flow).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rp_id: Option<String>,
     },
     /// `navigator.credentials.get()` against a known credential.
     SignProof {
@@ -117,6 +123,12 @@ pub enum ShellOperation {
         /// wallet's, as the sign-in's. `None`: in the app.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<String>,
+        /// Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
+        /// ceremony belongs to when it started — the shell makes the call
+        /// itself, for this rpId. `None`: not in recovery, whatever the
+        /// setting says now (a change applies to the next flow).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rp_id: Option<String>,
     },
     /// Mint the one-time software group key for a wallet's registry group.
     /// All randomness lives in the shell; the seed never touches the core's
@@ -167,6 +179,12 @@ pub enum ShellOperation {
         /// app, under the wallet's own relying party.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<String>,
+        /// Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
+        /// ceremony belongs to when it started — the shell makes the call
+        /// itself, for this rpId. `None`: not in recovery, whatever the
+        /// setting says now (a change applies to the next flow).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rp_id: Option<String>,
     },
     /// The v1 index's display name for a credential — the only place a
     /// v1-era wallet's name survives (v1 stored it server-side; a handle
@@ -188,6 +206,12 @@ pub enum ShellOperation {
         /// app.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<String>,
+        /// Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
+        /// ceremony belongs to when it started — the shell makes the call
+        /// itself, for this rpId. `None`: not in recovery, whatever the
+        /// setting says now (a change applies to the next flow).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rp_id: Option<String>,
     },
     /// Read every locally stored account.
     LoadAccounts,
@@ -241,6 +265,12 @@ pub enum ShellOperation {
         /// app, and the wallet's own relying party.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<String>,
+        /// Spec 110 D15: the rpId the unit is filed under when no page names
+        /// it — Recovery mode's, for a wallet made or found in it; a member
+        /// with no replayable proof signs its live proof in Vela for it.
+        /// `None`: as `page` says.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rp_id: Option<String>,
     },
     /// Is this public key already an entry in the registry? Lets a sign-in
     /// skip a redundant re-publish (and its extra signature).

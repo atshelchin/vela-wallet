@@ -25,19 +25,19 @@
  * cannot reach those keys, so there signatures stay where R7 puts them, on
  * the fixture. A real key never takes that path.
  *
- * Recovery (spec 110 D3): the route is `recovery` only where the core says
- * so (`signingRouteWebNow`) — the person chose it on the sheet on screen
- * (`signthis-recovery.svelte.ts`) AND the core's own tries of the deployment
- * still say no accepted SignThis can be had, now. Nothing stored is read for
- * it: not `localStorage`, not the account record, not the parallel-space
- * flag (which only ever swaps in the fixture signer, never a real key).
+ * Recovery mode (spec 110 D14, D15): the route is `recovery` only where the
+ * core says so (`signingRouteWebNow`) — the person's setting is on for the
+ * rpId the account's passkeys are under, the signature is one for value, and
+ * this shell can name that rpId. The core reads the stored value itself; the
+ * account record, a venue and the parallel-space flag (which only ever swaps
+ * in the fixture signer, never a real key) cannot turn it on.
  */
 import type { SigningRoute } from '#lib/core/generated/SigningRoute.ts';
 import {
 	signingRoute,
 	signingRouteWebNow,
 	signThisCeremonyRouteWeb,
-	signThisRecoveryOffered
+	signThisReminderFor
 } from '#lib/core/kernels.ts';
 import { relyingPartyId } from '#lib/onboarding/core/passkey.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
@@ -45,16 +45,15 @@ import { parallelActive } from '#lib/dev/parallel-flag.svelte.ts';
 import { SIGNING_SURFACE } from './surface';
 import type { SignThisChannel } from '#lib/core/kernels.ts';
 import { prepareSignThis, signThisNow } from './signthis-handoff.svelte';
-import { recoveryChosen, signThisRecovery } from './signthis-recovery.svelte';
+import { anyRpHere, recoveryMode, signThisTries } from './signthis-recovery.svelte';
 
 /** Where a request of `method` by the stored `account` goes from this shell. */
 export function routeHere(account: unknown, method: string): SigningRoute | null {
 	if (SIGNING_SURFACE === 'safari_extension' || parallelActive()) {
 		return signingRoute(account, method);
 	}
-	// Read so that what derives from the route follows the core's tries.
-	void signThisRecovery.version;
-	return signingRouteWebNow(account, method, relyingPartyId(), recoveryChosen(), signThisNow());
+	// The person's Recovery mode, as stored: the core reads it (reactive).
+	return signingRouteWebNow(account, method, relyingPartyId(), recoveryMode.raw(), anyRpHere());
 }
 
 /**
@@ -70,16 +69,18 @@ export function signsForVelaHere(): boolean {
 }
 
 /**
- * Spec 110 D3: whether the sheet where `address` signs `method` may OFFER
- * recovery now — the core's ruling on its own tries (`signThisRecoveryOffered`):
- * never for a key ceremony, never for an account not on SignThis.
+ * Spec 110 D14: whether the failure sheet where `address` signs `method` may
+ * remind the person of Recovery mode now — the core's ruling on its own tries
+ * (`signThisReminderFor`): never for an account not on SignThis, never with
+ * the mode already on.
  */
-export function recoveryOfferedHere(address: string | null | undefined, method: string): boolean {
+export function reminderHere(address: string | null | undefined, method: string): boolean {
 	if (SIGNING_SURFACE === 'safari_extension' || parallelActive()) return false;
+	if (recoveryMode.on()) return false;
 	const record = storedAccount(address);
 	if (record === undefined) return false;
-	void signThisRecovery.version;
-	return signThisRecoveryOffered(record, method, relyingPartyId(), signThisNow());
+	void signThisTries.version;
+	return signThisReminderFor(record, method, relyingPartyId(), signThisNow());
 }
 
 /** Whether `address` signs `method` in recovery from here, now (the core's route). */

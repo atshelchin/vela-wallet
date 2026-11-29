@@ -138,6 +138,7 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.keysSubtitleFull',
 	'onboarding.create.keysLabel',
 	'onboarding.create.keysHint',
+	'onboarding.create.keysOnlyOutside',
 	'onboarding.create.keyCount',
 	'onboarding.create.keyLimitReached',
 	'onboarding.create.keySyncedBadge',

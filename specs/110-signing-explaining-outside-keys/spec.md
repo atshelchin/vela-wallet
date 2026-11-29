@@ -190,6 +190,31 @@ This is today's `accept_signature`, with the origin rule added.
 | iOS, Android | The URL channel in the system's in-app browser (`ASWebAuthenticationSession`, a Custom Tab); the answer returns by `signthis-vela://sign-result`. A custom scheme needs no domain bound to the app (D2) | **Camera** (addition S3): the phone shows the request as a Lumen Code, the extension's page on a computer films it and shows the answer as a code, the phone films that |
 | Any | — | **Paste** (addition S4), offered last |
 
+**A desktop app and the extension.** A program cannot read a `chrome-extension://` address, so a desktop app can
+neither find the extension nor check its version before opening it. So:
+
+- **The person says they have it.** A switch per account in settings, "Sign in the SignThis extension", off by
+  default; the app never turns it on (D13, and D14's reason: a setting is certain). Where more than one installed
+  browser can hold the extension, the setting names the browser, and the app opens the extension's page in that
+  browser, not in the default one. Passkey ceremonies with no account yet go to the web deployment, as on every shell.
+- **The link** is `chrome-extension://<id>/sign.html#r=…&z=1&a=vela`; the answer returns by
+  `signthis-vela://sign-result`. B12 holds here too: a request too large for an address is refused with a sentence,
+  until native messaging (S5 b) carries it.
+- **The version is checked on the answer** (rule 2), and the origin must be the extension's (rule 3). An extension of
+  a version the core does not accept can therefore show a request, and have the passkey sign it, before the app
+  refuses the answer; the app then uses nothing of that answer and says that the extension must be updated. This is
+  weaker than the check a web wallet makes before it opens the extension. Native messaging closes it: there the page
+  states its version before a request is sent to it.
+- **When nothing answers** (no such browser, no extension: the browser shows an error the app cannot see), the
+  waiting card ends when the person closes it or at its time limit. The card offers "Use the web page this time",
+  which sends this one request to the web deployment and leaves the setting as it is.
+- **Measured** (Chrome for Testing 159 on macOS, 2026-11-29, a throwaway profile): handed to a running browser, the
+  address opens the extension's page with no prompt. Given to a browser as it starts, the address is blocked
+  ("This page has been blocked"), so the app starts the browser first and hands the address over once it is up. A
+  browser without the extension shows the same blocked page, which is why the app cannot tell the two apart. Not
+  measured: Windows, Linux, Edge, Brave, and what the browser asks before it opens `signthis-vela://` when an app is
+  registered for it.
+
 A passkey made by a Vela app under `getvela.app` is kept by the system's password manager, which offers it to a
 browser page on `*.getvela.app`. So D2 does not strand existing accounts: from now on their signatures are made in the browser.
 
@@ -395,6 +420,7 @@ Each step leaves every shell working.
 |---|---|---|
 | O2 | The numbers of the reminder: how many failed tries, how far apart, within how long | Three, ten seconds apart, within ten minutes. Approved by the owner on 2026-11-29 ("按你推荐做") |
 | O3 | The sub3 product for Elume on the main network | The owner creates it when the sandbox run is good |
+| O4 | When native messaging (S5 b) is built. It changes SignThis's page, so it makes a new `H`: a release, a deployment to both domains and a new pin in the core | With S3 and S4 in step 6, so that SignThis changes once and not twice. Step 4 builds S5 a, which needs no change to SignThis. Not yet decided by the owner |
 
 ## Later
 

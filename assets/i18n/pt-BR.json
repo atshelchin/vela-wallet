@@ -1785,7 +1785,14 @@
     "modeOnTitle": "O modo de recuperação está ativado",
     "modeMark": "Modo de recuperação: o Vela assina para {{rpId}} sem o SignThis.",
     "modeBack": "O SignThis voltou. Você pode desativar o modo de recuperação.",
-    "reminder": "O SignThis continua falhando. Você pode assinar no Vela com o modo de recuperação."
+    "reminder": "O SignThis continua falhando. Você pode assinar no Vela com o modo de recuperação.",
+    "extensionSwitch": "Assinar na extensão SignThis",
+    "extensionSwitchOff": "Desligado: a página web do SignThis assina.",
+    "extensionSwitchOn": "Abre a extensão no {{browser}}.",
+    "extensionBrowser": "Navegador",
+    "extensionNoBrowser": "Não há Chrome, Edge, Brave nem Chromium neste computador.",
+    "useWebOnce": "Usar a página web desta vez",
+    "extensionUpdate": "O Vela não aceita esta versão da extensão SignThis. Atualize-a. Nada foi assinado."
    }
   },
   "signingApprove": {

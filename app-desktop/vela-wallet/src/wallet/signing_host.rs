@@ -450,7 +450,7 @@ impl SigningHost {
             return;
         }
         if let Some(url) = self.ctx.trusted_signer.take_page() {
-            crate::executor::opener::open(&url, cx);
+            crate::executor::signthis::open_page(&url, cx);
         }
         if self.ctx.trusted_signer.waiting() {
             self.page_asked = true;

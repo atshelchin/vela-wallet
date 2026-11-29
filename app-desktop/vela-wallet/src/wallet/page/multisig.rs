@@ -466,6 +466,25 @@ impl WalletPage {
                     host.update(cx, |host, cx| host.approve(anyway, cx));
                 }
             }
+            // The waiting card's "Use the web page this time", as the person
+            // presses it (`{"page":"use_web_once"}`) — spec 110's live proof.
+            Some("use_web_once") => {
+                #[cfg(not(target_os = "linux"))]
+                let signing = self
+                    .signing_host
+                    .as_ref()
+                    .map(|h| h.read(cx).trusted_signer());
+                #[cfg(target_os = "linux")]
+                let signing = None;
+                let send = self.send_host.as_ref().map(|h| h.read(cx).trusted_signer());
+                if let Some(channel) = signing
+                    .into_iter()
+                    .chain(send)
+                    .find(|channel| channel.extension_wait().is_some())
+                {
+                    channel.use_web_once();
+                }
+            }
             // The open connection request's Connect, as the person presses
             // it (`{"page":"consent"}`).
             Some("consent") => {

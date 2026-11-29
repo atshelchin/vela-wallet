@@ -1780,7 +1780,14 @@
     "modeOnTitle": "恢复模式已打开",
     "modeMark": "恢复模式：Vela 为 {{rpId}} 签名，不经过 SignThis。",
     "modeBack": "SignThis 已恢复。可以关闭恢复模式。",
-    "reminder": "SignThis 一直失败。可以打开恢复模式，在 Vela 内签名。"
+    "reminder": "SignThis 一直失败。可以打开恢复模式，在 Vela 内签名。",
+    "extensionSwitch": "在 SignThis 扩展中签名",
+    "extensionSwitchOff": "关闭：由 SignThis 网页签名。",
+    "extensionSwitchOn": "在 {{browser}} 中打开扩展。",
+    "extensionBrowser": "浏览器",
+    "extensionNoBrowser": "这台电脑上没有 Chrome、Edge、Brave 或 Chromium。",
+    "useWebOnce": "这次用网页",
+    "extensionUpdate": "这个 SignThis 扩展的版本 Vela 不接受。请更新它。未签名任何内容。"
    }
   },
   "currency": {

@@ -43,7 +43,7 @@ use base64::Engine as _;
 use serde_json::Value;
 
 use super::handoff::{web_check_url, WebAdmission};
-use super::SignThisRequest;
+use super::{pins, SignThisRequest};
 use crate::signing_venue::SignThisChannel;
 
 /// The requester's app tag, `a=` (CHANNELS §1: `[a-z0-9]{1,32}`): it names
@@ -70,11 +70,8 @@ pub const MAX_ANSWER_BYTES: usize = 1024 * 1024;
 /// Why no address was built for a request.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LaunchError {
-    /// The request was handed to the extension, which this channel does not
-    /// reach (spec 110 S5, not built).
-    #[error("the URL channel reaches the web deployment only")]
-    NotWeb,
-    /// The core has not admitted the page the shell fetched: nothing opens.
+    /// A request for the web deployment, and the core has not admitted the
+    /// page the shell fetched: nothing opens.
     #[error("the signing page was not admitted")]
     NotAdmitted,
     /// The fragment would be `fragment_bytes` long, past
@@ -91,27 +88,44 @@ pub fn fragment(request: &SignThisRequest) -> String {
     format!("r={}&z=1&a={APP}", URL_SAFE_NO_PAD.encode(packed))
 }
 
-/// The address a shell opens for `request` on the URL channel:
-/// `<b/<H>/sign.html>#<fragment>`. Only for a request handed to the web
-/// deployment, only when `admission` opens (the core admitted the hash of the
-/// page the shell fetched), and only when the fragment fits.
+/// The address a shell opens for `request` on the URL channel — on the
+/// deployment the request was handed to ([`SignThisRequest::channel`]):
+///
+/// - **the web deployment**: `<b/<H>/sign.html>#<fragment>`, only when
+///   `admission` opens (the core admitted the hash of the page the shell
+///   fetched);
+/// - **the extension** (spec 110, "A desktop app and the extension"):
+///   `chrome-extension://<id>/sign.html#<fragment>` ([`pins::EXTENSION_PAGE`]).
+///   No admission exists for it — a program cannot read a
+///   `chrome-extension://` address — so `admission` is not read; the version
+///   is held to the core's list on the answer (rule 2) and the origin to the
+///   extension's (rule 3).
+///
+/// Either way only when the fragment fits (B12): nothing is cut, and nothing
+/// falls back to the other deployment.
 ///
 /// # Errors
 /// [`LaunchError`]; there is no other way out of this function.
-pub fn launch(request: &SignThisRequest, admission: &WebAdmission) -> Result<String, LaunchError> {
-    if request.channel != SignThisChannel::Web {
-        return Err(LaunchError::NotWeb);
-    }
-    if admission.launch.is_none() {
-        return Err(LaunchError::NotAdmitted);
-    }
+pub fn launch(
+    request: &SignThisRequest,
+    admission: Option<&WebAdmission>,
+) -> Result<String, LaunchError> {
+    let page = match request.channel {
+        SignThisChannel::Web => {
+            if !admission.is_some_and(|admission| admission.launch.is_some()) {
+                return Err(LaunchError::NotAdmitted);
+            }
+            web_check_url()
+        }
+        SignThisChannel::Extension => pins::EXTENSION_PAGE.to_owned(),
+    };
     let fragment = fragment(request);
     if fragment.len() > MAX_FRAGMENT_BYTES {
         return Err(LaunchError::TooLarge {
             fragment_bytes: fragment.len(),
         });
     }
-    Ok(format!("{}#{fragment}", web_check_url()))
+    Ok(format!("{page}#{fragment}"))
 }
 
 /// Is `url` addressed to this app's answer link (`signthis-vela://sign-result?…`)?
@@ -216,7 +230,7 @@ mod tests {
     fn the_address_is_the_admitted_page_with_the_request_packed_in_its_fragment() {
         let sent = request("vela-signin-1800000000000-0011223344556677");
         let admitted = admit_web(Some(pins::WEB_LAUNCH), 1);
-        let url = launch(&sent, &admitted).unwrap_or_else(|e| unreachable!("{e}"));
+        let url = launch(&sent, Some(&admitted)).unwrap_or_else(|e| unreachable!("{e}"));
         let (page, fragment) = url.split_once('#').unwrap_or_else(|| unreachable!());
         assert_eq!(page, web_check_url());
         assert!(page.starts_with("https://signthis.getvela.app/b/"));
@@ -225,19 +239,33 @@ mod tests {
     }
 
     #[test]
-    fn nothing_opens_unless_admitted_and_for_the_web() {
+    fn the_web_page_opens_only_when_admitted() {
         let sent = request("vela-signin-1-0011223344556677");
         for refused in [None, Some("ab".repeat(32))] {
             assert_eq!(
-                launch(&sent, &admit_web(refused.as_deref(), 1)),
+                launch(&sent, Some(&admit_web(refused.as_deref(), 1))),
                 Err(LaunchError::NotAdmitted)
             );
         }
-        let to_extension = sent.on(SignThisChannel::Extension);
-        assert_eq!(
-            launch(&to_extension, &admit_web(Some(pins::WEB_LAUNCH), 1)),
-            Err(LaunchError::NotWeb)
+        assert_eq!(launch(&sent, None), Err(LaunchError::NotAdmitted));
+    }
+
+    #[test]
+    fn a_request_for_the_extension_opens_the_extensions_page_whatever_the_web_check_said() {
+        let sent = request("vela-signin-1-0011223344556677").on(SignThisChannel::Extension);
+        let want = format!(
+            "chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html#{}",
+            super::fragment(&sent)
         );
+        // No admission exists for it: none, a refused one and an admitted one
+        // give the same address — and never the web page.
+        for admission in [
+            None,
+            Some(admit_web(None, 1)),
+            Some(admit_web(Some(pins::WEB_LAUNCH), 1)),
+        ] {
+            assert_eq!(launch(&sent, admission.as_ref()), Ok(want.clone()));
+        }
     }
 
     #[test]
@@ -256,7 +284,7 @@ mod tests {
             }
             let sent = request(&long);
             let size = super::fragment(&sent).len();
-            match launch(&sent, &admitted) {
+            match launch(&sent, Some(&admitted)) {
                 Ok(url) => {
                     assert!(size <= MAX_FRAGMENT_BYTES);
                     assert!(url.len() > size);

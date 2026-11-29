@@ -9624,6 +9624,7 @@ mod speed_tests {
             page: Some(vela_core::trusted_signer::DEFAULT_SIGNER_URL.to_owned()),
             block: None,
             signthis: false,
+            extension: None,
             key_label: vela_core::signing_venue::KeyLabel::of(None, "", "hybrid"),
         };
         let armed = |mut confirm: SendConfirm| {

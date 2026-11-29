@@ -1780,7 +1780,14 @@
     "modeOnTitle": "Mode pemulihan aktif",
     "modeMark": "Mode pemulihan: Vela menandatangani untuk {{rpId}} tanpa SignThis.",
     "modeBack": "SignThis sudah kembali. Anda bisa menonaktifkan mode pemulihan.",
-    "reminder": "SignThis terus gagal. Anda bisa menandatangani di Vela dengan mode pemulihan."
+    "reminder": "SignThis terus gagal. Anda bisa menandatangani di Vela dengan mode pemulihan.",
+    "extensionSwitch": "Tanda tangani di ekstensi SignThis",
+    "extensionSwitchOff": "Mati: halaman web SignThis yang menandatangani.",
+    "extensionSwitchOn": "Membuka ekstensi di {{browser}}.",
+    "extensionBrowser": "Browser",
+    "extensionNoBrowser": "Tidak ada Chrome, Edge, Brave, atau Chromium di komputer ini.",
+    "useWebOnce": "Pakai halaman web kali ini",
+    "extensionUpdate": "Versi ekstensi SignThis ini tidak diterima Vela. Perbarui. Tidak ada yang ditandatangani."
    }
   },
   "signingApprove": {

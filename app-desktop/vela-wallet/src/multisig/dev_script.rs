@@ -24,7 +24,9 @@
 //!   | {"page": "tabs"}                                         (the browser's tabs, logged)
 //!   | {"page": "consent"}                                      (the open connection request's Connect)
 //!   | {"page": "approve_request"}                              (the open signing request's confirm)
-//! {"deliver_link_from": "<file>", "timeout_ms": 180000}  (an answer link, as the OS would hand it over)
+//!   | {"page": "use_web_once"}                                 (the extension wait's "Use the web page this time")
+//! {"deliver_link_from": "<file>", "timeout_ms": 180000}  (an answer link, as the OS would hand it over;
+//!   `"dropped": true` — the step passes only if the app does NOT take it)
 //!   | {"page": "space_notes"}                                  (the sheets' space-switch notes, logged)
 //!   | {"page": "notify", "on": true}                           (Settings' multisig-notifications switch)
 //! {"answer_risk": true}
@@ -367,7 +369,10 @@ async fn run_step(
                     "step {i} delivered a link of {} bytes: taken {took}",
                     link.len()
                 ));
-                return took;
+                // `"dropped": true`: the proof is that it is NOT taken (an
+                // answer to a request no longer pending).
+                let dropped = step.get("dropped").and_then(Value::as_bool) == Some(true);
+                return took != dropped;
             }
             if Instant::now() >= deadline {
                 log_line(&format!("step {i} no link in {path} within {timeout} ms"));

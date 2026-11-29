@@ -80,9 +80,9 @@ pub enum SigningVenue {
     /// [`trusted_signer::signer_url`] normalises it (`https://sign.getvela.app/`).
     Page { url: String },
     /// Spec 110: SignThis, on the web deployment or in its extension — the
-    /// venue that replaces both of the above. Read, never written yet: no
-    /// rule of this build gives it (the second half of spec 110 step 3 does);
-    /// a record that carries it is read as it says, and reaches only
+    /// venue that replaces both of the above. Written only by the person's
+    /// own switch (the desktop's "Sign in the SignThis extension", spec 110
+    /// step 4); a record that carries it is read as it says, and reaches only
     /// `getvela.app` keys ([`crate::signthis::pins::RP_ID`]).
     #[serde(rename = "signthis")]
     SignThis { channel: SignThisChannel },

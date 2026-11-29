@@ -35,6 +35,8 @@ pub mod balance_dashboard;
 pub mod balances;
 pub mod batch;
 pub mod browser_history;
+/// Spec 110: the browsers that can hold SignThis's extension, and opening it there.
+pub mod browsers;
 pub mod bug_report;
 pub mod camera;
 pub mod chain;

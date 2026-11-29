@@ -394,6 +394,8 @@ pub enum Signer<'a> {
         ask: &'a Ask,
         channel: &'a Channel,
         key_route: Option<&'a KeyRoute>,
+        /// Which SignThis: the account's choice (spec 110).
+        on: vela_core::signing_venue::SignThisChannel,
     },
     /// Spec 110 D14, D15: Recovery mode — this app's own passkey prompt for
     /// `rp_id` (the ceremony `sign` closes over is already set to it), its
@@ -491,6 +493,7 @@ impl Signer<'_> {
                 ask,
                 channel,
                 key_route,
+                on,
             } => {
                 // The one key the route names, when it names one — the same
                 // rule the page and the passkey keep.
@@ -522,15 +525,15 @@ impl Signer<'_> {
                     calls: operation.map_or(&[][..], |(_, calls)| calls),
                     origin_seen_by_browser: !ask.origin.is_empty(),
                 };
-                crate::executor::signthis::sign(&input, digest, &allowed, channel).map_err(|end| {
-                    match end {
+                crate::executor::signthis::sign(&input, digest, &allowed, *on, channel).map_err(
+                    |end| match end {
                         trusted_signer::PageEnd::Passkey(failure) => passkey_failure(failure, 0.0),
                         trusted_signer::PageEnd::Declined => SubmitFailure::PageDeclined,
                         trusted_signer::PageEnd::Failed(failure) => {
                             SubmitFailure::PageFailed(failure)
                         }
-                    }
-                })
+                    },
+                )
             }
             Self::Recovery { sign, rp_id } => {
                 let raised = std::time::Instant::now();

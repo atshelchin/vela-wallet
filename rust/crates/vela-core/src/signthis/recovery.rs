@@ -415,11 +415,15 @@ pub fn ceremony_route_web_now(
 /// Spec 110 "Channels, by shell", for a NATIVE shell (the desktop; the
 /// phones next): where a signature of `kind` by an account with `plan` goes.
 ///
-/// - Recovery mode off: SignThis's web deployment for every `getvela.app`
-///   account, whatever venue its record stores (Vela's sheet,
-///   `sign.getvela.app`) — so the app's own passkey call is never the venue
-///   of one; any other account keeps R7 ([`crate::signing_venue::
-///   signing_route`]: its own page, or its block).
+/// - Recovery mode off: SignThis for every `getvela.app` account — its
+///   extension when the account's stored choice is the extension (spec 110,
+///   "A desktop app and the extension": the person's per-account switch,
+///   `SigningVenue::SignThis { extension }`), else the web deployment,
+///   whatever else its record stores (Vela's sheet, `sign.getvela.app`) — so
+///   the app's own passkey call is never the venue of one; any other account
+///   keeps R7 ([`crate::signing_venue::signing_route`]: its own page, or its
+///   block). Ceremonies with no account go to the web deployment
+///   ([`ceremony_route_native`]).
 /// - On (`recovery_rp_id`, the setting's STORED value, read here through
 ///   [`crate::prefs::recovery_mode`]: anything but a domain is off): the
 ///   accounts whose passkeys are under that rpId go to
@@ -1148,6 +1152,49 @@ mod tests {
                 SigningRoute::Blocked { .. }
             ));
         }
+    }
+
+    /// Spec 110, "A desktop app and the extension": an account the person set
+    /// to the extension signs there, every signature; Recovery mode on for
+    /// its rpId still wins; ceremonies (no account yet) go to the web
+    /// deployment.
+    #[test]
+    fn a_native_shell_follows_the_accounts_choice_of_the_extension() {
+        let on_extension = SigningPlan {
+            venue: SigningVenue::SignThis {
+                channel: SignThisChannel::Extension,
+            },
+            ..plan(APP_DOMAIN)
+        };
+        for kind in EVERY_SIGNATURE {
+            for off in [None, Some("off"), Some("GetVela.app")] {
+                assert_eq!(
+                    signing_route_native(&on_extension, kind, off),
+                    SigningRoute::SignThis {
+                        channel: SignThisChannel::Extension
+                    },
+                    "{kind:?} {off:?}"
+                );
+            }
+            assert_eq!(
+                signing_route_native(&on_extension, kind, Some(APP_DOMAIN)),
+                recovery(APP_DOMAIN),
+                "{kind:?}: recovery wins"
+            );
+            // Recovery for another rpId leaves it on the extension.
+            assert_eq!(
+                signing_route_native(&on_extension, kind, Some(OWN)),
+                SigningRoute::SignThis {
+                    channel: SignThisChannel::Extension
+                }
+            );
+        }
+        assert_eq!(
+            ceremony_route_native(None, None),
+            SigningRoute::SignThis {
+                channel: SignThisChannel::Web
+            }
+        );
     }
 
     #[test]

@@ -114,8 +114,9 @@ pub struct SignContext {
     /// none), why its keys are out of reach (or not), and the key route.
     pub venue_page: Option<String>,
     pub venue_block: Option<VenueBlock>,
-    /// Spec 110: SignThis signs (see `SendContext::signthis`).
+    /// Spec 110: SignThis signs (see `SendContext::signthis`), on this one.
     pub signthis: bool,
+    pub signthis_channel: vela_core::signing_venue::SignThisChannel,
     /// Spec 110 D14: Recovery mode's rpId, fixed when the request opened.
     pub recovery_rp_id: Option<String>,
     pub key_route: Option<KeyRoute>,
@@ -214,7 +215,7 @@ impl SignContext {
         crate::executor::send::handoff_of(
             self.venue_page.as_deref(),
             self.venue_block.as_ref(),
-            self.signthis,
+            self.signthis.then_some(self.signthis_channel),
             &self.key_label,
         )
     }
@@ -225,7 +226,7 @@ impl SignContext {
         crate::executor::send::signer_for(
             self.trusted_signer.chosen(),
             self.venue_block.as_ref(),
-            self.signthis,
+            self.signthis.then_some(self.signthis_channel),
             self.recovery_rp_id.as_deref(),
             self.key_route.as_ref(),
             ask,
@@ -289,6 +290,7 @@ impl SignContext {
             venue_page: send.venue_page,
             venue_block: send.venue_block,
             signthis: send.signthis,
+            signthis_channel: send.signthis_channel,
             recovery_rp_id: send.recovery_rp_id,
             key_route: send.key_route,
             key_label: send.key_label,

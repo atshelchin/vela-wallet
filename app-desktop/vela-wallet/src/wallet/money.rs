@@ -1589,7 +1589,7 @@ impl SendHost {
     /// page if a ceremony asked for it, and redraw.
     fn trusted_signer_changed(&mut self, cx: &mut Context<Self>) {
         if let Some(url) = self.ctx.trusted_signer.take_page() {
-            crate::executor::opener::open(&url, cx);
+            crate::executor::signthis::open_page(&url, cx);
         }
         cx.notify();
     }

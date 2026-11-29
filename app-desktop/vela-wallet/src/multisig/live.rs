@@ -353,6 +353,7 @@ impl Live {
         chain_id: u64,
         purpose: (&str, Option<&str>, &vela_core::multisig::SafeTx),
         challenge: &str,
+        on: vela_core::signing_venue::SignThisChannel,
     ) -> Res {
         let (multisig, name, tx) = purpose;
         let Some(digest) = bytes(challenge) else {
@@ -381,7 +382,8 @@ impl Live {
             owners: &[],
             threshold: None,
         };
-        let answered = crate::executor::signthis::approve(&input, &digest, &keys, &self.trusted);
+        let answered =
+            crate::executor::signthis::approve(&input, &digest, &keys, on, &self.trusted);
         signthis_res(answered)
     }
 
@@ -394,6 +396,7 @@ impl Live {
         chain_id: u64,
         challenge: &[u8],
         params: &Value,
+        on: vela_core::signing_venue::SignThisChannel,
     ) -> Res {
         let plan = account.signing_plan();
         let keys = allowed_keys(account, plan.key.as_ref());
@@ -413,7 +416,7 @@ impl Live {
             calls: &[],
             origin_seen_by_browser: false,
         };
-        let answered = crate::executor::signthis::sign(&input, challenge, &keys, &self.trusted);
+        let answered = crate::executor::signthis::sign(&input, challenge, &keys, on, &self.trusted);
         signthis_res(answered)
     }
 
@@ -963,12 +966,13 @@ impl Deps for Live {
                 }
                 // Spec 110: the member's `SafeMessage` over the `SafeTx`, on
                 // SignThis, over exactly the challenge the machine computed.
-                SigningRoute::SignThis { .. } => {
+                SigningRoute::SignThis { channel } => {
                     return self.approve_on_signthis(
                         &account,
                         chain_id,
                         (multisig, name.as_deref(), tx),
                         challenge,
+                        channel,
                     );
                 }
                 SigningRoute::InVela | SigningRoute::Recovery { .. } => {}
@@ -999,8 +1003,8 @@ impl Deps for Live {
                 SigningRoute::Page { url } => {
                     return self.prove_on_page(&account, &url, chain_id, &challenge, params);
                 }
-                SigningRoute::SignThis { .. } => {
-                    return self.prove_on_signthis(&account, chain_id, &challenge, params);
+                SigningRoute::SignThis { channel } => {
+                    return self.prove_on_signthis(&account, chain_id, &challenge, params, channel);
                 }
                 SigningRoute::InVela | SigningRoute::Recovery { .. } => {}
             }

@@ -1832,7 +1832,14 @@
     "modeOnTitle": "Recovery mode is on",
     "modeMark": "Recovery mode: Vela signs for {{rpId}} without SignThis.",
     "modeBack": "SignThis is back. You can turn off recovery mode.",
-    "reminder": "SignThis keeps failing. You can sign in Vela with recovery mode."
+    "reminder": "SignThis keeps failing. You can sign in Vela with recovery mode.",
+    "extensionSwitch": "Sign in the SignThis extension",
+    "extensionSwitchOff": "Off: the SignThis web page signs.",
+    "extensionSwitchOn": "Opens the extension in {{browser}}.",
+    "extensionBrowser": "Browser",
+    "extensionNoBrowser": "No Chrome, Edge, Brave or Chromium on this computer.",
+    "useWebOnce": "Use the web page this time",
+    "extensionUpdate": "This SignThis extension is a version Vela doesn't accept. Update it. Nothing was signed."
    }
   },
   "currency": {

@@ -394,7 +394,14 @@
         "modeOnTitle": "Le mode récupération est activé",
         "modeMark": "Mode récupération : Vela signe pour {{rpId}} sans SignThis.",
         "modeBack": "SignThis est revenu. Vous pouvez désactiver le mode récupération.",
-        "reminder": "SignThis échoue encore. Vous pouvez signer dans Vela avec le mode récupération."
+        "reminder": "SignThis échoue encore. Vous pouvez signer dans Vela avec le mode récupération.",
+        "extensionSwitch": "Signer dans l'extension SignThis",
+        "extensionSwitchOff": "Désactivé : la page web SignThis signe.",
+        "extensionSwitchOn": "Ouvre l'extension dans {{browser}}.",
+        "extensionBrowser": "Navigateur",
+        "extensionNoBrowser": "Ni Chrome, ni Edge, ni Brave, ni Chromium sur cet ordinateur.",
+        "useWebOnce": "Utiliser la page web cette fois",
+        "extensionUpdate": "Vela n'accepte pas cette version de l'extension SignThis. Mettez-la à jour. Rien n'a été signé."
       }
     },
     "signingApprove": {

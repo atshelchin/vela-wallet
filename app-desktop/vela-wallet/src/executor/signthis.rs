@@ -41,8 +41,10 @@ use std::time::{Duration, Instant};
 use vela_core::app::shell::ShellOperation;
 use vela_core::app::{Assertion, Registration};
 use vela_core::primitives::to_hex;
+use vela_core::signing_venue::SignThisChannel;
 use vela_core::signthis::answer::{self, AnswerError};
 use vela_core::signthis::handoff::{self, WebAdmission};
+use vela_core::signthis::pins;
 use vela_core::signthis::recovery::{self, Observation, Reminder};
 use vela_core::signthis::url::{self, LaunchError};
 use vela_core::signthis::{self, BuildError, SignThisRequest};
@@ -51,6 +53,7 @@ use vela_core::trusted_signer::ceremony::{Ceremony as CoreCeremony, RegistryDepl
 use vela_core::trusted_signer::{RequestInput, Verified};
 use vela_core::user_op::WalletKey;
 
+use crate::executor::browsers;
 use crate::executor::passkey::{self, PasskeyFailure};
 use crate::executor::trusted_signer::{
     Channel, NotOpened, POLL, PageEnd, Refusal, TIMEOUT, busy, gave_up,
@@ -281,23 +284,62 @@ pub fn deliver_link(link: &str) -> bool {
 // One hand-over
 // ---------------------------------------------------------------------------
 
-/// Hand `request` to the web deployment and wait for its answer, verbatim.
+/// How a hand-over ended when nothing refused it.
+enum Handed {
+    /// The page's answer, verbatim.
+    Answer(String),
+    /// "Use the web page this time" was pressed while the extension had the
+    /// request: its wait is over (a late answer to it is dropped — it is no
+    /// longer pending), and a new request goes to the web deployment.
+    ToWeb,
+}
+
+/// Hand `request` to the deployment it was handed to and wait for its
+/// answer, verbatim.
 ///
-/// The page opened is the page that was checked, by the core's address; a
-/// page whose check did not admit it is not opened and the card says why;
-/// a request too large for an address is not opened either.
+/// - **The web deployment**: the page opened is the page that was checked,
+///   by the core's address; a page whose check did not admit it is not
+///   opened and the card says why.
+/// - **The extension** (spec 110, "A desktop app and the extension"): no
+///   check can be made of a `chrome-extension://` address; its page opens in
+///   the browser the person named ([`browsers::chosen`]), never the default
+///   one, and when there is none, nothing opens. Its version is the answer's
+///   to prove (rule 2).
+///
+/// Either way a request too large for an address is not opened. Nothing
+/// falls back to the other deployment by itself.
 fn hand_over(
     request: &SignThisRequest,
     channel: &Channel,
     deadline: Instant,
-) -> Result<String, Refusal> {
+) -> Result<Handed, Refusal> {
     if channel.stopped() {
         return Err(Refusal::Closed);
     }
-    let admission = admission()
-        .filter(|admission| admission.launch.is_some())
-        .unwrap_or_else(check_now);
-    let address = match url::launch(request, &admission) {
+    let (launched, extension) = match request.channel {
+        SignThisChannel::Web => {
+            let admission = admission()
+                .filter(|admission| admission.launch.is_some())
+                .unwrap_or_else(check_now);
+            let launched = url::launch(request, Some(&admission));
+            if matches!(launched, Err(LaunchError::NotAdmitted)) {
+                channel.refuse_open(NotOpened::Integrity {
+                    line: admission.line,
+                    page: handoff::web_check_url(),
+                });
+                return Err(Refusal::NotOpened);
+            }
+            (launched, None)
+        }
+        SignThisChannel::Extension => {
+            let Some(browser) = browsers::chosen() else {
+                crate::diag::vlog!("signthis", "no browser to open the extension in");
+                return Err(Refusal::NoBrowser);
+            };
+            (url::launch(request, None), Some(browser.name))
+        }
+    };
+    let address = match launched {
         Ok(address) => address,
         Err(LaunchError::TooLarge { fragment_bytes }) => {
             crate::diag::vlog!(
@@ -307,16 +349,10 @@ fn hand_over(
             );
             return Err(Refusal::TooLarge);
         }
-        Err(LaunchError::NotAdmitted | LaunchError::NotWeb) => {
-            channel.refuse_open(NotOpened::Integrity {
-                line: admission.line,
-                page: handoff::web_check_url(),
-            });
-            return Err(Refusal::NotOpened);
-        }
+        Err(LaunchError::NotAdmitted) => return Err(Refusal::NotOpened),
     };
     with_pending(|pending| pending.insert(request.id.clone(), None));
-    if !channel.begin(address, true) {
+    if !channel.begin_on(address, true, extension) {
         with_pending(|pending| pending.remove(&request.id));
         return Err(Refusal::Closed);
     }
@@ -327,25 +363,89 @@ fn hand_over(
         if Instant::now() >= deadline {
             break Err(Refusal::TimedOut);
         }
+        if request.channel == SignThisChannel::Extension && channel.take_use_web_once() {
+            crate::diag::vlog!(
+                "signthis",
+                "the extension's wait ended: the web page this time"
+            );
+            break Ok(Handed::ToWeb);
+        }
         let answered = with_pending(|pending| pending.get_mut(&request.id).and_then(Option::take));
         if let Some(answer) = answered {
             channel.rest();
             crate::scheme_relay::bring_to_front();
-            break Ok(answer);
+            break Ok(Handed::Answer(answer));
         }
         std::thread::sleep(POLL);
     };
+    // Whatever ended the wait, this request is no longer waited on: an answer
+    // to it that comes later is dropped (CHANNELS §1).
     with_pending(|pending| pending.remove(&request.id));
     outcome
 }
 
-/// The core's verdict on an answer, as the card says it.
-fn refusal_of(error: &AnswerError) -> Refusal {
+/// Open a signing page's address the screen was handed (`Channel::
+/// take_page`): the extension's page in the browser the person named, on a
+/// thread of its own (a browser that is not running is started first, which
+/// takes a moment); any other page as before ([`crate::executor::opener::
+/// open`]). With no browser named, nothing opens — the attempt already said
+/// so.
+pub fn open_page(address: &str, cx: &mut gpui::App) {
+    if !address.starts_with(pins::EXTENSION_PAGE) {
+        crate::executor::opener::open(address, cx);
+        return;
+    }
+    if let Some(log) = crate::dev_env::var_os!("VELA_OPEN_URL_LOG") {
+        use std::io::Write as _;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+        {
+            let _ = writeln!(file, "{address}");
+        }
+    }
+    let Some(browser) = browsers::chosen() else {
+        return;
+    };
+    let address = address.to_owned();
+    let opened = std::thread::Builder::new()
+        .name("signthis-extension-open".to_owned())
+        .spawn(move || {
+            if let Err(error) = browsers::open(&browser, &address) {
+                crate::diag::vlog!(
+                    "signthis",
+                    "{} did not take the address: {error}",
+                    browser.name
+                );
+            }
+        });
+    if opened.is_err() {
+        crate::diag::vlog!("signthis", "no thread to open the extension");
+    }
+}
+
+/// The core's verdict on an answer, as the card says it. On the extension a
+/// version the core does not accept is "update it" (spec 110); a `wrong_rp`
+/// refusal is "set it to getvela.app".
+fn refusal_of(error: &AnswerError, on: SignThisChannel) -> Refusal {
     match error {
         AnswerError::Declined => Refusal::Declined,
+        AnswerError::Refused { code, .. }
+            if code == "wrong_rp" && on == SignThisChannel::Extension =>
+        {
+            Refusal::WrongRp
+        }
         AnswerError::Refused { code, reason } => {
             crate::diag::vlog!("signthis", "SignThis refused: {code} ({reason})");
             Refusal::Refused
+        }
+        AnswerError::UnknownVersion if on == SignThisChannel::Extension => {
+            crate::diag::vlog!(
+                "signthis",
+                "the extension answered at a version not accepted"
+            );
+            Refusal::ExtensionOutdated
         }
         other => {
             crate::diag::vlog!("signthis", "answer not accepted: {}", other.code());
@@ -383,37 +483,69 @@ fn assertion_of(verified: Verified) -> Assertion {
     }
 }
 
-/// One signature through SignThis — a transaction, a batch, a site's
-/// message or typed data, a multisig execution or an owner's proof — over
-/// exactly `digest`, by one of `keys`.
-pub fn sign(
-    input: &RequestInput<'_>,
-    digest: &[u8],
-    keys: &[WalletKey],
+/// One signature or approval on SignThis, start to finish: a request built
+/// for `on` (by `build`, with a fresh id), handed over, and its answer taken
+/// only by `accept` — the core's door for it, which holds the answer's origin
+/// to the deployment the request went to. "Use the web page this time" on
+/// the extension builds a NEW request, with its own id, for the web
+/// deployment; nothing else ever moves a request to the other deployment.
+fn exchange<T>(
     channel: &Channel,
-) -> Result<Assertion, PageEnd> {
+    on: SignThisChannel,
+    build: impl Fn(&[u8; 16]) -> Result<SignThisRequest, BuildError>,
+    accept: impl Fn(&SignThisRequest, &str) -> Result<T, AnswerError>,
+) -> Result<T, PageEnd> {
     let deadline = Instant::now() + TIMEOUT;
     let Some(_claim) = channel.claim() else {
         return Err(PageEnd::Passkey(busy()));
     };
     channel.entitle_signthis(None, None);
-    let request = match signthis::request_over(input, &request_id(), digest) {
-        Ok(request) => request,
-        Err(error) => return Err(not_built(channel, &error)),
-    };
-    let outcome = hand_over(&request, channel, deadline).and_then(|answer| {
-        answer::accept_over(&request, &answer, keys, digest).map_err(|error| refusal_of(&error))
-    });
-    match outcome {
-        Ok(verified) => {
-            channel.end(None);
-            Ok(assertion_of(verified))
-        }
-        Err(refusal) => {
-            let failure = gave_up(channel, refusal);
-            Err(PageEnd::of(refusal, failure))
-        }
+    let mut on = on;
+    loop {
+        let request = match build(&request_id()) {
+            Ok(request) => request.on(on),
+            Err(error) => return Err(not_built(channel, &error)),
+        };
+        let outcome = match hand_over(&request, channel, deadline) {
+            Ok(Handed::ToWeb) => {
+                on = SignThisChannel::Web;
+                continue;
+            }
+            Ok(Handed::Answer(answer)) => {
+                accept(&request, &answer).map_err(|error| refusal_of(&error, on))
+            }
+            Err(refusal) => Err(refusal),
+        };
+        return match outcome {
+            Ok(accepted) => {
+                channel.end(None);
+                Ok(accepted)
+            }
+            Err(refusal) => {
+                let failure = gave_up(channel, refusal);
+                Err(PageEnd::of(refusal, failure))
+            }
+        };
     }
+}
+
+/// One signature through SignThis — a transaction, a batch, a site's
+/// message or typed data, a multisig execution or an owner's proof — over
+/// exactly `digest`, by one of `keys`, on `on`: the extension when the
+/// account is set to it, else the web deployment.
+pub fn sign(
+    input: &RequestInput<'_>,
+    digest: &[u8],
+    keys: &[WalletKey],
+    on: SignThisChannel,
+    channel: &Channel,
+) -> Result<Assertion, PageEnd> {
+    exchange(
+        channel,
+        on,
+        |id| signthis::request_over(input, id, digest),
+        |request, answer| answer::accept_over(request, answer, keys, digest).map(assertion_of),
+    )
 }
 
 /// A multisig member's approval through SignThis: the `SafeMessage` over the
@@ -423,30 +555,15 @@ pub fn approve(
     input: &ApprovalInput<'_>,
     digest: &[u8],
     keys: &[WalletKey],
+    on: SignThisChannel,
     channel: &Channel,
 ) -> Result<Assertion, PageEnd> {
-    let deadline = Instant::now() + TIMEOUT;
-    let Some(_claim) = channel.claim() else {
-        return Err(PageEnd::Passkey(busy()));
-    };
-    channel.entitle_signthis(None, None);
-    let request = match signthis::approval_request_over(input, &request_id(), digest) {
-        Ok(request) => request,
-        Err(error) => return Err(not_built(channel, &error)),
-    };
-    let outcome = hand_over(&request, channel, deadline).and_then(|answer| {
-        answer::accept_over(&request, &answer, keys, digest).map_err(|error| refusal_of(&error))
-    });
-    match outcome {
-        Ok(verified) => {
-            channel.end(None);
-            Ok(assertion_of(verified))
-        }
-        Err(refusal) => {
-            let failure = gave_up(channel, refusal);
-            Err(PageEnd::of(refusal, failure))
-        }
-    }
+    exchange(
+        channel,
+        on,
+        |id| signthis::approval_request_over(input, id, digest),
+        |request, answer| answer::accept_over(request, answer, keys, digest).map(assertion_of),
+    )
 }
 
 /// What a ceremony on SignThis brought back, in the machines' own types.
@@ -536,7 +653,13 @@ fn ceremony_of(
             return Err(gave_up(channel, Refusal::Refused));
         }
     };
-    let answered = hand_over(&request, channel, deadline);
+    // Ceremonies with no account go to the web deployment, as on every shell.
+    let answered = match hand_over(&request, channel, deadline) {
+        Ok(Handed::Answer(answer)) => Ok(answer),
+        Ok(Handed::ToWeb) => Err(Refusal::Closed),
+        Err(refusal) => Err(refusal),
+    };
+    let on = request.channel;
     let outcome = answered.and_then(|answer| match core {
         CoreCeremony::RegisterPasskey { .. } => answer::accept_create(&request, &answer)
             .map(|created| {
@@ -551,7 +674,7 @@ fn ceremony_of(
                     signer_origin: None,
                 })
             })
-            .map_err(|error| refusal_of(&error)),
+            .map_err(|error| refusal_of(&error, on)),
         CoreCeremony::SignMemberProof {
             credential_id,
             public_key_hex,
@@ -568,7 +691,7 @@ fn ceremony_of(
                 member_challenge.unwrap_or_default(),
             )
             .map(|verified| Ceremonied::Asserted(assertion_of(verified)))
-            .map_err(|error| refusal_of(&error))
+            .map_err(|error| refusal_of(&error, on))
         }
         CoreCeremony::AuthenticatePasskey { .. } | CoreCeremony::SignProof { .. } => {
             answer::accept_discovery(&request, &answer)
@@ -583,7 +706,7 @@ fn ceremony_of(
                         signer_origin: None,
                     })
                 })
-                .map_err(|error| refusal_of(&error))
+                .map_err(|error| refusal_of(&error, on))
         }
     });
     match outcome {
@@ -657,6 +780,68 @@ mod tests {
         assert!(!deliver_link(&format!("{}?r=%%%", url::ANSWER_URL)));
         assert!(is_answer_link(&link_for(&id)));
         assert!(!is_answer_link("velawallet://pay?to=0x00"));
+    }
+
+    /// Spec 110, "A desktop app and the extension": on the extension, an
+    /// answer at a version the core does not accept is "update it" and a
+    /// `wrong_rp` refusal "set it to getvela.app"; on the web page the same
+    /// errors are what they always were. Nothing of such an answer is used.
+    #[test]
+    fn the_extensions_refusals_are_said_as_the_extensions() {
+        let unknown = AnswerError::UnknownVersion;
+        assert_eq!(
+            refusal_of(&unknown, SignThisChannel::Extension),
+            Refusal::ExtensionOutdated
+        );
+        assert_eq!(
+            refusal_of(&unknown, SignThisChannel::Web),
+            Refusal::Mismatch
+        );
+        let wrong_rp = AnswerError::Refused {
+            code: "wrong_rp".to_owned(),
+            reason: "rp_id_differs".to_owned(),
+        };
+        assert_eq!(
+            refusal_of(&wrong_rp, SignThisChannel::Extension),
+            Refusal::WrongRp
+        );
+        assert_eq!(
+            refusal_of(&wrong_rp, SignThisChannel::Web),
+            Refusal::Refused
+        );
+        assert_eq!(
+            refusal_of(&AnswerError::WrongOrigin, SignThisChannel::Extension),
+            Refusal::Mismatch
+        );
+    }
+
+    /// "Use the web page this time" is offered only while the extension has
+    /// the request, is taken once, and changes no setting; a late answer to
+    /// the extension's request is then dropped — it is no longer pending.
+    #[test]
+    fn using_the_web_page_once_ends_only_the_extensions_wait() {
+        let (channel, _woken) = Channel::new();
+        assert!(channel.begin_on(
+            "chrome-extension://x/sign.html#r=".to_owned(),
+            false,
+            Some("Brave".to_owned())
+        ));
+        assert_eq!(channel.extension_wait().as_deref(), Some("Brave"));
+        channel.use_web_once();
+        assert!(channel.take_use_web_once());
+        assert!(!channel.take_use_web_once(), "taken once");
+        // On the web page there is nothing to switch to.
+        assert!(channel.begin_on(
+            "https://signthis.getvela.app/b/x/sign.html#r=".to_owned(),
+            false,
+            None
+        ));
+        assert_eq!(channel.extension_wait(), None);
+        channel.use_web_once();
+        assert!(!channel.take_use_web_once());
+        // The extension's request id, no longer pending: its answer is dropped.
+        let id = format!("0x{}", "cd".repeat(16));
+        assert!(!deliver_link(&link_for(&id)));
     }
 
     /// The failure card's reminder is the core's rule over this run's tries:

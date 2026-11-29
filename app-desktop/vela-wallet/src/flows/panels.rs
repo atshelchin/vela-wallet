@@ -3894,6 +3894,10 @@ fn send_confirm(
     // button opens the page; while the page's check has not passed, what it
     // is doing or what failed is said here, in place of a ready button.
     if let Some(handoff) = model.handoff.as_ref().filter(|handoff| handoff.signthis) {
+        // Where the button goes, when it is the extension (spec 110).
+        if let Some(caption) = handoff.caption.clone().filter(|_| handoff.opens) {
+            col = col.child(crate::signing::trusted_signer::caption_line(theme, caption));
+        }
         if !handoff.opens {
             col = col.child(crate::signing::trusted_signer::signthis_not_yet(
                 theme,

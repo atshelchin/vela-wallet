@@ -542,7 +542,7 @@ impl OnboardingPage {
         // thread cannot do for itself.
         let trusted_signer = self.channel.trusted_signer();
         if let Some(url) = trusted_signer.take_page() {
-            crate::executor::opener::open(&url, cx);
+            crate::executor::signthis::open_page(&url, cx);
         }
         // The name the page puts on its ceremony card — how a person
         // recognises their own wallet on a screen the wallet does not draw.
@@ -1192,6 +1192,8 @@ impl OnboardingPage {
                 key.as_ref(),
                 channel.unreachable(),
                 channel.signthis(),
+                // Ceremonies with no account go to the web deployment.
+                None,
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| reopen.reopen(),
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| cancel.cancel(),
             )

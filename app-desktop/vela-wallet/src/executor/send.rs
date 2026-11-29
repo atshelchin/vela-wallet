@@ -40,7 +40,7 @@ use vela_core::app::send::{
 };
 use vela_core::app::{Account, KeyMethod};
 use vela_core::signing_venue::{
-    KeyLabel, KeyRoute, SignatureKind, SigningPlan, SigningRoute, VenueBlock,
+    KeyLabel, KeyRoute, SignThisChannel, SignatureKind, SigningPlan, SigningRoute, VenueBlock,
 };
 use vela_core::user_op::WalletKey;
 
@@ -105,6 +105,9 @@ pub struct SendContext {
     /// Spec 110: this account signs through SignThis's web deployment (the
     /// URL channel) — every `getvela.app` account while Recovery mode is off.
     pub signthis: bool,
+    /// Which SignThis: the extension when the person set this account to it
+    /// (spec 110, "A desktop app and the extension"), else the web page.
+    pub signthis_channel: SignThisChannel,
     /// Spec 110 D14, D15: Recovery mode was on for this account's rpId when
     /// the flow opened — it signs in Vela, from the full sheet, through this
     /// app's own CTAP client for that rpId (`ceremony` is already set to it).
@@ -137,10 +140,14 @@ pub struct Handoff {
     /// goes to SignThis.
     pub page: Option<String>,
     pub block: Option<VenueBlock>,
-    /// Spec 110: SignThis's web deployment signs. The sheet is the short
-    /// sheet (B11): what this does, the choices, what only the wallet knows,
-    /// and one button — no second card.
+    /// Spec 110: SignThis signs. The sheet is the short sheet (B11): what
+    /// this does, the choices, what only the wallet knows, and one button —
+    /// no second card.
     pub signthis: bool,
+    /// Spec 110, "A desktop app and the extension": SignThis's extension
+    /// signs, in this browser (its name; empty when none is named) — the
+    /// button says where it goes. `None`: the web deployment, or not SignThis.
+    pub extension: Option<String>,
     /// The key it is confirmed with — the plan's `key_label`.
     pub key_label: KeyLabel,
 }
@@ -198,6 +205,7 @@ impl SendContext {
             venue_page: venue.page,
             venue_block: venue.block,
             signthis: venue.signthis,
+            signthis_channel: venue.channel,
             recovery_rp_id: venue.recovery_rp_id,
             key_route: plan.key,
             account_name: (!account.name.is_empty()).then(|| account.name.clone()),
@@ -215,7 +223,7 @@ impl SendContext {
         handoff_of(
             self.venue_page.as_deref(),
             self.venue_block.as_ref(),
-            self.signthis,
+            self.signthis.then_some(self.signthis_channel),
             &self.key_label,
         )
     }
@@ -233,7 +241,7 @@ impl SendContext {
         signer_for(
             self.trusted_signer.chosen(),
             self.venue_block.as_ref(),
-            self.signthis,
+            self.signthis.then_some(self.signthis_channel),
             self.recovery_rp_id.as_deref(),
             self.key_route.as_ref(),
             ask,
@@ -248,18 +256,24 @@ impl SendContext {
 pub fn handoff_of(
     page: Option<&str>,
     block: Option<&VenueBlock>,
-    signthis: bool,
+    signthis: Option<SignThisChannel>,
     key_label: &KeyLabel,
 ) -> Option<Handoff> {
-    if page.is_none() && block.is_none() && !signthis {
+    if page.is_none() && block.is_none() && signthis.is_none() {
         return None;
     }
+    let extension = (signthis == Some(SignThisChannel::Extension) && block.is_none()).then(|| {
+        crate::executor::browsers::chosen()
+            .map(|browser| browser.name)
+            .unwrap_or_default()
+    });
     Some(Handoff {
         page: page
-            .filter(|_| block.is_none() && !signthis)
+            .filter(|_| block.is_none() && signthis.is_none())
             .map(str::to_owned),
         block: block.cloned(),
-        signthis: signthis && block.is_none(),
+        signthis: signthis.is_some() && block.is_none(),
+        extension,
         key_label: key_label.clone(),
     })
 }
@@ -298,6 +312,7 @@ pub struct Venue {
     pub page: Option<String>,
     pub block: Option<VenueBlock>,
     pub signthis: bool,
+    pub channel: SignThisChannel,
     pub recovery_rp_id: Option<String>,
 }
 
@@ -314,8 +329,9 @@ impl Venue {
                 block: Some(block.clone()),
                 ..Self::default()
             },
-            SigningRoute::SignThis { .. } => Self {
+            SigningRoute::SignThis { channel } => Self {
                 signthis: true,
+                channel: *channel,
                 ..Self::default()
             },
             SigningRoute::Recovery { rp_id } => Self {
@@ -340,7 +356,7 @@ impl Venue {
 pub fn signer_for<'a>(
     page: Option<String>,
     block: Option<&'a VenueBlock>,
-    signthis: bool,
+    signthis: Option<SignThisChannel>,
     recovery_rp_id: Option<&'a str>,
     key_route: Option<&'a KeyRoute>,
     ask: &'a Ask,
@@ -350,11 +366,12 @@ pub fn signer_for<'a>(
     if let Some(block) = block {
         return Signer::Unreachable { block };
     }
-    if signthis {
+    if let Some(on) = signthis {
         return Signer::SignThis {
             ask,
             channel,
             key_route,
+            on,
         };
     }
     if let Some(rp_id) = recovery_rp_id {

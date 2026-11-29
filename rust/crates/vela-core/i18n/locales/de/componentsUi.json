@@ -394,7 +394,14 @@
         "modeOnTitle": "Wiederherstellungsmodus ist an",
         "modeMark": "Wiederherstellungsmodus: Vela signiert für {{rpId}} ohne SignThis.",
         "modeBack": "SignThis ist wieder da. Sie können den Wiederherstellungsmodus ausschalten.",
-        "reminder": "SignThis fällt weiter aus. Mit dem Wiederherstellungsmodus können Sie in Vela signieren."
+        "reminder": "SignThis fällt weiter aus. Mit dem Wiederherstellungsmodus können Sie in Vela signieren.",
+        "extensionSwitch": "In der SignThis-Erweiterung signieren",
+        "extensionSwitchOff": "Aus: Die SignThis-Webseite signiert.",
+        "extensionSwitchOn": "Öffnet die Erweiterung in {{browser}}.",
+        "extensionBrowser": "Browser",
+        "extensionNoBrowser": "Kein Chrome, Edge, Brave oder Chromium auf diesem Computer.",
+        "useWebOnce": "Diesmal die Webseite nutzen",
+        "extensionUpdate": "Vela akzeptiert diese Version der SignThis-Erweiterung nicht. Aktualisiere sie. Nichts wurde signiert."
       }
     },
     "signingApprove": {

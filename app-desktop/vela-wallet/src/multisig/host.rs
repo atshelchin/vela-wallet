@@ -156,7 +156,7 @@ pub fn host(cx: &mut App) -> Entity<MultisigHost> {
             let alive = weak
                 .update(cx, |host, cx| {
                     if let Some(url) = host.trusted.take_page() {
-                        crate::executor::opener::open(&url, cx);
+                        crate::executor::signthis::open_page(&url, cx);
                     }
                     host.touch(cx);
                 })

@@ -139,7 +139,7 @@ fn vector_file() -> String {
                 "name": case.name,
                 "request": case.request.bytes,
                 "fragment": fragment,
-                "opens": launch(&case.request, &admitted).is_ok(),
+                "opens": launch(&case.request, Some(&admitted)).is_ok(),
             })
         })
         .collect();
@@ -177,8 +177,9 @@ fn vector_file() -> String {
         .map(|(name, link, error)| json!({ "name": name, "link": link, "error": error }))
         .collect();
     let mut text = serde_json::to_string_pretty(&json!({
-        "about": "Spec 110, Desktop: the URL channel (SignThis CHANNELS.md §1). `fragment` is what the core writes after `#` on the web deployment's checked page for `request` (exact bytes); `opens` whether it fits MAX_FRAGMENT_BYTES (8191). `limit` brackets that bound. `links` are SignThis's answers as the return address it writes (signthis-vela://sign-result?r=…), each read back verbatim; `refused` are links the core does not read. Checked against SignThis's own parser by rust/scripts/signthis-url-crosscheck.mjs.",
+        "about": "Spec 110, Desktop: the URL channel (SignThis CHANNELS.md §1). `fragment` is what the core writes after `#` on the web deployment's checked page (`page`) for `request` (exact bytes), and after `#` on the extension's page (`extensionPage`) for the same request handed to the extension; `opens` whether it fits MAX_FRAGMENT_BYTES (8191). `limit` brackets that bound. `links` are SignThis's answers as the return address it writes (signthis-vela://sign-result?r=…), each read back verbatim; `refused` are links the core does not read. Checked against SignThis's own parser by rust/scripts/signthis-url-crosscheck.mjs.",
         "page": web_check_url(),
+        "extensionPage": pins::EXTENSION_PAGE,
         "maxFragmentBytes": MAX_FRAGMENT_BYTES,
         "cases": cases,
         "limit": limit,
@@ -209,7 +210,7 @@ fn every_request_the_core_builds_opens_on_the_checked_page_with_its_exact_bytes(
     let admitted = admit_web(Some(pins::WEB_LAUNCH), 1);
     for case in all_cases() {
         let address =
-            launch(&case.request, &admitted).unwrap_or_else(|e| panic!("{}: {e}", case.name));
+            launch(&case.request, Some(&admitted)).unwrap_or_else(|e| panic!("{}: {e}", case.name));
         let (page, fragment) = address.split_once('#').unwrap();
         assert_eq!(page, web_check_url(), "{}", case.name);
         assert_eq!(fragment, url::fragment(&case.request));
@@ -225,31 +226,60 @@ fn every_request_the_core_builds_opens_on_the_checked_page_with_its_exact_bytes(
 }
 
 #[test]
-fn nothing_opens_without_the_cores_admission_or_off_the_web() {
+fn nothing_opens_on_the_web_without_the_cores_admission() {
     let case = &all_cases()[0];
     for observed in [None, Some("ab".repeat(32))] {
         assert_eq!(
-            launch(&case.request, &admit_web(observed.as_deref(), 1)),
+            launch(&case.request, Some(&admit_web(observed.as_deref(), 1))),
             Err(LaunchError::NotAdmitted)
         );
     }
-    let extension = case.request.clone().on(SignThisChannel::Extension);
-    assert_eq!(
-        launch(&extension, &admit_web(Some(pins::WEB_LAUNCH), 1)),
-        Err(LaunchError::NotWeb)
-    );
+    assert_eq!(launch(&case.request, None), Err(LaunchError::NotAdmitted));
+}
+
+/// Spec 110, "A desktop app and the extension": the same fragment, on the
+/// extension's page — for every request the core builds, with no admission
+/// (none can exist for a `chrome-extension://` address), and never the web
+/// page.
+#[test]
+fn every_request_handed_to_the_extension_opens_the_extensions_page_with_its_exact_bytes() {
+    for case in all_cases() {
+        let request = case.request.clone().on(SignThisChannel::Extension);
+        let address = launch(&request, None).unwrap_or_else(|e| panic!("{}: {e}", case.name));
+        assert_eq!(
+            address,
+            format!("{}#{}", pins::EXTENSION_PAGE, url::fragment(&case.request)),
+            "{}",
+            case.name
+        );
+        assert!(
+            address.starts_with("chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html#r=")
+        );
+    }
+}
+
+/// B12 holds for the extension too: past the bound it is refused, not cut.
+#[test]
+fn a_request_for_the_extension_past_the_bound_is_refused() {
+    let fits = largest_that_fits();
+    assert!(launch(&personal_sign(fits).on(SignThisChannel::Extension), None).is_ok());
+    let over = personal_sign(fits + 1).on(SignThisChannel::Extension);
+    assert!(matches!(
+        launch(&over, None),
+        Err(LaunchError::TooLarge { .. })
+    ));
 }
 
 #[test]
 fn a_request_past_the_bound_is_refused_and_one_byte_less_opens() {
     let admitted = admit_web(Some(pins::WEB_LAUNCH), 1);
     let fits = largest_that_fits();
-    assert!(launch(&personal_sign(fits), &admitted).is_ok());
+    assert!(launch(&personal_sign(fits), Some(&admitted)).is_ok());
     let over = personal_sign(fits + 1);
     let size = url::fragment(&over).len();
     assert!(size > MAX_FRAGMENT_BYTES);
     assert_eq!(
-        launch(&over, &admitted),
+        launch(&over, Some(&admitted)),
         Err(LaunchError::TooLarge {
             fragment_bytes: size
         })
@@ -278,5 +308,65 @@ fn a_link_signthis_cannot_write_is_not_read() {
             _ => LinkError::Malformed,
         };
         assert_eq!(read_answer_link(&link), Err(want), "{name}");
+    }
+}
+
+/// Spec 110, "A desktop app and the extension", rules 2 and 3 on the URL
+/// channel: a request handed to the extension and answered by link is
+/// accepted only when the answer's origin is the extension's, and one handed
+/// to the web deployment only from the web's — whatever the link carries,
+/// the core reads it back verbatim and its answer rules decide. An answer at
+/// a version the core does not accept is refused (the extension must be
+/// updated), and nothing of it is used.
+#[test]
+fn a_link_answer_counts_only_from_the_deployment_the_request_went_to() {
+    use signthis_support::Answer;
+    use vela_core::signthis::answer::{accept_over, AnswerError};
+    let keys = [
+        signthis_support::wallet_key(7),
+        signthis_support::wallet_key(8),
+    ];
+    let by_link = |answer: &str| {
+        let link = format!("{ANSWER_URL}?r={}", URL_SAFE_NO_PAD.encode(answer));
+        read_answer_link(&link).unwrap().answer
+    };
+    let transaction = signthis_support::cases()
+        .into_iter()
+        .find(|case| case.name.starts_with("transaction/"))
+        .unwrap();
+    for (channel, own, other) in [
+        (
+            SignThisChannel::Extension,
+            pins::EXTENSION_ORIGIN,
+            pins::WEB_ORIGIN,
+        ),
+        (
+            SignThisChannel::Web,
+            pins::WEB_ORIGIN,
+            pins::EXTENSION_ORIGIN,
+        ),
+    ] {
+        let request = transaction.request.clone().on(channel);
+        let digest = request.expect.clone();
+        let mut answer = Answer::to(&request, transaction.signer);
+        answer.origin = own.to_owned();
+        assert!(
+            accept_over(&request, &by_link(&answer.get()), &keys, &digest).is_ok(),
+            "{channel:?} from its own origin"
+        );
+        answer.origin = other.to_owned();
+        assert_eq!(
+            accept_over(&request, &by_link(&answer.get()), &keys, &digest).map(|_| ()),
+            Err(AnswerError::WrongOrigin),
+            "{channel:?} answered from {other}"
+        );
+        // A version this build does not accept, from the right origin.
+        answer.origin = own.to_owned();
+        answer.version = format!("0x{}", "ab".repeat(32));
+        assert_eq!(
+            accept_over(&request, &by_link(&answer.get()), &keys, &digest).map(|_| ()),
+            Err(AnswerError::UnknownVersion),
+            "{channel:?} at an unlisted version"
+        );
     }
 }

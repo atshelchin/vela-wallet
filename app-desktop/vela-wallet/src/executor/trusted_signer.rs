@@ -117,6 +117,16 @@ pub enum Refusal {
     /// and nothing is signed anywhere else; the direct link to the extension
     /// (S5) will carry such requests later.
     TooLarge,
+    /// Spec 110, "A desktop app and the extension": the extension answered at
+    /// a version the core does not accept (rule 2). Nothing of the answer is
+    /// used; the extension must be updated.
+    ExtensionOutdated,
+    /// The extension refused the request as `wrong_rp`: it is set to another
+    /// rpId than `getvela.app` (rule 2's parenthesis).
+    WrongRp,
+    /// The account signs in the extension and no browser that can hold it is
+    /// installed (or none is named among several): nothing was opened.
+    NoBrowser,
 }
 
 /// Why a page was not opened at all (spec 102) — said on the card instead of
@@ -160,6 +170,9 @@ impl Refusal {
             // the sentence for a channel that lost it.
             Self::NotOpened => "componentsUi.signing.integrity.couldNotCheck",
             Self::TooLarge => "componentsUi.signing.signthis.tooLarge",
+            Self::ExtensionOutdated => "componentsUi.signing.signthis.extensionUpdate",
+            Self::WrongRp => "componentsUi.signing.signthis.wrongRp",
+            Self::NoBrowser => "componentsUi.signing.signthis.extensionNoBrowser",
         }
     }
 
@@ -175,6 +188,9 @@ impl Refusal {
             Self::TimedOut => "componentsUi.signing.signthis.closed",
             Self::NotOpened => "componentsUi.signing.signthis.notOpened",
             Self::TooLarge => "componentsUi.signing.signthis.tooLarge",
+            Self::ExtensionOutdated => "componentsUi.signing.signthis.extensionUpdate",
+            Self::WrongRp => "componentsUi.signing.signthis.wrongRp",
+            Self::NoBrowser => "componentsUi.signing.signthis.extensionNoBrowser",
         }
     }
 }
@@ -221,6 +237,12 @@ struct State {
     /// Spec 110: this attempt is on SignThis (the URL channel), not on a
     /// spec 076 page — its cards say so in SignThis's words.
     signthis: bool,
+    /// Spec 110: the wait is on SignThis's extension, in this browser (its
+    /// name) — the card offers "Use the web page this time".
+    extension: Option<String>,
+    /// The person pressed "Use the web page this time": the attempt ends its
+    /// wait for the extension and hands a new request to the web deployment.
+    to_web: bool,
     /// Spec 110: this sheet has looked at SignThis's page check once — its
     /// check was started when it opened. Cleared by [`Channel::choose`], a
     /// new request's sheet.
@@ -377,6 +399,24 @@ impl Channel {
     #[must_use]
     pub fn waiting_on(&self) -> Option<String> {
         self.with(|state| state.waiting.clone())
+    }
+
+    /// The wait is on SignThis's extension: the browser's name.
+    #[must_use]
+    pub fn extension_wait(&self) -> Option<String> {
+        self.with(|state| state.extension.clone().filter(|_| state.waiting.is_some()))
+    }
+
+    /// "Use the web page this time" (spec 110): the extension's wait ends and
+    /// this one request goes to the web deployment; the setting stays.
+    pub fn use_web_once(&self) {
+        self.with(|state| state.to_web = state.extension.is_some() && state.waiting.is_some());
+        self.announce();
+    }
+
+    /// Taken once by the attempt.
+    pub(crate) fn take_use_web_once(&self) -> bool {
+        self.with(|state| std::mem::take(&mut state.to_web))
     }
 
     /// "Cancel" on a waiting sheet: the person declined.
@@ -547,10 +587,18 @@ impl Channel {
     /// An attempt starts waiting on `url`; `open` hands it to the browser.
     /// `false` when the screen is gone.
     pub(crate) fn begin(&self, url: String, open: bool) -> bool {
+        self.begin_on(url, open, None)
+    }
+
+    /// [`Self::begin`], on SignThis's extension in `extension` (the
+    /// browser's name) — `None` for any other page.
+    pub(crate) fn begin_on(&self, url: String, open: bool, extension: Option<String>) -> bool {
         let began = self.with(|state| {
             if state.closed {
                 return false;
             }
+            state.extension = extension;
+            state.to_web = false;
             state.waiting = Some(url);
             state.open = open;
             state.ended = None;
@@ -575,6 +623,8 @@ impl Channel {
     pub(crate) fn end(&self, ended: Option<Refusal>) {
         self.with(|state| {
             state.waiting = None;
+            state.extension = None;
+            state.to_web = false;
             state.open = false;
             state.ended = ended;
             state.unreachable = false;
@@ -1170,7 +1220,10 @@ impl PageEnd {
             Refusal::TimedOut => Self::Failed(PageFailure::Unanswered),
             // Never opened: a request too large for an address is a page
             // that was not opened, said in its own sentence on the card.
-            Refusal::NotOpened | Refusal::TooLarge => Self::Failed(PageFailure::NotOpened),
+            Refusal::NotOpened | Refusal::TooLarge | Refusal::NoBrowser => {
+                Self::Failed(PageFailure::NotOpened)
+            }
+            Refusal::ExtensionOutdated | Refusal::WrongRp => Self::Failed(PageFailure::Refused),
         }
     }
 }

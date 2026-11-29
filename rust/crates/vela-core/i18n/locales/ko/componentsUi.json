@@ -394,7 +394,14 @@
         "modeOnTitle": "복구 모드가 켜져 있습니다",
         "modeMark": "복구 모드: Vela가 SignThis 없이 {{rpId}}에 서명합니다.",
         "modeBack": "SignThis가 돌아왔습니다. 복구 모드를 끌 수 있습니다.",
-        "reminder": "SignThis가 계속 실패합니다. 복구 모드로 Vela에서 서명할 수 있습니다."
+        "reminder": "SignThis가 계속 실패합니다. 복구 모드로 Vela에서 서명할 수 있습니다.",
+        "extensionSwitch": "SignThis 확장 프로그램에서 서명",
+        "extensionSwitchOff": "끔: SignThis 웹 페이지에서 서명합니다.",
+        "extensionSwitchOn": "{{browser}}에서 확장 프로그램을 엽니다.",
+        "extensionBrowser": "브라우저",
+        "extensionNoBrowser": "이 컴퓨터에 Chrome, Edge, Brave, Chromium이 없습니다.",
+        "useWebOnce": "이번에는 웹 페이지 사용",
+        "extensionUpdate": "이 SignThis 확장 프로그램은 Vela가 받지 않는 버전입니다. 업데이트하세요. 아무것도 서명되지 않았습니다."
       }
     },
     "signingApprove": {

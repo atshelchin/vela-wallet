@@ -7740,6 +7740,15 @@ impl WalletPage {
                 .ceremony_key()
                 .map(|key| signing_trusted_signer::KeyRow::of(&self.loc, &key));
             let signthis = channel.signthis();
+            // Spec 110: on the extension, "Use the web page this time".
+            let on_web_once = channel.extension_wait().map(|_| {
+                let web = Arc::clone(&channel);
+                Box::new(
+                    move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {
+                        web.use_web_once();
+                    },
+                ) as signing_trusted_signer::Click
+            });
             let (reopen, cancel) = (Arc::clone(&channel), channel);
             signing_trusted_signer::waiting_card(
                 theme,
@@ -7749,6 +7758,7 @@ impl WalletPage {
                 key.as_ref(),
                 unreachable,
                 signthis,
+                on_web_once,
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| reopen.reopen(),
                 move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| cancel.cancel(),
             )
@@ -8308,8 +8318,11 @@ impl WalletPage {
                             let confirm = match handoff {
                                 Some(handoff) => {
                                     // Spec 110: SignThis's page, checked when
-                                    // the confirm opened.
-                                    let line = if handoff.signthis {
+                                    // the confirm opened — the web page only:
+                                    // no check is made of the extension's.
+                                    let line = if handoff.extension.is_some() {
+                                        None
+                                    } else if handoff.signthis {
                                         self.send_host.as_ref().map(|host| {
                                             let channel = host.read(cx).trusted_signer();
                                             crate::signing::integrity::signthis_line(&channel, cx)
@@ -13242,8 +13255,14 @@ impl WalletPage {
     fn settings_security(&mut self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let on = crate::executor::preferences::refuse_blind_signing();
         let recovery = self.recovery_mode_row(theme, window, cx);
-        div().flex().flex_col().gap(px(16.)).child(recovery).child(
-            crate::settings::components::toggle_row(
+        let extension = self.extension_row(theme, cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(recovery)
+            .children(extension)
+            .child(crate::settings::components::toggle_row(
                 "settings-refuse-blind",
                 theme,
                 self.settings.refuse_blind_title.clone(),
@@ -13255,8 +13274,7 @@ impl WalletPage {
                     );
                     window.refresh();
                 },
-            ),
-        )
+            ))
     }
 
     /// Spec 110 D14, D15: Settings → Security → Recovery mode. Off by
@@ -13356,6 +13374,117 @@ impl WalletPage {
             .gap(px(12.))
             .child(row)
             .child(confirm)
+    }
+
+    /// Spec 110, "A desktop app and the extension": the active account's
+    /// switch "Sign in the SignThis extension" — off by default, turned on
+    /// only here (the app never sets it), stored as the account's venue
+    /// through the session (`SigningVenue::SignThis { extension }`, which the
+    /// core validates). It names the browser when more than one installed
+    /// browser can hold the extension; with none it says so and stays off.
+    /// Only for a `getvela.app` account: no other is signed by SignThis.
+    fn extension_row(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+        use vela_core::signing_venue::{SignThisChannel, SigningVenue};
+        self.identity.as_ref()?;
+        let address = self.identity().address.to_string();
+        let account = crate::executor::storage::load_accounts()
+            .ok()?
+            .into_iter()
+            .find(|account| account.address.eq_ignore_ascii_case(&address))?;
+        if !vela_core::signing_venue::is_app_domain(&account.signing_domain) {
+            return None;
+        }
+        let on = account.signing_venue
+            == SigningVenue::SignThis {
+                channel: SignThisChannel::Extension,
+            };
+        let installed = crate::executor::browsers::installed();
+        let chosen = crate::executor::browsers::chosen();
+        let t = |key: &str| self.loc.t(key);
+        let body = if installed.is_empty() {
+            t("componentsUi.signing.signthis.extensionNoBrowser")
+        } else if on {
+            SharedString::from(crate::signing::fill(
+                &t("componentsUi.signing.signthis.extensionSwitchOn"),
+                &[(
+                    "browser",
+                    chosen.as_ref().map_or("…", |browser| browser.name.as_str()),
+                )],
+            ))
+        } else {
+            t("componentsUi.signing.signthis.extensionSwitchOff")
+        };
+        let row = crate::settings::components::toggle_row(
+            "settings-signthis-extension",
+            theme,
+            t("componentsUi.signing.signthis.extensionSwitch"),
+            body,
+            on,
+            move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| {
+                let installed = crate::executor::browsers::installed();
+                // No browser can hold it: the switch says so and stays off.
+                if installed.is_empty() && !on {
+                    return;
+                }
+                if !on
+                    && crate::executor::browsers::chosen().is_none()
+                    && let Some(first) = installed.first()
+                {
+                    crate::executor::browsers::choose(first);
+                }
+                let channel = if on {
+                    SignThisChannel::Web
+                } else {
+                    SignThisChannel::Extension
+                };
+                crate::session::choose_venue(&address, SigningVenue::SignThis { channel }, cx);
+                window.refresh();
+            },
+        );
+        let mut column = div().flex().flex_col().gap(px(8.)).child(row);
+        if on && installed.len() > 1 {
+            let mut chips = div().flex().flex_wrap().gap(px(8.));
+            for (index, browser) in installed.into_iter().enumerate() {
+                let picked = chosen.as_ref().is_some_and(|c| c.path == browser.path);
+                let name = SharedString::from(browser.name.clone());
+                chips = chips.child(
+                    div()
+                        .id(("settings-signthis-browser", index))
+                        .px(px(12.))
+                        .py(px(6.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(if picked { theme.fg_base } else { theme.divider })
+                        .bg(if picked {
+                            theme.fg_base
+                        } else {
+                            theme.bg_raised
+                        })
+                        .text_color(if picked { theme.bg_base } else { theme.fg_base })
+                        .text_size(theme::text_row_sub())
+                        .cursor_pointer()
+                        .child(name)
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            crate::executor::browsers::choose(&browser);
+                            cx.notify();
+                        })),
+                );
+            }
+            column = column.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .text_size(theme::text_row_sub())
+                            .text_color(theme.fg_muted)
+                            .child(t("componentsUi.signing.signthis.extensionBrowser")),
+                    )
+                    .child(chips),
+            );
+        }
+        Some(column)
     }
 
     /// "Turn on": the typed rpId, as the core writes it, or the sentence that
@@ -20323,7 +20452,10 @@ impl WalletPage {
                 Arc<crate::executor::trusted_signer::Channel>,
             > = None;
             let line = pinned_line.clone().or_else(|| {
-                if handoff.signthis {
+                if handoff.extension.is_some() {
+                    // No check is made of the extension's page.
+                    None
+                } else if handoff.signthis {
                     signthis_channel
                         .as_ref()
                         .map(|channel| crate::signing::integrity::signthis_line(channel, cx))

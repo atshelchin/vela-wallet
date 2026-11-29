@@ -1790,7 +1790,14 @@
     "modeOnTitle": "Режим восстановления включён",
     "modeMark": "Режим восстановления: Vela подписывает для {{rpId}} без SignThis.",
     "modeBack": "SignThis снова работает. Режим восстановления можно выключить.",
-    "reminder": "SignThis по-прежнему не работает. В режиме восстановления можно подписать в Vela."
+    "reminder": "SignThis по-прежнему не работает. В режиме восстановления можно подписать в Vela.",
+    "extensionSwitch": "Подписывать в расширении SignThis",
+    "extensionSwitchOff": "Выкл.: подписывает веб-страница SignThis.",
+    "extensionSwitchOn": "Открывает расширение в {{browser}}.",
+    "extensionBrowser": "Браузер",
+    "extensionNoBrowser": "На этом компьютере нет Chrome, Edge, Brave или Chromium.",
+    "useWebOnce": "На этот раз через веб-страницу",
+    "extensionUpdate": "Эту версию расширения SignThis Vela не принимает. Обновите его. Ничего не подписано."
    }
   },
   "signingApprove": {

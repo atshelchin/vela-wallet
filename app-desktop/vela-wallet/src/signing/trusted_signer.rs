@@ -85,6 +85,10 @@ pub struct HandoffModel {
     /// no page panel: the button, or, while the page's check has not passed,
     /// what it is doing or what failed in its place.
     pub signthis: bool,
+    /// Spec 110: where the button goes, under it — "SignThis extension ·
+    /// Google Chrome" when the account signs in the extension; `None` for
+    /// the web page, which the button's own words name.
+    pub caption: Option<SharedString>,
 }
 
 /// A key row, worded (spec 102 integration): 「确认方式 | 手机或平板」 /
@@ -224,6 +228,7 @@ pub fn handoff_model(loc: &Loc, handoff: &Handoff, line: Option<&IntegrityLine>)
         open_label: loc.t("componentsUi.signing.openSigner"),
         recheck_label: loc.t("common.tryAgain"),
         signthis: false,
+        caption: None,
     }
 }
 
@@ -234,6 +239,33 @@ pub fn handoff_model(loc: &Loc, handoff: &Handoff, line: Option<&IntegrityLine>)
 /// what failed in place of the button."
 #[must_use]
 pub fn signthis_model(loc: &Loc, handoff: &Handoff, line: Option<&IntegrityLine>) -> HandoffModel {
+    // Spec 110, "A desktop app and the extension": no check can be made of
+    // the extension's page; the button opens it in the browser the person
+    // named, and says so. With no browser named, nothing can open: said in
+    // place of the button.
+    if let Some(browser) = &handoff.extension {
+        let named = !browser.is_empty();
+        let venue = loc.t("componentsUi.signing.signthis.venueExtension");
+        return HandoffModel {
+            title: SharedString::default(),
+            page: None,
+            key: KeyRow::of(loc, &handoff.key_label),
+            refused: false,
+            trust_label: None,
+            integrity: (!named).then(|| {
+                (
+                    loc.t("componentsUi.signing.signthis.extensionNoBrowser"),
+                    Tone::Danger,
+                )
+            }),
+            blocked: None,
+            opens: named,
+            open_label: loc.t("componentsUi.signing.signthis.open"),
+            recheck_label: loc.t("componentsUi.signing.signthis.retry"),
+            signthis: true,
+            caption: named.then(|| SharedString::from(format!("{venue} · {browser}"))),
+        };
+    }
     let state = line.map_or(IntegrityState::Checking, |line| line.state);
     let opens = line.is_some_and(|line| line.opens);
     let said = match state {
@@ -263,6 +295,7 @@ pub fn signthis_model(loc: &Loc, handoff: &Handoff, line: Option<&IntegrityLine>
         open_label: loc.t("componentsUi.signing.signthis.open"),
         recheck_label: loc.t("componentsUi.signing.signthis.retry"),
         signthis: true,
+        caption: None,
     }
 }
 
@@ -519,7 +552,12 @@ pub fn handoff_card(
         )),
     };
     if model.signthis {
-        return div().flex().flex_col().child(open);
+        return div().flex().flex_col().gap(px(6.)).child(open).children(
+            model
+                .caption
+                .clone()
+                .map(|caption| caption_line(theme, caption)),
+        );
     }
     div()
         .flex()
@@ -554,6 +592,16 @@ pub fn handoff_card(
         )
         .child(handoff_facts(theme, icons, model, on_recheck, on_trust))
         .child(open)
+}
+
+/// Spec 110: where the short sheet's button goes, under it, quietly.
+pub fn caption_line(theme: &Theme, caption: SharedString) -> Div {
+    div()
+        .flex()
+        .justify_center()
+        .text_size(theme::text_row_sub())
+        .text_color(theme.fg_muted)
+        .child(caption)
 }
 
 /// Spec 110: in place of the button while SignThis's page has not passed its
@@ -632,9 +680,21 @@ pub fn waiting_card(
     key: Option<&KeyRow>,
     unreachable: bool,
     signthis: bool,
+    on_web_once: Option<Click>,
     on_reopen: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
     on_cancel: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
+    // Spec 110: the wait is on SignThis's extension — this one request may go
+    // to the web page instead; the setting stays as it is.
+    let web_once = on_web_once.map(|on_web_once| {
+        vela_button(
+            "signthis-web-once",
+            ButtonVariant::Secondary,
+            loc.t("componentsUi.signing.signthis.useWebOnce"),
+            theme,
+            on_web_once,
+        )
+    });
     let key = key.map(|key| {
         div()
             .w_full()
@@ -731,6 +791,7 @@ pub fn waiting_card(
                     theme,
                     on_reopen,
                 ))
+                .children(web_once)
                 .child(vela_button(
                     "trusted-signer-cancel",
                     ButtonVariant::Secondary,
@@ -893,6 +954,7 @@ mod tests {
             page: None,
             block: None,
             signthis: true,
+            extension: None,
             key_label: KeyLabel::default(),
         };
         let checking = signthis_model(&loc, &handoff, None);
@@ -1012,6 +1074,7 @@ mod tests {
             page: Some("https://sign.getvela.app/".to_owned()),
             block: None,
             signthis: false,
+            extension: None,
             key_label: KeyLabel::of(None, "Savings", "security_key"),
         };
         let admitted = IntegrityLine::of(
@@ -1097,6 +1160,7 @@ mod tests {
                 domain: "sign.example.com".to_owned(),
             }),
             signthis: false,
+            extension: None,
             key_label: KeyLabel::default(),
         };
         let model = handoff_model(&loc, &stranded, Some(&admitted));

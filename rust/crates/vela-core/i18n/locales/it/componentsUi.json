@@ -394,7 +394,14 @@
         "modeOnTitle": "La modalità ripristino è attiva",
         "modeMark": "Modalità ripristino: Vela firma per {{rpId}} senza SignThis.",
         "modeBack": "SignThis è tornato. Puoi disattivare la modalità ripristino.",
-        "reminder": "SignThis continua a non funzionare. Puoi firmare in Vela con la modalità ripristino."
+        "reminder": "SignThis continua a non funzionare. Puoi firmare in Vela con la modalità ripristino.",
+        "extensionSwitch": "Firma nell'estensione SignThis",
+        "extensionSwitchOff": "Disattivato: firma la pagina web di SignThis.",
+        "extensionSwitchOn": "Apre l'estensione in {{browser}}.",
+        "extensionBrowser": "Browser",
+        "extensionNoBrowser": "Nessun Chrome, Edge, Brave o Chromium su questo computer.",
+        "useWebOnce": "Usa la pagina web questa volta",
+        "extensionUpdate": "Vela non accetta questa versione dell'estensione SignThis. Aggiornala. Non è stato firmato nulla."
       }
     },
     "signingApprove": {

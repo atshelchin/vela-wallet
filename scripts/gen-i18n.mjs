@@ -1525,8 +1525,13 @@ for (let i = 1; i < PATHS.length; i++) {
 //   ends in a sentence, never in the app's own signing — and `recoveryKeys` —
 //   a native app's recovery signs with a phone or a security key, not the
 //   system's passkeys. 2402 + 2 = 2404 paths, 2278 leaves, 126 branches.
-if (PATHS.length !== 2404) fail(`expected 2404 paths (2278 leaf + 126 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2278) fail(`expected 2278 leaf paths, got ${leafSet.size}`);
+// 2411 (spec 110, Desktop and the extension, 2026-11-29): + 7 under
+//   `componentsUi.signing.signthis` — the per-account switch "Sign in the
+//   SignThis extension" (its title, off and on lines, "Browser", "no browser"),
+//   "Use the web page this time" and the extension that must be updated.
+//   2404 + 7 = 2411 paths, 2285 leaves, 126 branches.
+if (PATHS.length !== 2411) fail(`expected 2411 paths (2285 leaf + 126 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2285) fail(`expected 2285 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 126) fail(`expected 126 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):

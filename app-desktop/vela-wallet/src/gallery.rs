@@ -87,7 +87,7 @@ enum Fixture {
     TrustedSignerWaiting(Option<vela_core::trusted_signer::ceremony::Ceremony>, bool),
     /// Spec 110: the wait while SignThis has the request — a signature's, or
     /// a ceremony's with its line.
-    SignThisWaiting(Option<vela_core::trusted_signer::ceremony::Ceremony>),
+    SignThisWaiting(Option<vela_core::trusted_signer::ceremony::Ceremony>, bool),
     /// Spec 110: how an attempt on SignThis ended, in its words; `true`: the
     /// failure card carries the Recovery mode reminder (D14).
     SignThisEnded(
@@ -517,6 +517,7 @@ pub fn handoff_pin() -> Option<(
                 page: Some(vela_core::trusted_signer::DEFAULT_SIGNER_URL.to_owned()),
                 block: None,
                 signthis: false,
+                extension: None,
                 key_label: place("hybrid"),
             },
             line,
@@ -528,6 +529,7 @@ pub fn handoff_pin() -> Option<(
                 page: Some(OWN_PAGE.to_owned()),
                 block: None,
                 signthis: false,
+                extension: None,
                 key_label,
             },
             line,
@@ -541,14 +543,31 @@ pub fn handoff_pin() -> Option<(
                 page: None,
                 block: None,
                 signthis: true,
+                extension: None,
                 key_label: place("hybrid"),
             },
             line,
         ))
     };
+    // Spec 110: the account signs in the extension, in this browser (or in
+    // none: no browser named).
+    let extension = |browser: &str| {
+        Some((
+            crate::executor::send::Handoff {
+                page: None,
+                block: None,
+                signthis: true,
+                extension: Some(browser.to_owned()),
+                key_label: place("hybrid"),
+            },
+            vela_core::trusted_signer::launch::IntegrityLine::checking(),
+        ))
+    };
     let admit = |hash: Option<&str>| vela_core::signthis::handoff::admit_web(hash, 1).line;
     match want.trim() {
         "signthis" => signthis(admit(Some(vela_core::signthis::pins::WEB_LAUNCH))),
+        "signthis-extension" => extension("Google Chrome"),
+        "signthis-extension-none" => extension(""),
         "signthis-checking" => {
             signthis(vela_core::trusted_signer::launch::IntegrityLine::checking())
         }
@@ -985,6 +1004,7 @@ fn entries() -> Vec<Entry> {
         page: Some(vela_core::trusted_signer::DEFAULT_SIGNER_URL.to_owned()),
         block: None,
         signthis: false,
+        extension: None,
         key_label: by_place("hybrid"),
     };
     signer(
@@ -1009,6 +1029,7 @@ fn entries() -> Vec<Entry> {
                 page: Some(OWN_PAGE.to_owned()),
                 block: None,
                 signthis: false,
+                extension: None,
                 key_label: vela_core::signing_venue::KeyLabel::of(
                     Some("YubiKey 5C"),
                     "Savings",
@@ -1025,6 +1046,7 @@ fn entries() -> Vec<Entry> {
                 page: Some(OWN_PAGE.to_owned()),
                 block: None,
                 signthis: false,
+                extension: None,
                 key_label: by_place("security_key"),
             },
             asks_to_trust(),
@@ -1039,6 +1061,7 @@ fn entries() -> Vec<Entry> {
                     domain: "sign.example.com".to_owned(),
                 }),
                 signthis: false,
+                extension: None,
                 key_label: by_place("platform"),
             },
             vela_core::trusted_signer::launch::IntegrityLine::checking(),
@@ -1089,16 +1112,31 @@ fn entries() -> Vec<Entry> {
     signer("sign in · methods", Fixture::SignIn(None));
     // Spec 110: SignThis's own cards, and Recovery mode's screen, beside
     // the page's.
-    signer("signthis · waiting", Fixture::SignThisWaiting(None));
+    signer("signthis · waiting", Fixture::SignThisWaiting(None, false));
+    signer(
+        "signthis · waiting on the extension",
+        Fixture::SignThisWaiting(None, true),
+    );
+    signer(
+        "signthis · extension outdated",
+        Fixture::SignThisEnded(
+            crate::executor::trusted_signer::Refusal::ExtensionOutdated,
+            None,
+            false,
+        ),
+    );
     signer(
         "signthis · create a passkey",
-        Fixture::SignThisWaiting(Some(
-            vela_core::trusted_signer::ceremony::Ceremony::RegisterPasskey {
-                name: "Savings".to_owned(),
-                exclude_credential_ids: Vec::new(),
-                method: KeyMethod::Hybrid,
-            },
-        )),
+        Fixture::SignThisWaiting(
+            Some(
+                vela_core::trusted_signer::ceremony::Ceremony::RegisterPasskey {
+                    name: "Savings".to_owned(),
+                    exclude_credential_ids: Vec::new(),
+                    method: KeyMethod::Hybrid,
+                },
+            ),
+            false,
+        ),
     );
     let unreachable = || {
         Some(crate::executor::trusted_signer::NotOpened::Integrity {
@@ -1618,7 +1656,8 @@ impl GalleryView {
             }
             // Bare, like the ended card: a ceremony's own title on the card
             // that has one (page down), its key row on both.
-            Fixture::SignThisWaiting(ceremony) => {
+            Fixture::SignThisWaiting(ceremony, extension) => {
+                let extension = *extension;
                 let key = ceremony.as_ref().map(|ceremony| {
                     crate::signing::trusted_signer::KeyRow::of(&self.loc, &ceremony.key_label())
                 });
@@ -1637,6 +1676,10 @@ impl GalleryView {
                     key.as_ref(),
                     false,
                     true,
+                    extension.then(|| {
+                        Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {})
+                            as crate::signing::trusted_signer::Click
+                    }),
                     |_, _, _| {},
                     |_, _, _| {},
                 )
@@ -1704,6 +1747,7 @@ impl GalleryView {
                     key.as_ref(),
                     *unreachable,
                     false,
+                    None,
                     |_, _, _| {},
                     |_, _, _| {},
                 )

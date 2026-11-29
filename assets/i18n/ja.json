@@ -1780,7 +1780,14 @@
     "modeOnTitle": "リカバリーモードはオンです",
     "modeMark": "リカバリーモード：Vela が SignThis を使わず {{rpId}} の署名をします。",
     "modeBack": "SignThis が復旧しました。リカバリーモードをオフにできます。",
-    "reminder": "SignThis が失敗し続けています。リカバリーモードで Vela から署名できます。"
+    "reminder": "SignThis が失敗し続けています。リカバリーモードで Vela から署名できます。",
+    "extensionSwitch": "SignThis 拡張機能で署名",
+    "extensionSwitchOff": "オフ：SignThis のウェブページで署名します。",
+    "extensionSwitchOn": "{{browser}} で拡張機能を開きます。",
+    "extensionBrowser": "ブラウザ",
+    "extensionNoBrowser": "このコンピュータに Chrome、Edge、Brave、Chromium がありません。",
+    "useWebOnce": "今回はウェブページを使う",
+    "extensionUpdate": "この SignThis 拡張機能は Vela が受け付けないバージョンです。更新してください。何も署名されていません。"
    }
   },
   "signingApprove": {

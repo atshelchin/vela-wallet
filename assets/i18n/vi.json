@@ -1780,7 +1780,14 @@
     "modeOnTitle": "Chế độ khôi phục đang bật",
     "modeMark": "Chế độ khôi phục: Vela ký cho {{rpId}} không qua SignThis.",
     "modeBack": "SignThis đã hoạt động lại. Bạn có thể tắt chế độ khôi phục.",
-    "reminder": "SignThis vẫn lỗi. Bạn có thể ký trong Vela bằng chế độ khôi phục."
+    "reminder": "SignThis vẫn lỗi. Bạn có thể ký trong Vela bằng chế độ khôi phục.",
+    "extensionSwitch": "Ký trong tiện ích SignThis",
+    "extensionSwitchOff": "Tắt: trang web SignThis ký.",
+    "extensionSwitchOn": "Mở tiện ích trong {{browser}}.",
+    "extensionBrowser": "Trình duyệt",
+    "extensionNoBrowser": "Máy này không có Chrome, Edge, Brave hay Chromium.",
+    "useWebOnce": "Lần này dùng trang web",
+    "extensionUpdate": "Phiên bản tiện ích SignThis này không được Vela chấp nhận. Hãy cập nhật. Chưa ký gì."
    }
   },
   "signingApprove": {

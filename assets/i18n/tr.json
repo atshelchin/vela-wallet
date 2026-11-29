@@ -1780,7 +1780,14 @@
     "modeOnTitle": "Kurtarma modu açık",
     "modeMark": "Kurtarma modu: Vela, {{rpId}} için SignThis olmadan imzalar.",
     "modeBack": "SignThis geri döndü. Kurtarma modunu kapatabilirsiniz.",
-    "reminder": "SignThis hata vermeye devam ediyor. Kurtarma moduyla Vela'da imzalayabilirsiniz."
+    "reminder": "SignThis hata vermeye devam ediyor. Kurtarma moduyla Vela'da imzalayabilirsiniz.",
+    "extensionSwitch": "SignThis uzantısında imzala",
+    "extensionSwitchOff": "Kapalı: SignThis web sayfası imzalar.",
+    "extensionSwitchOn": "Uzantıyı {{browser}} içinde açar.",
+    "extensionBrowser": "Tarayıcı",
+    "extensionNoBrowser": "Bu bilgisayarda Chrome, Edge, Brave veya Chromium yok.",
+    "useWebOnce": "Bu sefer web sayfasını kullan",
+    "extensionUpdate": "Bu SignThis uzantısı Vela'nın kabul etmediği bir sürüm. Güncelleyin. Hiçbir şey imzalanmadı."
    }
   },
   "signingApprove": {

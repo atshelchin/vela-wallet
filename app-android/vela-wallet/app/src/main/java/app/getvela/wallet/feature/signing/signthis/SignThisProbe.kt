@@ -19,7 +19,7 @@ import org.json.JSONObject
 /**
  * DEBUG ONLY. Spec 110's live proof on an emulator: the launch extra
  * `vela.signthisProbe` (`message` | `typed` | `create` | `signin`, optionally
- * `:nobrowser`) starts one signature or ceremony through the very functions
+ * `:nobrowser`, or `:camera` for a ceremony given by hand as a code) starts one signature or ceremony through the very functions
  * the app's screens end in — the spine's `signMessage` for a site's message
  * or typed data, the SignThis signer's `ceremony` for creating a passkey or
  * signing in — so a harness can load the address the app opened
@@ -36,7 +36,12 @@ object SignThisProbe {
     fun runIfAsked(context: Context, container: AppContainer, asked: String?) {
         if (!BuildConfig.DEBUG || asked.isNullOrBlank()) return
         val kind = asked.substringBefore(':')
-        mode = if (asked.endsWith(":nobrowser")) SignThisSigner.Probe.AutoContinueNoBrowser else SignThisSigner.Probe.AutoContinue
+        mode = when {
+            asked.endsWith(":nobrowser") -> SignThisSigner.Probe.AutoContinueNoBrowser
+            // a ceremony by hand, as a code (spec 110 S3): its card's "Use a computer instead"
+            asked.endsWith(":camera") -> SignThisSigner.Probe.Camera
+            else -> SignThisSigner.Probe.AutoContinue
+        }
         val files = context.applicationContext.filesDir
         File(files, "signthis-probe.txt").delete()
         File(files, "signthis-last-url.txt").delete()

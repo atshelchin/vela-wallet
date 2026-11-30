@@ -16,9 +16,11 @@
 //! keeps filming. The answer that reads is judged by [`super::answer`] with
 //! the request given by hand ([`SignThisRequest::by_hand`]).
 //!
-//! **The core has no Lumen Code sender or receiver.** These are the file
-//! rules only: what goes into the code and what is read back out of it. The
-//! code itself is the phones' part (spec 110, step 6). Pure: no I/O.
+//! These are the file rules only: what goes into the code and what is read
+//! back out of it. The code itself is `crate::lumen` (a module of its own,
+//! which I4 will use too); `vela-core-uniffi`'s `signthis_camera_sender` and
+//! `signthis_camera_receiver` put the two together for the phones. Pure: no
+//! I/O.
 
 use serde_json::Value;
 

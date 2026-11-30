@@ -551,6 +551,22 @@ fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterFloat: FfiConverterPrimitive {
+    typealias FfiType = Float
+    typealias SwiftType = Float
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Float {
+        return try lift(readFloat(&buf))
+    }
+
+    public static func write(_ value: Float, into buf: inout [UInt8]) {
+        writeFloat(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
     typealias FfiType = Double
     typealias SwiftType = Double
@@ -6388,6 +6404,416 @@ public func FfiConverterTypeLoginCore_lower(_ value: LoginCore) -> UInt64 {
 
 
 /**
+ * One time the camera is open, reading files: a frame at a time from any
+ * thread, the camera set after each as [`Self::camera_control`] says.
+ */
+public protocol LumenReceiverProtocol: AnyObject, Sendable {
+    
+    /**
+     * What the camera should do now: exposure, frame rate, focus. Ask after
+     * each frame; apply what changed.
+     */
+    func cameraControl()  -> LumenCameraControl
+    
+    /**
+     * What happened to the exposure and the focus since last asked, one line
+     * each, for a debug log.
+     */
+    func cameraEvents()  -> [String]
+    
+    /**
+     * What the camera can do, once it is open (and again when that changes:
+     * a held exposure the camera refused).
+     */
+    func cameraOpened(abilities: LumenCameraAbilities) 
+    
+    /**
+     * One camera frame. A frame whose planes do not hold what its size and
+     * strides name is ignored.
+     */
+    func read(frame: LumenCameraFrame)  -> LumenReading
+    
+    /**
+     * One camera frame read where the platform keeps it ([`LumenCameraPlanes`]),
+     * from the camera's thread: as [`Self::read`], without copying the frame.
+     */
+    func readPlanes(frame: LumenCameraPlanes)  -> LumenReading
+    
+    /**
+     * Numbers about the last second of reading, for a debug log.
+     */
+    func report()  -> LumenScanReport
+    
+}
+/**
+ * One time the camera is open, reading files: a frame at a time from any
+ * thread, the camera set after each as [`Self::camera_control`] says.
+ */
+open class LumenReceiver: LumenReceiverProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_vela_core_uniffi_fn_clone_lumenreceiver(self.handle, $0) }
+    }
+    /**
+     * A receiver that refuses any file over `max_bytes`, from its
+     * descriptor, before it is complete.
+     */
+public convenience init(maxBytes: UInt64, abilities: LumenCameraAbilities) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_constructor_lumenreceiver_new(
+        FfiConverterUInt64.lower(maxBytes),
+        FfiConverterTypeLumenCameraAbilities_lower(abilities),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_vela_core_uniffi_fn_free_lumenreceiver(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * What the camera should do now: exposure, frame rate, focus. Ask after
+     * each frame; apply what changed.
+     */
+open func cameraControl() -> LumenCameraControl  {
+    return try!  FfiConverterTypeLumenCameraControl_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_method_lumenreceiver_camera_control(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What happened to the exposure and the focus since last asked, one line
+     * each, for a debug log.
+     */
+open func cameraEvents() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_method_lumenreceiver_camera_events(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What the camera can do, once it is open (and again when that changes:
+     * a held exposure the camera refused).
+     */
+open func cameraOpened(abilities: LumenCameraAbilities)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_method_lumenreceiver_camera_opened(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLumenCameraAbilities_lower(abilities),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * One camera frame. A frame whose planes do not hold what its size and
+     * strides name is ignored.
+     */
+open func read(frame: LumenCameraFrame) -> LumenReading  {
+    return try!  FfiConverterTypeLumenReading_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_method_lumenreceiver_read(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLumenCameraFrame_lower(frame),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * One camera frame read where the platform keeps it ([`LumenCameraPlanes`]),
+     * from the camera's thread: as [`Self::read`], without copying the frame.
+     */
+open func readPlanes(frame: LumenCameraPlanes) -> LumenReading  {
+    return try!  FfiConverterTypeLumenReading_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_method_lumenreceiver_read_planes(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLumenCameraPlanes_lower(frame),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Numbers about the last second of reading, for a debug log.
+     */
+open func report() -> LumenScanReport  {
+    return try!  FfiConverterTypeLumenScanReport_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_method_lumenreceiver_report(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenReceiver: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = LumenReceiver
+
+    public static func lift(_ handle: UInt64) throws -> LumenReceiver {
+        return LumenReceiver(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: LumenReceiver) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenReceiver {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: LumenReceiver, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenReceiver_lift(_ handle: UInt64) throws -> LumenReceiver {
+    return try FfiConverterTypeLumenReceiver.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenReceiver_lower(_ value: LumenReceiver) -> UInt64 {
+    return FfiConverterTypeLumenReceiver.lower(value)
+}
+
+
+
+
+
+
+/**
+ * A file shown as a code. Its grid follows the area it is drawn in; a new
+ * grid starts a new transfer.
+ */
+public protocol LumenSenderProtocol: AnyObject, Sendable {
+    
+    /**
+     * The next frame for `area`, or `None` when Lumen Code has no code that
+     * size. Call it at the frame's `fps` while the code is on screen.
+     */
+    func frame(area: LumenCodeArea)  -> LumenCodeFrame?
+    
+    /**
+     * A new speed: the frame rate changes, the transfer goes on.
+     */
+    func setSpeed(speed: LumenSpeed) 
+    
+}
+/**
+ * A file shown as a code. Its grid follows the area it is drawn in; a new
+ * grid starts a new transfer.
+ */
+open class LumenSender: LumenSenderProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_vela_core_uniffi_fn_clone_lumensender(self.handle, $0) }
+    }
+    /**
+     * `bytes` shown as the file `name`, at `speed`, compressed only by Lumen
+     * Code's own DEFLATE. `seed`: random from the shell, new for each code
+     * (the transfer ids come from it).
+     */
+public convenience init(name: String, bytes: Data, speed: LumenSpeed, seed: UInt32) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_constructor_lumensender_new(
+        FfiConverterString.lower(name),
+        FfiConverterData.lower(bytes),
+        FfiConverterTypeLumenSpeed_lower(speed),
+        FfiConverterUInt32.lower(seed),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_vela_core_uniffi_fn_free_lumensender(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The next frame for `area`, or `None` when Lumen Code has no code that
+     * size. Call it at the frame's `fps` while the code is on screen.
+     */
+open func frame(area: LumenCodeArea) -> LumenCodeFrame?  {
+    return try!  FfiConverterOptionTypeLumenCodeFrame.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_method_lumensender_frame(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLumenCodeArea_lower(area),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A new speed: the frame rate changes, the transfer goes on.
+     */
+open func setSpeed(speed: LumenSpeed)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_method_lumensender_set_speed(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLumenSpeed_lower(speed),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenSender: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = LumenSender
+
+    public static func lift(_ handle: UInt64) throws -> LumenSender {
+        return LumenSender(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: LumenSender) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenSender {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: LumenSender, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenSender_lift(_ handle: UInt64) throws -> LumenSender {
+    return try FfiConverterTypeLumenSender.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenSender_lower(_ value: LumenSender) -> UInt64 {
+    return FfiConverterTypeLumenSender.lower(value)
+}
+
+
+
+
+
+
+/**
  * Manual custom-token management.
  */
 public protocol ManageTokensCoreProtocol: AnyObject, Sendable {
@@ -12063,6 +12489,1073 @@ public func FfiConverterTypeLanguageState_lower(_ value: LanguageState) -> RustB
 
 
 /**
+ * What the camera can do, as the shell found it when it opened.
+ */
+public struct LumenCameraAbilities: Equatable, Hashable {
+    /**
+     * Exposure time and sensitivity can be set by hand (Camera2's
+     * `MANUAL_SENSOR`).
+     */
+    public var manual: Bool
+    public var isoMin: UInt32
+    public var isoMax: UInt32
+    public var exposureMinNs: UInt64
+    public var exposureMaxNs: UInt64
+    /**
+     * The steady frame rate the camera runs at (30 on most phones).
+     */
+    public var fps: UInt32
+    /**
+     * A faster steady rate it offers at the same picture size, or 0.
+     */
+    public var fastFps: UInt32
+    /**
+     * Exposure compensation: the size of a step in EV (0: none), and the
+     * steps allowed.
+     */
+    public var evStep: Float
+    public var evMin: Int32
+    public var evMax: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Exposure time and sensitivity can be set by hand (Camera2's
+         * `MANUAL_SENSOR`).
+         */manual: Bool, isoMin: UInt32, isoMax: UInt32, exposureMinNs: UInt64, exposureMaxNs: UInt64, 
+        /**
+         * The steady frame rate the camera runs at (30 on most phones).
+         */fps: UInt32, 
+        /**
+         * A faster steady rate it offers at the same picture size, or 0.
+         */fastFps: UInt32, 
+        /**
+         * Exposure compensation: the size of a step in EV (0: none), and the
+         * steps allowed.
+         */evStep: Float, evMin: Int32, evMax: Int32) {
+        self.manual = manual
+        self.isoMin = isoMin
+        self.isoMax = isoMax
+        self.exposureMinNs = exposureMinNs
+        self.exposureMaxNs = exposureMaxNs
+        self.fps = fps
+        self.fastFps = fastFps
+        self.evStep = evStep
+        self.evMin = evMin
+        self.evMax = evMax
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenCameraAbilities: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenCameraAbilities: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenCameraAbilities {
+        return
+            try LumenCameraAbilities(
+                manual: FfiConverterBool.read(from: &buf), 
+                isoMin: FfiConverterUInt32.read(from: &buf), 
+                isoMax: FfiConverterUInt32.read(from: &buf), 
+                exposureMinNs: FfiConverterUInt64.read(from: &buf), 
+                exposureMaxNs: FfiConverterUInt64.read(from: &buf), 
+                fps: FfiConverterUInt32.read(from: &buf), 
+                fastFps: FfiConverterUInt32.read(from: &buf), 
+                evStep: FfiConverterFloat.read(from: &buf), 
+                evMin: FfiConverterInt32.read(from: &buf), 
+                evMax: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenCameraAbilities, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.manual, into: &buf)
+        FfiConverterUInt32.write(value.isoMin, into: &buf)
+        FfiConverterUInt32.write(value.isoMax, into: &buf)
+        FfiConverterUInt64.write(value.exposureMinNs, into: &buf)
+        FfiConverterUInt64.write(value.exposureMaxNs, into: &buf)
+        FfiConverterUInt32.write(value.fps, into: &buf)
+        FfiConverterUInt32.write(value.fastFps, into: &buf)
+        FfiConverterFloat.write(value.evStep, into: &buf)
+        FfiConverterInt32.write(value.evMin, into: &buf)
+        FfiConverterInt32.write(value.evMax, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCameraAbilities_lift(_ buf: RustBuffer) throws -> LumenCameraAbilities {
+    return try FfiConverterTypeLumenCameraAbilities.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCameraAbilities_lower(_ value: LumenCameraAbilities) -> RustBuffer {
+    return FfiConverterTypeLumenCameraAbilities.lower(value)
+}
+
+
+/**
+ * What the camera should do now. Apply what changed since the last one.
+ */
+public struct LumenCameraControl: Equatable, Hashable {
+    public var exposure: LumenExposure
+    /**
+     * Frames a second.
+     */
+    public var fps: UInt32
+    /**
+     * Changes each time the focus should run again: on `focus` and held
+     * there, or, with `focus` empty, given back to continuous focus.
+     */
+    public var focusTurn: UInt32
+    public var focus: LumenPoint?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(exposure: LumenExposure, 
+        /**
+         * Frames a second.
+         */fps: UInt32, 
+        /**
+         * Changes each time the focus should run again: on `focus` and held
+         * there, or, with `focus` empty, given back to continuous focus.
+         */focusTurn: UInt32, focus: LumenPoint?) {
+        self.exposure = exposure
+        self.fps = fps
+        self.focusTurn = focusTurn
+        self.focus = focus
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenCameraControl: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenCameraControl: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenCameraControl {
+        return
+            try LumenCameraControl(
+                exposure: FfiConverterTypeLumenExposure.read(from: &buf), 
+                fps: FfiConverterUInt32.read(from: &buf), 
+                focusTurn: FfiConverterUInt32.read(from: &buf), 
+                focus: FfiConverterOptionTypeLumenPoint.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenCameraControl, into buf: inout [UInt8]) {
+        FfiConverterTypeLumenExposure.write(value.exposure, into: &buf)
+        FfiConverterUInt32.write(value.fps, into: &buf)
+        FfiConverterUInt32.write(value.focusTurn, into: &buf)
+        FfiConverterOptionTypeLumenPoint.write(value.focus, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCameraControl_lift(_ buf: RustBuffer) throws -> LumenCameraControl {
+    return try FfiConverterTypeLumenCameraControl.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCameraControl_lower(_ value: LumenCameraControl) -> RustBuffer {
+    return FfiConverterTypeLumenCameraControl.lower(value)
+}
+
+
+/**
+ * A camera frame in Y′CbCr 4:2:0 (full range), its planes copied into the
+ * call. `v` with no data: the chroma is interleaved in `u`, Cr one byte after
+ * each Cb (an iPhone's biplanar frame, `pixel_stride` 2).
+ */
+public struct LumenCameraFrame: Equatable, Hashable {
+    public var width: UInt32
+    public var height: UInt32
+    public var y: LumenPlane
+    public var u: LumenPlane
+    public var v: LumenPlane
+    /**
+     * Degrees clockwise that turn the frame upright as the preview shows it
+     * (CameraX: `rotationDegrees`). The back camera only: never mirrored.
+     */
+    public var rotation: UInt32
+    /**
+     * When the frame was captured, in milliseconds on a clock that only goes
+     * forward (the camera's own timestamps).
+     */
+    public var timeMs: UInt64
+    /**
+     * The exposure (ns) and sensitivity (ISO) the camera reports for this
+     * capture; 0 when it does not say.
+     */
+    public var exposureNs: UInt64
+    public var iso: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: UInt32, height: UInt32, y: LumenPlane, u: LumenPlane, v: LumenPlane, 
+        /**
+         * Degrees clockwise that turn the frame upright as the preview shows it
+         * (CameraX: `rotationDegrees`). The back camera only: never mirrored.
+         */rotation: UInt32, 
+        /**
+         * When the frame was captured, in milliseconds on a clock that only goes
+         * forward (the camera's own timestamps).
+         */timeMs: UInt64, 
+        /**
+         * The exposure (ns) and sensitivity (ISO) the camera reports for this
+         * capture; 0 when it does not say.
+         */exposureNs: UInt64, iso: UInt32) {
+        self.width = width
+        self.height = height
+        self.y = y
+        self.u = u
+        self.v = v
+        self.rotation = rotation
+        self.timeMs = timeMs
+        self.exposureNs = exposureNs
+        self.iso = iso
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenCameraFrame: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenCameraFrame: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenCameraFrame {
+        return
+            try LumenCameraFrame(
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                y: FfiConverterTypeLumenPlane.read(from: &buf), 
+                u: FfiConverterTypeLumenPlane.read(from: &buf), 
+                v: FfiConverterTypeLumenPlane.read(from: &buf), 
+                rotation: FfiConverterUInt32.read(from: &buf), 
+                timeMs: FfiConverterUInt64.read(from: &buf), 
+                exposureNs: FfiConverterUInt64.read(from: &buf), 
+                iso: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenCameraFrame, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterTypeLumenPlane.write(value.y, into: &buf)
+        FfiConverterTypeLumenPlane.write(value.u, into: &buf)
+        FfiConverterTypeLumenPlane.write(value.v, into: &buf)
+        FfiConverterUInt32.write(value.rotation, into: &buf)
+        FfiConverterUInt64.write(value.timeMs, into: &buf)
+        FfiConverterUInt64.write(value.exposureNs, into: &buf)
+        FfiConverterUInt32.write(value.iso, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCameraFrame_lift(_ buf: RustBuffer) throws -> LumenCameraFrame {
+    return try FfiConverterTypeLumenCameraFrame.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCameraFrame_lower(_ value: LumenCameraFrame) -> RustBuffer {
+    return FfiConverterTypeLumenCameraFrame.lower(value)
+}
+
+
+/**
+ * A camera frame read where it lies, without a copy. The memory must stay
+ * valid and unchanged until [`LumenReceiver::read_planes`] returns (CameraX:
+ * the image is closed after the call; iOS: unlock after it). `v` with address
+ * 0: the chroma is interleaved in `u`, Cr one byte after each Cb.
+ */
+public struct LumenCameraPlanes: Equatable, Hashable {
+    public var width: UInt32
+    public var height: UInt32
+    public var y: LumenPlaneAt
+    public var u: LumenPlaneAt
+    public var v: LumenPlaneAt
+    /**
+     * As [`LumenCameraFrame::rotation`].
+     */
+    public var rotation: UInt32
+    /**
+     * As [`LumenCameraFrame::time_ms`].
+     */
+    public var timeMs: UInt64
+    public var exposureNs: UInt64
+    public var iso: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: UInt32, height: UInt32, y: LumenPlaneAt, u: LumenPlaneAt, v: LumenPlaneAt, 
+        /**
+         * As [`LumenCameraFrame::rotation`].
+         */rotation: UInt32, 
+        /**
+         * As [`LumenCameraFrame::time_ms`].
+         */timeMs: UInt64, exposureNs: UInt64, iso: UInt32) {
+        self.width = width
+        self.height = height
+        self.y = y
+        self.u = u
+        self.v = v
+        self.rotation = rotation
+        self.timeMs = timeMs
+        self.exposureNs = exposureNs
+        self.iso = iso
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenCameraPlanes: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenCameraPlanes: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenCameraPlanes {
+        return
+            try LumenCameraPlanes(
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                y: FfiConverterTypeLumenPlaneAt.read(from: &buf), 
+                u: FfiConverterTypeLumenPlaneAt.read(from: &buf), 
+                v: FfiConverterTypeLumenPlaneAt.read(from: &buf), 
+                rotation: FfiConverterUInt32.read(from: &buf), 
+                timeMs: FfiConverterUInt64.read(from: &buf), 
+                exposureNs: FfiConverterUInt64.read(from: &buf), 
+                iso: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenCameraPlanes, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterTypeLumenPlaneAt.write(value.y, into: &buf)
+        FfiConverterTypeLumenPlaneAt.write(value.u, into: &buf)
+        FfiConverterTypeLumenPlaneAt.write(value.v, into: &buf)
+        FfiConverterUInt32.write(value.rotation, into: &buf)
+        FfiConverterUInt64.write(value.timeMs, into: &buf)
+        FfiConverterUInt64.write(value.exposureNs, into: &buf)
+        FfiConverterUInt32.write(value.iso, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCameraPlanes_lift(_ buf: RustBuffer) throws -> LumenCameraPlanes {
+    return try FfiConverterTypeLumenCameraPlanes.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCameraPlanes_lower(_ value: LumenCameraPlanes) -> RustBuffer {
+    return FfiConverterTypeLumenCameraPlanes.lower(value)
+}
+
+
+/**
+ * Where a code is drawn: the area it may fill, in the screen's pixels, how
+ * large a pixel is, and how often the screen refreshes.
+ */
+public struct LumenCodeArea: Equatable, Hashable {
+    public var width: UInt32
+    public var height: UInt32
+    /**
+     * Pixels a point (Android: `DisplayMetrics.density`; iOS: the screen's
+     * scale).
+     */
+    public var scale: Float
+    /**
+     * Millimetres a pixel (Android: 25.4 / `xdpi`); 0 when unknown.
+     */
+    public var mmPerPx: Float
+    /**
+     * The display's refresh rate; 0 when unknown.
+     */
+    public var refreshHz: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: UInt32, height: UInt32, 
+        /**
+         * Pixels a point (Android: `DisplayMetrics.density`; iOS: the screen's
+         * scale).
+         */scale: Float, 
+        /**
+         * Millimetres a pixel (Android: 25.4 / `xdpi`); 0 when unknown.
+         */mmPerPx: Float, 
+        /**
+         * The display's refresh rate; 0 when unknown.
+         */refreshHz: Float) {
+        self.width = width
+        self.height = height
+        self.scale = scale
+        self.mmPerPx = mmPerPx
+        self.refreshHz = refreshHz
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenCodeArea: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenCodeArea: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenCodeArea {
+        return
+            try LumenCodeArea(
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                scale: FfiConverterFloat.read(from: &buf), 
+                mmPerPx: FfiConverterFloat.read(from: &buf), 
+                refreshHz: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenCodeArea, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterFloat.write(value.scale, into: &buf)
+        FfiConverterFloat.write(value.mmPerPx, into: &buf)
+        FfiConverterFloat.write(value.refreshHz, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCodeArea_lift(_ buf: RustBuffer) throws -> LumenCodeArea {
+    return try FfiConverterTypeLumenCodeArea.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCodeArea_lower(_ value: LumenCodeArea) -> RustBuffer {
+    return FfiConverterTypeLumenCodeArea.lower(value)
+}
+
+
+/**
+ * One code frame: one pixel per cell (RGBA: R, G, B, A bytes; the quiet
+ * zone included). Draw it `cell_px` times as large with nearest-neighbour
+ * filtering — never smoothed — centred on a dark background, and show the
+ * next one `1 / fps` seconds after this one, on the refresh nearest that
+ * time.
+ */
+public struct LumenCodeFrame: Equatable, Hashable {
+    public var width: UInt32
+    public var height: UInt32
+    public var rgba: Data
+    public var cellPx: UInt32
+    public var fps: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: UInt32, height: UInt32, rgba: Data, cellPx: UInt32, fps: Float) {
+        self.width = width
+        self.height = height
+        self.rgba = rgba
+        self.cellPx = cellPx
+        self.fps = fps
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenCodeFrame: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenCodeFrame: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenCodeFrame {
+        return
+            try LumenCodeFrame(
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                rgba: FfiConverterData.read(from: &buf), 
+                cellPx: FfiConverterUInt32.read(from: &buf), 
+                fps: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenCodeFrame, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterData.write(value.rgba, into: &buf)
+        FfiConverterUInt32.write(value.cellPx, into: &buf)
+        FfiConverterFloat.write(value.fps, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCodeFrame_lift(_ buf: RustBuffer) throws -> LumenCodeFrame {
+    return try FfiConverterTypeLumenCodeFrame.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenCodeFrame_lower(_ value: LumenCodeFrame) -> RustBuffer {
+    return FfiConverterTypeLumenCodeFrame.lower(value)
+}
+
+
+/**
+ * A file read whole: the name its sender gave it (not a path) and its bytes.
+ */
+public struct LumenFile: Equatable, Hashable {
+    public var name: String
+    public var bytes: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, bytes: Data) {
+        self.name = name
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenFile {
+        return
+            try LumenFile(
+                name: FfiConverterString.read(from: &buf), 
+                bytes: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterData.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenFile_lift(_ buf: RustBuffer) throws -> LumenFile {
+    return try FfiConverterTypeLumenFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenFile_lower(_ value: LumenFile) -> RustBuffer {
+    return FfiConverterTypeLumenFile.lower(value)
+}
+
+
+/**
+ * One plane of a camera frame, copied: sample (x, y) is
+ * `data[y · row_stride + x · pixel_stride]`.
+ */
+public struct LumenPlane: Equatable, Hashable {
+    public var data: Data
+    public var rowStride: UInt32
+    public var pixelStride: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(data: Data, rowStride: UInt32, pixelStride: UInt32) {
+        self.data = data
+        self.rowStride = rowStride
+        self.pixelStride = pixelStride
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenPlane: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenPlane: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenPlane {
+        return
+            try LumenPlane(
+                data: FfiConverterData.read(from: &buf), 
+                rowStride: FfiConverterUInt32.read(from: &buf), 
+                pixelStride: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenPlane, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.data, into: &buf)
+        FfiConverterUInt32.write(value.rowStride, into: &buf)
+        FfiConverterUInt32.write(value.pixelStride, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenPlane_lift(_ buf: RustBuffer) throws -> LumenPlane {
+    return try FfiConverterTypeLumenPlane.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenPlane_lower(_ value: LumenPlane) -> RustBuffer {
+    return FfiConverterTypeLumenPlane.lower(value)
+}
+
+
+/**
+ * One plane of a camera frame where the platform keeps it: `len` bytes from
+ * `address` (Android: a direct buffer's, `Native.getDirectBufferPointer`;
+ * iOS: `CVPixelBufferGetBaseAddressOfPlane` while the buffer is locked);
+ * sample (x, y) at `y · row_stride + x · pixel_stride`.
+ */
+public struct LumenPlaneAt: Equatable, Hashable {
+    public var address: UInt64
+    public var len: UInt64
+    public var rowStride: UInt32
+    public var pixelStride: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(address: UInt64, len: UInt64, rowStride: UInt32, pixelStride: UInt32) {
+        self.address = address
+        self.len = len
+        self.rowStride = rowStride
+        self.pixelStride = pixelStride
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenPlaneAt: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenPlaneAt: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenPlaneAt {
+        return
+            try LumenPlaneAt(
+                address: FfiConverterUInt64.read(from: &buf), 
+                len: FfiConverterUInt64.read(from: &buf), 
+                rowStride: FfiConverterUInt32.read(from: &buf), 
+                pixelStride: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenPlaneAt, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.address, into: &buf)
+        FfiConverterUInt64.write(value.len, into: &buf)
+        FfiConverterUInt32.write(value.rowStride, into: &buf)
+        FfiConverterUInt32.write(value.pixelStride, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenPlaneAt_lift(_ buf: RustBuffer) throws -> LumenPlaneAt {
+    return try FfiConverterTypeLumenPlaneAt.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenPlaneAt_lower(_ value: LumenPlaneAt) -> RustBuffer {
+    return FfiConverterTypeLumenPlaneAt.lower(value)
+}
+
+
+/**
+ * A point: in a [`LumenCameraControl`], fractions of the frame's width and
+ * height as the camera delivers it (not turned upright); in a
+ * [`LumenReading`], the frame's pixels.
+ */
+public struct LumenPoint: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenPoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenPoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenPoint {
+        return
+            try LumenPoint(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenPoint, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenPoint_lift(_ buf: RustBuffer) throws -> LumenPoint {
+    return try FfiConverterTypeLumenPoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenPoint_lower(_ value: LumenPoint) -> RustBuffer {
+    return FfiConverterTypeLumenPoint.lower(value)
+}
+
+
+/**
+ * What one camera frame gave.
+ */
+public struct LumenReading: Equatable, Hashable {
+    /**
+     * This frame located a code.
+     */
+    public var located: Bool
+    /**
+     * Its corners, in the frame's pixels, in order around it (empty when
+     * not located).
+     */
+    public var corners: [LumenPoint]
+    /**
+     * Fountain symbols of the file being read, received and needed (0 and 0
+     * before its descriptor, and once it is complete).
+     */
+    public var received: UInt32
+    public var needed: UInt32
+    /**
+     * The file being read is over the limit: it is not read.
+     */
+    public var refused: Bool
+    public var tip: LumenTip?
+    /**
+     * A file this frame completed, handed out once. Reading goes on: the
+     * next file is read as this one was.
+     */
+    public var file: LumenFile?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * This frame located a code.
+         */located: Bool, 
+        /**
+         * Its corners, in the frame's pixels, in order around it (empty when
+         * not located).
+         */corners: [LumenPoint], 
+        /**
+         * Fountain symbols of the file being read, received and needed (0 and 0
+         * before its descriptor, and once it is complete).
+         */received: UInt32, needed: UInt32, 
+        /**
+         * The file being read is over the limit: it is not read.
+         */refused: Bool, tip: LumenTip?, 
+        /**
+         * A file this frame completed, handed out once. Reading goes on: the
+         * next file is read as this one was.
+         */file: LumenFile?) {
+        self.located = located
+        self.corners = corners
+        self.received = received
+        self.needed = needed
+        self.refused = refused
+        self.tip = tip
+        self.file = file
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenReading: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenReading: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenReading {
+        return
+            try LumenReading(
+                located: FfiConverterBool.read(from: &buf), 
+                corners: FfiConverterSequenceTypeLumenPoint.read(from: &buf), 
+                received: FfiConverterUInt32.read(from: &buf), 
+                needed: FfiConverterUInt32.read(from: &buf), 
+                refused: FfiConverterBool.read(from: &buf), 
+                tip: FfiConverterOptionTypeLumenTip.read(from: &buf), 
+                file: FfiConverterOptionTypeLumenFile.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenReading, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.located, into: &buf)
+        FfiConverterSequenceTypeLumenPoint.write(value.corners, into: &buf)
+        FfiConverterUInt32.write(value.received, into: &buf)
+        FfiConverterUInt32.write(value.needed, into: &buf)
+        FfiConverterBool.write(value.refused, into: &buf)
+        FfiConverterOptionTypeLumenTip.write(value.tip, into: &buf)
+        FfiConverterOptionTypeLumenFile.write(value.file, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenReading_lift(_ buf: RustBuffer) throws -> LumenReading {
+    return try FfiConverterTypeLumenReading.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenReading_lower(_ value: LumenReading) -> RustBuffer {
+    return FfiConverterTypeLumenReading.lower(value)
+}
+
+
+/**
+ * Numbers about the last second of reading, for a debug log (nothing of what
+ * is read).
+ */
+public struct LumenScanReport: Equatable, Hashable {
+    public var frameWidth: UInt32
+    public var frameHeight: UInt32
+    public var cameraFps: Float
+    public var scans: UInt32
+    public var located: UInt32
+    public var gridX: UInt32
+    public var gridY: UInt32
+    public var cellPx: Float
+    public var senderFps: Float
+    public var codewordsOk: UInt32
+    public var codewordsTotal: UInt32
+    /**
+     * Time a scan took inside the core (the crop and scale included), mean
+     * and longest, in milliseconds.
+     */
+    public var scanMsMean: Float
+    public var scanMsMax: Float
+    public var scannedWidth: UInt32
+    public var scannedHeight: UInt32
+    public var received: UInt32
+    public var needed: UInt32
+    public var exposureNs: UInt64
+    public var iso: UInt32
+    public var exposureHeld: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(frameWidth: UInt32, frameHeight: UInt32, cameraFps: Float, scans: UInt32, located: UInt32, gridX: UInt32, gridY: UInt32, cellPx: Float, senderFps: Float, codewordsOk: UInt32, codewordsTotal: UInt32, 
+        /**
+         * Time a scan took inside the core (the crop and scale included), mean
+         * and longest, in milliseconds.
+         */scanMsMean: Float, scanMsMax: Float, scannedWidth: UInt32, scannedHeight: UInt32, received: UInt32, needed: UInt32, exposureNs: UInt64, iso: UInt32, exposureHeld: Bool) {
+        self.frameWidth = frameWidth
+        self.frameHeight = frameHeight
+        self.cameraFps = cameraFps
+        self.scans = scans
+        self.located = located
+        self.gridX = gridX
+        self.gridY = gridY
+        self.cellPx = cellPx
+        self.senderFps = senderFps
+        self.codewordsOk = codewordsOk
+        self.codewordsTotal = codewordsTotal
+        self.scanMsMean = scanMsMean
+        self.scanMsMax = scanMsMax
+        self.scannedWidth = scannedWidth
+        self.scannedHeight = scannedHeight
+        self.received = received
+        self.needed = needed
+        self.exposureNs = exposureNs
+        self.iso = iso
+        self.exposureHeld = exposureHeld
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LumenScanReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenScanReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenScanReport {
+        return
+            try LumenScanReport(
+                frameWidth: FfiConverterUInt32.read(from: &buf), 
+                frameHeight: FfiConverterUInt32.read(from: &buf), 
+                cameraFps: FfiConverterFloat.read(from: &buf), 
+                scans: FfiConverterUInt32.read(from: &buf), 
+                located: FfiConverterUInt32.read(from: &buf), 
+                gridX: FfiConverterUInt32.read(from: &buf), 
+                gridY: FfiConverterUInt32.read(from: &buf), 
+                cellPx: FfiConverterFloat.read(from: &buf), 
+                senderFps: FfiConverterFloat.read(from: &buf), 
+                codewordsOk: FfiConverterUInt32.read(from: &buf), 
+                codewordsTotal: FfiConverterUInt32.read(from: &buf), 
+                scanMsMean: FfiConverterFloat.read(from: &buf), 
+                scanMsMax: FfiConverterFloat.read(from: &buf), 
+                scannedWidth: FfiConverterUInt32.read(from: &buf), 
+                scannedHeight: FfiConverterUInt32.read(from: &buf), 
+                received: FfiConverterUInt32.read(from: &buf), 
+                needed: FfiConverterUInt32.read(from: &buf), 
+                exposureNs: FfiConverterUInt64.read(from: &buf), 
+                iso: FfiConverterUInt32.read(from: &buf), 
+                exposureHeld: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LumenScanReport, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.frameWidth, into: &buf)
+        FfiConverterUInt32.write(value.frameHeight, into: &buf)
+        FfiConverterFloat.write(value.cameraFps, into: &buf)
+        FfiConverterUInt32.write(value.scans, into: &buf)
+        FfiConverterUInt32.write(value.located, into: &buf)
+        FfiConverterUInt32.write(value.gridX, into: &buf)
+        FfiConverterUInt32.write(value.gridY, into: &buf)
+        FfiConverterFloat.write(value.cellPx, into: &buf)
+        FfiConverterFloat.write(value.senderFps, into: &buf)
+        FfiConverterUInt32.write(value.codewordsOk, into: &buf)
+        FfiConverterUInt32.write(value.codewordsTotal, into: &buf)
+        FfiConverterFloat.write(value.scanMsMean, into: &buf)
+        FfiConverterFloat.write(value.scanMsMax, into: &buf)
+        FfiConverterUInt32.write(value.scannedWidth, into: &buf)
+        FfiConverterUInt32.write(value.scannedHeight, into: &buf)
+        FfiConverterUInt32.write(value.received, into: &buf)
+        FfiConverterUInt32.write(value.needed, into: &buf)
+        FfiConverterUInt64.write(value.exposureNs, into: &buf)
+        FfiConverterUInt32.write(value.iso, into: &buf)
+        FfiConverterBool.write(value.exposureHeld, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenScanReport_lift(_ buf: RustBuffer) throws -> LumenScanReport {
+    return try FfiConverterTypeLumenScanReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenScanReport_lower(_ value: LumenScanReport) -> RustBuffer {
+    return FfiConverterTypeLumenScanReport.lower(value)
+}
+
+
+/**
  * What a circle standing for a token or a network wears
  * (`vela_core::app::remote_mark::MarkView`): draw `glyph`, then the first of
  * `logo_urls` that loads over it; the corner badge only when
@@ -16364,6 +17857,251 @@ public func FfiConverterTypeHidReadOutcome_lower(_ value: HidReadOutcome) -> Rus
 
 
 /**
+ * How the camera should expose.
+ */
+
+public enum LumenExposure: Equatable, Hashable {
+    
+    /**
+     * The camera's own exposure, shifted by `compensation` steps (0: as it
+     * is).
+     */
+    case auto(compensation: Int32
+    )
+    /**
+     * Held by hand (automatic exposure off).
+     */
+    case manual(exposureNs: UInt64, iso: UInt32, frameNs: UInt64
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension LumenExposure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenExposure: FfiConverterRustBuffer {
+    typealias SwiftType = LumenExposure
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenExposure {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .auto(compensation: try FfiConverterInt32.read(from: &buf)
+        )
+        
+        case 2: return .manual(exposureNs: try FfiConverterUInt64.read(from: &buf), iso: try FfiConverterUInt32.read(from: &buf), frameNs: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LumenExposure, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .auto(compensation):
+            writeInt(&buf, Int32(1))
+            FfiConverterInt32.write(compensation, into: &buf)
+            
+        
+        case let .manual(exposureNs,iso,frameNs):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt64.write(exposureNs, into: &buf)
+            FfiConverterUInt32.write(iso, into: &buf)
+            FfiConverterUInt64.write(frameNs, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenExposure_lift(_ buf: RustBuffer) throws -> LumenExposure {
+    return try FfiConverterTypeLumenExposure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenExposure_lower(_ value: LumenExposure) -> RustBuffer {
+    return FfiConverterTypeLumenExposure.lower(value)
+}
+
+
+
+/**
+ * How fast a code plays (SignThis `CHANNELS.md` §3.1): Slow up to 12 frames
+ * a second, Fast 20, Ultra 30. The cells are the same at every speed.
+ */
+
+public enum LumenSpeed: Equatable, Hashable {
+    
+    case slow
+    case fast
+    case ultra
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension LumenSpeed: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenSpeed: FfiConverterRustBuffer {
+    typealias SwiftType = LumenSpeed
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenSpeed {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .slow
+        
+        case 2: return .fast
+        
+        case 3: return .ultra
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LumenSpeed, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .slow:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .fast:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ultra:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenSpeed_lift(_ buf: RustBuffer) throws -> LumenSpeed {
+    return try FfiConverterTypeLumenSpeed.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenSpeed_lower(_ value: LumenSpeed) -> RustBuffer {
+    return FfiConverterTypeLumenSpeed.lower(value)
+}
+
+
+
+/**
+ * What the filming screen should say about a code it sees but reads badly.
+ */
+
+public enum LumenTip: Equatable, Hashable {
+    
+    /**
+     * The cells are too small in the picture: move closer, turn the phone,
+     * or both.
+     */
+    case cells(closer: Bool, turn: Bool
+    )
+    /**
+     * Too few of the code's frames arrive whole: a slower speed (Fast when
+     * `fast`, else Slow) on the screen that shows it.
+     */
+    case slower(fast: Bool
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension LumenTip: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLumenTip: FfiConverterRustBuffer {
+    typealias SwiftType = LumenTip
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LumenTip {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .cells(closer: try FfiConverterBool.read(from: &buf), turn: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 2: return .slower(fast: try FfiConverterBool.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LumenTip, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .cells(closer,turn):
+            writeInt(&buf, Int32(1))
+            FfiConverterBool.write(closer, into: &buf)
+            FfiConverterBool.write(turn, into: &buf)
+            
+        
+        case let .slower(fast):
+            writeInt(&buf, Int32(2))
+            FfiConverterBool.write(fast, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenTip_lift(_ buf: RustBuffer) throws -> LumenTip {
+    return try FfiConverterTypeLumenTip.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLumenTip_lower(_ value: LumenTip) -> RustBuffer {
+    return FfiConverterTypeLumenTip.lower(value)
+}
+
+
+
+/**
  * How a passkey prompt ended without a signature — `passkey_end::CeremonyEnd`.
  * Closed and out of time are the same refusal to every rule (the confirm
  * stays for another try); only the words differ.
@@ -16965,6 +18703,97 @@ public func FfiConverterTypeSignThisBuildError_lift(_ buf: RustBuffer) throws ->
 public func FfiConverterTypeSignThisBuildError_lower(_ value: SignThisBuildError) -> RustBuffer {
     return FfiConverterTypeSignThisBuildError.lower(value)
 }
+
+
+/**
+ * The code a phone shows for `kept` (spec 110, "A phone and the
+ * extension"): `signthis-request.json` as a Lumen Code at Slow (B27; the
+ * grid takes large cells when the request is short). `seed`: random from the
+ * shell. Build the request with channel `"hand"`.
+ */
+
+public enum SignThisCameraCode {
+    
+    case show(sender: LumenSender
+    )
+    /**
+     * Past 64 KiB: the page would drop it. Not shown (B12's reason).
+     */
+    case tooLarge(bytes: UInt64
+    )
+    /**
+     * A kept request the core cannot read back.
+     */
+    case malformed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SignThisCameraCode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisCameraCode: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisCameraCode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisCameraCode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .show(sender: try FfiConverterTypeLumenSender.read(from: &buf)
+        )
+        
+        case 2: return .tooLarge(bytes: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 3: return .malformed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SignThisCameraCode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .show(sender):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeLumenSender.write(sender, into: &buf)
+            
+        
+        case let .tooLarge(bytes):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt64.write(bytes, into: &buf)
+            
+        
+        case .malformed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisCameraCode_lift(_ buf: RustBuffer) throws -> SignThisCameraCode {
+    return try FfiConverterTypeSignThisCameraCode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisCameraCode_lower(_ value: SignThisCameraCode) -> RustBuffer {
+    return FfiConverterTypeSignThisCameraCode.lower(value)
+}
+
 
 
 /**
@@ -19124,6 +20953,78 @@ fileprivate struct FfiConverterOptionTypeKeyMethodWords: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLumenCodeFrame: FfiConverterRustBuffer {
+    typealias SwiftType = LumenCodeFrame?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLumenCodeFrame.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLumenCodeFrame.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeLumenFile: FfiConverterRustBuffer {
+    typealias SwiftType = LumenFile?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLumenFile.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLumenFile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeLumenPoint: FfiConverterRustBuffer {
+    typealias SwiftType = LumenPoint?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLumenPoint.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLumenPoint.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeP256PublicKey: FfiConverterRustBuffer {
     typealias SwiftType = P256PublicKey?
 
@@ -19308,6 +21209,30 @@ fileprivate struct FfiConverterOptionTypeVenueBlockLine: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeVenueBlockLine.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeLumenTip: FfiConverterRustBuffer {
+    typealias SwiftType = LumenTip?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLumenTip.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLumenTip.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -19699,6 +21624,31 @@ fileprivate struct FfiConverterSequenceTypeKeyWrite: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeKeyWrite.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLumenPoint: FfiConverterRustBuffer {
+    typealias SwiftType = [LumenPoint]
+
+    public static func write(_ value: [LumenPoint], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLumenPoint.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LumenPoint] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LumenPoint]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLumenPoint.read(from: &buf))
         }
         return seq
     }
@@ -23214,6 +25164,17 @@ public func intentWorldNeeds(actionJson: String) -> String  {
 })
 }
 /**
+ * A camera the shell knows nothing about: its own exposure, 30 frames a
+ * second.
+ */
+public func lumenCameraAbilitiesUnknown() -> LumenCameraAbilities  {
+    return try!  FfiConverterTypeLumenCameraAbilities_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_lumen_camera_abilities_unknown(uniffiCallStatus
+    )
+})
+}
+/**
  * `balanceOf(address)` calldata — what an `aggregate3` batch is almost always
  * made of.
  */
@@ -24485,11 +26446,34 @@ public func signthisApprovalRequest(input: TrustedSignerApprovalInput, id: Data,
     )
 })
 }
+/**
+ * The reader for SignThis's answer (CHANNELS §3.3): a file over 64 KiB is
+ * refused from its descriptor. Each finished file goes to
+ * [`signthis_read_camera_answer`]; the reader keeps reading after one it
+ * drops.
+ */
+public func signthisCameraReceiver(abilities: LumenCameraAbilities) -> LumenReceiver  {
+    return try!  FfiConverterTypeLumenReceiver_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_camera_receiver(
+        FfiConverterTypeLumenCameraAbilities_lower(abilities),uniffiCallStatus
+    )
+})
+}
 public func signthisCameraRequestFile(kept: SignThisKept) -> SignThisCameraFile  {
     return try!  FfiConverterTypeSignThisCameraFile_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_signthis_camera_request_file(
         FfiConverterTypeSignThisKept_lower(kept),uniffiCallStatus
+    )
+})
+}
+public func signthisCameraSender(kept: SignThisKept, seed: UInt32) -> SignThisCameraCode  {
+    return try!  FfiConverterTypeSignThisCameraCode_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_camera_sender(
+        FfiConverterTypeSignThisKept_lower(kept),
+        FfiConverterUInt32.lower(seed),uniffiCallStatus
     )
 })
 }
@@ -25805,6 +27789,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vela_core_uniffi_checksum_func_intent_world_needs() != 41165) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_vela_core_uniffi_checksum_func_lumen_camera_abilities_unknown() != 48895) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_vela_core_uniffi_checksum_func_erc20_encode_balance_of() != 6291) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -26078,7 +28065,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vela_core_uniffi_checksum_func_signthis_approval_request() != 9245) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_camera_receiver() != 4200) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_vela_core_uniffi_checksum_func_signthis_camera_request_file() != 52420) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_camera_sender() != 61923) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_func_signthis_ceremony_line_key() != 23378) {
@@ -26370,6 +28363,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_method_usbhidport_path() != 10313) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_method_lumenreceiver_camera_control() != 30123) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_method_lumenreceiver_camera_events() != 9215) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_method_lumenreceiver_camera_opened() != 62344) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_method_lumenreceiver_read() != 19716) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_method_lumenreceiver_read_planes() != 8451) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_method_lumenreceiver_report() != 51359) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_method_lumensender_frame() != 61957) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_method_lumensender_set_speed() != 48040) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_method_multisigaccountscore_dispatch() != 58979) {
@@ -26856,6 +28873,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_constructor_agentcore_new() != 2462) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_constructor_lumenreceiver_new() != 38948) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_constructor_lumensender_new() != 55851) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_constructor_multisigaccountscore_new() != 13977) {

@@ -1773,7 +1773,22 @@
     "pasteAnswer": "貼上回應",
     "pasteNotAnswer": "呢個唔係 SignThis 嘅回應。",
     "pasteUnreadable": "呢個回應讀唔到。請重新複製。",
-    "pasteOtherRequest": "呢個回應屬於另一個請求。"
+    "pasteOtherRequest": "呢個回應屬於另一個請求。",
+    "phoneExtensionSwitch": "在電腦上的 SignThis 擴充功能中簽署",
+    "phoneExtensionOn": "手機顯示動態碼，由擴充功能掃描。",
+    "showCode": "顯示動態碼",
+    "codeTitle": "用電腦上的 SignThis 掃描佢",
+    "scanAnswer": "掃描回應",
+    "showCodeAgain": "再顯示一次動態碼",
+    "filmTitle": "對準電腦上的回應",
+    "filmReading": "讀取中…",
+    "filmNotAnswer": "呢個唔係回應。",
+    "cameraNeeded": "請允許使用相機嚟讀取回應。",
+    "tipCloser": "行近啲。",
+    "tipTurn": "將手機打橫。",
+    "tipSlower": "請喺電腦上揀較慢嘅速度。",
+    "useComputer": "改用電腦",
+    "codeTooLarge": "呢個請求太大，無法顯示成動態碼。冇簽署任何內容。"
    }
   },
   "currency": {

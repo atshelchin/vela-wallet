@@ -1773,7 +1773,22 @@
     "pasteAnswer": "粘贴应答",
     "pasteNotAnswer": "这不是 SignThis 的应答。",
     "pasteUnreadable": "这个应答读不出来。请重新复制。",
-    "pasteOtherRequest": "这个应答属于另一个请求。"
+    "pasteOtherRequest": "这个应答属于另一个请求。",
+    "phoneExtensionSwitch": "在电脑上的 SignThis 扩展中签名",
+    "phoneExtensionOn": "手机显示动态码，由扩展扫描。",
+    "showCode": "显示动态码",
+    "codeTitle": "用电脑上的 SignThis 扫描它",
+    "scanAnswer": "扫描应答",
+    "showCodeAgain": "再显示一次动态码",
+    "filmTitle": "对准电脑上的应答",
+    "filmReading": "正在读取…",
+    "filmNotAnswer": "这不是应答。",
+    "cameraNeeded": "请允许使用摄像头来读取应答。",
+    "tipCloser": "靠近一些。",
+    "tipTurn": "把手机横过来。",
+    "tipSlower": "请在电脑上选择较慢的速度。",
+    "useComputer": "改用电脑",
+    "codeTooLarge": "这个请求太大，无法显示成动态码。没有签名任何内容。"
    }
   },
   "currency": {

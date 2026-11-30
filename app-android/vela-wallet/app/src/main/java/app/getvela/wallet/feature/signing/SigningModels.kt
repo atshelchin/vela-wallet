@@ -591,6 +591,8 @@ data class TrustedSignerWaitModel(
     val reopen: String,
     val cancel: String,
     val key: KeyRowModel? = null,
+    /** Spec 110: SignThis's quiet "Use a computer instead"; `null` for the Trusted Signer's page. */
+    val alternative: String? = null,
 )
 
 @Immutable

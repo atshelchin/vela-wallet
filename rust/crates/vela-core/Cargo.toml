@@ -73,6 +73,13 @@ identicon-raster = ["dep:resvg"]
 # the same `p256` the registry group proof already uses.
 dev-fixtures = []
 
+# Lumen Code v1 (spec 110 S3: a phone shows SignThis on a computer its request
+# as an animated code and films the answer; I4 later), `vela_core::lumen`.
+# DEFAULT OFF for the same reason as `crux`: the reference's zero-dependency
+# crate, vendored (rust/vendor/lumen-code), stays out of the wasm build until a
+# web shell films. vela-core-uniffi enables it.
+lumen = ["dep:lumen-code"]
+
 # TypeScript mirrors of the wire types, emitted by
 # `src/bin/generate_onboarding_bindings.rs`. Build-time only.
 bindings = ["dep:ts-rs", "crux"]
@@ -133,6 +140,9 @@ crux_core = { workspace = true, optional = true }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"], optional = true }
 ts-rs = { workspace = true, optional = true }
 resvg = { workspace = true, optional = true }
+# Lumen Code v1's reference implementation in Rust, vendored unchanged (its
+# manifest names the commit). Zero dependencies. Behind `lumen`.
+lumen-code = { path = "../../vendor/lumen-code", optional = true }
 
 [[bin]]
 name = "generate_onboarding_bindings"
@@ -159,3 +169,8 @@ proptest = { workspace = true }
 hex-literal = { workspace = true }
 # deterministic RFC-6979 signing inside recovery proptests only — never a prod dependency
 p256 = { workspace = true, features = ["ecdsa", "alloc"] }
+
+# The core's side of rust/scripts/lumen-crosscheck.mjs (spec 110 S3).
+[[example]]
+name = "lumen_crosscheck"
+required-features = ["lumen"]

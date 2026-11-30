@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import app.getvela.wallet.core.designsystem.theme.VelaTheme
 import app.getvela.wallet.core.designsystem.tokens.VelaSizing
@@ -35,6 +36,14 @@ import app.getvela.wallet.feature.signing.signthis.SignThisChecks
 import app.getvela.wallet.feature.signing.signthis.SignThisEnd
 import app.getvela.wallet.feature.signing.signthis.SignThisGateModel
 import app.getvela.wallet.feature.signing.signthis.SignThisSigner
+import app.getvela.wallet.feature.signing.signthis.ByHandActions
+import app.getvela.wallet.feature.signing.signthis.FilmBoard
+import app.getvela.wallet.feature.signing.signthis.SignThisCodeScreen
+import app.getvela.wallet.feature.signing.signthis.SignThisFilmScreen
+import app.getvela.wallet.feature.signing.signthis.SignThisPasteCard
+import uniffi.vela_core_uniffi.LumenReading
+import uniffi.vela_core_uniffi.LumenSender
+import uniffi.vela_core_uniffi.LumenSpeed
 import uniffi.vela_core_uniffi.SignThisReminder
 import uniffi.vela_core_uniffi.SignerIntegrityLine
 import uniffi.vela_core_uniffi.SignerIntegrityState
@@ -73,7 +82,10 @@ val BOARDS = listOf(
     "failure-with-recovery-reminder", "too-large-for-address", "waiting-for-signthis",
     "full-sheet-in-recovery", "signthis-is-back-sheet", "short-sheet-send",
     "ceremony-create-card", "ceremony-signin-card", "ceremony-waiting", "ceremony-check-failed-reminder",
-    "extension-account-refused", "recovery-confirm-screen-off", "recovery-refused-rpid", "recovery-on-screen",
+    "code-too-large", "short-sheet-show-code", "short-sheet-send-show-code",
+    "phone-code", "phone-film", "phone-film-reading", "phone-film-not-answer", "phone-film-other-request",
+    "phone-film-camera-refused", "phone-paste", "phone-paste-copied", "phone-paste-not-answer",
+    "recovery-confirm-screen-off", "recovery-refused-rpid", "recovery-on-screen",
     "standing-mark", "standing-mark-signthis-back",
 )
 
@@ -143,7 +155,31 @@ private fun Board(name: String, strings: VelaStrings) {
             gate(strings, line(SignerIntegrityState.COULD_NOT_CHECK, false), reminder = true),
             strings,
         )
-        "extension-account-refused" -> Card(SignThisSigner.Card(SignThisSigner.Card.Stage.ExtensionOnPhone, SignThisEnd.ExtensionOnPhone.key), passed, strings)
+        "code-too-large" -> Card(SignThisSigner.Card(SignThisSigner.Card.Stage.CodeTooLarge, SignThisEnd.CodeTooLarge.key), passed, strings)
+        // Spec 110, "A phone and the extension": an account set to the extension.
+        "short-sheet-show-code" -> Sheet(SigningLive.shortSheetBoard(sheet(SigningScreenState.CS19), extension(strings), strings))
+        "short-sheet-send-show-code" -> {
+            val model = (FlowFixtures.build(FlowState.SD3, strings).base as? FlowBase.SendConfirm)?.model
+            if (model != null) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = VelaSizing.screenPaddingX)) {
+                    SendConfirmBody(model = model, signthis = extension(strings))
+                }
+            }
+        }
+        "phone-code" -> SignThisCodeScreen(remember { byHand(SignThisSigner.Card.Stage.ShowCode) }, strings, NO_ACTIONS)
+        "phone-film" -> SignThisFilmScreen(remember { byHand(SignThisSigner.Card.Stage.Film) }, strings, NO_ACTIONS, FilmBoard())
+        "phone-film-reading" -> SignThisFilmScreen(
+            remember { byHand(SignThisSigner.Card.Stage.Film) }, strings, NO_ACTIONS,
+            FilmBoard(reading = LumenReading(located = true, corners = emptyList(), received = 9u, needed = 22u, refused = false, tip = null, file = null)),
+        )
+        "phone-film-not-answer" -> SignThisFilmScreen(remember { byHand(SignThisSigner.Card.Stage.Film, said = SignThisSigner.NOT_THE_ANSWER) }, strings, NO_ACTIONS, FilmBoard())
+        "phone-film-other-request" -> SignThisFilmScreen(remember { byHand(SignThisSigner.Card.Stage.Film, said = SignThisSigner.OTHER_REQUEST) }, strings, NO_ACTIONS, FilmBoard())
+        "phone-film-camera-refused" -> SignThisFilmScreen(remember { byHand(SignThisSigner.Card.Stage.Film) }, strings, NO_ACTIONS, FilmBoard(refused = true))
+        "phone-paste" -> Bottom { SignThisPasteCard(remember { byHand(SignThisSigner.Card.Stage.Paste) }, strings, NO_ACTIONS) }
+        "phone-paste-copied" -> Bottom { SignThisPasteCard(remember { byHand(SignThisSigner.Card.Stage.Paste) }.copy(copied = true), strings, NO_ACTIONS) }
+        "phone-paste-not-answer" -> Bottom {
+            SignThisPasteCard(remember { byHand(SignThisSigner.Card.Stage.Paste, said = "componentsUi.signing.signthis.pasteNotAnswer") }.copy(copied = true), strings, NO_ACTIONS)
+        }
         "recovery-confirm-screen-off" -> Bottom { RecoveryModeScreen(strings, rpId = null, onClose = {}) }
         "recovery-refused-rpid" -> Bottom {
             RecoveryModeScreen(strings, rpId = null, onClose = {}, typed = "https://example.org/x", refusal = app.getvela.wallet.feature.settings.RecoveryMode.INVALID)
@@ -154,6 +190,28 @@ private fun Board(name: String, strings: VelaStrings) {
         else -> Sheet(SigningLive.shortSheetBoard(sheet(SigningScreenState.CS1), passed, strings))
     }
 }
+
+/** The gate of an account set to the extension: "Show the code", no page to check. */
+private fun extension(strings: VelaStrings): SignThisGateModel = SignThisGateModel.of(SignThisChecks.State(), strings, "extension")
+
+/** A sample request as a phone shows it: a site's message, its JSON as the core writes one. */
+private val SAMPLE_REQUEST: ByteArray = (
+    """{"v":1,"id":"0x5c1f0e2a9b7d4c3e8f6a1b2c3d4e5f60","method":"get","rpId":"getvela.app","challenge":{"op":"eip712",""" +
+        """"domain":{"chainId":1,"verifyingContract":"0xd6d9f0252714a4b2b76c148c9b7a46ff1d5504df"},"note":"Hello from the gallery"}}"""
+    ).toByteArray()
+
+private fun byHand(stage: SignThisSigner.Card.Stage, said: String? = null) = SignThisSigner.Card(
+    stage = stage,
+    line = SignThisSigner.CODE_TITLE,
+    code = if (stage == SignThisSigner.Card.Stage.Paste) null else LumenSender("signthis-request.json", SAMPLE_REQUEST, LumenSpeed.SLOW, 7u),
+    text = "-----BEGIN SIGNTHIS REQUEST-----\newogICJ2IjogMSwKICAiaWQiOiAiMHg1YzFm…\n-----END SIGNTHIS REQUEST-----",
+    said = said,
+)
+
+private val NO_ACTIONS = ByHandActions(
+    onCancel = {}, onScanAnswer = {}, onShowCodeAgain = {}, onUse = {}, onFilmed = { _, _ -> }, onCopied = {}, onPasted = {},
+    requestPermission = { false },
+)
 
 @Composable
 private fun Sheet(model: app.getvela.wallet.feature.signing.SigningScreenModel) {

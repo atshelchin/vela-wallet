@@ -1550,8 +1550,15 @@ for (let i = 1; i < PATHS.length; i++) {
 //   (`pasteInstead`, `pasteTitle`, `pasteBody`, `pasteCopy`, `pasteCopied`,
 //   `pasteAnswer`, `pasteNotAnswer`, `pasteUnreadable`,
 //   `pasteOtherRequest`). 2388 + 11 = 2399 paths, 2275 leaves, 124 branches.
-if (PATHS.length !== 2399) fail(`expected 2399 paths (2275 leaf + 124 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2275) fail(`expected 2275 leaf paths, got ${leafSet.size}`);
+// 2414 (spec 110 step 6, the phones and the extension by Lumen Code,
+//   2026-11-30): + 15 leaves under `componentsUi.signing.signthis` — the
+//   switch (`phoneExtensionSwitch`, `phoneExtensionOn`), the code
+//   (`showCode`, `codeTitle`, `scanAnswer`, `codeTooLarge`, `useComputer`),
+//   the filming screen (`filmTitle`, `filmReading`, `filmNotAnswer`,
+//   `showCodeAgain`, `cameraNeeded`) and its tips (`tipCloser`, `tipTurn`,
+//   `tipSlower`). 2399 + 15 = 2414 paths, 2290 leaves, 124 branches.
+if (PATHS.length !== 2414) fail(`expected 2414 paths (2290 leaf + 124 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2290) fail(`expected 2290 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 124) fail(`expected 124 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):

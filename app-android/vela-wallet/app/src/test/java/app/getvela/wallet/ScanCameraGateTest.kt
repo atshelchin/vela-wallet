@@ -89,5 +89,15 @@ class ScanCameraGateTest {
         // The start is counted where it happens, so the instrumented test can show it is not reached.
         val counted = body.indexOf("ScanCamera.starts.incrementAndGet()")
         assertTrue(counted in (leaves + 1) until body.indexOf("ProcessCameraProvider.getInstance("))
+
+        // Spec 110 S3: the Lumen Code camera lives in the same file, behind the same gate,
+        // and its start is counted the same way before its class reaches the provider.
+        val lumen = scanner.substringAfter("fun LumenCameraView(").substringBefore("class LumenCamera(")
+        val lumenGate = lumen.indexOf("ScanCamera.fixtureOnly(")
+        val lumenLeaves = lumen.indexOf("return", lumenGate)
+        assertTrue("the gate is in the Lumen camera too", lumenGate >= 0)
+        assertTrue(lumen.substring(lumenGate, lumenLeaves).contains("ScanFixtureFrame("))
+        assertTrue("…before it starts its camera", lumenLeaves in (lumenGate + 1) until lumen.indexOf("camera.start("))
+        assertTrue(lumen.indexOf("ScanCamera.starts.incrementAndGet()") in (lumenLeaves + 1) until lumen.indexOf("camera.start("))
     }
 }

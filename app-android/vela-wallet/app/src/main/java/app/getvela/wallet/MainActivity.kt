@@ -354,6 +354,15 @@ class MainActivity : ComponentActivity() {
                 LaunchExtras.honoured("vela.signthisProbe", intent?.getStringExtra("vela.signthisProbe")),
             )
         }
+        // Spec 110 S3, debug builds only: frames from a file for the filming
+        // screen, which an emulator's camera cannot give (LumenDebugFeed).
+        if (BuildConfig.DEBUG) {
+            val container = (application as VelaWalletApplication).container
+            app.getvela.wallet.feature.scan.LumenDebugFeed.onFeed = {
+                runOnUiThread { container.signThis.scanAnswer() }
+            }
+            app.getvela.wallet.feature.scan.LumenDebugFeed.register(this)
+        }
         // A gallery, a board or a developer route opens no camera, whatever
         // is drawn there (the scanner shows its fixture frame): said once,
         // from the extras this build honoured, before anything composes.

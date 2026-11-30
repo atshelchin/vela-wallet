@@ -2377,6 +2377,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ceec5bc11778974d1bcb055b18002eba7f4b3518b6a0081b3af5f21666da9ad"
 
 [[package]]
+name = "lumen-code"
+version = "1.0.0"
+
+[[package]]
 name = "macro-string"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4254,6 +4258,7 @@ dependencies = [
  "hkdf",
  "hmac 0.13.0",
  "k256 0.14.0",
+ "lumen-code",
  "miniz_oxide",
  "p256",
  "proptest",

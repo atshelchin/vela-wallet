@@ -868,8 +868,11 @@ class SendController(
      * Spec 110: whether [address]'s own send goes to SignThis — the send
      * confirm is then the short sheet, its button "Continue in SignThis".
      */
-    suspend fun signsOnSignThis(address: String): Boolean =
-        venueOf(accountPort.accountJson(address)) is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis
+    suspend fun signsOnSignThis(address: String): Boolean = signThisChannel(address) != null
+
+    /** Spec 110: the SignThis channel this account's own send goes to (`web` | `extension`); `null` when it does not sign on SignThis. */
+    suspend fun signThisChannel(address: String): String? =
+        (venueOf(accountPort.accountJson(address)) as? app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis)?.channel
 
     /** The wallet's own send's route, as the spine reads it (the parallel space keeps R7). */
     private fun venueOf(record: String?): app.getvela.wallet.feature.signing.trustedsigner.SigningRoute? =

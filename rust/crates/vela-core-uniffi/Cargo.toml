@@ -19,7 +19,9 @@ crate-type = ["cdylib", "staticlib", "lib"]
 # crux" — was written about the Expo app's Hermes engine, which has no
 # WebAssembly and therefore could not run the wasm bridge. app-ios and
 # app-android are not Hermes; see the note in `vela-core/Cargo.toml`.
-vela-core = { workspace = true, features = ["identicon-raster", "crux"] }
+# `lumen` (spec 110 S3): the phones show SignThis their request as a Lumen
+# Code and film the answer; the format is the core's, never the shells'.
+vela-core = { workspace = true, features = ["identicon-raster", "crux", "lumen"] }
 # NO `cli` feature, and no `uniffi-bindgen` binary: this crate IS the shipped
 # iOS static library and the shipped Android `.so`, and `uniffi/cli` put the
 # whole bindings GENERATOR inside it — uniffi_bindgen, uniffi_udl, weedle, nom,

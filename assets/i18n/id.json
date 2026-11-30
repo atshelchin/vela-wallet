@@ -1773,7 +1773,22 @@
     "pasteAnswer": "Tempel jawaban",
     "pasteNotAnswer": "Itu bukan jawaban SignThis.",
     "pasteUnreadable": "Jawaban itu tidak bisa dibaca. Salin lagi.",
-    "pasteOtherRequest": "Jawaban itu untuk permintaan lain."
+    "pasteOtherRequest": "Jawaban itu untuk permintaan lain.",
+    "phoneExtensionSwitch": "Tanda tangani di ekstensi SignThis di komputer",
+    "phoneExtensionOn": "Ponsel menampilkan kode untuk dipindai ekstensi.",
+    "showCode": "Tampilkan kode",
+    "codeTitle": "Pindai ini dengan SignThis di komputer Anda",
+    "scanAnswer": "Pindai jawabannya",
+    "showCodeAgain": "Tampilkan kode lagi",
+    "filmTitle": "Arahkan ke jawaban di komputer Anda",
+    "filmReading": "Membaca…",
+    "filmNotAnswer": "Kode itu bukan jawabannya.",
+    "cameraNeeded": "Izinkan kamera untuk membaca jawabannya.",
+    "tipCloser": "Dekatkan lagi.",
+    "tipTurn": "Miringkan ponsel ke samping.",
+    "tipSlower": "Di komputer, pilih kecepatan yang lebih lambat.",
+    "useComputer": "Pakai komputer saja",
+    "codeTooLarge": "Permintaan ini terlalu besar untuk ditampilkan sebagai kode. Tidak ada yang ditandatangani."
    }
   },
   "signingApprove": {

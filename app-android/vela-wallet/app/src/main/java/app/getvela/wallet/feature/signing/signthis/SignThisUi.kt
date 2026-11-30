@@ -49,8 +49,9 @@ import kotlinx.coroutines.launch
 /*
  * Spec 110's screens on Android — each one point, few words: the failure that
  * stands in the SignThis button's place, a ceremony's short sheet and its
- * wait, the extension's refusal (B18), and Recovery mode's one screen, its
- * standing mark and the first screen's quiet link (D14, D15, B15).
+ * wait, a request too large for a code, and Recovery mode's one screen, its
+ * standing mark and the first screen's quiet link (D14, D15, B15). The code,
+ * the camera and paste are SignThisByHand.kt's.
  */
 
 /**
@@ -94,8 +95,9 @@ fun SignThisGateFailed(
 /**
  * The one card SignThis puts up on its own: a ceremony's short sheet (its
  * line and "Continue in SignThis", the check in the button's place while it
- * has not passed), the wait while the page has the request, and the
- * extension's refusal with "Use the web page this time" (B18).
+ * has not passed), the wait while the page has the request — each with a
+ * quiet "Use a computer instead" — and a request too large to show as a code,
+ * with "Use the web page this time".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,6 +107,7 @@ fun SignThisCardSheet(
     strings: VelaStrings,
     onAnswer: (Boolean) -> Unit,
     onReopen: () -> Unit,
+    onUse: (SignThisWay) -> Unit = {},
 ) {
     VelaModalSheet(
         onDismissRequest = { onAnswer(false) },
@@ -112,7 +115,7 @@ fun SignThisCardSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dismissible = false,
     ) {
-        SignThisCard(card, gate, strings, onAnswer, onReopen)
+        SignThisCard(card, gate, strings, onAnswer, onReopen, onUse = onUse)
     }
 }
 
@@ -124,6 +127,7 @@ fun SignThisCard(
     onAnswer: (Boolean) -> Unit,
     onReopen: () -> Unit,
     modifier: Modifier = Modifier,
+    onUse: (SignThisWay) -> Unit = {},
 ) {
     val colors = VelaTheme.colors
     val waiting = card.stage == SignThisSigner.Card.Stage.Waiting
@@ -169,12 +173,14 @@ fun SignThisCard(
                     if (gate.checking) Note(gate.checkingText)
                 }
                 VelaSecondaryButton(strings.t("common.cancel"), { onAnswer(false) }, Modifier.fillMaxWidth().testTag("signthis.card.cancel"))
+                QuietLine(strings.t(USE_COMPUTER), "signthis.card.useComputer") { onUse(SignThisWay.Camera) }
             }
             SignThisSigner.Card.Stage.Waiting -> {
                 VelaSecondaryButton(strings.t("componentsUi.signing.signthis.ceremonyOpen"), onReopen, Modifier.fillMaxWidth().testTag("signthis.card.reopen"))
                 VelaSecondaryButton(strings.t("common.cancel"), { onAnswer(false) }, Modifier.fillMaxWidth().testTag("signthis.card.cancel"))
+                QuietLine(strings.t(USE_COMPUTER), "signthis.card.useComputer") { onUse(SignThisWay.Camera) }
             }
-            SignThisSigner.Card.Stage.ExtensionOnPhone -> {
+            SignThisSigner.Card.Stage.CodeTooLarge -> {
                 VelaPrimaryButton(
                     strings.t("componentsUi.signing.signthis.useWebOnce"),
                     { onAnswer(true) },
@@ -182,9 +188,35 @@ fun SignThisCard(
                 )
                 VelaSecondaryButton(strings.t("common.cancel"), { onAnswer(false) }, Modifier.fillMaxWidth().testTag("signthis.card.cancel"))
             }
+            // drawn by their own screens (SignThisByHand.kt)
+            SignThisSigner.Card.Stage.ShowCode, SignThisSigner.Card.Stage.Film, SignThisSigner.Card.Stage.Paste -> Unit
         }
     }
 }
+
+/**
+ * A way out offered last, as one quiet line under a card's buttons (spec 110:
+ * "Use a computer instead", "Use the web page this time", "Copy and paste
+ * instead"). Never a button beside the one that signs.
+ */
+@Composable
+fun QuietLine(text: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        text = text,
+        color = VelaTheme.colors.fgMuted,
+        fontFamily = VelaFontFamily,
+        fontSize = VelaTextSize.sm,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = VelaSpacing.sm)
+            .testTag(tag),
+    )
+}
+
+/** "Use a computer instead": the request, by hand, as a code for SignThis on a computer. */
+const val USE_COMPUTER = "componentsUi.signing.signthis.useComputer"
 
 @Composable
 private fun Note(text: String) {

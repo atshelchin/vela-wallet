@@ -23,7 +23,10 @@ members = [
 # copy leaves out, and its source stays byte for byte upstream's — so the
 # workspace's test, clippy and fmt gates don't run over it. It is tested in
 # the PeerConnect repository and through the desktop's and Android's rooms.
-exclude = ["vendor/peerconnect"]
+# The Lumen Code reference crate (rust/vendor/lumen-code), for the same
+# reason: upstream's source byte for byte, tested in its own repository and,
+# against SignThis, by rust/scripts/lumen-crosscheck.mjs.
+exclude = ["vendor/peerconnect", "vendor/lumen-code"]
 default-members = [
   "crates/vela-core",
   "crates/vela-core-uniffi",
@@ -108,6 +111,12 @@ hex-literal = "1"
 lto = true
 opt-level = "z"
 codegen-units = 1
+
+# The Lumen Code scanner (spec 110 S3) runs on every camera frame, many times a
+# second, on the phones: built for speed, not size, like the reference builds
+# it (its own release profile is opt-level 3). The rest of the core keeps "z".
+[profile.release.package.lumen-code]
+opt-level = 3
 
 # CI's iOS simulator tests only (ci.yml `ios`, via VELA_IOS_SIM_ONLY=1 in
 # rust/scripts/build-ios-xcframework.sh). The same code, built for build time:

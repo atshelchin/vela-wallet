@@ -974,6 +974,50 @@ object SettingsLive {
 
     const val RECOVERY_MODE_ROW = "recovery-mode"
 
+    /**
+     * Spec 110, "A phone and the extension": Security's switch "Sign in the
+     * SignThis extension on a computer" for the active account — only a
+     * `getvela.app` one, off by default; on, its venue is the extension and
+     * every signature shows its request as a code for SignThis on a computer
+     * to film. Only the person's press turns it on ([SIGNTHIS_EXTENSION_SWITCH]).
+     */
+    fun withSignThisExtension(
+        model: SettingsScreenModel,
+        account: app.getvela.wallet.feature.onboarding.core.SessionAccountRow?,
+        s: VelaStrings,
+    ): SettingsScreenModel {
+        val shown = account?.takeIf { it.signingDomain.equals(uniffi.vela_core_uniffi.signthisRpId(), ignoreCase = true) }
+        val on = shown?.let { signThisExtensionOn(it.signingVenueJson) } ?: false
+        val switch = SettingsSwitchModel(
+            id = SIGNTHIS_EXTENSION_SWITCH,
+            title = s.t("componentsUi.signing.signthis.phoneExtensionSwitch"),
+            subtitle = s.t(if (on) "componentsUi.signing.signthis.phoneExtensionOn" else "componentsUi.signing.signthis.extensionSwitchOff"),
+            on = on,
+        )
+        return model.copy(
+            sections = model.sections.map { section ->
+                if (section.switches.any { it.id == SettingsFixtures.REFUSE_BLIND_SWITCH }) {
+                    val others = section.switches.filter { it.id != SIGNTHIS_EXTENSION_SWITCH }
+                    section.copy(switches = if (shown != null) listOf(switch) + others else others)
+                } else {
+                    section
+                }
+            },
+        )
+    }
+
+    /** The account's stored venue is SignThis's extension. */
+    fun signThisExtensionOn(venueJson: String): Boolean = runCatching {
+        val venue = org.json.JSONObject(venueJson)
+        venue.optString("type") == "signthis" && venue.optString("channel") == "extension"
+    }.getOrDefault(false)
+
+    /** The venue the switch stores: SignThis, on the extension or on the web page. */
+    fun signThisVenueJson(extension: Boolean): String =
+        org.json.JSONObject().put("type", "signthis").put("channel", if (extension) "extension" else "web").toString()
+
+    const val SIGNTHIS_EXTENSION_SWITCH = "signthis-extension"
+
     /** R22: Security's "Refuse blind signing" as the preferences hold it (default off). */
     fun withRefuseBlind(model: SettingsScreenModel, on: Boolean): SettingsScreenModel =
         model.copy(

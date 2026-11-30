@@ -1778,7 +1778,22 @@
     "pasteAnswer": "Colar a resposta",
     "pasteNotAnswer": "Isso não é uma resposta do SignThis.",
     "pasteUnreadable": "Não dá para ler essa resposta. Copie de novo.",
-    "pasteOtherRequest": "Essa resposta é de outra solicitação."
+    "pasteOtherRequest": "Essa resposta é de outra solicitação.",
+    "phoneExtensionSwitch": "Assinar na extensão SignThis de um computador",
+    "phoneExtensionOn": "Seu celular mostra um código para a extensão escanear.",
+    "showCode": "Mostrar o código",
+    "codeTitle": "Escaneie com o SignThis no seu computador",
+    "scanAnswer": "Escanear a resposta",
+    "showCodeAgain": "Mostrar o código de novo",
+    "filmTitle": "Aponte para a resposta no seu computador",
+    "filmReading": "Lendo…",
+    "filmNotAnswer": "Esse código não é a resposta.",
+    "cameraNeeded": "Permita a câmera para ler a resposta.",
+    "tipCloser": "Chegue mais perto.",
+    "tipTurn": "Vire o celular de lado.",
+    "tipSlower": "No computador, escolha uma velocidade mais lenta.",
+    "useComputer": "Usar um computador em vez disso",
+    "codeTooLarge": "Esta solicitação é grande demais para mostrar como código. Nada foi assinado."
    }
   },
   "signingApprove": {

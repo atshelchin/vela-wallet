@@ -18,14 +18,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import uniffi.vela_core_uniffi.LumenSender
+import uniffi.vela_core_uniffi.SignThisCameraCode
 import uniffi.vela_core_uniffi.SignThisCeremonyOutcome
+import uniffi.vela_core_uniffi.SignThisFilmed
 import uniffi.vela_core_uniffi.SignThisKept
 import uniffi.vela_core_uniffi.SignThisLaunch
 import uniffi.vela_core_uniffi.SignThisObservation
 import uniffi.vela_core_uniffi.SignThisOutcome
+import uniffi.vela_core_uniffi.SignThisPasted
 import uniffi.vela_core_uniffi.SignThisRefusal
 import uniffi.vela_core_uniffi.SignThisReminder
 import uniffi.vela_core_uniffi.SignerIntegrityLine
@@ -43,10 +48,14 @@ import uniffi.vela_core_uniffi.signthisAcceptCreate
 import uniffi.vela_core_uniffi.signthisAcceptDiscovery
 import uniffi.vela_core_uniffi.signthisAcceptMemberProof
 import uniffi.vela_core_uniffi.signthisApprovalRequest
+import uniffi.vela_core_uniffi.signthisCameraSender
 import uniffi.vela_core_uniffi.signthisCeremonyLineKey
 import uniffi.vela_core_uniffi.signthisCeremonyRequest
 import uniffi.vela_core_uniffi.signthisIsAnswerLink
 import uniffi.vela_core_uniffi.signthisLaunch
+import uniffi.vela_core_uniffi.signthisPasteRequestText
+import uniffi.vela_core_uniffi.signthisReadCameraAnswer
+import uniffi.vela_core_uniffi.signthisReadPasteAnswer
 import uniffi.vela_core_uniffi.signthisReadAnswerLink
 import uniffi.vela_core_uniffi.signthisReminder
 import uniffi.vela_core_uniffi.signthisSignatureRequest
@@ -263,7 +272,25 @@ data class SignThisGateModel(
     val modeTitle: String,
 ) {
     companion object {
-        fun of(state: SignThisChecks.State, strings: VelaStrings): SignThisGateModel {
+        /**
+         * [channel] is the account's (`web` | `extension`). An account set to
+         * the extension shows its request as a code (spec 110, "A phone and
+         * the extension"): no page is opened, so its button does not wait for
+         * the page's check.
+         */
+        fun of(state: SignThisChecks.State, strings: VelaStrings, channel: String? = null): SignThisGateModel {
+            if (channel.equals("extension", ignoreCase = true)) {
+                return SignThisGateModel(
+                    opens = true,
+                    checking = false,
+                    open = strings.t(SignThisSigner.SHOW_CODE),
+                    checkingText = strings.t("componentsUi.signing.signthis.checking"),
+                    failed = null,
+                    retry = strings.t("componentsUi.signing.signthis.retry"),
+                    reminder = null,
+                    modeTitle = strings.t("componentsUi.signing.signthis.modeTitle"),
+                )
+            }
             val line = SignThisChecks.line(state)
             val checking = line.state == SignerIntegrityState.CHECKING
             return SignThisGateModel(
@@ -304,8 +331,8 @@ sealed interface SignThisEnd {
     /** The page's check did not admit it; it never opened. */
     data class NotOpened(val line: SignerIntegrityLine) : SignThisEnd
 
-    /** The account is set to the SignThis extension, which a phone cannot reach yet (B18). */
-    data object ExtensionOnPhone : SignThisEnd
+    /** Over 64 KiB: too large to show as a code (B12's reason), and the person did not send it to the web page. */
+    data object CodeTooLarge : SignThisEnd
 
     /** Nothing could be put on screen, or the core built no request. */
     data object Unavailable : SignThisEnd
@@ -318,7 +345,7 @@ sealed interface SignThisEnd {
             Closed -> "componentsUi.signing.signthis.closed"
             TooLarge -> "componentsUi.signing.signthis.tooLarge"
             is NotOpened, Unavailable -> "componentsUi.signing.signthis.notOpened"
-            ExtensionOnPhone -> "componentsUi.signing.signthis.extensionPhone"
+            CodeTooLarge -> "componentsUi.signing.signthis.codeTooLarge"
         }
 
     /** The core's page-failure word for the site and the sheet; `null` is the person's own no. */
@@ -327,7 +354,7 @@ sealed interface SignThisEnd {
             Declined, Closed -> null
             Refused -> PageFailure.Refused
             Unverified -> PageFailure.Mismatch
-            TooLarge, is NotOpened, ExtensionOnPhone, Unavailable -> PageFailure.NotOpened
+            TooLarge, is NotOpened, CodeTooLarge, Unavailable -> PageFailure.NotOpened
         }
 
     companion object {
@@ -445,15 +472,33 @@ sealed interface SignThisCeremonyStep {
 }
 
 /**
- * The phone's SignThis: builds the request with the core, opens the checked
- * page in a Custom Tab, waits for the answer to the request's id, and hands
- * the answer to the core.
+ * How one request is handed over (spec 110, "Channels, by shell" and "A phone
+ * and the extension"). Each way is a request of its own, with its own id: a
+ * way chosen on a wait ends that wait (a late answer is dropped) and builds a
+ * new request.
+ */
+enum class SignThisWay {
+    /** The web deployment, by the URL channel in a Custom Tab. */
+    Web,
+
+    /** Given by hand: shown as a Lumen Code for SignThis on a computer; the answer filmed. */
+    Camera,
+
+    /** Given by hand: copied as text; the answer pasted (the last resort). */
+    Paste,
+}
+
+/**
+ * The phone's SignThis: builds the request with the core, hands it over —
+ * the checked page in a Custom Tab, or by hand: a code for SignThis on a
+ * computer, or a text to paste — waits for the answer to the request's id,
+ * and hands the answer to the core.
  *
  * [state] is the one card the app shows for it: a ceremony's short sheet (its
  * line and "Continue in SignThis"), the wait while the page has the request,
- * and the extension's refusal (B18). A signature from a signing sheet or the
- * send confirm draws its own wait; the card is still there for a screen that
- * has none.
+ * the code and the filming of the answer, the paste card. A signature from a
+ * signing sheet or the send confirm draws its own wait on the web; the code,
+ * the camera and paste are always this card's.
  */
 class SignThisSigner(
     /** Open [url] in a Custom Tab over the app (a private one, B19); `false` when nothing is on screen to open it from. */
@@ -469,15 +514,23 @@ class SignThisSigner(
     private val probe: () -> Probe = { Probe.None },
 ) : SignThisPort {
 
-    enum class Probe { None, AutoContinue, AutoContinueNoBrowser }
+    enum class Probe { None, AutoContinue, AutoContinueNoBrowser, Camera }
 
-    /** The card a ceremony (and the extension's refusal) is said on. */
+    /** The card a ceremony, the code, the camera and paste are said on. */
     data class Card(
         val stage: Stage,
         /** The corpus key of the card's line. */
         val line: String,
         /** A signature's wait (drawn by the screen that asked, when it has one). */
         val forSignature: Boolean = false,
+        /** [Stage.ShowCode], [Stage.Film]: the code on screen. */
+        val code: LumenSender? = null,
+        /** [Stage.Paste]: the request's text. */
+        val text: String? = null,
+        /** [Stage.Film], [Stage.Paste]: what the last thing filmed or pasted was, as a corpus key. */
+        val said: String? = null,
+        /** [Stage.Paste]: the request was copied. */
+        val copied: Boolean = false,
     ) {
         enum class Stage {
             /** A ceremony's line and "Continue in SignThis". */
@@ -486,9 +539,21 @@ class SignThisSigner(
             /** The page has the request. */
             Waiting,
 
-            /** The account is set to the extension (B18). */
-            ExtensionOnPhone,
+            /** A request too large to show as a code: "Use the web page this time" or Cancel. */
+            CodeTooLarge,
+
+            /** The request as a code, for SignThis on a computer to film. */
+            ShowCode,
+
+            /** The camera, filming the answer on the computer. */
+            Film,
+
+            /** The request as text to copy, the answer to paste. */
+            Paste,
         }
+
+        /** Given by hand: drawn over everything, whoever asked. */
+        val byHand: Boolean get() = stage == Stage.ShowCode || stage == Stage.Film || stage == Stage.Paste
     }
 
     private val _state = MutableStateFlow<Card?>(null)
@@ -499,21 +564,103 @@ class SignThisSigner(
 
     private val busy = Mutex()
 
-    @Volatile private var gate: CompletableDeferred<Boolean>? = null
+    /** A card's question: `null` is Cancel, a way is the way chosen. */
+    @Volatile private var gate: CompletableDeferred<SignThisWay?>? = null
     @Volatile private var visit: Pair<String, String>? = null
+
+    /** The wait of one hand-over: the answer read by hand, or a way chosen instead. */
+    private class Wait(val id: String) {
+        /** `null`: the person cancelled. */
+        val answer = CompletableDeferred<String?>()
+        val switch = CompletableDeferred<SignThisWay>()
+    }
+
+    @Volatile private var wait: Wait? = null
 
     /** The card's "Continue in SignThis" / "Use the web page this time" (`true`) or Cancel. */
     fun answer(yes: Boolean) {
-        gate?.complete(yes)
-        if (!yes) visit?.let { (id, _) -> answers.end(id) }
+        val asked = gate
+        if (asked != null) {
+            asked.complete(if (yes) SignThisWay.Web else null)
+            return
+        }
+        if (!yes) {
+            wait?.answer?.complete(null)
+            visit?.let { (id, _) -> answers.end(id) }
+        }
     }
 
-    /** Cancel on a wait: the same as giving the page up. */
+    /** Cancel on a wait: the same as giving the page, the code or the paste card up. */
     fun cancel() = answer(false)
 
     /** "Open SignThis" again, on a wait — the same address, the same request. */
     fun reopen() {
         visit?.let { (_, url) -> open(url) }
+    }
+
+    /**
+     * "Use a computer instead", "Use the web page this time", "Copy and paste
+     * instead": the card's question answered that way, or the wait it was
+     * chosen from ended for a new request given that way.
+     */
+    fun use(way: SignThisWay) {
+        val asked = gate
+        if (asked != null) {
+            asked.complete(way)
+            return
+        }
+        wait?.switch?.complete(way)
+    }
+
+    /** "Scan the answer": the camera's screen. */
+    fun scanAnswer() {
+        _state.update { card -> card?.takeIf { it.stage == Card.Stage.ShowCode }?.copy(stage = Card.Stage.Film, said = null) ?: card }
+    }
+
+    /** "Show the code again". */
+    fun showCodeAgain() {
+        _state.update { card -> card?.takeIf { it.stage == Card.Stage.Film }?.copy(stage = Card.Stage.ShowCode, said = null) ?: card }
+    }
+
+    /**
+     * A file the camera read whole (CHANNELS §3.3): the answer to the request
+     * on screen is taken; anything else is said in one line and the camera
+     * keeps filming.
+     */
+    fun filmed(name: String, bytes: ByteArray) {
+        val w = wait ?: return
+        when (val filmed = runCatching { signthisReadCameraAnswer(name, bytes) }.getOrNull()) {
+            is SignThisFilmed.Answer ->
+                if (filmed.id == w.id) {
+                    w.answer.complete(filmed.answer)
+                } else {
+                    SignThisDebug.log("a filmed answer for another request: dropped")
+                    say(OTHER_REQUEST)
+                }
+            else -> {
+                SignThisDebug.log("a filmed file that is not the answer (${(filmed as? SignThisFilmed.Dropped)?.reason}): dropped")
+                say(NOT_THE_ANSWER)
+            }
+        }
+    }
+
+    /** "Paste the answer", with what the clipboard held at that press. */
+    fun pasted(text: String?) {
+        val w = wait ?: return
+        when (val read = signthisReadPasteAnswer(text.orEmpty())) {
+            is SignThisPasted.Answer -> if (read.id == w.id) w.answer.complete(read.answer) else say(OTHER_REQUEST)
+            SignThisPasted.NotAnAnswer -> say("componentsUi.signing.signthis.pasteNotAnswer")
+            SignThisPasted.Unreadable -> say("componentsUi.signing.signthis.pasteUnreadable")
+        }
+    }
+
+    /** "Copy the request" was pressed (the screen wrote the clipboard). */
+    fun copied() {
+        _state.update { it?.copy(copied = true, said = null) }
+    }
+
+    private fun say(key: String) {
+        _state.update { card -> card?.takeIf { it.byHand }?.copy(said = key) ?: card }
     }
 
     val waiting: Boolean get() = _state.value?.stage == Card.Stage.Waiting
@@ -544,10 +691,10 @@ class SignThisSigner(
     )
 
     /**
-     * One signature: a request with a fresh id, handed to the web
-     * deployment, its answer taken only by [accept]. An account set to the
-     * extension is refused with a sentence and offered the web page this
-     * time — a NEW request with its own id; nothing else moves a request.
+     * One signature: a request with a fresh id, handed over the account's way
+     * — the web deployment, or, for an account set to the extension, by hand
+     * as a code (B18) — its answer taken only by [accept]. A way chosen on a
+     * wait builds a NEW request with its own id; nothing else moves one.
      */
     private suspend fun signature(
         channel: String,
@@ -557,24 +704,24 @@ class SignThisSigner(
         if (!busy.tryLock()) return failed(SignThisEnd.Unavailable)
         try {
             notice.value = null
-            if (channel.equals("extension", ignoreCase = true)) {
-                // Step 6 (camera) is not built: a phone cannot reach the
-                // extension, and signs nowhere else by itself (B18).
-                if (!askWebOnce()) return failed(SignThisEnd.ExtensionOnPhone)
-            }
-            val kept = runCatching { build(random(16), "web") }.getOrElse { error ->
-                SignThisDebug.log("no request built: ${error.message}")
-                return failed(SignThisEnd.Unavailable)
-            }
-            return when (val handed = handOver(kept, card = Card(Card.Stage.Waiting, WAITING, forSignature = true))) {
-                is Handed.Answer -> when (val outcome = accept(kept, handed.answer)) {
-                    is SignThisOutcome.Accepted -> SignThisSigned.Accepted(outcome.credentialIdHex, outcome.assertion)
-                    is SignThisOutcome.Refused -> {
-                        SignThisDebug.log("answer not taken: ${outcome.refusal.code} ${outcome.refusal.pageCode.orEmpty()}")
-                        failed(SignThisEnd.of(outcome.refusal))
+            val deadline = clock() + timeoutMs
+            var way = if (channel.equals("extension", ignoreCase = true)) SignThisWay.Camera else SignThisWay.Web
+            while (true) {
+                val kept = runCatching { build(random(16), channelOf(way)) }.getOrElse { error ->
+                    SignThisDebug.log("no request built: ${error.message}")
+                    return failed(SignThisEnd.Unavailable)
+                }
+                when (val handed = handOver(kept, way, Card(Card.Stage.Waiting, WAITING, forSignature = true), deadline)) {
+                    is Handed.Switch -> way = handed.to
+                    is Handed.Ended -> return failed(handed.end)
+                    is Handed.Answer -> return when (val outcome = accept(kept, handed.answer)) {
+                        is SignThisOutcome.Accepted -> SignThisSigned.Accepted(outcome.credentialIdHex, outcome.assertion)
+                        is SignThisOutcome.Refused -> {
+                            SignThisDebug.log("answer not taken: ${outcome.refusal.code} ${outcome.refusal.pageCode.orEmpty()}")
+                            failed(SignThisEnd.of(outcome.refusal))
+                        }
                     }
                 }
-                is Handed.Ended -> failed(handed.end)
             }
         } finally {
             _state.value = null
@@ -604,37 +751,61 @@ class SignThisSigner(
         try {
             notice.value = null
             val lineKey = runCatching { signthisCeremonyLineKey(operationJson) }.getOrNull() ?: CONFIRM
-            val kept = runCatching {
+            // The core builds it for the web deployment; given by hand, the
+            // same request is marked so (its answer may come from either
+            // pinned deployment, B24). Each way is a request of its own.
+            val build = { way: SignThisWay ->
                 signthisCeremonyRequest(
                     operationJson, walletName, registry, deployment, memberChallenge,
                     clock().toULong(), random(8), random(16),
-                )
-            }.getOrElse { error ->
+                ).let { if (way == SignThisWay.Web) it else it.copy(channel = BY_HAND) }
+            }
+            var kept = runCatching { build(SignThisWay.Web) }.getOrElse { error ->
                 SignThisDebug.log("no ceremony request built: ${error.message}")
                 return SignThisCeremonyStep.Failed(FailureKind.Other, words(SignThisEnd.Unavailable.key))
             }
             // The ceremony's short sheet: its line and the one button, the
-            // check shown in place of the button while it has not passed.
+            // check shown in place of the button while it has not passed;
+            // a quiet "Use a computer instead" under it.
             checks.prime()
-            val pressed = if (probe() != Probe.None) true else ask(Card(Card.Stage.Ready, lineKey))
-            if (!pressed) return SignThisCeremonyStep.Failed(FailureKind.Cancelled, null)
-            val outcome = when (val handed = handOver(kept, card = Card(Card.Stage.Waiting, lineKey))) {
-                is Handed.Ended -> {
-                    if (handed.end == SignThisEnd.Closed || handed.end == SignThisEnd.Declined) {
-                        return SignThisCeremonyStep.Failed(FailureKind.Cancelled, null)
+            var way = when (probe()) {
+                Probe.None -> ask(Card(Card.Stage.Ready, lineKey)) ?: return SignThisCeremonyStep.Failed(FailureKind.Cancelled, null)
+                Probe.Camera -> SignThisWay.Camera
+                else -> SignThisWay.Web
+            }
+            val deadline = clock() + timeoutMs
+            var first = true
+            val answered: String
+            while (true) {
+                if (!first || way != SignThisWay.Web) {
+                    kept = runCatching { build(way) }.getOrElse {
+                        return SignThisCeremonyStep.Failed(FailureKind.Other, words(SignThisEnd.Unavailable.key))
                     }
-                    return SignThisCeremonyStep.Failed(FailureKind.Other, words(handed.end.key))
                 }
-                is Handed.Answer -> when (kept.kind) {
-                    "create_passkey" -> signthisAcceptCreate(kept, handed.answer)
-                    "member_proof" -> {
-                        if (memberKey == null || memberChallenge == null) {
-                            return SignThisCeremonyStep.Failed(FailureKind.Other, words(SignThisEnd.Unverified.key))
+                first = false
+                when (val handed = handOver(kept, way, Card(Card.Stage.Waiting, lineKey), deadline)) {
+                    is Handed.Switch -> way = handed.to
+                    is Handed.Ended -> {
+                        if (handed.end == SignThisEnd.Closed || handed.end == SignThisEnd.Declined) {
+                            return SignThisCeremonyStep.Failed(FailureKind.Cancelled, null)
                         }
-                        signthisAcceptMemberProof(kept, handed.answer, memberKey, memberChallenge)
+                        return SignThisCeremonyStep.Failed(FailureKind.Other, words(handed.end.key))
                     }
-                    else -> signthisAcceptDiscovery(kept, handed.answer)
+                    is Handed.Answer -> {
+                        answered = handed.answer
+                        break
+                    }
                 }
+            }
+            val outcome = when (kept.kind) {
+                "create_passkey" -> signthisAcceptCreate(kept, answered)
+                "member_proof" -> {
+                    if (memberKey == null || memberChallenge == null) {
+                        return SignThisCeremonyStep.Failed(FailureKind.Other, words(SignThisEnd.Unverified.key))
+                    }
+                    signthisAcceptMemberProof(kept, answered, memberKey, memberChallenge)
+                }
+                else -> signthisAcceptDiscovery(kept, answered)
             }
             return when (outcome) {
                 is SignThisCeremonyOutcome.Registered -> SignThisCeremonyStep.Registered(outcome.registrationJson)
@@ -661,7 +832,27 @@ class SignThisSigner(
     private sealed interface Handed {
         data class Answer(val answer: String) : Handed
         data class Ended(val end: SignThisEnd) : Handed
+        data class Switch(val to: SignThisWay) : Handed
     }
+
+    private fun channelOf(way: SignThisWay): String = if (way == SignThisWay.Web) "web" else BY_HAND
+
+    private suspend fun handOver(kept: SignThisKept, way: SignThisWay, card: Card, deadline: Long): Handed = when (way) {
+        SignThisWay.Web -> byPage(kept, card, deadline)
+        SignThisWay.Camera -> byCamera(kept, card.forSignature, deadline)
+        SignThisWay.Paste -> byPaste(kept, card.forSignature, deadline)
+    }
+
+    /** Until the deadline: the wait's answer, a way chosen instead, or `null` (nothing in time). */
+    private suspend fun awaitHand(w: Wait, deadline: Long, linked: Deferred<String?>? = null): Handed =
+        withTimeoutOrNull((deadline - clock()).coerceAtLeast(0)) {
+            select<Handed> {
+                w.answer.onAwait { answer -> answer?.let(Handed::Answer) ?: Handed.Ended(SignThisEnd.Closed) }
+                w.switch.onAwait { Handed.Switch(it) }
+                // the answer link, or its wait given up (Cancel ends it)
+                linked?.onAwait { answer -> answer?.let(Handed::Answer) ?: Handed.Ended(SignThisEnd.Closed) }
+            }
+        } ?: Handed.Ended(SignThisEnd.Closed)
 
     /**
      * Open the checked page with [kept] in its address and wait for the
@@ -670,7 +861,7 @@ class SignThisSigner(
      * opens when the check did not admit it, and nothing opens for a request
      * too large for an address.
      */
-    private suspend fun handOver(kept: SignThisKept, card: Card): Handed {
+    private suspend fun byPage(kept: SignThisKept, card: Card, deadline: Long): Handed {
         val checked = checks.ensure()
         val address = when (val launch = signthisLaunch(kept, checked.observed, checked.atMs.toULong())) {
             is SignThisLaunch.Open -> launch.url
@@ -681,7 +872,8 @@ class SignThisSigner(
             }
         }
         SignThisDebug.opened(address)
-        val waiting = answers.await(kept.id)
+        val linked = answers.await(kept.id)
+        val w = Wait(kept.id).also { wait = it }
         visit = kept.id to address
         _state.value = card
         try {
@@ -689,11 +881,53 @@ class SignThisSigner(
                 answers.end(kept.id)
                 return Handed.Ended(SignThisEnd.Unavailable)
             }
-            val answer = withTimeoutOrNull(timeoutMs) { waiting.await() }
-            return answer?.let(Handed::Answer) ?: Handed.Ended(SignThisEnd.Closed)
+            return awaitHand(w, deadline, linked)
         } finally {
             answers.end(kept.id)
             visit = null
+            if (wait === w) wait = null
+        }
+    }
+
+    /**
+     * The request as a code (CHANNELS §3.3: `signthis-request.json`, at Slow,
+     * B27), for SignThis on a computer to film; the answer filmed back
+     * ([filmed]). Over 64 KiB it is not shown: the card says so and offers the
+     * web page this time.
+     */
+    private suspend fun byCamera(kept: SignThisKept, forSignature: Boolean, deadline: Long): Handed {
+        val code = when (val made = runCatching { signthisCameraSender(kept, random.nextInt().toUInt()) }.getOrNull()) {
+            is SignThisCameraCode.Show -> made.sender
+            is SignThisCameraCode.TooLarge -> {
+                SignThisDebug.log("request ${kept.kind} too large for a code (${made.bytes} bytes)")
+                return when (ask(Card(Card.Stage.CodeTooLarge, SignThisEnd.CodeTooLarge.key, forSignature))) {
+                    SignThisWay.Web -> Handed.Switch(SignThisWay.Web)
+                    else -> Handed.Ended(SignThisEnd.CodeTooLarge)
+                }
+            }
+            else -> return Handed.Ended(SignThisEnd.Unavailable)
+        }
+        val w = Wait(kept.id).also { wait = it }
+        _state.value = Card(Card.Stage.ShowCode, CODE_TITLE, forSignature, code = code)
+        SignThisDebug.log("request ${kept.kind} shown as a code (${kept.request.length} bytes)")
+        try {
+            return awaitHand(w, deadline)
+        } finally {
+            if (wait === w) wait = null
+            _state.value = null
+        }
+    }
+
+    /** The request as text to copy (CHANNELS §4), the answer pasted back ([pasted]). */
+    private suspend fun byPaste(kept: SignThisKept, forSignature: Boolean, deadline: Long): Handed {
+        val text = runCatching { signthisPasteRequestText(kept) }.getOrNull() ?: return Handed.Ended(SignThisEnd.Unavailable)
+        val w = Wait(kept.id).also { wait = it }
+        _state.value = Card(Card.Stage.Paste, PASTE_TITLE, forSignature, text = text)
+        try {
+            return awaitHand(w, deadline)
+        } finally {
+            if (wait === w) wait = null
+            _state.value = null
         }
     }
 
@@ -704,12 +938,9 @@ class SignThisSigner(
         return openPage(url)
     }
 
-    /** The account is set to the extension: say so, and offer the web page this time (B18). */
-    private suspend fun askWebOnce(): Boolean =
-        ask(Card(Card.Stage.ExtensionOnPhone, SignThisEnd.ExtensionOnPhone.key))
-
-    private suspend fun ask(card: Card): Boolean {
-        val answer = CompletableDeferred<Boolean>()
+    /** A card's question: the way chosen, or `null` for Cancel. */
+    private suspend fun ask(card: Card): SignThisWay? {
+        val answer = CompletableDeferred<SignThisWay?>()
         gate = answer
         _state.value = card
         return try {
@@ -730,6 +961,14 @@ class SignThisSigner(
     companion object {
         const val WAITING = "componentsUi.signing.signthis.waiting"
         const val CONFIRM = "componentsUi.signing.signthis.ceremonyConfirm"
+        const val SHOW_CODE = "componentsUi.signing.signthis.showCode"
+        const val CODE_TITLE = "componentsUi.signing.signthis.codeTitle"
+        const val PASTE_TITLE = "componentsUi.signing.signthis.pasteTitle"
+        const val NOT_THE_ANSWER = "componentsUi.signing.signthis.filmNotAnswer"
+        const val OTHER_REQUEST = "componentsUi.signing.signthis.pasteOtherRequest"
+
+        /** A request given to the person (spec 110, "Requests given by hand"). */
+        const val BY_HAND = "hand"
     }
 }
 
@@ -756,5 +995,6 @@ object SignThisDebug {
     fun log(line: String) {
         if (!BuildConfig.DEBUG) return
         VelaLog.event("signthis", line)
+        runCatching { android.util.Log.i("VelaSignThis", line) }
     }
 }

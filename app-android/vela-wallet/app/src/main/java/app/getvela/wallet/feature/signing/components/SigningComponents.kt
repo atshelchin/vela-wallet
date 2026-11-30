@@ -1165,6 +1165,7 @@ fun TrustedSignerWaiting(
     onReopen: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    onAlternative: () -> Unit = {},
 ) {
     val colors = VelaTheme.colors
     Column(
@@ -1182,6 +1183,10 @@ fun TrustedSignerWaiting(
         }
         app.getvela.wallet.core.designsystem.components.VelaPrimaryButton(model.reopen, onReopen, Modifier.fillMaxWidth())
         app.getvela.wallet.core.designsystem.components.VelaSecondaryButton(model.cancel, onCancel, Modifier.fillMaxWidth())
+        // Spec 110: a SignThis wait's way out, offered last.
+        model.alternative?.let { line ->
+            app.getvela.wallet.feature.signing.signthis.QuietLine(line, "signthis.wait.useComputer", onClick = onAlternative)
+        }
     }
 }
 

@@ -414,7 +414,22 @@
         "pasteAnswer": "応答を貼り付け",
         "pasteNotAnswer": "SignThis の応答ではありません。",
         "pasteUnreadable": "この応答は読み取れません。もう一度コピーしてください。",
-        "pasteOtherRequest": "この応答は別のリクエストのものです。"
+        "pasteOtherRequest": "この応答は別のリクエストのものです。",
+        "phoneExtensionSwitch": "パソコンの SignThis 拡張機能で署名",
+        "phoneExtensionOn": "スマホがコードを表示し、拡張機能が読み取ります。",
+        "showCode": "コードを表示",
+        "codeTitle": "パソコンの SignThis でこれを読み取ってください",
+        "scanAnswer": "応答を読み取る",
+        "showCodeAgain": "もう一度コードを表示",
+        "filmTitle": "パソコンに表示された応答にカメラを向けてください",
+        "filmReading": "読み取り中…",
+        "filmNotAnswer": "このコードは応答ではありません。",
+        "cameraNeeded": "応答を読み取るにはカメラを許可してください。",
+        "tipCloser": "もっと近づけてください。",
+        "tipTurn": "スマホを横向きにしてください。",
+        "tipSlower": "パソコンで遅い速度を選んでください。",
+        "useComputer": "パソコンを使う",
+        "codeTooLarge": "このリクエストは大きすぎてコードで表示できません。何も署名されていません。"
       }
     },
     "signingApprove": {

@@ -1773,7 +1773,22 @@
     "pasteAnswer": "Dán câu trả lời",
     "pasteNotAnswer": "Đây không phải câu trả lời của SignThis.",
     "pasteUnreadable": "Không đọc được câu trả lời này. Hãy sao chép lại.",
-    "pasteOtherRequest": "Câu trả lời này thuộc về một yêu cầu khác."
+    "pasteOtherRequest": "Câu trả lời này thuộc về một yêu cầu khác.",
+    "phoneExtensionSwitch": "Ký trong tiện ích SignThis trên máy tính",
+    "phoneExtensionOn": "Điện thoại hiện một mã để tiện ích quét.",
+    "showCode": "Hiện mã",
+    "codeTitle": "Quét mã này bằng SignThis trên máy tính",
+    "scanAnswer": "Quét câu trả lời",
+    "showCodeAgain": "Hiện lại mã",
+    "filmTitle": "Hướng camera vào câu trả lời trên máy tính",
+    "filmReading": "Đang đọc…",
+    "filmNotAnswer": "Mã đó không phải câu trả lời.",
+    "cameraNeeded": "Hãy cho phép camera để đọc câu trả lời.",
+    "tipCloser": "Đưa lại gần hơn.",
+    "tipTurn": "Xoay ngang điện thoại.",
+    "tipSlower": "Trên máy tính, hãy chọn tốc độ chậm hơn.",
+    "useComputer": "Dùng máy tính thay vào đó",
+    "codeTooLarge": "Yêu cầu này quá lớn để hiện thành mã. Chưa ký gì cả."
    }
   },
   "signingApprove": {

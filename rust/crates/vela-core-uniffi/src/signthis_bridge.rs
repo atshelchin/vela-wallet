@@ -512,6 +512,51 @@ pub fn signthis_camera_request_file(kept: SignThisKept) -> SignThisCameraFile {
     }
 }
 
+/// The code a phone shows for `kept` (spec 110, "A phone and the
+/// extension"): `signthis-request.json` as a Lumen Code at Slow (B27; the
+/// grid takes large cells when the request is short). `seed`: random from the
+/// shell. Build the request with channel `"hand"`.
+#[derive(uniffi::Enum)]
+pub enum SignThisCameraCode {
+    Show {
+        sender: std::sync::Arc<crate::lumen_bridge::LumenSender>,
+    },
+    /// Past 64 KiB: the page would drop it. Not shown (B12's reason).
+    TooLarge { bytes: u64 },
+    /// A kept request the core cannot read back.
+    Malformed,
+}
+
+#[uniffi::export]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub fn signthis_camera_sender(kept: SignThisKept, seed: u32) -> SignThisCameraCode {
+    match signthis_camera_request_file(kept) {
+        SignThisCameraFile::Show { name, bytes } => SignThisCameraCode::Show {
+            sender: crate::lumen_bridge::LumenSender::new(
+                name,
+                bytes,
+                crate::lumen_bridge::LumenSpeed::Slow,
+                seed,
+            ),
+        },
+        SignThisCameraFile::TooLarge { bytes } => SignThisCameraCode::TooLarge { bytes },
+        SignThisCameraFile::Malformed => SignThisCameraCode::Malformed,
+    }
+}
+
+/// The reader for SignThis's answer (CHANNELS §3.3): a file over 64 KiB is
+/// refused from its descriptor. Each finished file goes to
+/// [`signthis_read_camera_answer`]; the reader keeps reading after one it
+/// drops.
+#[uniffi::export]
+#[must_use]
+pub fn signthis_camera_receiver(
+    abilities: crate::lumen_bridge::LumenCameraAbilities,
+) -> std::sync::Arc<crate::lumen_bridge::LumenReceiver> {
+    crate::lumen_bridge::LumenReceiver::with_limit(camera::MAX_FILE_BYTES as u64, abilities)
+}
+
 /// One file the phone filmed, judged (`signthis::camera::read_answer_file`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum SignThisFilmed {

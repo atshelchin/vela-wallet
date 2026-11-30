@@ -181,8 +181,9 @@ class AgentCoverageTest {
             "send.enterSplit" to Place.Step("prepare_batch_transfer"),
             "send.feeTapped" to Place.Later(FEE_TOKEN),
             "send.handoffFor" to Place.Machine(READ),
-            // Spec 110: whether the confirm is SignThis's short sheet — the core's route, read.
-            "send.signsOnSignThis" to Place.Machine(READ),
+            // Spec 110: whether the confirm is SignThis's short sheet, and on which
+            // channel (the web page, or a code for the extension) — the core's route, read.
+            "send.signThisChannel" to Place.Machine(READ),
             "send.left" to Place.Machine(OPENING),
             "send.open" to Place.Machine(OPENING),
             "send.openBatch" to Place.View(IMPORTER),

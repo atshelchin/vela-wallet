@@ -263,7 +263,32 @@ SignThis answered: the signed `clientDataJSON.origin` can.
 | Paste on the desktop | Offered on the waiting card of every SignThis signature and ceremony, as one quiet line under its buttons ("Copy and paste instead"), never beside the button that opens SignThis. Its card: "Copy the request", "Paste the answer", "Open SignThis" (the account's SignThis with no request: the extension in the chosen browser, or the web page when the version the core opens has a paste screen; until `25768ce` is deployed, none for the web), Cancel |
 | The texts | CHANNELS §4. Out: `-----BEGIN SIGNTHIS REQUEST-----`, the request bytes in unpadded base64url in lines of 64, `-----END SIGNTHIS REQUEST-----`, no line break at the end, not compressed. Back: the same with `SIGNTHIS ANSWER`, read as strictly as the page reads a request (spaces and tabs at the ends of a line, LF or CR LF, blank lines before and after; nothing else), at most 2,097,152 characters and 1 MiB of bytes, UTF-8, a JSON object |
 | The clipboard | The app writes it on "Copy the request" and reads it on "Paste the answer", and at no other time. A text that is not an answer says so and the card waits; an answer whose `id` is not this request's says so and waits |
-| Camera, for the phones | CHANNELS §3.3. The phone shows a Lumen Code file named exactly `signthis-request.json` whose content is the request bytes, with no compression but Lumen Code's own; a request over 65,536 bytes is not shown, and the sheet says so (B12's reason). It takes only a file named exactly `signthis-answer.json`, at most 65,536 bytes, UTF-8, a JSON object, whose `id` is the pending request's; any other file is dropped and the camera keeps filming. The answer is held to the origin rule above. The core holds these file rules; it has no Lumen Code sender or receiver, which the phones' part brings |
+| Camera, for the phones | CHANNELS §3.3. The phone shows a Lumen Code file named exactly `signthis-request.json` whose content is the request bytes, with no compression but Lumen Code's own; a request over 65,536 bytes is not shown, and the sheet says so (B12's reason). It takes only a file named exactly `signthis-answer.json`, at most 65,536 bytes, UTF-8, a JSON object, whose `id` is the pending request's; any other file is dropped and the camera keeps filming. The answer is held to the origin rule above. The core holds these file rules and the Lumen Code itself (below) |
+
+**A phone and the extension (S3, S4).** The phone shows the request as a Lumen Code; SignThis on a computer (the
+extension, or a web page that films) films it, signs, and shows its answer as a code; the phone films that.
+
+| | Rule |
+|---|---|
+| The setting | A switch per account in settings, "Sign in the SignThis extension on a computer", off by default, only for a `getvela.app` account. The app never turns it on (D13; D14's reason: a setting is certain). It is the account's venue, `SignThis { extension }`, as on the desktop |
+| The sheet's button | With the switch on, the short sheet's one button is "Show the code". It does not wait for the web page's check (no page is opened): its press builds the request, given by hand, and shows it as a code. Nothing ever sends that account's request to the web page by itself |
+| The web page | One press away on the code's screen: "Use the web page this time" ends the camera's wait (a late answer is dropped) and sends a new request, with its own id, to the web deployment, by the URL channel, this once. The setting stays |
+| The other way round | Every wait on the web page and a ceremony's card carry one quiet line, "Use a computer instead": a new request, given by hand, shown as a code. Ceremonies with no account go to the web deployment, as on every shell; this line is how the person takes one to the extension |
+| The code's screen | One line ("Show this to SignThis on your computer"), the code over the rest of the screen, then "Scan the answer", the two quiet lines ("Use the web page this time", "Copy and paste instead") and Cancel. The screen stays on and at full brightness while the code is up. The code is plain Lumen Code v1, four colours, 16% parity, at Slow (12 frames a second): the camera is a computer's, often 30 frames a second, and a request is a few frames. A request that a reader catching every frame has within four frames of large cells (44, 52 or 60 across the short side) is shown in the largest such cells, as AirKeys shows its replies: a computer's camera across a desk reads large cells best. A larger one takes the reference sender's low density (CHANNELS §3.1) |
+| Filming the answer | "Scan the answer" opens the camera on a screen of its own: the picture, one line ("Film the answer on your computer"), how much is read once a code is being read, "Show the code again" and Cancel. The camera runs only while this screen is up: it opens on that press and closes when the answer is taken, when the person leaves the screen or the app, and when the wait ends |
+| What is taken | Only the answer file of the rows above for the pending `id`, held to the origin rule. Any other file is dropped, the screen says so in one line ("That code isn't the answer", "That answer is for another request") and the camera keeps filming. An answer for this request that the core refuses ends the wait, as on every channel |
+| The camera refused | The screen says the camera is needed to read the answer, with the button that asks again, or opens the app's settings once the system no longer asks (the scanner's rule); "Copy and paste instead" is offered there too. Nothing is sent anywhere else |
+| Paste on a phone | Last: the quiet line on the code's screen, and on the filming screen while the camera cannot be used. Its card is the desktop's without "Open SignThis": a phone opens neither the extension nor, until `25768ce` is deployed, a web page with a paste screen. The clipboard rule is the desktop's (B26) |
+| Time | One wait of five minutes from the first time the request is shown, as every SignThis wait; then the code and the camera close and nothing is taken |
+| Too large | A request over 65,536 bytes is not shown as a code: a card says so and offers "Use the web page this time" and Cancel. The web page then refuses a request too large for an address with B12's sentence; nothing is cut |
+
+**Lumen Code in the core** (`vela_core::lumen`, a module of its own: I4 uses the same one). The reference's Rust crate
+(`lumen-code`, vendored unchanged) makes and reads the frames; the core adds what a phone needs around it, taken from
+AirKeys' core: the grid for a screen area, the reader that crops and scales each camera frame to the code, and the
+camera's exposure and focus while a code is in view. A shell draws the frames the core hands it (one pixel a cell, scaled
+by a whole number, never smoothed) and feeds it camera frames as they come (their planes where the platform keeps them,
+by address: copied across uniffi a 1920 × 1080 frame cost an emulator 42 ms against a 13 ms scan); it implements no
+part of the format.
 
 A passkey made by a Vela app under `getvela.app` is kept by the system's password manager, which offers it to a
 browser page on `*.getvela.app`. So D2 does not strand existing accounts: from now on their signatures are made in the browser.
@@ -387,8 +412,9 @@ else in the multisig machines changes: an approval that came by camera is the sa
 
 - The code is shown the way SignThis and AirKeys show codes now: it fills the window, at one of three speeds, always at the
   reference sender's low density.
-- Vela needs a Lumen Code sender and receiver on each shell that offers this. The web wallet comes first (camera in
-  the browser); the phones have the camera pipeline of the QR scanner to build on.
+- Vela needs a Lumen Code sender and receiver on each shell that offers this. The core has them (`vela_core::lumen`,
+  built for S3); the phones draw and film with it. The web wallet comes first (camera in the browser), with the same
+  module compiled to wasm.
 - The same transport serves any signer that implements the two messages. They are AirKeys' messages; Vela does not
   define another format.
 
@@ -440,7 +466,9 @@ no account yet. While recovery mode is on they are done in Vela, for the recover
 | B15 | **Recovery mode can be turned on before there is an account.** The first screen of every shell carries a quiet link to the same setting. | Finding an account is allowed in recovery (D14, D15), and a shell with no account has no settings screen to open |
 | B16 | **"Another host answered", per shell.** The web wallet asks its own origin, Vela's Chrome extension and the native apps ask the RPC pool. Never the relay or the registry. | Those may be served by the same domain that is gone, and would then count a dead domain as a dead network |
 | B17 | **In recovery an iPhone reaches a phone by hybrid or a USB-C security key, and nothing else.** NFC and Lightning keys are refused with a sentence. | Only Apple's own sheet reaches those keys, and that sheet needs the domain bound to the app, which D2 gave up |
-| B18 | **On a phone, an account set to the extension is refused with "Use the web page this time"** until the camera channel (S3) exists. | The phone has no way to the extension yet, and the route must not change by itself |
+| B18 | **On a phone, an account set to the extension shows its request as a code, and the web page is one press away, never taken by itself.** (Replaces "refused until the camera channel exists".) | The camera is the phone's way to the extension (D5). A route that changes by itself is what D13 and D14 rule out |
+| B27 | **The phone's code plays at Slow and in large cells when the request is short.** | It is filmed by a computer's camera, slow and coarse next to a phone's; a request is a few frames, so speed costs nothing that matters |
+| B28 | **The camera runs only on its own screen, opened by the person's press.** | A camera that runs while the person looks elsewhere films what it was not pointed at |
 | B19 | **The phone opens the signing page in a private browser session** (`ASWebAuthenticationSession`, ephemeral; a Custom Tab on Android). | The page keeps nothing the wallet needs between two signatures, passkeys do not live in the session, and a shared session would add the system's "wants to use … to sign in" question to every signature. To be confirmed on a real phone |
 | B20 | **In recovery an Android phone reaches a phone by hybrid or a USB security key.** NFC keys and this device's own passkeys are refused with a sentence. | The app speaks hybrid and CTAP over USB itself. NFC keys and the device's passkeys were reached only through the system's API, which needs the domain bound to the app (D2) |
 | B21 | **The desktop's native host is the app itself**, in a host mode chosen by its first argument before anything else runs. | One executable to sign and ship, at the path the manifest names. The mode writes nothing and opens nothing, so being started by any program costs only a process |

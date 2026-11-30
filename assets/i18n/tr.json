@@ -1773,7 +1773,22 @@
     "pasteAnswer": "Yanıtı yapıştır",
     "pasteNotAnswer": "Bu bir SignThis yanıtı değil.",
     "pasteUnreadable": "Bu yanıt okunamıyor. Yeniden kopyalayın.",
-    "pasteOtherRequest": "Bu yanıt başka bir isteğe ait."
+    "pasteOtherRequest": "Bu yanıt başka bir isteğe ait.",
+    "phoneExtensionSwitch": "Bilgisayardaki SignThis uzantısında imzala",
+    "phoneExtensionOn": "Telefonun bir kod gösterir, uzantı onu tarar.",
+    "showCode": "Kodu göster",
+    "codeTitle": "Bunu bilgisayarındaki SignThis ile tara",
+    "scanAnswer": "Yanıtı tara",
+    "showCodeAgain": "Kodu yeniden göster",
+    "filmTitle": "Kamerayı bilgisayardaki yanıta tut",
+    "filmReading": "Okunuyor…",
+    "filmNotAnswer": "Bu kod yanıt değil.",
+    "cameraNeeded": "Yanıtı okumak için kameraya izin ver.",
+    "tipCloser": "Biraz yaklaş.",
+    "tipTurn": "Telefonu yan çevir.",
+    "tipSlower": "Bilgisayarda daha yavaş bir hız seç.",
+    "useComputer": "Bunun yerine bilgisayar kullan",
+    "codeTooLarge": "Bu istek kod olarak gösterilemeyecek kadar büyük. Hiçbir şey imzalanmadı."
    }
   },
   "signingApprove": {

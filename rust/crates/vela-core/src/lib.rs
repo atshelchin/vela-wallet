@@ -46,6 +46,12 @@ pub mod identicon_raster;
 pub mod l10n;
 /// When the launch animation plays: one replay rule for every shell (spec 012).
 pub mod launch;
+/// Lumen Code v1, the screen-to-camera transfer (spec 110 S3; I4 later): the
+/// frames a screen shows and the reading of camera frames. Feature-gated
+/// (`--features lumen`), DEFAULT OFF: only the phones' library links it, so
+/// the wasm build does not grow until a web shell films.
+#[cfg(feature = "lumen")]
+pub mod lumen;
 pub mod multisig;
 /// The multisig's links — the proposal link, the invite, the connect page's —
 /// and the Activity row ids, amounts and approvals line around them. Pure.

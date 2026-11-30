@@ -1312,7 +1312,10 @@ fun VelaNavHost(
                         advice = adviceCard,
                         descriptorHost = remember(controller) { controller.descriptorHost },
                         signthis = signVenue is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis,
-                        signthisGate = app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(signThisChecksState, strings),
+                        signthisGate = app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(
+                            signThisChecksState, strings,
+                            (signVenue as? app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis)?.channel,
+                        ),
                         recoveryRpId = (signVenue as? app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.Recovery)?.rpId,
                         signthisBack = signThisChecksState.reminder.signthisAnswers,
                     )
@@ -1356,6 +1359,7 @@ fun VelaNavHost(
                                 onPickSpeed = { id -> FeeTier.entries.firstOrNull { it.name.equals(id, ignoreCase = true) }?.let(controller::pickSpeed) },
                                 onTrustedSignerReopen = { if (signThisWaiting) signThis.reopen() else trustedSigner.reopen() },
                                 onTrustedSignerCancel = { if (signThisWaiting) signThis.cancel() else trustedSigner.cancel() },
+                                onTrustedSignerAlternative = { if (signThisWaiting) signThis.use(app.getvela.wallet.feature.signing.signthis.SignThisWay.Camera) },
                                 // Spec 102: "Trust this version" on a self-hosted page's question —
                                 // stored on that page, then the page is checked again.
                                 onHandoffTrust = {
@@ -1753,14 +1757,12 @@ fun VelaNavHost(
                     // Spec 110 B11: the account's own send goes to SignThis — the
                     // confirm is the short sheet, its button "Continue in
                     // SignThis"; the page's check starts when the confirm opens.
-                    val sendOnSignThis by produceState(false, onConfirmPage, shownAddress, recoveryRpIdNow) {
-                        value = onConfirmPage && runCatching { send.signsOnSignThis(shownAddress) }.getOrDefault(false)
-                        if (value) app.getvela.wallet.feature.signing.signthis.SignThisChecks.prime()
+                    val sendOnSignThis by produceState<String?>(null, onConfirmPage, shownAddress, recoveryRpIdNow) {
+                        value = if (onConfirmPage) runCatching { send.signThisChannel(shownAddress) }.getOrNull() else null
+                        if (value != null) app.getvela.wallet.feature.signing.signthis.SignThisChecks.prime()
                     }
-                    val sendSignThisGate = if (sendOnSignThis) {
-                        app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(signThisChecksState, strings)
-                    } else {
-                        null
+                    val sendSignThisGate = sendOnSignThis?.let { channel ->
+                        app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(signThisChecksState, strings, channel)
                     }
                     val attemptCard = (trustedSignerState as? TrustedSignerChannel.State.Handoff)?.takeIf { onConfirmPage }
                     // Open was already chosen on this card: the attempt's own
@@ -3137,11 +3139,12 @@ fun VelaNavHost(
                     // venue it once stored (Vela's sheet and sign.getvela.app are
                     // gone), so "Where you review and sign" offers it nothing to
                     // choose; a custom-domain account keeps its page (spec 102).
-                    // No SignThis extension switch either: a phone cannot reach
-                    // the extension yet (B18).
+                    // In its place, Security's switch "Sign in the SignThis
+                    // extension on a computer" (spec 110: the phone shows a code).
                     if (sessionView.activeRow?.signingDomain.equals(uniffi.vela_core_uniffi.signthisRpId(), ignoreCase = true)) {
                         m = m.copy(venue = null)
                     }
+                    m = SettingsLive.withSignThisExtension(m, sessionView.activeRow, strings)
                     m = SettingsLive.withRecoveryMode(m, settingsRecoveryRp, strings)
                     storageReport?.let { m = SettingsLive.withStorage(m, it, strings) }
                     m = SettingsLive.withConnections(m, connectedSites.sites, strings)
@@ -3215,6 +3218,11 @@ fun VelaNavHost(
                             if (id == SettingsFixtures.REFUSE_BLIND_SWITCH) {
                                 settingsHaptic(VelaHaptic.Select)
                                 application.container.preferences.setRefuseBlind(on)
+                            }
+                            // Spec 110: the person's press, and only it, sets the account to the extension.
+                            if (id == SettingsLive.SIGNTHIS_EXTENSION_SWITCH) {
+                                settingsHaptic(VelaHaptic.Select)
+                                application.container.session.chooseSigningVenue(sessionView.address, SettingsLive.signThisVenueJson(on))
                             }
                         },
                         onStorageClear = { itemId ->
@@ -3648,13 +3656,30 @@ fun VelaNavHost(
         val checksState by app.getvela.wallet.feature.signing.signthis.SignThisChecks.state.collectAsStateWithLifecycle()
         val signingUp by application.container.signing.collectAsStateWithLifecycle()
         val cardStrings = LocalVelaStrings.current
-        card?.takeIf { !(it.forSignature && signingUp != null) }?.let { shown ->
+        card?.takeIf { !it.byHand && !(it.forSignature && signingUp != null) }?.let { shown ->
             app.getvela.wallet.feature.signing.signthis.SignThisCardSheet(
                 card = shown,
                 gate = app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(checksState, cardStrings),
                 strings = cardStrings,
                 onAnswer = signThisHost::answer,
                 onReopen = signThisHost::reopen,
+                onUse = signThisHost::use,
+            )
+        }
+        // Spec 110, "A phone and the extension": the code, the camera and
+        // paste, over everything — the signing sheet that asked included.
+        val byHandActivity = LocalContext.current.let { ctx ->
+            generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<app.getvela.wallet.MainActivity>().firstOrNull()
+        }
+        card?.takeIf { it.byHand }?.let { shown ->
+            app.getvela.wallet.feature.signing.signthis.SignThisByHand(
+                card = shown,
+                strings = cardStrings,
+                actions = remember(signThisHost, byHandActivity) {
+                    app.getvela.wallet.feature.signing.signthis.ByHandActions.of(signThisHost) {
+                        byHandActivity?.requestCameraPermission() ?: false
+                    }
+                },
             )
         }
         // Why nothing was signed is said where the Trusted Signer's is: in the

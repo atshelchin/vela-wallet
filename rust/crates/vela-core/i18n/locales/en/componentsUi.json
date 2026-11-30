@@ -466,7 +466,22 @@
         "pasteAnswer": "Paste the answer",
         "pasteNotAnswer": "That isn't a SignThis answer.",
         "pasteUnreadable": "That answer can't be read. Copy it again.",
-        "pasteOtherRequest": "That answer is for another request."
+        "pasteOtherRequest": "That answer is for another request.",
+        "phoneExtensionSwitch": "Sign in the SignThis extension on a computer",
+        "phoneExtensionOn": "Your phone shows a code for the extension to scan.",
+        "showCode": "Show the code",
+        "codeTitle": "Scan this with SignThis on your computer",
+        "scanAnswer": "Scan the answer",
+        "showCodeAgain": "Show the code again",
+        "filmTitle": "Point at the answer on your computer",
+        "filmReading": "Reading…",
+        "filmNotAnswer": "That code isn't the answer.",
+        "cameraNeeded": "Allow the camera to read the answer.",
+        "tipCloser": "Move closer.",
+        "tipTurn": "Turn the phone sideways.",
+        "tipSlower": "On the computer, choose a slower speed.",
+        "useComputer": "Use a computer instead",
+        "codeTooLarge": "This request is too large to show as a code. Nothing was signed."
       }
     },
     "currency": {

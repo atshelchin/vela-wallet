@@ -140,6 +140,8 @@ fun SigningSheet(
     /** Spec 071: the Trusted Signer's waiting card. */
     onTrustedSignerReopen: () -> Unit = {},
     onTrustedSignerCancel: () -> Unit = {},
+    /** Spec 110: a SignThis wait's quiet "Use a computer instead". */
+    onTrustedSignerAlternative: () -> Unit = {},
     /** Spec 102: "Trust this version" on the hand-off card's question. */
     onHandoffTrust: () -> Unit = {},
     /** Spec 079: the receipt's "view on explorer". */
@@ -182,6 +184,7 @@ fun SigningSheet(
             onPickSpeed = onPickSpeed,
             onTrustedSignerReopen = onTrustedSignerReopen,
             onTrustedSignerCancel = onTrustedSignerCancel,
+            onTrustedSignerAlternative = onTrustedSignerAlternative,
             onHandoffTrust = onHandoffTrust,
             onRetry = onRetry,
             onRecheck = onRecheck,
@@ -239,6 +242,8 @@ fun SigningSheetContent(
     onPickSpeed: (String) -> Unit = {},
     onTrustedSignerReopen: () -> Unit = {},
     onTrustedSignerCancel: () -> Unit = {},
+    /** Spec 110: a SignThis wait's quiet "Use a computer instead". */
+    onTrustedSignerAlternative: () -> Unit = {},
     /** Spec 102: "Trust this version" on the hand-off card's question. */
     onHandoffTrust: () -> Unit = {},
     /** Spec 096 F8: the failed receipt's Try again. */
@@ -461,7 +466,7 @@ fun SigningSheetContent(
             if (model.signthisGate == null) SignerRow(model.signerLabel, model.signerName, model.signerSeed)
             model.trustedSignerNotice?.let { SigningWarning(SigningTone.Caution, it) }
             if (waiting != null) {
-                TrustedSignerWaiting(waiting, onReopen = onTrustedSignerReopen, onCancel = onTrustedSignerCancel)
+                TrustedSignerWaiting(waiting, onReopen = onTrustedSignerReopen, onCancel = onTrustedSignerCancel, onAlternative = onTrustedSignerAlternative)
             } else if (handoff != null && action != null) {
                 // Spec 102 D4: the account reviews and signs on its page — the
                 // card says where, with which key and what is trusted about the

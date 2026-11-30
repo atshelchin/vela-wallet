@@ -515,7 +515,7 @@ object SigningLive {
                 refused -> null
                 // Spec 110: the one button opens SignThis — "… anyway" stays
                 // the core's posture, said by its danger style and hold.
-                short -> s.t("componentsUi.signing.signthis.open")
+                short -> gate?.open ?: s.t("componentsUi.signing.signthis.open")
                 confirm.anyway -> s.t(SIGN_ANYWAY_KEY)
                 else -> confirmLabel(clear, s)
             },
@@ -556,7 +556,7 @@ object SigningLive {
     ): SigningScreenModel = drawn.copy(
         blocks = drawn.blocks.filter(::shortSheetKeeps),
         tech = drawn.tech.copy(summary = null, functionLabel = null, signature = null, params = emptyList(), identities = emptyList(), simResult = null, rawLabel = null, rawHex = null),
-        confirmAction = s.t("componentsUi.signing.signthis.open"),
+        confirmAction = gate.open,
         confirmEnabled = drawn.confirmEnabled && gate.opens,
         confirmBlockLine = drawn.confirmBlockLine.takeIf { !drawn.confirmEnabled } ?: gate.checkingText.takeIf { gate.checking },
         signthisGate = gate,
@@ -577,6 +577,7 @@ object SigningLive {
             hint = s.t("componentsUi.signing.signthis.waitingHint"),
             reopen = s.t("componentsUi.signing.signthis.ceremonyOpen"),
             cancel = s.t("common.cancel"),
+            alternative = s.t(app.getvela.wallet.feature.signing.signthis.USE_COMPUTER),
         )
     }
 

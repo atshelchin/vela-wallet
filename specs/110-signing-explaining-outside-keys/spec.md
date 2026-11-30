@@ -335,6 +335,14 @@ person may read:
 
 Sending the SignThis request ties the explanation to the bytes that will be signed, not to a description of them.
 
+**As built (step 7; Elume `docs/api.md`, "A SignThis or AirKeys request").** The body is `{ signthis, fields: "gist",
+explain: true, locale }`: `signthis` the request's exact JSON text without what an explanation does not need (B31),
+`explain: true` because only the explanation carries Elume's words (B32), `locale` `zh` for Simplified Chinese and
+`en` for every other (Elume writes in these two). The block is shown only when the answer's `signthis` block has
+`fingerprintOf` `challenge`, `challenge` and `expect` equal to the core's `expect`, `fingerprint` its first eight
+hex digits, `requestHash` the SHA-256 of the bytes sent, `id` the request's and `matches` true; otherwise nothing is
+shown (B5). The core module is `vela_core::elume_link` (`explain_request`, `explain_accept`, `handoff_for`).
+
 - A call costs the person one point of their plan; the same call within a day is free (Elume's rule). With no plan, or
   signed out, the wallet offers "Read it on Elume": the hand-off link `elume.dev/inspect#r=…`, which runs in the
   browser and costs nothing.
@@ -364,13 +372,24 @@ of client.
 Spec 106's shape, with the wallet's own signature in place of the trip through GitHub. The wallet holds the key, so no
 browser round trip is needed and the flow is the same on every shell:
 
-1. **Begin.** `POST /api/v1/clients/nonce` → `{ nonce, issuedAt, expiresAt }`.
-2. **Sign.** The core builds an EIP-4361 message: domain `elume.dev`, the account's address, the statement "Let this
-   Vela Wallet use your Elume account.", chain: the one sub3 bills on, the nonce, and as resources the client's
-   installation id and its label. The person signs it like any message, through SignThis (I1), and sees those words.
+1. **Begin.** `POST /api/v1/clients/nonce` → `{ nonce, issuedAt, expiresAt, domain, uri, chainId, version }`.
+2. **Sign.** The core builds an EIP-4361 message: the domain and URI Elume's answer names (they must be those of the
+   Elume the wallet is set to: `elume.dev` and `https://elume.dev`), the account's address (EIP-55), the statement
+   "Let this Vela Wallet use your Elume account." (Elume's `Let this {app} use your Elume account.` with `app`
+   `Vela Wallet`), `Version: 1`, the chain the answer names (the one sub3 bills on: Arc Testnet, 5042002, on the
+   sandbox; Arc, 5042, on the main network), the nonce, `Issued At` exactly the answer's `issuedAt`, `Expiration
+   Time` its `expiresAt` (B35), and as resources, in this order, `urn:elume:installation:<id>` and
+   `urn:elume:label:<the label as encodeURIComponent writes it>`. The person signs it like any message, through
+   SignThis (I1), and sees those words. The text is checked byte for byte against Elume's own `formatSiwe` and
+   `parseSiwe` (`rust/scripts/elume-siwe-crosscheck.mjs` over `crates/vela-core/tests/vectors/elume/siwe.json`).
 3. **Exchange.** `POST /api/v1/clients` with `{ message, signature, installation, label }`. Elume checks the signature
    for a smart account on that chain (ERC-1271, or ERC-6492 before it is deployed) and answers
-   `{ client_token, client_id, address, expires_at }`.
+   `{ client_token, client_id, address, expires_at }` (`expires_at` an RFC 3339 time; `address` lowercase). The
+   signature is the account's `SafeMessage` signature on Elume's chain, which need not be one of the wallet's
+   networks: the account is the same Safe address wherever its factory exists, and the core computes the
+   `SafeMessage` for any chain id. Measured on a fork of Arc Testnet (2026-11-30): a fresh passkey account's
+   signature, made on the real `signthis.getvela.app` and wrapped in ERC-6492's envelope by the core, verified in
+   Elume's deployless check, and the account stayed undeployed.
 4. **Use.** `Authorization: Bearer <client_token>` on `/api/v1/inspect`, `/explain` and `/account`.
 
 | | Rule |
@@ -384,7 +403,10 @@ browser round trip is needed and the flow is the same on every shell:
 | Plans and payment | Stay on Elume's site, through sub3's checkout. The wallet shows the plan it reads from `/api/v1/account` and links out |
 
 The core gets a pure module in the shape of `clientmcp_link` (`begin`, `sign_request`, `exchange`, `accept`); the
-shells supply randomness and HTTP.
+shells supply randomness and HTTP. Built as `vela_core::elume_link`, JSON in and out for wasm and uniffi (`elume*`
+on the web, `elume_*` on the phones and the desktop): with `disconnect` / `disconnected`, `account_request` /
+`account`, `stored` / `kept` / `forgotten` (one record under `vela.elume.clients`), `is_live` / `touched`, and the
+installation id under `vela.elume.installation`.
 
 **Phishing.** The message names `elume.dev` and is asked for by the wallet itself. If a site asks for a signature of a
 message whose domain is not the site's own, Vela Connect already refuses it (109: "a SIWE `domain` must equal the
@@ -477,6 +499,18 @@ no account yet. While recovery mode is on they are done in Vela, for the recover
 | B24 | **An answer given by hand is held to the deployment its signed origin names, of the two.** | The app did not choose the deployment, the person did; the authenticator signed which one it was. Both are pinned, and nothing else on `getvela.app` is accepted |
 | B25 | **The manifest exists only while a switch says so.** Written on, moved with the browser, removed with the last switch off; a developer build writes only where `VELA_SIGNTHIS_HOSTS_DIR` says. | A file in another program's folder is a setting of the person's; it must not appear because the app started, nor outlive the choice that made it. A test must never reach a person's browser |
 | B26 | **Paste is a line under the buttons, and the clipboard is touched only on the person's press.** | It is the last resort (D5). A clipboard read at any other time would take whatever the person copied last |
+| B29 | **Elume is asked about the request the sheet's press hands to SignThis, beside the hand-off, and about nothing before it.** The block shows on the sheet's waiting status (and on the own send's confirm while it is busy), where SignThis's window stands beside it. | A transaction's request exists only after the press (nonce, gas, validity window); an explanation of a request built earlier would not be of the bytes signed (B5). Alternative: a request built for Elume when the sheet opens: it sends every sheet's request before the person has done anything, and its fingerprint is never the one signed |
+| B30 | **After the first ask, each request that account hands to SignThis is explained, until Disconnect.** The form's offer ("Explain with Elume") is shown only to an account with no live credential; its press signs in. | "The wallet does it the first time the person asks" implies later times are not asked again. Alternative (shares less, open to the owner): a press per request, which adds a second button to every sheet and spends no point unasked |
+| B31 | **Elume is sent the SignThis request without its `claims`, `params.credentials` and `params.route`.** The same `id`, recipe and `expect`, so the challenge and fingerprint are unchanged; "Read it on Elume" links the same bytes. | An explanation needs the recipe, not the account's name, the site the person is on or the passkeys' ids. Elume itself treats two requests that differ only in `id` or `claims` as the same call. Alternative: the bytes as handed |
+| B32 | **Elume's words are its explanation (`explain: true`): the plain paragraph open, at most three lines, each with its grade.** Grades: `Verified` and `Rpc` → fact, `Simulated` → simulation, `Inference` → inference, `Claim` → claim, `Inconclusive` → inconclusive, labelled in Elume's own words for its grades. A line with a grade the core does not know, a control, bidi or zero-width character, more than 600 characters, or one Elume's verifier found contradicting its card is not drawn. No words: "Read it on Elume" only | The overview and the brief are closed sentence ids a client must word itself; worded by the wallet they would be the wallet's words, not Elume's (I2). The explanation is Elume's text with Elume's basis. Elume writes it in `en` and `zh` only |
+| B33 | **What Elume's brief says to watch is Elume's warning**: a `brief.watch` line that is not `generic` adds one line ("Elume flags something to check") and draws the block at caution (`clear_signing::with_explained`: raises to caution, never lowers). It holds no button. | I2 lets the explained provenance add a warning. A warning that held the button would let Elume decide (B4) and hold the signature back (I2) |
+| B34 | **Folded so the short sheet stays short.** On the form, at most one quiet line (the offer, with "Elume sees each request it explains.", or once, "Elume explains it when SignThis opens."). On the waiting status, the plain paragraph open, the other lines behind one closed "More from Elume", then "Read it on Elume". | The form's one point is the choice and the button; the waiting status has the room and is what the person sees beside SignThis. The privacy line is the notice before the first call (security review, I2) |
+| B35 | **The sign-in signs as little as it can.** The message carries `Expiration Time` (the nonce's end), so the signature is worthless after ten minutes anywhere. The nonce's `domain` and `uri` must be the configured Elume's, its chain Arc Testnet or Arc, its nonce 32 lowercase hex digits; otherwise nothing is signed. The answer must name this account. | Elume allows `Expiration Time`; a sign-in that names another site, URI or chain is not this sign-in. Alternative: any chain Elume names |
+| B36 | **The signature sent is always ERC-6492's envelope;** the account's code on Elume's chain is not read. | Elume's validator takes the envelope from a deployed account too. Reading the code would be one more request, to a network the person may not use. Alternative: read it, and send the bare ERC-1271 signature when deployed (the core takes `code` for a shell that has it) |
+| B37 | **The credential's life is mirrored: each use Elume answers moves its ninety days in the wallet too; past them the token is not sent.** `sign_in` on any call forgets it; the next sheet offers to sign in. | Elume moves the expiry on use but does not say so in its answers; a token the wallet knows is dead is never sent. On the waiting status the `sign_in` offer is "Signed out of Elume" with "Read it on Elume": SignThis has the request, so the sign-in waits for the next sheet |
+| B38 | **Elume's host is `https://elume.dev`; a development build may name another** (`VITE_ELUME_SITE` on the web and the extension; the core takes `https://…` or a loopback `http://localhost` / `127.0.0.1` host and nothing else). The extension's manifest is unchanged: it already holds `*://*/*`, and Elume answers CORS `*`. | Tests and live runs must never reach the production Elume |
+| B39 | **Settings shows an account's Elume row only once it is signed in**: the plan and points from `/api/v1/account` (read at most once a minute), "Manage on Elume", Disconnect. Signing in is not offered there. Disconnect forgets the credential first, then asks Elume to remove it. | A row about a service the person never used is noise; signing in belongs where the explanation is asked for. Forgetting first means the wallet holds no token whatever Elume answers |
+| B40 | **Labels and app name.** `app` is `Vela Wallet`; the label is the kind of client (`Web`, `Chrome extension`; the desktop and the phones their platform's name), never the person's or the device's own name. | The label is sent to Elume and listed on its page; a device name can carry a person's name |
 
 ## Security review
 
@@ -499,7 +533,7 @@ Each step leaves every shell working.
 | 4 | Desktop through the URL channel; then S5 | `app-desktop`, SignThis |
 | 5 | iOS and Android through the URL channel and the custom scheme; the domain associations for passkeys removed; the Safari extension removed (D11); recovery on the core's authenticator | `app-ios`, `app-android`, `app-web/getvela.app` |
 | 6 | S3, S4, S5 b (SignThis `25768ce`); the core's rules for all three; the desktop by native messaging and paste; then the phones reach the extension by camera | SignThis; `vela-core`, `app-desktop`; the phone shells |
-| 7 | E1–E3 on sub3's sandbox; I3 in the core and the shells; the explained block | Elume; Vela |
+| 7 | E1–E3 on sub3's sandbox; I3 in the core and the shells; the explained block. Built (2026-11-30): the core (`elume_link`, `with_explained`), the web wallet and Vela's Chrome extension; the desktop and the phones call the same core surface next | Elume; Vela |
 | 8 | AirKeys §10; I4 on the web wallet, then the other shells | AirKeys; Vela |
 
 ## Open
@@ -510,6 +544,8 @@ Each step leaves every shell working.
 | O3 | The sub3 product for Elume on the main network | The owner creates it when the sandbox run is good |
 | O4 | When native messaging (S5 b) is built. It changes SignThis's page, so it makes a new `H`: a release, a deployment to both domains and a new pin in the core | Built with S3 and S4 in step 6 (SignThis `25768ce`, one new `H`); the desktop's side is "Native messaging on the desktop". Open for Windows, and for the owner's word on the 20 seconds |
 | O5 | When `25768ce` is deployed to `signthis.getvela.app` | Then `WEB_LAUNCH` becomes `624cc5a6…131f`, and the web page's paste screen is offered. Until then the core accepts the new build's answers and opens the old one |
+| O6 | Whether each explanation is asked by its own press, or every request of a signed-in account is explained (B30) | Every request, until Disconnect (as built); the owner's word |
+| O7 | Elume's words beyond its explanation: the overview's and the brief's lines are ids a client must word, and the explanation is written in `en` and `zh` only | Elume adds each overview line's text in the request's locale (it has the words in fifteen); until then the wallet shows the explanation alone (B32) |
 
 ## Later
 

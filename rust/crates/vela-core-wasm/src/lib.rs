@@ -20,6 +20,8 @@ use wasm_bindgen::prelude::*;
 /// cores the web shell drives with events and effect results.
 mod bridge;
 mod clientmcp;
+/// Spec 110 I2, I3: Elume — the sign-in, the explanation, the account.
+mod elume;
 mod intents;
 /// The multisig machines (F0.4).
 mod multisig_machines;

@@ -155,6 +155,7 @@
 	import { multisigName } from '#lib/multisig/core/display.ts';
 	import { multisig } from '#lib/multisig/core/store.svelte.ts';
 	import MultisigHost from '#lib/multisig/ui/MultisigHost.svelte';
+	import ElumeAccount from '#lib/elume/ElumeAccount.svelte';
 	import MultisigRows from '#lib/multisig/ui/MultisigRows.svelte';
 	import MultisigSettings from '#lib/multisig/ui/MultisigSettings.svelte';
 	import { multisigUi } from '#lib/multisig/core/ui.svelte.ts';
@@ -1055,6 +1056,16 @@
 	$effect(() => {
 		if (activeAccount && signsOnSignThis(activeAccount.address, '')) void findSignThisExtension();
 	});
+	/**
+	 * Spec 110 I3: the account's Elume row — for an account that signs on
+	 * SignThis, not a multisig (its members sign in for themselves).
+	 */
+	const elumeShown = $derived(
+		activeAccount !== undefined &&
+			!shownMultisig &&
+			data.signingMessages.elume !== undefined &&
+			signsOnSignThis(activeAccount.address, '')
+	);
 	const liveVenue = $derived.by(() => {
 		if (!activeAccount) return undefined;
 		const domain = activeAccount.signing_domain;
@@ -1448,6 +1459,7 @@
 				accountMore={multisigRows}
 				accountExtra={multisigAdd}
 				accountKeys={shownMultisig ? multisigKeys : undefined}
+				accountElume={elumeShown ? elumeRow : undefined}
 			/>
 		</div>
 	{:else}
@@ -1483,6 +1495,7 @@
 				accountMore={multisigRows}
 				accountExtra={multisigWays}
 				accountKeys={shownMultisig ? multisigKeys : undefined}
+				accountElume={elumeShown ? elumeRow : undefined}
 			/>
 		</main>
 	{/if}
@@ -1579,6 +1592,12 @@
 			}}
 			onselect={openRecoveryMode}
 		/>
+	{/if}
+{/snippet}
+
+{#snippet elumeRow()}
+	{#if activeAccount && data.signingMessages.elume}
+		<ElumeAccount address={activeAccount.address} m={data.signingMessages.elume} />
 	{/if}
 {/snippet}
 

@@ -24947,6 +24947,294 @@ public func shareCardQrMatrix(text: String) -> QrMatrix?  {
 })
 }
 /**
+ * Step 4: the credential, or why not.
+ */
+public func elumeAccept(pendingJson: String, status: UInt16, body: String, nowMs: UInt64) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_accept(
+        FfiConverterString.lower(pendingJson),
+        FfiConverterUInt16.lower(status),
+        FfiConverterString.lower(body),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * The plan and points, or why not.
+ */
+public func elumeAccount(status: UInt16, body: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_account(
+        FfiConverterUInt16.lower(status),
+        FfiConverterString.lower(body),uniffiCallStatus
+    )
+})
+}
+/**
+ * The account request (`GET /api/v1/account`).
+ */
+public func elumeAccountRequest(credentialJson: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_account_request(
+        FfiConverterString.lower(credentialJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * Elume's account page (plans, clients).
+ */
+public func elumeAccountUrl(site: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_account_url(
+        FfiConverterString.lower(site),uniffiCallStatus
+    )
+})
+}
+/**
+ * Step 1: the nonce request `{method, url, bearer, body}`.
+ */
+public func elumeBegin(site: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_begin(
+        FfiConverterString.lower(site),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where the Elume credentials are kept, one record for all accounts.
+ */
+public func elumeClientsKey() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_clients_key(uniffiCallStatus
+    )
+})
+}
+/**
+ * Elume's own deployment (a developer build may point elsewhere).
+ */
+public func elumeDefaultSite() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_default_site(uniffiCallStatus
+    )
+})
+}
+/**
+ * "Disconnect": the request that asks Elume to remove this client. Forget
+ * the credential first, whatever comes back.
+ */
+public func elumeDisconnect(credentialJson: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_disconnect(
+        FfiConverterString.lower(credentialJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * Elume's answer to the disconnect: removed, or already gone.
+ */
+public func elumeDisconnected(status: UInt16, body: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_disconnected(
+        FfiConverterUInt16.lower(status),
+        FfiConverterString.lower(body),uniffiCallStatus
+    )
+})
+}
+/**
+ * Step 3: the exchange request, from SignThis's accepted answer
+ * (`{credentialId, signatureHex, authenticatorDataHex, clientDataJSONHex}`),
+ * the account's founding keys (`[{credentialId, publicKeyHex}]`) and, when
+ * read, its code on the chain.
+ */
+public func elumeExchange(pendingJson: String, assertionJson: String, keysJson: String, code: String?, nowMs: UInt64) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_exchange(
+        FfiConverterString.lower(pendingJson),
+        FfiConverterString.lower(assertionJson),
+        FfiConverterString.lower(keysJson),
+        FfiConverterOptionString.lower(code),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * What the explained block shows of Elume's answer.
+ */
+public func elumeExplainAccept(explainingJson: String, status: UInt16, body: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_explain_accept(
+        FfiConverterString.lower(explainingJson),
+        FfiConverterUInt16.lower(status),
+        FfiConverterString.lower(body),uniffiCallStatus
+    )
+})
+}
+/**
+ * The explanation request for the SignThis request `request` (its exact
+ * bytes) about to be handed to SignThis, or why nothing is sent.
+ */
+public func elumeExplainRequest(credentialJson: String, request: String, locale: String, nowMs: UInt64) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_explain_request(
+        FfiConverterString.lower(credentialJson),
+        FfiConverterString.lower(request),
+        FfiConverterString.lower(locale),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * Spec 110 I2: the risk Elume's block is drawn with (`safe`, `normal`,
+ * `caution`, `danger`) — the core's own, raised to caution by a warning of
+ * Elume's, never lowered.
+ */
+public func elumeExplainedRisk(coreRisk: String, warnings: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_explained_risk(
+        FfiConverterString.lower(coreRisk),
+        FfiConverterUInt32.lower(warnings),uniffiCallStatus
+    )
+})
+}
+/**
+ * The record without the credential for (site, address).
+ */
+public func elumeForgotten(store: String, site: String, address: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_forgotten(
+        FfiConverterString.lower(store),
+        FfiConverterString.lower(site),
+        FfiConverterString.lower(address),uniffiCallStatus
+    )
+})
+}
+/**
+ * "Read it on Elume" for these request bytes.
+ */
+public func elumeHandoffUrl(site: String, request: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_handoff_url(
+        FfiConverterString.lower(site),
+        FfiConverterString.lower(request),uniffiCallStatus
+    )
+})
+}
+/**
+ * A new installation id for Elume alone, from 16 random bytes.
+ */
+public func elumeInstallationId(random: Data) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_installation_id(
+        FfiConverterData.lower(random),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where the installation id for Elume alone is kept.
+ */
+public func elumeInstallationKey() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_installation_key(uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a kept credential may still be sent.
+ */
+public func elumeIsLive(credentialJson: String, nowMs: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_is_live(
+        FfiConverterString.lower(credentialJson),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * The record with this credential in it.
+ */
+public func elumeKept(store: String, credentialJson: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_kept(
+        FfiConverterString.lower(store),
+        FfiConverterString.lower(credentialJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether Elume takes this label (what its account page lists).
+ */
+public func elumeLabelOk(label: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_label_ok(
+        FfiConverterString.lower(label),uniffiCallStatus
+    )
+})
+}
+/**
+ * Step 2: the nonce answer read; the pending sign-in, with the message, the
+ * `personal_sign` to hand SignThis (`method`, `params`, `chain_id`) and the
+ * digest its request must be over (`digest_hex`).
+ */
+public func elumeSignRequest(site: String, account: String, installation: String, label: String, status: UInt16, body: String, nowMs: UInt64) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_sign_request(
+        FfiConverterString.lower(site),
+        FfiConverterString.lower(account),
+        FfiConverterString.lower(installation),
+        FfiConverterString.lower(label),
+        FfiConverterUInt16.lower(status),
+        FfiConverterString.lower(body),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
+ * The kept credential for (site, address), or `null`.
+ */
+public func elumeStored(store: String, site: String, address: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_stored(
+        FfiConverterString.lower(store),
+        FfiConverterString.lower(site),
+        FfiConverterString.lower(address),uniffiCallStatus
+    )
+})
+}
+/**
+ * The credential after a use Elume answered (not `sign_in`).
+ */
+public func elumeTouched(credentialJson: String, nowMs: UInt64) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_elume_touched(
+        FfiConverterString.lower(credentialJson),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+/**
  * `vela_advise`: the agent's opinion on the review on the sheet, sanitized
  * and bound to the review's digest — or refused. The AI advisor card's
  * input (the web's `intentAdvice`).
@@ -27736,6 +28024,75 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_func_share_card_qr_matrix() != 7271) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_accept() != 12983) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_account() != 194) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_account_request() != 32749) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_account_url() != 63669) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_begin() != 38204) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_clients_key() != 21367) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_default_site() != 60786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_disconnect() != 8716) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_disconnected() != 24851) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_exchange() != 22089) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_explain_accept() != 33701) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_explain_request() != 34656) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_explained_risk() != 27799) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_forgotten() != 18404) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_handoff_url() != 11505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_installation_id() != 14481) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_installation_key() != 44932) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_is_live() != 24550) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_kept() != 31151) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_label_ok() != 13992) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_sign_request() != 29392) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_stored() != 60739) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_elume_touched() != 32955) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_func_intent_advice() != 3481) {

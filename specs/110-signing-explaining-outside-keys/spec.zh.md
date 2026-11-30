@@ -301,6 +301,14 @@ Safari 扩展（D11）：包括它的包、它的中转，以及把它的签名�
 
 发送 SignThis 请求，是把解释绑定到将被签名的字节上，而不是绑定到对这些字节的描述上。
 
+**实际做法（第 7 步；Elume `docs/api.md` 的“A SignThis or AirKeys request”）。** 请求体是 `{ signthis, fields: "gist",
+explain: true, locale }`：`signthis` 是请求原样的 JSON 文本，去掉解释用不到的部分（B31）；`explain: true`，因为只有解释
+带着 Elume 自己的话（B32）；`locale` 简体中文发 `zh`，其他语言一律发 `en`（Elume 只用这两种语言写）。只有当应答里的
+`signthis` 块满足以下全部条件时才显示区块：`fingerprintOf` 为 `challenge`，`challenge` 和 `expect` 都等于核心的
+`expect`，`fingerprint` 是它的前八位十六进制数字，`requestHash` 是所发字节的 SHA-256，`id` 是这个请求的，`matches`
+为 true；否则什么都不显示（B5）。核心模块是 `vela_core::elume_link`（`explain_request`、`explain_accept`、
+`handoff_for`）。
+
 - 一次调用花掉用户套餐里的一点；同样的调用一天之内免费（Elume 的规则）。没有套餐或未登录时，钱包提供“在 Elume 上看”：
   交接链接 `elume.dev/inspect#r=…`，在浏览器里运行，不花钱。
 - 一次运行大约需要五秒到四十五秒。钱包显示正在等待，以及已经拿到的内容。
@@ -328,12 +336,21 @@ Elume 通过 sub3 会话识别调用方：一个针对用户地址、有效期�
 沿用 spec 106 的形态，用钱包自己的签名代替绕道 GitHub 的那一趟。密钥在钱包手里，所以不需要浏览器往返，流程在每个端
 上都一样：
 
-1. **开始。** `POST /api/v1/clients/nonce` → `{ nonce, issuedAt, expiresAt }`。
-2. **签名。** 核心构造一条 EIP-4361 消息：domain 为 `elume.dev`；账户地址；statement 为 "Let this Vela Wallet use your
-   Elume account."；chain 为 sub3 计费所在的那条链；nonce；resources 为客户端的安装 id 和它的标签。用户像签任何消息
-   一样通过 SignThis（I1）签它，并看到这些文字。
+1. **开始。** `POST /api/v1/clients/nonce` → `{ nonce, issuedAt, expiresAt, domain, uri, chainId, version }`。
+2. **签名。** 核心构造一条 EIP-4361 消息：domain 和 URI 用 Elume 应答里给的（必须是钱包所设的那个 Elume 的：`elume.dev`
+   和 `https://elume.dev`）；账户地址（EIP-55）；statement 为 "Let this Vela Wallet use your Elume account."（即 Elume
+   的 `Let this {app} use your Elume account.`，`app` 为 `Vela Wallet`）；`Version: 1`；应答给的链（sub3 计费的那条：
+   沙盒上是 Arc Testnet，5042002；主网是 Arc，5042）；nonce；`Issued At` 与应答的 `issuedAt` 完全相同；`Expiration
+   Time` 为它的 `expiresAt`（B35）；resources 依次为 `urn:elume:installation:<id>` 和 `urn:elume:label:<按
+   encodeURIComponent 编码的标签>`。用户像签任何消息一样通过 SignThis（I1）签它，并看到这些文字。这段文字逐字节对照
+   Elume 自己的 `formatSiwe` 和 `parseSiwe` 核对过（`rust/scripts/elume-siwe-crosscheck.mjs`，用
+   `crates/vela-core/tests/vectors/elume/siwe.json`）。
 3. **交换。** `POST /api/v1/clients`，带 `{ message, signature, installation, label }`。Elume 按那条链上的智能账户
-   校验签名（ERC-1271；账户部署之前用 ERC-6492），返回 `{ client_token, client_id, address, expires_at }`。
+   校验签名（ERC-1271；账户部署之前用 ERC-6492），返回 `{ client_token, client_id, address, expires_at }`
+   （`expires_at` 是 RFC 3339 时间；`address` 为小写）。签名是账户在 Elume 那条链上的 `SafeMessage` 签名，那条链不必是
+   钱包的网络之一：只要工厂合约在，账户在每条链上都是同一个 Safe 地址，核心可以为任何链 id 计算 `SafeMessage`。
+   在 Arc Testnet 的分叉上实测（2026-11-30）：一个新通行密钥账户的签名，在真实的 `signthis.getvela.app` 上签出、由核心
+   套上 ERC-6492 信封后，通过了 Elume 的免部署校验，账户也仍未部署。
 4. **使用。** 在 `/api/v1/inspect`、`/explain` 和 `/account` 上带 `Authorization: Bearer <client_token>`。
 
 | | 规则 |
@@ -347,7 +364,9 @@ Elume 通过 sub3 会话识别调用方：一个针对用户地址、有效期�
 | 套餐和支付 | 留在 Elume 的网站上，走 sub3 的结账流程。钱包显示它从 `/api/v1/account` 读到的套餐，并给出外链 |
 
 核心新增一个纯模块，形态同 `clientmcp_link`（`begin`、`sign_request`、`exchange`、`accept`）；随机数和 HTTP 由
-各端提供。
+各端提供。已实现为 `vela_core::elume_link`，对 wasm 和 uniffi 以 JSON 进出（网页上是 `elume*`，手机和桌面上是
+`elume_*`）：另有 `disconnect` / `disconnected`、`account_request` / `account`、`stored` / `kept` / `forgotten`
+（一条记录，存在 `vela.elume.clients` 下）、`is_live` / `touched`，安装 id 存在 `vela.elume.installation` 下。
 
 **钓鱼。** 这条消息写明 `elume.dev`，并且由钱包自己发起请求。如果某个网站请求签一条 domain 不是该网站自己的消息，
 Vela Connect 已经会拒绝（109：“SIWE 的 `domain` 必须等于请求方的主机”）；同样的规则也覆盖扩展和 App 内浏览器发来的
@@ -433,6 +452,18 @@ SignThis**：域名没了、被人占了，或者提供的字节核心不接受�
 | B24 | **交到用户手上的请求，其应答以签过名的来源所指的那个部署为准，限于这两个。** | 部署不是 App 选的，是用户选的；身份验证器签下了是哪一个。两者都已锁定，`getvela.app` 上的其他页面一概不接受 |
 | B25 | **清单只在开关说要有时才存在。** 打开时写，跟着浏览器移，最后一个开关关闭时删除；开发版本只写在 `VELA_SIGNTHIS_HOSTS_DIR` 指定的地方。 | 另一个程序文件夹里的文件，是用户的一项设置；它不应因为 App 启动而出现，也不应比产生它的选择活得更久。测试永远不能碰到用户的浏览器 |
 | B26 | **粘贴是按钮下方的一行字，剪贴板只在用户按下时才碰。** | 它是最后手段（D5）。在其他时候读剪贴板，会读到用户最后复制的任何东西 |
+| B29 | **问 Elume 的，是确认页那一按交给 SignThis 的请求，与交接同时发出；在那之前什么都不问。** 区块显示在确认页的等待状态里（自己转账时，显示在确认按钮忙着的时候），旁边就是 SignThis 的窗口。 | 交易的请求在按下之后才存在（nonce、gas、有效期窗口）；更早构造的请求，解释的就不是将被签名的字节（B5）。备选：确认页一打开就为 Elume 单独构造一个请求——那样用户什么都还没做，每个确认页的请求就都发出去了，而且它的指纹永远不是被签的那个 |
+| B30 | **第一次请求解释之后，这个账户交给 SignThis 的每个请求都会被解释，直到断开连接。** 确认页上的提议（“用 Elume 解释”）只给没有有效凭据的账户；按下它就登录。 | “用户第一次请求解释时钱包为它登录”意味着以后不再逐次询问。备选（共享更少，留给项目所有者定）：每个请求按一次，这会给每个确认页多加一个按钮，但不会未经询问就花掉点数 |
+| B31 | **发给 Elume 的 SignThis 请求去掉 `claims`、`params.credentials` 和 `params.route`。** `id`、配方和 `expect` 不变，所以挑战值和指纹不变；“在 Elume 上查看”链接的也是这些字节。 | 解释需要的是配方，不是账户名、用户所在的网站或通行密钥的 id。Elume 自己也把只差 `id` 或 `claims` 的两个请求当成同一次调用。备选：按交接时的字节原样发送 |
+| B32 | **Elume 的话就是它的解释（`explain: true`）：通俗段落展开，至多三行，每行带它的等级。** 等级：`Verified` 和 `Rpc` → 事实，`Simulated` → 模拟，`Inference` → 推断，`Claim` → 声明，`Inconclusive` → 不确定，用 Elume 自己对等级的叫法。核心不认识的等级、含控制符、双向文字控制符或零宽字符的、超过 600 个字符的、或被 Elume 的校验者判为与卡片矛盾的行，都不画。没有话：只给“在 Elume 上查看” | 概览和简报是封闭的句子 id，客户端得自己措辞；由钱包措辞，就成了钱包的话，而不是 Elume 的（I2）。解释是 Elume 的原文，带 Elume 的依据。Elume 只用 `en` 和 `zh` 写 |
+| B33 | **Elume 简报里要留意的事，就是 Elume 的警告**：`brief.watch` 中不属于 `generic` 的一行，会加一行（“Elume 提示有要核对的地方”），并把区块画成注意级别（`clear_signing::with_explained`：只升到注意，从不降低）。它不拦住任何按钮。 | I2 允许“解释”这一出处增加警告。拦住按钮的警告，会让 Elume 来做决定（B4），并卡住签名（I2） |
+| B34 | **折叠，让短确认页保持短。** 表单上至多一行不显眼的字（提议，附“Elume 会看到它解释的每个请求。”；或者只出现一次的“SignThis 打开时，Elume 会解释它。”）。等待状态里，通俗段落展开，其余各行收在一行“Elume 的更多说明”下面，最后是“在 Elume 上查看”。 | 表单只讲一件事：选择和按钮；等待状态有空间，也是用户在 SignThis 旁边看到的那一屏。隐私那一行，就是第一次调用之前的告知（安全审查，I2） |
+| B35 | **登录签得尽量少。** 消息带 `Expiration Time`（nonce 的到期时间），十分钟后这个签名在任何地方都没用。nonce 应答的 `domain` 和 `uri` 必须是所设那个 Elume 的，链必须是 Arc Testnet 或 Arc，nonce 必须是 32 位小写十六进制；否则什么都不签。交换的应答必须指向这个账户。 | Elume 允许 `Expiration Time`；指向别的网站、URI 或链的登录不是这一次登录。备选：Elume 给哪条链就签哪条 |
+| B36 | **发出的签名一律套 ERC-6492 信封；** 不读账户在 Elume 那条链上的代码。 | Elume 的校验器对已部署的账户也接受这个信封。读代码要多一个请求，还是发往用户可能根本不用的网络。备选：读代码，已部署就发裸的 ERC-1271 签名（核心接受有代码的端传入 `code`） |
+| B37 | **凭据的寿命同步记录：Elume 每回应一次使用，钱包里的九十天也往后挪；过了期就不再发送令牌。** 任何调用返回 `sign_in` 都会忘掉它；下一个确认页提议重新登录。 | Elume 用一次就延期，但不在应答里说；钱包知道已失效的令牌从不发送。等待状态里，`sign_in` 的提议是“已退出 Elume”加“在 Elume 上查看”：SignThis 正拿着请求，登录要等下一个确认页 |
+| B38 | **Elume 的主机是 `https://elume.dev`；开发版本可以指定别的**（网页和扩展用 `VITE_ELUME_SITE`；核心只接受 `https://…` 或环回的 `http://localhost` / `127.0.0.1`）。扩展的清单不改：它已有 `*://*/*`，而 Elume 的 CORS 是 `*`。 | 测试和联调绝不能碰到生产环境的 Elume |
+| B39 | **设置里只在账户登录之后才显示它的 Elume 一行**：从 `/api/v1/account` 读的套餐和点数（至多一分钟读一次）、“在 Elume 上管理”、断开连接。那里不提供登录。断开连接先忘掉凭据，再请 Elume 移除它。 | 一行关于用户从没用过的服务的设置，只是噪音；登录属于请求解释的地方。先忘掉，钱包就不再持有令牌，不管 Elume 怎么回答 |
+| B40 | **标签和应用名。** `app` 是 `Vela Wallet`；标签是客户端的种类（`Web`、`Chrome extension`；桌面和手机用平台名），从不用用户或设备自己的名字。 | 标签会发给 Elume 并列在它的页面上；设备名里可能有人名 |
 
 ## 安全审查
 
@@ -455,7 +486,7 @@ SignThis**：域名没了、被人占了，或者提供的字节核心不接受�
 | 4 | 桌面端走 URL 通道；然后 S5 | `app-desktop`、SignThis |
 | 5 | iOS 和 Android 走 URL 通道和自定义 scheme；移除通行密钥的域名关联；移除 Safari 扩展（D11）；恢复使用核心的认证器 | `app-ios`、`app-android`、`app-web/getvela.app` |
 | 6 | S3、S4、S5 b（SignThis `25768ce`）；三者在核心里的规则；桌面端的原生消息和粘贴；然后手机通过摄像头连到扩展 | SignThis；`vela-core`、`app-desktop`；手机端 |
-| 7 | 在 sub3 的沙盒上完成 E1–E3；核心和各端中的 I3；解释区块 | Elume；Vela |
+| 7 | 在 sub3 的沙盒上完成 E1–E3；核心和各端中的 I3；解释区块。已完成（2026-11-30）：核心（`elume_link`、`with_explained`）、网页钱包和 Vela 的 Chrome 扩展；桌面和手机接着调用同一套核心接口 | Elume；Vela |
 | 8 | AirKeys §10；I4 先在网页钱包上做，再做其他端 | AirKeys；Vela |
 
 ## 待定
@@ -466,6 +497,8 @@ SignThis**：域名没了、被人占了，或者提供的字节核心不接受�
 | O3 | Elume 在主网上的 sub3 产品 | 沙盒运行顺利后，由项目所有者创建 |
 | O4 | 原生消息（S5 b）什么时候做。它要改 SignThis 的页面，所以会产生新的 `H`：一次发布、两个域名的部署、核心里的新固定值 | 已和 S3、S4 一起在第 6 步做（SignThis `25768ce`，一个新的 `H`）；桌面端一侧见“桌面端的原生消息”。Windows 仍待定，20 秒这个数也待项目所有者确认 |
 | O5 | `25768ce` 何时部署到 `signthis.getvela.app` | 部署后 `WEB_LAUNCH` 改为 `624cc5a6…131f`，网页的粘贴界面随之提供。在此之前，核心接受新构建的应答，打开旧构建 |
+| O6 | 每次解释是各按一次，还是已登录账户的每个请求都解释（B30） | 每个请求都解释，直到断开连接（现在的做法）；待项目所有者定 |
+| O7 | 解释之外的 Elume 原话：概览和简报的行是要客户端自己措辞的 id，解释也只有 `en` 和 `zh` | 由 Elume 为每行概览加上请求语言的文字（它已有十五种语言的措辞）；在那之前钱包只显示解释（B32） |
 
 ## 以后
 

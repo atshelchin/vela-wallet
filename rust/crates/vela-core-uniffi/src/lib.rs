@@ -15,6 +15,7 @@ uniffi::setup_scaffolding!();
 mod agent_bridge;
 mod clientmcp_bridge;
 mod ctap_bridge;
+mod elume_bridge;
 mod intents_bridge;
 mod lumen_bridge;
 /// Multicall3 encoding for the native read path (spec 051).

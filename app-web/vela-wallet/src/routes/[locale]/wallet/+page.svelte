@@ -6,6 +6,9 @@
 		signThisSession,
 		signThisWindowHeld
 	} from '#lib/signing/signthis-handoff.svelte.ts';
+	import { elumeBlockView } from '#lib/elume/block.ts';
+	import { armExplanation, elumeBlock } from '#lib/elume/explain.svelte.ts';
+	import { elumeLink, elumeSignedIn, elumeSignInInPress } from '#lib/elume/link.svelte.ts';
 	import {
 		prepareSignThisFor,
 		reminderHere,
@@ -1115,6 +1118,42 @@
 		}
 	});
 
+	/**
+	 * Spec 110 I2: the own send's explained block — the review it is for, the
+	 * one offer to sign in before the press, Elume's words while SignThis has
+	 * the request (the confirm is busy then). Not in Recovery mode.
+	 */
+	const sendElumeKey = $derived(`send:${sendView?.review_digest ?? ''}`);
+	const sendElume = $derived.by(() => {
+		const words = data.signingMessages.elume;
+		if (!sendView || !identity || words === undefined || !sendOnSignThis || sendInRecovery) {
+			return undefined;
+		}
+		const busy =
+			sendView.sending ||
+			sendView.tx_status === 'preparing' ||
+			sendView.tx_status === 'signing' ||
+			sendView.tx_status === 'submitting';
+		if (!busy && signThisDoor.phase !== 'ready' && elumeLink.signingIn === null) return undefined;
+		void elumeLink.version;
+		const same = (a: string | null) =>
+			a !== null && a.toLowerCase() === identity.address.toLowerCase();
+		return (
+			elumeBlockView(
+				{
+					surface: busy ? 'status' : 'form',
+					signedIn: elumeSignedIn(identity.address),
+					signingIn: same(elumeLink.signingIn),
+					failed: same(elumeLink.failedFor),
+					justSignedIn: same(elumeLink.justSignedIn),
+					waiting: elumeBlock.requestId === sendElumeKey && elumeBlock.waiting,
+					outcome: elumeBlock.requestId === sendElumeKey ? elumeBlock.outcome : null
+				},
+				words
+			) ?? undefined
+		);
+	});
+
 	const sendActions = $derived(
 		sendView === null
 			? undefined
@@ -1288,6 +1327,11 @@
 					signThisRetry: () => checkSendPage(true),
 					// Spec 110 D14: the way to the Recovery mode setting.
 					signThisRecovery: openRecoveryMode,
+					// Spec 110 I2, I3: the explained block, and its one offer.
+					elume: sendElume,
+					explain: () => {
+						if (identity) elumeSignInInPress(identity.address);
+					},
 					confirmBusy:
 						sendView.sending ||
 						sendView.tx_status === 'preparing' ||
@@ -1527,6 +1571,7 @@
 	 * page in its press, and the page is checked when the confirm opens.
 	 */
 	const sendOnSignThis = $derived.by(() => sendSignsOnSignThis());
+
 	function sendSignsOnSignThis(): boolean {
 		return sendSigner() !== null;
 	}
@@ -2540,6 +2585,9 @@
 		// already passed; the request follows once the operation is built.
 		// Not opened: nothing is confirmed, and the screen says why.
 		if (sendSignsOnSignThis() && !openSignThisInPress()) return;
+		// Spec 110 I2: the request this press hands to SignThis is the one Elume
+		// explains, for an account signed in to it — beside the hand-off.
+		if (sendSignsOnSignThis() && identity) armExplanation(identity.address, sendElumeKey);
 		// The review the button is drawn on: the view the page shows now — a
 		// click handled after another review took its place confirms nothing.
 		const review = sendView?.review_digest ?? undefined;

@@ -522,7 +522,7 @@ pub(crate) fn assemble(
 
 /// Compact JSON with every object's keys in sorted order — the same bytes
 /// whether or not `serde_json` keeps insertion order.
-fn canonical_json(value: &Value) -> String {
+pub(crate) fn canonical_json(value: &Value) -> String {
     fn write(value: &Value, out: &mut String) {
         match value {
             Value::Object(map) => {

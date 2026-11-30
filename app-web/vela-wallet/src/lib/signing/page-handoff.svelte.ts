@@ -103,7 +103,12 @@ export class PageHandoffError extends Error {
  * key ceremony — creating a key, signing in, a proof (spec 102 R3: a
  * custom-domain wallet's).
  */
-export type HandoffKind = 'approval' | 'signature' | 'ceremony';
+/**
+ * `elume`: the wallet's own sign-in to Elume (spec 110 I3), a message the
+ * signing sheet's account signs on SignThis for itself — never the sheet's
+ * signature.
+ */
+export type HandoffKind = 'approval' | 'signature' | 'ceremony' | 'elume';
 
 /** The hand-off card, as the hosts draw it. */
 export interface PageHandoff {
@@ -142,7 +147,12 @@ class Handoffs {
 	 * host (the contacts page) still draws a multisig executor's signature —
 	 * its multisig host stands in.
 	 */
-	drawers = $state<Record<HandoffKind, number>>({ approval: 0, signature: 0, ceremony: 0 });
+	drawers = $state<Record<HandoffKind, number>>({
+		approval: 0,
+		signature: 0,
+		ceremony: 0,
+		elume: 0
+	});
 	/**
 	 * R22 (spec 102 D4): the card's Open IS the confirm that raised it — the
 	 * dApp sheet's, a multisig approve or execute — and follows its posture:

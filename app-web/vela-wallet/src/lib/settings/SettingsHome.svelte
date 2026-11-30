@@ -84,6 +84,8 @@
 		 * closes this sheet: the flow it opens is a sheet of its own.
 		 */
 		accountExtra?: import('svelte').Snippet<[close: () => void]>;
+		/** Spec 110 I3: the account's Elume row (its sign-in, plan, Disconnect). */
+		accountElume?: import('svelte').Snippet;
 		/** In place of the keys block: a multisig's own settings, while one is shown. */
 		accountKeys?: import('svelte').Snippet;
 		/** The network surfaces' live wiring (spec 024). Absent = gallery. */
@@ -169,6 +171,7 @@
 		onethereumbackup,
 		accountMore,
 		accountExtra,
+		accountElume,
 		accountKeys,
 		onnetevent,
 		oncurrencyselect,
@@ -488,6 +491,10 @@
 								onselect={selectRow}
 							/>
 						</div>
+					{/if}
+
+					{#if accountElume}
+						<div class="elume-row">{@render accountElume()}</div>
 					{/if}
 
 					{#each sections as section, index (index)}
@@ -831,6 +838,9 @@
 		margin-top: var(--space-lg);
 	}
 
+	.elume-row {
+		padding-inline: 0;
+	}
 	.venue-row {
 		margin-top: var(--space-md);
 	}

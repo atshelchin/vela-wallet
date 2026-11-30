@@ -2652,6 +2652,24 @@ fn risk_rank(risk: ClearRisk) -> u8 {
     }
 }
 
+/// Spec 110 I2: the provenance **explained** — what Elume says of a request
+/// (`crate::elume_link::Provenance::Explained`), fetched from a service and
+/// never authenticated. Like [`ClearLineSource::Fetched`] it may add a
+/// warning and never lowers one: `explained_warnings` (the things Elume's
+/// brief says to watch) floor the risk the sheet draws Elume's block with at
+/// [`ClearRisk::Caution`]; with none, or against a higher risk, the core's
+/// own risk stands. It never replaces a line the core decoded (Elume's words
+/// are a block of their own) and decides nothing: it holds no button and
+/// opens none (B4).
+#[must_use]
+pub fn with_explained(core: ClearRisk, explained_warnings: u32) -> ClearRisk {
+    if explained_warnings > 0 && risk_rank(core) < risk_rank(ClearRisk::Caution) {
+        ClearRisk::Caution
+    } else {
+        core
+    }
+}
+
 /// One concluded call as its row reads.
 fn batch_call_view(
     model: &Model,
@@ -9504,5 +9522,23 @@ mod clear_term_tests {
             Some(ClearTerm::ValueUnlimited)
         );
         assert_eq!(ClearTerm::of_value("Unlimited USDC"), None);
+    }
+}
+
+#[cfg(test)]
+mod explained_tests {
+    use super::{with_explained, ClearRisk};
+
+    #[test]
+    fn explained_adds_a_warning_and_never_lowers_one() {
+        // A warning of Elume's raises a calm reading to caution…
+        assert_eq!(with_explained(ClearRisk::Safe, 1), ClearRisk::Caution);
+        assert_eq!(with_explained(ClearRisk::Normal, 2), ClearRisk::Caution);
+        // …never lowers the core's own…
+        assert_eq!(with_explained(ClearRisk::Danger, 1), ClearRisk::Danger);
+        assert_eq!(with_explained(ClearRisk::Danger, 0), ClearRisk::Danger);
+        assert_eq!(with_explained(ClearRisk::Caution, 0), ClearRisk::Caution);
+        // …and with nothing to watch it changes nothing.
+        assert_eq!(with_explained(ClearRisk::Safe, 0), ClearRisk::Safe);
     }
 }

@@ -210,6 +210,8 @@ export interface SigningMessages {
 	handoff?: HandoffMessages;
 	/** Spec 110 step 3: the short sheet's words. Absent in fixtures that draw none. */
 	signthis?: SignThisMessages;
+	/** Spec 110 I2, I3: the explained block's words. Absent in fixtures that draw none. */
+	elume?: import('#lib/elume/messages.ts').ElumeMessages;
 	panelTitle: string;
 	signingAccount: string;
 	advancedToggle: string;

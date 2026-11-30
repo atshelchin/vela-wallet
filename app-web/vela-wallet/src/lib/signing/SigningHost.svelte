@@ -85,6 +85,9 @@
 	import RecoveryModeSheet from '#lib/signing/ui/RecoveryModeSheet.svelte';
 	import RecoveryModeMark from '#lib/signing/ui/RecoveryModeMark.svelte';
 	import { shortSheet } from '#lib/signing/short-sheet.ts';
+	import { elumeBlockView } from '#lib/elume/block.ts';
+	import { armExplanation, elumeBlock, resetExplanation } from '#lib/elume/explain.svelte.ts';
+	import { elumeLink, elumeSignedIn, elumeSignInInPress } from '#lib/elume/link.svelte.ts';
 	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
 	import { ownNodeSettingsHref } from '#lib/settings/own-node-href.ts';
 	import { ownNodes } from '#lib/services/own-node.svelte.ts';
@@ -448,6 +451,12 @@
 		if (id !== lastRequestId) {
 			lastRequestId = id;
 			untrack(() => clearAccountNotHere());
+			// Spec 110 I2: the last request's explained block goes with it.
+			untrack(() => {
+				resetExplanation(id);
+				elumeLink.justSignedIn = null;
+				elumeLink.failedFor = null;
+			});
 		}
 		if (id === null || !(onSignThis || inRecovery)) return;
 		const request = untrack(() => signView.request);
@@ -932,6 +941,52 @@
 	});
 
 	/**
+	 * Spec 110 I2: the explained block, for an account that signs on SignThis.
+	 * On the form, the one offer to sign in to Elume (only once SignThis can be
+	 * opened: the sign-in is a SignThis signature); while SignThis has the
+	 * request, what Elume says of it. Never on the full sheet (Recovery mode):
+	 * there the wallet's own sheet is all the person reads.
+	 */
+	const signer = $derived(signView.request?.signer_address ?? view.address);
+	const elume = $derived.by(() => {
+		const sheet = model;
+		const words = messages.elume;
+		if (!sheet || words === undefined || !onSignThis || inRecovery || sheet.dismissOnly) {
+			return undefined;
+		}
+		const requestId = signView.request?.id ?? null;
+		const status = sheet.status !== undefined && sheet.status !== null;
+		if (!status && signThisDoor.phase !== 'ready' && elumeLink.signingIn === null) {
+			return undefined;
+		}
+		void elumeLink.version;
+		const same = (a: string | null) => a !== null && a.toLowerCase() === signer.toLowerCase();
+		return (
+			elumeBlockView(
+				{
+					surface: status ? 'status' : 'form',
+					signedIn: elumeSignedIn(signer),
+					signingIn: same(elumeLink.signingIn),
+					failed: same(elumeLink.failedFor),
+					justSignedIn: same(elumeLink.justSignedIn),
+					waiting: elumeBlock.requestId === requestId && elumeBlock.waiting,
+					outcome: elumeBlock.requestId === requestId ? elumeBlock.outcome : null
+				},
+				words
+			) ?? undefined
+		);
+	});
+	const shown = $derived.by(() => {
+		if (!model || elume === undefined) return model;
+		// While the Elume sign-in has SignThis's window, the sheet's own button
+		// waits: one SignThis window at a time.
+		const busy = elumeLink.signingIn !== null && !model.status;
+		return busy
+			? { ...model, elume, confirm: { ...model.confirm, enabled: false } }
+			: { ...model, elume };
+	});
+
+	/**
 	 * What the approve carries (`approveOptsOf`): the fee this sheet displayed,
 	 * the GUARD's rewritten params — the capped approval, not the requested
 	 * one — and, since spec 093, the record's intent and the guard's token,
@@ -1030,7 +1085,7 @@
 		and the page still gets its answer (`signingCloseEvent`).
 	-->
 	<SigningSheetView
-		{model}
+		model={shown ?? model}
 		dismissible={model.status ? model.status.closable : true}
 		onclosestart={() => (closeIntent = closeIntentNow())}
 		onclose={closeSheet}
@@ -1042,6 +1097,10 @@
 			// not passed, the window blocked): nothing is approved, and the
 			// sheet says why in place of the button.
 			if (onSignThis && !openSignThisInPress()) return;
+			// Spec 110 I2: the request this press hands to SignThis is the one
+			// Elume is asked about, for an account signed in to it — beside
+			// the hand-off, never before it.
+			if (onSignThis && signView.request) armExplanation(signer, signView.request.id);
 			// R22 (D4): a hand-off card this confirm raises carries its posture.
 			const confirm = model.confirm;
 			pageHandoff.posture =
@@ -1064,6 +1123,12 @@
 				true
 			)}
 		onrecovery={openRecoveryMode}
+		onexplain={() => {
+			// Spec 110 I3: the person asks for an explanation on this account for
+			// the first time — it signs in now, in this press (SignThis opens).
+			// Elume then explains the request this sheet hands to SignThis.
+			elumeSignInInPress(signer);
+		}}
 		onconfirmphase={onConfirmPhase}
 		onchip={guardChip}
 		oncustom={guardCustom}

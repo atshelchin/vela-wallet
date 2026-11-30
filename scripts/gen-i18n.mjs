@@ -1557,10 +1557,21 @@ for (let i = 1; i < PATHS.length; i++) {
 //   the filming screen (`filmTitle`, `filmReading`, `filmNotAnswer`,
 //   `showCodeAgain`, `cameraNeeded`) and its tips (`tipCloser`, `tipTurn`,
 //   `tipSlower`). 2399 + 15 = 2414 paths, 2290 leaves, 124 branches.
-if (PATHS.length !== 2414) fail(`expected 2414 paths (2290 leaf + 124 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2290) fail(`expected 2290 leaf paths, got ${leafSet.size}`);
+// 2443 (spec 110 step 7, the wallet signs in to Elume and shows its
+//   explanation, 2026-11-30): + the branch `componentsUi.signing.elume` and
+//   its 28 leaves — the form's offer (`explain`, `privacy`, `signingIn`,
+//   `signInFailed`, `armed`), the block (`waiting`, `says`, `more`, `read`,
+//   `nothing`, `noPlan`, `noPoints`, `signedOut`, `watch`), Elume's five
+//   grades in Elume's own words (`gradeFact`, `gradeSimulation`,
+//   `gradeInference`, `gradeClaim`, `gradeInconclusive`) and the account's
+//   Elume row (`settingsTitle`, `settingsOff`, `settingsOn`, `settingsPlan`,
+//   `settingsNoPlan`, `settingsPoints`, `settingsManage`,
+//   `settingsDisconnect`, `settingsDisconnected`). 2414 + 29 = 2443 paths,
+//   2318 leaves, 125 branches.
+if (PATHS.length !== 2443) fail(`expected 2443 paths (2318 leaf + 125 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2318) fail(`expected 2318 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 124) fail(`expected 124 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 125) fail(`expected 125 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):
 // a key dropped from one namespace and not landed in the other fails here.
 // 579 (round 6, the outside owner's connect page, 2026-10-30): + 17

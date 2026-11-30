@@ -1291,6 +1291,118 @@ export function derSignatureToRawLowS(der: Uint8Array): Uint8Array;
 export function dpermSettleOnClose(): string;
 
 /**
+ * Step 4: the credential, or why not.
+ */
+export function elumeAccept(pending_json: string, status: number, body: string, now_ms: number): string;
+
+/**
+ * The plan and points, or why not.
+ */
+export function elumeAccount(status: number, body: string): string;
+
+/**
+ * The account request (`GET /api/v1/account`).
+ */
+export function elumeAccountRequest(credential_json: string): string;
+
+/**
+ * Elume's account page.
+ */
+export function elumeAccountUrl(site: string): string;
+
+/**
+ * Step 1: the nonce request `{method, url, bearer, body}`.
+ */
+export function elumeBegin(site: string): string;
+
+/**
+ * Elume's own deployment, the installation id's and the credentials' keys,
+ * the client's name, the chains whose sign-in is signed.
+ */
+export function elumeConstants(): string;
+
+/**
+ * "Disconnect": the request that asks Elume to remove this client.
+ */
+export function elumeDisconnect(credential_json: string): string;
+
+/**
+ * Elume's answer to the disconnect: removed, or already gone.
+ */
+export function elumeDisconnected(status: number, body: string): string;
+
+/**
+ * Step 3: the exchange request, from SignThis's accepted answer
+ * (`signThisAccept`'s assertion), the account's founding keys and, when
+ * read, its code on the chain.
+ */
+export function elumeExchange(pending_json: string, assertion_json: string, keys_json: string, code: string | null | undefined, now_ms: number): string;
+
+/**
+ * What the explained block shows of Elume's answer.
+ */
+export function elumeExplainAccept(explaining_json: string, status: number, body: string): string;
+
+/**
+ * The explanation request for the SignThis request `request` (its exact
+ * bytes), or why nothing is sent (`sign_in`: no live credential).
+ */
+export function elumeExplainRequest(credential_json: string, request: string, locale: string, now_ms: number): string;
+
+/**
+ * Spec 110 I2: the risk Elume's block is drawn with — the core's own,
+ * raised to caution by a warning of Elume's, never lowered.
+ */
+export function elumeExplainedRisk(core_risk: string, warnings: number): string;
+
+/**
+ * The record without the credential for (site, address).
+ */
+export function elumeForgotten(store: string, site: string, address: string): string;
+
+/**
+ * "Read it on Elume" for these request bytes.
+ */
+export function elumeHandoffUrl(site: string, request: string): string;
+
+/**
+ * A new installation id for Elume alone, from 16 random bytes.
+ */
+export function elumeInstallationId(random: Uint8Array): string;
+
+/**
+ * Whether a kept credential may still be sent.
+ */
+export function elumeIsLive(credential_json: string, now_ms: number): boolean;
+
+/**
+ * The record with this credential in it.
+ */
+export function elumeKept(store: string, credential_json: string): string;
+
+/**
+ * Whether Elume takes this label.
+ */
+export function elumeLabelOk(label: string): boolean;
+
+/**
+ * Step 2: the nonce answer read; the pending sign-in, with the message, the
+ * `personal_sign` to hand SignThis (`method`, `params`, `chain_id`) and the
+ * digest it must be over (`digest_hex`).
+ */
+export function elumeSignRequest(site: string, account: string, installation: string, label: string, status: number, body: string, now_ms: number): string;
+
+/**
+ * The kept credential for (site, address), or `null`.
+ */
+export function elumeStored(store: string, site: string, address: string): string;
+
+/**
+ * The credential after a use Elume answered.
+ */
+export function elumeTouched(credential_json: string, now_ms: number): string;
+
+/**
  * Encode the wallet's registry metadata blob to `0x`-hex, bounded to the
  * contract's 2048-byte cap.
  */
@@ -2983,6 +3095,26 @@ export interface InitOutput {
     readonly displaycurrencycore_skip_unchanged_views: (a: number, b: number) => void;
     readonly displaycurrencycore_view: (a: number) => [number, number, number, number];
     readonly dpermSettleOnClose: () => [number, number];
+    readonly elumeAccept: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly elumeAccount: (a: number, b: number, c: number) => [number, number];
+    readonly elumeAccountRequest: (a: number, b: number) => [number, number];
+    readonly elumeAccountUrl: (a: number, b: number) => [number, number];
+    readonly elumeBegin: (a: number, b: number) => [number, number];
+    readonly elumeConstants: () => [number, number];
+    readonly elumeDisconnect: (a: number, b: number) => [number, number];
+    readonly elumeDisconnected: (a: number, b: number, c: number) => [number, number];
+    readonly elumeExchange: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly elumeExplainAccept: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly elumeExplainRequest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly elumeExplainedRisk: (a: number, b: number, c: number) => [number, number];
+    readonly elumeForgotten: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly elumeHandoffUrl: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly elumeIsLive: (a: number, b: number, c: number) => number;
+    readonly elumeKept: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly elumeLabelOk: (a: number, b: number) => number;
+    readonly elumeSignRequest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
+    readonly elumeStored: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly elumeTouched: (a: number, b: number, c: number) => [number, number];
     readonly encodeRegistryMetadata: (a: any) => [number, number, number, number];
     readonly encodeSplitterDeployCall: (a: number, b: number) => [number, number, number, number];
     readonly encodeType: (a: number, b: number) => [number, number, number, number];
@@ -3315,6 +3447,7 @@ export interface InitOutput {
     readonly walletKeysStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly webRelyingPartyId: (a: number, b: number, c: number) => [number, number];
     readonly webauthnSigningHash: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly elumeInstallationId: (a: number, b: number) => [number, number];
     readonly feeSignalsCacheTtlMs: () => number;
     readonly rpcHedgeAfterMs: () => number;
     readonly userOpWriteAheadWaitMs: () => number;

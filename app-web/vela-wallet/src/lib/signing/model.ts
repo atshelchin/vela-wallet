@@ -642,6 +642,12 @@ export interface SigningModel {
 		reminder?: { line: string; open: string };
 	};
 	/**
+	 * Spec 110 I2: the explained block — Elume's words for the request this
+	 * sheet hands to SignThis, or on the form the one offer to sign in to
+	 * Elume (`#lib/elume/block.ts`). Absent when there is nothing to draw.
+	 */
+	elume?: import('#lib/elume/block.ts').ElumeBlockView;
+	/**
 	 * Spec 110 D14: Recovery mode is on — this full sheet is signed by the
 	 * wallet itself, and says so plainly ("not SignThis"), above the confirm;
 	 * when SignThis answers again, `back` says it is back and the mode can be

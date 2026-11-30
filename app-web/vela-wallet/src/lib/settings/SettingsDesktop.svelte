@@ -111,6 +111,8 @@
 		accountMore?: import('svelte').Snippet;
 		/** Under the account list's own buttons: more ways to add one (r4D-19: a multisig). */
 		accountExtra?: import('svelte').Snippet;
+		/** Spec 110 I3: the account's Elume row (its sign-in, plan, Disconnect). */
+		accountElume?: import('svelte').Snippet;
 		/** In place of the keys block: a multisig's own settings, while one is shown. */
 		accountKeys?: import('svelte').Snippet;
 		/** A storage row's action, by its own id (the phone's `onstorageclear`). */
@@ -150,6 +152,7 @@
 		onethereumbackup,
 		accountMore,
 		accountExtra,
+		accountElume,
 		accountKeys,
 		onstorageclear,
 		onclearcaches,
@@ -407,6 +410,11 @@
 							onpick={(venue) => onprefevent?.({ kind: 'signing-venue', venue })}
 						/>
 					</section>
+				{/if}
+
+				{#if accountElume}
+					<hr />
+					{@render accountElume()}
 				{/if}
 
 				<hr />

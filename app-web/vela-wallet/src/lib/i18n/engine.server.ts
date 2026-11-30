@@ -47,6 +47,7 @@ import {
 	type SigningMessages
 } from '#lib/signing/messages.ts';
 import { CLEAR_TERMS, INTENT_TERMS } from '#lib/signing/terms.ts';
+import { ELUME_KEYS, type ElumeMessages } from '#lib/elume/messages.ts';
 import {
 	BACKUP_EXPLAIN_KEYS,
 	BACKUP_ROW_KEYS,
@@ -1742,8 +1743,18 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		// on its trusted page is handed there from every signing sheet.
 		handoff: resolveHandoffMessages(locale),
 		// Spec 110 step 3: the short sheet of an account that signs on SignThis.
-		signthis: resolveSignThisMessages(locale)
+		signthis: resolveSignThisMessages(locale),
+		// Spec 110 I2, I3: the explained block, and the account's Elume row.
+		elume: resolveElumeMessages(locale)
 	};
+}
+
+/** Spec 110 I2, I3: `componentsUi.signing.elume`, by its leaves. */
+export function resolveElumeMessages(locale: Locale): ElumeMessages {
+	activate(locale);
+	return Object.fromEntries(
+		ELUME_KEYS.map((key) => [key, t(locale, `componentsUi.signing.elume.${key}`)])
+	) as ElumeMessages;
 }
 
 /** Spec 110 step 3: `componentsUi.signing.signthis`, by its leaves. */

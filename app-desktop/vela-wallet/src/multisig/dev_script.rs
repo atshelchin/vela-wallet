@@ -28,6 +28,12 @@
 //!   | {"page": "open_by_link"} | {"page": "paste_instead"}     (spec 110: a quiet native wait's link; paste)
 //!   | {"page": "paste_text_to", "file": "<file>"}              (the paste card's Copy, into a file)
 //!   | {"page": "extension_switch"}                             (Settings' "Sign in the SignThis extension", flipped)
+//!   | {"page": "elume_explain"} | {"page": "elume_more"} | {"page": "elume_read"}
+//!                                                              (spec 110 I2, I3: the form's "Explain with Elume",
+//!                                                               the wait's "More from Elume", "Read it on Elume")
+//!   | {"page": "elume_state"}                                  (the Elume parts, logged)
+//!   | {"page": "settings_security"}                            (Settings → Security, as the reminder opens it)
+//!   | {"page": "elume_disconnect"}                             (Settings' Elume Disconnect)
 //! {"paste_answer_from": "<file>", "timeout_ms": 180000}  (the paste card's Paste, from a file)
 //! {"wait_for_file": "<file>", "timeout_ms": 180000}  (until whoever drives the browser says so)
 //! {"deliver_link_from": "<file>", "timeout_ms": 180000}  (an answer link, as the OS would hand it over;

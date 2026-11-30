@@ -780,6 +780,8 @@ pub struct WalletPage {
     /// on — the one screen that says what it means, with the rpId it signs
     /// for (`getvela.app` unless the person types another).
     recovery_draft: Option<crate::recovery_mark::Draft>,
+    /// Spec 110 I3: Settings' Elume Disconnect is being asked of Elume.
+    elume_disconnecting: bool,
     /// `VELA_RECOVERY_DRAFT` (developer builds): the screen to open with
     /// this text typed, on the first frame that has a focus handle to give it.
     recovery_draft_pin: Option<String>,
@@ -2092,6 +2094,7 @@ impl WalletPage {
             settings_page: SettingsPage::Account,
             settings_dialog: None,
             recovery_draft: None,
+            elume_disconnecting: false,
             recovery_draft_pin: None,
             erase_failed: None,
             erase_ack: false,
@@ -7729,9 +7732,11 @@ impl WalletPage {
         if let Some(host) = self.send_host.as_ref() {
             channels.push(host.read(cx).trusted_signer());
         }
-        let channel = channels
-            .into_iter()
-            .find(|channel| channel.waiting() || channel.ended().is_some())?;
+        // Spec 110 I3: a sign-in to Elume that ended without one says so on
+        // the form, not on SignThis's failure card.
+        let channel = channels.into_iter().find(|channel| {
+            channel.waiting() || (channel.ended().is_some() && !channel.elume().signing_in)
+        })?;
         let card = if channel.waiting() {
             signing_trusted_signer::wait_card(theme, &mut self.icons, &self.loc, &channel)
         } else {
@@ -8040,10 +8045,19 @@ impl WalletPage {
             crate::gallery::handoff_pin(),
         ) {
             (flow_fixtures::FlowBody::SendConfirm(confirm), Some((handoff, line))) => {
-                flow_fixtures::FlowBody::SendConfirm(flows_live::with_handoff(
+                let mut confirm = flows_live::with_handoff(
                     confirm,
                     signing_trusted_signer::handoff_model(&self.loc, &handoff, Some(&line)),
-                ))
+                );
+                // Spec 110 I3: the pinned Elume line (`VELA_ELUME`).
+                if confirm
+                    .handoff
+                    .as_ref()
+                    .is_some_and(|handoff| handoff.signthis && handoff.opens)
+                {
+                    confirm.elume = self.elume_form_view(None, true);
+                }
+                flow_fixtures::FlowBody::SendConfirm(confirm)
             }
             (body, _) => body,
         };
@@ -8316,6 +8330,21 @@ impl WalletPage {
                                 }
                                 None => confirm,
                             };
+                            // Spec 110 I3 (B34): under the confirm, the one
+                            // Elume line — only once SignThis can be opened
+                            // (the sign-in is a SignThis signature).
+                            let mut confirm = confirm;
+                            if confirm
+                                .handoff
+                                .as_ref()
+                                .is_some_and(|handoff| handoff.signthis && handoff.opens)
+                            {
+                                let live = self.send_host.as_ref().map(|host| {
+                                    let host = host.read(cx);
+                                    (host.address().to_owned(), host.trusted_signer())
+                                });
+                                confirm.elume = self.elume_form_view(live.as_ref(), false);
+                            }
                             flow_fixtures::FlowBody::SendConfirm(confirm)
                         }
                         _ => {
@@ -8493,6 +8522,7 @@ impl WalletPage {
             handoff_recheck: None,
             handoff_trust: None,
             risk_retry: None,
+            elume_explain: None,
             send_again: None,
             pick_group_rows: Vec::new(),
             split_amount_fields: Vec::new(),
@@ -9126,8 +9156,34 @@ impl WalletPage {
                     // draw: a click handled after another review took its
                     // place confirms nothing.
                     let drawn = host.read(cx).view.review_digest.clone();
+                    // Spec 110 I2 (B29): on SignThis, the request this press
+                    // hands over is the one Elume is asked about (for an
+                    // account signed in to it), beside the hand-off.
+                    let elume_arm = host
+                        .read(cx)
+                        .handoff()
+                        .filter(|handoff| handoff.signthis)
+                        .map(|_| {
+                            let host = host.read(cx);
+                            (host.address().to_owned(), host.trusted_signer())
+                        });
+                    if let Some((address, channel)) = elume_arm.clone() {
+                        actions.elume_explain = Some(Box::new(
+                            move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {
+                                // Spec 110 I3: the first ask on this account
+                                // signs it in, now (SignThis opens).
+                                crate::executor::elume::sign_in_in_background(
+                                    address.clone(),
+                                    Arc::clone(&channel),
+                                );
+                            },
+                        ));
+                    }
                     actions.advance = Some(Box::new(
                         move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                            if let Some((address, channel)) = &elume_arm {
+                                channel.arm_elume(address);
+                            }
                             if let Some(operation) = crate::agent::transfers::current(cx) {
                                 crate::agent::invoke_person(
                                     Action::SubmitTransfer {
@@ -13228,12 +13284,14 @@ impl WalletPage {
         let on = crate::executor::preferences::refuse_blind_signing();
         let recovery = self.recovery_mode_row(theme, window, cx);
         let extension = self.extension_row(theme, cx);
+        let elume = self.elume_row(theme, cx);
         div()
             .flex()
             .flex_col()
             .gap(px(16.))
             .child(recovery)
             .children(extension)
+            .children(elume)
             .child(crate::settings::components::toggle_row(
                 "settings-refuse-blind",
                 theme,
@@ -13449,6 +13507,156 @@ impl WalletPage {
             );
         }
         Some(column)
+    }
+
+    /// Spec 110 I3 (B34): the form's one Elume line for `live` — the account
+    /// the sheet is for and the screen's channel — or, on the gallery's
+    /// mock (`mock`), the pinned state (`VELA_ELUME`). `None`: nothing of
+    /// Elume on the form (signed in and said once already, or no host the
+    /// core takes).
+    fn elume_form_view(
+        &self,
+        live: Option<&(String, Arc<crate::executor::trusted_signer::Channel>)>,
+        mock: bool,
+    ) -> Option<crate::signing::elume::FormView> {
+        let words = crate::signing::elume::Words::resolve(&self.loc);
+        match live {
+            Some((address, channel)) => {
+                crate::executor::elume::site()?;
+                crate::signing::elume::form_view(
+                    &words,
+                    crate::executor::elume::signed_in(address),
+                    &channel.elume(),
+                )
+            }
+            None if mock => {
+                let (state, signed_in) = crate::gallery::elume_pin()?;
+                crate::signing::elume::form_view(&words, signed_in, &state)
+            }
+            None => None,
+        }
+    }
+
+    /// [`Self::elume_form_view`], drawn, its offer bound: the press signs
+    /// the account in to Elume, on the screen's channel (SignThis opens).
+    fn elume_form_line(
+        &self,
+        theme: &Theme,
+        live: Option<(String, Arc<crate::executor::trusted_signer::Channel>)>,
+        mock: bool,
+    ) -> Option<Div> {
+        let view = self.elume_form_view(live.as_ref(), mock && live.is_none())?;
+        let on_explain: signing_trusted_signer::Click = match live {
+            Some((address, channel)) => Box::new(
+                move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {
+                    crate::executor::elume::sign_in_in_background(
+                        address.clone(),
+                        Arc::clone(&channel),
+                    );
+                },
+            ),
+            None => Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {}),
+        };
+        Some(crate::signing::elume::form_line(
+            theme,
+            &view,
+            Some(on_explain),
+        ))
+    }
+
+    /// Spec 110 I3 (B39): the active account's Elume row — only once it is
+    /// signed in (or was just disconnected here): the plan and points Elume
+    /// reports (read at most once a minute), "Manage on Elume", Disconnect.
+    /// Signing in is not offered here: it happens where the explanation is
+    /// asked for.
+    fn elume_row(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+        let words = crate::signing::elume::Words::resolve(&self.loc);
+        // `VELA_ELUME_ROW` (developer builds): the row pinned, for a shot.
+        if let Some((summary, signed_in)) = crate::gallery::elume_row_pin(&words) {
+            let none = || {
+                Some(
+                    Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {})
+                        as signing_trusted_signer::Click,
+                )
+            };
+            return Some(crate::signing::elume::settings_row(
+                theme,
+                &words,
+                summary,
+                crate::signing::elume::RowActions {
+                    on_manage: signed_in.then(none).flatten(),
+                    on_disconnect: signed_in.then(none).flatten(),
+                },
+                false,
+            ));
+        }
+        self.identity.as_ref()?;
+        crate::executor::elume::site()?;
+        let address = self.identity().address.to_string();
+        let signed_in = crate::executor::elume::signed_in(&address);
+        let disconnected = crate::executor::elume::just_disconnected(&address);
+        if !signed_in && !disconnected {
+            return None;
+        }
+        if signed_in && crate::executor::elume::account_read_due(&address) {
+            let reading = address.clone();
+            cx.spawn(async move |page, cx| {
+                cx.background_executor()
+                    .spawn(async move { crate::executor::elume::read_account(&reading) })
+                    .await;
+                page.update(cx, |_, cx| cx.notify()).ok();
+            })
+            .detach();
+        }
+        let account = crate::executor::elume::account_view(&address);
+        let summary = crate::signing::elume::settings_summary(
+            &words,
+            signed_in,
+            disconnected,
+            account.as_ref(),
+        );
+        let on_manage = crate::executor::elume::account_page()
+            .filter(|_| signed_in)
+            .map(|url| {
+                Box::new(
+                    move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                        crate::executor::opener::open(&url, cx);
+                    },
+                ) as signing_trusted_signer::Click
+            });
+        let busy = self.elume_disconnecting;
+        let on_disconnect = signed_in.then(|| {
+            let address = address.clone();
+            Box::new(cx.listener(move |page, _: &gpui::ClickEvent, _, cx| {
+                if page.elume_disconnecting {
+                    return;
+                }
+                page.elume_disconnecting = true;
+                let leaving = address.clone();
+                cx.spawn(async move |page, cx| {
+                    cx.background_executor()
+                        .spawn(async move { crate::executor::elume::disconnect(&leaving) })
+                        .await;
+                    page.update(cx, |page, cx| {
+                        page.elume_disconnecting = false;
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+                cx.notify();
+            })) as signing_trusted_signer::Click
+        });
+        Some(crate::signing::elume::settings_row(
+            theme,
+            &words,
+            summary,
+            crate::signing::elume::RowActions {
+                on_manage,
+                on_disconnect,
+            },
+            busy,
+        ))
     }
 
     /// "Turn on": the typed rpId, as the core writes it, or the sentence that
@@ -20508,6 +20716,22 @@ impl WalletPage {
                     }
                 }
             }
+            // Spec 110 I3 (B34): under the button, at most one quiet line —
+            // the offer to sign in to Elume, or once that Elume explains the
+            // request when SignThis opens. Only once SignThis can be opened:
+            // the sign-in is a SignThis signature.
+            #[cfg(not(target_os = "linux"))]
+            let elume_form = if card.signthis && card.opens {
+                let live = self.signing_host.as_ref().map(|host| {
+                    let host = host.read(cx);
+                    (host.account().to_owned(), host.trusted_signer())
+                });
+                self.elume_form_line(theme, live, mock)
+            } else {
+                None
+            };
+            #[cfg(target_os = "linux")]
+            let elume_form: Option<Div> = None;
             let column = div()
                 .flex()
                 .flex_col()
@@ -20547,7 +20771,8 @@ impl WalletPage {
                             gpui::transparent_black()
                         })
                         .child(crate::ui::prose(note))
-                }));
+                }))
+                .children(elume_form);
             return (column, None);
         }
         // The wallet's own request draws no header — and no gap where it was:

@@ -108,6 +108,8 @@ fun SignThisCardSheet(
     onAnswer: (Boolean) -> Unit,
     onReopen: () -> Unit,
     onUse: (SignThisWay) -> Unit = {},
+    /** Spec 110 I2: what Elume says of a signature's request on its wait (the send's). */
+    elume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
 ) {
     VelaModalSheet(
         onDismissRequest = { onAnswer(false) },
@@ -115,7 +117,7 @@ fun SignThisCardSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dismissible = false,
     ) {
-        SignThisCard(card, gate, strings, onAnswer, onReopen, onUse = onUse)
+        SignThisCard(card, gate, strings, onAnswer, onReopen, onUse = onUse, elume = elume)
     }
 }
 
@@ -128,6 +130,7 @@ fun SignThisCard(
     onReopen: () -> Unit,
     modifier: Modifier = Modifier,
     onUse: (SignThisWay) -> Unit = {},
+    elume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
 ) {
     val colors = VelaTheme.colors
     val waiting = card.stage == SignThisSigner.Card.Stage.Waiting
@@ -176,6 +179,8 @@ fun SignThisCard(
                 QuietLine(strings.t(USE_COMPUTER), "signthis.card.useComputer") { onUse(SignThisWay.Camera) }
             }
             SignThisSigner.Card.Stage.Waiting -> {
+                // Spec 110 I2: read here on coming back from SignThis's tab; it holds nothing.
+                elume?.let { app.getvela.wallet.feature.elume.ElumeBlock(it, Modifier.testTag("elume.status")) }
                 VelaSecondaryButton(strings.t("componentsUi.signing.signthis.ceremonyOpen"), onReopen, Modifier.fillMaxWidth().testTag("signthis.card.reopen"))
                 VelaSecondaryButton(strings.t("common.cancel"), { onAnswer(false) }, Modifier.fillMaxWidth().testTag("signthis.card.cancel"))
                 QuietLine(strings.t(USE_COMPUTER), "signthis.card.useComputer") { onUse(SignThisWay.Camera) }

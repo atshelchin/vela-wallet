@@ -106,16 +106,19 @@ fun FlowHost(
      * place. `null`: not SignThis.
      */
     sendSignThis: app.getvela.wallet.feature.signing.signthis.SignThisGateModel? = null,
+    /** Spec 110 I2, I3: the send confirm's Elume line, and its offer. */
+    sendElume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
+    onSendElumeExplain: () -> Unit = {},
 ) {
     if (model.textScale != 1f) {
         val density = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density.density, density.fontScale * model.textScale),
         ) {
-            FlowHostContent(model, modifier, onBack, onNavigate, onOpen, onOpenUrl, onSendToken, onReceiveToken, onReceiveNetwork, selected, send, addToken, onSaveImage, onDeleteTx, onSheetClosed = onSheetClosed, onLoadRequest = onLoadRequest, onIncludeNetwork = onIncludeNetwork, sendHandoff = sendHandoff, sendSignThis = sendSignThis)
+            FlowHostContent(model, modifier, onBack, onNavigate, onOpen, onOpenUrl, onSendToken, onReceiveToken, onReceiveNetwork, selected, send, addToken, onSaveImage, onDeleteTx, onSheetClosed = onSheetClosed, onLoadRequest = onLoadRequest, onIncludeNetwork = onIncludeNetwork, sendHandoff = sendHandoff, sendSignThis = sendSignThis, sendElume = sendElume, onSendElumeExplain = onSendElumeExplain)
         }
     } else {
-        FlowHostContent(model, modifier, onBack, onNavigate, onOpen, onOpenUrl, onSendToken, onReceiveToken, onReceiveNetwork, selected, send, addToken, onSaveImage, onDeleteTx, onSheetClosed = onSheetClosed, onLoadRequest = onLoadRequest, onIncludeNetwork = onIncludeNetwork, sendHandoff = sendHandoff, sendSignThis = sendSignThis)
+        FlowHostContent(model, modifier, onBack, onNavigate, onOpen, onOpenUrl, onSendToken, onReceiveToken, onReceiveNetwork, selected, send, addToken, onSaveImage, onDeleteTx, onSheetClosed = onSheetClosed, onLoadRequest = onLoadRequest, onIncludeNetwork = onIncludeNetwork, sendHandoff = sendHandoff, sendSignThis = sendSignThis, sendElume = sendElume, onSendElumeExplain = onSendElumeExplain)
     }
 }
 
@@ -167,6 +170,8 @@ private fun FlowHostContent(
     onIncludeNetwork: ((Boolean) -> Unit)? = null,
     sendHandoff: SendHandoff? = null,
     sendSignThis: app.getvela.wallet.feature.signing.signthis.SignThisGateModel? = null,
+    sendElume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
+    onSendElumeExplain: () -> Unit = {},
 ) {
     Box(modifier = modifier.fillMaxSize().background(VelaTheme.colors.bgBase)) {
         when (val base = model.base) {
@@ -296,6 +301,8 @@ private fun FlowHostContent(
                     onReport = { send?.onRelayReport?.invoke() },
                     handoff = sendHandoff,
                     signthis = sendSignThis,
+                    elume = sendElume,
+                    onElumeExplain = onSendElumeExplain,
                     // The fee line over a failure: the form row's own tap (PR 2 polish).
                     onFee = { onNavigate(FlowStep.FeeToken) },
                     onRecipientCheckRetry = { send?.onRecipientCheckRetry?.invoke() },

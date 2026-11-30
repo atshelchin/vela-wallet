@@ -1585,6 +1585,13 @@ impl SendHost {
         self.ctx.recovery_rp_id.clone()
     }
 
+    /// The account this journey sends from (spec 110 I3: whose Elume sign-in
+    /// the confirm offers).
+    #[must_use]
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
     /// Something on the Trusted Signer's channel changed: hand the browser the
     /// page if a ceremony asked for it, and redraw.
     fn trusted_signer_changed(&mut self, cx: &mut Context<Self>) {

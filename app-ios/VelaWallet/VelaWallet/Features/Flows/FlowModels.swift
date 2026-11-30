@@ -983,6 +983,9 @@ struct SendConfirmModel {
     /// Spec 110: the wallet's own send goes to SignThis — the CTA opens it,
     /// and a check that did not pass is said in its place.
     var signthisGate: SignThisGateModel? = nil
+    /// Spec 110 I2: the one quiet Elume line under the button (the offer to
+    /// sign in, or that Elume explains it when SignThis opens).
+    var elume: ElumeBlockModel? = nil
     /// PR 2 §3: the confirm is held while this account's previous
     /// transaction on this network is in flight — the core's one line, drawn
     /// under the held CTA for as long as it holds, whatever the fee says.
@@ -1033,6 +1036,8 @@ struct SendReceiptModel {
     /// A split: "N recipients", then every one of them (web spec 038 #D2).
     var breakdownTitle: String?
     var breakdown: [BreakdownRowModel] = []
+    /// Spec 110 I2: what Elume says of the send SignThis signed.
+    var elume: ElumeBlockModel? = nil
 }
 
 /// The core's landing pace (`tx_tracker::LandingPace`, spec 099 R6): the

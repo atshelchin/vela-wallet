@@ -110,9 +110,170 @@ struct SignThisGalleryScreen: View {
             }
             .padding(Tokens.Layout.screenPaddingX)
             .padding(.top, Tokens.Space.s32)
+        case let board where board.hasPrefix("elume-"):
+            elumeBoard
         default:
             SigningSheet(model: sheetModel)
         }
+    }
+
+    // MARK: - Elume (spec 110 I2, I3)
+
+    /// The block's words in the board's language: Elume writes in English
+    /// and Simplified Chinese. Sample text, nothing Elume said.
+    private var elumeSample: (plain: String, lines: [String]) {
+        if loc.resolvedLanguage.hasPrefix("zh") {
+            return ("这笔交易从你的账户向 0xab…abab 转出 25 USDC，网络费用由你的账户支付。",
+                    ["接收地址此前没有和这个账户往来过。", "模拟显示余额变化与请求一致。"])
+        }
+        return ("This sends 25 USDC from your account to 0xab…abab; your account pays the network fee.",
+                ["The recipient has not received from this account before.",
+                 "The simulation shows the balance change the request describes."])
+    }
+
+    private var elumeOutcome: ElumeOutcome? {
+        let sample = elumeSample
+        let handoff = "https://elume.dev/inspect#r=board"
+        switch state {
+        case "elume-shown", "elume-shown-more", "elume-ending", "elume-send-receipt", "elume-code", "elume-code-sheet":
+            return .shown(plain: ElumeLine(text: sample.plain, grade: .simulation),
+                          lines: [ElumeLine(text: sample.lines[0], grade: .fact),
+                                  ElumeLine(text: sample.lines[1], grade: .inference)],
+                          warnings: 0, handoff: handoff)
+        case "elume-watch":
+            return .shown(plain: ElumeLine(text: sample.plain, grade: .simulation),
+                          lines: [ElumeLine(text: sample.lines[0], grade: .claim)], warnings: 1, handoff: handoff)
+        case "elume-payment": return .payment(reason: "no_plan", handoff: handoff)
+        case "elume-no-points": return .payment(reason: "no_points", handoff: handoff)
+        case "elume-signed-out": return .signIn(handoff: handoff)
+        case "elume-nothing": return .nothing(handoff: handoff)
+        default: return nil
+        }
+    }
+
+    private func elumeModel(_ surface: ElumeBlockModel.Surface) -> ElumeBlockModel? {
+        let signedIn = !["elume-offer", "elume-signing-in", "elume-failed", "elume-send"].contains(state)
+        return ElumeBlockModel.of(
+            .init(surface: surface, account: "0xboard", signedIn: signedIn,
+                  signingIn: state == "elume-signing-in", failed: state == "elume-failed",
+                  justSignedIn: state == "elume-armed",
+                  waiting: state == "elume-waiting" || state == "elume-code-waiting", outcome: elumeOutcome),
+            ElumeWords.of(loc)
+        )
+    }
+
+    /// A link of the board's own: one credential, live for ninety days, and an
+    /// Elume that answers the plan — the row is drawn by its production view.
+    private static let boardLink: ElumeLink = {
+        let link = ElumeLink(vault: MemoryTokenVault(), shelf: VelaStore(defaults: UserDefaults(suiteName: "vela.elume.board") ?? .standard))
+        let now = UInt64(Date().timeIntervalSince1970 * 1000)
+        let credential = CoreJSON.string([
+            "site": elumeDefaultSite(), "address": "0x00000000000000000000000000000000000000b0",
+            "client_id": "cl_board", "client_token": "elume_ct_board", "installation": "board-installation-0000",
+            "expires_at_ms": now + 90 * 24 * 3600 * 1000,
+        ])
+        link.adoptForBoard(credential)
+        link.transport = { _ in
+            (200, CoreJSON.string([
+                "address": "0x00000000000000000000000000000000000000b0",
+                "membership": ["active": true, "tier": "pro", "level": 1, "end": 1_797_757_045],
+                "points": ["left": 299, "plan": ["left": 299, "used": 1, "quota": 300, "ends": 1_797_757_045],
+                           "pack": 0, "frozen": 0],
+                "purchase": NSNull(), "billing": "sandbox", "pending": false,
+            ]))
+        }
+        return link
+    }()
+
+    @ViewBuilder
+    private var elumeBoard: some View {
+        switch state {
+        case "elume-send":
+            FlowHost(model: elumeSendModel, sendCtaDisabled: false)
+        case "elume-send-receipt":
+            FlowHost(model: elumeReceiptModel)
+        case "elume-code", "elume-code-waiting", "elume-code-open":
+            SignThisCodeScreen(loc: loc, model: elumeCodeModel, actions: SignThisByHandActions())
+                .onAppear {
+                    ElumeExplain.shared.setForBoard(requestId: "board", waiting: state == "elume-code-waiting",
+                                                    outcome: elumeOutcome)
+                }
+        case "elume-settings":
+            VStack(alignment: .leading, spacing: Tokens.Space.s16) {
+                ElumeSettingsRow(address: "0x00000000000000000000000000000000000000b0", loc: loc, link: Self.boardLink)
+                Spacer()
+            }
+            .padding(Tokens.Layout.screenPaddingX)
+        case "elume-code-sheet":
+            SignThisCodeScreen(loc: loc, model: elumeCodeModel, actions: SignThisByHandActions())
+                .sheet(isPresented: .constant(true)) {
+                    ScrollView {
+                        if let block = elumeModel(.result) {
+                            ElumeBlockView(model: block).padding(Tokens.Layout.screenPaddingX)
+                        }
+                    }
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                }
+        case "elume-ending":
+            SigningSheet(model: elumeEndingModel, elume: elumeModel(.result))
+        default:
+            SigningSheet(model: elumeSheetModel, elume: elumeModel(state == "elume-waiting" ? .status : .form))
+                .environment(\.elumeMoreOpen, state == "elume-shown-more")
+        }
+    }
+
+    private var elumeSheetModel: SigningModel {
+        var model = sheetModel
+        if state == "elume-waiting" {
+            model = SigningModel(
+                id: model.id, dapp: model.dapp, network: model.network,
+                blocks: [.sentence(text: loc.t("componentsUi.signing.signthis.waiting"), tone: .caution)] + model.blocks,
+                tech: model.tech, techOpen: false, fee: model.fee, signer: model.signer,
+                confirm: (action: model.confirm?.action ?? "", enabled: false), panelTitle: model.panelTitle
+            )
+            model.closeLabel = loc.t("onboarding.common.close")
+            model.signthis = true
+            model.signthisGate = gate
+            model.confirmAsButton = true
+            model.confirmButtonLabel = gate.open
+            model.signthisAlternative = loc.t(SignThisSigner.useComputerKey)
+        }
+        return model
+    }
+
+    private var elumeEndingModel: SigningModel {
+        var model = sheetModel
+        if case .sendReceipt(let receipt) = WalletFlowFixtures.build(.sd4c, loc: loc).base {
+            model.receipt = receipt
+        }
+        return model
+    }
+
+    private var elumeSendModel: FlowScreenModel {
+        var model = WalletFlowFixtures.build(.sd3, loc: loc)
+        if case .sendConfirm(var confirm) = model.base {
+            confirm.signthisGate = gate
+            confirm.cta = loc.t("componentsUi.signing.signthis.open")
+            confirm.elume = elumeModel(.form)
+            model.base = .sendConfirm(confirm)
+        }
+        return model
+    }
+
+    private var elumeReceiptModel: FlowScreenModel {
+        var model = WalletFlowFixtures.build(.sd4c, loc: loc)
+        if case .sendReceipt(var receipt) = model.base {
+            receipt.elume = elumeModel(.result)
+            model.base = .sendReceipt(receipt)
+        }
+        return model
+    }
+
+    private var elumeCodeModel: SignThisCardModel {
+        let model = handModel(.showCode)
+        model.forSignature = true
+        return model
     }
 
     // MARK: - The check

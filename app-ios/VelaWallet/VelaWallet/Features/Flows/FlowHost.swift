@@ -503,6 +503,11 @@ struct FlowHost: View {
                         if let held = m.heldNote {
                             HeldConfirmNote(text: held)
                         }
+                        // Spec 110 I2: at most one quiet line — the offer to
+                        // sign in to Elume, or that it explains the send.
+                        if let elume = m.elume {
+                            ElumeBlockView(model: elume)
+                        }
                     }
                     // Spec 110: the page's check starts when the confirm opens
                     // (a passed one younger than a minute is reused, B13).
@@ -517,6 +522,12 @@ struct FlowHost: View {
                 // answer that. `SendLive` only sets the label once there IS a
                 // transaction hash, so the button is absent until it can work.
                 SendReceiptBody(model: m, onExplorer: { onExplorer?() })
+                // Spec 110 I2: Elume's words for the send SignThis signed.
+                if let elume = m.elume {
+                    ElumeBlockView(model: elume)
+                        .padding(.top, Tokens.Space.s8)
+                        .padding(.bottom, Tokens.Space.s16)
+                }
             } footer: {
                 FlowFooter {
                     // Nothing left the account: the way on, above the way out

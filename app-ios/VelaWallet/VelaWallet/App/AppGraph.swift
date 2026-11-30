@@ -222,6 +222,20 @@ final class AppGraph {
         // Spec 110: a SignThis wait's quiet "Use a computer instead", from
         // the signing sheet.
         SignThisWayDoor.use = { [weak signThis] way in signThis?.use(way) }
+        // Spec 110 I2, I3: Elume. The sign-in is a message the account signs
+        // through SignThis, routed like every signature; each signature
+        // request the core builds is offered to the explanation, which asks
+        // only when the sheet's press armed it for that account.
+        ElumeLink.shared.signer = { [weak spine] account, chainId, method, params, digest in
+            guard let spine else { throw CancellationError() }
+            return try await spine.signElume(
+                account: account, chainId: chainId, method: method, paramsJson: params, digest: digest
+            )
+        }
+        SignThisSigner.handed = { account, request in
+            ElumeExplain.shared.handed(account: account, request: request)
+        }
+        ElumeExplain.shared.locale = { [loc] in loc.resolvedLanguage }
         spine.recoveryAuthenticator = RecoveryAuthenticator(loc: loc)
         SignThisRecoveryDoor.open = { [loc] in RecoveryModePresenter.present(loc: loc) }
         SignThisChecks.shared.otherHostAnswered = { [pool] in

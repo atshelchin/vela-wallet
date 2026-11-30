@@ -689,6 +689,7 @@ pub fn waiting_card(
         quiet,
         on_link,
         on_paste,
+        elume,
     } = ways;
     // Spec 110: a quiet native wait — the direct link, as the person's
     // choice (only when the request fits an address).
@@ -808,6 +809,10 @@ pub fn waiting_card(
             },
         ))
         .children(key)
+        // Spec 110 I2 (B29, B34): what Elume says of the request SignThis
+        // has now — here, beside SignThis's window. It holds nothing: the
+        // buttons under it are the wait's own.
+        .children(elume)
         .child(
             div()
                 .w_full()
@@ -898,6 +903,9 @@ pub fn wait_card(
         on_paste: channel
             .paste_offered()
             .then(|| click(Channel::paste_instead)),
+        // Spec 110 I2: Elume's words, for a request the sheet's press armed.
+        elume: crate::signing::elume::block_for(theme, loc, channel)
+            .map(gpui::IntoElement::into_any_element),
     };
     let (reopen, cancel) = (Arc::clone(channel), Arc::clone(channel));
     waiting_card(
@@ -925,6 +933,9 @@ pub struct SignThisWays {
     pub quiet: bool,
     pub on_link: Option<Click>,
     pub on_paste: Option<Click>,
+    /// Spec 110 I2: Elume's block (`signing::elume::block`), drawn under the
+    /// card's words and above its buttons.
+    pub elume: Option<gpui::AnyElement>,
 }
 
 /// What the paste card's buttons do.

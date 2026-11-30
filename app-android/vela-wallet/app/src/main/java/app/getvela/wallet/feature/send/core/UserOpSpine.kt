@@ -444,6 +444,38 @@ class UserOpSpine(
         }
     }
 
+    /**
+     * Spec 110 I3: the sign-in to Elume — the core's `personal_sign` of its
+     * EIP-4361 message ([paramsJson]: the text's UTF-8 as hex, the account),
+     * by [account] on Elume's chain [chainId] (which need not be one of the
+     * wallet's networks), over exactly [digest] (the account's `SafeMessage`
+     * hash, the core's). Asked by the wallet itself — no site — and signed
+     * like any message, through SignThis (I1). Refused for an account whose
+     * route is not SignThis (Recovery mode, a custom domain's page): Elume is
+     * not applied there. Returns the accepted answer and the account's
+     * founding keys, which the core's ERC-6492 envelope is made from.
+     */
+    suspend fun signForElume(account: String, chainId: Int, digest: ByteArray, paramsJson: String): Pair<Assertion, List<WalletKeyRecord>> {
+        val keys = accounts.keysOf(account)
+        val pinned = keys.firstOrNull() ?: other("No passkey credential for this account")
+        if (venueFor(account, ELUME_METHOD) !is SigningRoute.SignThis) {
+            throw Refused(Failure.PageFailed(app.getvela.wallet.feature.signing.core.PageFailure.NotOpened))
+        }
+        val assertion = ceremony(digest, chainId, account, pinned, keys, ELUME_METHOD) { labels, allowed, keyRoute ->
+            SpineAsk(
+                TrustedSignerInput(
+                    method = ELUME_METHOD, paramsJson = paramsJson, origin = "",
+                    originSeenByBrowser = false,
+                    chainId = chainId.toUInt(), chainName = labels.chainName, nativeSymbol = labels.nativeSymbol,
+                    account = account, accountName = labels.accountName,
+                    credentialIdsHex = allowed.map { it.credentialId }, keyRouteJson = keyRoute, calls = emptyList(),
+                ),
+                null,
+            )
+        }
+        return assertion to keys
+    }
+
     /** The displayed fee, signed verbatim. */
     data class Quoted(val amount: String, val recipient: String, val tier: FeeTier? = null)
 
@@ -586,6 +618,9 @@ class UserOpSpine(
 
         /** A multisig member's approval (vela-core's `vela_multisigApprove`). */
         const val MULTISIG_APPROVE_METHOD = "vela_multisigApprove"
+
+        /** Spec 110 I3: the sign-in to Elume is a message (the core's `personal_sign`). */
+        const val ELUME_METHOD = "personal_sign"
 
         /**
          * The JVM unit tests (debug builds only): never true on a device,

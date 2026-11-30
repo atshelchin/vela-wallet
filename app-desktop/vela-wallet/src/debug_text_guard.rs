@@ -77,6 +77,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the developer script's log (dev_script::note)",
     ),
     (
+        "wallet/page/multisig.rs",
+        "elume_state signed_in",
+        "the developer script's log (dev_script::note)",
+    ),
+    (
         "wallet/page.rs",
         "\"{:?}{:?}{:?}\"",
         "panel_subject(): the scroll's subject key, compared, never drawn",

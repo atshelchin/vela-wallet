@@ -287,6 +287,10 @@ data class SettingsActions(
     val onDebugModeRevealed: () -> Unit = {},
     /** Spec 091: the revealed debug-mode switch, turned. */
     val onDebugMode: (on: Boolean) -> Unit = {},
+    /** Spec 110 I3: the Elume row's "Manage on Elume" (Elume's own page). */
+    val onElumeManage: () -> Unit = {},
+    /** Spec 110 I3: the Elume row's Disconnect — forgotten here first, then Elume is asked. */
+    val onElumeDisconnect: () -> Unit = {},
     /**
      * r14-1 parity (§21): Switch account's multisig part — every multisig
      * here, Create multisig and Add multisig, as the header's switcher draws
@@ -521,6 +525,8 @@ fun SettingsRoute(
             }
         },
         onDebugMode = actions.onDebugMode,
+        onElumeManage = actions.onElumeManage,
+        onElumeDisconnect = actions.onElumeDisconnect,
     )
     // Above the tab bar and the system navigation bar — never under them
     // (device pass: at the largest size the notice sat half behind both).
@@ -661,6 +667,8 @@ fun SettingsScreen(
     onVersionTap: () -> Unit = {},
     /** Spec 091: About's debug-mode switch, turned. */
     onDebugMode: (Boolean) -> Unit = {},
+    onElumeManage: () -> Unit = {},
+    onElumeDisconnect: () -> Unit = {},
 ) {
     val colors = VelaTheme.colors
 
@@ -736,6 +744,8 @@ fun SettingsScreen(
                             onSegment = onSegment,
                             onTextScale = onTextScale,
                             onSwitch = onSwitch,
+                            onElumeManage = onElumeManage,
+                            onElumeDisconnect = onElumeDisconnect,
                         )
                     }
                     else -> {
@@ -889,6 +899,8 @@ private fun SettingsHomeBody(
     onSegment: (String, String) -> Unit = { _, _ -> },
     onTextScale: (Int) -> Unit = {},
     onSwitch: (String, Boolean) -> Unit = { _, _ -> },
+    onElumeManage: () -> Unit = {},
+    onElumeDisconnect: () -> Unit = {},
 ) {
     VelaAccountRow(model.account) { onOpenOverlay(SettingsOverlay.Accounts) }
 
@@ -897,6 +909,8 @@ private fun SettingsHomeBody(
     // Spec 102: where this account's transactions and messages are reviewed
     // and signed — the account's own setting, beside its keys.
     model.venue?.let { venue -> VelaSettingsRow(row = venue.row, divider = false, onClick = onRow) }
+    // Spec 110 I3, B39: the account's Elume row, once it is signed in.
+    model.elume?.let { row -> app.getvela.wallet.feature.elume.ElumeSettingsRow(row, onManage = onElumeManage, onDisconnect = onElumeDisconnect) }
 
     model.sections.forEach { section ->
         if (section.label != null) {

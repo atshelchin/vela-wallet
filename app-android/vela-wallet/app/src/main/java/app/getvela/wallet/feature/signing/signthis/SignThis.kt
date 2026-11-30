@@ -512,6 +512,13 @@ class SignThisSigner(
     private val clock: () -> Long = System::currentTimeMillis,
     /** A debug harness's: continue a ceremony's card without a tap, and leave the page to a desktop browser. */
     private val probe: () -> Probe = { Probe.None },
+    /**
+     * Spec 110 I2: the request the core just built for [account]'s signature
+     * (its exact bytes), about to be handed over — what Elume is asked about
+     * when the press armed it. Told, never awaited: it returns at once and
+     * holds nothing back.
+     */
+    private val handed: (account: String?, request: String) -> Unit = { _, _ -> },
 ) : SignThisPort {
 
     enum class Probe { None, AutoContinue, AutoContinueNoBrowser, Camera }
@@ -531,6 +538,11 @@ class SignThisSigner(
         val said: String? = null,
         /** [Stage.Paste]: the request was copied. */
         val copied: Boolean = false,
+        /**
+         * A signature's request's `expect` (lowercase), while it is handed
+         * over: what an explanation of it is drawn beside (spec 110 I2).
+         */
+        val expect: String? = null,
     ) {
         enum class Stage {
             /** A ceremony's line and "Continue in SignThis". */
@@ -674,6 +686,7 @@ class SignThisSigner(
         keys: List<WalletKeyRecord>,
         channel: String,
     ): SignThisSigned = signature(
+        account = input.account,
         channel = channel,
         build = { id, ch -> signthisSignatureRequest(input, draft, id, digest, ch) },
         accept = { kept, answer -> signthisAccept(kept, answer, keys, digest) },
@@ -685,6 +698,7 @@ class SignThisSigner(
         keys: List<WalletKeyRecord>,
         channel: String,
     ): SignThisSigned = signature(
+        account = null,
         channel = channel,
         build = { id, ch -> signthisApprovalRequest(input, id, digest, ch) },
         accept = { kept, answer -> signthisAccept(kept, answer, keys, digest) },
@@ -697,6 +711,7 @@ class SignThisSigner(
      * wait builds a NEW request with its own id; nothing else moves one.
      */
     private suspend fun signature(
+        account: String?,
         channel: String,
         build: (ByteArray, String) -> SignThisKept,
         accept: (SignThisKept, String) -> SignThisOutcome,
@@ -711,7 +726,10 @@ class SignThisSigner(
                     SignThisDebug.log("no request built: ${error.message}")
                     return failed(SignThisEnd.Unavailable)
                 }
-                when (val handed = handOver(kept, way, Card(Card.Stage.Waiting, WAITING, forSignature = true), deadline)) {
+                // Spec 110 I2: beside the hand-off, never before it, never holding it.
+                runCatching { handed(account, kept.request) }
+                val expect = app.getvela.wallet.feature.elume.ElumeExplain.expectOf(kept.request)
+                when (val handed = handOver(kept, way, Card(Card.Stage.Waiting, WAITING, forSignature = true, expect = expect), deadline)) {
                     is Handed.Switch -> way = handed.to
                     is Handed.Ended -> return failed(handed.end)
                     is Handed.Answer -> return when (val outcome = accept(kept, handed.answer)) {
@@ -908,7 +926,8 @@ class SignThisSigner(
             else -> return Handed.Ended(SignThisEnd.Unavailable)
         }
         val w = Wait(kept.id).also { wait = it }
-        _state.value = Card(Card.Stage.ShowCode, CODE_TITLE, forSignature, code = code)
+        val expect = if (forSignature) app.getvela.wallet.feature.elume.ElumeExplain.expectOf(kept.request) else null
+        _state.value = Card(Card.Stage.ShowCode, CODE_TITLE, forSignature, code = code, expect = expect)
         SignThisDebug.log("request ${kept.kind} shown as a code (${kept.request.length} bytes)")
         try {
             return awaitHand(w, deadline)

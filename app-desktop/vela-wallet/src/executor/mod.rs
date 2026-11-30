@@ -48,6 +48,8 @@ pub mod custom_tokens;
 pub mod dapp_browser;
 pub mod device_storage;
 pub mod display_currency;
+/// Spec 110 I2, I3: signing in to Elume, and its explanation of a request.
+pub mod elume;
 pub mod explore_sites;
 pub mod fee;
 pub mod fee_signals;

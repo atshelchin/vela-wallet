@@ -146,6 +146,9 @@ pub struct SignContext {
     pub site: Option<String>,
     /// The account's name, for the Trusted Signer's page.
     pub account_name: Option<String>,
+    /// The account this request is for, as stored (spec 110 I3: Elume's
+    /// account is the address, and each account signs in for itself).
+    pub account: String,
     /// The Trusted Signer (spec 071): whether THIS request goes to it, and its
     /// waiting sheet. Shared, because the context is cloned into the executor
     /// when the request opens and the host points it at the page afterwards.
@@ -301,6 +304,7 @@ impl SignContext {
             abandoned: Arc::new(AtomicBool::new(false)),
             site: None,
             account_name: send.account_name,
+            account: account.address.clone(),
             trusted_signer: send.trusted_signer,
             approved_at_ms: None,
             asker_gone: Arc::new(AtomicBool::new(false)),

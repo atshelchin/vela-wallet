@@ -756,6 +756,18 @@ fn exchange<T>(
             Ok(request) => route.apply(request),
             Err(error) => return Err(not_built(channel, &error)),
         };
+        // Spec 110 I2 (B29): the request the sheet's press hands to SignThis
+        // is the one Elume is asked about — beside the hand-off, on a thread
+        // of its own, which nothing here waits for. Only the first: a request
+        // the person moves to another route has the same challenge.
+        if let Some((account, generation)) = channel.take_elume_arm() {
+            crate::executor::elume::explain_handed(
+                &channel.elume_slot(),
+                generation,
+                &account,
+                &request.bytes,
+            );
+        }
         let outcome = match hand_over(&request, channel, deadline, route) {
             Ok(Handed::Answer(answer)) => {
                 accept(&request, &answer).map_err(|error| refusal_of(&error, request.channel))

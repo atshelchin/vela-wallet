@@ -1181,6 +1181,9 @@ fun TrustedSignerWaiting(
         if (model.hint.isNotBlank()) {
             Text(model.hint, color = colors.fgMuted, fontFamily = VelaFontFamily, fontSize = VelaTextSize.sm)
         }
+        // Spec 110 I2: what Elume says of the request SignThis has — read
+        // here on coming back from SignThis's tab; it holds nothing.
+        model.elume?.let { elume -> app.getvela.wallet.feature.elume.ElumeBlock(elume, Modifier.testTag("elume.status")) }
         app.getvela.wallet.core.designsystem.components.VelaPrimaryButton(model.reopen, onReopen, Modifier.fillMaxWidth())
         app.getvela.wallet.core.designsystem.components.VelaSecondaryButton(model.cancel, onCancel, Modifier.fillMaxWidth())
         // Spec 110: a SignThis wait's way out, offered last.

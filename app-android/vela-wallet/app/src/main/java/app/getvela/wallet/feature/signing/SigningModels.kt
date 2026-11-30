@@ -593,6 +593,12 @@ data class TrustedSignerWaitModel(
     val key: KeyRowModel? = null,
     /** Spec 110: SignThis's quiet "Use a computer instead"; `null` for the Trusted Signer's page. */
     val alternative: String? = null,
+    /**
+     * Spec 110 I2: what Elume says of the request SignThis has now — drawn
+     * here, where the person sees it on coming back from SignThis's tab. It
+     * holds nothing. `null`: nothing to draw.
+     */
+    val elume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
 )
 
 @Immutable
@@ -708,6 +714,13 @@ data class SigningScreenModel(
      * said in the button's place, with "Try again". `null`: not SignThis.
      */
     val signthisGate: app.getvela.wallet.feature.signing.signthis.SignThisGateModel? = null,
+    /**
+     * Spec 110 I2, B34: on the short sheet's form, at most one quiet line
+     * under the button — the offer to sign in to Elume ("Explain with
+     * Elume", with what Elume will see), or once that Elume explains it when
+     * SignThis opens. `null`: nothing.
+     */
+    val elume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
 )
 
 /**

@@ -264,6 +264,9 @@ struct RootView: View {
     /// extension shows its request as a code, and the confirm says "Show the
     /// code" without waiting for the page's check.
     @State private var sendSignThisChannel: String?
+    /// Spec 110 I2: the review the send confirm's press handed to SignThis
+    /// (`send:<review>`), whose explained block the receipt draws.
+    @State private var sendElumeKey: String?
     /// Spec 110, "A phone and the extension": Security's switch "Sign in the
     /// SignThis extension on a computer" for the active account — `nil` for
     /// an account it does not apply to (not `getvela.app`, the parallel
@@ -697,6 +700,11 @@ struct RootView: View {
         }
         // Spec 079: a tick is seen, then it goes — nobody should have to
         // close a success. Here at the root so a tab switch cannot strand it.
+        // Spec 110 I2: a new request on the sheet — the last one's
+        // explained block goes with it.
+        .onChange(of: liveSigning?.request?.id) { _, id in
+            if let id { ElumeExplain.shared.reset(id) }
+        }
         .task(id: signingTickKey) {
             guard let key = signingTickKey, let ending = signingEnding else { return }
             try? await Task.sleep(for: .seconds(ending.aftercare.tickSeconds))
@@ -1738,7 +1746,11 @@ struct RootView: View {
                                   address: session.view.address),
                 signingLive: signingSheetModel,
                 signingSpaceNote: signingSpaceNote,
-                onSigningConfirm: { signing?.approve() },
+                signingElume: signingElume,
+                onSigningConfirm: {
+                    armSigningElume()
+                    signing?.approve()
+                },
                 onSigningConfirmEngaged: { signing?.confirmEngaged($0) },
                 // **Every chip on the editor is a PRESET, 撤销 included.**
                 //
@@ -1967,6 +1979,9 @@ struct RootView: View {
         let aftercare: SigningAftercare
         /// The last live sheet — its header and its blocks (the summary line).
         let header: SigningModel
+        /// Spec 110 I2: the request and account of a SignThis signature, for
+        /// the explained block on the ending; `nil` otherwise.
+        var elume: (requestId: String, account: String)? = nil
     }
 
     /// The request whose sheet is up, if any. A controller whose sheet the
@@ -2016,6 +2031,11 @@ struct RootView: View {
         guard liveSigning == nil, let ending = signingEnding,
               endingModel(ending).receipt?.stage == .confirmed
         else { return nil }
+        // Spec 110 I2: Elume is still reading this request, or has words for
+        // it — the person came back from SignThis to this ending, and it
+        // stays until they close it (nothing waits on it: the page has its
+        // answer). The tick runs again once that is over.
+        if let elume = ending.elume, ElumeExplain.shared.holds(elume.requestId) { return nil }
         return ending.id
     }
 
@@ -2036,7 +2056,10 @@ struct RootView: View {
         else { return }
         var header = signingModel(for: live)
         header.receipt = nil
-        signingEnding = SigningEnding(aftercare: aftercare, header: header)
+        signingEnding = SigningEnding(
+            aftercare: aftercare, header: header,
+            elume: live.signthisRoute && live.recoveryRpId == nil ? (incoming.id, signingAccount(live)) : nil
+        )
     }
 
     /// R22 (2a): "Network settings" under the could-not-confirm line — the
@@ -2083,6 +2106,63 @@ struct RootView: View {
     private func closeLanding(_ ending: SigningEnding) {
         if let op = ending.aftercare.userOpHash { signing?.landingClosed(userOpHash: op) }
         signingEnding = nil
+    }
+
+    // MARK: - Elume (spec 110 I2, I3)
+
+    /// The account whose signature the live sheet asks for.
+    private func signingAccount(_ live: SigningController) -> String {
+        live.shownSign.request?.signerAddress ?? session.view.address
+    }
+
+    /// The SignThis button waits while the Elume sign-in has SignThis: one
+    /// SignThis at a time.
+    private func elumeHeld(_ gate: SignThisGateModel) -> SignThisGateModel {
+        guard ElumeLink.shared.signingIn != nil else { return gate }
+        var held = gate
+        held.opens = false
+        return held
+    }
+
+    /// The live sheet's explained block, or its ending's — for an account
+    /// that signs on SignThis, never in Recovery mode (the full sheet is all
+    /// the person reads there) and never on a refusal.
+    private var signingElume: ElumeBlockModel? {
+        if let live = liveSigning {
+            guard live.signthisRoute, live.recoveryRpId == nil, live.shownSign.blocked == nil,
+                  let id = live.request?.id
+            else { return nil }
+            let awaiting = live.shownSign.phase == .awaitingSignature
+            // Before the press, only once SignThis can be opened: the
+            // sign-in is a SignThis signature.
+            if !awaiting, ElumeLink.shared.signingIn == nil,
+               !SignThisGateModel.of(.shared, loc: loc, channel: live.signthisChannel).opens {
+                return nil
+            }
+            return ElumeBlockModel.live(surface: awaiting ? .status : .form, account: signingAccount(live),
+                                        requestId: id, loc: loc)
+        }
+        if let ending = signingEnding, let elume = ending.elume {
+            return ElumeBlockModel.live(surface: .result, account: elume.account, requestId: elume.requestId,
+                                        loc: loc)
+        }
+        return nil
+    }
+
+    /// The sheet's press hands this request to SignThis: the request the
+    /// core builds next is the one Elume is asked about, beside the hand-off.
+    private func armSigningElume() {
+        guard let live = liveSigning, live.signthisRoute, live.recoveryRpId == nil, let id = live.request?.id
+        else { return }
+        ElumeExplain.shared.arm(account: signingAccount(live), requestId: id)
+    }
+
+    /// The send confirm's press: the same, for the wallet's own send.
+    private func armSendElume(review: String?) {
+        guard sendSignThis, send.view?.multisig == nil else { return }
+        let key = "send:\(review ?? "")"
+        sendElumeKey = key
+        ElumeExplain.shared.arm(account: session.view.address, requestId: key)
     }
 
     /// The landed receipt's explorer link, on the request's own chain.
@@ -3108,12 +3188,20 @@ struct RootView: View {
                 ))
             }
             if case .sendReceipt(let receipt) = model.base {
-                model.base = .sendReceipt(SendLive.receipt(
+                var drawn = SendLive.receipt(
                     view, display: display, on: receipt, loc: loc,
                     // Spec 099 R6: the countdown starts when the relay sent it.
                     relaySentAtMs: tracker.view?.entry(userOpHash: view.userOpHash)?.relaySentAtMs,
                     networks: walletNetworks
-                ))
+                )
+                // Spec 110 I2: what Elume says of the send SignThis signed —
+                // the receipt is where the person is once its browser is gone.
+                if sendSignThis, sendElumeKey != nil {
+                    drawn.elume = ElumeBlockModel.live(
+                        surface: .result, account: session.view.address, requestId: sendElumeKey, loc: loc
+                    )
+                }
+                model.base = .sendReceipt(drawn)
             }
             if case .sendConfirm(let confirm) = model.base {
                 // r8-9: a multisig's send moves the multisig's money — it is
@@ -3152,6 +3240,14 @@ struct RootView: View {
                     let gate = SignThisGateModel.of(.shared, loc: loc, channel: sendSignThisChannel)
                     live.signthisGate = gate
                     live.cta = gate.open
+                    // Spec 110 I2: the one offer before the press — only once
+                    // SignThis can be opened (the sign-in is a SignThis
+                    // signature). Not for a multisig's send.
+                    if view.multisig == nil, gate.opens || ElumeLink.shared.signingIn != nil {
+                        live.elume = ElumeBlockModel.live(
+                            surface: .form, account: session.view.address, requestId: sendElumeKey, loc: loc
+                        )
+                    }
                 }
                 model.base = .sendConfirm(live)
             }
@@ -3697,7 +3793,7 @@ struct RootView: View {
             handoffPageName: live?.venuePage.flatMap(savedPageName),
             signthis: live?.signthisRoute ?? false,
             signthisGate: (live?.signthisRoute ?? false)
-                ? SignThisGateModel.of(.shared, loc: loc, channel: live?.signthisChannel) : nil,
+                ? elumeHeld(SignThisGateModel.of(.shared, loc: loc, channel: live?.signthisChannel)) : nil,
             signthisChannel: live?.signthisChannel,
             recoveryRpId: live?.recoveryRpId,
             signthisBack: live?.recoveryRpId != nil && SignThisChecks.shared.answersAgain,
@@ -3850,7 +3946,10 @@ struct RootView: View {
                     // The review this button is drawn on, taken now, at the
                     // draw: a tap handled after another review took its
                     // place confirms nothing.
-                    onConfirm: { [drawn = send.view?.reviewDigest] in confirmTransfer(review: drawn) },
+                    onConfirm: { [drawn = send.view?.reviewDigest] in
+                        armSendElume(review: drawn)
+                        confirmTransfer(review: drawn)
+                    },
                     // Round 4 (send-5): nothing was sent — back to the confirm
                     // with a fresh quote, nonce and signature.
                     onReceiptRetry: {
@@ -4045,6 +4144,8 @@ struct RootView: View {
             return SendLive.confirmCtaDisabled(view) || sendHandoff.map { !$0.opens } ?? false
                 || (sendSignThis && sendHandoff == nil
                     && !SignThisGateModel.of(.shared, loc: loc, channel: sendSignThisChannel).opens)
+                // Spec 110 I3: one SignThis at a time — the Elume sign-in has it.
+                || (sendSignThis && ElumeLink.shared.signingIn != nil)
         default: return false
         }
     }
@@ -4400,7 +4501,10 @@ struct RootView: View {
                 SigningSheet(
                     model: model,
                     spaceNote: signingSpaceNote,
-                    onConfirm: { signing?.approve() },
+                    onConfirm: {
+                        armSigningElume()
+                        signing?.approve()
+                    },
                     onConfirmEngaged: { signing?.confirmEngaged($0) },
                     onAllowanceChip: { chip in signing?.guardChip(chip) },
                     onAllowanceAmount: { text in signing?.guardCustomAmount(text) },
@@ -4414,7 +4518,8 @@ struct RootView: View {
                     onRefreshFee: { signing?.refreshFee() },
                     onRetry: { signing?.retry() },
                     onSimRecheck: { signing?.simulateAgain() },
-                    onOwnNodeSettings: { openOwnNodeSettings() }
+                    onOwnNodeSettings: { openOwnNodeSettings() },
+                    elume: signingElume
                 )
                     .presentationDragIndicator(.hidden)
                     .presentationDetents([.large])
@@ -4558,6 +4663,13 @@ struct RootView: View {
         model = SettingsLive.withSecurity(refuseBlind: preferences.refuseBlindSigning, on: model, loc: loc)
         model = SettingsLive.withSignThisExtension(session.view.address.isEmpty ? nil : signThisExtension,
                                                    on: model, loc: loc)
+        // Spec 110 B39: the account's Elume row — an account that signs on
+        // SignThis, not in Recovery mode; the row shows itself only once the
+        // account is signed in.
+        if sendSignThis, !session.view.address.isEmpty, var security = model.security {
+            security.elumeAddress = session.view.address
+            model.security = security
+        }
         model = SettingsLive.withEraseFailure(eraseFailed, on: model, loc: loc)
         // Somebody was sent here for one page in particular. `SettingsScreen`
         // seeds its own state from this once, at init, and owns it from then
@@ -4845,6 +4957,8 @@ struct RootView: View {
         // the Keychain's, not one of the swept `vela.*` values — goes too.
         agent.shutdown()
         agent.forgetToken()
+        // Spec 110 I3: Elume's credentials are the Keychain's too.
+        ElumeLink.shared.forgetAll()
         onErased()
         return nil
     }

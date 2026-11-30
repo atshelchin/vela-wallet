@@ -934,6 +934,10 @@ pub struct SendConfirm {
     /// Spec 110 D14: signed in Vela in Recovery mode — "not SignThis", said
     /// above the CTA. `None` otherwise.
     pub recovery_line: Option<SharedString>,
+    /// Spec 110 I3 (B34): under the CTA, at most one quiet line — the offer
+    /// to sign in to Elume, or once that Elume explains the send when
+    /// SignThis opens. `None` otherwise.
+    pub elume: Option<crate::signing::elume::FormView>,
 }
 
 #[derive(Clone)]
@@ -1807,6 +1811,7 @@ fn send_confirm(s: &FlowStrings) -> SendConfirm {
         fee_fact: None,
         handoff: None,
         recovery_line: None,
+        elume: None,
     }
 }
 

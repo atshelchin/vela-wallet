@@ -298,7 +298,131 @@ pub struct Channel {
     /// §1.5). Its OWN lock, never `state`'s: a ceremony holds the line for
     /// minutes while the screen reads and writes `state` on every frame.
     flow: Mutex<Option<Flow>>,
+    /// Spec 110 I2, I3: what this screen's Elume parts draw — its own lock,
+    /// shared with the thread an explanation is asked on, which outlives
+    /// any borrow of the channel.
+    elume: ElumeSlot,
     wake: UnboundedSender<()>,
+}
+
+/// Spec 110 I2: what Elume came to for the request this screen handed to
+/// SignThis.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ElumeOutcome {
+    /// Elume's answer, as the core read it (`elume_link::explain_accept`).
+    Explained(vela_core::elume_link::Explained),
+    /// The account has no live credential: nothing was sent, and the free
+    /// hand-off ("Read it on Elume") is all there is.
+    SignedOut { handoff: String },
+}
+
+impl ElumeOutcome {
+    /// "Read it on Elume": the hand-off link this outcome offers, if any.
+    #[must_use]
+    pub fn handoff(&self) -> Option<&str> {
+        use vela_core::elume_link::Explained;
+        match self {
+            Self::SignedOut { handoff }
+            | Self::Explained(
+                Explained::Shown { handoff, .. }
+                | Explained::Nothing { handoff }
+                | Explained::SignIn { handoff, .. }
+                | Explained::Payment { handoff, .. },
+            ) => Some(handoff),
+            Self::Explained(Explained::Mismatch | Explained::Quiet) => None,
+        }
+    }
+}
+
+/// Spec 110 I2, I3: the Elume parts of one screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ElumeState {
+    /// The sheet's press armed this account (lowercase): the next request
+    /// this screen hands to SignThis is the one Elume is asked about.
+    pub armed: Option<String>,
+    /// Which explanation is the current one: every arm bumps it, and an
+    /// answer for an earlier one is dropped.
+    pub generation: u64,
+    /// Asked, not answered yet.
+    pub waiting: bool,
+    pub outcome: Option<ElumeOutcome>,
+    /// "More from Elume" is open.
+    pub more: bool,
+    /// A sign-in to Elume is under way on this screen (its SignThis wait is
+    /// the sign-in's, not the sheet's).
+    pub signing_in: bool,
+    /// The last sign-in on this screen failed (not declined): one line.
+    pub failed: bool,
+    /// The account signed in on this screen: said once on the form.
+    pub just_signed_in: bool,
+}
+
+/// The shared half of [`ElumeState`]: what a thread that asks Elume writes
+/// to, and the stream that redraws the screen.
+#[derive(Clone)]
+pub struct ElumeSlot {
+    state: Arc<Mutex<ElumeState>>,
+    wake: UnboundedSender<()>,
+}
+
+impl ElumeSlot {
+    fn with<T>(&self, change: impl FnOnce(&mut ElumeState) -> T) -> T {
+        let out = change(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
+        let _ = self.wake.unbounded_send(());
+        out
+    }
+
+    /// What the screen draws now.
+    #[must_use]
+    pub fn read(&self) -> ElumeState {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The explanation `generation` was asked for: the screen says it is
+    /// waiting. Nothing when a newer one has taken its place.
+    pub(crate) fn asked(&self, generation: u64) {
+        self.with(|state| {
+            if state.generation == generation {
+                state.waiting = true;
+                state.outcome = None;
+            }
+        });
+    }
+
+    /// The explanation `generation` came to `outcome` (`None`: nothing to
+    /// show). Dropped when a newer one has taken its place.
+    pub(crate) fn settle(&self, generation: u64, outcome: Option<ElumeOutcome>) {
+        self.with(|state| {
+            if state.generation == generation {
+                state.waiting = false;
+                state.outcome = outcome;
+            }
+        });
+    }
+
+    /// A sign-in starts (`true`) or ended (`false`, with whether it
+    /// signed in and whether it failed in a way worth one line).
+    pub(crate) fn signing_in(&self, on: bool, signed_in: bool, failed: bool) {
+        self.with(|state| {
+            state.signing_in = on;
+            if on {
+                // The sign-in's own message is never explained, and the
+                // last request's block is not drawn over its wait.
+                state.armed = None;
+                state.generation += 1;
+                state.waiting = false;
+                state.outcome = None;
+                state.failed = false;
+                state.just_signed_in = false;
+            } else {
+                state.failed = failed;
+                state.just_signed_in = signed_in;
+            }
+        });
+    }
 }
 
 impl Channel {
@@ -310,10 +434,58 @@ impl Channel {
             Arc::new(Self {
                 state: Mutex::default(),
                 flow: Mutex::default(),
+                elume: ElumeSlot {
+                    state: Arc::default(),
+                    wake: wake.clone(),
+                },
                 wake,
             }),
             woken,
         )
+    }
+
+    // -- Elume (spec 110 I2, I3) ---------------------------------------------
+
+    /// What this screen's Elume parts draw.
+    #[must_use]
+    pub fn elume(&self) -> ElumeState {
+        self.elume.read()
+    }
+
+    /// The shared slot, for the thread an explanation or a sign-in runs on.
+    #[must_use]
+    pub fn elume_slot(&self) -> ElumeSlot {
+        self.elume.clone()
+    }
+
+    /// The sheet's press hands `account`'s request to SignThis (B29): the
+    /// next request this screen builds is the one Elume is asked about. The
+    /// last request's block goes.
+    pub fn arm_elume(&self, account: &str) {
+        self.elume.with(|state| {
+            state.generation += 1;
+            state.armed = Some(account.to_ascii_lowercase());
+            state.waiting = false;
+            state.outcome = None;
+            state.more = false;
+        });
+    }
+
+    /// Taken once, by the attempt that builds the request: the account and
+    /// the explanation's generation.
+    pub(crate) fn take_elume_arm(&self) -> Option<(String, u64)> {
+        let mut state = self
+            .elume
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let generation = state.generation;
+        state.armed.take().map(|account| (account, generation))
+    }
+
+    /// "More from Elume", opened or closed.
+    pub fn toggle_elume_more(&self) {
+        self.elume.with(|state| state.more = !state.more);
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut State) -> T) -> T {
@@ -336,6 +508,15 @@ impl Channel {
             state.chosen = page;
             state.ended = None;
             state.signthis_looked = false;
+        });
+        // Spec 110 I2: the last request's explained block goes with it; a
+        // sign-in under way keeps its own mark.
+        self.elume.with(|state| {
+            *state = ElumeState {
+                generation: state.generation + 1,
+                signing_in: state.signing_in,
+                ..ElumeState::default()
+            };
         });
         self.announce();
     }

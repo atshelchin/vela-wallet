@@ -567,11 +567,22 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
         input: TrustedSignerInput, draft: UserOpDraft?, digest: Data, keys: [WalletKeyRecord], channel: String
     ) async -> Signed {
         await signature(channel: channel) { id, channel in
-            try signthisSignatureRequest(input: input, draft: draft, id: id, digest: digest, channel: channel)
+            let kept = try signthisSignatureRequest(input: input, draft: draft, id: id, digest: digest, channel: channel)
+            // Spec 110 I2: the request about to go to SignThis is the one
+            // Elume explains, when the sheet's press asked for it — beside the
+            // hand-off, which nothing here waits on.
+            Self.handed?(input.account, kept.request)
+            return kept
         } accept: { kept, answer in
             signthisAccept(kept: kept, answer: answer, keys: keys, digest: digest)
         }
     }
+
+    /// Spec 110 I2: told the exact bytes of each signature request the core
+    /// built, for `account`, as it is handed over (`ElumeExplain.handed`).
+    /// It returns at once and never stands in the signature's way. Set by the
+    /// app.
+    static var handed: ((_ account: String, _ request: String) -> Void)?
 
     func approve(
         input: TrustedSignerApprovalInput, digest: Data, keys: [WalletKeyRecord], channel: String

@@ -4570,6 +4570,7 @@ pub fn send_confirm(i: &SendInputs<'_>) -> SendConfirm {
         fee_fact: confirm_fee_control(i).then_some(fee_at),
         handoff: None,
         recovery_line: None,
+        elume: None,
     }
 }
 

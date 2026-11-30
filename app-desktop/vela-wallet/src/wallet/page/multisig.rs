@@ -526,6 +526,75 @@ impl WalletPage {
                     }
                 }
             }
+            // Spec 110 step 7's live proof: the Elume parts, each as the
+            // person presses it — the form's "Explain with Elume" (the open
+            // sheet's, else the send confirm's), the waiting card's "More
+            // from Elume" and "Read it on Elume", Settings' Disconnect — and
+            // what they stand at, in the script's log (`elume_state`).
+            Some(kind @ ("elume_explain" | "elume_more" | "elume_read" | "elume_state")) => {
+                #[cfg(not(target_os = "linux"))]
+                let signing = self.signing_host.as_ref().map(|h| {
+                    let h = h.read(cx);
+                    (h.account().to_owned(), h.trusted_signer())
+                });
+                #[cfg(target_os = "linux")]
+                let signing = None;
+                let send = self.send_host.as_ref().map(|h| {
+                    let h = h.read(cx);
+                    (h.address().to_owned(), h.trusted_signer())
+                });
+                if let Some((address, channel)) = signing.into_iter().chain(send).next() {
+                    match kind {
+                        "elume_explain" => {
+                            let started =
+                                crate::executor::elume::sign_in_in_background(address, channel);
+                            crate::multisig::dev_script::note(&format!(
+                                "elume sign-in started: {started}"
+                            ));
+                        }
+                        "elume_more" => channel.toggle_elume_more(),
+                        "elume_read" => {
+                            let url = channel
+                                .elume()
+                                .outcome
+                                .and_then(|outcome| outcome.handoff().map(str::to_owned));
+                            if let Some(url) = url {
+                                crate::executor::opener::open(&url, cx);
+                            }
+                        }
+                        _ => {
+                            let state = channel.elume();
+                            let words = crate::signing::elume::Words::resolve(&self.loc);
+                            let form = crate::signing::elume::form_view(
+                                &words,
+                                crate::executor::elume::signed_in(&address),
+                                &state,
+                            );
+                            let block = crate::signing::elume::block_view(&words, &state);
+                            crate::multisig::dev_script::note(&format!(
+                                "elume_state signed_in {} waiting {} signing_in {} failed {} \
+                                 just {} outcome {:?} form {form:?} block {block:?}",
+                                crate::executor::elume::signed_in(&address),
+                                state.waiting,
+                                state.signing_in,
+                                state.failed,
+                                state.just_signed_in,
+                                state.outcome,
+                            ));
+                        }
+                    }
+                }
+            }
+            // Settings → Security, where the account's Elume row is.
+            Some("settings_security") => self.open_recovery_settings(cx),
+            Some("elume_disconnect") => {
+                let address = self.identity().address.to_string();
+                let removed = crate::executor::elume::disconnect(&address);
+                crate::multisig::dev_script::note(&format!(
+                    "elume disconnect: removed at Elume {removed}; signed in now {}",
+                    crate::executor::elume::signed_in(&address)
+                ));
+            }
             Some("extension_switch") => {
                 let address = self.identity().address.to_string();
                 let on = crate::executor::storage::load_accounts()

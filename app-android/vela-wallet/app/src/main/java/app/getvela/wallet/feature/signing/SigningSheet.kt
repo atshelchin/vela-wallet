@@ -160,6 +160,8 @@ fun SigningSheet(
      * it runs, and that figure is the one signed.
      */
     onConfirmEngage: (Boolean) -> Unit = {},
+    /** Spec 110 I3: "Explain with Elume" — the account signs in to Elume, in this press. */
+    onElumeExplain: () -> Unit = {},
 ) {
     VelaModalSheet(
         onDismissRequest = onDismiss,
@@ -190,6 +192,7 @@ fun SigningSheet(
             onRecheck = onRecheck,
             onOwnNode = onOwnNode,
             onConfirmEngage = onConfirmEngage,
+            onElumeExplain = onElumeExplain,
         )
     }
 }
@@ -258,6 +261,8 @@ fun SigningSheetContent(
      * it runs, and that figure is the one signed.
      */
     onConfirmEngage: (Boolean) -> Unit = {},
+    /** Spec 110 I3: "Explain with Elume". */
+    onElumeExplain: () -> Unit = {},
 ) {
     val colors = VelaTheme.colors
     var techOverride by remember(model.state) { mutableStateOf<Boolean?>(null) }
@@ -535,6 +540,11 @@ fun SigningSheetContent(
                         .testTag(CONFIRM_TAG),
                 )
                 noteLine?.invoke()
+                // Spec 110 I2, B34: at most one quiet line on the form, under
+                // the button; it holds nothing.
+                model.elume?.takeIf { gate?.failed == null }?.let { elume ->
+                    app.getvela.wallet.feature.elume.ElumeBlock(elume, onExplain = onElumeExplain)
+                }
             }
         }
     }

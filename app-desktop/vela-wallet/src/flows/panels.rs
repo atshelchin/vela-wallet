@@ -184,6 +184,9 @@ pub struct PanelActions {
     pub handoff_trust: Option<Click>,
     /// DSD3L, live (round 3): the recipient check's "Check again".
     pub risk_retry: Option<Click>,
+    /// DSD3L on SignThis (spec 110 I3): "Explain with Elume" — the account
+    /// signs in to Elume, in this press.
+    pub elume_explain: Option<Click>,
     /// DSD4L, live (send-5): the receipt's "Send again" over a payment proven
     /// never sent.
     pub send_again: Option<Click>,
@@ -527,7 +530,7 @@ pub fn render(
             (actions.handoff_recheck, actions.handoff_trust),
             // The fee line's tap is the form row's (PR 2 polish).
             actions.open_fee_token,
-            actions.risk_retry,
+            (actions.risk_retry, actions.elume_explain),
         ),
         FlowBody::SendReceipt(model) => send_receipt(
             model,
@@ -3755,7 +3758,7 @@ fn send_confirm(
     notice_clicks: NoticeClicks,
     (handoff_recheck, handoff_trust): (Option<Click>, Option<Click>),
     mut fee_tap: Option<Click>,
-    risk_retry: Option<Click>,
+    (risk_retry, elume_explain): (Option<Click>, Option<Click>),
 ) -> Div {
     let mut hero = div()
         .flex()
@@ -3954,6 +3957,12 @@ fn send_confirm(
                 .text_color(theme.fg_subtle)
                 .child(crate::ui::prose(held.clone())),
         );
+    }
+    // Spec 110 I3 (B34): under the confirm, at most one quiet line — the
+    // offer to sign in to Elume, or once that it explains the send when
+    // SignThis opens. It holds nothing.
+    if let Some(view) = &model.elume {
+        col = col.child(crate::signing::elume::form_line(theme, view, elume_explain));
     }
     col
 }

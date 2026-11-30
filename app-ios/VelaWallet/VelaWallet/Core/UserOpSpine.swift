@@ -963,6 +963,36 @@ final class UserOpSpine {
         )
     }
 
+    /// Spec 110 I3: the wallet's own sign-in to Elume — the core's EIP-4361
+    /// text, as a `personal_sign` the wallet asks for itself (no site), on
+    /// Elume's chain (which need not be one of the wallet's networks), over
+    /// exactly `digest`, the `SafeMessage` the core computed. Signed where
+    /// the core routes this account's signatures, like any message (I1).
+    /// Answers the accepted assertion and the account's founding keys, which
+    /// the core makes the account's signature from.
+    func signElume(
+        account: String, chainId: Int, method: String, paramsJson: String, digest: Data
+    ) async throws -> (assertion: WebAuthnAssertion, credentialIdHex: String, keys: [WalletKeyRecord]) {
+        let keys = await accounts.keys(of: account)
+        guard let pinned = keys.first else {
+            throw other("No passkey credential for this account")
+        }
+        let asked = Asked(method: method, paramsJson: paramsJson, origin: "")
+        let signed = try await ceremony(
+            account: account, pinned: pinned, keys: keys, challenge: digest, method: method,
+            buildRequest: { accountName, offered, keyRoute in
+                SpineAsk(
+                    input: Self.trustedSignerInput(
+                        asked: asked, chainId: chainId, account: account,
+                        accountName: accountName, keys: offered, keyRouteJson: keyRoute, calls: []
+                    ),
+                    draft: nil
+                )
+            }
+        )
+        return (signed.assertion, signed.credentialIdHex, keys)
+    }
+
     /// Where this account's signatures go — the core's plan, the one
     /// `ceremony` follows. The signing sheet reads it too, so the sheet that
     /// says "review on your trusted page" and the ceremony that opens it

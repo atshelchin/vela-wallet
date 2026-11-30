@@ -36,6 +36,8 @@ struct ExploreScreen: View {
     /// r10 follow-up: the line that says a space switch moved the asking
     /// site (`SigningLive.spaceNote`), drawn under the requester.
     var signingSpaceNote: String?
+    /// Spec 110 I2: the live sheet's explained block (`ElumeBlock.swift`).
+    var signingElume: ElumeBlockModel?
     var onSigningConfirm: () -> Void = {}
     /// §39 (A1): a held confirm began or ended (`SigningSheet.onConfirmEngaged`).
     var onSigningConfirmEngaged: (Bool) -> Void = { _ in }
@@ -631,7 +633,8 @@ struct ExploreScreen: View {
                     onRefreshFee: onRefreshFee,
                     onRetry: onSigningRetry,
                     onSimRecheck: onSimRecheck,
-                    onOwnNodeSettings: onOwnNodeSettings
+                    onOwnNodeSettings: onOwnNodeSettings,
+                    elume: signingElume
                 )
                     .presentationDragIndicator(.hidden)
                     .presentationDetents([.large])

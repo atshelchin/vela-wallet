@@ -1,5 +1,6 @@
 package app.getvela.wallet.navigation
 
+import androidx.core.net.toUri
 import app.getvela.wallet.core.diagnostics.BugReport
 import app.getvela.wallet.core.diagnostics.BugReportUrl
 import app.getvela.wallet.core.diagnostics.CrashSheet
@@ -1332,10 +1333,32 @@ fun VelaNavHost(
                                     refuseBlind = refuseBlind,
                                 )
                             }
-                            val signingModel = app.getvela.wallet.feature.signing.SigningLive.model(
+                            val builtModel = app.getvela.wallet.feature.signing.SigningLive.model(
                                 drawn, request, signView, clearView, guardView, signFee, signCtx, signSim,
                                 speed = SendLive.SpeedInputs(signSpeed, controller::feeViewOf),
                                 confirm = signConfirm,
+                            )
+                            // Spec 110 I2, I3: Elume, for an account that signs on
+                            // SignThis (never in Recovery mode, whose full sheet is
+                            // all the person reads): on the short sheet's form the
+                            // one offer; on the wait, what Elume says of the request
+                            // SignThis has — matched by its `expect`.
+                            val elume = application.container.elume
+                            val elumeState by elume.state.collectAsStateWithLifecycle()
+                            val elumeExplained by elume.explain.state.collectAsStateWithLifecycle()
+                            LaunchedEffect(request.id) { elume.newSheet() }
+                            val elumeSigner = session.address
+                            val elumeForm = remember(builtModel.signthisGate, builtModel.receipt, elumeState, strings, elumeSigner) {
+                                builtModel.signthisGate?.takeIf { builtModel.receipt == null }?.let { gate ->
+                                    app.getvela.wallet.feature.elume.ElumeBlocks.formView(elume, elumeSigner, gate.opens, strings)
+                                }
+                            }
+                            val elumeStatus = remember(signThisWaiting, signThisCard, elumeState, elumeExplained, strings) {
+                                if (signThisWaiting) app.getvela.wallet.feature.elume.ElumeBlocks.statusView(elume, signThisCard?.expect, strings) else null
+                            }
+                            val signingModel = builtModel.copy(
+                                elume = elumeForm,
+                                trustedSignerWait = builtModel.trustedSignerWait?.copy(elume = elumeStatus),
                             )
                             SideEffect { lastSigning.value = signingModel to signCtx }
                             app.getvela.wallet.feature.signing.SigningSheet(
@@ -1346,7 +1369,15 @@ fun VelaNavHost(
                                 // §41 (P2-5): the press says whether it was the "… anyway" confirm
                                 // (the gate's posture at the press, held / pressed twice) and the
                                 // pref the gate read; the core works the posture out again.
-                                onConfirm = { controller.approve(anywayConfirmed = signConfirm.anyway, refuseBlind = refuseBlind) },
+                                onConfirm = {
+                                    // Spec 110 I2: the request this press hands to SignThis
+                                    // is the one Elume is asked about (an account signed in
+                                    // to it), beside the hand-off — never before it.
+                                    if (signVenue is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis) elume.arm(elumeSigner)
+                                    controller.approve(anywayConfirmed = signConfirm.anyway, refuseBlind = refuseBlind)
+                                },
+                                // Spec 110 I3: the first ask on this account signs it in, in this press.
+                                onElumeExplain = { elume.signIn(elumeSigner) },
                                 onConfirmEngage = { began -> if (began) controller.confirmBegan() else controller.confirmLetGo() },
                                 onChip = { id -> controller.guardChip(id) },
                                 onCustomAmount = { controller.guardCustomAmount(it) },
@@ -1764,6 +1795,17 @@ fun VelaNavHost(
                     val sendSignThisGate = sendOnSignThis?.let { channel ->
                         app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(signThisChecksState, strings, channel)
                     }
+                    // Spec 110 I2, I3: the own send's Elume line, under the
+                    // confirm — the one offer before the press, or once that
+                    // Elume explains it. Not in Recovery mode (no SignThis
+                    // channel then). Its words are on the wait over this
+                    // confirm, matched by the request's `expect`.
+                    val elume = application.container.elume
+                    val sendElumeState by elume.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(onConfirmPage) { if (onConfirmPage) elume.newSheet() }
+                    val sendElume = remember(sendSignThisGate, sendElumeState, shownAddress, strings) {
+                        sendSignThisGate?.let { gate -> app.getvela.wallet.feature.elume.ElumeBlocks.formView(elume, shownAddress, gate.opens, strings) }
+                    }
                     val attemptCard = (trustedSignerState as? TrustedSignerChannel.State.Handoff)?.takeIf { onConfirmPage }
                     // Open was already chosen on this card: the attempt's own
                     // hand-off is the same card, so it opens rather than asking
@@ -1810,6 +1852,8 @@ fun VelaNavHost(
                         modifier = Modifier.flowMotion(level = sendView.stage, depth = sendView.stage.ordinal, back = flowBack, reduced = reducedMotion),
                         sendHandoff = sendHandoff,
                         sendSignThis = sendSignThisGate,
+                        sendElume = sendElume,
+                        onSendElumeExplain = { elume.signIn(shownAddress) },
                         onBack = {
                             if (sendView.stage == SendStage.SelectToken || sendView.stage == SendStage.Receipt) {
                                 flows.close()
@@ -1897,7 +1941,12 @@ fun VelaNavHost(
                             // and the core lowers the stop and asks again. The
                             // shell never picks by a view it may hold stale.
                             onContinue = { send.continueTapped() },
-                            onConfirm = { confirmTransfer(agent, send, drawnReview) },
+                            onConfirm = {
+                                // Spec 110 I2: the request this press hands to SignThis is
+                                // the one Elume is asked about — beside the hand-off.
+                                if (sendOnSignThis != null) elume.arm(shownAddress)
+                                confirmTransfer(agent, send, drawnReview)
+                            },
                             onFeeSelect = { index ->
                                 haptic(VelaHaptic.Select)
                                 feeView.options.getOrNull(index)?.let { send.pickFeeCoin(it.contract) }
@@ -3112,6 +3161,32 @@ fun VelaNavHost(
                 // fields, never an address, a balance or an endpoint URL.
                 val feedbackFacts = reportFacts(i18nState.language, SettingsLive.unreachableNetworks(poolView.failed_chains, chainNamesNow, strings))
                 val settingsRecoveryRp by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsStateWithLifecycle()
+                // Spec 110 I3, B39: the account's Elume row — for an account that
+                // signs on SignThis (not a multisig: its members sign in for
+                // themselves), only once it is signed in; the plan and points
+                // read at most once a minute. Signing in is not offered here.
+                val elume = application.container.elume
+                val elumeSettingsState by elume.state.collectAsStateWithLifecycle()
+                val elumeOnAccount = !settingsMultisigShown &&
+                    sessionView.activeRow?.signingDomain.equals(uniffi.vela_core_uniffi.signthisRpId(), ignoreCase = true)
+                val elumeSignedIn = remember(elumeSettingsState, session.address) { elume.signedIn(session.address) }
+                var elumeDisconnected by remember(session.address) { mutableStateOf(false) }
+                var elumeBusy by remember(session.address) { mutableStateOf(false) }
+                val elumeAccount by produceState<app.getvela.wallet.feature.elume.ElumeAccountView?>(null, session.address, elumeSignedIn, elumeOnAccount) {
+                    value = if (elumeOnAccount && elumeSignedIn) elume.accountOf(session.address) else null
+                }
+                val elumeRow = if (elumeOnAccount && (elumeSignedIn || elumeDisconnected)) {
+                    app.getvela.wallet.feature.elume.ElumeRowModel(
+                        title = strings.t(app.getvela.wallet.feature.elume.ElumeBlocks.key("settingsTitle")),
+                        summary = app.getvela.wallet.feature.elume.ElumeBlocks.summary(elumeSignedIn, elumeDisconnected, elumeAccount, strings),
+                        manage = strings.t(app.getvela.wallet.feature.elume.ElumeBlocks.key("settingsManage")).takeIf { elumeSignedIn },
+                        disconnect = strings.t(app.getvela.wallet.feature.elume.ElumeBlocks.key("settingsDisconnect")).takeIf { elumeSignedIn },
+                        busy = elumeBusy,
+                        manageUrl = elume.accountUrl(),
+                    )
+                } else {
+                    null
+                }
                 val liveModel = run {
                     // Spec 105: the network list is the space in front's, under its
                     // heading; the add wizard asks which space a network goes to.
@@ -3145,6 +3220,7 @@ fun VelaNavHost(
                         m = m.copy(venue = null)
                     }
                     m = SettingsLive.withSignThisExtension(m, sessionView.activeRow, strings)
+                    m = m.copy(elume = elumeRow)
                     m = SettingsLive.withRecoveryMode(m, settingsRecoveryRp, strings)
                     storageReport?.let { m = SettingsLive.withStorage(m, it, strings) }
                     m = SettingsLive.withConnections(m, connectedSites.sites, strings)
@@ -3213,6 +3289,19 @@ fun VelaNavHost(
                         // Spec 091: stored with the preferences; the browser follows them (the container).
                         onDebugModeRevealed = { application.container.preferences.revealDebugMode() },
                         onDebugMode = { on -> application.container.preferences.setDebugMode(on) },
+                        // Spec 110 I3: Elume's own page — plans are bought there.
+                        onElumeManage = {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, elume.accountUrl().toUri())) }
+                        },
+                        // Forgotten here first, then Elume is asked to remove it.
+                        onElumeDisconnect = {
+                            scope.launch {
+                                elumeBusy = true
+                                elume.disconnect(session.address)
+                                elumeBusy = false
+                                elumeDisconnected = true
+                            }
+                        },
                         // R22: Security's "Refuse blind signing" — stored in the core's spelling.
                         onSwitch = { id, on ->
                             if (id == SettingsFixtures.REFUSE_BLIND_SWITCH) {
@@ -3656,6 +3745,15 @@ fun VelaNavHost(
         val checksState by app.getvela.wallet.feature.signing.signthis.SignThisChecks.state.collectAsStateWithLifecycle()
         val signingUp by application.container.signing.collectAsStateWithLifecycle()
         val cardStrings = LocalVelaStrings.current
+        // Spec 110 I2: what Elume says of a signature's request, beside it —
+        // the send's wait (seen on coming back from SignThis's tab) and the
+        // code an account that signs on a computer shows.
+        val elumeHost = application.container.elume
+        val elumeHostState by elumeHost.state.collectAsStateWithLifecycle()
+        val elumeHostExplained by elumeHost.explain.state.collectAsStateWithLifecycle()
+        val cardElume = remember(card, elumeHostState, elumeHostExplained, cardStrings) {
+            card?.takeIf { it.forSignature }?.let { app.getvela.wallet.feature.elume.ElumeBlocks.statusView(elumeHost, it.expect, cardStrings) }
+        }
         card?.takeIf { !it.byHand && !(it.forSignature && signingUp != null) }?.let { shown ->
             app.getvela.wallet.feature.signing.signthis.SignThisCardSheet(
                 card = shown,
@@ -3664,6 +3762,7 @@ fun VelaNavHost(
                 onAnswer = signThisHost::answer,
                 onReopen = signThisHost::reopen,
                 onUse = signThisHost::use,
+                elume = cardElume,
             )
         }
         // Spec 110, "A phone and the extension": the code, the camera and
@@ -3675,6 +3774,7 @@ fun VelaNavHost(
             app.getvela.wallet.feature.signing.signthis.SignThisByHand(
                 card = shown,
                 strings = cardStrings,
+                elume = cardElume,
                 actions = remember(signThisHost, byHandActivity) {
                     app.getvela.wallet.feature.signing.signthis.ByHandActions.of(signThisHost) {
                         byHandActivity?.requestCameraPermission() ?: false

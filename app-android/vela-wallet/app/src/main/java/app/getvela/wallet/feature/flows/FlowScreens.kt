@@ -2058,6 +2058,14 @@ fun SendConfirmBody(
     onFee: () -> Unit = {},
     /** send-18: "Check again" on the recipient's unfinished check (`retry_risk_check`). */
     onRecipientCheckRetry: () -> Unit = {},
+    /**
+     * Spec 110 I2, B34: under the confirm, at most one quiet line — the offer
+     * to sign in to Elume, or once that Elume explains it when SignThis
+     * opens. It holds nothing. `null`: nothing.
+     */
+    elume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
+    /** Spec 110 I3: "Explain with Elume". */
+    onElumeExplain: () -> Unit = {},
 ) {
     val colors = VelaTheme.colors
     Column(modifier = modifier.fillMaxWidth().testTag("send-confirm")) {
@@ -2347,6 +2355,10 @@ fun SendConfirmBody(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+        elume?.takeIf { handoff == null && signthis?.failed == null }?.let { block ->
+            Spacer(modifier = Modifier.height(VelaSpacing.lg))
+            app.getvela.wallet.feature.elume.ElumeBlock(block, Modifier.testTag("elume.send"), onExplain = onElumeExplain)
         }
     }
 }

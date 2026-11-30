@@ -768,6 +768,7 @@ VELA_THEME=light VELA_LANG=zh cargo run    # both
 | `VELA_ONBOARD_SCRIPT=<steps.json>` | [onboarding.rs](src/onboarding.rs) | `dev-fixtures` only: the welcome screen driven by a script — sign in, create, pick a key place, deliver a `signthis-vela://` answer link through `open_link::deliver` (spec 110's live proof of the ceremonies); log in `VELA_ONBOARD_SCRIPT_LOG`. `VELA_MULTISIG_SCRIPT` gained `{"page":"approve_request"}` and `{"deliver_link_from": file}` for the same proof on a site's request |
 | `VELA_HANDOFF=signthis\|signthis-checking\|signthis-down\|signthis-other\|signthis-extension\|signthis-extension-none` | [gallery.rs](src/gallery.rs) | The short sheet (spec 110) over a pinned drawing (`VELA_PAGE=gallery VELA_SIGNING_STATE=…`, `VELA_FLOW=DSD3`): its one button, the check under way, what failed in its place, or the button of an account set to the extension (in Google Chrome, or with no browser) |
 | `VELA_SIGNTHIS_HOSTS_DIR=<dir>`, `VELA_SIGNTHIS_SOCKET_DIR=<dir>` | [executor/native_manifest.rs](src/executor/native_manifest.rs), [executor/native_link.rs](src/executor/native_link.rs) | Spec 110 S5 b: the ONLY folder a developer build writes the native host's manifest into (a throwaway browser profile's `NativeMessagingHosts`; without it, none), and the folder of the app's socket (short: a socket path has 104 bytes on macOS). `VELA_MULTISIG_SCRIPT` gained `{"page":"extension_switch"}`, `{"page":"open_by_link"}`, `{"page":"paste_instead"}`, `{"page":"paste_text_to","file":…}`, `{"paste_answer_from": file}` and `{"wait_for_file": file}` |
+| `VELA_ELUME_SITE=<origin>`, `VELA_ELUME=offer\|signing-in\|failed\|armed`, `VELA_ELUME_ROW=signed-in\|plan\|no-plan\|disconnected` | [executor/elume.rs](src/executor/elume.rs), [gallery.rs](src/gallery.rs) | Spec 110 I2, I3: the Elume a developer build talks to (`https://…` or a loopback `http://localhost`/`127.0.0.1` host, a local copy of Elume; a value the core refuses turns Elume off, never back to `elume.dev`); the form's Elume line on the gallery's mock sheets (with `VELA_HANDOFF=signthis`), and Settings → Security's Elume row. The gallery has the waiting card's Elume states (`elume · …`). `VELA_MULTISIG_SCRIPT` gained `{"page":"elume_explain"}`, `elume_more`, `elume_read`, `elume_state`, `settings_security` and `elume_disconnect` |
 | `VELA_EXTENSION_BROWSERS=<Name>=<path>;…` | [executor/browsers.rs](src/executor/browsers.rs) | The browsers that can hold SignThis's extension, in place of those installed (spec 110): a live proof's throwaway Chrome for Testing, never the person's own; empty for "none installed". `VELA_MULTISIG_SCRIPT` gained `{"page":"use_web_once"}`, the extension wait's "Use the web page this time" |
 | `VELA_RECOVERY_DRAFT=<text>` | [page.rs](src/wallet/page.rs) | Settings → Security (`VELA_SETTINGS_PAGE=security`) with Recovery mode's screen up and `<text>` typed — refused as "Turn on" would refuse it |
 | `VELA_MULTISIG_NOTIFY_TEST=1` | [multisig/notify/deliver.rs](src/multisig/notify/deliver.rs) | One sample notification ("Needs your approval · Send 1.5 xDAI") 4 s after launch, through the same words and the same door as a real one — to see delivery work on a machine |
@@ -966,6 +967,21 @@ N-D3 and the motion pass, all on every desktop unless said otherwise.
   Every SignThis wait also offers "Copy and paste instead" (CHANNELS §4).
   Developer builds write the manifest only where `VELA_SIGNTHIS_HOSTS_DIR`
   says (nowhere without it); `VELA_SIGNTHIS_SOCKET_DIR` moves the socket.
+- **Elume (spec 110 I2, I3).** On an account that signs on SignThis the
+  short sheet and the send's confirm carry one quiet line under the button:
+  "Explain with Elume" (with "Elume sees each request it explains."). Its
+  press signs the account in to Elume: a nonce from Elume, the core's
+  EIP-4361 message signed on SignThis like any message, the core's ERC-6492
+  signature traded for a client credential, labelled `Desktop`, kept in
+  `wallet.json` under `vela.elume.clients` (its own installation id under
+  `vela.elume.installation`). From then on, each request the sheet's press
+  hands to SignThis is also sent to Elume, beside the hand-off (nothing
+  waits for it), and the waiting card draws Elume's words — each with its
+  grade, the rest behind "More from Elume", "Read it on Elume" — only when
+  the core finds them bound to its own challenge; signed out, only "Read it
+  on Elume". Settings → Security has the account's Elume row once signed in
+  (plan, points, Manage on Elume, Disconnect). Not in Recovery mode
+  (`src/executor/elume.rs`, `src/signing/elume.rs`).
 - **Paste and drop** (`src/inbound.rs`): ⌘V (macOS, through the Edit menu)
   or Ctrl+V (Windows, Linux) with no field taking it, or a file dropped on
   the home or the address book. A picture is read for a QR code; a saved link

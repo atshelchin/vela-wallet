@@ -157,6 +157,11 @@ struct SignThisCodeScreen: View {
             .accessibilityElement()
             .accessibilityLabel(loc.t(SignThisSigner.codeTitleKey))
             .accessibilityIdentifier("signthis.hand.code")
+            // Spec 110 I2: what Elume says of this request, one line (its
+            // room kept from the first frame); the whole block a press away.
+            if model.forSignature {
+                ElumeCodeLine(loc: loc)
+            }
             VelaButton(title: loc.t(Keys.scanAnswer), kind: .primary, action: actions.scanAnswer)
                 .accessibilityIdentifier("signthis.hand.scanAnswer")
             VStack(spacing: Tokens.Space.s0) {

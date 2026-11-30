@@ -82,6 +82,11 @@ struct SigningSheet: View {
     /// R22 (2a): the own-node hint's action — this network's RPC settings,
     /// where "Only use my node" is. `nil`: no way there from this host.
     var onOwnNodeSettings: (() -> Void)?
+    /// Spec 110 I2: the explained block, for an account that signs on
+    /// SignThis — on the short sheet's form the one offer (or, back from
+    /// SignThis unsigned, Elume's words), on the ending Elume's words
+    /// (`ElumeBlock.swift`). Beside the model, not in it, as `spaceNote`.
+    var elume: ElumeBlockModel?
 
     @State private var techOverride: Bool?
     /// The confirm's note, the last time it was said. The note comes and goes
@@ -160,6 +165,11 @@ struct SigningSheet: View {
         VStack(spacing: Tokens.Space.s24) {
             SendReceiptBody(model: receipt, onExplorer: onExplorer)
                 .padding(.top, Tokens.Space.s16)
+            // Spec 110 I2: what Elume says of the request just signed — the
+            // result is where the person is once SignThis's browser is gone.
+            if let elume {
+                ElumeBlockView(model: elume)
+            }
             if let onClose {
                 // Spec 096 F8: a failure that sent nothing — Done answers the
                 // page, Try again (the primary) goes back to review.
@@ -259,6 +269,12 @@ struct SigningSheet: View {
                 // coin and speed) and nothing of the field-by-field reading:
                 // the page shows every part, read from the signed bytes.
                 feeView
+                // Spec 110 I2: one quiet line at most before the press; back
+                // from SignThis, Elume's words. It holds nothing.
+                if let elume {
+                    ElumeBlockView(model: elume)
+                        .padding(.top, Tokens.Space.s4)
+                }
             } else {
                 Divider().overlay(theme.borderBase).padding(.top, Tokens.Space.s4)
 

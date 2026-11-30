@@ -187,6 +187,13 @@ android {
             .orElse("https://clientmcp.dev")
             .get()
         buildConfigField("String", "CLIENTMCP_SITE", "\"$clientmcpSite\"")
+        // Spec 110 B38: Elume's host is the core's default (https://elume.dev);
+        // a DEBUG build may name another (`-PvelaElumeSite=http://localhost:5299`,
+        // a local Elume — the core takes https or a loopback host and nothing
+        // else). Empty: the default. A release build carries it empty (below)
+        // and never reads it (`ElumeLink.configuredSite`).
+        val elumeSite = providers.gradleProperty("velaElumeSite").orElse("").get().trim()
+        buildConfigField("String", "ELUME_SITE", "\"$elumeSite\"")
         // §28: a test build never writes to production. The device-test
         // flavour is a test build whatever its build type (an unsigned
         // release for a device pass included); debug builds are too
@@ -258,6 +265,8 @@ android {
             // release is a test build and keeps the one it was given.
             // `scripts/check-release-apk.sh` holds this.
             if (!velaDeviceTest) buildConfigField("String", "TEST_RP_DOMAIN", "\"\"")
+            // Spec 110 B38: a release build talks to the core's Elume only.
+            buildConfigField("String", "ELUME_SITE", "\"\"")
         }
         // See velaSignTestBuildsWithUploadKey: the upload key from this
         // machine's keystore.properties, so a phone lets it use getvela.app.

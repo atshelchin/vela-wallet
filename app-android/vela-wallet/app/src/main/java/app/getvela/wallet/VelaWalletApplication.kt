@@ -46,6 +46,12 @@ import app.getvela.wallet.feature.signing.signthis.SignThisChecks
 import app.getvela.wallet.feature.signing.signthis.SignThisDebug
 import app.getvela.wallet.feature.signing.signthis.SignThisProbe
 import app.getvela.wallet.feature.signing.signthis.SignThisSigner
+import app.getvela.wallet.feature.elume.ElumeLink
+import app.getvela.wallet.feature.elume.ElumeOkHttp
+import app.getvela.wallet.feature.elume.ElumeSigned
+import app.getvela.wallet.feature.elume.ElumeSigner
+import app.getvela.wallet.feature.send.core.SendExecutor
+import app.getvela.wallet.feature.send.core.UserOpSpine
 import app.getvela.wallet.feature.settings.RecoveryMode
 import app.getvela.wallet.feature.send.core.SendHapticKind
 import app.getvela.wallet.feature.send.core.SendController
@@ -590,7 +596,71 @@ class AppContainer(private val app: Application) {
             openPage = { url -> trustedSignerTab?.open(url, private = true) ?: false },
             words = { key -> i18nRuntime.t(key) },
             probe = { SignThisProbe.mode },
+            // Spec 110 I2: the request each signature hands over, told to
+            // Elume's block (asked only when the sheet's press armed it).
+            handed = { account, request -> elume.explain.handed(account, request) },
         )
+    }
+
+    /**
+     * Spec 110 I2, I3: Elume — the sign-in, the explained block, the
+     * settings row. Its record is sealed in the Keystore, as spec 106's token
+     * is; nothing is sent to Elume before the person asks on an account.
+     */
+    val elume: ElumeLink by lazy {
+        ElumeLink(
+            store = VelaStore(app),
+            vault = KeystoreTokenVault(VelaStore(app), ElumeLink.CLIENTS_KEY, ElumeLink.ALIAS),
+            http = ElumeOkHttp,
+            signer = ElumeSigner { account, pending -> elumeSign(account, pending) },
+            scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
+            locale = { i18nRuntime.state.value.language },
+        ).also { link -> CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch { link.load() } }
+    }
+
+    /**
+     * Spec 110 I3: the sign-in's message, signed like any message — through
+     * SignThis, by the account's route (I1) — and the account's founding keys
+     * for the core's ERC-6492 envelope. Why SignThis did not sign is the
+     * block's own line ("Couldn't sign in to Elume."), not the sheet's.
+     */
+    private suspend fun elumeSign(account: String, pending: JSONObject): ElumeSigned {
+        val spine = UserOpSpine(
+            relay = relay,
+            accounts = StoreAccountPort(AccountStore(app)),
+            signer = { passkeySigner ?: error("no signer bound") },
+            trustedSigner = { trustedSigner },
+            handoffShown = true,
+            words = { key, vars -> i18nRuntime.t(key, vars) },
+            signThis = { signThis },
+        )
+        return try {
+            val (assertion, keys) = spine.signForElume(
+                account = account,
+                chainId = pending.getInt("chain_id"),
+                digest = SendExecutor.unhex(pending.getString("digest_hex")),
+                paramsJson = pending.get("params").toString(),
+            )
+            ElumeSigned.Done(
+                assertionJson = JSONObject()
+                    .put("credentialId", assertion.credentialIdHex)
+                    .put("signatureHex", assertion.signatureDerHex)
+                    .put("authenticatorDataHex", assertion.authenticatorDataHex)
+                    .put("clientDataJSONHex", assertion.clientDataJsonHex)
+                    .toString(),
+                keysJson = org.json.JSONArray(
+                    keys.map { JSONObject().put("credentialId", it.credentialId).put("publicKeyHex", it.publicKeyHex) },
+                ).toString(),
+            )
+        } catch (refused: UserOpSpine.Refused) {
+            if (refused.failure == UserOpSpine.Failure.PageDeclined) {
+                ElumeSigned.Declined
+            } else {
+                ElumeSigned.Failed(refused.failure.javaClass.simpleName)
+            }
+        } finally {
+            signThis.notice.value = null
+        }
     }
 
     /**
@@ -839,6 +909,8 @@ class AppContainer(private val app: Application) {
         // The AI agent's token: its sealed bytes went with the sweep; its key
         // leaves the Keystore.
         agent.forgetToken()
+        // Spec 110 I3: Elume's credentials, the same way.
+        elume.forgetAll()
         // Spec 091: the debug-mode key went with the rest — About hides the
         // switch again, and the browser follows.
         preferences.reloadDebugMode()
@@ -1195,7 +1267,7 @@ class AppContainer(private val app: Application) {
                         // Answered either way: the sheet closes off this, page or no page.
                         controller.markAnswered()
                     }
-                    override fun opSubmitted(id: String, submitted: app.getvela.wallet.feature.send.core.UserOpSpine.Submitted) {
+                    override fun opSubmitted(id: String, submitted: UserOpSpine.Submitted) {
                         submittedUserOp = submitted.userOpHash
                         rememberUserOp(submitted.userOpHash)
                     }

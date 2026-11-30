@@ -98,6 +98,15 @@ class AgentCoverageTest {
             "browser.stop" to Place.View("a page's load stopped; browse reloads it"),
             "browser.toggleFavorite" to Place.Intent("set_site_favorite"),
             "browser.waitingTab" to Place.Machine(READ),
+            // Spec 110 I2, I3: Elume. The sign-in and Disconnect are the person's,
+            // and no intent in the core's catalog commits them yet.
+            "elume.signIn" to Place.Later("signing in to Elume: the person's own signature, through SignThis, on the sheet's offer"),
+            "elume.disconnect" to Place.Later("disconnecting from Elume: the credential forgotten, then removed at Elume"),
+            "elume.arm" to Place.Machine("the sheet's press: the request it hands to SignThis is the one Elume explains"),
+            "elume.newSheet" to Place.View("a new sheet or confirm: the last one's Elume lines go"),
+            "elume.signedIn" to Place.Machine(READ),
+            "elume.accountOf" to Place.Machine(READ),
+            "elume.accountUrl" to Place.Machine(READ),
             "contacts.acknowledgeImport" to Place.None(FILE),
             "contacts.exportBook" to Place.None(FILE),
             "contacts.importBook" to Place.None(FILE),
@@ -292,7 +301,7 @@ class AgentCoverageTest {
          * read by the person test below.
          */
         val RECEIVERS = listOf(
-            "browser", "contacts", "controller", "feedback", "flows", "onboarding", "paymentHandOff",
+            "browser", "contacts", "controller", "elume", "feedback", "flows", "onboarding", "paymentHandOff",
             "pool", "preferences", "prefsStore", "relay", "send", "session", "settings", "signing",
             "signingController", "themeRepository", "trustedSigner", "wallet", "walletKeys",
         )

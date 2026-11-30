@@ -115,7 +115,13 @@ class ByHandActions(
 
 /** The card's by-hand stage, over everything: the code and the camera full screen, paste as a sheet. */
 @Composable
-fun SignThisByHand(card: SignThisSigner.Card, strings: VelaStrings, actions: ByHandActions) {
+fun SignThisByHand(
+    card: SignThisSigner.Card,
+    strings: VelaStrings,
+    actions: ByHandActions,
+    /** Spec 110 I2: what Elume says of the request on screen, for an account that signs on a computer. */
+    elume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
+) {
     when (card.stage) {
         SignThisSigner.Card.Stage.ShowCode, SignThisSigner.Card.Stage.Film -> Dialog(
             onDismissRequest = {
@@ -124,7 +130,7 @@ fun SignThisByHand(card: SignThisSigner.Card, strings: VelaStrings, actions: ByH
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             if (card.stage == SignThisSigner.Card.Stage.ShowCode) {
-                SignThisCodeScreen(card, strings, actions)
+                SignThisCodeScreen(card, strings, actions, elume)
             } else {
                 SignThisFilmScreen(card, strings, actions)
             }
@@ -195,7 +201,12 @@ private fun KeepBright() {
 }
 
 @Composable
-fun SignThisCodeScreen(card: SignThisSigner.Card, strings: VelaStrings, actions: ByHandActions) {
+fun SignThisCodeScreen(
+    card: SignThisSigner.Card,
+    strings: VelaStrings,
+    actions: ByHandActions,
+    elume: app.getvela.wallet.feature.elume.ElumeBlockView? = null,
+) {
     KeepBright()
     ByHandFrame(strings.t(SignThisSigner.CODE_TITLE), strings.t("common.cancel"), actions.onCancel) {
         Box(
@@ -208,6 +219,10 @@ fun SignThisCodeScreen(card: SignThisSigner.Card, strings: VelaStrings, actions:
         ) {
             card.code?.let { LumenCodeView(it, Modifier.fillMaxSize()) }
         }
+        // Spec 110 I2: the phone is beside the computer SignThis runs on — what
+        // Elume says of this request, under the code, in a room of its own so
+        // the code keeps the room it is filmed in. It holds nothing.
+        elume?.let { app.getvela.wallet.feature.elume.ElumeBlock(it, Modifier.testTag("elume.status"), maxHeight = 148.dp) }
         VelaPrimaryButton(strings.t(SCAN_ANSWER), actions.onScanAnswer, Modifier.fillMaxWidth().testTag("signthis.hand.scanAnswer"))
         Column {
             QuietLine(strings.t("componentsUi.signing.signthis.useWebOnce"), "signthis.hand.useWeb") { actions.onUse(SignThisWay.Web) }

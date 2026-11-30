@@ -7,6 +7,8 @@
 //! ladder structural rather than a fork per case.
 
 pub mod components;
+/// Spec 110 I2, I3: Elume's line on the form, its words on the waiting card, its settings row.
+pub mod elume;
 pub mod fixtures;
 pub mod integrity;
 pub mod live;

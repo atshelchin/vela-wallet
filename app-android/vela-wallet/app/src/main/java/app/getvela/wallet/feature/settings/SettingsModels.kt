@@ -1088,6 +1088,11 @@ data class SettingsScreenModel(
     val signingPages: SigningPagesModel = SigningPagesModel(),
     /** Spec 102: the account's "Where you review and sign"; `null` until an account is known. */
     val venue: VenueModel? = null,
+    /**
+     * Spec 110 I3, B39: the account's Elume row — only once it is signed in
+     * (or just disconnected, on this visit). `null`: none.
+     */
+    val elume: app.getvela.wallet.feature.elume.ElumeRowModel? = null,
     val numberSheet: SelectSheetModel,
     val dateSheet: SelectSheetModel,
     val timeSheet: SelectSheetModel,

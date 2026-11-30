@@ -521,6 +521,10 @@ struct SettingsScreen: View {
                 )
                 .accessibilityIdentifier("settings.signthisExtension")
             }
+            // Spec 110 B39: Elume, once this account signed in to it.
+            if let address = security.elumeAddress {
+                ElumeSettingsRow(address: address, loc: loc)
+            }
             SettingsSwitchRow(
                 title: security.title,
                 detail: security.detail,

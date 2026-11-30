@@ -438,6 +438,13 @@ impl SigningHost {
         self.ctx.recovery_rp_id.clone()
     }
 
+    /// The account this request is for (spec 110 I3: whose Elume sign-in
+    /// the sheet offers).
+    #[must_use]
+    pub fn account(&self) -> &str {
+        &self.ctx.account
+    }
+
     /// Something on the Trusted Signer's channel changed: hand the browser the
     /// page if a ceremony asked for it, and redraw.
     fn trusted_signer_changed(&mut self, cx: &mut Context<Self>) {
@@ -452,7 +459,9 @@ impl SigningHost {
         if let Some(url) = self.ctx.trusted_signer.take_page() {
             crate::executor::signthis::open_page(&url, cx);
         }
-        if self.ctx.trusted_signer.waiting() {
+        // Spec 110 I3: a sign-in to Elume on this channel is the wallet's own
+        // message, not this request's signature.
+        if self.ctx.trusted_signer.waiting() && !self.ctx.trusted_signer.elume().signing_in {
             self.page_asked = true;
         }
         cx.notify();
@@ -866,6 +875,13 @@ impl SigningHost {
     /// confirm as it was drawn — the held press, or the accessible path's
     /// second) — §41 (P2-5), the core takes an "… anyway" posture only on it.
     pub fn approve(&mut self, anyway_confirmed: bool, cx: &mut Context<Self>) {
+        // Spec 110 I2 (B29): the request this press hands to SignThis is the
+        // one Elume is asked about — for an account signed in to it, beside
+        // the hand-off; signed out, the waiting card offers the free link.
+        // Never in Recovery mode: the request is then not SignThis's.
+        if self.ctx.signthis && self.ctx.recovery_rp_id.is_none() {
+            self.ctx.trusted_signer.arm_elume(&self.ctx.account);
+        }
         self.approved = true;
         self.pressed_anyway = anyway_confirmed;
         // The dApp's answer window starts at the tap (spec 082 RA12).
@@ -932,7 +948,7 @@ impl SigningHost {
     pub fn signature(&self) -> crate::signing::status::Signature {
         use crate::signing::status::Signature;
         let signer = &self.ctx.trusted_signer;
-        if signer.waiting() {
+        if signer.waiting() && !signer.elume().signing_in {
             Signature::Asked
         } else if self.ctx.signature_done.load(Ordering::SeqCst)
             || (self.page_asked && signer.ended().is_none())

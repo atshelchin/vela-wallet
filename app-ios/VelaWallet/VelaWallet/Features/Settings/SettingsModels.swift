@@ -332,6 +332,9 @@ struct SecuritySettingModel {
     /// Spec 110, "A phone and the extension": "Sign in the SignThis extension
     /// on a computer", for the active account — only a `getvela.app` one.
     var signThisExtension: SecuritySwitchModel? = nil
+    /// Spec 110 B39: the account whose Elume row is drawn (it shows itself
+    /// only once that account is signed in to Elume).
+    var elumeAddress: String? = nil
 }
 
 /// One more switch of Settings' "Security" section.

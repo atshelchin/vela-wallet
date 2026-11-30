@@ -94,6 +94,10 @@ enum Fixture {
         bool,
         bool,
     ),
+    /// Spec 110 I2: the wait on SignThis with Elume's block, at the state
+    /// its slot stands at (waiting, its words, folded or open, a warning of
+    /// its own, the two offers).
+    SignThisElume(crate::executor::trusted_signer::ElumeState),
     /// Spec 110, "Requests given by hand": the paste card — copied yet, and
     /// what the last paste said.
     SignThisPaste(bool, Option<&'static str>),
@@ -592,6 +596,142 @@ pub fn handoff_pin() -> Option<(
         ),
         _ => None,
     }
+}
+
+/// Spec 110 I2: the waiting card's Elume block in every state it can stand
+/// in — the gallery's, with Elume's words as a local run of Elume wrote them
+/// (its plain paragraph, two lines, the grades) and the free hand-off.
+fn elume_waits() -> Vec<(&'static str, crate::executor::trusted_signer::ElumeState)> {
+    use crate::executor::trusted_signer::{ElumeOutcome, ElumeState};
+    use vela_core::elume_link::{Explained, ExplainedLine, Grade, Provenance};
+    let line = |text: &str, grade| ExplainedLine {
+        text: text.to_owned(),
+        grade,
+        source: Provenance::Explained,
+    };
+    let zh = crate::loc::requested_tag().starts_with("zh");
+    let (plain, first, second) = if zh {
+        (
+            "这是一次登录签名：它证明你持有这个账户，不会转出任何资产。",
+            "签名只对 example.org 有效，十分钟后失效。",
+            "合约 0x7a25…488d 没有被调用。",
+        )
+    } else {
+        (
+            "This is a sign-in: it proves you hold this account and moves nothing.",
+            "The signature is good for example.org only, for ten minutes.",
+            "No contract is called.",
+        )
+    };
+    let handoff = "https://elume.dev/inspect#r=e30".to_owned();
+    let shown = |warnings| {
+        ElumeOutcome::Explained(Explained::Shown {
+            plain: Some(line(plain, Grade::Inference)),
+            lines: vec![line(first, Grade::Fact), line(second, Grade::Simulation)],
+            warnings,
+            handoff: handoff.clone(),
+        })
+    };
+    let at = |outcome, more| ElumeState {
+        outcome: Some(outcome),
+        more,
+        ..ElumeState::default()
+    };
+    vec![
+        (
+            "elume · reading",
+            ElumeState {
+                waiting: true,
+                ..ElumeState::default()
+            },
+        ),
+        ("elume · its words", at(shown(0), false)),
+        ("elume · its words, more open", at(shown(0), true)),
+        ("elume · it flags something", at(shown(1), false)),
+        (
+            "elume · no plan",
+            at(
+                ElumeOutcome::Explained(Explained::Payment {
+                    reason: "no_plan".to_owned(),
+                    handoff: handoff.clone(),
+                }),
+                false,
+            ),
+        ),
+        (
+            "elume · signed out",
+            at(
+                ElumeOutcome::Explained(Explained::SignIn {
+                    reason: "client_unknown".to_owned(),
+                    handoff: handoff.clone(),
+                }),
+                false,
+            ),
+        ),
+        (
+            "elume · not signed in",
+            at(ElumeOutcome::SignedOut { handoff }, false),
+        ),
+    ]
+}
+
+/// `VELA_ELUME` (developer builds): the form's Elume line on the gallery's
+/// mock sheets (`VELA_HANDOFF=signthis`) — `offer`, `signing-in`, `failed`
+/// or `armed` (just signed in) — with whether the account is signed in.
+pub fn elume_pin() -> Option<(crate::executor::trusted_signer::ElumeState, bool)> {
+    use crate::executor::trusted_signer::ElumeState;
+    let want = crate::dev_env::var!("VELA_ELUME")?;
+    Some(match want.trim() {
+        "offer" => (ElumeState::default(), false),
+        "signing-in" => (
+            ElumeState {
+                signing_in: true,
+                ..ElumeState::default()
+            },
+            false,
+        ),
+        "failed" => (
+            ElumeState {
+                failed: true,
+                ..ElumeState::default()
+            },
+            false,
+        ),
+        "armed" => (
+            ElumeState {
+                just_signed_in: true,
+                ..ElumeState::default()
+            },
+            true,
+        ),
+        _ => return None,
+    })
+}
+
+/// `VELA_ELUME_ROW` (developer builds): Settings → Security's Elume row,
+/// pinned — `signed-in` (no plan read yet), `plan`, `no-plan` or
+/// `disconnected` — as its one line, and whether it is signed in.
+pub fn elume_row_pin(words: &crate::signing::elume::Words) -> Option<(SharedString, bool)> {
+    let want = crate::dev_env::var!("VELA_ELUME_ROW")?;
+    let view = |plan: Option<&str>, points| vela_core::elume_link::AccountView {
+        plan: plan.map(str::to_owned),
+        plan_ends_ms: None,
+        points_left: points,
+        billing: "sandbox".to_owned(),
+    };
+    let summary = |signed_in, disconnected, account: Option<vela_core::elume_link::AccountView>| {
+        crate::signing::elume::settings_summary(words, signed_in, disconnected, account.as_ref())
+    };
+    Some(match want.trim() {
+        "signed-in" => (summary(true, false, None), true),
+        "plan" => (
+            summary(true, false, Some(view(Some("pro"), Some(118)))),
+            true,
+        ),
+        "no-plan" => (summary(true, false, Some(view(None, Some(0)))), true),
+        "disconnected" => (summary(false, true, None), false),
+        _ => return None,
+    })
 }
 
 /// A check that admitted `version` — "matches Vela's published build list"
@@ -1133,6 +1273,10 @@ fn entries() -> Vec<Entry> {
         "signthis · the extension did not connect",
         Fixture::SignThisWaiting(None, true, true),
     );
+    // Spec 110 I2: Elume's block on the wait, in each state it can stand in.
+    for (name, state) in elume_waits() {
+        signer(name, Fixture::SignThisElume(state));
+    }
     signer("signthis · paste", Fixture::SignThisPaste(false, None));
     signer(
         "signthis · paste, copied",
@@ -1730,6 +1874,41 @@ impl GalleryView {
                         on_paste: Some(Box::new(
                             |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {},
                         )),
+                        elume: None,
+                    },
+                    |_, _, _| {},
+                    |_, _, _| {},
+                )
+            }
+            Fixture::SignThisElume(state) => {
+                let words = crate::signing::elume::Words::resolve(&self.loc);
+                let none = || {
+                    Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {})
+                        as crate::signing::trusted_signer::Click
+                };
+                let elume = crate::signing::elume::block_view(&words, state).map(|view| {
+                    crate::signing::elume::block(
+                        theme,
+                        &view,
+                        crate::signing::elume::BlockActions {
+                            on_more: none(),
+                            on_read: none(),
+                        },
+                    )
+                    .into_any_element()
+                });
+                crate::signing::trusted_signer::waiting_card(
+                    theme,
+                    &mut self.icons.borrow_mut(),
+                    &self.loc,
+                    self.loc.t("componentsUi.signing.signthis.waiting"),
+                    None,
+                    false,
+                    true,
+                    crate::signing::trusted_signer::SignThisWays {
+                        on_paste: Some(none()),
+                        elume,
+                        ..Default::default()
                     },
                     |_, _, _| {},
                     |_, _, _| {},

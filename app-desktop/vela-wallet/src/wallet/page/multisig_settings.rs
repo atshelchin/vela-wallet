@@ -1460,6 +1460,18 @@ impl WalletPage {
                 }))
                 .child(field),
         );
+        // Spec 110 I4: an AirKeys phone's account, filmed from its
+        // `accounts` code — one quiet press beside the field, where this
+        // desktop can film one.
+        if crate::multisig::airkeys::offered() && !self.multisig.settings.busy() {
+            let label = words::t(loc, "airkeys.scan");
+            col = col.child(
+                div().flex().child(
+                    small_button("ms-set-scan-airkeys", theme, label.clone(), label)
+                        .on_click(cx.listener(|this, _, _, cx| this.ms_airkeys_scan(cx))),
+                ),
+            );
+        }
         if entry.resolving {
             col = col.child(muted(
                 theme,
@@ -2215,7 +2227,7 @@ impl WalletPage {
     /// review, the person's word, one passkey. A network that does not go
     /// is said ("Not proposed on Base: …"); a review closed or a passkey
     /// dismissed stops it, with nothing said wrong.
-    fn ms_propose_change(&mut self, address: &str, cx: &mut Context<Self>) {
+    pub(super) fn ms_propose_change(&mut self, address: &str, cx: &mut Context<Self>) {
         if self.multisig.settings.busy() {
             return;
         }

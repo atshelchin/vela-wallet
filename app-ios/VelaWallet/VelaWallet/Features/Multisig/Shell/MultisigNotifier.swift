@@ -103,6 +103,11 @@ final class MultisigNotifier {
     /// The first time there is something to say: ask once (the system's own
     /// "not determined" is the once).
     static func askOnce() {
+        #if DEBUG
+        // Spec 110's live proof: a simulator nobody can tap cannot answer
+        // the system's question, which would cover every sheet after it.
+        if ProcessInfo.processInfo.environment["VELA_AIRKEYS_PROBE"]?.isEmpty == false { return }
+        #endif
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .notDetermined else { return }

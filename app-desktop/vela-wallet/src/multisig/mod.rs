@@ -9,6 +9,7 @@
 //!   router, what one machine's view tells another (no gpui).
 
 pub mod activity;
+pub mod airkeys;
 pub mod dapp;
 #[cfg(feature = "dev-fixtures")]
 pub mod dev_script;

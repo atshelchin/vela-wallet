@@ -536,6 +536,9 @@ struct RootView: View {
                 // The harness's `settings` press: the Settings tab, as its
                 // own tab button opens it (Security's switch, spec 110).
                 LumenDebugFeed.openSettings = { section = .settings }
+                // Spec 110 I4 (`VELA_AIRKEYS_PROBE`): the AirKeys screens and
+                // the multisig steps around them, pressed from files.
+                AirKeysProbe.runIfAsked(hub: multisig)
                 await SignThisProbe.runIfAsked(
                     spine: graph.spine, signer: graph.spine.signThis, accounts: graph.accounts
                 )

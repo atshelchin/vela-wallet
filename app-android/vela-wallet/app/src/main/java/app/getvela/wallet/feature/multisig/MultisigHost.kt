@@ -113,6 +113,16 @@ fun MultisigHost(hub: MultisigHub, context: MultisigHostContext) {
             hub.outsideSession.value = null
         }
     }
+    // Spec 110 I4: an AirKeys phone asked by camera, over every sheet.
+    val airkeys by hub.airkeys.request.collectAsStateWithLifecycle()
+    airkeys?.let { request ->
+        val activity = androidx.compose.ui.platform.LocalContext.current.let { ctx ->
+            generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<app.getvela.wallet.MainActivity>().firstOrNull()
+        }
+        androidx.compose.runtime.key(request) {
+            AirKeysApproveScreens(request, hub.airkeys, words) { activity?.requestCameraPermission() ?: false }
+        }
+    }
 }
 
 /**

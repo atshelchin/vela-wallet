@@ -643,6 +643,23 @@ class MsProposalModel(
 
     private fun stillToApprove(address: String): Boolean = stillNeeded.any { it.equals(address, ignoreCase = true) }
 
+    /** The members still to approve whom an outside wallet may sign for (the core's split: `outside`, `either`). */
+    private val outsideStill: List<String> get() = signers?.let { s -> (s.outside + s.either).filter(::stillToApprove) } ?: emptyList()
+
+    /**
+     * Spec 110 I4 (B42): the members offered "Approve with AirKeys" on their
+     * row — those an outside wallet may sign for that this device learned as
+     * AirKeys accounts ([kept]), while the others are asked at all.
+     */
+    fun airkeysMembers(kept: (String) -> Boolean): List<String> = if (asksMembers) outsideStill.filter(kept) else emptyList()
+
+    /**
+     * "Sign with another wallet", in place of which "Approve with AirKeys" is
+     * offered for a learned member (B42): shown while any other member an
+     * outside wallet may sign for is still to approve.
+     */
+    fun outsideWalletOffered(kept: (String) -> Boolean): Boolean = outsideStill.any { !kept(it) }
+
     /** r8-8: the members still to approve whom the core's split says sign with an outside wallet (`outside`). */
     val outsideMembers: List<String> get() = signers?.outside?.filter(::stillToApprove) ?: emptyList()
 

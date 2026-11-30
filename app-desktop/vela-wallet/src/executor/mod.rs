@@ -59,6 +59,8 @@ pub mod gpui_http;
 pub mod identity;
 /// Has a submitted operation landed, and how (083).
 pub mod landing;
+/// Spec 110 I4: the camera that films an AirKeys phone's code.
+pub mod lumen_camera;
 pub mod manage_tokens;
 pub mod native_link;
 pub mod native_manifest;

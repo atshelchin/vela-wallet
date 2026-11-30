@@ -60,13 +60,6 @@ pub struct Shared {
 /// The three ways a camera is not there, as the web's scanner tells them
 /// apart (`scanner.svelte.ts` `classify`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(target_os = "macos"),
-    expect(
-        dead_code,
-        reason = "only the macOS capture can be refused or busy; elsewhere it is Absent"
-    )
-)]
 pub enum CameraFailure {
     /// The person said no (or said no once and was never asked again).
     Denied,
@@ -269,83 +262,105 @@ fn spawn_capture(shared: &Arc<Mutex<Shared>>, stop: &Arc<AtomicBool>) {
     let shared = Arc::clone(shared);
     let stop = Arc::clone(stop);
     std::thread::spawn(move || {
-        use nokhwa::pixel_format::RgbFormat;
-        use nokhwa::utils::{CameraIndex, RequestedFormat, RequestedFormatType};
-
-        let fail = |shared: &Arc<Mutex<Shared>>, failure: CameraFailure, why: &str| {
-            eprintln!("[vela-wallet] camera: {why}");
-            if let Ok(mut shared) = shared.lock() {
-                shared.failure = Some(failure);
-            }
-        };
-
-        // macOS gates capture behind TCC, and the ask has to happen before the
-        // device is opened. Blocking until the person answers is deliberate:
-        // this thread has nothing else to do, and starting a stream against an
-        // unanswered prompt is how the first frame comes back black.
-        let granted = Arc::new(AtomicBool::new(false));
-        let answered = Arc::new(AtomicBool::new(false));
-        {
-            let granted = Arc::clone(&granted);
-            let answered = Arc::clone(&answered);
-            nokhwa::nokhwa_initialize(move |ok| {
-                granted.store(ok, Ordering::SeqCst);
-                answered.store(true, Ordering::SeqCst);
-            });
-        }
-        for _ in 0..300 {
-            if answered.load(Ordering::SeqCst) || stop.load(Ordering::SeqCst) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        if stop.load(Ordering::SeqCst) {
-            return;
-        }
-        if !granted.load(Ordering::SeqCst) {
-            fail(&shared, CameraFailure::Denied, "permission was not granted");
-            return;
-        }
-
-        let format =
-            RequestedFormat::new::<RgbFormat>(RequestedFormatType::AbsoluteHighestFrameRate);
-        let Ok(mut camera) = nokhwa::Camera::new(CameraIndex::Index(0), format) else {
-            fail(&shared, CameraFailure::Absent, "no camera could be opened");
-            return;
-        };
-        if camera.open_stream().is_err() {
-            fail(
-                &shared,
-                CameraFailure::Unavailable,
-                "the camera would not start streaming",
-            );
-            return;
-        }
-
-        while !stop.load(Ordering::SeqCst) {
-            let Ok(buffer) = camera.frame() else {
-                // One dropped frame is not a failure; a camera that has gone
-                // away answers this way every time, and the loop below ends on
-                // the stop flag either way.
-                std::thread::sleep(std::time::Duration::from_millis(30));
-                continue;
-            };
-            let Ok(rgb) = buffer.decode_image::<RgbFormat>() else {
-                continue;
-            };
-            let payload = crate::executor::qr::decode_luma(&rgb);
-            let rgba = image::DynamicImage::ImageRgb8(rgb).to_rgba8();
-            if let Ok(mut shared) = shared.lock() {
-                shared.frame = Some(rgba);
-                if let Some(text) = payload
-                    && shared.payload.is_none()
-                {
-                    shared.payload = Some(text);
+        let failed = Arc::clone(&shared);
+        capture_frames(
+            &stop,
+            |failure| {
+                if let Ok(mut shared) = failed.lock() {
+                    shared.failure = Some(failure);
                 }
-            }
-        }
-        let _ = camera.stop_stream();
+            },
+            |rgb| {
+                let payload = crate::executor::qr::decode_luma(&rgb);
+                let rgba = image::DynamicImage::ImageRgb8(rgb).to_rgba8();
+                if let Ok(mut shared) = shared.lock() {
+                    shared.frame = Some(rgba);
+                    if let Some(text) = payload
+                        && shared.payload.is_none()
+                    {
+                        shared.payload = Some(text);
+                    }
+                }
+            },
+        );
     });
+}
+
+/// The default camera's frames, on the calling thread, until `stop`: each
+/// one decoded to RGB and handed to `frame`; or the one reason there are
+/// none, handed to `failed` (the driver's own words go to the log only).
+/// The scanner's QR reader and the AirKeys reader
+/// (`executor::lumen_camera`) both run on it — one way a camera is asked
+/// for, opened and let go.
+#[cfg(target_os = "macos")]
+pub fn capture_frames(
+    stop: &AtomicBool,
+    failed: impl FnOnce(CameraFailure),
+    mut frame: impl FnMut(image::RgbImage),
+) {
+    use nokhwa::pixel_format::RgbFormat;
+    use nokhwa::utils::{CameraIndex, RequestedFormat, RequestedFormatType};
+
+    let fail = |failure: CameraFailure, why: &str| {
+        eprintln!("[vela-wallet] camera: {why}");
+        failed(failure);
+    };
+
+    // macOS gates capture behind TCC, and the ask has to happen before the
+    // device is opened. Blocking until the person answers is deliberate:
+    // this thread has nothing else to do, and starting a stream against an
+    // unanswered prompt is how the first frame comes back black.
+    let granted = Arc::new(AtomicBool::new(false));
+    let answered = Arc::new(AtomicBool::new(false));
+    {
+        let granted = Arc::clone(&granted);
+        let answered = Arc::clone(&answered);
+        nokhwa::nokhwa_initialize(move |ok| {
+            granted.store(ok, Ordering::SeqCst);
+            answered.store(true, Ordering::SeqCst);
+        });
+    }
+    for _ in 0..300 {
+        if answered.load(Ordering::SeqCst) || stop.load(Ordering::SeqCst) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    if stop.load(Ordering::SeqCst) {
+        return;
+    }
+    if !granted.load(Ordering::SeqCst) {
+        fail(CameraFailure::Denied, "permission was not granted");
+        return;
+    }
+
+    let format = RequestedFormat::new::<RgbFormat>(RequestedFormatType::AbsoluteHighestFrameRate);
+    let Ok(mut camera) = nokhwa::Camera::new(CameraIndex::Index(0), format) else {
+        fail(CameraFailure::Absent, "no camera could be opened");
+        return;
+    };
+    if camera.open_stream().is_err() {
+        fail(
+            CameraFailure::Unavailable,
+            "the camera would not start streaming",
+        );
+        return;
+    }
+
+    while !stop.load(Ordering::SeqCst) {
+        let Ok(buffer) = camera.frame() else {
+            // One dropped frame is not a failure; a camera that has gone
+            // away answers this way every time, and the loop below ends on
+            // the stop flag either way.
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            continue;
+        };
+        let Ok(rgb) = buffer.decode_image::<RgbFormat>() else {
+            continue;
+        };
+        frame(rgb);
+    }
+    let _ = camera.stop_stream();
 }
 
 /// Every other desktop: no capture backend compiled in, so the session is born

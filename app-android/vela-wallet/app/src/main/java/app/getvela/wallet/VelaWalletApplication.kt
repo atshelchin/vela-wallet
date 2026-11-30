@@ -680,8 +680,10 @@ class AppContainer(private val app: Application) {
 
     val multisig: MultisigHub by lazy { MultisigWiring.build(this, app).also { MultisigWiring.attachNotifier(this, app, it); multisigBuilt = true } }
 
+    /** The multisig hub was built (read without building it: the debug camera feed). */
     @Volatile
-    private var multisigBuilt = false
+    var multisigBuilt = false
+        private set
 
     /**
      * §31: every multisig on this device, by address (the multisig accounts

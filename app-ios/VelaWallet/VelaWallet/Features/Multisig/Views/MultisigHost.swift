@@ -6,7 +6,8 @@
 //  multisig sheet is open — create, add, a link where it stands, the invite,
 //  settings, members, a transaction, the review before a proposal — and over
 //  it the two sheets a signature may wait on: the high-risk question and an
-//  outside member's wallet. ONE sheet at a time from the root; the two
+//  outside member's wallet (or, spec 110 I4, an AirKeys phone's code and
+//  camera, over the whole screen). ONE sheet at a time from the root; the two
 //  overlays are presented by the sheet that is up, so they are never a
 //  second sheet racing the first (the nesting bug iOS has with siblings).
 //
@@ -134,6 +135,14 @@ struct MultisigOverlays: ViewModifier {
                 set: { if $0 == nil { hub.outsideSession?.close(); hub.outsideSession = nil } }
             )) { session in
                 MultisigOutsideSheet(outside: session, words: words, onClose: { hub.outsideSession = nil }).themed(scheme)
+            }
+            // Spec 110 I4: an AirKeys phone's code and camera, over everything
+            // (an approval asked by code, or its `accounts` code filmed).
+            .fullScreenCover(item: Binding(
+                get: { active && hub.riskAsk == nil ? hub.airkeys.screen : nil },
+                set: { if $0 == nil { hub.airkeys.cancelScreen() } }
+            )) { screen in
+                AirKeysScreenHost(loc: words.loc, screen: screen, camera: hub.airkeys.camera).themed(scheme)
             }
     }
 }

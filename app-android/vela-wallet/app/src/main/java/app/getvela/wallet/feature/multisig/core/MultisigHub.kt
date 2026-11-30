@@ -122,6 +122,12 @@ class MultisigHub(
     val outsideSession = MutableStateFlow<MultisigOutsideSessionModel?>(null)
 
     /**
+     * Spec 110 I4: an AirKeys phone, a member with no network — the accounts
+     * this device learned, and "Approve with AirKeys" answered by camera.
+     */
+    val airkeys = AirKeysSigning()
+
+    /**
      * r14-2: the transaction the person asked for last — a link that reached
      * the app, a notification tapped. The newest wins: an older link's
      * transaction the core opens later (its reads were slower) never takes
@@ -814,6 +820,12 @@ class MultisigHub(
     private fun openOutside(request: JsonObject) {
         val chainId = request["chainId"] ?: request["chain_id"] ?: jsonOf(0)
         val hash = request["safeTxHash"] ?: request["safe_tx_hash"] ?: jsonOf("")
+        // Spec 110 I4: or an AirKeys phone, by camera, when "Approve with
+        // AirKeys" asked for this member — the same answer, the same machine.
+        val byCamera = airkeys.claim(request) { outcome ->
+            proposals.dispatch(ev("outside_answered", "chain_id" to chainId, "safe_tx_hash" to hash, "outcome" to outcome))
+        }
+        if (byCamera) return
         lateinit var model: MultisigOutsideSessionModel
         val built = openOutsideSession?.invoke(request) { outcome ->
             proposals.dispatch(ev("outside_answered", "chain_id" to chainId, "safe_tx_hash" to hash, "outcome" to outcome))

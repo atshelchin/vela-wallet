@@ -36,6 +36,9 @@ use crate::multisig::host::{self as ms_host, MultisigHost};
 use crate::multisig::machines::Screen;
 use crate::multisig::words;
 
+/// Spec 110 I4: the AirKeys screens over the window.
+#[path = "multisig_airkeys.rs"]
+mod airkeys;
 /// A site's request to a multisig (AUDIT M5).
 #[path = "multisig_dapp.rs"]
 mod dapp;
@@ -113,6 +116,8 @@ pub(crate) struct MultisigUi {
     pub preview_of: Option<String>,
     /// A network the person went to add for a link.
     pub network_wait: Option<super::multisig_links::NetworkWait>,
+    /// Spec 110 I4: the AirKeys screens.
+    pub airkeys: airkeys::AirKeysUi,
 }
 
 /// The reject question's presses on a transaction's foot (r4D-14).
@@ -330,6 +335,7 @@ impl WalletPage {
                     Screen::OutsideSession => {
                         this.multisig.session = true;
                     }
+                    Screen::AirKeys => this.ms_airkeys_asked(cx),
                     // r13-7: rows written for executions found elsewhere —
                     // the feed reads its store again now.
                     Screen::ActivityRows(_) => crate::executor::activity_feed::focus_tick(cx),
@@ -587,6 +593,34 @@ impl WalletPage {
             }
             // Settings → Security, where the account's Elume row is.
             Some("settings_security") => self.open_recovery_settings(cx),
+            // Settings → Account (a multisig shown: its members).
+            Some("settings_account") => {
+                self.go_to_section(Section::Settings, cx);
+                self.settings_page = SettingsPage::Account;
+                self.settings_dialog = None;
+            }
+            // The Settings panel scrolled (`{"page":"settings_scroll","to":900}`
+            // or `"bottom"`), as the person's wheel does.
+            Some("settings_scroll") => match ask.get("to") {
+                Some(Value::String(s)) if s == "bottom" => self.settings_scroll.scroll_to_bottom(),
+                Some(to) => {
+                    let down = to.as_f64().unwrap_or(0.) as f32;
+                    self.settings_scroll
+                        .set_offset(gpui::point(px(0.), px(-down.max(0.))));
+                }
+                None => {}
+            },
+            // Settings → Account's "Propose and approve" for the member
+            // change composed (`{"page":"members_propose"}`).
+            Some("members_propose") => {
+                if let Some(row) = self.shown_multisig(cx) {
+                    self.ms_propose_change(&row.account.address, cx);
+                }
+            }
+            // Spec 110 I4's presses.
+            Some(page) if page.starts_with("airkeys_") => {
+                self.ms_airkeys_script(&ask, cx);
+            }
             Some("elume_disconnect") => {
                 let address = self.identity().address.to_string();
                 let removed = crate::executor::elume::disconnect(&address);
@@ -828,6 +862,10 @@ impl WalletPage {
 
     /// Escape on a multisig layer: the topmost one goes. `true` when one did.
     pub(crate) fn multisig_escape(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.multisig.airkeys.up() {
+            self.ms_airkeys_cancel(cx);
+            return true;
+        }
         let host = self.ms_host(cx);
         if host.read(cx).risk.is_some() {
             host.update(cx, |host, cx| host.answer_risk(false, cx));
@@ -2974,6 +3012,7 @@ impl WalletPage {
                     let host = this.ms_host(cx);
                     let hash = hash.clone();
                     host.update(cx, |host, cx| {
+                        host.forget_airkeys();
                         host.proposals(
                             ms_proposals::Event::ApproveOutside {
                                 chain_id,
@@ -3171,6 +3210,7 @@ impl WalletPage {
                 let host = this.ms_host(cx);
                 let hash = hash.clone();
                 host.update(cx, |host, cx| {
+                    host.forget_airkeys();
                     host.proposals(
                         ms_proposals::Event::ApproveOutside {
                             chain_id,
@@ -4032,6 +4072,41 @@ impl WalletPage {
             let enough = signers.is_some_and(|s| s.enough);
             let state = match way {
                 _ if enough => quiet(words::t(&loc, "proposal.notNeeded")),
+                // Spec 110 I4 (B42): a member this device learned as an
+                // AirKeys account approves by camera — in place of "Sign
+                // with another wallet", the same press.
+                MemberWay::Outside | MemberWay::Either
+                    if crate::multisig::airkeys::offered()
+                        && crate::multisig::airkeys::kept_for(&signer.owner).is_some() =>
+                {
+                    let (chain_id, hash) = (item.chain_id, item.safe_tx_hash.clone());
+                    let owner = signer.owner.clone();
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(quiet(words::t(&loc, "proposal.waiting")))
+                        .child(
+                            text_action(
+                                ElementId::from(("ms-airkeys-row", i)),
+                                theme,
+                                &mut self.icons,
+                                None,
+                                words::t(&loc, "airkeys.approve").into(),
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.ms_airkeys_press(
+                                        chain_id,
+                                        hash.clone(),
+                                        owner.clone(),
+                                        cx,
+                                    );
+                                },
+                            )),
+                        )
+                        .into_any_element()
+                }
                 MemberWay::Outside | MemberWay::Either => {
                     let (chain_id, hash) = (item.chain_id, item.safe_tx_hash.clone());
                     div()
@@ -4052,6 +4127,7 @@ impl WalletPage {
                                     let host = this.ms_host(cx);
                                     let hash = hash.clone();
                                     host.update(cx, |host, cx| {
+                                        host.forget_airkeys();
                                         // §41 (P2-5): a quiet link is a plain
                                         // press — the core asks an "… anyway"
                                         // review only through the held one.
@@ -4424,6 +4500,11 @@ impl WalletPage {
         if !self.multisig_layer_up(cx) {
             return None;
         }
+        // Spec 110 I4: an AirKeys screen is the whole window, over every
+        // sheet and question.
+        if let Some(screen) = self.ms_airkeys_layer(theme, cx) {
+            return Some(screen);
+        }
         let host = ms_host::booted(cx)?;
         if let Some(prompt) = self.ms_ceremony_layer(theme, window, &host, cx) {
             return Some(prompt);
@@ -4578,6 +4659,9 @@ impl WalletPage {
     /// A multisig dialog is over the page (`dialog_up`: the in-app
     /// browser's page goes off the screen under it).
     pub(crate) fn multisig_layer_up(&self, cx: &App) -> bool {
+        if self.multisig.airkeys.up() {
+            return true;
+        }
         let Some(host) = ms_host::booted(cx) else {
             return false;
         };

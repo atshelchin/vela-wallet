@@ -113,6 +113,6 @@
          responsible and the terminal has a usage string of its own — the
          bundled .app is the first place this key is consulted (spec 063 §3). -->
     <key>NSCameraUsageDescription</key>
-    <string>Vela uses the camera to scan a QR code — an address, a payment request, or a sign-in code.</string>
+    <string>Vela uses the camera to scan a QR code — an address, a payment request, or a sign-in code — and to read the code an AirKeys phone shows.</string>
 </dict>
 </plist>

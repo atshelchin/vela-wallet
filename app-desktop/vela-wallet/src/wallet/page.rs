@@ -24069,6 +24069,8 @@ impl Render for WalletPage {
         let unreachable = self.unreachable_dialog(&theme, window, cx);
         let agent_bar = self.agent_bar(&theme, cx);
         let agent_approval = self.agent_approval_dialog(&theme, window, cx);
+        // Spec 110 I4: the AirKeys screens' code, camera and textures.
+        self.ms_airkeys_pump(window, cx);
         let multisig_layer = self.multisig_layer(&theme, window, cx);
         let mut root = div()
             .size_full()

@@ -144,6 +144,12 @@ struct MultisigDraftReviewSheet: View {
                 }
             }
             .accessibilityIdentifier("multisig.draft.propose")
+            .harnessPress("review.propose") {
+                guard allowed else { return }
+                signing(rule, title: words.t(draft.membersHere.isEmpty ? "send.proposeOnly" : "review.proposeAnyway"), draft: draft) {
+                    hub.confirmDraft(as: member ?? first(draft), door: rule)
+                }
+            }
             VelaButton(title: words.t("proposal.dontPropose"), kind: .secondary, enabled: !working) {
                 withdraw()
             }
@@ -203,7 +209,18 @@ extension View {
     /// The "… anyway" step (r8-1): the reasons, then the danger confirm or
     /// a way back. Nothing is signed until the person confirms.
     func msAnywayStep(_ step: Binding<MsAnywayStep?>, cancel: String) -> some View {
-        confirmationDialog(
+        #if DEBUG
+        // Spec 110's live proof: the harness's `anyway.confirm` is this
+        // step's confirm, while it is up.
+        if let pending = step.wrappedValue {
+            HarnessPresses.set("anyway.confirm") {
+                HarnessPresses.clear("anyway.confirm")
+                step.wrappedValue = nil
+                pending.run()
+            }
+        }
+        #endif
+        return confirmationDialog(
             step.wrappedValue?.title ?? "",
             isPresented: Binding(get: { step.wrappedValue != nil }, set: { if !$0 { step.wrappedValue = nil } }),
             titleVisibility: .visible,

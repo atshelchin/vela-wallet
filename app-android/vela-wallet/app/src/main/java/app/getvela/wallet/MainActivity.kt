@@ -359,7 +359,11 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) {
             val container = (application as VelaWalletApplication).container
             app.getvela.wallet.feature.scan.LumenDebugFeed.onFeed = {
-                runOnUiThread { container.signThis.scanAnswer() }
+                runOnUiThread {
+                    container.signThis.scanAnswer()
+                    // Spec 110 I4: an AirKeys code on screen moves on to its camera too.
+                    if (container.multisigBuilt) container.multisig.airkeys.shown?.scanAnswer()
+                }
             }
             app.getvela.wallet.feature.scan.LumenDebugFeed.register(this)
         }

@@ -95,6 +95,8 @@ fun MultisigProposalSheet(
     val scope = rememberCoroutineScope()
     var member by remember { mutableStateOf<String?>(null) }
     var executor by remember { mutableStateOf<String?>(null) }
+    // Spec 110 I4: "Approve with AirKeys" was pressed here — the hashes stay open.
+    var airkeysPressed by remember(chainId, safeTxHash) { mutableStateOf(false) }
 
     // A sheet holds a transaction: the machine's faster pace until let go;
     // its review, signers and history asked once.
@@ -272,6 +274,14 @@ fun MultisigProposalSheet(
         // machine's `frozen`), the executor's own row "Executed", and who
         // sent it under the list (the web's r4a-8).
         val count = model.approvalsCount
+        // Spec 110 I4 (B42): a member this device learned as an AirKeys
+        // account approves by camera — "Approve with AirKeys" on its row, in
+        // place of "Sign with another wallet" for that member. Its press is
+        // that button's (the hashes open, the same door, `approve_outside`);
+        // the machine's request is then answered by the AirKeys screens.
+        val airkeysRecord by hub.airkeys.owners.record.collectAsStateWithLifecycle()
+        val keptAirKeys: (String) -> Boolean = { a -> app.getvela.wallet.feature.multisig.core.AirKeysOwners.accountOf(airkeysRecord, a) != null }
+        val airkeysMembers = model.airkeysMembers(keptAirKeys)
         MsSection(if (count.isEmpty()) words.t("proposal.approvals") else "${words.t("proposal.approvals")} · $count", Modifier.testTag("multisig.proposal.approvals")) {
             for (m in model.listedMembers) {
                 val said = model.memberState(m)
@@ -289,6 +299,33 @@ fun MultisigProposalSheet(
                         if (words.label(m) != MultisigWords.short(m)) MsText(MultisigWords.short(m), MsType.Mono, color = colors.fgSubtle)
                     }
                     MsText(state, MsType.Sub, color = if (done) colors.successBase else colors.fgSubtle)
+                }
+                if (airkeysMembers.any { it.equals(m, ignoreCase = true) }) {
+                    MsSignButton(
+                        text = words.t("airkeys.approve"),
+                        anyway = model.signAnyway,
+                        holdMs = model.door.holdMs,
+                        dangerLines = model.dangerLines,
+                        words = words,
+                        secondary = true,
+                        onConfirm = {
+                            haptic(VelaHaptic.Press)
+                            // The person signs with a key outside SignThis: the hashes open.
+                            airkeysPressed = true
+                            hub.airkeys.expect(chainId.toLong(), item.safeTxHash, m)
+                            scope.launch {
+                                val settled = hub.proposals.request(model.approveOutsideEvent) { v ->
+                                    val s = (v["actions"] as? JsonObject)?.entries?.firstOrNull { it.key.equals("approve:${item.safeTxHash}", ignoreCase = true) }?.value
+                                    if (s == null || s.kind == "working") null else s
+                                }
+                                hub.airkeys.forget(item.safeTxHash)
+                                VelaLog.event("multisig.airkeys", "pressed", "kind" to (settled.kind ?: "none"))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("multisig.proposal.airkeys"),
+                        // §12: an approval asked of a phone is still an approval — the same door.
+                        enabled = model.canSign && !approving,
+                    )
                 }
             }
             model.executedFacts?.let { MsText(it, MsType.Sub, Modifier.testTag("multisig.proposal.executedFacts"), color = colors.fgMuted) }
@@ -545,7 +582,7 @@ fun MultisigProposalSheet(
                 MsNote(words.t("proposal.stillNeeded", "missing" to words.list(model.stillNeeded.map(words::label))))
                 for (line in model.signerLines) MsNote(line.text, tag = "multisig.proposal.signers.${line.id}")
                 if (model.showVelaLink) model.link?.let { link -> ShareRow(words, link, "multisig.proposal") }
-                if (model.outsideCanSign) {
+                if (model.outsideCanSign && model.outsideWalletOffered(keptAirKeys)) {
                     // §41 (P2-5): an "… anyway" review is asked of another wallet
                     // only through the same friction (the door's hold / second
                     // confirmation), and the press says so (`anyway_confirmed`).
@@ -584,7 +621,7 @@ fun MultisigProposalSheet(
         // closed line, "Details" — a proposal is also a record a member reads
         // without signing. Open for a member who signs with a key outside
         // SignThis: comparing the hash that device shows is that member's check.
-        var detailsOpen by remember(item.safeTxHash, model.outsideCanSign) { mutableStateOf(model.outsideCanSign) }
+        var detailsOpen by remember(item.safeTxHash, model.outsideCanSign, airkeysPressed) { mutableStateOf(model.outsideCanSign || airkeysPressed) }
         MsTextButton(
             (if (detailsOpen) "▾ " else "▸ ") + words.t("proposal.details"),
             tag = "multisig.proposal.details",

@@ -56,6 +56,9 @@ final class MultisigHub {
     private(set) var riskAsk: MultisigRiskAsk?
     /// An outside member's wallet asked to sign (M4), while it is open.
     var outsideSession: MultisigOutsideSessionModel?
+    /// Spec 110 I4: an AirKeys owner — the accounts this device learned, the
+    /// "Approve with AirKeys" press, the code and the camera while they are up.
+    let airkeys = AirKeysSigning()
     /// A link's transaction a device with none of its members reads (ms-21).
     private(set) var openedLink: (chainId: Int, multisig: String, safeTxHash: String)?
 
@@ -427,6 +430,36 @@ final class MultisigHub {
     // MARK: - Verbs (proposals)
 
     func sendProposal(_ event: [String: Any]) { proposals.dispatch(event) }
+
+    /// "Sign with another wallet": the press that asks an outside member's
+    /// wallet over PeerConnect (an AirKeys press for the same proposal is
+    /// not still waiting to be answered by camera).
+    func approveOutside(hash: String, event: [String: Any]) {
+        airkeys.forget(hash)
+        proposals.dispatch(event)
+    }
+
+    /// Spec 110 I4 (B42): "Approve with AirKeys" for `owner` — the press of
+    /// "Sign with another wallet" (`event`, the machine's `approve_outside`
+    /// and its gate), said first to be for that member, so the machine's
+    /// request (`outside_sign`) is answered by camera (`route`). The
+    /// expectation goes when the press settles, answered or refused.
+    func approveWithAirKeys(chainId: Int, hash: String, owner: String, event: [String: Any]) {
+        airkeys.expect(chainId: chainId, safeTxHash: hash, owner: owner)
+        proposals.dispatch(event)
+        let key = "approve:\(hash)".lowercased()
+        func state(_ view: [String: Any]) -> String? {
+            let actions = view["actions"] as? [String: Any] ?? [:]
+            let found = actions.first { $0.key.lowercased() == key }?.value as? [String: Any]
+            return found?["kind"] as? String
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.proposals.until(timeout: 10) { state($0) == "working" ? true : nil }
+            _ = await self.proposals.until(timeout: 900) { state($0) != "working" ? true : nil }
+            self.airkeys.forget(hash)
+        }
+    }
 
     /// Propose `proposal` on `chainId` for the multisig shown: drawn with its
     /// review first (`draft`); the person confirms it on the review sheet
@@ -812,6 +845,11 @@ final class MultisigHub {
             open(.proposal(chainId: chainId, safeTxHash: hash))
         case "outside_sign":
             let request = notice["request"] as? [String: Any] ?? [:]
+            // Spec 110 I4: or an AirKeys phone, by camera, when "Approve with
+            // AirKeys" asked for this member — the same answer, the same machine.
+            if airkeys.claim(request, answer: { [weak self] outcome in self?.answerOutside(request, outcome) }) {
+                break
+            }
             openOutside(request)
         default:
             break
@@ -823,17 +861,23 @@ final class MultisigHub {
     private func openOutside(_ request: [String: Any]) {
         let model = MultisigOutsideSessionModel(request: request, ports: ports, relay: shelf.readString(DevRelayKey.relay))
         model.onOutcome = { [weak self] outcome in
-            self?.proposals.dispatch([
-                "type": "outside_answered",
-                "chain_id": request["chainId"] ?? request["chain_id"] ?? 0,
-                "safe_tx_hash": request["safeTxHash"] ?? request["safe_tx_hash"] ?? "",
-                "outcome": outcome,
-            ])
+            self?.answerOutside(request, outcome)
             if self?.outsideSession === model { self?.outsideSession = nil }
         }
         outsideSession?.close()
         outsideSession = model
         model.start()
+    }
+
+    /// How an outside approval ended, back to the proposals machine — from
+    /// PeerConnect's session or an AirKeys phone's answer alike.
+    private func answerOutside(_ request: [String: Any], _ outcome: [String: Any]) {
+        proposals.dispatch([
+            "type": "outside_answered",
+            "chain_id": request["chainId"] ?? request["chain_id"] ?? 0,
+            "safe_tx_hash": request["safeTxHash"] ?? request["safe_tx_hash"] ?? "",
+            "outcome": outcome,
+        ])
     }
 
     // MARK: - Activity rows

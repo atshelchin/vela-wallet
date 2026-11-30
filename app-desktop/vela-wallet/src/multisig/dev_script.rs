@@ -40,6 +40,16 @@
 //!   `"dropped": true` — the step passes only if the app does NOT take it)
 //!   | {"page": "space_notes"}                                  (the sheets' space-switch notes, logged)
 //!   | {"page": "notify", "on": true}                           (Settings' multisig-notifications switch)
+//!   | {"page": "settings_account"}                             (Settings → Account: a multisig's members)
+//!   | {"page": "settings_scroll", "to": 900}                   (the Settings panel scrolled; or "bottom")
+//!   | {"page": "members_propose"}                              (its member change's "Propose and approve")
+//!   | {"page": "airkeys_scan"} | {"page": "airkeys_pick", "index": 0}   (spec 110 I4: "Scan AirKeys", a pick)
+//!   | {"page": "airkeys_approve", "owner": "0x…"}              ("Approve with AirKeys" on the open sheet's row)
+//!   | {"page": "airkeys_scan_answer"} | {"page": "airkeys_show_code"} | {"page": "airkeys_try_again"}
+//!   | {"page": "airkeys_speed", "to": "slow"} | {"page": "airkeys_cancel"} | {"page": "airkeys_start_again"}
+//!   | {"page": "airkeys_expire"}                               (the five-minute wait, run out now)
+//!   | {"page": "airkeys_record", "file": "<y4m>", "ms": 3500}  (the code as drawn, written as a 1280×720 video)
+//!   (the AirKeys screens read as `"machine": "airkeys"`; the camera is `VELA_AIRKEYS_CAMERA`'s file)
 //! {"answer_risk": true}
 //! {"shot": "name"}                    (writes `SHOT name`, then waits 1.5 s)
 //! {"log": "text"}
@@ -64,6 +74,24 @@ use super::host::{self, MultisigHost};
 pub struct PageAsk(pub Option<Value>);
 
 impl gpui::Global for PageAsk {}
+
+/// Spec 110 I4: what the AirKeys screens show, as the page last drew them
+/// (`"machine": "airkeys"` in `until`, `capture` and `dump`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AirKeysProbe(pub Value);
+
+impl gpui::Global for AirKeysProbe {}
+
+/// The view a step reads: a machine's, or the AirKeys screens'.
+fn view_in(cx: &App, host: &Entity<MultisigHost>, machine: &str) -> Value {
+    if machine == "airkeys" {
+        return cx
+            .try_global::<AirKeysProbe>()
+            .map(|p| p.0.clone())
+            .unwrap_or(Value::Null);
+    }
+    view_of(host.read(cx), machine)
+}
 
 fn log_line(line: &str) {
     let stamped = format!("[{:.3}] {line}", crate::executor::now_ms() / 1000.0);
@@ -252,7 +280,7 @@ async fn run_step(
         );
         let started = Instant::now();
         loop {
-            let seen = cx.update(|cx| pointed(&view_of(host.read(cx), &machine), &pointer));
+            let seen = cx.update(|cx| pointed(&view_in(cx, host, &machine), &pointer));
             let met = match (&wanted, &seen) {
                 (Some(w), Some(s)) => w == s,
                 (None, Some(s)) => !s.is_null(),
@@ -293,7 +321,7 @@ async fn run_step(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
-        let seen = cx.update(|cx| pointed(&view_of(host.read(cx), &machine), &pointer));
+        let seen = cx.update(|cx| pointed(&view_in(cx, host, &machine), &pointer));
         return match seen {
             Some(v) if !v.is_null() => {
                 log_line(&format!("step {i} capture {name} = {v}"));
@@ -352,7 +380,7 @@ async fn run_step(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
-        let seen = cx.update(|cx| pointed(&view_of(host.read(cx), &machine), &pointer));
+        let seen = cx.update(|cx| pointed(&view_in(cx, host, &machine), &pointer));
         log_line(&format!(
             "step {i} dump {machine}{pointer} = {}",
             seen.unwrap_or(Value::Null)

@@ -41,6 +41,11 @@ final class TrackerNotifier: NSObject {
 
     /// Called when a send reaches the point of having something to report.
     func askOnceIfNeeded() {
+        #if DEBUG
+        // Spec 110's live proof: nobody can answer the system's question on
+        // a simulator driven from files, and it covers every screen after it.
+        if ProcessInfo.processInfo.environment["VELA_AIRKEYS_PROBE"]?.isEmpty == false { return }
+        #endif
         guard !asked else { return }
         asked = true
         let center = UNUserNotificationCenter.current()

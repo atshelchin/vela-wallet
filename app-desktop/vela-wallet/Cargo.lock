@@ -5087,6 +5087,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-code"
+version = "1.0.0"
+
+[[package]]
 name = "lyon"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9228,6 +9232,7 @@ dependencies = [
  "hkdf 0.13.0",
  "hmac 0.13.0",
  "k256 0.14.0",
+ "lumen-code",
  "miniz_oxide",
  "p256 0.14.0",
  "qrcode",

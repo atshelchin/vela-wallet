@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import VelaCore
 
 struct MultisigSettingsSheet: View {
     @Environment(\.theme) private var theme
@@ -281,6 +282,10 @@ struct MultisigMembersSheet: View {
     var onClose: () -> Void
 
     @State private var entry = ""
+    /// Spec 110 I4: the address an AirKeys `accounts` code gave, until the
+    /// entry has read it (then it is said to be an outside wallet and named
+    /// "AirKeys #n" unless a name is there).
+    @State private var fromAirKeys: AirKeysPick?
     /// Each network's proposal as it goes — the hub's, so the sheet that the
     /// review covered finds it again.
     private var proposing: [Int: String] {
@@ -306,6 +311,42 @@ struct MultisigMembersSheet: View {
             compose
         }
         .task(id: address) { await hub.showMembers(address) }
+        .onChange(of: hub.airkeys.picked) { _, pick in
+            if let pick { tookAirKeys(pick) }
+        }
+        .onChange(of: view["entry"]?["entry"]?["address"]?.string) { _, _ in airkeysEntryRead() }
+    }
+
+    // MARK: - An AirKeys owner (spec 110 I4)
+
+    /// The account an AirKeys code gave fills the entry, as typing it would;
+    /// the rest is the ordinary way.
+    private func tookAirKeys(_ pick: AirKeysPick) {
+        hub.airkeys.took(pick)
+        // Only while a member is being added or replaced.
+        guard let kind = view["compose"]?.kind, kind == "add" || kind == "replace" else { return }
+        fromAirKeys = pick
+        entry = pick.account.address
+        hub.sendMembers(["type": "entry", "text": pick.account.address])
+        hub.sendMembers(["type": "read_entry"])
+        airkeysEntryRead()
+    }
+
+    /// The entry read the AirKeys address: named "AirKeys #n" when it has no
+    /// name, and kept as an outside wallet where the kind is not settled.
+    private func airkeysEntryRead() {
+        guard let pick = fromAirKeys, let read = view["entry"]?["entry"]?["address"]?.string,
+              read.caseInsensitiveCompare(pick.account.address) == .orderedSame
+        else { return }
+        fromAirKeys = nil
+        if (view["entry"]?["name"]?.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
+            hub.sendMembers(["type": "entry_name",
+                             "name": words.loc.t(AirKeysWords.account, vars: ["index": String(pick.account.index)])])
+        }
+        if let choice = view["entry"]?["choice"], !choice.isNull,
+           choice["locked"]?.bool != true, choice["kind"]?.string != "wallet" {
+            hub.sendMembers(["type": "entry_kind", "kind": "wallet"])
+        }
     }
 
     // MARK: - Changes waiting
@@ -412,6 +453,7 @@ struct MultisigMembersSheet: View {
                 propose()
             }
             .accessibilityIdentifier("multisig.members.propose")
+            .harnessPress("members.propose") { if view["can_propose"]?.bool == true { propose() } }
             VelaButton(title: words.loc.t("common.cancel"), kind: .secondary) {
                 hub.sendMembers(["type": "compose", "compose": NSNull()])
             }
@@ -427,6 +469,20 @@ struct MultisigMembersSheet: View {
                 mono: true, error: entryNote(entryView?["note"]), identifier: "multisig.members.entry"
             )
             .onSubmit { hub.sendMembers(["type": "read_entry"]) }
+            // Spec 110 I4: an AirKeys phone's account, by its `accounts` code.
+            let scan = { hub.airkeys.openScan() }
+            Button(action: scan) {
+                HStack(spacing: Tokens.Space.s8) {
+                    LucideIcon(.scanLine, size: LucideIconSize.action)
+                    Text(prose: words.loc.t(AirKeysWords.scan))
+                        .roleFont(Typography.actionLabel.scaled(textScale))
+                }
+                .foregroundStyle(theme.fgBase)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("multisig.members.scanAirKeys")
+            .harnessPress("airkeys.scanAccounts", scan)
             if entryView?["resolving"]?.bool == true {
                 MsNote(text: words.t("members.resolving", ["name": entry]))
             }

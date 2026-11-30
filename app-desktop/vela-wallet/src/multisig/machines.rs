@@ -65,6 +65,9 @@ pub enum Screen {
     Activated(Option<String>),
     /// An outside member's wallet is asked: the session's sheet opens.
     OutsideSession,
+    /// Spec 110 I4: an AirKeys phone is asked by camera
+    /// ([`Machines::airkeys_ask`]): its screens open.
+    AirKeys,
 }
 
 /// The facts the machines start from, and are told again as they move.
@@ -116,6 +119,16 @@ pub struct Machines {
     screen: Vec<Screen>,
     /// The `activated` the accounts machine last said (or `None` before it said any).
     started: bool,
+    /// Spec 110 I4: "Approve with AirKeys" was pressed — the machine's
+    /// next request for that proposal is answered by camera.
+    airkeys_expected: Option<super::airkeys::Expected>,
+    /// The AirKeys phone asked now, until its screens answer.
+    airkeys: Option<super::airkeys::Ask>,
+    /// What answers come back to the proposals machine once the jobs in
+    /// hand are done (an ask that named no member it may ask).
+    deferred: Vec<proposals::Event>,
+    /// Which AirKeys accounts this device keeps (the store; a test's own).
+    airkeys_kept: fn(&str) -> Option<vela_core::airkeys::Account>,
 }
 
 impl Default for Machines {
@@ -156,6 +169,10 @@ impl Machines {
             fed_waiting: None,
             screen: Vec::new(),
             started: false,
+            airkeys_expected: None,
+            airkeys: None,
+            deferred: Vec::new(),
+            airkeys_kept: super::airkeys::kept_for,
         }
     }
 
@@ -404,8 +421,95 @@ impl Machines {
                 }));
                 jobs
             }
-            Notice::OutsideSign { request } => self.open_session(*request),
+            Notice::OutsideSign { request } => self.outside_sign(*request),
         }
+    }
+
+    /// The machine asks an outside member's approval: by camera when it is
+    /// the one "Approve with AirKeys" was pressed for (spec 110 I4), else
+    /// the outside wallet's session, as before.
+    fn outside_sign(&mut self, request: SessionRequest) -> Vec<Job> {
+        use super::airkeys::{Claim, claim};
+        let Some(expected) = self.airkeys_expected.clone() else {
+            return self.open_session(request);
+        };
+        match claim(&expected, &request, self.airkeys_kept) {
+            Claim::NotOurs => self.open_session(request),
+            Claim::Cancelled => {
+                self.airkeys_expected = None;
+                self.deferred.push(proposals::Event::OutsideAnswered {
+                    chain_id: request.chain_id,
+                    safe_tx_hash: request.safe_tx_hash,
+                    outcome: session::SessionOutcome::Cancelled,
+                });
+                Vec::new()
+            }
+            Claim::Ask(ask) => {
+                self.airkeys_expected = None;
+                // One ask at a time: an earlier one ends, nothing taken.
+                if let Some(earlier) = self.airkeys.take() {
+                    self.deferred.push(proposals::Event::OutsideAnswered {
+                        chain_id: earlier.request.chain_id,
+                        safe_tx_hash: earlier.request.safe_tx_hash,
+                        outcome: session::SessionOutcome::Cancelled,
+                    });
+                }
+                self.airkeys = Some(*ask);
+                self.screen.push(Screen::AirKeys);
+                Vec::new()
+            }
+        }
+    }
+
+    /// "Approve with AirKeys" was pressed for `owner` on this proposal: the
+    /// machine's request that follows is the camera's.
+    pub fn expect_airkeys(&mut self, chain_id: u64, safe_tx_hash: &str, owner: &str) {
+        self.airkeys_expected = Some(super::airkeys::Expected {
+            chain_id,
+            safe_tx_hash: safe_tx_hash.to_owned(),
+            owner: owner.to_owned(),
+        });
+    }
+
+    /// Another way was pressed ("Sign with another wallet"): no press waits
+    /// for the camera any more.
+    pub fn forget_airkeys(&mut self) {
+        self.airkeys_expected = None;
+    }
+
+    /// The AirKeys phone asked now, if one is.
+    #[must_use]
+    pub fn airkeys_ask(&self) -> Option<&super::airkeys::Ask> {
+        self.airkeys.as_ref()
+    }
+
+    /// How the AirKeys ask ended — the owner's approval, or cancelled — back
+    /// to the proposals machine as the outside session's answer, which it
+    /// checks again and puts in the mailbox like any (B8).
+    pub fn airkeys_answered(&mut self, outcome: session::SessionOutcome) -> Vec<Job> {
+        let Some(ask) = self.airkeys.take() else {
+            return Vec::new();
+        };
+        self.proposals(proposals::Event::OutsideAnswered {
+            chain_id: ask.request.chain_id,
+            safe_tx_hash: ask.request.safe_tx_hash,
+            outcome,
+        })
+    }
+
+    /// The answers kept for after the jobs in hand ([`Self::outside_sign`]).
+    pub fn take_deferred(&mut self) -> Vec<Job> {
+        let mut jobs = Vec::new();
+        for event in std::mem::take(&mut self.deferred) {
+            jobs.extend(self.proposals(event));
+        }
+        jobs
+    }
+
+    /// Which AirKeys accounts this device keeps, for a test.
+    #[cfg(test)]
+    pub fn set_airkeys_kept(&mut self, kept: fn(&str) -> Option<vela_core::airkeys::Account>) {
+        self.airkeys_kept = kept;
     }
 
     /// A session for `request` (one at a time: an earlier one is closed and
@@ -580,4 +684,107 @@ fn waiting_of(view: &ProposalsView) -> Vec<members::WaitingProposal> {
             },
         })
         .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod airkeys_tests {
+    use super::*;
+    use vela_core::airkeys::Account;
+    use vela_core::multisig::SafeTx;
+
+    const OWNER: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
+
+    fn kept(address: &str) -> Option<Account> {
+        address.eq_ignore_ascii_case(OWNER).then(|| Account {
+            index: 0,
+            address: OWNER.to_owned(),
+        })
+    }
+
+    fn request(hash: &str, owners: &[&str]) -> Box<SessionRequest> {
+        Box::new(SessionRequest {
+            chain_id: 100,
+            safe: "0x14fB1fB21751E29F7Ec48dC450017552E3D1eA5c".to_owned(),
+            tx: SafeTx {
+                to: OWNER.to_owned(),
+                value: "0".to_owned(),
+                data: "0x".to_owned(),
+                operation: 0,
+                safe_tx_gas: "0".to_owned(),
+                base_gas: "0".to_owned(),
+                gas_price: "0".to_owned(),
+                gas_token: "0x0000000000000000000000000000000000000000".to_owned(),
+                refund_receiver: "0x0000000000000000000000000000000000000000".to_owned(),
+                nonce: "0".to_owned(),
+            },
+            safe_tx_hash: hash.to_owned(),
+            owners: owners.iter().map(|o| o.to_lowercase()).collect(),
+            send: None,
+            genesis: None,
+        })
+    }
+
+    /// The machine's request after "Approve with AirKeys" is the camera's;
+    /// any other is the outside wallet's session, as before.
+    #[test]
+    fn the_request_after_the_press_is_answered_by_camera() {
+        let mut machines = Machines::new();
+        machines.set_airkeys_kept(kept);
+        // no press: the session, as before
+        machines.route(Notice::OutsideSign {
+            request: request("0xaa", &[OWNER]),
+        });
+        assert_eq!(machines.take_screen(), vec![Screen::OutsideSession]);
+        assert!(machines.airkeys_ask().is_none());
+        machines.end_session();
+
+        machines.expect_airkeys(100, "0xAA", OWNER);
+        // another proposal's request is not the press's
+        machines.route(Notice::OutsideSign {
+            request: request("0xbb", &[OWNER]),
+        });
+        assert_eq!(machines.take_screen(), vec![Screen::OutsideSession]);
+        machines.end_session();
+        machines.route(Notice::OutsideSign {
+            request: request("0xaa", &[OWNER]),
+        });
+        assert_eq!(machines.take_screen(), vec![Screen::AirKeys]);
+        let ask = machines.airkeys_ask().unwrap();
+        assert_eq!(ask.account.index, 0);
+        assert!(machines.session_view().is_none(), "no PeerConnect room");
+        // the press is used up: the next request is the session's again
+        machines.route(Notice::OutsideSign {
+            request: request("0xaa", &[OWNER]),
+        });
+        assert_eq!(machines.take_screen(), vec![Screen::OutsideSession]);
+        machines.end_session();
+        // answered: the ask goes
+        let _ = machines.airkeys_answered(session::SessionOutcome::Cancelled);
+        assert!(machines.airkeys_ask().is_none());
+    }
+
+    /// Pressed for a member the request may not ask: nothing is shown,
+    /// and the machine hears `cancelled` once the jobs in hand are done.
+    #[test]
+    fn a_member_the_request_does_not_name_is_not_asked() {
+        let mut machines = Machines::new();
+        machines.set_airkeys_kept(kept);
+        machines.expect_airkeys(100, "0xaa", OWNER);
+        machines.route(Notice::OutsideSign {
+            request: request("0xaa", &["0x1111111111111111111111111111111111111111"]),
+        });
+        assert!(machines.take_screen().is_empty());
+        assert!(machines.airkeys_ask().is_none());
+        assert_eq!(machines.deferred.len(), 1);
+        let _ = machines.take_deferred();
+        assert!(machines.deferred.is_empty());
+        // "Sign with another wallet" after a press lets it go
+        machines.expect_airkeys(100, "0xaa", OWNER);
+        machines.forget_airkeys();
+        machines.route(Notice::OutsideSign {
+            request: request("0xaa", &[OWNER]),
+        });
+        assert_eq!(machines.take_screen(), vec![Screen::OutsideSession]);
+    }
 }

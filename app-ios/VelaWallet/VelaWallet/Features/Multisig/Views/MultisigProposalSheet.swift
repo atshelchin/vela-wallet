@@ -753,6 +753,20 @@ struct MsProposalModel {
     /// or one nothing says yet (the web's `signWithWallet`).
     var offersOutsideWallet: Bool { !(outside + either).isEmpty }
 
+    /// Spec 110 I4 (B42): "Approve with AirKeys" on the row of a member
+    /// this device keeps as an AirKeys account (`kept`), while that member's
+    /// approval is still wanted — an outside wallet, or one nothing says yet.
+    func offersAirKeys(_ member: String, kept: (String) -> Bool) -> Bool {
+        (outside + either).contains { $0.caseInsensitiveCompare(member) == .orderedSame } && kept(member)
+    }
+
+    /// "Sign with another wallet", in place of which an AirKeys member's row
+    /// offers "Approve with AirKeys": offered while some outside member is
+    /// not one this device keeps as an AirKeys account.
+    func offersOutsideWallet(besides kept: (String) -> Bool) -> Bool {
+        (outside + either).contains { !kept($0) }
+    }
+
     /// r9-7: a member still to approve whom the machine's split has not
     /// placed yet — its answer not in, or a read that did not answer (a
     /// network out of reach, a read bounded right after this device's own
@@ -1099,31 +1113,34 @@ struct MultisigProposalSheet: View {
                 ForEach(model.listed, id: \.self) { member in
                     let word = model.memberWord(member)
                     let done = word == .approved || word == .executed
-                    HStack(spacing: Tokens.Space.s12) {
-                        IdenticonAvatar(seed: member, size: 28, tappable: false)
-                        VStack(alignment: .leading, spacing: Tokens.Space.s2) {
-                            let short = MsWords.short(member)
-                            let label = words.label(member)
-                            // An unnamed member is its address, said once.
-                            Text(prose: label)
-                                .typeRole((label == short ? Typography.monoSmall : Typography.fieldLabel).scaled(textScale))
-                                .foregroundStyle(theme.fgBase)
-                            if label != short {
-                                Text(prose: short)
-                                    .typeRole(Typography.monoSmall.scaled(textScale))
-                                    .foregroundStyle(theme.fgSubtle)
+                    VStack(alignment: .leading, spacing: Tokens.Space.s0) {
+                        HStack(spacing: Tokens.Space.s12) {
+                            IdenticonAvatar(seed: member, size: 28, tappable: false)
+                            VStack(alignment: .leading, spacing: Tokens.Space.s2) {
+                                let short = MsWords.short(member)
+                                let label = words.label(member)
+                                // An unnamed member is its address, said once.
+                                Text(prose: label)
+                                    .typeRole((label == short ? Typography.monoSmall : Typography.fieldLabel).scaled(textScale))
+                                    .foregroundStyle(theme.fgBase)
+                                if label != short {
+                                    Text(prose: short)
+                                        .typeRole(Typography.monoSmall.scaled(textScale))
+                                        .foregroundStyle(theme.fgSubtle)
+                                }
+                            }
+                            Spacer(minLength: Tokens.Space.s8)
+                            if word != .blank {
+                                Text(prose: words.t(word.key))
+                                    .typeRole(Typography.rowSub.scaled(textScale))
+                                    .foregroundStyle(done ? theme.successBase : theme.fgSubtle)
                             }
                         }
-                        Spacer(minLength: Tokens.Space.s8)
-                        if word != .blank {
-                            Text(prose: words.t(word.key))
-                                .typeRole(Typography.rowSub.scaled(textScale))
-                                .foregroundStyle(done ? theme.successBase : theme.fgSubtle)
-                        }
+                        .padding(.vertical, Tokens.Space.s8)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("multisig.proposal.member")
+                        airkeysButton(model, member: member)
                     }
-                    .padding(.vertical, Tokens.Space.s8)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("multisig.proposal.member")
                 }
                 if let facts = model.executedFacts {
                     MsNote(text: facts, identifier: "multisig.proposal.executedFacts")
@@ -1248,6 +1265,11 @@ struct MultisigProposalSheet: View {
                         signing(model, .execute) { execute(model, executor: chosen) }
                     }
                     .accessibilityIdentifier("multisig.proposal.execute")
+                    .harnessPress("proposal.execute") {
+                        if !model.executeHeld(by: chosen) && model.signable {
+                            signing(model, .execute) { execute(model, executor: chosen) }
+                        }
+                    }
                     pressFailures(model, at: .execute)
                     if model.saysExecution, ["unpriced", "unchecked", "unverified"].contains(model.preview(for: chosen)?.kind ?? "") {
                         Button(words.t("proposal.feeRetry")) { askPreviews(force: true) }
@@ -1365,11 +1387,11 @@ struct MultisigProposalSheet: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("multisig.proposal.outsideInvite")
         }
-        if model.offersOutsideWallet {
+        if model.offersOutsideWallet(besides: airkeysKept) {
             VelaButton(title: words.t("external.signWithWallet"), kind: .secondary) {
                 // §41 (P2-5): under an "… anyway" review the person confirms
                 // past its reasons first — the press then says so.
-                let run = { hub.sendProposal(model.approveOutsideEvent) }
+                let run = { hub.approveOutside(hash: model.hash, event: model.approveOutsideEvent) }
                 if model.signAnyway {
                     anyway = MsAnywayStep(title: anywayTitle(.approve), reasons: model.anywayReasons, run: run)
                 } else {
@@ -1377,6 +1399,34 @@ struct MultisigProposalSheet: View {
                 }
             }
             .accessibilityIdentifier("multisig.proposal.outside")
+        }
+    }
+
+    /// Spec 110 I4: whether this device keeps `member` as an AirKeys account.
+    private func airkeysKept(_ member: String) -> Bool { hub.airkeys.account(of: member) != nil }
+
+    /// Spec 110 I4 (B42): "Approve with AirKeys" under the row of a member
+    /// this device learned — the press of "Sign with another wallet" (the
+    /// gate, the machine's `approve_outside`, "… anyway" first when the
+    /// review asks it), its request answered by camera.
+    @ViewBuilder private func airkeysButton(_ model: MsProposalModel, member: String) -> some View {
+        let busy = model.approveState?.kind == "working" || model.executeState?.kind == "working" || model.item.executing
+        if !busy, model.offersAirKeys(member, kept: airkeysKept) {
+            let press = {
+                let run = {
+                    hub.approveWithAirKeys(chainId: model.chainId, hash: model.hash, owner: member,
+                                           event: model.approveOutsideEvent)
+                }
+                if model.signAnyway {
+                    anyway = MsAnywayStep(title: anywayTitle(.approve), reasons: model.anywayReasons, run: run)
+                } else {
+                    run()
+                }
+            }
+            VelaButton(title: words.loc.t(AirKeysWords.approve), kind: .secondary, action: press)
+                .padding(.bottom, Tokens.Space.s8)
+                .accessibilityIdentifier("multisig.proposal.airkeys")
+                .harnessPress("airkeys.approve", press)
         }
     }
 

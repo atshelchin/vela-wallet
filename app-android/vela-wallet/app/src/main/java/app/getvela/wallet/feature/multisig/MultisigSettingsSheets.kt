@@ -273,6 +273,9 @@ fun MultisigMembersSheet(hub: MultisigHub, words: MultisigWords, address: String
     val view: kotlinx.serialization.json.JsonElement = viewState
     val haptic = rememberVelaHaptic()
     var entry by remember { mutableStateOf("") }
+    // Spec 110 I4: the AirKeys camera is up; the address an AirKeys code gave, until the entry has read it.
+    var scanningAirKeys by remember { mutableStateOf(false) }
+    var fromAirKeys by remember { mutableStateOf<String?>(null) }
     val proposing = remember { androidx.compose.runtime.mutableStateMapOf<Int, String>() }
     val colors = VelaTheme.colors
     LaunchedEffect(address) { hub.showMembers(address) }
@@ -350,6 +353,48 @@ fun MultisigMembersSheet(hub: MultisigHub, words: MultisigWords, address: String
                     if (entry.isBlank()) return@LaunchedEffect
                     kotlinx.coroutines.delay(600)
                     hub.sendMembers(ev("read_entry"))
+                }
+                // Spec 110 I4, "Add an AirKeys owner": the phone's accounts
+                // code filmed; the account taken fills the entry, named
+                // "AirKeys #n" unless a name is there, kept as an outside
+                // wallet. The rest is the ordinary way.
+                MsTextButton(words.t("airkeys.scan"), tag = "multisig.members.scanAirKeys") { scanningAirKeys = true }
+                if (scanningAirKeys) {
+                    val activity = androidx.compose.ui.platform.LocalContext.current.let { ctx ->
+                        generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<app.getvela.wallet.MainActivity>().firstOrNull()
+                    }
+                    AirKeysScanScreens(
+                        owners = hub.airkeys.owners,
+                        words = words,
+                        requestPermission = { activity?.requestCameraPermission() ?: false },
+                        onPick = { account ->
+                            scanningAirKeys = false
+                            fromAirKeys = account.address
+                            entry = account.address
+                            // A whole address is read as it is entered.
+                            hub.sendMembers(ev("entry", "text" to account.address))
+                            if (entryView["name"].str.orEmpty().isBlank()) {
+                                hub.sendMembers(ev("entry_name", "name" to words.t("airkeys.account", "index" to account.index.toString())))
+                            }
+                        },
+                        onClose = { scanningAirKeys = false },
+                    )
+                }
+                // The entry read the AirKeys address: an outside wallet, said
+                // where the kind is asked and not already settled by the chain —
+                // until the entry shows it (a read of the entry again starts
+                // its kind afresh), then left to the person.
+                val readAddress = entryView["entry"]["address"].str
+                val choice = entryView["choice"]
+                LaunchedEffect(fromAirKeys, readAddress, choice) {
+                    val from = fromAirKeys ?: return@LaunchedEffect
+                    if (!entry.equals(from, ignoreCase = true)) {
+                        fromAirKeys = null
+                        return@LaunchedEffect
+                    }
+                    if (readAddress == null || !readAddress.equals(from, ignoreCase = true) || choice.isNullish) return@LaunchedEffect
+                    val c = app.getvela.wallet.feature.multisig.core.MsKindChoice.of(choice)
+                    if (c.locked || c.kind == "wallet") fromAirKeys = null else hub.sendMembers(ev("entry_kind", "kind" to "wallet"))
                 }
                 if (entryView["resolving"].bool == true) MsNote(words.t("members.resolving", "name" to entry))
                 for (s in entryView["suggestions"].arr.take(5)) {

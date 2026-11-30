@@ -130,6 +130,8 @@ object MultisigWiring {
             container.wallet.multisigExecuted()
         }
         hubRef = hub
+        // Spec 110 I4 (B41): the AirKeys accounts this device learned, and the code's speed.
+        hub.airkeys.owners.attach(store, scope)
         // r13-5 (r12-8): the executed member changes in Activity are worded in
         // the language and with the names that stand — again whenever either
         // moves (the web's and iOS's `rewordMemberRows`).

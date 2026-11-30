@@ -140,12 +140,16 @@ fun SignThisByHand(
     }
 }
 
-/** The screen of a by-hand stage: dark, the ✕ and one line at the top. */
+/**
+ * The screen of a by-hand stage: dark, the ✕ and one line at the top. Also
+ * the AirKeys screens' (spec 110 I4), under their own [tag].
+ */
 @Composable
-private fun ByHandFrame(
+internal fun ByHandFrame(
     title: String,
     closeLabel: String,
     onClose: () -> Unit,
+    tag: String = "signthis.hand",
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val colors = VelaTheme.colors
@@ -168,7 +172,7 @@ private fun ByHandFrame(
                     .clip(RoundedCornerShape(VelaRadius.md))
                     .clickable(onClick = onClose)
                     .padding(VelaSpacing.md)
-                    .testTag("signthis.hand.close"),
+                    .testTag("$tag.close"),
             )
         }
         Text(
@@ -178,15 +182,15 @@ private fun ByHandFrame(
             fontWeight = VelaFontWeight.semibold,
             fontSize = VelaTextSize.lg,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().testTag("signthis.hand.title"),
+            modifier = Modifier.fillMaxWidth().testTag("$tag.title"),
         )
         content()
     }
 }
 
-/** The code, while it is up: the screen kept on and as bright as it goes. */
+/** The code, while it is up: the screen kept on and as bright as it goes (also the AirKeys code's). */
 @Composable
-private fun KeepBright() {
+internal fun KeepBright() {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = (view.parent as? DialogWindowProvider)?.window

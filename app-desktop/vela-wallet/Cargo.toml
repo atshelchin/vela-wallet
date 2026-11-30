@@ -79,6 +79,11 @@ vela-core = { path = "../../rust/crates/vela-core", features = [
   # monochrome-mask renderer with a null AssetSource at rev c97b7c0, so the
   # desktop draws the same rasterization Android/iOS decode.
   "identicon-raster",
+  # Spec 110 I4: an AirKeys owner approves by Lumen Code — the core's sender
+  # draws the request, its reader films the answer (`vela_core::lumen`, the
+  # reference's zero-dependency crate, vendored). The desktop runs both in
+  # process, as the web runs them in wasm and the phones through uniffi.
+  "lumen",
 ] }
 # Icon rasterization (spec 015 research.md D2): the 24×24 corpus SVGs are tinted
 # by string substitution and rasterized per (icon, color, size). Same crate the
@@ -492,6 +497,16 @@ opt-level = 3
 
 [profile.dev.package.crc32fast]
 opt-level = 3
+
+# Spec 110 I4: the Lumen Code reference (vendored, unchanged) reads every
+# camera frame of an AirKeys code. Built as every other shell builds it —
+# optimised, and with its counters wrapping as they do in a release build:
+# its tracker starts an age at `u32::MAX` and adds one
+# (`lumen-code/src/scan.rs`, `colour_age`), which a debug build's overflow
+# check turns into a panic on the first frame a code is located in.
+[profile.dev.package.lumen-code]
+opt-level = 3
+overflow-checks = false
 
 # Spec 095: gpui_macos without the private API the Mac App Store refuses
 # (`_windowResize…Cursor`, `_opaqueRectForWindowMoveWhenInTitlebar`,

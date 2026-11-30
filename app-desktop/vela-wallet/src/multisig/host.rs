@@ -522,6 +522,23 @@ impl MultisigHost {
         self.touch(cx);
     }
 
+    /// Spec 110 I4: "Approve with AirKeys" pressed for `owner` — then the
+    /// press itself, as "Sign with another wallet"'s.
+    pub fn expect_airkeys(&mut self, chain_id: u64, safe_tx_hash: &str, owner: &str) {
+        self.machines.expect_airkeys(chain_id, safe_tx_hash, owner);
+    }
+
+    /// Another way to approve was pressed.
+    pub fn forget_airkeys(&mut self) {
+        self.machines.forget_airkeys();
+    }
+
+    /// How the AirKeys ask ended, back to the proposals machine.
+    pub fn airkeys_answered(&mut self, outcome: session::SessionOutcome, cx: &mut Context<Self>) {
+        let jobs = self.machines.airkeys_answered(outcome);
+        self.run(jobs, cx);
+    }
+
     /// The session's sheet closed.
     pub fn end_session(&mut self, cx: &mut Context<Self>) {
         let jobs = self.machines.end_session();
@@ -570,7 +587,18 @@ impl MultisigHost {
     /// ones that wait (a socket, a timer, the person) are left.
     fn run(&mut self, jobs: Vec<Job>, cx: &mut Context<Self>) {
         let mut queue: VecDeque<Job> = jobs.into();
-        while let Some(job) = queue.pop_front() {
+        loop {
+            if queue.is_empty() {
+                // What waited for the jobs in hand (an AirKeys ask that named
+                // no member it may ask, answered `cancelled`).
+                queue.extend(self.machines.take_deferred());
+                if queue.is_empty() {
+                    break;
+                }
+            }
+            let Some(job) = queue.pop_front() else {
+                break;
+            };
             let Job { which, id, op } = job;
             match shell::perform(&op, &self.deps, &self.rooms) {
                 Perform::Now(res) => queue.extend(self.machines.resolve(which, id, res)),

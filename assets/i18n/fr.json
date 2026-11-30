@@ -1767,7 +1767,18 @@
     "useWebOnce": "Utiliser la page web cette fois",
     "extensionUpdate": "Vela n'accepte pas cette version de l'extension SignThis. Mettez-la à jour. Rien n'a été signé.",
     "extensionPhone": "Ce compte signe dans l'extension SignThis, qu'un téléphone ne peut pas encore ouvrir. Rien n'a été signé.",
-    "recoveryUsbOnly": "En mode récupération, une clé de sécurité ne fonctionne que branchée en USB-C."
+    "recoveryUsbOnly": "En mode récupération, une clé de sécurité ne fonctionne que branchée en USB-C.",
+    "nativeQuiet": "L'extension SignThis ne s'est pas connectée. Si elle demande une autorisation, accordez-la.",
+    "openByLink": "Ouvrir par lien",
+    "pasteInstead": "Copier-coller à la place",
+    "pasteTitle": "Copier-coller",
+    "pasteBody": "Collez la demande dans SignThis, puis collez sa réponse ici.",
+    "pasteCopy": "Copier la demande",
+    "pasteCopied": "Demande copiée",
+    "pasteAnswer": "Coller la réponse",
+    "pasteNotAnswer": "Ce n'est pas une réponse de SignThis.",
+    "pasteUnreadable": "Cette réponse est illisible. Copiez-la à nouveau.",
+    "pasteOtherRequest": "Cette réponse correspond à une autre demande."
    }
   },
   "signingApprove": {

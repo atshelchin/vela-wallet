@@ -31,7 +31,9 @@
 use std::sync::{Mutex, PoisonError};
 
 use vela_core::signing_venue::SignThisChannel;
-use vela_core::signthis::{self, handoff, pins, recovery, url, BuildError, Kind, SignThisRequest};
+use vela_core::signthis::{
+    self, camera, handoff, paste, pins, recovery, url, BuildError, Kind, SignThisRequest,
+};
 use vela_core::trusted_signer::RequestInput;
 
 use crate::signing_bridge::TrustedSignerApprovalInput;
@@ -56,7 +58,9 @@ pub struct SignThisKept {
     pub request_hash: String,
     /// The request exactly as it is sent.
     pub request: String,
-    /// `"web"` | `"extension"`.
+    /// `"web"` | `"extension"`, or `"hand"`: given to the person (paste,
+    /// camera), its answer held to whichever pinned deployment its signed
+    /// origin names (spec 110 B24).
     pub channel: String,
 }
 
@@ -104,22 +108,41 @@ const fn channel_name(channel: SignThisChannel) -> &'static str {
     }
 }
 
+/// `"hand"`: a request given to the person (spec 110, "Requests given by
+/// hand").
+const BY_HAND: &str = "hand";
+
 fn kept(request: &SignThisRequest) -> SignThisKept {
     SignThisKept {
         kind: request.kind.name().to_owned(),
         id: request.id.clone(),
         request_hash: request.request_hash(),
         request: request.bytes.clone(),
-        channel: channel_name(request.channel).to_owned(),
+        channel: if request.by_hand {
+            BY_HAND
+        } else {
+            channel_name(request.channel)
+        }
+        .to_owned(),
     }
 }
 
-/// The request as it was sent, held to the deployment it was handed to.
+/// `request` handed to `channel`, or given by hand for `"hand"`.
+fn handed(request: SignThisRequest, channel: &str) -> SignThisRequest {
+    if channel.trim().eq_ignore_ascii_case(BY_HAND) {
+        request.by_hand()
+    } else {
+        request.on(channel_of(channel))
+    }
+}
+
+/// The request as it was sent, held to the deployment it was handed to (or,
+/// given by hand, to the one its answer's signed origin names).
 fn sent(kept: &SignThisKept) -> Option<SignThisRequest> {
     let kind = Kind::of_name(&kept.kind)?;
     SignThisRequest::sent(kind, &kept.request)
         .ok()
-        .map(|request| request.on(channel_of(&kept.channel)))
+        .map(|request| handed(request, &kept.channel))
 }
 
 fn request_id(id: &[u8]) -> Result<[u8; 16], SignThisBuildError> {
@@ -184,7 +207,7 @@ pub fn signthis_signature_request(
         &digest,
     )
     .map_err(|e| not_built(&e))?;
-    Ok(kept(&request.on(channel_of(&channel))))
+    Ok(kept(&handed(request, &channel)))
 }
 
 /// The SignThis request for a multisig member's approval
@@ -230,7 +253,7 @@ pub fn signthis_approval_request(
         &digest,
     )
     .map_err(|e| not_built(&e))?;
-    Ok(kept(&request.on(channel_of(&channel))))
+    Ok(kept(&handed(request, &channel)))
 }
 
 /// The SignThis request for a key ceremony (`signthis::ceremony::request`):
@@ -239,7 +262,8 @@ pub fn signthis_approval_request(
 /// JSON; `member_challenge` the registry's challenge this app fetched for a
 /// member proof; `now_ms` the shell's clock; `nonce` 8 random bytes. Always
 /// for the web deployment: there is no account yet whose choice of the
-/// extension could be read.
+/// extension could be read. To give it by hand instead (paste, camera), a
+/// shell sets the kept request's `channel` to `"hand"`.
 ///
 /// # Errors
 /// [`SignThisBuildError`]: `malformed` for an operation that is not a
@@ -413,6 +437,107 @@ pub fn signthis_read_answer_link(url: String) -> Option<SignThisLinkAnswer> {
             id: read.id,
             answer: read.answer,
         })
+}
+
+// ---------------------------------------------------------------------------
+// Requests given by hand: paste (CHANNELS §4) and the camera's files (§3.3)
+// ---------------------------------------------------------------------------
+
+/// The text a shell gives the person for `kept` (`signthis::paste::
+/// request_text`): `-----BEGIN SIGNTHIS REQUEST-----`, the exact bytes in
+/// base64url lines of 64, `-----END SIGNTHIS REQUEST-----`. `None` for a
+/// kept request the core cannot read back. Build the request with channel
+/// `"hand"`: its answer may come from either pinned deployment.
+#[uniffi::export]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub fn signthis_paste_request_text(kept: SignThisKept) -> Option<String> {
+    sent(&kept).map(|request| paste::request_text(&request))
+}
+
+/// A text the person pasted back, read strictly (`signthis::paste::
+/// read_answer_text`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum SignThisPasted {
+    /// An answer's text: the `id` it names (which pending request; routing
+    /// only) and its JSON verbatim — to be judged by `signthis_accept*`.
+    Answer { id: Option<String>, answer: String },
+    /// Not a SignThis answer: say so, and wait.
+    NotAnAnswer,
+    /// An answer's block that does not read: say so, and wait.
+    Unreadable,
+}
+
+#[uniffi::export]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub fn signthis_read_paste_answer(text: String) -> SignThisPasted {
+    match paste::read_answer_text(&text) {
+        Ok(read) => SignThisPasted::Answer {
+            id: read.id,
+            answer: read.answer,
+        },
+        Err(paste::PasteError::NotAnAnswer) => SignThisPasted::NotAnAnswer,
+        Err(paste::PasteError::Unreadable) => SignThisPasted::Unreadable,
+    }
+}
+
+/// The Lumen Code file a phone shows for `kept` (`signthis::camera::
+/// request_file`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum SignThisCameraFile {
+    /// `signthis-request.json`, the request's exact bytes.
+    Show { name: String, bytes: Vec<u8> },
+    /// Past 64 KiB: the page would drop it. Not shown (B12's reason).
+    TooLarge { bytes: u64 },
+    /// A kept request the core cannot read back.
+    Malformed,
+}
+
+#[uniffi::export]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub fn signthis_camera_request_file(kept: SignThisKept) -> SignThisCameraFile {
+    let Some(request) = sent(&kept) else {
+        return SignThisCameraFile::Malformed;
+    };
+    match camera::request_file(&request) {
+        Ok((name, bytes)) => SignThisCameraFile::Show {
+            name: name.to_owned(),
+            bytes,
+        },
+        Err(camera::CameraError::TooLarge { bytes }) => SignThisCameraFile::TooLarge {
+            bytes: bytes as u64,
+        },
+    }
+}
+
+/// One file the phone filmed, judged (`signthis::camera::read_answer_file`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum SignThisFilmed {
+    /// `signthis-answer.json`: its `id` (routing only) and its JSON verbatim.
+    Answer { id: Option<String>, answer: String },
+    /// Anything else — `not_the_answer`, `too_large`, `unreadable`: drop it
+    /// and keep filming.
+    Dropped { reason: String },
+}
+
+#[uniffi::export]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub fn signthis_read_camera_answer(name: String, bytes: Vec<u8>) -> SignThisFilmed {
+    match camera::read_answer_file(&name, &bytes) {
+        camera::Filmed::Answer(read) => SignThisFilmed::Answer {
+            id: read.id,
+            answer: read.answer,
+        },
+        camera::Filmed::Dropped(why) => SignThisFilmed::Dropped {
+            reason: serde_json::to_value(why)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default(),
+        },
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -940,6 +1065,58 @@ mod tests {
                 .unwrap_or_default();
         assert_eq!(route["type"], "recovery");
         assert_eq!(route["rp_id"], "getvela.app");
+    }
+
+    #[test]
+    fn a_request_given_by_hand_travels_as_text_or_a_file_and_reads_back() {
+        let kept = SignThisKept {
+            kind: "sign_in".to_owned(),
+            id: format!("0x{}", "ab".repeat(16)),
+            request_hash: String::new(),
+            request: serde_json::json!({
+                "v": 1, "id": format!("0x{}", "ab".repeat(16)), "method": "get",
+                "rpId": "getvela.app",
+                "params": { "challenge": { "op": "text", "text": "x" }, "expect": "0x78" }
+            })
+            .to_string(),
+            channel: "hand".to_owned(),
+        };
+        assert!(sent(&kept).is_some_and(|request| request.by_hand));
+        assert_eq!(
+            super::kept(&sent(&kept).unwrap_or_else(|| unreachable!())).channel,
+            "hand"
+        );
+        let text = signthis_paste_request_text(kept.clone()).unwrap_or_default();
+        assert!(text.starts_with("-----BEGIN SIGNTHIS REQUEST-----\n"));
+        let answer = format!(r#"{{"v":1,"id":"{}"}}"#, kept.id);
+        assert_eq!(
+            signthis_read_paste_answer(paste::answer_text(answer.as_bytes())),
+            SignThisPasted::Answer {
+                id: Some(kept.id.clone()),
+                answer: answer.clone()
+            }
+        );
+        assert_eq!(
+            signthis_read_paste_answer(text),
+            SignThisPasted::NotAnAnswer
+        );
+        assert!(matches!(
+            signthis_camera_request_file(kept.clone()),
+            SignThisCameraFile::Show { name, bytes } if name == "signthis-request.json" && bytes == kept.request.as_bytes()
+        ));
+        assert_eq!(
+            signthis_read_camera_answer("signthis-answer.json".into(), answer.clone().into_bytes()),
+            SignThisFilmed::Answer {
+                id: Some(kept.id.clone()),
+                answer
+            }
+        );
+        assert_eq!(
+            signthis_read_camera_answer("signthis-request.json".into(), b"{}".to_vec()),
+            SignThisFilmed::Dropped {
+                reason: "not_the_answer".into()
+            }
+        );
     }
 
     #[test]

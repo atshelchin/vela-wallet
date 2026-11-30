@@ -767,6 +767,7 @@ VELA_THEME=light VELA_LANG=zh cargo run    # both
 | `VELA_MULTISIG_NOTIFY=1` | [multisig/notify/deliver.rs](src/multisig/notify/deliver.rs) | Multisig notifications on, whatever the Settings switch says — see [Multisig notifications](#multisig-notifications) |
 | `VELA_ONBOARD_SCRIPT=<steps.json>` | [onboarding.rs](src/onboarding.rs) | `dev-fixtures` only: the welcome screen driven by a script — sign in, create, pick a key place, deliver a `signthis-vela://` answer link through `open_link::deliver` (spec 110's live proof of the ceremonies); log in `VELA_ONBOARD_SCRIPT_LOG`. `VELA_MULTISIG_SCRIPT` gained `{"page":"approve_request"}` and `{"deliver_link_from": file}` for the same proof on a site's request |
 | `VELA_HANDOFF=signthis\|signthis-checking\|signthis-down\|signthis-other\|signthis-extension\|signthis-extension-none` | [gallery.rs](src/gallery.rs) | The short sheet (spec 110) over a pinned drawing (`VELA_PAGE=gallery VELA_SIGNING_STATE=…`, `VELA_FLOW=DSD3`): its one button, the check under way, what failed in its place, or the button of an account set to the extension (in Google Chrome, or with no browser) |
+| `VELA_SIGNTHIS_HOSTS_DIR=<dir>`, `VELA_SIGNTHIS_SOCKET_DIR=<dir>` | [executor/native_manifest.rs](src/executor/native_manifest.rs), [executor/native_link.rs](src/executor/native_link.rs) | Spec 110 S5 b: the ONLY folder a developer build writes the native host's manifest into (a throwaway browser profile's `NativeMessagingHosts`; without it, none), and the folder of the app's socket (short: a socket path has 104 bytes on macOS). `VELA_MULTISIG_SCRIPT` gained `{"page":"extension_switch"}`, `{"page":"open_by_link"}`, `{"page":"paste_instead"}`, `{"page":"paste_text_to","file":…}`, `{"paste_answer_from": file}` and `{"wait_for_file": file}` |
 | `VELA_EXTENSION_BROWSERS=<Name>=<path>;…` | [executor/browsers.rs](src/executor/browsers.rs) | The browsers that can hold SignThis's extension, in place of those installed (spec 110): a live proof's throwaway Chrome for Testing, never the person's own; empty for "none installed". `VELA_MULTISIG_SCRIPT` gained `{"page":"use_web_once"}`, the extension wait's "Use the web page this time" |
 | `VELA_RECOVERY_DRAFT=<text>` | [page.rs](src/wallet/page.rs) | Settings → Security (`VELA_SETTINGS_PAGE=security`) with Recovery mode's screen up and `<text>` typed — refused as "Turn on" would refuse it |
 | `VELA_MULTISIG_NOTIFY_TEST=1` | [multisig/notify/deliver.rs](src/multisig/notify/deliver.rs) | One sample notification ("Needs your approval · Send 1.5 xDAI") 4 s after launch, through the same words and the same door as a real one — to see delivery work on a machine |
@@ -951,6 +952,20 @@ N-D3 and the motion pass, all on every desktop unless said otherwise.
   too large for an address is refused in a sentence. Settings → Security →
   Recovery mode (off by default) signs in Vela instead, for one rpId,
   through this app's own CTAP client (a phone or a security key).
+- **The SignThis extension (spec 110, S5).** An account whose switch "Sign in
+  the SignThis extension" is on reaches the extension in the chosen browser
+  by **native messaging** on macOS and Linux (not the store build, not
+  Windows): turning the switch on writes `dev.signthis.vela.json` into that
+  browser's `NativeMessagingHosts` folder (moved with the browser, removed
+  with the last switch off); the browser then starts THIS executable with
+  the extension's origin as its argument, which relays to the running app
+  over a Unix socket (`src/native_host.rs`, `src/executor/native_link.rs`).
+  The page says its version and rpId first; one the core does not accept
+  gets `bye` and no request. With no `ready` in 20 s the card offers "Open
+  by link" (the request in the address) and "Use the web page this time".
+  Every SignThis wait also offers "Copy and paste instead" (CHANNELS §4).
+  Developer builds write the manifest only where `VELA_SIGNTHIS_HOSTS_DIR`
+  says (nowhere without it); `VELA_SIGNTHIS_SOCKET_DIR` moves the socket.
 - **Paste and drop** (`src/inbound.rs`): ⌘V (macOS, through the Edit menu)
   or Ctrl+V (Windows, Linux) with no field taking it, or a file dropped on
   the home or the address book. A picture is read for a QR code; a saved link

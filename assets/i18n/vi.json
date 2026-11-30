@@ -1762,7 +1762,18 @@
     "useWebOnce": "Lần này dùng trang web",
     "extensionUpdate": "Phiên bản tiện ích SignThis này không được Vela chấp nhận. Hãy cập nhật. Chưa ký gì.",
     "extensionPhone": "Tài khoản này ký trong tiện ích SignThis, điện thoại chưa mở được. Chưa ký gì.",
-    "recoveryUsbOnly": "Ở chế độ khôi phục, khoá bảo mật chỉ dùng được khi cắm qua USB-C."
+    "recoveryUsbOnly": "Ở chế độ khôi phục, khoá bảo mật chỉ dùng được khi cắm qua USB-C.",
+    "nativeQuiet": "Tiện ích SignThis chưa kết nối. Nếu nó xin quyền, hãy cho phép.",
+    "openByLink": "Mở bằng liên kết",
+    "pasteInstead": "Sao chép và dán thay vào đó",
+    "pasteTitle": "Sao chép và dán",
+    "pasteBody": "Dán yêu cầu vào SignThis, rồi dán câu trả lời của nó vào đây.",
+    "pasteCopy": "Sao chép yêu cầu",
+    "pasteCopied": "Đã sao chép yêu cầu",
+    "pasteAnswer": "Dán câu trả lời",
+    "pasteNotAnswer": "Đây không phải câu trả lời của SignThis.",
+    "pasteUnreadable": "Không đọc được câu trả lời này. Hãy sao chép lại.",
+    "pasteOtherRequest": "Câu trả lời này thuộc về một yêu cầu khác."
    }
   },
   "signingApprove": {

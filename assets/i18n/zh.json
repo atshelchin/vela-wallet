@@ -1762,7 +1762,18 @@
     "useWebOnce": "这次用网页",
     "extensionUpdate": "这个 SignThis 扩展的版本 Vela 不接受。请更新它。未签名任何内容。",
     "extensionPhone": "这个账户在 SignThis 扩展中签名，手机暂时打不开它。未签名任何内容。",
-    "recoveryUsbOnly": "恢复模式下，安全密钥只能通过 USB-C 插入使用。"
+    "recoveryUsbOnly": "恢复模式下，安全密钥只能通过 USB-C 插入使用。",
+    "nativeQuiet": "SignThis 扩展还没有连上。如果它请求权限，请允许。",
+    "openByLink": "用链接打开",
+    "pasteInstead": "改用复制粘贴",
+    "pasteTitle": "复制粘贴",
+    "pasteBody": "把请求粘贴到 SignThis，再把它的应答粘贴回这里。",
+    "pasteCopy": "复制请求",
+    "pasteCopied": "请求已复制",
+    "pasteAnswer": "粘贴应答",
+    "pasteNotAnswer": "这不是 SignThis 的应答。",
+    "pasteUnreadable": "这个应答读不出来。请重新复制。",
+    "pasteOtherRequest": "这个应答属于另一个请求。"
    }
   },
   "currency": {

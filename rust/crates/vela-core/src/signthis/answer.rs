@@ -10,8 +10,10 @@
 //!    exactly the origin of the deployment the request was handed to
 //!    ([`SignThisRequest::channel`]: the web page, or the extension the
 //!    person chose) — never the other one — and the version is one listed
-//!    for that deployment (since SignThis `d405c34` both list the one
-//!    build's `H`).
+//!    for that deployment (both list `d405c34`'s and `25768ce`'s `H`). For a
+//!    request given by hand ([`SignThisRequest::by_hand`]: paste, camera) the
+//!    deployment is the one of the two whose origin the signed
+//!    `clientDataJSON` names, with the version listed for it.
 //! 4. `authenticatorData` starts with SHA-256(`getvela.app`) and has user
 //!    verification set.
 //! 5. The signature verifies under one of the account's own keys; for a new
@@ -423,7 +425,14 @@ fn client_data(
         .unwrap_or_default();
     // The deployment the shell handed the request to, and only that one: an
     // answer from the other SignThis (or any other page) is not this one's.
-    let deployment = pins::deployment(request.channel);
+    // A request given by hand (paste, camera) was handed to none: the person
+    // chose, and the signed origin says which — one of the two pinned, never
+    // any other page (spec 110 B24).
+    let deployment = if request.by_hand {
+        pins::deployment_of(origin).ok_or(AnswerError::WrongOrigin)?
+    } else {
+        pins::deployment(request.channel)
+    };
     if origin != deployment.origin {
         return Err(AnswerError::WrongOrigin);
     }

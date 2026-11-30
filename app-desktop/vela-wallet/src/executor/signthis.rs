@@ -44,6 +44,8 @@ use vela_core::primitives::to_hex;
 use vela_core::signing_venue::SignThisChannel;
 use vela_core::signthis::answer::{self, AnswerError};
 use vela_core::signthis::handoff::{self, WebAdmission};
+use vela_core::signthis::native::{self, MessageError, PageMessage, Readiness};
+use vela_core::signthis::paste::{self, PasteError};
 use vela_core::signthis::pins;
 use vela_core::signthis::recovery::{self, Observation, Reminder};
 use vela_core::signthis::url::{self, LaunchError};
@@ -54,9 +56,10 @@ use vela_core::trusted_signer::{RequestInput, Verified};
 use vela_core::user_op::WalletKey;
 
 use crate::executor::browsers;
+use crate::executor::native_link;
 use crate::executor::passkey::{self, PasskeyFailure};
 use crate::executor::trusted_signer::{
-    Channel, NotOpened, POLL, PageEnd, Refusal, TIMEOUT, busy, gave_up,
+    Channel, NativeView, NotOpened, POLL, PageEnd, Refusal, TIMEOUT, busy, gave_up,
 };
 
 /// How long the page's check may take (the spec 076 page's own budget).
@@ -292,6 +295,49 @@ enum Handed {
     /// request: its wait is over (a late answer to it is dropped — it is no
     /// longer pending), and a new request goes to the web deployment.
     ToWeb,
+    /// "Open by link" on a quiet native wait (spec 110): a new request goes
+    /// to the extension by the direct link.
+    ToLink,
+    /// "Copy and paste instead" (B26): a new request is given by hand.
+    ToPaste,
+}
+
+/// Where the next request of one attempt goes — the person's choices on the
+/// waiting card move it, and nothing else does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Route {
+    /// Handed to this deployment: the extension by native messaging when it
+    /// can be reached that way, else by the direct link.
+    Handed(SignThisChannel),
+    /// The extension by the direct link, the person's choice.
+    Link,
+    /// Given by hand (paste), from a wait on this deployment.
+    ByHand(SignThisChannel),
+}
+
+impl Route {
+    /// `request`, as this route hands it.
+    fn apply(self, request: SignThisRequest) -> SignThisRequest {
+        match self {
+            Self::Handed(on) => request.on(on),
+            Self::Link => request.on(SignThisChannel::Extension),
+            Self::ByHand(_) => request.by_hand(),
+        }
+    }
+
+    /// The route after the person's choice `handed` on a wait of this one.
+    const fn after(self, handed: &Handed) -> Option<Self> {
+        let from = match self {
+            Self::Handed(on) | Self::ByHand(on) => on,
+            Self::Link => SignThisChannel::Extension,
+        };
+        match handed {
+            Handed::Answer(_) => None,
+            Handed::ToWeb => Some(Self::Handed(SignThisChannel::Web)),
+            Handed::ToLink => Some(Self::Link),
+            Handed::ToPaste => Some(Self::ByHand(from)),
+        }
+    }
 }
 
 /// Hand `request` to the deployment it was handed to and wait for its
@@ -300,21 +346,28 @@ enum Handed {
 /// - **The web deployment**: the page opened is the page that was checked,
 ///   by the core's address; a page whose check did not admit it is not
 ///   opened and the card says why.
-/// - **The extension** (spec 110, "A desktop app and the extension"): no
-///   check can be made of a `chrome-extension://` address; its page opens in
-///   the browser the person named ([`browsers::chosen`]), never the default
-///   one, and when there is none, nothing opens. Its version is the answer's
-///   to prove (rule 2).
+/// - **The extension** (spec 110, "A desktop app and the extension"): its
+///   page opens in the browser the person named ([`browsers::chosen`]),
+///   never the default one, and when there is none, nothing opens. By
+///   native messaging when it can be reached that way ([`hand_native`]: the
+///   page says its version and rpId before the request is sent), else — or
+///   when the person chose it (`link`) — by the direct link, where the
+///   version is the answer's to prove (rule 2).
+/// - **Given by hand** ([`hand_by_paste`]): the paste card.
 ///
-/// Either way a request too large for an address is not opened. Nothing
-/// falls back to the other deployment by itself.
+/// A request too large for its channel is not opened. Nothing falls back to
+/// another deployment or channel by itself.
 fn hand_over(
     request: &SignThisRequest,
     channel: &Channel,
     deadline: Instant,
+    route: Route,
 ) -> Result<Handed, Refusal> {
     if channel.stopped() {
         return Err(Refusal::Closed);
+    }
+    if let Route::ByHand(from) = route {
+        return hand_by_paste(request, channel, deadline, from);
     }
     let (launched, extension) = match request.channel {
         SignThisChannel::Web => {
@@ -336,6 +389,9 @@ fn hand_over(
                 crate::diag::vlog!("signthis", "no browser to open the extension in");
                 return Err(Refusal::NoBrowser);
             };
+            if route != Route::Link && native_link::available(&browser) {
+                return hand_native(request, channel, deadline, browser.name);
+            }
             (url::launch(request, None), Some(browser.name))
         }
     };
@@ -370,6 +426,10 @@ fn hand_over(
             );
             break Ok(Handed::ToWeb);
         }
+        if channel.take_paste_instead() {
+            crate::diag::vlog!("signthis", "the wait ended: copy and paste instead");
+            break Ok(Handed::ToPaste);
+        }
         let answered = with_pending(|pending| pending.get_mut(&request.id).and_then(Option::take));
         if let Some(answer) = answered {
             channel.rest();
@@ -382,6 +442,193 @@ fn hand_over(
     // to it that comes later is dropped (CHANNELS §1).
     with_pending(|pending| pending.remove(&request.id));
     outcome
+}
+
+/// A choice the person made on the waiting card that ends this wait — or
+/// why it ends — checked between two looks at the connection.
+fn interrupted(
+    request: &SignThisRequest,
+    channel: &Channel,
+    deadline: Instant,
+) -> Option<Result<Handed, Refusal>> {
+    if channel.stopped() {
+        return Some(Err(Refusal::Closed));
+    }
+    if Instant::now() >= deadline {
+        return Some(Err(Refusal::TimedOut));
+    }
+    if channel.take_use_web_once() {
+        crate::diag::vlog!("signthis", "the native wait ended: the web page this time");
+        return Some(Ok(Handed::ToWeb));
+    }
+    if channel.take_open_by_link() {
+        crate::diag::vlog!(
+            "signthis",
+            "the native wait ended: by link, {}",
+            request.kind.name()
+        );
+        return Some(Ok(Handed::ToLink));
+    }
+    if channel.take_paste_instead() {
+        crate::diag::vlog!("signthis", "the native wait ended: copy and paste instead");
+        return Some(Ok(Handed::ToPaste));
+    }
+    None
+}
+
+/// Spec 110, "Native messaging on the desktop": open the extension's page
+/// with `#ch=native&a=vela` in `browser` and wait for a connection that says
+/// `ready`. Its version and rpId are judged by the core before anything is
+/// sent (B22): refused, the connection gets `bye` and the card says what to
+/// do. Accepted, the request goes on the connection, its answer comes back
+/// on it, and `bye` ends it. A connection lost before the answer puts the
+/// card back to waiting; the next connection gets the same request. No
+/// `ready` for [`native_link::QUIET_AFTER`]: the card offers "Open by link"
+/// and "Use the web page this time", and the wait goes on (B23).
+fn hand_native(
+    request: &SignThisRequest,
+    channel: &Channel,
+    deadline: Instant,
+    browser: String,
+) -> Result<Handed, Refusal> {
+    let message = match native::request_message(request) {
+        Ok(message) => message,
+        Err(MessageError::TooLarge { bytes }) => {
+            crate::diag::vlog!(
+                "signthis",
+                "request {} too large for one native message ({bytes} bytes)",
+                request.kind.name()
+            );
+            return Err(Refusal::TooLarge);
+        }
+        Err(MessageError::NotForTheExtension) => return Err(Refusal::Refused),
+    };
+    let Some(wait) = native_link::Wait::begin(&request.id) else {
+        crate::diag::vlog!("signthis", "another native wait is open");
+        return Err(Refusal::Closed);
+    };
+    let link_fits = native::fits_a_link(request);
+    if !channel.begin_on(native::launch(), true, Some(browser)) {
+        return Err(Refusal::Closed);
+    }
+    let view = |quiet| Some(NativeView { quiet, link_fits });
+    channel.set_native(view(false));
+    let mut lost_at: Option<Instant> = None;
+    let outcome = 'wait: loop {
+        if let Some(ended) = interrupted(request, channel, deadline) {
+            break ended;
+        }
+        channel.set_native(view(wait.quiet(lost_at)));
+        let Some(mut connection) = wait.connection(POLL) else {
+            continue;
+        };
+        match native::judge_ready(&connection.version, &connection.rp_id) {
+            Readiness::Proceed => {}
+            Readiness::NotAccepted => {
+                crate::diag::vlog!("signthis", "the extension is a version not accepted: bye");
+                connection.bye();
+                break Err(Refusal::ExtensionOutdated);
+            }
+            Readiness::WrongRp => {
+                crate::diag::vlog!("signthis", "the extension signs for another rpId: bye");
+                connection.bye();
+                break Err(Refusal::WrongRp);
+            }
+        }
+        channel.set_native(view(false));
+        if connection.send(&message).is_err() {
+            lost_at = Some(Instant::now());
+            continue;
+        }
+        crate::diag::vlog!(
+            "signthis",
+            "native request {} sent ({} bytes; an address could carry it: {link_fits})",
+            request.kind.name(),
+            message.len()
+        );
+        loop {
+            if let Some(ended) = interrupted(request, channel, deadline) {
+                connection.bye();
+                break 'wait ended;
+            }
+            match connection.next(POLL) {
+                Ok(PageMessage::Response { answer }) => {
+                    connection.bye();
+                    channel.rest();
+                    crate::scheme_relay::bring_to_front();
+                    break 'wait Ok(Handed::Answer(answer));
+                }
+                Ok(_) | Err(native_link::Silence::Quiet) => {}
+                Err(native_link::Silence::Closed) => {
+                    // The page withdrew the request; nothing was signed.
+                    // Back to waiting: "Open SignThis again" reopens it.
+                    crate::diag::vlog!("signthis", "the native connection closed before an answer");
+                    lost_at = Some(Instant::now());
+                    continue 'wait;
+                }
+            }
+        }
+    };
+    channel.set_native(None);
+    drop(wait);
+    outcome
+}
+
+/// The page "Open SignThis" opens on the paste card, with no request: the
+/// extension's, in the chosen browser, when the wait was on the extension;
+/// the web page when the version the core opens has a paste screen and its
+/// check has passed (spec 110 O5: not before `25768ce` is deployed).
+fn paste_page(from: SignThisChannel) -> Option<String> {
+    match from {
+        SignThisChannel::Extension => browsers::chosen().map(|_| pins::EXTENSION_PAGE.to_owned()),
+        SignThisChannel::Web => (pins::web_has_paste()
+            && admission().is_some_and(|admission| admission.launch.is_some()))
+        .then(handoff::web_check_url),
+    }
+}
+
+/// Spec 110, "Requests given by hand": the paste card for `request`, and its
+/// answer. The person copies the request's text (CHANNELS §4), pastes it into
+/// a SignThis of their choosing and pastes the answer's text back; the app
+/// touches the clipboard only on those two presses (B26). A text that is not
+/// an answer, or an answer to another request, is said so and the card
+/// waits. The answer is then judged with the origin rule of B24.
+fn hand_by_paste(
+    request: &SignThisRequest,
+    channel: &Channel,
+    deadline: Instant,
+    from: SignThisChannel,
+) -> Result<Handed, Refusal> {
+    if !channel.begin_paste(paste::request_text(request), paste_page(from)) {
+        return Err(Refusal::Closed);
+    }
+    loop {
+        if channel.stopped() {
+            return Err(Refusal::Closed);
+        }
+        if Instant::now() >= deadline {
+            return Err(Refusal::TimedOut);
+        }
+        if let Some(text) = channel.take_pasted() {
+            match paste::read_answer_text(&text) {
+                Ok(read) if read.id.as_deref() == Some(request.id.as_str()) => {
+                    channel.rest();
+                    return Ok(Handed::Answer(read.answer));
+                }
+                Ok(_) => {
+                    crate::diag::vlog!("signthis", "a pasted answer for another request");
+                    channel.paste_said("componentsUi.signing.signthis.pasteOtherRequest");
+                }
+                Err(PasteError::NotAnAnswer) => {
+                    channel.paste_said("componentsUi.signing.signthis.pasteNotAnswer");
+                }
+                Err(PasteError::Unreadable) => {
+                    channel.paste_said("componentsUi.signing.signthis.pasteUnreadable");
+                }
+            }
+        }
+        std::thread::sleep(POLL);
+    }
 }
 
 /// Open a signing page's address the screen was handed (`Channel::
@@ -412,12 +659,15 @@ pub fn open_page(address: &str, cx: &mut gpui::App) {
     let opened = std::thread::Builder::new()
         .name("signthis-extension-open".to_owned())
         .spawn(move || {
-            if let Err(error) = browsers::open(&browser, &address) {
-                crate::diag::vlog!(
+            match browsers::open(&browser, &address) {
+                // Spec 110: the clock of "did not connect" starts now.
+                Ok(()) if address.ends_with(native::FRAGMENT) => native_link::mark_handed(),
+                Ok(()) => {}
+                Err(error) => crate::diag::vlog!(
                     "signthis",
                     "{} did not take the address: {error}",
                     browser.name
-                );
+                ),
             }
         });
     if opened.is_err() {
@@ -500,19 +750,21 @@ fn exchange<T>(
         return Err(PageEnd::Passkey(busy()));
     };
     channel.entitle_signthis(None, None);
-    let mut on = on;
+    let mut route = Route::Handed(on);
     loop {
         let request = match build(&request_id()) {
-            Ok(request) => request.on(on),
+            Ok(request) => route.apply(request),
             Err(error) => return Err(not_built(channel, &error)),
         };
-        let outcome = match hand_over(&request, channel, deadline) {
-            Ok(Handed::ToWeb) => {
-                on = SignThisChannel::Web;
-                continue;
-            }
+        let outcome = match hand_over(&request, channel, deadline, route) {
             Ok(Handed::Answer(answer)) => {
-                accept(&request, &answer).map_err(|error| refusal_of(&error, on))
+                accept(&request, &answer).map_err(|error| refusal_of(&error, request.channel))
+            }
+            Ok(other) => {
+                if let Some(next) = route.after(&other) {
+                    route = next;
+                }
+                continue;
             }
             Err(refusal) => Err(refusal),
         };
@@ -626,38 +878,45 @@ fn ceremony_of(
         return Err(busy());
     };
     channel.entitle_signthis(Some(ceremony_line(core)), Some(core.key_label()));
-    let mut nonce = [0u8; 8];
-    nonce.copy_from_slice(&passkey::random(8));
     let name = if wallet_name.trim().is_empty() {
         "Vela"
     } else {
         wallet_name
     };
     let registry = crate::executor::registry::registry_url();
-    let built = signthis::ceremony::request(
-        &signthis::ceremony::CeremonyInput {
-            ceremony: core,
-            wallet_name: name,
-            registry: &registry,
-            deployment,
-            member_challenge,
-            now_ms: crate::executor::now_ms() as u64,
-            nonce,
-        },
-        &request_id(),
-    );
-    let request = match built {
-        Ok(request) => request,
-        Err(error) => {
-            crate::diag::vlog!("signthis", "no ceremony request built: {error}");
-            return Err(gave_up(channel, Refusal::Refused));
-        }
+    let build = |id: &[u8; 16]| {
+        let mut nonce = [0u8; 8];
+        nonce.copy_from_slice(&passkey::random(8));
+        signthis::ceremony::request(
+            &signthis::ceremony::CeremonyInput {
+                ceremony: core,
+                wallet_name: name,
+                registry: &registry,
+                deployment,
+                member_challenge,
+                now_ms: crate::executor::now_ms() as u64,
+                nonce,
+            },
+            id,
+        )
     };
-    // Ceremonies with no account go to the web deployment, as on every shell.
-    let answered = match hand_over(&request, channel, deadline) {
-        Ok(Handed::Answer(answer)) => Ok(answer),
-        Ok(Handed::ToWeb) => Err(Refusal::Closed),
-        Err(refusal) => Err(refusal),
+    // Ceremonies with no account go to the web deployment, as on every
+    // shell; the person may give one by hand instead (paste).
+    let mut route = Route::Handed(SignThisChannel::Web);
+    let (request, answered) = loop {
+        let request = match build(&request_id()) {
+            Ok(request) => route.apply(request),
+            Err(error) => {
+                crate::diag::vlog!("signthis", "no ceremony request built: {error}");
+                return Err(gave_up(channel, Refusal::Refused));
+            }
+        };
+        match hand_over(&request, channel, deadline, route) {
+            Ok(Handed::Answer(answer)) => break (request, Ok(answer)),
+            Ok(Handed::ToPaste) => route = Route::ByHand(SignThisChannel::Web),
+            Ok(Handed::ToWeb | Handed::ToLink) => break (request, Err(Refusal::Closed)),
+            Err(refusal) => break (request, Err(refusal)),
+        }
     };
     let on = request.channel;
     let outcome = answered.and_then(|answer| match core {

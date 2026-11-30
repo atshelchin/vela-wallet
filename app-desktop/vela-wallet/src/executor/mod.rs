@@ -58,6 +58,8 @@ pub mod identity;
 /// Has a submitted operation landed, and how (083).
 pub mod landing;
 pub mod manage_tokens;
+pub mod native_link;
+pub mod native_manifest;
 pub mod network_admin;
 /// A URL handed to the platform's opener, or to a verification log.
 pub mod opener;

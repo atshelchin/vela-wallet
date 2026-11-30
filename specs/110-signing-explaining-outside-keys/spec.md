@@ -158,7 +158,9 @@ The core accepts an answer (SPEC §6) only when all of these hold, and reads not
    wallet tells the person to set it to `getvela.app`.)
 3. `clientDataJSON.challenge` is its own `expect`; `type` is `webauthn.get` or `webauthn.create`; `origin` is that
    of the deployment this request was handed to, `https://signthis.getvela.app` or
-   `chrome-extension://<the extension's id>`. An answer from the other one is refused.
+   `chrome-extension://<the extension's id>`. An answer from the other one is refused. A request given to the person
+   instead (paste, camera: "Requests given by hand", below) was handed to no deployment: its answer's `origin` must
+   be exactly one of the two, and `signer.version` one listed for that one.
 4. `authenticatorData` starts with SHA-256(`getvela.app`) and has user verification set.
 5. The signature verifies under the account's own key (for `create`: the attestation is well formed and the new key is
    the one returned; an answer without a public key is refused). Sign-in and the recovery proofs exist to find a key
@@ -177,6 +179,16 @@ This is today's `accept_signature`, with the origin rule added.
 - The core pins the versions it accepts (`H`) and the one it opens, as it does today (`BUILD_ALLOWED`, `LAUNCH`).
   Before opening the web deployment a shell fetches `b/<H>/sign.html` and checks its hash; a web shell does the same
   with the extension's `sign.html`.
+
+  | Build (SignThis commit) | `H` | Accepted from | Opened on the web | Has |
+  |---|---|---|---|---|
+  | `d405c34` | `3226f51e…6895` | Web, extension | **Yes**, until the next is deployed | URL, postMessage |
+  | `25768ce` | `624cc5a6…131f` | Web, extension | Not yet: `signthis.getvela.app` does not serve it | Also camera, paste, native messaging |
+
+  Both builds are in both lists, so an answer of either is accepted wherever it is made. The web version the core
+  opens stays `d405c34`'s until the owner deploys `25768ce` to `signthis.getvela.app`; then one constant changes
+  (`WEB_LAUNCH`, O5). Nothing in any shell depends on the web deployment serving the newer build: what needs it (the
+  web page's paste screen) is not offered until that constant names a build that has it.
 - The web deployment serves the files of a SignThis release unchanged, so its `H` is the release's `H`, the one `signthis.dev` and every other deployment serve. It is on Vela's domain because passkeys belong to a domain; `signthis.dev` remains a demonstration.
 - `sign.getvela.app` keeps serving the versions old apps pin until they are gone. No new version of it is made.
 
@@ -186,7 +198,7 @@ This is today's `accept_signature`, with the origin rule added.
 |---|---|---|
 | Web wallet | `window.open` + `postMessage` (CHANNELS §2) | The same, to the extension's page. The wallet finds the extension by fetching its `sign.html` and checking the hash; found, it is offered; not found, the web deployment is used. Nothing is copied |
 | Vela Chrome extension | The same, from the extension's own page | The same |
-| Desktop | The URL channel (CHANNELS §1) in the default browser; the answer returns by the app link `signthis-vela://sign-result` | **Direct link** (addition S5): the app opens the extension's page with the request in the address, or hands it over by native messaging when it is large; the answer returns by the app link or on the same connection. No copying |
+| Desktop | The URL channel (CHANNELS §1) in the default browser; the answer returns by the app link `signthis-vela://sign-result` | **Native messaging** (addition S5 b, "Native messaging on the desktop" below) on macOS and Linux: the page says its version and rpId, then gets the request and returns the answer on the same connection. **The direct link** (S5 a), the request in the address and the answer by the app link, as the person's choice when the extension does not connect, and on Windows and the Mac App Store build. No copying |
 | iOS, Android | The URL channel in the system's in-app browser (`ASWebAuthenticationSession`, a Custom Tab); the answer returns by `signthis-vela://sign-result`. A custom scheme needs no domain bound to the app (D2) | **Camera** (addition S3): the phone shows the request as a Lumen Code, the extension's page on a computer films it and shows the answer as a code, the phone films that |
 | Any | — | **Paste** (addition S4), offered last |
 
@@ -197,14 +209,16 @@ neither find the extension nor check its version before opening it. So:
   default; the app never turns it on (D13, and D14's reason: a setting is certain). Where more than one installed
   browser can hold the extension, the setting names the browser, and the app opens the extension's page in that
   browser, not in the default one. Passkey ceremonies with no account yet go to the web deployment, as on every shell.
+- **Native messaging first** where it is built (below): the page states its version and rpId before any request is
+  sent, so a version the core does not accept never shows a request.
 - **The link** is `chrome-extension://<id>/sign.html#r=…&z=1&a=vela`; the answer returns by
-  `signthis-vela://sign-result`. B12 holds here too: a request too large for an address is refused with a sentence,
-  until native messaging (S5 b) carries it.
-- **The version is checked on the answer** (rule 2), and the origin must be the extension's (rule 3). An extension of
-  a version the core does not accept can therefore show a request, and have the passkey sign it, before the app
-  refuses the answer; the app then uses nothing of that answer and says that the extension must be updated. This is
-  weaker than the check a web wallet makes before it opens the extension. Native messaging closes it: there the page
-  states its version before a request is sent to it.
+  `signthis-vela://sign-result`. B12 holds here too: a request too large for an address is refused with a sentence;
+  only native messaging carries it.
+- **On the link the version is checked on the answer** (rule 2), and the origin must be the extension's (rule 3). An
+  extension of a version the core does not accept can therefore show a request, and have the passkey sign it, before
+  the app refuses the answer; the app then uses nothing of that answer and says that the extension must be updated.
+  This is weaker than the check a web wallet makes before it opens the extension, and it is why the link is the
+  person's choice, not the app's, where native messaging exists.
 - **When nothing answers** (no such browser, no extension: the browser shows an error the app cannot see), the
   waiting card ends when the person closes it or at its time limit. The card offers "Use the web page this time",
   which sends this one request to the web deployment and leaves the setting as it is.
@@ -214,6 +228,42 @@ neither find the extension nor check its version before opening it. So:
   browser without the extension shows the same blocked page, which is why the app cannot tell the two apart. Not
   measured: Windows, Linux, Edge, Brave, and what the browser asks before it opens `signthis-vela://` when an app is
   registered for it.
+
+**Native messaging on the desktop (S5 b; settles O4 for the desktop).** CHANNELS §5. The app's tag is `vela`, so the
+host is `dev.signthis.vela` and the page is opened at `chrome-extension://<id>/sign.html#ch=native&a=vela`.
+
+| | Rule |
+|---|---|
+| When | The account's switch "Sign in the SignThis extension" is on, the app is not the Mac App Store build, the platform is macOS or Linux, and the host's manifest is in place for the chosen browser with this app's own path. Otherwise the direct link, as before. Windows is not built: the registry write and a two-way pipe cannot be compiled or run from where this step was made (the app crate is not cross-checked), and an unchecked path is not put in front of signatures. The store build is sandboxed: it may not write the browser's folder, and the browser cannot start a sandboxed program |
+| The host | **The app's own executable**, started by the browser with the caller's origin as its first argument, in a host mode decided before anything else runs: no window, no Dock icon, no file written. One binary to sign, notarise and ship, at the path the manifest names; a second program would need its own packaging on three systems for a hundred lines of relay |
+| What the host checks | The first argument is exactly `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/`; anything else and it exits having written nothing. Frames from the page longer than 4 MiB, and from the app longer than 1 MiB (Chrome's limit), end the connection. It decides nothing else: it relays whole messages between the browser and the running app. With no app listening it reads the page's `ready` and answers `bye` |
+| How it reaches the app | A Unix socket the running app owns, `app.getvela.wallet.signthis-host.sock`: on Linux in `$XDG_RUNTIME_DIR` (or the Flatpak's shared corner of it), on macOS in the per-user temporary folder the system names (`confstr(_CS_DARWIN_USER_TEMP_DIR)`). The folder must be the user's and closed to everyone else (`0700`); both ends check the other's uid. Like `scheme_relay` (whose socket and pipe carry one URL one way and cannot carry a session), and with the same reason that none of this is what keeps a forged answer out: the core verifies every answer |
+| The wait | One native wait at a time. The app opens the page in the chosen browser and waits for a connection that says `ready`. A connection the app is not waiting for, or a second one, gets `bye` after its `ready` and nothing else (CHANNELS §5) |
+| `ready` is judged before anything is sent | `version` must be one of the core's extension versions and `rpId` exactly `getvela.app`. A version the core does not accept gets `bye`, and the card says to update the extension; another rpId (or `""`) gets `bye`, and the card says to set the extension to `getvela.app`. In both cases nothing was shown and nothing was signed. The weakness of the link written above does not exist on this path |
+| The request | One per connection: the request message (`{"signthis":"request","request":"<bytes>"}`, members in that order) is built before the page is opened; if it would pass 1,048,576 bytes it is refused with B12's sentence and nothing opens. After the `response`, the app sends `bye`. The answer is held to the extension's origin (rule 3), as on the link |
+| When it does not connect | 20 seconds after the address is handed to the browser without a `ready`, the card says the extension did not connect and offers, as the person's choices: **"Open by link"** (a new request, its own id, by the direct link; only when it fits an address) and **"Use the web page this time"**. Neither happens by itself, and the wait goes on underneath: a person still answering the extension's or Chrome's permission question (first use) loses nothing, and a `ready` that comes late is served. The brief proposed ending the wait at that moment; keeping it is the same choices without punishing the slow first run |
+| A connection lost before the answer | The page withdrew the request and nothing was signed (CHANNELS §5). The card goes back to waiting; "Open SignThis again" opens the page, and the same request goes to the next connection. Cancel ends it, as on every wait |
+| The manifest | `dev.signthis.vela.json`, `allowed_origins` the extension's origin with its `/`, `path` this executable. **Written** when the person turns the switch on (into the chosen browser's folder), **moved** when they choose another browser while a switch is on, **removed** when the last account with the switch on turns it off. Never written at any other time: not at start, not when signing, not to repair. A developer build writes only into the folder `VELA_SIGNTHIS_HOSTS_DIR` names, and nowhere when it names none |
+
+| Where the manifest goes (per user) | macOS | Linux |
+|---|---|---|
+| Google Chrome | `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` | `~/.config/google-chrome/NativeMessagingHosts/` |
+| Chromium | `~/Library/Application Support/Chromium/NativeMessagingHosts/` | `~/.config/chromium/NativeMessagingHosts/` |
+| Microsoft Edge | `~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/` | `~/.config/microsoft-edge/NativeMessagingHosts/` |
+| Brave | `~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/` | `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/` |
+
+**Requests given by hand (S4 paste, S3 camera).** The request is given to the person, who takes it to a SignThis of
+their choosing; the answer comes back the same way. The page cannot say who asks (B9), and the app cannot say which
+SignThis answered: the signed `clientDataJSON.origin` can.
+
+| | Rule |
+|---|---|
+| The origin rule | An answer to a request given by hand is held to the deployment its signed `origin` names: exactly `https://signthis.getvela.app` or `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl`, with `signer.version` one listed for that deployment and `signer.rpId` `getvela.app`. Every other rule is unchanged. Any other origin, another page on `getvela.app` included, is refused. Reason: the person may paste into either, and both are pinned; what decides is what the authenticator signed, not a channel the app did not choose |
+| A new request | Choosing paste ends the wait it was chosen from (its late answer is dropped) and builds a new request with its own id, given by hand. A request is never given by hand and handed to a deployment at once |
+| Paste on the desktop | Offered on the waiting card of every SignThis signature and ceremony, as one quiet line under its buttons ("Copy and paste instead"), never beside the button that opens SignThis. Its card: "Copy the request", "Paste the answer", "Open SignThis" (the account's SignThis with no request: the extension in the chosen browser, or the web page when the version the core opens has a paste screen; until `25768ce` is deployed, none for the web), Cancel |
+| The texts | CHANNELS §4. Out: `-----BEGIN SIGNTHIS REQUEST-----`, the request bytes in unpadded base64url in lines of 64, `-----END SIGNTHIS REQUEST-----`, no line break at the end, not compressed. Back: the same with `SIGNTHIS ANSWER`, read as strictly as the page reads a request (spaces and tabs at the ends of a line, LF or CR LF, blank lines before and after; nothing else), at most 2,097,152 characters and 1 MiB of bytes, UTF-8, a JSON object |
+| The clipboard | The app writes it on "Copy the request" and reads it on "Paste the answer", and at no other time. A text that is not an answer says so and the card waits; an answer whose `id` is not this request's says so and waits |
+| Camera, for the phones | CHANNELS §3.3. The phone shows a Lumen Code file named exactly `signthis-request.json` whose content is the request bytes, with no compression but Lumen Code's own; a request over 65,536 bytes is not shown, and the sheet says so (B12's reason). It takes only a file named exactly `signthis-answer.json`, at most 65,536 bytes, UTF-8, a JSON object, whose `id` is the pending request's; any other file is dropped and the camera keeps filming. The answer is held to the origin rule above. The core holds these file rules; it has no Lumen Code sender or receiver, which the phones' part brings |
 
 A passkey made by a Vela app under `getvela.app` is kept by the system's password manager, which offers it to a
 browser page on `*.getvela.app`. So D2 does not strand existing accounts: from now on their signatures are made in the browser.
@@ -393,12 +443,18 @@ no account yet. While recovery mode is on they are done in Vela, for the recover
 | B18 | **On a phone, an account set to the extension is refused with "Use the web page this time"** until the camera channel (S3) exists. | The phone has no way to the extension yet, and the route must not change by itself |
 | B19 | **The phone opens the signing page in a private browser session** (`ASWebAuthenticationSession`, ephemeral; a Custom Tab on Android). | The page keeps nothing the wallet needs between two signatures, passkeys do not live in the session, and a shared session would add the system's "wants to use … to sign in" question to every signature. To be confirmed on a real phone |
 | B20 | **In recovery an Android phone reaches a phone by hybrid or a USB security key.** NFC keys and this device's own passkeys are refused with a sentence. | The app speaks hybrid and CTAP over USB itself. NFC keys and the device's passkeys were reached only through the system's API, which needs the domain bound to the app (D2) |
+| B21 | **The desktop's native host is the app itself**, in a host mode chosen by its first argument before anything else runs. | One executable to sign and ship, at the path the manifest names. The mode writes nothing and opens nothing, so being started by any program costs only a process |
+| B22 | **The extension's version and rpId are judged on `ready`, before a request is sent.** | A request shown on a page the app would refuse is a passkey asked to sign for nothing. The page says both first (CHANNELS §5) so that the requester can decide first |
+| B23 | **The ways out of a quiet native wait are offered, never taken, and the wait goes on under them.** | The first use asks two permission questions that take a person's time; ending the wait at a timer would punish exactly that case. A route that changes by itself is what D13 and D14 rule out |
+| B24 | **An answer given by hand is held to the deployment its signed origin names, of the two.** | The app did not choose the deployment, the person did; the authenticator signed which one it was. Both are pinned, and nothing else on `getvela.app` is accepted |
+| B25 | **The manifest exists only while a switch says so.** Written on, moved with the browser, removed with the last switch off; a developer build writes only where `VELA_SIGNTHIS_HOSTS_DIR` says. | A file in another program's folder is a setting of the person's; it must not appear because the app started, nor outlive the choice that made it. A test must never reach a person's browser |
+| B26 | **Paste is a line under the buttons, and the clipboard is touched only on the person's press.** | It is the last resort (D5). A clipboard read at any other time would take whatever the person copied last |
 
 ## Security review
 
 To be done on the first build of each interface, as for 109. What it must look at:
 
-- **I1.** That no shell can sign for value outside SignThis; that the origin rule in the answer cannot be met by another page on `getvela.app`; the line about who asks, against every way a page can be opened (popup, link, app link, frame), and whether a site outside `getvela.app` can make itself look like one inside it; a request that names an rpId above the one the wallet uses; the camera and paste channels as ways to show a prompt for a request the wallet did not make; recovery as a way around D1 now that the person opens it (D14): what a stored setting can be made to do on each shell (on the web a script on the wallet's origin could already ask the passkey itself; a native app's setting must not be writable by anything but the app), whether a person can be talked into turning it on and what that gives an attacker beyond the wallet's own sheet, and whether the standing mark is enough to keep the mode from being left on.
+- **I1.** That no shell can sign for value outside SignThis; that the origin rule in the answer cannot be met by another page on `getvela.app`; the line about who asks, against every way a page can be opened (popup, link, app link, frame), and whether a site outside `getvela.app` can make itself look like one inside it; a request that names an rpId above the one the wallet uses; the camera and paste channels as ways to show a prompt for a request the wallet did not make; the desktop's native host (what any program on the computer can learn or cause by starting it or by connecting to the app's socket, and that the origin rule for answers given by hand cannot be met by a page other than the two pinned); recovery as a way around D1 now that the person opens it (D14): what a stored setting can be made to do on each shell (on the web a script on the wallet's origin could already ask the passkey itself; a native app's setting must not be writable by anything but the app), whether a person can be talked into turning it on and what that gives an attacker beyond the wallet's own sheet, and whether the standing mark is enough to keep the mode from being left on.
 - **I2.** That nothing Elume returns can lower a warning, hide a line of the core's, or be drawn as the wallet's words; what the request reveals to Elume (addresses, calls) and that the person was told before the first call.
 - **I3.** The message as a phishing target; replay of the exchange; what a stolen credential can do and for how long; removal.
 - **I4.** A code shown by something other than the wallet; an answer for another digest or another Safe; delegatecall in what the phone is asked to sign.
@@ -414,7 +470,7 @@ Each step leaves every shell working.
 | 3 | The web wallet and the Chrome extension sign through SignThis (page, then extension by S6) | `app-web/vela-wallet` |
 | 4 | Desktop through the URL channel; then S5 | `app-desktop`, SignThis |
 | 5 | iOS and Android through the URL channel and the custom scheme; the domain associations for passkeys removed; the Safari extension removed (D11); recovery on the core's authenticator | `app-ios`, `app-android`, `app-web/getvela.app` |
-| 6 | S3, S4; the phones reach the extension by camera | SignThis; the phone shells |
+| 6 | S3, S4, S5 b (SignThis `25768ce`); the core's rules for all three; the desktop by native messaging and paste; then the phones reach the extension by camera | SignThis; `vela-core`, `app-desktop`; the phone shells |
 | 7 | E1–E3 on sub3's sandbox; I3 in the core and the shells; the explained block | Elume; Vela |
 | 8 | AirKeys §10; I4 on the web wallet, then the other shells | AirKeys; Vela |
 
@@ -424,7 +480,8 @@ Each step leaves every shell working.
 |---|---|---|
 | O2 | The numbers of the reminder: how many failed tries, how far apart, within how long | Three, ten seconds apart, within ten minutes. Approved by the owner on 2026-11-29 ("按你推荐做") |
 | O3 | The sub3 product for Elume on the main network | The owner creates it when the sandbox run is good |
-| O4 | When native messaging (S5 b) is built. It changes SignThis's page, so it makes a new `H`: a release, a deployment to both domains and a new pin in the core | With S3 and S4 in step 6, so that SignThis changes once and not twice. Step 4 builds S5 a, which needs no change to SignThis. Not yet decided by the owner |
+| O4 | When native messaging (S5 b) is built. It changes SignThis's page, so it makes a new `H`: a release, a deployment to both domains and a new pin in the core | Built with S3 and S4 in step 6 (SignThis `25768ce`, one new `H`); the desktop's side is "Native messaging on the desktop". Open for Windows, and for the owner's word on the 20 seconds |
+| O5 | When `25768ce` is deployed to `signthis.getvela.app` | Then `WEB_LAUNCH` becomes `624cc5a6…131f`, and the web page's paste screen is offered. Until then the core accepts the new build's answers and opens the old one |
 
 ## Later
 

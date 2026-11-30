@@ -30,6 +30,7 @@ mod intro_art;
 mod loc;
 mod marks;
 mod multisig;
+mod native_host;
 mod network_space;
 mod onboarding;
 mod onboarding_flow;
@@ -418,6 +419,12 @@ fn open_window_with<V: gpui::Render + 'static>(
 }
 
 fn main() {
+    // Spec 110 B21: started by a browser as the native messaging host of
+    // SignThis's extension — relay and exit, before anything else runs: no
+    // window, no Dock icon, nothing written.
+    if let Some(code) = native_host::run_if_called() {
+        std::process::exit(code);
+    }
     // Phase 4: the clock every launch mark is read against.
     perf::start();
     // Spec 038: a panic on a worker thread becomes a sheet, not a vanished
@@ -484,6 +491,8 @@ fn main() {
         return;
     }
     scheme_relay::listen();
+    // Spec 110 S5 b: the native host's way to this app (macOS, Linux).
+    executor::native_link::listen();
 
     // LastWindowClosed instead of gpui's macOS default (keep running): a
     // keep-running single-window app must reopen its window from the Dock

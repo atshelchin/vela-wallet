@@ -403,7 +403,18 @@
         "useWebOnce": "이번에는 웹 페이지 사용",
         "extensionUpdate": "이 SignThis 확장 프로그램은 Vela가 받지 않는 버전입니다. 업데이트하세요. 아무것도 서명되지 않았습니다.",
         "extensionPhone": "이 계정은 SignThis 확장 프로그램에서 서명하며, 휴대폰에서는 아직 열 수 없습니다. 아무것도 서명되지 않았습니다.",
-        "recoveryUsbOnly": "복구 모드에서는 보안 키를 USB-C로 꽂아야만 사용할 수 있습니다."
+        "recoveryUsbOnly": "복구 모드에서는 보안 키를 USB-C로 꽂아야만 사용할 수 있습니다.",
+        "nativeQuiet": "SignThis 확장 프로그램이 연결되지 않았습니다. 권한을 요청하면 허용하세요.",
+        "openByLink": "링크로 열기",
+        "pasteInstead": "복사해서 붙여넣기",
+        "pasteTitle": "복사해서 붙여넣기",
+        "pasteBody": "요청을 SignThis에 붙여넣은 뒤, 그 응답을 여기에 붙여넣으세요.",
+        "pasteCopy": "요청 복사",
+        "pasteCopied": "요청을 복사했습니다",
+        "pasteAnswer": "응답 붙여넣기",
+        "pasteNotAnswer": "SignThis의 응답이 아닙니다.",
+        "pasteUnreadable": "이 응답을 읽을 수 없습니다. 다시 복사하세요.",
+        "pasteOtherRequest": "다른 요청에 대한 응답입니다."
       }
     },
     "signingApprove": {

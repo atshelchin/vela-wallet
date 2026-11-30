@@ -112,10 +112,11 @@ pub enum Refusal {
     /// The page was never opened (spec 102): its check did not admit it.
     /// [`Channel::not_opened`] says why, in the words the card draws.
     NotOpened,
-    /// Spec 110: the SignThis request is too large to travel in an address
-    /// (the URL channel, CHANNELS §1 — about 6 kB packed). Nothing was opened
-    /// and nothing is signed anywhere else; the direct link to the extension
-    /// (S5) will carry such requests later.
+    /// Spec 110: the SignThis request is too large for its channel — an
+    /// address (the URL channel, CHANNELS §1: about 6 kB packed), or one
+    /// native message (CHANNELS §5: 1 MiB). Nothing was opened and nothing
+    /// is signed anywhere else; native messaging to the extension carries
+    /// what an address cannot.
     TooLarge,
     /// Spec 110, "A desktop app and the extension": the extension answered at
     /// a version the core does not accept (rule 2). Nothing of the answer is
@@ -247,6 +248,41 @@ struct State {
     /// check was started when it opened. Cleared by [`Channel::choose`], a
     /// new request's sheet.
     signthis_looked: bool,
+    /// Spec 110, "Native messaging on the desktop": the wait is on the
+    /// extension by native messaging — what its card draws.
+    native: Option<NativeView>,
+    /// The person pressed "Open by link" on a quiet native wait.
+    to_link: bool,
+    /// The person pressed "Copy and paste instead".
+    to_paste: bool,
+    /// Spec 110, "Requests given by hand": the paste card, while a request
+    /// given by hand waits for its answer.
+    paste: Option<PasteView>,
+    /// A text the person pasted, for the attempt to read.
+    pasted: Option<String>,
+}
+
+/// What a native wait's card draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NativeView {
+    /// No `ready` for [`crate::executor::native_link::QUIET_AFTER`]: the
+    /// card says so and offers the ways out (the wait goes on).
+    pub quiet: bool,
+    /// The request fits the direct link: "Open by link" may be offered.
+    pub link_fits: bool,
+}
+
+/// What the paste card draws.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PasteView {
+    /// The request's text, to copy.
+    pub text: String,
+    /// The page "Open SignThis" opens (with no request), when there is one.
+    pub page: Option<String>,
+    /// The person copied it.
+    pub copied: bool,
+    /// The last paste did not take: the sentence's corpus key.
+    pub said: Option<&'static str>,
 }
 
 /// What one screen and its Trusted Signer attempts say to each other.
@@ -417,6 +453,126 @@ impl Channel {
     /// Taken once by the attempt.
     pub(crate) fn take_use_web_once(&self) -> bool {
         self.with(|state| std::mem::take(&mut state.to_web))
+    }
+
+    /// The native wait's card, while there is one.
+    #[must_use]
+    pub fn native_view(&self) -> Option<NativeView> {
+        self.with(|state| state.native.filter(|_| state.waiting.is_some()))
+    }
+
+    /// The attempt's wait is native (`Some`), or no longer (`None`).
+    pub(crate) fn set_native(&self, view: Option<NativeView>) {
+        let changed = self.with(|state| std::mem::replace(&mut state.native, view) != view);
+        if changed {
+            self.announce();
+        }
+    }
+
+    /// "Open by link" on a quiet native wait (spec 110): this request goes by
+    /// the direct link instead, as a new one; the setting stays.
+    pub fn open_by_link(&self) {
+        self.with(|state| {
+            state.to_link = state
+                .native
+                .is_some_and(|native| native.quiet && native.link_fits)
+                && state.waiting.is_some();
+        });
+        self.announce();
+    }
+
+    pub(crate) fn take_open_by_link(&self) -> bool {
+        self.with(|state| std::mem::take(&mut state.to_link))
+    }
+
+    /// May this wait offer "Copy and paste instead"? A SignThis wait not
+    /// already given by hand.
+    #[must_use]
+    pub fn paste_offered(&self) -> bool {
+        self.with(|state| state.signthis && state.waiting.is_some() && state.paste.is_none())
+    }
+
+    /// "Copy and paste instead" (spec 110 B26): this request is given by
+    /// hand instead, as a new one.
+    pub fn paste_instead(&self) {
+        self.with(|state| {
+            state.to_paste = state.signthis && state.waiting.is_some() && state.paste.is_none();
+        });
+        self.announce();
+    }
+
+    pub(crate) fn take_paste_instead(&self) -> bool {
+        self.with(|state| std::mem::take(&mut state.to_paste))
+    }
+
+    /// The paste card, while a request given by hand waits.
+    #[must_use]
+    pub fn paste_view(&self) -> Option<PasteView> {
+        self.with(|state| state.paste.clone().filter(|_| state.waiting.is_some()))
+    }
+
+    /// A request given by hand starts waiting: its text, and the page that
+    /// "Open SignThis" opens. `false` when the screen is gone.
+    pub(crate) fn begin_paste(&self, text: String, page: Option<String>) -> bool {
+        let began = self.with(|state| {
+            if state.closed {
+                return false;
+            }
+            state.extension = None;
+            state.native = None;
+            state.to_web = false;
+            state.to_link = false;
+            state.to_paste = false;
+            state.pasted = None;
+            state.paste = Some(PasteView {
+                text,
+                page: page.clone(),
+                copied: false,
+                said: None,
+            });
+            state.waiting = Some(page.unwrap_or_default());
+            state.open = false;
+            state.ended = None;
+            state.not_opened = None;
+            state.unreachable = false;
+            true
+        });
+        self.announce();
+        began
+    }
+
+    /// The person copied the request.
+    pub fn mark_copied(&self) {
+        self.with(|state| {
+            if let Some(paste) = state.paste.as_mut() {
+                paste.copied = true;
+            }
+        });
+        self.announce();
+    }
+
+    /// "Paste the answer": the text the person pasted, for the attempt.
+    pub fn deliver_paste(&self, text: String) {
+        self.with(|state| {
+            if state.paste.is_some() {
+                state.pasted = Some(text);
+            }
+        });
+        self.announce();
+    }
+
+    pub(crate) fn take_pasted(&self) -> Option<String> {
+        self.with(|state| state.pasted.take())
+    }
+
+    /// The last paste did not take, and why (a corpus key).
+    pub(crate) fn paste_said(&self, key: &'static str) {
+        self.with(|state| {
+            if let Some(paste) = state.paste.as_mut() {
+                paste.said = Some(key);
+            }
+        });
+        self.announce();
     }
 
     /// "Cancel" on a waiting sheet: the person declined.
@@ -599,6 +755,11 @@ impl Channel {
             }
             state.extension = extension;
             state.to_web = false;
+            state.to_link = false;
+            state.to_paste = false;
+            state.native = None;
+            state.paste = None;
+            state.pasted = None;
             state.waiting = Some(url);
             state.open = open;
             state.ended = None;
@@ -625,6 +786,11 @@ impl Channel {
             state.waiting = None;
             state.extension = None;
             state.to_web = false;
+            state.to_link = false;
+            state.to_paste = false;
+            state.native = None;
+            state.paste = None;
+            state.pasted = None;
             state.open = false;
             state.ended = ended;
             state.unreachable = false;

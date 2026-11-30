@@ -1544,8 +1544,14 @@ for (let i = 1; i < PATHS.length; i++) {
 //   Safari-only words of the old `/sign` hand-off (`signHandoff.returnHint`,
 //   `oneTapTitle`, `oneTapHint`). 2413 - 25 = 2388 paths, 2264 leaves, 124
 //   branches.
-if (PATHS.length !== 2388) fail(`expected 2388 paths (2264 leaf + 124 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2264) fail(`expected 2264 leaf paths, got ${leafSet.size}`);
+// 2399 (spec 110 step 6, the desktop's native messaging and paste,
+//   2026-11-29): + 11 leaves under `componentsUi.signing.signthis` — the
+//   quiet native wait (`nativeQuiet`, `openByLink`) and the paste card
+//   (`pasteInstead`, `pasteTitle`, `pasteBody`, `pasteCopy`, `pasteCopied`,
+//   `pasteAnswer`, `pasteNotAnswer`, `pasteUnreadable`,
+//   `pasteOtherRequest`). 2388 + 11 = 2399 paths, 2275 leaves, 124 branches.
+if (PATHS.length !== 2399) fail(`expected 2399 paths (2275 leaf + 124 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2275) fail(`expected 2275 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 124) fail(`expected 124 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):

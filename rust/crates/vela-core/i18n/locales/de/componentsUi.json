@@ -403,7 +403,18 @@
         "useWebOnce": "Diesmal die Webseite nutzen",
         "extensionUpdate": "Vela akzeptiert diese Version der SignThis-Erweiterung nicht. Aktualisiere sie. Nichts wurde signiert.",
         "extensionPhone": "Dieses Konto signiert in der SignThis-Erweiterung, die ein Handy noch nicht öffnen kann. Nichts wurde signiert.",
-        "recoveryUsbOnly": "Im Wiederherstellungsmodus funktioniert ein Sicherheitsschlüssel nur per USB-C eingesteckt."
+        "recoveryUsbOnly": "Im Wiederherstellungsmodus funktioniert ein Sicherheitsschlüssel nur per USB-C eingesteckt.",
+        "nativeQuiet": "Die SignThis-Erweiterung hat sich nicht verbunden. Fragt sie nach einer Berechtigung, erlaube sie.",
+        "openByLink": "Per Link öffnen",
+        "pasteInstead": "Stattdessen kopieren und einfügen",
+        "pasteTitle": "Kopieren und einfügen",
+        "pasteBody": "Füge die Anfrage in SignThis ein und dann seine Antwort hier.",
+        "pasteCopy": "Anfrage kopieren",
+        "pasteCopied": "Anfrage kopiert",
+        "pasteAnswer": "Antwort einfügen",
+        "pasteNotAnswer": "Das ist keine Antwort von SignThis.",
+        "pasteUnreadable": "Diese Antwort ist nicht lesbar. Kopiere sie noch einmal.",
+        "pasteOtherRequest": "Diese Antwort gehört zu einer anderen Anfrage."
       }
     },
     "signingApprove": {

@@ -21,6 +21,11 @@
 //!   a person who chose recovery gets.
 //! - [`url`] — the URL channel (CHANNELS §1) of the native shells: the
 //!   address the request travels in, and the answer link it comes back by.
+//! - [`native`] — native messaging (CHANNELS §5), the desktop's way to the
+//!   extension: the page says its version and rpId first.
+//! - [`paste`], [`camera`] — requests given by hand (CHANNELS §4, §3.3): the
+//!   texts and the files; their answers are held to the deployment their
+//!   signed origin names ([`SignThisRequest::by_hand`]).
 //!
 //! **`expect` never comes from the recipe.** It is what the core's existing
 //! digest code computes: [`trusted_signer::digest_of`] over today's request
@@ -40,6 +45,9 @@
 //! clock and nonce) come from the shell.
 
 pub mod answer;
+/// The camera channel (CHANNELS §3.3): the two Lumen Code files, by name and
+/// size.
+pub mod camera;
 /// Creating a passkey, sign-in, the proofs and a member proof (feature
 /// `crux`: the ceremonies are the machines' operations).
 #[cfg(feature = "crux")]
@@ -47,6 +55,12 @@ pub mod ceremony;
 /// What a shell needs to hand a request over and take the answer back: the
 /// request it kept, read from its bytes; the web page's check.
 pub mod handoff;
+/// The native messaging channel (CHANNELS §5): the desktop's host, its
+/// manifest, the messages and their framing.
+pub mod native;
+/// The paste channel (CHANNELS §4): the request as a text block, the answer
+/// read back from one.
+pub mod paste;
 pub mod pins;
 pub mod recipe;
 /// Spec 110 D3: whether recovery may be offered, decided from what the shell
@@ -203,6 +217,12 @@ pub struct SignThisRequest {
     /// request goes to either. Rule 3 holds the answer's origin to exactly
     /// this deployment's, so an answer from the other one is refused.
     pub channel: SignThisChannel,
+    /// Spec 110, "Requests given by hand": the request was given to the
+    /// person (paste, camera), who takes it to a SignThis of their choosing —
+    /// it was handed to no deployment, and [`Self::channel`] is not read. Its
+    /// answer is held to the deployment its signed `clientDataJSON.origin`
+    /// names, of the two pinned, and to the versions listed for that one.
+    pub by_hand: bool,
 }
 
 impl SignThisRequest {
@@ -216,6 +236,16 @@ impl SignThisRequest {
     #[must_use]
     pub const fn on(mut self, channel: SignThisChannel) -> Self {
         self.channel = channel;
+        self.by_hand = false;
+        self
+    }
+
+    /// The same request, given to the person instead (paste, camera): its
+    /// answer is accepted from whichever pinned deployment its signed origin
+    /// names ([`Self::by_hand`]).
+    #[must_use]
+    pub const fn by_hand(mut self) -> Self {
+        self.by_hand = true;
         self
     }
 
@@ -486,6 +516,7 @@ pub(crate) fn assemble(
         credentials,
         bytes,
         channel: SignThisChannel::Web,
+        by_hand: false,
     })
 }
 

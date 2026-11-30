@@ -25,6 +25,11 @@
 //!   | {"page": "consent"}                                      (the open connection request's Connect)
 //!   | {"page": "approve_request"}                              (the open signing request's confirm)
 //!   | {"page": "use_web_once"}                                 (the extension wait's "Use the web page this time")
+//!   | {"page": "open_by_link"} | {"page": "paste_instead"}     (spec 110: a quiet native wait's link; paste)
+//!   | {"page": "paste_text_to", "file": "<file>"}              (the paste card's Copy, into a file)
+//!   | {"page": "extension_switch"}                             (Settings' "Sign in the SignThis extension", flipped)
+//! {"paste_answer_from": "<file>", "timeout_ms": 180000}  (the paste card's Paste, from a file)
+//! {"wait_for_file": "<file>", "timeout_ms": 180000}  (until whoever drives the browser says so)
 //! {"deliver_link_from": "<file>", "timeout_ms": 180000}  (an answer link, as the OS would hand it over;
 //!   `"dropped": true` — the step passes only if the app does NOT take it)
 //!   | {"page": "space_notes"}                                  (the sheets' space-switch notes, logged)
@@ -382,6 +387,56 @@ async fn run_step(
                 .timer(Duration::from_millis(200))
                 .await;
         }
+    }
+    // Spec 110 step 6's live proof: the text the person would paste, from a
+    // file whoever copied the page's answer wrote — handed to the paste card
+    // as its "Paste the answer" does.
+    if let Some(path) = step.get("paste_answer_from").and_then(Value::as_str) {
+        let timeout = step
+            .get("timeout_ms")
+            .and_then(Value::as_u64)
+            .unwrap_or(180_000);
+        let deadline = Instant::now() + Duration::from_millis(timeout);
+        loop {
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            if !text.trim().is_empty() {
+                log_line(&format!("step {i} pasted a text of {} chars", text.len()));
+                let ask = serde_json::json!({ "page": "paste_answer", "text": text });
+                cx.update(|cx| {
+                    cx.set_global(PageAsk(Some(ask)));
+                    cx.refresh_windows();
+                });
+                cx.background_executor()
+                    .timer(Duration::from_millis(500))
+                    .await;
+                return true;
+            }
+            if Instant::now() >= deadline {
+                log_line(&format!("step {i} no text in {path} within {timeout} ms"));
+                return false;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(200))
+                .await;
+        }
+    }
+    if let Some(path) = step.get("wait_for_file").and_then(Value::as_str) {
+        let timeout = step
+            .get("timeout_ms")
+            .and_then(Value::as_u64)
+            .unwrap_or(180_000);
+        let deadline = Instant::now() + Duration::from_millis(timeout);
+        while !std::path::Path::new(path).exists() {
+            if Instant::now() >= deadline {
+                log_line(&format!("step {i} no {path} within {timeout} ms"));
+                return false;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(200))
+                .await;
+        }
+        log_line(&format!("step {i} {path} is there"));
+        return true;
     }
     if step.get("page").is_some() {
         log_line(&format!("step {i} page {step}"));

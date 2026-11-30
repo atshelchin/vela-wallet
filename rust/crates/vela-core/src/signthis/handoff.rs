@@ -129,6 +129,7 @@ impl SignThisRequest {
             credentials,
             bytes: bytes.to_owned(),
             channel: crate::signing_venue::SignThisChannel::Web,
+            by_hand: false,
         })
     }
 }
@@ -302,6 +303,15 @@ mod tests {
         let upper = format!("0x{}", pins::WEB_LAUNCH.to_ascii_uppercase());
         assert!(admit_web(Some(&upper), 7).launch.is_some());
 
+        // 25768ce is accepted, not deployed: its hash at the launch address is
+        // not the version opened there, so it does not open (spec 110 O5).
+        let newer = admit_web(
+            Some("624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f"),
+            7,
+        );
+        assert_eq!(newer.launch, None);
+        assert_eq!(newer.line.state, IntegrityState::Mismatch);
+
         let other = admit_web(Some(&"ab".repeat(32)), 7);
         assert_eq!(other.launch, None);
         assert_eq!(other.line.state, IntegrityState::Mismatch);
@@ -323,7 +333,21 @@ mod tests {
             found.launch.as_deref(),
             Some("chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html#ch=post")
         );
-        assert_eq!(found.version, "3226f51e");
+        assert_eq!(found.version, "624cc5a6");
+        // Both builds are accepted from the extension (spec 110, step 6).
+        for version in pins::EXTENSION_VERSIONS {
+            assert_eq!(
+                admit_extension(Some(version)).found,
+                ExtensionFound::Accepted
+            );
+        }
+        assert_eq!(
+            admit_extension(Some(
+                "3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"
+            ))
+            .version,
+            "3226f51e"
+        );
         let upper = format!("0x{}", pins::EXTENSION_VERSIONS[0].to_ascii_uppercase());
         assert!(admit_extension(Some(&upper)).launch.is_some());
 

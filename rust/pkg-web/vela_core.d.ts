@@ -2173,6 +2173,12 @@ export function signThisAcceptDiscovery(args_json: string): string;
 export function signThisApprovalRequest(args_json: string, id_hex: string): string;
 
 /**
+ * The Lumen Code file for a kept request (`signthis::camera::request_file`):
+ * `{name, bytesHex}`, or an error `too_large` past 64 KiB (not shown).
+ */
+export function signThisCameraRequestFile(kept_json: string): string;
+
+/**
  * The SignThis request for a key ceremony (`signthis::ceremony::request`):
  * the challenge is the core's (a creation's and a sign-in's from the
  * shell's clock and 8 random bytes; a member proof's the registry's), as
@@ -2200,14 +2206,38 @@ export function signThisCeremonyRouteWeb(page: string | null | undefined, rp_id:
 export function signThisExtensionAdmit(observed?: string | null): string;
 
 /**
+ * The paste text for a kept request (`{kind, request}`, as the request
+ * exports return it): `-----BEGIN SIGNTHIS REQUEST-----`, its exact bytes in
+ * base64url lines of 64, `-----END SIGNTHIS REQUEST-----`. Accept its answer
+ * with `byHand: true`.
+ */
+export function signThisPasteRequestText(kept_json: string): string;
+
+/**
  * The deployments this build accepts an answer from, as JSON: `{rpId,
  * webOrigin, webCheckUrl, webLaunch, launchVersion, webVersions,
- * extensionId, extensionOrigin, extensionPage, extensionVersions}`.
+ * extensionId, extensionOrigin, extensionPage, extensionVersions,
+ * newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
+ * paste screen (spec 110 O5: not until `25768ce` is deployed).
  * `webCheckUrl` is what a shell fetches and hashes before it opens
  * `webLaunch` (`b/<H>/sign.html` and the same with `#ch=post`); whether the
  * hash is accepted is `signThisWebAdmit`'s, never the shell's.
  */
 export function signThisPins(): string;
+
+/**
+ * One filmed file, judged (`signthis::camera::read_answer_file`): `{answer,
+ * id}`, or an error `not_the_answer` | `too_large` | `unreadable` — drop it
+ * and keep filming.
+ */
+export function signThisReadCameraAnswer(name: string, bytes: Uint8Array): string;
+
+/**
+ * A pasted text, read strictly (`signthis::paste::read_answer_text`):
+ * `{answer, id}` — the answer's JSON verbatim and the `id` it names
+ * (routing only) — or an error `not_an_answer` | `unreadable`.
+ */
+export function signThisReadPasteAnswer(text: string): string;
 
 /**
  * Whether the reminder is due at `now_ms`, from what was reported.
@@ -3184,10 +3214,14 @@ export interface InitOutput {
     readonly signThisAcceptCreate: (a: number, b: number) => [number, number, number, number];
     readonly signThisAcceptDiscovery: (a: number, b: number) => [number, number, number, number];
     readonly signThisApprovalRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signThisCameraRequestFile: (a: number, b: number) => [number, number, number, number];
     readonly signThisCeremonyRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly signThisCeremonyRouteWeb: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signThisExtensionAdmit: (a: number, b: number) => [number, number];
+    readonly signThisPasteRequestText: (a: number, b: number) => [number, number, number, number];
     readonly signThisPins: () => [number, number];
+    readonly signThisReadCameraAnswer: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signThisReadPasteAnswer: (a: number, b: number) => [number, number, number, number];
     readonly signThisReminder: (a: number) => [number, number];
     readonly signThisReminderFor: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly signThisRoute: (a: number, b: number, c: number, d: number) => [number, number];

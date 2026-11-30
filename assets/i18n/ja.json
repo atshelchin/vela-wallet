@@ -1762,7 +1762,18 @@
     "useWebOnce": "今回はウェブページを使う",
     "extensionUpdate": "この SignThis 拡張機能は Vela が受け付けないバージョンです。更新してください。何も署名されていません。",
     "extensionPhone": "このアカウントは SignThis 拡張機能で署名します。スマホではまだ開けません。何も署名されていません。",
-    "recoveryUsbOnly": "リカバリーモードでは、セキュリティキーは USB-C で接続した場合のみ使えます。"
+    "recoveryUsbOnly": "リカバリーモードでは、セキュリティキーは USB-C で接続した場合のみ使えます。",
+    "nativeQuiet": "SignThis 拡張機能が接続していません。許可を求められたら許可してください。",
+    "openByLink": "リンクで開く",
+    "pasteInstead": "コピー&ペーストを使う",
+    "pasteTitle": "コピー&ペースト",
+    "pasteBody": "リクエストを SignThis に貼り付け、その応答をここに貼り付けてください。",
+    "pasteCopy": "リクエストをコピー",
+    "pasteCopied": "リクエストをコピーしました",
+    "pasteAnswer": "応答を貼り付け",
+    "pasteNotAnswer": "SignThis の応答ではありません。",
+    "pasteUnreadable": "この応答は読み取れません。もう一度コピーしてください。",
+    "pasteOtherRequest": "この応答は別のリクエストのものです。"
    }
   },
   "signingApprove": {

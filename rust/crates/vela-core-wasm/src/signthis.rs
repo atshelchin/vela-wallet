@@ -319,15 +319,90 @@ struct KeptRequest {
     request: String,
     #[serde(default)]
     channel: vela_core::signing_venue::SignThisChannel,
+    /// Spec 110, "Requests given by hand": the request was given to the
+    /// person (paste, camera); `channel` is then not read, and the answer is
+    /// held to whichever pinned deployment its signed origin names.
+    #[serde(default, rename = "byHand")]
+    by_hand: bool,
 }
 
 /// The request as sent, held to the deployment it was handed to: an answer
-/// from the other one's origin is refused (`wrong_origin`).
+/// from the other one's origin is refused (`wrong_origin`). Given by hand,
+/// held to the one its answer's signed origin names, of the two.
 fn sent(kept: &KeptRequest) -> Result<SignThisRequest, JsValue> {
     let kind = Kind::of_name(&kept.kind).ok_or_else(|| JsValue::from_str("malformed"))?;
     SignThisRequest::sent(kind, &kept.request)
-        .map(|request| request.on(kept.channel))
+        .map(|request| {
+            if kept.by_hand {
+                request.by_hand()
+            } else {
+                request.on(kept.channel)
+            }
+        })
         .map_err(|_| JsValue::from_str("malformed"))
+}
+
+// ---------------------------------------------------------------------------
+// Requests given by hand: paste (CHANNELS §4) and the camera's files (§3.3)
+// ---------------------------------------------------------------------------
+
+/// The paste text for a kept request (`{kind, request}`, as the request
+/// exports return it): `-----BEGIN SIGNTHIS REQUEST-----`, its exact bytes in
+/// base64url lines of 64, `-----END SIGNTHIS REQUEST-----`. Accept its answer
+/// with `byHand: true`.
+#[wasm_bindgen(js_name = signThisPasteRequestText)]
+pub fn signthis_paste_request_text(kept_json: &str) -> Result<String, JsValue> {
+    let kept: KeptRequest =
+        serde_json::from_str(kept_json).map_err(|_| JsValue::from_str("malformed"))?;
+    Ok(vela_core::signthis::paste::request_text(&sent(&kept)?))
+}
+
+/// A pasted text, read strictly (`signthis::paste::read_answer_text`):
+/// `{answer, id}` — the answer's JSON verbatim and the `id` it names
+/// (routing only) — or an error `not_an_answer` | `unreadable`.
+#[wasm_bindgen(js_name = signThisReadPasteAnswer)]
+pub fn signthis_read_paste_answer(text: &str) -> Result<String, JsValue> {
+    use vela_core::signthis::paste::{read_answer_text, PasteError};
+    match read_answer_text(text) {
+        Ok(read) => Ok(serde_json::json!({ "answer": read.answer, "id": read.id }).to_string()),
+        Err(PasteError::NotAnAnswer) => Err(JsValue::from_str("not_an_answer")),
+        Err(PasteError::Unreadable) => Err(JsValue::from_str("unreadable")),
+    }
+}
+
+/// The Lumen Code file for a kept request (`signthis::camera::request_file`):
+/// `{name, bytesHex}`, or an error `too_large` past 64 KiB (not shown).
+#[wasm_bindgen(js_name = signThisCameraRequestFile)]
+pub fn signthis_camera_request_file(kept_json: &str) -> Result<String, JsValue> {
+    let kept: KeptRequest =
+        serde_json::from_str(kept_json).map_err(|_| JsValue::from_str("malformed"))?;
+    let (name, bytes) = vela_core::signthis::camera::request_file(&sent(&kept)?)
+        .map_err(|_| JsValue::from_str("too_large"))?;
+    Ok(serde_json::json!({
+        "name": name,
+        "bytesHex": vela_core::primitives::to_hex(&bytes, false),
+    })
+    .to_string())
+}
+
+/// One filmed file, judged (`signthis::camera::read_answer_file`): `{answer,
+/// id}`, or an error `not_the_answer` | `too_large` | `unreadable` — drop it
+/// and keep filming.
+#[wasm_bindgen(js_name = signThisReadCameraAnswer)]
+pub fn signthis_read_camera_answer(name: &str, bytes: &[u8]) -> Result<String, JsValue> {
+    use vela_core::signthis::camera::{read_answer_file, Filmed};
+    match read_answer_file(name, bytes) {
+        Filmed::Answer(read) => {
+            Ok(serde_json::json!({ "answer": read.answer, "id": read.id }).to_string())
+        }
+        Filmed::Dropped(why) => Err(JsValue::from_str(
+            serde_json::to_value(why)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default()
+                .as_str(),
+        )),
+    }
 }
 
 /// An answer refusal as the web reads it: the core's code, and for the
@@ -459,7 +534,9 @@ pub fn signthis_accept_create(args_json: &str) -> Result<String, JsValue> {
 
 /// The deployments this build accepts an answer from, as JSON: `{rpId,
 /// webOrigin, webCheckUrl, webLaunch, launchVersion, webVersions,
-/// extensionId, extensionOrigin, extensionPage, extensionVersions}`.
+/// extensionId, extensionOrigin, extensionPage, extensionVersions,
+/// newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
+/// paste screen (spec 110 O5: not until `25768ce` is deployed).
 /// `webCheckUrl` is what a shell fetches and hashes before it opens
 /// `webLaunch` (`b/<H>/sign.html` and the same with `#ch=post`); whether the
 /// hash is accepted is `signThisWebAdmit`'s, never the shell's.
@@ -478,6 +555,8 @@ pub fn signthis_pins() -> String {
         "extensionPage": pins::EXTENSION_PAGE,
         "extensionLaunch": handoff::extension_launch(),
         "extensionVersions": pins::EXTENSION_VERSIONS,
+        "newChannelVersions": pins::NEW_CHANNEL_VERSIONS,
+        "webHasPaste": pins::web_has_paste(),
     })
     .to_string()
 }

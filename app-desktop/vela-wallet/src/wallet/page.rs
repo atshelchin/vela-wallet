@@ -7733,35 +7733,7 @@ impl WalletPage {
             .into_iter()
             .find(|channel| channel.waiting() || channel.ended().is_some())?;
         let card = if channel.waiting() {
-            let unreachable = channel.unreachable();
-            let heading = self.loc.t(channel.title_key());
-            // A key ceremony on the page names its key, as the page does.
-            let key = channel
-                .ceremony_key()
-                .map(|key| signing_trusted_signer::KeyRow::of(&self.loc, &key));
-            let signthis = channel.signthis();
-            // Spec 110: on the extension, "Use the web page this time".
-            let on_web_once = channel.extension_wait().map(|_| {
-                let web = Arc::clone(&channel);
-                Box::new(
-                    move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {
-                        web.use_web_once();
-                    },
-                ) as signing_trusted_signer::Click
-            });
-            let (reopen, cancel) = (Arc::clone(&channel), channel);
-            signing_trusted_signer::waiting_card(
-                theme,
-                &mut self.icons,
-                &self.loc,
-                heading,
-                key.as_ref(),
-                unreachable,
-                signthis,
-                on_web_once,
-                move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| reopen.reopen(),
-                move |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| cancel.cancel(),
-            )
+            signing_trusted_signer::wait_card(theme, &mut self.icons, &self.loc, &channel)
         } else {
             let refusal = channel.ended()?;
             let said = signing_trusted_signer::ended_words(
@@ -13421,23 +13393,7 @@ impl WalletPage {
             body,
             on,
             move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| {
-                let installed = crate::executor::browsers::installed();
-                // No browser can hold it: the switch says so and stays off.
-                if installed.is_empty() && !on {
-                    return;
-                }
-                if !on
-                    && crate::executor::browsers::chosen().is_none()
-                    && let Some(first) = installed.first()
-                {
-                    crate::executor::browsers::choose(first);
-                }
-                let channel = if on {
-                    SignThisChannel::Web
-                } else {
-                    SignThisChannel::Extension
-                };
-                crate::session::choose_venue(&address, SigningVenue::SignThis { channel }, cx);
+                flip_extension_switch(&address, on, cx);
                 window.refresh();
             },
         );
@@ -13465,7 +13421,15 @@ impl WalletPage {
                         .cursor_pointer()
                         .child(name)
                         .on_click(cx.listener(move |_, _, _, cx| {
+                            // B25: the manifest moves with the browser.
+                            let before = crate::executor::browsers::chosen();
                             crate::executor::browsers::choose(&browser);
+                            if before.as_ref().is_none_or(|b| b.path != browser.path) {
+                                if let Some(before) = before {
+                                    crate::executor::native_manifest::remove(&before);
+                                }
+                                crate::executor::native_manifest::install(&browser);
+                            }
                             cx.notify();
                         })),
                 );
@@ -25425,4 +25389,49 @@ struct AllowanceControl {
     modes: Vec<vela_core::app::approval_guard::GuardEditorMode>,
     leg: Option<u32>,
     custom_text: String,
+}
+
+/// Spec 110, "A desktop app and the extension": the account's switch "Sign
+/// in the SignThis extension" flipped from `on` — the person's press in
+/// Settings (and the live proof's, `{"page":"extension_switch"}`). B25: the
+/// native host's manifest is written when a switch turns on and removed
+/// with the last one off.
+pub(crate) fn flip_extension_switch(address: &str, on: bool, cx: &mut gpui::App) {
+    use vela_core::signing_venue::{SignThisChannel, SigningVenue};
+    let installed = crate::executor::browsers::installed();
+    // No browser can hold it: the switch says so and stays off.
+    if installed.is_empty() && !on {
+        return;
+    }
+    if !on
+        && crate::executor::browsers::chosen().is_none()
+        && let Some(first) = installed.first()
+    {
+        crate::executor::browsers::choose(first);
+    }
+    let channel = if on {
+        SignThisChannel::Web
+    } else {
+        SignThisChannel::Extension
+    };
+    // Spec 110 B25: the native host's manifest exists while a
+    // switch says so — written on, removed with the last one off.
+    let others_on = crate::executor::storage::load_accounts()
+        .unwrap_or_default()
+        .iter()
+        .any(|other| {
+            !other.address.eq_ignore_ascii_case(address)
+                && other.signing_venue
+                    == SigningVenue::SignThis {
+                        channel: SignThisChannel::Extension,
+                    }
+        });
+    if let Some(browser) = crate::executor::browsers::chosen() {
+        if !on {
+            crate::executor::native_manifest::install(&browser);
+        } else if !others_on {
+            crate::executor::native_manifest::remove(&browser);
+        }
+    }
+    crate::session::choose_venue(address, SigningVenue::SignThis { channel }, cx);
 }

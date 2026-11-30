@@ -1762,7 +1762,18 @@
     "useWebOnce": "這次用網頁",
     "extensionUpdate": "這個 SignThis 擴充功能的版本 Vela 不接受。請更新它。未簽署任何內容。",
     "extensionPhone": "這個帳戶在 SignThis 擴充功能中簽名，手機暫時無法開啟它。未簽署任何內容。",
-    "recoveryUsbOnly": "復原模式下，安全金鑰只能透過 USB-C 插入使用。"
+    "recoveryUsbOnly": "復原模式下，安全金鑰只能透過 USB-C 插入使用。",
+    "nativeQuiet": "SignThis 擴充功能尚未連線。如果它要求權限，請允許。",
+    "openByLink": "用連結開啟",
+    "pasteInstead": "改用複製貼上",
+    "pasteTitle": "複製貼上",
+    "pasteBody": "把請求貼到 SignThis，再把它的回應貼回這裡。",
+    "pasteCopy": "複製請求",
+    "pasteCopied": "已複製請求",
+    "pasteAnswer": "貼上回應",
+    "pasteNotAnswer": "這不是 SignThis 的回應。",
+    "pasteUnreadable": "這個回應無法讀取。請重新複製。",
+    "pasteOtherRequest": "這個回應屬於另一個請求。"
    }
   },
   "currency": {

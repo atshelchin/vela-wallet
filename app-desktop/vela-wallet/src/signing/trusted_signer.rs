@@ -37,7 +37,7 @@ use vela_core::signing_venue::{KeyLabel, VenueBlock, place_title_key};
 use vela_core::trusted_signer::launch::{IntegrityLine, IntegrityState};
 
 use crate::executor::send::Handoff;
-use crate::executor::trusted_signer::{NotOpened, Refusal};
+use crate::executor::trusted_signer::{NotOpened, PasteView, Refusal};
 use crate::hardware::{body, card, title};
 use crate::icons::{Icon, IconCache};
 use crate::loc::Loc;
@@ -680,10 +680,27 @@ pub fn waiting_card(
     key: Option<&KeyRow>,
     unreachable: bool,
     signthis: bool,
-    on_web_once: Option<Click>,
+    ways: SignThisWays,
     on_reopen: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
     on_cancel: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
+    let SignThisWays {
+        on_web_once,
+        quiet,
+        on_link,
+        on_paste,
+    } = ways;
+    // Spec 110: a quiet native wait — the direct link, as the person's
+    // choice (only when the request fits an address).
+    let link = on_link.filter(|_| quiet).map(|on_link| {
+        vela_button(
+            "signthis-open-by-link",
+            ButtonVariant::Secondary,
+            loc.t("componentsUi.signing.signthis.openByLink"),
+            theme,
+            on_link,
+        )
+    });
     // Spec 110: the wait is on SignThis's extension — this one request may go
     // to the web page instead; the setting stays as it is.
     let web_once = on_web_once.map(|on_web_once| {
@@ -693,6 +710,17 @@ pub fn waiting_card(
             loc.t("componentsUi.signing.signthis.useWebOnce"),
             theme,
             on_web_once,
+        )
+    });
+    // B26: the last resort, a quiet line under the buttons.
+    let paste = on_paste.map(|on_paste| {
+        line_action(
+            theme,
+            icons,
+            "signthis-paste-instead",
+            Icon::Copy,
+            loc.t("componentsUi.signing.signthis.pasteInstead"),
+            on_paste,
         )
     });
     let key = key.map(|key| {
@@ -769,7 +797,9 @@ pub fn waiting_card(
         ))
         .child(body(
             theme,
-            if key.is_some() {
+            if quiet {
+                loc.t("componentsUi.signing.signthis.nativeQuiet")
+            } else if key.is_some() {
                 heading
             } else if signthis {
                 loc.t("componentsUi.signing.signthis.waitingHint")
@@ -791,7 +821,207 @@ pub fn waiting_card(
                     theme,
                     on_reopen,
                 ))
+                .children(link)
                 .children(web_once)
+                .child(vela_button(
+                    "trusted-signer-cancel",
+                    ButtonVariant::Secondary,
+                    loc.t("common.cancel"),
+                    theme,
+                    on_cancel,
+                )),
+        )
+        .children(paste)
+}
+
+/// The card over a flow while `channel` waits on a page: the paste card
+/// while a request given by hand waits (spec 110), else the waiting card
+/// with the ways this wait offers. One function for every screen that waits
+/// (the wallet's flows, onboarding's ceremonies).
+pub fn wait_card(
+    theme: &Theme,
+    icons: &mut IconCache,
+    loc: &Loc,
+    channel: &std::sync::Arc<crate::executor::trusted_signer::Channel>,
+) -> Div {
+    use crate::executor::trusted_signer::Channel;
+    use std::sync::Arc;
+    let click = |act: fn(&Channel)| {
+        let on = Arc::clone(channel);
+        Box::new(move |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| act(&on)) as Click
+    };
+    if let Some(view) = channel.paste_view() {
+        // B26: the clipboard only on the person's two presses.
+        let (copy, paste) = (Arc::clone(channel), Arc::clone(channel));
+        let text = view.text.clone();
+        let on_open = view.page.clone().map(|page| {
+            Box::new(move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                crate::executor::signthis::open_page(&page, cx);
+            }) as Click
+        });
+        return paste_card(
+            theme,
+            icons,
+            loc,
+            &view,
+            PasteActions {
+                on_copy: Box::new(move |_, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+                    copy.mark_copied();
+                }),
+                on_paste: Box::new(move |_, _, cx| {
+                    let text = cx
+                        .read_from_clipboard()
+                        .and_then(|item| item.text())
+                        .unwrap_or_default();
+                    paste.deliver_paste(text);
+                }),
+                on_open,
+                on_cancel: click(Channel::cancel),
+            },
+        );
+    }
+    // A key ceremony on the page names its key, as the page does.
+    let key = channel.ceremony_key().map(|key| KeyRow::of(loc, &key));
+    let native = channel.native_view();
+    let ways = SignThisWays {
+        // Spec 110: on the extension, "Use the web page this time".
+        on_web_once: channel
+            .extension_wait()
+            .map(|_| click(Channel::use_web_once)),
+        quiet: native.is_some_and(|native| native.quiet),
+        // A quiet native wait: "Open by link", when the request fits.
+        on_link: native
+            .filter(|native| native.quiet && native.link_fits)
+            .map(|_| click(Channel::open_by_link)),
+        // B26: the last resort.
+        on_paste: channel
+            .paste_offered()
+            .then(|| click(Channel::paste_instead)),
+    };
+    let (reopen, cancel) = (Arc::clone(channel), Arc::clone(channel));
+    waiting_card(
+        theme,
+        icons,
+        loc,
+        loc.t(channel.title_key()),
+        key.as_ref(),
+        channel.unreachable(),
+        channel.signthis(),
+        ways,
+        move |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| reopen.reopen(),
+        move |_: &gpui::ClickEvent, _: &mut Window, _: &mut App| cancel.cancel(),
+    )
+}
+
+/// The ways a SignThis wait offers besides its own buttons (spec 110):
+/// "Use the web page this time" on the extension; on a quiet native wait,
+/// that it did not connect and "Open by link"; and the last resort, "Copy
+/// and paste instead". All default to none.
+#[derive(Default)]
+pub struct SignThisWays {
+    pub on_web_once: Option<Click>,
+    /// The native wait had no `ready` in time: the card says so.
+    pub quiet: bool,
+    pub on_link: Option<Click>,
+    pub on_paste: Option<Click>,
+}
+
+/// What the paste card's buttons do.
+pub struct PasteActions {
+    pub on_copy: Click,
+    pub on_paste: Click,
+    /// "Open SignThis", when there is a page to open with no request.
+    pub on_open: Option<Click>,
+    pub on_cancel: Click,
+}
+
+/// Spec 110, "Requests given by hand": copy the request, paste it into
+/// SignThis, paste its answer back. One line of what to do; the buttons in
+/// the order they are pressed; what went wrong with the last paste, if
+/// anything, in the danger ink.
+pub fn paste_card(
+    theme: &Theme,
+    icons: &mut IconCache,
+    loc: &Loc,
+    view: &PasteView,
+    actions: PasteActions,
+) -> Div {
+    let PasteActions {
+        on_copy,
+        on_paste,
+        on_open,
+        on_cancel,
+    } = actions;
+    let said = view.said.map(|key| {
+        let colour = integrity::ink(theme, Tone::Danger);
+        div()
+            .flex()
+            .items_start()
+            .gap(px(8.))
+            .child(icon_img(
+                icons,
+                integrity::icon(Tone::Danger),
+                false,
+                colour,
+                14.,
+            ))
+            .child(
+                div()
+                    .text_size(theme::text_row_sub())
+                    .text_color(colour)
+                    .child(loc.t(key)),
+            )
+    });
+    let (copy_variant, paste_variant) = if view.copied {
+        (ButtonVariant::Secondary, ButtonVariant::Primary)
+    } else {
+        (ButtonVariant::Primary, ButtonVariant::Secondary)
+    };
+    card(theme)
+        .items_center()
+        .child(title(
+            theme,
+            loc.t("componentsUi.signing.signthis.pasteTitle"),
+        ))
+        .child(body(
+            theme,
+            loc.t("componentsUi.signing.signthis.pasteBody"),
+        ))
+        .children(said)
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(FLOW_GAP_SM))
+                .child(vela_button(
+                    "signthis-paste-copy",
+                    copy_variant,
+                    loc.t(if view.copied {
+                        "componentsUi.signing.signthis.pasteCopied"
+                    } else {
+                        "componentsUi.signing.signthis.pasteCopy"
+                    }),
+                    theme,
+                    on_copy,
+                ))
+                .children(on_open.map(|on_open| {
+                    vela_button(
+                        "signthis-paste-open",
+                        ButtonVariant::Secondary,
+                        loc.t("componentsUi.signing.signthis.ceremonyOpen"),
+                        theme,
+                        on_open,
+                    )
+                }))
+                .child(vela_button(
+                    "signthis-paste-answer",
+                    paste_variant,
+                    loc.t("componentsUi.signing.signthis.pasteAnswer"),
+                    theme,
+                    on_paste,
+                ))
                 .child(vela_button(
                     "trusted-signer-cancel",
                     ButtonVariant::Secondary,

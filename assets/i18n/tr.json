@@ -1762,7 +1762,18 @@
     "useWebOnce": "Bu sefer web sayfasını kullan",
     "extensionUpdate": "Bu SignThis uzantısı Vela'nın kabul etmediği bir sürüm. Güncelleyin. Hiçbir şey imzalanmadı.",
     "extensionPhone": "Bu hesap SignThis uzantısında imzalıyor; telefon onu henüz açamıyor. Hiçbir şey imzalanmadı.",
-    "recoveryUsbOnly": "Kurtarma modunda güvenlik anahtarı yalnızca USB-C ile takıldığında çalışır."
+    "recoveryUsbOnly": "Kurtarma modunda güvenlik anahtarı yalnızca USB-C ile takıldığında çalışır.",
+    "nativeQuiet": "SignThis eklentisi bağlanmadı. İzin isterse izin verin.",
+    "openByLink": "Bağlantıyla aç",
+    "pasteInstead": "Bunun yerine kopyala-yapıştır",
+    "pasteTitle": "Kopyala ve yapıştır",
+    "pasteBody": "İsteği SignThis'e yapıştırın, sonra yanıtını buraya yapıştırın.",
+    "pasteCopy": "İsteği kopyala",
+    "pasteCopied": "İstek kopyalandı",
+    "pasteAnswer": "Yanıtı yapıştır",
+    "pasteNotAnswer": "Bu bir SignThis yanıtı değil.",
+    "pasteUnreadable": "Bu yanıt okunamıyor. Yeniden kopyalayın.",
+    "pasteOtherRequest": "Bu yanıt başka bir isteğe ait."
    }
   },
   "signingApprove": {

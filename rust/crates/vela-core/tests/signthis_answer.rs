@@ -591,3 +591,104 @@ fn a_ceremony_answer_for_another_request_is_refused() {
         assert_eq!(outcome, Err(AnswerError::NotThisRequest), "{}", case.name);
     }
 }
+
+/// One answer of `case`'s kind, judged by its kind's door.
+fn judged(request: &SignThisRequest, mut answer: Answer, signer: u8) -> Result<(), AnswerError> {
+    match request.kind {
+        Kind::CreatePasskey => {
+            answer.kind = "webauthn.create";
+            accept_create(request, &answer.create(signer, -7)).map(|_| ())
+        }
+        Kind::SignIn | Kind::Proof => accept_discovery(request, &answer.get()).map(|_| ()),
+        _ => accept(request, &answer.get(), &keys()).map(|_| ()),
+    }
+}
+
+/// Spec 110 step 6: both builds (`d405c34`, `25768ce`) are accepted from
+/// both deployments, for every kind.
+#[test]
+fn both_builds_are_accepted_from_the_deployment_the_request_went_to() {
+    for case in all_cases() {
+        for (channel, origin) in [
+            (SignThisChannel::Web, pins::WEB_ORIGIN),
+            (SignThisChannel::Extension, pins::EXTENSION_ORIGIN),
+        ] {
+            for version in [
+                "0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f",
+                "0x3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895",
+            ] {
+                let request = case.request.clone().on(channel);
+                let mut answer = Answer::to(&request, case.signer);
+                answer.origin = origin.into();
+                answer.version = version.into();
+                assert_eq!(
+                    judged(&request, answer, case.signer),
+                    Ok(()),
+                    "{} on {channel:?} at {version}",
+                    case.name
+                );
+            }
+        }
+    }
+}
+
+/// Spec 110 B24, "Requests given by hand": a request given to the person
+/// (paste, camera) is answered by whichever of the two pinned deployments
+/// they took it to — the one its signed origin names, at a version listed
+/// for that one — and by nothing else, another page on getvela.app
+/// included. The same request handed to one deployment still refuses the
+/// other's answer.
+#[test]
+fn an_answer_given_by_hand_is_held_to_the_deployment_its_origin_names() {
+    for case in all_cases() {
+        let by_hand = case.request.clone().by_hand();
+        for origin in [pins::WEB_ORIGIN, pins::EXTENSION_ORIGIN] {
+            let mut answer = Answer::to(&by_hand, case.signer);
+            answer.origin = origin.into();
+            assert_eq!(
+                judged(&by_hand, answer, case.signer),
+                Ok(()),
+                "{} by hand from {origin}",
+                case.name
+            );
+        }
+        for origin in [
+            "https://wallet.getvela.app",
+            "https://getvela.app",
+            "https://sign.getvela.app",
+            "https://signthis.dev",
+            "http://signthis.getvela.app",
+            "chrome-extension://bjbdmnmpgcfkocfcfdocopkioacojkhl",
+            "",
+        ] {
+            let mut answer = Answer::to(&by_hand, case.signer);
+            answer.origin = origin.into();
+            assert_eq!(
+                judged(&by_hand, answer, case.signer),
+                Err(AnswerError::WrongOrigin),
+                "{} by hand from {origin}",
+                case.name
+            );
+        }
+        let mut answer = Answer::to(&by_hand, case.signer);
+        answer.origin = pins::EXTENSION_ORIGIN.into();
+        answer.version = format!("0x{}", "1".repeat(64));
+        assert_eq!(
+            judged(&by_hand, answer, case.signer),
+            Err(AnswerError::UnknownVersion),
+            "{}",
+            case.name
+        );
+        // Handing it to a deployment again ends "by hand".
+        let handed = by_hand.clone().on(SignThisChannel::Web);
+        assert!(!handed.by_hand);
+        let mut answer = Answer::to(&handed, case.signer);
+        answer.origin = pins::EXTENSION_ORIGIN.into();
+        assert_eq!(
+            judged(&handed, answer, case.signer),
+            Err(AnswerError::WrongOrigin),
+            "{}",
+            case.name
+        );
+    }
+}

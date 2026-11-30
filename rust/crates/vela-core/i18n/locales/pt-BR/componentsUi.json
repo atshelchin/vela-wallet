@@ -403,7 +403,18 @@
         "useWebOnce": "Usar a página web desta vez",
         "extensionUpdate": "O Vela não aceita esta versão da extensão SignThis. Atualize-a. Nada foi assinado.",
         "extensionPhone": "Esta conta assina na extensão SignThis, que um celular ainda não consegue abrir. Nada foi assinado.",
-        "recoveryUsbOnly": "No modo de recuperação, uma chave de segurança só funciona conectada por USB-C."
+        "recoveryUsbOnly": "No modo de recuperação, uma chave de segurança só funciona conectada por USB-C.",
+        "nativeQuiet": "A extensão SignThis não se conectou. Se ela pedir permissão, permita.",
+        "openByLink": "Abrir por link",
+        "pasteInstead": "Copiar e colar em vez disso",
+        "pasteTitle": "Copiar e colar",
+        "pasteBody": "Cole a solicitação no SignThis e depois cole a resposta dele aqui.",
+        "pasteCopy": "Copiar a solicitação",
+        "pasteCopied": "Solicitação copiada",
+        "pasteAnswer": "Colar a resposta",
+        "pasteNotAnswer": "Isso não é uma resposta do SignThis.",
+        "pasteUnreadable": "Não dá para ler essa resposta. Copie de novo.",
+        "pasteOtherRequest": "Essa resposta é de outra solicitação."
       }
     },
     "signingApprove": {

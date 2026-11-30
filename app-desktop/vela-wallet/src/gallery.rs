@@ -87,7 +87,16 @@ enum Fixture {
     TrustedSignerWaiting(Option<vela_core::trusted_signer::ceremony::Ceremony>, bool),
     /// Spec 110: the wait while SignThis has the request — a signature's, or
     /// a ceremony's with its line.
-    SignThisWaiting(Option<vela_core::trusted_signer::ceremony::Ceremony>, bool),
+    /// A SignThis wait: its ceremony, on the extension, and the native wait
+    /// gone quiet (spec 110: "did not connect", "Open by link").
+    SignThisWaiting(
+        Option<vela_core::trusted_signer::ceremony::Ceremony>,
+        bool,
+        bool,
+    ),
+    /// Spec 110, "Requests given by hand": the paste card — copied yet, and
+    /// what the last paste said.
+    SignThisPaste(bool, Option<&'static str>),
     /// Spec 110: how an attempt on SignThis ended, in its words; `true`: the
     /// failure card carries the Recovery mode reminder (D14).
     SignThisEnded(
@@ -1112,10 +1121,41 @@ fn entries() -> Vec<Entry> {
     signer("sign in · methods", Fixture::SignIn(None));
     // Spec 110: SignThis's own cards, and Recovery mode's screen, beside
     // the page's.
-    signer("signthis · waiting", Fixture::SignThisWaiting(None, false));
+    signer(
+        "signthis · waiting",
+        Fixture::SignThisWaiting(None, false, false),
+    );
     signer(
         "signthis · waiting on the extension",
-        Fixture::SignThisWaiting(None, true),
+        Fixture::SignThisWaiting(None, true, false),
+    );
+    signer(
+        "signthis · the extension did not connect",
+        Fixture::SignThisWaiting(None, true, true),
+    );
+    signer("signthis · paste", Fixture::SignThisPaste(false, None));
+    signer(
+        "signthis · paste, copied",
+        Fixture::SignThisPaste(true, None),
+    );
+    signer(
+        "signthis · paste, not an answer",
+        Fixture::SignThisPaste(true, Some("componentsUi.signing.signthis.pasteNotAnswer")),
+    );
+    signer(
+        "signthis · paste, another request",
+        Fixture::SignThisPaste(
+            true,
+            Some("componentsUi.signing.signthis.pasteOtherRequest"),
+        ),
+    );
+    signer(
+        "signthis · extension signs another domain",
+        Fixture::SignThisEnded(
+            crate::executor::trusted_signer::Refusal::WrongRp,
+            None,
+            false,
+        ),
     );
     signer(
         "signthis · extension outdated",
@@ -1135,6 +1175,7 @@ fn entries() -> Vec<Entry> {
                     method: KeyMethod::Hybrid,
                 },
             ),
+            false,
             false,
         ),
     );
@@ -1656,7 +1697,7 @@ impl GalleryView {
             }
             // Bare, like the ended card: a ceremony's own title on the card
             // that has one (page down), its key row on both.
-            Fixture::SignThisWaiting(ceremony, extension) => {
+            Fixture::SignThisWaiting(ceremony, extension, quiet) => {
                 let extension = *extension;
                 let key = ceremony.as_ref().map(|ceremony| {
                     crate::signing::trusted_signer::KeyRow::of(&self.loc, &ceremony.key_label())
@@ -1676,12 +1717,46 @@ impl GalleryView {
                     key.as_ref(),
                     false,
                     true,
-                    extension.then(|| {
-                        Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {})
-                            as crate::signing::trusted_signer::Click
-                    }),
+                    crate::signing::trusted_signer::SignThisWays {
+                        on_web_once: extension.then(|| {
+                            Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {})
+                                as crate::signing::trusted_signer::Click
+                        }),
+                        quiet: *quiet,
+                        on_link: quiet.then(|| {
+                            Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {})
+                                as crate::signing::trusted_signer::Click
+                        }),
+                        on_paste: Some(Box::new(
+                            |_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {},
+                        )),
+                    },
                     |_, _, _| {},
                     |_, _, _| {},
+                )
+            }
+            Fixture::SignThisPaste(copied, said) => {
+                let view = crate::executor::trusted_signer::PasteView {
+                    text: String::new(),
+                    page: Some(vela_core::signthis::pins::EXTENSION_PAGE.to_owned()),
+                    copied: *copied,
+                    said: *said,
+                };
+                let none = || {
+                    Box::new(|_: &gpui::ClickEvent, _: &mut Window, _: &mut gpui::App| {})
+                        as crate::signing::trusted_signer::Click
+                };
+                crate::signing::trusted_signer::paste_card(
+                    theme,
+                    &mut self.icons.borrow_mut(),
+                    &self.loc,
+                    &view,
+                    crate::signing::trusted_signer::PasteActions {
+                        on_copy: none(),
+                        on_paste: none(),
+                        on_open: Some(none()),
+                        on_cancel: none(),
+                    },
                 )
             }
             Fixture::SignThisEnded(refusal, not_opened, reminder) => {
@@ -1747,7 +1822,7 @@ impl GalleryView {
                     key.as_ref(),
                     *unreachable,
                     false,
-                    None,
+                    crate::signing::trusted_signer::SignThisWays::default(),
                     |_, _, _| {},
                     |_, _, _| {},
                 )

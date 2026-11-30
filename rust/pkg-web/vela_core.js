@@ -7822,6 +7822,33 @@ export function signThisApprovalRequest(args_json, id_hex) {
 }
 
 /**
+ * The Lumen Code file for a kept request (`signthis::camera::request_file`):
+ * `{name, bytesHex}`, or an error `too_large` past 64 KiB (not shown).
+ * @param {string} kept_json
+ * @returns {string}
+ */
+export function signThisCameraRequestFile(kept_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(kept_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisCameraRequestFile(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * The SignThis request for a key ceremony (`signthis::ceremony::request`):
  * the challenge is the core's (a creation's and a sign-in's from the
  * shell's clock and 8 random bytes; a member proof's the registry's), as
@@ -7906,9 +7933,40 @@ export function signThisExtensionAdmit(observed) {
 }
 
 /**
+ * The paste text for a kept request (`{kind, request}`, as the request
+ * exports return it): `-----BEGIN SIGNTHIS REQUEST-----`, its exact bytes in
+ * base64url lines of 64, `-----END SIGNTHIS REQUEST-----`. Accept its answer
+ * with `byHand: true`.
+ * @param {string} kept_json
+ * @returns {string}
+ */
+export function signThisPasteRequestText(kept_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(kept_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisPasteRequestText(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * The deployments this build accepts an answer from, as JSON: `{rpId,
  * webOrigin, webCheckUrl, webLaunch, launchVersion, webVersions,
- * extensionId, extensionOrigin, extensionPage, extensionVersions}`.
+ * extensionId, extensionOrigin, extensionPage, extensionVersions,
+ * newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
+ * paste screen (spec 110 O5: not until `25768ce` is deployed).
  * `webCheckUrl` is what a shell fetches and hashes before it opens
  * `webLaunch` (`b/<H>/sign.html` and the same with `#ch=post`); whether the
  * hash is accepted is `signThisWebAdmit`'s, never the shell's.
@@ -7924,6 +7982,65 @@ export function signThisPins() {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * One filmed file, judged (`signthis::camera::read_answer_file`): `{answer,
+ * id}`, or an error `not_the_answer` | `too_large` | `unreadable` — drop it
+ * and keep filming.
+ * @param {string} name
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+export function signThisReadCameraAnswer(name, bytes) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisReadCameraAnswer(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * A pasted text, read strictly (`signthis::paste::read_answer_text`):
+ * `{answer, id}` — the answer's JSON verbatim and the `id` it names
+ * (routing only) — or an error `not_an_answer` | `unreadable`.
+ * @param {string} text
+ * @returns {string}
+ */
+export function signThisReadPasteAnswer(text) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisReadPasteAnswer(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 

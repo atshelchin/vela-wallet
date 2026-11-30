@@ -1814,7 +1814,18 @@
     "useWebOnce": "Use the web page this time",
     "extensionUpdate": "This SignThis extension is a version Vela doesn't accept. Update it. Nothing was signed.",
     "extensionPhone": "This account signs in the SignThis extension, which a phone can't open yet. Nothing was signed.",
-    "recoveryUsbOnly": "In recovery mode, a security key works only when plugged in by USB-C."
+    "recoveryUsbOnly": "In recovery mode, a security key works only when plugged in by USB-C.",
+    "nativeQuiet": "The SignThis extension hasn't connected. If it asks for permission, allow it.",
+    "openByLink": "Open by link",
+    "pasteInstead": "Copy and paste instead",
+    "pasteTitle": "Copy and paste",
+    "pasteBody": "Paste the request into SignThis, then paste its answer back here.",
+    "pasteCopy": "Copy the request",
+    "pasteCopied": "Request copied",
+    "pasteAnswer": "Paste the answer",
+    "pasteNotAnswer": "That isn't a SignThis answer.",
+    "pasteUnreadable": "That answer can't be read. Copy it again.",
+    "pasteOtherRequest": "That answer is for another request."
    }
   },
   "currency": {

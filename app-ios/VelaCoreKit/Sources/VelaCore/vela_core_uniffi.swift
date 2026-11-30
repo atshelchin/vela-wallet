@@ -13333,7 +13333,9 @@ public struct SignThisKept: Equatable, Hashable {
      */
     public var request: String
     /**
-     * `"web"` | `"extension"`.
+     * `"web"` | `"extension"`, or `"hand"`: given to the person (paste,
+     * camera), its answer held to whichever pinned deployment its signed
+     * origin names (spec 110 B24).
      */
     public var channel: String
 
@@ -13350,7 +13352,9 @@ public struct SignThisKept: Equatable, Hashable {
          * The request exactly as it is sent.
          */request: String, 
         /**
-         * `"web"` | `"extension"`.
+         * `"web"` | `"extension"`, or `"hand"`: given to the person (paste,
+         * camera), its answer held to whichever pinned deployment its signed
+         * origin names (spec 110 B24).
          */channel: String) {
         self.kind = kind
         self.id = id
@@ -16964,6 +16968,99 @@ public func FfiConverterTypeSignThisBuildError_lower(_ value: SignThisBuildError
 
 
 /**
+ * The Lumen Code file a phone shows for `kept` (`signthis::camera::
+ * request_file`).
+ */
+
+public enum SignThisCameraFile: Equatable, Hashable {
+    
+    /**
+     * `signthis-request.json`, the request's exact bytes.
+     */
+    case show(name: String, bytes: Data
+    )
+    /**
+     * Past 64 KiB: the page would drop it. Not shown (B12's reason).
+     */
+    case tooLarge(bytes: UInt64
+    )
+    /**
+     * A kept request the core cannot read back.
+     */
+    case malformed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SignThisCameraFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisCameraFile: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisCameraFile
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisCameraFile {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .show(name: try FfiConverterString.read(from: &buf), bytes: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 2: return .tooLarge(bytes: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 3: return .malformed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SignThisCameraFile, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .show(name,bytes):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(name, into: &buf)
+            FfiConverterData.write(bytes, into: &buf)
+            
+        
+        case let .tooLarge(bytes):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt64.write(bytes, into: &buf)
+            
+        
+        case .malformed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisCameraFile_lift(_ buf: RustBuffer) throws -> SignThisCameraFile {
+    return try FfiConverterTypeSignThisCameraFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisCameraFile_lower(_ value: SignThisCameraFile) -> RustBuffer {
+    return FfiConverterTypeSignThisCameraFile.lower(value)
+}
+
+
+
+/**
  * A ceremony's answer as the machines take it: the core's `Registration` or
  * `Assertion` wire JSON.
  */
@@ -17053,6 +17150,89 @@ public func FfiConverterTypeSignThisCeremonyOutcome_lift(_ buf: RustBuffer) thro
 #endif
 public func FfiConverterTypeSignThisCeremonyOutcome_lower(_ value: SignThisCeremonyOutcome) -> RustBuffer {
     return FfiConverterTypeSignThisCeremonyOutcome.lower(value)
+}
+
+
+
+/**
+ * One file the phone filmed, judged (`signthis::camera::read_answer_file`).
+ */
+
+public enum SignThisFilmed: Equatable, Hashable {
+    
+    /**
+     * `signthis-answer.json`: its `id` (routing only) and its JSON verbatim.
+     */
+    case answer(id: String?, answer: String
+    )
+    /**
+     * Anything else — `not_the_answer`, `too_large`, `unreadable`: drop it
+     * and keep filming.
+     */
+    case dropped(reason: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SignThisFilmed: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisFilmed: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisFilmed
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisFilmed {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .answer(id: try FfiConverterOptionString.read(from: &buf), answer: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .dropped(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SignThisFilmed, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .answer(id,answer):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionString.write(id, into: &buf)
+            FfiConverterString.write(answer, into: &buf)
+            
+        
+        case let .dropped(reason):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisFilmed_lift(_ buf: RustBuffer) throws -> SignThisFilmed {
+    return try FfiConverterTypeSignThisFilmed.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisFilmed_lower(_ value: SignThisFilmed) -> RustBuffer {
+    return FfiConverterTypeSignThisFilmed.lower(value)
 }
 
 
@@ -17227,6 +17407,97 @@ public func FfiConverterTypeSignThisOutcome_lift(_ buf: RustBuffer) throws -> Si
 #endif
 public func FfiConverterTypeSignThisOutcome_lower(_ value: SignThisOutcome) -> RustBuffer {
     return FfiConverterTypeSignThisOutcome.lower(value)
+}
+
+
+
+/**
+ * A text the person pasted back, read strictly (`signthis::paste::
+ * read_answer_text`).
+ */
+
+public enum SignThisPasted: Equatable, Hashable {
+    
+    /**
+     * An answer's text: the `id` it names (which pending request; routing
+     * only) and its JSON verbatim — to be judged by `signthis_accept*`.
+     */
+    case answer(id: String?, answer: String
+    )
+    /**
+     * Not a SignThis answer: say so, and wait.
+     */
+    case notAnAnswer
+    /**
+     * An answer's block that does not read: say so, and wait.
+     */
+    case unreadable
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SignThisPasted: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignThisPasted: FfiConverterRustBuffer {
+    typealias SwiftType = SignThisPasted
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignThisPasted {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .answer(id: try FfiConverterOptionString.read(from: &buf), answer: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .notAnAnswer
+        
+        case 3: return .unreadable
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SignThisPasted, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .answer(id,answer):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionString.write(id, into: &buf)
+            FfiConverterString.write(answer, into: &buf)
+            
+        
+        case .notAnAnswer:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unreadable:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisPasted_lift(_ buf: RustBuffer) throws -> SignThisPasted {
+    return try FfiConverterTypeSignThisPasted.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignThisPasted_lower(_ value: SignThisPasted) -> RustBuffer {
+    return FfiConverterTypeSignThisPasted.lower(value)
 }
 
 
@@ -24214,6 +24485,14 @@ public func signthisApprovalRequest(input: TrustedSignerApprovalInput, id: Data,
     )
 })
 }
+public func signthisCameraRequestFile(kept: SignThisKept) -> SignThisCameraFile  {
+    return try!  FfiConverterTypeSignThisCameraFile_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_camera_request_file(
+        FfiConverterTypeSignThisKept_lower(kept),uniffiCallStatus
+    )
+})
+}
 /**
  * The corpus key of the line a ceremony's wait is said with on SignThis:
  * create, find your account, confirm. `None` for an operation that is not
@@ -24234,7 +24513,8 @@ public func signthisCeremonyLineKey(operationJson: String) -> String?  {
  * JSON; `member_challenge` the registry's challenge this app fetched for a
  * member proof; `now_ms` the shell's clock; `nonce` 8 random bytes. Always
  * for the web deployment: there is no account yet whose choice of the
- * extension could be read.
+ * extension could be read. To give it by hand instead (paste, camera), a
+ * shell sets the kept request's `channel` to `"hand"`.
  *
  * # Errors
  * [`SignThisBuildError`]: `malformed` for an operation that is not a
@@ -24286,6 +24566,21 @@ public func signthisLaunch(kept: SignThisKept, observed: String?, checkedAtMs: U
 })
 }
 /**
+ * The text a shell gives the person for `kept` (`signthis::paste::
+ * request_text`): `-----BEGIN SIGNTHIS REQUEST-----`, the exact bytes in
+ * base64url lines of 64, `-----END SIGNTHIS REQUEST-----`. `None` for a
+ * kept request the core cannot read back. Build the request with channel
+ * `"hand"`: its answer may come from either pinned deployment.
+ */
+public func signthisPasteRequestText(kept: SignThisKept) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_paste_request_text(
+        FfiConverterTypeSignThisKept_lower(kept),uniffiCallStatus
+    )
+})
+}
+/**
  * Read an answer link strictly (`signthis::url::read_answer_link`). `None`
  * for anything else, or this app's address without an answer that reads:
  * drop it in silence (CHANNELS §1).
@@ -24295,6 +24590,23 @@ public func signthisReadAnswerLink(url: String) -> SignThisLinkAnswer?  {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_signthis_read_answer_link(
         FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func signthisReadCameraAnswer(name: String, bytes: Data) -> SignThisFilmed  {
+    return try!  FfiConverterTypeSignThisFilmed_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_read_camera_answer(
+        FfiConverterString.lower(name),
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+public func signthisReadPasteAnswer(text: String) -> SignThisPasted  {
+    return try!  FfiConverterTypeSignThisPasted_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_signthis_read_paste_answer(
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 })
 }
@@ -25766,10 +26078,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vela_core_uniffi_checksum_func_signthis_approval_request() != 9245) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_camera_request_file() != 52420) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_vela_core_uniffi_checksum_func_signthis_ceremony_line_key() != 23378) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vela_core_uniffi_checksum_func_signthis_ceremony_request() != 61265) {
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_ceremony_request() != 57370) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_func_signthis_is_answer_link() != 22110) {
@@ -25778,7 +26093,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vela_core_uniffi_checksum_func_signthis_launch() != 25221) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_paste_request_text() != 17279) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_vela_core_uniffi_checksum_func_signthis_read_answer_link() != 14824) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_read_camera_answer() != 42031) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_signthis_read_paste_answer() != 11211) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_func_signthis_reminder() != 54031) {

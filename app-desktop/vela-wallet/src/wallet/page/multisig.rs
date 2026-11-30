@@ -485,6 +485,61 @@ impl WalletPage {
                     channel.use_web_once();
                 }
             }
+            // Spec 110 step 6's live proof: the quiet native wait's "Open by
+            // link", "Copy and paste instead", the paste card's two presses
+            // (the request's text written to a file instead of the
+            // clipboard, a text read from one instead of it), and the
+            // account's switch "Sign in the SignThis extension" — each as the
+            // person presses it.
+            Some(kind @ ("open_by_link" | "paste_instead" | "paste_text_to" | "paste_answer")) => {
+                #[cfg(not(target_os = "linux"))]
+                let signing = self
+                    .signing_host
+                    .as_ref()
+                    .map(|h| h.read(cx).trusted_signer());
+                #[cfg(target_os = "linux")]
+                let signing = None;
+                let send = self.send_host.as_ref().map(|h| h.read(cx).trusted_signer());
+                if let Some(channel) = signing
+                    .into_iter()
+                    .chain(send)
+                    .find(|channel| channel.waiting())
+                {
+                    match kind {
+                        "open_by_link" => channel.open_by_link(),
+                        "paste_instead" => channel.paste_instead(),
+                        "paste_text_to" => {
+                            if let (Some(view), Some(file)) = (
+                                channel.paste_view(),
+                                ask.get("file").and_then(Value::as_str),
+                            ) {
+                                let _ = std::fs::write(file, view.text);
+                                channel.mark_copied();
+                            }
+                        }
+                        _ => channel.deliver_paste(
+                            ask.get("text")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_owned(),
+                        ),
+                    }
+                }
+            }
+            Some("extension_switch") => {
+                let address = self.identity().address.to_string();
+                let on = crate::executor::storage::load_accounts()
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|account| {
+                        account.address.eq_ignore_ascii_case(&address)
+                            && account.signing_venue
+                                == vela_core::signing_venue::SigningVenue::SignThis {
+                                    channel: vela_core::signing_venue::SignThisChannel::Extension,
+                                }
+                    });
+                crate::wallet::page::flip_extension_switch(&address, on, cx);
+            }
             // The open connection request's Connect, as the person presses
             // it (`{"page":"consent"}`).
             Some("consent") => {

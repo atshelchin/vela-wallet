@@ -19,6 +19,13 @@
 //! names it. Both lists below therefore hold the same version; they stay two
 //! lists because a release may reach one place before the other, and a
 //! version is still accepted only from a deployment that lists it.
+//!
+//! **Two builds** (spec 110, "Deployments Vela accepts"; step 6): `d405c34`'s
+//! and `25768ce`'s, which adds the camera, paste and native messaging channels
+//! (SignThis `CHANNELS.md` §3.3, §4, §5). Both are accepted from both
+//! deployments. The web page opened ([`WEB_LAUNCH`]) stays `d405c34`'s until
+//! `25768ce` is deployed to `signthis.getvela.app` (spec 110 O5): then that
+//! one constant changes, and [`web_has_paste`] turns true by itself.
 
 /// The relying party every Vela passkey belongs to, and the one both
 /// deployments sign for (spec 110 D4; SignThis `DEPLOY.md` §2).
@@ -31,20 +38,42 @@ pub const WEB_ORIGIN: &str = "https://signthis.getvela.app";
 /// The versions of the web deployment this build accepts, newest first —
 /// the page is opened at [`web_page`]`(`[`WEB_LAUNCH`]`)`.
 ///
-/// `3226f51e…`: SignThis `d405c34`, the one build (`bun run build`, Bun
-/// 1.4.4), deployed at `https://signthis.getvela.app/b/3226f51e…/sign.html`.
-/// Its `src/core` is the one `rust/scripts/signthis-crosscheck.mjs` runs the
-/// vectors through. (`935b6595…`, the profile build of `6e73bde`, is no longer
-/// served and no longer accepted.)
-pub const WEB_VERSIONS: &[&str] = &[H_D405C34];
+/// - `624cc5a6…`: SignThis `25768ce` (camera, paste, native messaging), built
+///   by `bun run build` with Bun 1.4.4. **Not deployed yet**: accepted so that
+///   an answer made on it — pasted, or filmed — is taken the day it is.
+/// - `3226f51e…`: SignThis `d405c34`, deployed at
+///   `https://signthis.getvela.app/b/3226f51e…/sign.html`, the version opened.
+///   Its `src/core` is the one `rust/scripts/signthis-crosscheck.mjs` runs the
+///   vectors through. (`935b6595…`, the profile build of `6e73bde`, is no
+///   longer served and no longer accepted.)
+pub const WEB_VERSIONS: &[&str] = &[H_25768CE, H_D405C34];
 
 /// The `H` of SignThis `d405c34`'s one build — the same bytes on the web and
 /// in the extension.
 const H_D405C34: &str = "3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895";
 
+/// The `H` of SignThis `25768ce`'s one build: `d405c34`'s page with the
+/// camera (`CHANNELS.md` §3.3), paste (§4) and native messaging (§5)
+/// channels. The same bytes on the web and in the extension.
+const H_25768CE: &str = "624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f";
+
 /// The web version a shell opens. Always a member of [`WEB_VERSIONS`]
-/// (tested).
+/// (tested). `d405c34`'s until `25768ce` is deployed (spec 110 O5): then
+/// this, and only this, becomes [`H_25768CE`].
 pub const WEB_LAUNCH: &str = H_D405C34;
+
+/// The versions whose page, opened with no request, takes a pasted request
+/// and films one (`CHANNELS.md` §3.3, §4) — and speaks native messaging
+/// (§5). Older pages answer `#ch=native` as malformed and have no paste box.
+pub const NEW_CHANNEL_VERSIONS: &[&str] = &[H_25768CE];
+
+/// Does the web page a shell opens ([`WEB_LAUNCH`]) have a paste screen? A
+/// shell offers to open the web page for paste only then (spec 110,
+/// "Requests given by hand"): until `25768ce` is deployed it does not.
+#[must_use]
+pub fn web_has_paste() -> bool {
+    NEW_CHANNEL_VERSIONS.contains(&WEB_LAUNCH)
+}
 
 /// SignThis's Chrome extension: the id Chrome derives from `extension.pub`
 /// at the root of the SignThis repository (`DEPLOY.md` §1.3).
@@ -56,13 +85,15 @@ pub const EXTENSION_ORIGIN: &str = "chrome-extension://akjipodoldpmankbgdefhiljm
 /// The extension's page, which a web shell opens and fetches to check.
 pub const EXTENSION_PAGE: &str = "chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html";
 
-/// The versions of the extension this build accepts.
+/// The versions of the extension this build accepts, newest first.
 ///
 /// The extension package holds the one build's three files byte for byte
-/// (`DEPLOY.md` §1.3), so its `H` is the web deployment's: `d405c34`'s,
-/// printed by its `build-extension.ts` (`H = 3226f51e…`, id
-/// `akjipodoldpmankbgdefhiljmfjeemhl`).
-pub const EXTENSION_VERSIONS: &[&str] = &[H_D405C34];
+/// (`DEPLOY.md` §1.3), so its `H` is the web deployment's: `25768ce`'s
+/// (`H = 624cc5a6…`, its `manifest.json` gains `optional_permissions:
+/// nativeMessaging`, the id unchanged) and `d405c34`'s (`H = 3226f51e…`), as
+/// each one's `build-extension.ts` prints them, id
+/// `akjipodoldpmankbgdefhiljmfjeemhl`.
+pub const EXTENSION_VERSIONS: &[&str] = &[H_25768CE, H_D405C34];
 
 /// One place an answer may come from: the origin the browser reports for
 /// it, and the versions of it this build accepts.
@@ -211,17 +242,31 @@ mod tests {
     }
 
     #[test]
-    fn one_build_is_accepted_from_both_deployments() {
-        // d405c34: one build, so the web page and the extension report the
-        // same H, and each lists it.
-        assert_eq!(WEB_VERSIONS, [H_D405C34]);
-        assert_eq!(EXTENSION_VERSIONS, [H_D405C34]);
+    fn both_builds_are_accepted_from_both_deployments_and_the_old_one_is_opened() {
+        // d405c34 and 25768ce: one build each, the same H on the web page and
+        // in the extension, and each deployment lists both.
+        assert_eq!(WEB_VERSIONS, [H_25768CE, H_D405C34]);
+        assert_eq!(EXTENSION_VERSIONS, [H_25768CE, H_D405C34]);
         for deployment in DEPLOYMENTS {
-            assert!(
-                deployment.versions.contains(&WEB_LAUNCH),
-                "{}",
-                deployment.origin
-            );
+            for version in [H_25768CE, H_D405C34] {
+                assert!(
+                    deployment.versions.contains(&version),
+                    "{}",
+                    deployment.origin
+                );
+            }
         }
+        // Spec 110 O5: 25768ce is not deployed; the web page opened is
+        // d405c34's, which has no paste screen.
+        assert_eq!(WEB_LAUNCH, H_D405C34);
+        assert!(!web_has_paste());
+        assert_eq!(NEW_CHANNEL_VERSIONS, [H_25768CE]);
+        assert!(NEW_CHANNEL_VERSIONS
+            .iter()
+            .all(|v| EXTENSION_VERSIONS.contains(v) && WEB_VERSIONS.contains(v)));
+        assert_eq!(
+            H_25768CE,
+            "624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f"
+        );
     }
 }

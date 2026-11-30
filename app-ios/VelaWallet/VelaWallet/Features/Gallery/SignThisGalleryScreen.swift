@@ -16,9 +16,12 @@
 //  - `waiting` — SignThis has the request; `too-large` — B12's sentence on
 //    the sheet after it;
 //  - `send` — the send confirm as the short sheet;
-//  - `card`, `card-waiting`, `card-failed`, `extension` — a ceremony's card
-//    (creating a passkey), waiting, its check failed, and an account set to
-//    the extension (refused, "Use the web page this time");
+//  - `card`, `card-waiting`, `card-failed` — a ceremony's card (creating a
+//    passkey, with "Use a computer instead"), waiting, its check failed;
+//  - spec 110, "A phone and the extension": `show-code` (the short sheet of
+//    an account set to the extension), `code`, `film`, `film-start`,
+//    `film-dropped`, `film-refused`, `paste`, `paste-said`, `code-too-large`
+//    and `settings-switch` (Security's switch, off and on);
 //  - `recovery`, `back` — the full sheet in Recovery mode, and SignThis back;
 //  - `mode-off`, `mode-on`, `mode-refused` — the setting's screen;
 //  - `mode-row` — the settings row, off and on;
@@ -61,8 +64,24 @@ struct SignThisGalleryScreen: View {
         switch state {
         case "send":
             FlowHost(model: sendModel, sendCtaDisabled: !gate.opens)
-        case "card", "card-waiting", "card-failed", "extension":
+        case "card", "card-waiting", "card-failed", "code-too-large":
             SignThisCard(loc: loc, model: cardModel, checks: cardChecks, onRecoveryMode: {})
+        case "code":
+            SignThisCodeScreen(loc: loc, model: handModel(.showCode), actions: SignThisByHandActions())
+        case "film", "film-start", "film-dropped", "film-refused":
+            SignThisFilmScreen(loc: loc, model: handModel(.film), camera: nil, actions: SignThisByHandActions(),
+                               board: filmBoard)
+        case "paste", "paste-said":
+            SignThisPasteCard(loc: loc, model: handModel(.paste), actions: SignThisByHandActions())
+        case "settings-switch":
+            VStack(alignment: .leading, spacing: Tokens.Space.s16) {
+                SettingsSwitchRow(title: loc.t("componentsUi.signing.signthis.phoneExtensionSwitch"),
+                                  detail: loc.t("componentsUi.signing.signthis.extensionSwitchOff"), isOn: false)
+                SettingsSwitchRow(title: loc.t("componentsUi.signing.signthis.phoneExtensionSwitch"),
+                                  detail: loc.t("componentsUi.signing.signthis.phoneExtensionOn"), isOn: true)
+                Spacer()
+            }
+            .padding(Tokens.Layout.screenPaddingX)
         case "mode-off":
             RecoveryModeScreen(loc: loc, mode: Self.offMode, onClose: {})
         case "mode-refused":
@@ -144,10 +163,49 @@ struct SignThisGalleryScreen: View {
             let model = SignThisCardModel(stage: .waiting, line: "componentsUi.signing.signthis.ceremonyCreate")
             model.reopen = {}
             return model
-        case "extension":
-            return SignThisCardModel(stage: .extensionOnPhone, line: SignThisEnd.extensionOnPhone.key)
+        case "code-too-large":
+            return SignThisCardModel(stage: .codeTooLarge, line: SignThisEnd.codeTooLarge.key)
         default:
             return SignThisCardModel(stage: .ready, line: "componentsUi.signing.signthis.ceremonyCreate")
+        }
+    }
+
+    // MARK: - By hand (spec 110, "A phone and the extension")
+
+    /// A real request, as the core builds it for a passkey created by hand,
+    /// shown as the code a phone shows.
+    private static let boardCode: LumenSender? = {
+        let operation = CoreJSON.string([
+            "type": "register_passkey", "name": "Gallery", "method": "platform", "exclude_credential_ids": [String](),
+        ])
+        guard var kept = try? signthisCeremonyRequest(
+            operationJson: operation, walletName: "Gallery", registry: "", deployment: nil, memberChallenge: nil,
+            nowMs: 1_800_000_000_000, nonce: Data(count: 8), id: Data(repeating: 7, count: 16)
+        ) else { return nil }
+        kept.channel = SignThisSigner.byHand
+        if case .show(let sender) = signthisCameraSender(kept: kept, seed: 7) { return sender }
+        return nil
+    }()
+
+    private func handModel(_ stage: SignThisCardModel.Stage) -> SignThisCardModel {
+        let model = SignThisCardModel(stage: stage, line: SignThisSigner.codeTitleKey)
+        model.code = Self.boardCode
+        model.text = "-----BEGIN SIGNTHIS REQUEST-----"
+        switch state {
+        case "film-dropped": model.said = SignThisSigner.otherRequestKey
+        case "paste-said":
+            model.copied = true
+            model.said = SignThisSigner.pasteNotAnswerKey
+        default: break
+        }
+        return model
+    }
+
+    private var filmBoard: SignThisFilmBoard {
+        switch state {
+        case "film": SignThisFilmBoard(progress: .init(received: 41, needed: 96))
+        case "film-refused": SignThisFilmBoard(refused: .denied)
+        default: SignThisFilmBoard()
         }
     }
 
@@ -179,11 +237,11 @@ struct SignThisGalleryScreen: View {
         if state == "waiting" {
             lead.append(.sentence(text: loc.t("componentsUi.signing.signthis.waiting"), tone: .caution))
         }
+        let gate = state == "show-code" ? SignThisGateModel.of(SignThisChecks(), loc: loc, channel: "extension") : self.gate
         if state == "too-large" {
             lead.append(.warning(tone: .danger, text: loc.t("componentsUi.signing.signthis.tooLarge")))
         }
         let held = state == "warning"
-        let gate = self.gate
         var model = SigningModel(
             id: full.id, dapp: full.dapp, network: full.network,
             blocks: lead + full.blocks.filter(SigningLive.shortSheetKeeps),
@@ -195,7 +253,8 @@ struct SignThisGalleryScreen: View {
         model.signthis = true
         model.signthisGate = gate
         model.confirmAsButton = true
-        model.confirmButtonLabel = loc.t("componentsUi.signing.signthis.open")
+        model.confirmButtonLabel = gate.open
+        if state == "waiting" { model.signthisAlternative = loc.t(SignThisSigner.useComputerKey) }
         if held {
             // A warning holds the button (B11): the danger style, held to press.
             model.confirmPress = ConfirmPress(danger: true, holdMs: 1500,

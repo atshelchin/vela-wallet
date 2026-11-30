@@ -352,6 +352,12 @@ struct SigningSheet: View {
                             .hidden()
                             .accessibilityHidden(true)
                     }
+                    // Spec 110: a SignThis wait's way out, offered last.
+                    if let alternative = model.signthisAlternative {
+                        SignThisQuietLine(text: alternative, id: "signthis.wait.useComputer") {
+                            SignThisWayDoor.use?(.camera)
+                        }
+                    }
                 }
             }
             // A body with more to come ends at an edge, not under a

@@ -260,6 +260,15 @@ struct RootView: View {
     /// Spec 110: the active account's own sends go to SignThis — the send
     /// confirm is the short sheet, its button "Continue in SignThis".
     @State private var sendSignThis = false
+    /// Its SignThis channel (`web` | `extension`): an account set to the
+    /// extension shows its request as a code, and the confirm says "Show the
+    /// code" without waiting for the page's check.
+    @State private var sendSignThisChannel: String?
+    /// Spec 110, "A phone and the extension": Security's switch "Sign in the
+    /// SignThis extension on a computer" for the active account — `nil` for
+    /// an account it does not apply to (not `getvela.app`, the parallel
+    /// space).
+    @State private var signThisExtension: Bool?
     /// Bumped whenever a create or sign-in finishes. Signing in to the SAME
     /// account with another key changes which key it signs with (and so which
     /// row the keys list marks) without changing the address the keys walk is
@@ -521,6 +530,9 @@ struct RootView: View {
             // Spec 110's live proof (`VELA_SIGNTHIS_PROBE`): one signature or
             // ceremony through the functions the screens end in.
             .task {
+                // The harness's `settings` press: the Settings tab, as its
+                // own tab button opens it (Security's switch, spec 110).
+                LumenDebugFeed.openSettings = { section = .settings }
                 await SignThisProbe.runIfAsked(
                     spine: graph.spine, signer: graph.spine.signThis, accounts: graph.accounts
                 )
@@ -3137,8 +3149,9 @@ struct RootView: View {
                 // figures and choices, and one button that opens SignThis; a
                 // check that did not pass is said in the button's place.
                 if sendSignThis, sendHandoff == nil {
-                    live.signthisGate = SignThisGateModel.of(.shared, loc: loc)
-                    live.cta = loc.t("componentsUi.signing.signthis.open")
+                    let gate = SignThisGateModel.of(.shared, loc: loc, channel: sendSignThisChannel)
+                    live.signthisGate = gate
+                    live.cta = gate.open
                 }
                 model.base = .sendConfirm(live)
             }
@@ -3683,7 +3696,9 @@ struct RootView: View {
             handoffLine: live?.venuePage.map { SignerPageChecks.shared.line(for: $0) },
             handoffPageName: live?.venuePage.flatMap(savedPageName),
             signthis: live?.signthisRoute ?? false,
-            signthisGate: (live?.signthisRoute ?? false) ? SignThisGateModel.of(.shared, loc: loc) : nil,
+            signthisGate: (live?.signthisRoute ?? false)
+                ? SignThisGateModel.of(.shared, loc: loc, channel: live?.signthisChannel) : nil,
+            signthisChannel: live?.signthisChannel,
             recoveryRpId: live?.recoveryRpId,
             signthisBack: live?.recoveryRpId != nil && SignThisChecks.shared.answersAgain,
             networks: walletNetworks,
@@ -4028,7 +4043,8 @@ struct RootView: View {
             // …and, for an account that signs on a page, the core's ruling on
             // that page: nothing opens unchecked (spec 102 R6).
             return SendLive.confirmCtaDisabled(view) || sendHandoff.map { !$0.opens } ?? false
-                || (sendSignThis && sendHandoff == nil && !SignThisChecks.shared.opensNow)
+                || (sendSignThis && sendHandoff == nil
+                    && !SignThisGateModel.of(.shared, loc: loc, channel: sendSignThisChannel).opens)
         default: return false
         }
     }
@@ -4358,7 +4374,10 @@ struct RootView: View {
                 },
                 onPagesShown: { primeSigningPages() },
                 // R22: "Refuse blind signing", stored by the core's key.
-                onRefuseBlind: { on in preferences.setRefuseBlindSigning(on) }
+                onRefuseBlind: { on in preferences.setRefuseBlindSigning(on) },
+                // Spec 110: the person's press, and only it, sets the account
+                // to the extension.
+                onSignThisExtension: { on in chooseSignThisExtension(on) }
             ),
             onOpenLink: { openExternal($0) },
             // Settings' hidden debug mode (spec 091): the preference and the
@@ -4537,6 +4556,8 @@ struct RootView: View {
         // surface they touch is one this page draws.
         model = SettingsLive.withPreferences(preferences, on: model, loc: loc)
         model = SettingsLive.withSecurity(refuseBlind: preferences.refuseBlindSigning, on: model, loc: loc)
+        model = SettingsLive.withSignThisExtension(session.view.address.isEmpty ? nil : signThisExtension,
+                                                   on: model, loc: loc)
         model = SettingsLive.withEraseFailure(eraseFailed, on: model, loc: loc)
         // Somebody was sent here for one page in particular. `SettingsScreen`
         // seeds its own state from this once, at init, and owns it from then
@@ -4597,12 +4618,18 @@ struct RootView: View {
         let route = ParallelSpaceHook.isActive
             ? nil
             : json.flatMap { SigningRouteWire.native(accountJson: $0, method: "", recovery: RecoveryMode.shared.stored) }
-        if case .signthis = route {
+        if case .signthis(let channel) = route {
             sendSignThis = true
+            sendSignThisChannel = channel
+            // The web page stays one press away ("Use the web page this
+            // time"): its check is ready for that press too.
             SignThisChecks.shared.prime()
         } else {
             sendSignThis = false
+            sendSignThisChannel = nil
         }
+        signThisExtension = ParallelSpaceHook.isActive || plan?.onAppDomain != true
+            ? nil : json.map(SettingsLive.signThisExtensionOn(accountJson:))
     }
 
     /// The send confirm's hand-off (spec 102), for the active account.
@@ -4642,6 +4669,23 @@ struct RootView: View {
                 try? await Task.sleep(nanoseconds: 50_000_000)
                 await readSigningPlan()
                 if signingPlan?.plan?.venue == venue { break }
+            }
+        }
+    }
+
+    /// Spec 110: "Sign in the SignThis extension on a computer" switched for
+    /// the active account. The session machine saves the record; the switch
+    /// follows what is stored, read back until it says so.
+    private func chooseSignThisExtension(_ on: Bool) {
+        let address = session.view.address
+        guard !address.isEmpty else { return }
+        VelaHaptic.select.play()
+        session.chooseSignThisChannel(address: address, extension: on)
+        Task {
+            for _ in 0..<40 {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                await readSigningPlan()
+                if signThisExtension == on { break }
             }
         }
     }

@@ -329,6 +329,16 @@ struct SecuritySettingModel {
     let title: String
     let detail: String
     let on: Bool
+    /// Spec 110, "A phone and the extension": "Sign in the SignThis extension
+    /// on a computer", for the active account — only a `getvela.app` one.
+    var signThisExtension: SecuritySwitchModel? = nil
+}
+
+/// One more switch of Settings' "Security" section.
+struct SecuritySwitchModel: Equatable {
+    let title: String
+    let detail: String
+    let on: Bool
 }
 
 struct CheckItemModel: Identifiable {

@@ -336,6 +336,9 @@ struct SigningModel {
     /// what only the wallet knows, and one button, `signthisGate`'s.
     var signthis = false
     var signthisGate: SignThisGateModel?
+    /// Spec 110: a SignThis web wait's quiet "Use a computer instead" (the
+    /// request, by hand, as a code); `nil` when the sheet is not waiting.
+    var signthisAlternative: String?
     /// Spec 079: once the person has approved, the sheet stops being a form
     /// and shows this — the send receipt's own model and words, so a dApp
     /// transaction and a send look the same while they land. Also the ending

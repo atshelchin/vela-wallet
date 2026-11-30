@@ -285,6 +285,8 @@ final class SigningController {
     private(set) var venueRoute: SigningRouteWire?
     /// The short sheet: this request goes to SignThis.
     var signthisRoute: Bool { if case .signthis = venueRoute { return true } else { return false } }
+    /// Its SignThis channel (`web` | `extension`), when it goes there.
+    var signthisChannel: String? { if case .signthis(let channel) = venueRoute { return channel } else { return nil } }
     /// Recovery mode's rpId, when this request is signed in the app for it.
     var recoveryRpId: String? { if case .recovery(let rpId) = venueRoute { return rpId } else { return nil } }
     /// The page, when the venue is one.

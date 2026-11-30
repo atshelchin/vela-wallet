@@ -176,7 +176,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Vela uses the camera to scan QR codes — a payment request, or somebody's address.</string>
+	<string>Vela uses the camera to scan QR codes — a payment request, or somebody's address — and to read SignThis's answer from a computer's screen.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Vela saves your receive QR code to your album so you can share it.</string>
 	<!--

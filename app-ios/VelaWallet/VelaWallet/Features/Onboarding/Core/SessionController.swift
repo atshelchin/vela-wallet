@@ -118,6 +118,15 @@ final class SessionController {
         ]))
     }
 
+    /// Spec 110, "A phone and the extension": the account's switch "Sign in
+    /// the SignThis extension on a computer" — the venue SignThis, on the
+    /// extension or on the web page. The same event; the core rules (R1).
+    func chooseSignThisChannel(address: String, extension on: Bool) {
+        driver.dispatch(CoreJSON.string([
+            "type": "signing_venue_chosen", "address": address, "venue": SettingsLive.signThisVenue(extension: on),
+        ]))
+    }
+
     func signOut() { driver.dispatch(Self.event("sign_out")) }
     func signOutConfirmed() { driver.dispatch(Self.event("sign_out_confirmed")) }
     func signOutDismissed() { driver.dispatch(Self.event("sign_out_dismissed")) }

@@ -9,8 +9,10 @@
 //  in — so a harness can load the address the app opened
 //  (`Documents/signthis-last-url.txt`) in a desktop browser with a virtual
 //  authenticator and hand the answer link back with `simctl openurl`. The
-//  outcome is written to `Documents/signthis-probe.txt`. Nothing here is in a
-//  release build.
+//  outcome is written to `Documents/signthis-probe.txt`. `…:camera` takes a
+//  ceremony by hand, as a code; an account set to the extension shows its
+//  code by itself, and the harness films it (`LumenDebugFeed`). Nothing here
+//  is in a release build.
 //
 
 #if DEBUG
@@ -20,8 +22,20 @@ import VelaCore
 
 @MainActor
 enum SignThisProbe {
+    /// Once per launch: a full-screen cover going (the code's screen) shows
+    /// the root view again, and its `.task` runs again.
+    private static var ran = false
+
     static func runIfAsked(spine: UserOpSpine, signer: SignThisPort?, accounts: AccountStore) async {
-        guard let kind = ProcessInfo.processInfo.environment["VELA_SIGNTHIS_PROBE"], !kind.isEmpty else { return }
+        guard let asked = ProcessInfo.processInfo.environment["VELA_SIGNTHIS_PROBE"], !asked.isEmpty, !ran else { return }
+        ran = true
+        // `create:camera`: the ceremony's card answers "Use a computer
+        // instead" (`SignThisSigner.probeWay`); the kind is before the colon.
+        let kind = String(asked.split(separator: ":").first ?? "")
+        // Spec 110 S3: the by-hand screens' presses, pasteboard and camera
+        // frames, from files (`LumenDebugFeed`).
+        LumenDebugFeed.signer = signer as? SignThisSigner
+        LumenDebugFeed.startPolling()
         try? await Task.sleep(nanoseconds: 3_000_000_000)
         // A simulator asks "Open in …?" before it hands a `simctl openurl` to
         // the app, and nothing here can press it: the harness may instead drop

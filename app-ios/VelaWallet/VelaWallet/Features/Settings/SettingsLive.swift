@@ -245,6 +245,38 @@ enum SettingsLive {
         return copy
     }
 
+    /// Spec 110, "A phone and the extension": Security's switch "Sign in the
+    /// SignThis extension on a computer" for the active account — `on` is
+    /// its stored venue, `nil` for an account it does not apply to (no row).
+    /// Off by default; on, every signature shows its request as a code for
+    /// SignThis on a computer to film. Only the person's press turns it on.
+    static func withSignThisExtension(_ on: Bool?, on model: SettingsScreenModel, loc: Loc) -> SettingsScreenModel {
+        var copy = model
+        guard let on, var security = copy.security else { return copy }
+        security.signThisExtension = SecuritySwitchModel(
+            title: loc.t("componentsUi.signing.signthis.phoneExtensionSwitch"),
+            detail: loc.t(on ? "componentsUi.signing.signthis.phoneExtensionOn"
+                          : "componentsUi.signing.signthis.extensionSwitchOff"),
+            on: on
+        )
+        copy.security = security
+        return copy
+    }
+
+    /// The account record's stored venue is SignThis's extension.
+    static func signThisExtensionOn(accountJson: String) -> Bool {
+        guard let record = try? CoreJSON.object(accountJson),
+              let venue = record["signing_venue"] as? [String: Any]
+        else { return false }
+        return venue["type"] as? String == "signthis" && venue["channel"] as? String == "extension"
+    }
+
+    /// The venue the switch stores: SignThis, on the extension or on the web
+    /// page (the core's `SigningVenue::SignThis`).
+    static func signThisVenue(extension on: Bool) -> [String: Any] {
+        ["type": "signthis", "channel": on ? "extension" : "web"]
+    }
+
     static func withPreferences(
         _ preferences: Preferences,
         on model: SettingsScreenModel,

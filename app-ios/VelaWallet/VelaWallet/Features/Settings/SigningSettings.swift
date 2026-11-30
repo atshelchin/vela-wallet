@@ -112,6 +112,8 @@ struct SigningSettingsActions {
     var onPagesShown: () -> Void = {}
     /// R22: "Refuse blind signing" switched.
     var onRefuseBlind: ((Bool) -> Void)?
+    /// Spec 110: "Sign in the SignThis extension on a computer" switched.
+    var onSignThisExtension: ((Bool) -> Void)?
 }
 
 // MARK: - The projection

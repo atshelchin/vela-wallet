@@ -219,6 +219,9 @@ final class AppGraph {
         let signThis = SignThisSigner(loc: loc)
         spine.signThis = signThis
         onboarding.signThis = signThis
+        // Spec 110: a SignThis wait's quiet "Use a computer instead", from
+        // the signing sheet.
+        SignThisWayDoor.use = { [weak signThis] way in signThis?.use(way) }
         spine.recoveryAuthenticator = RecoveryAuthenticator(loc: loc)
         SignThisRecoveryDoor.open = { [loc] in RecoveryModePresenter.present(loc: loc) }
         SignThisChecks.shared.otherHostAnswered = { [pool] in
@@ -485,7 +488,11 @@ final class AppGraph {
             store: shelf, pool: pool, held: held,
             onDeposit: { [weak wallet] in wallet?.refresh(pull: false) }
         )
-        self.camera = CameraScanner()
+        let camera = CameraScanner()
+        self.camera = camera
+        // Spec 110 S3: SignThis's answer is filmed with the app's one camera
+        // owner — the scanner's session — never a second.
+        signThis.camera = camera
         // The client token is the Keychain's; a graph over a test's own
         // storage keeps it in memory, as it keeps everything else apart.
         let agent = AgentStore(shelf: shelf, vault: defaults == nil ? KeychainTokenVault() : MemoryTokenVault())

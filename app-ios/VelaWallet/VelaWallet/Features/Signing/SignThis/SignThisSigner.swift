@@ -246,9 +246,9 @@ enum SignThisEnd: Equatable {
     case tooLarge
     /// The page's check did not admit it; it never opened.
     case notOpened(SignerIntegrityLine)
-    /// The account is set to the SignThis extension, which a phone cannot
-    /// reach yet (step 6, camera).
-    case extensionOnPhone
+    /// Over 64 KiB: too large to show as a code (B12's reason), and the
+    /// person did not send it to the web page.
+    case codeTooLarge
     /// Nothing could be put on screen, or the core built no request.
     case unavailable
 
@@ -260,7 +260,7 @@ enum SignThisEnd: Equatable {
         case .closed: "componentsUi.signing.signthis.closed"
         case .tooLarge: "componentsUi.signing.signthis.tooLarge"
         case .notOpened: "componentsUi.signing.signthis.notOpened"
-        case .extensionOnPhone: "componentsUi.signing.signthis.extensionPhone"
+        case .codeTooLarge: "componentsUi.signing.signthis.codeTooLarge"
         case .unavailable: "componentsUi.signing.signthis.notOpened"
         }
     }
@@ -272,7 +272,7 @@ enum SignThisEnd: Equatable {
         case .declined, .closed: nil
         case .refused: "refused"
         case .unverified: "mismatch"
-        case .tooLarge, .notOpened, .extensionOnPhone, .unavailable: "not_opened"
+        case .tooLarge, .notOpened, .codeTooLarge, .unavailable: "not_opened"
         }
     }
 
@@ -357,6 +357,66 @@ protocol SignThisPort: AnyObject {
     ) async -> TrustedSignerCeremonyStep
 }
 
+/// How one request is handed over (spec 110, "Channels, by shell" and "A phone
+/// and the extension"). Each way is a request of its own, with its own id: a
+/// way chosen on a wait ends that wait (a late answer is dropped) and builds a
+/// new request. Nothing chooses a way but the account's setting and the
+/// person's press.
+enum SignThisWay: Equatable {
+    /// The web deployment, by the URL channel in the in-app browser.
+    case web
+    /// Given by hand: shown as a Lumen Code for SignThis on a computer; the
+    /// answer filmed.
+    case camera
+    /// Given by hand: copied as text; the answer pasted (the last resort).
+    case paste
+}
+
+/// The wait of one hand-over: the answer, a way chosen instead, or its end
+/// (Cancel, the page closed, the time limit). Settled once; anything after
+/// that is dropped.
+@MainActor
+final class SignThisHandWait {
+    enum Ending: Equatable {
+        case answer(String)
+        case switched(SignThisWay)
+        case ended(SignThisEnd)
+    }
+
+    let id: String
+    private var settled: Ending?
+    private var continuation: CheckedContinuation<Ending, Never>?
+    private var timer: Task<Void, Never>?
+
+    /// `deadline`: the one wait of the request (five minutes from the first
+    /// time it was shown); then nothing is taken.
+    init(id: String, deadline: Date) {
+        self.id = id
+        let left = max(0, deadline.timeIntervalSinceNow)
+        timer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.settle(.ended(.closed))
+        }
+    }
+
+    var isSettled: Bool { settled != nil }
+
+    func settle(_ ending: Ending) {
+        guard settled == nil else { return }
+        settled = ending
+        timer?.cancel()
+        let waiting = continuation
+        continuation = nil
+        waiting?.resume(returning: ending)
+    }
+
+    func value() async -> Ending {
+        if let settled { return settled }
+        return await withCheckedContinuation { continuation = $0 }
+    }
+}
+
 @MainActor
 final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentationContextProviding {
 
@@ -365,23 +425,140 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
         case failed(SignThisEnd)
     }
 
-    /// How long a request is waited on (the page's own ceremony included).
+    /// How long a request is waited on (the page's own ceremony included):
+    /// one wait from the first time the request is shown, whichever ways it
+    /// is handed over in.
     static let timeoutSeconds: UInt64 = 5 * 60
+
+    /// A request given to the person (spec 110, "Requests given by hand"):
+    /// its answer is held to the pinned deployment its signed origin names
+    /// (B24). The core's word.
+    static let byHand = "hand"
+
+    static let waitingKey = "componentsUi.signing.signthis.waiting"
+    static let confirmKey = "componentsUi.signing.signthis.ceremonyConfirm"
+    static let showCodeKey = "componentsUi.signing.signthis.showCode"
+    static let codeTitleKey = "componentsUi.signing.signthis.codeTitle"
+    static let pasteTitleKey = "componentsUi.signing.signthis.pasteTitle"
+    static let notTheAnswerKey = "componentsUi.signing.signthis.filmNotAnswer"
+    static let otherRequestKey = "componentsUi.signing.signthis.pasteOtherRequest"
+    static let pasteNotAnswerKey = "componentsUi.signing.signthis.pasteNotAnswer"
+    static let pasteUnreadableKey = "componentsUi.signing.signthis.pasteUnreadable"
+    static let useComputerKey = "componentsUi.signing.signthis.useComputer"
 
     private let loc: Loc
     private let checks: SignThisChecks
     private let answers: SignThisAnswers
+    /// `false` (the tests): nothing is put on screen; the card's model moves
+    /// exactly as it would.
+    private let presents: Bool
+    /// The camera the answer is filmed with: the app's one scanner
+    /// (`AppGraph.camera`), never a second. `nil`: the filming screen says
+    /// the camera cannot be used.
+    var camera: CameraScanner?
     private var session: ASWebAuthenticationSession?
-    /// The card a ceremony (and an extension's refusal) is said on.
+    /// The controller the card is drawn in, and whether it covers the screen
+    /// (the code, the camera) or is a sheet (a ceremony's card, paste).
     private var card: UIViewController?
-    private var cardModel: SignThisCardModel?
+    private var cardFull = false
+    /// The one card SignThis puts up: a ceremony's, or — for any request —
+    /// the code, the camera, the paste card and the too-large card.
+    private(set) var cardModel: SignThisCardModel?
+    /// The hand-over waited on now.
+    private var wait: SignThisHandWait?
     private var busy = false
 
-    init(loc: Loc, checks: SignThisChecks = .shared, answers: SignThisAnswers = .shared) {
+    init(loc: Loc, checks: SignThisChecks = .shared, answers: SignThisAnswers = .shared, presents: Bool = true) {
         self.loc = loc
         self.checks = checks
         self.answers = answers
+        self.presents = presents
         super.init()
+    }
+
+    // MARK: The person's presses
+
+    /// "Use a computer instead", "Use the web page this time", "Copy and
+    /// paste instead": the card's question answered that way, or the wait it
+    /// was chosen from ended for a new request given that way.
+    func use(_ way: SignThisWay) {
+        if let model = cardModel, model.asking {
+            model.choose(way)
+            return
+        }
+        wait?.settle(.switched(way))
+    }
+
+    /// Cancel (or ✕) on any of SignThis's cards: the question answered no,
+    /// or the wait given up — a late answer is dropped.
+    func cancel() {
+        if let model = cardModel, model.asking {
+            model.choose(nil)
+            return
+        }
+        wait?.settle(.ended(.closed))
+    }
+
+    /// "Scan the answer": the camera's screen (it opens the camera, B28).
+    func scanAnswer() {
+        guard let model = cardModel, model.stage == .showCode else { return }
+        model.said = nil
+        model.stage = .film
+    }
+
+    /// "Show the code again": the camera closes, the code is back.
+    func showCodeAgain() {
+        guard let model = cardModel, model.stage == .film else { return }
+        model.said = nil
+        model.stage = .showCode
+    }
+
+    /// A file the camera read whole (CHANNELS §3.3): the answer to the
+    /// request on screen is taken; anything else is said in one line and the
+    /// camera keeps filming.
+    func filmed(name: String, bytes: Data) {
+        guard let wait else { return }
+        switch signthisReadCameraAnswer(name: name, bytes: bytes) {
+        case .answer(let id, let answer):
+            if id == wait.id {
+                wait.settle(.answer(answer))
+            } else {
+                SignThisDebug.log("a filmed answer for another request: dropped")
+                say(Self.otherRequestKey)
+            }
+        case .dropped(let reason):
+            SignThisDebug.log("a filmed file that is not the answer (\(reason)): dropped")
+            say(Self.notTheAnswerKey)
+        }
+    }
+
+    /// "Paste the answer", with what the pasteboard held at that press.
+    func pasted(_ text: String?) {
+        guard let wait else { return }
+        switch signthisReadPasteAnswer(text: text ?? "") {
+        case .answer(let id, let answer):
+            if id == wait.id {
+                wait.settle(.answer(answer))
+            } else {
+                SignThisDebug.log("a pasted answer for another request: dropped")
+                say(Self.otherRequestKey)
+            }
+        case .notAnAnswer:
+            say(Self.pasteNotAnswerKey)
+        case .unreadable:
+            say(Self.pasteUnreadableKey)
+        }
+    }
+
+    /// "Copy the request" was pressed (the screen wrote the pasteboard).
+    func copied() {
+        cardModel?.copied = true
+        cardModel?.said = nil
+    }
+
+    private func say(_ key: String) {
+        guard let model = cardModel, model.byHand else { return }
+        model.said = key
     }
 
     // MARK: Signatures
@@ -406,10 +583,10 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
         }
     }
 
-    /// One signature: a request with a fresh id, handed to the web
-    /// deployment, its answer taken only by `accept`. An account set to the
-    /// extension is refused with a sentence and offered the web page this
-    /// time — a NEW request with its own id; nothing else moves a request.
+    /// One signature: a request with a fresh id, handed over the account's
+    /// way — the web deployment, or, for an account set to the extension, by
+    /// hand as a code (B18) — its answer taken only by `accept`. A way chosen
+    /// on a wait builds a NEW request with its own id; nothing else moves one.
     private func signature(
         channel: String,
         build: (Data, String) throws -> SignThisKept,
@@ -417,30 +594,34 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
     ) async -> Signed {
         guard !busy else { return .failed(.unavailable) }
         busy = true
-        defer { busy = false }
-        if channel == "extension" {
-            // Step 6 (camera) is not built: a phone cannot reach the
-            // extension, and signs nowhere else by itself.
-            guard await askWebOnce() else { return .failed(.extensionOnPhone) }
+        defer {
+            busy = false
+            endCard()
         }
-        let kept: SignThisKept
-        do {
-            kept = try build(PasskeyExecutor.random(16), "web")
-        } catch {
-            SignThisDebug.log("no request built: \(error)")
-            return .failed(.unavailable)
-        }
-        switch await handOver(kept, waitingCard: false) {
-        case .answer(let answer):
-            switch accept(kept, answer) {
-            case .accepted(let credentialIdHex, let assertion):
-                return .accepted(credentialIdHex: credentialIdHex, assertion: assertion)
-            case .refused(let refusal):
-                SignThisDebug.log("answer not taken: \(refusal.code) \(refusal.pageCode ?? "")")
-                return .failed(SignThisEnd(refusal: refusal))
+        let deadline = Date().addingTimeInterval(TimeInterval(Self.timeoutSeconds))
+        var way: SignThisWay = channel == "extension" ? .camera : .web
+        while true {
+            let kept: SignThisKept
+            do {
+                kept = try build(PasskeyExecutor.random(16), way == .web ? "web" : Self.byHand)
+            } catch {
+                SignThisDebug.log("no request built: \(error)")
+                return .failed(.unavailable)
             }
-        case .ended(let end):
-            return .failed(end)
+            switch await handOver(kept, way: way, line: Self.waitingKey, forSignature: true, deadline: deadline) {
+            case .switched(let to):
+                way = to
+            case .ended(let end):
+                return .failed(end)
+            case .answer(let answer):
+                switch accept(kept, answer) {
+                case .accepted(let credentialIdHex, let assertion):
+                    return .accepted(credentialIdHex: credentialIdHex, assertion: assertion)
+                case .refused(let refusal):
+                    SignThisDebug.log("answer not taken: \(refusal.code) \(refusal.pageCode ?? "")")
+                    return .failed(SignThisEnd(refusal: refusal))
+                }
+            }
         }
     }
 
@@ -455,57 +636,82 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
             return .failed(kind: .other, message: loc.t(SignThisEnd.unavailable.key))
         }
         busy = true
-        defer { busy = false }
-        let lineKey = signthisCeremonyLineKey(operationJson: operationJson)
-            ?? "componentsUi.signing.signthis.ceremonyConfirm"
-        let kept: SignThisKept
-        do {
+        defer {
+            busy = false
+            endCard()
+        }
+        let lineKey = signthisCeremonyLineKey(operationJson: operationJson) ?? Self.confirmKey
+        // The core builds it for the web deployment; given by hand, the same
+        // request is marked so (its answer may come from either pinned
+        // deployment, B24). Each way is a request of its own.
+        let build = { (way: SignThisWay) throws -> SignThisKept in
             var nonce = PasskeyExecutor.random(8)
             if nonce.count != 8 { nonce = Data(count: 8) }
-            kept = try signthisCeremonyRequest(
+            var kept = try signthisCeremonyRequest(
                 operationJson: operationJson, walletName: walletName, registry: registry,
                 deployment: deployment, memberChallenge: memberChallenge,
                 nowMs: UInt64(Date().timeIntervalSince1970 * 1000), nonce: nonce, id: PasskeyExecutor.random(16)
             )
+            if way != .web { kept.channel = Self.byHand }
+            return kept
+        }
+        var kept: SignThisKept
+        do {
+            kept = try build(.web)
         } catch {
             SignThisDebug.log("no ceremony request built: \(error)")
             return .failed(kind: .other, message: loc.t(SignThisEnd.unavailable.key))
         }
         // The ceremony's short sheet: its line and the one button, the check
-        // shown in place of the button while it has not passed.
+        // shown in place of the button while it has not passed; a quiet "Use
+        // a computer instead" under it.
         let model = SignThisCardModel(stage: .ready, line: lineKey)
-        guard presentCard(model) else {
+        guard await show(model) else {
             SignThisDebug.log("no screen to put the ceremony's card on")
             return .failed(kind: .other, message: loc.t(SignThisEnd.unavailable.key))
         }
-        defer { dismissCard() }
         checks.prime()
-        #if DEBUG
-        // The live proof's harness cannot tap (`SignThisProbe`).
-        let pressed = ProcessInfo.processInfo.environment["VELA_SIGNTHIS_PROBE"] != nil
-            ? true : await model.waitForContinue()
-        #else
-        let pressed = await model.waitForContinue()
-        #endif
-        guard pressed else { return .failed(kind: .cancelled, message: nil) }
-        let ended = await handOver(kept, waitingCard: true)
-        let outcome: SignThisCeremonyOutcome
-        switch ended {
-        case .ended(let end):
-            if end == .closed || end == .declined { return .failed(kind: .cancelled, message: nil) }
-            return .failed(kind: .other, message: loc.t(end.key))
-        case .answer(let answer):
-            switch kept.kind {
-            case "create_passkey": outcome = signthisAcceptCreate(kept: kept, answer: answer)
-            case "member_proof":
-                guard let memberKey, let memberChallenge else {
-                    return .failed(kind: .other, message: loc.t(SignThisEnd.unverified.key))
+        var way: SignThisWay
+        if let probed = Self.probeWay {
+            way = probed
+        } else {
+            guard let chosen = await model.waitForChoice() else { return .failed(kind: .cancelled, message: nil) }
+            way = chosen
+        }
+        let deadline = Date().addingTimeInterval(TimeInterval(Self.timeoutSeconds))
+        var first = true
+        let answer: String
+        handing: while true {
+            if !first || way != .web {
+                do {
+                    kept = try build(way)
+                } catch {
+                    return .failed(kind: .other, message: loc.t(SignThisEnd.unavailable.key))
                 }
-                outcome = signthisAcceptMemberProof(
-                    kept: kept, answer: answer, key: memberKey, memberChallenge: memberChallenge
-                )
-            default: outcome = signthisAcceptDiscovery(kept: kept, answer: answer)
             }
+            first = false
+            switch await handOver(kept, way: way, line: lineKey, forSignature: false, deadline: deadline) {
+            case .switched(let to):
+                way = to
+            case .ended(let end):
+                if end == .closed || end == .declined { return .failed(kind: .cancelled, message: nil) }
+                return .failed(kind: .other, message: loc.t(end.key))
+            case .answer(let answered):
+                answer = answered
+                break handing
+            }
+        }
+        let outcome: SignThisCeremonyOutcome
+        switch kept.kind {
+        case "create_passkey": outcome = signthisAcceptCreate(kept: kept, answer: answer)
+        case "member_proof":
+            guard let memberKey, let memberChallenge else {
+                return .failed(kind: .other, message: loc.t(SignThisEnd.unverified.key))
+            }
+            outcome = signthisAcceptMemberProof(
+                kept: kept, answer: answer, key: memberKey, memberChallenge: memberChallenge
+            )
+        default: outcome = signthisAcceptDiscovery(kept: kept, answer: answer)
         }
         switch outcome {
         case .registered(let json):
@@ -523,11 +729,28 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
         }
     }
 
+    /// DEBUG: the live proof's harness cannot tap (`SignThisProbe`): a
+    /// ceremony's card answers itself — the web page, or, for `…:camera`,
+    /// the code.
+    private static var probeWay: SignThisWay? {
+        #if DEBUG
+        guard let probe = ProcessInfo.processInfo.environment["VELA_SIGNTHIS_PROBE"], !probe.isEmpty else { return nil }
+        return probe.hasSuffix(":camera") ? .camera : .web
+        #else
+        return nil
+        #endif
+    }
+
     // MARK: One hand-over
 
-    private enum Handed {
-        case answer(String)
-        case ended(SignThisEnd)
+    private func handOver(
+        _ kept: SignThisKept, way: SignThisWay, line: String, forSignature: Bool, deadline: Date
+    ) async -> SignThisHandWait.Ending {
+        switch way {
+        case .web: await byPage(kept, line: line, forSignature: forSignature, deadline: deadline)
+        case .camera: await byCamera(kept, forSignature: forSignature, deadline: deadline)
+        case .paste: await byPaste(kept, forSignature: forSignature, deadline: deadline)
+        }
     }
 
     /// Open the checked page with `kept` in its address and wait for the
@@ -535,7 +758,9 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
     /// core builds the address over the hash this phone observed; nothing
     /// opens when the check did not admit it, and nothing opens for a request
     /// too large for an address.
-    private func handOver(_ kept: SignThisKept, waitingCard: Bool) async -> Handed {
+    private func byPage(
+        _ kept: SignThisKept, line: String, forSignature: Bool, deadline: Date
+    ) async -> SignThisHandWait.Ending {
         let checked = await checks.ensure()
         let address: String
         switch signthisLaunch(kept: kept, observed: checked.observed, checkedAtMs: checked.atMs) {
@@ -549,20 +774,92 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
         }
         guard let url = URL(string: address) else { return .ended(.unavailable) }
         SignThisDebug.opened(address)
-        if waitingCard { cardModel?.stage = .waiting }
-        let waiting = Task { await answers.wait(for: kept.id) }
-        let timeout = Task { [answers] in
-            try? await Task.sleep(nanoseconds: Self.timeoutSeconds * 1_000_000_000)
-            if !Task.isCancelled { answers.end(kept.id) }
+        SignThisDebug.log("request \(kept.kind) handed to the web page (id \(kept.id))")
+        let w = SignThisHandWait(id: kept.id, deadline: deadline)
+        wait = w
+        defer { if wait === w { wait = nil } }
+        // A signature's wait is drawn by the sheet that asked; a ceremony's
+        // on its card, with "Open SignThis" again, Cancel and the quiet line.
+        if forSignature {
+            await dismissCard()
+            cardModel = nil
+        } else if let model = cardModel {
+            model.stage = .waiting
+            model.line = line
+            model.reopen = { [weak self] in self?.open(url, id: kept.id) }
+            _ = await show(model)
         }
-        cardModel?.reopen = { [weak self] in self?.open(url, id: kept.id) }
-        cardModel?.cancel = { [answers] in answers.end(kept.id) }
+        let linked = Task { [answers] in
+            let answer = await answers.wait(for: kept.id)
+            w.settle(answer.map { .answer($0) } ?? .ended(.closed))
+        }
         open(url, id: kept.id)
-        let answer = await waiting.value
-        timeout.cancel()
+        let ending = await w.value()
+        // A late answer is dropped.
+        answers.end(kept.id)
+        linked.cancel()
         closeSession()
-        guard let answer else { return .ended(.closed) }
-        return .answer(answer)
+        cardModel?.reopen = nil
+        return ending
+    }
+
+    /// The request as a code (CHANNELS §3.3: `signthis-request.json`, at
+    /// Slow, B27), for SignThis on a computer to film; the answer filmed back
+    /// (`filmed`). Over 64 KiB it is not shown: the card says so and offers
+    /// the web page this time.
+    private func byCamera(_ kept: SignThisKept, forSignature: Bool, deadline: Date) async -> SignThisHandWait.Ending {
+        let code: LumenSender
+        switch signthisCameraSender(kept: kept, seed: UInt32.random(in: UInt32.min...UInt32.max)) {
+        case .show(let sender):
+            code = sender
+        case .tooLarge(let bytes):
+            SignThisDebug.log("request \(kept.kind) too large for a code (\(bytes) bytes)")
+            let model = cardModel ?? SignThisCardModel(stage: .codeTooLarge, line: SignThisEnd.codeTooLarge.key)
+            model.stage = .codeTooLarge
+            model.line = SignThisEnd.codeTooLarge.key
+            model.forSignature = forSignature
+            guard await show(model) else { return .ended(.unavailable) }
+            return await model.waitForChoice() == .web ? .switched(.web) : .ended(.codeTooLarge)
+        case .malformed:
+            return .ended(.unavailable)
+        }
+        let w = SignThisHandWait(id: kept.id, deadline: deadline)
+        wait = w
+        defer { if wait === w { wait = nil } }
+        let model = cardModel ?? SignThisCardModel(stage: .showCode, line: Self.codeTitleKey)
+        model.forSignature = forSignature
+        model.code = code
+        model.text = nil
+        model.said = nil
+        model.line = Self.codeTitleKey
+        model.stage = .showCode
+        guard await show(model) else { return .ended(.unavailable) }
+        SignThisDebug.log("request \(kept.kind) shown as a code (\(kept.request.utf8.count) bytes, id \(kept.id))")
+        let ending = await w.value()
+        model.code = nil
+        return ending
+    }
+
+    /// The request as text to copy (CHANNELS §4), the answer pasted back
+    /// (`pasted`). The pasteboard is touched only on the two presses (B26).
+    private func byPaste(_ kept: SignThisKept, forSignature: Bool, deadline: Date) async -> SignThisHandWait.Ending {
+        guard let text = signthisPasteRequestText(kept: kept) else { return .ended(.unavailable) }
+        let w = SignThisHandWait(id: kept.id, deadline: deadline)
+        wait = w
+        defer { if wait === w { wait = nil } }
+        let model = cardModel ?? SignThisCardModel(stage: .paste, line: Self.pasteTitleKey)
+        model.forSignature = forSignature
+        model.code = nil
+        model.text = text
+        model.copied = false
+        model.said = nil
+        model.line = Self.pasteTitleKey
+        model.stage = .paste
+        guard await show(model) else { return .ended(.unavailable) }
+        SignThisDebug.log("request \(kept.kind) given as text (\(text.count) chars)")
+        let ending = await w.value()
+        model.text = nil
+        return ending
     }
 
     /// The page in the system's in-app browser. Its completion is the answer
@@ -574,6 +871,7 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
         // the page left to the desktop browser that signs it.
         if ProcessInfo.processInfo.environment["VELA_SIGNTHIS_NO_BROWSER"] == "1" { return }
         #endif
+        guard presents else { return }
         closeSession()
         let completion: ASWebAuthenticationSession.CompletionHandler = { [weak self] callback, error in
             Task { @MainActor in
@@ -605,38 +903,53 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
         session = nil
     }
 
-    // MARK: The extension's refusal
-
-    /// The account is set to the extension: say so, and offer the web page
-    /// this time. `true` when the person took it.
-    private func askWebOnce() async -> Bool {
-        let model = SignThisCardModel(stage: .extensionOnPhone, line: SignThisEnd.extensionOnPhone.key)
-        guard presentCard(model) else { return false }
-        defer { dismissCard() }
-        return await model.waitForContinue()
-    }
-
     // MARK: Presentation
 
-    private func presentCard(_ model: SignThisCardModel) -> Bool {
+    /// Put `model`'s stage on screen: the code and the camera over the whole
+    /// screen, the rest as a sheet. A stage of the same kind is drawn by the
+    /// controller already up (it observes the model).
+    private func show(_ model: SignThisCardModel) async -> Bool {
+        cardModel = model
+        model.use = { [weak self] way in self?.use(way) }
+        model.cancel = { [weak self] in self?.cancel() }
+        guard presents else { return true }
+        let full = model.stage == .showCode || model.stage == .film
+        if let card, card.presentingViewController != nil, cardFull == full { return true }
+        await dismissCard()
         guard let presenter = Self.presenter else { return false }
         let scheme: ColorScheme = presenter.traitCollection.userInterfaceStyle == .dark ? .dark : .light
         let host = UIHostingController(
-            rootView: SignThisCard(loc: loc, model: model, checks: checks).themed(scheme)
+            rootView: SignThisCardHost(loc: loc, model: model, checks: checks, camera: camera,
+                                       actions: .of(self)).themed(scheme)
         )
-        host.modalPresentationStyle = .pageSheet
-        host.sheetPresentationController?.detents = [.medium()]
+        if full {
+            host.modalPresentationStyle = .fullScreen
+        } else {
+            host.modalPresentationStyle = .pageSheet
+            host.sheetPresentationController?.detents = model.stage == .paste ? [.large()] : [.medium()]
+        }
         host.isModalInPresentation = true
         card = host
-        cardModel = model
-        presenter.present(host, animated: false)
+        cardFull = full
+        presenter.present(host, animated: !full)
         return true
     }
 
-    private func dismissCard() {
+    private func dismissCard() async {
         guard let card else { return }
         self.card = nil
+        guard let presenting = card.presentingViewController else { return }
+        await withCheckedContinuation { continuation in
+            presenting.dismiss(animated: false) { continuation.resume() }
+        }
+    }
+
+    /// The request is over: whatever SignThis put up goes.
+    private func endCard() {
+        wait = nil
         cardModel = nil
+        guard let card else { return }
+        self.card = nil
         card.presentingViewController?.dismiss(animated: true)
     }
 
@@ -658,7 +971,14 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
     }
 }
 
-// MARK: - The card (a ceremony's short sheet; the extension's refusal)
+/// Where a SignThis wait's quiet "Use a computer instead" leads, from a screen
+/// that is not SignThis's own card (the signing sheet). Set by the app.
+@MainActor
+enum SignThisWayDoor {
+    static var use: ((SignThisWay) -> Void)?
+}
+
+// MARK: - The card (a ceremony's short sheet, its wait, a request too large for a code)
 
 @MainActor
 @Observable
@@ -668,33 +988,59 @@ final class SignThisCardModel {
         case ready
         /// The page has the request.
         case waiting
-        /// The account is set to the extension.
-        case extensionOnPhone
+        /// A request too large to show as a code: "Use the web page this
+        /// time" or Cancel.
+        case codeTooLarge
+        /// The request as a code, for SignThis on a computer to film.
+        case showCode
+        /// The camera, filming the answer on the computer.
+        case film
+        /// The request as text to copy, the answer to paste.
+        case paste
     }
 
     var stage: Stage
     /// The corpus key of the card's line.
     var line: String
+    /// A signature's (the sheet that asked draws its web wait).
+    var forSignature = false
+    /// `.showCode`, `.film`: the code on screen.
+    var code: LumenSender?
+    /// `.paste`: the request's text.
+    var text: String?
+    /// `.film`, `.paste`: what the last thing filmed or pasted was, as a
+    /// corpus key.
+    var said: String?
+    /// `.paste`: the request was copied.
+    var copied = false
     var reopen: (() -> Void)?
-    var cancel: () -> Void = {}
-    @ObservationIgnored private var answer: CheckedContinuation<Bool, Never>?
+    /// The wait's Cancel, and a way chosen on it: the signer's.
+    @ObservationIgnored var cancel: () -> Void = {}
+    @ObservationIgnored var use: (SignThisWay) -> Void = { _ in }
+    @ObservationIgnored private var answer: CheckedContinuation<SignThisWay?, Never>?
 
     init(stage: Stage, line: String) {
         self.stage = stage
         self.line = line
     }
 
-    func waitForContinue() async -> Bool {
+    /// Given by hand: drawn over everything, whoever asked.
+    var byHand: Bool { stage == .showCode || stage == .film || stage == .paste }
+
+    /// The card asks a question (its one button, a way, or Cancel).
+    var asking: Bool { answer != nil }
+
+    /// The way the person chose on the card; `nil` for Cancel.
+    func waitForChoice() async -> SignThisWay? {
         await withCheckedContinuation { continuation in
             answer = continuation
         }
     }
 
-    func answered(_ yes: Bool) {
+    func choose(_ way: SignThisWay?) {
         let waiting = answer
         answer = nil
-        waiting?.resume(returning: yes)
-        if !yes { cancel() }
+        waiting?.resume(returning: way)
     }
 }
 
@@ -731,7 +1077,7 @@ struct SignThisCard: View {
     }
 
     private var title: String {
-        model.stage == .waiting ? loc.t("componentsUi.signing.signthis.waiting") : loc.t(model.line)
+        model.stage == .waiting ? loc.t(SignThisSigner.waitingKey) : loc.t(model.line)
     }
 
     @ViewBuilder
@@ -740,10 +1086,13 @@ struct SignThisCard: View {
         case .ready:
             SignThisGate(model: .of(checks, loc: loc), onRecheck: { checks.recheck() },
                          onRecoveryMode: onRecoveryMode) {
-                model.answered(true)
+                model.choose(.web)
             }
-            VelaButton(title: loc.t("common.cancel"), kind: .secondary) { model.answered(false) }
+            VelaButton(title: loc.t("common.cancel"), kind: .secondary) { model.choose(nil) }
                 .accessibilityIdentifier("signthis.card.cancel")
+            SignThisQuietLine(text: loc.t(SignThisSigner.useComputerKey), id: "signthis.card.useComputer") {
+                model.choose(.camera)
+            }
         case .waiting:
             if let reopen = model.reopen {
                 VelaButton(title: loc.t("componentsUi.signing.signthis.ceremonyOpen"), kind: .secondary, action: reopen)
@@ -751,13 +1100,19 @@ struct SignThisCard: View {
             }
             VelaButton(title: loc.t("common.cancel"), kind: .secondary) { model.cancel() }
                 .accessibilityIdentifier("signthis.card.cancel")
-        case .extensionOnPhone:
+            SignThisQuietLine(text: loc.t(SignThisSigner.useComputerKey), id: "signthis.card.useComputer") {
+                model.use(.camera)
+            }
+        case .codeTooLarge:
             VelaButton(title: loc.t("componentsUi.signing.signthis.useWebOnce"), kind: .primary) {
-                model.answered(true)
+                model.choose(.web)
             }
             .accessibilityIdentifier("signthis.card.useWebOnce")
-            VelaButton(title: loc.t("common.cancel"), kind: .secondary) { model.answered(false) }
+            VelaButton(title: loc.t("common.cancel"), kind: .secondary) { model.choose(nil) }
                 .accessibilityIdentifier("signthis.card.cancel")
+        case .showCode, .film, .paste:
+            // Drawn by their own screens (SignThisByHand.swift).
+            EmptyView()
         }
     }
 }
@@ -777,8 +1132,23 @@ struct SignThisGateModel: Equatable {
     var reminder: String?
     var modeTitle: String
 
+    /// `channel` is the account's (`web` | `extension`). An account set to
+    /// the extension shows its request as a code (spec 110, "A phone and the
+    /// extension"): no page is opened, so its button, "Show the code", does
+    /// not wait for the page's check.
     @MainActor
-    static func of(_ checks: SignThisChecks, loc: Loc) -> SignThisGateModel {
+    static func of(_ checks: SignThisChecks, loc: Loc, channel: String? = nil) -> SignThisGateModel {
+        if channel == "extension" {
+            return SignThisGateModel(
+                opens: true, checking: false,
+                open: loc.t(SignThisSigner.showCodeKey),
+                checkingText: loc.t("componentsUi.signing.signthis.checking"),
+                failed: nil,
+                retry: loc.t("componentsUi.signing.signthis.retry"),
+                reminder: nil,
+                modeTitle: loc.t("componentsUi.signing.signthis.modeTitle")
+            )
+        }
         let line = checks.line
         let checking = line.state == .checking
         return SignThisGateModel(
@@ -876,7 +1246,7 @@ enum SignThisRecoveryDoor {
 /// A debug build's trail of what SignThis was handed: the exact address it
 /// opened, for a harness to load in a desktop browser. Nothing in a release
 /// build.
-enum SignThisDebug {
+nonisolated enum SignThisDebug {
     @MainActor
     static func opened(_ address: String) {
         #if DEBUG
@@ -890,6 +1260,18 @@ enum SignThisDebug {
     static func log(_ line: String) {
         #if DEBUG
         NSLog("[vela-signthis] %@", line)
+        // A harness reads what happened from the app's Documents.
+        if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            let file = dir.appendingPathComponent("signthis-log.txt")
+            let entry = Data((line + "\n").utf8)
+            if let handle = try? FileHandle(forWritingTo: file) {
+                handle.seekToEndOfFile()
+                handle.write(entry)
+                try? handle.close()
+            } else {
+                try? entry.write(to: file)
+            }
+        }
         #endif
     }
 }

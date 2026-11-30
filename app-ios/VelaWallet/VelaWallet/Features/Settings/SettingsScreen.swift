@@ -510,6 +510,17 @@ struct SettingsScreen: View {
         // beside where the account signs, above Advanced and Developer.
         if let security = model.security {
             SettingsSectionLabel(label: security.label, collapsible: false, collapsed: false, onToggle: {})
+            // Spec 110: where this account signs from a phone — the person's
+            // setting, never the app's.
+            if let signThis = security.signThisExtension {
+                SettingsSwitchRow(
+                    title: signThis.title,
+                    detail: signThis.detail,
+                    isOn: signThis.on,
+                    onChange: signingActions?.onSignThisExtension
+                )
+                .accessibilityIdentifier("settings.signthisExtension")
+            }
             SettingsSwitchRow(
                 title: security.title,
                 detail: security.detail,

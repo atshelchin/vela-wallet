@@ -83,6 +83,9 @@ enum SigningLive {
         var signthis = false
         /// The SignThis button's words and the page's check, as they stand.
         var signthisGate: SignThisGateModel?
+        /// The account's SignThis channel (`web` | `extension`), when it
+        /// signs there.
+        var signthisChannel: String?
         /// Spec 110 D14: Recovery mode is on for this account's rpId — the
         /// full sheet, with the line that this is not SignThis.
         var recoveryRpId: String?
@@ -423,7 +426,10 @@ enum SigningLive {
         // the form. A refused request never gets that far.
         model.closeLabel = loc.t("onboarding.common.close")
         model.confirmAsButton = !refused && (context.trustedSignerRoute || context.signthis)
-        model.confirmButtonLabel = context.signthis ? s(loc, "signthis.open") : s(loc, "openSigner")
+        // Spec 110: "Continue in SignThis", or, for an account set to the
+        // extension, "Show the code" — the gate's words.
+        model.confirmButtonLabel = context.signthis
+            ? (context.signthisGate?.open ?? s(loc, "signthis.open")) : s(loc, "openSigner")
         // R22 (review 1-3): the confirm's friction is the core's — the danger
         // style for every "… anyway" and every danger, held for `hold_ms`
         // (or pressed twice through the accessible path). The hand-off card's
@@ -463,6 +469,11 @@ enum SigningLive {
         if context.signthis, !refused {
             model.signthis = true
             model.signthisGate = context.signthisGate
+            // The web page's wait carries the way to the extension, by hand
+            // ("A phone and the extension"); a code on screen is its own.
+            if sign.phase == .awaitingSignature, context.signthisChannel != "extension" {
+                model.signthisAlternative = loc.t(SignThisSigner.useComputerKey)
+            }
         }
         // Spec 099 R7: a shut confirm says which part of the gate is shut —
         // the core's line for it — never a dead control with no reason.

@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { p256 } from '@noble/curves/p256';
+import { p256 } from '@noble/curves/nist.js';
 
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 export const STATE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'state');
@@ -52,7 +52,7 @@ export const bytesToHex = (b: Uint8Array): string => Buffer.from(b).toString('he
 
 export function generateKeys(count: number): StoredKey[] {
   return Array.from({ length: count }, () => {
-    const priv = p256.utils.randomPrivateKey();
+    const priv = p256.utils.randomSecretKey();
     const pub = p256.getPublicKey(priv, false); // 04 ‖ x ‖ y
     return {
       privateKey: bytesToHex(priv),

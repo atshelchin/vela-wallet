@@ -5,8 +5,8 @@
  * envelope) and src/services/dev/passkey-fixture.ts (assertion fabrication);
  * cross-repo shapes are pinned by the relay's rpc handler tests.
  */
-import { p256 } from '@noble/curves/p256';
-import { sha256 } from '@noble/hashes/sha256';
+import { p256 } from '@noble/curves/nist.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { hexToBytes, wasm, type StoredKey } from './core';
 
 // Safe v1.4.1 + passkey-module deployment set (chain-independent, mirrors
@@ -183,7 +183,10 @@ export function signAsOwner(hash: Uint8Array, key: StoredKey, owner: string): Ow
     new Uint8Array(4), // signCount 0
   );
   const digest = sha256(concat(authenticatorData, sha256(te.encode(clientDataJSON))));
-  const sig = p256.sign(digest, hexToBytes(key.privateKey), { lowS: true });
+  // `digest` is already the hash: noble v2 would hash it again unless told not to.
+  const sig = p256.Signature.fromBytes(
+    p256.sign(digest, hexToBytes(key.privateKey), { lowS: true, prehash: false }),
+  );
 
   // abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s)
   const fieldsBytes = te.encode(clientDataFields);

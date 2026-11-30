@@ -24,7 +24,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -43,7 +43,13 @@ const RUST = join(HERE, '../../../../rust');
 const PHONE = join(RUST, 'target/airkeys-crosscheck/release/airkeys-phone');
 const SIGN = join(RUST, 'target/airkeys-crosscheck/release/examples/sign');
 const CORE = join(RUST, 'target/release/examples/airkeys_crosscheck');
-const PHRASE = readFileSync(process.env.AIRKEYS_PHRASE_FILE ?? '/nonexistent', 'utf8').trim();
+/**
+ * Read when the file is there, else '' and the test is skipped: read at load,
+ * a missing file stopped every other suite in `e2e/onchain/` from loading.
+ */
+const PHRASE_FILE = process.env.AIRKEYS_PHRASE_FILE ?? '';
+const PHRASE =
+	PHRASE_FILE && existsSync(PHRASE_FILE) ? readFileSync(PHRASE_FILE, 'utf8').trim() : '';
 /** A second throwaway phrase: another key. AirKeys' end-to-end checks' own test phrase. */
 const OTHER = 'test test test test test test test test test test test junk';
 const CAM = process.env.AIRKEYS_CAM ?? '/tmp/airkeys-cam.y4m';
@@ -375,6 +381,7 @@ test('an AirKeys owner: added by its accounts code, approves by Lumen Code, the 
 	page,
 	context
 }) => {
+	test.skip(!PHRASE, 'AIRKEYS_PHRASE_FILE names no file: a throwaway 12-word phrase for the run');
 	expect(PHRASE.split(' ').length).toBe(12);
 	const thrown = await errors(page);
 	await useHarness(context);

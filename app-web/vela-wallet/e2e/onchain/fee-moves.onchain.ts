@@ -109,12 +109,16 @@ async function proposeSend(page: Page, amount: string): Promise<void> {
 	await advance.click();
 	await expect(page.getByRole('heading', { name: en('send.confirmTitle') })).toBeVisible();
 	await page.getByRole('button', { name: /^Propose( and approve)?$/ }).click();
+	// Spec 110: the review's hashes behind one closed "Details", opened as a person would.
 	const hashes = page.getByTestId('review-hashes');
-	await expect(hashes).toBeVisible({ timeout: 60_000 });
-	await hashes
-		.locator('xpath=ancestor::*[@role="dialog"][1]')
-		.getByRole('button', { name: /^Propose( and approve)?$/ })
-		.click();
+	await expect(hashes).toBeAttached({ timeout: 60_000 });
+	const sheet = hashes.locator('xpath=ancestor::*[@role="dialog"][1]');
+	const details = sheet.getByTestId('proposal-details');
+	await expect(details).toHaveJSProperty('open', false);
+	await expect(hashes).toBeHidden();
+	await details.locator(':scope > summary').click();
+	await expect(hashes).toBeVisible();
+	await sheet.getByRole('button', { name: /^Propose( and approve)?$/ }).click();
 	await expect(page.getByText('1/2 approved').first()).toBeVisible({ timeout: 60_000 });
 }
 

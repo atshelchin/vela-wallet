@@ -33,7 +33,7 @@
 // Nothing is written to disk; a restart is an empty index.
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { keccak_256 } from '@noble/hashes/sha3';
+import { keccak_256 } from '@noble/hashes/sha3.js';
 
 const arg = (name, env, fallback) => {
   const at = process.argv.indexOf(`--${name}`);

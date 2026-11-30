@@ -82,16 +82,37 @@ async function proposeSend(
  * §3.6: the proposer's own review before its passkey — the one review every
  * member gets (what moves, who it reaches, the state-diff guard, the hashes) —
  * confirmed with its "Propose and approve". `count`: one per network.
+ *
+ * Spec 110 ("A multisig proposal's sheet follows the same rule"): the hashes,
+ * the number and the technical rows sit behind one closed line, "Details" —
+ * read here as a person reads them, by opening it. Nobody signs outside
+ * SignThis on this review (the import test asserts the exception where an
+ * outside wallet's member does sign) and the harness is not in Recovery mode.
  */
 async function confirmReview(page: Page, count = 1): Promise<void> {
 	for (let i = 0; i < count; i++) {
-		const hashes = page.getByTestId('review-hashes');
-		await expect(hashes).toBeVisible({ timeout: 60_000 });
-		await hashes
-			.locator('xpath=ancestor::*[@role="dialog"][1]')
-			.getByRole('button', { name: /^Propose( and approve)?$/ })
-			.click();
-		if (i + 1 < count) await expect(hashes).toBeHidden({ timeout: 60_000 });
+		const drawn = page.getByTestId('review-hashes');
+		await expect(drawn).toBeAttached({ timeout: 60_000 });
+		const sheet = drawn.locator('xpath=ancestor::*[@role="dialog"][1]');
+		const details = sheet.getByTestId('proposal-details');
+		// Closed by default: the hashes are on the sheet, not in sight.
+		await expect(details).toBeVisible();
+		await expect(details).toHaveJSProperty('open', false);
+		await expect(drawn).toBeHidden();
+		// One tap on "Details" shows them.
+		await details.locator(':scope > summary').click();
+		await expect(details).toHaveJSProperty('open', true);
+		await expect(drawn).toBeVisible();
+		// Its safeTxHash (the last row): what the next network's review is told apart by.
+		const safeTxHash = (await drawn.getByTestId('review-hash').last().textContent())!.trim();
+		expect(safeTxHash).toMatch(/^0x[0-9a-fA-F]{64}$/);
+		await sheet.getByRole('button', { name: /^Propose( and approve)?$/ }).click();
+		// The next network's review replaces this one: wait for this one to go.
+		if (i + 1 < count)
+			await expect(page.getByTestId('review-hashes').filter({ hasText: safeTxHash })).toHaveCount(
+				0,
+				{ timeout: 60_000 }
+			);
 	}
 }
 
@@ -623,6 +644,12 @@ test('import from Safe{Wallet}: Safes owned by outside wallets, proposed, signed
 
 	const thrownOne = await signElsewhere(browser, page, EOA_ONE, 'i5-signed-one');
 	await expect(page.getByText('1/2 approved').first()).toBeVisible({ timeout: 60_000 });
+	// Spec 110's exception: no member here, and the one left to approve signs
+	// with a wallet outside SignThis — the proposal's sheet shows the hashes
+	// that wallet will show, open, with no closed "Details" line.
+	const proposal = page.getByRole('dialog', { name: 'Multisig transaction' });
+	await expect(proposal.getByTestId('review-hashes')).toBeVisible({ timeout: 30_000 });
+	await expect(proposal.getByTestId('proposal-details')).toHaveCount(0);
 
 	// The second owner: nothing kept on import (r7: the "Other wallet" hint
 	// was not picked), so `unsure` (r6a-g2) — its row offers the Vela link and

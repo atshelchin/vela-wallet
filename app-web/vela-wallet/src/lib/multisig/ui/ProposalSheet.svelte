@@ -60,6 +60,7 @@
 	import HoldConfirm from '#lib/ui/HoldConfirm.svelte';
 	import { pageHandoff } from '#lib/signing/page-handoff.svelte.ts';
 	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
+	import { airkeysSigning } from '../airkeys/signing.svelte';
 	import { ownNodeSettingsHref } from '#lib/settings/own-node-href.ts';
 	import {
 		adviceStanding,
@@ -1429,6 +1430,29 @@
 	}
 
 	/**
+	 * Spec 110 I4: a member this device keeps as an AirKeys account (B42)
+	 * approves by camera — the same press as "Sign with another wallet" (the
+	 * hashes open, the gate, the machine's `approve_outside`), its request
+	 * answered by the AirKeys screens instead of PeerConnect.
+	 */
+	const airkeysOf = (owner: string) => airkeysSigning.accountOf(owner);
+	async function onAirKeys(owner: string) {
+		if (!item) return;
+		signingOutside = true;
+		const hash = item.safeTxHash;
+		airkeysSigning.expect(chainId, hash, owner);
+		const { error } = await act(`approve:${hash.toLowerCase()}`, {
+			type: 'approve_outside',
+			chain_id: chainId,
+			safe_tx_hash: hash,
+			anyway_confirmed: false,
+			refuse_blind: refuseBlind.current()
+		});
+		airkeysSigning.forget(hash);
+		if (error && !cancelled(error)) phase = failedPhase(error);
+	}
+
+	/**
 	 * A voiding transaction at its number (r9-13): a proposal like any other —
 	 * drawn with its review first, on top (§3.6), and signed only once the
 	 * person proposes it there. Withdrawn on its review, nothing is signed and
@@ -2082,6 +2106,14 @@
 							{:else if item.status !== 'done' && enough}
 								<!-- Enough approved: theirs is not needed, and nothing asks for it. -->
 								{m.proposal.notNeeded}
+							{:else if !drafting && (kinds.get(owner) === 'wallet' || kinds.get(owner) === 'unsure') && !busy && airkeysOf(owner)}
+								<!-- Spec 110 I4 (B42): a member this device learned as an AirKeys account. -->
+								<button
+									type="button"
+									class="external"
+									data-testid="approve-airkeys"
+									onclick={() => onAirKeys(owner)}>{m.airkeys.approve}</button
+								>
 							{:else if !drafting && kinds.get(owner) === 'wallet' && !busy}
 								<button type="button" class="external" onclick={onExternal}
 									>{m.external.signWithWallet}</button

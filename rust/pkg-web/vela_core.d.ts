@@ -595,6 +595,72 @@ export class LoginCore {
 }
 
 /**
+ * One code frame: one pixel a cell, RGBA. Draw it `cellPx` times as large,
+ * nearest, never smoothed, and the next `1 / fps` seconds later.
+ */
+export class LumenFrame {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    cellPx: number;
+    fps: number;
+    height: number;
+    width: number;
+    /**
+     * `width × height × 4` bytes.
+     */
+    readonly rgba: Uint8Array;
+}
+
+/**
+ * One time the camera is open, reading files from its pictures.
+ */
+export class LumenReceiver {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * A reader that refuses a file over `max_bytes` from its descriptor.
+     */
+    constructor(max_bytes: number);
+    /**
+     * One picture, `width × height` RGBA pixels (a canvas's `ImageData`),
+     * taken at `time_ms` (a clock that only goes forward). Answers JSON:
+     * `{located, corners, received, needed, refused, tip, file}` — `file`
+     * the name of a file this picture completed ([`Self::take_file`] gives
+     * its bytes), or `null`.
+     */
+    readRgba(rgba: Uint8Array, width: number, height: number, time_ms: number): string;
+    /**
+     * The bytes of the file the last picture completed, once.
+     */
+    takeFile(): Uint8Array | undefined;
+}
+
+/**
+ * A file shown as a code (`vela_core::lumen::Code`).
+ */
+export class LumenSender {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The next frame for an area `width × height` device pixels, `scale`
+     * device pixels a CSS pixel, `mm_per_px` millimetres a device pixel (0
+     * unknown), on a screen refreshing `refresh_hz` times a second.
+     */
+    frame(width: number, height: number, scale: number, mm_per_px: number, refresh_hz: number): LumenFrame | undefined;
+    /**
+     * `bytes` as the file `name` at `speed` (`slow`, `fast`, `ultra`);
+     * `reference`: always the reference sender's low density. `seed`:
+     * random, new for each code.
+     */
+    constructor(name: string, bytes: Uint8Array, speed_name: string, seed: number, reference: boolean);
+    /**
+     * A new speed: the frame rate changes, the transfer goes on.
+     */
+    setSpeed(speed_name: string): void;
+}
+
+/**
  * r" Manual custom-token management.
  */
 export class ManageTokensCore {
@@ -944,6 +1010,59 @@ export function accountWithIdentity(account_json: string, identity: string): str
  * every field that takes an address refuses by (send-2, set-4).
  */
 export function addressEntry(address: string): string;
+
+/**
+ * The `evm-sign` request for a SafeTx (`tx_json`, camelCase), asked of
+ * `from_json` (`{index, address}`), with its id made of `random` (16 bytes).
+ */
+export function airkeysAsk(random: Uint8Array, from_json: string, chain_id: number, safe: string, tx_json: string): string;
+
+/**
+ * The request's file name, the limits, the wait and the kept accounts' key.
+ */
+export function airkeysConstants(): string;
+
+/**
+ * The eight digits of a 32-byte digest, or `undefined`.
+ */
+export function airkeysDigits(digest: string): string | undefined;
+
+/**
+ * One filmed file judged against the pending request.
+ */
+export function airkeysJudge(pending_json: string, bytes: Uint8Array): string;
+
+/**
+ * The kept accounts' record with `learned_json` added.
+ */
+export function airkeysKeep(stored: string | null | undefined, learned_json: string): string;
+
+/**
+ * Every kept account, as a JSON list.
+ */
+export function airkeysKept(stored?: string | null): string;
+
+/**
+ * The account kept for `address`, as JSON, or `null`.
+ */
+export function airkeysKeptFor(stored: string | null | undefined, address: string): string;
+
+/**
+ * The EVM accounts of a filmed `accounts` code (AirKeys §4), read strictly.
+ */
+export function airkeysReadAccounts(bytes: Uint8Array): string;
+
+/**
+ * The camera's reader for an AirKeys code: refuses a transfer over
+ * `airkeys::MAX_FILMED`.
+ */
+export function airkeysReceiver(): LumenReceiver;
+
+/**
+ * The request of a pending AirKeys ask as its code (`airkeys::code`), or an
+ * error for a pending record that does not read.
+ */
+export function airkeysSender(pending_json: string, speed_name: string, seed: number): LumenSender;
 
 /**
  * Where the caret belongs in `clean`, having been at `caret` in `raw`
@@ -2962,8 +3081,15 @@ export interface InitOutput {
     readonly __wbg_feepolicycore_free: (a: number, b: number) => void;
     readonly __wbg_feespeedcore_free: (a: number, b: number) => void;
     readonly __wbg_feetierprefcore_free: (a: number, b: number) => void;
+    readonly __wbg_get_lumenframe_cellPx: (a: number) => number;
+    readonly __wbg_get_lumenframe_fps: (a: number) => number;
+    readonly __wbg_get_lumenframe_height: (a: number) => number;
+    readonly __wbg_get_lumenframe_width: (a: number) => number;
     readonly __wbg_i18n_free: (a: number, b: number) => void;
     readonly __wbg_logincore_free: (a: number, b: number) => void;
+    readonly __wbg_lumenframe_free: (a: number, b: number) => void;
+    readonly __wbg_lumenreceiver_free: (a: number, b: number) => void;
+    readonly __wbg_lumensender_free: (a: number, b: number) => void;
     readonly __wbg_managetokenscore_free: (a: number, b: number) => void;
     readonly __wbg_multisigaccountscore_free: (a: number, b: number) => void;
     readonly __wbg_multisigmemberscore_free: (a: number, b: number) => void;
@@ -2976,6 +3102,10 @@ export interface InitOutput {
     readonly __wbg_rpcpoolcore_free: (a: number, b: number) => void;
     readonly __wbg_sendcore_free: (a: number, b: number) => void;
     readonly __wbg_sessioncore_free: (a: number, b: number) => void;
+    readonly __wbg_set_lumenframe_cellPx: (a: number, b: number) => void;
+    readonly __wbg_set_lumenframe_fps: (a: number, b: number) => void;
+    readonly __wbg_set_lumenframe_height: (a: number, b: number) => void;
+    readonly __wbg_set_lumenframe_width: (a: number, b: number) => void;
     readonly __wbg_signingpagescore_free: (a: number, b: number) => void;
     readonly __wbg_signrequestcore_free: (a: number, b: number) => void;
     readonly __wbg_tokentrustcore_free: (a: number, b: number) => void;
@@ -2990,6 +3120,16 @@ export interface InitOutput {
     readonly activityfeedcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly activityfeedcore_view: (a: number) => [number, number, number, number];
     readonly addressEntry: (a: number, b: number) => [number, number];
+    readonly airkeysAsk: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly airkeysConstants: () => [number, number];
+    readonly airkeysDigits: (a: number, b: number) => [number, number];
+    readonly airkeysJudge: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly airkeysKeep: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly airkeysKept: (a: number, b: number) => [number, number];
+    readonly airkeysKeptFor: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly airkeysReadAccounts: (a: number, b: number) => [number, number];
+    readonly airkeysReceiver: () => number;
+    readonly airkeysSender: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly amountTextCaret: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly amountTextClean: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly approvalguardcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
@@ -3212,6 +3352,13 @@ export interface InitOutput {
     readonly logincore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly logincore_skip_unchanged_views: (a: number, b: number) => void;
     readonly logincore_view: (a: number) => [number, number, number, number];
+    readonly lumenframe_rgba: (a: number) => [number, number];
+    readonly lumenreceiver_new: (a: number) => number;
+    readonly lumenreceiver_readRgba: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly lumenreceiver_takeFile: (a: number) => [number, number];
+    readonly lumensender_frame: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly lumensender_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly lumensender_setSpeed: (a: number, b: number, c: number) => void;
     readonly managetokenscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly managetokenscore_new: () => number;
     readonly managetokenscore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
@@ -3447,6 +3594,33 @@ export interface InitOutput {
     readonly walletKeysStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly webRelyingPartyId: (a: number, b: number, c: number) => [number, number];
     readonly webauthnSigningHash: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly lm_alloc: (a: number) => number;
+    readonly lm_free: (a: number, b: number) => void;
+    readonly lm_receiver_file: (a: number) => number;
+    readonly lm_receiver_file_len: (a: number) => number;
+    readonly lm_receiver_finish: (a: number) => number;
+    readonly lm_receiver_free: (a: number) => void;
+    readonly lm_receiver_name: (a: number) => number;
+    readonly lm_receiver_name_len: (a: number) => number;
+    readonly lm_receiver_new: () => number;
+    readonly lm_receiver_new_limits: (a: number, b: number, c: number) => number;
+    readonly lm_receiver_progress: (a: number) => number;
+    readonly lm_receiver_push: (a: number, b: number, c: number) => number;
+    readonly lm_scan: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly lm_scan_camera: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly lm_scan_yuv: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly lm_scanner_chroma: (a: number, b: number) => void;
+    readonly lm_scanner_free: (a: number) => void;
+    readonly lm_scanner_hint: (a: number, b: number, c: number) => void;
+    readonly lm_scanner_new: () => number;
+    readonly lm_scanner_out_len: (a: number) => number;
+    readonly lm_sender_free: (a: number) => void;
+    readonly lm_sender_info: (a: number) => number;
+    readonly lm_sender_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
+    readonly lm_sender_new_file: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly lm_sender_next_frame: (a: number) => number;
+    readonly lm_sender_reconfigure: (a: number, b: number, c: number) => number;
+    readonly lm_sender_resize: (a: number, b: number, c: number) => number;
     readonly elumeInstallationId: (a: number, b: number) => [number, number];
     readonly feeSignalsCacheTtlMs: () => number;
     readonly rpcHedgeAfterMs: () => number;

@@ -124,6 +124,41 @@
 		send({ type: 'entry_name', name });
 	}
 
+	/*
+	 * Spec 110 I4, "Add an AirKeys owner": the phone's `accounts` code filmed
+	 * (`AirKeysAdd`, fetched on the press); the account taken fills the entry,
+	 * named "AirKeys #n" unless a name is there, kept as an outside wallet. The
+	 * rest is the ordinary way.
+	 */
+	let AirKeysAdd = $state<typeof import('../airkeys/AirKeysAdd.svelte').default | null>(null);
+	let scanning = $state(false);
+	/** The address an AirKeys code gave, until the entry has read it. */
+	let fromAirKeys = $state<string | null>(null);
+	async function scanAirKeys() {
+		AirKeysAdd ??= (await import('../airkeys/AirKeysAdd.svelte')).default;
+		scanning = true;
+	}
+	function pickAirKeys(account: { index: number; address: string }) {
+		scanning = false;
+		fromAirKeys = account.address;
+		send({ type: 'entry', text: account.address });
+		send({ type: 'read_entry' });
+		if ((entry?.name ?? '').trim() === '') {
+			typedFor = account.address.toLowerCase();
+			send({ type: 'entry_name', name: fillTemplate(m.airkeys.account, { index: account.index }) });
+		}
+	}
+	// The entry read the AirKeys address: it is an outside wallet, said so
+	// once where the kind is asked and not already shown.
+	$effect(() => {
+		const read = entry?.entry?.address;
+		const choice = entry?.choice;
+		if (!fromAirKeys || !read || read.toLowerCase() !== fromAirKeys.toLowerCase()) return;
+		fromAirKeys = null;
+		if (choice && !choice.locked && choice.kind !== 'wallet')
+			send({ type: 'entry_kind', kind: 'wallet' });
+	});
+
 	function open(next: MultisigMemberCompose | null) {
 		prefill = null;
 		typedFor = null;
@@ -230,6 +265,13 @@
 				data-testid="member-entry"
 			/>
 		</label>
+		<button
+			type="button"
+			class="small airkeys"
+			data-testid="scan-airkeys"
+			disabled={busy}
+			onclick={() => void scanAirKeys()}>{m.airkeys.scan}</button
+		>
 		{#if entry.resolving}
 			<p class="note" role="status">{fillTemplate(mm.resolving, { name: entry.typed.trim() })}</p>
 		{:else if entryNote}
@@ -312,6 +354,10 @@
 		</div>
 	{/if}
 {/snippet}
+
+{#if scanning && AirKeysAdd}
+	<AirKeysAdd {m} onpick={pickAirKeys} onclose={() => (scanning = false)} />
+{/if}
 
 <div class="changes" data-testid="member-changes">
 	<h3>{mm.title}</h3>
@@ -557,6 +603,10 @@
 		font-size: calc(var(--text-sm) * var(--text-scale, 1));
 		color: var(--color-fg-base);
 		cursor: pointer;
+	}
+
+	.small.airkeys {
+		align-self: flex-start;
 	}
 
 	.small:disabled {

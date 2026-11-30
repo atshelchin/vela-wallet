@@ -347,7 +347,7 @@ impl LumenReader {
         self.count(now, fps);
         let (fw, fh) = (f.width, f.height);
         self.size = (fw, fh);
-        let t0 = std::time::Instant::now();
+        let took = stopwatch();
         let crop = self.crop(fw, fh, now);
         let size = prepare(f, &crop, y, cbcr);
         let (dw, dh) = size;
@@ -371,7 +371,7 @@ impl LumenReader {
             Some(&skip),
             hint,
         );
-        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let ms = took();
         self.scanned = (dw, dh, k);
 
         // what decoded, and of that what is news
@@ -707,4 +707,18 @@ impl LumenReader {
             ..ScanReport::default()
         }
     }
+}
+
+/// How long a scan took, in milliseconds, for the debug report only: the
+/// platform's clock where std has one; on the web (wasm32, where
+/// `std::time::Instant` panics) none, and the report says 0.
+#[cfg(not(target_family = "wasm"))]
+fn stopwatch() -> impl FnOnce() -> f64 {
+    let t0 = std::time::Instant::now();
+    move || t0.elapsed().as_secs_f64() * 1000.0
+}
+
+#[cfg(target_family = "wasm")]
+fn stopwatch() -> impl FnOnce() -> f64 {
+    || 0.0
 }

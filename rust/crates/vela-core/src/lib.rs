@@ -13,6 +13,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 pub mod abi;
+/// Spec 110 I4: an AirKeys phone, a multisig owner with no network, asked and
+/// answered by Lumen Code (AirKeys PROTOCOL §4, §10). Pure; the code itself
+/// is `lumen`.
+pub mod airkeys;
 /// Portable onboarding state machines. Feature-gated (`--features crux`) so the
 /// uniffi bindings — and therefore the iOS/Android binaries — never link the
 /// state-machine framework. See `specs/011-crux-onboarding-state/`.

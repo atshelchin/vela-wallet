@@ -28,6 +28,7 @@ import type { MultisigProposalsEvent } from '../generated/MultisigProposalsEvent
 import type { MultisigProposalsView } from '../generated/MultisigProposalsView';
 import type { OutsideSessionRequest } from '../generated/OutsideSessionRequest';
 import { openOutsideSession } from '../external/signing.svelte';
+import { airkeysSigning } from '../airkeys/signing.svelte';
 import type { MultisigShellDeps } from './handler';
 import type { MultisigMachine } from './machine.svelte';
 import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
@@ -356,8 +357,11 @@ class ProposalsHost {
 				return;
 			case 'outside_sign': {
 				// An outside member's wallet signs it; its answer goes back to the machine.
+				// Spec 110 I4: or an AirKeys phone, by camera, when "Approve with
+				// AirKeys" asked for this member — the same answer, the same machine.
 				const request = notice.request as OutsideSessionRequest;
-				void openOutsideSession(request).then((outcome) =>
+				const asked = airkeysSigning.claim(request) ?? openOutsideSession(request);
+				void asked.then((outcome) =>
 					this.send({
 						type: 'outside_answered',
 						chain_id: request.chainId,

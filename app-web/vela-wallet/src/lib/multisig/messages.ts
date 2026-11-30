@@ -477,6 +477,47 @@ export interface MultisigMessages {
 		/** The switcher button's dot, in words. */
 		othersWaiting: string;
 	};
+	/**
+	 * Spec 110 I4: an AirKeys owner — "Scan AirKeys" in the member entry and
+	 * "Approve with AirKeys" on a proposal (`home.multisig.airkeys`).
+	 */
+	airkeys: {
+		scan: string;
+		scanTitle: string;
+		scanLine: string;
+		pickTitle: string;
+		account: string;
+		notAccounts: string;
+		noEvm: string;
+		approve: string;
+		askLine: string;
+		codeLabel: string;
+		digitsLabel: string;
+		speed: string;
+		slow: string;
+		fast: string;
+		ultra: string;
+		scanAnswer: string;
+		showCode: string;
+		filmLine: string;
+		reading: string;
+		notAnswer: string;
+		otherRequest: string;
+		noMatch: string;
+		timedOut: string;
+		startAgain: string;
+		tooLarge: string;
+		cannot: string;
+		cameraAnswer: string;
+		cameraCode: string;
+		cameraPaused: string;
+		noCamera: string;
+		insecure: string;
+		cameraFailed: string;
+		tryAgain: string;
+		cancel: string;
+		close: string;
+	};
 	external: {
 		pageTitle: string;
 		looking: string;
@@ -1365,6 +1406,43 @@ export const MULTISIG_SHAPE: MultisigMessages = {
 		ruleDiffers: '',
 		ruleLastKnown: '',
 		othersWaiting: ''
+	},
+	airkeys: {
+		scan: '',
+		scanTitle: '',
+		scanLine: '',
+		pickTitle: '',
+		account: '',
+		notAccounts: '',
+		noEvm: '',
+		approve: '',
+		askLine: '',
+		codeLabel: '',
+		digitsLabel: '',
+		speed: '',
+		slow: '',
+		fast: '',
+		ultra: '',
+		scanAnswer: '',
+		showCode: '',
+		filmLine: '',
+		reading: '',
+		notAnswer: '',
+		otherRequest: '',
+		noMatch: '',
+		timedOut: '',
+		startAgain: '',
+		tooLarge: '',
+		cannot: '',
+		cameraAnswer: '',
+		cameraCode: '',
+		cameraPaused: '',
+		noCamera: '',
+		insecure: '',
+		cameraFailed: '',
+		tryAgain: '',
+		cancel: '',
+		close: ''
 	},
 	external: {
 		pageTitle: '',

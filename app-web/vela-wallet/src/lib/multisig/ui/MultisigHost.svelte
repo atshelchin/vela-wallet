@@ -34,6 +34,7 @@
 	import { multisigUi } from '../core/ui.svelte';
 	import { machines } from '../shell/machines.svelte';
 	import { externalSigning } from '../external/signing.svelte';
+	import { airkeysSigning } from '../airkeys/signing.svelte';
 	import { riskConfirmation, SigningBlockedError, SigningRefusedError } from '../core/gate.svelte';
 	import { fillTemplate } from '#lib/i18n/fill.ts';
 	import { uncheckedWords } from '../core/gate-words';
@@ -99,6 +100,23 @@
 		import('./ExternalSignSheet.svelte').then(
 			(module) => (ExternalSignSheet = module.default),
 			(error: unknown) => request.reject(error)
+		);
+	});
+
+	/**
+	 * Spec 110 I4: the AirKeys screens, fetched the first time a phone is
+	 * asked (they carry the code and the camera). A screen that cannot be
+	 * fetched ends the ask as cancelled.
+	 */
+	let AirKeysApprove = $state<typeof import('../airkeys/AirKeysApprove.svelte').default | null>(
+		null
+	);
+	$effect(() => {
+		const request = airkeysSigning.request;
+		if (request === null || AirKeysApprove !== null) return;
+		import('../airkeys/AirKeysApprove.svelte').then(
+			(module) => (AirKeysApprove = module.default),
+			() => request.settle({ kind: 'cancelled' })
 		);
 	});
 
@@ -587,6 +605,13 @@
 		kind="approval"
 		standIn="signature"
 	/>
+{/if}
+
+<!-- Spec 110 I4: an AirKeys phone asked by camera, over the whole window. -->
+{#if airkeysSigning.request && AirKeysApprove}
+	{#key airkeysSigning.request}
+		<AirKeysApprove {m} request={airkeysSigning.request} />
+	{/key}
 {/if}
 
 <!-- An outside owner's wallet, asked from any sheet or from the send flow: on top of them. -->

@@ -13,6 +13,8 @@ uniffi::setup_scaffolding!();
 // The AI agent (spec 104 phase 7): `vela-agent` behind a shell Swift and
 // Kotlin implement.
 mod agent_bridge;
+/// Spec 110 I4: an AirKeys owner asked and answered by Lumen Code.
+mod airkeys_bridge;
 mod clientmcp_bridge;
 mod ctap_bridge;
 mod elume_bridge;

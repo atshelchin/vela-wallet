@@ -6735,6 +6735,23 @@ public convenience init(name: String, bytes: Data, speed: LumenSpeed, seed: UInt
     }
 
     
+    /**
+     * As [`LumenSender::new`], at the reference sender's low density at
+     * every size: no large cells for a short file. A code a phone films
+     * (spec 110 I4, B45).
+     */
+public static func reference(name: String, bytes: Data, speed: LumenSpeed, seed: UInt32) -> LumenSender  {
+    return try!  FfiConverterTypeLumenSender_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_constructor_lumensender_reference(
+        FfiConverterString.lower(name),
+        FfiConverterData.lower(bytes),
+        FfiConverterTypeLumenSpeed_lower(speed),
+        FfiConverterUInt32.lower(seed),uniffiCallStatus
+    )
+})
+}
+    
 
     
     /**
@@ -11296,6 +11313,222 @@ public func FfiConverterTypeAgentSendOpen_lift(_ buf: RustBuffer) throws -> Agen
 #endif
 public func FfiConverterTypeAgentSendOpen_lower(_ value: AgentSendOpen) -> RustBuffer {
     return FfiConverterTypeAgentSendOpen.lower(value)
+}
+
+
+/**
+ * An EVM account of an AirKeys phone: its number and its address as the
+ * phone spells it (EIP-55).
+ */
+public struct AirKeysAccount: Equatable, Hashable {
+    public var index: UInt32
+    public var address: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(index: UInt32, address: String) {
+        self.index = index
+        self.address = address
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AirKeysAccount: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAirKeysAccount: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AirKeysAccount {
+        return
+            try AirKeysAccount(
+                index: FfiConverterUInt32.read(from: &buf), 
+                address: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AirKeysAccount, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.index, into: &buf)
+        FfiConverterString.write(value.address, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysAccount_lift(_ buf: RustBuffer) throws -> AirKeysAccount {
+    return try FfiConverterTypeAirKeysAccount.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysAccount_lower(_ value: AirKeysAccount) -> RustBuffer {
+    return FfiConverterTypeAirKeysAccount.lower(value)
+}
+
+
+/**
+ * The request's file name, the limits, the wait and the kept accounts' key.
+ */
+public struct AirKeysConstants: Equatable, Hashable {
+    public var requestFile: String
+    public var maxMessage: UInt64
+    public var maxFilmed: UInt64
+    public var waitMs: UInt64
+    public var keptKey: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(requestFile: String, maxMessage: UInt64, maxFilmed: UInt64, waitMs: UInt64, keptKey: String) {
+        self.requestFile = requestFile
+        self.maxMessage = maxMessage
+        self.maxFilmed = maxFilmed
+        self.waitMs = waitMs
+        self.keptKey = keptKey
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AirKeysConstants: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAirKeysConstants: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AirKeysConstants {
+        return
+            try AirKeysConstants(
+                requestFile: FfiConverterString.read(from: &buf), 
+                maxMessage: FfiConverterUInt64.read(from: &buf), 
+                maxFilmed: FfiConverterUInt64.read(from: &buf), 
+                waitMs: FfiConverterUInt64.read(from: &buf), 
+                keptKey: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AirKeysConstants, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.requestFile, into: &buf)
+        FfiConverterUInt64.write(value.maxMessage, into: &buf)
+        FfiConverterUInt64.write(value.maxFilmed, into: &buf)
+        FfiConverterUInt64.write(value.waitMs, into: &buf)
+        FfiConverterString.write(value.keptKey, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysConstants_lift(_ buf: RustBuffer) throws -> AirKeysConstants {
+    return try FfiConverterTypeAirKeysConstants.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysConstants_lower(_ value: AirKeysConstants) -> RustBuffer {
+    return FfiConverterTypeAirKeysConstants.lower(value)
+}
+
+
+/**
+ * A request on screen: keep it until its answer is taken or the wait ends.
+ */
+public struct AirKeysPending: Equatable, Hashable {
+    public var id: String
+    public var from: AirKeysAccount
+    public var chainId: UInt64
+    public var safe: String
+    public var safeTxHash: String
+    /**
+     * The eight digits the phone (and Elume) show: shown beside the code.
+     */
+    public var digits: String
+    /**
+     * The exact bytes of `airkeys-evm-sign.json`.
+     */
+    public var request: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, from: AirKeysAccount, chainId: UInt64, safe: String, safeTxHash: String, 
+        /**
+         * The eight digits the phone (and Elume) show: shown beside the code.
+         */digits: String, 
+        /**
+         * The exact bytes of `airkeys-evm-sign.json`.
+         */request: String) {
+        self.id = id
+        self.from = from
+        self.chainId = chainId
+        self.safe = safe
+        self.safeTxHash = safeTxHash
+        self.digits = digits
+        self.request = request
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AirKeysPending: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAirKeysPending: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AirKeysPending {
+        return
+            try AirKeysPending(
+                id: FfiConverterString.read(from: &buf), 
+                from: FfiConverterTypeAirKeysAccount.read(from: &buf), 
+                chainId: FfiConverterUInt64.read(from: &buf), 
+                safe: FfiConverterString.read(from: &buf), 
+                safeTxHash: FfiConverterString.read(from: &buf), 
+                digits: FfiConverterString.read(from: &buf), 
+                request: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AirKeysPending, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeAirKeysAccount.write(value.from, into: &buf)
+        FfiConverterUInt64.write(value.chainId, into: &buf)
+        FfiConverterString.write(value.safe, into: &buf)
+        FfiConverterString.write(value.safeTxHash, into: &buf)
+        FfiConverterString.write(value.digits, into: &buf)
+        FfiConverterString.write(value.request, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysPending_lift(_ buf: RustBuffer) throws -> AirKeysPending {
+    return try FfiConverterTypeAirKeysPending.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysPending_lower(_ value: AirKeysPending) -> RustBuffer {
+    return FfiConverterTypeAirKeysPending.lower(value)
 }
 
 
@@ -17156,6 +17389,355 @@ public func FfiConverterTypeAgentLink_lower(_ value: AgentLink) -> RustBuffer {
 
 
 /**
+ * What a filmed file gave the "Scan AirKeys" screen.
+ */
+
+public enum AirKeysAccounts: Equatable, Hashable {
+    
+    /**
+     * Its EVM accounts, in its order (one: fill the field; several: let the
+     * person pick).
+     */
+    case read(accounts: [AirKeysAccount]
+    )
+    /**
+     * Not an `accounts` code: drop it, keep filming.
+     */
+    case notAccounts
+    /**
+     * An `accounts` code with no EVM account: say so, keep filming.
+     */
+    case noEvm
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AirKeysAccounts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAirKeysAccounts: FfiConverterRustBuffer {
+    typealias SwiftType = AirKeysAccounts
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AirKeysAccounts {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .read(accounts: try FfiConverterSequenceTypeAirKeysAccount.read(from: &buf)
+        )
+        
+        case 2: return .notAccounts
+        
+        case 3: return .noEvm
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AirKeysAccounts, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .read(accounts):
+            writeInt(&buf, Int32(1))
+            FfiConverterSequenceTypeAirKeysAccount.write(accounts, into: &buf)
+            
+        
+        case .notAccounts:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .noEvm:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysAccounts_lift(_ buf: RustBuffer) throws -> AirKeysAccounts {
+    return try FfiConverterTypeAirKeysAccounts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysAccounts_lower(_ value: AirKeysAccounts) -> RustBuffer {
+    return FfiConverterTypeAirKeysAccounts.lower(value)
+}
+
+
+
+/**
+ * What "Approve with AirKeys" shows.
+ */
+
+public enum AirKeysAsk: Equatable, Hashable {
+    
+    /**
+     * The request: draw [`airkeys_sender`]'s code and the digits.
+     */
+    case shown(pending: AirKeysPending
+    )
+    /**
+     * Past 1 MiB: "Too large to show as a code". Nothing is cut.
+     */
+    case tooLarge(bytes: UInt64
+    )
+    /**
+     * Not a request the core makes (a transaction it cannot read, digests
+     * that disagree, an account a code could not name): nothing is shown.
+     */
+    case refused(detail: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AirKeysAsk: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAirKeysAsk: FfiConverterRustBuffer {
+    typealias SwiftType = AirKeysAsk
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AirKeysAsk {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .shown(pending: try FfiConverterTypeAirKeysPending.read(from: &buf)
+        )
+        
+        case 2: return .tooLarge(bytes: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 3: return .refused(detail: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AirKeysAsk, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .shown(pending):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeAirKeysPending.write(pending, into: &buf)
+            
+        
+        case let .tooLarge(bytes):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt64.write(bytes, into: &buf)
+            
+        
+        case let .refused(detail):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysAsk_lift(_ buf: RustBuffer) throws -> AirKeysAsk {
+    return try FfiConverterTypeAirKeysAsk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysAsk_lower(_ value: AirKeysAsk) -> RustBuffer {
+    return FfiConverterTypeAirKeysAsk.lower(value)
+}
+
+
+
+/**
+ * Why a filmed file was not taken: one line each, and filming goes on.
+ */
+
+public enum AirKeysDrop: Equatable, Hashable {
+    
+    /**
+     * "That code isn't an answer."
+     */
+    case notAnAnswer
+    /**
+     * "That answer is for another request."
+     */
+    case otherRequest
+    /**
+     * "That answer doesn't match."
+     */
+    case noMatch
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AirKeysDrop: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAirKeysDrop: FfiConverterRustBuffer {
+    typealias SwiftType = AirKeysDrop
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AirKeysDrop {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notAnAnswer
+        
+        case 2: return .otherRequest
+        
+        case 3: return .noMatch
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AirKeysDrop, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notAnAnswer:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .otherRequest:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .noMatch:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysDrop_lift(_ buf: RustBuffer) throws -> AirKeysDrop {
+    return try FfiConverterTypeAirKeysDrop.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysDrop_lower(_ value: AirKeysDrop) -> RustBuffer {
+    return FfiConverterTypeAirKeysDrop.lower(value)
+}
+
+
+
+/**
+ * One filmed file against the request on screen.
+ */
+
+public enum AirKeysFilmed: Equatable, Hashable {
+    
+    /**
+     * The owner's approval: hand it to the proposals machine as the outside
+     * session's (`{"kind":"approved","approval":{"owner","signature"}}`).
+     */
+    case approved(owner: String, signature: String
+    )
+    case dropped(why: AirKeysDrop
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AirKeysFilmed: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAirKeysFilmed: FfiConverterRustBuffer {
+    typealias SwiftType = AirKeysFilmed
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AirKeysFilmed {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .approved(owner: try FfiConverterString.read(from: &buf), signature: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .dropped(why: try FfiConverterTypeAirKeysDrop.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AirKeysFilmed, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .approved(owner,signature):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(owner, into: &buf)
+            FfiConverterString.write(signature, into: &buf)
+            
+        
+        case let .dropped(why):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeAirKeysDrop.write(why, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysFilmed_lift(_ buf: RustBuffer) throws -> AirKeysFilmed {
+    return try FfiConverterTypeAirKeysFilmed.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAirKeysFilmed_lower(_ value: AirKeysFilmed) -> RustBuffer {
+    return FfiConverterTypeAirKeysFilmed.lower(value)
+}
+
+
+
+/**
  * What one [`CcidPort::transmit`] produced.
  */
 
@@ -20857,6 +21439,30 @@ fileprivate struct FfiConverterOptionTypeAgentSendOpen: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAirKeysAccount: FfiConverterRustBuffer {
+    typealias SwiftType = AirKeysAccount?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAirKeysAccount.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAirKeysAccount.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeBrowserLoadFailure: FfiConverterRustBuffer {
     typealias SwiftType = BrowserLoadFailure?
 
@@ -21549,6 +22155,31 @@ fileprivate struct FfiConverterSequenceTypeAbiValue: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeAbiValue.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAirKeysAccount: FfiConverterRustBuffer {
+    typealias SwiftType = [AirKeysAccount]
+
+    public static func write(_ value: [AirKeysAccount], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAirKeysAccount.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AirKeysAccount] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AirKeysAccount]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAirKeysAccount.read(from: &buf))
         }
         return seq
     }
@@ -24655,6 +25286,122 @@ public func agentMcpEndpoint(url: String) -> String?  {
         uniffiCallStatus in
     uniffi_vela_core_uniffi_fn_func_agent_mcp_endpoint(
         FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The request asking `from` to approve `tx_json` (the machine's `SafeTx`,
+ * camelCase) on `safe`, with its id made of `random` (16 random bytes).
+ */
+public func airkeysAsk(random: Data, from: AirKeysAccount, chainId: UInt64, safe: String, txJson: String) -> AirKeysAsk  {
+    return try!  FfiConverterTypeAirKeysAsk_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_ask(
+        FfiConverterData.lower(random),
+        FfiConverterTypeAirKeysAccount_lower(from),
+        FfiConverterUInt64.lower(chainId),
+        FfiConverterString.lower(safe),
+        FfiConverterString.lower(txJson),uniffiCallStatus
+    )
+})
+}
+public func airkeysConstants() -> AirKeysConstants  {
+    return try!  FfiConverterTypeAirKeysConstants_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_constants(uniffiCallStatus
+    )
+})
+}
+/**
+ * The eight digits of a 32-byte digest.
+ */
+public func airkeysDigits(digest: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_digits(
+        FfiConverterString.lower(digest),uniffiCallStatus
+    )
+})
+}
+/**
+ * Judge one file the camera read (by its content: the name does not decide).
+ */
+public func airkeysJudge(pending: AirKeysPending, bytes: Data) -> AirKeysFilmed  {
+    return try!  FfiConverterTypeAirKeysFilmed_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_judge(
+        FfiConverterTypeAirKeysPending_lower(pending),
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+/**
+ * The kept accounts' record (under `kept_key`) with `learned` added.
+ */
+public func airkeysKeep(stored: String?, learned: [AirKeysAccount]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_keep(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterSequenceTypeAirKeysAccount.lower(learned),uniffiCallStatus
+    )
+})
+}
+/**
+ * Every account kept.
+ */
+public func airkeysKept(stored: String?) -> [AirKeysAccount]  {
+    return try!  FfiConverterSequenceTypeAirKeysAccount.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_kept(
+        FfiConverterOptionString.lower(stored),uniffiCallStatus
+    )
+})
+}
+/**
+ * The account this device learned for `address` (ignoring case): only then
+ * is "Approve with AirKeys" offered for that member (B42).
+ */
+public func airkeysKeptFor(stored: String?, address: String) -> AirKeysAccount?  {
+    return try!  FfiConverterOptionTypeAirKeysAccount.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_kept_for(
+        FfiConverterOptionString.lower(stored),
+        FfiConverterString.lower(address),uniffiCallStatus
+    )
+})
+}
+public func airkeysReadAccounts(bytes: Data) -> AirKeysAccounts  {
+    return try!  FfiConverterTypeAirKeysAccounts_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_read_accounts(
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+/**
+ * The camera's reader for an AirKeys code (an answer, or an `accounts`
+ * code): a transfer over 64 KiB is refused before it is read.
+ */
+public func airkeysReceiver(abilities: LumenCameraAbilities) -> LumenReceiver  {
+    return try!  FfiConverterTypeLumenReceiver_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_receiver(
+        FfiConverterTypeLumenCameraAbilities_lower(abilities),uniffiCallStatus
+    )
+})
+}
+/**
+ * The request as its code: always the reference sender's low density, at
+ * `speed` (B45). `seed`: random, new for each code.
+ */
+public func airkeysSender(pending: AirKeysPending, speed: LumenSpeed, seed: UInt32) -> LumenSender  {
+    return try!  FfiConverterTypeLumenSender_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vela_core_uniffi_fn_func_airkeys_sender(
+        FfiConverterTypeAirKeysPending_lower(pending),
+        FfiConverterTypeLumenSpeed_lower(speed),
+        FfiConverterUInt32.lower(seed),uniffiCallStatus
     )
 })
 }
@@ -27966,6 +28713,36 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vela_core_uniffi_checksum_func_agent_mcp_endpoint() != 16137) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_ask() != 62334) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_constants() != 34945) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_digits() != 34757) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_judge() != 59353) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_keep() != 64061) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_kept() != 63911) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_kept_for() != 26946) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_read_accounts() != 10077) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_receiver() != 7423) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_func_airkeys_sender() != 36219) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_vela_core_uniffi_checksum_func_clientmcp_account_url() != 30374) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29236,6 +30013,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_constructor_lumensender_new() != 55851) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vela_core_uniffi_checksum_constructor_lumensender_reference() != 60860) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vela_core_uniffi_checksum_constructor_multisigaccountscore_new() != 13977) {

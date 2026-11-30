@@ -1714,7 +1714,11 @@ if (branchSet.size !== 125) fail(`expected 125 branch paths, got ${branchSet.siz
   // 705 (spec 110, 2026-11-29): + `home.multisig.proposal.details` — the one
   //   closed line the proposal sheet's hashes, number and technical rows sit
   //   behind. 704 + 1 = 705.
-  const pins = { multisig: 705 };
+  // 740 (spec 110 step 8, 2026-11-30): + `home.multisig.airkeys.*` (35) — an
+  //   AirKeys owner: "Scan AirKeys" in the member entry, "Approve with
+  //   AirKeys" on a proposal, its code, its camera and their refusals.
+  //   705 + 35 = 740.
+  const pins = { multisig: 740 };
   for (const [name, docs] of Object.entries(onDemand)) {
     const leaves = new Set();
     for (const lng of LOCALES) walk(docs[lng], '', leaves, new Set());

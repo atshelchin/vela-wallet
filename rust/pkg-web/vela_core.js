@@ -1874,6 +1874,233 @@ export class LoginCore {
 if (Symbol.dispose) LoginCore.prototype[Symbol.dispose] = LoginCore.prototype.free;
 
 /**
+ * One code frame: one pixel a cell, RGBA. Draw it `cellPx` times as large,
+ * nearest, never smoothed, and the next `1 / fps` seconds later.
+ */
+export class LumenFrame {
+    static __wrap(ptr) {
+        const obj = Object.create(LumenFrame.prototype);
+        obj.__wbg_ptr = ptr;
+        LumenFrameFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LumenFrameFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_lumenframe_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    get cellPx() {
+        const ret = wasm.__wbg_get_lumenframe_cellPx(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get fps() {
+        const ret = wasm.__wbg_get_lumenframe_fps(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    get height() {
+        const ret = wasm.__wbg_get_lumenframe_height(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get width() {
+        const ret = wasm.__wbg_get_lumenframe_width(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * `width × height × 4` bytes.
+     * @returns {Uint8Array}
+     */
+    get rgba() {
+        const ret = wasm.lumenframe_rgba(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @param {number} arg0
+     */
+    set cellPx(arg0) {
+        wasm.__wbg_set_lumenframe_cellPx(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set fps(arg0) {
+        wasm.__wbg_set_lumenframe_fps(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set height(arg0) {
+        wasm.__wbg_set_lumenframe_height(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set width(arg0) {
+        wasm.__wbg_set_lumenframe_width(this.__wbg_ptr, arg0);
+    }
+}
+if (Symbol.dispose) LumenFrame.prototype[Symbol.dispose] = LumenFrame.prototype.free;
+
+/**
+ * One time the camera is open, reading files from its pictures.
+ */
+export class LumenReceiver {
+    static __wrap(ptr) {
+        const obj = Object.create(LumenReceiver.prototype);
+        obj.__wbg_ptr = ptr;
+        LumenReceiverFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LumenReceiverFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_lumenreceiver_free(ptr, 0);
+    }
+    /**
+     * A reader that refuses a file over `max_bytes` from its descriptor.
+     * @param {number} max_bytes
+     */
+    constructor(max_bytes) {
+        const ret = wasm.lumenreceiver_new(max_bytes);
+        this.__wbg_ptr = ret;
+        LumenReceiverFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * One picture, `width × height` RGBA pixels (a canvas's `ImageData`),
+     * taken at `time_ms` (a clock that only goes forward). Answers JSON:
+     * `{located, corners, received, needed, refused, tip, file}` — `file`
+     * the name of a file this picture completed ([`Self::take_file`] gives
+     * its bytes), or `null`.
+     * @param {Uint8Array} rgba
+     * @param {number} width
+     * @param {number} height
+     * @param {number} time_ms
+     * @returns {string}
+     */
+    readRgba(rgba, width, height, time_ms) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ptr0 = passArray8ToWasm0(rgba, wasm.__wbindgen_malloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.lumenreceiver_readRgba(this.__wbg_ptr, ptr0, len0, width, height, time_ms);
+            deferred2_0 = ret[0];
+            deferred2_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * The bytes of the file the last picture completed, once.
+     * @returns {Uint8Array | undefined}
+     */
+    takeFile() {
+        const ret = wasm.lumenreceiver_takeFile(this.__wbg_ptr);
+        let v1;
+        if (ret[0] !== 0) {
+            v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        }
+        return v1;
+    }
+}
+if (Symbol.dispose) LumenReceiver.prototype[Symbol.dispose] = LumenReceiver.prototype.free;
+
+/**
+ * A file shown as a code (`vela_core::lumen::Code`).
+ */
+export class LumenSender {
+    static __wrap(ptr) {
+        const obj = Object.create(LumenSender.prototype);
+        obj.__wbg_ptr = ptr;
+        LumenSenderFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LumenSenderFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_lumensender_free(ptr, 0);
+    }
+    /**
+     * The next frame for an area `width × height` device pixels, `scale`
+     * device pixels a CSS pixel, `mm_per_px` millimetres a device pixel (0
+     * unknown), on a screen refreshing `refresh_hz` times a second.
+     * @param {number} width
+     * @param {number} height
+     * @param {number} scale
+     * @param {number} mm_per_px
+     * @param {number} refresh_hz
+     * @returns {LumenFrame | undefined}
+     */
+    frame(width, height, scale, mm_per_px, refresh_hz) {
+        const ret = wasm.lumensender_frame(this.__wbg_ptr, width, height, scale, mm_per_px, refresh_hz);
+        return ret === 0 ? undefined : LumenFrame.__wrap(ret);
+    }
+    /**
+     * `bytes` as the file `name` at `speed` (`slow`, `fast`, `ultra`);
+     * `reference`: always the reference sender's low density. `seed`:
+     * random, new for each code.
+     * @param {string} name
+     * @param {Uint8Array} bytes
+     * @param {string} speed_name
+     * @param {number} seed
+     * @param {boolean} reference
+     */
+    constructor(name, bytes, speed_name, seed, reference) {
+        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(speed_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.lumensender_new(ptr0, len0, ptr1, len1, ptr2, len2, seed, reference);
+        this.__wbg_ptr = ret;
+        LumenSenderFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * A new speed: the frame rate changes, the transfer goes on.
+     * @param {string} speed_name
+     */
+    setSpeed(speed_name) {
+        const ptr0 = passStringToWasm0(speed_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.lumensender_setSpeed(this.__wbg_ptr, ptr0, len0);
+    }
+}
+if (Symbol.dispose) LumenSender.prototype[Symbol.dispose] = LumenSender.prototype.free;
+
+/**
  * r" Manual custom-token management.
  */
 export class ManageTokensCore {
@@ -3638,6 +3865,210 @@ export function addressEntry(address) {
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
+}
+
+/**
+ * The `evm-sign` request for a SafeTx (`tx_json`, camelCase), asked of
+ * `from_json` (`{index, address}`), with its id made of `random` (16 bytes).
+ * @param {Uint8Array} random
+ * @param {string} from_json
+ * @param {number} chain_id
+ * @param {string} safe
+ * @param {string} tx_json
+ * @returns {string}
+ */
+export function airkeysAsk(random, from_json, chain_id, safe, tx_json) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        const ptr0 = passArray8ToWasm0(random, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(from_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(safe, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(tx_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.airkeysAsk(ptr0, len0, ptr1, len1, chain_id, ptr2, len2, ptr3, len3);
+        deferred5_0 = ret[0];
+        deferred5_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+    }
+}
+
+/**
+ * The request's file name, the limits, the wait and the kept accounts' key.
+ * @returns {string}
+ */
+export function airkeysConstants() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.airkeysConstants();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * The eight digits of a 32-byte digest, or `undefined`.
+ * @param {string} digest
+ * @returns {string | undefined}
+ */
+export function airkeysDigits(digest) {
+    const ptr0 = passStringToWasm0(digest, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.airkeysDigits(ptr0, len0);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
+ * One filmed file judged against the pending request.
+ * @param {string} pending_json
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+export function airkeysJudge(pending_json, bytes) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(pending_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.airkeysJudge(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The kept accounts' record with `learned_json` added.
+ * @param {string | null | undefined} stored
+ * @param {string} learned_json
+ * @returns {string}
+ */
+export function airkeysKeep(stored, learned_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        var ptr0 = isLikeNone(stored) ? 0 : passStringToWasm0(stored, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(learned_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.airkeysKeep(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Every kept account, as a JSON list.
+ * @param {string | null} [stored]
+ * @returns {string}
+ */
+export function airkeysKept(stored) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        var ptr0 = isLikeNone(stored) ? 0 : passStringToWasm0(stored, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.airkeysKept(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The account kept for `address`, as JSON, or `null`.
+ * @param {string | null | undefined} stored
+ * @param {string} address
+ * @returns {string}
+ */
+export function airkeysKeptFor(stored, address) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        var ptr0 = isLikeNone(stored) ? 0 : passStringToWasm0(stored, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.airkeysKeptFor(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The EVM accounts of a filmed `accounts` code (AirKeys §4), read strictly.
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+export function airkeysReadAccounts(bytes) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.airkeysReadAccounts(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The camera's reader for an AirKeys code: refuses a transfer over
+ * `airkeys::MAX_FILMED`.
+ * @returns {LumenReceiver}
+ */
+export function airkeysReceiver() {
+    const ret = wasm.airkeysReceiver();
+    return LumenReceiver.__wrap(ret);
+}
+
+/**
+ * The request of a pending AirKeys ask as its code (`airkeys::code`), or an
+ * error for a pending record that does not read.
+ * @param {string} pending_json
+ * @param {string} speed_name
+ * @param {number} seed
+ * @returns {LumenSender}
+ */
+export function airkeysSender(pending_json, speed_name, seed) {
+    const ptr0 = passStringToWasm0(pending_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(speed_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.airkeysSender(ptr0, len0, ptr1, len1, seed);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return LumenSender.__wrap(ret[0]);
 }
 
 /**
@@ -10564,6 +10995,15 @@ const I18nFinalization = (typeof FinalizationRegistry === 'undefined')
 const LoginCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_logincore_free(ptr, 1));
+const LumenFrameFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_lumenframe_free(ptr, 1));
+const LumenReceiverFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_lumenreceiver_free(ptr, 1));
+const LumenSenderFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_lumensender_free(ptr, 1));
 const ManageTokensCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_managetokenscore_free(ptr, 1));

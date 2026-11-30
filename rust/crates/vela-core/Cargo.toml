@@ -174,3 +174,8 @@ p256 = { workspace = true, features = ["ecdsa", "alloc"] }
 [[example]]
 name = "lumen_crosscheck"
 required-features = ["lumen"]
+
+# The core's side of rust/scripts/airkeys-crosscheck.mjs (spec 110 I4).
+[[example]]
+name = "airkeys_crosscheck"
+required-features = ["lumen"]

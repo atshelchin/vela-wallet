@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
+/// Spec 110 I4: an AirKeys owner asked and answered by Lumen Code.
+mod airkeys;
 /// The onboarding state machines (spec 011-crux-onboarding-state). Unlike the
 /// function exports below — pure kernels the app calls — these are stateful
 /// cores the web shell drives with events and effect results.

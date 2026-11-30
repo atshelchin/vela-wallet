@@ -10,7 +10,7 @@
 use lumen::transfer::{prepare, Prepared, Sender};
 use lumen::Renderer;
 
-use super::plan::{grid, Area, Speed, ECC, MODE, QUIET};
+use super::plan::{full, grid, Area, Speed, ECC, MODE, QUIET};
 
 /// Where a code is drawn: the area it may fill, in the screen's pixels, how
 /// large a pixel is, and how often the screen refreshes.
@@ -55,6 +55,10 @@ pub struct Code {
     cell_px: usize,
     /// One pixel per cell, kept between frames: the quiet zone stays ink.
     pixels: Vec<u32>,
+    /// Always the reference sender's low density ([`full`]), never the large
+    /// cells a short file takes ([`grid`]): a code a phone films (spec 110
+    /// I4, B45).
+    reference: bool,
 }
 
 /// A 32-bit mix (Murmur3's finaliser): the transfer id and first frame
@@ -85,6 +89,19 @@ impl Code {
             code: None,
             cell_px: 1,
             pixels: Vec::new(),
+            reference: false,
+        }
+    }
+
+    /// As [`Code::new`], at the reference sender's low density at every size
+    /// ([`full`]): the grid follows the area alone, whatever the file's
+    /// length, as SignThis and AirKeys show a code a phone films (spec 110
+    /// I4).
+    #[must_use]
+    pub fn reference(name: &str, bytes: &[u8], speed: Speed, seed: u32) -> Self {
+        Self {
+            reference: true,
+            ..Self::new(name, bytes, speed, seed)
         }
     }
 
@@ -131,7 +148,11 @@ impl Code {
                 scale: f64::from(area.scale),
                 mm_per_px: f64::from(area.mm_per_px),
             };
-            let g = grid(&self.prepared, to);
+            let g = if self.reference {
+                full(to)
+            } else {
+                grid(&self.prepared, to)
+            };
             self.cell_px = g.s;
             let same = self
                 .code

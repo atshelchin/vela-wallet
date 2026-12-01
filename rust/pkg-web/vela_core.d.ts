@@ -1177,6 +1177,16 @@ export function bundlerQuoteCacheable(max_fee_per_gas: string): boolean;
 export function canonicalizeSignature(sig: string): string;
 
 /**
+ * Spec 110 D16, B48 — [`ceremony_route_web_now`] for a flow (one create,
+ * one sign-in) whose person chose `channel` (`'web'` | `'extension'`; any
+ * other value is the web deployment) on its first card: `{type:
+ * 'signthis', channel}` where the ceremony goes to SignThis at all;
+ * recovery, a page the machine named and another host's own passkeys as
+ * before.
+ */
+export function ceremonyRouteWebFlow(page: string | null | undefined, rp_id: string, recovery_raw: string | null | undefined, any_rp: boolean, channel: string): string;
+
+/**
  * Spec 110 D14, D15 — where this shell runs a key ceremony
  * (`ceremony_route_web`), or `{type: 'recovery', rp_id}` for every one of
  * them — finding an account, creating a passkey, a proof — when Recovery
@@ -2398,6 +2408,15 @@ export function signThisAcceptCreate(args_json: string): string;
 export function signThisAcceptDiscovery(args_json: string): string;
 
 /**
+ * Spec 110 D16, B48: the record a create or a sign-in saves when the person
+ * took that flow to `channel` (`'web'` | `'extension'`) —
+ * `app::account_after_signthis_flow_json`: the extension's venue for a
+ * `getvela.app` account taken there, else the record as the machine made it.
+ * `null` for a record or channel this build cannot read.
+ */
+export function signThisAccountAfterFlow(account_json: string, channel: string): string | undefined;
+
+/**
  * The SignThis request for a multisig member's approval of a SafeTx
  * (`signthis::approval_request`), as `signThisSignatureRequest` answers.
  */
@@ -3167,6 +3186,7 @@ export interface InitOutput {
     readonly builtinNetworkIds: () => [number, number];
     readonly bundlerQuoteCacheable: (a: number, b: number) => number;
     readonly canonicalizeSignature: (a: number, b: number) => [number, number, number, number];
+    readonly ceremonyRouteWebFlow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly ceremonyRouteWebNow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly chainLogoUrl: (a: number, b: number, c: number) => [number, number];
     readonly chainMark: (a: number, b: number, c: number, d: number, e: number) => any;
@@ -3492,6 +3512,7 @@ export interface InitOutput {
     readonly signThisAccept: (a: number, b: number) => [number, number, number, number];
     readonly signThisAcceptCreate: (a: number, b: number) => [number, number, number, number];
     readonly signThisAcceptDiscovery: (a: number, b: number) => [number, number, number, number];
+    readonly signThisAccountAfterFlow: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signThisApprovalRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly signThisCameraRequestFile: (a: number, b: number) => [number, number, number, number];
     readonly signThisCeremonyRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];

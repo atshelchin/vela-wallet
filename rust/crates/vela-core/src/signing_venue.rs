@@ -648,6 +648,22 @@ pub fn signing_route_web_for_method(plan: &SigningPlan, method: &str) -> Option<
 /// stays on SignThis and is refused when SignThis cannot be had.
 #[must_use]
 pub fn ceremony_route_web(page: Option<&str>, rp_id: &str) -> SigningRoute {
+    ceremony_route_web_by(page, rp_id, SignThisChannel::Web)
+}
+
+/// Spec 110 D16, B48: [`ceremony_route_web`] for a FLOW (one create, one
+/// sign-in) whose person chose `channel` on its first card — the extension
+/// when they pressed its line, else the web deployment. Only where the
+/// ceremony goes to SignThis at all: a page the machine named stays that
+/// page, and a host whose own passkeys are not `getvela.app`'s stays in the
+/// wallet, whatever was chosen. With [`SignThisChannel::Web`] it is
+/// [`ceremony_route_web`], exactly.
+#[must_use]
+pub fn ceremony_route_web_by(
+    page: Option<&str>,
+    rp_id: &str,
+    channel: SignThisChannel,
+) -> SigningRoute {
     if let Some(url) = page
         .map(str::trim)
         .filter(|page| !page.is_empty())
@@ -656,9 +672,7 @@ pub fn ceremony_route_web(page: Option<&str>, rp_id: &str) -> SigningRoute {
         return SigningRoute::Page { url };
     }
     if is_app_domain(rp_id) {
-        SigningRoute::SignThis {
-            channel: SignThisChannel::Web,
-        }
+        SigningRoute::SignThis { channel }
     } else {
         SigningRoute::InVela
     }
@@ -1412,6 +1426,46 @@ mod tests {
         ] {
             assert_eq!(
                 ceremony_route_web(None, host),
+                SigningRoute::InVela,
+                "{host}"
+            );
+        }
+    }
+
+    /// Spec 110 D16, B48: a flow the person took to the extension runs its
+    /// ceremonies there — only where they go to SignThis at all.
+    #[test]
+    fn a_flow_taken_to_the_extension_runs_its_ceremonies_there() {
+        let extension = SigningRoute::SignThis {
+            channel: SignThisChannel::Extension,
+        };
+        assert_eq!(
+            ceremony_route_web_by(None, APP_DOMAIN, SignThisChannel::Extension),
+            extension
+        );
+        assert_eq!(
+            ceremony_route_web_by(Some(" "), "GetVela.app", SignThisChannel::Extension),
+            extension
+        );
+        // The web deployment's flow is today's route, exactly.
+        for page in [None, Some(""), Some(OWN)] {
+            for host in [APP_DOMAIN, "localhost", "preview.example.com"] {
+                assert_eq!(
+                    ceremony_route_web_by(page, host, SignThisChannel::Web),
+                    ceremony_route_web(page, host),
+                    "{page:?} {host}"
+                );
+            }
+        }
+        // A page the machine names, and another host's own passkeys, are not
+        // moved by the choice.
+        assert!(matches!(
+            ceremony_route_web_by(Some(OWN), APP_DOMAIN, SignThisChannel::Extension),
+            SigningRoute::Page { .. }
+        ));
+        for host in ["localhost", "preview.example.com", "evilgetvela.app"] {
+            assert_eq!(
+                ceremony_route_web_by(None, host, SignThisChannel::Extension),
                 SigningRoute::InVela,
                 "{host}"
             );

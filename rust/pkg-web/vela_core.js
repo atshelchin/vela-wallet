@@ -4429,6 +4429,41 @@ export function canonicalizeSignature(sig) {
 }
 
 /**
+ * Spec 110 D16, B48 — [`ceremony_route_web_now`] for a flow (one create,
+ * one sign-in) whose person chose `channel` (`'web'` | `'extension'`; any
+ * other value is the web deployment) on its first card: `{type:
+ * 'signthis', channel}` where the ceremony goes to SignThis at all;
+ * recovery, a page the machine named and another host's own passkeys as
+ * before.
+ * @param {string | null | undefined} page
+ * @param {string} rp_id
+ * @param {string | null | undefined} recovery_raw
+ * @param {boolean} any_rp
+ * @param {string} channel
+ * @returns {string}
+ */
+export function ceremonyRouteWebFlow(page, rp_id, recovery_raw, any_rp, channel) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        var ptr0 = isLikeNone(page) ? 0 : passStringToWasm0(page, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        var ptr2 = isLikeNone(recovery_raw) ? 0 : passStringToWasm0(recovery_raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(channel, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.ceremonyRouteWebFlow(ptr0, len0, ptr1, len1, ptr2, len2, any_rp, ptr3, len3);
+        deferred5_0 = ret[0];
+        deferred5_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+    }
+}
+
+/**
  * Spec 110 D14, D15 — where this shell runs a key ceremony
  * (`ceremony_route_web`), or `{type: 'recovery', rp_id}` for every one of
  * them — finding an account, creating a passkey, a proof — when Recovery
@@ -8691,6 +8726,30 @@ export function signThisAcceptDiscovery(args_json) {
     } finally {
         wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
+}
+
+/**
+ * Spec 110 D16, B48: the record a create or a sign-in saves when the person
+ * took that flow to `channel` (`'web'` | `'extension'`) —
+ * `app::account_after_signthis_flow_json`: the extension's venue for a
+ * `getvela.app` account taken there, else the record as the machine made it.
+ * `null` for a record or channel this build cannot read.
+ * @param {string} account_json
+ * @param {string} channel
+ * @returns {string | undefined}
+ */
+export function signThisAccountAfterFlow(account_json, channel) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(channel, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.signThisAccountAfterFlow(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
 }
 
 /**

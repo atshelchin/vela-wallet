@@ -486,7 +486,9 @@ test('(a) a new account: its passkey and its proof made on SignThis, then a sign
 test('(b) the same account found on a fresh profile: sign-in on SignThis', async ({ browser }) => {
 	test.skip(carried === null, 'needs (a)');
 	const step = (l: string) => console.log(`[signthis ceremony b] ${l}`);
-	const context = await browser.newContext({ baseURL: 'http://localhost:5173' });
+	const context = await browser.newContext({
+		baseURL: process.env.VELA_LIVE_URL ?? 'http://localhost:5173'
+	});
 	try {
 		const net = await network(context);
 		await profile(context);
@@ -540,7 +542,9 @@ test('(c) a ceremony whose page fails its check: what failed and Try again — n
 	browser
 }) => {
 	const step = (l: string) => console.log(`[signthis ceremony c] ${l}`);
-	const context = await browser.newContext({ baseURL: 'http://localhost:5173' });
+	const context = await browser.newContext({
+		baseURL: process.env.VELA_LIVE_URL ?? 'http://localhost:5173'
+	});
 	try {
 		let refuse = true;
 		await context.route(/^https?:\/\//, (route) => {

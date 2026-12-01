@@ -402,6 +402,28 @@ pub fn ceremony_route_web_now(
     recovery_rp_id: Option<&str>,
     any_rp: bool,
 ) -> SigningRoute {
+    ceremony_route_web_flow(
+        page,
+        shell_rp_id,
+        recovery_rp_id,
+        any_rp,
+        crate::signing_venue::SignThisChannel::Web,
+    )
+}
+
+/// Spec 110 D16, B48: [`ceremony_route_web_now`] for a flow whose person
+/// chose `channel` (the extension, by the line on its first card; else the
+/// web deployment). Recovery comes first, as for every ceremony; then
+/// [`crate::signing_venue::ceremony_route_web_by`]: a page the machine named,
+/// SignThis on `channel` for `getvela.app`, the wallet for any other host.
+#[must_use]
+pub fn ceremony_route_web_flow(
+    page: Option<&str>,
+    shell_rp_id: &str,
+    recovery_rp_id: Option<&str>,
+    any_rp: bool,
+    channel: crate::signing_venue::SignThisChannel,
+) -> SigningRoute {
     if let Some(rp_id) = recovery_rp_id {
         if reaches(rp_id, shell_rp_id, any_rp) {
             return SigningRoute::Recovery {
@@ -409,7 +431,7 @@ pub fn ceremony_route_web_now(
             };
         }
     }
-    crate::signing_venue::ceremony_route_web(page, shell_rp_id)
+    crate::signing_venue::ceremony_route_web_by(page, shell_rp_id, channel)
 }
 
 /// Spec 110 "Channels, by shell", for a NATIVE shell (the desktop; the
@@ -1046,6 +1068,48 @@ mod tests {
             ceremony_route_web_now(None, APP_DOMAIN, Some(OWN), true),
             recovery(OWN)
         );
+    }
+
+    /// D16, B48: a flow the person took to the extension — recovery still
+    /// first; otherwise its ceremonies are the extension's.
+    #[test]
+    fn a_flow_in_the_extension_yields_to_recovery_and_nothing_else() {
+        let ext = SignThisChannel::Extension;
+        for any_rp in [false, true] {
+            assert_eq!(
+                ceremony_route_web_flow(None, APP_DOMAIN, Some(APP_DOMAIN), any_rp, ext),
+                recovery(APP_DOMAIN)
+            );
+            assert_eq!(
+                ceremony_route_web_flow(None, APP_DOMAIN, None, any_rp, ext),
+                SigningRoute::SignThis { channel: ext }
+            );
+            assert_eq!(
+                ceremony_route_web_flow(None, "localhost", None, any_rp, ext),
+                SigningRoute::InVela
+            );
+        }
+        // A recovery rpId this shell cannot name does not route there: the
+        // flow's choice stands.
+        assert_eq!(
+            ceremony_route_web_flow(None, APP_DOMAIN, Some(OWN), false, ext),
+            SigningRoute::SignThis { channel: ext }
+        );
+        // The web deployment's flow is `ceremony_route_web_now`, exactly.
+        for recovery_rp in [None, Some(APP_DOMAIN), Some(OWN)] {
+            for any_rp in [false, true] {
+                assert_eq!(
+                    ceremony_route_web_flow(
+                        None,
+                        APP_DOMAIN,
+                        recovery_rp,
+                        any_rp,
+                        SignThisChannel::Web
+                    ),
+                    ceremony_route_web_now(None, APP_DOMAIN, recovery_rp, any_rp)
+                );
+            }
+        }
     }
 
     #[test]

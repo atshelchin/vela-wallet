@@ -441,6 +441,18 @@ pub fn signing_route_web_now_json(
     serde_json::to_string(&route).ok()
 }
 
+/// Spec 110 D16, B48: [`Account::after_signthis_flow`] over a record's JSON —
+/// what a flow the person took to `channel` (`"web"` | `"extension"`) saves.
+/// `None` for a record or a channel this build cannot read: the shell then
+/// saves the machine's record as it is.
+#[must_use]
+pub fn account_after_signthis_flow_json(account_json: &str, channel: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let channel: crate::signing_venue::SignThisChannel =
+        serde_json::from_value(serde_json::Value::String(channel.to_owned())).ok()?;
+    serde_json::to_string(&account.after_signthis_flow(channel)).ok()
+}
+
 /// Spec 110 D14: whether the failure sheet for a request of `method` by the
 /// stored account may remind the person of Recovery mode now
 /// ([`crate::signthis::recovery::reminds`]). `false` for a record this build
@@ -582,6 +594,21 @@ impl Account {
         crate::signing_venue::reachability(&self.signing_domain, &venue)?;
         self.signing_venue = venue;
         Ok(())
+    }
+
+    /// Spec 110 D16, B48: the record a create or a sign-in saves when the
+    /// person took that flow to SignThis's `channel`. The extension: the
+    /// account signs there from now on, `SignThis { extension }`, if that venue
+    /// can reach its keys (R1: a `getvela.app` account); anything else is
+    /// saved as the machine made it. The web deployment: unchanged — the
+    /// account is offered the extension on its first signature (D13).
+    #[must_use]
+    pub fn after_signthis_flow(mut self, channel: crate::signing_venue::SignThisChannel) -> Self {
+        if channel == crate::signing_venue::SignThisChannel::Extension {
+            // Refused (R1): nothing changes, the record stays as made.
+            let _ = self.choose_venue(crate::signing_venue::SigningVenue::SignThis { channel });
+        }
+        self
     }
 
     /// The full key set in founding order; a legacy account projects its

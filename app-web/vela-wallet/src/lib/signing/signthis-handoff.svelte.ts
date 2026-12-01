@@ -554,6 +554,46 @@ export function openSignThisInPress(deps: SignThisDeps = defaultDeps, requests =
 	return true;
 }
 
+/** The extension as a card's own look found it (`checkSignThisExtension`), and when. */
+export interface CheckedExtension {
+	/** The core's address to open: only for a version it accepts. */
+	launch: string;
+	checkedAt: number;
+}
+
+/**
+ * Spec 110 D16, B48: inside the person's press on a ceremony card's line —
+ * open the extension that card's own look found, as the door would after
+ * checking it: the core's address (`launch`, given only for a version it
+ * accepts), while that look is fresh ({@link CHECK_REUSE_MS}, B13). The door
+ * is then the extension's, so a second request of the same press, and the
+ * window's messages, are held to its origin. `false` — nothing opened: the
+ * look is too old (check again), or the browser blocked the window (the door
+ * says so).
+ */
+export function openCheckedExtensionInPress(
+	found: CheckedExtension,
+	deps: SignThisDeps = defaultDeps,
+	requests = 1
+): boolean {
+	if (deps.now() - found.checkedAt >= CHECK_REUSE_MS) return false;
+	const door = signThisDoor;
+	// Whatever the door was checking for this card (the web page) is dropped.
+	if (door.retry !== null && door.retryDeps !== null) timersOf(door.retryDeps).unlater(door.retry);
+	door.retry = null;
+	door.retriesLeft = 0;
+	door.generation += 1;
+	door.inflight = null;
+	door.asked = 'extension';
+	door.channel = 'extension';
+	door.failure = null;
+	door.notice = null;
+	door.launch = found.launch;
+	door.checkedAt = found.checkedAt;
+	door.phase = 'ready';
+	return openSignThisInPress(deps, requests);
+}
+
 /**
  * Hold `held` for its next request: its `ready` is listened for, and past
  * `ms` with no request it is closed.

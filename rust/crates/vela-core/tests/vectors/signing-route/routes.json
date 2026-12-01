@@ -1,5 +1,5 @@
 {
-  "about": "Spec 102 R7: where each signature and key ceremony goes, per account record and JSON-RPC method - the same answer in the apps, the web wallet and the Chrome extension. route null: a method no venue signs. ceremony_page: R3 (the machines' page for create, add a key, sign in, a proof), null = in the app. Read by vela-core (tests/signing_route_vectors.rs) and by the web through the wasm (signingRoute).",
+  "about": "Spec 102 R7: where each signature and key ceremony goes, per account record and JSON-RPC method - the same answer in the apps, the web wallet and the Chrome extension. route null: a method no venue signs. ceremony_page: R3 (the machines' page for create, add a key, sign in, a proof), null = in the app. Read by vela-core (tests/signing_route_vectors.rs) and by the web through the wasm (signingRoute). ceremony_flow: spec 110 D16 - where the web wallet runs a ceremony of a flow whose person chose channel (web | extension), with recovery (the stored setting) and any_rp as recovery_route rules; read by vela-core and by the web (ceremonyRouteWebFlow). after_flow: the record a flow saves after the person took it to channel - the venue it carries (signThisAccountAfterFlow).",
   "accounts": {
     "in_vela": {
       "id": "5afa0001",
@@ -617,6 +617,291 @@
     {
       "page": "http://example.com",
       "expect": null
+    }
+  ],
+  "ceremony_flow": [
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": null,
+      "any_rp": false,
+      "channel": "web",
+      "route": {
+        "type": "signthis",
+        "channel": "web"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": null,
+      "any_rp": false,
+      "channel": "extension",
+      "route": {
+        "type": "signthis",
+        "channel": "extension"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": "getvela.app",
+      "any_rp": false,
+      "channel": "extension",
+      "route": {
+        "type": "recovery",
+        "rp_id": "getvela.app"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": "getvela.app",
+      "any_rp": false,
+      "channel": "web",
+      "route": {
+        "type": "recovery",
+        "rp_id": "getvela.app"
+      }
+    },
+    {
+      "page": "https://sign.example.com/",
+      "rp_id": "getvela.app",
+      "recovery": null,
+      "any_rp": false,
+      "channel": "extension",
+      "route": {
+        "type": "page",
+        "url": "https://sign.example.com/"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "localhost",
+      "recovery": null,
+      "any_rp": false,
+      "channel": "extension",
+      "route": {
+        "type": "in_vela"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "localhost",
+      "recovery": null,
+      "any_rp": false,
+      "channel": "web",
+      "route": {
+        "type": "in_vela"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": null,
+      "any_rp": true,
+      "channel": "web",
+      "route": {
+        "type": "signthis",
+        "channel": "web"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": null,
+      "any_rp": true,
+      "channel": "extension",
+      "route": {
+        "type": "signthis",
+        "channel": "extension"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": "getvela.app",
+      "any_rp": true,
+      "channel": "extension",
+      "route": {
+        "type": "recovery",
+        "rp_id": "getvela.app"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": "getvela.app",
+      "any_rp": true,
+      "channel": "web",
+      "route": {
+        "type": "recovery",
+        "rp_id": "getvela.app"
+      }
+    },
+    {
+      "page": "https://sign.example.com/",
+      "rp_id": "getvela.app",
+      "recovery": null,
+      "any_rp": true,
+      "channel": "extension",
+      "route": {
+        "type": "page",
+        "url": "https://sign.example.com/"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "localhost",
+      "recovery": null,
+      "any_rp": true,
+      "channel": "extension",
+      "route": {
+        "type": "in_vela"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "localhost",
+      "recovery": null,
+      "any_rp": true,
+      "channel": "web",
+      "route": {
+        "type": "in_vela"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": "own.example",
+      "any_rp": false,
+      "channel": "extension",
+      "route": {
+        "type": "signthis",
+        "channel": "extension"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": "own.example",
+      "any_rp": true,
+      "channel": "extension",
+      "route": {
+        "type": "recovery",
+        "rp_id": "own.example"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "GetVela.app",
+      "recovery": null,
+      "any_rp": false,
+      "channel": "extension",
+      "route": {
+        "type": "signthis",
+        "channel": "extension"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "evilgetvela.app",
+      "recovery": null,
+      "any_rp": false,
+      "channel": "extension",
+      "route": {
+        "type": "in_vela"
+      }
+    },
+    {
+      "page": null,
+      "rp_id": "getvela.app",
+      "recovery": "not a domain",
+      "any_rp": false,
+      "channel": "extension",
+      "route": {
+        "type": "signthis",
+        "channel": "extension"
+      }
+    }
+  ],
+  "after_flow": [
+    {
+      "account": "in_vela",
+      "channel": "web",
+      "venue": {
+        "type": "in_vela"
+      }
+    },
+    {
+      "account": "in_vela",
+      "channel": "extension",
+      "venue": {
+        "type": "signthis",
+        "channel": "extension"
+      }
+    },
+    {
+      "account": "official_page",
+      "channel": "web",
+      "venue": {
+        "type": "page",
+        "url": "https://sign.getvela.app/"
+      }
+    },
+    {
+      "account": "official_page",
+      "channel": "extension",
+      "venue": {
+        "type": "signthis",
+        "channel": "extension"
+      }
+    },
+    {
+      "account": "other_getvela_page",
+      "channel": "web",
+      "venue": {
+        "type": "page",
+        "url": "https://staging.getvela.app/"
+      }
+    },
+    {
+      "account": "other_getvela_page",
+      "channel": "extension",
+      "venue": {
+        "type": "signthis",
+        "channel": "extension"
+      }
+    },
+    {
+      "account": "custom_domain",
+      "channel": "web",
+      "venue": {
+        "type": "page",
+        "url": "http://localhost:8140/"
+      }
+    },
+    {
+      "account": "custom_domain",
+      "channel": "extension",
+      "venue": {
+        "type": "page",
+        "url": "http://localhost:8140/"
+      }
+    },
+    {
+      "account": "blocked",
+      "channel": "web",
+      "venue": {
+        "type": "in_vela"
+      }
+    },
+    {
+      "account": "blocked",
+      "channel": "extension",
+      "venue": {
+        "type": "in_vela"
+      }
     }
   ]
 }

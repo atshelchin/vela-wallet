@@ -587,6 +587,17 @@ pub fn signthis_ceremony_route_web(page: Option<String>, rp_id: &str) -> String 
     .unwrap_or_default()
 }
 
+/// Spec 110 D16, B48: the record a create or a sign-in saves when the person
+/// took that flow to `channel` (`'web'` | `'extension'`) —
+/// `app::account_after_signthis_flow_json`: the extension's venue for a
+/// `getvela.app` account taken there, else the record as the machine made it.
+/// `null` for a record or channel this build cannot read.
+#[wasm_bindgen(js_name = signThisAccountAfterFlow)]
+#[must_use]
+pub fn signthis_account_after_flow(account_json: &str, channel: &str) -> Option<String> {
+    vela_core::app::account_after_signthis_flow_json(account_json, channel)
+}
+
 /// The core's ruling on the web deployment's page (`handoff::admit_web`):
 /// `observed` is the SHA-256 hex of what `webCheckUrl` served (`null` when it
 /// could not be fetched); `now_ms` the shell's clock. `{line, launch}` — the

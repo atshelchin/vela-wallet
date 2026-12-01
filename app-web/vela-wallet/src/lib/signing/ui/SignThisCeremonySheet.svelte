@@ -14,6 +14,13 @@
 	 * in the press. While the page is checked the button is shut and says so;
 	 * a check that failed stands in its place, with a way to check again.
 	 * The ✕ cancels the ceremony: nothing is asked.
+	 *
+	 * Spec 110 D16, B48: on the first card of a create or a sign-in, when the
+	 * SignThis extension is in this browser at a version the core accepts,
+	 * one quiet line under the button opens it instead — for the rest of the
+	 * flow. Not found: no line, nothing said. The extension refused because
+	 * it signs for another domain: the card says so, and the button opens it
+	 * again.
 	 */
 	interface Props {
 		m: SignThisMessages;
@@ -32,10 +39,16 @@
 					? m.ceremonySignIn
 					: m.ceremonyConfirm
 	);
+	const extensionLine = $derived(
+		waiting?.useExtension !== undefined && signThisCeremony.extension !== null
+	);
 </script>
 
 {#snippet foot()}
 	<div class="foot">
+		{#if waiting?.refusal === 'wrong_rp'}
+			<p class="refusal" role="alert" data-testid="signthis-ceremony-wrong-rp">{m.wrongRp}</p>
+		{/if}
 		{#if signThisDoor.phase === 'failed'}
 			<SignThisDoorLine {m} onretry={() => waiting?.recheck()} />
 		{:else}
@@ -47,6 +60,14 @@
 				onclick={() => waiting?.press()}>{m.ceremonyOpen}</Button
 			>
 			<SignThisDoorLine {m} onretry={() => waiting?.recheck()} />
+		{/if}
+		{#if extensionLine}
+			<button
+				type="button"
+				class="extension"
+				data-testid="signthis-ceremony-extension"
+				onclick={() => waiting?.useExtension?.()}>{m.offerUse}</button
+			>
 		{/if}
 	</div>
 {/snippet}
@@ -79,7 +100,27 @@
 		gap: var(--space-md);
 		padding-top: var(--space-md);
 	}
-	.foot > :global(button) {
+	.foot > :global(button.button) {
 		width: 100%;
+	}
+	.refusal {
+		margin: 0;
+		font-size: calc(var(--text-base) * var(--text-scale, 1));
+		color: var(--color-fg-base);
+		text-align: center;
+	}
+	/* The quiet line: never beside the button, never the button's weight. */
+	.extension {
+		align-self: center;
+		appearance: none;
+		border: none;
+		background: none;
+		padding: var(--space-xs) var(--space-sm);
+		font: inherit;
+		font-size: calc(var(--text-base) * var(--text-scale, 1));
+		font-weight: var(--weight-medium);
+		color: var(--color-fg-muted);
+		text-decoration: underline;
+		cursor: pointer;
 	}
 </style>

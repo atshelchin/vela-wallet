@@ -114,6 +114,39 @@ pub fn ceremony_route_web_now(
     .unwrap_or_default()
 }
 
+/// Spec 110 D16, B48 — [`ceremony_route_web_now`] for a flow (one create,
+/// one sign-in) whose person chose `channel` (`'web'` | `'extension'`; any
+/// other value is the web deployment) on its first card: `{type:
+/// 'signthis', channel}` where the ceremony goes to SignThis at all;
+/// recovery, a page the machine named and another host's own passkeys as
+/// before.
+#[wasm_bindgen(js_name = ceremonyRouteWebFlow)]
+#[must_use]
+pub fn ceremony_route_web_flow(
+    page: Option<String>,
+    rp_id: &str,
+    recovery_raw: Option<String>,
+    any_rp: bool,
+    channel: &str,
+) -> String {
+    use vela_core::signing_venue::SignThisChannel;
+    use vela_core::signthis::recovery::ceremony_route_web_flow;
+    let recovery = vela_core::prefs::recovery_mode(recovery_raw.as_deref());
+    let channel = if channel == "extension" {
+        SignThisChannel::Extension
+    } else {
+        SignThisChannel::Web
+    };
+    serde_json::to_string(&ceremony_route_web_flow(
+        page.as_deref(),
+        rp_id,
+        recovery.as_deref(),
+        any_rp,
+        channel,
+    ))
+    .unwrap_or_default()
+}
+
 /// The wallet's own answer in recovery, as `recoveryAccept` reads it.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

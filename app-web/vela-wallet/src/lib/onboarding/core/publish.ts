@@ -16,8 +16,8 @@ import { buildGroupProof, buildMemberProof, groupPublicKeyFromSeed, toHex } from
 import * as Registry from './registry';
 import * as Passkey from './passkey';
 import { ceremonyOnPage } from './page-ceremony';
-import { ceremonyOnSignThis } from './signthis-ceremony.svelte';
-import { signThisCeremonyRouteWeb } from '#lib/core/kernels.ts';
+import { ceremonyOnSignThis, type CeremonyFlow } from './signthis-ceremony.svelte';
+import { ceremonyRouteWebFlow, signThisCeremonyRouteWeb } from '#lib/core/kernels.ts';
 import type { KeyMethod } from '../generated/KeyMethod';
 import type { RegistryProof } from '../generated/RegistryProof';
 import type { RegistryPublishMember } from '../generated/RegistryPublishMember';
@@ -71,6 +71,12 @@ export type PublishArgs = {
 	 *  answered at the registry's 202 and its landing confirmed later by the
 	 *  session's landing watch. Absent ⇒ wait for the landing, as always. */
 	answerWhenAccepted?: boolean;
+	/**
+	 * Spec 110 D16, B48: the create or sign-in this publish belongs to — a
+	 * live proof on SignThis goes where its person took the flow. Absent (a
+	 * saved wallet's later publish): the web page, with nothing offered.
+	 */
+	flow?: CeremonyFlow;
 };
 
 /** What the register's answer leaves to do. */
@@ -196,7 +202,21 @@ export async function publish(args: PublishArgs): Promise<string | null> {
 						group_public_key_hex: groupPublicKey,
 						page: null
 					},
-					{ walletName: '', memberChallengeHex: stripHex(derived.challenge) }
+					{
+						walletName: '',
+						memberChallengeHex: stripHex(derived.challenge),
+						flow: args.flow,
+						channel: () => {
+							const route = ceremonyRouteWebFlow(
+								null,
+								args.rpId,
+								null,
+								false,
+								args.flow?.channel ?? 'web'
+							);
+							return route.type === 'signthis' ? route.channel : 'web';
+						}
+					}
 				);
 				if (answer.type !== 'asserted') throw new Error('SignThis did not sign');
 				proof = buildMemberProof(

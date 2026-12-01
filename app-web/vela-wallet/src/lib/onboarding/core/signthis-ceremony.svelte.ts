@@ -27,6 +27,20 @@
  * `signThisAcceptDiscovery` for a sign-in or a proof (rules 1–4; the key is
  * then found by the machine), `signThisAccept` for a member proof (by the key
  * it names). Nothing the page says is used before that.
+ *
+ * **The extension, by the person's choice** (spec 110 D16, B48). A create or
+ * a sign-in is one *flow* ({@link CeremonyFlow}, one per machine). On a card
+ * of a flow not yet decided, the wallet looks for SignThis's extension (the
+ * core rules on its hash, S6); found at a version the core accepts, the card
+ * carries one quiet line that opens it in the press
+ * ({@link WaitingCeremony.useExtension}). The flow's first press that opens
+ * SignThis — the button or the line — fixes which one the rest of the flow
+ * uses; the core then routes its ceremonies there (`ceremonyRouteWebFlow`).
+ * Nothing here chooses the extension by itself, and nothing moves a flow off
+ * it by itself: gone, the door checks the web page in its place and says why,
+ * and the person's press on the button is what opens the web page. An
+ * extension that refuses because it signs for another domain (`wrong_rp`)
+ * keeps the card up with that sentence and the button to open it again.
  */
 import {
 	signThisAccept,
@@ -35,13 +49,19 @@ import {
 	signThisCeremonyRequest
 } from '#lib/core/kernels.ts';
 import { PageHandoffError } from '#lib/signing/page-handoff.svelte.ts';
+import type { SignThisChannel } from '#lib/core/kernels.ts';
 import {
+	checkSignThisExtension,
 	handOffToSignThis,
+	openCheckedExtensionInPress,
 	openSignThisInPress,
 	prepareSignThis,
 	releaseSignThisWindow,
+	signThisDoor,
+	signThisNow,
 	signThisSession,
 	signThisWindowHeld,
+	type CheckedExtension,
 	type SignThisDeps
 } from '#lib/signing/signthis-handoff.svelte.ts';
 import type { Assertion } from '../generated/Assertion';
@@ -53,21 +73,54 @@ import * as Registry from './registry';
 /** What the line says the ceremony is. */
 export type CeremonyLine = 'create' | 'sign_in' | 'confirm';
 
+/**
+ * Spec 110 D16, B48: one create or one sign-in — the machine that runs it —
+ * and the SignThis its person chose for it. One per machine (the executor's),
+ * so a new flow starts undecided, on the web page.
+ */
+export interface CeremonyFlow {
+	/** `null` until the flow's first press that opens SignThis; then fixed. */
+	channel: SignThisChannel | null;
+}
+
+/** A flow not decided yet. */
+export function newCeremonyFlow(): CeremonyFlow {
+	return { channel: null };
+}
+
 /** The ceremony waiting for the person's press. */
 export interface WaitingCeremony {
 	line: CeremonyLine;
 	/** Inside the person's press: open SignThis (only once its check passed). */
 	press: () => void;
+	/**
+	 * Spec 110 D16: inside the person's press on the card's quiet line — open
+	 * the SignThis extension the card found, and keep the flow there. Only on
+	 * a card of a flow not decided yet; the line is drawn only while
+	 * {@link Ceremonies.extension} holds an accepted extension.
+	 */
+	useExtension?: () => void;
 	/** The person closed the sheet: nothing is asked, the ceremony is cancelled. */
 	cancel: () => void;
 	/** "Try again" on a failed check. */
 	recheck: () => void;
+	/**
+	 * The extension refused the last request because it signs for another
+	 * domain (`wrong_rp`): the card says to set it to `getvela.app`.
+	 */
+	refusal: 'wrong_rp' | null;
 }
 
 class Ceremonies {
 	// Raw: the waiting ceremony is compared by identity when it ends (a deep
 	// proxy would never be `===` the object it was made from).
 	current = $state.raw<WaitingCeremony | null>(null);
+	/**
+	 * Spec 110 D16: the SignThis extension the card on screen found at a
+	 * version the core accepts — what its line opens. `null`: not looked for
+	 * (a flow already decided), not found, or not accepted: no line.
+	 */
+	extension = $state.raw<CheckedExtension | null>(null);
 }
 
 /** The ceremony the sheet shows now, if any. */
@@ -99,21 +152,68 @@ function randomHex(n: number): string {
 	).join('');
 }
 
+/** Which card's look for the extension is the latest (an older one's answer is dropped). */
+let looks = 0;
+
 /**
- * Wait for the person's press on the ceremony's line. Resolves once SignThis
+ * Spec 110 D16: look for the SignThis extension for the card on screen — its
+ * `sign.html` fetched and hashed, the core's ruling. Only an accepted version
+ * gives the card its line; anything else says nothing.
+ */
+function lookForExtension(): void {
+	const look = ++looks;
+	signThisCeremony.extension = null;
+	void checkSignThisExtension(deps).then(
+		(found) => {
+			if (look !== looks || found.launch === null) return;
+			signThisCeremony.extension = {
+				launch: found.launch,
+				checkedAt: deps?.now() ?? signThisNow()
+			};
+		},
+		() => {}
+	);
+}
+
+/**
+ * Wait for the person's press on the ceremony's card. Resolves once SignThis
  * opened in that press; rejects `cancelled` when the person closed the sheet
  * or the machine gave the ceremony up.
+ *
+ * `channel`: the SignThis the core routes this ceremony to (the flow's choice,
+ * the web page while undecided). `flow`: the flow it belongs to — `undefined`
+ * for a ceremony outside one, which is offered nothing.
  */
-function waitForPress(operation: PageCeremony, signal: AbortSignal | undefined): Promise<void> {
+function waitForPress(
+	operation: PageCeremony,
+	signal: AbortSignal | undefined,
+	channel: SignThisChannel,
+	flow: CeremonyFlow | undefined,
+	refusal: WaitingCeremony['refusal']
+): Promise<void> {
 	// A window the previous request's press still holds (a key, then its proof).
 	if (signThisWindowHeld()) return Promise.resolve();
-	void prepareSignThis(deps);
+	// The extension, when the flow chose it — checked again on every card (its
+	// page is read inside the browser: a reused check could open one that is
+	// gone). Gone or no longer accepted, the door checks the web page instead
+	// and says why; the flow stays as it is until the person presses (no
+	// `onUnusable`).
+	void prepareSignThis(deps, channel === 'extension', { channel });
+	const offer = flow !== undefined && flow.channel === null;
+	if (offer) lookForExtension();
+	else {
+		looks += 1;
+		signThisCeremony.extension = null;
+	}
 	// A new key is followed by its proof: one press, one window, two requests.
 	const requests = operation.type === 'register_passkey' ? 2 : 1;
 	return new Promise<void>((resolve, reject) => {
 		const end = () => {
 			signal?.removeEventListener('abort', abort);
-			if (signThisCeremony.current === waiting) signThisCeremony.current = null;
+			if (signThisCeremony.current === waiting) {
+				signThisCeremony.current = null;
+				signThisCeremony.extension = null;
+			}
 		};
 		const abort = () => {
 			end();
@@ -121,18 +221,52 @@ function waitForPress(operation: PageCeremony, signal: AbortSignal | undefined):
 		};
 		const waiting: WaitingCeremony = {
 			line: ceremonyLine(operation),
+			refusal,
 			press: () => {
+				// The deployment the door opens: the flow's, or — the extension
+				// gone — the web page the card said it would use.
+				const opens = signThisDoor.channel;
 				if (!openSignThisInPress(deps, requests)) return;
+				if (flow !== undefined) flow.channel = opens;
 				end();
 				resolve();
 			},
+			useExtension: offer
+				? () => {
+						const found = signThisCeremony.extension;
+						if (found === null || flow === undefined) return;
+						// The person's choice, for the rest of this flow.
+						flow.channel = 'extension';
+						signThisCeremony.extension = null;
+						if (openCheckedExtensionInPress(found, deps, requests)) {
+							end();
+							resolve();
+							return;
+						}
+						// The card's look is too old (B13), or the window was
+						// blocked: the button now opens the extension, once the
+						// door has checked it again.
+						if (signThisDoor.phase !== 'failed') {
+							void prepareSignThis(deps, true, { channel: 'extension' });
+						}
+					}
+				: undefined,
 			cancel: abort,
-			recheck: () => void prepareSignThis(deps, true)
+			recheck: () => void prepareSignThis(deps, true, { channel: flow?.channel ?? channel })
 		};
 		if (signal?.aborted) return abort();
 		signal?.addEventListener('abort', abort, { once: true });
 		signThisCeremony.current = waiting;
 	});
+}
+
+/** The extension refused the request: it signs for another domain than `getvela.app`. */
+function wrongRp(error: unknown): boolean {
+	return (
+		error instanceof PageHandoffError &&
+		error.failure === 'declined' &&
+		signThisSession.lastRefusal === 'wrong_rp'
+	);
 }
 
 /** A hand-off's ending, as a ceremony's failure the machine reads. */
@@ -176,12 +310,53 @@ export async function ceremonyOnSignThis(
 		/** A member proof: the registry's challenge this shell fetched, hex. */
 		memberChallengeHex?: string | null;
 		signal?: AbortSignal;
+		/**
+		 * Spec 110 D16: the flow this ceremony belongs to (its person's choice
+		 * of SignThis); absent for a ceremony outside a create or a sign-in.
+		 */
+		flow?: CeremonyFlow;
+		/**
+		 * The SignThis the core routes this ceremony to now, by the flow's
+		 * choice (`ceremonyRouteWebFlow`). Absent: the web page.
+		 */
+		channel?: () => SignThisChannel;
 	}
 ): Promise<
 	{ type: 'registered'; registration: Registration } | { type: 'asserted'; assertion: Assertion }
 > {
 	const deployment = operation.type === 'sign_member_proof' ? await Registry.deployment() : null;
-	await waitForPress(operation, options.signal);
+	let refusal: WaitingCeremony['refusal'] = null;
+	for (;;) {
+		await waitForPress(
+			operation,
+			options.signal,
+			options.channel?.() ?? 'web',
+			options.flow,
+			refusal
+		);
+		try {
+			return await handOff(operation, options, deployment);
+		} catch (error) {
+			releaseSignThisWindow();
+			// The extension signs for another domain: nothing was signed, and the
+			// person can set it right — the card again, with that sentence.
+			if (wrongRp(error)) {
+				refusal = 'wrong_rp';
+				continue;
+			}
+			throw failure(error);
+		}
+	}
+}
+
+/** One request of `operation` on the SignThis the press opened, as the core accepted its answer. */
+async function handOff(
+	operation: PageCeremony,
+	options: { walletName: string; memberChallengeHex?: string | null; signal?: AbortSignal },
+	deployment: Awaited<ReturnType<typeof Registry.deployment>> | null
+): Promise<
+	{ type: 'registered'; registration: Registration } | { type: 'asserted'; assertion: Assertion }
+> {
 	const build = (idHex: string) =>
 		signThisCeremonyRequest(
 			{
@@ -195,69 +370,46 @@ export async function ceremonyOnSignThis(
 			},
 			idHex
 		);
-	try {
-		if (operation.type === 'register_passkey') {
-			const created = await handOffToSignThis(
-				{
-					kind: 'ceremony',
-					signer: options.walletName,
-					build,
-					accept: (answer, kept) => signThisAcceptCreate({ request: kept, answer }),
-					signal: options.signal
-				},
-				deps
-			);
-			return {
-				type: 'registered',
-				registration: {
-					credential_id: created.credentialId,
-					attestation_object_hex: created.attestationObjectHex,
-					client_data_json_hex: created.clientDataJSONHex,
-					authenticator_attachment: created.attachment ?? '',
-					transports: created.transports.join(','),
-					// A `getvela.app` key, made on SignThis: no page of its own to remember.
-					signer_origin: null
-				}
-			};
-		}
-		if (operation.type === 'sign_member_proof') {
-			const challenge = options.memberChallengeHex ?? '';
-			const signed = await handOffToSignThis(
-				{
-					kind: 'ceremony',
-					signer: options.walletName,
-					build,
-					accept: (answer, kept) =>
-						signThisAccept({
-							request: kept,
-							answer,
-							keys: [
-								{ credentialId: operation.credential_id, publicKeyHex: operation.public_key_hex }
-							],
-							digestHex: challenge
-						}),
-					signal: options.signal
-				},
-				deps
-			);
-			return {
-				type: 'asserted',
-				assertion: {
-					credential_id: signed.credentialId,
-					signature_der_hex: signed.signatureHex,
-					authenticator_data_hex: signed.authenticatorDataHex,
-					client_data_json_hex: signed.clientDataJSONHex,
-					user_id_hex: null,
-					authenticator_attachment: ''
-				}
-			};
-		}
-		const found = await handOffToSignThis(
+	if (operation.type === 'register_passkey') {
+		const created = await handOffToSignThis(
 			{
 				kind: 'ceremony',
 				signer: options.walletName,
 				build,
-				accept: (answer, kept) => signThisAcceptDiscovery({ request: kept, answer }),
+				accept: (answer, kept) => signThisAcceptCreate({ request: kept, answer }),
+				signal: options.signal
+			},
+			deps
+		);
+		return {
+			type: 'registered',
+			registration: {
+				credential_id: created.credentialId,
+				attestation_object_hex: created.attestationObjectHex,
+				client_data_json_hex: created.clientDataJSONHex,
+				authenticator_attachment: created.attachment ?? '',
+				transports: created.transports.join(','),
+				// A `getvela.app` key, made on SignThis: no page of its own to remember.
+				signer_origin: null
+			}
+		};
+	}
+	if (operation.type === 'sign_member_proof') {
+		const challenge = options.memberChallengeHex ?? '';
+		const signed = await handOffToSignThis(
+			{
+				kind: 'ceremony',
+				signer: options.walletName,
+				build,
+				accept: (answer, kept) =>
+					signThisAccept({
+						request: kept,
+						answer,
+						keys: [
+							{ credentialId: operation.credential_id, publicKeyHex: operation.public_key_hex }
+						],
+						digestHex: challenge
+					}),
 				signal: options.signal
 			},
 			deps
@@ -265,16 +417,34 @@ export async function ceremonyOnSignThis(
 		return {
 			type: 'asserted',
 			assertion: {
-				credential_id: found.credentialId,
-				signature_der_hex: found.signatureHex,
-				authenticator_data_hex: found.authenticatorDataHex,
-				client_data_json_hex: found.clientDataJSONHex,
-				user_id_hex: found.userHandleHex,
-				authenticator_attachment: found.attachment ?? ''
+				credential_id: signed.credentialId,
+				signature_der_hex: signed.signatureHex,
+				authenticator_data_hex: signed.authenticatorDataHex,
+				client_data_json_hex: signed.clientDataJSONHex,
+				user_id_hex: null,
+				authenticator_attachment: ''
 			}
 		};
-	} catch (error) {
-		releaseSignThisWindow();
-		throw failure(error);
 	}
+	const found = await handOffToSignThis(
+		{
+			kind: 'ceremony',
+			signer: options.walletName,
+			build,
+			accept: (answer, kept) => signThisAcceptDiscovery({ request: kept, answer }),
+			signal: options.signal
+		},
+		deps
+	);
+	return {
+		type: 'asserted',
+		assertion: {
+			credential_id: found.credentialId,
+			signature_der_hex: found.signatureHex,
+			authenticator_data_hex: found.authenticatorDataHex,
+			client_data_json_hex: found.clientDataJSONHex,
+			user_id_hex: found.userHandleHex,
+			authenticator_attachment: found.attachment ?? ''
+		}
+	};
 }

@@ -35,6 +35,7 @@ clearer; a multisig can have an owner outside Vela, such as AirKeys, reached by 
 | D13 | **A web wallet that finds the SignThis extension asks once per account** which to use, and remembers. |
 | D14 | **The person turns recovery on by hand, in settings; the wallet only reminds.** Counting failed tries does not open recovery and does not offer it on the sheet: it decides when the wallet may tell the person that the setting exists ("可以支持用户在设置里手动打开恢复模式，这样确定性很高…间隔时间只是用于提醒用户去设置打开恢复模式，而不是自动打开", 2026-11-29). This replaces "then, and only then" in D3: what recovery is for is unchanged, who opens it is the person. |
 | D15 | **Recovery mode signs for `getvela.app` by default, and the person may set another rpId**: an account may have been made under the person's own domain, and that domain may be the one that is gone ("恢复模式，默认用 getvela.app 用作 rpid，同时也支持用户修改 rpid，因为用户可能之前用的是自己的域名做 rpid 然后黑洞了", 2026-11-29). |
+| D16 | **Creating a wallet and signing in can also go through the extension, by the person's choice** ("要让创建和登录也能走扩展", 2026-12-01). This replaces, for the web wallet and Vela's Chrome extension, "here there is no account yet" as the reason those ceremonies always went to the web deployment (Recovery, last paragraph). |
 
 ## The pieces and the interfaces between them
 
@@ -77,7 +78,7 @@ The signing venue of spec 102 stays the one rule every shell obeys (`signing_rou
 | Venue | When | Replaces |
 |---|---|---|
 | `SignThis { web }` | The default on every shell | `Page { url }` (`sign.getvela.app`) and `InVela` |
-| `SignThis { extension }` | When the person has the extension and chose it. A web wallet that finds it offers it once per account (D13); finding it never switches the account by itself | — |
+| `SignThis { extension }` | When the person has the extension and chose it. A web wallet that finds it offers it once per account (D13); finding it never switches the account by itself. An account a web wallet made or found in a flow the person took to the extension starts here (D16, B48) | — |
 | `Recovery` | Only when the deployment cannot serve (D3, below) | `InVela` |
 
 On the web, the venue follows the rpId the wallet itself signs for: SignThis where that is `getvela.app` (the released
@@ -196,7 +197,7 @@ This is today's `accept_signature`, with the origin rule added.
 
 | Shell | To the web deployment | To the extension |
 |---|---|---|
-| Web wallet | `window.open` + `postMessage` (CHANNELS §2) | The same, to the extension's page. The wallet finds the extension by fetching its `sign.html` and checking the hash; found, it is offered; not found, the web deployment is used. Nothing is copied |
+| Web wallet | `window.open` + `postMessage` (CHANNELS §2) | The same, to the extension's page. The wallet finds the extension by fetching its `sign.html` and checking the hash; found, it is offered (per account, D13; per flow for a ceremony with no account, D16); not found, the web deployment is used. Nothing is copied |
 | Vela Chrome extension | The same, from the extension's own page | The same |
 | Desktop | The URL channel (CHANNELS §1) in the default browser; the answer returns by the app link `signthis-vela://sign-result` | **Native messaging** (addition S5 b, "Native messaging on the desktop" below) on macOS and Linux: the page says its version and rpId, then gets the request and returns the answer on the same connection. **The direct link** (S5 a), the request in the address and the answer by the app link, as the person's choice when the extension does not connect, and on Windows and the Mac App Store build. No copying |
 | iOS, Android | The URL channel in the system's in-app browser (`ASWebAuthenticationSession`, a Custom Tab); the answer returns by `signthis-vela://sign-result`. A custom scheme needs no domain bound to the app (D2) | **Camera** (addition S3): the phone shows the request as a Lumen Code, the extension's page on a computer films it and shows the answer as a code, the phone films that |
@@ -208,7 +209,8 @@ neither find the extension nor check its version before opening it. So:
 - **The person says they have it.** A switch per account in settings, "Sign in the SignThis extension", off by
   default; the app never turns it on (D13, and D14's reason: a setting is certain). Where more than one installed
   browser can hold the extension, the setting names the browser, and the app opens the extension's page in that
-  browser, not in the default one. Passkey ceremonies with no account yet go to the web deployment, as on every shell.
+  browser, not in the default one. Passkey ceremonies with no account yet go to the web deployment: a desktop app
+  cannot find the extension, so it has nothing to offer them (the web wallet's line, D16, is not built here).
 - **Native messaging first** where it is built (below): the page states its version and rpId before any request is
   sent, so a version the core does not accept never shows a request.
 - **The link** is `chrome-extension://<id>/sign.html#r=…&z=1&a=vela`; the answer returns by
@@ -273,7 +275,7 @@ extension, or a web page that films) films it, signs, and shows its answer as a 
 | The setting | A switch per account in settings, "Sign in the SignThis extension on a computer", off by default, only for a `getvela.app` account. The app never turns it on (D13; D14's reason: a setting is certain). It is the account's venue, `SignThis { extension }`, as on the desktop |
 | The sheet's button | With the switch on, the short sheet's one button is "Show the code". It does not wait for the web page's check (no page is opened): its press builds the request, given by hand, and shows it as a code. Nothing ever sends that account's request to the web page by itself |
 | The web page | One press away on the code's screen: "Use the web page this time" ends the camera's wait (a late answer is dropped) and sends a new request, with its own id, to the web deployment, by the URL channel, this once. The setting stays |
-| The other way round | Every wait on the web page and a ceremony's card carry one quiet line, "Use a computer instead": a new request, given by hand, shown as a code. Ceremonies with no account go to the web deployment, as on every shell; this line is how the person takes one to the extension |
+| The other way round | Every wait on the web page and a ceremony's card carry one quiet line, "Use a computer instead": a new request, given by hand, shown as a code. Ceremonies with no account go to the web deployment; this line is how the person takes one to the extension (the phone's counterpart of the web wallet's line, D16) |
 | The code's screen | One line ("Show this to SignThis on your computer"), the code over the rest of the screen, then "Scan the answer", the two quiet lines ("Use the web page this time", "Copy and paste instead") and Cancel. The screen stays on and at full brightness while the code is up. The code is plain Lumen Code v1, four colours, 16% parity, at Slow (12 frames a second): the camera is a computer's, often 30 frames a second, and a request is a few frames. A request that a reader catching every frame has within four frames of large cells (44, 52 or 60 across the short side) is shown in the largest such cells, as AirKeys shows its replies: a computer's camera across a desk reads large cells best. A larger one takes the reference sender's low density (CHANNELS §3.1) |
 | Filming the answer | "Scan the answer" opens the camera on a screen of its own: the picture, one line ("Film the answer on your computer"), how much is read once a code is being read, "Show the code again" and Cancel. The camera runs only while this screen is up: it opens on that press and closes when the answer is taken, when the person leaves the screen or the app, and when the wait ends |
 | What is taken | Only the answer file of the rows above for the pending `id`, held to the origin rule. Any other file is dropped, the screen says so in one line ("That code isn't the answer", "That answer is for another request") and the camera keeps filming. An answer for this request that the core refuses ends the wait, as on every channel |
@@ -487,8 +489,24 @@ wallet about the network is not.
 | When it closes | When the person turns it off. The wallet does not turn it off: it tries the deployment when a sheet opens, and when an accepted SignThis answers again it reminds the person, on that sheet and by the standing mark, that SignThis is back and the mode can be turned off |
 
 Finding an account on a new device, adding a device, creating a passkey: all of these go to SignThis like every other
-signature. They go to the web deployment: the choice of the extension is kept per account (D13), and here there is
-no account yet. While recovery mode is on they are done in Vela, for the recovery rpId (above).
+signature. They go to the web deployment unless the person takes the flow to the extension (D16): there is no
+account yet whose choice could be read (D13), so the person makes it on the flow's first card. While recovery mode is
+on they are done in Vela, for the recovery rpId (above).
+
+**A ceremony with no account, in the extension (the web wallet and Vela's Chrome extension; D16, B48).** A *flow* is
+one create or one sign-in: the machine that runs it, from its first passkey to the account it saves or until the
+person leaves it. Its ceremonies are creating a passkey, finding an account, and the proofs that belong to them.
+
+| | Rule |
+|---|---|
+| The line | When such a ceremony's card opens and its route is SignThis, the wallet looks for the extension (S6). Found at a version the core accepts: the card carries one quiet line under its button, "Use the extension". Not found, or not accepted: no line, and nothing is said. The button stays the web page; the wallet never chooses the extension by itself |
+| Its press | The line opens the extension's page in that press, from the check made when the card opened (reused as B13 says: past 60 seconds the extension is checked again, and the card's button then opens it) |
+| Fixed for the flow | The flow's first press that opens SignThis (its button or its line) fixes which SignThis the flow uses: later cards of the flow carry no line and open the same one. A card closed with no press fixes nothing. A new flow starts on the web page. The core gives the route from the flow's choice (`ceremony_route_web_flow`): recovery and a page the machine names come first, as before |
+| Gone mid-flow | Every later card of the flow checks the extension again (its page is read inside the browser, so B13's reuse would save nothing and could open an extension that is gone). Gone, or no longer an accepted version: the web page is checked in its place, the card says why ("The SignThis extension isn't in this browser any more. Using the web page."), and its button opens the web page. That press is the person's, and it holds the rest of the flow on the web page. Nothing opens by itself |
+| Another rpId | The extension refuses the request as `wrong_rp` before anything is signed. The card stays up, says to set the extension to `getvela.app`, and its button opens the extension again with a new request; leaving the flow ends the ceremony, as on every card. The machine sees nothing of the refusal |
+| The answer | Rule 3 as it stands: held to the deployment the request was handed to, the extension's origin with a version listed for the extension |
+| The account | An account the flow saves after the person took it to the extension is recorded as signing there, `SignThis { extension }` (the core rules on it, R1: only a `getvela.app` account can be), and is marked as already asked, so D13's offer does not ask about what the person just chose. Settings changes it, as before. An account from a flow on the web page is saved as before, and the offer comes on its first signature (D13) |
+| Unchanged | Recovery mode (everything in Vela). A host whose own rpId is not `getvela.app` (spec 102's venue). A ceremony outside a flow: a member's proof that a saved wallet's later publish asks for goes to the web page, with no line |
 
 ## Decisions taken by best practice (and why)
 
@@ -541,6 +559,7 @@ no account yet. While recovery mode is on they are done in Vela, for the recover
 | B45 | **Always the reference sender's low density; three speeds; Fast first.** No large cells for short requests (B27 is the phone's). | A phone films it, close and fast; I4 says the low density. Fast is SignThis's default for a code a computer shows |
 | B46 | **The wait is five minutes, as SignThis's.** | An approval does not expire, but a camera and a code on screen should not outlast the person's attention. Pressing again costs one request |
 | B47 | **The web reads camera frames in the core.** The `<video>` frame is drawn to a canvas and its pixels handed to the core's `Reception` (converted to Y′CbCr there); the code is drawn from the core's `LumenSender` frames, one pixel a cell, scaled by a whole number, never smoothed. | One reader and one sender on every shell, the ones the phones run. The cost is the conversion of each frame in wasm |
+| B48 | **A ceremony with no account offers the extension by one line on its card, and the flow keeps the first choice; the account then signs where it was made.** (Replaces, for the web wallet and Vela's Chrome extension, "they go to the web deployment … here there is no account yet".) | D13 keeps the choice per account, and before the account exists the person's press is the only certain signal (D14's reason). B3 holds: the line appears only for an extension the core accepts, and the button stays the web page. One choice per flow, because the key and its proofs are one act: a second question mid-flow asks what was just answered, and a key made in one deployment proved in the other gains nothing. A flow does not move to the web page by itself when the extension goes (B23's reason): the card says so and the person presses. The account then signs in the extension because that is the person's latest word on it; offering it again on the first signature would ask twice. Alternatives: the offer's own sheet before every create and sign-in (a second screen for everyone, for the few who have the extension); choosing per card (a create could put its key and its proof in different places) |
 
 ## Security review
 
@@ -559,7 +578,7 @@ Each step leaves every shell working.
 |---|---|---|
 | 1 | S1, S2 (one build); `signthis.getvela.app` serves the release's files unchanged | SignThis; Vela (the pin: the release's `H`) |
 | 2 | The recipe builder and the answer check in the core, with vectors; the venue's new values | `vela-core` |
-| 3 | The web wallet and the Chrome extension sign through SignThis (page, then extension by S6) | `app-web/vela-wallet` |
+| 3 | The web wallet and the Chrome extension sign through SignThis (page, then extension by S6). Built (2026-12-01): a create or a sign-in through the extension by the person's choice (D16, B48): the core's `ceremony_route_web_flow` and `Account::after_signthis_flow` (wasm `ceremonyRouteWebFlow`, `signThisAccountAfterFlow`), the line on the ceremony card; the desktop and the phones not yet | `vela-core`, `app-web/vela-wallet` |
 | 4 | Desktop through the URL channel; then S5 | `app-desktop`, SignThis |
 | 5 | iOS and Android through the URL channel and the custom scheme; the domain associations for passkeys removed; the Safari extension removed (D11); recovery on the core's authenticator | `app-ios`, `app-android`, `app-web/getvela.app` |
 | 6 | S3, S4, S5 b (SignThis `25768ce`); the core's rules for all three; the desktop by native messaging and paste; then the phones reach the extension by camera | SignThis; `vela-core`, `app-desktop`; the phone shells |

@@ -20,10 +20,16 @@ import { isProductionWriteRefused } from '#lib/services/production-guard.ts';
 import * as Storage from './storage';
 import { StorageError } from './storage';
 import { publish } from './publish';
-import { trustedSignerRegistryRpId } from '#lib/core/kernels.ts';
+import {
+	ceremonyRouteWebFlow,
+	signThisAccountAfterFlow,
+	trustedSignerRegistryRpId,
+	type SignThisChannel
+} from '#lib/core/kernels.ts';
 import { ceremonyOnPage, pageOf, type PageCeremony } from './page-ceremony';
-import { ceremonyOnSignThis } from './signthis-ceremony.svelte';
+import { ceremonyOnSignThis, newCeremonyFlow, type CeremonyFlow } from './signthis-ceremony.svelte';
 import { ceremonyRouteWebNow } from '#lib/core/kernels.ts';
+import { markOffered } from '#lib/signing/signthis-offer.svelte.ts';
 import { anyRpHere, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
 import { groupPublicKeyFromSeed, toHex } from './wasm-client';
 
@@ -52,6 +58,12 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 	 * no wallet until it has found one.
 	 */
 	let walletName = '';
+	/**
+	 * Spec 110 D16, B48: this machine is one flow (a create, a sign-in) — the
+	 * SignThis its person chose on its first card holds for every ceremony
+	 * after it, and for the account it saves.
+	 */
+	const flow: CeremonyFlow = newCeremonyFlow();
 	return async function execute(
 		effect: OnboardingEffect,
 		signal: AbortSignal
@@ -91,8 +103,13 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					};
 				}
 				// Spec 110 step 3: a `getvela.app` key is made on SignThis.
-				if (onSignThis(operation)) {
-					const made = await ceremonyOnSignThis(operation, { walletName, signal });
+				if (onSignThis(operation, flow)) {
+					const made = await ceremonyOnSignThis(operation, {
+						walletName,
+						signal,
+						flow,
+						channel: () => signThisChannelFor(operation, flow)
+					});
 					if (made.type !== 'registered') throw new Error('SignThis did not make a key');
 					return { type: 'passkey_registered', registration: made.registration, now_iso: nowIso() };
 				}
@@ -142,10 +159,10 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					);
 					return { type: 'proof_signed', assertion: toAssertion(assertion), now_iso: nowIso() };
 				}
-				if (onSignThis(operation)) {
+				if (onSignThis(operation, flow)) {
 					return {
 						type: 'proof_signed',
-						assertion: await assertedOnSignThis(operation, walletName, signal),
+						assertion: await assertedOnSignThis(operation, walletName, signal, flow),
 						now_iso: nowIso()
 					};
 				}
@@ -223,8 +240,8 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				}
 				// SignThis builds the challenge from the core's recipe and refuses
 				// to sign unless it is the one fetched here (`expect`).
-				if (onSignThis(operation)) {
-					const asserted = await assertedOnSignThis(operation, walletName, signal, {
+				if (onSignThis(operation, flow)) {
+					const asserted = await assertedOnSignThis(operation, walletName, signal, flow, {
 						memberChallengeHex: stripHex(challenge.challenge)
 					});
 					return {
@@ -283,10 +300,10 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 						now_iso: nowIso()
 					};
 				}
-				if (onSignThis(operation)) {
+				if (onSignThis(operation, flow)) {
 					return {
 						type: 'passkey_authenticated',
-						assertion: await assertedOnSignThis(operation, '', signal),
+						assertion: await assertedOnSignThis(operation, '', signal, flow),
 						now_iso: nowIso()
 					};
 				}
@@ -310,9 +327,22 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				// read is kept, never a reason sign-in fails.
 				return { type: 'accounts_loaded', accounts: Storage.readStoredAccounts() };
 
-			case 'save_account':
-				Storage.saveAccount(operation.account);
+			case 'save_account': {
+				// Spec 110 D16, B48: the record as the core makes it for the SignThis
+				// this flow's person chose — one taken to the extension signs there
+				// (R1), and is already asked: the offer of D13 does not ask what was
+				// just chosen. A flow on the web page saves it as the machine made it.
+				const saved =
+					signThisAccountAfterFlow(operation.account, flow.channel ?? 'web') ?? operation.account;
+				Storage.saveAccount(saved);
+				if (
+					saved.signing_venue.type === 'signthis' &&
+					saved.signing_venue.channel === 'extension'
+				) {
+					markOffered(saved.address);
+				}
 				return { type: 'account_saved' };
+			}
 
 			case 'save_pending_upload':
 				Storage.savePendingUpload(operation.record);
@@ -341,7 +371,8 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					members: operation.members,
 					seedHex: operation.group_seed_hex,
 					groupPublicKeyHex: operation.group_public_key_hex,
-					answerWhenAccepted: operation.answer_when_accepted ?? false
+					answerWhenAccepted: operation.answer_when_accepted ?? false,
+					flow
 				});
 				// Issue 409: a one-key create is answered at the 202; its
 				// landing is the session's landing watch's to confirm.
@@ -425,8 +456,17 @@ async function assertedOnPage(
  * passkeys stay in the wallet. The developer parallel space's fixture
  * signer (`hasPasskeyOverride`) is not a passkey and stays as it is.
  */
-export function onSignThis(operation: PageCeremony): boolean {
-	return ceremonyRoute(operation)?.type === 'signthis';
+export function onSignThis(operation: PageCeremony, flow?: CeremonyFlow): boolean {
+	return ceremonyRoute(operation, flow)?.type === 'signthis';
+}
+
+/**
+ * Spec 110 D16: which SignThis the core routes `operation` to for `flow` —
+ * the extension once its person chose it, else the web page.
+ */
+function signThisChannelFor(operation: PageCeremony, flow: CeremonyFlow): SignThisChannel {
+	const route = ceremonyRoute(operation, flow);
+	return route?.type === 'signthis' ? route.channel : 'web';
 }
 
 /**
@@ -459,16 +499,18 @@ export function recoveryRpIdHere(): string | null {
 
 /**
  * The core's route for `operation` here, by the mode its flow started with
- * (`operation.rp_id`); `null` in the parallel space (its fixture signer is no
- * passkey).
+ * (`operation.rp_id`) and the SignThis its person chose (`flow`, spec 110
+ * D16; the web page while undecided); `null` in the parallel space (its
+ * fixture signer is no passkey).
  */
-function ceremonyRoute(operation: PageCeremony) {
+function ceremonyRoute(operation: PageCeremony, flow?: CeremonyFlow) {
 	if (Passkey.hasPasskeyOverride()) return null;
-	return ceremonyRouteWebNow(
+	return ceremonyRouteWebFlow(
 		pageOf(operation),
 		Passkey.relyingPartyId(),
 		operation.rp_id ?? null,
-		anyRpHere()
+		anyRpHere(),
+		flow?.channel ?? 'web'
 	);
 }
 
@@ -496,9 +538,16 @@ async function assertedOnSignThis(
 	operation: PageCeremony,
 	walletName: string,
 	signal: AbortSignal,
+	flow: CeremonyFlow,
 	extra: { memberChallengeHex?: string } = {}
 ): Promise<AssertionWire> {
-	const answer = await ceremonyOnSignThis(operation, { walletName, signal, ...extra });
+	const answer = await ceremonyOnSignThis(operation, {
+		walletName,
+		signal,
+		flow,
+		channel: () => signThisChannelFor(operation, flow),
+		...extra
+	});
 	if (answer.type !== 'asserted') throw new Error('SignThis did not sign');
 	return answer.assertion;
 }

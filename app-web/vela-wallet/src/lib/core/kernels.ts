@@ -1326,6 +1326,36 @@ export function ceremonyRouteWebNow(
 }
 
 /**
+ * Spec 110 D16, B48: {@link ceremonyRouteWebNow} for a flow (one create, one
+ * sign-in) whose person chose `channel` on its first card — `{type:
+ * 'signthis', channel}` where the ceremony goes to SignThis at all;
+ * recovery, a page the machine named and another host's own passkeys as
+ * before.
+ */
+export function ceremonyRouteWebFlow(
+	page: string | null,
+	rpId: string,
+	recoveryRaw: string | null,
+	anyRp: boolean,
+	channel: SignThisChannel
+): SigningRoute {
+	return JSON.parse(
+		wasm.ceremonyRouteWebFlow(page ?? undefined, rpId, recoveryRaw ?? undefined, anyRp, channel)
+	) as SigningRoute;
+}
+
+/**
+ * Spec 110 D16, B48: the record a create or a sign-in saves when the person
+ * took that flow to `channel` — `SignThis { extension }` for a `getvela.app`
+ * account taken to the extension (the core rules, R1), else the record as the
+ * machine made it. `null` for a record this build cannot read.
+ */
+export function signThisAccountAfterFlow<T>(account: T, channel: SignThisChannel): T | null {
+	const saved = wasm.signThisAccountAfterFlow(JSON.stringify(account), channel);
+	return saved === undefined || saved === null ? null : (JSON.parse(saved) as T);
+}
+
+/**
  * D14, D15: the wallet's own passkey answer in recovery, taken only as the
  * core takes it (`signthis::recovery::accept_own`). Throws the refusal's code
  * (`wrong_rp_id_hash`, `wrong_origin`, `wrong_challenge`, `not_verified`,

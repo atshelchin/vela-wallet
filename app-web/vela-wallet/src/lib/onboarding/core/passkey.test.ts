@@ -64,6 +64,20 @@ describe('the relying party', () => {
 		expect(relyingPartyId()).toBe('localhost');
 	});
 
+	it('follows VITE_VELA_RPID in a development build, and ignores what is not a domain', () => {
+		// Spec 110: `VITE_VELA_RPID=getvela.app bun run dev` puts a local wallet
+		// on the released wallet's route. (A test run is a development build.)
+		atLocation('http:', 'localhost');
+		vi.stubEnv('VITE_VELA_RPID', 'getvela.app');
+		expect(relyingPartyId()).toBe('getvela.app');
+		for (const bad of ['https://getvela.app', 'getvela.app/x', 'GetVela.app', 'localhost', ' ']) {
+			vi.stubEnv('VITE_VELA_RPID', bad);
+			expect(relyingPartyId(), bad).toBe('localhost');
+		}
+		vi.unstubAllEnvs();
+		expect(relyingPartyId()).toBe('localhost');
+	});
+
 	it('yields to the proxy extension wherever it is asked from', () => {
 		// The proxy sets this so the ceremony and the registry lookups agree on
 		// one rpId; an origin rule that overruled it would break both at once.

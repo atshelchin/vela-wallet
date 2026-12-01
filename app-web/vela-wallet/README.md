@@ -43,6 +43,7 @@ PRs.
 
 ```sh
 bun run dev          # dev server
+VITE_VELA_RPID=getvela.app bun run dev   # a local wallet on the released wallet's route: it signs through SignThis (spec 110; development builds only)
 bun run gen:tokens   # regenerate the token layer after a Penpot export update
 bun run check        # tokens drift + wrangler types + svelte-check
 bun run lint         # prettier + eslint

@@ -3397,8 +3397,20 @@ async function submitUserOp(
 		const params = tier === undefined ? [dict, ENTRY_POINT] : [dict, ENTRY_POINT, tier];
 		let reply: SubmitReply;
 		let relayMessage = '';
+		// A developer build prints the submission whole, and what came back or
+		// what was thrown: "may have been sent" with no request on the wire is
+		// otherwise impossible to tell from one whose reply was lost.
+		if (import.meta.env.DEV) {
+			console.info(
+				`[UserOp] POST eth_sendUserOperation attempt=${attempt + 1} chain=${chainId} hash=${localHash}`,
+				JSON.stringify(params)
+			);
+		}
 		try {
 			const response = await rpcCall('eth_sendUserOperation', params, chainId);
+			if (import.meta.env.DEV) {
+				console.info('[UserOp] relay answered', JSON.stringify(response));
+			}
 			maybeDelivered ||= maybeDeliveredOf(response);
 			// The core's `SubmitReply`, read as the desktop and Android read it:
 			// an `error` member is the relay's refusal for the core to judge;
@@ -3418,6 +3430,15 @@ async function submitUserOp(
 			// The pool reached nobody. Whether a POST of it may still have
 			// arrived is the pool's fact; anything else thrown is unknown — so
 			// it may have.
+			if (import.meta.env.DEV) {
+				console.error(
+					'[UserOp] no answer to the submission:',
+					error instanceof PoolFailedError
+						? `the pool gave up (maybeDelivered=${error.maybeDelivered}, relayRefusal=${error.relayRefusal ?? 'none'}): ${error.message}`
+						: 'something threw before or while sending, so the wallet assumes it may have gone out',
+					error
+				);
+			}
 			maybeDelivered ||= error instanceof PoolFailedError ? error.maybeDelivered : true;
 			if (error instanceof PoolFailedError && error.relayRefusal) {
 				relayRefusal = error.relayRefusal;

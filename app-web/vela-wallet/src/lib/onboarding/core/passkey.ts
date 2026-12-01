@@ -118,6 +118,22 @@ export function relyingPartyId(): string {
 		.__VELA_WEBAUTHN_PROXY_RPID__;
 	if (proxied) return proxied;
 
+	// Spec 110, for a developer: `VITE_VELA_RPID=getvela.app bun run dev` makes a
+	// local wallet sign for that relying party, so it takes the route the
+	// released wallet takes (SignThis) and its ceremonies run on the signing
+	// page, which is on that domain. Development builds only: `import.meta.env.DEV`
+	// is `false` in a build, and the bundler drops this branch from it. A value
+	// that is not a plain domain is ignored.
+	if (import.meta.env.DEV) {
+		const pinned = (import.meta.env.VITE_VELA_RPID as string | undefined)?.trim();
+		if (
+			pinned &&
+			/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(pinned)
+		) {
+			return pinned;
+		}
+	}
+
 	// An extension page's origin is `chrome-extension://<id>`, which has NO
 	// registrable domain of its own — so the hostname below is the extension id,
 	// and taking it is the one mistake here that never announces itself: the

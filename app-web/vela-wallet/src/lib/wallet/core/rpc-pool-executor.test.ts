@@ -218,6 +218,40 @@ describe('json_rpc_post outcomes are transport facts', () => {
 		});
 	});
 
+	/**
+	 * §28: a test build's own refusal to write to the live service is thrown
+	 * before any byte leaves. It is `not_connected` (nothing left), never
+	 * `network` ("it may have arrived"): a refused send was shown as "It may
+	 * have been sent" for a request that was never made.
+	 */
+	it('the test build’s own refusal is not_connected, never network', async () => {
+		const { ProductionWriteRefused } = await import('#lib/services/production-guard.ts');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				throw new ProductionWriteRefused('relay.example');
+			})
+		);
+		vi.stubGlobal('navigator', { onLine: true });
+		const registry = makeRegistry({
+			payload: () => ({ method: 'eth_sendUserOperation', params: [] })
+		});
+		const executor = createRpcPoolExecutor(registry);
+		await expect(
+			executor.execute(
+				effect({
+					type: 'json_rpc_post',
+					call_id: 'c1',
+					url: 'https://relay.example/1',
+					method: 'eth_sendUserOperation',
+					x_rpc_url: null,
+					timeout_ms: 1000,
+					must_send: true
+				})
+			)
+		).resolves.toMatchObject({ outcome: { type: 'not_connected' } });
+	});
+
 	it('a vanished caller posts nothing and reports network', async () => {
 		const fetchSpy = vi.fn();
 		vi.stubGlobal('fetch', fetchSpy);

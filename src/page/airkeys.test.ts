@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { bytesToHex, concatBytes, encodeAnswer, hexToBytes, prepare, type Prepared, sha256, utf8Encode } from "../core/index.ts";
 import recipes from "../../vectors/recipes.json" with { type: "json" };
 // AirKeys' own test vectors (AirKeys PROTOCOL §9), copied unchanged from the AirKeys repository
-// (core/wallet/tests/data/signthis-airkeys-vectors.json, sha256 e43f8e25…8034f, see vectors/airkeys/check.py).
+// (core/wallet/tests/data/signthis-airkeys-vectors.json, sha256 6ff3f871…d1813, see vectors/airkeys/check.py).
 import airkeysVectors from "../../vectors/airkeys/test-vectors.json" with { type: "json" };
 import {
   airkeysAnswer,

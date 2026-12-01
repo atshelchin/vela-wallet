@@ -3,7 +3,7 @@
 #
 # test-vectors.json is AirKeys' own (AirKeys PROTOCOL §9), copied unchanged from the AirKeys repository,
 # core/wallet/tests/data/signthis-airkeys-vectors.json, sha256
-# e43f8e258bcb9d078a1333ddf56a521e4f86e2edc4d5dbc32ff694b10df8034f. AirKeys' copy is the authoritative
+# 6ff3f871561b684c66afdd71749a313095fca33732c4bf6a21298022ad0d1813. AirKeys' copy is the authoritative
 # one: to update, copy it again; never edit it here.
 #
 #   python3 vectors/airkeys/check.py [file]
@@ -96,11 +96,13 @@ for name, e in v["exchanges"].items():
     ad = bytes.fromhex(e["authenticatorData"])
     check(f"{name}: rpIdHash", ad[:32].hex(), hashlib.sha256(msg["rpId"].encode()).hexdigest())
     flags = ad[32]
-    check(f"{name}: flags", flags, 0x45 if msg["method"] == "create" else 0x05)
+    # AirKeys PROTOCOL §9.3: user present, user verified, backup eligible, backed up; attested data on create.
+    check(f"{name}: flags", flags, 0x5D if msg["method"] == "create" else 0x1D)
+    check(f"{name}: backed up only if backup eligible", flags & 0x10 == 0 or flags & 0x08 != 0, True)
     check(f"{name}: counter", ad[33:37].hex(), "00000000")
     key = keys[reply["credentialId"]]
     if msg["method"] == "create":
-        check(f"{name}: aaguid", ad[37:53].hex(), "00" * 16)
+        check(f"{name}: aaguid", ad[37:53].hex(), "64f0777af0b64091890cdfa2058e27b6")
         L = int.from_bytes(ad[53:55], "big")
         check(f"{name}: credential id in authData", ad[55:55+L].hex(), reply["credentialId"])
         nums = key.public_key().public_numbers()

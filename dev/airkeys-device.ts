@@ -154,12 +154,18 @@ export function coseKey(x: Uint8Array, y: Uint8Array): Uint8Array {
   );
 }
 
-/** AirKeys PROTOCOL §9.3. AAGUID: 16 zero bytes. */
+/** AirKeys' AAGUID, 64f0777a-f0b6-4091-890c-dfa2058e27b6 (AirKeys PROTOCOL §9.3). */
+const AAGUID = Uint8Array.of(0x64, 0xf0, 0x77, 0x7a, 0xf0, 0xb6, 0x40, 0x91, 0x89, 0x0c, 0xdf, 0xa2, 0x05, 0x8e, 0x27, 0xb6);
+
+/**
+ * AirKeys PROTOCOL §9.3. Flags: `get` 1d (user present, user verified, backup eligible, backed up),
+ * `create` 5d (the same, and attested credential data).
+ */
 export function authenticatorData(rpId: string, create: { credentialId: Uint8Array; coseKey: Uint8Array } | null): Uint8Array {
-  const head = concatBytes([sha256(utf8Encode(rpId)), Uint8Array.of(create === null ? 0x05 : 0x45, 0, 0, 0, 0)]);
+  const head = concatBytes([sha256(utf8Encode(rpId)), Uint8Array.of(create === null ? 0x1d : 0x5d, 0, 0, 0, 0)]);
   if (create === null) return head;
   const length = create.credentialId.length;
-  return concatBytes([head, new Uint8Array(16), Uint8Array.of(length >> 8, length & 0xff), create.credentialId, create.coseKey]);
+  return concatBytes([head, AAGUID, Uint8Array.of(length >> 8, length & 0xff), create.credentialId, create.coseKey]);
 }
 
 export interface Response {

@@ -9,6 +9,7 @@ export * from './CreateView';
 export * from './CreateWalletEvent';
 export * from './FailureKind';
 export * from './Identity';
+export * from './KeyBackup';
 export * from './KeyMethod';
 export * from './LoginEvent';
 export * from './LoginView';

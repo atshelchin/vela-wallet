@@ -107,6 +107,12 @@ pub struct WalletKeyRow {
     /// only the device answered, or its attestation blob is unreadable — and a
     /// badge nobody can vouch for is not drawn (issue #207).
     pub synced: Option<bool>,
+    /// How the key survives a lost device ([`passkey::KeyBackup`]): the
+    /// row's backup badge, drawn from this and never from [`Self::synced`]
+    /// alone, which cannot tell a synced passkey from one recovered by its
+    /// provider's recovery phrase. `None` exactly when `synced` is.
+    #[serde(default)]
+    pub backup: Option<passkey::KeyBackup>,
     pub aaguid: String,
     /// "Apple Passwords", "1Password" … empty when the catalog cannot name it.
     pub provider_name: String,
@@ -204,6 +210,7 @@ fn device_rows(device: &[DeviceKey]) -> Vec<WalletKeyRow> {
             transports: key.transports.clone(),
             confirmed: true,
             synced: None,
+            backup: None,
             aaguid: String::new(),
             provider_name: String::new(),
             method: method_of("", &key.transports).to_owned(),
@@ -305,6 +312,7 @@ fn registry_rows(unit_body: &str, device: &[DeviceKey]) -> Option<Vec<WalletKeyR
             transports: transports.to_owned(),
             confirmed: true,
             synced,
+            backup: passkey::key_backup(attestation),
             provider_name: passkey::provider_name(&aaguid)
                 .unwrap_or_default()
                 .to_owned(),
@@ -906,6 +914,45 @@ mod tests {
         // …while the gate's own reading of those two keeps failing open.
         assert!(passkey::attestation_signals("").1);
         assert!(passkey::attestation_signals("0xdead").1);
+    }
+
+    /// Spec 110 ("The other way to use AirKeys"): a key whose provider backs
+    /// keys up by a recovery phrase says so, not "Cloud-synced"; a key with
+    /// no BS bit is device-bound whoever made it.
+    #[test]
+    fn a_settings_row_says_how_its_key_is_backed_up() {
+        let public_key = recorded()["publicKey"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let row_of = |attestation: &str| {
+            let body = serde_json::json!({
+                "members": { "items": [{
+                    "publicKey": public_key,
+                    "authenticatorAttachment": "cross-platform",
+                    "transports": "",
+                    "attestation": attestation,
+                    "credentialId": "0xaabb",
+                }]}
+            })
+            .to_string();
+            registry_rows(&body, &[]).unwrap_or_else(|| unreachable!())[0].clone()
+        };
+        let airkeys = "64f0777af0b64091890cdfa2058e27b6";
+        let new = row_of(&format!("0x01{airkeys}5d0000"));
+        assert_eq!(new.provider_name, "AirKeys");
+        assert_eq!(new.synced, Some(true));
+        assert_eq!(new.backup, Some(passkey::KeyBackup::RecoveryPhrase));
+        let old = row_of(&format!("0x01{}450000", "00".repeat(16)));
+        assert_eq!(old.provider_name, "");
+        assert_eq!(old.backup, Some(passkey::KeyBackup::DeviceBound));
+        assert_eq!(old.method, "security_key");
+        let synced = row_of(&format!("0x01{}5d0000", "00".repeat(16)));
+        assert_eq!(synced.backup, Some(passkey::KeyBackup::Synced));
+        assert_eq!(row_of("").backup, None);
+        // The wire spelling the shells read.
+        let json = serde_json::to_value(&new).unwrap_or_default();
+        assert_eq!(json["backup"], "recovery_phrase");
     }
 
     #[test]

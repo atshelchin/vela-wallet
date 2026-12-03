@@ -4,6 +4,7 @@ import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.feature.onboarding.core.CreateKeyRow
 import app.getvela.wallet.feature.onboarding.core.CreateStage
 import app.getvela.wallet.feature.onboarding.core.CreateView
+import app.getvela.wallet.feature.onboarding.core.KeyBackup
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
 import app.getvela.wallet.feature.onboarding.core.PromptKind
 import app.getvela.wallet.feature.onboarding.core.StatusKey
@@ -133,6 +134,25 @@ object FlowFixtures {
     }
 
     /**
+     * A passkey AirKeys made (spec 110, AirKeys PROTOCOL §9.3): to the page a
+     * security key that reports no transports, backed up, named by AirKeys'
+     * own AAGUID — and backed up by its recovery phrase, not a sync. AirKeys
+     * publishes no mark, so the row draws the security-key glyph.
+     */
+    private fun airkeysKey(name: String) = CreateKeyRow(
+        name = name,
+        authenticatorAttachment = "cross-platform",
+        transports = "",
+        confirmed = true,
+        synced = true,
+        aaguid = "64f0777a-f0b6-4091-890c-dfa2058e27b6",
+        providerName = "AirKeys",
+        method = KeyMethod.SecurityKey,
+        kind = KeyMethod.SecurityKey,
+        backup = KeyBackup.RecoveryPhrase,
+    )
+
+    /**
      * The two words the core sends with a keys screen (issue #475), for a
      * hand-built board: the heading by the count (`create_wallet::add_heading_key`)
      * and `methods_pinned` (no key yet, and one may be added). Boards only —
@@ -187,6 +207,16 @@ object FlowFixtures {
                 stage = CreateStage.AddKeys,
                 keys = listOf(key("Everyday wallet", synced = false)),
                 needsSecondKey = true,
+            ),
+        )
+        // Spec 110: one AirKeys key is enough — the list says what it rests on.
+        flow(
+            "keys · one AirKeys key",
+            base().copy(
+                stage = CreateStage.AddKeys,
+                keys = listOf(airkeysKey("Everyday wallet")),
+                canFinish = true,
+                soleKeyNote = I18nKeys.Create.SOLE_PHRASE_KEY_NOTE,
             ),
         )
         flow(
@@ -268,6 +298,15 @@ object FlowFixtures {
                 stage = CreateStage.Created,
                 address = FIXTURE_ADDRESS,
                 keys = listOf(key("Everyday wallet"), key("Key 2", synced = false)),
+            ),
+        )
+
+        flow(
+            "done · one AirKeys key",
+            base().copy(
+                stage = CreateStage.Created,
+                address = FIXTURE_ADDRESS,
+                keys = listOf(airkeysKey("Everyday wallet")),
             ),
         )
 

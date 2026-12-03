@@ -948,6 +948,8 @@
    "keyHardwareBadge": "Hardware",
    "keyLimitReached": "Limit of 7 reached",
    "keySyncedBadge": "Cloud-synced",
+   "keyPhraseBadge": "Recoverable by phrase",
+   "solePhraseKeyNote": "This key is restored from its {{provider}} recovery phrase, so keep that phrase safe.",
    "keyUnreadableBody": "A security key is plugged in, but this computer will not let the wallet read it. That is a permissions setting rather than a fault in the key — on Linux, install your distribution's FIDO udev rules (libu2f-udev, or systemd 252 and later, which sets them up itself), then unplug the key and plug it in again.",
    "keyUnreadableTitle": "Your security key can't be opened",
    "keysHint": "The wallet address is decided by this set of keys — none can be added or removed after creation.",

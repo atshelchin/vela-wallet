@@ -62,6 +62,13 @@
 		 * they work only in Vela's extension or an app.
 		 */
 		keysOnlyOutside?: boolean;
+		/**
+		 * Spec 110 ("The other way to use AirKeys"): the core's
+		 * `CreateView.sole_key_note` — the corpus key of the one sentence the
+		 * list carries when the wallet's only key is recovered by its
+		 * provider's recovery phrase; `{{provider}}` is that key's provider.
+		 */
+		soleKeyNote?: string | null;
 		strings: (key: string, params?: Record<string, string | number>) => string;
 		onAddKey: (method: KeyMethod) => void;
 		onConfirmKey: (index: number) => void;
@@ -97,6 +104,7 @@
 		signingDomain = '',
 		signingPage = null,
 		keysOnlyOutside = false,
+		soleKeyNote = null,
 		strings,
 		onAddKey,
 		onConfirmKey,
@@ -147,6 +155,18 @@
 		<p class="warning">
 			<span class="dot" aria-hidden="true"></span>
 			<span>{strings('onboarding.create.needSecondKeyHint')}</span>
+		</p>
+	{/if}
+
+	{#if soleKeyNote && keys.length === 1}
+		<!--
+			One key is enough when it comes back from a recovery phrase — and
+			that holds only while the phrase is kept. Said once, in the place the
+			sole-key hint takes; it blocks nothing.
+		-->
+		<p class="warning" data-testid="create-sole-key-note">
+			<span class="dot" aria-hidden="true"></span>
+			<span>{strings(soleKeyNote, { provider: keys[0].provider_name })}</span>
 		</p>
 	{/if}
 
@@ -499,7 +519,8 @@
 	   nothing to go and fix. A warning tone read as "go and sync this", which is
 	   exactly what the owner ruled out. The real risk (every key device-bound)
 	   is said by the "add a second key" hint, where it can be acted on. */
-	.badge[data-tone='local'] {
+	.badge[data-tone='local'],
+	.badge[data-tone='phrase'] {
 		color: var(--color-fg-muted);
 	}
 

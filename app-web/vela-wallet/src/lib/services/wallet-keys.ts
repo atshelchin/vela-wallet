@@ -15,6 +15,7 @@ import { loadCore, walletKeysStep } from '#lib/core/client.ts';
 import { signingPlan } from '#lib/core/kernels.ts';
 import type { Account } from '#lib/core/generated/Account.ts';
 import type { CreateKeyRow } from '#lib/onboarding/generated/CreateKeyRow.ts';
+import type { KeyBackup } from '#lib/onboarding/generated/KeyBackup.ts';
 import { runWalk } from './core-walk';
 
 /**
@@ -24,9 +25,18 @@ import { runWalk } from './core-walk';
  * already the authenticator's report, not a tap — `wallet_keys::method_of`) and
  * `synced_known`, which here is simply `synced !== null`.
  */
-export interface WalletKeyRow extends Omit<CreateKeyRow, 'synced' | 'kind' | 'synced_known'> {
+export interface WalletKeyRow extends Omit<
+	CreateKeyRow,
+	'synced' | 'kind' | 'synced_known' | 'backup'
+> {
 	/** `null` when only the device answered: nobody can vouch for a badge. */
 	synced: boolean | null;
+	/**
+	 * How the key survives a lost device (`passkey::KeyBackup`): the badge's
+	 * words come from this, never from `synced` alone. `null` exactly when
+	 * `synced` is; absent from a core that predates it.
+	 */
+	backup?: KeyBackup | null;
 	public_key_hex: string;
 	/** base64url, as authenticators and the registry explorer print it; empty from the device. */
 	credential_id: string;

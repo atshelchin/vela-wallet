@@ -70,6 +70,22 @@ enum SessionRoute: String, Decodable {
     case wallet
 }
 
+/// `passkey::KeyBackup` — how a key survives a lost device: copied by its
+/// provider's sync, not backed up, or computed again from its provider's
+/// recovery phrase (spec 110). A value this build does not know decodes as
+/// `.unknown`, which draws no badge, so a newer core cannot freeze the screen.
+enum KeyBackup: String, Decodable, Equatable {
+    case synced
+    case deviceBound = "device_bound"
+    case recoveryPhrase = "recovery_phrase"
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = KeyBackup(rawValue: raw) ?? .unknown
+    }
+}
+
 /// `CreateKeyRow` — one row of the founding-key list.
 struct CreateKeyRow: Decodable, Equatable, Identifiable {
     let name: String
@@ -93,6 +109,11 @@ struct CreateKeyRow: Decodable, Equatable, Identifiable {
     /// What this key IS, from the authenticator's own report. Rows draw their
     /// icon AND caption from this one field (issue #207); `method` is routing.
     let kind: KeyMethod
+    /// Spec 110: how the key survives a lost device (`passkey::KeyBackup`) —
+    /// the badge's words come from this, never from `synced` alone, which
+    /// cannot tell a synced passkey from one its provider recovers from a
+    /// recovery phrase (AirKeys). `nil` when unknown, or from an older core.
+    var backup: KeyBackup? = nil
 
     /// Position-based, because the core's list has no ids and position IS the
     /// canonical founding order the address derivation pins.
@@ -149,6 +170,11 @@ struct CreateView: Equatable {
     /// to 7" — and from the first key on. Absent reads `false`, the core's
     /// own default; this shell no longer has a condition of its own.
     var keyCountShown: Bool = false
+    /// Spec 110: the one sentence the key list carries when the wallet's only
+    /// key is recovered by its provider's recovery phrase — the corpus key
+    /// (`onboarding.create.solePhraseKeyNote`), `{{provider}}` that key's
+    /// provider name. `nil`: nothing to say. It blocks nothing.
+    var soleKeyNote: String? = nil
 }
 
 extension CreateView: Decodable {
@@ -157,7 +183,7 @@ extension CreateView: Decodable {
         case showStartOver, busy, status, keys, canAddKey, canFinish, needsSecondKey
         case canGoBack, address, syncErrorDetail, syncErrorKey, addMethods
         case signingDomain, signingPage, canChoosePage
-        case addHeadingKey, methodsPinned, keyCountShown
+        case addHeadingKey, methodsPinned, keyCountShown, soleKeyNote
     }
 
     /// Written out for the three spec-102 fields: a decode failure here is
@@ -195,6 +221,7 @@ extension CreateView: Decodable {
         methodsPinned = try values.decodeIfPresent(Bool.self, forKey: .methodsPinned)
             ?? (keys.isEmpty && canAddKey)
         keyCountShown = try values.decodeIfPresent(Bool.self, forKey: .keyCountShown) ?? false
+        soleKeyNote = try values.decodeIfPresent(String.self, forKey: .soleKeyNote).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 

@@ -1568,8 +1568,14 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `settingsNoPlan`, `settingsPoints`, `settingsManage`,
 //   `settingsDisconnect`, `settingsDisconnected`). 2414 + 29 = 2443 paths,
 //   2318 leaves, 125 branches.
-if (PATHS.length !== 2443) fail(`expected 2443 paths (2318 leaf + 125 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2318) fail(`expected 2318 leaf paths, got ${leafSet.size}`);
+// 2445 (spec 110, an AirKeys passkey shown as what it is, 2026-12-03): + 2
+//   leaves under `onboarding.create` — `keyPhraseBadge` (a key whose
+//   provider backs keys up by a recovery phrase: "Recoverable by phrase",
+//   beside "Cloud-synced" and "Device-bound") and `solePhraseKeyNote` (the
+//   key list's one sentence when such a key is the wallet's only one).
+//   2443 + 2 = 2445 paths, 2320 leaves, 125 branches.
+if (PATHS.length !== 2445) fail(`expected 2445 paths (2320 leaf + 125 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2320) fail(`expected 2320 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 125) fail(`expected 125 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):

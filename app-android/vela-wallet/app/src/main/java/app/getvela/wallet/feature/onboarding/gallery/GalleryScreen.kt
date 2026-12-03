@@ -194,6 +194,7 @@ fun GalleryScreen(initialDarkTheme: Boolean) {
                                 methodsPinned = view.methodsPinned,
                                 keyCountShown = view.keyCountShown,
                                 addMethods = view.addMethods,
+                                soleKeyNote = view.soleKeyNote,
                                 signingPage = FlowFixtures.ownPageItem(view, strings),
                                 canChoosePage = view.canChoosePage,
                                 onChooseOwnPage = { pagesOpen = true },

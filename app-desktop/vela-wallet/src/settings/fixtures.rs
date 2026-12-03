@@ -851,8 +851,20 @@ impl KeysPin {
                             row.synced = Some(false);
                         }
                         _ => {
-                            "hybrid".clone_into(&mut row.method);
+                            // Spec 110: a passkey AirKeys made — a security
+                            // key to the page, backed up by its recovery
+                            // phrase, named by its AAGUID.
+                            let aaguid = "64f0777a-f0b6-4091-890c-dfa2058e27b6";
+                            "security_key".clone_into(&mut row.method);
+                            "cross-platform".clone_into(&mut row.authenticator_attachment);
+                            String::new().clone_into(&mut row.transports);
+                            aaguid.clone_into(&mut row.aaguid);
+                            row.attestation_hex = format!("0x01{}5d0000", aaguid.replace('-', ""));
+                            row.provider_name = vela_core::passkey::provider_name(aaguid)
+                                .unwrap_or_default()
+                                .to_owned();
                             row.synced = Some(true);
+                            row.backup = vela_core::passkey::key_backup(&row.attestation_hex);
                             row.user_verified = None;
                         }
                     }

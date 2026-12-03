@@ -351,6 +351,26 @@ struct KeysScreen: View {
                         .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: Tokens.Radius.r12))
                     }
 
+                    // Spec 110: one key is enough when its provider restores
+                    // it from a recovery phrase (AirKeys) — and that holds
+                    // only while the phrase is kept. The core names the
+                    // sentence (`sole_key_note`); it blocks nothing, so it
+                    // wears the hint's box in the neutral tone.
+                    if let note = view.soleKeyNote, view.keys.count == 1 {
+                        HStack(alignment: .top, spacing: Tokens.Space.s12) {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(theme.fgMuted)
+                            Text(loc.t(note, vars: ["provider": view.keys[0].providerName]))
+                                .typeRole(Typography.flowCaption)
+                                .foregroundStyle(theme.fgBase)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(Tokens.Space.s12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(theme.bgSunken, in: RoundedRectangle(cornerRadius: Tokens.Radius.r12))
+                        .accessibilityIdentifier("create.soleKeyNote")
+                    }
+
                     // "Added 0 / 7" over an empty list said nothing the title
                     // had not (issue #475: the screen was wordy). Whether the
                     // counter is drawn is the CORE's (`key_count_shown`, PR 3
@@ -496,8 +516,13 @@ private struct KeyRow: View {
             // empty rather than claiming a backup (#207).
             if key.confirmed {
                 if let badge = keyBadge(key) {
+                    // One line, whole: "Recoverable by phrase" (spec 110) is
+                    // the longest wording, and a capsule broken over two
+                    // lines reads as two badges. The name column gives way.
                     Text(loc.t(badge.text))
                         .typeRole(Typography.label)
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(badge.synced ? theme.successBase : theme.fgMuted)
                         .padding(.horizontal, Tokens.Space.s8)
                         .padding(.vertical, Tokens.Space.s4)

@@ -296,7 +296,8 @@
 	   nothing to go and fix. A warning tone read as "go and sync this", which is
 	   exactly what the owner ruled out. The real risk (every key device-bound)
 	   is said by the "add a second key" hint, where it can be acted on. */
-	.badge[data-tone='local'] {
+	.badge[data-tone='local'],
+	.badge[data-tone='phrase'] {
 		color: var(--color-fg-muted);
 	}
 

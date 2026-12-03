@@ -126,6 +126,10 @@ object I18nKeys {
         const val KEY_COUNT = "onboarding.create.keyCount"
         const val KEY_SYNCED_BADGE = "onboarding.create.keySyncedBadge"
         const val KEY_DEVICE_ONLY_BADGE = "onboarding.create.keyDeviceOnlyBadge"
+        /** Spec 110: a key its provider recovers from a recovery phrase (AirKeys) — "Recoverable by phrase". */
+        const val KEY_PHRASE_BADGE = "onboarding.create.keyPhraseBadge"
+        /** Spec 110: the key list's one sentence when the only key is of that kind; `{{provider}}`. */
+        const val SOLE_PHRASE_KEY_NOTE = "onboarding.create.solePhraseKeyNote"
         const val KEY_LIMIT_REACHED = "onboarding.create.keyLimitReached"
         const val NEED_SECOND_KEY_HINT = "onboarding.create.needSecondKeyHint"
         /**
@@ -1142,6 +1146,8 @@ object I18nKeys {
         const val KEYS_NOT_SYNCED = "settingsModals.keys.notSynced"
         const val KEYS_FROM_DEVICE = "settingsModals.keys.fromDevice"
         const val KEYS_SYNCED = "onboarding.create.keySyncedBadge"
+        /** Spec 110: the pill of a key its provider recovers from a recovery phrase. */
+        const val KEYS_PHRASE = "onboarding.create.keyPhraseBadge"
         const val KEYS_PUBLIC_KEY = "settingsModals.keys.publicKey"
         const val KEYS_CREDENTIAL = "settingsModals.keys.credential"
         const val KEYS_TRANSPORT = "settingsModals.keys.transport"

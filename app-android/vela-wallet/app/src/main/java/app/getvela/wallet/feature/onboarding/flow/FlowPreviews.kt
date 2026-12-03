@@ -198,6 +198,7 @@ private fun KeysPreview(darkTheme: Boolean, code: String) {
             busy = v.busy,
             addHeadingKey = v.addHeadingKey,
             methodsPinned = v.methodsPinned,
+            soleKeyNote = v.soleKeyNote,
             keyCountShown = v.keyCountShown,
             addMethods = v.addMethods,
             signingPage = FlowFixtures.ownPageItem(v, LocalVelaStrings.current),

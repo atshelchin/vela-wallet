@@ -951,6 +951,8 @@
    "keyHardwareBadge": "Hardware",
    "keyLimitReached": "Limite di 7 raggiunto",
    "keySyncedBadge": "Sincronizzata nel cloud",
+   "keyPhraseBadge": "Recuperabile con frase",
+   "solePhraseKeyNote": "Questa chiave si ripristina dalla sua frase di recupero {{provider}}, quindi custodisci bene quella frase.",
    "keyUnreadableBody": "Una chiave di sicurezza è collegata, ma questo computer non permette al portafoglio di leggerla. È un'impostazione di permessi, non un guasto della chiave: su Linux installa le regole udev FIDO della tua distribuzione (libu2f-udev, oppure systemd 252 e successivi, che le imposta da solo) e ricollega la chiave.",
    "keyUnreadableTitle": "Impossibile aprire la tua chiave di sicurezza",
    "keysHint": "L'indirizzo del wallet è deciso da questo insieme di chiavi: dopo la creazione non se ne aggiungono né tolgono.",

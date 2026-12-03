@@ -665,6 +665,8 @@ export interface SettingsMessages {
 		keyN: string;
 		synced: string;
 		notSynced: string;
+		/** Spec 110: a key its provider recovers from a recovery phrase (AirKeys). */
+		phrase: string;
 		/** The registry did not answer; the rows are the device's memory. */
 		fromDevice: string;
 		providerPlatform: string;
@@ -1031,6 +1033,7 @@ export const SETTINGS_KEYS = [
 	'componentsUi.signing.copyValue',
 	'receive.copied',
 	'onboarding.create.keySyncedBadge',
+	'onboarding.create.keyPhraseBadge',
 	'onboarding.create.providerPlatform',
 	'onboarding.create.providerGeneric',
 	'onboarding.create.providerSecurityKey',

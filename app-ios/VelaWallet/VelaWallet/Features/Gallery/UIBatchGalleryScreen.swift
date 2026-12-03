@@ -149,13 +149,17 @@ struct UIBatchGalleryScreen: View {
     }
 
     private func backupBoard(_ state: String) -> some View {
-        func key(_ name: String, provider: String, method: KeyMethod, synced: Bool) -> WalletKeys.Row {
+        func key(
+            _ name: String, provider: String, method: KeyMethod, synced: Bool,
+            backup: KeyBackup? = nil, transports: String? = nil, aaguid: String = ""
+        ) -> WalletKeys.Row {
             WalletKeys.Row(
                 key: CreateKeyRow(
                     name: name, authenticatorAttachment: method == .securityKey ? "cross-platform" : "platform",
-                    transports: method == .securityKey ? "usb" : "internal", confirmed: true,
-                    synced: synced, syncedKnown: true, aaguid: "", providerName: provider,
-                    method: method, kind: method
+                    transports: transports ?? (method == .securityKey ? "usb" : "internal"), confirmed: true,
+                    synced: synced, syncedKnown: true, aaguid: aaguid, providerName: provider,
+                    method: method, kind: method,
+                    backup: backup ?? (synced ? .synced : .deviceBound)
                 ),
                 synced: synced,
                 publicKeyHex: "04" + String(repeating: "ab", count: 64)
@@ -164,6 +168,10 @@ struct UIBatchGalleryScreen: View {
         let keys = WalletKeys.Result(source: .registry, rows: [
             key("Everyday wallet", provider: "Apple Passwords", method: .platform, synced: true),
             key("", provider: "", method: .securityKey, synced: false),
+            // Spec 110: a key AirKeys made — named by its AAGUID, recovered
+            // by its phrase, not synced.
+            key("", provider: "AirKeys", method: .securityKey, synced: true, backup: .recoveryPhrase,
+                transports: "", aaguid: "64f0777a-f0b6-4091-890c-dfa2058e27b6"),
         ])
         let model = SettingsLive.withWalletKeys(
             keys, backup: Self.backupCheck(state), on: SettingsFixtures.build(.st1, loc: loc), loc: loc

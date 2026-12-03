@@ -54,6 +54,8 @@ class FlowFixturesTest {
             "name · too long" to Screen.Name,
             "name · draft waiting" to Screen.Name,
             "keys · one, needs a second" to Screen.Keys,
+            // Spec 110: one AirKeys key, and the line it rests on.
+            "keys · one AirKeys key" to Screen.Keys,
             "keys · two, ready" to Screen.Keys,
             "keys · signing page offered" to Screen.Keys,
             "keys · signing page chosen" to Screen.Keys,
@@ -65,6 +67,7 @@ class FlowFixturesTest {
             "progress · publish" to Screen.Progress,
             "retry · publish failed" to Screen.Retry,
             "done" to Screen.Done,
+            "done · one AirKeys key" to Screen.Done,
         )
         assertEquals(expected.size, flows().size)
         flows().forEach { (code, view) ->

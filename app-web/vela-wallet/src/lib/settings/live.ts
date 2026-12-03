@@ -98,7 +98,7 @@ import {
 	type NetRefusal
 } from './net-refusal';
 import type { EthereumBackupRowModel, WalletKeysModel } from './model';
-import type { WalletKeys } from '#lib/services/wallet-keys.ts';
+import type { WalletKeyRow, WalletKeys } from '#lib/services/wallet-keys.ts';
 import type { CreateKeyRow } from '#lib/onboarding/generated/CreateKeyRow.ts';
 
 // ---------------------------------------------------------------------------
@@ -2112,6 +2112,20 @@ export function walletKeysModel(
 	const verified = { text: m.keys.userVerified, tone: 'verified' as const };
 	const synced = { text: m.keys.synced, tone: 'synced' as const };
 	const local = { text: m.keys.notSynced, tone: 'local' as const };
+	// Spec 110: backed up by its provider's recovery phrase, not by a sync
+	// (AirKeys). Neutral, like "Device-bound": it says how the key comes back.
+	const phrase = { text: m.keys.phrase, tone: 'local' as const };
+	const backupPill = (key: WalletKeyRow) => {
+		const backup =
+			key.backup ?? (key.synced === null ? null : key.synced ? 'synced' : 'device_bound');
+		return backup === 'synced'
+			? synced
+			: backup === 'recovery_phrase'
+				? phrase
+				: backup
+					? local
+					: null;
+	};
 	const rows = (keys?.keys ?? []).map((key, index) => ({
 		// The core's label, said (r10 follow-up, never blank): the key's own
 		// name, else "Key n" by its place in the founding order — the same
@@ -2122,12 +2136,12 @@ export function walletKeysModel(
 		pills: [
 			...(key.signs_here ? [signsHere] : []),
 			...(key.user_verified === true ? [verified] : []),
-			...(key.synced === null ? [] : [key.synced ? synced : local])
+			...(backupPill(key) ? [backupPill(key)!] : [])
 		],
 		// Which key this device signs with is the device's own knowledge, so
 		// that badge is in the room only on its row; the other two are the
 		// registry's to give, and "synced" has two wordings of two widths.
-		pillRoom: [synced, local].map((last) => [
+		pillRoom: [synced, local, phrase].map((last) => [
 			...(key.signs_here ? [signsHere] : []),
 			verified,
 			last
@@ -2143,6 +2157,7 @@ export function walletKeysModel(
 			...key,
 			synced: key.synced ?? true,
 			synced_known: key.synced !== null,
+			backup: key.backup ?? undefined,
 			method: key.method as CreateKeyRow['method'],
 			kind: key.method as CreateKeyRow['kind']
 		}

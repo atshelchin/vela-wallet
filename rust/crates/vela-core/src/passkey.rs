@@ -23,7 +23,95 @@
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "bindings")]
+use ts_rs::TS;
+
 use crate::passkey_catalog::{ICONS, NO_ICON, PROVIDERS};
+
+/// How a provider's backed-up passkeys are backed up — a fact of the
+/// PROVIDER, read only when a key says it is backed up (BS).
+///
+/// A synced passkey (a cloud keychain, a password manager) is copied to the
+/// person's other devices: that is what every provider in the vendored
+/// catalog means by "backed up", so it is the default. A provider of the
+/// second kind keeps nothing and computes its passkeys from a recovery phrase
+/// the person holds: "backed up" there means "the same phrase gives the same
+/// passkey again" (AirKeys `docs/PROTOCOL.md` §9.3), and the words for a
+/// synced passkey would be wrong about it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BackupBy {
+    /// Copied to the person's other devices by the provider's sync.
+    #[default]
+    Sync,
+    /// Computed again from a recovery phrase the person keeps; synced nowhere.
+    RecoveryPhrase,
+}
+
+/// Providers this repository names itself, beside the vendored catalog.
+///
+/// [`PROVIDERS`] is generated from the community dataset and rewritten whole
+/// by `scripts/gen-passkey-providers.mjs`; an entry written into it by hand
+/// would be lost at the next refresh. This list is hand-kept and is not
+/// generated: the generator never touches this file. Each entry is
+/// `(aaguid, name, backed up by)`, the AAGUID canonical lowercase. No entry
+/// carries a mark: none is invented, and the rows draw what they draw for a
+/// provider that publishes none. A local entry is looked up FIRST, so an
+/// upstream entry for the same AAGUID cannot take its backup kind away.
+///
+/// - AirKeys (`64f0777a-…`, AirKeys `docs/PROTOCOL.md` §9.3, `7ebcf8e`): a
+///   phone that never goes online, its passkeys computed from its recovery
+///   phrase (spec 110, "The other way to use AirKeys"). The AAGUID is a name,
+///   not a proof: anything can send it, and nothing here trusts it for more
+///   than the words a row says.
+pub(crate) static LOCAL_PROVIDERS: [(&str, &str, BackupBy); 1] = [(
+    "64f0777a-f0b6-4091-890c-dfa2058e27b6",
+    "AirKeys",
+    BackupBy::RecoveryPhrase,
+)];
+
+/// What a key row says about how the key survives a lost device — the one
+/// badge (issue #207), now with three answers instead of two.
+///
+/// Read from the key's own attestation: backed up (BS) or not, and, when it
+/// is, how its provider backs keys up ([`BackupBy`]). It is the
+/// AUTHENTICATOR's statement; Vela cannot check it (spec 110), so the words
+/// say how a key is kept or recovered, never that it is safe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum KeyBackup {
+    /// Backed up by a provider's sync: "Cloud-synced".
+    Synced,
+    /// Not backed up: "Device-bound".
+    DeviceBound,
+    /// Backed up by a provider of the recovery-phrase kind: "Recoverable by
+    /// phrase".
+    RecoveryPhrase,
+}
+
+impl KeyBackup {
+    /// The corpus key of the create flow's badge for this answer
+    /// (`onboarding.create.*`). Settings draws "Device-bound" from its own
+    /// key (`settingsModals.keys.notSynced`), the same words.
+    #[must_use]
+    pub fn badge_key(self) -> &'static str {
+        match self {
+            Self::Synced => KEY_SYNCED_BADGE,
+            Self::DeviceBound => KEY_DEVICE_BOUND_BADGE,
+            Self::RecoveryPhrase => KEY_PHRASE_BADGE,
+        }
+    }
+}
+
+/// "Cloud-synced".
+pub const KEY_SYNCED_BADGE: &str = "onboarding.create.keySyncedBadge";
+/// "Device-bound".
+pub const KEY_DEVICE_BOUND_BADGE: &str = "onboarding.create.keyDeviceOnlyBadge";
+/// "Recoverable by phrase".
+pub const KEY_PHRASE_BADGE: &str = "onboarding.create.keyPhraseBadge";
+/// The create screen's one sentence when the wallet's only key is of the
+/// recovery-phrase kind; `{{provider}}` is that key's provider name.
+pub const SOLE_PHRASE_KEY_NOTE: &str = "onboarding.create.solePhraseKeyNote";
 
 /// Artwork for the keys the catalog cannot name.
 ///
@@ -215,6 +303,8 @@ pub struct PasskeyProvider {
     /// The provider's own brand name, verbatim. NOT translated: "1Password" is
     /// "1Password" in every locale, and a translated brand is a wrong brand.
     pub name: &'static str,
+    /// How this provider's backed-up keys are backed up.
+    pub backup: BackupBy,
     light: u16,
     dark: u16,
 }
@@ -370,6 +460,18 @@ fn canonical(aaguid: &str) -> Option<String> {
 #[must_use]
 pub fn provider(aaguid: &str) -> Option<PasskeyProvider> {
     let key = canonical(aaguid)?;
+    if let Some(&(aaguid, name, backup)) = LOCAL_PROVIDERS
+        .iter()
+        .find(|(candidate, ..)| *candidate == key.as_str())
+    {
+        return Some(PasskeyProvider {
+            aaguid,
+            name,
+            backup,
+            light: NO_ICON,
+            dark: NO_ICON,
+        });
+    }
     let position = PROVIDERS
         .binary_search_by(|(candidate, ..)| (*candidate).cmp(key.as_str()))
         .ok()?;
@@ -377,8 +479,30 @@ pub fn provider(aaguid: &str) -> Option<PasskeyProvider> {
     Some(PasskeyProvider {
         aaguid,
         name,
+        backup: BackupBy::Sync,
         light,
         dark,
+    })
+}
+
+/// What a key's attestation says about how it survives a lost device
+/// ([`KeyBackup`]), or `None` for an attestation this build cannot read — a
+/// badge nobody can vouch for is not drawn (issue #207).
+///
+/// Not backed up (no BS) is [`KeyBackup::DeviceBound`] whoever the provider
+/// is: a provider's kind only says HOW its backed-up keys are backed up. So a
+/// passkey AirKeys registered before its flags changed (flags `45`, a zero
+/// AAGUID) is a plain security key here, as it always was — nothing in it
+/// tells it apart from one, and its credential id's shape is not read.
+#[must_use]
+pub fn key_backup(attestation_hex: &str) -> Option<KeyBackup> {
+    if !attestation_backed_up(attestation_hex)? {
+        return Some(KeyBackup::DeviceBound);
+    }
+    let (aaguid, _) = attestation_signals(attestation_hex);
+    Some(match provider(&aaguid).map(|p| p.backup) {
+        Some(BackupBy::RecoveryPhrase) => KeyBackup::RecoveryPhrase,
+        Some(BackupBy::Sync) | None => KeyBackup::Synced,
     })
 }
 
@@ -531,6 +655,61 @@ mod tests {
         // A real YubiKey AAGUID: hardware keys live in the FIDO metadata
         // service, which this catalog deliberately does not carry.
         assert_eq!(provider_name("2fc0579f-8113-47ea-b116-bb5a8db9202a"), None);
+    }
+
+    #[test]
+    fn a_local_entry_is_canonical_and_not_lost_to_the_vendored_table() {
+        for (aaguid, name, _) in LOCAL_PROVIDERS {
+            assert_eq!(canonical(aaguid).as_deref(), Some(aaguid), "{name}");
+        }
+        let airkeys = provider("64F0777A-F0B6-4091-890C-DFA2058E27B6").expect("AirKeys resolves");
+        assert_eq!(airkeys.name, "AirKeys");
+        assert_eq!(airkeys.backup, BackupBy::RecoveryPhrase);
+        // No invented mark: the row draws what it draws for a provider
+        // that publishes none.
+        assert_eq!(airkeys.icon_svg(false), None);
+        assert_eq!(airkeys.icon_svg(true), None);
+        // A named model is never asked of the directory.
+        assert_eq!(
+            directory_lookup_url("64f0777a-f0b6-4091-890c-dfa2058e27b6"),
+            None
+        );
+        // Every vendored provider is of the sync kind.
+        for (aaguid, ..) in PROVIDERS {
+            assert_eq!(provider(aaguid).map(|p| p.backup), Some(BackupBy::Sync));
+        }
+    }
+
+    /// `version ‖ AAGUID ‖ flags ‖ reserved`, as the registry stores it.
+    fn summary(aaguid: &str, flags: u8) -> String {
+        format!("01{}{flags:02x}0000", aaguid.replace('-', ""))
+    }
+
+    #[test]
+    fn how_a_key_is_backed_up_is_its_providers_kind() {
+        let airkeys = "64f0777a-f0b6-4091-890c-dfa2058e27b6";
+        let apple = "fbfc3007-154e-4ecc-8c0b-6e020557d7bd";
+        let zero = "00000000-0000-0000-0000-000000000000";
+        assert_eq!(
+            key_backup(&summary(airkeys, 0x5d)),
+            Some(KeyBackup::RecoveryPhrase)
+        );
+        assert_eq!(key_backup(&summary(apple, 0x5d)), Some(KeyBackup::Synced));
+        // Backed up, by a model nobody can name: a synced passkey, as before.
+        assert_eq!(key_backup(&summary(zero, 0x5d)), Some(KeyBackup::Synced));
+        // Not backed up is device-bound whoever says it.
+        assert_eq!(
+            key_backup(&summary(airkeys, 0x45)),
+            Some(KeyBackup::DeviceBound)
+        );
+        assert_eq!(
+            key_backup(&summary(zero, 0x45)),
+            Some(KeyBackup::DeviceBound)
+        );
+        // Unreadable: nothing is drawn.
+        assert_eq!(key_backup(""), None);
+        assert_eq!(key_backup("0xdead"), None);
+        assert_eq!(KeyBackup::RecoveryPhrase.badge_key(), KEY_PHRASE_BADGE);
     }
 
     #[test]

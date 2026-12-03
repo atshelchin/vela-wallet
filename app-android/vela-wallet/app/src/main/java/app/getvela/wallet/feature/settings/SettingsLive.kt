@@ -1613,7 +1613,19 @@ object SettingsLive {
                     // The device's own fact, so it is said while asking too.
                     if (row.signsHere) KeyPillModel(strings.t(k.KEYS_SIGNS_HERE), KeyPillTone.SignsHere) else null,
                     if (!pending && row.userVerified == true) KeyPillModel(strings.t(k.KEYS_USER_VERIFIED), KeyPillTone.Verified) else null,
-                    row.synced?.takeIf { !pending }?.let { KeyPillModel(strings.t(if (it) k.KEYS_SYNCED else k.KEYS_NOT_SYNCED), if (it) KeyPillTone.Synced else KeyPillTone.Local) },
+                    // How the key survives a lost device: the core's `backup`
+                    // (spec 110 — an AirKeys key is "Recoverable by phrase",
+                    // not "Cloud-synced", though it is backed up), else what
+                    // `synced` alone says from a core that predates it.
+                    row.synced?.takeIf { !pending }?.let { synced ->
+                        when (row.key.backup ?: if (synced) app.getvela.wallet.feature.onboarding.core.KeyBackup.Synced else app.getvela.wallet.feature.onboarding.core.KeyBackup.DeviceBound) {
+                            app.getvela.wallet.feature.onboarding.core.KeyBackup.Synced -> KeyPillModel(strings.t(k.KEYS_SYNCED), KeyPillTone.Synced)
+                            app.getvela.wallet.feature.onboarding.core.KeyBackup.DeviceBound -> KeyPillModel(strings.t(k.KEYS_NOT_SYNCED), KeyPillTone.Local)
+                            // Neutral, like "Device-bound": the words say how the
+                            // key comes back; only the person knows the phrase was kept.
+                            app.getvela.wallet.feature.onboarding.core.KeyBackup.RecoveryPhrase -> KeyPillModel(strings.t(k.KEYS_PHRASE), KeyPillTone.Local)
+                        }
+                    },
                 ),
                 // The registry explorer's facts, in its order; what is absent is left out.
                 details = if (pending) {
@@ -1641,6 +1653,7 @@ object SettingsLive {
                 badgeRoom = listOf(
                     listOf(strings.t(k.KEYS_USER_VERIFIED), strings.t(k.KEYS_SYNCED)),
                     listOf(strings.t(k.KEYS_USER_VERIFIED), strings.t(k.KEYS_NOT_SYNCED)),
+                    listOf(strings.t(k.KEYS_USER_VERIFIED), strings.t(k.KEYS_PHRASE)),
                 ),
                 holderRoom = listOf(
                     strings.t(k.KEYS_PROVIDER_PLATFORM),

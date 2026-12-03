@@ -500,7 +500,7 @@ enum SettingsLive {
                     // (founder, 2026-09-26). The core marks at most one row.
                     row.signsHere ? KeyPillModel(text: loc.t(k.keysSignsHere), tone: .signsHere) : nil,
                     row.userVerified == true ? KeyPillModel(text: loc.t(k.keysUserVerified), tone: .verified) : nil,
-                    row.synced.map { KeyPillModel(text: loc.t($0 ? k.keysSynced : k.keysNotSynced), tone: $0 ? .synced : .local) },
+                    backupPill(row, loc: loc),
                 ].compactMap { $0 },
                 // The registry explorer's facts, in its order; what is absent is left out.
                 // None while it is still being asked: a row opened on the
@@ -541,10 +541,27 @@ enum SettingsLive {
             badgeRoom: [
                 [loc.t(k.keysUserVerified), loc.t(k.keysSynced)],
                 [loc.t(k.keysUserVerified), loc.t(k.keysNotSynced)],
+                [loc.t(k.keysUserVerified), loc.t(k.keysPhrase)],
             ],
             holderRoom: loc.tMany([k.keysProviderPlatform, k.keysProviderSecurityKey, k.keysProviderGeneric])
         )
         return next
+    }
+
+    /// The row's backup pill. Spec 110: HOW a backed-up key is backed up is
+    /// the core's `backup` — "Cloud-synced", or "Recoverable by phrase" for a
+    /// key its provider computes again from a recovery phrase (AirKeys),
+    /// drawn neutral like "Device-bound". `synced` is read only from a core
+    /// that predates `backup`; nobody vouching for either draws nothing.
+    static func backupPill(_ row: WalletKeys.Row, loc: Loc) -> KeyPillModel? {
+        let k = I18nKeys.SettingsUi.self
+        guard let synced = row.synced else { return nil }
+        switch row.key.backup ?? (synced ? .synced : .deviceBound) {
+        case .synced: return KeyPillModel(text: loc.t(k.keysSynced), tone: .synced)
+        case .deviceBound: return KeyPillModel(text: loc.t(k.keysNotSynced), tone: .local)
+        case .recoveryPhrase: return KeyPillModel(text: loc.t(k.keysPhrase), tone: .local)
+        case .unknown: return nil
+        }
     }
 
     /// The key as stored, without a `0x` it may or may not have worn.

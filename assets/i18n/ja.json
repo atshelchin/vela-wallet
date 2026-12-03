@@ -948,6 +948,8 @@
    "keyHardwareBadge": "ハードウェア",
    "keyLimitReached": "上限 7 本に到達",
    "keySyncedBadge": "クラウド同期",
+   "keyPhraseBadge": "リカバリーフレーズで復元",
+   "solePhraseKeyNote": "この鍵は {{provider}} のリカバリーフレーズで復元するので、フレーズを大切に保管してください。",
    "keyUnreadableBody": "セキュリティキーは接続されていますが、このコンピューターがウォレットに読み取りを許可していません。キーの故障ではなく権限の設定です。Linux では、ディストリビューションの FIDO udev ルール（libu2f-udev。systemd 252 以降は自動設定）を導入し、キーを一度抜き差ししてください。",
    "keyUnreadableTitle": "セキュリティキーを開けません",
    "keysHint": "ウォレットアドレスはこの鍵の組で決まります。作成後は追加も削除もできません。",

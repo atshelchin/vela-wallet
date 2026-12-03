@@ -654,6 +654,46 @@ fn render_keys(host: &FlowHost<'_>) -> Div {
         );
     }
 
+    // Spec 110 ("The other way to use AirKeys"): the wallet's only key comes
+    // back from its provider's recovery phrase, so one key is enough — and
+    // that holds only while the phrase is kept. The core names the sentence
+    // (`sole_key_note`); it takes the sole-key hint's place and shape, in a
+    // neutral tone: it blocks nothing and asks for nothing to be fixed.
+    if let (Some(note), [only]) = (view.sole_key_note.as_deref(), view.keys.as_slice()) {
+        column = column.child(
+            div()
+                .w_full()
+                .flex()
+                .items_start()
+                .gap(px(theme::FLOW_GAP_MD_SNUG))
+                .px(px(FLOW_GAP_MD))
+                .py(px(14.))
+                .rounded(px(RADIUS_FIELD))
+                .bg(theme.bg_sunken)
+                .child(
+                    div()
+                        .size(px(7.))
+                        .flex_none()
+                        .mt(px(6.))
+                        .rounded_full()
+                        .bg(theme.fg_base),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(theme::text_body())
+                        .line_height(theme::line_height_flow_sub())
+                        .text_color(theme.fg_base)
+                        .child(crate::ui::prose(loc.t_text(
+                            note,
+                            "provider",
+                            &only.provider_name,
+                        ))),
+                ),
+        );
+    }
+
     // "Added n / 7" over the keys — from the first key on, as the core says
     // (`key_count_shown`). With no key it read "Added 0 / 7" over an empty
     // list: a count of nothing, beside a subtitle that already says "up to
@@ -786,17 +826,7 @@ fn key_row(host: &FlowHost<'_>, index: usize, key: &CreateKeyRow) -> Div {
         // keys minted in this very flow, and a registration that yields a
         // public key always yields a readable 20-byte summary — so the unknown
         // case cannot arrive here.
-        let (label, fg) = if key.synced {
-            (
-                loc.t("onboarding.create.keySyncedBadge"),
-                theme.success_base,
-            )
-        } else {
-            (
-                loc.t("onboarding.create.keyDeviceOnlyBadge"),
-                theme.fg_muted,
-            )
-        };
+        let (label, fg) = backup_badge(key, loc, theme);
         div()
             .flex_none()
             .text_size(theme::text_section_label())
@@ -1367,17 +1397,7 @@ fn render_done(host: &FlowHost<'_>) -> Div {
     for key in &view.keys {
         // The DONE list is a recap, not the editable list from KEYS: v2 sets
         // it in the muted body size with a bare badge and no fill.
-        let (label, fg) = if key.synced {
-            (
-                loc.t("onboarding.create.keySyncedBadge"),
-                theme.success_base,
-            )
-        } else {
-            (
-                loc.t("onboarding.create.keyDeviceOnlyBadge"),
-                theme.fg_muted,
-            )
-        };
+        let (label, fg) = backup_badge(key, loc, theme);
         keys = keys.child(
             div()
                 .w_full()
@@ -1517,6 +1537,27 @@ fn retry_hint(loc: &Loc, view: &CreateView) -> SharedString {
 // Tests
 // ---------------------------------------------------------------------------
 
+/// The one badge a key row wears (issue 207), with the core's three answers
+/// (`CreateKeyRow::backup`, spec 110): "Cloud-synced", "Device-bound", or
+/// "Recoverable by phrase" for a key its provider computes again from a
+/// recovery phrase (AirKeys). Only a synced key is green: device-bound is a
+/// kind of key, not a fault, and the phrase kind says how the key comes back
+/// — only the person knows whether the phrase was kept. A core that predates
+/// `backup` is read off `synced`, as before.
+fn backup_badge(key: &CreateKeyRow, loc: &Loc, theme: &Theme) -> (SharedString, gpui::Hsla) {
+    use vela_core::passkey::KeyBackup;
+    let backup = key.backup.unwrap_or(if key.synced {
+        KeyBackup::Synced
+    } else {
+        KeyBackup::DeviceBound
+    });
+    let fg = match backup {
+        KeyBackup::Synced => theme.success_base,
+        KeyBackup::DeviceBound | KeyBackup::RecoveryPhrase => theme.fg_muted,
+    };
+    (loc.t(backup.badge_key()), fg)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1546,6 +1587,7 @@ mod tests {
             can_add_key: true,
             can_finish: false,
             needs_second_key: false,
+            sole_key_note: None,
             signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
             signing_page: None,
             can_choose_page: !busy,
@@ -1591,6 +1633,7 @@ mod tests {
             confirmed: true,
             synced: true,
             synced_known: true,
+            backup: Some(vela_core::passkey::KeyBackup::Synced),
             aaguid: String::new(),
             provider_name: String::new(),
             method: KeyMethod::Platform,
@@ -1627,6 +1670,7 @@ mod tests {
             confirmed: true,
             synced: false,
             synced_known: true,
+            backup: Some(vela_core::passkey::KeyBackup::DeviceBound),
             aaguid: String::new(),
             provider_name: String::new(),
             method: KeyMethod::Platform,
@@ -1658,6 +1702,50 @@ mod tests {
             ..usb.clone()
         };
         assert_eq!(provider_line(&phone), "onboarding.create.methodHybridTitle");
+    }
+
+    /// Spec 110: an AirKeys key says how it comes back — "Recoverable by
+    /// phrase", neutral — never "Cloud-synced", though it is backed up; a key
+    /// from a core that predates `backup` is read off `synced`, as before.
+    #[test]
+    fn a_key_its_phrase_restores_says_so_and_is_not_green() {
+        use vela_core::passkey::KeyBackup;
+        let theme = crate::theme::Theme::light();
+        let airkeys = CreateKeyRow {
+            name: "Everyday wallet".to_owned(),
+            authenticator_attachment: "cross-platform".to_owned(),
+            transports: String::new(),
+            confirmed: true,
+            synced: true,
+            synced_known: true,
+            backup: Some(KeyBackup::RecoveryPhrase),
+            aaguid: "64f0777a-f0b6-4091-890c-dfa2058e27b6".to_owned(),
+            provider_name: "AirKeys".to_owned(),
+            method: KeyMethod::SecurityKey,
+            kind: KeyMethod::SecurityKey,
+        };
+        for (tag, phrase, synced) in [
+            ("en", "Recoverable by phrase", "Cloud-synced"),
+            ("zh", "可用助记词恢复", "云同步"),
+        ] {
+            let loc = Loc::for_tag(tag);
+            let (label, fg) = backup_badge(&airkeys, &loc, &theme);
+            assert_eq!(label.as_ref(), phrase);
+            assert_eq!(fg, theme.fg_muted);
+            let older = CreateKeyRow {
+                backup: None,
+                ..airkeys.clone()
+            };
+            let (label, fg) = backup_badge(&older, &loc, &theme);
+            assert_eq!(label.as_ref(), synced);
+            assert_eq!(fg, theme.success_base);
+            let note = loc.t_text(
+                vela_core::passkey::SOLE_PHRASE_KEY_NOTE,
+                "provider",
+                &airkeys.provider_name,
+            );
+            assert!(note.contains("AirKeys"), "{note}");
+        }
     }
 
     /// r18-8 (§28, §32): a publish this test build refused says so on the

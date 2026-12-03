@@ -391,6 +391,7 @@
 			signingDomain={view.signing_domain}
 			signingPage={view.signing_page ?? null}
 			keysOnlyOutside={view.keys_only_outside}
+			soleKeyNote={view.sole_key_note ?? null}
 			{strings}
 			onAddKey={addKey}
 			onConfirmKey={(index) => send({ type: 'confirm_key', index })}

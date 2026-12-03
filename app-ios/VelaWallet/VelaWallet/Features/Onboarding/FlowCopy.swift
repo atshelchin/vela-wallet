@@ -132,11 +132,20 @@ func providerLineFor(_ kind: KeyMethod) -> String {
 /// device-bound? `nil` when nobody can vouch for the answer — an unreadable
 /// attestation makes `synced` fail open to `true` for the second-key GATE, and
 /// a gate is not a badge. The web's `keyBadge`.
+///
+/// Spec 110: HOW a backed-up key is backed up is the core's answer
+/// (`CreateKeyRow.backup`) — a synced passkey, or one its provider computes
+/// again from a recovery phrase (AirKeys: "Recoverable by phrase", drawn
+/// neutral like "Device-bound": only the person knows whether the phrase was
+/// kept). `synced` is read only from a core that predates `backup`.
 func keyBadge(_ key: CreateKeyRow) -> (text: String, synced: Bool)? {
     guard key.syncedKnown else { return nil }
-    return key.synced
-        ? (I18nKeys.Create.keySyncedBadge, true)
-        : (I18nKeys.Create.keyDeviceOnlyBadge, false)
+    switch key.backup ?? (key.synced ? .synced : .deviceBound) {
+    case .synced: return (I18nKeys.Create.keySyncedBadge, true)
+    case .deviceBound: return (I18nKeys.Create.keyDeviceOnlyBadge, false)
+    case .recoveryPhrase: return (I18nKeys.Create.keyPhraseBadge, false)
+    case .unknown: return nil
+    }
 }
 
 /// One entry per notice or question the core can raise.

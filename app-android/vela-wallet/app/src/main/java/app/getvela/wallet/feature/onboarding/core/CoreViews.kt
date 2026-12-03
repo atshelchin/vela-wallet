@@ -100,6 +100,24 @@ enum class SessionRoute(val wire: String) {
     }
 }
 
+/**
+ * `passkey::KeyBackup` — how a key survives a lost device, as its attestation
+ * says: synced by its provider, device-bound, or recovered from its
+ * provider's recovery phrase (spec 110: an AirKeys passkey). The row's one
+ * badge reads it, never `synced` alone, which cannot tell the first and the
+ * last apart.
+ */
+enum class KeyBackup(val wire: String, val badgeKey: String) {
+    Synced("synced", "onboarding.create.keySyncedBadge"),
+    DeviceBound("device_bound", "onboarding.create.keyDeviceOnlyBadge"),
+    RecoveryPhrase("recovery_phrase", "onboarding.create.keyPhraseBadge"),
+    ;
+
+    companion object {
+        fun ofOrNull(wire: String?): KeyBackup? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
 /** `CreateKeyRow` — one row of the founding-key list. */
 data class CreateKeyRow(
     val name: String,
@@ -121,7 +139,27 @@ data class CreateKeyRow(
      * predates the field.
      */
     val kind: KeyMethod = method,
-)
+    /**
+     * Is [synced] a fact, or the gate's benefit of the doubt for an
+     * attestation nobody can read? `false`: no badge (issue #207).
+     */
+    val syncedKnown: Boolean = true,
+    /** The core's `backup`; `null` when unknown or from a core that predates it. */
+    val backup: KeyBackup? = null,
+) {
+    /**
+     * The badge this row wears, or `null` for none: the core's [backup], or —
+     * from a core that predates it — what [synced] alone says. Nothing when
+     * nobody can vouch for an answer.
+     */
+    val shownBackup: KeyBackup?
+        get() = when {
+            !syncedKnown -> null
+            backup != null -> backup
+            synced -> KeyBackup.Synced
+            else -> KeyBackup.DeviceBound
+        }
+}
 
 /** `CreateView`. */
 data class CreateView(
@@ -178,6 +216,13 @@ data class CreateView(
      * nothing, beside a subtitle that already says "up to 7".
      */
     val keyCountShown: Boolean = false,
+    /**
+     * Spec 110 ("The other way to use AirKeys"): the corpus key of the one
+     * sentence the key list carries when the wallet's only key is recovered
+     * from its provider's recovery phrase; `{{provider}}` is that key's
+     * provider name. `null`: nothing to say.
+     */
+    val soleKeyNote: String? = null,
 ) {
     companion object {
         fun from(json: JSONObject): CreateView = CreateView(
@@ -203,6 +248,8 @@ data class CreateView(
                     method = KeyMethod.of(key.getString("method")),
                     kind = key.optString("kind").ifEmpty { key.getString("method") }
                         .let(KeyMethod::of),
+                    syncedKnown = key.optBoolean("synced_known", true),
+                    backup = KeyBackup.ofOrNull(key.nullableString("backup")),
                 )
             },
             canAddKey = json.optBoolean("can_add_key"),
@@ -221,6 +268,7 @@ data class CreateView(
             addHeadingKey = json.optString("add_heading_key").ifEmpty { ADD_HEADING_ANOTHER },
             methodsPinned = json.optBoolean("methods_pinned"),
             keyCountShown = json.optBoolean("key_count_shown"),
+            soleKeyNote = json.nullableString("sole_key_note"),
         )
 
         /** What a core from before issue #475 leaves the heading as: the label the list always had. */

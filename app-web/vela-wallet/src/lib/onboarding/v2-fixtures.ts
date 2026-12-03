@@ -46,6 +46,11 @@ function key(over: Partial<CreateKeyRow> = {}): CreateKeyRow {
 		kind: 'platform',
 		...over
 	};
+	// The core's `backup` from the same signals, unless the fixture pinned it
+	// (an AirKeys key is backed up and says so by its provider's phrase).
+	if (!('backup' in over) && row.synced_known) {
+		row.backup = row.synced ? 'synced' : 'device_bound';
+	}
 	// The report decides, unless the fixture pinned a kind itself.
 	return 'kind' in over
 		? row
@@ -53,6 +58,23 @@ function key(over: Partial<CreateKeyRow> = {}): CreateKeyRow {
 				...row,
 				kind: reportedKind(row.authenticator_attachment, row.transports) ?? row.method
 			};
+}
+
+/**
+ * A passkey AirKeys made (spec 110, AirKeys PROTOCOL §9.3): to the page a
+ * security key that reports no transports, backed up, its AAGUID AirKeys'
+ * own — so the core names it and says it comes back from its phrase.
+ */
+function airkeysKey(over: Partial<CreateKeyRow> = {}): CreateKeyRow {
+	return key({
+		authenticator_attachment: 'cross-platform',
+		transports: '',
+		aaguid: '64f0777a-f0b6-4091-890c-dfa2058e27b6',
+		provider_name: 'AirKeys',
+		method: 'security_key',
+		backup: 'recovery_phrase',
+		...over
+	});
 }
 
 /** `vela_core::safe::MAX_MULTI_KEYS`. */
@@ -184,6 +206,38 @@ export const CREATE_FIXTURES: CreateFixture[] = [
 		})
 	},
 	{
+		code: 'K6',
+		label: 'Keys · one AirKeys key (its phrase restores it)',
+		view: view({
+			stage: 'add_keys',
+			name: 'Everyday wallet',
+			keys: [airkeysKey()],
+			can_add_key: true,
+			can_finish: true,
+			sole_key_note: 'onboarding.create.solePhraseKeyNote'
+		})
+	},
+	{
+		code: 'K7',
+		label: 'Keys · an old AirKeys key (flags 45: a plain security key)',
+		view: view({
+			stage: 'add_keys',
+			name: 'Everyday wallet',
+			keys: [
+				key({
+					authenticator_attachment: 'cross-platform',
+					transports: '',
+					aaguid: '',
+					provider_name: '',
+					method: 'security_key',
+					synced: false
+				})
+			],
+			can_add_key: true,
+			needs_second_key: true
+		})
+	},
+	{
 		code: 'K3',
 		label: 'Keys · three, mixed methods',
 		view: view({
@@ -276,6 +330,17 @@ export const CREATE_FIXTURES: CreateFixture[] = [
 			stage: 'created',
 			name: 'Everyday wallet',
 			keys: [key()],
+			address: '0x71C7A4E9b2F03D8cA51e7F6d92B4c8035E9A3F1c',
+			can_go_back: false
+		})
+	},
+	{
+		code: 'D3',
+		label: 'Done · one AirKeys key',
+		view: view({
+			stage: 'created',
+			name: 'Everyday wallet',
+			keys: [airkeysKey()],
 			address: '0x71C7A4E9b2F03D8cA51e7F6d92B4c8035E9A3F1c',
 			can_go_back: false
 		})

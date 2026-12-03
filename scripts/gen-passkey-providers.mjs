@@ -16,6 +16,11 @@
  * Output: `rust/crates/vela-core/src/passkey_catalog.rs` — one table for all
  * four clients, because the alternative is four drifting copies of a list of
  * brand names.
+ *
+ * Providers the dataset does not carry (AirKeys, spec 110) are NOT added here
+ * or to the JSON: they are a hand-kept list, `LOCAL_PROVIDERS` in
+ * `rust/crates/vela-core/src/passkey.rs`, looked up before this table, so a
+ * refresh of the dataset can neither lose them nor take their backup kind.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';

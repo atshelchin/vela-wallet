@@ -96,6 +96,33 @@ describe('the row model', () => {
 		expect(marked[0].pills[0]).toEqual({ text: m.keys.signsHere, tone: 'signs_here' });
 	});
 
+	// Spec 110: how a key is backed up is the core's `backup`, so an AirKeys
+	// key reads "Recoverable by phrase", not "Cloud-synced", though BS is set.
+	it('says a key its provider recovers from a phrase is just that', () => {
+		const [row] = deviceOnlyKeys(wallet())?.keys ?? [];
+		const said = (over: Partial<typeof row>) =>
+			walletKeysModel({ source: 'registry', chainId: 100, keys: [{ ...row, ...over }] }, COPIED, m)
+				.rows[0];
+		const airkeys = said({
+			synced: true,
+			backup: 'recovery_phrase',
+			aaguid: '64f0777a-f0b6-4091-890c-dfa2058e27b6',
+			provider_name: 'AirKeys',
+			method: 'security_key'
+		});
+		expect(m.keys.phrase).toBe('Recoverable by phrase');
+		expect(airkeys.pills.map((p) => p.text)).toEqual([m.keys.phrase]);
+		expect(airkeys.key.backup).toBe('recovery_phrase');
+		expect(said({ synced: true, backup: 'synced' }).pills.map((p) => p.text)).toEqual([
+			m.keys.synced
+		]);
+		expect(said({ synced: false, backup: 'device_bound' }).pills.map((p) => p.text)).toEqual([
+			m.keys.notSynced
+		]);
+		expect(said({ synced: null, backup: null }).pills).toEqual([]);
+		expect(resolveSettingsMessages('zh').keys.phrase).toBe('可用助记词恢复');
+	});
+
 	it('draws no such pill for a legacy record', async () => {
 		const model = walletKeysModel(await readWalletKeys(wallet()), COPIED, m);
 		const tones = model.rows.flatMap((row) => row.pills.map((p) => p.tone));
@@ -151,11 +178,13 @@ describe('before any chain is asked', () => {
 			model.rows[index].pillRoom.map((set) => set.map((pill) => pill.text));
 		expect(room(0)).toEqual([
 			[m.keys.userVerified, m.keys.synced],
-			[m.keys.userVerified, m.keys.notSynced]
+			[m.keys.userVerified, m.keys.notSynced],
+			[m.keys.userVerified, m.keys.phrase]
 		]);
 		expect(room(1)).toEqual([
 			[m.keys.signsHere, m.keys.userVerified, m.keys.synced],
-			[m.keys.signsHere, m.keys.userVerified, m.keys.notSynced]
+			[m.keys.signsHere, m.keys.userVerified, m.keys.notSynced],
+			[m.keys.signsHere, m.keys.userVerified, m.keys.phrase]
 		]);
 		// …and keeps it once answered, whatever the answer could vouch for.
 		const answered = walletKeysModel(
@@ -166,9 +195,9 @@ describe('before any chain is asked', () => {
 		expect(answered.asking).toBe(false);
 		expect(answered.rows.map((row) => row.pills)).toEqual([[], [], []]);
 		expect(answered.rows.map((row) => row.pillRoom.map((set) => set.length))).toEqual([
-			[2, 2],
-			[2, 2],
-			[2, 2]
+			[2, 2, 2],
+			[2, 2, 2],
+			[2, 2, 2]
 		]);
 		// A key nobody named is "Key n", after the registry as before it.
 		const unnamed = wallet();

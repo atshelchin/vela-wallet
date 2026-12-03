@@ -11,6 +11,7 @@
  * blank status line in production.
  */
 
+import type { KeyBackup } from '../generated/KeyBackup';
 import type { KeyMethod } from '../generated/KeyMethod';
 import { SELECTOR_UNRESPONSIVE, SITE_ACCESS_WITHHELD } from './passkey';
 import type { PromptKind } from '../generated/PromptKind';
@@ -181,13 +182,24 @@ export function providerLineFor(kind: KeyMethod): string {
  * somebody their wallet is backed up on the strength of a guess.
  */
 export function keyBadge(
-	key: { synced: boolean; synced_known: boolean },
+	key: { synced: boolean; synced_known: boolean; backup?: KeyBackup | null },
 	t: Translate
-): { text: string; tone: 'synced' | 'local' } | undefined {
+): { text: string; tone: 'synced' | 'local' | 'phrase' } | undefined {
 	if (!key.synced_known) return undefined;
-	return key.synced
-		? { text: t('onboarding.create.keySyncedBadge'), tone: 'synced' }
-		: { text: t('onboarding.create.keyDeviceOnlyBadge'), tone: 'local' };
+	// Spec 110: HOW a backed-up key is backed up is the core's answer
+	// (`CreateKeyRow.backup`) — a synced passkey, or one its provider computes
+	// again from a recovery phrase (AirKeys). `synced` alone cannot tell the
+	// two apart; it is only read for a row from a core that predates `backup`.
+	switch (key.backup ?? (key.synced ? 'synced' : 'device_bound')) {
+		case 'synced':
+			return { text: t('onboarding.create.keySyncedBadge'), tone: 'synced' };
+		case 'recovery_phrase':
+			// Neutral, like "Device-bound": the words say how the key comes
+			// back, and only the person knows whether the phrase was kept.
+			return { text: t('onboarding.create.keyPhraseBadge'), tone: 'phrase' };
+		case 'device_bound':
+			return { text: t('onboarding.create.keyDeviceOnlyBadge'), tone: 'local' };
+	}
 }
 
 export type PromptCopy = {

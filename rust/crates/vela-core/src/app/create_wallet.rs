@@ -478,6 +478,16 @@ pub struct CreateKeyRow {
     /// failing open. The gate keeps failing open; a row with no answer draws no
     /// badge instead of a green "Cloud-synced" nobody verified (issue #207).
     pub synced_known: bool,
+    /// How this key survives a lost device, as its attestation says — the
+    /// row's one badge ([`crate::passkey::KeyBackup`]): cloud-synced,
+    /// device-bound, or recoverable by its provider's recovery phrase. `None`
+    /// exactly when [`Self::synced_known`] is `false`: nobody can vouch for an
+    /// answer, and no badge is drawn. The shells draw the words from this
+    /// field ([`crate::passkey::KeyBackup::badge_key`]), never from
+    /// [`Self::synced`], which is the gate's.
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<crate::passkey::KeyBackup>,
     /// The authenticator model's AAGUID as a canonical uuid, or empty when
     /// absent/all-zero. Shells pass it back to the core for the provider's
     /// mark (`passkey_provider_png` / `passkeyProviderIconDataUri`).
@@ -598,6 +608,16 @@ pub struct CreateView {
     /// make the wallet unrecoverable, so finishing requires a second key.
     /// Drives the friendly hint under the key list.
     pub needs_second_key: bool,
+    /// The one sentence the key list carries when the wallet's ONLY key is
+    /// backed up by its provider's recovery phrase (spec 110, "The other way
+    /// to use AirKeys"): the corpus key
+    /// [`crate::passkey::SOLE_PHRASE_KEY_NOTE`], its `{{provider}}` the
+    /// key's [`CreateKeyRow::provider_name`]. `None` otherwise. It blocks
+    /// nothing: such a key says it is backed up, so the second-key gate is
+    /// already open; this says what that rests on.
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sole_key_note: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -763,6 +783,7 @@ impl App for CreateWallet {
                         synced,
                         synced_known: crate::passkey::attestation_backed_up(&draft.attestation_hex)
                             .is_some(),
+                        backup: crate::passkey::key_backup(&draft.attestation_hex),
                         aaguid,
                         provider_name,
                         // The report; the person's tap only when the
@@ -801,6 +822,7 @@ impl App for CreateWallet {
                 && model.drafts.iter().all(|draft| draft.proof.is_some())
                 && !needs_second_key(&model.drafts),
             needs_second_key: needs_second_key(&model.drafts),
+            sole_key_note: sole_key_note(&model.drafts).map(str::to_owned),
         }
     }
 }
@@ -989,6 +1011,18 @@ impl Draft {
 /// failure; a synced sole key never trips this.
 fn needs_second_key(drafts: &[Draft]) -> bool {
     drafts.len() == 1 && !drafts[0].synced()
+}
+
+/// [`CreateView::sole_key_note`]: the wallet's only key is backed up by its
+/// provider's recovery phrase. The gate above is not consulted and not
+/// changed — such a key already says it is backed up.
+fn sole_key_note(drafts: &[Draft]) -> Option<&'static str> {
+    match drafts {
+        [only] => (crate::passkey::key_backup(&only.attestation_hex)
+            == Some(crate::passkey::KeyBackup::RecoveryPhrase))
+        .then_some(crate::passkey::SOLE_PHRASE_KEY_NOTE),
+        _ => None,
+    }
 }
 
 /// Kick off one draft's creation-time membership confirmation.

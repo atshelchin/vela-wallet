@@ -144,6 +144,8 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.keySyncedBadge',
 	'onboarding.create.keyDeviceOnlyBadge',
 	'onboarding.create.keyHardwareBadge',
+	'onboarding.create.keyPhraseBadge',
+	'onboarding.create.solePhraseKeyNote',
 	'onboarding.create.providerPlatform',
 	'onboarding.create.providerGeneric',
 	'onboarding.create.providerSecurityKey',

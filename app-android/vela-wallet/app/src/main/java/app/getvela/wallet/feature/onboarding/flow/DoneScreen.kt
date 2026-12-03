@@ -52,6 +52,7 @@ import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.core.i18n.LocalVelaStrings
 import app.getvela.wallet.core.identicon.IdenticonImage
 import app.getvela.wallet.feature.onboarding.core.CreateKeyRow
+import app.getvela.wallet.feature.onboarding.core.KeyBackup
 import kotlinx.coroutines.delay
 
 /**
@@ -198,19 +199,19 @@ fun ColumnScope.DoneScreen(
                         )
                     }
                 }
-                Text(
-                    text = strings.t(
-                        if (key.synced) {
-                            I18nKeys.Create.KEY_SYNCED_BADGE
-                        } else {
-                            I18nKeys.Create.KEY_DEVICE_ONLY_BADGE
-                        },
-                    ),
-                    color = if (key.synced) colors.successBase else colors.fgMuted,
-                    fontFamily = VelaFontFamily,
-                    fontWeight = VelaFontWeight.medium,
-                    fontSize = VelaTextSize.xs,
-                )
+                // Spec 110: three answers — a synced passkey (green), a
+                // device-bound one, or one its provider's recovery phrase
+                // restores (AirKeys); both of the latter neutral. None when
+                // nobody can vouch for it.
+                key.shownBackup?.let { backup ->
+                    Text(
+                        text = strings.t(backup.badgeKey),
+                        color = if (backup == KeyBackup.Synced) colors.successBase else colors.fgMuted,
+                        fontFamily = VelaFontFamily,
+                        fontWeight = VelaFontWeight.medium,
+                        fontSize = VelaTextSize.xs,
+                    )
+                }
             }
         }
 

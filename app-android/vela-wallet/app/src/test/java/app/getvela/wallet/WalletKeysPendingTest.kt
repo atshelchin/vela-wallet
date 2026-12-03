@@ -3,6 +3,7 @@ package app.getvela.wallet
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.i18n.VelaStrings
 import app.getvela.wallet.feature.onboarding.core.CreateKeyRow
+import app.getvela.wallet.feature.onboarding.core.KeyBackup
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
 import app.getvela.wallet.feature.settings.RowTrailing
 import app.getvela.wallet.feature.settings.SettingsFixtures
@@ -188,6 +189,27 @@ class WalletKeysPendingTest {
         assertTrue(answered.rows.all { it.details.isNotEmpty() })
     }
 
+    /**
+     * Spec 110: how a backed-up key is backed up is the core's `backup`. An
+     * AirKeys key is backed up (BS) and says "Recoverable by phrase", not
+     * "Cloud-synced"; a row from a core without `backup` keeps its two words.
+     */
+    @Test
+    fun `a key its provider recovers from a phrase says so`() {
+        fun row(synced: Boolean?, backup: KeyBackup?) = WalletKeys.Row(
+            key = CreateKeyRow("", "cross-platform", "", true, synced ?: true, "64f0777a-f0b6-4091-890c-dfa2058e27b6", "AirKeys", KeyMethod.SecurityKey, syncedKnown = synced != null, backup = backup),
+            synced = synced,
+            publicKeyHex = keyA,
+        )
+        fun pills(row: WalletKeys.Row) = SettingsLive.withWalletKeys(model, WalletKeys.Result(WalletKeys.Source.Registry, listOf(row)), null, strings).keys!!.rows.single().pills.map { it.text }
+        assertEquals(listOf("Recoverable by phrase"), pills(row(true, KeyBackup.RecoveryPhrase)))
+        assertEquals(listOf("Cloud-synced"), pills(row(true, KeyBackup.Synced)))
+        assertEquals(listOf("Device-bound"), pills(row(false, KeyBackup.DeviceBound)))
+        assertEquals(listOf("Cloud-synced"), pills(row(true, null)))
+        assertEquals(listOf("Device-bound"), pills(row(false, null)))
+        assertEquals(emptyList<String>(), pills(row(null, null)))
+    }
+
     @Test
     fun `a registry that never answers leaves the same rows, and says so in the room kept for it`() {
         val own = keys.deviceOnly(record, "cred-b")
@@ -218,7 +240,10 @@ class WalletKeysPendingTest {
         val answered = SettingsLive.withWalletKeys(model, registry(), null, strings, device = own).keys!!
 
         // The fullest sets of badges the registry can vouch for on one key.
-        assertEquals(listOf(listOf("Verify to use", "Cloud-synced"), listOf("Verify to use", "Device-bound")), asking.badgeRoom)
+        assertEquals(
+            listOf(listOf("Verify to use", "Cloud-synced"), listOf("Verify to use", "Device-bound"), listOf("Verify to use", "Recoverable by phrase")),
+            asking.badgeRoom,
+        )
         // Every line a holder can read when the catalog names no vault, and a vault's name.
         assertEquals(kinds + SettingsLive.KEY_VAULT_ROOM, asking.holderRoom)
         // The same rooms before and after: that is what keeps a row one height.

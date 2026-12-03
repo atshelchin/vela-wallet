@@ -58,7 +58,8 @@ enum FlowFixtures {
         addMethods: [KeyMethod] = KeyMethod.allCases,
         signingDomain: String = "getvela.app",
         signingPage: String? = nil,
-        canChoosePage: Bool = false
+        canChoosePage: Bool = false,
+        soleKeyNote: String? = nil
     ) -> CreateView {
         // What the core sends for this many keys (issue #475, `add_heading_key`,
         // `methods_pinned` and — PR 3 note 22 — `key_count_shown` in
@@ -91,7 +92,28 @@ enum FlowFixtures {
             canChoosePage: canChoosePage,
             addHeadingKey: heading,
             methodsPinned: keys.isEmpty && canAddKey,
-            keyCountShown: !keys.isEmpty
+            keyCountShown: !keys.isEmpty,
+            soleKeyNote: soleKeyNote
+        )
+    }
+
+    /// Spec 110: a passkey AirKeys made — to the page a security key that
+    /// reports no transports, backed up, named by AirKeys' AAGUID, and backed
+    /// up by its recovery phrase (the core's `backup`). The catalog ships no
+    /// mark for it, so the row draws the security-key artwork.
+    static func airkeysKey(_ name: String) -> CreateKeyRow {
+        CreateKeyRow(
+            name: name,
+            authenticatorAttachment: "cross-platform",
+            transports: "",
+            confirmed: true,
+            synced: true,
+            syncedKnown: true,
+            aaguid: "64f0777a-f0b6-4091-890c-dfa2058e27b6",
+            providerName: "AirKeys",
+            method: .securityKey,
+            kind: .securityKey,
+            backup: .recoveryPhrase
         )
     }
 
@@ -115,7 +137,8 @@ enum FlowFixtures {
             aaguid: platformKey ? "fbfc3007-154e-4ecc-8c0b-6e020557d7bd" : "",
             providerName: platformKey ? "Apple Passwords" : "",
             method: method,
-            kind: method
+            kind: method,
+            backup: synced ? .synced : .deviceBound
         )
     }
 
@@ -163,6 +186,14 @@ enum FlowFixtures {
             keys: [key("Everyday wallet", synced: false)],
             needsSecondKey: true
         ))
+        // Spec 110: one AirKeys key is enough — its phrase restores it, and
+        // the list says so in one sentence.
+        flow("keys · one AirKeys key", base(
+            stage: .addKeys,
+            keys: [airkeysKey("Everyday wallet")],
+            canFinish: true,
+            soleKeyNote: I18nKeys.Create.solePhraseKeyNote
+        ))
         flow("keys · two, ready", base(
             stage: .addKeys,
             keys: [key("Everyday wallet", synced: false), key("Key 2")],
@@ -208,6 +239,11 @@ enum FlowFixtures {
             stage: .syncFailed,
             keys: [key("Everyday wallet")],
             syncErrorDetail: "Register failed: 503 · p256-index-v2.getvela.app"
+        ))
+        flow("done · one AirKeys key", base(
+            stage: .created,
+            keys: [airkeysKey("Everyday wallet")],
+            address: fixtureAddress
         ))
         flow("done", base(
             stage: .created,

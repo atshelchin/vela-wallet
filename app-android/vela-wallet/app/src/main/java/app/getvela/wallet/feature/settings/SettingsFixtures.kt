@@ -1176,11 +1176,22 @@ object SettingsFixtures {
         }
     }
 
-    /** The SK boards' keys: one synced in a vault the catalog names, one bound to a security key. */
+    /**
+     * The SK boards' keys: one synced in a vault the catalog names, one bound
+     * to a security key, and (spec 110) one AirKeys made — backed up by its
+     * recovery phrase, which the row says instead of "Cloud-synced".
+     */
     private fun withKeys(model: SettingsScreenModel, state: SettingsScreenState, s: VelaStrings): SettingsScreenModel {
         val check = backupCheck(state) ?: return model
-        fun key(name: String, provider: String, method: KeyMethod, synced: Boolean, body: String) = WalletKeys.Row(
-            key = CreateKeyRow(name, "platform", "internal", true, synced, "", provider, method),
+        fun key(
+            name: String,
+            provider: String,
+            method: KeyMethod,
+            synced: Boolean,
+            body: String,
+            backup: app.getvela.wallet.feature.onboarding.core.KeyBackup? = null,
+        ) = WalletKeys.Row(
+            key = CreateKeyRow(name, "platform", "internal", true, synced, "", provider, method, backup = backup),
             synced = synced,
             publicKeyHex = "04" + body.repeat(64),
         )
@@ -1189,6 +1200,7 @@ object SettingsFixtures {
             listOf(
                 key(ACCOUNT_NAME, "Google Password Manager", KeyMethod.Platform, true, "3a"),
                 key("", "", KeyMethod.SecurityKey, false, "c5"),
+                key("", "AirKeys", KeyMethod.SecurityKey, true, "7e", app.getvela.wallet.feature.onboarding.core.KeyBackup.RecoveryPhrase),
             ),
         )
         return SettingsLive.withWalletKeys(model, keys, check, s)

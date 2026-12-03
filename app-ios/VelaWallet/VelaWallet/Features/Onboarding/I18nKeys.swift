@@ -78,6 +78,13 @@ enum I18nKeys {
         static let keyCount = "onboarding.create.keyCount"
         static let keySyncedBadge = "onboarding.create.keySyncedBadge"
         static let keyDeviceOnlyBadge = "onboarding.create.keyDeviceOnlyBadge"
+        /// Spec 110: a key its provider recovers from a recovery phrase
+        /// (AirKeys) — "Recoverable by phrase".
+        static let keyPhraseBadge = "onboarding.create.keyPhraseBadge"
+        /// Spec 110: the key list's one sentence when such a key is the
+        /// wallet's only one; `{{provider}}`. The core names it
+        /// (`CreateView.sole_key_note`); listed so the parity gate sees it.
+        static let solePhraseKeyNote = "onboarding.create.solePhraseKeyNote"
         static let keyLimitReached = "onboarding.create.keyLimitReached"
         static let needSecondKeyHint = "onboarding.create.needSecondKeyHint"
         /// The heading over the three places while there is no key yet
@@ -342,7 +349,8 @@ enum I18nKeys {
         Create.keysTitle, Create.keysTitleBlocked, Create.keysSubtitle,
         Create.keysSubtitleBlocked, Create.keysSubtitleFull, Create.keysLabel,
         Create.keysHint, Create.keyCount, Create.keySyncedBadge,
-        Create.keyDeviceOnlyBadge, Create.keyLimitReached, Create.needSecondKeyHint,
+        Create.keyDeviceOnlyBadge, Create.keyPhraseBadge, Create.solePhraseKeyNote,
+        Create.keyLimitReached, Create.needSecondKeyHint,
         Create.keyPlaceHeading, Create.addSecondKeyBtn, Create.confirmKeyBtn,
         Create.removeKeyBtn, Create.addMethodLabel,
         Create.methodPlatformTitle, Create.methodPlatformBody,
@@ -460,6 +468,7 @@ enum I18nKeys {
         static let keysNotSynced = "settingsModals.keys.notSynced"
         static let keysFromDevice = "settingsModals.keys.fromDevice"
         static let keysSynced = "onboarding.create.keySyncedBadge"
+        static let keysPhrase = "onboarding.create.keyPhraseBadge"
         static let keysPublicKey = "settingsModals.keys.publicKey"
         static let keysCredential = "settingsModals.keys.credential"
         static let keysTransport = "settingsModals.keys.transport"

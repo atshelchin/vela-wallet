@@ -540,7 +540,7 @@ mod tests {
     /// Var-bearing keys (`{{seconds}}` …) resolve with the placeholder left in
     /// place under default options — still a non-echo, non-empty value, which
     /// is all this sweep asserts about them.
-    const FLOW_KEYS: [&str; 120] = [
+    const FLOW_KEYS: [&str; 122] = [
         "common.cancel",
         "onboarding.create.keyUnreadableTitle",
         "onboarding.create.keyUnreadableBody",
@@ -604,6 +604,9 @@ mod tests {
         // PR 3 note 17: the zero-key heading says what its rows are.
         "onboarding.create.keyPlaceHeading",
         "onboarding.create.keySyncedBadge",
+        // Spec 110: a key its provider recovers from a recovery phrase.
+        "onboarding.create.keyPhraseBadge",
+        "onboarding.create.solePhraseKeyNote",
         "onboarding.create.keysHint",
         "onboarding.create.keysLabel",
         "onboarding.create.keysSubtitle",

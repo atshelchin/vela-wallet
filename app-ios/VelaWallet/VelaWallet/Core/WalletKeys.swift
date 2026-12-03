@@ -204,7 +204,10 @@ final class WalletKeys {
                     aaguid: text("aaguid"),
                     providerName: text("provider_name"),
                     method: KeyMethod(rawValue: text("method")) ?? .platform,
-                    kind: KeyMethod(rawValue: text("method")) ?? .platform
+                    kind: KeyMethod(rawValue: text("method")) ?? .platform,
+                    // Spec 110: how it is backed up — a sync, or its
+                    // provider's recovery phrase (AirKeys). `null`: unknown.
+                    backup: (key["backup"] as? String).map { KeyBackup(rawValue: $0) ?? .unknown }
                 ),
                 synced: synced,
                 publicKeyHex: text("public_key_hex"),

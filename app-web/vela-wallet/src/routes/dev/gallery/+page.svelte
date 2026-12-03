@@ -210,6 +210,7 @@
 					methodsPinned={view.methods_pinned}
 					signingDomain={view.signing_domain}
 					signingPage={view.signing_page ?? null}
+					soleKeyNote={view.sole_key_note ?? null}
 					{strings}
 					onAddKey={(m) => log(`add_key ${m}`)}
 					onConfirmKey={(i) => log(`confirm_key ${i}`)}

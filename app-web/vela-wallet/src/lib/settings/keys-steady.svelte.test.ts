@@ -61,6 +61,7 @@ function blockWords(corpus: unknown): SettingsMessages {
 			keyN: k('settingsModals.keys.keyN'),
 			synced: k('onboarding.create.keySyncedBadge'),
 			notSynced: k('settingsModals.keys.notSynced'),
+			phrase: k('onboarding.create.keyPhraseBadge'),
 			fromDevice: k('settingsModals.keys.fromDevice'),
 			providerPlatform: k('onboarding.create.providerPlatform'),
 			providerGeneric: k('onboarding.create.providerGeneric'),

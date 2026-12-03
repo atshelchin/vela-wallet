@@ -98,4 +98,14 @@ name_bytes: number, name_limit: number,
  * make the wallet unrecoverable, so finishing requires a second key.
  * Drives the friendly hint under the key list.
  */
-needs_second_key: boolean, };
+needs_second_key: boolean, 
+/**
+ * The one sentence the key list carries when the wallet's ONLY key is
+ * backed up by its provider's recovery phrase (spec 110, "The other way
+ * to use AirKeys"): the corpus key
+ * [`crate::passkey::SOLE_PHRASE_KEY_NOTE`], its `{{provider}}` the
+ * key's [`CreateKeyRow::provider_name`]. `None` otherwise. It blocks
+ * nothing: such a key says it is backed up, so the second-key gate is
+ * already open; this says what that rests on.
+ */
+sole_key_note?: string, };

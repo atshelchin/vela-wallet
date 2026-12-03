@@ -58,6 +58,7 @@ import app.getvela.wallet.core.designsystem.tokens.VelaTextSize
 import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.core.i18n.LocalVelaStrings
 import app.getvela.wallet.feature.onboarding.core.CreateKeyRow
+import app.getvela.wallet.feature.onboarding.core.KeyBackup
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
 import app.getvela.wallet.feature.settings.components.SettingsDivider
 
@@ -104,6 +105,13 @@ fun ColumnScope.KeysScreen(
      */
     keyCountShown: Boolean,
     addMethods: List<KeyMethod> = KeyMethod.entries,
+    /**
+     * Spec 110 ("The other way to use AirKeys"): the core's
+     * `CreateView.sole_key_note` — the corpus key of the one sentence the
+     * list carries when the wallet's only key comes back from its provider's
+     * recovery phrase; `{{provider}}` is that key's provider. It blocks nothing.
+     */
+    soleKeyNote: String? = null,
     /**
      * Spec 102: the page chosen with "Use a trusted signing page" (its address,
      * whose keys it reaches, its integrity line) — `null` while the keys are
@@ -183,6 +191,38 @@ fun ColumnScope.KeysScreen(
                 Spacer(modifier = Modifier.size(VelaSpacing.md))
                 Text(
                     text = strings.t(I18nKeys.Create.NEED_SECOND_KEY_HINT),
+                    color = colors.fgBase,
+                    fontFamily = VelaFontFamily,
+                    fontSize = VelaTextSize.base,
+                    lineHeight = VelaLeading.normal * VelaTextSize.base,
+                )
+            }
+        }
+
+        val note = soleKeyNote?.takeIf { keys.size == 1 }
+        if (note != null) {
+            // In the place the sole-key hint takes, and in its shape, but not
+            // a warning: one key is enough here. What it rests on — the phrase
+            // being kept — is the one thing to say.
+            Spacer(modifier = Modifier.height(VelaSpacing.xl))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(VelaRadius.lg))
+                    .background(colors.bgSunken)
+                    .padding(VelaSpacing.lg)
+                    .testTag("create-sole-key-note"),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = VelaIcons.Info,
+                    contentDescription = null,
+                    tint = colors.fgMuted,
+                    modifier = Modifier.size(VelaIconSize.base),
+                )
+                Spacer(modifier = Modifier.size(VelaSpacing.md))
+                Text(
+                    text = strings.t(note, mapOf("provider" to keys[0].providerName)),
                     color = colors.fgBase,
                     fontFamily = VelaFontFamily,
                     fontSize = VelaTextSize.base,
@@ -363,7 +403,7 @@ private fun KeyRow(
         // its membership has no status to show yet, so the retry TAKES that slot
         // rather than crowding in beside it.
         if (key.confirmed) {
-            KeyBadge(synced = key.synced)
+            key.shownBackup?.let { KeyBadge(it) }
         } else {
             Text(
                 text = strings.t(I18nKeys.Create.CONFIRM_KEY_BTN),
@@ -395,12 +435,13 @@ private fun KeyRow(
 }
 
 @Composable
-private fun KeyBadge(synced: Boolean) {
+private fun KeyBadge(backup: KeyBackup) {
     val strings = LocalVelaStrings.current
     val colors = VelaTheme.colors
-    val text = strings.t(
-        if (synced) I18nKeys.Create.KEY_SYNCED_BADGE else I18nKeys.Create.KEY_DEVICE_ONLY_BADGE,
-    )
+    // Green only for a synced passkey. "Recoverable by phrase" is neutral, like
+    // "Device-bound": it says how the key comes back, not that it is safe.
+    val synced = backup == KeyBackup.Synced
+    val text = strings.t(backup.badgeKey)
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(VelaRadius.full))

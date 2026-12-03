@@ -948,6 +948,8 @@
    "keyHardwareBadge": "Phần cứng",
    "keyLimitReached": "Đã đủ 7 khoá",
    "keySyncedBadge": "Đồng bộ đám mây",
+   "keyPhraseBadge": "Khôi phục bằng cụm từ",
+   "solePhraseKeyNote": "Khóa này được khôi phục từ cụm từ khôi phục {{provider}}, hãy giữ cụm từ đó an toàn.",
    "keyUnreadableBody": "Khoá bảo mật đã cắm, nhưng máy tính này không cho ví đọc nó. Đây là thiết lập quyền chứ không phải khoá bị hỏng — trên Linux, hãy cài bộ quy tắc udev FIDO của bản phân phối (libu2f-udev, hoặc systemd 252 trở lên vốn tự thiết lập), rồi rút khoá ra và cắm lại.",
    "keyUnreadableTitle": "Không mở được khoá bảo mật của bạn",
    "keysHint": "Địa chỉ ví do bộ khoá này quyết định — tạo xong không thêm bớt được.",

@@ -527,6 +527,8 @@ pub struct KeyRowWords {
     pub user_verified: SharedString,
     pub synced: SharedString,
     pub not_synced: SharedString,
+    /// "Recoverable by phrase" (spec 110).
+    pub phrase: SharedString,
     pub signs_here: SharedString,
 }
 
@@ -543,6 +545,7 @@ impl KeyRowWords {
             user_verified: s.keys_user_verified.clone(),
             synced: s.keys_synced.clone(),
             not_synced: s.keys_not_synced.clone(),
+            phrase: s.keys_phrase.clone(),
             signs_here: s.keys_signs_here.clone(),
         }
     }
@@ -635,7 +638,11 @@ pub fn key_row(
         .then(|| SharedString::from(format!("{}…{}", &body[..4], &body[body.len() - 4..])));
     // What each pill a registry may vouch for can come to say.
     let verified_slot: PillSlot = vec![words.user_verified.clone()];
-    let sync_slot: PillSlot = vec![words.synced.clone(), words.not_synced.clone()];
+    let sync_slot: PillSlot = vec![
+        words.synced.clone(),
+        words.not_synced.clone(),
+        words.phrase.clone(),
+    ];
     let sign_in = key.signs_here.then(|| words.signs_here.clone());
     let mut pills: Vec<KeyPill> = sign_in.iter().cloned().map(KeyPill::SignsHere).collect();
     if answered {
@@ -643,12 +650,28 @@ pub fn key_row(
         if key.user_verified == Some(true) {
             pills.push(KeyPill::Fact(words.user_verified.clone(), PillTone::Info));
         }
-        if let Some(is_synced) = key.synced {
-            pills.push(if is_synced {
-                KeyPill::Fact(words.synced.clone(), PillTone::Good)
-            } else {
-                KeyPill::Fact(words.not_synced.clone(), PillTone::Quiet)
-            });
+        // How the key survives a lost device is the core's `backup` (spec
+        // 110): a key its provider recovers from a recovery phrase (AirKeys)
+        // is backed up, and is not "Cloud-synced". Neutral, like
+        // device-bound: it says how the key comes back. A row from a core
+        // that predates `backup` is read off `synced`, as before.
+        use vela_core::passkey::KeyBackup;
+        let backup = key.backup.or(match key.synced {
+            Some(true) => Some(KeyBackup::Synced),
+            Some(false) => Some(KeyBackup::DeviceBound),
+            None => None,
+        });
+        match backup {
+            Some(KeyBackup::Synced) => {
+                pills.push(KeyPill::Fact(words.synced.clone(), PillTone::Good));
+            }
+            Some(KeyBackup::DeviceBound) => {
+                pills.push(KeyPill::Fact(words.not_synced.clone(), PillTone::Quiet));
+            }
+            Some(KeyBackup::RecoveryPhrase) => {
+                pills.push(KeyPill::Fact(words.phrase.clone(), PillTone::Quiet));
+            }
+            None => {}
         }
     } else {
         pills.push(KeyPill::Pending(verified_slot.clone()));
@@ -2735,7 +2758,14 @@ mod keys_tests {
                     );
                 }
                 let sync = row.room.last().cloned().unwrap_or_default();
-                assert_eq!(sync, vec![words.synced.clone(), words.not_synced.clone()]);
+                assert_eq!(
+                    sync,
+                    vec![
+                        words.synced.clone(),
+                        words.not_synced.clone(),
+                        words.phrase.clone()
+                    ]
+                );
             }
         }
         // In every language the app ships, too: three slots for the key that
@@ -2752,6 +2782,25 @@ mod keys_tests {
                 );
             }
         }
+    }
+
+    /// Spec 110: the third answered key is an AirKeys one — named, and
+    /// "Recoverable by phrase", never "Cloud-synced", in a neutral pill.
+    #[test]
+    fn an_airkeys_row_says_its_phrase_recovers_it() {
+        let words = words();
+        let (_, landed) = rows(KeysPin::Answered(3));
+        let airkeys = &landed[2];
+        assert_eq!(
+            airkeys.pills.last(),
+            Some(&KeyPill::Fact(words.phrase.clone(), PillTone::Quiet))
+        );
+        assert!(
+            !airkeys
+                .pills
+                .contains(&KeyPill::Fact(words.synced.clone(), PillTone::Good))
+        );
+        assert_eq!(words.phrase.as_ref(), "Recoverable by phrase");
     }
 
     /// No chain answered: the rows stay as this device's record gives them
@@ -2831,6 +2880,7 @@ mod keys_tests {
             user_verified: SharedString::from("Verify to use"),
             synced: SharedString::from("Cloud-synced"),
             not_synced: SharedString::from("Device-bound"),
+            phrase: SharedString::from("Recoverable by phrase"),
             signs_here: SharedString::from("Signed in"),
         };
         let names: Vec<String> = rows

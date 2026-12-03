@@ -158,6 +158,10 @@ class WalletKeys(
                     aaguid = key.optString("aaguid"),
                     providerName = key.optString("provider_name"),
                     method = KeyMethod.entries.firstOrNull { it.wire == key.optString("method") } ?: KeyMethod.Platform,
+                    syncedKnown = synced != null,
+                    // Spec 110: how a backed-up key is backed up — a sync, or
+                    // its provider's recovery phrase (AirKeys).
+                    backup = if (key.isNull("backup")) null else app.getvela.wallet.feature.onboarding.core.KeyBackup.ofOrNull(key.optString("backup")),
                 ),
                 synced = synced,
                 publicKeyHex = key.optString("public_key_hex"),

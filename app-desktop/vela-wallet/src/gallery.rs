@@ -806,6 +806,7 @@ fn base_view() -> CreateView {
         can_add_key: true,
         can_finish: false,
         needs_second_key: false,
+        sole_key_note: None,
         // Spec 102: three places, always; the domain is Vela's until the
         // person picks their own page, which they may before the first key.
         signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
@@ -869,11 +870,38 @@ fn key(name: &str, method: KeyMethod, confirmed: bool, synced: bool) -> CreateKe
         confirmed,
         synced,
         synced_known: true,
+        backup: Some(if synced {
+            vela_core::passkey::KeyBackup::Synced
+        } else {
+            vela_core::passkey::KeyBackup::DeviceBound
+        }),
         aaguid: aaguid.to_owned(),
         provider_name: vela_core::passkey::provider_name(aaguid)
             .unwrap_or_default()
             .to_owned(),
         method,
+    }
+}
+
+/// A passkey AirKeys made: a security key to the page with no transports,
+/// backed up, its AAGUID AirKeys' own (spec 110). Everything but the name is
+/// what the core reads from such a key.
+fn airkeys_key(name: &str) -> CreateKeyRow {
+    let aaguid = "64f0777a-f0b6-4091-890c-dfa2058e27b6";
+    CreateKeyRow {
+        kind: KeyMethod::SecurityKey,
+        authenticator_attachment: "cross-platform".to_owned(),
+        transports: String::new(),
+        name: name.to_owned(),
+        confirmed: true,
+        synced: true,
+        synced_known: true,
+        backup: vela_core::passkey::key_backup(&format!("01{}5d0000", aaguid.replace('-', ""))),
+        aaguid: aaguid.to_owned(),
+        provider_name: vela_core::passkey::provider_name(aaguid)
+            .unwrap_or_default()
+            .to_owned(),
+        method: KeyMethod::SecurityKey,
     }
 }
 
@@ -934,6 +962,18 @@ fn entries() -> Vec<Entry> {
         view.can_go_back = true;
         view.keys = vec![key("Everyday wallet", KeyMethod::SecurityKey, true, false)];
         view.needs_second_key = true;
+        view
+    });
+    // Spec 110: a passkey AirKeys made, as the core reads its attestation
+    // (AirKeys PROTOCOL §9.3: flags 5d, its AAGUID): named, recoverable by
+    // its phrase, and enough alone — the note says what that rests on.
+    flow("keys · one AirKeys key", {
+        let mut view = base_view();
+        view.stage = CreateStage::AddKeys;
+        view.can_go_back = true;
+        view.keys = vec![airkeys_key("Everyday wallet")];
+        view.can_finish = true;
+        view.sole_key_note = Some(vela_core::passkey::SOLE_PHRASE_KEY_NOTE.to_owned());
         view
     });
     flow("keys · two, ready", {
@@ -1031,6 +1071,14 @@ fn entries() -> Vec<Entry> {
             key("Everyday wallet", KeyMethod::SecurityKey, true, true),
             key("Key 2", KeyMethod::SecurityKey, true, false),
         ];
+        view
+    });
+
+    flow("done · one AirKeys key", {
+        let mut view = base_view();
+        view.stage = CreateStage::Created;
+        view.address = Some(FIXTURE_ADDRESS.to_owned());
+        view.keys = vec![airkeys_key("Everyday wallet")];
         view
     });
 

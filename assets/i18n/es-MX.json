@@ -951,6 +951,8 @@
    "keyHardwareBadge": "Hardware",
    "keyLimitReached": "Límite de 7 alcanzado",
    "keySyncedBadge": "Sincronizada en la nube",
+   "keyPhraseBadge": "Recuperable con frase",
+   "solePhraseKeyNote": "Esta llave se restaura con su frase de recuperación de {{provider}}, así que guarda bien esa frase.",
    "keyUnreadableBody": "Hay una llave de seguridad conectada, pero esta computadora no deja que la cartera la lea. Es una configuración de permisos, no una falla de la llave: en Linux, instala las reglas udev de FIDO de tu distribución (libu2f-udev, o systemd 252 en adelante, que las configura solo) y vuelve a conectar la llave.",
    "keyUnreadableTitle": "No se puede abrir tu llave de seguridad",
    "keysHint": "La dirección de la billetera la decide este conjunto de llaves: después de crearla no se añade ni quita ninguna.",

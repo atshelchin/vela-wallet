@@ -147,6 +147,7 @@ fun CreateFlowScreen(
                 methodsPinned = view.methodsPinned,
                 keyCountShown = view.keyCountShown,
                 addMethods = view.addMethods,
+                soleKeyNote = view.soleKeyNote,
                 signingPage = chosenPage,
                 canChoosePage = view.canChoosePage,
                 onChooseOwnPage = {

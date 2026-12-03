@@ -670,6 +670,13 @@ export interface SigningMessages {
 		 * (`componentsUi.signing.notSentBody`, in `receipt.refusals`).
 		 */
 		notSentTitle: string;
+		/**
+		 * §28 (r18-8): `common.testBuild.productionWriteRefused` — the
+		 * submission was refused by this test build's guard before it left,
+		 * said in place of {@link failedHint}. Absent in fixtures that draw no
+		 * refusal: the corpus' English then.
+		 */
+		testBuildRefused?: string;
 	};
 	viewOnExplorer: string;
 	byteSize: string;

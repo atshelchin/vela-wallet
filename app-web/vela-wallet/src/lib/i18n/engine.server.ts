@@ -1730,7 +1730,9 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 			pageSigning: k('componentsUi.signing.trustedSignerWaiting'),
 			failedHint: k('send.txErrorGeneric'),
 			retry: k('send.txRetryBtn'),
-			notSentTitle: k('componentsUi.signing.notSentTitle')
+			notSentTitle: k('componentsUi.signing.notSentTitle'),
+			// §28 (r18-8): a submission this test build refused, said as that.
+			testBuildRefused: k('common.testBuild.productionWriteRefused')
 		},
 		viewOnExplorer: k('componentsUi.signing.viewOnExplorer'),
 		byteSize: k('componentsUi.signing.byteSize'),

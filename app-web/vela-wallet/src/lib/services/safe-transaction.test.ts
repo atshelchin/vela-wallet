@@ -632,6 +632,35 @@ describe('submitting a signed op (spec 082 RA1, RA5)', () => {
 		expect((error as Error).message).not.toMatch(/endpoints failed/);
 	});
 
+	// §28 (r18-8): this test build's guard refused the submission before it
+	// left (the pool's fact). Still "not sent" with the fixed detail — the
+	// classification is the core's — and the reason goes with it.
+	test('refused by this test build → not sent, and it says the guard refused it', async () => {
+		relay(() => {
+			throw new PoolFailedError('All bundler endpoints failed for chain 100', {
+				maybeDelivered: false,
+				rateLimited: false,
+				productionWriteRefused: true
+			});
+		});
+		const error = await submitSigned(op(), CHAIN, SAFE).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(UserOpNotSentError);
+		expect((error as UserOpNotSentError).rejection).toBeNull();
+		expect((error as Error).message).toBe(userOpNotSentDetail());
+		expect((error as UserOpNotSentError).productionWriteRefused).toBe(true);
+	});
+
+	test('nothing left for any other reason → not sent, and no guard is named', async () => {
+		relay(() => {
+			throw new PoolFailedError('All bundler endpoints failed for chain 100', {
+				maybeDelivered: false,
+				rateLimited: false
+			});
+		});
+		const error = await submitSigned(op(), CHAIN, SAFE).catch((e: unknown) => e);
+		expect((error as UserOpNotSentError).productionWriteRefused).toBe(false);
+	});
+
 	test('a relay refusal → not sent, in the relay’s words', async () => {
 		relay(() => ({
 			jsonrpc: '2.0',

@@ -102,7 +102,8 @@ vi.mock('#lib/services/safe-transaction.ts', () => ({
 	UserOpNotSentError: class extends Error {
 		constructor(
 			readonly rejection: unknown,
-			message: string
+			message: string,
+			readonly productionWriteRefused = false
 		) {
 			super(message);
 		}
@@ -688,6 +689,42 @@ describe('the wallet’s own Send writes ahead (spec 082 RJ1)', () => {
 			type: 'submit_failed',
 			failure: { type: 'expired' }
 		});
+	});
+
+	/**
+	 * §28 (r18-8): this test build's guard refused the submission before it
+	 * left. Classified as before — a "not sent" no relay refused is `other` —
+	 * and the executor keeps the reason for the confirm to say, until the
+	 * next submit.
+	 */
+	it('a submit this test build refused stays `other`, and the reason is kept for the confirm', async () => {
+		const { UserOpNotSentError } = await import('#lib/services/safe-transaction.ts');
+		const executor = createSendExecutor(ports({ credentialId: () => 'cred-1' }), {
+			dispatch: () => {}
+		});
+		expect(executor.productionWriteRefused()).toBe(false);
+		vi.mocked(sendBatchCalls).mockRejectedValueOnce(
+			new UserOpNotSentError(null, 'relay unreachable; nothing was sent', true)
+		);
+		await expect(executor.execute(submit)).resolves.toMatchObject({
+			type: 'submit_failed',
+			failure: { type: 'other' }
+		});
+		expect(executor.productionWriteRefused()).toBe(true);
+		// The guard's own throw, reaching the executor unwrapped, is the same.
+		const { ProductionWriteRefused } = await import('#lib/services/production-guard.ts');
+		vi.mocked(sendBatchCalls).mockRejectedValueOnce(new ProductionWriteRefused('relay.example'));
+		await expect(executor.execute(submit)).resolves.toMatchObject({
+			type: 'submit_failed',
+			failure: { type: 'other' }
+		});
+		expect(executor.productionWriteRefused()).toBe(true);
+		// A "not sent" for any other reason is not the guard's.
+		vi.mocked(sendBatchCalls).mockRejectedValueOnce(
+			new UserOpNotSentError(null, 'relay unreachable; nothing was sent')
+		);
+		await executor.execute(submit);
+		expect(executor.productionWriteRefused()).toBe(false);
 	});
 
 	it('a spent nonce fails as nonce_used', async () => {

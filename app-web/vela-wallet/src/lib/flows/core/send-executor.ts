@@ -98,6 +98,7 @@ import {
 } from '#lib/services/rpc-pool.ts';
 import { TimeoutError } from '#lib/services/net.ts';
 import { WriteAheadTimeoutError } from '#lib/signing/core/sign-types.ts';
+import { refusedByThisBuild } from '#lib/services/production-guard.ts';
 import type { LocalTransaction } from '#lib/services/transactions-model.ts';
 import { resolveTokenMetadata } from '#lib/services/token-metadata.ts';
 import { serializeAssetSim, simulateAssetChanges } from '#lib/services/sim/tx-simulation.ts';
@@ -231,6 +232,16 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 	 * that, nothing proposed.
 	 */
 	let proposing: AbortController | null = null;
+
+	/**
+	 * §28 (r18-8): the last submit failed because this test build's guard
+	 * refused it before it left. The core's classification is untouched (a
+	 * "not sent" with no refusal: `other`, the confirm's generic line); this is
+	 * the shell's reason beside it, which the confirm says in place of that
+	 * line (`SendLiveInputs.productionWriteRefused`). Set by every submit
+	 * failure, cleared by every submit.
+	 */
+	let refusedByThisBuild = false;
 
 	/**
 	 * The write-ahead waiting for the core's `ClearToPost` (spec 082 RJ1), by
@@ -523,6 +534,7 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 			}
 
 			case 'submit_user_op': {
+				refusedByThisBuild = false;
 				// Round 3 (send-15): one send at a time from this account on this
 				// network across the browser's tabs — around nonce read → sign →
 				// submit, and on until that operation is no longer in flight, so
@@ -950,6 +962,7 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 	function classifySubmit(
 		error: unknown
 	): Extract<SendShellResult, { type: 'submit_failed' }>['failure'] {
+		refusedByThisBuild = productionWriteRefused(error);
 		const err = error as { code?: unknown; message?: string } | null | undefined;
 		if (error instanceof PasskeyError && error.kind === 'cancelled') {
 			// The confirm says which (send-11): closed, or out of time.
@@ -1079,5 +1092,19 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 		proposing = null;
 	}
 
-	return { execute, toFailure, dispose };
+	return {
+		execute,
+		toFailure,
+		dispose,
+		/** §28: did this test build's guard refuse the last submit (`refusedByThisBuild`)? */
+		productionWriteRefused: () => refusedByThisBuild
+	};
+}
+
+/**
+ * §28 (r18-8): a submit that never left because this test build's guard
+ * refused it — its own throw, or a "not sent" the submission carried it in.
+ */
+export function productionWriteRefused(error: unknown): boolean {
+	return refusedByThisBuild(error instanceof BeforePasskeyError ? error.cause : error);
 }

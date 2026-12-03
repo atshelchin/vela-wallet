@@ -1641,6 +1641,14 @@
 		if (stopped && untrack(() => signThisWindowHeld())) releaseSignThisWindow();
 	});
 
+	/**
+	 * §28 (r18-8): this test build's guard refused the last submit — read with
+	 * the view that says it failed (the session holds it before that view).
+	 */
+	function sendRefusedByThisBuild(): boolean {
+		return sendSession?.productionWriteRefused() === true;
+	}
+
 	const sendInputs = $derived(
 		sendView && identity
 			? {
@@ -1664,6 +1672,7 @@
 					recoveryOn: sendInRecovery,
 					signThisBack: sendInRecovery && signThisBack(),
 					accountNotHere: sendView.tx_error != null && notHere(identity.address),
+					productionWriteRefused: sendView.tx_error === 'generic' && sendRefusedByThisBuild(),
 					fee: feeInForce,
 					m: data.flowMessages,
 					draftedByAgent: transfers.agentReview(),

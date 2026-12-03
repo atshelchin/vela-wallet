@@ -54,6 +54,7 @@ import {
 } from '#lib/core/kernels.ts';
 import { rpcCall } from './rpc-adapter';
 import { maybeDeliveredOf, PoolFailedError } from './rpc-pool';
+import { refusedByThisBuild } from './production-guard';
 import type { OperationReview } from './sign-attest';
 import { assertChallengeSigned, attestedSafeOpHash } from './sign-attest';
 import { requestUserOpReceipt, USER_OP_RECEIPT_POLL_INTERVAL_MS } from './tx-reconciler';
@@ -3375,6 +3376,10 @@ async function submitUserOp(
 	// Round 3 (send-5): a server error's JSON-RPC `error` from the relay, the
 	// last one heard — handed to the tracker beside the nonce, never judged here.
 	let relayRefusal: string | null = null;
+	// §28: this test build's guard refused a POST of the submission before it
+	// left. Nothing is decided by it — the pool told the core `not_connected`
+	// and the core's verdict stands — but a "not sent" then says why.
+	let productionWriteRefused = false;
 	for (let attempt = 0; ; attempt++) {
 		// `[userOperation, entryPoint, tier?]` — the relay's wire since it learned
 		// about speed (`vela-relay-core/src/wire.rs`, `docs/fees.md` §2a). The
@@ -3440,6 +3445,7 @@ async function submitUserOp(
 				);
 			}
 			maybeDelivered ||= error instanceof PoolFailedError ? error.maybeDelivered : true;
+			productionWriteRefused ||= refusedByThisBuild(error);
 			if (error instanceof PoolFailedError && error.relayRefusal) {
 				relayRefusal = error.relayRefusal;
 			}
@@ -3495,7 +3501,9 @@ async function submitUserOp(
 								// hash is never this request's, nor is the relay's sentence
 								// carrying it.
 								userOpPreviousPendingDetail()
-							: relayMessage
+							: relayMessage,
+					// Only for a "not sent" no relay refused: the guard's, then.
+					productionWriteRefused && verdict.rejection === null
 				);
 		}
 	}
@@ -3588,7 +3596,14 @@ async function readSubmitBlock(chainId: number): Promise<number | null> {
 export class UserOpNotSentError extends Error {
 	constructor(
 		readonly rejection: RelayRejection | null,
-		message: string
+		message: string,
+		/**
+		 * §28 (r18-8): nothing was sent because this test build's guard
+		 * refused the submission before it left (`production-guard.ts`) — said
+		 * with `common.testBuild.productionWriteRefused`, never as the relay's
+		 * or the network's. It changes nothing else: still "not sent".
+		 */
+		readonly productionWriteRefused = false
 	) {
 		super(message);
 		this.name = 'UserOpNotSentError';

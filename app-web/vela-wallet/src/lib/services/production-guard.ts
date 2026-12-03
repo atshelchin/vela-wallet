@@ -73,6 +73,21 @@ export function isProductionWriteRefused(error: unknown): error is ProductionWri
 	);
 }
 
+/**
+ * r18-8 (§28): whether `error` says this test build refused the write it
+ * stands for — the refusal itself, or a failure that carries it as a fact
+ * (`productionWriteRefused: true`: the pool's `PoolFailedError`, a submit's
+ * `UserOpNotSentError`). Read by name, like {@link isProductionWriteRefused}.
+ */
+export function refusedByThisBuild(error: unknown): boolean {
+	return (
+		isProductionWriteRefused(error) ||
+		(typeof error === 'object' &&
+			error !== null &&
+			(error as { productionWriteRefused?: unknown }).productionWriteRefused === true)
+	);
+}
+
 /** Methods the core never counts as a write: no need to ask it. */
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 

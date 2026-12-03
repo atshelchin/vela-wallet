@@ -908,6 +908,29 @@ describe('the confirm screen, spec 110 D14', () => {
 		expect(plain.error?.text).not.toBe(m['componentsUi.signing.signthis.accountNotHere']);
 	});
 
+	/**
+	 * §28 (r18-8): a submit this test build's guard refused before it left.
+	 * The core's classification is unchanged (`generic`, with Try again); the
+	 * line says why, in the multisig and onboarding paths' sentence.
+	 */
+	it('refused by this test build: the test build’s sentence, and Try again stays', () => {
+		const failed = { ...send, tx_status: 'error' as const, tx_error: 'generic' as const };
+		const model = liveSendConfirm(confirmModel(), {
+			...inputs(failed),
+			productionWriteRefused: true
+		});
+		expect(model.error?.text).toBe(m['common.testBuild.productionWriteRefused']);
+		expect(model.error?.text).toMatch(/test build/);
+		expect(model.error?.retry).toBe(m['send.txRetryBtn']);
+		const plain = liveSendConfirm(confirmModel(), inputs(failed));
+		expect(plain.error?.text).toBe(m['send.txErrorGeneric']);
+		// Only a generic failure is the guard's to explain: another kind keeps its words.
+		const held = { ...send, tx_status: 'error' as const, tx_error: 'nonce_used' as const };
+		expect(
+			liveSendConfirm(confirmModel(), { ...inputs(held), productionWriteRefused: true }).error?.text
+		).toBe(m['componentsUi.signing.wentFirst']);
+	});
+
 	it('in Recovery mode: the wallet’s own confirm, said plainly as not SignThis; SignThis back said', () => {
 		const model = liveSendConfirm(confirmModel(), { ...inputs(send), recoveryOn: true });
 		expect(model.recovery).toEqual({

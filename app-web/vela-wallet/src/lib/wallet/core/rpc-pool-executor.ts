@@ -86,7 +86,12 @@ function asChainId(value: number): number | null {
 	return Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff ? value : null;
 }
 
-type PostResult = { outcome: RpcTransportOutcome; body?: RPCResponse };
+/**
+ * `refused`: §28's guard refused this POST before it left
+ * (`production-guard.ts`) — told to the call's registry beside the outcome,
+ * so a submit can say why nothing was sent.
+ */
+type PostResult = { outcome: RpcTransportOutcome; body?: RPCResponse; refused?: true };
 
 /** One JSON-RPC POST, classified mechanically; every decision left to Rust. */
 async function post(
@@ -152,7 +157,9 @@ async function post(
 		// answer and nothing can have arrived, so it is `not_connected`, never
 		// "it may have been sent": that kept a refused send on "Checking whether
 		// it went out…" for a minute, for a request that was never made.
-		if (isProductionWriteRefused(thrown)) return { outcome: transportOutcomeOf('offline') };
+		if (isProductionWriteRefused(thrown)) {
+			return { outcome: transportOutcomeOf('offline'), refused: true };
+		}
 		// r11-9: the class is the browser's to name, what it means the core's.
 		return {
 			outcome: transportOutcomeOf(offline ? 'offline' : timedOut ? 'timeout' : 'unknown')
@@ -390,8 +397,9 @@ export function createRpcPoolExecutor(
 			}
 			return { outcome: { type: 'not_connected' }, latencyMs: 0 };
 		}
-		const { outcome, body } = await post(url, method, params, headers, timeoutMs);
+		const { outcome, body, refused } = await post(url, method, params, headers, timeoutMs);
 		if (body) registry.keepBody(callId, url, body);
+		if (refused) registry.noteRefused?.(callId);
 		skipper.note(url, outcome);
 		return { outcome, latencyMs: Date.now() - t0 };
 	}

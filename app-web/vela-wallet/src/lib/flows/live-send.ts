@@ -52,6 +52,10 @@ import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
 import { venueBlockText } from '#lib/settings/venue.ts';
 import { sendEstimateFailureBodyKey } from '#lib/core/kernels.ts';
 import type { FeeFailureView } from '#lib/core/generated/FeeFailureView.ts';
+import {
+	PRODUCTION_WRITE_REFUSED_ENGLISH,
+	PRODUCTION_WRITE_REFUSED_KEY
+} from '#lib/core/generated/serviceDefaults.ts';
 import { failureForChain } from './fee-failure';
 import type { WalletFlowMessages } from './messages';
 import {
@@ -144,6 +148,14 @@ export interface SendLiveInputs {
 	signThisBack?: boolean;
 	/** Spec 110 D1: the send was refused — this account has no readable record here. */
 	accountNotHere?: boolean;
+	/**
+	 * §28 (r18-8): the submit the confirm says failed was refused by this
+	 * test build's guard before it left (`SendSession.productionWriteRefused`)
+	 * — said with `common.testBuild.productionWriteRefused` in place of the
+	 * generic line, as the multisig and onboarding paths say it. Nothing else
+	 * changes: nothing was sent, and Try again stays.
+	 */
+	productionWriteRefused?: boolean;
 	currency: CurrencyView;
 	/**
 	 * r18-9 (spec 105): the space in front — the testnet space shows no fiat
@@ -1613,7 +1625,8 @@ function confirmHolds(
 			case 'generic':
 			case 'proposal_mailbox_down':
 			case 'proposal_offline':
-				// A proposal's own words replace these (`liveSendConfirm`).
+				// A proposal's own words replace these (`liveSendConfirm`), and a
+				// test build's refusal its own (`inRecovery`).
 				return { error: { text: m['send.txErrorGeneric'], retry: m['send.txRetryBtn'] } };
 			case 'proposal_not_supported':
 				// A shell that cannot propose a multisig's transaction yet
@@ -1805,6 +1818,17 @@ function onSignThis(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirm
 
 /** Spec 110 D14: the wallet's own confirm in Recovery mode — said plainly as not SignThis. */
 function inRecovery(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
+	// §28 (r18-8): a submit this test build refused says why — never the
+	// network's or the relay's words.
+	if (inputs.productionWriteRefused === true && inputs.send.tx_error === 'generic' && page.error) {
+		page = {
+			...page,
+			error: {
+				...page.error,
+				text: inputs.m[PRODUCTION_WRITE_REFUSED_KEY] || PRODUCTION_WRITE_REFUSED_ENGLISH
+			}
+		};
+	}
 	if (inputs.accountNotHere === true && page.error) {
 		page = {
 			...page,

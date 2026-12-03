@@ -322,6 +322,10 @@ export const WALLET_FLOW_KEYS = [
 	// receipt's title over its sentence, with Try again — never "Failed".
 	'componentsTx.receipt.statusNotSent',
 	'componentsTx.receipt.notSentBody',
+	// §28 (r18-8): a submit this test build's guard refused, said as that
+	// (`SendLiveInputs.productionWriteRefused`) — the multisig and onboarding
+	// paths' sentence.
+	'common.testBuild.productionWriteRefused',
 	// send-11: a passkey prompt that signed nothing, said calmly.
 	'componentsUi.signing.passkeyClosed',
 	'componentsUi.signing.passkeyTimedOut',

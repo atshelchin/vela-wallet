@@ -64,6 +64,7 @@ import { rawWords } from './raw-json';
 import { failedFeeTappable } from '#lib/flows/fee-failure.ts';
 import { resolvedFormatKeys } from '#lib/services/locale-format.ts';
 import type { SigningMessages } from './messages';
+import { PRODUCTION_WRITE_REFUSED_ENGLISH } from '#lib/core/generated/serviceDefaults.ts';
 import {
 	checkingCard,
 	couldNotCheck,
@@ -1871,6 +1872,17 @@ export function refusalWords(
 }
 
 /**
+ * §28 (r18-8): the submission failed because this test build's guard refused
+ * it before it left — the sign executor's words for it are the guard's own
+ * sentence (`PRODUCTION_WRITE_REFUSED_ENGLISH`, what the page was told), so
+ * the sheet says it in the person's language instead of "couldn't be
+ * submitted". The failure's kind and its Try again are the core's, unchanged.
+ */
+function refusedByThisBuild(error: SignView['error']): boolean {
+	return error?.kind === 'submit_failed' && error.detail === PRODUCTION_WRITE_REFUSED_ENGLISH;
+}
+
+/**
  * Spec 079 (F11): once the person has approved, the sheet is a STATUS — never
  * the form with a greyed confirm (the owner: "可信签名器签完后，回到签名提示框，
  * 似乎没有任何提示"). Spec 082 (RA9, G22): its words follow the core's
@@ -1935,7 +1947,12 @@ export function signingStatus(
 			captions: lines(
 				summary,
 				refusalWords(sign.failure_refusal_key, m) ??
-					(sign.failure_refused ? m.receipt.refused : (signerReason ?? m.status.failedHint))
+					(sign.failure_refused
+						? m.receipt.refused
+						: (signerReason ??
+							(refusedByThisBuild(error)
+								? m.status.testBuildRefused || PRODUCTION_WRITE_REFUSED_ENGLISH
+								: m.status.failedHint)))
 			),
 			closable: true,
 			// Spec 096 F8: the page waits for this close to hear the failure;

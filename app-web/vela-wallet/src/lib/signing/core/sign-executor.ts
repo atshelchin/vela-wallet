@@ -76,6 +76,8 @@ import {
 	type SigningAccount
 } from '#lib/services/dapp-submit.ts';
 import { UserOpNotSentError } from '#lib/services/safe-transaction.ts';
+import { refusedByThisBuild } from '#lib/services/production-guard.ts';
+import { PRODUCTION_WRITE_REFUSED_ENGLISH } from '#lib/core/generated/serviceDefaults.ts';
 import { userOpExpiredDetail } from '#lib/core/kernels.ts';
 import {
 	dappReceiptWaitMs,
@@ -821,6 +823,18 @@ export function createSignExecutor(
 		// (the core reads the detail: a new signature, a new window).
 		if (error instanceof UserOpNotSentError && error.rejection === 'expired') {
 			return { type: 'failed', message: userOpExpiredDetail(), refused: true, signer: null };
+		}
+		// §28 (r18-8): this test build's guard refused the submission before it
+		// left. Classified as before (not sent, no refusal, Try again); its words
+		// are the guard's own sentence — what the page is told, and what the
+		// sheet reads to say it in the person's language (`signingStatus`).
+		if (refusedByThisBuild(error)) {
+			return {
+				type: 'failed',
+				message: PRODUCTION_WRITE_REFUSED_ENGLISH,
+				refused: false,
+				signer: null
+			};
 		}
 		return { type: 'failed', message, refused: isRelayRefusal(error), signer: null };
 	}

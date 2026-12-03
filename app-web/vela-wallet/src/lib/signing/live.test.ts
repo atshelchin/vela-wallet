@@ -877,6 +877,41 @@ describe('after the approval the sheet is a status', () => {
 		expect(refused?.captions).toEqual([SUMMARY, m.receipt.refused]);
 	});
 
+	/**
+	 * §28 (r18-8): the submission was refused by this test build's guard
+	 * before it left — the executor's words are the guard's sentence. The
+	 * sheet says it in the person's language in place of "couldn't be
+	 * submitted"; the failure and its Try again are the core's, unchanged.
+	 */
+	it('a submission this test build refused says so, in the person’s language, and Try again stays', () => {
+		const sentence = "This test build won't write to the live service; point it at a local one.";
+		const refused = signingStatus(
+			at({
+				error: { kind: 'submit_failed', detail: sentence },
+				failure_retryable: true
+			}),
+			UNSIGNED,
+			SUMMARY,
+			m
+		);
+		expect(m.status.testBuildRefused).toBe(sentence);
+		expect(refused).toMatchObject({
+			stage: 'failed',
+			captions: [SUMMARY, m.status.testBuildRefused],
+			actions: { close: m.receipt.done, retry: m.status.retry }
+		});
+		const zh = resolveSigningMessages('zh');
+		expect(zh.status.testBuildRefused).not.toBe(sentence);
+		expect(
+			signingStatus(
+				at({ error: { kind: 'submit_failed', detail: sentence }, failure_retryable: true }),
+				UNSIGNED,
+				SUMMARY,
+				zh
+			)?.captions
+		).toEqual([SUMMARY, zh.status.testBuildRefused]);
+	});
+
 	it('round 7 (S4): while the signing page has it, "Waiting for the signing page…" — no biometric prompt here', () => {
 		const onPage = { signed: false, ceremonyUp: false, onPage: true };
 		expect(

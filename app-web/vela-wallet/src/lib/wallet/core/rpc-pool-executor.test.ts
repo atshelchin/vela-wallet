@@ -233,8 +233,10 @@ describe('json_rpc_post outcomes are transport facts', () => {
 			})
 		);
 		vi.stubGlobal('navigator', { onLine: true });
+		const refused: string[] = [];
 		const registry = makeRegistry({
-			payload: () => ({ method: 'eth_sendUserOperation', params: [] })
+			payload: () => ({ method: 'eth_sendUserOperation', params: [] }),
+			noteRefused: (callId) => refused.push(callId)
 		});
 		const executor = createRpcPoolExecutor(registry);
 		await expect(
@@ -250,6 +252,35 @@ describe('json_rpc_post outcomes are transport facts', () => {
 				})
 			)
 		).resolves.toMatchObject({ outcome: { type: 'not_connected' } });
+		// r18-8: and the call is told why, so its failure can say it.
+		expect(refused).toEqual(['c1']);
+	});
+
+	it('a request the network failed is never reported as refused by the test build', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				throw new TypeError('Failed to fetch');
+			})
+		);
+		vi.stubGlobal('navigator', { onLine: true });
+		const refused: string[] = [];
+		const registry = makeRegistry({
+			payload: () => ({ method: 'eth_sendUserOperation', params: [] }),
+			noteRefused: (callId) => refused.push(callId)
+		});
+		await createRpcPoolExecutor(registry).execute(
+			effect({
+				type: 'json_rpc_post',
+				call_id: 'c1',
+				url: 'https://relay.example/1',
+				method: 'eth_sendUserOperation',
+				x_rpc_url: null,
+				timeout_ms: 1000,
+				must_send: true
+			})
+		);
+		expect(refused).toEqual([]);
 	});
 
 	it('a vanished caller posts nothing and reports network', async () => {

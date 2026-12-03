@@ -61,6 +61,13 @@ export class PoolFailedError extends Error {
 	 * when no endpoint said anything of the kind.
 	 */
 	readonly relayRefusal: string | null;
+	/**
+	 * §28: a POST of the call was refused by this test build's guard before it
+	 * left (`production-guard.ts`) — the reason a submit says "this test build
+	 * won't write to the live service", never the network's. The call's
+	 * verdict is unchanged by it (the core was told `not_connected`).
+	 */
+	readonly productionWriteRefused: boolean;
 	constructor(
 		message: string,
 		facts: {
@@ -68,6 +75,7 @@ export class PoolFailedError extends Error {
 			rateLimited: boolean;
 			internal?: boolean;
 			relayRefusal?: string | null;
+			productionWriteRefused?: boolean;
 		}
 	) {
 		super(message);
@@ -76,6 +84,7 @@ export class PoolFailedError extends Error {
 		this.rateLimited = facts.rateLimited;
 		this.internal = facts.internal ?? false;
 		this.relayRefusal = facts.relayRefusal ?? null;
+		this.productionWriteRefused = facts.productionWriteRefused ?? false;
 	}
 }
 
@@ -218,6 +227,8 @@ const payloads = new Map<
 	{ method: string; params: unknown[]; kind: RpcKind; corroborate?: boolean }
 >();
 const bodies = new Map<string, Map<string, RPCResponse>>();
+/** §28: calls a POST of which this test build's guard refused (`noteRefused`). */
+const refusedCalls = new Set<string>();
 const pendingCalls = new Map<string, PendingCall>();
 const pendingBases = new Map<string, (baseUrl: string) => void>();
 const pendingBestRpc = new Map<string, (url: string | null) => void>();
@@ -228,6 +239,7 @@ let sequence = 0;
 function forget(callId: string): void {
 	payloads.delete(callId);
 	bodies.delete(callId);
+	refusedCalls.delete(callId);
 	pendingCalls.delete(callId);
 }
 
@@ -264,6 +276,7 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 					.map((body) => body.error)
 					.find((error) => error != null)
 			: undefined;
+	const refused = refusedCalls.has(callId);
 	forget(callId);
 	if (!call) return;
 
@@ -280,7 +293,8 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 				{
 					maybeDelivered: verdict.maybe_delivered,
 					rateLimited: verdict.rate_limited,
-					relayRefusal: refusal ? JSON.stringify(refusal) : null
+					relayRefusal: refusal ? JSON.stringify(refusal) : null,
+					productionWriteRefused: refused
 				}
 			)
 		);
@@ -342,6 +356,10 @@ const registry: RpcPoolCallRegistry = {
 		bodies.set(callId, perUrl);
 	},
 	settle,
+	noteRefused: (callId) => {
+		// A late hedge of a call already concluded is not kept.
+		if (payloads.has(callId)) refusedCalls.add(callId);
+	},
 	noteEndpoints: (chainId, rpc, bundler) => {
 		seeds.set(chainId, { rpc, bundler });
 	},

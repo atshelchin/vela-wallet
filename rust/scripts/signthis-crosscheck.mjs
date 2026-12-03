@@ -34,8 +34,9 @@
  * It refuses to run over a SignThis checkout whose `src/core` or `vectors`
  * has uncommitted changes, and prints the commit it ran against.
  *
- * Last run (2026-11-28): SignThis `d405c34` (one build, H = 3226f51e…),
- * Bun 1.4.4 — 36 of 36 checks pass (17 requests, 17 answers, 2 of
+ * Last run (2026-12-03): SignThis `ef41de2` (its page is `25768ce`'s,
+ * H = 624cc5a6…, the version the core opens; the answers carry that
+ * version), Bun 1.4.4 — 36 of 36 checks pass (17 requests, 17 answers, 2 of
  * SignThis's vectors/vela).
  */
 

@@ -29,7 +29,7 @@ import type { ShellResult } from '../generated/ShellResult';
 
 const WEB = 'https://signthis.getvela.app';
 const EXT = 'chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl';
-const H = '3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895';
+const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
 const hexOf = (bytes: Uint8Array | ArrayBuffer) =>
 	Buffer.from(new Uint8Array(bytes)).toString('hex');
 

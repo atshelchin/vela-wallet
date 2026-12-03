@@ -292,25 +292,27 @@ mod tests {
         assert_eq!(
             opened.launch.as_deref(),
             Some(
-                "https://signthis.getvela.app/b/3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895/sign.html#ch=post"
+                "https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html#ch=post"
             )
         );
         assert_eq!(opened.line.state, IntegrityState::Matches);
-        assert_eq!(opened.line.version, "3226f51e");
+        assert_eq!(opened.line.version, "624cc5a6");
         assert_eq!(opened.line.checked_at_ms, Some(7));
         assert!(opened.line.opens);
         // Upper case and a 0x are the same hash.
         let upper = format!("0x{}", pins::WEB_LAUNCH.to_ascii_uppercase());
         assert!(admit_web(Some(&upper), 7).launch.is_some());
 
-        // 25768ce is accepted, not deployed: its hash at the launch address is
-        // not the version opened there, so it does not open (spec 110 O5).
-        let newer = admit_web(
-            Some("624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f"),
+        // d405c34 is still accepted, no longer opened (spec 110 O5, settled
+        // 2026-12-03): its hash at the launch address is not the version
+        // opened there, so it does not open.
+        let older = admit_web(
+            Some("3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"),
             7,
         );
-        assert_eq!(newer.launch, None);
-        assert_eq!(newer.line.state, IntegrityState::Mismatch);
+        assert_eq!(older.launch, None);
+        assert_eq!(older.line.state, IntegrityState::Mismatch);
+        assert_eq!(older.line.version, "3226f51e");
 
         let other = admit_web(Some(&"ab".repeat(32)), 7);
         assert_eq!(other.launch, None);

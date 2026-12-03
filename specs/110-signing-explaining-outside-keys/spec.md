@@ -183,13 +183,14 @@ This is today's `accept_signature`, with the origin rule added.
 
   | Build (SignThis commit) | `H` | Accepted from | Opened on the web | Has |
   |---|---|---|---|---|
-  | `d405c34` | `3226f51e…6895` | Web, extension | **Yes**, until the next is deployed | URL, postMessage |
-  | `25768ce` | `624cc5a6…131f` | Web, extension | Not yet: `signthis.getvela.app` does not serve it | Also camera, paste, native messaging |
+  | `d405c34` | `3226f51e…6895` | Web, extension | No, since 2026-12-03 (still served) | URL, postMessage |
+  | `25768ce` | `624cc5a6…131f` | Web, extension | **Yes**, since 2026-12-03 | Also camera, paste, native messaging |
 
-  Both builds are in both lists, so an answer of either is accepted wherever it is made. The web version the core
-  opens stays `d405c34`'s until the owner deploys `25768ce` to `signthis.getvela.app`; then one constant changes
-  (`WEB_LAUNCH`, O5). Nothing in any shell depends on the web deployment serving the newer build: what needs it (the
-  web page's paste screen) is not offered until that constant names a build that has it.
+  Both builds are in both lists, so an answer of either is accepted wherever it is made. The owner deployed `25768ce`
+  to `signthis.getvela.app` on 2026-12-03, and the web version the core opens (`WEB_LAUNCH`) is now its (O5).
+  `d405c34`'s files are still served there and its answers still accepted: an extension that has not updated, or an
+  answer made before the change. The page opened now has a paste screen, so the desktop's paste card can open it
+  ("Requests given by hand").
 - The web deployment serves the files of a SignThis release unchanged, so its `H` is the release's `H`, the one `signthis.dev` and every other deployment serve. It is on Vela's domain because passkeys belong to a domain; `signthis.dev` remains a demonstration.
 - `sign.getvela.app` keeps serving the versions old apps pin until they are gone. No new version of it is made.
 
@@ -262,7 +263,7 @@ SignThis answered: the signed `clientDataJSON.origin` can.
 |---|---|
 | The origin rule | An answer to a request given by hand is held to the deployment its signed `origin` names: exactly `https://signthis.getvela.app` or `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl`, with `signer.version` one listed for that deployment and `signer.rpId` `getvela.app`. Every other rule is unchanged. Any other origin, another page on `getvela.app` included, is refused. Reason: the person may paste into either, and both are pinned; what decides is what the authenticator signed, not a channel the app did not choose |
 | A new request | Choosing paste ends the wait it was chosen from (its late answer is dropped) and builds a new request with its own id, given by hand. A request is never given by hand and handed to a deployment at once |
-| Paste on the desktop | Offered on the waiting card of every SignThis signature and ceremony, as one quiet line under its buttons ("Copy and paste instead"), never beside the button that opens SignThis. Its card: "Copy the request", "Paste the answer", "Open SignThis" (the account's SignThis with no request: the extension in the chosen browser, or the web page when the version the core opens has a paste screen; until `25768ce` is deployed, none for the web), Cancel |
+| Paste on the desktop | Offered on the waiting card of every SignThis signature and ceremony, as one quiet line under its buttons ("Copy and paste instead"), never beside the button that opens SignThis. Its card: "Copy the request", "Paste the answer", "Open SignThis" (the account's SignThis with no request: the extension in the chosen browser, or the web page when the version the core opens has a paste screen and its check has passed; it has one since 2026-12-03, O5), Cancel |
 | The texts | CHANNELS §4. Out: `-----BEGIN SIGNTHIS REQUEST-----`, the request bytes in unpadded base64url in lines of 64, `-----END SIGNTHIS REQUEST-----`, no line break at the end, not compressed. Back: the same with `SIGNTHIS ANSWER`, read as strictly as the page reads a request (spaces and tabs at the ends of a line, LF or CR LF, blank lines before and after; nothing else), at most 2,097,152 characters and 1 MiB of bytes, UTF-8, a JSON object |
 | The clipboard | The app writes it on "Copy the request" and reads it on "Paste the answer", and at no other time. A text that is not an answer says so and the card waits; an answer whose `id` is not this request's says so and waits |
 | Camera, for the phones | CHANNELS §3.3. The phone shows a Lumen Code file named exactly `signthis-request.json` whose content is the request bytes, with no compression but Lumen Code's own; a request over 65,536 bytes is not shown, and the sheet says so (B12's reason). It takes only a file named exactly `signthis-answer.json`, at most 65,536 bytes, UTF-8, a JSON object, whose `id` is the pending request's; any other file is dropped and the camera keeps filming. The answer is held to the origin rule above. The core holds these file rules and the Lumen Code itself (below) |
@@ -280,7 +281,7 @@ extension, or a web page that films) films it, signs, and shows its answer as a 
 | Filming the answer | "Scan the answer" opens the camera on a screen of its own: the picture, one line ("Film the answer on your computer"), how much is read once a code is being read, "Show the code again" and Cancel. The camera runs only while this screen is up: it opens on that press and closes when the answer is taken, when the person leaves the screen or the app, and when the wait ends |
 | What is taken | Only the answer file of the rows above for the pending `id`, held to the origin rule. Any other file is dropped, the screen says so in one line ("That code isn't the answer", "That answer is for another request") and the camera keeps filming. An answer for this request that the core refuses ends the wait, as on every channel |
 | The camera refused | The screen says the camera is needed to read the answer, with the button that asks again, or opens the app's settings once the system no longer asks (the scanner's rule); "Copy and paste instead" is offered there too. Nothing is sent anywhere else |
-| Paste on a phone | Last: the quiet line on the code's screen, and on the filming screen while the camera cannot be used. Its card is the desktop's without "Open SignThis": a phone opens neither the extension nor, until `25768ce` is deployed, a web page with a paste screen. The clipboard rule is the desktop's (B26) |
+| Paste on a phone | Last: the quiet line on the code's screen, and on the filming screen while the camera cannot be used. Its card is the desktop's without "Open SignThis": a phone opens neither the extension nor the web page's paste screen (the web page itself is one press away, "Use the web page this time"). The clipboard rule is the desktop's (B26) |
 | Time | One wait of five minutes from the first time the request is shown, as every SignThis wait; then the code and the camera close and nothing is taken |
 | Too large | A request over 65,536 bytes is not shown as a code: a card says so and offers "Use the web page this time" and Cancel. The web page then refuses a request too large for an address with B12's sentence; nothing is cut |
 
@@ -607,7 +608,7 @@ Each step leaves every shell working.
 | O2 | The numbers of the reminder: how many failed tries, how far apart, within how long | Three, ten seconds apart, within ten minutes. Approved by the owner on 2026-11-29 ("按你推荐做") |
 | O3 | The sub3 product for Elume on the main network | The owner creates it when the sandbox run is good |
 | O4 | When native messaging (S5 b) is built. It changes SignThis's page, so it makes a new `H`: a release, a deployment to both domains and a new pin in the core | Built with S3 and S4 in step 6 (SignThis `25768ce`, one new `H`); the desktop's side is "Native messaging on the desktop". Open for Windows, and for the owner's word on the 20 seconds |
-| O5 | When `25768ce` is deployed to `signthis.getvela.app` | Then `WEB_LAUNCH` becomes `624cc5a6…131f`, and the web page's paste screen is offered. Until then the core accepts the new build's answers and opens the old one |
+| O5 | When `25768ce` is deployed to `signthis.getvela.app` | Deployed by the owner on 2026-12-03: `signthis.getvela.app` and `signthis.dev` serve both versions, every file the same bytes as the local build. `WEB_LAUNCH` is now `624cc5a6…131f`, so the desktop's paste card opens the web page's paste screen. `d405c34`'s answers are still accepted |
 | O6 | Whether each explanation is asked by its own press, or every request of a signed-in account is explained (B30) | Every request, until Disconnect (as built); the owner's word |
 | O7 | Elume's words beyond its explanation: the overview's and the brief's lines are ids a client must word, and the explanation is written in `en` and `zh` only | Elume adds each overview line's text in the request's locale (it has the words in fifteen); until then the wallet shows the explanation alone (B32) |
 | O8 | How a device that did not film an AirKeys owner's `accounts` code learns it (B41, B42) | Until the owner says: it does not, and offers "Sign with another wallet" for that member. Next: "Scan AirKeys" on that member's row, which keeps the number only when the code names that address |

@@ -577,12 +577,23 @@ fn hand_native(
 /// The page "Open SignThis" opens on the paste card, with no request: the
 /// extension's, in the chosen browser, when the wait was on the extension;
 /// the web page when the version the core opens has a paste screen and its
-/// check has passed (spec 110 O5: not before `25768ce` is deployed).
+/// check has passed (spec 110 O5: it has, since `25768ce` was deployed and
+/// opened on 2026-12-03).
 fn paste_page(from: SignThisChannel) -> Option<String> {
+    paste_page_given(from, browsers::chosen().is_some(), admission().as_ref())
+}
+
+/// [`paste_page`] over what it reads: whether a browser is chosen for the
+/// extension, and the web page's last fresh check.
+fn paste_page_given(
+    from: SignThisChannel,
+    browser_chosen: bool,
+    web: Option<&WebAdmission>,
+) -> Option<String> {
     match from {
-        SignThisChannel::Extension => browsers::chosen().map(|_| pins::EXTENSION_PAGE.to_owned()),
+        SignThisChannel::Extension => browser_chosen.then(|| pins::EXTENSION_PAGE.to_owned()),
         SignThisChannel::Web => (pins::web_has_paste()
-            && admission().is_some_and(|admission| admission.launch.is_some()))
+            && web.is_some_and(|admission| admission.launch.is_some()))
         .then(handoff::web_check_url),
     }
 }
@@ -1083,6 +1094,38 @@ mod tests {
         assert_eq!(
             refusal_of(&AnswerError::WrongOrigin, SignThisChannel::Extension),
             Refusal::Mismatch
+        );
+    }
+
+    /// Spec 110, "Paste on the desktop": the paste card's "Open SignThis"
+    /// opens the account's SignThis with no request. From a wait on the web
+    /// page it is the web page itself (`b/<H>/sign.html`, no fragment: the
+    /// page then shows its paste screen) once its check has passed, since
+    /// the version opened has one (O5, 2026-12-03); with no passed check,
+    /// none. From the extension's wait, the extension's page in the chosen
+    /// browser, or none when no browser is chosen.
+    #[test]
+    fn the_paste_cards_page_is_the_web_page_once_checked() {
+        let passed = handoff::admit_web(Some(pins::WEB_LAUNCH), 1);
+        assert_eq!(
+            paste_page_given(SignThisChannel::Web, false, Some(&passed)).as_deref(),
+            Some(
+                "https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html"
+            )
+        );
+        let other = handoff::admit_web(Some(&"ab".repeat(32)), 1);
+        assert_eq!(
+            paste_page_given(SignThisChannel::Web, true, Some(&other)),
+            None
+        );
+        assert_eq!(paste_page_given(SignThisChannel::Web, true, None), None);
+        assert_eq!(
+            paste_page_given(SignThisChannel::Extension, true, None).as_deref(),
+            Some(pins::EXTENSION_PAGE)
+        );
+        assert_eq!(
+            paste_page_given(SignThisChannel::Extension, false, Some(&passed)),
+            None
         );
     }
 

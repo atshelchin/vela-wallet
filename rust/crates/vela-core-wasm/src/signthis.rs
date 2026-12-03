@@ -536,7 +536,8 @@ pub fn signthis_accept_create(args_json: &str) -> Result<String, JsValue> {
 /// webOrigin, webCheckUrl, webLaunch, launchVersion, webVersions,
 /// extensionId, extensionOrigin, extensionPage, extensionVersions,
 /// newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
-/// paste screen (spec 110 O5: not until `25768ce` is deployed).
+/// paste screen (spec 110 O5: true since `25768ce` was deployed and opened,
+/// 2026-12-03).
 /// `webCheckUrl` is what a shell fetches and hashes before it opens
 /// `webLaunch` (`b/<H>/sign.html` and the same with `#ch=post`); whether the
 /// hash is accepted is `signThisWebAdmit`'s, never the shell's.

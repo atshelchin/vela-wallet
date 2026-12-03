@@ -23,9 +23,11 @@
 //! **Two builds** (spec 110, "Deployments Vela accepts"; step 6): `d405c34`'s
 //! and `25768ce`'s, which adds the camera, paste and native messaging channels
 //! (SignThis `CHANNELS.md` §3.3, §4, §5). Both are accepted from both
-//! deployments. The web page opened ([`WEB_LAUNCH`]) stays `d405c34`'s until
-//! `25768ce` is deployed to `signthis.getvela.app` (spec 110 O5): then that
-//! one constant changes, and [`web_has_paste`] turns true by itself.
+//! deployments. The web page opened ([`WEB_LAUNCH`]) is `25768ce`'s since the
+//! owner deployed it to `signthis.getvela.app` on 2026-12-03 (spec 110 O5),
+//! so [`web_has_paste`] is true: the page a shell opens has a paste screen.
+//! `d405c34`'s stays accepted, for an extension that has not updated and an
+//! answer made on it before the switch.
 
 /// The relying party every Vela passkey belongs to, and the one both
 /// deployments sign for (spec 110 D4; SignThis `DEPLOY.md` §2).
@@ -39,13 +41,15 @@ pub const WEB_ORIGIN: &str = "https://signthis.getvela.app";
 /// the page is opened at [`web_page`]`(`[`WEB_LAUNCH`]`)`.
 ///
 /// - `624cc5a6…`: SignThis `25768ce` (camera, paste, native messaging), built
-///   by `bun run build` with Bun 1.4.4. **Not deployed yet**: accepted so that
-///   an answer made on it — pasted, or filmed — is taken the day it is.
-/// - `3226f51e…`: SignThis `d405c34`, deployed at
-///   `https://signthis.getvela.app/b/3226f51e…/sign.html`, the version opened.
-///   Its `src/core` is the one `rust/scripts/signthis-crosscheck.mjs` runs the
-///   vectors through. (`935b6595…`, the profile build of `6e73bde`, is no
-///   longer served and no longer accepted.)
+///   by `bun run build` with Bun 1.4.4, deployed at
+///   `https://signthis.getvela.app/b/624cc5a6…/sign.html` on 2026-12-03: the
+///   version opened. Its `src/core` and `src/page` are the ones the
+///   `rust/scripts/signthis*-crosscheck.mjs` scripts run the vectors through.
+/// - `3226f51e…`: SignThis `d405c34`, still served at
+///   `https://signthis.getvela.app/b/3226f51e…/sign.html` and still accepted
+///   (an extension that has not updated, an answer made on it), no longer
+///   opened. (`935b6595…`, the profile build of `6e73bde`, is no longer
+///   served and no longer accepted.)
 pub const WEB_VERSIONS: &[&str] = &[H_25768CE, H_D405C34];
 
 /// The `H` of SignThis `d405c34`'s one build — the same bytes on the web and
@@ -58,9 +62,9 @@ const H_D405C34: &str = "3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b126
 const H_25768CE: &str = "624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f";
 
 /// The web version a shell opens. Always a member of [`WEB_VERSIONS`]
-/// (tested). `d405c34`'s until `25768ce` is deployed (spec 110 O5): then
-/// this, and only this, becomes [`H_25768CE`].
-pub const WEB_LAUNCH: &str = H_D405C34;
+/// (tested). `25768ce`'s since it was deployed to `signthis.getvela.app` on
+/// 2026-12-03 (spec 110 O5); `d405c34`'s before.
+pub const WEB_LAUNCH: &str = H_25768CE;
 
 /// The versions whose page, opened with no request, takes a pasted request
 /// and films one (`CHANNELS.md` §3.3, §4) — and speaks native messaging
@@ -69,7 +73,8 @@ pub const NEW_CHANNEL_VERSIONS: &[&str] = &[H_25768CE];
 
 /// Does the web page a shell opens ([`WEB_LAUNCH`]) have a paste screen? A
 /// shell offers to open the web page for paste only then (spec 110,
-/// "Requests given by hand"): until `25768ce` is deployed it does not.
+/// "Requests given by hand"). True since `25768ce` became the launch version
+/// (2026-12-03, spec 110 O5).
 #[must_use]
 pub fn web_has_paste() -> bool {
     NEW_CHANNEL_VERSIONS.contains(&WEB_LAUNCH)
@@ -184,10 +189,17 @@ mod tests {
         assert_eq!(WEB_ORIGIN, "https://signthis.getvela.app");
         assert_eq!(
             WEB_LAUNCH,
-            "3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"
+            "624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f"
         );
         assert_eq!(
             web_page(WEB_LAUNCH).as_deref(),
+            Some(
+                "https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html"
+            )
+        );
+        // The older build is still served, and still has its address.
+        assert_eq!(
+            web_page(H_D405C34).as_deref(),
             Some(
                 "https://signthis.getvela.app/b/3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895/sign.html"
             )
@@ -242,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn both_builds_are_accepted_from_both_deployments_and_the_old_one_is_opened() {
+    fn both_builds_are_accepted_from_both_deployments_and_the_new_one_is_opened() {
         // d405c34 and 25768ce: one build each, the same H on the web page and
         // in the extension, and each deployment lists both.
         assert_eq!(WEB_VERSIONS, [H_25768CE, H_D405C34]);
@@ -256,10 +268,10 @@ mod tests {
                 );
             }
         }
-        // Spec 110 O5: 25768ce is not deployed; the web page opened is
-        // d405c34's, which has no paste screen.
-        assert_eq!(WEB_LAUNCH, H_D405C34);
-        assert!(!web_has_paste());
+        // Spec 110 O5: 25768ce was deployed on 2026-12-03; the web page
+        // opened is its, which has a paste screen.
+        assert_eq!(WEB_LAUNCH, H_25768CE);
+        assert!(web_has_paste());
         assert_eq!(NEW_CHANNEL_VERSIONS, [H_25768CE]);
         assert!(NEW_CHANNEL_VERSIONS
             .iter()

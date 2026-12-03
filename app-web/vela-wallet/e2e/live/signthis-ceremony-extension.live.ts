@@ -46,7 +46,7 @@ import { INDEX_HOST, standInIndex } from './signthis-index';
 const ID = 'akjipodoldpmankbgdefhiljmfjeemhl';
 const EXT = `chrome-extension://${ID}`;
 const SIGNTHIS = 'https://signthis.getvela.app';
-const WEB_H = '3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895';
+const WEB_H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
 const ACCEPTED = [
 	'624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f',
 	'3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895'

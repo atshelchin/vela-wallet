@@ -1007,29 +1007,6 @@ pub const COMMUNITY_LINKS: [CommunityLink; 3] = [
     },
 ];
 
-// -- appearance / localization (spec 072) -------------------------------------
-
-/// Every shipped locale by its own name, in `vela_core::i18n::SUPPORTED`'s
-/// order — the web's `LOCALE_ENDONYMS`. An endonym is not translated: a
-/// person looking for their language looks for it in their language.
-pub const LOCALE_ENDONYMS: [(&str, &str); 15] = [
-    ("en", "English"),
-    ("zh", "简体中文"),
-    ("zh-TW", "繁體中文（台灣）"),
-    ("zh-HK", "繁體中文（香港）"),
-    ("ja", "日本語"),
-    ("ko", "한국어"),
-    ("vi", "Tiếng Việt"),
-    ("id", "Bahasa Indonesia"),
-    ("tr", "Türkçe"),
-    ("es-MX", "Español (México)"),
-    ("pt-BR", "Português (Brasil)"),
-    ("fr", "Français"),
-    ("de", "Deutsch"),
-    ("ru", "Русский"),
-    ("it", "Italiano"),
-];
-
 // -- rescue (DSR1) ------------------------------------------------------------
 
 pub const RPC_FIX_CHAIN: &str = "polygon";

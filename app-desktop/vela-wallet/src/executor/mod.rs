@@ -237,7 +237,9 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
 
         // Spec 111: one chain read for the sign-in machine (the wallet's keys
         // on Ethereum, or a legacy wallet's record on Gnosis), through the RPC
-        // pool. The answer is the node's, untouched; the core decides.
+        // pool and, when nobody answers there, the chain's built-in endpoints
+        // whatever the person's network list says (`registry::read_chain`).
+        // The answer is the node's, untouched; the core decides.
         ShellOperation::ReadChain { chain_id, read } => ShellResult::ChainAnswered {
             answer: registry::read_chain(*chain_id, read),
         },

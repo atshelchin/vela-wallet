@@ -3,16 +3,15 @@
 # Build it through scripts/build-flatpak.sh, which installs the runtime, runs
 # flatpak-builder and exports a single-file .flatpak bundle.
 #
-# This manifest builds for a LOCAL or self-hosted repository. Flathub needs two
-# changes, both described in the desktop README under "Publishing to Flathub":
+# The bundle is self-hosted: it is published on Vela's own releases page and
+# installed from the file (`flatpak install --user ./app.getvela.VelaWallet-…
+# .flatpak`). It is not submitted to Flathub or any other store (spec 111 D8).
+# Only the runtime and SDK come from the Flathub remote — the way every
+# flatpak gets org.freedesktop.Platform.
 #
-#   1. The `sources` entry below reads the local git checkout. Flathub requires
-#      a public `url:` + `commit:` instead.
-#   2. `build-args: [--share=network]` lets cargo fetch its registry during the
-#      build. Flathub builds are offline, so the crate set has to be vendored
-#      into a generated cargo-sources.json first.
-#
-# Nothing else about the manifest differs between the two.
+# The `sources` entry below reads the local git checkout, and
+# `build-args: [--share=network]` lets cargo fetch its registry during the
+# build.
 id: app.getvela.VelaWallet
 runtime: org.freedesktop.Platform
 # 25.08, not the older 24.08, for one concrete reason: the crate is
@@ -74,8 +73,7 @@ modules:
   - name: vela-wallet
     buildsystem: simple
     build-options:
-      # Local builds fetch crates.io during %build. Remove for Flathub - see
-      # the header.
+      # cargo fetches crates.io during %build (see the header).
       build-args:
         - --share=network
     build-commands:

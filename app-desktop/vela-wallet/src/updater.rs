@@ -55,10 +55,16 @@
 //!      place.
 //! 4. Nothing installs unasked: the prompt ([`prompt`]) offers, Install
 //!    starts it, Later puts it away until the next launch, and an install
-//!    waits while a submit is out (`relay::may_close`). **Store builds never
-//!    run this**: the Mac App Store, Flathub and distribution packages update
-//!    through their store ([`Channel::Store`]); a Linux tarball has no
-//!    hand-off and is not offered.
+//!    waits while a submit is out (`relay::may_close`). Linux has no hand-off
+//!    (a .deb, .rpm or flatpak bundle is replaced the way it was
+//!    installed, from the same releases page) and is offered nothing.
+//!
+//! ## Vela's own releases only (spec 111 D8)
+//!
+//! The desktop app is downloaded directly from Vela; it is listed in no store.
+//! So there is one feed — [`RELEASE_FEED_URL`], on Vela's own host — and no
+//! store channel to defer to: an app store is never a precondition for a
+//! person to reach their assets, nor for their app to learn it is out of date.
 //!
 //! ## The local test flavor
 //!
@@ -66,7 +72,7 @@
 //! directory) compiles a key and a feed from the BUILD's environment and
 //! accepts loopback `http://` — the whole path proved on one machine against
 //! a key made on it (`scripts/update-e2e.sh`). [`TEST_FLAVOR_MARKER`] is in
-//! such a binary, and `check-store-binary.sh` refuses any binary that holds
+//! such a binary, and `check-release-binary.sh` refuses any binary that holds
 //! it.
 
 pub mod download;
@@ -88,7 +94,8 @@ pub const UPDATE_KEY: Option<&str> = None;
 #[cfg(feature = "update-test")]
 pub const UPDATE_KEY: Option<&str> = option_env!("VELA_UPDATE_TEST_KEY");
 
-/// Where the signed manifest is served (owner hosting).
+/// Where the signed manifest is served: Vela's own host, the one place a
+/// release is published (spec 111 D8).
 pub const RELEASE_FEED_URL: &str = "https://getvela.app/desktop/releases/stable.json";
 
 /// The feed this build asks.
@@ -104,7 +111,7 @@ pub const FEED_URL: &str = match option_env!("VELA_UPDATE_TEST_FEED") {
 pub const TEST_FLAVOR: bool = cfg!(feature = "update-test");
 
 /// Present in a test-flavor binary and in no other: what
-/// `scripts/check-store-binary.sh` looks for.
+/// `scripts/check-release-binary.sh` looks for.
 #[cfg(feature = "update-test")]
 pub const TEST_FLAVOR_MARKER: &str = "vela-update-test-flavor:local-key:loopback-feed";
 
@@ -126,43 +133,16 @@ pub fn current_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
-/// How this copy of the app is updated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Channel {
-    /// Downloaded from the owner (.dmg, Setup.exe, a tarball): this updater.
-    Direct,
-    /// A store or a package manager updates it: the Mac App Store's sandbox,
-    /// a Flatpak, an RPM/DEB under `/usr`. This updater stays out.
-    Store,
-}
-
-/// This process's channel.
-#[must_use]
-pub fn channel() -> Channel {
-    // The App Sandbox sets this for every sandboxed process; only the Mac
-    // App Store build is sandboxed. Flatpak sets FLATPAK_ID.
-    if std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some()
-        || std::env::var_os("FLATPAK_ID").is_some()
-    {
-        return Channel::Store;
-    }
-    // An RPM or DEB installs under /usr and updates with the system.
-    if cfg!(target_os = "linux") && std::env::current_exe().is_ok_and(|exe| exe.starts_with("/usr"))
-    {
-        return Channel::Store;
-    }
-    Channel::Direct
-}
-
 /// Whether this platform has an install hand-off: macOS replaces the
-/// bundle, Windows runs the installer. A Linux tarball has none, so it is
-/// offered nothing it could not install.
+/// bundle, Windows runs the installer. Linux has none (its packages are
+/// replaced the way they were installed), so it is offered nothing it could
+/// not install.
 pub const HAS_HAND_OFF: bool = cfg!(any(target_os = "macos", windows));
 
 /// Whether this build may look for updates at all.
 #[must_use]
 pub fn enabled() -> bool {
-    UPDATE_KEY.is_some() && HAS_HAND_OFF && channel() == Channel::Direct
+    UPDATE_KEY.is_some() && HAS_HAND_OFF
 }
 
 /// This build's platform key in a manifest.
@@ -777,5 +757,14 @@ mod tests {
         assert_eq!(current_version(), env!("CARGO_PKG_VERSION"));
         assert_eq!(parse_version("1.10.2"), Some((1, 10, 2)));
         assert!(parse_version("1.10").is_none());
+    }
+
+    /// Spec 111 D8: one feed, on Vela's own host — no store to defer to, in
+    /// any build.
+    #[test]
+    fn the_only_feed_is_velas_own() {
+        assert!(RELEASE_FEED_URL.starts_with("https://getvela.app/"));
+        assert_eq!(HAS_HAND_OFF, cfg!(any(target_os = "macos", windows)));
+        assert_eq!(enabled(), UPDATE_KEY.is_some() && HAS_HAND_OFF);
     }
 }

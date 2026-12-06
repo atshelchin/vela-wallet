@@ -407,8 +407,8 @@ pub fn dropdown_menu_picks(
 }
 
 /// A live menu of NAMES rather than examples — languages, currencies (spec
-/// 072) — set in the UI face, and scrolling past a fixed height: fifteen
-/// languages would otherwise run off the bottom of the window.
+/// 072) — set in the UI face, and scrolling past a fixed height: a long list (the
+/// currencies) would otherwise run off the bottom of the window.
 pub fn dropdown_menu_choices(
     id: &'static str,
     theme: &Theme,

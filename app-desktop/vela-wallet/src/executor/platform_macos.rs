@@ -11,7 +11,7 @@
 //! passkeys live under `getvela.app`; a test build's under its own
 //! `TEST_RP_DOMAIN`, and with none it refuses in the core's words before any
 //! sheet opens — never a quiet `getvela.app`, whose association file lists
-//! only the store apps. The vault builds clientDataJSON's origin from the
+//! only Vela's release-signed apps. The vault builds clientDataJSON's origin from the
 //! relying party itself (`https://<rp>`).
 //!
 //! The system only serves an app whose signature carries the

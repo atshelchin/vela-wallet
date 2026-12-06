@@ -29,8 +29,8 @@
 //! `VELA_SIGNTHIS_SOCKET_DIR` (developer builds): the folder instead, so a
 //! live proof's host and app meet in a scratch folder.
 //!
-//! Windows and the Mac App Store build have no native messaging (spec 110):
-//! [`available`] is false there and nothing listens.
+//! Windows has no native messaging (spec 110): [`available`] is false there
+//! and nothing listens.
 
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -54,12 +54,6 @@ const READY_WITHIN: Duration = Duration::from_secs(10);
 /// browser, the card says the extension did not connect and offers the ways
 /// out — the wait goes on under them.
 pub const QUIET_AFTER: Duration = Duration::from_secs(20);
-
-/// Is this build sandboxed (the Mac App Store's)? Then it may not write the
-/// browser's folder, and the browser cannot start it.
-fn sandboxed() -> bool {
-    std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some()
-}
 
 /// Does this platform and build have native messaging at all?
 #[must_use]
@@ -236,13 +230,11 @@ fn arrive(connection: Connection) {
 static LISTENING: Mutex<bool> = Mutex::new(false);
 
 /// Can the extension be reached by native messaging from this app now, in
-/// `browser`? The platform has it, this is not the sandboxed build, this
-/// process owns the socket, and the host's manifest for `browser` names this
+/// `browser`? The platform has it, this process owns the socket, and the host's manifest for `browser` names this
 /// executable (spec 110, "When").
 #[must_use]
 pub fn available(browser: &crate::executor::browsers::Browser) -> bool {
     built()
-        && !sandboxed()
         && *LISTENING.lock().unwrap_or_else(PoisonError::into_inner)
         && crate::executor::native_manifest::present(browser)
 }
@@ -342,14 +334,11 @@ pub fn connect() -> Option<std::os::unix::net::UnixStream> {
 }
 
 /// Own the socket for the life of this process, on a thread of its own. A
-/// no-op where native messaging is not built, in the sandboxed build, and
-/// when another copy of the app owns it.
+/// no-op where native messaging is not built, and when another copy of the
+/// app owns it.
 pub fn listen() {
     #[cfg(unix)]
     {
-        if sandboxed() {
-            return;
-        }
         let Some(dir) = socket_dir() else {
             crate::diag::vlog!("signthis", "native link: no private folder for the socket");
             return;

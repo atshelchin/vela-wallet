@@ -195,6 +195,11 @@ actual="$(lipo -archs "$release_binary" | tr ' ' '\n' | sort | xargs)"
 [[ "$actual" == "$expected" ]] ||
   die "refusing to package: the binary contains [$actual] but --arch $arch expects [$expected]"
 
+# No developer switch, no update test flavor, no test passkey domain in what
+# goes to a person (spec 095; every published build since spec 111 D8).
+note "release-binary check"
+"$project_root/scripts/check-release-binary.sh" "$release_binary"
+
 app="$dist_dir/$arch/$app_name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

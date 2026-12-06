@@ -379,16 +379,12 @@ mod tests {
             "下\u{2060}午\u{a0}4:53",
             "the core's own bytes: a joiner inside the day period"
         );
-        for language in ["zh", "zh-TW", "ja", "ko"] {
+        // Spec 111 B12: a Traditional Chinese system is told the time in
+        // Simplified Chinese, joiner and all.
+        for language in ["zh", "zh-TW"] {
             for date in ["auto", "dmy_slash"] {
                 let time = moment(language, date);
-                // Korean's day period is the core's Latin "PM": no joiner to
-                // carry, and the same rule holds its no-break spaces.
-                assert_eq!(
-                    time.contains('\u{2060}'),
-                    language != "ko",
-                    "{language}: {time:?}"
-                );
+                assert!(time.contains('\u{2060}'), "{language}: {time:?}");
                 assert!(needs_care(&time), "{language}: the rule looks at it");
                 let line = format!("检查于 {time} 之后");
                 let start = line

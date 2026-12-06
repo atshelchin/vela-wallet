@@ -12,10 +12,9 @@
 //!
 //! A test build is a debug build or a `dev-fixtures` build ([`TEST_BUILD`]);
 //! `VELA_ALLOW_PRODUCTION_WRITES=1` ([`allow_production_writes`]) opts one
-//! in. A release build — `cargo build --release`, every package, the Mac App
-//! Store build — installs no guard at all ([`guard_for`] answers `None`), and
-//! the switch's name is not even in its binary (`dev_env`,
-//! `scripts/check-store-binary.sh`).
+//! in. A release build — `cargo build --release`, every package — installs no
+//! guard at all ([`guard_for`] answers `None`), and the switch's name is not
+//! even in its binary (`dev_env`, `scripts/check-release-binary.sh`).
 
 use std::io::Read as _;
 

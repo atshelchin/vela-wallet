@@ -15,15 +15,15 @@ dev-fixtures = ["vela-core/dev-fixtures"]
 # Phase 4 (native parity, performance): the launch / frame / core-dispatch
 # recorder (`src/perf.rs`) always on, without `VELA_PERF` — so the shipping
 # build's own optimisation can be measured with no developer switch compiled
-# in. Off by default; a store build never carries it.
+# in. Off by default; a published build never carries it.
 perf = []
 # The updater's local proof (README "Updates"): the release key and the feed
 # are taken from the BUILD's environment (`VELA_UPDATE_TEST_KEY`, a P-256
 # public point made on this machine; `VELA_UPDATE_TEST_FEED`), loopback
 # http:// is accepted for the feed and the artifact, an ad-hoc signed bundle
 # may replace an ad-hoc signed one, and `VELA_UPDATE_TEST_VERSION` may stand
-# in for this build's version. Never a store or release build:
-# `scripts/check-store-binary.sh` refuses a binary that carries it.
+# in for this build's version. Never a release build:
+# `scripts/check-release-binary.sh` refuses a binary that carries it.
 update-test = []
 
 [dependencies]
@@ -62,8 +62,9 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "e8bc16ac
     "wayland",
     "x11",
 ] }
-# Desktop has no wasm size budget, so all 15 locale catalogs compile in and
-# language switch needs no I/O (spec 004 FR-014 leaves this choice per-platform).
+# Desktop has no wasm size budget, so both locale catalogs (en, zh — spec 111
+# D7) compile in and a language switch needs no I/O (spec 004 FR-014 leaves
+# this choice per-platform).
 vela-core = { path = "../../rust/crates/vela-core", features = [
   "i18n-all",
   # The onboarding, login and session state machines (spec 019). Desktop runs
@@ -444,14 +445,15 @@ opt-level = 3
 [profile.dev.package.crc32fast]
 opt-level = 3
 
-# Spec 095: gpui_macos without the private API the Mac App Store refuses
+# Spec 095: gpui_macos without the private API the Mac App Store refused
 # (`_windowResize…Cursor`, `_opaqueRectForWindowMoveWhenInTitlebar`,
 # `_zoomFill:`, `_windowRestorationOptions`; the first copy also removed
 # `CGSSetWindowBackgroundBlurRadius`, gone upstream since). The vendored crate
 # is upstream at the pinned commit minus exactly those; its Cargo.toml says
-# why, what changed and how to refresh it. `scripts/check-store-binary.sh`
-# proves the release binary clean. Remove this block with the vendored copy
-# once upstream no longer links private API.
+# why, what changed and how to refresh it. Spec 111 D8 dropped the store
+# build, so nothing requires this any more; it stays until going back to
+# upstream has been checked on a Mac (the vendored Cargo.toml says what that
+# changes). Remove this block with the vendored copy then.
 [patch."https://github.com/zed-industries/zed"]
 gpui_macos = { path = "../vendor/gpui_macos" }
 

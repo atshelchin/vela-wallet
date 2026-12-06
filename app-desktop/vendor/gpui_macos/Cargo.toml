@@ -10,7 +10,15 @@
 # upstream minus exactly those (see the `spec 095` comments in src/window.rs).
 # (The `CGSSetWindowBackgroundBlurRadius` import the first copy removed is gone
 # upstream since then.) Nothing else is changed.
-# `scripts/check-store-binary.sh` asserts the result on the built binary.
+#
+# SPEC 111 D8: there is no Mac App Store build any more (the desktop app is
+# downloaded directly), so the reason above is gone and nothing checks the
+# binary for private API now. The copy stays until dropping it — back to
+# upstream gpui_macos, which also restores the window's private resize
+# cursors and zoom — has been looked at on a Mac, and the AccessKit teardown
+# in src/window.rs (`MacWindow::drop`, zed #64143 per the desktop README) is
+# confirmed upstream at the pin; removing it is this directory plus the
+# [patch] block in app-desktop/vela-wallet/Cargo.toml.
 #
 # This manifest is upstream's with the workspace inheritance written out —
 # every `x.workspace = true` replaced by the entry in Zed's root Cargo.toml at

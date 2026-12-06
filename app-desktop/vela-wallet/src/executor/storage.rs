@@ -85,11 +85,6 @@ pub fn generation() -> u64 {
 /// its own convention (`~/Library/Application Support`, `%APPDATA%`,
 /// `$XDG_CONFIG_HOME`) and a wallet that ignores it is a wallet the platform's
 /// own backup and migration tools do not know about.
-///
-/// In the Mac App Store build (spec 095) the sandbox points that directory
-/// into the app's container; the bundle's `container-migration.plist` moves a
-/// Developer ID copy's `VelaWallet` folder in on the first launch, so a tester
-/// who installs from TestFlight keeps their wallets.
 pub fn path() -> Result<PathBuf> {
     // `VELA_STATE_DIR` overrides it — the same env-switch family as
     // `VELA_THEME` / `VELA_LANG` / `VELA_GALLERY`. It exists so a test can run
@@ -106,15 +101,9 @@ pub fn path() -> Result<PathBuf> {
 
 /// Where a save panel opens: the person's Downloads folder (spec 095).
 ///
-/// Not `dirs::home_dir()`, which every save panel used: under the Mac App
-/// Store sandbox `$HOME` is the app's CONTAINER, so the panel opened on the
-/// wallet's own private folder — somewhere nobody looks for a saved file.
-/// `dirs`' Downloads is `$HOME/Downloads`: the person's own folder outside the
-/// sandbox, and inside it the container's `Downloads` link to that same
-/// folder — the one form of it the sandboxed panel accepts as a starting
-/// place (it ignores a path outside the container and opens on Documents;
-/// measured 2026-10-02). The panel, out of process, may then write wherever
-/// the person picks (the user-selected-file entitlement).
+/// Not `dirs::home_dir()`, which every save panel used: a saved file belongs
+/// where a person looks for one they just saved, and that is Downloads.
+/// The panel, out of process, may then write wherever the person picks.
 pub fn save_panel_dir() -> PathBuf {
     dirs::download_dir()
         .or_else(dirs::home_dir)
@@ -667,9 +656,8 @@ pub(crate) mod tests {
     use super::*;
     use vela_core::app::AccountKey;
 
-    /// Spec 095: a save panel opens in Downloads — `$HOME`'s, which is the
-    /// person's own folder outside the sandbox and the container's link to
-    /// it inside — never the home directory itself.
+    /// Spec 095: a save panel opens in Downloads, never the home directory
+    /// itself.
     #[test]
     fn save_panels_open_in_downloads() {
         let dir = save_panel_dir();

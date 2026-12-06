@@ -154,9 +154,11 @@ pub struct SettingsStrings {
     pub erase_keeps: SharedString,
     pub erase_cancel: SharedString,
     pub erase_failed: SharedString,
-    /// ob-2: the wallets not finished syncing (`{{names}}`) — what an erase
-    /// may lose for good — and the box the person ticks before it may go.
-    pub erase_unsynced_ack: SharedString,
+    /// Spec 111: the multi-key wallets not active on Ethereum yet
+    /// (`{{names}}`) — what an erase may lose — and the box the person ticks
+    /// before it may go (`settings.eraseDevice.notActive` / `notActiveAck`).
+    pub erase_not_active: String,
+    pub erase_not_active_ack: SharedString,
     /// Every other question's way out.
     pub cancel: SharedString,
     // appearance panel
@@ -455,7 +457,8 @@ impl SettingsStrings {
             erase_keeps: s("settings.eraseDevice.keeps"),
             erase_cancel: s("settings.eraseDevice.cancel"),
             erase_failed: s("settings.eraseDevice.failed"),
-            erase_unsynced_ack: s("settings.eraseDevice.unsyncedAck"),
+            erase_not_active: raw("settings.eraseDevice.notActive"),
+            erase_not_active_ack: s("settings.eraseDevice.notActiveAck"),
             cancel: s("common.cancel"),
             language: s("language.title"),
             language_follow_system: s("language.followSystem"),
@@ -604,10 +607,7 @@ mod tests {
         assert_eq!(switcher_account_count(&zh, 3).as_ref(), "3 个账户 · ");
         // …and every language resolves every count to a sentence carrying
         // the number — never the key, never an unfilled `{{count}}`.
-        for lng in [
-            "de", "en", "es-MX", "fr", "id", "it", "ja", "ko", "pt-BR", "ru", "tr", "vi", "zh",
-            "zh-HK", "zh-TW",
-        ] {
+        for lng in crate::loc::LANGUAGES {
             let loc = crate::loc::Loc::for_language(lng);
             for count in [0_usize, 1, 2, 3, 5, 11, 21, 101] {
                 let line = switcher_account_count(&loc, count);
@@ -634,7 +634,7 @@ mod tests {
     /// The words this cut newly reads.
     ///
     /// All five already existed — the phone drew this dialog and this button
-    /// years ago, so the corpus carries them in fifteen languages and the
+    /// years ago, so the corpus carries them in every language it ships and the
     /// desktop's half of the feature costs zero new keys. What a test can still
     /// catch is a key that does not resolve, which is how a confirm dialog ends
     /// up with `settingsModals.network.removeTitle` as its title.
@@ -667,7 +667,7 @@ mod tests {
     }
 
     /// The words spec 072's questions and menus read — every one already in
-    /// the corpus in fifteen languages, so the desktop's half costs no key.
+    /// the corpus in every language it ships, so the desktop's half costs no key.
     #[test]
     fn the_settings_parity_words_resolve() {
         let s = SettingsStrings::resolve(&crate::loc::Loc::from_env());
@@ -678,7 +678,7 @@ mod tests {
             (&s.erase_cancel, "settings.eraseDevice.cancel"),
             (&s.erase_failed, "settings.eraseDevice.failed"),
             (&s.keys_phrase, "onboarding.create.keyPhraseBadge"),
-            (&s.erase_unsynced_ack, "settings.eraseDevice.unsyncedAck"),
+            (&s.erase_not_active_ack, "settings.eraseDevice.notActiveAck"),
             (&s.cancel, "common.cancel"),
             (&s.language_follow_system, "language.followSystem"),
             (&s.storage_clear_title, "settings.storage.clearTitle"),
@@ -752,8 +752,8 @@ mod tests {
     }
 
     /// Settings → Signing pages and the account's "Where you review and
-    /// sign" (spec 102), every word a key the corpus carries in fifteen
-    /// languages — in every one of them.
+    /// sign" (spec 102), every word a key the corpus carries in every language
+    /// it ships — in every one of them.
     #[test]
     fn the_signing_page_and_venue_words_resolve() {
         for (tag, loc) in crate::loc::Loc::every_language() {

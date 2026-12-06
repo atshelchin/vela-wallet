@@ -23,6 +23,6 @@ If no `.dmg` is attached, this version's macOS build has not been published — 
 
 Your wallet is not in the app: it is the passkey you sign in with. Installing, reinstalling or switching platforms never moves or risks funds.
 
-**Phones** — the iOS and Android apps are distributed through the App Store and Google Play, not here. They can also be built from this source; see the repository README for what differs in a self-built app.
+**Phones** — Vela has no phone app. On a phone, use the [web wallet](https://wallet.getvela.app/): nothing to install, and no store between you and your wallet.
 
 ---

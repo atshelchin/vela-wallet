@@ -42,7 +42,6 @@ mod perf;
 mod raster;
 mod recovery_mark;
 mod resident;
-mod sandbox_probe;
 mod scheme_relay;
 mod session;
 mod settings;
@@ -384,11 +383,9 @@ fn main() {
     panic_report::install();
     // Spec 082: read (and log) a dev build's fault proxy before anything dials.
     let _ = executor::proxy::dev_proxy();
-    // Spec 095: a developer build's sandbox report, when asked for.
-    sandbox_probe::run_if_asked();
     // §38: a developer build's signing page version (`VELA_PAGE_LAUNCH`), one
     // of the core's BUILD_ALLOWED, whatever the page's index lists. A release
-    // build does not carry the name (dev_env, check-store-binary.sh).
+    // build does not carry the name (dev_env, check-release-binary.sh).
     if let Some(version) = dev_env::var!("VELA_PAGE_LAUNCH") {
         if let Err(why) = vela_core::trusted_signer::launch::set_test_launch(Some(&version), true) {
             eprintln!("[vela-wallet] VELA_PAGE_LAUNCH={version}: {why}");

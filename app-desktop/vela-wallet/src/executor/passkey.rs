@@ -51,8 +51,8 @@ use crate::ctap::usb::{SecurityKey, TouchNotifier, TouchRequest, UsbError};
 /// party and no association file gates it, so a test build reaches the same
 /// security-key wallets a release build does. The platform vaults (macOS
 /// Touch ID / iCloud Keychain, Windows Hello) are the ones gated by
-/// `getvela.app`'s association, which lists only the store apps — their
-/// relying party is the core's rule, per build.
+/// `getvela.app`'s association, which lists only Vela's release-signed apps —
+/// their relying party is the core's rule, per build.
 pub const RELYING_PARTY: &str = "getvela.app";
 const RELYING_PARTY_NAME: &str = "Vela Wallet";
 
@@ -67,7 +67,7 @@ const ORIGIN: &str = "https://getvela.app";
 /// under, read at compile time (`TEST_RP_DOMAIN=… cargo build`). Read only in
 /// a test build ([`production_guard::TEST_BUILD`]) — a release build carries
 /// no test domain at all, so its binary cannot hold one
-/// (`scripts/check-store-binary.sh`).
+/// (`scripts/check-release-binary.sh`).
 ///
 /// [`production_guard::TEST_BUILD`]: crate::executor::production_guard::TEST_BUILD
 const TEST_RP_DOMAIN: Option<&str> = if crate::executor::production_guard::TEST_BUILD {
@@ -1429,8 +1429,8 @@ mod tests {
 
     /// §35, revised 2026-11-14: this build's facts. A test build is a debug or
     /// `dev-fixtures` build (§28's notion — and this test binary is one); its
-    /// platform passkeys are getvela.app's, as the store app's are (owner: a
-    /// test build creates and signs in exactly as the store app does), unless
+    /// platform passkeys are getvela.app's, as a release build's are (owner: a
+    /// test build creates and signs in exactly as a release build does), unless
     /// it was built with a TEST_RP_DOMAIN of its own. A release build's are
     /// getvela.app, whatever test domain it was handed. Security keys over
     /// CTAP keep getvela.app in every build.

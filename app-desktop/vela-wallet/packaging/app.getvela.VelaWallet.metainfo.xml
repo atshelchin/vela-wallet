@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  AppStream metadata. Required by Flathub; also what GNOME Software, KDE
-  Discover and `dnf`'s appstream metadata read to describe the app.
+  AppStream metadata: what GNOME Software, KDE Discover and `dnf`'s appstream
+  metadata read to describe the app, from the .deb, the .rpm and the flatpak
+  bundle Vela publishes on its own releases page (spec 111 D8: no store
+  listing, Flathub included).
+
+  Languages (spec 111 D7): English, and Simplified Chinese under xml:lang="zh",
+  so the AppStream locale fallback gives it to a Traditional Chinese desktop
+  too (B12), as the app does.
 
   Validate any edit before committing; scripts/build-linux-packages.sh runs the
   same check and refuses to package a file that fails it:
@@ -12,13 +18,16 @@
   README, "Before the first public release":
     * project_license: the repository ships no LICENSE file, so the value here
       is a placeholder.
-    * screenshots: the URLs must resolve publicly. Flathub fetches them.
+    * screenshots: the URLs must resolve publicly; appstreamcli compose
+      fetches them.
 -->
 <component type="desktop-application">
   <id>app.getvela.VelaWallet</id>
 
   <name>Vela Wallet</name>
+  <name xml:lang="zh">Vela 钱包</name>
   <summary>Self-custodial smart wallet for EVM networks</summary>
+  <summary xml:lang="zh">适用于 EVM 网络的自托管智能钱包</summary>
 
   <developer id="app.getvela">
     <name>Monday Labs</name>
@@ -34,14 +43,25 @@
       transactions are signed with a passkey — there is no seed phrase and no
       private key to store.
     </p>
+    <p xml:lang="zh">
+      Vela 钱包是适用于 EVM 网络的自托管智能账户钱包。账户是采用 ERC-4337
+      账户抽象的 Safe 智能合约，交易用通行密钥签名——没有助记词，也没有要保管的私钥。
+    </p>
     <p>Features:</p>
+    <p xml:lang="zh">功能：</p>
     <ul>
       <li>Passkey authentication instead of seed phrases or key files</li>
+      <li xml:lang="zh">用通行密钥验证身份，不用助记词或密钥文件</li>
       <li>Safe smart accounts with ERC-4337 account abstraction</li>
-      <li>Balances and USD prices across 20 EVM networks in one view</li>
-      <li>On-chain pricing from DEX quotes with a Chainlink oracle fallback</li>
+      <li xml:lang="zh">采用 ERC-4337 账户抽象的 Safe 智能账户</li>
+      <li>Your wallet is set up on Ethereum by its own first transaction; every other network reads it from there</li>
+      <li xml:lang="zh">钱包由它在以太坊上的第一笔交易建立，其他网络都从以太坊读取它的配置</li>
+      <li>Balances across the built-in EVM networks in one view, priced by Chainlink's on-chain feeds</li>
+      <li xml:lang="zh">在一个界面查看各内置 EVM 网络的余额，价格来自 Chainlink 的链上喂价</li>
       <li>Pair with dApps over an encrypted relay to sign from the desktop</li>
-      <li>Fully self-hostable backend services</li>
+      <li xml:lang="zh">通过加密中继与 dApp 配对，在电脑上签名</li>
+      <li>Open source</li>
+      <li xml:lang="zh">开源</li>
     </ul>
   </description>
 
@@ -54,8 +74,8 @@
     the placeholder URLs and the x86_64 CI build died with `file-read-error`.
     (The aarch64 build went green on the same dead URLs the same day; the two
     failure paths of a dead URL differ, so a green compose is NOT evidence the
-    URLs work.) Restore this block with real, resolving URLs before any
-    Flathub submission - Flathub requires at least one screenshot:
+    URLs work.) Restore this block with real, resolving URLs once there are
+    some:
 
     <screenshots>
       <screenshot type="default">

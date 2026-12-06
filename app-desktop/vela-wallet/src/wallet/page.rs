@@ -1647,7 +1647,7 @@ impl WalletPage {
         let (confirm, callout) = if dialog.unrecoverable_warning {
             (
                 s.sign_out_anyway.clone(),
-                Some(wallet_live::unrecoverable_warning(
+                Some(wallet_live::sign_out_warning(
                     &view.unrecoverable,
                     s,
                     &self.loc,
@@ -12123,9 +12123,8 @@ impl WalletPage {
         // it is activated, is named here, and the confirm waits for the
         // person to tick that they know.
         let unrecoverable = session::view(cx).unrecoverable;
-        let warning = (!unrecoverable.is_empty())
-            .then(|| wallet_live::unrecoverable_warning(&unrecoverable, &self.strings, &self.loc));
-        let ack_text = s.erase_unsynced_ack.clone();
+        let warning = wallet_live::erase_warning(&unrecoverable, &s.erase_not_active, &self.loc);
+        let ack_text = s.erase_not_active_ack.clone();
         let acked = self.erase_ack;
         let blocked = warning.is_some() && !acked;
         let mut body = div().flex().flex_col().gap(px(16.)).child(

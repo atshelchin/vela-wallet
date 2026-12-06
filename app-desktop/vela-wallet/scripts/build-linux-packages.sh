@@ -102,6 +102,11 @@ if command -v file >/dev/null 2>&1; then
   esac
 fi
 
+# No developer switch, no update test flavor, no test passkey domain in what
+# goes to a person (spec 095; every published build since spec 111 D8).
+note "release-binary check"
+"$project_root/scripts/check-release-binary.sh" "$release_binary"
+
 # ------------------------------------------------------------------- stage --
 
 stage="$dist_dir/stage-$arch"

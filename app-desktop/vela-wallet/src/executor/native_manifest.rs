@@ -122,9 +122,7 @@ fn remove_in(folder: &Path, path: &str) -> std::io::Result<()> {
 /// The switch was turned on: write the manifest for `browser` (B25). A
 /// platform or build without native messaging writes nothing.
 pub fn install(browser: &Browser) {
-    if !crate::executor::native_link::built()
-        || std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some()
-    {
+    if !crate::executor::native_link::built() {
         return;
     }
     let (Some(folder), Some(path)) = (folder(browser), host_path()) else {

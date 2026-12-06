@@ -3,17 +3,17 @@
 //! screenshot pass, a headless run or a debugging session can reach a state it
 //! cannot click to (spec 095).
 //!
-//! Owner rule (2026-10-02): a release or store build exposes no developer
+//! Owner rule (2026-10-02): a release build exposes no developer
 //! feature. Every such read therefore goes through these macros, which a
 //! DEVELOPER build expands into an environment read and any other build into
 //! `None` — at compile time, so a release binary does not carry even the
-//! variable's name. `scripts/check-store-binary.sh` asserts exactly that on
+//! variable's name. `scripts/check-release-binary.sh` asserts exactly that on
 //! the built binary, for every name read through here.
 //!
 //! A developer build is a debug build (`cargo run`, `cargo build`), a test
 //! build, or one with the `dev-fixtures` feature (`cargo dev`, the parallel
-//! space). `cargo build --release` — every package and the Mac App Store
-//! build — is none of them. Test builds are named on their own because the
+//! space). `cargo build --release` — every package Vela publishes — is none
+//! of them. Test builds are named on their own because the
 //! storage tests' `VELA_STATE_DIR` is what keeps `cargo test --release` off
 //! the developer's real wallet.
 //!
@@ -56,7 +56,7 @@ pub(crate) use {flag, var, var_os};
 mod tests {
     // Test builds are developer builds: the switches are read. (A release
     // build's side is proven on the binary — the names are not in it — by
-    // scripts/check-store-binary.sh.)
+    // scripts/check-release-binary.sh.)
     #[test]
     fn a_developer_build_reads_the_switches() {
         // SAFETY: the variable is unique to this test; nothing else reads it.

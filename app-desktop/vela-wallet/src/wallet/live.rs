@@ -836,17 +836,13 @@ pub fn activate_card_lines(
     })
 }
 
-/// Spec 111: the warning a sign-out or an erase says when this device holds
-/// multi-key wallets not known to be active on Ethereum
-/// (`SessionView.unrecoverable`) — which they are, by name (an unnamed one by
-/// its address), and why it matters: such a wallet cannot be added on another
-/// device, or here again, until it is activated on Ethereum.
-#[must_use]
-pub fn unrecoverable_warning(
+/// The multi-key wallets this device holds that are not known to be active
+/// on Ethereum (`SessionView.unrecoverable`), by name — an unnamed one by its
+/// address — as one list in the app's language; `None` when there are none.
+fn not_active_names(
     unrecoverable: &[vela_core::app::session::SessionUnrecoverable],
-    s: &WalletStrings,
     loc: &crate::loc::Loc,
-) -> SharedString {
+) -> Option<String> {
     let names: Vec<String> = unrecoverable
         .iter()
         .map(|wallet| {
@@ -857,12 +853,41 @@ pub fn unrecoverable_warning(
             }
         })
         .collect();
-    SharedString::from(format!(
-        "{}: {}. {}",
-        s.unrecoverable_title,
-        loc.list(&names),
-        s.unrecoverable_body
-    ))
+    (!names.is_empty()).then(|| loc.list(&names))
+}
+
+/// Spec 111: the warning a sign-out says when this device holds multi-key
+/// wallets not known to be active on Ethereum — which they are, and why it
+/// matters: no device can add such a wallet until it is activated on
+/// Ethereum. The core's words (`SessionSignOutView::unrecoverable_warning`):
+/// `settings.signOut.notActiveNamed` with the names, `notActive` with none.
+#[must_use]
+pub fn sign_out_warning(
+    unrecoverable: &[vela_core::app::session::SessionUnrecoverable],
+    s: &WalletStrings,
+    loc: &crate::loc::Loc,
+) -> SharedString {
+    match not_active_names(unrecoverable, loc) {
+        Some(names) => SharedString::from(crate::wallet::fill(
+            &s.sign_out_not_active_named,
+            "names",
+            &names,
+        )),
+        None => s.sign_out_not_active.clone(),
+    }
+}
+
+/// Spec 111: the same fact, as erasing this device says it
+/// (`settings.eraseDevice.notActive`, `{{names}}`) — `None` when every
+/// wallet here is active, and there is nothing to warn about.
+#[must_use]
+pub fn erase_warning(
+    unrecoverable: &[vela_core::app::session::SessionUnrecoverable],
+    template: &str,
+    loc: &crate::loc::Loc,
+) -> Option<SharedString> {
+    not_active_names(unrecoverable, loc)
+        .map(|names| SharedString::from(crate::wallet::fill(template, "names", &names)))
 }
 
 #[must_use]
@@ -1436,9 +1461,11 @@ mod tests {
         assert_eq!(eth_amount_up(1_234_567_890_000_000_001), "1.234568");
     }
 
-    /// Spec 111: the sign-out / erase warning names every wallet that cannot
-    /// be added elsewhere until it is activated — an unnamed one by its
-    /// address — and says why, in the corpus's words, in every language.
+    /// Spec 111: the sign-out and erase warnings name every wallet that
+    /// cannot be added elsewhere until it is activated — an unnamed one by
+    /// its address — in their own words (`settings.signOut.notActive*`,
+    /// `settings.eraseDevice.notActive`), in every language; never the
+    /// borrowed sign-in refusal, never the retired sync-server warning.
     #[test]
     fn the_unrecoverable_warning_names_each_wallet_and_says_why() {
         use vela_core::app::session::SessionUnrecoverable;
@@ -1454,11 +1481,33 @@ mod tests {
         ];
         for (tag, loc) in crate::loc::Loc::every_language() {
             let s = WalletStrings::resolve(&loc);
-            let said = unrecoverable_warning(&wallets, &s, &loc);
-            assert!(said.contains("Everyday"), "{tag}: {said}");
-            assert!(said.contains("0x031d"), "{tag}: {said}");
-            assert!(said.contains(s.unrecoverable_body.as_ref()), "{tag}");
-            assert!(!said.contains("onboarding."), "{tag}: {said}");
+            let settings = crate::settings::SettingsStrings::resolve(&loc);
+            let erase = |list: &[SessionUnrecoverable]| {
+                erase_warning(list, &settings.erase_not_active, &loc)
+            };
+            for said in [
+                sign_out_warning(&wallets, &s, &loc),
+                erase(&wallets).unwrap_or_else(|| unreachable!("{tag}: two wallets")),
+            ] {
+                assert!(said.contains("Everyday"), "{tag}: {said}");
+                assert!(said.contains("0x031d"), "{tag}: {said}");
+                assert!(!said.contains("{{"), "{tag}: unfilled: {said}");
+                assert!(!said.contains("settings."), "{tag}: {said}");
+                assert_ne!(said, loc.t("settings.signOut.warning"), "{tag}");
+                assert!(
+                    !said.contains(
+                        loc.t("onboarding.login.refused.multiKeyNotActiveTitle")
+                            .as_ref()
+                    ),
+                    "{tag}: the borrowed refusal title: {said}"
+                );
+            }
+            // Nothing to name: sign-out still says it, erasing says nothing.
+            assert_eq!(
+                sign_out_warning(&[], &s, &loc),
+                loc.t("settings.signOut.notActive")
+            );
+            assert_eq!(erase(&[]), None);
         }
     }
 
@@ -2471,9 +2520,15 @@ mod tests {
                 true
             )
         );
-        // Japanese writes no space between them.
-        let (ja, spaced) = of("ja", WALK_SITE);
-        assert!(!spaced && ja[0].place && ja[0].text.starts_with(WALK_SITE));
+        // A language that writes no space between them (the shape Japanese
+        // shipped in before spec 111 D7) is carried unspaced.
+        let unspaced = title_parts_of("{{place}}で{{intent}}", WALK_SITE, "コントラクト操作")
+            .unwrap_or_else(|| unreachable!("two parts"));
+        assert!(
+            !unspaced.spaced
+                && unspaced.parts[0].place
+                && unspaced.parts[0].text.starts_with(WALK_SITE)
+        );
 
         // A template shaped another way still never cuts the action: words
         // after it that do not name the place stay on it; no place, or no

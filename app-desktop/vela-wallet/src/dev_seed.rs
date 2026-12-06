@@ -18,7 +18,7 @@
 //! **Developer builds only** (owner rule 2026-10-02, spec 095): the module
 //! is compiled only into a debug, test or `dev-fixtures` build, and the names
 //! go through `dev_env::var!`, so a release binary carries neither the code
-//! nor the variable names (`scripts/check-store-binary.sh` asserts the names).
+//! nor the variable names (`scripts/check-release-binary.sh` asserts the names).
 
 use serde_json::{Map, Value};
 

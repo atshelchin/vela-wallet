@@ -142,14 +142,15 @@ pub struct WalletStrings {
     pub empty_assets_caption: SharedString,
     pub networks_title: SharedString,
     /// The sign-out row and its confirmation. The copy is the shipping
-    /// client's, already translated in all fifteen locales.
+    /// client's, already translated in every shipped locale.
     pub sign_out_title: SharedString,
     pub sign_out_keeps: SharedString,
-    /// Spec 111: the sign-out / erase warning's two halves — a multi-key
-    /// wallet not known to be active on Ethereum cannot be added elsewhere
-    /// (or here again) until it is (`live::unrecoverable_warning`).
-    pub unrecoverable_title: SharedString,
-    pub unrecoverable_body: SharedString,
+    /// Spec 111: the sign-out warning — a multi-key wallet not known to be
+    /// active on Ethereum cannot be added elsewhere (or here again) until it
+    /// is (`live::sign_out_warning`): `settings.signOut.notActiveNamed`
+    /// (`{{names}}`), or `settings.signOut.notActive` where no name is drawn.
+    pub sign_out_not_active: SharedString,
+    pub sign_out_not_active_named: String,
     /// Spec 111 "Activate": the home card's words (`activation.card.*`).
     /// `activate_fee` and `activate_need` carry `{{amount}}`.
     pub activate_title: SharedString,
@@ -306,8 +307,8 @@ impl WalletStrings {
             // carries the part the decision actually turns on — the address and
             // everything under it comes back — and is true everywhere.
             sign_out_keeps: s("settings.signOut.keeps"),
-            unrecoverable_title: s("onboarding.login.refused.multiKeyNotActiveTitle"),
-            unrecoverable_body: s("onboarding.login.refused.multiKeyNotActiveBody"),
+            sign_out_not_active: s("settings.signOut.notActive"),
+            sign_out_not_active_named: raw("settings.signOut.notActiveNamed"),
             activate_title: s("activation.card.title"),
             activate_body: s("activation.card.body"),
             activate_address_label: s("activation.card.addressLabel"),
@@ -363,10 +364,9 @@ mod tests {
                 "What you send shows up here. Money you receive shows in your balance.",
             ),
             ("zh", "你发出的交易会显示在这里，收到的钱会计入余额。"),
-            (
-                "ja",
-                "送金はここに表示されます。受け取ったお金は残高に反映されます。",
-            ),
+            // Spec 111 B12: a Traditional Chinese system reads the
+            // Simplified Chinese sentence, never the English one.
+            ("zh-TW", "你发出的交易会显示在这里，收到的钱会计入余额。"),
         ] {
             let s = WalletStrings::resolve(&Loc::for_tag(tag));
             assert_eq!(s.empty_activity_caption.as_ref(), caption, "{tag}");

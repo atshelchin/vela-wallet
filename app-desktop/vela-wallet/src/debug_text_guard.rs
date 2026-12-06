@@ -24,21 +24,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "developer script (VELA_ONBOARD_SCRIPT, dev-fixtures only): its own log file, never the screen",
     ),
     (
-        "sandbox_probe.rs",
-        "ERROR {error:?}",
-        "developer probe (VELA_SANDBOX_PROBE): stderr only, compiled out of the store build",
-    ),
-    (
-        "sandbox_probe.rs",
-        "MISMATCH {other:?}",
-        "developer probe: stderr only",
-    ),
-    (
-        "sandbox_probe.rs",
-        "\"{routes:?}\"",
-        "developer probe: stderr only",
-    ),
-    (
         "ctap/cable.rs",
         "tunnel CLOSE {frame:?}",
         "the caBLE transport's log",

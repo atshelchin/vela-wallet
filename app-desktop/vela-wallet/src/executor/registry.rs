@@ -13,6 +13,8 @@
 //! core reads the two differently — a revert is "not what a Vela Safe answers",
 //! silence is never a verdict — so they are never folded together here.
 
+use std::time::Duration;
+
 use serde_json::Value;
 
 use vela_core::app::activation::{self, Activation, ChainAnswer, ChainRead};
@@ -58,19 +60,67 @@ pub fn chain_answer_of(envelope: Option<&Value>) -> ChainAnswer {
     }
 }
 
+/// How long one endpoint of the sign-in fallback is given before the next
+/// is asked.
+const SIGN_IN_ENDPOINT_TIMEOUT: Duration = Duration::from_secs(6);
+
 /// Spec 111: one read the login machine asked for (`ShellOperation::ReadChain`)
-/// — `eth_getCode` or `eth_call` at `latest` on `chain_id`, through the RPC
-/// pool. **Blocks.**
+/// — `eth_getCode` or `eth_call` at `latest` on `chain_id`. **Blocks.**
+///
+/// The core's rule for this operation: answer it through the chain's
+/// built-in RPCs whatever the person's network list says — a wallet made
+/// before spec 111 is read on Gnosis (D6), and a person who hid Gnosis, or
+/// set "Only use my node" for it, must still be able to add that wallet.
+/// So: the RPC pool first (the person's own endpoint, health and bans, and —
+/// unless "Only use my node" — every built-in one); and only when nobody
+/// answered there, each of the chain's endpoints in turn, built-in ones
+/// included ([`pool::sign_in_endpoints`]). Before an account exists there is
+/// no Settings screen to undo a setting from, so a setting must not be able
+/// to strand the person here.
 pub fn read_chain(chain_id: u32, read: &ChainRead) -> ChainAnswer {
     let (method, params) = rpc_of(read);
+    read_chain_with(
+        || read_pooled(chain_id, read),
+        &pool::sign_in_endpoints(chain_id),
+        |url| pool::post_direct(url, method, &params, SIGN_IN_ENDPOINT_TIMEOUT),
+    )
+}
+
+/// One chain read through the RPC pool alone — the person's network
+/// settings in force, "Only use my node" included. **Blocks.**
+fn read_pooled(chain_id: u32, read: &ChainRead) -> ChainAnswer {
+    let (method, params) = rpc_of(read);
     chain_answer_of(pool::call(chain_id, method, params).ok().as_ref())
+}
+
+/// [`read_chain`]'s order, with the pool and the wire handed in: the pool's
+/// answer when somebody gave one (a result, or a node saying no), else the
+/// first of `endpoints` that answers, else nobody did.
+fn read_chain_with(
+    pooled: impl FnOnce() -> ChainAnswer,
+    endpoints: &[String],
+    post: impl Fn(&str) -> Option<Value>,
+) -> ChainAnswer {
+    let answer = pooled();
+    if answer != ChainAnswer::Unreachable {
+        return answer;
+    }
+    endpoints
+        .iter()
+        .map(|url| chain_answer_of(post(url).as_ref()))
+        .find(|answer| *answer != ChainAnswer::Unreachable)
+        .unwrap_or(ChainAnswer::Unreachable)
 }
 
 /// Spec 111: is the wallet at `address` active on Ethereum — does its Safe
 /// have code on chain 1? `Unknown` when no node answered: never `Active` on a
 /// guess. **Blocks.** The caller caches an `Active` on the account record.
+///
+/// Through the pool alone, unlike a sign-in read: there is an account, so
+/// the person's settings are in force and reachable — their "Only use my
+/// node" is not overridden for a read of their own address.
 pub fn read_activation(address: &str) -> Activation {
-    let answer = read_chain(
+    let answer = read_pooled(
         activation::ACTIVATION_CHAIN_ID,
         &ChainRead::GetCode {
             address: address.to_owned(),
@@ -293,6 +343,169 @@ mod tests {
             Activation::NotActive
         );
         assert_eq!(of(None), Activation::Unknown);
+    }
+
+    /// Spec 111 (`ReadChain`): the pool's answer stands when somebody gave
+    /// one — a result, or a node saying no — and the endpoints are asked, in
+    /// order, only when nobody answered there.
+    #[test]
+    fn a_sign_in_read_falls_back_to_the_chains_endpoints_only_on_silence() {
+        let urls = |list: &[&str]| list.iter().map(|url| (*url).to_owned()).collect::<Vec<_>>();
+        let ok = |result: &str| ChainAnswer::Ok {
+            result: result.to_owned(),
+        };
+        let never = |url: &str| -> Option<Value> { unreachable!("asked {url}") };
+
+        assert_eq!(
+            read_chain_with(|| ok("0x60"), &urls(&["a"]), never),
+            ok("0x60")
+        );
+        let no = ChainAnswer::Error {
+            message: "execution reverted".to_owned(),
+        };
+        assert_eq!(read_chain_with(|| no.clone(), &urls(&["a"]), never), no);
+
+        let asked = std::cell::RefCell::new(Vec::new());
+        let answer = read_chain_with(
+            || ChainAnswer::Unreachable,
+            &urls(&["dead", "empty", "live", "later"]),
+            |url| {
+                asked.borrow_mut().push(url.to_owned());
+                match url {
+                    "empty" => Some(serde_json::json!({})),
+                    "live" => Some(serde_json::json!({ "result": "0x6080" })),
+                    "later" => unreachable!("asked past the first answer"),
+                    _ => None,
+                }
+            },
+        );
+        assert_eq!(answer, ok("0x6080"));
+        assert_eq!(*asked.borrow(), ["dead", "empty", "live"]);
+
+        assert_eq!(
+            read_chain_with(|| ChainAnswer::Unreachable, &urls(&["x", "y"]), |_| None),
+            ChainAnswer::Unreachable
+        );
+        assert_eq!(
+            read_chain_with(|| ChainAnswer::Unreachable, &[], never),
+            ChainAnswer::Unreachable
+        );
+    }
+
+    /// Spec 111 (`ReadChain`, D6): the chain's built-in endpoints are a
+    /// sign-in read's whatever the person's network list says — Gnosis (the
+    /// legacy registry) and Ethereum (the key set) hidden from their lists,
+    /// set to "Only use my node" with a node of their own: the built-in
+    /// default, the core's curated public RPCs and its built-in public tier
+    /// are all still there, after the person's own node.
+    #[test]
+    fn a_sign_in_read_keeps_the_built_in_endpoints_whatever_the_network_list_says() {
+        use vela_core::app::network_admin::{BUILTIN_CHAINS, is_dead_rpc_host, public_rpc_urls};
+        crate::executor::storage::tests::with_temp_state("sign-in-builtin-rpcs", || {
+            let seeded = crate::executor::storage::write_value(
+                crate::executor::storage::KEY_NETWORK_CONFIG,
+                serde_json::json!([
+                    { "chainId": 100, "rpcURL": "https://my.gnosis.example", "onlyMine": true },
+                    { "chainId": 1, "rpcURL": "https://my.eth.example", "onlyMine": true }
+                ]),
+            )
+            .and_then(|()| {
+                crate::executor::storage::write_value(
+                    vela_core::app::shown_networks::KEY,
+                    serde_json::json!({ "version": 1, "shown": [] }),
+                )
+            });
+            assert!(seeded.is_ok(), "could not seed the network list");
+            for (chain_id, own) in [
+                (100, "https://my.gnosis.example"),
+                (1, "https://my.eth.example"),
+            ] {
+                let endpoints = pool::sign_in_endpoints(chain_id);
+                assert_eq!(
+                    endpoints.first().map(String::as_str),
+                    Some(own),
+                    "{chain_id}"
+                );
+                let builtin = BUILTIN_CHAINS
+                    .iter()
+                    .find(|chain| chain.chain_id == chain_id)
+                    .unwrap_or_else(|| unreachable!("{chain_id} is built in"));
+                assert!(
+                    endpoints.iter().any(|url| url == builtin.rpc_url),
+                    "{chain_id}: default"
+                );
+                for url in public_rpc_urls(chain_id) {
+                    assert!(endpoints.contains(&url), "{chain_id}: curated {url}");
+                }
+                let tier: Vec<&&str> = vela_core::app::chain_rpcs::builtin_rpc_urls(chain_id)
+                    .iter()
+                    .filter(|url| !is_dead_rpc_host(url))
+                    .collect();
+                assert!(!tier.is_empty(), "{chain_id}: a built-in public tier");
+                for url in tier {
+                    assert!(
+                        endpoints.iter().any(|e| e == *url),
+                        "{chain_id}: built-in {url}"
+                    );
+                }
+            }
+        });
+    }
+
+    /// The whole path, on loopback: a chain whose person chose "Only use my
+    /// node", with that node down — the pool, honouring the choice, reaches
+    /// nobody — is still read through the chain's built-in endpoint.
+    #[test]
+    fn a_sign_in_read_answers_through_a_built_in_endpoint_when_the_own_node_is_down() {
+        use crate::executor::pool::tests::{chain_node, seed_pool};
+        use vela_core::app::rpc_pool::RpcSource;
+        const CHAIN: u32 = 424_610;
+        crate::executor::storage::tests::with_temp_state("sign-in-own-node-down", || {
+            let dead = std::net::TcpListener::bind("127.0.0.1:0")
+                .unwrap_or_else(|error| unreachable!("no loopback port: {error}"));
+            let dead_url = format!(
+                "http://127.0.0.1:{}",
+                dead.local_addr()
+                    .map(|addr| addr.port())
+                    .unwrap_or_else(|error| unreachable!("no port: {error}"))
+            );
+            drop(dead);
+            let (live, _) = chain_node(
+                CHAIN,
+                Some(crate::executor::pool::tests::http(
+                    "200 OK",
+                    r#"{"jsonrpc":"2.0","id":1,"result":"0x6080"}"#,
+                )),
+            );
+            assert!(
+                crate::executor::storage::write_value(
+                    crate::executor::storage::KEY_NETWORK_CONFIG,
+                    serde_json::json!([{ "chainId": CHAIN, "rpcURL": dead_url, "onlyMine": true }]),
+                )
+                .is_ok()
+            );
+            seed_pool(
+                CHAIN,
+                &[
+                    (dead_url.as_str(), RpcSource::User),
+                    (live.as_str(), RpcSource::Builtin),
+                ],
+            );
+            let read = ChainRead::GetCode {
+                address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
+            };
+            assert_eq!(
+                read_pooled(CHAIN, &read),
+                ChainAnswer::Unreachable,
+                "the pool honours the choice"
+            );
+            assert_eq!(
+                read_chain(CHAIN, &read),
+                ChainAnswer::Ok {
+                    result: "0x6080".to_owned()
+                }
+            );
+        });
     }
 
     /// A confirm walk nobody answers is never a verdict.

@@ -319,6 +319,56 @@ pub struct OwnPage<'a> {
     pub on_page: bool,
 }
 
+/// Spec 111 B13: the sign-in card's second door. The places above it are
+/// "Sign in" — a passkey this device already has a wallet for, unchanged —
+/// and this is "Add a wallet": the wallet's address FIRST, its keys read
+/// from Ethereum, then the passkey (the core's `login::Event::SignIn` with
+/// the address).
+pub enum AddWallet<'a> {
+    /// The door, drawn under the places: open the address question.
+    Door(RowAction),
+    /// The address was entered at that door: the places now ask for THAT
+    /// wallet's passkey, the address heads the card, and the way out goes
+    /// back to the address.
+    Entered(&'a str),
+}
+
+/// The door's label. The corpus has no "Add a wallet" yet (spec 111 asks the
+/// core for `onboarding.login.addWalletTitle`); until it does, the address
+/// question's own title says what the door does.
+pub const ADD_WALLET_TITLE_KEY: &str = "onboarding.login.addressTitle";
+
+/// The second door's row: set apart by a rule, its words and a chevron.
+fn add_wallet_row(theme: &Theme, loc: &Loc, on_open: RowAction) -> Div {
+    div().w_full().pt(px(FLOW_GAP_SM)).child(
+        div()
+            .id("signin-add-wallet")
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(px(FLOW_GAP_MD))
+            .py(px(FLOW_GAP_MD))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme.bg_well))
+            .on_click(move |_, window, cx| on_open(window, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .text_size(theme::text_card_title())
+                    .text_color(theme.fg_base)
+                    .child(loc.t(ADD_WALLET_TITLE_KEY)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(theme::text_card_title())
+                    .text_color(theme.fg_subtle)
+                    .child("›"),
+            ),
+    )
+}
+
 /// The advanced entry's row, as both choosers draw it under the three places:
 /// set apart by a rule, the page's eye, "Use a trusted signing page" and what it
 /// means for the keys.
@@ -390,12 +440,17 @@ pub fn own_page_row(
     )
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one card, drawn whole from what its screen holds; a struct would be built once at its one live site"
+)]
 pub fn signin_method_card(
     theme: &Theme,
     loc: &Loc,
     icons: &RefCell<PasskeyIconCache>,
     own_page: Option<OwnPage<'_>>,
     recovery: Option<RecoveryLink>,
+    add_wallet: Option<AddWallet<'_>>,
     on_pick: PickMethod,
     on_dismiss: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
@@ -468,6 +523,16 @@ pub fn signin_method_card(
     // wallet on the person's own signing page. Once that page is chosen it
     // heads the list: the three places are then asked on THAT page.
     let mut sheet = card(theme).child(title(theme, loc.t("onboarding.login.header")));
+    // B13: the wallet being added, by the address the person entered.
+    let entered = match &add_wallet {
+        Some(AddWallet::Entered(address)) => Some(*address),
+        _ => None,
+    };
+    if let Some(address) = entered {
+        sheet = sheet.child(div().id("signin-adding-address").child(
+            body(theme, SharedString::from(address.to_owned())).font_family(theme::font_mono()),
+        ));
+    }
     if let Some(chosen) = own_page.as_ref().and_then(|own| own.chosen) {
         let clear = own_page
             .as_ref()
@@ -502,6 +567,9 @@ pub fn signin_method_card(
             std::rc::Rc::clone(&own.on_open),
         ));
     }
+    if let Some(AddWallet::Door(on_open)) = add_wallet {
+        rows = rows.child(add_wallet_row(theme, loc, on_open));
+    }
     sheet = sheet.child(rows);
     if let Some(link) = recovery {
         let on_open = link.on_open;
@@ -518,10 +586,17 @@ pub fn signin_method_card(
                 .on_click(move |_, window, cx| on_open(window, cx)),
         );
     }
+    // Adding a wallet, the way out is back to its address; otherwise it
+    // closes the card.
+    let dismiss = if entered.is_some() {
+        "onboarding.common.back"
+    } else {
+        "onboarding.common.close"
+    };
     sheet.child(vela_button(
         "signin-methods-cancel",
         ButtonVariant::Secondary,
-        loc.t("onboarding.common.close"),
+        loc.t(dismiss),
         theme,
         on_dismiss,
     ))
@@ -871,7 +946,7 @@ mod tests {
     }
 
     /// Every route says something of its own, in words the corpus carries in
-    /// fifteen languages. A row echoing its key, or two rows sharing a title,
+    /// every language it ships. A row echoing its key, or two rows sharing a title,
     /// is a picker that cannot be used.
     #[test]
     fn every_route_has_its_own_words_and_its_own_mark() {
@@ -967,7 +1042,11 @@ mod tests {
         let phone_sign_in = method_line(&loc, KeyMethod::Hybrid, Chooser::SignIn);
         assert_eq!(phone_create, loc.t("onboarding.create.methodHybridBody"));
         assert_ne!(phone_sign_in, phone_create, "the sign-in row said create");
-        assert_ne!(phone_sign_in.as_ref(), "explore.scan", "echoed its key");
+        assert_ne!(
+            phone_sign_in.as_ref(),
+            vela_core::app::method_words::SCAN_LINE_KEY,
+            "echoed its key"
+        );
         // The QR under a sign-in, a send and a dApp signature: one line.
         assert_eq!(phone_sign_in, scan_line(&loc));
 

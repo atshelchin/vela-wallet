@@ -4,6 +4,11 @@ Base `feat/multisig-account` @ `811aa55c3`, 2026-10-30. Reference: the web shell
 (`app-web/vela-wallet/src/lib`). Paths are relative to `app-desktop/vela-wallet/src`
 unless they start with `app-web/` or `rust/`.
 
+> **A dated record, not the current app.** Spec 111 (2026-12-06) removed
+> multisig, the address book (`executor/contacts.rs`), the dApp browser and the
+> `ethereum-data` / `vela-currency` / `p256-index` services; the rows about
+> them describe code that no longer exists.
+
 Two questions, asked of every core machine the desktop drives:
 
 1. **Constant answers.** Where does the desktop answer a core operation with a

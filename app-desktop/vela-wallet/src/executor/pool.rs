@@ -664,6 +664,32 @@ pub fn refresh(chain_id: Option<u32>) {
     }
 }
 
+/// Spec 111 (`ShellOperation::ReadChain`): every RPC endpoint this chain
+/// has, in the pool's order — the person's own for it, then the chain's
+/// built-in default, the core's curated public RPCs and its built-in public
+/// tier — WITHOUT the person's "Only use my node" and without the pool's
+/// bans. Nothing here reads the person's network list either: a network they
+/// hid keeps its built-in endpoints.
+///
+/// What a sign-in read falls back to ([`super::registry::read_chain`]), so
+/// that no setting can lock a person out of a wallet before there is an
+/// account — and with it a Settings screen — to change the setting from.
+pub fn sign_in_endpoints(chain_id: u32) -> Vec<String> {
+    collect_endpoints(chain_id)
+        .0
+        .into_iter()
+        .map(|endpoint| endpoint.url)
+        .collect()
+}
+
+/// One JSON-RPC POST to `url` outside the pool, over the system's routes
+/// like every pooled one: the response body when one parsed, `None` when
+/// nobody answered. **Blocks** for at most about `timeout`.
+pub fn post_direct(url: &str, method: &str, params: &Value, timeout: Duration) -> Option<Value> {
+    let timeout_ms = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
+    post(url, method, params, None, timeout_ms).1
+}
+
 fn dispatch(chain_id: u32, kind: RpcKind, method: &str, params: Value) -> Result<Value, PoolError> {
     route(chain_id, kind, method, params).answer
 }

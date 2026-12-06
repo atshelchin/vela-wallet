@@ -55,14 +55,11 @@ pub fn text_scale_index(level: &str) -> usize {
         .unwrap_or(2)
 }
 
+/// A shipped locale by its own name — the core's endonym (spec 111 D7:
+/// "English", "简体中文"). Not translated: a person looking for their language
+/// looks for it in their language.
 fn endonym(tag: &str) -> SharedString {
-    SharedString::from(
-        crate::settings::fixtures::LOCALE_ENDONYMS
-            .iter()
-            .find(|(id, _)| *id == tag)
-            .map_or(tag, |(_, name)| *name)
-            .to_owned(),
-    )
+    SharedString::from(vela_core::i18n::endonym(tag).to_owned())
 }
 
 /// The language row: the chosen language by its own name, or — following the
@@ -98,9 +95,9 @@ pub fn language_menu(
         pinned.is_none(),
     )];
     rows.extend(
-        crate::settings::fixtures::LOCALE_ENDONYMS
+        vela_core::i18n::SUPPORTED
             .iter()
-            .map(|(id, name)| (SharedString::from(*name), None, pinned == Some(*id))),
+            .map(|id| (endonym(id), None, pinned == Some(*id))),
     );
     rows
 }
@@ -110,9 +107,7 @@ pub fn language_menu(
 pub fn picked_language(index: usize) -> Option<&'static str> {
     match index {
         0 => Some(vela_core::prefs::AUTO_LANGUAGE),
-        _ => crate::settings::fixtures::LOCALE_ENDONYMS
-            .get(index - 1)
-            .map(|(id, _)| *id),
+        _ => vela_core::i18n::SUPPORTED.get(index - 1).copied(),
     }
 }
 
@@ -2035,7 +2030,7 @@ mod endpoint_tests {
         );
 
         // Neither line echoes its key in any language the app ships.
-        for lang in ["en", "zh", "de", "ja"] {
+        for lang in crate::loc::LANGUAGES {
             let loc = crate::loc::Loc::for_tag(lang);
             for key in [NO_P256_HINT, MISSING_CONTRACTS_HINT] {
                 assert_ne!(loc.t(key).as_ref(), key, "{lang}: {key}");
@@ -2500,46 +2495,43 @@ mod parity_tests {
         );
     }
 
-    /// The language menu: follow the system first, naming what it resolves to,
-    /// then every shipped locale by its own name — and a pick is the stored
-    /// word, `auto` or a supported tag.
+    /// The language menu (spec 111 D7): Follow system first, naming what it
+    /// resolves to, then English and Simplified Chinese by their own names —
+    /// and a pick is the stored word, `auto` or a supported tag.
     #[test]
     fn the_language_menu_is_follow_system_then_every_locale() {
         let s = strings();
-        let rows = language_menu(None, "de", &s);
-        assert_eq!(rows.len(), 1 + vela_core::i18n::SUPPORTED.len());
-        assert_eq!(rows[0].0, s.language_follow_system);
+        let rows = language_menu(None, "zh", &s);
+        let labels: Vec<&str> = rows.iter().map(|row| row.0.as_ref()).collect();
+        assert_eq!(
+            labels,
+            [s.language_follow_system.as_ref(), "English", "简体中文"],
+            "Follow system, then every shipped locale, in order"
+        );
         assert!(
             rows[0]
                 .1
                 .as_ref()
-                .is_some_and(|note| note.contains("Deutsch"))
+                .is_some_and(|note| note.contains("简体中文"))
         );
         assert!(rows[0].2, "nothing pinned: following the system is ticked");
-        let ids: Vec<&str> = crate::settings::fixtures::LOCALE_ENDONYMS
-            .iter()
-            .map(|(id, _)| *id)
-            .collect();
-        assert_eq!(
-            ids,
-            vela_core::i18n::SUPPORTED,
-            "every shipped locale, in order"
-        );
+        assert!(rows[1..].iter().all(|row| row.1.is_none() && !row.2));
 
-        let pinned = language_menu(Some("ja"), "de", &s);
+        let pinned = language_menu(Some("zh"), "en", &s);
         assert!(!pinned[0].2);
         let ticked: Vec<&str> = pinned
             .iter()
             .filter(|row| row.2)
             .map(|row| row.0.as_ref())
             .collect();
-        assert_eq!(ticked, ["日本語"]);
+        assert_eq!(ticked, ["简体中文"]);
 
         assert_eq!(picked_language(0), Some("auto"));
+        assert_eq!(picked_language(1), Some("en"));
         assert_eq!(picked_language(2), Some("zh"));
-        assert_eq!(picked_language(99), None);
-        assert_eq!(language_value(Some("fr"), "de", &s).as_ref(), "Français");
-        assert!(language_value(None, "de", &s).starts_with("Deutsch · "));
+        assert_eq!(picked_language(3), None);
+        assert_eq!(language_value(Some("en"), "zh", &s).as_ref(), "English");
+        assert!(language_value(None, "zh", &s).starts_with("简体中文 · "));
     }
 
     fn currency(code: &str, rate: Option<f64>) -> CurrencyView {

@@ -758,8 +758,8 @@ impl SigningStrings {
 /// The first clause of a two-clause sentence, closed with the sentence's own
 /// full stop: "This transaction is expected to fail — you'd still pay gas."
 /// becomes "This transaction is expected to fail." Every language writes
-/// `simWillFail` as "<it fails> — <you pay gas><stop>" (a test holds all
-/// fifteen to it); a sentence without the dash is kept whole.
+/// `simWillFail` as "<it fails> — <you pay gas><stop>" (a test holds every
+/// shipped language to it); a sentence without the dash is kept whole.
 fn first_clause(sentence: &str) -> SharedString {
     let Some((head, _)) = sentence.split_once(" — ") else {
         return SharedString::from(sentence.to_owned());

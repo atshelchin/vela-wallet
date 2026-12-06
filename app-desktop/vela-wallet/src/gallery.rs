@@ -2077,6 +2077,8 @@ impl GalleryView {
                         label: crate::recovery_mark::link_label(&self.loc),
                         on_open: Rc::new(|_, _| {}),
                     }),
+                    // B13: the second door, as the sign-in screen draws it.
+                    Some(crate::hardware::AddWallet::Door(Rc::new(|_, _| {}))),
                     std::sync::Arc::new(|_, _, _| {}),
                     |_, _, _| {},
                 )

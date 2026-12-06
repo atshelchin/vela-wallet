@@ -1329,7 +1329,7 @@ impl FlowStrings {
             batch_no_price: s("send.batchNoPrice"),
             batch_import_failed_title: s("send.batchImportFailedTitle"),
             batch_import_failed_body: s("send.batchImportFailedBody"),
-            batch_import_failed_encoding: s("contacts.importFailEncoding"),
+            batch_import_failed_encoding: s("send.batchImportFailedEncoding"),
         }
     }
 }

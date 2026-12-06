@@ -14,7 +14,7 @@
 # The binary is $BIN, else $CARGO_TARGET_DIR/release/vela-wallet, else
 # target/release/vela-wallet. It must be a `dev-fixtures` build: the harness
 # signs in through the parallel space (no authenticator) and seeds the
-# 200-row history it scrolls — both developer switches a store build does not
+# 200-row history it scrolls — both developer switches a release build does not
 # carry.
 #
 # What each step does, all against a throwaway VELA_STATE_DIR:

@@ -225,8 +225,7 @@ pub struct Places {
     pub state_dir: Option<PathBuf>,
     /// The person's local app data (`%LOCALAPPDATA%` on Windows).
     pub local_data: Option<PathBuf>,
-    /// The home folder (inside the container under the Mac App Store
-    /// sandbox, which is where the web view kept its data then).
+    /// The home folder.
     pub home: Option<PathBuf>,
     /// This executable.
     pub exe: Option<PathBuf>,

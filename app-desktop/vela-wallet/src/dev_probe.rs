@@ -14,7 +14,7 @@
 //! Nothing here exists outside a developer build: the switch is read through
 //! [`crate::dev_env`], so in a release binary [`on`] is `false` at compile
 //! time, no mark is added to any element, and the variable's name is not in
-//! the binary (`scripts/check-store-binary.sh`).
+//! the binary (`scripts/check-release-binary.sh`).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

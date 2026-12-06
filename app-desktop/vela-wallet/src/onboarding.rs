@@ -171,9 +171,17 @@ pub struct OnboardingPage {
     recovery_draft: Option<crate::recovery_mark::Draft>,
     /// The key offered several wallets and one has to be chosen.
     pick: Option<Vec<CredentialChoice>>,
-    /// Spec 111: the address field of a sign-in whose passkey this device has
-    /// no account for (`LoginView::needs_address`).
+    /// Spec 111: the address field — of a sign-in whose passkey this device
+    /// has no account for (`LoginView::needs_address`), or of "Add a wallet"
+    /// (B13), where it comes first.
     address: AddressDraft,
+    /// Spec 111 B13: "Add a wallet" is asking for the address, before any
+    /// place is picked or any passkey asked.
+    address_first: bool,
+    /// Spec 111 B13: the address entered at "Add a wallet", carried into the
+    /// sign-in the next picked place starts (`login::Event::SignIn`'s
+    /// `address`): its keys are read from Ethereum before the passkey.
+    signin_address: Option<String>,
     /// Opened over a signed-in wallet to add another account (spec 072), so
     /// every way out of it leads back to that wallet rather than to a first
     /// run nobody is on.
@@ -284,6 +292,8 @@ impl OnboardingPage {
                 text: String::new(),
                 focus: cx.focus_handle(),
             },
+            address_first: false,
+            signin_address: None,
             channel: CeremonyChannel::new(),
             window_handle: native_window_handle(window),
             prompt: None,
@@ -359,14 +369,19 @@ impl OnboardingPage {
                 rp_id: crate::executor::preferences::recovery_mode(),
             });
         self.pump_login(said, cx);
-        // Spec 111 (D5): the passkey first. An account this device knows is
-        // entered at once; any other asks for the address afterwards
-        // (`needs_address`) and continues with the same signature.
-        self.address.text.clear();
+        // Spec 111 B13, two doors. "Sign in": the passkey first — an account
+        // this device knows is entered at once; any other asks for the
+        // address afterwards (`needs_address`) and continues with the same
+        // signature. "Add a wallet": the address was entered first, and the
+        // core reads its keys from Ethereum before it asks for the passkey.
+        let address = self.signin_address.take();
+        if address.is_none() {
+            self.address.text.clear();
+        }
         let pending = self.login.dispatch(vela_core::app::login::Event::SignIn {
             method,
             page: self.signin_page.clone(),
-            address: None,
+            address,
         });
         self.pump_login(pending, cx);
         cx.notify();
@@ -685,26 +700,85 @@ impl OnboardingPage {
         }
     }
 
-    /// Spec 111: the address typed after a passkey this device has no
-    /// account for. The core checks it (a refusal names what is wrong) and
-    /// reads its keys from the chain; the signature already made is used.
+    /// Spec 111 B13, "Add a wallet": the address question, first.
+    fn open_add_wallet(&mut self, cx: &mut Context<Self>) {
+        if self.login_view.busy {
+            return;
+        }
+        self.signin_methods_open = false;
+        self.address_first = true;
+        self.address.text = self.signin_address.take().unwrap_or_default();
+        cx.notify();
+    }
+
+    /// Is the address card up: the question asked after a passkey this
+    /// device has no account for, the one "Add a wallet" asks first, or —
+    /// that address entered — the chain being read for it.
+    fn address_card_shown(&self) -> bool {
+        self.login_view.needs_address || self.address_first || self.login_view.reading_chain
+    }
+
+    /// Spec 111: the address typed — after a passkey this device has no
+    /// account for, or first, at "Add a wallet" (B13).
+    ///
+    /// After a passkey: the core checks it (a refusal names what is wrong)
+    /// and reads its keys from the chain; the signature already made is used.
+    /// First: the places are offered next, for the passkey the core asks for
+    /// once it has read the wallet's keys. An address that is not one is
+    /// refused here, in the core's words, before a place is picked — the
+    /// same check the core makes (`login::Event::SignIn`).
     fn submit_address(&mut self, cx: &mut Context<Self>) {
-        if !self.login_view.needs_address || self.login_view.reading_chain {
+        if self.login_view.reading_chain {
             return;
         }
         let address = self.address.text.trim().to_owned();
         if address.is_empty() {
             return;
         }
-        let pending = self
-            .login
-            .dispatch(vela_core::app::login::Event::AddressEntered { address });
-        self.pump_login(pending, cx);
+        if self.login_view.needs_address {
+            let pending = self
+                .login
+                .dispatch(vela_core::app::login::Event::AddressEntered { address });
+            self.pump_login(pending, cx);
+            return;
+        }
+        if !self.address_first || self.login_view.busy {
+            return;
+        }
+        if !vela_core::primitives::is_address(&address.to_ascii_lowercase()) {
+            // Effect id 0: the sheet answers nothing in the machine — no
+            // sign-in has started.
+            self.prompt = Some((
+                Machine::Login,
+                Prompt::new(
+                    vela_core::app::PromptKind::sign_in_refused(
+                        vela_core::app::SignInRefusal::InvalidAddress,
+                        None,
+                    ),
+                    false,
+                    0,
+                ),
+            ));
+            cx.notify();
+            return;
+        }
+        self.signin_address = Some(address);
+        self.address_first = false;
+        self.signin_methods_open = true;
+        cx.notify();
     }
 
     /// Spec 111: back out of the address question — nothing is saved.
     fn cancel_address(&mut self, cx: &mut Context<Self>) {
         self.address.text.clear();
+        self.signin_address = None;
+        if self.address_first {
+            // B13: "Add a wallet" had started nothing: back to the doors.
+            self.address_first = false;
+            self.signin_methods_open = true;
+            cx.notify();
+            return;
+        }
         let pending = self.login.dispatch(vela_core::app::login::Event::Cancel);
         self.pump_login(pending, cx);
     }
@@ -876,6 +950,7 @@ impl OnboardingPage {
     ///
     /// ```text
     /// {"wait_ms": 3000}
+    /// {"add_wallet": "0x…"}         ("Add a wallet": the address entered, Continue)
     /// {"sign_in": "hybrid" | "security_key" | "platform"}   (a place picked in the sign-in chooser)
     /// {"create": "Name"}            (Create: the name, every acknowledgement, Continue)
     /// {"add_key": "hybrid"}         (the key place picked on the keys screen)
@@ -930,6 +1005,14 @@ impl OnboardingPage {
                     cx.background_executor()
                         .timer(std::time::Duration::from_millis(ms))
                         .await;
+                } else if let Some(address) =
+                    step.get("add_wallet").and_then(serde_json::Value::as_str)
+                {
+                    let _ = page.update(cx, |page, cx| {
+                        page.open_add_wallet(cx);
+                        page.address.text = address.to_owned();
+                        page.submit_address(cx);
+                    });
                 } else if let Some(place) = step
                     .get("sign_in")
                     .and_then(serde_json::Value::as_str)
@@ -1453,6 +1536,17 @@ impl OnboardingPage {
                 })
             },
         };
+        // Spec 111 B13: the second door, or — its address entered — that
+        // address over the places that will now ask for its passkey.
+        let add_wallet = match self.signin_address.as_deref() {
+            Some(address) => hardware::AddWallet::Entered(address),
+            None => hardware::AddWallet::Door({
+                let page = cx.entity();
+                Rc::new(move |_window: &mut Window, cx: &mut App| {
+                    page.update(cx, |page, cx| page.open_add_wallet(cx));
+                })
+            }),
+        };
         let card = hardware::signin_method_card(
             theme,
             &self.loc,
@@ -1463,9 +1557,17 @@ impl OnboardingPage {
                 .is_none()
                 .then_some(own_page),
             Some(recovery),
+            Some(add_wallet),
             on_pick,
             cx.listener(|this, _, _, cx| {
                 this.signin_methods_open = false;
+                // Adding a wallet: back to its address, to correct it.
+                if let Some(address) = this.signin_address.take() {
+                    this.address.text = address;
+                    this.address_first = true;
+                    cx.notify();
+                    return;
+                }
                 // Opened from Settings to sign in to another account:
                 // dismissing the methods is going back to that wallet.
                 if this.adding && !this.login_view.busy {
@@ -1529,17 +1631,21 @@ impl OnboardingPage {
         Some(scrim(theme, "pin-scrim").child(card))
     }
 
-    /// Spec 111: "Enter your wallet's address" — asked when the passkey that
-    /// signed has no account on this device. The address is the person's
-    /// claim; the core reads its keys from Ethereum (or a legacy wallet's
-    /// record on Gnosis) and checks this passkey is one of them.
+    /// Spec 111: "Enter your wallet's address" — asked first at "Add a
+    /// wallet" (B13), or when the passkey that signed has no account on this
+    /// device. The address is the person's claim; the core reads its keys
+    /// from Ethereum (or a legacy wallet's record on Gnosis) and checks the
+    /// passkey is one of them. While that read runs the card stays, busy, with
+    /// its Cancel.
     fn address_prompt(
         &self,
         theme: &Theme,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        if !self.login_view.needs_address {
+        // Under a refusal the card waits: the sheet saying what is wrong with
+        // the address is drawn below this one, and must be seen.
+        if !self.address_card_shown() || self.prompt.is_some() {
             return None;
         }
         let reading = self.login_view.reading_chain;
@@ -1761,8 +1867,7 @@ impl Render for OnboardingPage {
         // re-focusing every frame would fight anything else the person clicks.
         for handle in [
             self.pin.as_ref().map(|dialog| dialog.focus.clone()),
-            self.login_view
-                .needs_address
+            (self.address_card_shown() && self.prompt.is_none())
                 .then(|| self.address.focus.clone()),
         ]
         .into_iter()
@@ -2046,8 +2151,7 @@ mod unreadable_words {
     /// a browser copy to reset, which this app has neither of.
     #[test]
     fn the_unreadable_notice_names_no_browser() {
-        for (language, browser) in [("en", "browser"), ("zh", "浏览器"), ("ja", "ブラウザ")]
-        {
+        for (language, browser) in [("en", "browser"), ("zh", "浏览器")] {
             let loc = crate::loc::Loc::for_language(language);
             for key in [super::UNREADABLE_TITLE, super::UNREADABLE_BODY] {
                 let said = loc.t(key);
@@ -2063,5 +2167,121 @@ mod unreadable_words {
             en.t(super::UNREADABLE_TITLE).to_string(),
             "Wallet data on this device can't be read"
         );
+    }
+}
+
+#[cfg(test)]
+mod add_wallet {
+    //! Spec 111 B13: the sign-in card's two doors, as the core walks them.
+
+    use vela_core::app::KeyMethod;
+    use vela_core::app::login::{Event, Login};
+    use vela_core::app::shell::{ShellOperation, ShellResult};
+
+    use crate::core_host::{CoreHost, Pending};
+
+    const WALLET: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
+
+    /// What a batch of requests asks for, for a failure message.
+    fn ops(pending: &[Pending<ShellOperation>]) -> Vec<&ShellOperation> {
+        pending.iter().map(|effect| &effect.operation).collect()
+    }
+
+    /// The machine's next request after the support probe says yes.
+    fn after_support(
+        login: &mut CoreHost<Login>,
+        pending: Vec<Pending<ShellOperation>>,
+    ) -> Vec<Pending<ShellOperation>> {
+        let probe = pending
+            .iter()
+            .find(|effect| matches!(effect.operation, ShellOperation::CheckPasskeySupport))
+            .unwrap_or_else(|| unreachable!("the support probe first: {:?}", ops(&pending)))
+            .id;
+        login.resolve(probe, ShellResult::PasskeySupport { supported: true })
+    }
+
+    /// "Add a wallet": the address goes in with the sign-in, and the wallet's
+    /// keys are read from Ethereum (chain 1) before any passkey is asked —
+    /// the card shows that read (`reading_chain`).
+    #[test]
+    fn add_a_wallet_reads_ethereum_before_the_passkey() {
+        let mut login = CoreHost::<Login>::new();
+        let pending = login.dispatch(Event::SignIn {
+            method: KeyMethod::SecurityKey,
+            page: None,
+            address: Some(WALLET.to_owned()),
+        });
+        let next = after_support(&mut login, pending);
+        assert!(
+            next.iter().any(|effect| matches!(
+                effect.operation,
+                ShellOperation::ReadChain { chain_id: 1, .. }
+            )),
+            "Ethereum first: {:?}",
+            ops(&next)
+        );
+        assert!(
+            !next.iter().any(|effect| matches!(
+                effect.operation,
+                ShellOperation::AuthenticatePasskey { .. }
+            )),
+            "no passkey before the chain answered: {:?}",
+            ops(&next)
+        );
+        let view = login.view();
+        assert!(view.reading_chain && view.busy && !view.needs_address);
+    }
+
+    /// "Sign in": the passkey first, no address and no chain read — a wallet
+    /// this device already holds is entered as before.
+    #[test]
+    fn sign_in_asks_for_the_passkey_first() {
+        let mut login = CoreHost::<Login>::new();
+        let pending = login.dispatch(Event::SignIn {
+            method: KeyMethod::SecurityKey,
+            page: None,
+            address: None,
+        });
+        let next = after_support(&mut login, pending);
+        assert!(
+            next.iter().any(|effect| matches!(
+                effect.operation,
+                ShellOperation::AuthenticatePasskey { .. }
+            )),
+            "the passkey first: {:?}",
+            ops(&next)
+        );
+        assert!(!login.view().reading_chain);
+    }
+
+    /// The card refuses an address before a place is picked by the same
+    /// shape the core refuses at `SignIn` — never a stricter or looser one.
+    #[test]
+    fn the_cards_address_check_is_the_cores() {
+        for (typed, valid) in [
+            (WALLET, true),
+            ("0x88cca0eedbf2c4426110bbfc998f048689266894", true),
+            ("0X88CCA0EEDBF2C4426110BBFC998F048689266894", true),
+            ("0x88cCA0EeDbF2C4426110bbFc998F04868926689", false),
+            ("88cCA0EeDbF2C4426110bbFc998F048689266894", false),
+            ("0xZZcCA0EeDbF2C4426110bbFc998F048689266894", false),
+            ("vitalik.eth", false),
+        ] {
+            assert_eq!(
+                vela_core::primitives::is_address(&typed.to_ascii_lowercase()),
+                valid,
+                "{typed}"
+            );
+            let mut login = CoreHost::<Login>::new();
+            let pending = login.dispatch(Event::SignIn {
+                method: KeyMethod::SecurityKey,
+                page: None,
+                address: Some(typed.to_owned()),
+            });
+            let refused = pending
+                .iter()
+                .any(|effect| matches!(effect.operation, ShellOperation::Prompt { .. }));
+            assert_eq!(refused, !valid, "{typed}: {:?}", ops(&pending));
+        }
     }
 }

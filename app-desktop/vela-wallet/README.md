@@ -37,7 +37,7 @@ One direct dependency drives the entire system-package list, plus one path dep:
 | Dependency | Declared at | Pulls in |
 |---|---|---|
 | `gpui` + `gpui_platform` | [Cargo.toml](Cargo.toml) | Wayland/X11, xkbcommon, fontconfig, Vulkan, ALSA |
-| `vela-core` | [Cargo.toml](Cargo.toml) | Pure Rust, no system deps. `i18n-all` compiles all 15 locale catalogs in |
+| `vela-core` | [Cargo.toml](Cargo.toml) | Pure Rust, no system deps. `i18n-all` compiles both locale catalogs in (English and Simplified Chinese, spec 111 D7) |
 
 Two notes that are easy to get wrong:
 
@@ -372,24 +372,22 @@ one. The Windows installer stays unsigned by ruling (SmartScreen asks once; the
 release notes say how to answer); `.rpm`/`.deb` signing is still open — see
 [Before the first public release](#before-the-first-public-release).
 
-### Mac App Store (spec 095)
+### No store builds (spec 111 D8)
 
-`./scripts/build-macos-mas.sh` makes the sandboxed, App Store–signed universal
-bundle and its installer `.pkg`, and has Apple validate it; it never uploads.
-The one input is the **Mac App Store Connect** provisioning profile
-(`VELA_MAS_PROFILE=<file>` or `--profile`); `--dev` builds the same sandboxed
-bundle signed with the development profile that lists this Mac. What goes into
-the bundle and why (`packaging/macos/entitlements-mas.plist`,
-`PrivacyInfo.xcprivacy`, `container-migration.plist`), the owner's checklist,
-the listing and review notes are in
-[docs/store-submission/mac-app-store.md](../../docs/store-submission/mac-app-store.md).
+Vela publishes the desktop app itself — the `.dmg` above, the Windows
+installer and the Linux packages, on its own releases page — and lists it in
+no store: an app store must never be a precondition for a person to reach
+their assets. The Mac App Store path (spec 095) is gone with that ruling.
 
-`./scripts/check-store-binary.sh <executable>` is the store's gate on any
-release binary: no private WindowServer import, none of gpui's private
-selectors, and none of the developer switches ([Environment pins](#environment-pins)) (CI runs it on every
-macOS package). gpui's macOS backend is vendored for this —
-[`../vendor/gpui_macos`](../vendor/gpui_macos/Cargo.toml) is upstream at the
-pinned commit minus that private API.
+`./scripts/check-release-binary.sh <executable>` is the gate every published
+binary passes, on any platform: none of the developer switches
+([Environment pins](#environment-pins)), not the updater's local test flavor,
+and not a test build's passkey domain. `build-macos-app.sh` and
+`build-linux-packages.sh` run it before they package anything. gpui's macOS
+backend is still the vendored copy
+([`../vendor/gpui_macos`](../vendor/gpui_macos/Cargo.toml)) — upstream minus
+the private API the store refused; its manifest says what removing it would
+change.
 
 ---
 
@@ -429,7 +427,7 @@ Every package installs the same five things:
 
 There is nothing else to ship. The launch animation is generated Rust
 ([launch_scene.rs](src/ui/launch_scene.rs), drawn with gpui's own paths) and
-all 15 locale catalogs are compiled into the binary, so the package has no
+both locale catalogs are compiled into the binary, so the package has no
 runtime data directory to get wrong.
 
 Neither package runs a maintainer script. `desktop-file-utils` and
@@ -579,27 +577,16 @@ Two ways out, in increasing order of effort:
    `scripts/build-flatpak.sh` prefers `org.flatpak.Builder` only when no
    `flatpak-builder` binary is on `PATH`, so installing it is the whole fix.
 2. **Vendor the crates and build offline**, which removes the network from the
-   build entirely. This is required for Flathub regardless — see below — so it
-   is the fix that pays for itself.
+   build entirely: `flatpak-builder-tools`' `cargo/flatpak-cargo-generator.py`
+   turns `Cargo.lock` into a `cargo-sources.json` for the module's `sources`,
+   and `build-args: [--share=network]` goes. `gpui` and `gpui_platform` are git
+   dependencies on the whole Zed repository, so the list is large.
 
-### Publishing to Flathub
+### No Flathub (spec 111 D8)
 
-The manifest is Flathub-shaped already — the app id matches the `getvela.app`
-domain, and the AppStream metadata validates. Two changes are needed at
-submission, both marked in the manifest header:
-
-1. **A public source.** Replace the local `type: git, path:` source with a
-   public `url:` and `commit:`. Flathub builds from a public repository.
-2. **An offline build.** Flathub grants no network during a build, so
-   `build-args: [--share=network]` has to go and the crate set must be vendored:
-   ```bash
-   git clone https://github.com/flatpak/flatpak-builder-tools
-   python3 flatpak-builder-tools/cargo/flatpak-cargo-generator.py \
-     app-desktop/vela-wallet/Cargo.lock -o cargo-sources.json
-   ```
-   then add `cargo-sources.json` to the module's `sources` and build with
-   `--offline`. Note that `gpui` and `gpui_platform` are git dependencies on the
-   whole Zed repository, so the generated source list is large.
+The bundle is published on Vela's own releases page and installed from the
+file; it is not submitted to Flathub or any other store. Only the runtime and
+SDK come from the Flathub remote, as for every flatpak.
 
 ### Before the first public release
 
@@ -608,28 +595,28 @@ rather than a detail:
 
 | What | Where | Why it is a placeholder |
 |---|---|---|
-| `LicenseRef-proprietary` | [vela-wallet.spec](packaging/vela-wallet.spec), [metainfo.xml](packaging/app.getvela.VelaWallet.metainfo.xml) | The repository ships no `LICENSE` file. Flathub requires a real SPDX identifier |
-| Screenshots | [metainfo.xml](packaging/app.getvela.VelaWallet.metainfo.xml) | The `<screenshots>` block is commented out: `appstreamcli compose` downloads every screenshot during the Flatpak build, and the placeholder `getvela.app/screenshots/…` URLs 404'd — killing the x86_64 CI build with `file-read-error` (the aarch64 one went green on the same dead URLs; do not trust a green compose as proof the URLs work). Restore it with real, resolving URLs before a Flathub submission, which requires at least one screenshot |
+| `LicenseRef-proprietary` | [vela-wallet.spec](packaging/vela-wallet.spec), [metainfo.xml](packaging/app.getvela.VelaWallet.metainfo.xml) | The repository ships no `LICENSE` file; the packages should carry a real SPDX identifier |
+| Screenshots | [metainfo.xml](packaging/app.getvela.VelaWallet.metainfo.xml) | The `<screenshots>` block is commented out: `appstreamcli compose` downloads every screenshot during the Flatpak build, and the placeholder `getvela.app/screenshots/…` URLs 404'd — killing the x86_64 CI build with `file-read-error` (the aarch64 one went green on the same dead URLs; do not trust a green compose as proof the URLs work). Restore it with real, resolving URLs once there are some |
 | Package signing | — | Both packages are unsigned. `rpm --addsign` and `debsigs` need a release key, the same open question as the Windows code-signing certificate |
 
 ### Icons
 
-Every icon in the repository — this app's, both native projects', and the
-marketing site's — is rendered from one vector source,
+Every icon in the repository — this app's and the website's — is rendered
+from one vector source,
 [docs/design/icon/](../../docs/design/icon/):
 
 | Source | Used for |
 |---|---|
 | `app-icon.svg` | The mark inside its tile. Every platform that draws the icon as-is |
-| `app-mark.svg` | The mark alone, transparent. Android's foreground layer, and anything that supplies its own background |
-| `app-mark-mono.svg` | Flat white silhouette. Android themed icons, iOS tinted appearance |
+| `app-mark.svg` | The mark alone, transparent. Anything that supplies its own background |
+| `app-mark-mono.svg` | Flat white silhouette. Monochrome and tinted appearances |
 
 Two scripts consume them, and both commit their output so that building a
 package needs no image tooling:
 
 ```bash
 ./scripts/generate-desktop-icons.sh          # Linux hicolor + .ico + .iconset
-../../scripts/gen-app-icons.sh               # app-ios, app-android, getvela.app
+../../scripts/gen-app-icons.sh               # the website (getvela.app)
 ```
 
 Four platform rules are encoded in those scripts, and every one of them fails
@@ -700,8 +687,9 @@ above is one — are `getvela.app`'s; a test build's (any debug or
 must list the build. A test build without one refuses
 "This device" in the core's words ("This test build has no passkey
 domain…") rather than fall back to `getvela.app`, whose association file
-lists only the store apps. A release build never reads the test domain, and
-`scripts/check-store-binary.sh` checks its binary does not carry it.
+lists only Vela's release-signed apps. A release build never reads the test
+domain, and `scripts/check-release-binary.sh` checks its binary does not
+carry it.
 
 The phone (caBLE) and USB security-key methods need neither: the phone runs
 the ceremony itself, and the USB key is driven by this app's own CTAP client
@@ -733,8 +721,8 @@ the first fetch pays for it. Expect a multi-gigabyte `~/.cargo` and a
 **Developer builds only** (spec 095): every `VELA_*` switch on this page and in
 the code is read through `dev_env::var!`, which a debug build, a test build or
 `--features dev-fixtures` expands into an environment read and a release build
-into nothing — a store or `.dmg` build ignores them, and does not even carry
-their names.
+into nothing — a published build ignores them, and does not even carry their
+names (`scripts/check-release-binary.sh`).
 
 The app follows the system appearance and the system/env locale by default.
 Both can be pinned without touching system settings:
@@ -743,14 +731,14 @@ Both can be pinned without touching system settings:
 cargo run                                  # system appearance + system locale
 VELA_THEME=dark cargo run                  # force dark
 VELA_THEME=light cargo run                 # force light
-VELA_LANG=de cargo run                     # any of the 15 supported tags
+VELA_LANG=zh cargo run                     # en or zh; any other tag resolves (zh-TW → zh, de → en)
 VELA_THEME=light VELA_LANG=zh cargo run    # both
 ```
 
 | Variable | Read at | Effect |
 |---|---|---|
 | `VELA_THEME` | [theme.rs:21](src/theme.rs#L21) | `dark` / `light`. Pinning it also **stops** the live restyle on OS appearance change |
-| `VELA_LANG` | [loc.rs:20](src/loc.rs#L20) | First entry in the chain `VELA_LANG` → `LC_ALL` → `LC_MESSAGES` → `LANG`. Unrecognized tags fall back to `en` |
+| `VELA_LANG` | [loc.rs](src/loc.rs) | Outranks the language chosen in Settings and the system's (macOS: the preferred languages; elsewhere `LC_ALL` → `LC_MESSAGES` → `LANG`). Every tag goes through the core's `resolve_locale` (spec 111 B12): any Chinese → `zh`, anything else → `en` |
 | `VELA_SKIP_LAUNCH_ANIMATION=1` | [theme.rs:218](src/theme.rs#L218) | Skips the launch animation outright. For tests and screenshots — the deterministic alternative to sleeping ~1.9 s |
 | `VELA_UPDATE_GOLDEN=1` | [launch_animation.rs](src/ui/launch_animation.rs) | Rewrites the launch animation's golden references instead of asserting against them. Review the diff — a change here means the animation changed |
 | `VELA_LAUNCH_PREVIEW=<dir>` | [launch_animation.rs](src/ui/launch_animation.rs) | With `cargo test golden`, also writes each golden frame at the full 680 × 220 canvas over the app's background into `<dir>`, to look at |
@@ -792,7 +780,7 @@ cargo test golden -- --nocapture # just the golden frames
 
 The launch animation's timeline is held to the shared samples in
 `docs/design/onboarding/launch/launch-timeline.vectors.json`, the same ones
-the web, iOS and Android are checked against.
+the web is checked against.
 
 The golden PNGs live in [tests/golden/](tests/golden/) — five frames per
 appearance, at 60 fps frames 0 / 24 / 45 / 65 / 101, 340 × 110, premultiplied
@@ -892,7 +880,7 @@ runs with it on; a node is reported only when an element has an id and a
 role, so the shared controls name themselves (`src/ui/a11y.rs`): buttons and
 CTAs, sidebar and Settings tabs (selected), switches (on/off), text fields
 (label, placeholder, value — never a masked PIN), list rows (an asset, a
-network, a contact read as one sentence), dialogs by their title, the column
+network, read as one sentence), dialogs by their title, the column
 title as a heading, the home hero as one sentence, and each block of the
 signing sheet as a group named by what it says.
 
@@ -949,8 +937,7 @@ N-D3 and the motion pass, all on every desktop unless said otherwise.
   through this app's own CTAP client (a phone or a security key).
 - **The SignThis extension (spec 110, S5).** An account whose switch "Sign in
   the SignThis extension" is on reaches the extension in the chosen browser
-  by **native messaging** on macOS and Linux (not the store build, not
-  Windows): turning the switch on writes `dev.signthis.vela.json` into that
+  by **native messaging** on macOS and Linux (not Windows): turning the switch on writes `dev.signthis.vela.json` into that
   browser's `NativeMessagingHosts` folder (moved with the browser, removed
   with the last switch off); the browser then starts THIS executable with
   the extension's origin as its argument, which relays to the running app
@@ -1010,10 +997,13 @@ window still quits (see the reopen quirk below), and the extra goes with it.
 ## Updates
 
 `src/updater.rs` and `src/updater/` hold the whole path and ship **off**: no
-feed is asked and nothing is offered while `UPDATE_KEY` is `None`, and store
-builds (the Mac App Store sandbox, a Flatpak, an RPM/DEB under `/usr`) never
-run it; a Linux tarball has no install hand-off and is offered nothing. The
-design, and why not Sparkle / WinSparkle / Velopack, is in the file's header.
+feed is asked and nothing is offered while `UPDATE_KEY` is `None`. Its one
+feed is Vela's own (`getvela.app/desktop/releases/stable.json`): the app is in
+no store (spec 111 D8), so there is no store channel to defer to. Linux has no
+install hand-off — a `.deb`, `.rpm`, flatpak bundle or tarball is replaced the
+way it was installed, from the same releases page — and is offered nothing.
+The design, and why not Sparkle / WinSparkle / Velopack, is in the file's
+header.
 
 - **Trust**: a manifest signed with the owner's **ECDSA P-256** release key
   (the public half compiled in) carrying the version, an issue time and per
@@ -1058,7 +1048,7 @@ and `VELA_UPDATE_TEST_VERSION` making the "newer" build), bundles both with
 a tampered manifest, a downgrade, a wrong hash, the update itself (prompt →
 Install → progress → swap → relaunch; the relaunched app logs `running
 v(N+1)` and its own prompt reads `N+1 → N+2`), a genuine older bundle under a
-newer manifest, and a replayed older manifest. `check-store-binary.sh`
+newer manifest, and a replayed older manifest. `check-release-binary.sh`
 refuses any binary of the test flavor. `VELA_UPDATE_PREVIEW=offered|
 downloading|installing|failed` draws the card over a fixture release in a
 developer build, for screenshots.

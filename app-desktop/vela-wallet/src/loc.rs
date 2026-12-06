@@ -1,9 +1,14 @@
 //! Localization access — the only module that touches `vela_core::i18n`
 //! (spec 007 FR-009).
 //!
-//! Desktop compiles all 15 catalogs in (`i18n-all`, research.md D6), so language
-//! selection is synchronous and infallible: the engine always holds the pinned
-//! `en` fallback, plus the resolved locale's catalog when that locale isn't `en`.
+//! Desktop ships English and Simplified Chinese (spec 111 D7) and compiles both
+//! catalogs in (`i18n-all`, research.md D6), so language selection is
+//! synchronous and infallible: the engine always holds the pinned `en`
+//! fallback, plus the `zh` catalog when that is the language.
+//!
+//! Every tag — a developer pin, the stored choice, the system's — goes through
+//! the core's one rule (`vela_core::i18n::resolve_locale`, spec 111 B12): any
+//! Chinese, Simplified or Traditional, is `zh`; everything else is `en`.
 
 use gpui::SharedString;
 use vela_core::i18n::{Catalog, Count, I18n, Options, Var};
@@ -14,9 +19,8 @@ pub struct Loc {
 
 impl Loc {
     /// Build the engine for the language in force: the `VELA_LANG` pin, the
-    /// language chosen in Settings (spec 072), else `LC_ALL` → `LC_MESSAGES`
-    /// → `LANG` → `en` (spec 007 FR-007) — resolved through the same ladder
-    /// i18next uses (`resolve_language`).
+    /// language chosen in Settings (spec 072), else what the system asks for
+    /// ([`system_language`]) — resolved by the core's rule (`resolve_locale`).
     pub fn from_env() -> Self {
         Self::for_language(&requested_tag())
     }
@@ -30,6 +34,11 @@ impl Loc {
 
     /// The engine for one requested language tag, resolved the same way —
     /// what [`Self::from_env`] builds for the language in force.
+    ///
+    /// The tag is resolved by the core's rule FIRST and only the result is
+    /// handed to the engine: `change_language` keeps i18next's quirks for the
+    /// conformance vectors (`ZH` → `en` there), which is not how a person's
+    /// tag is read (spec 111 B12).
     pub(crate) fn for_language(requested: &str) -> Self {
         let mut engine = match I18n::embedded() {
             Ok(engine) => engine,
@@ -40,7 +49,7 @@ impl Loc {
             Err(_) => return Self::key_echo(),
         };
 
-        let state = engine.change_language(requested);
+        let state = engine.change_language(vela_core::i18n::resolve_locale(requested));
         if let Some(resolved) = state.resolved_language.as_deref()
             && resolved != "en"
             && let Ok(catalog) = Catalog::embedded(resolved)
@@ -199,11 +208,11 @@ impl Loc {
 pub(crate) const LANGUAGES: [&str; 2] = vela_core::i18n::SUPPORTED;
 
 /// The language the app shows — the shipped tag the strings resolved to
-/// (`zh-HK`, `pt-BR`, `en`) — without building an engine. What a signing page
-/// is told (`lang=`, spec 102), so the page speaks the app's language and not
-/// the browser's.
+/// (`zh` or `en`) — without building an engine. What a signing page is told
+/// (`lang=`, spec 102), so the page speaks the app's language and not the
+/// browser's.
 pub(crate) fn app_language() -> String {
-    vela_core::i18n::resolve_language(&requested_tag()).language
+    vela_core::i18n::resolve_locale(&requested_tag()).to_owned()
 }
 
 /// The tag the strings resolve from: the `VELA_LANG` pin, else the language
@@ -235,11 +244,11 @@ pub(crate) fn system_tag() -> String {
 /// The shipped language "follow the system" means (spec 095).
 ///
 /// macOS: the person's preferred languages (System Settings → Language &
-/// Region), through the core's one rule — the same `system_language` iOS and
-/// Android use. A Finder or Dock launch carries no `LANG`, so reading the
-/// environment there gave English to everybody who had not picked a language
-/// in Settings. Windows and Linux: the environment chain, resolved by the
-/// engine, exactly as before.
+/// Region), through the core's one rule (`system_language`): the first of
+/// them that is English or any Chinese. A Finder or Dock launch carries no
+/// `LANG`, so reading the environment there gave English to everybody who had
+/// not picked a language in Settings. Windows and Linux: the environment
+/// chain, through the same rule (`resolve_locale`, spec 111 B12).
 pub(crate) fn system_language() -> String {
     language_from(pinned_tag(), preferred_languages(), || env_tag(&ENV_LOCALE))
 }
@@ -253,12 +262,12 @@ fn language_from(
     env: impl FnOnce() -> Option<String>,
 ) -> String {
     if let Some(pin) = pin {
-        return vela_core::i18n::resolve_language(&pin).language;
+        return vela_core::i18n::resolve_locale(&pin).to_owned();
     }
     if let Some(preferred) = preferred.filter(|list| !list.is_empty()) {
         return vela_core::i18n::system_language(&preferred).to_owned();
     }
-    vela_core::i18n::resolve_language(&env().unwrap_or_else(|| "en".to_owned())).language
+    vela_core::i18n::resolve_locale(&env().unwrap_or_default()).to_owned()
 }
 
 /// `CFLocaleCopyPreferredLanguages`: the person's languages, most preferred
@@ -312,8 +321,8 @@ fn pick_tag(
 }
 
 /// `zh_CN.UTF-8` → `zh-CN`; strips the encoding suffix and maps `_` → `-`.
-/// `resolve_language` takes it from there (including `C`/`POSIX` → `en` via
-/// its unsupported-tag fallback).
+/// `resolve_locale` takes it from there (`C`/`POSIX`, like every tag that is
+/// not Chinese, → `en`).
 fn normalize_posix_tag(raw: &str) -> String {
     let no_encoding = raw.split('.').next().unwrap_or(raw);
     no_encoding.replace('_', "-")
@@ -337,13 +346,17 @@ mod tests {
     fn the_systems_preferred_languages_pick_the_language() {
         let preferred = |tags: &[&str]| Some(tags.iter().map(|t| (*t).to_owned()).collect());
         let no_env = || None;
+        // Spec 111 B12: any Chinese is Simplified Chinese, the first of the
+        // list Vela speaks wins, and nothing it speaks is English.
         for (tags, want) in [
             (&["zh-Hans-CN"][..], "zh"),
-            (&["zh-Hant-HK"], "zh-HK"),
-            (&["pt-BR"], "pt-BR"),
-            (&["fr-CA"], "fr"),
+            (&["zh-Hant-HK"], "zh"),
+            (&["zh-Hant-TW"], "zh"),
+            (&["pt-BR"], "en"),
+            (&["fr-CA"], "en"),
             (&["ar-SA"], "en"),
-            (&["ar-SA", "ja-JP"], "ja"),
+            (&["ar-SA", "zh-Hant-TW"], "zh"),
+            (&["ja-JP", "en-GB", "zh-CN"], "en"),
         ] {
             assert_eq!(
                 language_from(None, preferred(tags), no_env),
@@ -359,9 +372,14 @@ mod tests {
             "the system's list, not LANG, on macOS"
         );
         assert_eq!(
+            language_from(Some("zh-TW".to_owned()), preferred(&["en-US"]), no_env),
+            "zh",
+            "a developer's pin first, read by the same rule"
+        );
+        assert_eq!(
             language_from(Some("ja".to_owned()), preferred(&["zh-Hans-CN"]), no_env),
-            "ja",
-            "a developer's pin first"
+            "en",
+            "a pin of a language Vela does not speak is English, not the system's"
         );
     }
 
@@ -370,10 +388,12 @@ mod tests {
     #[test]
     fn without_a_preferred_list_the_environment_decides_as_before() {
         for (env, want) in [
-            (Some("zh-TW"), "zh-TW"),
+            (Some("zh-TW"), "zh"),
+            (Some("zh-HK"), "zh"),
             (Some("zh-CN"), "zh"),
-            (Some("pt-PT"), "pt-BR"),
-            (Some("de-DE"), "de"),
+            (Some("ZH"), "zh"),
+            (Some("pt-PT"), "en"),
+            (Some("de-DE"), "en"),
             (Some("C"), "en"),
             (None, "en"),
         ] {
@@ -384,10 +404,9 @@ mod tests {
                 want,
                 "{env:?}"
             );
-            // What the strings resolved to before spec 095: the raw tag handed
-            // to the engine.
-            let before = Loc::for_tag(env.unwrap_or("en")).language().to_owned();
-            assert_eq!(before, want, "{env:?}");
+            // The engine built from the raw tag resolves it the same way.
+            let built = Loc::for_tag(env.unwrap_or("en")).language().to_owned();
+            assert_eq!(built, want, "{env:?}");
         }
         #[cfg(not(target_os = "macos"))]
         assert_eq!(preferred_languages(), None);
@@ -402,9 +421,22 @@ mod tests {
         let _ = vela_core::i18n::system_language(&preferred);
     }
 
+    /// Spec 111 D7/B12: the app ships English and Simplified Chinese, and
+    /// every language Vela used to ship lands on one of them — any Chinese on
+    /// `zh`, the rest on `en` — in the strings and in what a page is told.
+    #[test]
+    fn every_removed_language_lands_on_english_or_simplified_chinese() {
+        assert_eq!(LANGUAGES, ["en", "zh"]);
+        for tag in vela_core::i18n::REMOVED {
+            let want = if tag.starts_with("zh") { "zh" } else { "en" };
+            assert_eq!(Loc::for_tag(tag).language(), want, "{tag}");
+            assert_eq!(vela_core::i18n::resolve_locale(tag), want, "{tag}");
+        }
+    }
+
     /// Spec 095: the Mac bundle declares exactly the corpus's locales, as the
     /// core names them for Apple — no more (a language the app cannot speak),
-    /// no fewer (one the store would not list).
+    /// no fewer (one the system would not offer the app's menus in).
     #[test]
     fn the_bundle_declares_the_corpus_locales() {
         let plist = include_str!("../packaging/macos/Info.plist.in");
@@ -455,7 +487,7 @@ mod tests {
     /// Var-bearing keys (`{{seconds}}` …) resolve with the placeholder left in
     /// place under default options — still a non-echo, non-empty value, which
     /// is all this sweep asserts about them.
-    const FLOW_KEYS: [&str; 121] = [
+    const FLOW_KEYS: [&str; 123] = [
         "common.cancel",
         "onboarding.create.keyUnreadableTitle",
         "onboarding.create.keyUnreadableBody",
@@ -474,14 +506,18 @@ mod tests {
         "settings.signOut.button",
         "settings.signOut.title",
         "settings.signOut.keeps",
-        "settings.signOut.warning",
+        // Spec 111 (e196f7ab8): the activation-era warning, not the retired
+        // sync server's.
+        "settings.signOut.notActive",
+        "settings.signOut.notActiveNamed",
+        "settings.eraseDevice.notActive",
+        "settings.eraseDevice.notActiveAck",
         "settings.signOut.anyway",
         "settings.signOut.cancel",
         "onboarding.common.back",
         "onboarding.common.close",
         "onboarding.common.confirmInPrompt",
         "onboarding.common.copied",
-        "onboarding.common.editIndexEndpoint",
         "onboarding.common.incompatibleBody",
         "onboarding.common.incompatibleTitle",
         "onboarding.common.networkBody",
@@ -610,7 +646,7 @@ mod tests {
     /// Does this value contain anything a translator could translate?
     ///
     /// `{{var}}` names are wire identifiers, not words: `{{current}} / {{max}}`
-    /// is the same string in all fifteen locales, by design.
+    /// is the same string in every locale, by design.
     fn has_words(value: &str) -> bool {
         let mut rest = value;
         let mut stripped = String::new();
@@ -628,9 +664,14 @@ mod tests {
         stripped.chars().any(char::is_alphabetic)
     }
 
+    /// The languages the visual pass draws: both shipped ones, and a
+    /// Traditional Chinese system, which must land on Simplified Chinese
+    /// (spec 111 B12) rather than fall back to English.
+    const VISUAL_LANGUAGES: [&str; 3] = ["en", "zh", "zh-TW"];
+
     fn engine_for(lng: &str) -> I18n {
         let mut engine = I18n::embedded().expect("en catalog compiled in");
-        let state = engine.change_language(lng);
+        let state = engine.change_language(vela_core::i18n::resolve_locale(lng));
         if let Some(resolved) = state.resolved_language.as_deref()
             && resolved != "en"
         {
@@ -654,7 +695,7 @@ mod tests {
             "onboarding.intro.chainsTitle",
             "onboarding.intro.chainsBody",
         ];
-        for lng in ["en", "zh", "de", "zh-TW", "ru"] {
+        for lng in VISUAL_LANGUAGES {
             let engine = engine_for(lng);
             for key in INTRO_KEYS {
                 let value = engine.t(key, &Options::default()).expect("t() is total");
@@ -665,11 +706,11 @@ mod tests {
     }
 
     /// SC-004 as a test: no key echoes in the languages the visual pass uses,
-    /// and zh/de actually differ from en (proves the catalog loaded).
+    /// and zh actually differs from en (proves the catalog loaded).
     #[test]
     fn welcome_keys_resolve_without_echo() {
         let en = engine_for("en");
-        for lng in ["en", "zh", "de", "zh-TW", "ru"] {
+        for lng in VISUAL_LANGUAGES {
             let engine = engine_for(lng);
             for key in WELCOME_KEYS {
                 let value = engine.t(key, &Options::default()).expect("t() is total");
@@ -685,12 +726,12 @@ mod tests {
 
     /// Spec 014's sweep: every flow key resolves in the visual-pass languages
     /// (no echo, no empty), and non-en locales differ from en — verified at
-    /// authoring time that none of these 49 keys legitimately matches English
-    /// in zh/de/zh-TW/ru, so no per-key exclusions are needed.
+    /// authoring time that none of these keys legitimately matches English in
+    /// zh, so no per-key exclusions are needed.
     #[test]
     fn flow_keys_resolve_without_echo() {
         let en = engine_for("en");
-        for lng in ["en", "zh", "de", "zh-TW", "ru"] {
+        for lng in VISUAL_LANGUAGES {
             let engine = engine_for(lng);
             for key in FLOW_KEYS {
                 let value = engine.t(key, &Options::default()).expect("t() is total");
@@ -731,7 +772,7 @@ mod tests {
             en.t_count(KEY, 3)
                 .starts_with("Any of your 3 keys can sign in")
         );
-        for lng in ["en", "zh", "de", "zh-TW", "ru"] {
+        for lng in VISUAL_LANGUAGES {
             let loc = Loc::for_tag(lng);
             for keys in 1..=vela_core::safe::MAX_MULTI_KEYS {
                 let line = loc.t_count(KEY, keys);

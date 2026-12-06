@@ -437,7 +437,16 @@ build can change any of them.
 ### 6.12 Sign-in verification
 
 - **Rule.** A passkey this device already holds an account for enters at once, with no chain read.
-  On a new device the person enters the wallet's address first (spec 111, D5/B13), and the core
+  A passkey used at Sign in that no account here knows is first looked up by its key alone in the
+  Gnosis registry contract, read only (spec 111 D6, `registry_chain::legacy_by_key_step`), as a
+  wallet created before spec 111 was always found: a unit counts only if a member is a key the
+  assertion recovers and its members derive the address its metadata names — the address is then
+  that derivation, never the metadata's claim, and it is read on Ethereum like any address below
+  (an active Safe's key set decides; with none, the recorded wallet is saved). A key that founded
+  several such wallets lists them (each one's recorded name and derived address) and the person
+  picks one; none goes on to the address. The registry unanswered is "can't read the chain", with
+  Try again or "Enter the address instead", never a silent fall to the address question.
+  Otherwise the person enters the wallet's address (spec 111, D5/B13), and the core
   reads Ethereum (`rust/crates/vela-core/src/app/login.rs`, `rust/crates/vela-core/src/safe_config.rs`):
   if the address holds a Safe, its owners (`getOwners`) and each passkey signer's configuration
   give the key set, which must derive the address entered (`safe_config::keys_make_address`;
@@ -446,7 +455,8 @@ build can change any of them.
   holds no code, the keys the assertion recovers (`webauthn::recover_candidates`) are tried: a
   one-key wallet not yet activated is one whose own address is the address entered; a wallet
   created before spec 111 is found in the Gnosis registry contract, read only, and counts only if
-  its members derive the address (`registry_chain::legacy_step`). Neither: the person may use each
+  its members derive the address (`registry_chain::legacy_step`; not asked again when the registry
+  already answered "none" by key for the same signature). Neither: the person may use each
   of the wallet's passkeys in turn (spec 111 B14); after each, the core searches every subset of
   the passkeys used × one recovered candidate each × key 0 for the set that derives the address
   (`safe_config::recover_founding_keys`, at most 7 passkeys), and saves the wallet only on a match;
@@ -457,8 +467,10 @@ build can change any of them.
   cannot make a new device save a key set that does not make the address entered (a collision with
   the address is infeasible), and a passkey that is not one of the wallet's keys is refused.
 - **Does not guarantee.** Availability: with no Ethereum (or Gnosis) node answering, sign-in on a
-  new device waits ("can't read the chain", retry). A multi-key wallet that was never activated
-  cannot be added on another device. The wallet's name comes from the asserting passkey's
+  new device waits ("can't read the chain", retry). A multi-key wallet not yet saved to Ethereum
+  can be added on another device only with every one of its passkeys (B14). The registry's names
+  in the wallet picker are the owner's metadata, unverified (only the addresses are derived). The
+  wallet's name comes from the asserting passkey's
   `user.id`; other keys are named generically.
 - **Tests.** `tests/app_login.rs`; `tests/activation_vectors.rs` with
   `tests/vectors/activation.json`.
@@ -498,9 +510,12 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
 
 ### 6.16 The activation gate
 
-- **Rule.** A wallet is activated by its first UserOperation on Ethereum (chain 1), paid from its
-  own ETH there and sent through the relay as an ordinary bundler; nothing is sponsored (spec 111,
-  D4). Whether it is active is never one node's word. Each question reads
+- **Rule.** A wallet is activated (in the copy, "saved to Ethereum") by its first UserOperation on
+  Ethereum (chain 1), its fee paid from its own balance there in ETH or a supported stablecoin
+  (USDC, USDT, DAI or PYUSD; the fee machine picks a coin that covers it) and sent through the relay
+  as an ordinary bundler; nothing is sponsored (spec 111, D4). The home's "Save to Ethereum"
+  button appears once some coin's balance covers the activation's live quote
+  (`activation::activate_card`); the fee itself is shown at the send's confirm. Whether it is active is never one node's word. Each question reads
   `eth_getCode(address, "latest")` on chain 1 through the RPC pool's corroborated call — two
   endpoints of two independent providers, each asked its chain id first, or, with "Only use my
   node", the person's node alone, said as such (`rpc-pool.ts` `poolCorroboratedCall`). The web hands
@@ -537,13 +552,13 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
   garbage answer or no answer never opens the gate, and never tells the person to activate a
   wallet that may already be active.
 - **Does not guarantee.** A lying node that says "no code" refuses sends off Ethereum and shows the
-  Activate card (an honest refusal; activating an already active wallet is an ordinary zero-value
-  send). One lying node that claims code at an undeployed wallet's address no longer opens the
+  "Save this wallet to Ethereum" card (an honest refusal; activating an already active wallet is an
+  ordinary zero-value send). One lying node that claims code at an undeployed wallet's address no longer opens the
   gate: it needs a second, independent provider to say the same. Two colluding providers, or one
   backend behind two brands (independence is a domain heuristic), can still open it and cache
   "active": a send on another network then deploys the wallet there from its own keys — the right
-  Safe, but before Ethereum holds its configuration, so a new device cannot add a multi-key wallet
-  until its first send on Ethereum activates it (§6.12). The receipt exception rests on the bundler
+  Safe, but before Ethereum holds its configuration, so until its first send on Ethereum saves it
+  there a new device can add a multi-key wallet only with every one of its passkeys (§6.12). The receipt exception rests on the bundler
   that returned the wallet's own receipt. With "Only use my node", the person's node is trusted
   alone. That a receive on another network before activation is spendable soon: it is, after
   activation on Ethereum.
@@ -779,3 +794,4 @@ Internal incidents that put no user at risk: [`docs/security/incidents.md`](secu
 | 2026-11-12 | `41d0c60b2` | Round 22 follow-ups (§39): the one-provider rule and `SigningDisagreed` (§6.4, §7, G22); charged = shown with no livelock and the fee headroom (§6.9, G23); every unbounded grant held (§6.6). |
 | 2026-11-12 | `dff291256` | Final review, docs and CI: re-stamped (§1); the association tests run in CI (§4); §6.2's guarantee limited to canonical addresses (G24); descriptors not signed or pinned (§6.1, G25); the chain index as second source (G26); getvela.app's analytics script and missing `script-src` (G27); "blocking" and the web core's attestation said as they are (§12, G5); G11 aligned with the page's code; a member's genesis read from its creation (§6.14, §40); a site's approved request counted without kind or network (§11). |
 | 2026-12-06 | — (spec 111, `feat/slim-vela`, not re-stamped) | Slim Vela: phones, multisig, address book, dApp browser and the chain-data, rates and key-index services removed. §1–§5 rewritten for three surfaces and no data services; §6.1 built-in descriptors only; §6.4 without the multisig state-diff and authority reads; §6.5, §6.14 and §9 reduced to stubs; §6.12 is now sign-in verification (address first, keys read from Ethereum, Gnosis registry read only); §6.16 the activation gate; §8, §10, §11, §12 updated; G4, G7, G8, G22 moot, G25 and G26 closed, G28 added. Then D9: the desktop app removed too (§1, §2, §4, §6.7, §8, §11, §12, G6). Then the cleanup: §6.16 says what defends what (one node's `eth_getCode`, judged by the core's `activation_from_answer` through the wasm; the keys guarded by `keys_make_address` and `init_code_for_account`, which every web initCode now goes through), the removed fork tests are no longer cited (§6.4, §6.10, §6.13, §12), the association files are gone (§4, G28 closed in code). Then §6.16 (and §2, §3): "active" is no longer one node's word — two independent providers (`activation_from_answers`), or the wallet's own deploying receipt, or the person's own node by their choice; a lone answer or a disagreement is unknown and never cached. |
+| 2026-12-07 | — (spec 111, `feat/slim-vela`, not re-stamped) | §6.12: a passkey no account here knows is first looked up by key in the Gnosis registry (`legacy_by_key_step`), its address derived from the unit's members and still read on Ethereum; several wallets are picked from a list; the registry unanswered offers Try again or the address; a not-yet-saved multi-key wallet can be added with every one of its passkeys (B14). §6.16: the activation is paid in ETH or a supported stablecoin (USDC, USDT, DAI, PYUSD), the card's button follows the live quote. |

@@ -117,7 +117,7 @@ What crosses each boundary, and what checks it:
 | shell → signing page | a request; the page re-derives the digest | the page decodes with its own code and signs only its own digest; the core accepts only the digest it computed ([§6.7](#67-the-signing-page)) |
 | device → relay | a signed UserOperation | the signature: the relay cannot change it. It can delay, refuse or time it ([§5](#5-adversaries-and-outcomes)) |
 | device → RPC | reads | two independent providers for every read a verdict stands on ([§6.4](#64-two-provider-simulation-and-the-state-diff-guard)) |
-| device → Ethereum | the activation check (`eth_getCode`, one node's answer); at sign-in on a new device, the Safe's owners and passkey configurations | the keys: a key set read from Ethereum must make the address entered, and the assertion must verify under one of its keys ([§6.12](#612-sign-in-verification)); an undeployed Safe is built only from keys that make its address (`user_op::init_code_for_account`). The activation answer is a gate, not a key source: the core judges it (`activation::activation_from_answer`), and an error or no answer is never "active" — nor "not active" ([§6.16](#616-the-activation-gate)) |
+| device → Ethereum | the activation check (`eth_getCode`, two independent providers' answers); at sign-in on a new device, the Safe's owners and passkey configurations | the keys: a key set read from Ethereum must make the address entered, and the assertion must verify under one of its keys ([§6.12](#612-sign-in-verification)); an undeployed Safe is built only from keys that make its address (`user_op::init_code_for_account`). The activation answers are a gate, not a key source: the core judges them (`activation::activation_from_answers`) — active needs two independent providers (or the wallet's own deploying receipt), and an error, no answer, a lone answer or a disagreement is never "active" — nor "not active" ([§6.16](#616-the-activation-gate)) |
 | the domain → OS / browser | which pages (and, while the association files still list them, which apps) may use `getvela.app` passkeys | the WebAuthn RP ID rule and the association files ([§4](#4-trust-assumptions)); the domain itself is trusted |
 
 ---
@@ -166,7 +166,7 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | **Phishing website** (not on `getvela.app`) | imitate Vela | use `getvela.app` passkeys: browsers offer them only to `getvela.app` and its subdomains | WebAuthn's RP ID rule; the website's own pages deny themselves passkeys (`app-web/getvela.app/src/lib/security-headers.ts`); only `wallet.getvela.app` and `sign.getvela.app` keep them | a person who types a seed-like secret or approves something on a site that uses its own keys |
 | **Compromised wallet frontend or CDN** (the served web wallet, an extension update) | show anything; ask the `getvela.app` passkey for any signature, directly | — | for a page-only or custom-domain account, the page is the authority ([§6.7](#67-the-signing-page)); otherwise only build verification after the fact ([§12](#12-build-and-release-verifiability)) | **this is not stopped for `getvela.app` accounts.** The signing page gives display assurance, not authority (`signing_venue.rs`, "What this does NOT claim") |
 | **Compromised Vela service** — relay | delay, refuse, reorder or time an operation inside its 30-minute window; set the per-gas price, up to 3× the wallet's own reading | change what was signed; bill gas above the cap; land an operation after `validUntil` | the signature; `user_op::SAFE_OP_LIFETIME_SECS`; `fee_policy::settlement_gas_cap` | censorship (switch relays or run your own; there is no self-submit button); a swap landed at the worst moment within its slippage and window |
-| **Malicious RPC** (one provider) | lie about balances, history, simulation, code, owners, prices; at sign-in, about a Safe's owners and keys; about whether the wallet is active on Ethereum | give a plain (non-"anyway") verdict alone; make a new device save a key set that does not make the address entered; make any network deploy the wallet from keys that do not make its address; let a send through the activation gate on an error or an unanswered read | two independent providers per verdict read (`app::corroborate`); chain-id probe; `safe_config::keys_make_address` and the assertion check ([§6.12](#612-sign-in-verification)); `user_op::init_code_for_account`; `activation::activation_from_answer` ([§6.16](#616-the-activation-gate)) | balances, history and prices (one node's word); refusing sign-in or reporting "not active" (an honest refusal, retried); claiming code at an undeployed wallet's address, which opens the activation gate and caches "active" (the wallet then deploys on another network from its own keys before Ethereum holds its record, [§6.16](#616-the-activation-gate)); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
+| **Malicious RPC** (one provider) | lie about balances, history, simulation, code, owners, prices; at sign-in, about a Safe's owners and keys; about whether the wallet is active on Ethereum | give a plain (non-"anyway") verdict alone; make a new device save a key set that does not make the address entered; make any network deploy the wallet from keys that do not make its address; let a send through the activation gate on an error, an unanswered read, or its own claim of code alone | two independent providers per verdict read (`app::corroborate`); chain-id probe; `safe_config::keys_make_address` and the assertion check ([§6.12](#612-sign-in-verification)); `user_op::init_code_for_account`; `activation::activation_from_answers`, two providers for "active" ([§6.16](#616-the-activation-gate)) | balances, history and prices (one node's word); refusing sign-in or reporting "not active" (an honest refusal, retried); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
 | **Malware or a rogue native app** on the device | ask an authenticator for a `getvela.app` signature over CTAP (a native client writes its own `clientDataJSON` origin); a browser extension with `getvela.app` permission can use the passkeys | — | nothing in Vela (it ships no native client since spec 111, and none of its code speaks CTAP). App associations limit which apps the OS lets use platform passkeys, and Vela lists none; they do not gate CTAP | **not in scope to stop**: software you run is trusted (SECURITY.md "Out of scope") |
 | **Device theft** | hold the device | sign without user verification | the authenticator's user verification on every signature | a thief who passes it (knows the PIN): then move funds ([§8](#8-keys-and-accounts)) |
 | **Passkey-sync account takeover** (Apple / Google account) | obtain the synced passkey | — | — | **nothing in Vela stops this.** A synced key is as strong as the account behind it; a security key does not sync |
@@ -497,15 +497,29 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
 
 - **Rule.** A wallet is activated by its first UserOperation on Ethereum (chain 1), paid from its
   own ETH there and sent through the relay as an ordinary bundler; nothing is sponsored (spec 111,
-  D4). Whether it is active is read once per question: one `eth_getCode(address, "latest")` on
-  chain 1 through the RPC pool, answered by the one endpoint the pool reaches (it fails over on a
-  transport failure; no second node is asked to agree). The web hands the answer over as the node
-  gave it (`app-web/vela-wallet/src/lib/services/activation.ts`: the result verbatim, a JSON-RPC
-  error as an error, nothing as unreachable) and the core judges it through the wasm
-  (`activation::activation_from_answer_json`, export `activationFromAnswer`): code is active; no
-  code is not active; a node's error, a result that is not hex, an answer that does not parse, or
-  no node answering is unknown — never active, and never "not active" either. Active is cached on
-  the account record for good (`activation::effective_activation`). Every path that submits a
+  D4). Whether it is active is never one node's word. Each question reads
+  `eth_getCode(address, "latest")` on chain 1 through the RPC pool's corroborated call — two
+  endpoints of two independent providers, each asked its chain id first, or, with "Only use my
+  node", the person's node alone, said as such (`rpc-pool.ts` `poolCorroboratedCall`). The web hands
+  each answer over as the node gave it, with the endpoint's host
+  (`app-web/vela-wallet/src/lib/services/activation.ts`: the result verbatim, a JSON-RPC error as an
+  error, nothing as unreachable), and the core judges them through the wasm
+  (`activation::activation_from_answers_json`, export `activationFromAnswers`): providers are told
+  apart by registrable domain (`corroborate::provider_of`), so the same host — or the same provider
+  under two names — counts once. Code from two providers is active. Code from one with no second
+  answer (unreachable, an error, garbage, the same provider again) is unknown: the gate refuses, the
+  person retries, nothing is cached. Code from one provider against no code from another is unknown
+  and logged (`basis: "disagreed"`), never a pick. No code from any provider is not active — one
+  answer is enough, because "not active" is never cached and only refuses. No answer at all is
+  unknown, never active and never "not active". Two exceptions need no second node: the wallet's
+  own user operation receipt on chain 1, when the device holds it (kept by
+  `services/activation-receipts.ts` from `requestUserOpReceipt`, the one receipt chokepoint), proves
+  active if it succeeded, its sender is the wallet and the EntryPoint logged `AccountDeployed` for
+  it (`activation::receipt_proves_active`); and the person's own node alone, by their choice, stands
+  as it does for every corroborated read (§6.4). The single-answer door
+  (`activation_from_answer`, export `activationFromAnswer`) still judges one answer, and is no
+  longer what the web reads activation through. Only active is cached on the account record, for
+  good (`activation::effective_activation`). Every path that submits a
   UserOperation — Send, the activation itself, a dApp's transaction on any transport, the agent —
   asks the gate first (`activation::submit_gate`): on Ethereum everything is allowed; on another
   network a wallet not known to be active is refused with the reason and the way forward, and a
@@ -521,15 +535,20 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
   wallet that may already be active.
 - **Does not guarantee.** A lying node that says "no code" refuses sends off Ethereum and shows the
   Activate card (an honest refusal; activating an already active wallet is an ordinary zero-value
-  send). A lying node that claims code at an undeployed wallet's address opens the gate and caches
+  send). One lying node that claims code at an undeployed wallet's address no longer opens the
+  gate: it needs a second, independent provider to say the same. Two colluding providers, or one
+  backend behind two brands (independence is a domain heuristic), can still open it and cache
   "active": a send on another network then deploys the wallet there from its own keys — the right
   Safe, but before Ethereum holds its configuration, so a new device cannot add a multi-key wallet
-  until its first send on Ethereum activates it (§6.12). The activation read is one node's word,
-  not corroborated. That a receive on another network before activation is spendable soon: it is,
-  after activation on Ethereum.
+  until its first send on Ethereum activates it (§6.12). The receipt exception rests on the bundler
+  that returned the wallet's own receipt. With "Only use my node", the person's node is trusted
+  alone. That a receive on another network before activation is spendable soon: it is, after
+  activation on Ethereum.
 - **Tests.** `tests/activation_vectors.rs` with `tests/vectors/activation.json` (also replayed
   through the wasm by `app-web/vela-wallet/src/lib/services/activation.test.ts`, which drives
-  `readActivation` over a stubbed pool: errors, garbage and silence are unknown);
+  `readActivation` over a stubbed corroborated pool: two providers' code is active; one answer,
+  the same provider twice, a disagreement, errors, garbage and silence are unknown; no code is not
+  active; the wallet's own deploying receipt is active with no node asked);
   `app-web/vela-wallet/src/lib/services/safe-transaction.test.ts` (a key set that derives another
   address is refused before any prompt).
 
@@ -754,4 +773,4 @@ Internal incidents that put no user at risk: [`docs/security/incidents.md`](secu
 | 2026-11-09 | `fa6083c87` | First version (Round 23), following the outline of the 2026-11-07 internal review. Supersedes the whitepaper's "Threats considered" as the reference threat model. |
 | 2026-11-12 | `41d0c60b2` | Round 22 follow-ups (§39): the one-provider rule and `SigningDisagreed` (§6.4, §7, G22); charged = shown with no livelock and the fee headroom (§6.9, G23); every unbounded grant held (§6.6). |
 | 2026-11-12 | `dff291256` | Final review, docs and CI: re-stamped (§1); the association tests run in CI (§4); §6.2's guarantee limited to canonical addresses (G24); descriptors not signed or pinned (§6.1, G25); the chain index as second source (G26); getvela.app's analytics script and missing `script-src` (G27); "blocking" and the web core's attestation said as they are (§12, G5); G11 aligned with the page's code; a member's genesis read from its creation (§6.14, §40); a site's approved request counted without kind or network (§11). |
-| 2026-12-06 | — (spec 111, `feat/slim-vela`, not re-stamped) | Slim Vela: phones, multisig, address book, dApp browser and the chain-data, rates and key-index services removed. §1–§5 rewritten for three surfaces and no data services; §6.1 built-in descriptors only; §6.4 without the multisig state-diff and authority reads; §6.5, §6.14 and §9 reduced to stubs; §6.12 is now sign-in verification (address first, keys read from Ethereum, Gnosis registry read only); §6.16 the activation gate; §8, §10, §11, §12 updated; G4, G7, G8, G22 moot, G25 and G26 closed, G28 added. Then D9: the desktop app removed too (§1, §2, §4, §6.7, §8, §11, §12, G6). Then the cleanup: §6.16 says what defends what (one node's `eth_getCode`, judged by the core's `activation_from_answer` through the wasm; the keys guarded by `keys_make_address` and `init_code_for_account`, which every web initCode now goes through), the removed fork tests are no longer cited (§6.4, §6.10, §6.13, §12), the association files are gone (§4, G28 closed in code). |
+| 2026-12-06 | — (spec 111, `feat/slim-vela`, not re-stamped) | Slim Vela: phones, multisig, address book, dApp browser and the chain-data, rates and key-index services removed. §1–§5 rewritten for three surfaces and no data services; §6.1 built-in descriptors only; §6.4 without the multisig state-diff and authority reads; §6.5, §6.14 and §9 reduced to stubs; §6.12 is now sign-in verification (address first, keys read from Ethereum, Gnosis registry read only); §6.16 the activation gate; §8, §10, §11, §12 updated; G4, G7, G8, G22 moot, G25 and G26 closed, G28 added. Then D9: the desktop app removed too (§1, §2, §4, §6.7, §8, §11, §12, G6). Then the cleanup: §6.16 says what defends what (one node's `eth_getCode`, judged by the core's `activation_from_answer` through the wasm; the keys guarded by `keys_make_address` and `init_code_for_account`, which every web initCode now goes through), the removed fork tests are no longer cited (§6.4, §6.10, §6.13, §12), the association files are gone (§4, G28 closed in code). Then §6.16 (and §2, §3): "active" is no longer one node's word — two independent providers (`activation_from_answers`), or the wallet's own deploying receipt, or the person's own node by their choice; a lone answer or a disagreement is unknown and never cached. |

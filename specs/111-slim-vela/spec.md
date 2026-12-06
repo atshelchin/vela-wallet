@@ -131,9 +131,19 @@ written to **Ethereum** when the wallet is activated (public, permanent); the na
 (`user.id` = `name\0uuid`, as today) and on the devices.
 
 ### Activation state
-`activation(address)` is the core's fact, from `eth_getCode(address)` on chain 1 through the RPC pool:
-`Active` (code), `NotActive` (empty), `Unknown` (no RPC answered). `Active` is permanent and cached on the account
-record; the other two are re-read. `Unknown` never counts as `Active`.
+`activation(address)` is the core's fact (`activation::activation_from_answers`, wasm `activationFromAnswers`),
+from `eth_getCode(address)` on chain 1 asked of two **independent** endpoints through the RPC pool (two providers
+from the chain's built-in set and/or the person's own node, told apart by registrable domain — the same host, or one
+provider under two names, counts once). Services are never a trust premise, so `Active` is never one node's word:
+- `Active`: code from two independent providers; or the wallet's **own** activation UserOp receipt on chain 1 when
+  the device holds it (success, sender = the wallet, the EntryPoint's `AccountDeployed` for it) — no second node
+  needed; or, with "Only use my node", the person's node alone (their choice, as for every corroborated read).
+- `NotActive`: no code, from one answer or more (fail-safe: it is never cached and only refuses).
+- `Unknown`: code from one provider with no second answer (unreachable, error, garbage); code from one provider
+  against no code from another (logged, never a silent pick); no RPC answered.
+
+`Active` is permanent and cached on the account record; the other two are re-read, never cached. `Unknown` never
+counts as `Active`.
 
 ### The gate (B8)
 Every path that submits a UserOp — Send, dApp `eth_sendTransaction` / `wallet_sendCalls` (extension, WalletPair,

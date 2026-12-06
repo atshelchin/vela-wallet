@@ -123,7 +123,6 @@ pub struct WalletStrings {
     /// a figure would be — the signing sheet's own word.
     pub unlimited_value: SharedString,
     pub today: SharedString,
-    pub yesterday: SharedString,
     /// Templates carrying `{{name}}`.
     pub to_name: String,
     pub from_name: String,
@@ -278,7 +277,6 @@ impl WalletStrings {
             dapp_row_title: raw("history.dappRowTitle"),
             unlimited_value: s("componentsUi.signingApprove.unlimitedValue"),
             today: s("componentsUi.dayGroup.today"),
-            yesterday: s("componentsUi.dayGroup.yesterday"),
             to_name: raw("history.toName"),
             from_name: raw("history.fromName"),
             toast_received: raw("home.toastReceived"),

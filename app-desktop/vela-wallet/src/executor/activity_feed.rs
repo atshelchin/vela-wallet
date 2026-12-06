@@ -84,11 +84,6 @@ pub(crate) fn to_record(row: &Value) -> Option<FeedTxRecord> {
             .and_then(Value::as_u64)
             .and_then(|d| u32::try_from(d).ok())
             .unwrap_or(18),
-        logo_urls: row.get("logoUrls").and_then(Value::as_array).map(|urls| {
-            urls.iter()
-                .filter_map(|url| url.as_str().map(str::to_owned))
-                .collect()
-        }),
         chain_id: row
             .get("chainId")
             .and_then(Value::as_u64)
@@ -359,8 +354,6 @@ fn scan_facts(address: &str) -> vela_core::app::incoming_scan::TrustScanFacts {
     use vela_core::app::incoming_scan::TrustScanFacts;
     TrustScanFacts {
         held_chain_ids: crate::executor::token_trust::held_of(address),
-        // A Vela account lives on no network of its own.
-        account_networks: Vec::new(),
         space_chain_ids: crate::network_space::space_chain_ids(),
         added_chain_ids: crate::executor::network_admin::read_store_custom_chain_ids(),
     }
@@ -403,19 +396,7 @@ fn scan(address: &str) -> (u32, Vec<u32>) {
     // first receipt.
     let chains = vela_core::app::incoming_scan::scan_plan(&facts).scan_chain_ids;
     for chain_id in &chains {
-        let data = crate::executor::chain_tokens::cached(*chain_id).or_else(|| {
-            match crate::executor::chain_tokens::fetch_doc(*chain_id) {
-                crate::executor::chain_tokens::IndexDoc::Doc(data) => Some(data),
-                _ => None,
-            }
-        });
-        if let Some(data) = data {
-            token_trust::registry_tokens(
-                *chain_id,
-                data.stables.iter().map(|s| s.contract.clone()).collect(),
-                data.wrapped_native.clone(),
-            );
-        }
+        token_trust::prime_registry(*chain_id);
     }
     let scanned = token_trust::scan(address, facts, read_cursors(address));
     write_cursors(address, &scanned.cursors);

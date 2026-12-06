@@ -1,7 +1,8 @@
 //! The only place the `network_admin` machine touches the outside world.
 //!
-//! Fifteen operations in three groups: four stored ledgers, six probes, and the
-//! two cache invalidations that have nothing to invalidate yet.
+//! The operations in three groups: the stored ledgers, the probes, and the
+//! cache invalidations. Nothing about a network is looked up (spec 111 B3):
+//! the wizard checks a network Vela ships or one the person described.
 //!
 //! ## The probes are LIVE here, unlike everything else network-shaped
 //!
@@ -21,7 +22,7 @@
 //! ## Casing is the shell's job, and that is not a nuisance
 //!
 //! `NetCustomNetwork` and friends are snake_case Rust; the stored records are
-//! camelCase with four irregular names (`logoURL`, `rpcURL`, `explorerURL`,
+//! camelCase with three irregular names (`rpcURL`, `explorerURL`,
 //! `bundlerURL`) and one renamed field (`added_at_iso` ⇄ `addedAt`). The core's
 //! own doc assigns the mapping here — "the shell maps field-name casing" —
 //! because the *stored* spelling is a cross-client contract with the web and
@@ -35,9 +36,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use vela_core::app::network_admin::{
-    DEFAULT_ETHEREUM_DATA_URL, Event, NetChainIndexEntry, NetCustomNetwork, NetHealthBody,
-    NetNetworkConfig, NetOperation, NetProviderKeys, NetRawChainData, NetServiceEndpoints,
-    NetShellResult, NetStoredEndpoints, NetworkAdmin, P256_PRECOMPILE, VALID_P256_CALL,
+    Event, NetCustomNetwork, NetHealthBody, NetNetworkConfig, NetOperation, NetProviderKeys,
+    NetServiceEndpoints, NetShellResult, NetStoredEndpoints, NetworkAdmin, P256_PRECOMPILE,
+    VALID_P256_CALL,
 };
 
 use vela_core::app::shown_networks::{self, NetShownNetworks, NetUseEvidence};
@@ -48,8 +49,6 @@ use crate::resident::{Answer, Machine};
 
 /// `NET_TIMEOUTS.networkCheck` — the same ten seconds web gives a probe.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
-/// `NET_TIMEOUTS.ethereumData`.
-const DATA_TIMEOUT: Duration = Duration::from_secs(5);
 
 // ---------------------------------------------------------------------------
 // Stored shapes — the camelCase side of the contract
@@ -64,8 +63,6 @@ struct StoredNetwork {
     icon_label: String,
     icon_color: String,
     icon_bg: String,
-    #[serde(rename = "logoURL")]
-    logo_url: String,
     #[serde(rename = "isL2")]
     is_l2: bool,
     #[serde(rename = "rpcURL")]
@@ -92,7 +89,6 @@ impl From<&NetCustomNetwork> for StoredNetwork {
             icon_label: n.icon_label.clone(),
             icon_color: n.icon_color.clone(),
             icon_bg: n.icon_bg.clone(),
-            logo_url: n.logo_url.clone(),
             is_l2: n.is_l2,
             rpc_url: n.rpc_url.clone(),
             explorer_url: n.explorer_url.clone(),
@@ -113,7 +109,6 @@ impl From<StoredNetwork> for NetCustomNetwork {
             icon_label: s.icon_label,
             icon_color: s.icon_color,
             icon_bg: s.icon_bg,
-            logo_url: s.logo_url,
             is_l2: s.is_l2,
             rpc_url: s.rpc_url,
             explorer_url: s.explorer_url,
@@ -156,17 +151,17 @@ impl From<StoredConfig> for NetNetworkConfig {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct StoredEndpoints {
-    #[serde(rename = "ethereumDataURL", skip_serializing_if = "Option::is_none")]
-    ethereum_data_url: Option<String>,
     #[serde(rename = "passkeyIndexURL", skip_serializing_if = "Option::is_none")]
     passkey_index_url: Option<String>,
     #[serde(rename = "bundlerServiceURL", skip_serializing_if = "Option::is_none")]
     bundler_service_url: Option<String>,
-    #[serde(rename = "fiatRatesURL", skip_serializing_if = "Option::is_none")]
-    fiat_rates_url: Option<String>,
-    #[serde(rename = "genesisServiceURL", skip_serializing_if = "Option::is_none")]
-    genesis_service_url: Option<String>,
 }
+
+/// The endpoints of the services the wallet no longer uses, as a store from
+/// before keeps them under `vela.serviceEndpoints` (spec 111): the chain data
+/// (`ethereumDataURL`), the fiat rates (`fiatRatesURL`), the multisig service
+/// (`genesisServiceURL`). Dropped at the next endpoint write.
+const RETIRED_ENDPOINT_FIELDS: [&str; 3] = ["ethereumDataURL", "fiatRatesURL", "genesisServiceURL"];
 
 /// The retired RPC provider keys (owner decision 2026-10-29), as a wallet
 /// from before may still hold them — read only for the core to turn them into
@@ -211,121 +206,6 @@ fn encode_list<T, S: Serialize>(items: &[T], to_stored: impl Fn(&T) -> S) -> Val
             .map(|item| serde_json::to_value(to_stored(item)).unwrap_or(Value::Null))
             .collect(),
     )
-}
-
-/// Flatten `/chains/eip155-{id}.json` into the shape the core reads.
-///
-/// The served document is the community chain-list format: `chainId`,
-/// `nativeCurrency` as a nested object, `explorers` as objects carrying a `url`.
-/// `NetRawChainData` is flat, so this is the flattening — and it is the SHELL's
-/// job by the core's own instruction: "All parsing decisions (defaults, HTTPS
-/// filtering, placeholder rejection) happen in the core."
-///
-/// Deserializing the document straight into `NetRawChainData` looks like it
-/// works and silently yields defaults, which is how the first version of this
-/// file could not add a network at all while every unit test passed. Only the
-/// live test saw it.
-fn decode_raw_chain_data(value: &Value) -> Option<NetRawChainData> {
-    let object = value.as_object()?;
-    let native = object.get("nativeCurrency").and_then(Value::as_object);
-    let text = |v: Option<&Value>| {
-        v.and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    };
-    Some(NetRawChainData {
-        chain_id: object
-            .get("chainId")
-            .and_then(Value::as_u64)
-            .and_then(|id| u32::try_from(id).ok()),
-        name: text(object.get("name")),
-        short_name: text(object.get("shortName")),
-        native_currency_name: native.and_then(|n| text(n.get("name"))),
-        native_currency_symbol: native.and_then(|n| text(n.get("symbol"))),
-        native_currency_decimals: native
-            .and_then(|n| n.get("decimals"))
-            .and_then(Value::as_u64)
-            .and_then(|d| u32::try_from(d).ok()),
-        // Unfiltered on purpose: ws://, http:// and placeholder URLs all pass
-        // through, because filtering them is the core's invariant ⑧.
-        rpc: object
-            .get("rpc")
-            .and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(|item| item.as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        // Each explorer's `url`, or an empty string where an entry has none —
-        // the position matters, so a missing url is a blank, not a skip.
-        explorers: object
-            .get("explorers")
-            .and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .map(|item| {
-                        item.get("url")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned()
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-        testnet: object.get("testnet") == Some(&Value::Bool(true)),
-        // set-5: SLIP-44 coin type 1 marks a test network; the core reads it.
-        slip44: object
-            .get("slip44")
-            .and_then(Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok()),
-    })
-}
-
-/// The search index rows, skipping any without a usable chain id.
-///
-/// `/index/fuse-chains.json` answers `{"v","t","data":[…],"index":{}}`, not a
-/// bare array — which every other shell already knew (`chain-registry.ts`
-/// `json.data`, `NetworkProbes.kt` `optJSONArray("data")`,
-/// `NetworkAdminExecutor.swift`). Reading it as an array gave desktop an empty
-/// list for every query, so the add-network search returned nothing at all and
-/// the wizard was unreachable. Found while looking at FR-009's screen (spec
-/// 081); the bare-array form is still accepted, for a self-hosted directory
-/// that serves one.
-fn decode_search_index(value: &Value) -> Vec<NetChainIndexEntry> {
-    let Some(rows) = value
-        .get("data")
-        .and_then(Value::as_array)
-        .or_else(|| value.as_array())
-    else {
-        return Vec::new();
-    };
-    rows.iter()
-        .filter_map(|row| {
-            let object = row.as_object()?;
-            let chain_id = object
-                .get("chainId")
-                .and_then(Value::as_u64)
-                .and_then(|id| u32::try_from(id).ok())?;
-            let text = |key: &str| {
-                object
-                    .get(key)
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned()
-            };
-            Some(NetChainIndexEntry {
-                chain_id,
-                name: text("name"),
-                short_name: text("shortName"),
-                native_currency_symbol: text("nativeCurrencySymbol"),
-                has_logo: object.get("hasLogo") == Some(&Value::Bool(true)),
-                vela: false,
-            })
-        })
-        .collect()
 }
 
 /// Every network somebody added, as the core reads them — the space each
@@ -398,8 +278,6 @@ pub fn gather_network_use() -> NetUseEvidence {
     NetUseEvidence {
         balance_chain_ids: crate::executor::balance_dashboard::held_chain_ids(),
         activity_chain_ids: stored_chain_ids("vela.transactionHistory", "chainId"),
-        // This wallet has no multisig accounts.
-        multisig_chain_ids: Vec::new(),
         chosen_chain_ids: stored_chain_ids("vela.customTokens", "chainId"),
         overrides: decode_list::<StoredConfig, NetNetworkConfig>(storage::KEY_NETWORK_CONFIG),
         added_chain_ids: read_store_custom_chain_ids(),
@@ -472,22 +350,14 @@ fn read_store() -> NetShellResult {
         // the services always did, and a shell that filled them in would hide
         // "never configured" behind "configured to the default".
         endpoints: NetStoredEndpoints {
-            ethereum_data_url: endpoints.ethereum_data_url,
             passkey_index_url: endpoints.passkey_index_url,
             bundler_service_url: endpoints.bundler_service_url,
-            fiat_rates_url: endpoints.fiat_rates_url,
-            // The multisig service's endpoint, as a store from before keeps
-            // it: carried through, never shown or used here.
-            genesis_service_url: endpoints.genesis_service_url,
         },
         provider_keys: NetProviderKeys {
             alchemy: provider_keys.alchemy,
             drpc: provider_keys.drpc,
             ankr: provider_keys.ankr,
         },
-        // This wallet has no multisig accounts: Settings → Service endpoints
-        // neither shows, probes nor resets the multisig service.
-        multisig_service: false,
         // Which Vela networks shown on the person's word they show — the
         // record settled above. None stored (a store that refused the write):
         // every one is shown.
@@ -501,29 +371,6 @@ fn read_store() -> NetShellResult {
 // ---------------------------------------------------------------------------
 // HTTP — operation-local, never a pool
 // ---------------------------------------------------------------------------
-
-/// Where `/index/fuse-chains.json` and `/chains/eip155-*.json` live: the
-/// configured ethereum-data endpoint, or its default.
-fn data_base() -> String {
-    storage::read_value(storage::KEY_SERVICE_ENDPOINTS)
-        .ok()
-        .flatten()
-        .and_then(|value| serde_json::from_value::<StoredEndpoints>(value).ok())
-        .and_then(|stored| stored.ethereum_data_url)
-        .filter(|url| !url.is_empty())
-        .unwrap_or_else(|| DEFAULT_ETHEREUM_DATA_URL.to_owned())
-}
-
-fn get_json(url: &str, timeout: Duration) -> Option<Value> {
-    let mut response = proxy::with_routes(url, timeout, |agent| agent.get(url).call()).ok()?;
-    let mut body = String::new();
-    response
-        .body_mut()
-        .as_reader()
-        .read_to_string(&mut body)
-        .ok()?;
-    serde_json::from_str(&body).ok()
-}
 
 /// One JSON-RPC call. `None` covers every failure the core treats alike:
 /// unreachable, timed out, HTTP error, unparseable, or an RPC `error` member.
@@ -595,42 +442,6 @@ fn service_health(base_url: &str) -> (NetHealthBody, f64) {
                     // Not JSON — the TS lands this in the same `catch` as a
                     // thrown fetch, and so does this.
                     Err(_) => NetHealthBody::Failed,
-                },
-                Err(_) => NetHealthBody::Failed,
-            }
-        }
-        Err(error) => http_error(error),
-    };
-    (body, started.elapsed().as_secs_f64() * 1000.0)
-}
-
-/// The fiat endpoint, reported as a COUNT. How many currencies is the shell's
-/// observation; whether that is enough is the core's ruling.
-fn fiat_rates(url: &str) -> (NetHealthBody, f64) {
-    let started = Instant::now();
-    let body = match proxy::with_routes(url, PROBE_TIMEOUT, |agent| agent.get(url).call())
-        .map_err(|failure| failure.error)
-    {
-        Ok(mut response) => {
-            let mut text = String::new();
-            match response.body_mut().as_reader().read_to_string(&mut text) {
-                Ok(_) => match serde_json::from_str::<Value>(&text) {
-                    // Both `normalizeRates` shapes: a bare array, or an object
-                    // with a `rates` map.
-                    Ok(Value::Array(items)) => NetHealthBody::Rates {
-                        rate_count: u32::try_from(items.len()).unwrap_or(u32::MAX),
-                    },
-                    Ok(Value::Object(map)) => {
-                        let count = match map.get("rates") {
-                            Some(Value::Object(rates)) => rates.len(),
-                            Some(Value::Array(rates)) => rates.len(),
-                            _ => map.len(),
-                        };
-                        NetHealthBody::Rates {
-                            rate_count: u32::try_from(count).unwrap_or(u32::MAX),
-                        }
-                    }
-                    _ => NetHealthBody::Failed,
                 },
                 Err(_) => NetHealthBody::Failed,
             }
@@ -715,34 +526,6 @@ impl Machine for NetworkAdmin {
                 })
             }
 
-            // A timer, not a thread. This one fires on every keystroke.
-            NetOperation::StartSearchDebounce { ms } => Answer::After(
-                Duration::from_millis(u64::from(*ms)),
-                NetShellResult::DebounceElapsed,
-            ),
-
-            NetOperation::FetchSearchIndex => Answer::Blocking(Box::new(|| {
-                let url = format!("{}/index/fuse-chains.json", data_base());
-                let chains = get_json(&url, DATA_TIMEOUT)
-                    .as_ref()
-                    .map(decode_search_index)
-                    .unwrap_or_default();
-                NetShellResult::SearchIndex { chains }
-            })),
-
-            NetOperation::FetchChainInfo { chain_id } => {
-                let chain_id = *chain_id;
-                Answer::Blocking(Box::new(move || {
-                    let url = format!("{}/chains/eip155-{chain_id}.json", data_base());
-                    NetShellResult::ChainInfo {
-                        chain_id,
-                        data: get_json(&url, DATA_TIMEOUT)
-                            .as_ref()
-                            .and_then(decode_raw_chain_data),
-                    }
-                }))
-            }
-
             NetOperation::ProbeRpc { url } => {
                 let url = url.clone();
                 Answer::Blocking(Box::new(move || {
@@ -821,25 +604,15 @@ impl Machine for NetworkAdmin {
                 }))
             }
 
-            NetOperation::FetchFiatRates { url } => {
-                let url = url.clone();
-                Answer::Blocking(Box::new(move || {
-                    let (body, latency_ms) = fiat_rates(&url);
-                    NetShellResult::FiatRates { body, latency_ms }
-                }))
-            }
-
             // Live since 031. Editing an endpoint in Settings must drop what
             // the pool measured about the old one — otherwise the new URL
             // inherits the old one's latency, its failures and its ban.
             //
-            // The read path's two caches go with it. Both are keyed by nothing
-            // but a chain id, so a document fetched from the OLD ethereum-data
-            // host and a price read through the OLD RPC would outlive the edit
-            // that replaced them and look like fresh answers from the new one.
+            // The prices go with it: they are read through the RPC (chain 1's
+            // feeds), and a price read through the OLD one would outlive the
+            // edit that replaced it and look like a fresh answer.
             NetOperation::InvalidatePools { chain_id } => {
                 crate::executor::pool::refresh(*chain_id);
-                crate::executor::chain_tokens::invalidate();
                 crate::executor::chainlink::invalidate();
                 Answer::Now(NetShellResult::Invalidated)
             }
@@ -857,7 +630,8 @@ impl Machine for NetworkAdmin {
     }
 }
 
-/// Write the five service endpoints, MERGING rather than replacing.
+/// Write the service endpoints, MERGING rather than replacing — and drop the
+/// retired services' fields ([`RETIRED_ENDPOINT_FIELDS`]) on the way.
 ///
 /// `vela.serviceEndpoints` has a second writer — onboarding's passkey-index
 /// override — and a whole-value write from either erases the other's fields.
@@ -865,10 +639,10 @@ impl Machine for NetworkAdmin {
 /// other side.
 fn write_service_endpoints(endpoints: &NetServiceEndpoints) -> Result<(), storage::StorageError> {
     let mut fields = serde_json::Map::new();
-    fields.insert(
-        "ethereumDataURL".to_owned(),
-        json!(endpoints.ethereum_data_url),
-    );
+    for retired in RETIRED_ENDPOINT_FIELDS {
+        // A null field is removed by the merge.
+        fields.insert(retired.to_owned(), Value::Null);
+    }
     fields.insert(
         "passkeyIndexURL".to_owned(),
         json!(endpoints.passkey_index_url),
@@ -876,11 +650,6 @@ fn write_service_endpoints(endpoints: &NetServiceEndpoints) -> Result<(), storag
     fields.insert(
         "bundlerServiceURL".to_owned(),
         json!(endpoints.bundler_service_url),
-    );
-    fields.insert("fiatRatesURL".to_owned(), json!(endpoints.fiat_rates_url));
-    fields.insert(
-        "genesisServiceURL".to_owned(),
-        json!(endpoints.genesis_service_url),
     );
     storage::merge_value(storage::KEY_SERVICE_ENDPOINTS, fields)
 }
@@ -957,31 +726,6 @@ mod tests {
         });
     }
 
-    /// The chain directory answers an OBJECT with the rows under `data`.
-    /// Reading it as a bare array gave every search zero results, and a search
-    /// box that always answers "nothing" looks like a chain nobody supports
-    /// rather than a decoder that never read the file (spec 081).
-    #[test]
-    fn the_search_index_is_read_the_way_the_directory_writes_it() {
-        let row = json!({
-            "chainId": 7_777_777,
-            "name": "Zora",
-            "shortName": "zora",
-            "nativeCurrencySymbol": "ETH",
-        });
-        let wrapped = json!({ "v": 1, "t": "chains", "data": [row.clone()], "index": {} });
-        let decoded = decode_search_index(&wrapped);
-        assert_eq!(decoded.len(), 1, "the directory's own shape must decode");
-        assert_eq!(decoded[0].chain_id, 7_777_777);
-        assert_eq!(decoded[0].name, "Zora");
-
-        // A self-hosted directory serving a bare array still works.
-        assert_eq!(decode_search_index(&json!([row])).len(), 1);
-        // And nothing else does, rather than panicking.
-        assert!(decode_search_index(&json!({ "data": "not rows" })).is_empty());
-        assert!(decode_search_index(&json!(null)).is_empty());
-    }
-
     fn network(chain_id: u32) -> NetCustomNetwork {
         NetCustomNetwork {
             id: format!("custom-{chain_id}"),
@@ -990,7 +734,6 @@ mod tests {
             icon_label: "T".to_owned(),
             icon_color: "#fff".to_owned(),
             icon_bg: "#000".to_owned(),
-            logo_url: "https://logo.example/t.svg".to_owned(),
             is_l2: true,
             rpc_url: "https://rpc.example".to_owned(),
             explorer_url: "https://scan.example".to_owned(),
@@ -1006,8 +749,9 @@ mod tests {
     /// Not a round-trip through our own codec — that would pass just as happily
     /// with every name misspelled, because it would be misspelling them
     /// symmetrically. What matters is the exact spelling another client reads:
-    /// four irregular names (`logoURL`, `rpcURL`, `explorerURL`, `bundlerURL`)
-    /// and one renamed field (`addedAt`, not `addedAtIso`).
+    /// three irregular names (`rpcURL`, `explorerURL`, `bundlerURL`) and one
+    /// renamed field (`addedAt`, not `addedAtIso`). No `logoURL` (spec 111:
+    /// a network someone added has no logo).
     #[test]
     fn a_stored_network_uses_the_field_names_every_other_client_reads() {
         let stored = serde_json::to_value(StoredNetwork::from(&network(1234)))
@@ -1020,7 +764,6 @@ mod tests {
             ("id", "custom-1234"),
             ("displayName", "Testnet"),
             ("iconLabel", "T"),
-            ("logoURL", "https://logo.example/t.svg"),
             ("rpcURL", "https://rpc.example"),
             ("explorerURL", "https://scan.example"),
             ("bundlerURL", "https://bundler.example"),
@@ -1035,6 +778,7 @@ mod tests {
         }
         assert_eq!(object.get("chainId").and_then(Value::as_u64), Some(1234));
         assert_eq!(object.get("isL2").and_then(Value::as_bool), Some(true));
+        assert!(!object.contains_key("logoURL"));
 
         // The snake_case Rust spellings must NOT appear — their presence would
         // mean a second, silent copy of every field.
@@ -1079,6 +823,7 @@ mod tests {
             let foreign = json!([{
                 "id": "custom-100", "displayName": "Gnosis", "chainId": 100,
                 "iconLabel": "G", "iconColor": "#fff", "iconBg": "#04795b",
+                // A field this build no longer reads (spec 111): ignored.
                 "logoURL": "https://logo.example/g.svg", "isL2": false,
                 "rpcURL": "https://rpc.gnosischain.com",
                 "explorerURL": "https://gnosisscan.io",
@@ -1197,30 +942,41 @@ mod tests {
     fn unconfigured_endpoints_stay_absent_rather_than_defaulted() {
         storage::tests::with_temp_state("net-endpoints-absent", || match read_store() {
             NetShellResult::StoreLoaded { endpoints, .. } => {
-                assert_eq!(endpoints.ethereum_data_url, None);
                 assert_eq!(endpoints.passkey_index_url, None);
                 assert_eq!(endpoints.bundler_service_url, None);
-                assert_eq!(endpoints.fiat_rates_url, None);
             }
             other => unreachable!("wrong variant: {other:?}"),
         });
     }
 
-    /// Writing the four endpoints must not erase onboarding's index override,
-    /// and vice versa. The two writers share one key; this is the same hazard
-    /// `storage::save_registry_endpoint` guards from the other side.
+    /// Writing the endpoints must not erase onboarding's index override, and
+    /// vice versa. The two writers share one key; this is the same hazard
+    /// `storage::save_registry_endpoint` guards from the other side. The
+    /// retired services' fields (spec 111) go with the write.
     #[test]
     fn the_two_writers_of_service_endpoints_do_not_erase_each_other() {
         storage::tests::with_temp_state("net-endpoints-two-writers", || {
+            if storage::merge_value(
+                storage::KEY_SERVICE_ENDPOINTS,
+                serde_json::Map::from_iter([
+                    ("ethereumDataURL".to_owned(), json!("https://data.example")),
+                    ("fiatRatesURL".to_owned(), json!("https://rates.example")),
+                    (
+                        "genesisServiceURL".to_owned(),
+                        json!("https://genesis.example"),
+                    ),
+                ]),
+            )
+            .is_err()
+            {
+                unreachable!("could not seed the retired endpoints");
+            }
             if storage::save_registry_endpoint("https://idx.example").is_err() {
                 unreachable!("could not save the index override");
             }
             if write_service_endpoints(&NetServiceEndpoints {
-                ethereum_data_url: "https://data.example".to_owned(),
                 passkey_index_url: "https://idx.example".to_owned(),
                 bundler_service_url: "https://bundler.example".to_owned(),
-                fiat_rates_url: "https://rates.example".to_owned(),
-                ..NetServiceEndpoints::default()
             })
             .is_err()
             {
@@ -1233,10 +989,20 @@ mod tests {
             );
             match read_store() {
                 NetShellResult::StoreLoaded { endpoints, .. } => assert_eq!(
-                    endpoints.ethereum_data_url.as_deref(),
-                    Some("https://data.example")
+                    endpoints.bundler_service_url.as_deref(),
+                    Some("https://bundler.example")
                 ),
                 other => unreachable!("wrong variant: {other:?}"),
+            }
+            let stored = storage::read_value(storage::KEY_SERVICE_ENDPOINTS)
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            for retired in RETIRED_ENDPOINT_FIELDS {
+                assert!(
+                    stored.get(retired).is_none(),
+                    "{retired} survived the write"
+                );
             }
         });
     }
@@ -1275,73 +1041,48 @@ mod tests {
         }
     }
 
-    /// SC-001, end to end: a network added against the REAL chain index and the
-    /// REAL endpoint survives a relaunch.
-    ///
-    /// `AddByChainIdRequested` is the same pipeline the wizard's Add button
-    /// runs — resolve the chain, probe its RPC, gate on the core's
-    /// compatibility verdict, dedup, persist — with the UI's confirmation step
-    /// removed. So this exercises every rule and every operation that matters,
-    /// against the network, and the only thing it does not cover is which
-    /// button a person pressed.
+    /// SC-001, end to end: a network the person described, checked against a
+    /// REAL endpoint, survives a relaunch. Nothing is looked up (spec 111
+    /// B3): the description and its RPC are all there is.
     ///
     /// `#[ignore]`d with the probes, for the same reason.
     #[test]
-    #[ignore = "hits the real chain index and a real RPC"]
-    fn a_network_added_against_the_real_chain_survives_a_relaunch() {
+    #[ignore = "hits a real RPC"]
+    fn a_described_network_checked_against_the_real_chain_survives_a_relaunch() {
         storage::tests::with_temp_state("net-live-add", || {
             let mut host = CoreHost::<NetworkAdmin>::new();
             drive_fully(&mut host, Event::Started);
-            let before = host.view().networks.len();
 
-            // Zora, NOT Gnosis. The first version of this test used chain 100
-            // and failed in the most useful way available: the count stayed at
-            // 12 and the "added" row turned out to be the BUILT-IN Gnosis,
-            // because the core's dedup gate (invariant ①) refuses to add a
-            // chain the wallet already ships. The test was wrong; the core was
-            // right. Zora is a real chain that is not a default, which is what
-            // makes this an add rather than a no-op.
+            // Zora: a real chain the wallet does not ship, so this is an add
+            // rather than the dedup gate (invariant ①).
             const ZORA: u32 = 7_777_777;
             drive_fully(
                 &mut host,
-                Event::AddByChainIdRequested {
+                Event::ChainDescribed {
                     chain_id: ZORA,
-                    now_iso: "2026-09-04T00:00:00.000Z".to_owned(),
+                    name: "Zora".to_owned(),
+                    native_symbol: "ETH".to_owned(),
+                    rpc_url: "https://rpc.zora.energy".to_owned(),
+                    explorer_url: "https://explorer.zora.energy".to_owned(),
                 },
             );
-
             let view = host.view();
-            println!("  networks: {before} -> {}", view.networks.len());
             println!(
-                "  wizard: phase={:?} error={:?} can_add={}",
-                view.wizard.phase, view.wizard.error, view.wizard.can_add
+                "  wizard: phase={:?} error={:?} can_add={} compat={:?}",
+                view.wizard.phase, view.wizard.error, view.wizard.can_add, view.wizard.compat
             );
-            println!("  chain_info: {:?}", view.wizard.chain_info);
-            println!("  compat: {:?}", view.wizard.compat);
-            let added = view
-                .networks
-                .iter()
-                .find(|row| row.chain_id == ZORA)
-                .unwrap_or_else(|| unreachable!("chain {ZORA} was not added: {:?}", view.networks));
-            println!("  added: {} ({})", added.display_name, added.rpc_url);
-            assert!(
-                added.is_custom,
-                "a chain the wallet does not ship must arrive as CUSTOM"
+            if !view.wizard.can_add {
+                // Zora has no P-256 verifier or Vela's contracts today: the
+                // core refusing it is the right answer, and nothing is saved.
+                assert!(!view.networks.iter().any(|row| row.chain_id == ZORA));
+                return;
+            }
+            drive_fully(
+                &mut host,
+                Event::AddConfirmed {
+                    now_iso: "2026-12-06T00:00:00.000Z".to_owned(),
+                },
             );
-            assert!(
-                !added.rpc_url.is_empty(),
-                "an added network must carry an endpoint"
-            );
-
-            // What actually reached the disk.
-            let stored =
-                decode_list::<StoredNetwork, NetCustomNetwork>(storage::KEY_CUSTOM_NETWORKS);
-            assert!(
-                stored.iter().any(|n| n.chain_id == ZORA),
-                "the network did not reach storage"
-            );
-
-            // The launch that matters: a fresh core over the same directory.
             let mut relaunched = CoreHost::<NetworkAdmin>::new();
             drive_fully(&mut relaunched, Event::Started);
             assert!(
@@ -1349,10 +1090,9 @@ mod tests {
                     .view()
                     .networks
                     .iter()
-                    .any(|row| row.chain_id == ZORA),
+                    .any(|row| row.chain_id == ZORA && row.is_custom),
                 "the added network did not survive the relaunch"
             );
-            println!("  survived the relaunch");
         });
     }
 

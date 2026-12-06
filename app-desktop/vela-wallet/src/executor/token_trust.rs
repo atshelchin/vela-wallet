@@ -322,14 +322,17 @@ pub fn held_tokens(address: &str, chain_id: u32, tokens: Vec<String>) {
     });
 }
 
-/// A chain's canonical stablecoins and its wrapped native coin, from the token
-/// registry. These are what make a plain USDC payment discoverable at all: the
-/// `eth_getLogs` allowlist is assembled from them plus the person's own tokens.
-pub fn registry_tokens(chain_id: u32, stables: Vec<String>, wrapped_native: Option<String>) {
+/// A chain's built-in stablecoins, from the core's token registry (spec 111
+/// B4: nothing is fetched, and no wrapped coin is listed). These are what make
+/// a plain USDC payment discoverable at all: the `eth_getLogs` allowlist is
+/// assembled from them plus the person's own tokens.
+pub fn prime_registry(chain_id: u32) {
     tell(Event::RegistryTokensSnapshot {
         chain_id,
-        stables,
-        wrapped_native,
+        stables: vela_core::app::token_registry::registry_contracts_on(chain_id)
+            .map(|(contract, _)| contract.to_owned())
+            .collect(),
+        wrapped_native: None,
     });
 }
 
@@ -873,21 +876,12 @@ mod tests {
     #[ignore = "polls several chains for a real address"]
     fn a_poll_runs_the_whole_pipeline_over_the_chains_it_was_told_about() {
         storage::tests::with_temp_state("trust-poll-live", || {
-            crate::executor::chain_tokens::invalidate();
             const GOLDEN: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
 
             // The three snapshots the balance fetch normally supplies.
             held_chains(GOLDEN, vec![100]);
             held_tokens(GOLDEN, 100, Vec::new());
-            let data = crate::executor::chain_tokens::fetch_doc(100)
-                .data()
-                .cloned()
-                .unwrap_or_else(|| unreachable!("no chain index"));
-            registry_tokens(
-                100,
-                data.stables.iter().map(|s| s.contract.clone()).collect(),
-                data.wrapped_native.clone(),
-            );
+            prime_registry(100);
 
             let started = std::time::Instant::now();
             let found = poll(GOLDEN);
@@ -940,22 +934,13 @@ mod tests {
     #[ignore = "polls a busy third-party address on Gnosis"]
     fn a_poll_finds_real_transfers_with_their_metadata_resolved() {
         storage::tests::with_temp_state("trust-busy-live", || {
-            crate::executor::chain_tokens::invalidate();
             // A Curve 3pool on Gnosis. Not ours, and that is the point: this
             // address receives whether or not anybody is testing.
             const BUSY: &str = "0x7f90122BF0700F9E7e1F688fe926940E8839F353";
 
             held_chains(BUSY, vec![100]);
             held_tokens(BUSY, 100, Vec::new());
-            let data = crate::executor::chain_tokens::fetch_doc(100)
-                .data()
-                .cloned()
-                .unwrap_or_else(|| unreachable!("no chain index"));
-            registry_tokens(
-                100,
-                data.stables.iter().map(|s| s.contract.clone()).collect(),
-                data.wrapped_native.clone(),
-            );
+            prime_registry(100);
 
             let found = poll(BUSY);
             println!("  {} incoming in the scan window", found.len());

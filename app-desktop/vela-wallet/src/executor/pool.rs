@@ -1899,11 +1899,15 @@ fn collect_endpoints(chain_id: u32) -> (Vec<RpcEndpointSeed>, Vec<RpcEndpointSee
         add(url, RpcSource::Public, &mut rpc);
     }
 
-    // Tiers 4 and 5 are the chain index, which this cut does not fetch here:
-    // `LoadPoolConfig` is answered synchronously on the pool thread and an
-    // index round trip would stall every first call on a chain behind it. The
-    // index tiers are a recorded debt, not an oversight — the core orders
-    // whatever it is given, so adding them later changes no rule.
+    // 4. the core's built-in public RPCs (spec 111 B3: `chain_rpcs`, made
+    // once from the chain documents the shells used to fetch for this tier,
+    // and checked by the core's generator). Nothing is looked up; a network
+    // someone added has none. Dead hosts are dropped as for the curated list.
+    for url in vela_core::app::chain_rpcs::builtin_rpc_urls(chain_id) {
+        if !vela_core::app::network_admin::is_dead_rpc_host(url) {
+            add((*url).to_owned(), RpcSource::Builtin, &mut rpc);
+        }
+    }
 
     // The bundler is one URL per chain, from the relay, plus a custom override.
     let mut bundler = Vec::new();

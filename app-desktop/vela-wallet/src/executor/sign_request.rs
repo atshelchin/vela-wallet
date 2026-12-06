@@ -2285,7 +2285,6 @@ mod tests {
                         value: "0.001".to_owned(),
                         symbol: "xDAI".to_owned(),
                         decimals: 18,
-                        logo_urls: Vec::new(),
                         chain_id: 100,
                         timestamp_s: 1_757_000_000.0,
                         usd: None,

@@ -96,7 +96,6 @@ fn asset_row(
             token.chain_id,
             &token.symbol,
             token.token_address.as_deref(),
-            &[],
         ),
         ticker: SharedString::from(token.symbol.clone()),
         chain: SharedString::from(chain_name(token.chain_id)),
@@ -922,7 +921,6 @@ pub fn add_token(view: &MtokView, s: &FlowStrings) -> crate::flows::fixtures::Ad
                     found.chain_id,
                     &found.symbol,
                     view.input_address.as_str().into(),
-                    &[],
                 ),
             },
             name: SharedString::from(found.name.clone()),
@@ -1067,8 +1065,7 @@ pub fn add_network_tab(
         let compat = wizard.compat.as_ref();
         let reason = compat
             .and_then(|compat| compat.hint_key.as_deref())
-            .and_then(|key| s.wizard_stop_of(key))
-            .or_else(|| s.wizard_stop_of(vela_core::app::network_admin::WIZARD_NOT_COMPATIBLE));
+            .and_then(|key| s.wizard_stop_of(key));
         let setup = compat
             .and_then(|compat| compat.setup_url.clone())
             .map(|url| (s.open_chain_setup_tool.clone(), url));
@@ -1095,7 +1092,6 @@ pub fn add_network_tab(
         AddTokenResult::Empty
     } else {
         match wizard.phase {
-            NetWizardPhase::Searching => AddTokenResult::Note(s.searching_networks.clone()),
             NetWizardPhase::Idle | NetWizardPhase::Suggested => {
                 if wizard.suggestions.is_empty() {
                     not_found()
@@ -1117,7 +1113,7 @@ pub fn add_network_tab(
                     )
                 }
             }
-            NetWizardPhase::Resolving | NetWizardPhase::Checking => {
+            NetWizardPhase::Checking => {
                 card(s.searching_networks.clone(), StatusTone::Info, None, None)
             }
             NetWizardPhase::Error => match &wizard.error {
@@ -1141,8 +1137,6 @@ pub fn add_network_tab(
                         facts: facts(*chain_id, &symbol),
                     }
                 }
-                Some(NetWizardErrorKind::NotCompatible { .. }) => refused(),
-                Some(NetWizardErrorKind::CheckFailed { .. }) => unverified(),
                 // The chain is known and lists no endpoint to check it
                 // through: not a verdict about it, so no "Not compatible" —
                 // the core's own sentence for the stop.
@@ -1408,7 +1402,6 @@ pub fn receive_token_qr(
             token.chain_id,
             &token.symbol,
             token.token_address.as_deref(),
-            &[],
         ),
     };
     qr
@@ -1737,12 +1730,7 @@ fn fee_mark(send: &SendView) -> TokenMark {
         Some(coin) => TokenMark {
             ticker: coin.symbol.clone().into(),
             badge: tint(coin.chain_id),
-            logos: crate::marks::token_logos(
-                coin.chain_id,
-                &coin.symbol,
-                coin.contract.as_deref(),
-                &[],
-            ),
+            logos: crate::marks::token_logos(coin.chain_id, &coin.symbol, coin.contract.as_deref()),
         },
         None => TokenMark {
             ticker: SharedString::default(),
@@ -1951,7 +1939,6 @@ fn send_token_row(
             token.chain_id,
             &token.symbol,
             token.token_address.as_deref(),
-            &token.logo_urls,
         ),
         ticker: SharedString::from(token.symbol.clone()),
         chain: SharedString::from(chain_name(token.chain_id)),
@@ -2211,7 +2198,6 @@ mod sweep_tests {
             decimals: 18,
             token_address: address.map(str::to_owned),
             price_usd: Some(1.0),
-            logo_urls: Vec::new(),
             spam: false,
         }
     }
@@ -2464,7 +2450,7 @@ mod sweep_tests {
     #[test]
     fn a_refused_network_says_why_under_the_add_button() {
         use crate::settings::fixtures::{WizardStopPin, refused_compat, stopped_wizard};
-        use vela_core::app::network_admin::{NetBlocker, chain_setup_url, wizard_error_key};
+        use vela_core::app::network_admin::{NetBlocker, chain_setup_url};
         use vela_core::app::send::SendAddNetworkMsg;
         crate::executor::storage::tests::with_temp_state("send-lock-why", || {
             let loc = crate::loc::Loc::for_language("en");
@@ -2507,27 +2493,15 @@ mod sweep_tests {
                 Some((s.open_chain_setup_tool.clone(), chain_setup_url(chain_id)))
             );
 
-            // Could not be checked: not a refusal — and no link, even with a
-            // check beside it that names somewhere to go.
+            // Could not be checked: not a refusal, and not a stop at all —
+            // nothing rides through the send machine for it.
             let mut inconclusive = stopped_wizard(WizardStopPin::CheckFailed);
-            inconclusive.compat = Some(refused_compat(chain_id, NetBlocker::MissingContracts));
-            let unverified = notice_for(&inconclusive);
-            assert_eq!(unverified.detail, Some(s.unable_to_verify.clone()));
-            assert_eq!(unverified.link, None);
-
-            // Refused with no check kept: the general sentence, the core's.
-            let mut bare = stopped_wizard(WizardStopPin::Refused(NetBlocker::NoP256));
-            bare.compat = None;
-            bare.error_key = bare
-                .error
-                .as_ref()
-                .map(|error| wizard_error_key(error, None).to_owned());
-            let bare = notice_for(&bare);
-            assert_eq!(
-                bare.detail.as_deref(),
-                Some("Not compatible with Vela Wallet")
-            );
-            assert_eq!(bare.link, None);
+            inconclusive.compat = inconclusive.compat.map(|mut compat| {
+                compat.setup_url = Some(chain_setup_url(chain_id));
+                compat
+            });
+            assert_eq!(AddNetworkStop::of(&inconclusive), None);
+            let _ = refused_compat(chain_id, NetBlocker::MissingContracts);
 
             // Nothing carried (an older outcome): the lock's own general line.
             view.add_network_msg = Some(SendAddNetworkMsg::NetNotCompatible { detail: None });
@@ -2540,8 +2514,7 @@ mod sweep_tests {
     }
 
     /// Every sentence the core can name for a wizard stop has words here —
-    /// each error kind, with and without a check, for both reasons a check
-    /// refuses.
+    /// each error kind — and each reason a check refuses.
     #[test]
     fn every_wizard_stop_the_core_names_has_words() {
         use vela_core::app::network_admin::{NetBlocker, NetWizardErrorKind, wizard_error_key};
@@ -2550,28 +2523,20 @@ mod sweep_tests {
             NetWizardErrorKind::AlreadyAdded { chain_id: 1 },
             NetWizardErrorKind::NotFound { chain_id: 7 },
             NetWizardErrorKind::NoRpcEndpoint,
-            NetWizardErrorKind::NotCompatible { chain_id: 7 },
-            NetWizardErrorKind::CheckFailed { chain_id: 7 },
         ];
-        let checks = [
-            None,
-            Some(crate::settings::fixtures::refused_compat(
-                7,
-                NetBlocker::NoP256,
-            )),
-            Some(crate::settings::fixtures::refused_compat(
-                7,
-                NetBlocker::MissingContracts,
-            )),
-        ];
-        for kind in &kinds {
-            for check in &checks {
-                let key = wizard_error_key(kind, check.as_ref());
-                let text = s
-                    .wizard_stop_of(key)
-                    .unwrap_or_else(|| unreachable!("no words for `{key}`"));
-                assert_ne!(text.as_ref(), key, "`{key}` echoed");
-            }
+        let mut keys: Vec<String> = kinds
+            .iter()
+            .map(|kind| wizard_error_key(kind).to_owned())
+            .collect();
+        for blocker in [NetBlocker::NoP256, NetBlocker::MissingContracts] {
+            let compat = crate::settings::fixtures::refused_compat(7, blocker);
+            keys.extend(compat.hint_key);
+        }
+        for key in &keys {
+            let text = s
+                .wizard_stop_of(key)
+                .unwrap_or_else(|| unreachable!("no words for `{key}`"));
+            assert_ne!(text.as_ref(), key, "`{key}` echoed");
         }
         assert_eq!(s.wizard_stop_of("some.key.from.a.newer.core"), None);
     }
@@ -3378,25 +3343,31 @@ pub struct AddNetworkStop {
 }
 
 impl AddNetworkStop {
-    /// The wizard's stop, when it stopped: the core's sentence key, and the
-    /// Chain Setup link only for a refusal the check explained as contracts
-    /// that can be deployed — an inconclusive check is not a refusal and has
-    /// none.
+    /// The wizard's stop, when it stopped: the core's sentence key — a stop
+    /// before any check (`error_key`), or a check that refused the network
+    /// (its `hint_key`) — and the Chain Setup link only for a refusal the
+    /// check explained as contracts that can be deployed. An inconclusive
+    /// check is not a refusal and is not a stop.
     #[must_use]
     pub fn of(wizard: &vela_core::app::network_admin::NetWizardView) -> Option<Self> {
-        use vela_core::app::network_admin::{NetWizardErrorKind, NetWizardPhase};
-        if wizard.phase != NetWizardPhase::Error {
-            return None;
+        use vela_core::app::network_admin::NetWizardPhase;
+        match wizard.phase {
+            NetWizardPhase::Error => Some(Self {
+                key: wizard.error_key.clone()?,
+                setup_url: None,
+            }),
+            NetWizardPhase::Checked => {
+                let compat = wizard
+                    .compat
+                    .as_ref()
+                    .filter(|compat| compat.rpc_failure.is_none() && !compat.compatible)?;
+                Some(Self {
+                    key: compat.hint_key.clone()?,
+                    setup_url: compat.setup_url.clone(),
+                })
+            }
+            _ => None,
         }
-        let refused = matches!(wizard.error, Some(NetWizardErrorKind::NotCompatible { .. }));
-        Some(Self {
-            key: wizard.error_key.clone()?,
-            setup_url: wizard
-                .compat
-                .as_ref()
-                .filter(|_| refused)
-                .and_then(|compat| compat.setup_url.clone()),
-        })
     }
 
     /// As the send machine carries it.
@@ -3819,7 +3790,6 @@ pub fn send_form(i: &SendInputs<'_>) -> SendForm {
                     token.chain_id,
                     &token.symbol,
                     token.token_address.as_deref(),
-                    &token.logo_urls,
                 ),
             },
             SharedString::from(token.symbol.clone()),
@@ -3908,7 +3878,6 @@ pub fn send_form(i: &SendInputs<'_>) -> SendForm {
                                 token.chain_id,
                                 &token.symbol,
                                 token.token_address.as_deref(),
-                                &token.logo_urls,
                             ),
                         },
                         symbol: token.symbol.clone().into(),
@@ -4073,15 +4042,6 @@ fn tx_error_text(send: &SendView, s: &FlowStrings) -> Option<SharedString> {
                 |block| s.venue_blocks.say(block),
             )
         }
-        // A multisig's proposal: this wallet has no multisig accounts and
-        // never makes one, so these two are never set here.
-        vela_core::app::send::SendTxErrorKey::ProposalMailboxDown
-        | vela_core::app::send::SendTxErrorKey::ProposalOffline => s.tx_error_generic.clone(),
-        // …and were one asked of it, it says so (`ProposeSafeTx` answers
-        // `NotSupported`): nothing was signed or proposed.
-        vela_core::app::send::SendTxErrorKey::ProposalNotSupported => {
-            s.tx_error_proposal_not_supported.clone()
-        }
         // r5reg-3: the reads before the passkey did not get through — the
         // network's failure, by its name, never the passkey's.
         vela_core::app::send::SendTxErrorKey::ChainBusy => {
@@ -4114,9 +4074,7 @@ fn tx_error_retry(send: &SendView, s: &FlowStrings) -> Option<SharedString> {
         return None;
     }
     match send.tx_error? {
-        SendTxErrorKey::VenueBlocked
-        | SendTxErrorKey::PageRefused
-        | SendTxErrorKey::ProposalNotSupported => None,
+        SendTxErrorKey::VenueBlocked | SendTxErrorKey::PageRefused => None,
         // §35: an expired operation is reviewed again too — a fresh quote,
         // window and signature (the web's `send.txReviewAgain`).
         SendTxErrorKey::NonceUsed | SendTxErrorKey::Expired => Some(s.tx_review_again.clone()),
@@ -4152,6 +4110,15 @@ pub fn risk_check_line(send: &SendView, s: &FlowStrings) -> Option<(SharedString
     })
 }
 
+/// The confirm's fee row label, by the core's rule (`fee_policy::
+/// confirm_fee_row`): its key, in this screen's words.
+fn confirm_fee_label(s: &FlowStrings, quoted: bool) -> SharedString {
+    match vela_core::app::fee_policy::confirm_fee_row(quoted).label_key {
+        "send.feeTokenEstimate" => s.fee_token_estimate.clone(),
+        _ => s.est_fee.clone(),
+    }
+}
+
 /// The confirm's fee fact: the figure — or, when the fee failed, the core's
 /// figure for that with its reason under it (PR 2 note 1), kept through the
 /// re-ask so the line does not flip to "…" and back.
@@ -4162,8 +4129,16 @@ pub(crate) fn confirm_fee_fact(i: &SendInputs<'_>) -> FactRow {
     // machine's failure nor its re-ask stands in its place then.
     let pressed = send.fee_signing_key.is_some();
     let failure = send_fee_failure(i).filter(|_| !pressed);
+    // The row's label is the core's (`confirm_fee_row`): the relay's quote,
+    // or an estimate the gas price may still move. Its amount carries no
+    // prefix of its own (the core's `amount_prefix` is empty).
+    let quoted = send
+        .fee
+        .as_ref()
+        .or(i.fee.fee.as_ref())
+        .is_none_or(|fee| fee.quoted);
     FactRow {
-        label: s.est_fee.clone(),
+        label: confirm_fee_label(s, quoted),
         value: if let Some(failure) = failure.as_ref() {
             failure.figure.clone()
         } else if !pressed && (send.fee_busy || i.fee.busy) {
@@ -4417,7 +4392,6 @@ pub fn send_confirm(i: &SendInputs<'_>) -> SendConfirm {
                     token.chain_id,
                     &token.symbol,
                     token.token_address.as_deref(),
-                    &[],
                 ),
             })
         },
@@ -4626,7 +4600,6 @@ fn sweep_breakdown(
                         token.chain_id,
                         &token.symbol,
                         token.token_address.as_deref(),
-                        &token.logo_urls,
                     ),
                 }),
                 label: token.symbol.clone().into(),
@@ -5003,7 +4976,6 @@ fn receipt_parts(
                         chain_id,
                         &coin.symbol,
                         coin.token_address.as_deref(),
-                        &coin.logo_urls,
                     ),
                 }),
                 label: coin.symbol.clone().into(),
@@ -5072,14 +5044,12 @@ fn receipt_parts(
     (Some(title.into()), rows)
 }
 
-/// One coin of a stored sweep, as its mark: the logo addresses its record
-/// carries first, then the core's own.
-///
-/// A stored line has no contract address, so the coin rule is given what the
-/// record does say: the network's own coin by its ticker (the home chain's
-/// logo, and no badge on its own chain, as on the confirm), any other coin as
-/// a contract the rule cannot place (`Some("")`: no logo guessed for it, its
-/// network's badge shown).
+/// One coin of a stored sweep, as its mark, by the core's coin rule: the
+/// line's contract when its record kept one (a built-in stablecoin wears its
+/// bundled logo; any other contract its glyph), else the network's own coin
+/// by its ticker (the home chain's logo, and no badge on its own chain, as on
+/// the confirm), else a contract the rule cannot place (`Some("")`: no logo
+/// guessed for it, its network's badge shown).
 fn swept_coin_mark(
     chain_id: u32,
     transfer: &vela_core::app::activity_feed::FeedBatchTransfer,
@@ -5087,15 +5057,15 @@ fn swept_coin_mark(
     let native = transfer
         .symbol
         .eq_ignore_ascii_case(&native_symbol(chain_id));
+    let contract = match transfer.token.as_deref() {
+        Some(contract) => Some(contract),
+        None if native => None,
+        None => Some(""),
+    };
     TokenMark {
         ticker: transfer.symbol.clone().into(),
         badge: tint(chain_id),
-        logos: crate::marks::token_logos(
-            chain_id,
-            &transfer.symbol,
-            (!native).then_some(""),
-            transfer.logo_urls.as_deref().unwrap_or_default(),
-        ),
+        logos: crate::marks::token_logos(chain_id, &transfer.symbol, contract),
     }
 }
 
@@ -5182,7 +5152,6 @@ pub fn fee_token(i: &SendInputs<'_>) -> FeeTokenPick {
                             chain_id,
                             &option.symbol,
                             option.contract.as_deref(),
-                            &[],
                         ),
                     },
                     symbol: option.symbol.clone().into(),
@@ -5590,10 +5559,8 @@ mod tests {
     /// send-15: another transaction of this account spent the nonce first.
     /// Said as that — "Not sent", calmly, "went first", and Review again (a
     /// fresh quote, nonce and signature) — never the red "couldn't be sent".
-    /// And a multisig proposal this app cannot make is said as that, with no
-    /// retry that would meet the same answer.
     #[test]
-    fn a_spent_nonce_went_first_and_a_proposal_is_not_supported() {
+    fn a_spent_nonce_went_first() {
         use vela_core::app::send::SendTxErrorKey;
         let s = strings();
         let went = failed_with(SendTxErrorKey::NonceUsed).expect("a notice");
@@ -5619,11 +5586,6 @@ mod tests {
         );
         assert_eq!(expired.action, Some(s.tx_review_again.clone()));
         assert!(expired.calm && !expired.error);
-
-        let proposal = failed_with(SendTxErrorKey::ProposalNotSupported).expect("a notice");
-        assert_eq!(proposal.body, s.tx_error_proposal_not_supported);
-        assert_ne!(proposal.body, s.tx_error_generic);
-        assert_eq!(proposal.action, None);
     }
 
     fn wallet_strings() -> crate::wallet::WalletStrings {
@@ -5814,7 +5776,6 @@ mod tests {
             coins: vec![SendReceiptCoin {
                 amount: "0.001".to_owned(),
                 symbol: "ETH".to_owned(),
-                logo_urls: Vec::new(),
                 token_address: None,
                 usd_value: 0.0,
             }],
@@ -5912,7 +5873,6 @@ mod tests {
             to_name: name.map(str::to_owned),
             amount: amount.to_owned(),
             symbol: "ETH".to_owned(),
-            logo_urls: Vec::new(),
             usd_value: 0.0,
         };
         send.tx_hash = Some("0xtx".to_owned());
@@ -5931,7 +5891,6 @@ mod tests {
             coins: vec![SendReceiptCoin {
                 amount: "0.5".to_owned(),
                 symbol: "ETH".to_owned(),
-                logo_urls: Vec::new(),
                 token_address: None,
                 usd_value: 0.0,
             }],
@@ -6220,7 +6179,6 @@ mod tests {
             decimals: 18,
             token_address: None,
             price_usd: Some(2_500.0),
-            logo_urls: Vec::new(),
             spam: false,
         }
     }
@@ -6717,7 +6675,7 @@ mod tests {
         assert_eq!(qr.centre.logos, crate::marks::chain_logos(8453));
         assert_ne!(
             qr.centre.logos,
-            crate::marks::token_logos(8453, "ETH", None, &[]),
+            crate::marks::token_logos(8453, "ETH", None),
             "a Base code wore Ethereum's mark"
         );
         assert!(qr.contract.is_none(), "a network code names no contract");
@@ -6739,7 +6697,7 @@ mod tests {
         );
         assert_eq!(
             qr.centre.logos,
-            crate::marks::token_logos(8453, "USDC", usdc.token_address.as_deref(), &[])
+            crate::marks::token_logos(8453, "USDC", usdc.token_address.as_deref())
         );
         assert!(qr.title.contains("USDC"), "{}", qr.title);
         let (label, value) = qr
@@ -7143,7 +7101,7 @@ mod tests {
     #[test]
     fn the_native_tab_offers_the_chains_it_matched() {
         use crate::flows::fixtures::AddTokenResult;
-        use vela_core::app::network_admin::{NetChainIndexEntry, NetWizardPhase};
+        use vela_core::app::network_admin::{NetChainSuggestion, NetWizardPhase};
         let s = strings();
         let mut wizard = CoreHost::<vela_core::app::network_admin::NetworkAdmin>::new()
             .view()
@@ -7155,13 +7113,11 @@ mod tests {
         assert!(idle.cta_disabled);
 
         wizard.phase = NetWizardPhase::Suggested;
-        wizard.suggestions = vec![NetChainIndexEntry {
+        wizard.suggestions = vec![NetChainSuggestion {
             chain_id: 43_114,
             name: "Avalanche".to_owned(),
             short_name: "avax".to_owned(),
             native_currency_symbol: "AVAX".to_owned(),
-            has_logo: true,
-            vela: false,
         }];
         match add_network_tab(&wizard, "aval", None, &s).result {
             AddTokenResult::Suggestions(rows) => {
@@ -7340,29 +7296,25 @@ mod tests {
     fn the_native_tab_wears_each_networks_own_logo() {
         crate::executor::storage::tests::with_temp_state("flows-wizard-marks", || {
             use crate::flows::fixtures::AddTokenResult;
-            use vela_core::app::network_admin::{NetChainIndexEntry, NetWizardPhase};
+            use vela_core::app::network_admin::{NetChainSuggestion, NetWizardPhase};
             let s = strings();
             let mut wizard = CoreHost::<vela_core::app::network_admin::NetworkAdmin>::new()
                 .view()
                 .wizard;
             wizard.phase = NetWizardPhase::Suggested;
-            wizard.suggestions = vec![NetChainIndexEntry {
+            wizard.suggestions = vec![NetChainSuggestion {
                 chain_id: 8453,
                 name: "Base".to_owned(),
                 short_name: "base".to_owned(),
                 native_currency_symbol: "ETH".to_owned(),
-                has_logo: true,
-                vela: false,
             }];
             match add_network_tab(&wizard, "base", None, &s).result {
                 AddTokenResult::Suggestions(rows) => {
                     let mark = &rows[0].mark;
                     assert_eq!(mark.ticker.as_ref(), "ETH");
                     assert_eq!(
-                        mark.logos.logo_urls,
-                        vec![SharedString::from(
-                            "https://ethereum-data.getvela.app/chainlogos/eip155-8453.png"
-                        )]
+                        mark.logos.logo.as_deref(),
+                        Some("logos/chains/eip155-8453.png")
                     );
                     assert!(mark.logos.badge_hidden && mark.logos.badge_logo.is_none());
                 }
@@ -7370,11 +7322,11 @@ mod tests {
             }
 
             wizard.suggestions.clear();
-            wizard.phase = NetWizardPhase::Resolving;
+            wizard.phase = NetWizardPhase::Checking;
             wizard.chain_info = None;
             match add_network_tab(&wizard, "base", None, &s).result {
                 AddTokenResult::Network { mark, .. } => {
-                    assert!(mark.logos.logo_urls.is_empty(), "nothing asked of chain 0");
+                    assert!(mark.logos.logo.is_none(), "no logo for chain 0");
                     assert!(mark.logos.badge_hidden);
                 }
                 _ => unreachable!("a resolving card"),
@@ -7382,27 +7334,28 @@ mod tests {
         });
     }
 
-    /// A stored sweep opens to its coins by their marks: the logo addresses
-    /// its record carries first; the network's own coin by the rule (its home
-    /// chain's logo, no badge on its own chain); a token whose contract the
-    /// record never kept gets no guessed logo, only its network's badge.
+    /// A stored sweep opens to its coins by their marks: a built-in
+    /// stablecoin whose contract the record kept wears its bundled logo; the
+    /// network's own coin by the rule (its home chain's logo, no badge on its
+    /// own chain); a token whose contract the record never kept gets no
+    /// guessed logo, only its network's badge.
     #[test]
     fn a_stored_sweep_opens_to_its_coins_by_their_marks() {
         crate::executor::storage::tests::with_temp_state("flows-sweep-detail", || {
             use vela_core::app::activity_feed::{
                 FeedBatch, FeedBatchTransfer, FeedDirection, FeedItem, FeedTxKind,
             };
-            let line = |symbol: &str, logos: Option<Vec<String>>| FeedBatchTransfer {
+            // Gnosis's built-in USDC.
+            const USDC: &str = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83";
+            let line = |symbol: &str, token: Option<&str>| FeedBatchTransfer {
                 to: "0x76875e38fc6Bc2dEDCaed807cE00782DB5C0D141".to_owned(),
                 to_name: None,
                 value: "1".to_owned(),
                 symbol: symbol.to_owned(),
                 decimals: 18,
                 usd_value: 0.0,
-                logo_urls: logos,
-                token: None,
+                token: token.map(str::to_owned),
             };
-            let named = "https://data.example/usdc.png".to_owned();
             let item = |kind: FeedBatchKind| FeedItem {
                 id: "sweep".to_owned(),
                 direction: FeedDirection::Out,
@@ -7422,7 +7375,7 @@ mod tests {
                     total_usd: 0.0,
                     transfers: vec![
                         line("xDAI", None),
-                        line("USDC", Some(vec![named.clone()])),
+                        line("USDC", Some(USDC)),
                         line("GNO", None),
                     ],
                     ids: Vec::new(),
@@ -7433,7 +7386,6 @@ mod tests {
                     tx_hash: String::new(),
                     user_op_hash: String::new(),
                     symbol: None,
-                    logo_urls: None,
                     to: None,
                     to_name: None,
                 }),
@@ -7457,24 +7409,19 @@ mod tests {
                         .unwrap_or_else(|| unreachable!("a sweep's coin wears its mark"))
                 })
                 .collect();
-            assert_eq!(
-                marks[0].logos,
-                crate::marks::token_logos(100, "xDAI", None, &[])
-            );
+            assert_eq!(marks[0].logos, crate::marks::token_logos(100, "xDAI", None));
             assert!(
                 marks[0].logos.badge_hidden,
                 "xDAI on Gnosis repeats no badge"
             );
             assert_eq!(
-                marks[1].logos.logo_urls,
-                vec![SharedString::from(named.clone())]
+                marks[1].logos.logo.as_deref(),
+                Some("logos/tokens/USDC.png")
             );
             assert!(!marks[1].logos.badge_hidden);
-            assert!(
-                marks[2].logos.logo_urls.is_empty(),
-                "no logo guessed for GNO"
-            );
-            assert!(marks[2].logos.badge_logo.is_some());
+            assert!(marks[2].logos.logo.is_none(), "no logo guessed for GNO");
+            // Its network's badge (Gnosis ships no logo: the dot alone).
+            assert!(!marks[2].logos.badge_hidden);
 
             // A split's rows are people, not coins.
             let (_, rows) = detail_parts(&item(FeedBatchKind::Split), &s, false);
@@ -7487,57 +7434,41 @@ mod tests {
 
     /// The kind rule on the detail page: ETH sent on Base is a BASE record,
     /// so its network line wears Base's own logo, no badge — not Ethereum's,
-    /// which the coin's rule gives the coin. On the person's endpoint, read
-    /// when the row is built.
+    /// which the coin's rule gives the coin. The logo is the bundled one
+    /// (spec 111 B3): nothing about it is fetched.
     #[test]
     fn the_network_line_wears_the_networks_logo_not_the_coins() {
         crate::executor::storage::tests::with_temp_state("flows-network-fact", || {
             use vela_core::app::activity_feed::FeedTxRecord;
-            let record = |endpoint: &str| {
-                let _ = crate::executor::storage::write_value(
-                    crate::executor::storage::KEY_SERVICE_ENDPOINTS,
-                    serde_json::json!({ "ethereumDataURL": endpoint }),
-                );
-                FeedTxRecord {
-                    id: "base-eth".to_owned(),
-                    user_op_hash: String::new(),
-                    tx_hash: "0xbeef".to_owned(),
-                    from: "0xme".to_owned(),
-                    to: "0x76875e38fc6Bc2dEDCaed807cE00782DB5C0D141".to_owned(),
-                    to_name: None,
-                    value: "0.01".to_owned(),
-                    symbol: "ETH".to_owned(),
-                    decimals: 18,
-                    logo_urls: None,
-                    chain_id: 8453,
-                    timestamp: 1_756_000_000.0,
-                    day_start_ms: 0.0,
-                    status: FeedTxStatus::Confirmed,
-                    kind: None,
-                    usd: None,
-                    dapp_url: None,
-                    intent: None,
-                    balance_changes: None,
-                    calldata: None,
-                    call_data: None,
-                    summary: None,
-                    settlement: None,
-                    time_verified: None,
-                    token: None,
-                }
+            let record = || FeedTxRecord {
+                id: "base-eth".to_owned(),
+                user_op_hash: String::new(),
+                tx_hash: "0xbeef".to_owned(),
+                from: "0xme".to_owned(),
+                to: "0x76875e38fc6Bc2dEDCaed807cE00782DB5C0D141".to_owned(),
+                to_name: None,
+                value: "0.01".to_owned(),
+                symbol: "ETH".to_owned(),
+                decimals: 18,
+                chain_id: 8453,
+                timestamp: 1_756_000_000.0,
+                day_start_ms: 0.0,
+                status: FeedTxStatus::Confirmed,
+                kind: None,
+                usd: None,
+                dapp_url: None,
+                intent: None,
+                balance_changes: None,
+                calldata: None,
+                call_data: None,
+                summary: None,
+                settlement: None,
+                time_verified: None,
+                token: None,
             };
             let (s, w) = (strings(), wallet_strings());
-            for (endpoint, logo) in [
-                (
-                    "",
-                    "https://ethereum-data.getvela.app/chainlogos/eip155-8453.png",
-                ),
-                (
-                    "https://data.example/",
-                    "https://data.example/chainlogos/eip155-8453.png",
-                ),
-            ] {
-                let view = crate::wallet::fixtures::core_feed(vec![record(endpoint)]);
+            {
+                let view = crate::wallet::fixtures::core_feed(vec![record()]);
                 let detail = tx_detail(
                     &view,
                     "base-eth",
@@ -7558,9 +7489,8 @@ mod tests {
                     FactLead::Token(mark) => {
                         assert_eq!(mark.ticker.as_ref(), "ETH");
                         assert_eq!(
-                            mark.logos.logo_urls,
-                            vec![SharedString::from(logo)],
-                            "{endpoint:?}"
+                            mark.logos.logo.as_deref(),
+                            Some("logos/chains/eip155-8453.png")
                         );
                         assert!(mark.logos.badge_hidden, "a network wears no badge");
                     }
@@ -7587,7 +7517,6 @@ mod tests {
             value: "0x38d7ea4c68000".to_owned(),
             symbol: "xDAI".to_owned(),
             decimals: 18,
-            logo_urls: None,
             chain_id: 100,
             timestamp: 1_756_000_000.0,
             day_start_ms: 0.0,
@@ -7856,7 +7785,6 @@ mod tests {
                     value: "1.5".to_owned(),
                     symbol: "xDAI".to_owned(),
                     decimals: 18,
-                    logo_urls: None,
                     chain_id: 100,
                     timestamp: today / 1000.0 + 3600.0,
                     day_start_ms: today,
@@ -8130,7 +8058,6 @@ mod tests {
             value: "0x0".to_owned(),
             symbol: "BNB".to_owned(),
             decimals: 18,
-            logo_urls: None,
             chain_id: 56,
             timestamp: at,
             day_start_ms: 0.0,
@@ -8772,7 +8699,6 @@ mod tests {
         use crate::resident::{Answer, Machine};
 
         crate::executor::storage::tests::with_temp_state("flows-assets-live", || {
-            crate::executor::chain_tokens::invalidate();
             crate::executor::chainlink::invalidate();
             const GOLDEN: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
 
@@ -9518,7 +9444,6 @@ mod speed_tests {
                     id: "cred0".to_owned(),
                     address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
                     name: None,
-                    multisig: None,
                 }),
                 params: SendOpenParams::default(),
                 display: SendDisplayContext::default(),
@@ -9542,7 +9467,6 @@ mod speed_tests {
             decimals: 18,
             token_address: contract.map(str::to_owned),
             price_usd: Some(1.0),
-            logo_urls: Vec::new(),
             spam: false,
         }
     }
@@ -9576,8 +9500,8 @@ mod speed_tests {
             });
             let send = host.view();
             let fee = CoreHost::<FeePolicy>::new().view();
-            let usdc_logos = crate::marks::token_logos(100, "USDC", Some(usdc), &[]);
-            assert!(usdc_logos.logo_urls[0].contains("/assets/eip155-100/"));
+            let usdc_logos = crate::marks::token_logos(100, "USDC", Some(usdc));
+            assert_eq!(usdc_logos.logo.as_deref(), Some("logos/tokens/USDC.png"));
             // Fast is the estimate's own speed; Slow is a pick still measuring.
             for tier in [FeeTier::Fast, FeeTier::Slow] {
                 let picked = speed(tier, false, false, None, &[]);
@@ -9609,10 +9533,7 @@ mod speed_tests {
             assert!(send.fee.is_none(), "the warm quote is still out");
             let row = send_fee_row(&inputs(&send, &fee, &s, &wallet, None));
             assert_eq!(row.mark.ticker.as_ref(), "BNB", "the chain's own coin");
-            assert_eq!(
-                row.mark.logos,
-                crate::marks::token_logos(56, "BNB", None, &[])
-            );
+            assert_eq!(row.mark.logos, crate::marks::token_logos(56, "BNB", None));
 
             // The card took USDT up; its quote is not in.
             host.dispatch(vela_core::app::send::Event::FeeTokenChanged {
@@ -9623,7 +9544,7 @@ mod speed_tests {
             assert_eq!(row.mark.ticker.as_ref(), "USDT", "the coin in force");
             assert_eq!(
                 row.mark.logos,
-                crate::marks::token_logos(56, "USDT", Some(usdt), &[])
+                crate::marks::token_logos(56, "USDT", Some(usdt))
             );
 
             // Nothing picked: no chain, so no coin — the empty disc, never
@@ -9685,7 +9606,6 @@ mod parity_tests {
             decimals: 18,
             token_address: address.map(str::to_owned),
             price_usd: Some(2.0),
-            logo_urls: Vec::new(),
             spam: false,
         }
     }
@@ -10054,11 +9974,11 @@ mod parity_tests {
                 vec![
                     Some((
                         "xDAI".to_owned(),
-                        &crate::marks::token_logos(100, "xDAI", None, &[])
+                        &crate::marks::token_logos(100, "xDAI", None)
                     )),
                     Some((
                         "USDC".to_owned(),
-                        &crate::marks::token_logos(100, "USDC", Some("0xdd"), &[])
+                        &crate::marks::token_logos(100, "USDC", Some("0xdd"))
                     )),
                 ]
             );
@@ -10246,7 +10166,6 @@ mod parity_tests {
                         id: "cred0".to_owned(),
                         address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
                         name: None,
-                        multisig: None,
                     }),
                     params: SendOpenParams::default(),
                     display: SendDisplayContext::default(),
@@ -10481,7 +10400,6 @@ mod payee_tests {
             decimals: 18,
             token_address: None,
             price_usd: Some(1.0),
-            logo_urls: Vec::new(),
             spam: false,
         }
     }
@@ -10496,7 +10414,6 @@ mod payee_tests {
                     id: "cred0".to_owned(),
                     address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
                     name: None,
-                    multisig: None,
                 }),
                 params: SendOpenParams::default(),
                 display: SendDisplayContext::default(),
@@ -10646,7 +10563,6 @@ mod payee_tests {
         SendReceiptCoin {
             amount: amount.to_owned(),
             symbol: symbol.to_owned(),
-            logo_urls: Vec::new(),
             token_address: token_address.map(str::to_owned),
             usd_value: 0.0,
         }
@@ -10714,23 +10630,18 @@ mod payee_tests {
                     assert_eq!(
                         logos,
                         vec![
-                            Some(crate::marks::token_logos(8453, "ETH", None, &[])),
+                            Some(crate::marks::token_logos(8453, "ETH", None)),
                             Some(crate::marks::token_logos(
                                 8453,
                                 "USDC",
                                 Some("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"),
-                                &[]
                             )),
                         ],
                         "{status:?}"
                     );
-                    assert!(
-                        logos[1]
-                            .as_ref()
-                            .is_some_and(|logos| logos.logo_urls[0].contains(
-                                "/assets/eip155-8453/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913/"
-                            ))
-                    );
+                    assert!(logos[1].as_ref().is_some_and(
+                        |logos| logos.logo.as_deref() == Some("logos/tokens/USDC.png")
+                    ));
                     if status == SendReceiptStatus::Confirmed {
                         assert_eq!(shown.title, s.tx_sent);
                         assert_eq!(shown.title.as_ref(), "Sent");
@@ -10847,7 +10758,6 @@ mod press_freeze_tests {
                         decimals: 18,
                         token_address: None,
                         price_usd: Some(1.0),
-                        logo_urls: vec![],
                         spam: false,
                     }]),
                     chains: vec![SendChainInfo {
@@ -10950,7 +10860,6 @@ mod press_freeze_tests {
                 id: "cred".to_owned(),
                 address: ACCOUNT.to_owned(),
                 name: None,
-                multisig: None,
             }),
             params: SendOpenParams::default(),
             display: SendDisplayContext {

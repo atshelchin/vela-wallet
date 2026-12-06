@@ -21,13 +21,11 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::executor::{chain_tokens, pool, proxy};
+use crate::executor::{pool, proxy};
 use crate::resident::{Answer, Machine};
 
 use vela_core::app::clear_signing::{ClearOperation, ClearShellResult, ClearSigning, Event};
 
-/// `NET_TIMEOUTS.descriptor` — the web's 5s budget for a descriptor.
-const DESCRIPTOR_TIMEOUT: Duration = Duration::from_secs(5);
 /// The selector databases' own budget (`selector-registry.ts`).
 const SELECTOR_TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -46,13 +44,13 @@ impl Machine for ClearSigning {
 
     fn perform(operation: &ClearOperation) -> Answer<ClearShellResult, Self::Event> {
         match operation {
-            ClearOperation::HttpGet { path } => {
-                let path = path.clone();
-                Answer::Blocking(Box::new(move || ClearShellResult::DescriptorFetched {
-                    json: descriptor(&path),
-                    path,
-                }))
-            }
+            // A published ERC-7730 descriptor lived on the chain-data service,
+            // which is gone (spec 111): the answer is "no descriptor" at once,
+            // and the core takes its built-in and standard decoding.
+            ClearOperation::HttpGet { path } => Answer::Now(ClearShellResult::DescriptorFetched {
+                json: None,
+                path: path.clone(),
+            }),
 
             ClearOperation::RpcEthCall {
                 chain_id,
@@ -111,19 +109,6 @@ impl Machine for ClearSigning {
             }
         }
     }
-}
-
-/// One ERC-7730 descriptor. Body on 200; `None` for every other outcome —
-/// a 404, a timeout and a dead network are one answer here because they are
-/// one answer to the core: no descriptor, take the next rung.
-fn descriptor(path: &str) -> Option<String> {
-    let url = format!("{}{path}", chain_tokens::data_base());
-    proxy::with_routes(&url, DESCRIPTOR_TIMEOUT, |agent| {
-        agent.get(&url).header("accept", "application/json").call()
-    })
-    .ok()
-    .filter(|response| response.status().as_u16() == 200)
-    .and_then(|mut response| response.body_mut().read_to_string().ok())
 }
 
 /// A routed `eth_call`, with the one distinction the core cannot re-derive.

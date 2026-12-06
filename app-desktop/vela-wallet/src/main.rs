@@ -441,7 +441,11 @@ fn main() {
     // `should_handle_reopen` swallows the event before any on_reopen callback
     // (README, "Known gpui quirks"). Closing the window therefore quits, the
     // same behaviour gpui already defaults to on Windows and Linux.
-    let app = gpui_platform::application().with_quit_mode(QuitMode::LastWindowClosed);
+    let app = gpui_platform::application()
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        // The logos the core names (spec 111 B3): carried in the binary,
+        // never fetched (`marks::BundledLogos`).
+        .with_assets(crate::marks::BundledLogos);
 
     // Insurance, not the fix: unreachable while LastWindowClosed holds, but
     // if a future gpui or quit-mode change ever leaves the app running with
@@ -509,6 +513,10 @@ fn main() {
         // Phase 4: the perf harness's long history (`VELA_PERF_ACTIVITY`).
         #[cfg(any(test, debug_assertions, feature = "dev-fixtures"))]
         crate::dev_seed::seed_activity();
+        // What the removed features left (spec 111): the address book's and
+        // the in-app browser's keys, and the browser's website data. Off the
+        // UI thread — deleting a browser profile can take a moment.
+        std::thread::spawn(crate::executor::device_storage::sweep_leftovers);
         // Which of Vela's networks the person's lists show, settled once
         // per device (owner decision 2026-10-29) before anything lists or
         // reads networks — never a network read and then hidden.

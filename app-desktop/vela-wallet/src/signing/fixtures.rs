@@ -606,7 +606,7 @@ fn coin(ticker: &'static str, contract: Option<&str>) -> crate::flows::fixtures:
     crate::flows::fixtures::TokenMark {
         ticker: ticker.into(),
         badge: chain_ethereum(),
-        logos: crate::marks::token_logos(1, ticker, contract, &[]),
+        logos: crate::marks::token_logos(1, ticker, contract),
     }
 }
 
@@ -821,7 +821,7 @@ pub fn build(state: &str, s: &SigningStrings) -> SigningModel {
                     label: s.label_recipient.clone(),
                     name: "Alice Chen".into(),
                     address: Some(ALICE.into()),
-                    badge: Some((s.tag_contact.clone(), Tone::Neutral)),
+                    badge: None,
                 },
             ],
             &s.confirm_send,
@@ -1098,7 +1098,7 @@ pub fn build(state: &str, s: &SigningStrings) -> SigningModel {
                         text: s.certain_words(
                             "contractNamed",
                             &[
-                                ("address", "0x94fd…1ea9"),
+                                ("address", "0x94fD1A…941EA9"),
                                 ("name", "Vela passkey registry"),
                                 ("source", &s.certain_words("sourceList", &[])),
                             ],
@@ -1256,7 +1256,7 @@ pub fn build(state: &str, s: &SigningStrings) -> SigningModel {
                     label: s.label_recipient.clone(),
                     name: "Alice Chen".into(),
                     address: Some(ALICE.into()),
-                    badge: Some((s.tag_contact.clone(), Tone::Neutral)),
+                    badge: None,
                 },
             ],
             &s.confirm_plain,

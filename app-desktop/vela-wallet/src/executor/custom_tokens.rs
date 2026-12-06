@@ -55,8 +55,8 @@ pub fn network_name(chain_id: u32) -> String {
 /// 1625」) rather than [`network_name`]'s fixed "Chain 1625".
 #[must_use]
 pub fn own_network_name(chain_id: u32) -> Option<String> {
-    if let Some(chain) = BUILTIN_CHAINS.iter().find(|c| c.chain_id == chain_id) {
-        return Some(chain.display_name.to_owned());
+    if let Some(name) = vela_core::app::network_admin::builtin_display_name(chain_id) {
+        return Some(name.to_owned());
     }
     if let Ok(Some(Value::Array(items))) = storage::read_value(storage::KEY_CUSTOM_NETWORKS) {
         for item in items {

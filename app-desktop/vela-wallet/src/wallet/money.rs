@@ -521,7 +521,6 @@ impl SendHost {
                     id: account.id.clone(),
                     address: account.address.clone(),
                     name: (!account.name.is_empty()).then(|| account.name.clone()),
-                    multisig: None,
                 }),
                 params,
                 display,
@@ -1054,10 +1053,11 @@ impl SendHost {
                 return;
             }
             // A payment link on a chain this wallet does not have (078 W-04):
-            // the settings wizard's own journey — registry, chain document,
-            // compatibility probe, save — asked by chain id, as the web's
-            // `addCustomNetworkByChainId` asks it, and answered once the
-            // admin's wizard settles. It answered "error" unconditionally.
+            // the settings wizard's own journey asked by chain id, as the
+            // web's `addCustomNetworkByChainId` asks it, and answered once
+            // the admin's wizard settles. Since spec 111 (B3) nothing is
+            // looked up: a network Vela ships (hidden) is shown again, any
+            // other is not found.
             SendOperation::AddNetwork { chain_id } => {
                 let chain_id = *chain_id;
                 let admin = resident::resident::<NetworkAdmin>(cx);
@@ -1070,9 +1070,8 @@ impl SendHost {
                         host.resolve_send(id, SendShellResult::NetworkAdded { outcome }, cx);
                     }
                 }));
-                let now_iso = crate::executor::now_iso();
                 admin.update(cx, |admin, cx| {
-                    admin.dispatch(NetEvent::AddByChainIdRequested { chain_id, now_iso }, cx);
+                    admin.dispatch(NetEvent::AddByChainIdRequested { chain_id }, cx);
                 });
                 return;
             }
@@ -1641,10 +1640,6 @@ fn add_network_settled(view: &NetView, chain_id: u32) -> Option<SendAddNetworkOu
         return Some(match error {
             NetWizardErrorKind::NotFound { .. } => SendAddNetworkOutcome::NotFound,
             NetWizardErrorKind::AlreadyAdded { .. } if saved => SendAddNetworkOutcome::Added,
-            // A check that could not be made is not a refusal (WIRE-AUDIT
-            // A13, the web's `unverified`): the add did not happen, and
-            // nothing is said against the network (invariant ③).
-            NetWizardErrorKind::CheckFailed { .. } => SendAddNetworkOutcome::Error,
             _ => SendAddNetworkOutcome::NotCompatible {
                 detail: crate::flows::live::AddNetworkStop::of(wizard)
                     .and_then(|stop| stop.to_detail()),
@@ -1677,7 +1672,6 @@ mod tests {
             decimals: 6,
             token_address: None,
             price_usd: None,
-            logo_urls: Vec::new(),
             spam: false,
         });
         assert_eq!(recovery_chain(&view), None);
@@ -1717,7 +1711,6 @@ mod tests {
                 decimals: 18,
                 token_address: contract.map(str::to_owned),
                 price_usd: Some(1.0),
-                logo_urls: Vec::new(),
                 spam: false,
             }
         }
@@ -1743,7 +1736,6 @@ mod tests {
                     id: "cred0".to_owned(),
                     address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
                     name: None,
-                    multisig: None,
                 }),
                 params: SendOpenParams::default(),
                 display,
@@ -2132,7 +2124,6 @@ mod tests {
                     id: "cred0".to_owned(),
                     address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
                     name: None,
-                    multisig: None,
                 }),
                 params: SendOpenParams::default(),
                 display: SendDisplayContext::default(),
@@ -2590,7 +2581,6 @@ mod tests {
                     id: account.id.clone(),
                     address: account.address.clone(),
                     name: Some(account.name.clone()),
-                    multisig: None,
                 }),
                 params: SendOpenParams::default(),
                 display: SendDisplayContext::default(),
@@ -2951,7 +2941,6 @@ mod tests {
             decimals: 18,
             token_address: None,
             price_usd: Some(1.0),
-            logo_urls: Vec::new(),
             spam: false,
         };
         pump(
@@ -2961,7 +2950,6 @@ mod tests {
                     id: "cred0".to_owned(),
                     address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
                     name: None,
-                    multisig: None,
                 }),
                 params: SendOpenParams::default(),
                 display: SendDisplayContext::default(),
@@ -3070,7 +3058,6 @@ mod tests {
             decimals: 18,
             token_address: None,
             price_usd: Some(0.107),
-            logo_urls: Vec::new(),
             spam: false,
         };
         let pump = |host: &mut CoreHost<Send>, event: SendEvent| {
@@ -3123,7 +3110,6 @@ mod tests {
                         id: "cred0".to_owned(),
                         address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
                         name: None,
-                        multisig: None,
                     }),
                     params: SendOpenParams::default(),
                     display: SendDisplayContext::default(),
@@ -3398,7 +3384,6 @@ mod tests {
                         id: "cred0".to_owned(),
                         address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
                         name: None,
-                        multisig: None,
                     }),
                     params: SendOpenParams::default(),
                     display: SendDisplayContext::default(),

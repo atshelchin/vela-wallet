@@ -15,7 +15,7 @@ use crate::settings::model::{NetworkRowModel, chain_tint, lettermark};
 use vela_core::app::display_currency::CurrencyView;
 use vela_core::app::network_admin::{
     Event as NetEvent, NetCompatibility, NetEndpointField, NetNetworkRow, NetOverrideField,
-    NetProbeHealth, NetServiceHealth, NetView, NetWizardErrorKind, NetWizardPhase, NetWizardView,
+    NetProbeHealth, NetServiceHealth, NetView, NetWizardPhase, NetWizardView,
 };
 use vela_core::l10n::currency::{fiat_symbol, format_fiat};
 use vela_core::l10n::datetime::{Civil, DatePreset, TimePreset, format_date, format_time};
@@ -245,9 +245,7 @@ fn size_text(bytes: u64, preset: NumberPreset) -> String {
 pub fn storage_item_label(id: &str, s: &SettingsStrings) -> SharedString {
     match id {
         "transactions" => s.item_transactions.clone(),
-        "contacts" => s.item_contacts.clone(),
         "custom" => s.item_custom.clone(),
-        "browsing" => s.item_browsing.clone(),
         "balances" => s.item_balances.clone(),
         "rates" => s.item_rates.clone(),
         "scan" => s.item_scan.clone(),
@@ -266,8 +264,7 @@ pub fn storage_item_meta(
     let count = |template: &str| crate::wallet::fill(template, "count", &usage.count.to_string());
     let size = size_text(usage.bytes, preset);
     SharedString::from(match id {
-        "transactions" | "browsing" => format!("{} · {size}", count(&s.count_records)),
-        "contacts" => format!("{} · {size}", count(&s.count_contacts)),
+        "transactions" => format!("{} · {size}", count(&s.count_records)),
         "custom" => format!("{} · {size}", count(&s.count_items)),
         "dapps" => count(&s.count_sites),
         _ => size,
@@ -1344,13 +1341,8 @@ pub fn more_networks(view: &NetView, template: &str, language: &str) -> Option<S
         .hidden_vela_chain_ids
         .iter()
         .map(|id| {
-            vela_core::app::network_admin::BUILTIN_CHAINS
-                .iter()
-                .find(|chain| chain.chain_id == *id)
-                .map_or_else(
-                    || format!("Chain {id}"),
-                    |chain| chain.display_name.to_owned(),
-                )
+            vela_core::app::network_admin::builtin_display_name(*id)
+                .map_or_else(|| format!("Chain {id}"), str::to_owned)
         })
         .collect();
     Some(crate::wallet::fill(
@@ -1422,26 +1414,18 @@ pub struct WizardStop {
 /// borrowed the home's "Can't reach {{name}} right now", which is a
 /// different thing: nothing was unreachable, there was nothing to ask.
 ///
-/// A refusal reached without the confirm step (a payment request's "Add this
-/// network") now keeps its check beside the error (PR 3 notes 5 and 10), so
-/// the reason and the Chain Setup button show there as they do in the
-/// wizard: `error_key` IS the check's own reason, and `setup_url` is read
-/// from the same check. An inconclusive check is never a refusal: its words
-/// are "unable to verify", with no reason and no link.
+/// A stop is reached before any check (already added, not found, no RPC to
+/// check through), so it names no Chain Setup link: a refusal is a check's
+/// verdict, drawn in the `Checked` phase with its own reason and link.
 #[must_use]
 pub fn wizard_stop(view: &NetWizardView, loc: &crate::loc::Loc) -> Option<WizardStop> {
     if view.phase != NetWizardPhase::Error {
         return None;
     }
     let key = view.error_key.as_deref()?;
-    let refused = matches!(view.error, Some(NetWizardErrorKind::NotCompatible { .. }));
     Some(WizardStop {
         text: loc.t(key),
-        setup_url: view
-            .compat
-            .as_ref()
-            .filter(|_| refused)
-            .and_then(|compat| compat.setup_url.clone()),
+        setup_url: None,
     })
 }
 
@@ -1481,8 +1465,8 @@ mod wizard_tests {
 
     use crate::core_host::{CoreHost, Pending};
     use vela_core::app::network_admin::{
-        Event as NetEvent, NetOperation, NetProviderKeys, NetRawChainData, NetShellResult,
-        NetStoredEndpoints, NetworkAdmin,
+        Event as NetEvent, NetOperation, NetProviderKeys, NetShellResult, NetStoredEndpoints,
+        NetworkAdmin,
     };
 
     fn strings() -> SettingsStrings {
@@ -1510,7 +1494,6 @@ mod wizard_tests {
                         network_configs: Vec::new(),
                         endpoints: NetStoredEndpoints::default(),
                         provider_keys: NetProviderKeys::default(),
-                        multisig_service: false,
                         shown_networks: None,
                     },
                 );
@@ -1529,10 +1512,15 @@ mod wizard_tests {
             query: "gnosis".to_owned(),
         });
         assert_eq!(wizard_stop(&host.view().wizard, &loc()), None);
-        host.dispatch(NetEvent::ChainSelected {
+        // A network the person described, being checked.
+        host.dispatch(NetEvent::ChainDescribed {
             chain_id: 7_777_777,
-            keep_custom_rpc: false,
+            name: "Zora".to_owned(),
+            native_symbol: "ETH".to_owned(),
+            rpc_url: "https://rpc.zora.energy".to_owned(),
+            explorer_url: String::new(),
         });
+        assert_eq!(host.view().wizard.phase, NetWizardPhase::Checking);
         assert_eq!(wizard_stop(&host.view().wizard, &loc()), None);
         // Nothing checked yet: no RPC field, and so no re-check.
         assert_eq!(wizard_rpc_label_key(&host.view().wizard), None);
@@ -1557,25 +1545,15 @@ mod wizard_tests {
         assert_eq!(wizard_rpc_label_key(&host.view().wizard), None);
     }
 
-    /// The registry has no such chain.
+    /// Vela does not ship the chain and nothing describes it (spec 111 B3:
+    /// nothing is looked up).
     #[test]
-    fn a_chain_the_registry_does_not_know_says_so() {
+    fn a_chain_nobody_described_says_so() {
         let mut host = loaded_host();
-        let pending = host.dispatch(NetEvent::ChainSelected {
+        host.dispatch(NetEvent::ChainSelected {
             chain_id: 7_777_777,
             keep_custom_rpc: false,
         });
-        for Pending { id, operation } in pending {
-            if let NetOperation::FetchChainInfo { chain_id } = operation {
-                host.resolve(
-                    id,
-                    NetShellResult::ChainInfo {
-                        chain_id,
-                        data: None,
-                    },
-                );
-            }
-        }
         let stop = wizard_stop(&host.view().wizard, &loc());
         assert_eq!(
             stop.map(|stop| stop.text),
@@ -1655,39 +1633,20 @@ mod wizard_tests {
         assert_eq!(host.view().last_added_chain_id, None);
     }
 
-    /// A chain that resolved but lists no endpoint says THAT, in the core's
+    /// A chain described with no endpoint says THAT, in the core's
     /// sentence — it used to borrow the home's "Can't reach {{name}} right
     /// now", and nothing had been unreachable: there was nothing to ask. The
     /// sentence says "Enter one", so the dialog draws its RPC field under it.
     #[test]
     fn a_chain_with_no_endpoint_says_so_and_asks_for_one() {
         let mut host = loaded_host();
-        let pending = host.dispatch(NetEvent::ChainSelected {
+        host.dispatch(NetEvent::ChainDescribed {
             chain_id: 7_777_777,
-            keep_custom_rpc: false,
+            name: "Zora".to_owned(),
+            native_symbol: "ETH".to_owned(),
+            rpc_url: String::new(),
+            explorer_url: String::new(),
         });
-        for Pending { id, operation } in pending {
-            if let NetOperation::FetchChainInfo { chain_id } = operation {
-                host.resolve(
-                    id,
-                    NetShellResult::ChainInfo {
-                        chain_id,
-                        data: Some(NetRawChainData {
-                            chain_id: Some(chain_id),
-                            name: Some("Zora".to_owned()),
-                            short_name: None,
-                            native_currency_name: None,
-                            native_currency_symbol: None,
-                            native_currency_decimals: None,
-                            rpc: Vec::new(),
-                            explorers: Vec::new(),
-                            testnet: false,
-                            slip44: None,
-                        }),
-                    },
-                );
-            }
-        }
         let wizard = host.view().wizard;
         let stop = wizard_stop(&wizard, &loc()).unwrap_or_else(|| unreachable!("it stopped"));
         assert_eq!(
@@ -1703,8 +1662,8 @@ mod wizard_tests {
 
     /// Every stop is said in the core's sentence for it, and no two of them
     /// read alike: a network already here, one nobody knows, one with no
-    /// endpoint, one that could not be checked and one refused for each of
-    /// the two reasons.
+    /// endpoint. A check's verdict (could not be checked, refused) is not a
+    /// stop: it is drawn beside the check.
     #[test]
     fn every_stop_has_its_own_sentence() {
         use crate::settings::fixtures::{WizardStopPin, stopped_wizard};
@@ -1712,6 +1671,12 @@ mod wizard_tests {
         let mut said: Vec<SharedString> = Vec::new();
         for (pin, name) in WizardStopPin::ALL {
             let wizard = stopped_wizard(pin);
+            if matches!(pin, WizardStopPin::CheckFailed | WizardStopPin::Refused(_)) {
+                assert_eq!(wizard.phase, NetWizardPhase::Checked, "{name}");
+                assert_eq!(wizard_stop(&wizard, &loc), None, "{name} is a verdict");
+                assert_eq!(WizardStopPin::named(name), Some(pin));
+                continue;
+            }
             let stop = wizard_stop(&wizard, &loc).unwrap_or_else(|| unreachable!("{name} stops"));
             assert_ne!(
                 stop.text.as_ref(),
@@ -1726,63 +1691,51 @@ mod wizard_tests {
         assert_eq!(WizardStopPin::named("something_else"), None);
     }
 
-    /// A refusal on the path with no confirm step says WHY, from the check
-    /// kept beside it: no P-256 verifier (nothing can be deployed — no
-    /// button), or missing contracts (Chain Setup, opened on that chain).
+    /// A refusal says WHY, from the check: no P-256 verifier (nothing can be
+    /// deployed — no button), or missing contracts (Chain Setup, opened on
+    /// that chain). Never a stop: the check's own verdict.
     #[test]
-    fn a_refusal_without_a_confirm_step_says_why() {
+    fn a_refusal_says_why_from_its_check() {
         use crate::settings::fixtures::{WizardStopPin, stopped_wizard};
         use vela_core::app::network_admin::{NetBlocker, chain_setup_url};
         let loc = loc();
         let chain_id = crate::settings::fixtures::REFUSED_CHAIN_ID;
-        let refused = |blocker| stopped_wizard(WizardStopPin::Refused(blocker));
-
-        let no_p256 = wizard_stop(&refused(NetBlocker::NoP256), &loc)
-            .unwrap_or_else(|| unreachable!("refused"));
-        assert!(no_p256.text.contains("P-256"), "{}", no_p256.text);
+        let refusal = |blocker| {
+            let wizard = stopped_wizard(WizardStopPin::Refused(blocker));
+            assert_eq!(wizard_stop(&wizard, &loc), None);
+            wizard
+                .compat
+                .as_ref()
+                .and_then(|compat| net_refusal(compat, &loc))
+                .unwrap_or_else(|| unreachable!("refused"))
+        };
+        let no_p256 = refusal(NetBlocker::NoP256);
+        assert!(no_p256.hint.contains("P-256"), "{}", no_p256.hint);
         assert_eq!(no_p256.setup_url, None, "nothing to deploy");
-
-        let missing = wizard_stop(&refused(NetBlocker::MissingContracts), &loc)
-            .unwrap_or_else(|| unreachable!("refused"));
-        assert!(missing.text.contains("Chain Setup"), "{}", missing.text);
+        let missing = refusal(NetBlocker::MissingContracts);
+        assert!(missing.hint.contains("Chain Setup"), "{}", missing.hint);
         assert_eq!(missing.setup_url, Some(chain_setup_url(chain_id)));
-        assert_ne!(no_p256.text, missing.text);
-
-        // The same two sentences the wizard's confirm step draws.
-        for (blocker, stop) in [
-            (NetBlocker::NoP256, &no_p256),
-            (NetBlocker::MissingContracts, &missing),
-        ] {
-            let compat = crate::settings::fixtures::refused_compat(chain_id, blocker);
-            let checked = net_refusal(&compat, &loc).unwrap_or_else(|| unreachable!("a reason"));
-            assert_eq!(checked.hint, stop.text);
-            assert_eq!(checked.setup_url, stop.setup_url);
-        }
+        assert_ne!(no_p256.hint, missing.hint);
     }
 
     /// A check that could not reach a verdict is not a refusal (the core's
-    /// invariant ③): "unable to verify", no reason and no Chain Setup link —
-    /// even with a check beside it that names somewhere to go.
+    /// invariant ③): no reason, no Chain Setup link — and the RPC field, so
+    /// another endpoint can be tried. Only that and the no-RPC stop ask for
+    /// one.
     #[test]
     fn an_inconclusive_check_is_never_worded_as_a_refusal() {
         use crate::settings::fixtures::{WizardStopPin, stopped_wizard};
-        use vela_core::app::network_admin::NetBlocker;
         let loc = loc();
-        let chain_id = crate::settings::fixtures::REFUSED_CHAIN_ID;
-        let mut wizard = stopped_wizard(WizardStopPin::CheckFailed);
-        let stop = wizard_stop(&wizard, &loc).unwrap_or_else(|| unreachable!("it stopped"));
-        assert_eq!(stop.text.as_ref(), "Unable to verify — RPC request failed");
-        assert_eq!(stop.setup_url, None);
+        let wizard = stopped_wizard(WizardStopPin::CheckFailed);
+        assert_eq!(wizard_stop(&wizard, &loc), None);
+        assert!(
+            wizard
+                .compat
+                .as_ref()
+                .and_then(|compat| net_refusal(compat, &loc))
+                .is_none()
+        );
         assert!(wizard_rpc_label_key(&wizard).is_some());
-
-        wizard.compat = Some(crate::settings::fixtures::refused_compat(
-            chain_id,
-            NetBlocker::MissingContracts,
-        ));
-        let stop = wizard_stop(&wizard, &loc).unwrap_or_else(|| unreachable!("it stopped"));
-        assert_eq!(stop.setup_url, None, "not a refusal: no link");
-
-        // And only the two stops an RPC of one's own gets past ask for one.
         for (pin, name) in WizardStopPin::ALL {
             assert_eq!(
                 wizard_rpc_label_key(&stopped_wizard(pin)).is_some(),
@@ -1855,12 +1808,10 @@ mod wizard_tests {
         });
         assert_eq!(label(&checked), optional, "unable to verify");
 
-        // Searching, resolving, checking: nothing to re-check yet.
+        // Searching, checking: nothing to re-check yet.
         for phase in [
             NetWizardPhase::Idle,
-            NetWizardPhase::Searching,
             NetWizardPhase::Suggested,
-            NetWizardPhase::Resolving,
             NetWizardPhase::Checking,
         ] {
             checked.phase = phase;
@@ -2092,14 +2043,8 @@ mod endpoint_tests {
         assert!(endpoint_badge(&NetServiceHealth::Checking, &s).is_none());
         assert!(endpoint_tone(&NetServiceHealth::Checking).is_none());
 
-        let ok = endpoint_badge(
-            &NetServiceHealth::Ok {
-                latency_ms: 62.0,
-                rate_count: None,
-            },
-            &s,
-        )
-        .unwrap_or_else(|| unreachable!("ok has a badge"));
+        let ok = endpoint_badge(&NetServiceHealth::Ok { latency_ms: 62.0 }, &s)
+            .unwrap_or_else(|| unreachable!("ok has a badge"));
         assert_eq!(ok.label, "62ms");
         assert!(matches!(ok.tone, Tone::Ok));
 
@@ -2107,7 +2052,6 @@ mod endpoint_tests {
         let slow = endpoint_badge(
             &NetServiceHealth::Ok {
                 latency_ms: 1_200.0,
-                rate_count: None,
             },
             &s,
         )
@@ -2375,23 +2319,19 @@ mod parity_tests {
     }
 
     /// The storage page's rows are the catalog's, in its order and groups: the
-    /// four your-data rows in red, the three caches plain with "clear all"
+    /// your-data rows in red, the three caches plain with "clear all"
     /// under them, each meta line in its own unit.
     #[test]
     fn the_storage_rows_are_the_catalogs() {
         let s = strings();
         let report = measure_entries(&entries(&[
             ("vela.transactionHistory", r#"[{"a":1},{"a":2}]"#),
-            ("vela.contacts", r#"[{"a":1}]"#),
             ("vela.balanceCache", r#"{"x":1}"#),
         ]));
         let groups = storage_groups(&report, &s, NumberPreset::CommaDot);
         assert_eq!(groups.len(), 2, "connections are the browser machine's");
         let ids = |group: &StorageGroup| group.items.iter().map(|item| item.id).collect::<Vec<_>>();
-        assert_eq!(
-            ids(&groups[0]),
-            ["transactions", "contacts", "custom", "browsing"]
-        );
+        assert_eq!(ids(&groups[0]), ["transactions", "custom"]);
         assert_eq!(ids(&groups[1]), ["balances", "rates", "scan"]);
         assert!(groups[0].items.iter().all(|item| item.destructive));
         assert!(groups[1].items.iter().all(|item| !item.destructive));
@@ -2425,7 +2365,7 @@ mod parity_tests {
     #[test]
     fn the_bar_is_the_measured_shares() {
         let report = measure_entries(&entries(&[
-            ("vela.contacts", "xxxxxxxx"),
+            ("vela.transactionHistory", "xxxxxxxx"),
             ("vela.balanceCache", "xxxxxxxx"),
         ]));
         let [user, cache, sessions] = storage_segments(&report);
@@ -2549,7 +2489,6 @@ mod parity_tests {
                         network_configs: Vec::new(),
                         endpoints: NetStoredEndpoints::default(),
                         provider_keys: NetProviderKeys::default(),
-                        multisig_service: false,
                         shown_networks: None,
                     },
                 );
@@ -2577,8 +2516,8 @@ mod parity_tests {
     #[test]
     fn a_keystroke_saves_nothing_and_leaving_the_field_saves() {
         let mut host = loaded();
-        for field in [FieldCommit::Endpoint(NetEndpointField::FiatRates)] {
-            for typed in ["h", "ht", "https://rates.example"] {
+        for field in [FieldCommit::Endpoint(NetEndpointField::BundlerService)] {
+            for typed in ["h", "ht", "https://relay.example"] {
                 let pending = host.dispatch(field.edited(typed.to_owned()));
                 assert_eq!(writes(&pending), 0, "{field:?} saved on a keystroke");
             }

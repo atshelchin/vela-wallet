@@ -146,7 +146,7 @@ pub fn header_view(theme: &Theme, model: &HeaderModel) -> Option<Div> {
     if model.first_party {
         return None;
     }
-    let label = vela_core::app::browser_load::site_label(&model.dapp_name, &model.dapp_host);
+    let label = vela_core::app::dapp_site::site_label(&model.dapp_name, &model.dapp_host);
     // The site's own icon over its initial: a picture that fails to load
     // draws nothing, so the letter beneath is what stays.
     let mut mark = div()

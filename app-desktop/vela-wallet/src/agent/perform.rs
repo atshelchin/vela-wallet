@@ -101,30 +101,9 @@ pub fn unavailable(action: &Action) -> Option<Reason> {
         Action::SetPreference {
             preference: Preference::Analytics(_),
         } => refused("this desktop wallet shares no usage statistics: there is nothing to switch"),
-        Action::SaveContact { .. }
-        | Action::DeleteContact { .. }
-        | Action::SaveGroup { .. }
-        | Action::DeleteGroup { .. }
-        | Action::SetGroupMembers { .. }
-        | Action::SetContactGroups { .. }
-        | Action::SetContactFavorite { .. } => refused(NO_ADDRESS_BOOK),
-        Action::OpenSite { .. }
-        | Action::Browse { .. }
-        | Action::CloseTab { .. }
-        | Action::CloseAllTabs
-        | Action::SetSiteFavorite { .. }
-        | Action::ClearRecentSites
-        | Action::ForgetSite { .. }
-        | Action::DisconnectSite { .. }
-        | Action::SetSiteNetwork { .. }
-        | Action::RejectDappRequest { .. }
-        | Action::AskPersonDappRequest { .. } => refused(NO_BROWSER),
         _ => None,
     }
 }
-
-const NO_ADDRESS_BOOK: &str = "this desktop wallet keeps no address book";
-const NO_BROWSER: &str = "this desktop wallet has no built-in browser";
 
 pub async fn perform(action: &Action, world: &World, actor: Actor, cx: &mut AsyncApp) -> Performed {
     let page_gone = || reason(ReasonCode::NotReady, "the wallet is not open");
@@ -155,13 +134,6 @@ pub async fn perform(action: &Action, world: &World, actor: Actor, cx: &mut Asyn
             Performed::Done
         }
         Action::SetPreference { preference } => set_preference(preference, cx),
-        Action::SaveContact { .. }
-        | Action::DeleteContact { .. }
-        | Action::SaveGroup { .. }
-        | Action::DeleteGroup { .. }
-        | Action::SetGroupMembers { .. }
-        | Action::SetContactGroups { .. }
-        | Action::SetContactFavorite { .. } => Performed::refused(NO_ADDRESS_BOOK),
         Action::EraseDevice => match super::on_page(cx, |page, _, cx| page.agent_erase(cx)) {
             None => page_gone(),
             Some(Some(refusal)) => Performed::refused(refusal),
@@ -247,8 +219,21 @@ pub async fn perform(action: &Action, world: &World, actor: Actor, cx: &mut Asyn
             None => page_gone(),
             Some(()) => Performed::Done,
         },
-        Action::AddNetwork { chain_id, rpc_url } => {
-            add_network(*chain_id, rpc_url.as_deref(), cx).await
+        Action::AddNetwork {
+            chain_id,
+            name,
+            native_symbol,
+            rpc_url,
+            explorer_url,
+        } => {
+            let described = Described {
+                chain_id: *chain_id,
+                name: name.clone(),
+                native_symbol: native_symbol.clone(),
+                rpc_url: rpc_url.clone(),
+                explorer_url: explorer_url.clone().unwrap_or_default(),
+            };
+            add_network(&described, cx).await
         }
         Action::SetNetworkEndpoint {
             chain_id,
@@ -292,17 +277,6 @@ pub async fn perform(action: &Action, world: &World, actor: Actor, cx: &mut Asyn
             cx.update(|cx| net(cx, NetEvent::ResetEndpointsToDefaults));
             Performed::Done
         }
-        Action::OpenSite { .. }
-        | Action::Browse { .. }
-        | Action::CloseTab { .. }
-        | Action::CloseAllTabs
-        | Action::SetSiteFavorite { .. }
-        | Action::ClearRecentSites
-        | Action::ForgetSite { .. }
-        | Action::DisconnectSite { .. }
-        | Action::SetSiteNetwork { .. }
-        | Action::RejectDappRequest { .. }
-        | Action::AskPersonDappRequest { .. } => Performed::refused(NO_BROWSER),
     }
 }
 
@@ -362,15 +336,27 @@ fn net(cx: &mut App, event: NetEvent) {
     resident::resident::<NetworkAdmin>(cx).update(cx, |ledger, cx| ledger.dispatch(event, cx));
 }
 
-/// How long the add wizard may take to look a chain up and check it.
+/// How long the add wizard may take to check a chain.
 const CHECK_MS: u64 = 45_000;
 /// How long the RPC save gate may take to hear the endpoint's chain id.
 const GATE_MS: u64 = 20_000;
 
-/// Settings → Add network: look the chain up, try `rpc_url` first if given,
-/// check the wallet can serve it, and add it. A wizard already checked for
+/// The network the agent asked for, as it described it (spec 111 B3:
+/// nothing about a network is looked up).
+struct Described {
+    chain_id: u32,
+    name: String,
+    native_symbol: String,
+    rpc_url: String,
+    explorer_url: String,
+}
+
+/// Settings → Add network: the chain as described, its RPC checked, the
+/// wallet's contracts looked for, and added. A wizard already checked for
 /// this chain (the person's own, at its "Add network") is not checked again.
-async fn add_network(chain_id: u32, rpc_url: Option<&str>, cx: &mut AsyncApp) -> Performed {
+async fn add_network(described: &Described, cx: &mut AsyncApp) -> Performed {
+    let chain_id = described.chain_id;
+    let rpc_url = described.rpc_url.trim();
     cx.update(|cx| {
         let wizard = networks(cx).wizard;
         let checked = wizard.phase == NetWizardPhase::Checked
@@ -379,31 +365,22 @@ async fn add_network(chain_id: u32, rpc_url: Option<&str>, cx: &mut AsyncApp) ->
                 .chain_info
                 .as_ref()
                 .is_some_and(|info| info.chain_id == chain_id)
-            && rpc_url.is_none_or(|url| wizard.custom_rpc.trim() == url.trim());
+            && (rpc_url.is_empty() || wizard.custom_rpc.trim() == rpc_url);
         if !checked {
             net(cx, NetEvent::WizardReset);
+            // A network Vela ships (hidden from the person's lists) is
+            // picked as itself whatever the description says; any other is
+            // checked as described.
             net(
                 cx,
-                NetEvent::ChainSelected {
+                NetEvent::ChainDescribed {
                     chain_id,
-                    keep_custom_rpc: false,
+                    name: described.name.trim().to_owned(),
+                    native_symbol: described.native_symbol.trim().to_owned(),
+                    rpc_url: rpc_url.to_owned(),
+                    explorer_url: described.explorer_url.trim().to_owned(),
                 },
             );
-            if let Some(url) = rpc_url {
-                net(
-                    cx,
-                    NetEvent::CustomRpcEdited {
-                        value: url.trim().to_owned(),
-                    },
-                );
-                net(
-                    cx,
-                    NetEvent::ChainSelected {
-                        chain_id,
-                        keep_custom_rpc: true,
-                    },
-                );
-            }
         }
     });
     let settled = until(cx, CHECK_MS, |cx| {

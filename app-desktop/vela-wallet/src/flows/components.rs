@@ -163,7 +163,7 @@ fn network_mark(row: &NetworkRow) -> gpui::AnyElement {
             .child(code.clone())
             .into_any_element()
     };
-    let Some(url) = row.logos.logo_urls.first().cloned() else {
+    let Some(url) = row.logos.logo.clone() else {
         return lettermark();
     };
     div()
@@ -296,11 +296,10 @@ pub fn inline_mark_sized(theme: &Theme, mark: &TokenMark, side: f32) -> Div {
         .text_size(theme::text_label() * (side / INLINE_MARK))
         .text_color(theme.fg_muted)
         .child(crate::marks::glyph(&mark.ticker));
-    // The logos over the glyph, never instead of it (issue 201): gpui draws
-    // nothing at all while a remote image is in flight, and an inline mark
-    // that blinks out is worse than one that never changed. Every candidate
-    // is tried, in the core's order.
-    match crate::wallet::components::logo_candidates(&mark.logos.logo_urls, side) {
+    // The logo over the glyph, never instead of it (issue 201): gpui draws
+    // nothing until an image is decoded, and an inline mark that blinks out
+    // is worse than one that never changed.
+    match crate::wallet::components::logo_image(mark.logos.logo.as_ref(), side) {
         Some(stack) => circle.child(stack.absolute().top_0().left_0()),
         None => circle,
     }

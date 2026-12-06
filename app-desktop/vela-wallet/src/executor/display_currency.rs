@@ -2,50 +2,49 @@
 //!
 //! Four operations, and the interesting one is the one that answers `None`.
 //!
+//! ## Where a rate comes from (spec 111 B5)
+//!
+//! Only from the currency's own Chainlink feed on Ethereum mainnet: the core
+//! names the feed and judges its round (`price_feeds::display_rate_from_round_data`),
+//! `executor::chainlink` reads it. No FX service. The currencies a person can
+//! pick are exactly the core's list (`price_feeds::OFFERED_CURRENCIES`: USD and
+//! the fiat feeds there are); a stored or device code outside it shows as USD,
+//! by the core's rule.
+//!
 //! ## `resolve_rate` answers `None`, and `None` is not `1`
 //!
-//! There is no rate source on the desktop until spec 031 wires the RPC pool, so
-//! this cut answers "cannot price it right now". The temptation is to answer `1`
-//! and move on; the core's own doc explains why that is a defect rather than a
+//! A feed that cannot be read, or whose round is older than the feed allows,
+//! is "cannot price it right now". The temptation is to answer `1` and move
+//! on; the core's own doc explains why that is a defect rather than a
 //! default: *"a rate of 1 is a claim (1 USD = 1 CNY)"*, and a fiat-denominated
 //! amount multiplied by a defaulted 1 is a real mispayment. The shell's job is
-//! to report what it observed. Degrading the display is the core's decision, and
-//! it already knows how to make it.
+//! to report what it observed. Degrading the display is the core's decision,
+//! and it already knows how to make it.
 //!
-//! ## `read_device_currency` answers `None` too, and that one is a choice
+//! ## `read_device_currency` answers the machine's region
 //!
-//! Unlike the web — whose core comment says "None on web", because a browser has
-//! no region currency — a desktop **does** have one: `Loc::from_env` already
-//! resolves `LC_ALL`/`LANG`, and `zh_CN` carries a region. Answering it would be
-//! easy and would be wrong today. The core persists a seeded currency **only
-//! after a real rate resolves**, precisely because "a seeded currency rendering
-//! at the rate-1 fallback (₫78 instead of ₫2,000,000) is strictly worse than
-//! staying on USD". With no rate source in this cut, seeding buys a label that
-//! could not commit and reset on the next launch. **Both went live together in
-//! 031**, which is why they were one debt: a region candidate is only useful
-//! once something can price it.
+//! A desktop **does** have one: `Loc::from_env` resolves `LC_ALL`/`LANG`, and
+//! `zh_CN` carries a region. The core persists a seeded currency **only after
+//! a real rate resolves**, so a region whose currency has no feed costs a
+//! lookup and leaves the wallet on USD.
 
 use gpui::App;
 
 use vela_core::app::display_currency::{
     CurrencyOperation, CurrencyShellResult, DisplayCurrency, Event,
 };
+use vela_core::app::price_feeds::OFFERED_CURRENCIES;
 
-use crate::executor::{proxy, storage};
+use crate::executor::{chainlink, storage};
 use crate::resident::{Answer, Machine};
 
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-/// Every currency the configured endpoint priced, the last time it answered.
+/// Every offered currency the feeds priced, the last time they were read.
 ///
-/// The picker needs a catalog and the core deliberately does not own one ("the
-/// shell owns the currency catalog", `display_currency.rs`). The endpoint that
-/// prices a currency is also the only honest list of which currencies CAN be
-/// priced, so the table is remembered as a side effect of asking — no second
-/// service, and nothing offered that the wallet could not then convert with.
-///
-/// It is for the menu's illustrative samples only. `resolve_rate` still fetches
-/// every time, because the rate that converts money may not be a cached one.
+/// For the picker's illustrative samples only: the list a person picks from
+/// is the core's, and a currency whose feed cannot be read right now is left
+/// off it rather than offered with nothing to convert by.
 static PRICED: OnceLock<Mutex<Vec<(String, f64)>>> = OnceLock::new();
 
 fn priced_cell() -> &'static Mutex<Vec<(String, f64)>> {
@@ -62,113 +61,58 @@ pub(crate) fn priced_currencies() -> Vec<(String, f64)> {
     out
 }
 
-/// Ask the endpoint for the whole table. **Blocking** — off the UI thread only.
+/// Read every offered currency's feed. **Blocking** — off the UI thread only.
 pub(crate) fn refresh_priced_currencies() {
-    let Some(rows) = fetch_rate_table() else {
-        return;
-    };
-    remember(&rows);
-}
-
-fn remember(rows: &[(String, f64)]) {
-    let mut guard = priced_cell().lock().unwrap_or_else(PoisonError::into_inner);
-    *guard = rows.to_vec();
-}
-
-/// `[{quote, rate}, …]` from the configured endpoint, sorted by code.
-fn fetch_rate_table() -> Option<Vec<(String, f64)>> {
-    let url = fiat_rates_url();
-    let mut response = proxy::with_routes(&url, std::time::Duration::from_secs(8), |agent| {
-        agent.get(&url).call()
-    })
-    .ok()?;
-    let mut body = String::new();
-    std::io::Read::read_to_string(&mut response.body_mut().as_reader(), &mut body).ok()?;
-    let parsed: serde_json::Value = serde_json::from_str(&body).ok()?;
-    let mut rows: Vec<(String, f64)> = parsed
-        .as_array()?
+    let rows: Vec<(String, f64)> = OFFERED_CURRENCIES
         .iter()
-        .filter_map(|row| {
-            let code = row.get("quote")?.as_str()?;
-            let rate = row.get("rate")?.as_f64()?;
-            (rate > 0.0 && code.len() == 3 && code.chars().all(|c| c.is_ascii_uppercase()))
-                .then(|| (code.to_owned(), rate))
-        })
+        .filter(|code| **code != "USD")
+        .filter_map(|code| chainlink::display_rate(code).map(|rate| ((*code).to_owned(), rate)))
         .collect();
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
-    rows.dedup_by(|a, b| a.0 == b.0);
-    Some(rows)
+    *priced_cell().lock().unwrap_or_else(PoisonError::into_inner) = rows;
 }
 
-/// The device region's currency, from the primary locale.
+/// The device region's currency, from the primary locale — only one the
+/// wallet offers (`OFFERED_CURRENCIES`).
 ///
-/// Deliberately a small table over the locales the app ships rather than a CLDR
-/// import: the core only needs a *candidate*, and it will not commit one until a
-/// rate resolves, so a wrong guess costs a fetch rather than a wrong figure. A
-/// locale with no region — `en`, `zh` — has no region currency, and saying
+/// A locale with no region — `en`, `zh` — has no region currency, and saying
 /// `None` is more honest than assuming a country.
 fn region_currency(language: &str) -> Option<String> {
     let region = language.split(['-', '_']).nth(1)?.to_ascii_uppercase();
     let code = match region.as_str() {
         "US" => "USD",
         "CN" => "CNY",
-        "TW" => "TWD",
-        "HK" => "HKD",
         "JP" => "JPY",
         "KR" => "KRW",
-        "VN" => "VND",
         "ID" => "IDR",
         "TR" => "TRY",
-        "RU" => "RUB",
         "MX" => "MXN",
         "BR" => "BRL",
         "GB" => "GBP",
-        "IN" => "INR",
         "CH" => "CHF",
         "CA" => "CAD",
         "AU" => "AUD",
+        "NZ" => "NZD",
+        "SG" => "SGD",
+        "PH" => "PHP",
+        "AR" => "ARS",
         // The euro members among the shipped locales.
         "DE" | "FR" | "IT" | "ES" | "NL" | "PT" | "IE" | "AT" | "BE" | "FI" | "GR" => "EUR",
         _ => return None,
     };
-    Some(code.to_owned())
+    OFFERED_CURRENCIES.contains(&code).then(|| code.to_owned())
 }
 
-/// USD → `code`, or `None` when nothing can price it right now.
-///
-/// One source in this cut: the configured fiat-rate endpoint, whose body is a
-/// list of `{ base, quote, rate }`. Web's waterfall tries a Chainlink feed
-/// first; that needs an on-chain read and a feed registry, and it is additive —
-/// the core's contract is a rate or `None`, not a provenance.
-///
-/// A non-positive rate is treated as no rate. A "rate" of zero prices every
-/// balance at nothing, which is a wrong answer wearing the shape of a right one.
+/// USD → `code`, or `None` when nothing can price it right now: the
+/// currency's own feed, as the core reads its round. A code the wallet does
+/// not offer has no rate.
 pub(crate) fn resolve_rate(code: &str) -> Option<f64> {
     if code == "USD" {
         return Some(1.0);
     }
-    // Fetched fresh every time: this rate converts money. The table is kept on
-    // the way past for the picker, which only illustrates.
-    let rows = fetch_rate_table()?;
-    remember(&rows);
-    rows.iter()
-        .find(|(quote, _)| quote == code)
-        .map(|(_, rate)| *rate)
-}
-
-/// The configured endpoint, or the built-in default.
-fn fiat_rates_url() -> String {
-    storage::read_value(storage::KEY_SERVICE_ENDPOINTS)
-        .ok()
-        .flatten()
-        .and_then(|value| {
-            value
-                .get("fiatRatesURL")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        })
-        .filter(|url| !url.is_empty())
-        .unwrap_or_else(|| vela_core::app::network_admin::DEFAULT_FIAT_RATES_URL.to_owned())
+    if !OFFERED_CURRENCIES.contains(&code) {
+        return None;
+    }
+    chainlink::display_rate(code)
 }
 
 impl Machine for DisplayCurrency {
@@ -295,7 +239,7 @@ mod tests {
     /// working. The pair still commits ATOMICALLY — a code without its rate is
     /// the wrong-magnitude-balance bug the core's doc opens with.
     #[test]
-    #[ignore = "prices a currency against the live rate endpoint"]
+    #[ignore = "prices a currency against its live Chainlink feed"]
     fn a_chosen_currency_comes_back_priced() {
         storage::tests::with_temp_state("currency-chosen", || {
             let mut host = CoreHost::<DisplayCurrency>::new();
@@ -309,7 +253,7 @@ mod tests {
             assert_eq!(view.code, "JPY", "the person's choice must win");
             let rate = view
                 .rate
-                .unwrap_or_else(|| unreachable!("the endpoint could not price JPY"));
+                .unwrap_or_else(|| unreachable!("the JPY feed could not price JPY"));
             assert!(rate > 1.0, "a plausible JPY rate, got {rate}");
 
             // Relaunch: a fresh core over the same directory.
@@ -346,10 +290,14 @@ mod tests {
     }
 
     /// USD is 1 by definition and needs no source — the one rate that is a
-    /// fact rather than a quote.
+    /// fact rather than a quote — and a code the wallet does not offer is
+    /// never priced (spec 111 B5: there is no feed for it), asking nobody.
     #[test]
-    fn usd_is_one_without_asking_anybody() {
+    fn usd_is_one_and_an_unoffered_code_has_no_rate_without_asking_anybody() {
         assert_eq!(resolve_rate("USD"), Some(1.0));
+        for code in ["TWD", "HKD", "VND", "RUB", "INR", "ZZZ"] {
+            assert_eq!(resolve_rate(code), None, "{code}");
+        }
     }
 
     /// A region yields a candidate; a language without one yields `None`.
@@ -362,6 +310,9 @@ mod tests {
         assert_eq!(region_currency("zh_CN").as_deref(), Some("CNY"));
         assert_eq!(region_currency("ja-JP").as_deref(), Some("JPY"));
         assert_eq!(region_currency("de_DE").as_deref(), Some("EUR"));
+        // A region whose currency has no feed offers none (spec 111 B5).
+        assert_eq!(region_currency("zh_TW"), None);
+        assert_eq!(region_currency("vi_VN"), None);
         assert_eq!(region_currency("en"), None, "no region, no claim");
         assert_eq!(region_currency("zh"), None);
         assert_eq!(
@@ -380,13 +331,13 @@ mod tests {
         }
     }
 
-    /// The rate source, live. `None` would mean the endpoint could not price
-    /// a major currency, which is worth failing on rather than shrugging at.
+    /// The rate source, live. `None` would mean the CNY feed could not
+    /// price it, which is worth failing on rather than shrugging at.
     #[test]
-    #[ignore = "hits the configured fiat-rate endpoint"]
+    #[ignore = "reads the CNY / USD feed on Ethereum mainnet"]
     fn the_rate_source_prices_a_major_currency() {
         let rate =
-            resolve_rate("CNY").unwrap_or_else(|| unreachable!("the endpoint could not price CNY"));
+            resolve_rate("CNY").unwrap_or_else(|| unreachable!("the CNY feed could not price it"));
         println!("  USD -> CNY = {rate}");
         assert!(
             (1.0..100.0).contains(&rate),

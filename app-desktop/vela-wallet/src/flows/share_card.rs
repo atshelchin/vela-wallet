@@ -26,13 +26,12 @@
 //! What is deliberately different from the web: the faces are the host's own
 //! (FONT-POLICY §5 — nothing bundled; resvg is handed the system's font
 //! database and a family list, [`SANS`], instead of a canvas), text is measured
-//! by resvg's own layout rather than a canvas, and the logo — fetched by the
-//! caller, PNG or WebP — is decoded with `image` and composited onto the
-//! pixmap after the vector pass, because this build of resvg carries no
-//! raster decoders.
+//! by resvg's own layout rather than a canvas, and the logo — the bundled PNG
+//! the caller hands over (`marks::bundled_logo`) — is decoded with `image`
+//! and composited onto the pixmap after the vector pass, because this build
+//! of resvg carries no raster decoders.
 
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use gpui::Hsla;
 use resvg::tiny_skia;
@@ -124,10 +123,6 @@ const CJK_SANS: [&str; 12] = [
 /// difference at once.
 const APP_ICON_SVG: &str = include_str!("../../../../docs/design/icon/app-icon.svg");
 
-/// How long the logo fetch may hold up a save before the lettered disc
-/// stands in.
-const LOGO_TIMEOUT: Duration = Duration::from_secs(4);
-
 /// Everything the card says. No view model of its own: the receive screen
 /// already holds each of these, and a second shape to keep in step is a
 /// second place for them to disagree.
@@ -142,7 +137,7 @@ pub struct ShareCard<'a> {
     /// The lettered disc's letters, when there is no logo.
     pub network_ticker: &'a str,
     pub network_tint: Hsla,
-    /// The network's logo as fetched (PNG or WebP); `None` draws the disc.
+    /// The network's bundled logo (PNG); `None` draws the disc.
     pub network_logo: Option<&'a [u8]>,
     /// The address the identicon is derived from.
     pub seed: &'a str,
@@ -666,19 +661,6 @@ pub fn render_png(card: &ShareCard<'_>) -> Option<Vec<u8>> {
     pixmap.encode_png().ok()
 }
 
-/// The network's logo, fetched for a save on the system's routes for it
-/// (`proxy::with_routes`). `None` on any failure — the card then wears the
-/// lettered disc rather than waiting.
-#[must_use]
-pub fn fetch_logo(url: &str) -> Option<Vec<u8>> {
-    let mut response =
-        crate::executor::proxy::with_routes(url, LOGO_TIMEOUT, |agent| agent.get(url).call())
-            .ok()?;
-    let mut body = Vec::new();
-    std::io::Read::read_to_end(&mut response.body_mut().as_reader(), &mut body).ok()?;
-    Some(body)
-}
-
 /// The circular identicon for `seed`, exactly as the avatars draw it:
 /// through `normalize_seed` first, then the core's generator. The one place
 /// the card turns an address into a face, so it cannot drift from the screens
@@ -864,14 +846,13 @@ mod tests {
     }
 
     /// Write the real export out so a person can look at it, for a spread of
-    /// languages, networks and names — with the logos fetched from the live
-    /// chain-data endpoint. Ignored by default: this is a picture, and a
-    /// picture is reviewed by eye. `VELA_CARD_OUT=<dir>`.
+    /// languages, networks and names — with the bundled logos. Ignored by
+    /// default: this is a picture, and a picture is reviewed by eye.
+    /// `VELA_CARD_OUT=<dir>`.
     #[test]
-    #[ignore = "writes PNGs for review; fetches live logos"]
+    #[ignore = "writes PNGs for review"]
     fn write_cards_for_review() {
         let dir = std::env::var("VELA_CARD_OUT").unwrap_or_else(|_| "/tmp".to_owned());
-        let logos = "https://ethereum-data.getvela.app/chainlogos";
         let cases: [(&str, &str, &str, &str, u32, &str); 5] = [
             (
                 "zh-ethereum",
@@ -882,7 +863,7 @@ mod tests {
                 "ETH",
             ),
             (
-                "en-gnosis-webp",
+                "en-gnosis",
                 "Scan to Send Me Crypto",
                 "MultiTest",
                 "Gnosis payments only",
@@ -915,18 +896,17 @@ mod tests {
             ),
         ];
         for (file, headline, name, note, chain, ticker) in cases {
-            let logo = (chain != 0)
-                .then(|| fetch_logo(&format!("{logos}/eip155-{chain}.png")))
-                .flatten();
-            if chain != 0 {
-                assert!(logo.is_some(), "{file}: the logo did not fetch");
-            }
+            // The bundled logo, where the network ships one (Gnosis and
+            // Tempo do not: their card wears the lettered disc).
+            let logo = crate::marks::chain_logo(chain)
+                .as_deref()
+                .and_then(crate::marks::bundled_logo);
             let card = ShareCard {
                 headline,
                 name,
                 network_note: note,
                 network_ticker: ticker,
-                network_logo: logo.as_deref(),
+                network_logo: logo,
                 ..card()
             };
             let png = render_png(&card).unwrap_or_else(|| unreachable!("{file}: no png"));

@@ -698,7 +698,7 @@ fn receive_qr(
         // With no logo to show (the mocks), the web's `.mark`: a 36 disc in
         // the chain's colour with the ticker in white (078 T064) — not the
         // token icon's grey placeholder, which read as a hole in the code.
-        Some(if model.centre.logos.logo_urls.is_empty() {
+        Some(if model.centre.logos.logo.is_none() {
             div()
                 .size(px(36.))
                 .rounded_full()
@@ -2049,7 +2049,7 @@ fn send_pick(
         let mark = move || {
             crate::settings::components::chain_mark(letter.clone(), colour, 20.).into_any_element()
         };
-        let logo = match crate::marks::chain_logo_url(chain_id) {
+        let logo = match crate::marks::chain_logo(chain_id) {
             Some(url) => gpui::img(url)
                 .size(px(20.))
                 .rounded_full()

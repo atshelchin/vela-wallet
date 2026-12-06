@@ -27,8 +27,7 @@
 //! not to an integer type. A token with 18 decimals and a large supply reaches
 //! 10^39, past `u128::MAX`, and the two ways of coping with that in an integer
 //! type — saturating or refusing — are both a wrong balance. The core takes
-//! these as strings anyway (`NativeQuoteGroup::amounts_out`), so the string is
-//! the honest shape.
+//! amounts as strings anyway, so the string is the honest shape.
 
 /// Multicall3's canonical deployment — the same address on every EVM chain.
 pub const MULTICALL3: &str = "0xcA11bde05977b3631167028862bE2a173976CA11";
@@ -41,14 +40,12 @@ mod sel {
     pub const DECIMALS: &str = "313ce567"; // decimals()
     pub const SYMBOL: &str = "95d89b41"; // symbol()
     pub const NAME: &str = "06fdde03"; // name()
-    pub const QUOTE_V3: &str = "c6a5026a"; // quoteExactInputSingle((address,address,uint256,uint24,uint160))
-    pub const GET_AMOUNTS_OUT: &str = "5509a1ac"; // getAmountsOut(uint256,(address,address,bool,address)[])
     pub const LATEST_ROUND_DATA: &str = "feaf968c"; // latestRoundData()
     pub const ALLOWANCE: &str = "dd62ed3e"; // allowance(address,address)
 }
 
 /// One entry of an `aggregate3` batch. `allow_failure` is always true on the
-/// read path: one dead pool must not lose the eleven balances batched with it.
+/// read path: one dead call must not lose the eleven balances batched with it.
 pub struct Call3 {
     pub target: String,
     pub call_data: String,
@@ -314,46 +311,6 @@ pub fn enc_latest_round() -> String {
     format!("0x{}", sel::LATEST_ROUND_DATA)
 }
 
-/// Uniswap V3 `quoteExactInputSingle((tokenIn,tokenOut,amountIn,fee,limit))`.
-///
-/// A static tuple, so the encoding is the fields concatenated.
-#[must_use]
-pub fn enc_quote_v3(token_in: &str, token_out: &str, amount_in: u128, fee: u32) -> String {
-    format!(
-        "0x{}{}{}{}{}{}",
-        sel::QUOTE_V3,
-        addr(token_in),
-        addr(token_out),
-        word(amount_in),
-        word(u128::from(fee)),
-        word(0), // sqrtPriceLimitX96
-    )
-}
-
-/// Aerodrome / Velodrome V2 `getAmountsOut(uint256, Route[])`, single hop.
-///
-/// `Route = (address from, address to, bool stable, address factory)`, with a
-/// zero factory meaning the router's default.
-#[must_use]
-pub fn enc_get_amounts_out(
-    amount_in: u128,
-    token_in: &str,
-    token_out: &str,
-    stable: bool,
-) -> String {
-    format!(
-        "0x{}{}{}{}{}{}{}{}",
-        sel::GET_AMOUNTS_OUT,
-        word(amount_in),
-        word(0x40), // offset to Route[]
-        word(1),    // routes.length
-        addr(token_in),
-        addr(token_out),
-        word(u128::from(stable)),
-        word(0), // factory = default
-    )
-}
-
 // ---------------------------------------------------------------------------
 // Decoders
 // ---------------------------------------------------------------------------
@@ -379,38 +336,6 @@ pub fn dec_u8(hex: &str) -> Option<u8> {
         return None;
     }
     u8::from_str_radix(&slice[62..], 16).ok()
-}
-
-/// The last element of `getAmountsOut -> uint256[]`, as decimal digits.
-///
-/// A single-hop route answers `[amountIn, amountOut]`, so the second word of
-/// the array is the quote.
-#[must_use]
-pub fn dec_amounts_out(hex: &str) -> Option<String> {
-    let data = body(hex);
-    word_decimal(data.get(192..256)?)
-}
-
-/// Chainlink `latestRoundData()`'s `answer`, scaled by the 8 decimals every
-/// USD feed uses.
-///
-/// A negative answer decodes to `None` rather than a negative price: the feeds
-/// this reads are USD prices, and a negative one means the word was not what we
-/// think it is.
-#[must_use]
-pub fn dec_chainlink_usd(hex: &str) -> Option<f64> {
-    let data = body(hex);
-    let slice = data.get(64..128)?;
-    // int256 sign bit — a real USD feed never sets it.
-    if slice.starts_with([
-        '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'A', 'B', 'C', 'D', 'E', 'F',
-    ]) {
-        return None;
-    }
-    let decimal = word_decimal(slice)?;
-    let value: f64 = decimal.parse().ok()?;
-    let usd = value / 1e8;
-    (usd.is_finite() && usd > 0.0).then_some(usd)
 }
 
 /// An `eth_getBalance`-style hex QUANTITY as decimal digits.
@@ -603,26 +528,6 @@ mod tests {
         assert_eq!(dec_u8("0x"), None);
     }
 
-    /// The Chainlink feed's second word, scaled by 8, and the two shapes that
-    /// must not price.
-    #[test]
-    fn a_chainlink_answer_prices_and_a_negative_one_does_not() {
-        // roundId, answer = 3_012.34 * 1e8, then the rest.
-        let hex = format!("0x{}{}{}", word(1), word(301_234_000_000), word(0));
-        let price = dec_chainlink_usd(&hex).unwrap_or_else(|| unreachable!("no price"));
-        assert!((price - 3_012.34).abs() < 1e-6, "{price}");
-
-        // A negative int256 answer: the sign bit set.
-        let negative = format!("0x{}{}{}", word(1), "f".repeat(64), word(0));
-        assert_eq!(dec_chainlink_usd(&negative), None);
-        // Zero is not a price either.
-        assert_eq!(
-            dec_chainlink_usd(&format!("0x{}{}", word(1), word(0))),
-            None
-        );
-        assert_eq!(dec_chainlink_usd("0x"), None);
-    }
-
     /// The field the core actually reads.
     ///
     /// `token_balance_double` parses this with a fractional part, so raw base
@@ -680,34 +585,5 @@ mod tests {
         );
         assert_eq!(dec_hex_quantity("0x").as_deref(), None);
         assert_eq!(dec_hex_quantity("0xzz").as_deref(), None);
-    }
-
-    /// A single-hop `getAmountsOut` answers `[amountIn, amountOut]`.
-    #[test]
-    fn a_route_quote_reads_the_output_not_the_input() {
-        let hex = format!(
-            "0x{}{}{}{}",
-            word(0x20),
-            word(2),
-            word(1_000_000_000_000_000_000),
-            word(3_012_340_000)
-        );
-        assert_eq!(dec_amounts_out(&hex).as_deref(), Some("3012340000"));
-        assert_eq!(dec_amounts_out("0x").as_deref(), None);
-    }
-
-    /// The quote encodings, against their selectors and argument order.
-    #[test]
-    fn the_quote_encodings_carry_their_selector_and_arguments() {
-        let v3 = enc_quote_v3("0xaaa", "0xbbb", 1_000_000, 3_000);
-        assert!(v3.starts_with(&format!("0x{}", sel::QUOTE_V3)));
-        assert_eq!(body(&v3).len(), 8 + 5 * 64);
-
-        let solidly = enc_get_amounts_out(1_000_000, "0xaaa", "0xbbb", true);
-        assert!(solidly.starts_with(&format!("0x{}", sel::GET_AMOUNTS_OUT)));
-        assert_eq!(body(&solidly).len(), 8 + 7 * 64);
-        // The `stable` flag is the 6th word and must be the one that moved.
-        let volatile = enc_get_amounts_out(1_000_000, "0xaaa", "0xbbb", false);
-        assert_ne!(solidly, volatile);
     }
 }

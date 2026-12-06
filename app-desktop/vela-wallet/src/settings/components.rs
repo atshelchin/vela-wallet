@@ -778,13 +778,13 @@ pub fn chain_mark(letter: gpui::SharedString, color: u32, size: f32) -> Div {
 }
 
 /// A chain's avatar where the chain is known: its logo — the one the wallet's
-/// network filter and token badges draw (`marks::chain_logo_url`) — over the
-/// lettermark, which is what shows while it loads, when it cannot, and for a
-/// chain id the logo host could never name.
+/// network filter and token badges draw (`marks::chain_logo`) — over the
+/// lettermark, which is what shows while it loads, and for a chain with no
+/// bundled logo.
 pub fn chain_logo_mark(chain_id: u64, letter: gpui::SharedString, color: u32, size: f32) -> Div {
     let url = u32::try_from(chain_id)
         .ok()
-        .and_then(crate::marks::chain_logo_url);
+        .and_then(crate::marks::chain_logo);
     let Some(url) = url else {
         return chain_mark(letter, color, size);
     };

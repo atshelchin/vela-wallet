@@ -36,7 +36,6 @@ pub const KEY_SERVICE_ENDPOINTS: &str = "vela.serviceEndpoints";
 /// camelCase FIELD names inside, as the web and Expo clients — a record written
 /// on one client has to stay legible on another, which is what makes copying a
 /// wallet between machines work at all.
-pub const KEY_CONTACTS: &str = "vela.contacts";
 pub const KEY_CUSTOM_NETWORKS: &str = "vela.customNetworks";
 pub const KEY_NETWORK_CONFIG: &str = "vela.networkConfig";
 pub const KEY_RPC_PROVIDERS: &str = "vela.rpcProviders";
@@ -122,6 +121,11 @@ pub fn save_panel_dir() -> PathBuf {
     dirs::download_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// `VELA_STATE_DIR`, when set: an isolated run's own folder.
+pub(crate) fn state_dir() -> Option<PathBuf> {
+    state_dir_override()
 }
 
 /// `VELA_STATE_DIR`, when set.
@@ -656,10 +660,9 @@ pub fn load_registry_endpoint() -> Option<String> {
 /// Save it under the cross-client name, and drop the legacy one in the same
 /// write so the two cannot disagree on the next launch.
 ///
-/// MERGES rather than replaces. `network_admin` writes the other three fields of
-/// this key (`ethereumDataURL`, `bundlerServiceURL`, `fiatRatesURL`), and the
-/// whole-value write this used to do would have erased them — and theirs would
-/// have erased this.
+/// MERGES rather than replaces. `network_admin` writes the other field of this
+/// key (`bundlerServiceURL`), and the whole-value write this used to do would
+/// have erased it — and its would have erased this.
 /// A first-run / replay flag: epoch milliseconds, or `None` when never
 /// written (spec 038). The two callers — the intro's "seen" and the launch
 /// animation's "played" — use the SAME key names as the web (`vela.intro.seen`,
@@ -849,16 +852,18 @@ pub(crate) mod tests {
 
     /// Two writers share `vela.serviceEndpoints`, and until spec 030 either
     /// erased the other. Onboarding saves the passkey-index override;
-    /// `network_admin` saves the other three service URLs. The whole-value write
-    /// this replaced meant configuring a self-hosted index silently unset the
-    /// data, bundler and fiat endpoints — and saving those silently unset the
-    /// index, sending the next launch back to the public default.
+    /// `network_admin` saves the bundler's URL. The whole-value write this
+    /// replaced meant configuring a self-hosted index silently unset the
+    /// bundler endpoint — and saving that silently unset the index, sending
+    /// the next launch back to the public default.
     #[test]
     fn saving_one_service_endpoint_leaves_its_siblings_alone() {
         with_temp_state("endpoints-merge", || {
             let mut others = Map::new();
-            others.insert("ethereumDataURL".to_owned(), json!("https://data.example"));
-            others.insert("fiatRatesURL".to_owned(), json!("https://rates.example"));
+            others.insert(
+                "bundlerServiceURL".to_owned(),
+                json!("https://relay.example"),
+            );
             if merge_value(KEY_SERVICE_ENDPOINTS, others).is_err() {
                 unreachable!("could not seed the endpoints");
             }
@@ -872,13 +877,9 @@ pub(crate) mod tests {
                 .flatten()
                 .unwrap_or_else(|| unreachable!("the endpoints vanished"));
             assert_eq!(
-                stored.get("ethereumDataURL").and_then(Value::as_str),
-                Some("https://data.example"),
+                stored.get("bundlerServiceURL").and_then(Value::as_str),
+                Some("https://relay.example"),
                 "a sibling endpoint was erased"
-            );
-            assert_eq!(
-                stored.get("fiatRatesURL").and_then(Value::as_str),
-                Some("https://rates.example")
             );
             assert_eq!(
                 stored.get("passkeyIndexURL").and_then(Value::as_str),

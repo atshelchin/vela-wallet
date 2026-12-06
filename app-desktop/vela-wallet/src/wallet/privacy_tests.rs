@@ -36,11 +36,6 @@ use crate::wallet::live::Money;
 const FIXTURE: &str =
     include_str!("../../../../rust/crates/vela-core/tests/fixtures/privacy-hidden.json");
 
-/// The fixture's surfaces this desktop does not draw (spec 111): a contact's
-/// activity — there is no address book — and the dApp browser's network
-/// picker — there is no browser.
-const NOT_ON_THIS_SHELL: [&str; 2] = ["contact_activity", "network_picker"];
-
 pub(super) fn fixture() -> Value {
     serde_json::from_str(FIXTURE).unwrap_or_else(|error| unreachable!("the fixture reads: {error}"))
 }
@@ -300,9 +295,6 @@ fn hidden_no_masked_surface_says_a_figure() {
     let named: Vec<&str> = surfaces.iter().map(|(name, _)| *name).collect();
     for surface in fixture["masked_surfaces"].as_array().into_iter().flatten() {
         let surface = surface.as_str().unwrap_or_default();
-        if NOT_ON_THIS_SHELL.contains(&surface) {
-            continue;
-        }
         assert!(named.contains(&surface), "{surface} is replayed");
     }
     for (surface, texts) in &surfaces {
@@ -366,7 +358,6 @@ fn hidden_send_still_shows_the_figures() {
             decimals: token.decimals,
             token_address: token.token_address.clone(),
             price_usd: token.price_usd,
-            logo_urls: Vec::new(),
             spam: false,
         })
         .collect();

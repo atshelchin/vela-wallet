@@ -2,17 +2,17 @@
 //! `tls`, `connect`, `proxy`, `other` — for a log line or a refusal that
 //! says what went wrong on the way out, never a URL.
 //!
-//! The classes are the core's probe codes (`browser_load::probe_code`), so a
+//! The classes are the core's probe codes (`net_health::probe_code`), so a
 //! failure is named alike on every client. A proxy that could not be used —
 //! not reached, timed out, or a PAC that could not run — is `proxy`; a proxy
 //! that answered and refused the tunnel spoke for the host, which keeps the
 //! host's own class (refused / connect), as spec 082 RD9 rules.
 
-use vela_core::app::browser_load::probe_code;
+use vela_core::app::net_health::probe_code;
 
 use crate::executor::proxy::ProxyFailure;
 
-/// The probe's code for a transport error (`browser_load::probe_code`).
+/// The probe's code for a transport error (`net_health::probe_code`).
 #[must_use]
 pub fn probe_code_of(error: &ureq::Error) -> i64 {
     match error {

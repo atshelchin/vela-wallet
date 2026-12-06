@@ -91,8 +91,9 @@ bundle="$dist_dir/$appid-$version-$arch.flatpak"
 
 repo_root="$(git -C "$project_root" rev-parse --show-toplevel)"
 
-# Everything the build reads: the crate and the vela-core path dependency.
-build_inputs=(app-desktop/vela-wallet rust)
+# Everything the build reads: the crate, the vela-core path dependency, and
+# the logos build.rs embeds from the repository's assets (spec 111 B3).
+build_inputs=(app-desktop/vela-wallet rust assets/logos)
 
 manifest_to_build="$manifest"
 

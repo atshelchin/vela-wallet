@@ -182,7 +182,6 @@ pub fn send_state_pin(
             decimals: 6,
             token_address: Some("0xdAC17F958D2ee523a2206206994597C13D831ec7".to_owned()),
             price_usd: Some(1.0),
-            logo_urls: Vec::new(),
             spam: false,
         });
         let inputs = crate::flows::live::SendInputs {
@@ -442,7 +441,6 @@ pub fn currency_pin_flow(
             decimals,
             token_address: contract.map(str::to_owned),
             price_usd: Some(price),
-            logo_urls: Vec::new(),
             spam: false,
         }
     };

@@ -411,7 +411,6 @@ pub fn refused_wizard(
             rpc_url: "https://rpc.example-l2.org".to_owned(),
             rpc_urls: vec!["https://rpc.example-l2.org".to_owned()],
             explorer_url: "https://explorer.example-l2.org".to_owned(),
-            logo_url: String::new(),
             is_testnet: false,
         }),
         compat: Some(refused_compat(REFUSED_CHAIN_ID, blocker)),
@@ -433,13 +432,13 @@ pub fn refused_wizard(
 pub enum WizardStopPin {
     /// The network is already in the list.
     AlreadyAdded,
-    /// The chain index has no such chain.
+    /// Vela does not ship the chain, and nothing describes it.
     NotFound,
-    /// The chain is known and lists no RPC endpoint.
+    /// The chain is described and lists no RPC endpoint.
     NoRpc,
     /// The check could not reach a verdict.
     CheckFailed,
-    /// Checked and refused, on the path with no confirm step.
+    /// Checked and refused.
     Refused(vela_core::app::network_admin::NetBlocker),
 }
 
@@ -469,11 +468,12 @@ impl WizardStopPin {
 }
 
 /// The add-network wizard stopped for `stop`, shaped as the core leaves it:
-/// the error, the corpus key of its sentence (the core's own
-/// `wizard_error_key`) and — on the path that saves without a confirm step —
-/// the check kept beside the error (PR 3 notes 5 and 10). A real wizard
-/// cannot be made to stop each way on demand, and every stop has to be
-/// looked at and tested in its own words.
+/// a stop before any check is an error with the corpus key of its sentence
+/// (the core's own `wizard_error_key`); a check that refused the network or
+/// could not reach a verdict is the `Checked` phase with that check — the
+/// core no longer words a check's verdict as a stop (spec 111). A real
+/// wizard cannot be made to stop each way on demand, and every stop has to
+/// be looked at and tested in its own words.
 #[must_use]
 pub fn stopped_wizard(stop: WizardStopPin) -> vela_core::app::network_admin::NetWizardView {
     use vela_core::app::network_admin::{
@@ -489,21 +489,21 @@ pub fn stopped_wizard(stop: WizardStopPin) -> vela_core::app::network_admin::Net
             view.chain_info = None;
             view.compat = None;
             view.query = "1".to_owned();
-            NetWizardErrorKind::AlreadyAdded { chain_id: 1 }
+            Some(NetWizardErrorKind::AlreadyAdded { chain_id: 1 })
         }
         WizardStopPin::NotFound => {
             view.chain_info = None;
             view.compat = None;
-            NetWizardErrorKind::NotFound { chain_id }
+            Some(NetWizardErrorKind::NotFound { chain_id })
         }
         WizardStopPin::NoRpc => {
-            // Resolved, and nothing to check it through.
+            // Described, and nothing to check it through.
             if let Some(info) = view.chain_info.as_mut() {
                 info.rpc_url.clear();
                 info.rpc_urls.clear();
             }
             view.compat = None;
-            NetWizardErrorKind::NoRpcEndpoint
+            Some(NetWizardErrorKind::NoRpcEndpoint)
         }
         WizardStopPin::CheckFailed => {
             // No endpoint answered: nothing was probed, nothing is refused.
@@ -518,23 +518,29 @@ pub fn stopped_wizard(stop: WizardStopPin) -> vela_core::app::network_admin::Net
                 compat.setup_url = None;
                 compat
             });
-            NetWizardErrorKind::CheckFailed { chain_id }
+            None
         }
         WizardStopPin::Refused(blocker) => {
             view.compat = Some(refused_compat(chain_id, blocker));
-            NetWizardErrorKind::NotCompatible { chain_id }
+            None
         }
     };
-    view.phase = NetWizardPhase::Error;
-    view.error_key = Some(wizard_error_key(&error, view.compat.as_ref()).to_owned());
+    view.phase = if error.is_some() {
+        NetWizardPhase::Error
+    } else {
+        NetWizardPhase::Checked
+    };
+    view.error_key = error
+        .as_ref()
+        .map(|error| wizard_error_key(error).to_owned());
     // The field and its label by the core's own rule, as its view has them.
-    view.rpc_field = wizard_rpc_field(view.phase, Some(&error), view.compat.as_ref());
+    view.rpc_field = wizard_rpc_field(view.phase, error.as_ref(), view.compat.as_ref());
     view.rpc_field_label_key = match view.rpc_field {
         NetRpcField::None => None,
         NetRpcField::Optional => Some(RPC_FIELD_OPTIONAL.to_owned()),
         NetRpcField::Required => Some(RPC_FIELD_REQUIRED.to_owned()),
     };
-    view.error = Some(error);
+    view.error = error;
     view.can_add = false;
     view
 }
@@ -546,11 +552,7 @@ pub struct EndpointFixture {
     pub latency_ms: u32,
 }
 
-pub const ENDPOINTS: [EndpointFixture; 4] = [
-    EndpointFixture {
-        url: "https://ethereum-data.getvela.app",
-        latency_ms: 62,
-    },
+pub const ENDPOINTS: [EndpointFixture; 2] = [
     EndpointFixture {
         url: "https://p256-index-rs.getvela.app",
         latency_ms: 88,
@@ -559,23 +561,32 @@ pub const ENDPOINTS: [EndpointFixture; 4] = [
         url: "https://vela-relay-cf.getvela.app",
         latency_ms: 104,
     },
-    EndpointFixture {
-        url: "https://vela-currency.getvela.app/v2/…",
-        latency_ms: 1200,
-    },
 ];
 
-/// Label + hint per endpoint, in `ENDPOINTS` order.
-pub fn endpoint_copy(s: &SettingsStrings) -> [(SharedString, SharedString); 4] {
+/// Label + hint per endpoint, in `ENDPOINTS` order — the core's
+/// `ENDPOINT_FIELDS` order, which the live panel draws by (spec 111: the
+/// chain-data and fiat-rate services are gone).
+pub fn endpoint_copy(s: &SettingsStrings) -> [(SharedString, SharedString); 2] {
     [
-        (
-            s.endpoint_chain_data.clone(),
-            s.endpoint_chain_data_hint.clone(),
-        ),
         (s.endpoint_passkey.clone(), s.endpoint_passkey_hint.clone()),
         (s.endpoint_relay.clone(), s.endpoint_relay_hint.clone()),
-        (s.endpoint_fiat.clone(), s.endpoint_fiat_hint.clone()),
     ]
+}
+
+/// Label + hint for one live endpoint, by its field.
+pub fn endpoint_copy_of(
+    s: &SettingsStrings,
+    field: vela_core::app::network_admin::NetEndpointField,
+) -> (SharedString, SharedString) {
+    use vela_core::app::network_admin::NetEndpointField;
+    match field {
+        NetEndpointField::PasskeyIndex => {
+            (s.endpoint_passkey.clone(), s.endpoint_passkey_hint.clone())
+        }
+        NetEndpointField::BundlerService => {
+            (s.endpoint_relay.clone(), s.endpoint_relay_hint.clone())
+        }
+    }
 }
 
 // -- storage ------------------------------------------------------------------
@@ -623,29 +634,12 @@ pub fn storage_groups(s: &SettingsStrings) -> Vec<StorageGroup> {
                     destructive: true,
                 },
                 StorageItem {
-                    id: "contacts",
-                    label: s.item_contacts.clone(),
-                    meta: SharedString::from(format!(
-                        "{} · 42 KB",
-                        fill(&s.count_contacts, "count", "18")
-                    )),
-                    action: s.storage_clear.clone(),
-                    destructive: true,
-                },
-                StorageItem {
                     id: "custom",
                     label: s.item_custom.clone(),
                     meta: SharedString::from(format!(
                         "{} · 12 KB",
                         fill(&s.count_items, "count", "5")
                     )),
-                    action: s.storage_clear.clone(),
-                    destructive: true,
-                },
-                StorageItem {
-                    id: "browsing",
-                    label: s.item_browsing.clone(),
-                    meta: SharedString::from(format!("{} · 58 KB", records(31))),
                     action: s.storage_clear.clone(),
                     destructive: true,
                 },

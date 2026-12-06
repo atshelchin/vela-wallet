@@ -1715,9 +1715,9 @@ mod sim_block_tests {
                 row("NFT #7", "\u{2212}", Tone::Caution),
                 row("NFT #7", "+3", Tone::Caution),
                 row("NFT #7", "", Tone::Caution),
-                row("Spending approval for 0x1234…abcd", "", Tone::Danger),
+                row("Spending approval for 0x123456…34abCd", "", Tone::Danger),
                 row(
-                    "Unlimited spending approval for 0x1234…abcd",
+                    "Unlimited spending approval for 0x123456…34abCd",
                     "",
                     Tone::Danger
                 ),
@@ -2663,13 +2663,12 @@ fn result_blocks(
     out
 }
 
-/// The host a fetched description came from — the person's descriptor
-/// service (`ethereumDataURL`), as the web's `descriptorHostOf` reads it.
+/// The host a fetched description came from. None is fetched any more
+/// (spec 111: the descriptor service went with the chain-data service, and
+/// `executor::clear_signing` answers every descriptor request with nothing),
+/// so a "fetched" provenance never arises and no host is named.
 fn descriptor_host() -> String {
-    url::Url::parse(&crate::executor::chain_tokens::read_data_base())
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_owned))
-        .unwrap_or_default()
+    String::new()
 }
 
 /// §37 (review 1-11): a refused sign-in's sentence — its key's words with
@@ -2722,11 +2721,9 @@ pub fn parent_refusal_text(
     )
 }
 
+/// An address as the sheet says it: the core's one short form (r11-6).
 pub(crate) fn short_address(address: &str) -> String {
-    if address.len() <= 12 {
-        return address.to_owned();
-    }
-    format!("{}…{}", &address[..6], &address[address.len() - 4..])
+    vela_core::primitives::short_address(address)
 }
 
 /// The certain decode's lines under the intent (P2.3, cs-1…cs-14; the web's
@@ -3068,7 +3065,6 @@ pub fn fee_model(
                                     chain_id,
                                     &option.symbol,
                                     option.contract.as_deref(),
-                                    &[],
                                 ),
                             },
                             name: SharedString::from(option.symbol.clone()),
@@ -3278,7 +3274,7 @@ pub fn dapp_identity(origin: &str) -> (SharedString, SharedString, SharedString)
         .next()
         .unwrap_or(origin);
     // The core's letter (spec 079 F16): `app.uniswap.org` is "U".
-    let letter = vela_core::app::browser_load::site_letter(host);
+    let letter = vela_core::app::dapp_site::site_letter(host);
     (
         SharedString::from(host.to_owned()),
         SharedString::from(host.to_owned()),
@@ -5510,7 +5506,7 @@ mod tests {
             "{texts:?}"
         );
         assert!(
-            texts[1].contains("0x1111…1111") && texts[1].contains("Router"),
+            texts[1].contains("0x111111…111111") && texts[1].contains("Router"),
             "{texts:?}"
         );
         assert!(
@@ -6173,21 +6169,17 @@ mod fee_tests {
                 "the glyph under each logo"
             );
             let eth = &mainnet[0].mark.logos;
-            assert!(
-                eth.logo_urls[0].ends_with("/chainlogos/eip155-1.png"),
+            assert_eq!(
+                eth.logo.as_deref(),
+                Some("logos/chains/eip155-1.png"),
                 "{eth:?}"
             );
             assert!(eth.badge_hidden, "ETH on Ethereum: no badge repeating it");
             let usdc_logos = &mainnet[1].mark.logos;
-            assert!(
-                usdc_logos.logo_urls[0].ends_with(
-                    "/assets/eip155-1/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png"
-                ),
+            assert_eq!(
+                usdc_logos.logo.as_deref(),
+                Some("logos/tokens/USDC.png"),
                 "{usdc_logos:?}"
-            );
-            assert!(
-                usdc_logos.logo_urls[1].ends_with(&format!("/assets/eip155-1/{usdc}/logo.png")),
-                "the lowercase path is the second candidate"
             );
             assert!(!usdc_logos.badge_hidden);
             assert_ne!(
@@ -6196,13 +6188,16 @@ mod fee_tests {
             );
             let base = options(8453);
             let eth_on_base = &base[0].mark.logos;
-            assert!(eth_on_base.logo_urls[0].ends_with("/chainlogos/eip155-1.png"));
+            assert_eq!(
+                eth_on_base.logo.as_deref(),
+                Some("logos/chains/eip155-1.png")
+            );
             assert!(!eth_on_base.badge_hidden);
             assert!(
                 eth_on_base
                     .badge_logo
                     .as_ref()
-                    .is_some_and(|badge| badge.ends_with("/chainlogos/eip155-8453.png")),
+                    .is_some_and(|badge| badge == "logos/chains/eip155-8453.png"),
                 "the request's chain is the badge"
             );
         });

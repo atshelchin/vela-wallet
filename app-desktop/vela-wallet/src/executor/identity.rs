@@ -2,9 +2,9 @@
 //!
 //! **Ported from** `src/services/recipient-identity.ts` @ `c513c4c6` (FR-006).
 //!
-//! `contacts::ResolveIdentity` and `activity_feed::ResolveRecipientIdentity` ask
-//! the same question about the same address, so they ask it here. Writing it
-//! twice is how one screen learns a name the other never does.
+//! `activity_feed::ResolveRecipientIdentity` and the send's recipient check
+//! ask the same question about the same address, so they ask it here. Writing
+//! it twice is how one screen learns a name the other never does.
 //!
 //! ## The order is the order, and it is not an optimisation
 //!
@@ -19,7 +19,7 @@
 //!
 //! ## Only positive results are cached
 //!
-//! The core says so (`ContactShellResult::IdentityResolved`, invariant ⑦) and it
+//! The core says so (the feed's `AliasResolved`) and it
 //! matters: a name registered a minute after somebody looked would otherwise be
 //! invisible for a day. A miss costs a lookup; a cached miss costs the truth.
 //!
@@ -33,7 +33,7 @@
 
 use serde_json::{Value, json};
 
-use vela_core::app::contacts::ContactIdentity;
+use vela_core::app::name_verify::RecipientIdentity;
 use vela_core::app::name_verify::{self, ForwardState, VerifyStep};
 use vela_core::ens::ens_reverse_node;
 use vela_core::registry_lookup::{LookupAnswer, LookupOutcome, LookupRequest};
@@ -58,7 +58,7 @@ const MAX_VERIFY_ROUNDS: usize = 8;
 
 /// An ENS-compatible registry: `registry.resolver(node)` then `resolver.name(node)`.
 struct NameService {
-    /// The words the UI shows. The shell owns these, per `ContactIdentity`.
+    /// The words the UI shows. The shell owns these, per `RecipientIdentity`.
     label: &'static str,
     chain_id: u32,
     registry: &'static str,
@@ -281,20 +281,20 @@ fn decode_name(hex: &str) -> Option<String> {
 // Cache
 // ---------------------------------------------------------------------------
 
-fn cached(address: &str, now_ms: f64) -> Option<ContactIdentity> {
+fn cached(address: &str, now_ms: f64) -> Option<RecipientIdentity> {
     let store = storage::read_value(CACHE_KEY).ok().flatten()?;
     let entry = store.get(address.to_lowercase())?;
     let at = entry.get("at").and_then(Value::as_f64)?;
     if now_ms - at > CACHE_TTL_MS {
         return None;
     }
-    Some(ContactIdentity {
+    Some(RecipientIdentity {
         name: entry.get("name").and_then(Value::as_str)?.to_owned(),
         source: entry.get("source").and_then(Value::as_str)?.to_owned(),
     })
 }
 
-fn remember(address: &str, identity: &ContactIdentity, now_ms: f64) {
+fn remember(address: &str, identity: &RecipientIdentity, now_ms: f64) {
     let mut map = match storage::read_value(CACHE_KEY) {
         Ok(Some(Value::Object(map))) => map,
         _ => serde_json::Map::new(),
@@ -340,7 +340,7 @@ fn askable(address: &str) -> bool {
 /// The whole waterfall, blocking. `None` is a real answer: nobody knows this
 /// address.
 #[must_use]
-pub fn resolve(address: &str) -> Option<ContactIdentity> {
+pub fn resolve(address: &str) -> Option<RecipientIdentity> {
     if !askable(address) {
         return None;
     }
@@ -348,7 +348,7 @@ pub fn resolve(address: &str) -> Option<ContactIdentity> {
 
     // 1. The person's own accounts, before anything reaches the network.
     if let Some(name) = own_account_name(address) {
-        return Some(ContactIdentity {
+        return Some(RecipientIdentity {
             name,
             source: "self".to_owned(),
         });
@@ -361,7 +361,7 @@ pub fn resolve(address: &str) -> Option<ContactIdentity> {
 
     // 3. The passkey index.
     if let Some(name) = registry::wallet_name_by_address(address) {
-        let identity = ContactIdentity {
+        let identity = RecipientIdentity {
             name,
             source: "passkey".to_owned(),
         };
@@ -399,12 +399,12 @@ fn name_service_identity(
     address: &str,
     networks: &[u32],
     call: Transport<'_>,
-) -> Option<ContactIdentity> {
+) -> Option<RecipientIdentity> {
     NAME_SERVICES
         .iter()
         .filter(|service| networks.contains(&service.chain_id))
         .find_map(|service| {
-            reverse_resolve(address, service, call).map(|name| ContactIdentity {
+            reverse_resolve(address, service, call).map(|name| RecipientIdentity {
                 name,
                 source: service.label.to_owned(),
             })
@@ -482,9 +482,8 @@ mod tests {
     /// The person's own account wins before anything is asked, and casing does
     /// not decide.
     ///
-    /// This test moved here from `activity_feed.rs` when the two copies of the
-    /// lookup became one — the feed's `AliasResolved` and the contacts sheet's
-    /// `IdentityResolved` now call the same function.
+    /// This test moved here from `activity_feed.rs` when the copies of the
+    /// lookup became one.
     #[test]
     fn an_own_account_is_named_locally_whatever_its_casing() {
         storage::tests::with_temp_state("identity-own", || {
@@ -533,7 +532,7 @@ mod tests {
             let now = crate::executor::now_ms();
             assert_eq!(cached(ADDR, now), None);
 
-            let identity = ContactIdentity {
+            let identity = RecipientIdentity {
                 name: "vela.eth".to_owned(),
                 source: "ENS".to_owned(),
             };

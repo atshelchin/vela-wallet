@@ -67,7 +67,6 @@ fn send() -> (
         decimals: 18,
         token_address: None,
         price_usd: Some(2_469.0),
-        logo_urls: Vec::new(),
         spam: false,
     };
     let mut send = crate::core_host::CoreHost::<vela_core::app::send::Send>::new().view();

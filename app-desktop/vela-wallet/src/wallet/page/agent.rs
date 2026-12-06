@@ -93,9 +93,6 @@ impl WalletPage {
         }
         match screen {
             Screen::Home => self.section = Section::Wallet,
-            Screen::Contacts | Screen::Contact { .. } | Screen::Group { .. } => {
-                return Some("this desktop wallet has no address book".to_owned());
-            }
             Screen::Settings { page } => {
                 self.section = Section::Settings;
                 if let Some(name) = page {
@@ -136,9 +133,6 @@ impl WalletPage {
                     self.receive_chain = *chain_id;
                     self.push_step(FlowStep::ReceiveQr);
                 }
-            }
-            Screen::Explore => {
-                return Some("this desktop wallet has no built-in browser".to_owned());
             }
         }
         cx.notify();

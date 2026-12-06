@@ -382,7 +382,7 @@ pub fn nav_row(
 /// One network-filter row: the chain's logo, name, count, accent check when
 /// selected.
 ///
-/// The logo is the one the token badges already draw (`marks::chain_logo_url`),
+/// The logo is the one the token badges already draw (`marks::chain_logo`),
 /// as the web's filter shows it. The coloured dot stays as what a row shows
 /// while the logo loads, when it cannot, and on the all-networks row, which
 /// has no chain to draw.
@@ -404,7 +404,7 @@ pub fn chain_row(
             .child(div().size(px(12.)).rounded(px(6.)).bg(colour))
             .into_any_element()
     };
-    let dot = match row.chain_id.and_then(crate::marks::chain_logo_url) {
+    let dot = match row.chain_id.and_then(crate::marks::chain_logo) {
         Some(url) => div().size(px(MARK)).flex_none().child(
             img(url)
                 .size(px(MARK))
@@ -1147,26 +1147,12 @@ fn lead_circle(theme: &Theme, inner: impl IntoElement, badge: gpui::Hsla) -> Div
     lead_circle_logos(theme, inner, badge, &crate::marks::Logos::default(), true)
 }
 
-/// A mark's logo candidates, drawn over its glyph and tried in order — the
-/// core's rule on every shell: the first that loads wins.
-///
-/// gpui's image element takes one source, so each candidate's fallback is the
-/// next candidate, in the same box: a 404 (or an answer that does not decode)
-/// moves on, and the second URL is asked for only then — the lowercase asset
-/// path the index may hold where it lacks the checksummed one. The last one
-/// falls back to nothing, so the glyph under the stack is what stays. Until
-/// 2026-10-08 only the first candidate was ever asked for.
-pub(crate) fn logo_candidates(urls: &[SharedString], side: f32) -> Option<gpui::Img> {
-    let (first, rest) = urls.split_first()?;
-    let image = img(first.clone()).size(px(side)).rounded(px(side / 2.));
-    if rest.is_empty() {
-        return Some(image);
-    }
-    let rest = rest.to_vec();
-    Some(image.with_fallback(move || {
-        logo_candidates(&rest, side)
-            .map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
-    }))
+/// A mark's bundled logo, drawn over its glyph (spec 111 B3: carried in the
+/// binary, never fetched). `None` draws no picture at all — the glyph beneath
+/// is the whole mark.
+pub(crate) fn logo_image(logo: Option<&SharedString>, side: f32) -> Option<gpui::Img> {
+    let path = logo?;
+    Some(img(path.clone()).size(px(side)).rounded(px(side / 2.)))
 }
 
 /// How big a chain badge is: [`WALLET_BADGE_LOGO`] when it carries the
@@ -1211,7 +1197,7 @@ fn lead_circle_logos(
                 .justify_center()
                 .child(inner),
         );
-    if let Some(stack) = logo_candidates(&logos.logo_urls, WALLET_ROW_ICON) {
+    if let Some(stack) = logo_image(logos.logo.as_ref(), WALLET_ROW_ICON) {
         circle = circle.child(stack.absolute().top_0().left_0());
     }
     if logos.badge_hidden {
@@ -1279,7 +1265,7 @@ pub fn activity_row(theme: &Theme, icons: &mut IconCache, row: &ActivityRowModel
             // The avatar is the direction glyph; the BADGE is where the chain
             // is named, and it was a colour until issue 201.
             &crate::marks::Logos {
-                logo_urls: Vec::new(),
+                logo: None,
                 badge_logo: row.badge_logo.clone(),
                 badge_hidden: false,
             },
@@ -2004,16 +1990,13 @@ mod tests {
         assert!((WALLET_BADGE_RING - 1.5).abs() < f32::EPSILON);
     }
 
-    /// Every candidate becomes a layer to try, and no candidates draw no
-    /// picture at all — the glyph beneath is the whole mark.
+    /// No logo draws no picture at all — the glyph beneath is the whole
+    /// mark.
     #[test]
-    fn no_candidates_leave_the_glyph_alone() {
-        assert!(logo_candidates(&[], WALLET_ROW_ICON).is_none());
-        let two = [
-            SharedString::from("https://data.example/a.png"),
-            SharedString::from("https://data.example/b.png"),
-        ];
-        assert!(logo_candidates(&two, WALLET_ROW_ICON).is_some());
+    fn no_logo_leaves_the_glyph_alone() {
+        assert!(logo_image(None, WALLET_ROW_ICON).is_none());
+        let logo = SharedString::from("logos/chains/eip155-1.png");
+        assert!(logo_image(Some(&logo), WALLET_ROW_ICON).is_some());
     }
 
     /// Under Reduce Motion the refresh glyph stays still while a read is

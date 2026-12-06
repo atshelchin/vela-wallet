@@ -302,8 +302,8 @@ struct ShareCardFacts {
     network_note: String,
     network_ticker: String,
     network_tint: gpui::Hsla,
-    /// The chain-data endpoint's logo for the network, fetched at save time.
-    network_logo_url: Option<String>,
+    /// The network's bundled logo (`marks::chain_logo`), by its bundle path.
+    network_logo: Option<String>,
     seed: String,
     wordmark: String,
     file_name: String,
@@ -1531,16 +1531,12 @@ impl WalletPage {
             ),
             // The NETWORK's mark in the code's centre, token or not: the card
             // says which network may pay, and one card serves every asset on
-            // it (founder, 2026-08-15). The letters only show when the logo
-            // cannot be fetched, and they are the screen's own centre's — the
+            // it (founder, 2026-08-15). The letters only show when the network
+            // ships no logo, and they are the screen's own centre's — the
             // network's coin ("XDA" for Gnosis), not its name's first three.
             network_ticker: crate::marks::glyph(&network_mark.ticker).to_string(),
             network_tint: network_mark.badge,
-            network_logo_url: network_mark
-                .logos
-                .logo_urls
-                .first()
-                .map(ToString::to_string),
+            network_logo: network_mark.logos.logo.as_ref().map(ToString::to_string),
             // "Vela Wallet", as the web's card signs itself.
             seed: identity.address.to_string(),
             wordmark: "Vela Wallet".to_owned(),
@@ -1577,10 +1573,10 @@ impl WalletPage {
         });
         let png = cx.background_executor().spawn(async move {
             let logo = model
-                .network_logo_url
+                .network_logo
                 .as_deref()
-                .and_then(crate::flows::share_card::fetch_logo);
-            crate::flows::share_card::render_png(&model.as_card(logo.as_deref()))
+                .and_then(crate::marks::bundled_logo);
+            crate::flows::share_card::render_png(&model.as_card(logo))
         });
         cx.spawn(async move |_, _| {
             let path = match (pinned, target) {
@@ -4127,12 +4123,17 @@ impl WalletPage {
                 return;
             };
             let query = wizard.query.clone();
-            let rpc = wizard.custom_rpc.trim().to_owned();
+            // Spec 111 B3: the network as the wizard checked it, in its own
+            // words, and the RPC typed in its field — never looked up.
             let page = cx.weak_entity();
             crate::agent::invoke_person_then(
                 Action::AddNetwork {
                     chain_id: info.chain_id,
-                    rpc_url: (!rpc.is_empty()).then_some(rpc),
+                    name: info.name.clone(),
+                    native_symbol: info.native_symbol.clone(),
+                    rpc_url: wizard.custom_rpc.trim().to_owned(),
+                    explorer_url: (!info.explorer_url.is_empty())
+                        .then(|| info.explorer_url.clone()),
                 },
                 cx,
                 move |outcome, cx| {
@@ -9262,9 +9263,10 @@ impl WalletPage {
         settings_live::currency_row_value(&view, &self.locale)
     }
 
-    /// Ask the rate endpoint which currencies it can price, once per session.
+    /// Read the offered currencies' Chainlink feeds, once per session (spec
+    /// 111 B5).
     ///
-    /// Off the UI thread: it is an HTTP call, and the menu is already on screen
+    /// Off the UI thread: it is an RPC call, and the menu is already on screen
     /// when it starts. Until it answers the menu holds USD alone — honest,
     /// because USD is the only code the wallet can price without asking anybody.
     fn load_currency_catalog(&mut self, cx: &mut Context<Self>) {
@@ -9338,8 +9340,8 @@ impl WalletPage {
             } else if let Some((_, _, _, menus)) = live.as_ref() {
                 if id == "currency" {
                     // The currency row's menu is not one of the three format
-                    // menus: its options come from what the rate endpoint can
-                    // price, and picking one goes to a different machine.
+                    // menus: its options are the core's currencies whose feed
+                    // priced them, and picking one goes to a different machine.
                     let priced = display_currency::priced_currencies();
                     let view = resident::resident::<DisplayCurrency>(cx).read(cx).view();
                     let rows = settings_live::currency_menu(&priced, &view.code, &self.locale);
@@ -10267,7 +10269,7 @@ impl WalletPage {
         )
     }
 
-    /// DST6 — the four services the wallet leans on.
+    /// DST6 — the services the wallet leans on.
     fn settings_endpoints(
         &mut self,
         theme: &Theme,
@@ -10296,7 +10298,8 @@ impl WalletPage {
             let view = resident::resident::<NetworkAdmin>(cx).read(cx).view();
             let page = cx.entity();
             for (i, endpoint) in view.endpoints.iter().enumerate() {
-                let (label, hint) = copy.get(i).cloned().unwrap_or_default();
+                let (label, hint) =
+                    settings_fixtures::endpoint_copy_of(&self.settings, endpoint.field);
                 let badge = settings_live::endpoint_badge(&endpoint.health, &self.settings);
                 let field = endpoint.field;
                 let focus = self.endpoint_focus(i, cx);
@@ -11177,12 +11180,9 @@ impl WalletPage {
                 let wizard = Self::wizard_view(cx);
                 let searching = matches!(
                     wizard.phase,
-                    NetWizardPhase::Idle | NetWizardPhase::Searching | NetWizardPhase::Suggested
+                    NetWizardPhase::Idle | NetWizardPhase::Suggested
                 );
-                let resolving = matches!(
-                    wizard.phase,
-                    NetWizardPhase::Resolving | NetWizardPhase::Checking
-                );
+                let resolving = wizard.phase == NetWizardPhase::Checking;
                 let subtitle = if searching {
                     s.add_network_desc.clone()
                 } else {
@@ -11289,7 +11289,7 @@ impl WalletPage {
         let wizard = Self::wizard_view(cx);
         if matches!(
             wizard.phase,
-            NetWizardPhase::Idle | NetWizardPhase::Searching | NetWizardPhase::Suggested
+            NetWizardPhase::Idle | NetWizardPhase::Suggested
         ) {
             return self.add_network_search(theme, &wizard, window, cx);
         }
@@ -11571,16 +11571,18 @@ impl WalletPage {
                             .read(cx)
                             .view()
                             .wizard;
-                        let Some(chain_id) = wizard.chain_info.as_ref().map(|info| info.chain_id)
-                        else {
+                        let Some(info) = wizard.chain_info.as_ref() else {
                             return;
                         };
-                        let rpc = wizard.custom_rpc.trim().to_owned();
                         let page = cx.weak_entity();
                         crate::agent::invoke_person_then(
                             Action::AddNetwork {
-                                chain_id,
-                                rpc_url: (!rpc.is_empty()).then_some(rpc),
+                                chain_id: info.chain_id,
+                                name: info.name.clone(),
+                                native_symbol: info.native_symbol.clone(),
+                                rpc_url: wizard.custom_rpc.trim().to_owned(),
+                                explorer_url: (!info.explorer_url.is_empty())
+                                    .then(|| info.explorer_url.clone()),
                             },
                             cx,
                             move |outcome, cx| {
@@ -13114,7 +13116,7 @@ impl WalletPage {
                     ];
                 }
             }
-            model.network_logo = crate::marks::chain_logo_url(host.chain_id);
+            model.network_logo = crate::marks::chain_logo(host.chain_id);
             // …and on which chain, from the request too. The fixture's badge
             // said Ethereum over a Gnosis fee.
             model.network_name =

@@ -1,9 +1,9 @@
-//! The HTTP client gpui loads remote images through (issue 201).
+//! The HTTP client gpui loads remote images through (issue 201): a passkey
+//! provider's icon, a site's icon. Token and chain logos are not remote any
+//! more — they ship in the binary (spec 111 B3, `marks::BundledLogos`).
 //!
 //! `img("https://…")` asks `cx.http_client()` for the bytes, and gpui's
-//! default is a `NullHttpClient` that answers nothing — which is why the
-//! desktop drew lettermarks where the web and the phones draw token and chain
-//! logos, and why nobody could tell a network apart by looking.
+//! default is a `NullHttpClient` that answers nothing.
 //!
 //! The transport is the app's own `proxy::with_routes`, not a second one: a
 //! machine that needs a proxy to reach the RPC needs it to reach the logo

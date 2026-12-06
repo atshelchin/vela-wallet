@@ -1,183 +1,213 @@
-//! The Ethereum-mainnet Chainlink feeds — the last rung of the price ladder.
+//! Every price the wallet shows, and every display currency's rate: the
+//! Chainlink feeds on Ethereum mainnet, read here and judged by the core
+//! (spec 111 B5).
 //!
-//! **Ported from** `src/services/price-service.ts` @ `e85febf9` (FR-006).
+//! The table — which feeds, their decimals, their heartbeats — and the rule
+//! that turns a round into a price are the core's
+//! (`vela_core::app::price_feeds`). This file only reads: one `aggregate3`
+//! on chain 1 asks every feed's `latestRoundData()` at once, through the RPC
+//! pool. No price service, no FX endpoint, no DEX quote and no `$1` peg.
 //!
-//! One `aggregate3` on chain 1 reads every native coin's USD feed at once. It is
-//! the rung below a DEX quote and below the chain's own local feed, and it
-//! exists because a chain with no liquid pool and no local feed still has a coin
-//! somebody holds.
+//! **What is kept is the ROUND, not the price.** The core's rule accepts a
+//! round only while it is younger than its feed allows
+//! (`price_feeds::max_age_s`), measured at the moment of use, so a kept round
+//! goes from "the price" to "price unavailable" by itself once it is too old.
+//! A failed read keeps the last rounds read, and each still counts only as
+//! long as its feed allows — never a stale number standing in for a price.
 //!
 //! **These are proxy addresses.** The aggregator behind each one is replaced
-//! over time; the proxy is not, which is why hard-coding them is safe and
-//! hard-coding an aggregator would not be.
+//! over time; the proxy is not, which is why the core can name them.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use vela_core::app::price_feeds::{self, FEEDS, PRICE_FEED_CHAIN_ID};
 
 use crate::executor::abi::{self, Call3};
 use crate::executor::pool;
 
-/// Feeds live on Ethereum mainnet; this is the chain they are read from.
-const FEED_CHAIN: u32 = 1;
-const CACHE_TTL: Duration = Duration::from_secs(3 * 60);
+/// How long one read is reused before the feeds are asked again. Chainlink
+/// rounds land hourly at most often for these feeds; three minutes keeps a
+/// round trip off every balance refresh without holding an answer for long.
+const READ_TTL: Duration = Duration::from_secs(3 * 60);
 
-/// Symbol → feed proxy on Ethereum mainnet. All USD feeds, all 8 decimals.
-const FEEDS: &[(&str, &str)] = &[
-    ("ETH", "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419"),
-    // MEASURED DEAD, 2026-09-04: `eth_getCode` at this address on Ethereum
-    // mainnet answers `0x`, so `latestRoundData()` returns nothing and BNB
-    // never appears in the map. Kept verbatim because it is the ported table
-    // (FR-006) and because BNB is not left unpriced by it: chain 56's OWN feed
-    // (`NATIVE_CHAINLINK_FEEDS`) answers, and that is the rung above this one.
-    // What is lost is the fallback, on the day BSC's local feed also fails.
-    ("BNB", "0x14e613AC691a42F21B17a6Dc7232f070FF175d25"),
-    ("MATIC", "0x7bAC85A8a13A4BcD8abb3eB7d6b4d632c5a57676"),
-    ("AVAX", "0xFF3EEb22B5E3dE6e705b44749C2559d704923FD7"),
-    ("DAI", "0xAed0c38402a5d19df6E4c03F4E2DceD6e29c1ee9"),
-];
-
-/// Where the wallet's name for a coin differs from Chainlink's feed key.
-/// Polygon's coin is POL and its feed is still MATIC; Gnosis's is xDAI and its
-/// feed is DAI.
-const ALIASES: &[(&str, &str)] = &[("POL", "MATIC"), ("XDAI", "DAI")];
-
-type Cache = Mutex<Option<(HashMap<String, f64>, Instant)>>;
+/// The rounds last read: each feed's raw `latestRoundData()` answer, by its
+/// asset, and when they were read.
+type Rounds = HashMap<&'static str, String>;
+type Cache = Mutex<Option<(Rounds, Instant)>>;
 
 fn cache() -> &'static Cache {
     static CACHE: OnceLock<Cache> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-/// Drop the cached prices — after a state directory is swapped underneath a
-/// test, or an endpoint is edited.
+/// Drop the kept rounds — after a state directory is swapped underneath a
+/// test, or Ethereum's RPC is edited.
 pub fn invalidate() {
     if let Ok(mut cache) = cache().lock() {
         *cache = None;
     }
 }
 
-/// Every feed's USD price, from cache or from one batched read.
-///
-/// A failed read answers the **last good map** rather than an empty one: these
-/// prices move by fractions of a percent in three minutes, and a stale ETH price
-/// is a far better answer than no price at all — the alternative is a portfolio
-/// total that drops the coin entirely.
-#[must_use]
-pub fn prices() -> HashMap<String, f64> {
-    if let Ok(cache) = cache().lock()
-        && let Some((prices, at)) = cache.as_ref()
-        && at.elapsed() < CACHE_TTL
-    {
-        return prices.clone();
-    }
+/// Seconds since the epoch, the clock every round is judged against.
+fn now_s() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
 
+/// Every feed's round, from the kept read or from one batched read.
+/// **Blocking** — off the UI thread only.
+fn rounds() -> Rounds {
+    if let Ok(cache) = cache().lock()
+        && let Some((rounds, at)) = cache.as_ref()
+        && at.elapsed() < READ_TTL
+    {
+        return rounds.clone();
+    }
+    match read_rounds() {
+        Some(rounds) => {
+            if let Ok(mut cache) = cache().lock() {
+                *cache = Some((rounds.clone(), Instant::now()));
+            }
+            rounds
+        }
+        // Not read: the last rounds read, each still judged by its own age.
+        None => cache()
+            .lock()
+            .ok()
+            .and_then(|cache| cache.as_ref().map(|(rounds, _)| rounds.clone()))
+            .unwrap_or_default(),
+    }
+}
+
+/// One `aggregate3` of every feed's `latestRoundData()` on Ethereum. `None`
+/// when the batch did not answer, or every feed failed (a bad read, not a
+/// world without prices).
+fn read_rounds() -> Option<Rounds> {
     let calls: Vec<Call3> = FEEDS
         .iter()
-        .map(|(_, feed)| Call3 {
-            target: (*feed).to_owned(),
+        .map(|feed| Call3 {
+            target: feed.address.to_owned(),
             call_data: abi::enc_latest_round(),
         })
         .collect();
-    let data = abi::enc_aggregate3(&calls);
-    let answered = pool::call(
-        FEED_CHAIN,
+    let body = pool::call(
+        PRICE_FEED_CHAIN_ID,
         "eth_call",
-        json!([{ "to": abi::MULTICALL3, "data": data }, "latest"]),
+        json!([{ "to": abi::MULTICALL3, "data": abi::enc_aggregate3(&calls) }, "latest"]),
     )
-    .ok()
-    .and_then(|body| {
-        body.get("result")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    });
-
-    let Some(raw) = answered else {
-        return last_good();
-    };
-    let results = abi::dec_aggregate3(&raw);
+    .ok()?;
+    let results = abi::dec_aggregate3(body.get("result").and_then(Value::as_str)?);
     if results.len() != FEEDS.len() {
-        return last_good();
+        return None;
     }
-
-    let mut prices = HashMap::new();
-    for (index, (symbol, _)) in FEEDS.iter().enumerate() {
-        let Some(result) = results.get(index) else {
-            continue;
-        };
-        if !result.success {
-            continue;
-        }
-        if let Some(usd) = abi::dec_chainlink_usd(&result.data) {
-            prices.insert((*symbol).to_owned(), usd);
-        }
-    }
-    // A batch where every feed reverted is a bad read, not a world without
-    // prices. Keeping the previous map is the difference between a wallet that
-    // is a few minutes stale and one that says a coin is worthless.
-    if prices.is_empty() {
-        return last_good();
-    }
-    if let Ok(mut cache) = cache().lock() {
-        *cache = Some((prices.clone(), Instant::now()));
-    }
-    prices
-}
-
-fn last_good() -> HashMap<String, f64> {
-    cache()
-        .lock()
-        .ok()
-        .and_then(|cache| cache.as_ref().map(|(prices, _)| prices.clone()))
-        .unwrap_or_default()
-}
-
-/// One coin's price out of the map, through the aliases.
-#[must_use]
-pub fn resolve(native_symbol: &str, prices: &HashMap<String, f64>) -> Option<f64> {
-    let upper = native_symbol.to_uppercase();
-    // A chain whose gas coin IS a dollar stablecoin (Tempo's "USD", Arc's
-    // "USDC") is pegged, and there is no feed for it because there is nothing
-    // to measure. The table is the CORE's — this rule used to be a literal
-    // here and in three other shells, which is four chances to disagree about
-    // what a coin is worth (spec 060).
-    if let Some(pegged) = vela_core::app::balance_dashboard::pegged_native_usd(&upper) {
-        return Some(pegged);
-    }
-    if let Some(price) = prices.get(&upper) {
-        return Some(*price);
-    }
-    ALIASES
+    let rounds: Rounds = FEEDS
         .iter()
-        .find(|(from, _)| *from == upper)
-        .and_then(|(_, to)| prices.get(*to))
-        .copied()
+        .zip(results)
+        .filter(|(_, result)| result.success)
+        .map(|(feed, result)| (feed.asset, result.data))
+        .collect();
+    (!rounds.is_empty()).then_some(rounds)
+}
+
+/// The USD price of every coin and stablecoin feed whose round the core
+/// accepts now, by the feed's asset (`ETH`, `POL`, `USDC`, …). A feed missing
+/// from the map is "price unavailable". **Blocking.**
+#[must_use]
+pub fn prices() -> HashMap<String, f64> {
+    prices_from(&rounds(), now_s())
+}
+
+/// [`prices`] over given rounds at `now`.
+fn prices_from(rounds: &Rounds, now: u64) -> HashMap<String, f64> {
+    FEEDS
+        .iter()
+        .filter(|feed| feed.kind != price_feeds::FeedKind::Fiat)
+        .filter_map(|feed| {
+            let round = rounds.get(feed.asset)?;
+            let price =
+                price_feeds::price_from_round_data(round, feed.decimals, now, feed.heartbeat_s)?;
+            Some((feed.asset.to_owned(), price))
+        })
+        .collect()
+}
+
+/// The price a balance slot names (`ReadSlot::price_feed`, the core's choice
+/// of feed), out of [`prices`]. `None` — "price unavailable" — for a slot
+/// with no feed or a feed with no accepted round.
+#[must_use]
+pub fn price_of(feed_asset: Option<&str>, prices: &HashMap<String, f64>) -> Option<f64> {
+    prices.get(feed_asset?).copied()
+}
+
+/// A display currency's rate — how many of `code` one US dollar buys — from
+/// its own feed's round and nothing else; USD is 1. `None` for a code with
+/// no feed, or a round the core does not accept. **Blocking.**
+#[must_use]
+pub fn display_rate(code: &str) -> Option<f64> {
+    if code == "USD" {
+        return Some(1.0);
+    }
+    let rounds = rounds();
+    price_feeds::display_rate_from_round_data(code, rounds.get(code)?, now_s())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn map(pairs: &[(&str, f64)]) -> HashMap<String, f64> {
-        pairs.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect()
+    /// `latestRoundData()`'s five words for `answer` updated at `updated_at`.
+    fn round(answer: u128, updated_at: u64) -> String {
+        format!(
+            "0x{:064x}{answer:064x}{updated_at:064x}{updated_at:064x}{:064x}",
+            1u8, 1u8
+        )
     }
 
-    /// The aliases, and the peg that has no feed.
+    /// A fresh round is a price, through the core's rule and the core's
+    /// decimals; a round older than its feed allows, a zero and a missing
+    /// round are "price unavailable" — never a number.
     #[test]
-    fn a_coin_resolves_through_its_alias_and_a_stable_gas_coin_is_one_dollar() {
-        let prices = map(&[("ETH", 3_000.0), ("MATIC", 0.42), ("DAI", 1.0)]);
-        assert_eq!(resolve("ETH", &prices), Some(3_000.0));
-        // Polygon's coin is POL; its feed is still MATIC.
-        assert_eq!(resolve("POL", &prices), Some(0.42));
-        // Gnosis's coin is xDAI, and case must not decide.
-        assert_eq!(resolve("xDAI", &prices), Some(1.0));
-        assert_eq!(resolve("XDAI", &prices), Some(1.0));
-        // Tempo's gas is a stablecoin — pegged, with nothing to read.
-        assert_eq!(resolve("USD", &HashMap::new()), Some(1.0));
-        // And a coin with no feed is None, never a substituted 1.
-        assert_eq!(resolve("MON", &prices), None);
+    fn a_round_is_a_price_only_while_its_feed_allows() {
+        let now = 1_765_000_000;
+        let mut rounds = Rounds::new();
+        rounds.insert("ETH", round(3_000 * 100_000_000, now - 60));
+        rounds.insert("USDC", round(99_990_000, now - 3_600));
+        // A day and a half past an hourly feed: stopped, not the price.
+        rounds.insert("DAI", round(100_000_000, now - 36 * 3_600));
+        rounds.insert("POL", round(0, now - 60));
+        let prices = prices_from(&rounds, now);
+        assert_eq!(prices.get("ETH").copied(), Some(3_000.0));
+        assert!(
+            prices
+                .get("USDC")
+                .is_some_and(|usd| (usd - 0.9999).abs() < 1e-9)
+        );
+        assert_eq!(prices.get("DAI"), None, "a stale round is unavailable");
+        assert_eq!(prices.get("POL"), None, "a zero answer is no price");
+        assert_eq!(prices.get("BTC"), None, "no round, no price");
+        // Fiat feeds are rates, never a coin's price.
+        rounds.insert("EUR", round(115_000_000, now - 60));
+        assert_eq!(prices_from(&rounds, now).get("EUR"), None);
+    }
+
+    /// The slot's feed is the price's only source: a slot naming none (a
+    /// token someone added, a coin with no feed) is unpriced, never `1`.
+    #[test]
+    fn a_slot_is_priced_by_its_feed_or_not_at_all() {
+        let prices: HashMap<String, f64> = [("ETH".to_owned(), 3_000.0)].into();
+        assert_eq!(price_of(Some("ETH"), &prices), Some(3_000.0));
+        assert_eq!(price_of(Some("USDC"), &prices), None);
+        assert_eq!(price_of(None, &prices), None);
+        // The core picks the feed: POL's coin is priced by MATIC / USD, Arc's
+        // USDC by USDC / USD, Tempo's USD by nothing.
+        let plan_feed =
+            |chain_id: u32| price_feeds::token_feed(chain_id, None).map(|feed| feed.asset);
+        assert_eq!(plan_feed(137), Some("POL"));
+        assert_eq!(plan_feed(1), Some("ETH"));
     }
 
     /// The live batch.
@@ -188,7 +218,7 @@ mod tests {
             invalidate();
             let prices = prices();
             for (symbol, usd) in &prices {
-                println!("  {symbol} = ${usd:.2}");
+                println!("  {symbol} = ${usd:.4}");
             }
             let eth = prices
                 .get("ETH")
@@ -200,11 +230,13 @@ mod tests {
                 eth > 100.0 && eth < 100_000.0,
                 "implausible ETH price {eth}"
             );
-            let dai = prices
-                .get("DAI")
+            let usdc = prices
+                .get("USDC")
                 .copied()
-                .unwrap_or_else(|| unreachable!("no DAI feed"));
-            assert!(dai > 0.9 && dai < 1.1, "DAI is pegged; got {dai}");
+                .unwrap_or_else(|| unreachable!("no USDC feed"));
+            assert!(usdc > 0.9 && usdc < 1.1, "USDC is pegged; got {usdc}");
+            let eur = display_rate("EUR").unwrap_or_else(|| unreachable!("no EUR rate"));
+            assert!(eur > 0.5 && eur < 2.0, "implausible EUR rate {eur}");
         });
     }
 }

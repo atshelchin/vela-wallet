@@ -39,7 +39,6 @@ pub mod browsers;
 pub mod bug_report;
 pub mod camera;
 pub mod chain;
-pub mod chain_tokens;
 pub mod chainlink;
 pub mod clear_signing;
 pub mod custom_tokens;

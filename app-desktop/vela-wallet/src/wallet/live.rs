@@ -1420,7 +1420,6 @@ mod tests {
             value: value.to_owned(),
             symbol: symbol.to_owned(),
             decimals: 6,
-            logo_urls: None,
             chain_id: 100,
             timestamp: 1_756_000_000.0,
             day_start_ms: 0.0,
@@ -1630,7 +1629,6 @@ mod tests {
             value: "0x38d7ea4c68000".to_owned(),
             symbol: "xDAI".to_owned(),
             decimals: 18,
-            logo_urls: None,
             chain_id: 100,
             timestamp: 1_756_000_000.0,
             day_start_ms: 0.0,
@@ -4365,7 +4363,6 @@ mod tests {
     #[ignore = "reads every chain for a real address"]
     fn the_fetch_reports_money_before_it_settles() {
         crate::executor::storage::tests::with_temp_state("hero-stream", || {
-            crate::executor::chain_tokens::invalidate();
             crate::executor::chainlink::invalidate();
             const GOLDEN: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
             let (per_report, settled) = settle_reporting(GOLDEN);
@@ -4400,7 +4397,6 @@ mod tests {
     #[ignore = "reads every chain for a real address"]
     fn the_hero_shows_the_golden_safes_own_money() {
         crate::executor::storage::tests::with_temp_state("hero-live", || {
-            crate::executor::chain_tokens::invalidate();
             crate::executor::chainlink::invalidate();
             const GOLDEN: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
             let view = settle(GOLDEN);
@@ -4527,7 +4523,6 @@ pub fn asset_rows(
                     token.chain_id,
                     &token.symbol,
                     token.token_address.as_deref(),
-                    &[],
                 ),
                 ticker: SharedString::from(token.symbol.clone()),
                 chain: SharedString::from(crate::executor::custom_tokens::network_name(
@@ -4795,7 +4790,6 @@ pub fn asset_detail(
             token.chain_id,
             &token.symbol,
             token.token_address.as_deref(),
-            &[],
         ),
         ticker: SharedString::from(token.symbol.clone()),
         badge: badge(token.chain_id),
@@ -5114,7 +5108,7 @@ pub(crate) fn activity_row(item: &FeedItem, s: &WalletStrings, hidden: bool) -> 
         // The chain this happened on, drawn as its logo where the endpoint has
         // one (§8.3; issue 201): the badge used to be a colour, and a colour
         // is not a network anyone can name.
-        badge_logo: crate::marks::chain_logo_url(item.chain_id),
+        badge_logo: crate::marks::chain_logo(item.chain_id),
         amount,
         unit,
         positive: incoming,
@@ -5167,11 +5161,6 @@ pub(crate) fn subtitle_text(lines: &[FeedLine], s: &WalletStrings) -> SharedStri
             )),
             FeedLine::Site { site } => Some(site.clone()),
             FeedLine::Network { chain_id } => Some(crate::flows::live::chain_name(*chain_id)),
-            // A contact's rows have no day headers: the day is on the line,
-            // worded as the history's headers word it.
-            FeedLine::Day { day_start_ms } => Some(
-                crate::flows::live::day_word(*day_start_ms, &s.today, &s.yesterday).to_string(),
-            ),
         })
         .collect();
     SharedString::from(parts.join(" · "))
@@ -5443,19 +5432,17 @@ pub(crate) fn amount_text(item: &FeedItem, incoming: bool) -> SharedString {
     ))
 }
 
-/// `0x1234…abcd`. Counted in characters, never bytes: what reaches here is
-/// not always an address a wallet wrote — a dApp record's recipient, a
-/// clear-signing field — and cutting text like `日本語日本語` at byte 6
-/// panics, which took the desktop down on every launch while the row stayed
-/// on the disk (083 H2 review). An address is ASCII, so it reads as before.
+/// An address in the core's one short form (r11-6: `0x88cCA0…266894`, 6+6,
+/// EIP-55, on every platform — `vela_core::primitives::short_address`).
+/// What reaches here is not always an address — a hash, a dApp record's
+/// recipient, a clear-signing field — and anything else keeps this column's
+/// own cut (`0x9f2c…6e7f`, which the detail's hash row is sized for),
+/// counted in characters, never bytes: cutting `日本語日本語` at byte 6
+/// panicked, which took the desktop down on every launch while the row
+/// stayed on the disk (083 H2 review).
 pub(crate) fn shorten_address(address: &str) -> String {
-    // r11-6: an address is said in the core's one short form (6+6, EIP-55)
-    // on every platform; anything else keeps the character cut below.
-    let hex = address
-        .strip_prefix("0x")
-        .or_else(|| address.strip_prefix("0X"));
-    if hex.is_some_and(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())) {
-        return vela_core::multisig_rules::names::short_address(address);
+    if vela_core::primitives::is_address(address) {
+        return vela_core::primitives::short_address(address);
     }
     let count = address.chars().count();
     if count <= 14 {

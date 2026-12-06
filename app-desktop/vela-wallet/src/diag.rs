@@ -74,11 +74,11 @@ fn line(
 
 /// The host of `url`, and the port when it names one — never the scheme, the
 /// userinfo, the path, the query or the fragment. The core's rule
-/// (`browser_load::host_of`), so a log line and the failure panel name a host
+/// (`net_health::host_of`), so a log line and the failure panel name a host
 /// the same way.
 #[must_use]
 pub fn host_of(url: &str) -> String {
-    vela_core::app::browser_load::host_of(url)
+    vela_core::app::net_health::host_of(url)
 }
 
 /// A hash as a log line carries it: `0x` and the first ten hex digits — enough

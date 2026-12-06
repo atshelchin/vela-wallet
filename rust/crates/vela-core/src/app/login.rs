@@ -7,7 +7,13 @@
 //!                                                                           ▼
 //!                            authenticate (one assertion) ─► load accounts ─┬─ credential known here ─► enter
 //!                                                                           │
-//!                       no address yet ─► AwaitingAddress ─AddressEntered───┤
+//!   no address yet ─► Gnosis registry BY KEY (D6, no address): a unit with P │
+//!   whose members derive the address its metadata names?                     │
+//!     ├─ exactly one ─► that address ───────────────────────────────────────┤
+//!     ├─ several ─► ChoosingWallet (name + address each) ─WalletChosen──────┤
+//!     ├─ none ─► AwaitingAddress ─AddressEntered────────────────────────────┤
+//!     └─ unanswered ─► "can't read the chain" ─┬─ Try again ─► ask again     │
+//!                                              └─ Enter the address instead ─► AwaitingAddress
 //!                                                                           ▼
 //!   read Ethereum: eth_getCode ─┬─ code ─► getOwners ─► configs ─► K, derive(K) == address?
 //!                               │            (safe_config)          └─ no: refuse "keys changed outside Vela"
@@ -15,8 +21,10 @@
 //!                               │                                  └─ no: refuse "not one of the wallet's keys"
 //!                               └─ no code ─► P ∈ candidates(assertion):
 //!                                   ├─ derive([P]) == address ─► one-key wallet, not active yet ─► save
+//!                                   ├─ the wallet the registry named by key ─► legacy wallet ─► save
 //!                                   ├─ Gnosis registry CONTRACT: a unit with P whose metadata names
 //!                                   │  the address and whose members derive it ─► legacy wallet ─► save
+//!                                   │  (not asked when the registry already answered "none" by key)
 //!                                   └─ neither ─► collect the wallet's passkeys (B14) ─┐
 //!   any read unanswered ─► "can't read the chain" ─Try again─► read again (same assertion)
 //!
@@ -44,6 +52,15 @@
 //! The local sign-in — a passkey this device already holds an account for —
 //! is unchanged: it enters at once, with no chain read.
 //!
+//! A wallet made before spec 111 needs no address on a new device, as it never
+//! did: its key is looked up in the registry contract and the wallet it founded
+//! is found by the key alone ([`legacy_by_key_step`]). Its address is then the
+//! derivation of its members — not a claim — and Ethereum is still read for it
+//! like any address (an active Safe's key set decides). A key that founded
+//! several wallets lists them (each one's recorded name and address) and the
+//! person picks; only a passkey the registry names no wallet for (a wallet
+//! made since) is asked for the address.
+//!
 //! **A multi-key wallet that is not active yet (spec 111 B14).** Ethereum holds
 //! no key set for it, so the only way to add it on a device that never held
 //! it, with no service, is to assemble it from its passkeys: the person uses
@@ -68,8 +85,8 @@ use super::{
     Account, AccountKey, Assertion, FailureKind, KeyMethod, PromptKind, SignInKey, SignInRefusal,
 };
 use crate::registry_chain::{
-    legacy_step, LegacyOutcome, LegacyStep, LegacyWallet, LookupAnswer, LookupOutcome,
-    LookupRequest,
+    legacy_by_key_step, legacy_step, FoundWallet, LegacyByKeyOutcome, LegacyByKeyStep,
+    LegacyOutcome, LegacyStep, LegacyWallet, LookupAnswer, LookupOutcome, LookupRequest,
 };
 use crate::safe_config::{key_set_step, normalized_key, KeySetOutcome, KeySetRefusal, KeySetStep};
 use crate::webauthn;
@@ -112,6 +129,10 @@ pub enum Event {
     /// ([`LoginView::needs_address`]). The signature already made is used:
     /// no new prompt.
     AddressEntered { address: String },
+    /// The wallet the person picked, by its address, when the signing key
+    /// founded several in the legacy registry ([`LoginView::choosing_wallet`]).
+    /// Anything not on that list is ignored.
+    WalletChosen { address: String },
     /// Back out of the address question (or any wait): nothing is saved.
     Cancel,
     /// Spec 111 B14, while collecting a not-yet-active wallet's passkeys
@@ -149,6 +170,9 @@ pub enum Stage {
     /// A passkey this device has no account for signed; waiting for the
     /// wallet's address.
     AwaitingAddress,
+    /// The signing key founded several wallets in the legacy registry:
+    /// waiting for the person to pick one (D6).
+    ChoosingWallet,
     /// Reading the chain (one request at a time).
     Reading,
     /// A read went unanswered: waiting for "Try again" or "Cancel".
@@ -167,6 +191,9 @@ enum Walk {
     KeySet,
     /// The legacy registry on Gnosis (`registry_chain::legacy_step`).
     Legacy,
+    /// The legacy registry on Gnosis, by the signing key alone — no address
+    /// yet (`registry_chain::legacy_by_key_step`).
+    ByKey,
 }
 
 /// What the chain said about the address.
@@ -204,6 +231,19 @@ pub struct Model {
     /// What Ethereum said about it, once read.
     chain: Option<Chain>,
     walk: Walk,
+    /// The registry was asked which wallets the signing key founded
+    /// ([`Walk::ByKey`]) and answered — or the person chose to enter the
+    /// address instead of waiting for it.
+    by_key_done: bool,
+    /// The registry answered by key: no wallet of this signature. The same
+    /// question by address could only repeat it, so it is not asked again.
+    registry_none: bool,
+    /// The wallets the registry named for the signing key, while the person
+    /// picks one ([`Stage::ChoosingWallet`]).
+    choices: Vec<FoundWallet>,
+    /// The wallet it named, by its derived address — saved as it is recorded
+    /// when Ethereum holds no Safe there.
+    by_key: Option<(String, LegacyWallet)>,
     /// The current walk's transcript, and the requests still to make.
     answers: Vec<LookupAnswer>,
     asking: Vec<LookupRequest>,
@@ -238,11 +278,33 @@ pub struct LoginView {
     pub needs_address: bool,
     /// Reading the wallet's keys from the chain (the screen may say so).
     pub reading_chain: bool,
+    /// The read in flight is the legacy registry's on Gnosis (D6), not
+    /// Ethereum's: the screen says "Reading the wallet setup…", never "from
+    /// Ethereum". Only with `reading_chain`.
+    pub reading_registry: bool,
+    /// D6: the signing key founded several wallets in the legacy registry —
+    /// the screen lists them to pick from ([`Event::WalletChosen`], or
+    /// [`Event::Cancel`]). `None` otherwise.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub choosing_wallet: Option<Vec<WalletChoice>>,
     /// Spec 111 B14: collecting the passkeys of a wallet not yet active on
     /// Ethereum ([`Event::AddWalletKey`], [`Event::StopCollecting`],
     /// [`Event::Cancel`]). `None` outside a collection.
     #[cfg_attr(feature = "bindings", ts(optional = nullable))]
     pub collecting_keys: Option<KeyCollectionView>,
+}
+
+/// One wallet to pick from ([`LoginView::choosing_wallet`]).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct WalletChoice {
+    /// The wallet's name as the registry recorded it (the signing passkey's
+    /// own when it recorded none).
+    pub name: String,
+    /// Its address, EIP-55 — what [`Event::WalletChosen`] sends back.
+    pub address: String,
+    /// The address as a list shows it ([`crate::primitives::short_address`]).
+    pub short_address: String,
 }
 
 /// B14: where a key collection stands.
@@ -295,6 +357,25 @@ impl App for Login {
                     ),
                 }
             }
+            Event::WalletChosen { address } => {
+                if model.stage != Stage::ChoosingWallet {
+                    return Command::done();
+                }
+                let Some(index) = model
+                    .choices
+                    .iter()
+                    .position(|c| c.address.eq_ignore_ascii_case(address.trim()))
+                else {
+                    return Command::done();
+                };
+                let chosen = model.choices.swap_remove(index);
+                model.choices = Vec::new();
+                model.address = Some(chosen.address.clone());
+                model.by_key = Some((chosen.address, chosen.wallet));
+                // Read Ethereum for it like any address: an active Safe's key
+                // set decides; with none, the recorded wallet is saved.
+                advance(model)
+            }
             Event::Cancel => {
                 if matches!(model.stage, Stage::Idle | Stage::Saving | Stage::Completing) {
                     return Command::done();
@@ -304,6 +385,7 @@ impl App for Login {
                     handle.abort();
                 }
                 model.collected = Vec::new();
+                model.choices = Vec::new();
                 model.stage = Stage::Idle;
                 render()
             }
@@ -346,10 +428,31 @@ impl App for Login {
         LoginView {
             busy: !matches!(
                 model.stage,
-                Stage::Idle | Stage::AwaitingAddress | Stage::CollectingKeys
+                Stage::Idle
+                    | Stage::AwaitingAddress
+                    | Stage::ChoosingWallet
+                    | Stage::CollectingKeys
             ),
             needs_address: model.stage == Stage::AwaitingAddress,
             reading_chain: model.stage == Stage::Reading,
+            reading_registry: model.stage == Stage::Reading
+                && matches!(model.walk, Walk::Legacy | Walk::ByKey),
+            choosing_wallet: (model.stage == Stage::ChoosingWallet).then(|| {
+                let assertion = model.assertion.as_ref();
+                model
+                    .choices
+                    .iter()
+                    .map(|c| WalletChoice {
+                        name: assertion.map_or_else(
+                            || FALLBACK_ACCOUNT_NAME.to_owned(),
+                            |a| legacy_wallet_name(a, &c.wallet),
+                        ),
+                        address: crate::primitives::checksum_address(&c.address)
+                            .unwrap_or_else(|_| c.address.clone()),
+                        short_address: crate::primitives::short_address(&c.address),
+                    })
+                    .collect()
+            }),
             collecting_keys: collecting.then(|| KeyCollectionView {
                 used: u32::try_from(model.collected.len()).unwrap_or(u32::MAX),
                 max: u32::try_from(crate::safe::MAX_MULTI_KEYS).unwrap_or(u32::MAX),
@@ -411,6 +514,10 @@ fn sign_in(
     model.address = address;
     model.chain = None;
     model.walk = Walk::KeySet;
+    model.by_key_done = false;
+    model.registry_none = false;
+    model.choices = Vec::new();
+    model.by_key = None;
     model.answers = Vec::new();
     model.asking = Vec::new();
     model.entering = None;
@@ -448,6 +555,11 @@ fn advance(model: &mut Model) -> Command<Effect, Event> {
         }
     }
     let Some(address) = model.address.clone() else {
+        // D6: a wallet made before spec 111 is found by its key, as it always
+        // was — the address is asked only when the registry names none.
+        if !model.by_key_done {
+            return begin_walk(model, Walk::ByKey);
+        }
         model.stage = Stage::AwaitingAddress;
         return render();
     };
@@ -461,6 +573,15 @@ fn advance(model: &mut Model) -> Command<Effect, Event> {
             ),
         },
         Some(Chain::NotDeployed) => {
+            // The wallet the registry named by key: saved as it is recorded.
+            if let Some((_, wallet)) = model
+                .by_key
+                .clone()
+                .filter(|(found, _)| found.eq_ignore_ascii_case(&address))
+            {
+                let account = legacy_account(model, &assertion, &wallet, &address);
+                return begin_save(model, account);
+            }
             let candidates = candidates_of(&assertion);
             // One key: its own Safe is the address.
             if let Some(key) = candidates.iter().find(|candidate| {
@@ -468,6 +589,11 @@ fn advance(model: &mut Model) -> Command<Effect, Event> {
             }) {
                 let account = single_key_account(model, &assertion, key, &address);
                 return begin_save(model, account);
+            }
+            // The registry already answered for this signature, by key: it
+            // holds no wallet of it, at this address or any.
+            if model.registry_none {
+                return begin_collecting(model);
             }
             // A wallet made before spec 111: the registry contract, read-only.
             begin_walk(model, Walk::Legacy)
@@ -549,6 +675,15 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
             } else {
                 ask_next(model)
             }
+        }
+        // D6: the registry did not answer by key, and the person goes on to
+        // the address question instead of waiting for it.
+        (Stage::AwaitingRetry, ShellResult::PromptAlternative) if model.walk == Walk::ByKey => {
+            model.by_key_done = true;
+            model.walk = Walk::KeySet;
+            model.answers = Vec::new();
+            model.stage = Stage::AwaitingAddress;
+            render()
         }
         (Stage::AwaitingRetry, ShellResult::PromptAnswered { accepted }) => {
             if accepted {
@@ -648,6 +783,9 @@ fn begin_walk(model: &mut Model, walk: Walk) -> Command<Effect, Event> {
 
 /// Ask the current walk what it needs next, or act on its verdict.
 fn step_walk(model: &mut Model) -> Command<Effect, Event> {
+    if model.walk == Walk::ByKey {
+        return step_by_key(model);
+    }
     let Some(address) = model.address.clone() else {
         return Command::done();
     };
@@ -701,6 +839,48 @@ fn step_walk(model: &mut Model) -> Command<Effect, Event> {
                 },
             }
         }
+        Walk::ByKey => step_by_key(model),
+    }
+}
+
+/// D6 without an address: which wallets did the signing key found?
+fn step_by_key(model: &mut Model) -> Command<Effect, Event> {
+    let candidates = model
+        .assertion
+        .as_ref()
+        .map(candidates_of)
+        .unwrap_or_default();
+    match legacy_by_key_step(&candidates, &model.answers) {
+        LegacyByKeyStep::Ask { requests } => {
+            model.asking = requests;
+            ask_next(model)
+        }
+        LegacyByKeyStep::Done { outcome } => match outcome {
+            LegacyByKeyOutcome::Found { address, wallet } => {
+                model.by_key_done = true;
+                model.address = Some(address.clone());
+                model.by_key = Some((address, wallet));
+                // Read Ethereum for it like any address: an active Safe's key
+                // set decides; with none, the recorded wallet is saved.
+                advance(model)
+            }
+            // Several: the person picks one, by its name and address.
+            LegacyByKeyOutcome::Several { wallets } => {
+                model.by_key_done = true;
+                model.asking = Vec::new();
+                model.choices = wallets;
+                model.stage = Stage::ChoosingWallet;
+                render()
+            }
+            // None: a wallet made since spec 111 — its address leads to
+            // Ethereum.
+            LegacyByKeyOutcome::NotFound => {
+                model.by_key_done = true;
+                model.registry_none = true;
+                advance(model)
+            }
+            LegacyByKeyOutcome::Unreadable => chain_unreachable(model),
+        },
     }
 }
 
@@ -728,7 +908,9 @@ fn chain_unreachable(model: &mut Model) -> Command<Effect, Event> {
     request(
         model,
         ShellOperation::Prompt {
-            kind: PromptKind::ChainUnreachable,
+            kind: PromptKind::ChainUnreachable {
+                address_instead: model.walk == Walk::ByKey,
+            },
             confirmable: true,
         },
     )
@@ -895,6 +1077,27 @@ fn single_key_account(model: &Model, assertion: &Assertion, key: &str, address: 
 }
 
 /// A wallet the legacy registry recorded (made before spec 111).
+/// A legacy unit's name for key `index`, as the owner wrote it, when valid.
+fn recorded_name(wallet: &LegacyWallet, index: usize) -> Option<String> {
+    wallet
+        .key_names
+        .get(index)
+        .map(|n| n.trim().to_owned())
+        .filter(|n| super::valid_display_name(n))
+}
+
+/// A legacy wallet's name: the one the owner wrote into the registry is its
+/// name on every device; the signing passkey's own handle only when the
+/// registry holds none.
+fn legacy_wallet_name(assertion: &Assertion, wallet: &LegacyWallet) -> String {
+    let signing = wallet
+        .keys
+        .iter()
+        .position(|key| *key == wallet.signing_key)
+        .unwrap_or(0);
+    recorded_name(wallet, 0).unwrap_or_else(|| names_of(assertion, signing == 0).0)
+}
+
 fn legacy_account(
     model: &Model,
     assertion: &Assertion,
@@ -906,17 +1109,9 @@ fn legacy_account(
         .iter()
         .position(|key| *key == wallet.signing_key)
         .unwrap_or(0);
-    let (handle_name, own_label) = names_of(assertion, signing == 0);
-    // The name the owner wrote into the registry is the wallet's name on every
-    // device; the passkey's own handle only when the registry holds none.
-    let recorded = |index: usize| {
-        wallet
-            .key_names
-            .get(index)
-            .map(|n| n.trim().to_owned())
-            .filter(|n| super::valid_display_name(n))
-    };
-    let wallet_name = recorded(0).unwrap_or(handle_name);
+    let (_, own_label) = names_of(assertion, signing == 0);
+    let recorded = |index: usize| recorded_name(wallet, index);
+    let wallet_name = legacy_wallet_name(assertion, wallet);
     let rows = wallet
         .keys
         .iter()

@@ -261,6 +261,10 @@ pub enum ShellResult {
     PromptAnswered {
         accepted: bool,
     },
+    /// The person chose a prompt's secondary action — for
+    /// [`super::PromptKind::ChainUnreachable`] with `address_instead`, "Enter
+    /// the address instead".
+    PromptAlternative,
     OnboardingCompleted,
 }
 

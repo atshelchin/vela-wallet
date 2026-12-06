@@ -13,6 +13,10 @@
 //! who are unit N's members?         getUnit(N)  + getGroupMembers(N, 0, 7, founding order)
 //! ```
 //!
+//! Two walks ask them: [`legacy_by_key_step`] — which wallets did the key that
+//! just signed found, with no address (how such a wallet was always found on
+//! a new device) — and [`legacy_step`] — is there one at this address.
+//!
 //! Every answer is decoded here; the address a unit is believed to make is
 //! always re-derived from its members by the reader, never taken from the
 //! unit's metadata alone.
@@ -384,13 +388,119 @@ fn eth_call_to(id: String, call: &ChainCall) -> LookupRequest {
 /// metadata alone is never believed.
 #[must_use]
 pub fn legacy_step(address: &str, candidates: &[String], answers: &[LookupAnswer]) -> LegacyStep {
-    use crate::safe_config::{founding_order, normalized_key};
     let address_lower = address.trim().to_ascii_lowercase();
     if !is_address(&address_lower) {
         return LegacyStep::Done {
             outcome: LegacyOutcome::NotFound,
         };
     }
+    match walk_units(candidates, answers, Some(&address_lower)) {
+        Walked::Ask(requests) => LegacyStep::Ask { requests },
+        Walked::Done {
+            mut wallets,
+            unread,
+        } => LegacyStep::Done {
+            outcome: if wallets.is_empty() {
+                if unread {
+                    LegacyOutcome::Unreadable
+                } else {
+                    LegacyOutcome::NotFound
+                }
+            } else {
+                LegacyOutcome::Found {
+                    wallet: wallets.remove(0).1,
+                }
+            },
+        },
+    }
+}
+
+/// What [`legacy_by_key_step`] concluded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LegacyByKeyOutcome {
+    /// Exactly one wallet the signing key founded: its address (lowercase, as
+    /// derived from its members) and its founding set.
+    Found {
+        address: String,
+        wallet: LegacyWallet,
+    },
+    /// The key founded more than one wallet: which one is the person's to
+    /// say (the sign-in lists them by name and address). Newest unit first.
+    Several { wallets: Vec<FoundWallet> },
+    /// The registry answered every question and holds no wallet of these keys.
+    NotFound,
+    /// A question went unanswered: nothing is concluded — not even "none",
+    /// since the unanswered unit may be the wallet.
+    Unreadable,
+}
+
+/// One of several wallets [`legacy_by_key_step`] found: its address
+/// (lowercase, as derived from its members) and its founding set.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundWallet {
+    pub address: String,
+    pub wallet: LegacyWallet,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LegacyByKeyStep {
+    Ask { requests: Vec<LookupRequest> },
+    Done { outcome: LegacyByKeyOutcome },
+}
+
+/// Which legacy wallets did one of `candidates` found — with NO address given?
+/// How a wallet made before spec 111 was found on a new device: the passkey's
+/// signature yields its key, the key names its units, and each unit names its
+/// members (D6: the Gnosis registry contract, read-only).
+///
+/// A unit is a wallet only when one of its members IS a candidate and its
+/// members derive the address its metadata names (`founding_order`): the
+/// address is then the derivation, not the metadata's claim. A unit whose
+/// metadata names no address, or whose members derive another, is nobody's.
+#[must_use]
+pub fn legacy_by_key_step(candidates: &[String], answers: &[LookupAnswer]) -> LegacyByKeyStep {
+    match walk_units(candidates, answers, None) {
+        Walked::Ask(requests) => LegacyByKeyStep::Ask { requests },
+        Walked::Done {
+            mut wallets,
+            unread,
+        } => LegacyByKeyStep::Done {
+            outcome: if unread {
+                LegacyByKeyOutcome::Unreadable
+            } else if wallets.len() > 1 {
+                LegacyByKeyOutcome::Several {
+                    wallets: wallets
+                        .into_iter()
+                        .map(|(address, wallet)| FoundWallet { address, wallet })
+                        .collect(),
+                }
+            } else if let Some((address, wallet)) = wallets.pop() {
+                LegacyByKeyOutcome::Found { address, wallet }
+            } else {
+                LegacyByKeyOutcome::NotFound
+            },
+        },
+    }
+}
+
+/// Where a walk over the registry stands.
+enum Walked {
+    Ask(Vec<LookupRequest>),
+    /// Every self-consistent wallet of the candidates (lowercase address,
+    /// wallet), unit order, one per address; `unread`: some answer was not the
+    /// contract's.
+    Done {
+        wallets: Vec<(String, LegacyWallet)>,
+        unread: bool,
+    },
+}
+
+/// The registry walk both questions share: the candidates' units, then each
+/// unit's metadata and members. `address`: only units about it (lowercase).
+fn walk_units(candidates: &[String], answers: &[LookupAnswer], address: Option<&str>) -> Walked {
+    use crate::safe_config::normalized_key;
     let answer = |id: &str| answers.iter().find(|a| a.id == id);
     let candidates: Vec<String> = candidates.iter().map(|c| normalized_key(c)).collect();
 
@@ -431,11 +541,11 @@ pub fn legacy_step(address: &str, candidates: &[String], answers: &[LookupAnswer
         }
     }
     if !asks.is_empty() {
-        return LegacyStep::Ask { requests: asks };
+        return Walked::Ask(asks);
     }
 
     // 2. Each unit's metadata and members.
-    let mut found = None;
+    let mut wallets: Vec<(String, LegacyWallet)> = Vec::new();
     for unit_id in &units {
         let Some(calls) = unit_calls(*unit_id) else {
             continue;
@@ -457,81 +567,84 @@ pub fn legacy_step(address: &str, candidates: &[String], answers: &[LookupAnswer
             unread = true;
             continue;
         };
-        if found.is_some() {
-            continue;
+        if let Some((found_at, wallet)) = wallet_of_unit(&body, &candidates, address) {
+            if !wallets.iter().any(|(known, _)| *known == found_at) {
+                wallets.push((found_at, wallet));
+            }
         }
-        let Ok(metadata) =
-            RegistryMetadata::decode_hex(body["unit"]["metadata"].as_str().unwrap_or_default())
-        else {
-            continue;
-        };
-        if metadata.address.to_ascii_lowercase() != address_lower {
-            continue;
-        }
-        let items = body["members"]["items"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        let members: Vec<(String, String)> = items
+    }
+    if !asks.is_empty() {
+        return Walked::Ask(asks);
+    }
+    Walked::Done { wallets, unread }
+}
+
+/// The wallet one unit (`unit_json`'s body) records, when it is one: a member
+/// is a candidate, and the members derive the address the metadata names (and
+/// that address is `address`, when one is asked about).
+fn wallet_of_unit(
+    body: &serde_json::Value,
+    candidates: &[String],
+    address: Option<&str>,
+) -> Option<(String, LegacyWallet)> {
+    use crate::safe_config::{founding_order, normalized_key};
+    let metadata =
+        RegistryMetadata::decode_hex(body["unit"]["metadata"].as_str().unwrap_or_default()).ok()?;
+    let named = metadata.address.trim().to_ascii_lowercase();
+    if !is_address(&named) || address.is_some_and(|wanted| wanted != named) {
+        return None;
+    }
+    let items = body["members"]["items"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let members: Vec<(String, String)> = items
+        .iter()
+        .filter_map(|m| {
+            Some((
+                normalized_key(m["publicKey"].as_str()?),
+                m["credentialId"].as_str()?.to_owned(),
+            ))
+        })
+        .collect();
+    if members.len() != items.len() {
+        return None;
+    }
+    let signing_key = candidates
+        .iter()
+        .find(|c| members.iter().any(|(k, _)| k == *c))
+        .cloned()?;
+    let keys: Vec<String> = members.iter().map(|(k, _)| k.clone()).collect();
+    let ordered = founding_order(&keys, &named)?;
+    let credential_ids = ordered
+        .iter()
+        .filter_map(|k| members.iter().find(|(m, _)| m == k).map(|(_, c)| c.clone()))
+        .collect();
+    // The names follow the unit's own order; reordered only when the pin
+    // moved (an index that reordered members — never the contract).
+    let key_names = if ordered == keys {
+        metadata.key_names.clone()
+    } else {
+        ordered
             .iter()
-            .filter_map(|m| {
-                Some((
-                    normalized_key(m["publicKey"].as_str()?),
-                    m["credentialId"].as_str()?.to_owned(),
-                ))
+            .map(|k| {
+                keys.iter()
+                    .position(|m| m == k)
+                    .and_then(|i| metadata.key_names.get(i).cloned())
+                    .unwrap_or_default()
             })
-            .collect();
-        if members.len() != items.len() {
-            continue;
-        }
-        let Some(signing_key) = candidates
-            .iter()
-            .find(|c| members.iter().any(|(k, _)| k == *c))
-            .cloned()
-        else {
-            continue;
-        };
-        let keys: Vec<String> = members.iter().map(|(k, _)| k.clone()).collect();
-        let Some(ordered) = founding_order(&keys, &address_lower) else {
-            continue;
-        };
-        let credential_ids = ordered
-            .iter()
-            .filter_map(|k| members.iter().find(|(m, _)| m == k).map(|(_, c)| c.clone()))
-            .collect();
-        // The names follow the unit's own order; reordered only when the pin
-        // moved (an index that reordered members — never the contract).
-        let key_names = if ordered == keys {
-            metadata.key_names.clone()
-        } else {
-            ordered
-                .iter()
-                .map(|k| {
-                    keys.iter()
-                        .position(|m| m == k)
-                        .and_then(|i| metadata.key_names.get(i).cloned())
-                        .unwrap_or_default()
-                })
-                .collect()
-        };
-        found = Some(LegacyWallet {
+            .collect()
+    };
+    Some((
+        named,
+        LegacyWallet {
             keys: ordered,
             credential_ids,
             key_names,
             created_at_iso: metadata.created_at_iso.clone(),
             signing_key,
-        });
-    }
-    if !asks.is_empty() {
-        return LegacyStep::Ask { requests: asks };
-    }
-    LegacyStep::Done {
-        outcome: match found {
-            Some(wallet) => LegacyOutcome::Found { wallet },
-            None if unread => LegacyOutcome::Unreadable,
-            None => LegacyOutcome::NotFound,
         },
-    }
+    ))
 }
 
 #[cfg(test)]

@@ -53,6 +53,8 @@ struct Chain {
     down: bool,
     /// Every read the machine made, in order.
     log: Vec<(u32, ChainRead)>,
+    /// The legacy registry: the units each key founded, oldest first.
+    groups: HashMap<String, Vec<u64>>,
 }
 
 fn ok(result: impl Into<String>) -> ChainAnswer {
@@ -146,8 +148,30 @@ impl Chain {
     /// founding order, their credential ids, `names` in its metadata.
     fn put_legacy(&mut self, keys: &[String], credential_ids: &[&str], names: &[&str]) -> String {
         let address = support::address_of_keys(keys);
-        let unit_id = 7u64;
+        self.put_legacy_unit(7, keys, credential_ids, names, &address);
+        address
+    }
+
+    /// Unit `unit_id` of the Gnosis registry: `keys` in founding order, and
+    /// metadata naming `named` (honestly, their derivation — or not).
+    fn put_legacy_unit(
+        &mut self,
+        unit_id: u64,
+        keys: &[String],
+        credential_ids: &[&str],
+        names: &[&str],
+        named: &str,
+    ) {
         for key in keys {
+            let units = self.groups.entry(key.clone()).or_default();
+            units.push(unit_id);
+            // Newest first, as `getGroupsOfKey(…, true)` lists them.
+            let newest_first: Vec<DynSolValue> = units
+                .iter()
+                .rev()
+                .map(|id| DynSolValue::Uint(U256::from(*id), 256))
+                .collect();
+            let total = newest_first.len();
             let calls = registry_chain::key_status_calls(key).expect("calls");
             self.set_call(
                 REGISTRY_CHAIN,
@@ -160,14 +184,14 @@ impl Chain {
                 &calls[1].to,
                 &calls[1].data,
                 ok(abi(vec![
-                    DynSolValue::Uint(U256::from(1), 256),
-                    DynSolValue::Array(vec![DynSolValue::Uint(U256::from(unit_id), 256)]),
+                    DynSolValue::Uint(U256::from(total), 256),
+                    DynSolValue::Array(newest_first),
                 ])),
             );
         }
         let metadata = serde_json::json!({
             "version": 1,
-            "address": address,
+            "address": named,
             "wallet_version": "safe-1.4.1",
             "key_names": names,
             "created_at_iso": "2025-01-02T00:00:00Z",
@@ -214,7 +238,6 @@ impl Chain {
                 DynSolValue::Array(entries),
             ])),
         );
-        address
     }
 
     fn passkey_reads(&self) -> usize {
@@ -322,15 +345,25 @@ fn address_first(
     drive(sut, chain, next)
 }
 
-/// Passkey first, no account here: the machine waits for the address.
-fn passkey_first(sut: &mut Sut, assertion: Assertion) {
+/// Passkey first, no account here, and no wallet of this key in the legacy
+/// registry (asked by key, on Gnosis only): the machine waits for the address.
+fn passkey_first(sut: &mut Sut, chain: &mut Chain, assertion: Assertion) {
     let next = sign_in(sut, KeyMethod::Platform, None);
     assert!(matches!(next.as_slice(), [op] if is_passkey_prompt(op)));
     let next = authenticate(sut, assertion);
     assert_eq!(next, vec![ShellOperation::LoadAccounts]);
+    let before = chain.log.len();
     let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let next = drive(sut, chain, next);
     assert!(next.is_empty(), "nothing asked while waiting: {next:?}");
     assert!(sut.view().needs_address);
+    assert!(
+        chain.log[before..]
+            .iter()
+            .all(|(id, read)| *id == REGISTRY_CHAIN
+                && matches!(read, ChainRead::Call { to, .. } if to.eq_ignore_ascii_case(REGISTRY))),
+        "only the registry, by key, before the address is asked"
+    );
 }
 
 fn saved(next: &[ShellOperation]) -> Account {
@@ -632,6 +665,7 @@ fn a_wallet_already_held_is_entered_not_saved_again() {
     let next = sut.resolve(ShellResult::AccountsLoaded {
         accounts: vec![held.clone()],
     });
+    let next = drive(&mut sut, &mut chain, next);
     assert!(next.is_empty());
     let next = sut.dispatch(Event::AddressEntered {
         address: address.clone(),
@@ -748,6 +782,33 @@ fn another(sut: &mut Sut, assertion: Assertion) -> Vec<ShellOperation> {
     );
     assert!(sut.view().busy);
     authenticate(sut, assertion)
+}
+
+/// Sign in first (no address): the registry, asked by key, holds nothing of
+/// this signature; the address then reads Ethereum (no Safe) and goes straight
+/// to the key collection — the registry is not asked the same thing again by
+/// address. Both passkeys then add the wallet.
+#[test]
+fn sign_in_first_a_wallet_not_yet_active_collects_without_asking_the_registry_twice() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Family"));
+    let before = chain.log.len();
+    let next = sut.dispatch(Event::AddressEntered {
+        address: address.clone(),
+    });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(next.is_empty(), "{next:?}");
+    assert!(
+        chain.log[before..].iter().all(|(id, _)| *id == 1),
+        "Ethereum only, after the address"
+    );
+    assert_eq!(sut.view().collecting_keys.map(|k| k.used), Some(1));
+    let account = saved(&another(&mut sut, signed(&b, CRED2, "Family · Phone")));
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.keys.len(), 2);
 }
 
 /// Two passkeys of a two-key wallet, key 0 first: saved with both, not active,
@@ -998,6 +1059,325 @@ fn the_collection_names_the_passkeys_used() {
 }
 
 // ---------------------------------------------------------------------------
+// D6 by key: a wallet made before spec 111 needs no address on a new device
+// ---------------------------------------------------------------------------
+
+/// Passkey first, nothing here: the key that signed names its wallet in the
+/// Gnosis registry, which is entered with no address asked — as it always was
+/// before spec 111. Its address is the members' derivation; Ethereum is read
+/// for it (no Safe), and it is saved as the registry recorded it.
+#[test]
+fn a_legacy_wallet_signs_in_by_its_key_alone() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let keys = vec![pk(&a), pk(&b)];
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&keys, &[CRED, CRED2], &["Family", "Phone"]);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&b, CRED2, "Family · Phone"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(!sut.view().needs_address, "no address asked");
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.name, "Family", "the registry's name");
+    assert_eq!(account.keys.len(), 2);
+    assert_eq!(account.keys[0].public_key_hex, keys[0]);
+    assert_eq!(account.keys[0].credential_id, CRED);
+    assert_eq!(account.keys[1].name, "Phone");
+    assert_eq!(account.keys[1].credential_id, CRED2);
+    assert_eq!(account.created_at_iso, "2025-01-02T00:00:00Z");
+    assert!(!account.activated);
+    // The registry by key first, then Ethereum for the address it derived.
+    let first_eth = chain.log.iter().position(|(id, _)| *id == 1);
+    assert!(chain.log[..first_eth.expect("Ethereum read")]
+        .iter()
+        .all(|(id, _)| *id == REGISTRY_CHAIN));
+    assert!(chain.log.iter().any(|(id, read)| *id == 1
+        && matches!(read, ChainRead::GetCode { address: at } if at.eq_ignore_ascii_case(&address))));
+}
+
+/// Found by key, but the wallet is ACTIVE on Ethereum: its key set there
+/// decides, as for any address.
+#[test]
+fn a_legacy_wallet_found_by_key_that_is_active_follows_ethereum() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let keys = vec![pk(&a), pk(&b)];
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&keys, &[CRED, CRED2], &["Family", "Phone"]);
+    chain.put_safe_at(&address, &keys);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Family"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let account = saved(&drive(&mut sut, &mut chain, next));
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert!(account.activated);
+    assert_eq!(account.keys.len(), 2);
+}
+
+/// Found by key under a credential this device's record does not list: the
+/// record it holds for that address is entered, never saved twice.
+#[test]
+fn a_legacy_wallet_found_by_key_and_held_here_is_entered() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&[pk(&a), pk(&b)], &[CRED, CRED2], &["Family", "Phone"]);
+    let held = support::account(CRED, "Mine", &address);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&b, CRED2, "Family · Phone"));
+    let next = sut.resolve(ShellResult::AccountsLoaded {
+        accounts: vec![held.clone()],
+    });
+    match drive(&mut sut, &mut chain, next).as_slice() {
+        [ShellOperation::CompleteOnboarding {
+            mode:
+                CompletionMode::SetWallet {
+                    accounts,
+                    active_index,
+                },
+        }] => {
+            assert_eq!(accounts.len(), 1);
+            assert_eq!(accounts[0].id, held.id);
+            assert_eq!(*active_index, 0);
+        }
+        other => panic!("expected the held wallet entered, got {other:?}"),
+    }
+}
+
+/// A key that founded two wallets: the person picks one from a list — each
+/// wallet's recorded name and short address — and types no address. The
+/// one picked is read on Ethereum like any address, then saved as recorded.
+#[test]
+fn a_key_in_two_legacy_wallets_offers_a_pick() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let solo = support::address_of_keys(&[pk(&a)]);
+    chain.put_legacy_unit(3, &[pk(&a)], &[CRED], &["Solo"], &solo);
+    let pair = support::address_of_keys(&[pk(&a), pk(&b)]);
+    chain.put_legacy_unit(
+        9,
+        &[pk(&a), pk(&b)],
+        &[CRED, CRED2],
+        &["Pair", "Phone"],
+        &pair,
+    );
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Pair"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(
+        next.is_empty(),
+        "nothing asked while the person picks: {next:?}"
+    );
+    let view = sut.view();
+    assert!(!view.busy);
+    assert!(!view.needs_address, "no address typed");
+    let choices = view.choosing_wallet.expect("the wallets to pick from");
+    // Newest unit first, as the registry lists them.
+    let names: Vec<&str> = choices.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["Pair", "Solo"]);
+    assert!(choices[0].address.eq_ignore_ascii_case(&pair));
+    assert!(choices[1].address.eq_ignore_ascii_case(&solo));
+    assert_eq!(
+        choices[0].short_address,
+        vela_core::primitives::short_address(&pair)
+    );
+    assert!(
+        !chain.log.iter().any(|(id, _)| *id == 1),
+        "Ethereum is read for the one picked, not before"
+    );
+    // Something not on the list is ignored.
+    assert!(sut
+        .dispatch(Event::WalletChosen {
+            address: "0x1111111111111111111111111111111111111111".to_owned(),
+        })
+        .is_empty());
+    assert!(sut.view().choosing_wallet.is_some());
+    let next = sut.dispatch(Event::WalletChosen {
+        address: choices[0].address.clone(),
+    });
+    let account = saved(&drive(&mut sut, &mut chain, next));
+    assert!(account.address.eq_ignore_ascii_case(&pair));
+    assert_eq!(account.name, "Pair");
+    assert_eq!(account.keys.len(), 2);
+    assert!(chain.log.iter().any(|(id, read)| *id == 1
+        && matches!(read, ChainRead::GetCode { address: at } if at.eq_ignore_ascii_case(&pair))));
+}
+
+/// Cancel at the pick: nothing saved, idle.
+#[test]
+fn cancel_backs_out_of_the_wallet_pick() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let solo = support::address_of_keys(&[pk(&a)]);
+    chain.put_legacy_unit(3, &[pk(&a)], &[CRED], &["Solo"], &solo);
+    let pair = support::address_of_keys(&[pk(&a), pk(&b)]);
+    chain.put_legacy_unit(
+        9,
+        &[pk(&a), pk(&b)],
+        &[CRED, CRED2],
+        &["Pair", "Phone"],
+        &pair,
+    );
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Pair"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    drive(&mut sut, &mut chain, next);
+    assert!(sut.dispatch(Event::Cancel).is_empty());
+    assert!(sut.view().choosing_wallet.is_none());
+    assert!(!sut.view().busy);
+    assert!(sut
+        .dispatch(Event::WalletChosen { address: pair })
+        .is_empty());
+}
+
+/// The by-key read says "Reading the wallet setup…", not "from Ethereum": the
+/// view says which chain is being read.
+#[test]
+fn the_view_says_which_chain_is_read() {
+    let a = support::test_key(3);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Ann"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::ReadChain { chain_id, .. }] if *chain_id == REGISTRY_CHAIN
+    ));
+    let view = sut.view();
+    assert!(view.reading_chain && view.reading_registry);
+
+    let address = support::address_of_keys(&[pk(&a)]);
+    let mut sut = Sut::new();
+    let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::ReadChain { chain_id: 1, .. }]
+    ));
+    let view = sut.view();
+    assert!(view.reading_chain && !view.reading_registry);
+}
+
+/// A unit whose members do not derive the address its metadata names is
+/// nobody's: the metadata is never believed. The address is asked.
+#[test]
+fn a_registry_unit_that_does_not_make_its_address_is_ignored() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let elsewhere = "0x1111111111111111111111111111111111111111";
+    chain.put_legacy_unit(
+        5,
+        &[pk(&a), pk(&b)],
+        &[CRED, CRED2],
+        &["Liar", "x"],
+        elsewhere,
+    );
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
+    assert!(
+        !chain.log.iter().any(|(id, _)| *id == 1),
+        "no address believed"
+    );
+}
+
+/// The registry unreachable while asked by key is "can't read" — never a
+/// silent fall to the address question. Try again asks again, from the same
+/// signature.
+#[test]
+fn an_unreachable_registry_by_key_offers_to_read_again() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&[pk(&a), pk(&b)], &[CRED, CRED2], &["Family", "Phone"]);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Family"));
+    chain.down = true;
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let next = drive(&mut sut, &mut chain, next);
+    match next.as_slice() {
+        [ShellOperation::Prompt {
+            kind:
+                PromptKind::ChainUnreachable {
+                    address_instead: true,
+                },
+            confirmable: true,
+        }] => {}
+        other => panic!("expected the retry prompt, got {other:?}"),
+    }
+    assert!(!sut.view().needs_address);
+    chain.down = false;
+    let next = sut.resolve(ShellResult::PromptAnswered { accepted: true });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(!next.iter().any(is_passkey_prompt), "no second prompt");
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+
+    // Declined: nothing saved, idle.
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Family"));
+    chain.down = true;
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    drive(&mut sut, &mut chain, next);
+    assert!(sut
+        .resolve(ShellResult::PromptAnswered { accepted: false })
+        .is_empty());
+    assert!(!sut.view().busy);
+    assert!(!sut.view().needs_address);
+}
+
+/// The registry unreachable by key, and the person chooses "Enter the address
+/// instead": the address question, with the same signature; the registry is
+/// then asked by that address (its by-key answer never came).
+#[test]
+fn enter_the_address_instead_of_waiting_for_the_registry() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&[pk(&a), pk(&b)], &[CRED, CRED2], &["Family", "Phone"]);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Family"));
+    chain.down = true;
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    drive(&mut sut, &mut chain, next);
+    let next = sut.resolve(ShellResult::PromptAlternative);
+    assert!(next.is_empty(), "nothing asked while waiting: {next:?}");
+    assert!(sut.view().needs_address);
+    assert!(!sut.view().busy);
+    chain.down = false;
+    let next = sut.dispatch(Event::AddressEntered {
+        address: address.clone(),
+    });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(!next.iter().any(is_passkey_prompt), "no second prompt");
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.name, "Family");
+    assert_eq!(account.keys.len(), 2);
+}
+
+/// Any other prompt's alternative (an Ethereum read unanswered) changes
+/// nothing: it is not offered there.
+#[test]
+fn the_alternative_is_only_the_by_key_reads() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a)]);
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
+    chain.down = true;
+    let next = sut.dispatch(Event::AddressEntered { address });
+    drive(&mut sut, &mut chain, next);
+    assert!(sut.resolve(ShellResult::PromptAlternative).is_empty());
+    assert!(!sut.view().needs_address);
+    assert!(sut.view().busy, "still waiting for Try again or Cancel");
+}
+
+// ---------------------------------------------------------------------------
 // (7) Nobody answered
 // ---------------------------------------------------------------------------
 
@@ -1009,7 +1389,7 @@ fn an_unreachable_chain_offers_to_read_again_without_a_new_prompt() {
     let mut chain = Chain::default();
     let address = chain.put_safe(&[pk(&a)]);
     let mut sut = Sut::new();
-    passkey_first(&mut sut, signed(&a, CRED, "Ann"));
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
     chain.down = true;
     let next = sut.dispatch(Event::AddressEntered {
         address: address.clone(),
@@ -1017,7 +1397,10 @@ fn an_unreachable_chain_offers_to_read_again_without_a_new_prompt() {
     let next = drive(&mut sut, &mut chain, next);
     match next.as_slice() {
         [ShellOperation::Prompt {
-            kind: PromptKind::ChainUnreachable,
+            kind:
+                PromptKind::ChainUnreachable {
+                    address_instead: false,
+                },
             confirmable: true,
         }] => {}
         other => panic!("expected the retry prompt, got {other:?}"),
@@ -1032,7 +1415,7 @@ fn an_unreachable_chain_offers_to_read_again_without_a_new_prompt() {
 
     // Declined: nothing saved, idle.
     let mut sut = Sut::new();
-    passkey_first(&mut sut, signed(&a, CRED, "Ann"));
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
     chain.down = true;
     let next = sut.dispatch(Event::AddressEntered { address });
     drive(&mut sut, &mut chain, next);
@@ -1061,7 +1444,12 @@ fn an_unreachable_registry_is_not_a_refusal() {
         };
         next = sut.resolve(ShellResult::ChainAnswered { answer });
     }
-    assert_eq!(prompt(&next), PromptKind::ChainUnreachable);
+    assert_eq!(
+        prompt(&next),
+        PromptKind::ChainUnreachable {
+            address_instead: false
+        }
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1076,7 +1464,7 @@ fn a_new_passkey_asks_for_the_address_and_continues_with_the_same_signature() {
     let mut chain = Chain::default();
     let address = support::address_of_keys(&[pk(&a)]);
     let mut sut = Sut::new();
-    passkey_first(&mut sut, signed(&a, CRED, "Ann"));
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
     assert!(!sut.view().busy);
     // Not an address: said, and still waiting.
     let next = sut.dispatch(Event::AddressEntered {
@@ -1102,8 +1490,9 @@ fn a_new_passkey_asks_for_the_address_and_continues_with_the_same_signature() {
 #[test]
 fn cancel_backs_out_of_the_address_question() {
     let a = support::test_key(3);
+    let mut chain = Chain::default();
     let mut sut = Sut::new();
-    passkey_first(&mut sut, signed(&a, CRED, "Ann"));
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
     let next = sut.dispatch(Event::Cancel);
     assert!(next.is_empty());
     assert!(!sut.view().needs_address);
@@ -1646,8 +2035,18 @@ fn the_new_prompts_wire_shape() {
     .expect("serializes");
     assert!(wire.get("owner").is_none());
     assert_eq!(
-        serde_json::to_value(PromptKind::ChainUnreachable).expect("serializes"),
+        serde_json::to_value(PromptKind::ChainUnreachable {
+            address_instead: false
+        })
+        .expect("serializes"),
         serde_json::json!({ "type": "chain_unreachable" })
+    );
+    assert_eq!(
+        serde_json::to_value(PromptKind::ChainUnreachable {
+            address_instead: true
+        })
+        .expect("serializes"),
+        serde_json::json!({ "type": "chain_unreachable", "address_instead": true })
     );
     let op = ShellOperation::ReadChain {
         chain_id: 1,

@@ -1158,7 +1158,15 @@ pub enum PromptKind {
     /// (Ethereum, or the legacy registry on Gnosis): no RPC answered. Nothing
     /// was saved. Confirmable — "Try again" reads again, from the signature
     /// already made when there is one (no new passkey prompt); "Cancel" ends it.
-    ChainUnreachable,
+    ChainUnreachable {
+        /// The read was the legacy registry's, asked by the signing key alone
+        /// before any address (spec 111 D6): the sheet also offers "Enter the
+        /// address instead" ([`ShellResult::PromptAlternative`]), which goes on
+        /// to the address question. Omitted when `false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "bindings", ts(as = "Option<bool>", optional))]
+        address_instead: bool,
+    },
     /// Spec 111 (B11): sign-in refused, and why — the chain and the passkey
     /// are the proof, and one of them did not hold. Nothing was saved.
     /// `title_key` / `body_key` are the corpus keys the sheet says it in;

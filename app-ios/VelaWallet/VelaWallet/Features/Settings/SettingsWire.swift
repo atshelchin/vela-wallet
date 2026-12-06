@@ -177,15 +177,13 @@ enum NetWizardPhaseWire: String, Decodable {
     case idle, searching, suggested, resolving, checking, checked, error
 }
 
-struct NetChainIndexEntryWire: Decodable, Equatable {
+/// A wizard suggestion: one of Vela's own networks out of the person's
+/// lists (spec 111 B3 — the search is local, nothing is fetched).
+struct NetChainSuggestionWire: Decodable, Equatable {
     let chainId: Int
     let name: String
     let shortName: String
     let nativeCurrencySymbol: String
-    let hasLogo: Bool
-    /// One of Vela's own networks, out of the person's lists — the core put
-    /// it there, never the chain index ("show again", owner 2026-10-29).
-    var vela: Bool? = nil
 }
 
 struct NetChainInfoWire: Decodable, Equatable {
@@ -198,7 +196,6 @@ struct NetChainInfoWire: Decodable, Equatable {
     let rpcUrl: String
     let rpcUrls: [String]
     let explorerUrl: String
-    let logoUrl: String
     let isTestnet: Bool
 }
 
@@ -294,7 +291,7 @@ struct NetWizardViewWire: Decodable, Equatable {
     let phase: NetWizardPhaseWire
     let query: String
     let customRpc: String
-    let suggestions: [NetChainIndexEntryWire]
+    let suggestions: [NetChainSuggestionWire]
     let chainInfo: NetChainInfoWire?
     /// The check's result. Present in the `checked` phase — and, since PR 3
     /// (notes 5, 10), ALSO beside `phase: error` when the check itself raised
@@ -349,7 +346,7 @@ extension NetWizardViewWire {
             phase: try c.decode(NetWizardPhaseWire.self, forKey: .phase),
             query: try c.decode(String.self, forKey: .query),
             customRpc: try c.decode(String.self, forKey: .customRpc),
-            suggestions: try c.decode([NetChainIndexEntryWire].self, forKey: .suggestions),
+            suggestions: try c.decode([NetChainSuggestionWire].self, forKey: .suggestions),
             chainInfo: try c.decodeIfPresent(NetChainInfoWire.self, forKey: .chainInfo),
             compat: try c.decodeIfPresent(NetCompatibilityWire.self, forKey: .compat),
             error: try c.decodeIfPresent(NetWizardErrorWire.self, forKey: .error),
@@ -366,21 +363,12 @@ extension NetWizardViewWire {
 
 // MARK: - Endpoints
 
-/// The four service endpoints, spelled as the core's `NetEndpointField` —
-/// the same raw values go back out in `endpoint_edited` / `endpoint_blurred`.
+/// The service endpoints, spelled as the core's `NetEndpointField` — the same
+/// raw values go back out in `endpoint_edited` / `endpoint_blurred`. Spec 111
+/// left two: the chain-data, fiat-rate and multisig services are gone.
 enum NetEndpointFieldWire: String, Decodable, CaseIterable {
-    case ethereumData = "ethereum_data"
     case passkeyIndex = "passkey_index"
     case bundlerService = "bundler_service"
-    case fiatRates = "fiat_rates"
-    /// The multisig service — in the view only for a shell with multisig
-    /// accounts (`store_loaded.multisig_service`), which this one is not;
-    /// read so a view that carries it still decodes.
-    case genesisService = "genesis_service"
-
-    /// The fields this shell's view carries: never the multisig service (its
-    /// `store_loaded` says `multisig_service: false` — the core's rule).
-    static let withoutMultisig: [NetEndpointFieldWire] = allCases.filter { $0 != .genesisService }
 }
 
 struct NetEndpointViewWire: Decodable, Equatable {

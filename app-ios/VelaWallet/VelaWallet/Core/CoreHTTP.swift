@@ -34,12 +34,10 @@ enum CoreHTTP {
 
     /// Per-call budgets, matching web's `NET_TIMEOUTS`.
     enum Timeout {
-        /// ethereum-data chain info, token lists, the search index.
-        static let ethereumData: TimeInterval = 5
+        /// A REST read (the relay's, the bug report's).
+        static let rest: TimeInterval = 5
         /// Custom-network RPC validation probe.
         static let networkCheck: TimeInterval = 10
-        /// Fiat FX rates.
-        static let fiatRates: TimeInterval = 8
         /// Read-only JSON-RPC (eth_call / getBalance / getLogs) — fail over
         /// fast, because the pool has other endpoints to try.
         static let rpcRead: TimeInterval = 8
@@ -125,7 +123,7 @@ enum CoreHTTP {
     static func getREST(
         _ url: String,
         headers: [String: String] = [:],
-        timeout: TimeInterval = Timeout.ethereumData
+        timeout: TimeInterval = Timeout.rest
     ) async -> RestAnswer {
         guard var request = request(url, timeout: timeout) else { return .failed }
         for (name, value) in headers where !value.isEmpty {

@@ -505,14 +505,10 @@ enum I18nKeys {
 
             // Service endpoints.
         static let endpointsDescription = "settingsModals.endpoints.description"
-        static let endpointChainData = "settingsModals.endpoints.chainDataLabel"
-        static let endpointChainDataHint = "settingsModals.endpoints.chainDataHint"
         static let endpointPasskey = "settingsModals.endpoints.passkeyLabel"
         static let endpointPasskeyHint = "settingsModals.endpoints.passkeyHint"
         static let endpointRelay = "settingsModals.endpoints.bundlerLabel"
         static let endpointRelayHint = "settingsModals.endpoints.bundlerHint"
-        static let endpointFiat = "settingsModals.endpoints.fiatLabel"
-        static let endpointFiatHint = "settingsModals.endpoints.fiatHint"
         static let endpointsReset = "settingsModals.endpoints.resetToDefaults"
         static let endpointsResetTitle = "settingsModals.endpoints.resetTitle"
         static let endpointsResetBody = "settingsModals.endpoints.resetBody"

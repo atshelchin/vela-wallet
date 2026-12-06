@@ -3,7 +3,8 @@
 //  VelaWalletTests
 //
 //  Which logo a token or a network wears is the core's one rule now
-//  (`vela_core::app::remote_mark`). These replay the core's own vectors —
+//  (`vela_core::app::remote_mark`), and since spec 111 every logo ships in
+//  the app (`assets/logos`, the `Bundle logos` build phase). These replay the core's own vectors —
 //  `rust/crates/vela-core/tests/vectors/marks.json`, the file the core, the
 //  wasm, the Kotlin and Swift harnesses and every shell's tests read — through
 //  THIS shell's module (`Marks`) and the model the screens draw
@@ -53,48 +54,49 @@ struct MarksTests {
     private static func int(_ value: Any?) -> Int? { (value as? NSNumber)?.intValue }
     private static func string(_ value: Any?) -> String? { value as? String }
 
+    /// The core's bundle-relative path as the views take it: the bundled
+    /// file's URL, or nothing.
+    private static func bundled(_ asset: Any?) -> [String] {
+        Marks.bundled(asset as? String).map { [$0] } ?? []
+    }
+
     /// The suite is there, whole, and every case names a question this shell
     /// asks — a case for a function nobody replays is a case nobody checks.
     @Test func theCoresVectorsAreHereAndEveryOneIsAQuestionThisShellAsks() throws {
         let cases = try Self.cases()
-        #expect(cases.count >= 36, "the suite shipped with 36 hand-written cases")
-        let known: Set<String> = ["token_mark", "chain_mark", "chain_logo_url"]
+        #expect(cases.count >= 36, "the suite shipped with 38 cases")
+        let known: Set<String> = ["token_mark", "chain_mark", "chain_logo_asset"]
         for entry in cases {
             #expect(known.contains(entry.fn), "\(entry.name): no replay for `\(entry.fn)`")
         }
-        // All three questions are asked at least once.
         #expect(Set(cases.map(\.fn)) == known)
     }
 
     /// Every case, through `Marks` — the module every screen asks — field by
-    /// field, with an absent badge as `nil`.
+    /// field: the core's asset path, and the bundled file it resolves to.
     @Test func everyVectorAnswersTheSameThroughThisShellsModule() throws {
         for entry in try Self.cases() {
-            let endpoint = Self.string(entry.input["ethereum_data_url"]) ?? ""
             let chainId = Self.int(entry.input["chain_id"]) ?? -1
             switch entry.fn {
-            case "chain_logo_url":
-                let got = Marks.chainLogoURL(chainId, endpoint: endpoint)
-                #expect(got == Self.string(entry.expect["value"]), "\(entry.name)")
+            case "chain_logo_asset":
+                #expect([Marks.chainLogoURL(chainId)].compactMap { $0 } == Self.bundled(entry.expect["value"]),
+                        "\(entry.name)")
             case "token_mark", "chain_mark":
                 let mark = entry.fn == "token_mark"
                     ? Marks.token(
                         chainId: chainId,
                         symbol: Self.string(entry.input["symbol"]) ?? "",
-                        tokenAddress: Self.string(entry.input["token_address"]),
-                        named: entry.input["named"] as? [String] ?? [],
-                        endpoint: endpoint
+                        tokenAddress: Self.string(entry.input["token_address"])
                     )
                     : Marks.chain(
                         chainId: chainId,
-                        nativeSymbol: Self.string(entry.input["native_symbol"]) ?? "",
-                        endpoint: endpoint
+                        nativeSymbol: Self.string(entry.input["native_symbol"]) ?? ""
                     )
                 #expect(mark.glyph == Self.string(entry.expect["glyph"]), "\(entry.name): glyph")
-                #expect(mark.logoUrls == entry.expect["logo_urls"] as? [String], "\(entry.name): logos")
+                #expect(mark.logoAsset == Self.string(entry.expect["logo_asset"]), "\(entry.name): logo")
                 #expect(mark.badgeChainId.map(Int.init) == Self.int(entry.expect["badge_chain_id"]),
                         "\(entry.name): badge chain")
-                #expect(mark.badgeLogoUrl == Self.string(entry.expect["badge_logo_url"]),
+                #expect(mark.badgeLogoAsset == Self.string(entry.expect["badge_logo_asset"]),
                         "\(entry.name): badge logo")
             default:
                 Issue.record("\(entry.name): no replay for `\(entry.fn)`")
@@ -102,29 +104,36 @@ struct MarksTests {
         }
     }
 
-    /// …and on to the model the circle is drawn from: the logos as the core
-    /// ordered them, the badge drawn exactly when the core names its chain
-    /// (its logo the core's), and the circle's letters the core's glyph. The
-    /// gallery's marks, which never ask the core, letter themselves by the
-    /// same rule.
+    /// Every logo the core names is in the app: the `Bundle logos` phase
+    /// copied it from `assets/` (spec 111 B3). A path with no file behind it
+    /// would draw the glyph where the core promised a logo.
+    @Test func everyNamedLogoShipsInTheBundle() throws {
+        for entry in try Self.cases() {
+            for key in ["logo_asset", "badge_logo_asset", "value"] {
+                guard let asset = entry.expect[key] as? String else { continue }
+                #expect(Marks.bundled(asset) != nil, "\(entry.name): \(asset) is not in the app")
+            }
+        }
+    }
+
+    /// …and on to the model the circle is drawn from: the logo the core
+    /// named, the badge drawn exactly when the core names its chain (its
+    /// logo the core's), and the circle's letters the core's glyph.
     @Test func everyVectorDrawsTheSameCircle() throws {
-        for entry in try Self.cases() where entry.fn != "chain_logo_url" {
-            let endpoint = Self.string(entry.input["ethereum_data_url"]) ?? ""
+        for entry in try Self.cases() where entry.fn != "chain_logo_asset" {
             let chainId = Self.int(entry.input["chain_id"]) ?? -1
             let ticker = Self.string(entry.input[entry.fn == "token_mark" ? "symbol" : "native_symbol"]) ?? ""
             let view = entry.fn == "token_mark"
                 ? Marks.token(chainId: chainId, symbol: ticker,
-                              tokenAddress: Self.string(entry.input["token_address"]),
-                              named: entry.input["named"] as? [String] ?? [], endpoint: endpoint)
-                : Marks.chain(chainId: chainId, nativeSymbol: ticker, endpoint: endpoint)
+                              tokenAddress: Self.string(entry.input["token_address"]))
+                : Marks.chain(chainId: chainId, nativeSymbol: ticker)
             let model = TokenMarkModel.from(view, ticker: ticker, color: .clear)
             let badge = Self.int(entry.expect["badge_chain_id"])
-            #expect(model.logoURLs == entry.expect["logo_urls"] as? [String], "\(entry.name): logos")
+            #expect(model.logoURLs == Self.bundled(entry.expect["logo_asset"]), "\(entry.name): logos")
             #expect(model.badgeHidden == (badge == nil), "\(entry.name): badge shown")
-            #expect(model.badgeLogoURL == Self.string(entry.expect["badge_logo_url"]),
+            #expect(model.badgeLogoURL == Self.bundled(entry.expect["badge_logo_asset"]).first,
                     "\(entry.name): badge logo")
             #expect(model.glyph == Self.string(entry.expect["glyph"]), "\(entry.name): letters")
-            // A drawn mark with the same ticker letters itself the same way.
             #expect(TokenMarkModel(ticker: ticker, badgeColor: .clear).glyph == model.glyph,
                     "\(entry.name): the gallery's letters")
         }
@@ -143,8 +152,8 @@ struct MarksTests {
         #expect(coin.badgeLogoURL == Marks.chainLogoURL(8453))
     }
 
-    /// Chain 0 names no network: nothing is asked of the endpoint for it, and
-    /// a chain id the core's `u32` cannot hold is treated the same.
+    /// Chain 0 names no network: no logo for it, and a chain id the core's
+    /// `u32` cannot hold is treated the same.
     @Test func chainZeroAndAnImpossibleChainAskForNothing() {
         #expect(Marks.chainLogoURL(0) == nil)
         #expect(Marks.chainLogoURL(-1) == nil)
@@ -165,41 +174,5 @@ struct MarksTests {
         #expect(WalletGeometry.badgeLogo == 13)
         #expect(WalletGeometry.badgeLogo + 2 * WalletGeometry.badgeLogoRingWidth
                 == WalletGeometry.badgeLogoRing)
-    }
-
-    /// Settings' endpoint write reaches whoever the app named to hear it,
-    /// with the stored blob as it now reads — which is how the logos follow a
-    /// changed 服务节点 without a relaunch. Nothing here touches `Marks.base`.
-    @Test func anEndpointsWriteIsHeardWithTheStoredBlob() async {
-        let defaults = UserDefaults(suiteName: UUID().uuidString)!
-        let accounts = AccountStore(defaults: defaults)
-        let executor = NetworkAdminExecutor(store: VelaStore(defaults: defaults), accounts: accounts)
-        var heard: [[String: Any]] = []
-        executor.onEndpointsWritten = { heard.append($0) }
-        _ = await executor.perform([
-            "type": "write_service_endpoints",
-            "endpoints": [
-                "ethereum_data_url": "https://mirror.test/",
-                "passkey_index_url": "", "bundler_service_url": "", "fiat_rates_url": "",
-            ],
-        ])
-        #expect(heard.count == 1)
-        #expect(heard.first?["ethereumDataURL"] as? String == "https://mirror.test/")
-        // The core trims the slash; the mark asks the mirror.
-        #expect(Marks.chainLogoURL(100, endpoint: heard.first?["ethereumDataURL"] as? String)
-                == "https://mirror.test/chainlogos/eip155-100.png")
-
-        // Emptied, the field is gone from the blob — the built-in endpoint.
-        _ = await executor.perform([
-            "type": "write_service_endpoints",
-            "endpoints": [
-                "ethereum_data_url": "", "passkey_index_url": "",
-                "bundler_service_url": "", "fiat_rates_url": "",
-            ],
-        ])
-        #expect(heard.count == 2)
-        #expect(heard.last?["ethereumDataURL"] == nil)
-        #expect(Marks.chainLogoURL(100, endpoint: heard.last?["ethereumDataURL"] as? String ?? "")
-                == "https://ethereum-data.getvela.app/chainlogos/eip155-100.png")
     }
 }

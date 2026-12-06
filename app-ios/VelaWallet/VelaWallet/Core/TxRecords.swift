@@ -211,8 +211,6 @@ enum TxRecords {
             "value": string(record["value"]),
             "symbol": string(record["symbol"]),
             "decimals": count(record["decimals"]),
-            "logo_urls": (record["logoUrls"] as? [Any])
-                .map { $0.compactMap { $0 as? String } as Any } ?? NSNull(),
             "chain_id": count(record["chainId"]),
             "timestamp": timestamp,
             // The grouping key the core cannot compute: the device's timezone

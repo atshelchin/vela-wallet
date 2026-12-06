@@ -423,8 +423,7 @@ enum SendLive {
     static func coinMark(_ token: SendTokenWire) -> TokenMarkModel {
         TokenMarkModel.of(
             chainId: token.chainId, symbol: token.symbol,
-            tokenAddress: token.tokenAddress, color: chainColor(token.chainId),
-            named: token.logoUrls
+            tokenAddress: token.tokenAddress, color: chainColor(token.chainId)
         )
     }
 
@@ -980,7 +979,9 @@ enum SendLive {
         _ estimate: FeeEstimateWire, view: SendViewWire?, fee: FeeViewWire?,
         display: WalletLive.Display, networks: WalletNetworks = .builtin
     ) -> String {
-        let coin = feeText(estimate, networks: networks)
+        // The mark before the amount is the core's (r12 S4: the fee that is
+        // signed is drawn bare — never this shell's old "~").
+        let coin = confirmFeeRow(quoted: estimate.quoted).amountPrefix + feeText(estimate, networks: networks)
         let (units, contract) = feeUnits(estimate)
         guard let units,
               let price = feePriceUSD(
@@ -996,6 +997,14 @@ enum SendLive {
         // the "≈" half joins it there when the currency commits.
         guard let money = display.fiat(usd) else { return coin }
         return "\(coin) · ≈\(money)"
+    }
+
+    /// The confirm's fee row by the core's one rule (`confirm_fee_row`, r12
+    /// S4): the label's corpus key — the relay's quote, or an estimate the
+    /// chain's gas price may still move — and what goes before the amount.
+    static func confirmFeeRow(quoted: Bool) -> (labelKey: String, amountPrefix: String) {
+        let answer = (try? CoreJSON.object(VelaCore.confirmFeeRow(argsJson: CoreJSON.string(["quoted": quoted])))) ?? [:]
+        return (answer["label_key"] as? String ?? "send.estFeeLabel", answer["amount_prefix"] as? String ?? "")
     }
 
     /// The coin the fee row names, in the core's token mark — the core's
@@ -1125,7 +1134,9 @@ enum SendLive {
                 lead: networkChainId.flatMap { networkMark($0, networks: networks) }.map { .token($0) }
             ),
             FactRowModel(
-                label: model.facts.count > 3 ? model.facts[3].label : "",
+                // The label is the core's (`confirm_fee_row`): the relay's
+                // quote, or an estimate the gas price may still move.
+                label: loc.t(confirmFeeRow(quoted: (view.fee ?? fee?.fee)?.quoted ?? true).labelKey),
                 // With no estimate the row says so, as the form's row does —
                 // never the drawing's "~0.0021 ETH · ≈$0.55", a promise about
                 // somebody else's send (the web's `feeText`: `send.fee ?? fee.fee`).
@@ -1222,8 +1233,7 @@ enum SendLive {
             mark: view.multiSelectMode ? nil : token.map { token in
                 TokenMarkModel.of(
                     chainId: token.chainId, symbol: token.symbol,
-                    tokenAddress: token.tokenAddress, color: chainColor(token.chainId),
-                    named: token.logoUrls
+                    tokenAddress: token.tokenAddress, color: chainColor(token.chainId)
                 )
             },
             // `confirm_amount` and nothing else. It is the figure the money
@@ -1883,10 +1893,10 @@ enum SendLive {
                     lead: chainId.map { chainId in
                         TokenMarkModel.of(
                             chainId: chainId, symbol: coin.symbol, tokenAddress: coin.tokenAddress,
-                            color: chainColor(chainId), named: coin.logoUrls
+                            color: chainColor(chainId)
                         )
                     } ?? TokenMarkModel(ticker: coin.symbol, badgeColor: chainColor(0),
-                                        logoURLs: coin.logoUrls, badgeHidden: true),
+                                        badgeHidden: true),
                     label: coin.symbol,
                     value: "\(WalletLive.tokenAmountText(coin.amount)) \(coin.symbol)"
                 )
@@ -1944,7 +1954,7 @@ enum SendLive {
                 // number on a phone (iPhone pass 2026-10-09).
                 balanceLabel: WalletLive.tokenAmountText(fromBase(option.balance, decimals: option.decimals)),
                 fee: option.amount.map {
-                    "~\(feeFromBase($0, decimals: option.decimals, shown: option.contract == nil ? nativeFeePlaces : tokenFeePlaces)) \(option.symbol)"
+                    "\(confirmFeeRow(quoted: true).amountPrefix)\(feeFromBase($0, decimals: option.decimals, shown: option.contract == nil ? nativeFeePlaces : tokenFeePlaces)) \(option.symbol)"
                 } ?? "—",
                 selected: option.selected,
                 // The core's verdict, passed on: every published row is drawn,

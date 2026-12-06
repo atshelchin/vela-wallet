@@ -107,7 +107,6 @@ struct NativeP4Tests {
             ports: SigningController.Ports(
                 nativeSymbol: { _ in "POL" },
                 knownChains: { [137] },
-                dataBase: { "https://data.example" },
                 simJudged: { address, chainId, deltas in
                     await trust.simJudged(address: address, chainId: chainId, deltas: deltas)
                 },
@@ -232,7 +231,8 @@ struct NativeP4Tests {
         #expect(signing["id"] as? String == "tx-1", "the request itself, not the sign view")
         #expect(signing["method"] as? String == "eth_sendTransaction")
         let sheet = try #require(signing["sheet"] as? [String: Any])
-        #expect(sheet["descriptor_base"] as? String == "https://data.example")
+        // No descriptor service (spec 111): nothing is fetched.
+        #expect(sheet["descriptor_base"] as? String == "")
         #expect(sheet["fee"] is [String: Any], "the fee in force")
         #expect(sheet["simulation_pending"] as? Bool == false)
 

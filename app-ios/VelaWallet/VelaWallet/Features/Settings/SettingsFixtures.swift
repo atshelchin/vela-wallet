@@ -383,18 +383,12 @@ enum SettingsFixtures {
             title: loc.t(k.endpointsTitle),
             description: loc.t(k.endpointsDescription),
             fields: [
-                UrlFieldModel(id: "chain-data", label: loc.t(k.endpointChainData),
-                              value: "https://ethereum-data.getvela.app",
-                              hint: loc.t(k.endpointChainDataHint), badge: latency(62)),
                 UrlFieldModel(id: "passkey", label: loc.t(k.endpointPasskey),
                               value: "https://p256-index-rs.getvela.app",
                               hint: loc.t(k.endpointPasskeyHint), badge: latency(88)),
                 UrlFieldModel(id: "relay", label: loc.t(k.endpointRelay),
                               value: "https://vela-relay-cf.getvela.app",
                               hint: loc.t(k.endpointRelayHint), badge: latency(104)),
-                UrlFieldModel(id: "fiat", label: loc.t(k.endpointFiat),
-                              value: "https://vela-currency.getvela.app/v2/…",
-                              hint: loc.t(k.endpointFiatHint), badge: latency(1200, prefix: loc.t(k.networkSlow))),
             ],
             reset: loc.t(k.endpointsReset)
         )

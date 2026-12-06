@@ -69,7 +69,6 @@ private let CALLS: [String: Place] = [
     "accounts.clearSignedInWallet": .step("erase_device"),
     "accounts.first": .machine(READ),
     "accounts.loadAccounts": .machine(READ),
-    "accounts.loadServiceEndpoints": .machine(READ),
     "activity.chainFilter": .view("the history filtered by a chain"),
     "activity.refreshed": .step("refresh_balances"),
     "activity.scrolling": .machine("a list moving under a finger: the incoming scan's quiet period"),

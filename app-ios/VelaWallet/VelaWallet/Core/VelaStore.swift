@@ -97,15 +97,14 @@ struct VelaStore {
         /// The local transaction store — the activity feed's single source of
         /// truth, capped at the newest 200 records on every client.
         static let transactionHistory = "vela.transactionHistory"
-        /// USD → fiat, as Chainlink's mainnet feeds last stated it (5-minute
-        /// TTL in memory; persisted so a cold or offline start still converts).
+        /// The rate caches of the old waterfall (Chainlink by ENS, then the FX
+        /// endpoint). Spec 111 B5 keeps no rate across a read, so nothing
+        /// writes or reads these; `AppGraph` deletes them on start, with the
+        /// core's retired keys — an old rate is not a rate.
         static let fiatRates = "vela.fiatRates.v1"
-        /// Those feeds' ENS-resolved addresses. The proxies are immutable, so
-        /// this is a 30-day cache rather than a lookup on every launch.
         static let fiatFeedAddrs = "vela.fiatFeedAddrs.v1"
-        /// The configurable endpoint's USD-based rate map, keyed by the URL it
-        /// came from so changing the endpoint refetches.
         static let fxRates = "vela.fxRates.v1"
+        static let deadRateCaches = [fiatRates, fiatFeedAddrs, fxRates]
 
         // The preferences (spec 056). No machine owns these — they are storage
         // keys with a reader, and the SPELLINGS are the contract: web and

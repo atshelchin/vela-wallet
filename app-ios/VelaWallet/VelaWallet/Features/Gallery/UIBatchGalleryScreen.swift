@@ -88,7 +88,7 @@ struct UIBatchGalleryScreen: View {
             chainInfo: NetChainInfoWire(
                 chainId: Self.refusedChain, name: "Zircuit", shortName: "zircuit", nativeName: "Ether",
                 nativeSymbol: "ETH", nativeDecimals: 18, rpcUrl: "https://rpc.example", rpcUrls: [],
-                explorerUrl: "https://explorer.example", logoUrl: "", isTestnet: false
+                explorerUrl: "https://explorer.example", isTestnet: false
             ),
             compat: Self.refusedCompat(noP256: noP256), error: nil, canAdd: false
         )

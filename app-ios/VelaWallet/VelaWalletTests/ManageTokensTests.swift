@@ -236,8 +236,8 @@ struct ManageTokensTests {
             Issue.record("a found token did not render as one")
             return
         }
-        #expect(mark.logoURLs.first?
-            .hasSuffix("/assets/eip155-100/0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83/logo.png") == true)
+        // Gnosis USDC is a built-in token: its bundled logo (spec 111).
+        #expect(mark.logoURLs.first?.hasSuffix("/logos/tokens/USDC.png") == true)
         #expect(mark.badgeLogoURL == Marks.chainLogoURL(100))
         let network = live.network?.mark
         #expect(network?.logoURLs == [Marks.chainLogoURL(100)].compactMap { $0 })

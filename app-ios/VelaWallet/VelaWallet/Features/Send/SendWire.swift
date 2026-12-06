@@ -74,7 +74,6 @@ struct SendTokenWire: Decodable, Equatable {
     /// `nil` = the chain's native coin.
     let tokenAddress: String?
     let priceUsd: Double?
-    let logoUrls: [String]
     let spam: Bool
 
     /// `SendToken::id` — the core's own key, and the only spelling of it.
@@ -329,7 +328,6 @@ struct SendReceiptTransferWire: Decodable, Equatable {
     let toName: String?
     let amount: String
     let symbol: String
-    let logoUrls: [String]
     let usdValue: Double
 }
 
@@ -338,7 +336,6 @@ struct SendReceiptCoinWire: Decodable, Equatable {
     /// Token units, as signed.
     let amount: String
     let symbol: String
-    let logoUrls: [String]
     /// `nil` = the chain's native coin.
     let tokenAddress: String?
     let usdValue: Double

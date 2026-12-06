@@ -21,12 +21,11 @@
 //  mispayment, not a cosmetic slip — the core's own doc calls it "a real 7x
 //  mispayment" — so a code neither rung can price still answers `null`.
 //
-//  ## The waterfall, and why it is in that order
+//  ## One source: Chainlink on Ethereum mainnet (spec 111 B5)
 //
-//  `services/currency-rate.ts`: Chainlink's on-chain fiat feeds first, then the
-//  configurable endpoint. On-chain first because it is the source with no
-//  operator — and second because sixteen currencies is not a list anybody
-//  should be limited to, so the endpoint answers for the other ~145.
+//  `FiatRates` reads the core's fiat feeds and nothing else. The display
+//  currencies are exactly the ones there is a feed for; a code without one,
+//  or a feed whose round is stale, answers `null` — never a number.
 //
 
 import Foundation
@@ -44,17 +43,12 @@ final class DisplayCurrencyExecutor {
     ]
 
     private let store: VelaStore
-    /// The waterfall, in the order it is asked. Each rung answers `nil` for a
-    /// code it cannot price — `FiatRates` for anything without an on-chain
-    /// feed — so the ORDER here is the whole rule and there is no second copy
-    /// of it inside the executor.
+    /// The sources, in the order they are asked. In the app there is one,
+    /// `FiatRates` (Chainlink); each answers `nil` for a code it cannot price.
     private let sources: [any FiatRateSource]
 
-    convenience init(store: VelaStore, accounts: AccountStore, pool: RpcPool) {
-        self.init(store: store, sources: [
-            FiatRates(store: store, pool: pool),
-            FiatFx(store: store, accounts: accounts),
-        ])
+    convenience init(store: VelaStore, pool: RpcPool) {
+        self.init(store: store, sources: [FiatRates(pool: pool)])
     }
 
     /// The seam the hermetic tests use. No source means nothing can price
@@ -109,8 +103,8 @@ final class DisplayCurrencyExecutor {
     /// USD → `code`, or `nil` when no source can price it.
     ///
     /// `USD` short-circuits at 1 — the identity, not a default. Everything else
-    /// asks the chain, then the endpoint, and answers `nil` rather than the
-    /// plausible number that would silently mis-state somebody's money.
+    /// asks the chain, and answers `nil` rather than the plausible number that
+    /// would silently mis-state somebody's money.
     ///
     /// Reachable from outside because the payroll importer prices its fiat
     /// column through the SAME waterfall (spec 054 US3). A second resolver

@@ -48,13 +48,6 @@ final class SendExecutor {
         var tickMs: Double = 1_000
     }
 
-    /// `propose_safe_tx`'s only honest answer on this shell, which keeps no
-    /// multisig (spec 111): not proposed, not cancelled by the person, no
-    /// reason the shell could name.
-    static let proposeFailed = CoreJSON.string([
-        "type": "propose_failed", "cancelled": false, "reason": NSNull(),
-    ])
-
     /// Every operation this executor is required to handle.
     static let operations = [
         "fetch_tokens", "clear_token_cache", "resolve_token_metadata", "add_network",
@@ -62,7 +55,6 @@ final class SendExecutor {
         "cancel_passkey_sign", "persist_tx_records", "track_submitted", "resolve_identity",
         "resolve_risk", "simulate_calls", "start_timer", "haptic", "show_alert", "close",
         "clear_to_post", "mark_admitted", "delete_tx_records", "track_withdrawn",
-        "propose_safe_tx",
     ]
 
     /// What the screen owns: the tracker handoff, the alert surface, haptics,
@@ -346,12 +338,6 @@ final class SendExecutor {
         case "resolve_risk":
             return await resolveRisk(operation)
 
-        // A multisig's confirm. This shell keeps no multisig (spec 111), so it
-        // says it as it is: not proposed, nothing signed.
-        case "propose_safe_tx":
-            VelaLog.failure(.sign, kind: "propose_unsupported", "no multisig on this shell")
-            return Self.proposeFailed
-
         // No simulation engine on this base (055).
         case "simulate_calls":
             return CoreJSON.string(["type": "sim_resolved", "sim_json": NSNull()])
@@ -502,12 +488,8 @@ final class SendExecutor {
     /// the two listed every unpriceable holding twice in the picker — the
     /// same mistake `WalletLive.assetRows` documents for the home.
     ///
-    /// `logo_urls` are each coin's logo candidates by the core's one rule on
-    /// the person's endpoint (`Marks.token`; the web's `toSendToken` fills
-    /// them the same way). The core copies them into the records and the
-    /// receipt it writes, so a send made here still wears its coins' logos
-    /// when any shell opens it later — they were empty, and a sweep's coins
-    /// read back from its record could only ever be letters.
+    /// No logos (spec 111): a coin's mark is the core's rule over the
+    /// bundled logos, drawn where it is shown — never carried in a record.
     static func sendTokens(_ balance: BalanceViewWire) -> [[String: Any]] {
         balance.tokens.map { token in
             [
@@ -518,8 +500,6 @@ final class SendExecutor {
                 "decimals": token.decimals,
                 "token_address": token.tokenAddress.map { $0 as Any } ?? NSNull(),
                 "price_usd": token.priceUsd.map { $0 as Any } ?? NSNull(),
-                "logo_urls": Marks.token(chainId: token.chainId, symbol: token.symbol,
-                                         tokenAddress: token.tokenAddress).logoUrls,
                 "spam": token.spam,
             ] as [String: Any]
         }
@@ -901,7 +881,6 @@ final class SendExecutor {
             // never 18 assumed.
             "decimals": (record["decimals"] as? NSNumber)?.intValue
                 ?? (record["value"] as? String ?? "").split(separator: ".").dropFirst().first.map(\.count) ?? 0,
-            "logoUrls": record["logo_urls"] as? [String] ?? [],
             "chainId": (record["chain_id"] as? NSNumber)?.intValue ?? 0,
             // SECONDS. Writing milliseconds puts every send in the year 57000
             // and the feed's day grouping silently stops working.
@@ -1016,8 +995,6 @@ final class SendExecutor {
             return CoreJSON.string(["type": "identity_resolved", "identity": NSNull()])
         case "resolve_risk":
             return CoreJSON.string(["type": "risk_resolved", "risk": NSNull()])
-        case "propose_safe_tx":
-            return Self.proposeFailed
         case "simulate_calls":
             return CoreJSON.string(["type": "sim_resolved", "sim_json": NSNull()])
         case "start_timer":

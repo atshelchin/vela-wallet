@@ -46,15 +46,11 @@ final class NetworkAdminExecutor {
         "write_service_endpoints",
         "retire_provider_keys",
         "write_shown_networks",
-        "start_search_debounce",
-        "fetch_search_index",
-        "fetch_chain_info",
         "probe_rpc",
         "probe_reachable",
         "rpc_get_code",
         "rpc_call_p256",
         "fetch_service_health",
-        "fetch_fiat_rates",
         "invalidate_pools",
         "clear_bundler_cache",
         "dapp_add_settled",
@@ -78,19 +74,13 @@ final class NetworkAdminExecutor {
     /// `vela.serviceEndpoints`' single writer. Reaching that key any other way
     /// is how onboarding's endpoint override gets erased.
     private let accounts: AccountStore
-    /// Where the chain index and per-chain data are fetched from. The core owns
-    /// the value; this is the last one it reported, so a person who points the
-    /// wallet at their own mirror is not ignored.
-    private var ethereumDataURL = NetDefaults.ethereumDataURL
     /// The routing pool, so a changed endpoint takes effect now rather than
     /// whenever a cached winner happens to expire. `nil` keeps the
     /// acknowledged no-op the hermetic tests drive.
     private let pool: RpcPool?
 
     /// The endpoints were written — with the whole stored blob, as it now
-    /// reads. Set by the app, so the logos follow a changed 服务节点 without a
-    /// relaunch (`Marks.adopt`); a test's stand-in endpoint never reaches
-    /// another test's marks.
+    /// reads. Set by the app.
     var onEndpointsWritten: (_ endpoints: [String: Any]) -> Void = { _ in }
 
     /// The shown networks were written — the lists that read them re-read.
@@ -117,11 +107,6 @@ final class NetworkAdminExecutor {
 
         case "read_store":
             let endpoints = await accounts.loadServiceEndpoints()
-            // Remember where chain data comes from, so the two fetches below
-            // honour a person's override.
-            if let override = endpoints["ethereumDataURL"] as? String, !override.isEmpty {
-                ethereumDataURL = override
-            }
             var loaded: [String: Any] = [
                 "type": "store_loaded",
                 "custom_networks": store.readList(VelaStore.Key.customNetworks)
@@ -130,9 +115,6 @@ final class NetworkAdminExecutor {
                     .map(Self.networkConfigToWire),
                 "endpoints": Self.storedEndpointsToWire(endpoints),
                 "provider_keys": Self.providerKeysToWire(store.readObject(VelaStore.Key.rpcProviders)),
-                // This shell keeps no multisig (spec 111), so their service is
-                // not one of its endpoints — never shown, probed or reset here.
-                "multisig_service": false,
             ]
             // The device's shown Vela networks, settled (once, by the core)
             // before the ledger reads them: never a list drawn before it.
@@ -184,57 +166,20 @@ final class NetworkAdminExecutor {
 
         case "write_service_endpoints":
             // Through `AccountStore`: same key, same camelCase shape, merged
-            // rather than replaced. The core sends the complete record, so all
-            // four fields are written — but they are written INTO whatever the
-            // blob already holds rather than over it.
+            // rather than replaced. The core sends the complete record, so
+            // both fields are written — INTO whatever the blob already holds
+            // rather than over it. The retired services' fields (chain data,
+            // fiat rates, multisig; spec 111) are removed: nothing reads them.
             let endpoints = operation["endpoints"] as? [String: Any] ?? [:]
             await accounts.saveServiceEndpoints([
-                "ethereumDataURL": endpoints["ethereum_data_url"] as? String,
                 "passkeyIndexURL": endpoints["passkey_index_url"] as? String,
                 "bundlerServiceURL": endpoints["bundler_service_url"] as? String,
-                "fiatRatesURL": endpoints["fiat_rates_url"] as? String,
+                "ethereumDataURL": nil,
+                "fiatRatesURL": nil,
+                "genesisServiceURL": nil,
             ])
-            if let updated = endpoints["ethereum_data_url"] as? String, !updated.isEmpty {
-                ethereumDataURL = updated
-            }
             onEndpointsWritten(await accounts.loadServiceEndpoints())
             return Self.written
-
-        // MARK: Search
-
-        case "start_search_debounce":
-            let ms = (operation["ms"] as? NSNumber)?.doubleValue ?? 0
-            try? await Task.sleep(nanoseconds: UInt64(max(0, ms) * 1_000_000))
-            // A superseded debounce is CANCELLED by the driver and never
-            // answered — resolving it would push a stale search into a machine
-            // that moved on.
-            return CoreJSON.string(["type": "debounce_elapsed"])
-
-        case "fetch_search_index":
-            let body = await CoreHTTP.getJSON(
-                "\(ethereumDataURL)/index/fuse-chains.json",
-                timeout: CoreHTTP.Timeout.ethereumData
-            )
-            // The index is `{ data: [...] }`; anything else reads as no results,
-            // which the core renders as its own "nothing found" rather than as
-            // an error it has no wording for.
-            let rows = (body as? [String: Any])?["data"] as? [Any] ?? []
-            return CoreJSON.string([
-                "type": "search_index",
-                "chains": rows.compactMap(Self.searchEntryToWire),
-            ])
-
-        case "fetch_chain_info":
-            let chainId = (operation["chain_id"] as? NSNumber)?.intValue ?? 0
-            let body = await CoreHTTP.getJSON(
-                "\(ethereumDataURL)/chains/eip155-\(chainId).json",
-                timeout: CoreHTTP.Timeout.ethereumData
-            )
-            return CoreJSON.string([
-                "type": "chain_info",
-                "chain_id": chainId,
-                "data": Self.rawChainDataToWire(body) ?? NSNull(),
-            ])
 
         // MARK: Probes
 
@@ -294,15 +239,6 @@ final class NetworkAdminExecutor {
                 "latency_ms": probe.latencyMs,
             ])
 
-        case "fetch_fiat_rates":
-            let url = operation["url"] as? String ?? ""
-            let probe = await CoreHTTP.probeJSON(url, timeout: CoreHTTP.Timeout.fiatRates)
-            return CoreJSON.string([
-                "type": "fiat_rates",
-                "body": Self.fiatRatesBody(probe),
-                "latency_ms": probe.latencyMs,
-            ])
-
         // The routing pool re-reads its config and drops cached winners.
         // Still acknowledged rather than skipped: the core waits for this ack
         // before leaving the write.
@@ -338,7 +274,6 @@ final class NetworkAdminExecutor {
                 "custom_networks": [], "network_configs": [],
                 "endpoints": Self.storedEndpointsToWire([:]),
                 "provider_keys": Self.providerKeysToWire([:]),
-                "multisig_service": false,
             ])
         }
     }
@@ -378,7 +313,6 @@ final class NetworkAdminExecutor {
     /// Everything this device holds that ties its person to a network — the
     /// core's `NetUseEvidence`, read from the stores as they are. Reading
     /// nothing found is what the core is told; it decides what that means.
-    /// No multisig is kept here, so none is ever evidence.
     static func networkUse(store: VelaStore, heldChainIds: [Int]) -> [String: Any] {
         func chainIds(_ rows: [[String: Any]]) -> [Int] {
             rows.compactMap { ($0["chainId"] as? NSNumber)?.intValue }.filter { $0 > 0 }
@@ -386,7 +320,6 @@ final class NetworkAdminExecutor {
         return [
             "balance_chain_ids": heldChainIds.filter { $0 > 0 },
             "activity_chain_ids": chainIds(store.readList(VelaStore.Key.transactionHistory)),
-            "multisig_chain_ids": [Int](),
             "chosen_chain_ids": chainIds(store.readList(VelaStore.Key.customTokens)),
             "overrides": store.readList(VelaStore.Key.networkConfig).map(networkConfigToWire),
             "added_chain_ids": chainIds(store.readList(VelaStore.Key.customNetworks)),
@@ -411,7 +344,6 @@ final class NetworkAdminExecutor {
 /// The core's own defaults (`service_defaults`, §28), for the one case the
 /// shell needs before it has read the store — read, never copied.
 enum NetDefaults {
-    static let ethereumDataURL = CoreServiceDefaults.value.ethereumDataUrl
     /// Vela's own relay. The bundler tier has one entry because Vela runs it.
     static let bundlerServiceURL = CoreServiceDefaults.value.bundlerServiceUrl
 }
@@ -497,28 +429,6 @@ private extension NetworkAdminExecutor {
 // and a contract nothing can test is a contract nobody keeps.
 extension NetworkAdminExecutor {
 
-    /// The fiat endpoint's reply, shaped for the core.
-    ///
-    /// The COUNT is the shell's, because "how many rates are in this body" is a
-    /// question about the two response shapes a swappable provider may send.
-    /// Whether a count of zero means the endpoint is unusable is the core's,
-    /// and it is not answered here.
-    static func fiatRatesBody(_ probe: CoreHTTP.Probe) -> [String: Any] {
-        guard let status = probe.status else { return ["type": "failed"] }
-        guard (200..<300).contains(status) else {
-            return ["type": "http_error", "status": status]
-        }
-        let count: Int
-        if let rows = probe.body as? [Any] {
-            count = rows.count
-        } else if let rates = (probe.body as? [String: Any])?["rates"] as? [String: Any] {
-            count = rates.count
-        } else {
-            count = 0
-        }
-        return ["type": "rates", "rate_count": count]
-    }
-
     static func customNetworkToWire(_ stored: [String: Any]) -> [String: Any] {
         var wire = customNetworkFieldsToWire(stored)
         // The person's word on its space (spec 105); absent on an older record.
@@ -598,11 +508,8 @@ extension NetworkAdminExecutor {
     /// a person's choice.
     static func storedEndpointsToWire(_ stored: [String: Any]) -> [String: Any] {
         [
-            "ethereum_data_url": optionalString(stored["ethereumDataURL"]),
             "passkey_index_url": optionalString(stored["passkeyIndexURL"]),
             "bundler_service_url": optionalString(stored["bundlerServiceURL"]),
-            "fiat_rates_url": optionalString(stored["fiatRatesURL"]),
-            "genesis_service_url": optionalString(stored["genesisServiceURL"]),
         ]
     }
 
@@ -612,65 +519,6 @@ extension NetworkAdminExecutor {
             "drpc": optionalString(stored["drpc"]),
             "ankr": optionalString(stored["ankr"]),
         ]
-    }
-
-    /// One row of `/index/fuse-chains.json`. A row without a usable chain id is
-    /// dropped rather than coerced to zero — chain 0 is not a chain.
-    ///
-    /// **The `u32` guard is not paranoia — it is a live defect this cut found.**
-    /// The production index contains chain ids above `u32::MAX` (7078815900 was
-    /// the first one), the core's `chain_id` is a `u32`, and serde refuses the
-    /// WHOLE `search_index` result over one bad row. The observable symptom is
-    /// a wizard stuck on 搜索中 forever with no error anywhere, because the
-    /// result never reaches the machine.
-    ///
-    /// Dropping the row is hygiene, not policy: a chain id the core cannot
-    /// represent is a chain it can never be asked about, so offering it would
-    /// be offering a dead end.
-    static func searchEntryToWire(_ raw: Any) -> [String: Any]? {
-        guard let row = raw as? [String: Any],
-              let number = row["chainId"] as? NSNumber,
-              let chainId = uint32(number)
-        else { return nil }
-        return [
-            "chain_id": chainId,
-            "name": string(row["name"]),
-            "short_name": string(row["shortName"]),
-            "native_currency_symbol": string(row["nativeCurrencySymbol"]),
-            "has_logo": row["hasLogo"] as? Bool ?? false,
-            // Only the core marks one of Vela's own networks; the index never does.
-            "vela": false,
-        ]
-    }
-
-    /// `/chains/eip155-{id}.json` as the core wants it: **raw and unfiltered**.
-    ///
-    /// Only the explorer entries are flattened to their `url`, because the
-    /// core's field is a string list. Every parsing DECISION — the defaults, the
-    /// HTTPS filter, the key-placeholder rejection — belongs to
-    /// `parse_chain_data` in Rust, and doing any of it here would be a second
-    /// opinion about which chains exist.
-    static func rawChainDataToWire(_ body: Any?) -> [String: Any]? {
-        guard let data = body as? [String: Any] else { return nil }
-        let native = data["nativeCurrency"] as? [String: Any]
-        var wire: [String: Any] = [
-            // Same `u32` guard as the index: an id the core cannot hold arrives
-            // as "no id", which its parser already knows how to refuse.
-            "chain_id": (data["chainId"] as? NSNumber).flatMap(uint32) ?? NSNull(),
-            "name": optionalString(data["name"]),
-            "short_name": optionalString(data["shortName"]),
-            "native_currency_name": optionalString(native?["name"]),
-            "native_currency_symbol": optionalString(native?["symbol"]),
-            "native_currency_decimals": (native?["decimals"] as? NSNumber)?.intValue ?? NSNull(),
-            "rpc": (data["rpc"] as? [Any] ?? []).compactMap { $0 as? String },
-            "explorers": (data["explorers"] as? [Any] ?? []).map {
-                ($0 as? [String: Any])?["url"] as? String ?? ""
-            },
-            "testnet": data["testnet"] as? Bool ?? false,
-        ]
-        // The coin type, when it is one the core can hold — as web guards it.
-        if let slip = data["slip44"] as? NSNumber, let value = uint32(slip) { wire["slip44"] = value }
-        return wire
     }
 
     // MARK: Coercion — deserialization hygiene, never policy

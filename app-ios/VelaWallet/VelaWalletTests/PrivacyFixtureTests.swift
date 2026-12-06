@@ -158,9 +158,11 @@ struct PrivacyFixtureTests {
     }
 
     /// Every `String` a model holds, walked by reflection — what the screen
-    /// can draw from it.
+    /// can draw from it. A bundled logo's location (`file://…`, spec 111) is
+    /// an image to load, never drawn text — and its install path is random
+    /// digits a figure could match.
     private static func texts(_ value: Any) -> [String] {
-        if let text = value as? String { return [text] }
+        if let text = value as? String { return text.hasPrefix("file://") ? [] : [text] }
         let mirror = Mirror(reflecting: value)
         if mirror.displayStyle == .optional {
             return mirror.children.first.map { texts($0.value) } ?? []

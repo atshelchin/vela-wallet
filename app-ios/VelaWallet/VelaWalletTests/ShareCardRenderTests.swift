@@ -11,7 +11,7 @@
 //
 //  With `VELA_SHARE_CARD_REVIEW` set to a directory (pass it to xcodebuild as
 //  `TEST_RUNNER_VELA_SHARE_CARD_REVIEW=<dir>`; a relative one is inside the
-//  app's tmp), the review set — the web's own five cases, real logos fetched —
+//  app's tmp), the review set — the web's own five cases, the bundled logos —
 //  is written there as PNGs to be LOOKED at beside
 //  `app-web/vela-wallet/.share-card-review/`.
 //
@@ -24,7 +24,8 @@ import Testing
 @MainActor
 struct ShareCardRenderTests {
     private let address = "0x14fB1fB21751E29F7Ec48dC450017552E3D1eA5c"
-    private let logos = "https://ethereum-data.getvela.app/chainlogos"
+    /// The bundled network logo (spec 111: logos ship in the app).
+    private func logo(_ chainId: Int) -> [String] { [Marks.chainLogoURL(chainId)].compactMap { $0 } }
 
     private func card(
         headline: String = "扫码向我转账",
@@ -63,7 +64,7 @@ struct ShareCardRenderTests {
     /// still happens — no logo is not a failed save.
     @Test func anUnreachableLogoFallsBackToTheDisc() async throws {
         let unreachable = TokenMarkModel(ticker: "ETH", badgeColor: ChainPalette.ethereum,
-                                         logoURLs: ["not a url", "\(logos)/eip155-0.png"])
+                                         logoURLs: ["not a url", "https://127.0.0.1:1/eip155-0.png"])
         #expect(await ShareCardExport.logo(unreachable.logoURLs) == nil)
         let image = try #require(await ShareCardExport.render(card(mark: unreachable)))
         #expect(QrDecoder.decode(image: image) == address)
@@ -122,8 +123,9 @@ struct ShareCardRenderTests {
 
     // MARK: - The review set
 
-    /// The web's five review cases, real logos fetched — two of them WebP
-    /// behind a `.png` name — each decoded and written out to be looked at.
+    /// The web's five review cases, with the bundled logos (Gnosis and Tempo
+    /// ship none: the lettered disc) — each decoded and written out to be
+    /// looked at.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VELA_SHARE_CARD_REVIEW"] != nil))
     func theReviewSetIsWrittenOut() async throws {
         let path = try #require(ProcessInfo.processInfo.environment["VELA_SHARE_CARD_REVIEW"])
@@ -136,27 +138,27 @@ struct ShareCardRenderTests {
         let cases: [(file: String, card: ShareCardModel, logo: Bool)] = [
             ("zh-ethereum", card(mark: TokenMarkModel(
                 ticker: "ETH", badgeColor: ChainPalette.ethereum,
-                logoURLs: ["\(logos)/eip155-1.png"])), true),
+                logoURLs: logo(1))), true),
             ("en-gnosis-webp", card(
                 headline: "Scan to Send Me Crypto", note: "Gnosis payments only", name: "MultiTest",
                 mark: TokenMarkModel(ticker: "XDAI", badgeColor: ChainPalette.gnosis,
-                                     logoURLs: ["\(logos)/eip155-100.png"])), true),
+                                     logoURLs: logo(100))), false),
             ("ru-long-headline-bnb", card(
                 headline: "Отсканируйте, чтобы отправить мне крипто",
                 note: "Только платежи в сети BNB Smart Chain", name: "Основной кошелёк",
                 mark: TokenMarkModel(ticker: "BNB", badgeColor: ChainPalette.bnb,
-                                     logoURLs: ["\(logos)/eip155-56.png"])), true),
+                                     logoURLs: logo(56))), true),
             ("de-long-name-tempo", card(
                 headline: "Scannen, um mir Krypto zu senden", note: "Nur Zahlungen über Tempo",
                 name: "Gemeinsames Haushaltskonto der Familie",
                 mark: TokenMarkModel(ticker: "USD", badgeColor: ChainPalette.ethereum,
-                                     logoURLs: ["\(logos)/eip155-4217.png"])), true),
+                                     logoURLs: logo(4217))), false),
             ("zh-no-logo", card(), false),
         ]
         for entry in cases {
             if entry.logo {
                 #expect(await ShareCardExport.logo(entry.card.networkMark.logoURLs) != nil,
-                        "\(entry.file): the logo did not load (WebP?)")
+                        "\(entry.file): the bundled logo did not load")
             }
             let image = try #require(await ShareCardExport.render(entry.card), "\(entry.file)")
             #expect(image.cgImage?.width == 960, "\(entry.file)")

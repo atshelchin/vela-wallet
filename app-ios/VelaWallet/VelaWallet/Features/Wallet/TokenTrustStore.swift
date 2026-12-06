@@ -49,7 +49,6 @@ final class TokenTrustStore {
     private let executor: TokenTrustExecutor
     /// The pool the scan reads through — kept for `chainRead`.
     private let pool: RpcPool
-    private let registry: ChainTokens
     private let held: HeldTokens
     /// Where each account's scan coverage is kept (`vela.scanCursors.*`).
     private let shelf: VelaStore
@@ -72,7 +71,6 @@ final class TokenTrustStore {
         )
         self.pool = pool
         self.shelf = store
-        self.registry = ChainTokens(accounts: accounts)
         self.held = held
         self.core = CoreStore(
             bridge: TokenTrustCore(),
@@ -197,18 +195,17 @@ final class TokenTrustStore {
         return (answer["scan_chain_ids"] as? [NSNumber] ?? []).map(\.intValue)
     }
 
-    /// The token registry's facts per chain — the same read web primes with,
-    /// and the same degradation: a chain that cannot be reached contributes
-    /// nothing, which leaves its stables out of the allowlist rather than
-    /// inventing one.
+    /// The token registry's facts per chain — the core's built-in stablecoins
+    /// (spec 111 B4). A chain with none contributes nothing, which leaves it
+    /// out of the allowlist rather than inventing one.
     private func primeRegistry(chainIds: [Int]) async {
         for chainId in chainIds {
-            guard let facts = await registry.facts(chainId: chainId) else { continue }
+            guard let facts = ChainTokens.facts(chainId: chainId) else { continue }
             send([
                 "type": "registry_tokens_snapshot",
                 "chain_id": chainId,
                 "stables": facts.stables,
-                "wrapped_native": facts.wrappedNative.map { $0 as Any } ?? NSNull(),
+                "wrapped_native": NSNull(),
             ])
         }
     }

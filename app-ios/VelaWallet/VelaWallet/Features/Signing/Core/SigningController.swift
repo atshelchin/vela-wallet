@@ -102,8 +102,6 @@ final class SigningController {
         /// §31: one `eth_call`, its answer as it came; `nil` = through the
         /// pool. A test seam (`SignExecutor.Ports.ethCall`).
         var ethCall: (@MainActor (_ chainId: Int, _ params: [Any]) async -> RpcCorroborated)? = nil
-        /// The descriptor endpoint base.
-        var dataBase: () -> String = { "" }
         /// The simulated deltas, to the `token_trust` machine that judges them
         /// — the ONE entrance that may never admit a token (spec 017 ⑤) — and
         /// its judgment of THOSE deltas, once every token in them is named
@@ -399,7 +397,7 @@ final class SigningController {
         self.spine = spine
         let signExecutor = SignExecutor(spine: spine, relay: relay, store: store, pool: pool, timers: timers)
         self.signExecutor = signExecutor
-        let clearExecutor = ClearExecutor(dataBase: ports.dataBase, pool: pool)
+        let clearExecutor = ClearExecutor(pool: pool)
         let guardExecutor = GuardExecutor(pool: pool)
 
         signCore = CoreStore(
@@ -777,7 +775,8 @@ final class SigningController {
             "fee": object(fees.viewJson),
             "simulation": NSNull(),
             "simulation_pending": false,
-            "descriptor_base": ports.dataBase(),
+            // No descriptor service (spec 111): nothing is fetched.
+            "descriptor_base": "",
         ]
         if onChain {
             if let record = simRecord, !simRechecking {

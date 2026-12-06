@@ -47,7 +47,7 @@ struct DrilldownTests {
             id: id, userOpHash: "", txHash: "0xabcdef0123456789",
             from: "0x9F3cA71b8021aE9F3cA71b8021aE9F3cA71b8021",
             to: "0x88cCA0EeDbF2C4426110bbFc998F048689266894", toName: nil,
-            value: "120", symbol: symbol, decimals: 6, logoUrls: nil, chainId: 1,
+            value: "120", symbol: symbol, decimals: 6, chainId: 1,
             timestamp: now, dayStartMs: dayStart, status: status, kind: .receive, usd: usd
         )
     }

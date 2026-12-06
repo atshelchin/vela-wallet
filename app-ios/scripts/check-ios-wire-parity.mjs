@@ -103,13 +103,9 @@ export const MACHINES = {
 		passthrough: ['receipt_with_logs.logs']
 	},
 	Trust: ['Features/Wallet/TokenTrustExecutor.swift', 'Core/CustomTokens.swift'],
-	// Spec 111: iOS keeps no multisig, no address book and no in-app
-	// browser — these machines are the core's until it drops them, and iOS
-	// runs none of them.
-	Bhist: null,
-	Contact: null,
-	Dbr: null,
-	Explore: null,
+	// Spec 111: the core keeps no address book and no in-app browser any
+	// more; multisig's generated folder stays readable until the web drops
+	// it, and iOS runs no multisig machine.
 	Multisig: null,
 	// Not iOS machines: the extension's permission store, its dApp sessions
 	// (WalletPair / remote inject) and its attestation cache.

@@ -113,7 +113,7 @@ struct WireParityI1Tests {
         let defaults = freshDefaults()
         let store = VelaStore(defaults: defaults)
         let pool = RpcPool(store: store, accounts: AccountStore(defaults: defaults), offline: true)
-        let executor = ClearExecutor(dataBase: { "" }, pool: pool)
+        let executor = ClearExecutor(pool: pool)
         #expect(ClearExecutor.operations.contains("rpc_get_code"))
 
         let answer = object(await executor.perform([
@@ -273,15 +273,12 @@ struct WireParityI1Tests {
         _ = try CoreJSON.decode(SessionView.self, from: result["view"] as? [String: Any] ?? [:])
     }
 
-    // MARK: Send — propose_safe_tx, recipient risk (r4a-18, round 3)
+    // MARK: Send — recipient risk (r4a-18, round 3)
 
-    @Test func aProposalIsNeverPretendedOnThisShell() {
-        let answer = object(SendExecutor.proposeFailed)
-        #expect(answer["type"] as? String == "propose_failed")
-        #expect(answer["cancelled"] as? Bool == false)
-        #expect(answer["reason"] is NSNull)
-        #expect(SendExecutor.operations.contains("propose_safe_tx"))
-        #expect(object(SendExecutor.neutralAnswer(["type": "propose_safe_tx"]))["type"] as? String == "propose_failed")
+    /// Spec 111: the core asks no shell to propose a multisig transaction,
+    /// so this one no longer answers it.
+    @Test func noProposalIsAnswered() {
+        #expect(!SendExecutor.operations.contains("propose_safe_tx"))
     }
 
     private let mine = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
@@ -427,8 +424,7 @@ struct WireParityI1Tests {
 
     /// The real networks machine, through its whole first load with this
     /// executor's answers: every effect it asks for is one this build
-    /// handles, and the view it lands on decodes — `shown_networks` and
-    /// `multisig_service` included.
+    /// handles, and the view it lands on decodes — `shown_networks` included.
     @Test func theRealNetworksMachineLoadsOnThisExecutorsAnswers() async throws {
         let defaults = freshDefaults()
         let store = VelaStore(defaults: defaults)
@@ -481,19 +477,29 @@ struct WireParityI1Tests {
 
     @Test func serviceEndpointsAreMergedIntoTheStoredBlob() throws {
         let defaults = freshDefaults()
-        defaults.set(#"{"passkeyIndexURL":"https://idx.test","fiatRatesURL":"https://fx.test"}"#,
+        defaults.set(#"{"passkeyIndexURL":"https://idx.test","bundlerServiceURL":"https://relay.test"}"#,
                      forKey: VelaStore.Key.serviceEndpoints)
         try DevLaunchInputs.apply(environment: [
-            "VELA_SERVICE_ENDPOINTS":
-                #"{"bundlerServiceURL":"http://127.0.0.1:9090","genesis_service_url":"http://127.0.0.1:9087","fiatRatesURL":null}"#,
+            "VELA_SERVICE_ENDPOINTS": #"{"bundler_service_url":"http://127.0.0.1:9090"}"#,
         ], defaults: defaults)
-        let stored = try JSONSerialization.jsonObject(
+        var stored = try JSONSerialization.jsonObject(
             with: Data((defaults.string(forKey: VelaStore.Key.serviceEndpoints) ?? "").utf8)
         ) as? [String: Any]
-        #expect(stored?["bundlerServiceURL"] as? String == "http://127.0.0.1:9090")
-        #expect(stored?["genesisServiceURL"] as? String == "http://127.0.0.1:9087", "a wire name is stored by its stored name")
+        #expect(stored?["bundlerServiceURL"] as? String == "http://127.0.0.1:9090", "a wire name is stored by its stored name")
         #expect(stored?["passkeyIndexURL"] as? String == "https://idx.test", "what it does not name is kept")
-        #expect(stored?["fiatRatesURL"] == nil, "null removes")
+        try DevLaunchInputs.apply(environment: [
+            "VELA_SERVICE_ENDPOINTS": #"{"bundlerServiceURL":null}"#,
+        ], defaults: defaults)
+        stored = try JSONSerialization.jsonObject(
+            with: Data((defaults.string(forKey: VelaStore.Key.serviceEndpoints) ?? "").utf8)
+        ) as? [String: Any]
+        #expect(stored?["bundlerServiceURL"] == nil, "null removes")
+        // A retired service (spec 111) is no endpoint to set.
+        #expect(throws: (any Error).self) {
+            try DevLaunchInputs.apply(environment: [
+                "VELA_SERVICE_ENDPOINTS": #"{"fiat_rates_url":"https://fx.test"}"#,
+            ], defaults: defaults)
+        }
     }
 
     @Test func rpcOverridesAreUpsertedAsThePersonsOwnNode() throws {

@@ -146,22 +146,16 @@ enum SettingsLive {
     private static func endpointLabel(_ field: NetEndpointFieldWire) -> String {
         let k = I18nKeys.SettingsUi.self
         return switch field {
-        case .ethereumData: k.endpointChainData
         case .passkeyIndex: k.endpointPasskey
         case .bundlerService: k.endpointRelay
-        case .fiatRates: k.endpointFiat
-        case .genesisService: "settingsModals.endpoints.genesisLabel"
         }
     }
 
     private static func endpointHint(_ field: NetEndpointFieldWire) -> String {
         let k = I18nKeys.SettingsUi.self
         return switch field {
-        case .ethereumData: k.endpointChainDataHint
         case .passkeyIndex: k.endpointPasskeyHint
         case .bundlerService: k.endpointRelayHint
-        case .fiatRates: k.endpointFiatHint
-        case .genesisService: "settingsModals.endpoints.genesisHint"
         }
     }
 
@@ -855,9 +849,10 @@ enum SettingsLive {
                     mark: mark(chainId: entry.chainId, name: entry.name),
                     name: entry.name,
                     meta: chainMeta(loc, entry.chainId),
-                    // One of Vela's own networks, out of the list — said as
+                    // Every suggestion is one of Vela's own networks, out of
+                    // the list (spec 111: nothing else is searched) — said as
                     // what it is (owner 2026-10-29: "show again").
-                    tag: entry.vela == true ? loc.t(velaNetworkKey) : nil
+                    tag: loc.t(velaNetworkKey)
                 )
             }
             model.callout = errorCallout(wizard, loc: loc)

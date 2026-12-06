@@ -76,7 +76,7 @@ struct SettingsLiveTests {
         errorKey: String? = nil,
         rpcField: NetRpcFieldWire = .none,
         canAdd: Bool = false,
-        suggestions: [NetChainIndexEntryWire] = []
+        suggestions: [NetChainSuggestionWire] = []
     ) -> NetWizardViewWire {
         // `rpcField` is what the CORE says for the state under test (its
         // table, `wizard_rpc_field`); the label key follows it as it does
@@ -97,7 +97,7 @@ struct SettingsLiveTests {
         NetChainInfoWire(
             chainId: 7_777_777, name: "Zora", shortName: "zora", nativeName: "Ether",
             nativeSymbol: "ETH", nativeDecimals: 18, rpcUrl: "https://rpc.zora.energy",
-            rpcUrls: [], explorerUrl: "https://explorer.zora.energy", logoUrl: "",
+            rpcUrls: [], explorerUrl: "https://explorer.zora.energy",
             isTestnet: false
         )
     }
@@ -290,8 +290,8 @@ struct SettingsLiveTests {
     @Test func searchResultsCarryTheChainIdATapNeeds() {
         let model = SettingsLive.wizard(
             wizardView(phase: .suggested, suggestions: [
-                NetChainIndexEntryWire(chainId: 7_777_777, name: "Zora", shortName: "zora",
-                                       nativeCurrencySymbol: "ETH", hasLogo: false),
+                NetChainSuggestionWire(chainId: 7_777_777, name: "Zora", shortName: "zora",
+                                       nativeCurrencySymbol: "ETH"),
             ]),
             loc: loc, fallback: fallback()
         )

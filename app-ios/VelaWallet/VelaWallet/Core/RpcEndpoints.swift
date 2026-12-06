@@ -23,12 +23,13 @@
 //
 //  ## The tiers are a cold-start order, not a ranking
 //
-//  `user` before `default` before `public` before the chain
-//  index. The core scores on this only until it has measured latency of its
+//  `user` before `default` before `public` before the core's built-in list
+//  (`builtin_rpc_urls`, spec 111 B3 — nothing about a network is fetched). The core scores on this only until it has measured latency of its
 //  own, after which the order here stops mattering.
 //
 
 import Foundation
+import VelaCore
 
 /// One candidate, before the core has any stats for it.
 struct CollectedEndpoint {
@@ -93,13 +94,12 @@ enum RpcEndpoints {
         // 4. Curated public fallbacks — the core's one list.
         for url in ChainCatalog.publicRPCs(chainId) { add(url, "public") }
 
-        // 5/6. The chain index: the first few as primary, the rest as deep
-        //      fallback. A chain nobody built in is reachable ONLY through
-        //      these, which is why a failed index fetch is survivable and a
-        //      missing one is not an error.
-        let indexed = await chainIndexRPCs(chainId: chainId, accounts: accounts)
-        for url in indexed.prefix(5) { add(url, "builtin") }
-        for url in indexed.dropFirst(5).prefix(15) { add(url, "fallback") }
+        // 5. The core's built-in keyless RPCs (spec 111 B3) — baked into the
+        //    core, never fetched. A network the person added has none: its
+        //    own RPC above is its endpoint.
+        if let chain = UInt32(exactly: chainId) {
+            for url in builtinRpcUrls(chainId: chain) { add(url, "builtin") }
+        }
 
         return out
     }
@@ -163,26 +163,5 @@ enum RpcEndpoints {
                 "permanent": wire["permanent"] as? Bool ?? false,
             ]
         })
-    }
-
-    // MARK: - The chain index
-
-    /// `/chains/eip155-{id}.json` → its https RPC URLs.
-    ///
-    /// Filtered to https and to URLs without an unfilled key placeholder,
-    /// because the index lists templates like `https://…/${API_KEY}` that are
-    /// not endpoints until somebody substitutes a key.
-    private static func chainIndexRPCs(chainId: Int, accounts: AccountStore) async -> [String] {
-        let endpoints = await accounts.loadServiceEndpoints()
-        let base = (endpoints["ethereumDataURL"] as? String)
-            .flatMap { $0.isEmpty ? nil : $0 } ?? NetDefaults.ethereumDataURL
-        let body = await CoreHTTP.getJSON(
-            "\(base)/chains/eip155-\(chainId).json",
-            timeout: CoreHTTP.Timeout.ethereumData
-        )
-        let rpcs = (body as? [String: Any])?["rpc"] as? [Any] ?? []
-        return rpcs.compactMap { $0 as? String }.filter {
-            $0.hasPrefix("https://") && !$0.contains("${") && !$0.contains("API_KEY")
-        }
     }
 }

@@ -4,23 +4,19 @@
 //
 //  Which currencies the picker offers, and what each one is called.
 //
-//  Not the core's, deliberately. `display_currency` owns the *choice* and
-//  whether a code can be priced right now; the LIST is provider-driven — the FX
-//  endpoint decides what it can quote — so the names are data here rather than
-//  120 corpus strings.
+//  The LIST is the core's (spec 111 B5): exactly the display currencies there
+//  is a Chainlink feed for, USD first (`price_feeds_json`'s
+//  `display_currencies`). A code outside it is shown as USD by the core and
+//  is never offered here. The NAMES are data here — one English name per
+//  code, the shape this picker has always drawn.
 //
 //  **Not their symbols.** What a currency's figure is written with is the
 //  core's rule (`FiatSign`, `fiatSymbol(code:language:)`), and Settings' row
-//  and picker ask it like every figure does. This list used to keep a glyph
-//  per code — "¥" for the yuan AND the yen, "$" for the US AND the Hong Kong
-//  dollar — so two rows of one picker read alike.
+//  and picker ask it like every figure does.
 //
 //  Shared by `SettingsFixtures` and `SettingsLive` since spec 050, for one
-//  reason: the gallery board and the live screen must offer
-//  the same eight currencies, and two copies of that list is how they stop.
-//
-//  Until 051 owns the rate path this is the eight the drawing shows. A
-//  provider-driven list replaces the constant, not the shape.
+//  reason: the gallery board and the live screen must offer the same
+//  currencies, and two copies of that list is how they stop.
 //
 
 import Foundation
@@ -33,15 +29,29 @@ enum CurrencyCatalog {
         let name: String
     }
 
-    static let entries: [Entry] = [
-        Entry(code: "USD", name: "US Dollar"),
-        Entry(code: "EUR", name: "Euro"),
-        Entry(code: "GBP", name: "British Pound"),
-        Entry(code: "CNY", name: "Chinese Yuan"),
-        Entry(code: "JPY", name: "Japanese Yen"),
-        Entry(code: "KRW", name: "South Korean Won"),
-        Entry(code: "HKD", name: "Hong Kong Dollar"),
-        Entry(code: "VND", name: "Vietnamese Dong"),
+    /// The display currencies, in the core's order, each with its name.
+    static let entries: [Entry] = PriceFeeds.table.displayCurrencies.map {
+        Entry(code: $0, name: names[$0] ?? $0)
+    }
+
+    private static let names: [String: String] = [
+        "USD": "US Dollar",
+        "EUR": "Euro",
+        "GBP": "British Pound",
+        "JPY": "Japanese Yen",
+        "CNY": "Chinese Yuan",
+        "AUD": "Australian Dollar",
+        "CHF": "Swiss Franc",
+        "CAD": "Canadian Dollar",
+        "KRW": "South Korean Won",
+        "SGD": "Singapore Dollar",
+        "BRL": "Brazilian Real",
+        "MXN": "Mexican Peso",
+        "PHP": "Philippine Peso",
+        "NZD": "New Zealand Dollar",
+        "TRY": "Turkish Lira",
+        "IDR": "Indonesian Rupiah",
+        "ARS": "Argentine Peso",
     ]
 
     /// `nil` for a code the catalog does not know — which is a real case: the

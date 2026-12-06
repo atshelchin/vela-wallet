@@ -469,28 +469,22 @@ struct ParityTests {
         #expect(xdai.badgeLogoURL == nil)
     }
 
-    /// A token's logo is its contract's path, checksummed first and lowercase
-    /// second — the index carries both spellings and neither is guaranteed.
-    @Test func aTokenOffersBothSpellingsOfItsContract() {
+    /// A token wears the logo of the built-in token it IS (spec 111,
+    /// Appendix B) — bundled with the app — and a contract that only calls
+    /// itself "USDC" draws its glyph.
+    @Test func aBuiltInTokenWearsItsOwnLogoAndAnImpostorItsGlyph() {
         let contract = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"
         let mark = TokenMarkModel.of(chainId: 100, symbol: "USDC",
                                      tokenAddress: contract, color: .clear)
-        #expect(mark.logoURLs.count == 2)
-        #expect(mark.logoURLs[0] != mark.logoURLs[1])
-        #expect(mark.logoURLs.allSatisfy { $0.lowercased().contains(contract) })
+        #expect(mark.logoURLs.count == 1)
+        #expect(mark.logoURLs.first?.hasSuffix("logos/tokens/USDC.png") == true)
         // A token on a chain is badged with that chain.
         #expect(!mark.badgeHidden)
-    }
 
-    /// The core's own `logo_urls` win over any path this client guessed.
-    @Test func aStatedLogoOutranksAGuessedPath() {
-        let stated = "https://example.test/vela.png"
-        let mark = TokenMarkModel.of(
-            chainId: 1, symbol: "VELA",
-            tokenAddress: "0x1111111111111111111111111111111111111111",
-            color: .clear, named: [stated]
-        )
-        #expect(mark.logoURLs.first == stated)
+        let impostor = TokenMarkModel.of(chainId: 100, symbol: "USDC",
+                                         tokenAddress: "0x" + String(repeating: "3", count: 40), color: .clear)
+        #expect(impostor.logoURLs.isEmpty)
+        #expect(impostor.glyph == "USD")
     }
 
     // MARK: - The event the fan-out sends

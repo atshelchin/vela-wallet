@@ -123,11 +123,8 @@ enum DevLaunchInputs {
 
     /// The core's wire names, to the stored ones every client reads.
     static let endpointNames: [String: String] = [
-        "ethereum_data_url": "ethereumDataURL",
         "passkey_index_url": "passkeyIndexURL",
         "bundler_service_url": "bundlerServiceURL",
-        "fiat_rates_url": "fiatRatesURL",
-        "genesis_service_url": "genesisServiceURL",
     ]
 
     static func applyServiceEndpoints(_ raw: String, defaults: UserDefaults) throws {

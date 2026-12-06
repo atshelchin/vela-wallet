@@ -171,7 +171,6 @@ struct ProductionWriteGuardTests {
         let defaults = try #require(vector["defaults"] as? [String: String])
         let core = CoreServiceDefaults.value
         #expect(defaults["passkeyIndexUrl"] == core.passkeyIndexUrl)
-        #expect(defaults["genesisServiceUrl"] == core.genesisServiceUrl)
         #expect(RegistryClient.defaultURL == core.passkeyIndexUrl)
         #expect(BugReport.endpoint == core.bugReportUrl)
         #expect(NetDefaults.bundlerServiceURL == core.bundlerServiceUrl)

@@ -107,8 +107,8 @@ struct SendMarksTests {
 
     /// The picker's rows wear each coin's own mark, as the home's rows do:
     /// BNB on BNB Chain is BNB's logo with no badge (it was "BNB" letters and
-    /// a yellow dot); USDC on Base is USDC's asset logo, checksummed first,
-    /// with Base's badge.
+    /// a yellow dot); USDC on Base is USDC's bundled logo (spec 111), with
+    /// Base's badge.
     @Test func thePickerRowsWearEachCoinsOwnMark() throws {
         let view = sendView(["tokens": [
             token("BNB", chainId: 56),
@@ -119,20 +119,11 @@ struct SendMarksTests {
         #expect(bnb.logoURLs == [Marks.chainLogoURL(56)].compactMap { $0 })
         #expect(bnb.badgeHidden)
         let usdc = try #require(rows.last?.mark)
-        #expect(usdc.logoURLs.first?
-            .hasSuffix("/assets/eip155-8453/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913/logo.png") == true)
-        #expect(usdc.logoURLs.count == 2, "the lowercase spelling second")
+        #expect(usdc.logoURLs.first?.hasSuffix("/logos/tokens/USDC.png") == true)
+        #expect(usdc.logoURLs.count == 1, "the bundled logo, nothing fetched")
         #expect(!usdc.badgeHidden)
         #expect(usdc.badgeLogoURL == Marks.chainLogoURL(8453))
         #expect(rows.last?.chain == "Base")
-    }
-
-    /// The URLs the core already named for a coin come first.
-    @Test func aCoinsNamedLogoComesFirst() throws {
-        var usdc = token("USDC", chainId: 8453, address: Self.usdcBase)
-        usdc["logo_urls"] = ["https://logos.example/usdc.png"]
-        let rows = SendLive.pick(sendView(["tokens": [usdc]]), on: drawnPick(), loc: loc).rows
-        #expect(try #require(rows.first?.mark).logoURLs.first == "https://logos.example/usdc.png")
     }
 
     /// A sweep's rows carry each coin's mark to the form (the body used to
@@ -147,7 +138,7 @@ struct SendMarksTests {
         #expect(form.sweepRows.map(\.symbol) == ["ETH", "USDC"])
         #expect(form.sweepRows[0].mark.logoURLs == [Marks.chainLogoURL(1)].compactMap { $0 })
         #expect(form.sweepRows[0].mark.badgeLogoURL == Marks.chainLogoURL(8453))
-        #expect(form.sweepRows[1].mark.logoURLs.first?.contains("/assets/eip155-8453/") == true)
+        #expect(form.sweepRows[1].mark.logoURLs.first?.hasSuffix("/logos/tokens/USDC.png") == true)
     }
 
     // MARK: - The fee coin
@@ -252,9 +243,8 @@ struct SendMarksTests {
         #expect(view.feeCoin == SendFeeCoinWire(symbol: "USDC", contract: Self.usdcBase, chainId: 8453))
         let row = SendLive.form(view, fee: nil, display: .usd, on: drawnForm(), loc: loc).fee
         #expect(row.mark.ticker == "USDC")
-        #expect(row.mark.logoURLs.first?
-            .hasSuffix("/assets/eip155-8453/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913/logo.png") == true)
-        #expect(!row.mark.logoURLs.contains { $0.contains("/chainlogos/") })
+        #expect(row.mark.logoURLs.first?.hasSuffix("/logos/tokens/USDC.png") == true)
+        #expect(!row.mark.logoURLs.contains { $0.contains("/logos/chains/") })
         #expect(row.mark.badgeLogoURL == Marks.chainLogoURL(8453))
     }
 
@@ -314,8 +304,7 @@ struct SendMarksTests {
         let usdcRow = SendLive.form(usdc, fee: measuring(feeToken: Self.usdcBase), display: .usd,
                                     on: drawnForm(), loc: loc, speed: speed("slow")).fee
         #expect(usdcRow.mark.ticker == "USDC")
-        #expect(usdcRow.mark.logoURLs.first?
-            .hasSuffix("/assets/eip155-8453/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913/logo.png") == true)
+        #expect(usdcRow.mark.logoURLs.first?.hasSuffix("/logos/tokens/USDC.png") == true)
         let native = try liveForm(holding: holdings, selecting: "chain-8453_native_ETH",
                                   then: [feeToken(Self.usdcBase), feeToken(nil)])
         let nativeRow = SendLive.form(native, fee: measuring(feeToken: nil), display: .usd,
@@ -344,7 +333,7 @@ struct SendMarksTests {
         #expect(bnb.value == "—")
         let card = try row([feeToken(Self.usdtBsc)])
         #expect(card.mark.ticker == "USDT")
-        #expect(card.mark.logoURLs.first?.contains("/assets/eip155-56/") == true)
+        #expect(card.mark.logoURLs.first?.hasSuffix("/logos/tokens/USDT.png") == true)
         #expect(card.mark.badgeLogoURL == Marks.chainLogoURL(56))
         #expect(card.value == "—")
         let picked = try row([feeToken(Self.usdtBsc), ["type": "choose_fee_token", "token": NSNull()]])
@@ -410,14 +399,14 @@ struct SendMarksTests {
         #expect(!urls.isEmpty)
         #expect(!urls.contains { $0.contains("eip155-0") })
         #expect(sheet.rows[0].mark.logoURLs == [Marks.chainLogoURL(56)].compactMap { $0 })
-        #expect(sheet.rows[1].mark.logoURLs.first?.contains("/assets/eip155-56/") == true)
+        #expect(sheet.rows[1].mark.logoURLs.first?.hasSuffix("/logos/tokens/USDT.png") == true)
         // With no chain at all: letters, and nothing asked of anybody.
         let blind = SendLive.feeSheet(fee, on: drawn, loc: loc)
         #expect(blind.rows.allSatisfy { $0.mark.logoURLs.isEmpty && $0.mark.badgeHidden })
     }
 
-    /// A sweep's receipt with no chain in hand draws its coins' named logos,
-    /// never a URL on chain 0.
+    /// A sweep's receipt with no chain in hand draws its coins' letters,
+    /// never a logo on chain 0.
     @Test func aReceiptWithNoChainNeverAsksForChainZero() {
         let view = sendView([
             "receipt": [
@@ -426,9 +415,9 @@ struct SendMarksTests {
                 "submitted_at_ms": NSNull(), "typical_inclusion_s": NSNull(),
                 "coins": [
                     ["symbol": "ETH", "amount": "0.1", "token_address": NSNull(),
-                     "logo_urls": [String](), "usd_value": 0],
+                     "usd_value": 0],
                     ["symbol": "USDC", "amount": "5", "token_address": Self.usdcBase,
-                     "logo_urls": ["https://logos.example/usdc.png"], "usd_value": 0],
+                     "usd_value": 0],
                 ],
             ],
         ])
@@ -436,7 +425,7 @@ struct SendMarksTests {
         #expect(parts.rows.count == 2)
         let urls = parts.rows.flatMap { ($0.lead?.logoURLs ?? []) + [$0.lead?.badgeLogoURL].compactMap { $0 } }
         #expect(!urls.contains { $0.contains("eip155-0") })
-        #expect(parts.rows[1].lead?.logoURLs == ["https://logos.example/usdc.png"])
+        #expect(parts.rows[1].lead?.logoURLs == [])
     }
 
     // MARK: - The confirm page

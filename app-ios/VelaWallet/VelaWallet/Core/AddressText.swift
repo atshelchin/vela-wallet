@@ -2,27 +2,11 @@
 //  AddressText.swift
 //  VelaWallet
 //
-//  How an address is shortened for display, in one place.
-//
-//  Spec 050 needed a fourth copy of `prefix(6)…suffix(4)` for the live contacts
-//  rows, which is the point at which a repeated expression becomes a rule worth
-//  naming.
-//
-//  ## The three older copies are NOT folded in, and the reason is a real one
-//
-//  `RootView.shortenAddress` and `ExploreFixtures.shorten` guard on
-//  `count > 14`; `WalletModels.shorten` guards on `count > 10`. For a 42-character
-//  address every one of them agrees, so the difference has never been visible —
-//  but "never visible for the inputs we happen to send" is not equivalence, and
-//  quietly picking one threshold for all three would be a behaviour change
-//  disguised as a cleanup. New code uses this; the three copies and their
-//  disagreement are recorded as a debt with a named owner instead.
-//
-//  The form is 6+4 (`0x9F3c…21aE`) because that is what the mocks were drawn
-//  against and what every iOS surface already shows. **The web client shortens
-//  8+6** (`identity.ts:40-43`), which is a genuine cross-client inconsistency in
-//  the drawings rather than in the code; changing either would move strings a
-//  screenshot sweep guards, so it is recorded, not silently harmonised.
+//  How an address is shortened for display — the core's rule
+//  (`short_address`): EIP-55, 6+6 (`0x88cCA0…266894`), the same short form on
+//  every platform; anything 14 characters or fewer is shown whole. This shell
+//  used to keep its own copy, with a 6+4 cut for strings that are not an
+//  address — a second opinion about one string.
 //
 
 import Foundation
@@ -30,24 +14,9 @@ import VelaCore
 
 enum AddressText {
 
-    /// `0x9F3cA71b…8021aE` → `0x9F3c…21aE`.
-    ///
-    /// Anything too short to truncate is returned whole: half an ellipsis over
-    /// a malformed address tells a person less than the malformed address does.
+    /// `0x88ccA0…` → `0x88cCA0…266894`, by the core's one rule.
     static func short(_ address: String) -> String {
-        guard address.count > 14 else { return address }
-        // r11-6: an address is said in one short form on every platform —
-        // 6+6, EIP-55 (`0x88cCA0…266894`), the core's checksum; anything
-        // else keeps the cut below.
-        if isAddress(address), let checksummed = try? checksumAddress(addressHex: address) {
-            return "\(checksummed.prefix(8))\u{2026}\(checksummed.suffix(6))"
-        }
-        return "\(address.prefix(6))\u{2026}\(address.suffix(4))"
-    }
-
-    private static func isAddress(_ text: String) -> Bool {
-        guard text.count == 42, text.hasPrefix("0x") || text.hasPrefix("0X") else { return false }
-        return text.dropFirst(2).allSatisfy(\.isHexDigit)
+        shortAddress(address: address)
     }
 
     /// Hex longer than this is split in two (a 6+6 short form never is).

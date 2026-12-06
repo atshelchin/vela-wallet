@@ -77,7 +77,7 @@ struct StorageCatalogTests {
         let report = DeviceStorage.measure(store)
 
         #expect(report.items.map(\.id)
-                == ["transactions", "contacts", "custom", "browsing", "balances", "rates", "scan", "dapps"])
+                == ["transactions", "custom", "balances", "rates", "scan", "dapps"])
         #expect(report.item("scan")?.keys == ["recipient_id:0xabc"])
         #expect(report.item("balances")?.bytes == 0, "a preference was weighed as a balance cache")
         #expect(report.unnamedBytes > 0)

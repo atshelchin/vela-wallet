@@ -28,9 +28,6 @@ final class ClearExecutor {
 
     static let operations = ["http_get", "rpc_eth_call", "rpc_get_code", "selector_db_lookup", "timer", "now"]
 
-    /// The chain-data base the settings machine names. A blank base answers
-    /// "no descriptor", which is a rung, not a failure.
-    private let dataBase: () -> String
     private let pool: RpcPool
 
     /// Selector candidates, cached for the session. The lookup is two public
@@ -38,21 +35,19 @@ final class ClearExecutor {
     /// person swaps on the same router.
     private var selectorCache: [String: [String]] = [:]
 
-    init(dataBase: @escaping () -> String, pool: RpcPool) {
-        self.dataBase = dataBase
+    init(pool: RpcPool) {
         self.pool = pool
     }
 
     func perform(_ operation: [String: Any]) async -> String {
         switch operation["type"] as? String ?? "" {
 
+        // A published ERC-7730 descriptor lived on the chain-data service,
+        // which is gone (spec 111). Answered "no descriptor" at once — a rung
+        // of the ladder, not a failure: the core decodes with its built-in
+        // and standard readings.
         case "http_get":
-            let path = operation["path"] as? String ?? ""
-            return CoreJSON.string([
-                "type": "descriptor_fetched",
-                "path": path,
-                "json": await descriptor(path: path) as Any? ?? NSNull(),
-            ])
+            return Self.neutralAnswer(operation)
 
         case "rpc_eth_call":
             let probe = operation["probe"] as? String ?? ""
@@ -172,13 +167,6 @@ final class ClearExecutor {
 
     // MARK: - The two networks this machine reaches
 
-    private func descriptor(path: String) async -> String? {
-        let base = dataBase().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !base.isEmpty, !path.isEmpty else { return nil }
-        let url = base + "/" + path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return await Self.text(url: url, timeout: Self.descriptorTimeout)
-    }
-
     /// Eight hex digits, or nothing worth asking about.
     static func normalise(selector raw: String) -> String? {
         let hex = (raw.hasPrefix("0x") ? String(raw.dropFirst(2)) : raw).lowercased()
@@ -196,7 +184,6 @@ final class ClearExecutor {
         return found
     }
 
-    static let descriptorTimeout: TimeInterval = 6
     static let selectorTimeout: TimeInterval = 5
 
     private static func text(url: String, timeout: TimeInterval) async -> String? {

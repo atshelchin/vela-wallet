@@ -87,7 +87,6 @@ struct FeedTxRecordWire: Decodable, Equatable {
     let value: String
     let symbol: String
     let decimals: Int
-    let logoUrls: [String]?
     let chainId: Int
     /// Stored epoch **seconds**.
     let timestamp: Double
@@ -113,7 +112,6 @@ struct FeedBatchTransferWire: Decodable, Equatable {
     let symbol: String
     let decimals: Int
     let usdValue: Double
-    let logoUrls: [String]?
 }
 
 /// A batch send, summarised from its per-line records.
@@ -130,7 +128,6 @@ struct FeedBatchWire: Decodable, Equatable {
     let txHash: String
     let userOpHash: String
     let symbol: String?
-    let logoUrls: [String]?
     let to: String?
     let toName: String?
 }

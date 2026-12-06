@@ -35,7 +35,7 @@ struct SignThisPhoneTests {
     /// record says the person chose it. Recovery mode, on for the account's
     /// rpId, sends it to the app's own authenticator — and only then.
     @Test func theRouteIsTheCoresNativeOne() {
-        for method in ["", "eth_sendTransaction", "personal_sign", "eth_signTypedData_v4", "vela_multisigApprove"] {
+        for method in ["", "eth_sendTransaction", "personal_sign", "eth_signTypedData_v4"] {
             #expect(SigningRouteWire.native(accountJson: record(), method: method, recovery: nil) == .signthis(channel: "web"),
                     "\(method)")
             #expect(SigningRouteWire.native(accountJson: record(), method: method, recovery: "getvela.app")
@@ -47,6 +47,8 @@ struct SignThisPhoneTests {
                     == .signthis(channel: "web"))
         }
         #expect(SigningRouteWire.native(accountJson: record(), method: "eth_sign", recovery: nil) == nil)
+        // Spec 111: no multisig approval to route.
+        #expect(SigningRouteWire.native(accountJson: record(), method: "vela_multisigApprove", recovery: nil) == nil)
         let extensionRecord = record(venue: ["type": "signthis", "channel": "extension"])
         #expect(SigningRouteWire.native(accountJson: extensionRecord, method: "", recovery: nil)
                 == .signthis(channel: "extension"))

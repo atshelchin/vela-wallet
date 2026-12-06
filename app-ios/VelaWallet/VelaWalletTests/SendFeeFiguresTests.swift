@@ -74,7 +74,8 @@ struct SendFeeFiguresTests {
         let row = SendLive.feeSheet(fee, on: drawn, loc: loc, chainId: 56).rows[0]
         #expect(row.balanceLabel == WalletLive.tokenAmountText("0.000300194967818323"))
         #expect(row.balanceLabel == "0.0003")
-        #expect(row.fee == "~" + SendLive.feeFromBase("172027800000000", decimals: 18) + " BNB")
-        #expect(row.fee == "~0.000173 BNB")
+        // Drawn bare, by the core's fee-row rule (r12 S4): never "~".
+        #expect(row.fee == SendLive.feeFromBase("172027800000000", decimals: 18) + " BNB")
+        #expect(row.fee == "0.000173 BNB")
     }
 }

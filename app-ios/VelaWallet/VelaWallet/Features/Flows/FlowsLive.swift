@@ -408,7 +408,7 @@ enum FlowsLive {
                     lead: TokenMarkModel.of(
                         chainId: item.chainId, symbol: transfer.symbol,
                         tokenAddress: transfer.symbol.caseInsensitiveCompare(native ?? "") == .orderedSame ? nil : "",
-                        color: color, named: transfer.logoUrls ?? []
+                        color: color
                     ),
                     label: transfer.symbol,
                     value: value(transfer)

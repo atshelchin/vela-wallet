@@ -196,7 +196,7 @@ struct SettingsEndpointsTests {
     ///
     /// The two halves used to be written independently — the drawing's slugs on
     /// one side, the core's fields on the other — and nothing made them meet.
-    /// This is that meeting, over all four at once.
+    /// This is that meeting, over both at once.
     @Test func everyFieldTheLivePageDrawsRoundTripsToTheCore() async {
         let (store, _) = await booted()
         guard let view = store.networkAdmin else {
@@ -206,7 +206,7 @@ struct SettingsEndpointsTests {
         let page = SettingsLive.withEndpoints(
             view, on: SettingsFixtures.build(.st12, loc: loc), loc: loc
         )
-        #expect(page.endpoints.fields.count == 4)
+        #expect(page.endpoints.fields.count == 2)
 
         for field in page.endpoints.fields {
             store.editEndpoint(id: field.id, value: "https://\(field.id).example")
@@ -223,26 +223,23 @@ struct SettingsEndpointsTests {
         }
     }
 
-    /// The page shows the core's four services and nothing the drawing made up
+    /// The page shows the core's two services (spec 111) and nothing the drawing made up
     /// — no retired host presented as somebody's own index, and no latency
     /// badge over an endpoint that has not been probed.
     @Test func theLivePageDropsTheDrawingsHostAndItsInventedLatency() {
         let drawn = SettingsFixtures.build(.st12, loc: loc)
         let page = SettingsLive.withEndpoints(view(), on: drawn, loc: loc)
-        #expect(page.endpoints.fields.map(\.id) == [
-            "ethereum_data", "passkey_index", "bundler_service", "fiat_rates",
-        ])
+        #expect(page.endpoints.fields.map(\.id) == ["passkey_index", "bundler_service"])
         // Every VALUE is the core's, so nothing the drawing held — a retired
         // host among it — can reach the screen.
         #expect(page.endpoints.fields.map(\.value) == view().endpoints.map(\.value))
-        // Still being checked ⇒ no pill. A badge here is a claim that something
-        // was measured, and the drawing's 62ms/88ms/104ms were not.
-        #expect(page.endpoints.fields[0].badge == nil)
-        #expect(page.endpoints.fields[1].badge?.label == "120ms")
-        #expect(page.endpoints.fields[2].badge?.tone == .error)
+        // A measured pill only where something was measured — never the
+        // drawing's 62ms/88ms/104ms.
+        #expect(page.endpoints.fields[0].badge?.label == "120ms")
+        #expect(page.endpoints.fields[1].badge?.tone == .error)
         // The default is offered as the placeholder, never as a chosen value.
-        #expect(page.endpoints.fields[3].value.isEmpty)
-        #expect(page.endpoints.fields[3].placeholder == "https://rates.example")
+        #expect(page.endpoints.fields[0].value.isEmpty)
+        #expect(page.endpoints.fields[0].placeholder == "https://index.default")
         // The labels and the reset button stay the drawing's words.
         #expect(page.endpoints.title == drawn.endpoints.title)
         #expect(page.endpoints.reset == drawn.endpoints.reset)
@@ -261,7 +258,7 @@ struct SettingsEndpointsTests {
 
     // MARK: - A view to draw from
 
-    /// The four endpoints in one of each health.
+    /// The two endpoints (spec 111), measured and refused.
     private func view() -> NetViewWire {
         NetViewWire(
             loaded: true,
@@ -271,16 +268,11 @@ struct SettingsEndpointsTests {
                 chainInfo: nil, compat: nil, error: nil, canAdd: false
             ),
             endpoints: [
-                NetEndpointViewWire(field: .ethereumData, value: "https://chain.example",
-                                    defaultValue: "https://chain.default", health: .checking),
-                NetEndpointViewWire(field: .passkeyIndex, value: "https://index.example",
+                NetEndpointViewWire(field: .passkeyIndex, value: "",
                                     defaultValue: "https://index.default",
                                     health: .ok(latencyMs: 120, rateCount: nil)),
                 NetEndpointViewWire(field: .bundlerService, value: "http://relay.example",
                                     defaultValue: "https://relay.default", health: .notHttps),
-                NetEndpointViewWire(field: .fiatRates, value: "",
-                                    defaultValue: "https://rates.example",
-                                    health: .unreachable(httpStatus: nil, latencyMs: nil)),
             ],
             lastAddedChainId: nil
         )

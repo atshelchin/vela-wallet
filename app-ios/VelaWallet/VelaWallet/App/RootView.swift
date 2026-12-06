@@ -1607,14 +1607,6 @@ struct RootView: View {
                 knownChains: { [settings] in
                     settings.networkAdmin?.networks.map(\.chainId) ?? []
                 },
-                // The base the settings machine names, with the shipped
-                // default behind it — the same resolution `ChainTokens` and
-                // `RpcEndpoints` use, so a person's own endpoint reaches the
-                // signing sheet's descriptors too.
-                dataBase: { [accounts] in
-                    (accounts.loadServiceEndpoints()["ethereumDataURL"] as? String)
-                        .flatMap { $0.isEmpty ? nil : $0 } ?? NetDefaults.ethereumDataURL
-                },
                 // The simulated deltas, to the machine that JUDGES them. The
                 // same machine the confirmed receipts go to, and it keeps the
                 // two apart: a receipt may admit a token, a simulation never
@@ -2597,11 +2589,7 @@ struct RootView: View {
             signthisChannel: live?.signthisChannel,
             recoveryRpId: live?.recoveryRpId,
             signthisBack: live?.recoveryRpId != nil && SignThisChecks.shared.answersAgain,
-            networks: walletNetworks,
-            // cs-14: a fetched description names the descriptor service —
-            // the person's chain-data endpoint, else Vela's.
-            descriptorHost: URL(string: (shelf.readObject(VelaStore.Key.serviceEndpoints)["ethereumDataURL"] as? String)
-                .flatMap { $0.isEmpty ? nil : $0 } ?? NetDefaults.ethereumDataURL)?.host ?? ""
+            networks: walletNetworks
         )
     }
 

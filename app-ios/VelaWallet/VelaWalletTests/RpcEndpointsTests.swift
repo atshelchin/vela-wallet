@@ -192,7 +192,6 @@ struct RpcEndpointsTests {
     /// itself and routes the call (`Issue483Tests` holds the routing).
     @Test func aCallBeforeBootBootsThePool() async {
         let (store, accounts, defaults) = fresh()
-        defaults.set(#"{"ethereumDataURL":"https://127.0.0.1:1"}"#, forKey: VelaStore.Key.serviceEndpoints)
         let pool = RpcPool(store: store, accounts: accounts)
         #expect(!pool.booted)
         _ = await pool.bestRpcUrl(chainId: 999_483_003)

@@ -182,6 +182,7 @@
 				23ED5E333019A42200EA9C55 /* Frameworks */,
 				23ED5E343019A42200EA9C55 /* Resources */,
 				AAC0DE00000000000000B001 /* Bundle locale catalogs */,
+				AAC0DE00000000000000B002 /* Bundle logos */,
 				AAC0DE00000000000000D015 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -373,6 +374,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
 			shellScript = "\"$SRCROOT/../scripts/bundle-catalogs.sh\"\n";
+		};
+		AAC0DE00000000000000B002 /* Bundle logos */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"$(SRCROOT)/../scripts/logos-input.xcfilelist",
+			);
+			inputPaths = (
+			);
+			name = "Bundle logos";
+			outputFileListPaths = (
+				"$(SRCROOT)/../scripts/logos-output.xcfilelist",
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "\"$SRCROOT/../scripts/bundle-logos.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

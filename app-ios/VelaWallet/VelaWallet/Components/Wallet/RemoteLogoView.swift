@@ -2,7 +2,7 @@
 //  RemoteLogoView.swift
 //  VelaWallet
 //
-//  A logo fetched from the chain-data endpoint, drawn OVER the glyph the shell
+//  A logo (bundled with the app since spec 111), drawn OVER the glyph the shell
 //  would draw anyway — the port of Android's `RemoteLogo.kt` and the web's
 //  `RemoteLogo.svelte` (spec 047).
 //
@@ -61,6 +61,17 @@ enum LogoStore {
             if let hit = cached(url) { return hit }
             if isMissed(url) { continue }
             guard let target = URL(string: url) else { continue }
+            // A bundled logo (spec 111: every logo ships in the app, `Marks`):
+            // read from disk, never fetched. A file that is not an image is a
+            // miss for the session, like a 404.
+            if target.isFileURL {
+                guard let image = UIImage(contentsOfFile: target.path) else {
+                    recordMiss(url, status: 404, notAnImage: false)
+                    continue
+                }
+                cache.setObject(image, forKey: url as NSString)
+                return image
+            }
             guard let (data, response) = try? await session.data(from: target) else {
                 recordMiss(url, status: nil, notAnImage: false)
                 continue

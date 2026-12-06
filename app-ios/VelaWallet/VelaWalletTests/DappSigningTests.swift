@@ -1370,7 +1370,8 @@ struct SigningLiveTests {
         #expect(open.options[0].disabled, "ETH cannot pay: shown, not pickable")
         #expect(!open.options[1].disabled)
         #expect(open.options[1].balance == "2 USDT")
-        #expect(open.options[1].fee == "~1.02 USDT")
+        // Drawn bare, by the core's fee-row rule (r12 S4): never "~".
+        #expect(open.options[1].fee == "1.02 USDT")
 
         // A coin that pays is no warning; nor is a quote still in flight.
         let paid = FeeViewWire(
@@ -1520,16 +1521,13 @@ struct SigningLiveTests {
             Issue.record("an open list with three coins is drawn")
             return
         }
-        // Whichever endpoint this host adopted (the built-in one when none
-        // is stored), the paths are the rule's.
+        // The bundled logos (spec 111), by the core's rule.
         #expect(list.options.map(\.mark.ticker) == ["ETH", "USDC", "USDT"])
         #expect(list.options[0].mark.logoURLs == [Marks.chainLogoURL(1)].compactMap { $0 })
-        #expect(list.options[0].mark.logoURLs.first?.hasSuffix("/chainlogos/eip155-1.png") == true)
+        #expect(list.options[0].mark.logoURLs.first?.hasSuffix("/logos/chains/eip155-1.png") == true)
         #expect(list.options[0].mark.badgeHidden, "ETH on Ethereum: the badge would repeat the coin")
-        #expect(list.options[1].mark.logoURLs.first?
-            .hasSuffix("/assets/eip155-1/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png") == true)
-        #expect(list.options[2].mark.logoURLs.first?
-            .hasSuffix("/assets/eip155-1/0xdAC17F958D2ee523a2206206994597C13D831ec7/logo.png") == true)
+        #expect(list.options[1].mark.logoURLs.first?.hasSuffix("/logos/tokens/USDC.png") == true)
+        #expect(list.options[2].mark.logoURLs.first?.hasSuffix("/logos/tokens/USDT.png") == true)
         #expect(list.options.allSatisfy { mark in
             !mark.mark.logoURLs.contains { $0.contains("eip155-0") }
         })

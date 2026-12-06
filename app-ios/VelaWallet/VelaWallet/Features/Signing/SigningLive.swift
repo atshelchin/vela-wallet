@@ -97,9 +97,10 @@ enum SigningLive {
         /// The wallet's networks, the person's own included — what names the
         /// native coin a fee figure is in.
         var networks: WalletNetworks = .builtin
-        /// The descriptor service's host — the person's chain-data endpoint —
-        /// named in a fetched description's provenance line (cs-14).
-        var descriptorHost: String = URL(string: NetDefaults.ethereumDataURL)?.host ?? ""
+        /// The descriptor service's host, named in a fetched description's
+        /// provenance line (cs-14). None since spec 111: no descriptor is
+        /// fetched.
+        var descriptorHost: String = ""
 
         /// The Trusted Signer's waiting card is up: the account signs on the
         /// page and the signature is under way. The card speaks for the
@@ -1848,7 +1849,7 @@ enum SigningLive {
                     name: option.symbol,
                     balance: "\(SendLive.trim(SendLive.fromBase(option.balance, decimals: option.decimals))) \(option.symbol)",
                     fee: option.amount.map {
-                        "~\(SendLive.feeFromBase($0, decimals: option.decimals, shown: option.contract == nil ? SendLive.nativeFeePlaces : SendLive.tokenFeePlaces)) \(option.symbol)"
+                        "\(SendLive.confirmFeeRow(quoted: true).amountPrefix)\(SendLive.feeFromBase($0, decimals: option.decimals, shown: option.contract == nil ? SendLive.nativeFeePlaces : SendLive.tokenFeePlaces)) \(option.symbol)"
                     } ?? "—",
                     selected: option.selected,
                     disabled: option.insufficient,

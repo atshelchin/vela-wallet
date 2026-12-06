@@ -65,13 +65,6 @@ final class ActivityExecutor {
     typealias ChainRead = @MainActor (_ chainId: Int, _ method: String, _ params: [Any]) async -> RpcOutcome
 
 
-    /// Symbols treated as ≈ $1 so a stablecoin receipt is never stored as
-    /// "$0.00". Copied verbatim from `activity_feed.rs`'s `STABLE_SYMBOLS`.
-    private static let stableSymbols: Set<String> = [
-        "USDT", "USDT0", "USDC", "USDC.E", "DAI", "BUSD", "TUSD", "FDUSD",
-        "USDE", "PYUSD", "USDP", "GUSD", "LUSD", "FRAX", "USDD",
-    ]
-
     private let store: VelaStore
     private let accounts: AccountStore
     private let held: HeldTokens
@@ -215,12 +208,10 @@ final class ActivityExecutor {
     /// r9-17: what this device knows when it scans `address` — facts, no
     /// choice. Which networks are scanned, how far back and how often is the
     /// core's (`incoming_scan`), the same rule the web and the other apps run:
-    /// where it holds, else the space's defaults. A Vela account names no
-    /// networks of its own (`account_networks`).
+    /// where it holds, else the space's defaults.
     static func scanFacts(held: [Int], space: Space) -> [String: Any] {
         [
             "held_chain_ids": held,
-            "account_networks": [Any](),
             "space_chain_ids": space.all,
             "added_chain_ids": space.added,
         ]
@@ -320,8 +311,6 @@ final class ActivityExecutor {
             "type": "receive",
             "usd": usd(amount: amount, symbol: symbol, transfer: transfer, address: address),
         ]
-        let logos = logoURLs(transfer, symbol: symbol)
-        if !logos.isEmpty { stored["logoUrls"] = logos }
         return stored
     }
 
@@ -334,32 +323,10 @@ final class ActivityExecutor {
                                     token: transfer.isNative ? nil : transfer.token)?.priceUsd {
             return Self.formatUsd(value * price)
         }
-        if Self.isStable(symbol) { return Self.formatUsd(value) }
         // Not "$0.00 because it is worthless" — "$0.00 because nobody could
         // price it", which is the string every client has always stored and
         // which the core re-reads as an unknown rather than a zero.
         return Self.formatUsd(0)
-    }
-
-    /// Logo candidates, captured now while the contract address is in hand.
-    ///
-    /// The URLs are the same ones web writes, so a record synced between
-    /// clients keeps its artwork. Nothing here fetches them.
-    private func logoURLs(_ transfer: TrustIncomingWire, symbol: String) -> [String] {
-        let base = NetDefaults.ethereumDataURL
-        if transfer.isNative {
-            return ["\(base)/chainlogos/eip155-\(transfer.chainId).png"]
-        }
-        guard let token = transfer.token, !token.isEmpty else { return [] }
-        let lowercased = token.lowercased()
-        guard let checksummed = try? checksumAddress(addressHex: token) else {
-            return ["\(base)/assets/eip155-\(transfer.chainId)/\(lowercased)/logo.png"]
-        }
-        var urls = ["\(base)/assets/eip155-\(transfer.chainId)/\(checksummed)/logo.png"]
-        if lowercased != checksummed {
-            urls.append("\(base)/assets/eip155-\(transfer.chainId)/\(lowercased)/logo.png")
-        }
-        return urls
     }
 
     // MARK: - Naming
@@ -396,11 +363,5 @@ final class ActivityExecutor {
         formatter.maximumFractionDigits = 2
         return "$" + (formatter.string(from: NSNumber(value: value))
             ?? String(format: "%.2f", value))
-    }
-
-    /// Upper-case and fold the Tether glyph `₮` to `T`, so `USD₮0` matches
-    /// `USDT0`.
-    static func isStable(_ symbol: String) -> Bool {
-        stableSymbols.contains(symbol.uppercased().replacingOccurrences(of: "₮", with: "T"))
     }
 }

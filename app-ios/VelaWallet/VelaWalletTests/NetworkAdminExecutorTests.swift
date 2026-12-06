@@ -39,9 +39,12 @@ struct NetworkAdminExecutorTests {
     @Test func everyOperationIsAnswered() async {
         let (_, _, _, executor) = fresh()
         #expect(
-            NetworkAdminExecutor.operations.count == 18,
-            "round 6: `retire_provider_keys` and `write_shown_networks` in, `write_rpc_providers` out"
+            NetworkAdminExecutor.operations.count == 14,
+            "spec 111: the chain-data search, chain info and fiat-rate probes are gone"
         )
+        for retired in ["start_search_debounce", "fetch_search_index", "fetch_chain_info", "fetch_fiat_rates"] {
+            #expect(!NetworkAdminExecutor.operations.contains(retired), "`\(retired)` is still answered")
+        }
         for name in NetworkAdminExecutor.operations {
             let reply = await answer(executor, [
                 "type": name,
@@ -78,42 +81,6 @@ struct NetworkAdminExecutorTests {
         let (_, _, _, executor) = fresh()
         let reply = await answer(executor, ["type": "probe_rpc", "url": "http://example.com"])
         #expect(reply["reported_chain_id"] is NSNull)
-    }
-
-    /// An unreachable rates endpoint is the core's modelled failure, never an
-    /// empty rate set — the two look identical on screen and mean opposite
-    /// things about whether the endpoint works.
-    @Test func anUnreachableRatesEndpointFailsRatherThanReportingNoRates() async {
-        let (_, _, _, executor) = fresh()
-        let reply = await answer(executor, ["type": "fetch_fiat_rates", "url": "https://x.test"])
-        #expect(type(of: reply) == "fiat_rates")
-        #expect((reply["body"] as? [String: Any])?["type"] as? String == "failed")
-    }
-
-    /// The COUNT is the shell's — it is a question about the two shapes a
-    /// swappable provider may send. Whether zero rates means "unusable" is the
-    /// core's, and nothing here answers it.
-    @Test func bothRatesShapesAreCounted() {
-        let array = NetworkAdminExecutor.fiatRatesBody(CoreHTTP.Probe(
-            body: [["quote": "EUR", "rate": 0.92], ["quote": "GBP", "rate": 0.79]],
-            status: 200, latencyMs: 12
-        ))
-        #expect(array["type"] as? String == "rates")
-        #expect(array["rate_count"] as? Int == 2)
-
-        let object = NetworkAdminExecutor.fiatRatesBody(CoreHTTP.Probe(
-            body: ["rates": ["EUR": 0.92, "GBP": 0.79, "JPY": 150]], status: 200, latencyMs: 12
-        ))
-        #expect(object["rate_count"] as? Int == 3)
-
-        // A 200 carrying something else is zero rates, and the core decides
-        // what that means. A 500 is an http_error, which it reads differently.
-        #expect(NetworkAdminExecutor.fiatRatesBody(
-            CoreHTTP.Probe(body: "<html>", status: 200, latencyMs: 1)
-        )["rate_count"] as? Int == 0)
-        #expect(NetworkAdminExecutor.fiatRatesBody(
-            CoreHTTP.Probe(body: nil, status: 500, latencyMs: 1)
-        )["type"] as? String == "http_error")
     }
 
     // MARK: - Storage
@@ -247,7 +214,7 @@ struct NetworkAdminExecutorTests {
         #expect(configs.first?["only_mine"] as? Bool == true)
         #expect(configs.last?["only_mine"] as? Bool == false)
         #expect((reply["custom_networks"] as? [[String: Any]])?.first?["is_testnet"] as? Bool == true)
-        #expect(reply["multisig_service"] as? Bool == false, "iOS keeps no multisig accounts")
+        #expect(reply["multisig_service"] == nil, "spec 111: no multisig service to mention")
     }
 
     // MARK: - Shown networks (owner decision 2026-10-29)
@@ -295,7 +262,7 @@ struct NetworkAdminExecutorTests {
         #expect(evidence["chosen_chain_ids"] as? [Int] == [988])
         #expect(evidence["added_chain_ids"] as? [Int] == [777])
         #expect(evidence["balance_chain_ids"] as? [Int] == [1_440_000])
-        #expect(evidence["multisig_chain_ids"] as? [Int] == [])
+        #expect(evidence["multisig_chain_ids"] == nil, "spec 111: no multisig to be evidence")
         #expect((evidence["overrides"] as? [[String: Any]])?.first?["chain_id"] as? Int == 98866)
     }
 
@@ -332,10 +299,8 @@ struct NetworkAdminExecutorTests {
         _ = await executor.perform([
             "type": "write_service_endpoints",
             "endpoints": [
-                "ethereum_data_url": "https://data.test",
                 "passkey_index_url": "https://my-own-index.example",
                 "bundler_service_url": "https://bundler.test",
-                "fiat_rates_url": "https://rates.test",
             ],
         ])
 
@@ -344,7 +309,7 @@ struct NetworkAdminExecutorTests {
         let reply = await answer(executor, ["type": "read_store"])
         let endpoints = reply["endpoints"] as? [String: Any] ?? [:]
         #expect(endpoints["passkey_index_url"] as? String == "https://my-own-index.example")
-        #expect(endpoints["ethereum_data_url"] as? String == "https://data.test")
+        #expect(endpoints["bundler_service_url"] as? String == "https://bundler.test")
     }
 
     /// The reverse direction: onboarding writing its one field must not erase
@@ -354,10 +319,8 @@ struct NetworkAdminExecutorTests {
         _ = await executor.perform([
             "type": "write_service_endpoints",
             "endpoints": [
-                "ethereum_data_url": "https://data.test",
                 "passkey_index_url": "https://index.test",
                 "bundler_service_url": "https://bundler.test",
-                "fiat_rates_url": "https://rates.test",
             ],
         ])
 
@@ -371,28 +334,6 @@ struct NetworkAdminExecutorTests {
     }
 
     // MARK: - Codecs
-
-    /// **The live defect, pinned.**
-    ///
-    /// The production chain index contains ids above `u32::MAX` (7078815900 was
-    /// the first one found). The core's `chain_id` is a `u32`, and serde refuses
-    /// the WHOLE `search_index` result over one bad row — so the wizard sat on
-    /// 搜索中 forever with no error anywhere, because the answer never reached
-    /// the machine. Dropping the row is what keeps one unrepresentable id from
-    /// costing every other chain.
-    @Test func aChainIdTooLargeForTheCoreIsDroppedRatherThanPoisoningTheIndex() {
-        let good = NetworkAdminExecutor.searchEntryToWire([
-            "chainId": 100, "name": "Gnosis", "shortName": "gno",
-            "nativeCurrencySymbol": "XDAI",
-        ])
-        #expect(good?["chain_id"] as? Int == 100)
-
-        for bad in [7_078_815_900, -1] {
-            let row = NetworkAdminExecutor.searchEntryToWire(["chainId": bad, "name": "Nope"])
-            #expect(row == nil, "chain id \(bad) survived the u32 guard")
-        }
-        #expect(NetworkAdminExecutor.searchEntryToWire(["name": "no id at all"]) == nil)
-    }
 
     /// `eth_chainId` returns hex. Zero, junk and a non-string are all "no
     /// answer", never a chain id.

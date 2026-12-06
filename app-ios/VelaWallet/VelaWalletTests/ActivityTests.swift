@@ -140,14 +140,6 @@ struct ActivityTests {
 
     // MARK: - The ingest valuation, which is the shell's
 
-    @Test func aStablecoinIsWorthAboutADollarAndTheGlyphIsFolded() {
-        #expect(ActivityExecutor.isStable("USDC"))
-        #expect(ActivityExecutor.isStable("usdt"))
-        // "USD₮0" is Tether's own glyph — the same coin as USDT0.
-        #expect(ActivityExecutor.isStable("USD₮0"))
-        #expect(!ActivityExecutor.isStable("MON"))
-    }
-
     /// The stored string is `en-US` on every client, so a record written on the
     /// phone reads the same in the browser.
     @Test func theStoredUsdStringIsTheOneEveryClientWrites() {

@@ -2,189 +2,169 @@
 //  Prices.swift
 //  VelaWallet
 //
-//  What a coin is worth, and who is allowed to decide.
+//  What a coin is worth — and only Chainlink on Ethereum mainnet may say.
 //
-//  Ported from `app-web/vela-wallet/src/lib/services/price-service.ts` (the
-//  Ethereum-mainnet Chainlink batch and its alias table) and the per-chain
-//  `NATIVE_CHAINLINK_FEEDS` half of `wallet-api.ts`. The **ladder** is ported
-//  from nowhere: `chooseNativePrice` is the core's, exported by
-//  `vela-core-uniffi/src/lib.rs` (spec 041 promoted it for every native
-//  client; this cut's own copy was folded into that one).
+//  Spec 111 B5: every price is a Chainlink `AggregatorV3` feed on chain 1, and
+//  the feeds, the reading and the staleness rule are the core's, not this
+//  file's:
 //
-//  ## Why the ladder is not in this file
+//  - `price_feeds_json()` — the one table (Appendix A): each feed's address,
+//    decimals and heartbeat, and the display currencies.
+//  - `price_feed_asset(chain, token)` — which feed prices a holding: the
+//    chain's own coin by its symbol (POL → MATIC / USD, xDAI → DAI / USD, Arc's
+//    USDC → USDC / USD), an ERC-20 only as the built-in token it is. `nil` is
+//    "price unavailable".
+//  - `price_from_round_data(answer, decimals, now, heartbeat)` — a round's
+//    price, or `nil` for one that is zero, negative, older than the feed
+//    allows or stamped in the future. Never a stale number.
 //
-//  Because it decides whose number wins when two sources disagree, and that is
-//  the difference between a balance and a wrong balance. `choose_native_price`
-//  has existed in `balance_dashboard.rs` since spec 017 while every platform
-//  re-decided around it; web opened the door in 025 and this is the same door.
-//  The (0.5, 2.0) sanity band exists because one near-empty X Layer pool quoted
-//  WOKB at ~$5 against a real ~$81 — a shell that re-implements that band is a
-//  second opinion nobody diffed.
+//  This file reads `latestRoundData()` for those feeds in one `aggregate3`
+//  over the RPC pool and hands each raw answer to the core. There is no
+//  per-chain feed, no DEX quote and no `$1` peg any more: a coin the table
+//  does not price is drawn as "couldn't be priced", never as a guess.
 //
-//  ## The DEX rung is absent, and says so
+//  ## The last rounds are kept, the core re-judges them
 //
-//  Web's first rung is a DEX quote per chain (a router, a wrapped native, the
-//  chain's stables — `fetchChainTokens` master data this client does not have
-//  yet). Until it lands, `dex` is passed as `nil` rather than approximated, so
-//  the ladder falls to Chainlink honestly and a missing rung never becomes an
-//  invented price.
-//
-//  ## No price is `nil`, and never zero
-//
-//  `price_usd: nil` renders as the drawn "couldn't be priced" treatment. A zero
-//  would render as `$0.00`, which tells somebody their coins are worthless.
+//  A failed read does not blank every price — the rounds last read are kept,
+//  and each use asks the core again at the current time, so a round is shown
+//  exactly as long as Chainlink's heartbeat says it is still the price, and
+//  not one second longer. Nothing is persisted.
 //
 
 import Foundation
 import VelaCore
 
+/// The core's feed table (`price_feeds_json`), decoded once.
+nonisolated enum PriceFeeds {
+
+    struct Feed: Sendable, Equatable {
+        let asset: String
+        let address: String
+        let decimals: UInt8
+        let heartbeatS: UInt32
+        /// `coin`, `stablecoin` or `fiat`.
+        let kind: String
+    }
+
+    struct Table: Sendable {
+        let feeds: [Feed]
+        /// Exactly the currencies there is a feed for, USD first.
+        let displayCurrencies: [String]
+    }
+
+    static let table: Table = decode(priceFeedsJson())
+
+    static func decode(_ json: String) -> Table {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        else { return Table(feeds: [], displayCurrencies: ["USD"]) }
+        let feeds = (object["feeds"] as? [[String: Any]] ?? []).compactMap { row -> Feed? in
+            guard let asset = row["asset"] as? String,
+                  let address = row["address"] as? String,
+                  let decimals = (row["decimals"] as? NSNumber)?.uint8Value,
+                  let heartbeat = (row["heartbeat_s"] as? NSNumber)?.uint32Value,
+                  let kind = row["kind"] as? String
+            else { return nil }
+            return Feed(asset: asset, address: address, decimals: decimals, heartbeatS: heartbeat, kind: kind)
+        }
+        let currencies = object["display_currencies"] as? [String] ?? ["USD"]
+        return Table(feeds: feeds, displayCurrencies: currencies)
+    }
+
+    /// The coin and stablecoin feeds — what a holding is priced by.
+    static var tokenFeeds: [Feed] { table.feeds.filter { $0.kind != "fiat" } }
+
+    /// The fiat feeds — what a display currency's rate comes from.
+    static var fiatFeeds: [Feed] { table.feeds.filter { $0.kind == "fiat" } }
+
+    static var nowSeconds: UInt64 { UInt64(max(0, Date().timeIntervalSince1970)) }
+}
+
+/// The latest rounds of a set of feeds, read on Ethereum mainnet and kept for
+/// the core to re-judge on every use.
+@MainActor
+final class FeedRounds {
+
+    private let feeds: [PriceFeeds.Feed]
+    private let pool: RpcPool
+    /// How long a read is reused before mainnet is asked again. Feeds write a
+    /// round on deviation or once per heartbeat (an hour at least), so
+    /// re-reading on every pull-to-refresh buys nothing.
+    private let ttlMs: Double
+    /// asset → the raw `latestRoundData()` answer, `0x` hex.
+    private(set) var rounds: [String: String] = [:]
+    private var readAtMs: Double?
+
+    init(feeds: [PriceFeeds.Feed], pool: RpcPool, ttlMs: Double = 60 * 1000) {
+        self.feeds = feeds
+        self.pool = pool
+        self.ttlMs = ttlMs
+    }
+
+    /// The rounds, re-read when the last read is older than the TTL. A read
+    /// that fails keeps the rounds read before — the core decides whether
+    /// each is still a price.
+    func latest() async -> [String: String] {
+        let now = Date().timeIntervalSince1970 * 1000
+        if let readAtMs, now - readAtMs < ttlMs { return rounds }
+        guard !feeds.isEmpty, let latestRound = Multicall.selector("latestRoundData()") else { return rounds }
+        let calls = feeds.map { Multicall.call($0.address, latestRound) }
+        guard case .ok(let results) = await Multicall.aggregate3(chainId: 1, calls: calls, pool: pool),
+              results.count == calls.count
+        else { return rounds }
+        var fresh: [String: String] = [:]
+        for (index, feed) in feeds.enumerated() where results[index].success {
+            fresh[feed.asset] = "0x" + results[index].returnData.hexString
+        }
+        if !fresh.isEmpty {
+            rounds = fresh
+            readAtMs = now
+        }
+        return rounds
+    }
+}
+
 @MainActor
 final class Prices {
 
-    /// Chainlink feed proxies on **Ethereum mainnet**. Immutable proxies — the
-    /// aggregator behind them rotates, the address does not.
-    private static let mainnetFeeds: [String: String] = [
-        "ETH": "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
-        "BNB": "0x14e613AC691a42F21B17a6Dc7232f070FF175d25",
-        "MATIC": "0x7bAC85A8a13A4BcD8abb3eB7d6b4d632c5a57676",
-        "AVAX": "0xFF3EEb22B5E3dE6e705b44749C2559d704923FD7",
-        "DAI": "0xAed0c38402a5d19df6E4c03F4E2DceD6e29c1ee9",
-    ]
-
-    /// The wallet's native symbol → the feed's name for it. Polygon's coin is
-    /// `POL` and Chainlink still calls the feed `MATIC`; Gnosis' `xDAI` is
-    /// priced by the `DAI` feed.
-    nonisolated private static let symbolAliases: [String: String] = [
-        "POL": "MATIC",
-        "XDAI": "DAI",
-    ]
-
-    /// A native/USD feed on the chain **itself** — the ladder's `chainlink_local`
-    /// rung, read in the same batch as that chain's balances.
-    ///
-    /// Polygon is deliberately absent: the MATIC→POL migration left no working
-    /// local feed, and a stale one is worse than none.
-    nonisolated static let nativeFeeds: [Int: String] = [
-        1: "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
-        56: "0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE",
-        42_161: "0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612",
-        10: "0x13e3Ee699D1909E989722E753853AE30b17e08c5",
-        8_453: "0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70",
-        43_114: "0x0A77230d17318075983913bC2145DB16C7366156",
-        100: "0x678df3415fc31947dA4324eC63212874be5a82f8",
-    ]
-
-    /// Feed answers are stale for minutes at a time; re-reading mainnet on
-    /// every pull-to-refresh buys nothing and spends somebody's rate limit.
-    private static let ttlMs: Double = 3 * 60 * 1000
-
-    private let pool: RpcPool
-    private var cached: (prices: [String: Double], atMs: Double)?
+    private let reader: FeedRounds
 
     init(pool: RpcPool) {
-        self.pool = pool
+        reader = FeedRounds(feeds: PriceFeeds.tokenFeeds, pool: pool)
     }
 
-    // MARK: - The Ethereum-mainnet batch
-
-    /// Every native coin's USD price Chainlink can state, in one batch on
-    /// Ethereum mainnet. Cached three minutes.
-    ///
-    /// A failed batch answers with the **last** map rather than an empty one:
-    /// the previous prices are the best thing anybody knows, and dropping them
-    /// would turn a mainnet hiccup into twelve unpriced chains.
+    /// Every coin and stablecoin price Chainlink states right now, by the
+    /// table's asset (`ETH`, `POL`, `USDC`, …) — one batch on Ethereum
+    /// mainnet, shared by every chain of a refresh. A feed whose round the
+    /// core refuses is absent: "price unavailable".
     func mainnetPrices() async -> [String: Double] {
-        let now = Date().timeIntervalSince1970 * 1000
-        if let cached, now - cached.atMs < Self.ttlMs { return cached.prices }
+        Self.prices(rounds: await reader.latest(), now: PriceFeeds.nowSeconds)
+    }
 
-        guard let latestRound = Multicall.selector("latestRoundData()") else {
-            return cached?.prices ?? [:]
-        }
-        let symbols = Self.mainnetFeeds.keys.sorted()
-        let calls = symbols.compactMap { symbol in
-            Self.mainnetFeeds[symbol].map { Multicall.call($0, latestRound) }
-        }
-
-        guard case .ok(let results) = await Multicall.aggregate3(
-            chainId: 1, calls: calls, pool: pool
-        ) else {
-            return cached?.prices ?? [:]
-        }
-
-        var prices: [String: Double] = [:]
-        for (index, symbol) in symbols.enumerated() where index < results.count {
-            let result = results[index]
-            guard result.success,
-                  let usd = Self.chainlinkAnswer(result.returnData, decimals: 8), usd > 0
+    /// Raw rounds → prices, each judged by the core at `now` (epoch seconds).
+    nonisolated static func prices(
+        rounds: [String: String],
+        now: UInt64,
+        feeds: [PriceFeeds.Feed] = PriceFeeds.tokenFeeds
+    ) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for feed in feeds {
+            guard let round = rounds[feed.asset],
+                  let price = priceFromRoundData(resultHex: round, decimals: feed.decimals,
+                                                 now: now, heartbeatS: feed.heartbeatS),
+                  price > 0, price.isFinite
             else { continue }
-            prices[symbol] = usd
+            out[feed.asset] = price
         }
-
-        guard !prices.isEmpty else { return cached?.prices ?? [:] }
-        cached = (prices, now)
-        return prices
+        return out
     }
 
-    /// A native symbol's price from the mainnet map — the ladder's
-    /// `chainlink_eth` rung.
-    nonisolated static func mainnetPrice(symbol: String, in prices: [String: Double]) -> Double? {
-        let upper = symbol.uppercased()
-        // A chain whose gas coin IS a USD stablecoin (Tempo's `USD`, Arc's
-        // `USDC`) is pegged by definition: there is no feed to read because the
-        // coin is the dollar. The table is the CORE's — it used to be a literal
-        // here and in the three other shells, which is four chances to disagree
-        // about what a coin is worth (spec 060). It is also what earns such a
-        // chain the ordinary $0.01 fee floor, which is "$0.01 worth of the
-        // native coin" and needs a price to exist.
-        if let pegged = peggedNativeUsd(symbol: upper) { return pegged }
-        if let direct = prices[upper] { return direct }
-        guard let alias = symbolAliases[upper] else { return nil }
-        return prices[alias]
-    }
-
-    // MARK: - The verdict
-
-    /// Which price to publish, decided by the core.
-    ///
-    /// `dex` is `nil` until the quote path lands — see the module note. The
-    /// source string is the core's own rung name, logged verbatim so an
-    /// unfamiliar one reads as "the core grew a rung" rather than being
-    /// silently mislabelled.
-    nonisolated static func choose(local: Double?, mainnet: Double?) -> Double? {
-        chooseNativePrice(dex: nil, chainlinkLocal: local, chainlinkEth: mainnet).price
-    }
-
-    // MARK: - Decoding a feed
-
-    /// `latestRoundData()` → the USD price, or `nil` when the feed said nothing
-    /// usable.
-    ///
-    /// The answer is the **second** word (the first is `roundId`), an `int256`.
-    /// A negative answer is not a price at any scale, so it answers `nil`
-    /// rather than being read as a very large unsigned number — which is what
-    /// reading the word unsigned would do.
-    ///
-    /// Scaling goes through `TokenReads.scaled`, in decimal string arithmetic:
-    /// a `Double` carries 15–16 significant digits and an 18-decimal feed (PHP
-    /// is one) needs more.
-    nonisolated static func chainlinkAnswer(_ returnData: Data, decimals: Int) -> Double? {
-        guard returnData.count >= 64 else { return nil }
-        let word = returnData.subdata(in: 32..<64)
-        guard let first = word.first, first < 0x80 else { return nil }
-        guard let text = TokenReads.scaled(bytes: word, decimals: decimals),
-              let value = Double(text), value.isFinite, value > 0
+    /// A holding's USD price: the feed the core names for it (the chain's
+    /// own coin when `tokenAddress` is `nil`), from `prices`; `nil` — "price
+    /// unavailable" — for a coin or token no feed prices.
+    nonisolated static func price(chainId: Int, tokenAddress: String?, in prices: [String: Double]) -> Double? {
+        guard let chain = UInt32(exactly: chainId),
+              let asset = priceFeedAsset(chainId: chain, tokenAddress: tokenAddress)
         else { return nil }
-        return value
-    }
-
-    /// `decimals()` → the feed's scale. Chainlink's fiat feeds vary (most are
-    /// 8, PHP is 18), so it is read rather than assumed; a failed read falls
-    /// back to 8 exactly as web does.
-    nonisolated static func feedDecimals(_ returnData: Data) -> Int {
-        guard returnData.count >= 32,
-              let text = TokenReads.scaled(bytes: returnData.subdata(in: 0..<32), decimals: 0),
-              let value = Int(text), value > 0, value <= 36
-        else { return 8 }
-        return value
+        return prices[asset]
     }
 }

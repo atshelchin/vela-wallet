@@ -112,7 +112,7 @@ final class SettingsStore {
         // wallet kept reading chains through the endpoint the person had just
         // replaced until a cached winner happened to expire.
         self.executor = NetworkAdminExecutor(store: store, accounts: accounts, pool: pool)
-        self.currencyExecutor = DisplayCurrencyExecutor(store: store, accounts: accounts, pool: pool)
+        self.currencyExecutor = DisplayCurrencyExecutor(store: store, pool: pool)
         self.core = CoreStore(
             bridge: NetworkAdminCore(),
             perform: networkPerform ?? { [executor] operation in await executor.perform(operation) },
@@ -160,7 +160,7 @@ final class SettingsStore {
     }
 
     /// Set by the app: Settings wrote the endpoints, and this is the stored
-    /// blob as it now reads — the logos' endpoint follows it (`Marks.adopt`).
+    /// blob as it now reads.
     var onEndpointsWritten: (_ endpoints: [String: Any]) -> Void = { _ in }
 
     /// Set by the app: the networks where this device last saw a holding,
@@ -300,6 +300,20 @@ final class SettingsStore {
             "type": "chain_selected",
             "chain_id": chainId,
             "keep_custom_rpc": keepCustomRpc,
+        ]))
+    }
+
+    /// A network Vela does not ship, as the person describes it (spec 111
+    /// B3): nothing about it is looked up — the core checks it through the
+    /// RPC given, like any pick.
+    func describeChain(chainId: Int, name: String, nativeSymbol: String, rpcUrl: String, explorerUrl: String = "") {
+        core.dispatch(CoreJSON.string([
+            "type": "chain_described",
+            "chain_id": chainId,
+            "name": name,
+            "native_symbol": nativeSymbol,
+            "rpc_url": rpcUrl,
+            "explorer_url": explorerUrl,
         ]))
     }
 

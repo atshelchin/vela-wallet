@@ -217,8 +217,9 @@ struct SigningFixturesTests {
     /// Every drawn amount line names its coin with the coin's token mark,
     /// lettered from the very ticker the line prints — never a first letter
     /// on a brand disc, which drew USDC and USDT as the same "U". A coin the
-    /// drawings give a contract for carries its logo candidates; spWETH,
-    /// which they give none, gets no guessed logo.
+    /// drawings give a contract for carries its bundled logo when it is a
+    /// built-in stablecoin; spWETH, which they give none, and WETH, which
+    /// Vela does not ship (spec 111), get no logo.
     @Test func everyAmountLinesCoinWearsItsOwnTokenMark() {
         var lines: [AmountLine] = []
         for state in SigningStateId.allCases {
@@ -238,6 +239,10 @@ struct SigningFixturesTests {
                     "\(line.symbol) drawn as \(mark.glyph)")
             if line.symbol == "spWETH" {
                 #expect(mark.logoURLs.isEmpty, "a guessed logo for a coin with no contract")
+            } else if line.symbol == "WETH" {
+                // Spec 111 B4: the built-in tokens are USDC, USDT and DAI — WETH
+                // ships no logo and wears its letters.
+                #expect(mark.logoURLs.isEmpty, "a logo for a token Vela does not ship")
             } else {
                 #expect(!mark.logoURLs.isEmpty, "\(line.symbol) has no logo to try")
             }

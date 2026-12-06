@@ -35,7 +35,7 @@ struct NetworksParityP2Tests {
     }
 
     private func wizard(
-        phase: NetWizardPhaseWire = .idle, suggestions: [NetChainIndexEntryWire] = [],
+        phase: NetWizardPhaseWire = .idle, suggestions: [NetChainSuggestionWire] = [],
         info: NetChainInfoWire? = nil, canAdd: Bool = false, velaNetwork: Bool = false
     ) -> NetWizardViewWire {
         NetWizardViewWire(
@@ -149,16 +149,15 @@ struct NetworksParityP2Tests {
     @Test func aVelaNetworkIsShownAgainNotChecked() {
         let fallback = SettingsFixtures.build(.st10, loc: en).addNetwork
         let search = SettingsLive.wizard(wizard(phase: .suggested, suggestions: [
-            NetChainIndexEntryWire(chainId: 988, name: "Stable", shortName: "stable",
-                                   nativeCurrencySymbol: "USDT0", hasLogo: true, vela: true),
-            NetChainIndexEntryWire(chainId: 7_777_777, name: "Zora", shortName: "zora",
-                                   nativeCurrencySymbol: "ETH", hasLogo: true),
+            NetChainSuggestionWire(chainId: 988, name: "Stable", shortName: "stable",
+                                   nativeCurrencySymbol: "USDT0"),
         ]), loc: en, fallback: fallback)
-        #expect(search.results.map(\.tag) == ["Vela network", nil])
+        // Spec 111: every suggestion is a Vela network out of the lists.
+        #expect(search.results.map(\.tag) == ["Vela network"])
 
         let info = NetChainInfoWire(
             chainId: 988, name: "Stable", shortName: "stable", nativeName: "USDT0", nativeSymbol: "USDT0",
-            nativeDecimals: 18, rpcUrl: "https://rpc.stable.xyz", rpcUrls: [], explorerUrl: "", logoUrl: "",
+            nativeDecimals: 18, rpcUrl: "https://rpc.stable.xyz", rpcUrls: [], explorerUrl: "",
             isTestnet: false
         )
         let checked = SettingsLive.wizard(

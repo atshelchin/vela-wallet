@@ -37,6 +37,7 @@
 
 import Foundation
 import SwiftUI
+import VelaCore
 
 @MainActor
 final class AppGraph {
@@ -104,6 +105,15 @@ final class AppGraph {
     /// The launch sequence has started (`launch`).
     private(set) var launched = false
 
+    /// Delete every stored key the core calls retired (`storage_is_retired_key`,
+    /// spec 111) and this shell's dead rate caches. Idempotent: a store
+    /// without them is untouched.
+    static func sweepRetired(_ shelf: VelaStore) {
+        for key in shelf.everyKey() where storageIsRetiredKey(key: key) || VelaStore.Key.deadRateCaches.contains(key) {
+            shelf.remove(key)
+        }
+    }
+
     /// - Parameter defaults: the storage; `nil` is the app's own. Tests pass a
     ///   suite of their own.
     init(loc: Loc, firstLaunch: Bool, defaults: UserDefaults? = nil) {
@@ -130,6 +140,10 @@ final class AppGraph {
         // shared record before anything reads them (spec 072). Nothing to do
         // for a store that already agrees, so this is safe every launch.
         Preferences.migrate(shelf)
+        // Spec 111: what the wallet no longer has is not kept. The core names
+        // the keys of retired features (old contacts, browsing data); the
+        // old rate caches are this shell's own, and an old rate is not a rate.
+        Self.sweepRetired(shelf)
         // One pool, built before anything that reads a chain — the settings
         // machines included, since spec 051 put the fiat feeds behind it.
         let pool = RpcPool(store: shelf, accounts: store)
@@ -184,9 +198,6 @@ final class AppGraph {
         // through this same `AccountStore` so onboarding's endpoint override
         // survives a settings write (data-model §5).
         let settingsStore = SettingsStore(store: shelf, accounts: store, pool: pool)
-        // The logos come from the person's chain-data endpoint, and follow it
-        // the moment Settings saves a new one — it used to take a relaunch.
-        settingsStore.onEndpointsWritten = { endpoints in Marks.adopt(endpoints) }
         self.settings = settingsStore
         // ONE trusted page for the whole app (specs 075, 102): an account's
         // signatures whose venue is a page, and the ceremonies of a wallet on
@@ -267,7 +278,7 @@ final class AppGraph {
         // The registry's stablecoins and wrapped coin join every balance
         // read (spec 082 RE9, G24): USDC on Base is counted, as on the other
         // clients.
-        let wallet = WalletStore(store: shelf, pool: pool, held: held, registry: ChainTokens(accounts: store))
+        let wallet = WalletStore(store: shelf, pool: pool, held: held)
         self.wallet = wallet
         // An incoming transfer the feed just found: the hero follows (#188).
         activityStore.onNewItem = { [weak wallet] in wallet?.refresh(pull: false) }
@@ -425,12 +436,6 @@ final class AppGraph {
         // it: the stored language decides which words this launch uses. Until
         // 058 nothing read `vela.language` at all.
         loc.apply(prefs.language)
-        // Which chain-data endpoint the logos come from (058). The person's
-        // own endpoint wins; an empty one is the built-in endpoint, as the
-        // core reads it. Settings' saves re-adopt it (`onEndpointsWritten`).
-        // The same `vela.serviceEndpoints` record `AccountStore` keeps, read on
-        // the shelf: an actor cannot be read from a synchronous init.
-        Marks.adopt(shelf.readObject(VelaStore.Key.serviceEndpoints))
         Formats.apply(prefs)
         UiScale.apply(prefs)
         self.preferences = prefs

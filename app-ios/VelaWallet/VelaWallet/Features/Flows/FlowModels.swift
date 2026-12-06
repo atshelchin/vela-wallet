@@ -79,11 +79,9 @@ struct TokenMarkModel {
         chainId: Int,
         symbol: String,
         tokenAddress: String? = nil,
-        color: Color,
-        named: [String] = []
+        color: Color
     ) -> TokenMarkModel {
-        from(Marks.token(chainId: chainId, symbol: symbol,
-                         tokenAddress: tokenAddress, named: named),
+        from(Marks.token(chainId: chainId, symbol: symbol, tokenAddress: tokenAddress),
              ticker: symbol, color: color)
     }
 

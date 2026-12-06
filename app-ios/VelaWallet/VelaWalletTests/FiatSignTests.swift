@@ -97,11 +97,16 @@ struct FiatSignTests {
                 let model = SettingsLive.withCurrency(view, on: base, loc: loc)
                 let sign = fiatSymbol(code: entry.code, language: language)
 
-                // The row: "CNY · ¥2,469.12" — the sign every figure wears.
+                // The row: "CNY · ¥2,469.12" — the sign every figure wears
+                // ("CHF 2,469.12" alone where the sign IS the code, and a
+                // letter sign set off by a space: "Rp 2,469.12").
                 let row = model.sections.flatMap(\.rows).first { $0.id == "currency" }?.value
-                #expect(row == "\(entry.code) · \(sign)2,469.12", "\(language) \(entry.code): \(row ?? "nil")")
+                let figure = FiatSign.lead(entry.code, language: language) + "2,469.12"
+                #expect(figure.hasPrefix(sign), "\(language) \(entry.code): \(figure)")
+                let expected = FiatSign.isCode(entry.code, language: language) ? figure : "\(entry.code) · \(figure)"
+                #expect(row == expected, "\(language) \(entry.code): \(row ?? "nil")")
                 #expect(row == SettingsLive.currencyRowValue(view, language: language))
-                #expect(display(entry.code, loc).fiat(1_234.56) == "\(sign)2,469.12", "the row and a figure disagree")
+                #expect(display(entry.code, loc).fiat(1_234.56) == figure, "the row and a figure disagree")
 
                 // The picker.
                 let picker = model.currencySheet.rows

@@ -53,11 +53,11 @@ struct SigningHeaderView: View {
     var onClose: (() -> Void)?
     var closeLabel = ""
 
-    /// The name and the host line under it — the core's `browserSiteLabel`
+    /// The name and the host line under it — the core's `siteLabel`
     /// (spec 082 RE7): a name that IS its host (ignoring case) is said once,
     /// with no second line. Replaces 079's F14 comparison, one of five.
-    static func label(name: String, host: String) -> BrowserSiteLabel {
-        browserSiteLabel(title: name, host: host)
+    static func label(name: String, host: String) -> SiteLabel {
+        siteLabel(title: name, host: host)
     }
 
     var body: some View {

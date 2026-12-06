@@ -116,6 +116,11 @@ enum ShareCardExport {
 
     private static func fetch(_ urls: [String]) async -> UIImage? {
         for url in urls {
+            // A bundled logo (spec 111): read from the app, never fetched.
+            if let target = URL(string: url), target.isFileURL {
+                if let image = UIImage(contentsOfFile: target.path) { return image }
+                continue
+            }
             guard let target = URL(string: url),
                   let (data, response) = try? await logoSession.data(from: target),
                   (response as? HTTPURLResponse)?.statusCode == 200,

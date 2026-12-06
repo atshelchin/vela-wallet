@@ -32,7 +32,7 @@ struct SigningHeaderAndRouteTests {
     // MARK: - The header at 375 pt (spec 082 T117, RE13, RE7)
 
     /// A site whose name IS its host is said once — the core's
-    /// `browserSiteLabel`, ignoring case; a real name keeps its host line.
+    /// `siteLabel`, ignoring case; a real name keeps its host line.
     @Test func theHeaderSaysTheHostOnce() {
         let host = SigningHeaderView.label(name: "192.168.50.9:8137", host: "192.168.50.9:8137")
         #expect(host.name == "192.168.50.9:8137")

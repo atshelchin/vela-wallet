@@ -62,14 +62,6 @@ final class BalanceExecutor {
     /// multisig's that had just been switched to.
     var onChainAssets: (_ address: String, _ generation: Int, _ tokens: [[String: Any]]) -> Void = { _, _, _ in }
 
-    /// One chain's registry document — its stablecoins and wrapped coin —
-    /// for the core's read plan (spec 082 RE9). No document (`absent`, or
-    /// none wired: tests, a gallery) reads the native coin and the person's
-    /// own tokens only: silence, never an invented list. An `unread` one
-    /// reads the same on a chain with a native coin, and fails a chain with
-    /// none (Tempo) as not read (`notRead`, PR 2 polish).
-    var chainDocument: @MainActor (Int) async -> ChainTokens.Document = { _ in .absent }
-
     /// One chain's read of the home round in place of the pool's — a test's
     /// network (r18-1: a chain whose read is held open), still bounded by
     /// the per-chain deadline like the real one. `nil` in the app.
@@ -81,9 +73,9 @@ final class BalanceExecutor {
 
     private let store: VelaStore
     private let pool: RpcPool
-    /// The Chainlink map, cached across refreshes. One instance, because twelve
-    /// chains asking Ethereum mainnet for the same five feeds is eleven
-    /// round trips nobody needs.
+    /// The Chainlink map (spec 111 B5), cached across refreshes. One
+    /// instance, because twelve chains asking Ethereum mainnet for the same
+    /// feeds is eleven round trips nobody needs.
     private let prices: Prices
     /// What this read found, published for the receipt scan: which chains to
     /// watch, which tokens are held, and what they were worth. Web gets the
@@ -126,16 +118,15 @@ final class BalanceExecutor {
             var tokens: [[String: Any]] = []
             var anyFailed = false
             for chainId in chains {
-                let document = await chainDocument(chainId)
                 let custom = customTokens(chainId: chainId)
                 let pool = pool
                 let deadline = chainDeadlineMs
                 // Bounded like the home's round (spec 092): one held-open
                 // connection must not keep a switcher row from settling.
                 let result = await TokenReads.bounded(chainId: chainId, deadlineMs: deadline) {
-                    await Self.readChain(
+                    await TokenReads.read(
                         address: address, chainId: chainId, tokens: custom, pool: pool,
-                        chainlinkPrices: chainlinkPrices, document: document
+                        chainlinkPrices: chainlinkPrices
                     )
                 }
                 tokens.append(contentsOf: result.tokens)
@@ -229,7 +220,6 @@ final class BalanceExecutor {
         let results = await withTaskGroup(of: TokenReads.ChainResult.self) { group in
             for chainId in asked {
                 let tokens = customTokens(chainId: chainId)
-                let documentOf = chainDocument
                 let deadline = chainDeadlineMs
                 group.addTask { [pool] in
                     // Bounded by the core's per-chain deadline (spec 092): a
@@ -238,12 +228,11 @@ final class BalanceExecutor {
                     // from settling.
                     await TokenReads.bounded(chainId: chainId, deadlineMs: deadline) {
                         if let reader { return await reader(address, chainId) }
-                        // The registry's stablecoins and wrapped coin join the
-                        // plan (spec 082 RE9) — USDC on Base is counted.
-                        let document = await documentOf(chainId)
-                        return await Self.readChain(
+                        // The core's built-in stablecoins join the plan
+                        // (spec 082 RE9, 111 B4) — USDC on Base is counted.
+                        return await TokenReads.read(
                             address: address, chainId: chainId, tokens: tokens, pool: pool,
-                            chainlinkPrices: chainlinkPrices, document: document
+                            chainlinkPrices: chainlinkPrices
                         )
                     }
                 }
@@ -276,13 +265,6 @@ final class BalanceExecutor {
         if !internalChains.isEmpty {
             VelaLog.failure(.balance, kind: "chains_internal", "chains=\(internalChains.map(String.init).joined(separator: ","))")
         }
-        // The failed chains whose RPC was never the problem (PR 3 note 4):
-        // the token list could not be loaded, and there was no native coin to
-        // read without it.
-        let registryChains = results.filter { $0.failed && $0.tokenListFault }.map(\.chainId)
-        if !registryChains.isEmpty {
-            VelaLog.failure(.balance, kind: "chains_token_list", "chains=\(registryChains.map(String.init).joined(separator: ","))")
-        }
 
         return CoreJSON.string([
             "type": "fetch_settled",
@@ -302,10 +284,9 @@ final class BalanceExecutor {
             // fault, which the home says as that — never "Can't reach
             // Ethereum" (issue 483, PR 2 note 11).
             "internal_chain_ids": internalChains,
-            // Also a subset of the failed ones: the chain's token list is
-            // what could not be loaded, never its RPC — so the home says
-            // that, and the list offers no "Fix" for an endpoint that works.
-            "registry_chain_ids": registryChains,
+            // Spec 111: the token list ships in the core and is never
+            // loaded, so no chain fails for want of it.
+            "registry_chain_ids": [Int](),
             // Owner decision 2026-10-28: the failed chains read through the
             // person's own node alone ("Can't reach your node for …"), and the
             // chains public nodes served because theirs is not answering — the
@@ -326,44 +307,6 @@ final class BalanceExecutor {
         guard let poolViewJson else { return [] }
         let nodes = SettingsLive.OwnNodes(viewJson: poolViewJson)
         return failed.filter { nodes.standing($0) == "own_node_unreached" }
-    }
-
-    /// One chain's read over its registry document (spec 082 RE9): the
-    /// document's stablecoins and wrapped coin join the plan — unless the
-    /// chain was not read at all (`notRead`), which fails like a chain that
-    /// did not answer, and says so (`tokenListFault` → `registry_chain_ids`):
-    /// its RPC was never the problem.
-    static func readChain(
-        address: String, chainId: Int, tokens: [CustomTokenRef], pool: RpcPool,
-        chainlinkPrices: [String: Double], document: ChainTokens.Document
-    ) async -> TokenReads.ChainResult {
-        if notRead(chainId: chainId, document: document, custom: tokens) {
-            // Failed for want of its token list, not its RPC (PR 3 note 4).
-            return TokenReads.ChainResult(
-                chainId: chainId, tokens: [], failed: true, rateLimited: false, tokenListFault: true
-            )
-        }
-        let facts = document.facts
-        return await TokenReads.read(
-            address: address, chainId: chainId, tokens: tokens, pool: pool,
-            chainlinkPrices: chainlinkPrices,
-            stables: facts?.stableRefs ?? [], wrappedNative: facts?.wrappedNative
-        )
-    }
-
-    /// A chain NOT READ (PR 2 polish): its registry document could not be
-    /// read (`unread` — no answer, a 5xx, a 429, a body that is not one) and
-    /// the core's plan for it has no native slot — a chain with no native
-    /// coin, Tempo (4217 / 42431), whose registry stablecoins are what there
-    /// is to read. Reading the rest and calling it answered said "$0.00" for
-    /// a chain nobody asked about; it fails like a chain that did not answer
-    /// instead (its previous holdings carried, in the failed list). A chain
-    /// with a native coin keeps the native-only read; `absent` (a 404) is an
-    /// answer.
-    static func notRead(chainId: Int, document: ChainTokens.Document, custom: [CustomTokenRef]) -> Bool {
-        guard document.isUnread else { return false }
-        let plan = TokenReads.plan(chainId: chainId, stables: [], wrappedNative: nil, custom: custom)
-        return !plan.contains { $0.kind == "native" }
     }
 
     /// Which chains to read: the built-ins plus whatever the person added —

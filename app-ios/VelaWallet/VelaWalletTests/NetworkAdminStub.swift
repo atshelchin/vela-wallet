@@ -18,16 +18,14 @@ import Foundation
 
 @MainActor
 enum NetworkAdminStub {
-    /// `reported` is what an RPC answers to `eth_chainId`, per URL; `chains`
-    /// what the chain-data endpoint knows (raw, as the executor sends it);
-    /// `asked` hears each operation's type and URL as it is performed.
+    /// `reported` is what an RPC answers to `eth_chainId`, per URL; `asked`
+    /// hears each operation's type and URL as it is performed.
     /// `code` is what `eth_getCode` answers for a contract's address and
     /// `p256` what the P-256 precompile's test call returns — both `nil`
     /// (nothing deployed, no verifier) unless a test says otherwise.
     static func perform(
         executor: NetworkAdminExecutor,
         reported: @escaping (String) -> Int? = { _ in nil },
-        chains: [Int: [String: Any]] = [:],
         code: @escaping (_ address: String) -> String? = { _ in nil },
         p256: String? = nil,
         asked: @escaping (_ type: String, _ url: String) -> Void = { _, _ in }
@@ -49,16 +47,6 @@ enum NetworkAdminStub {
                     "type": "service_health", "field": operation["field"] ?? "",
                     "body": ["type": "failed"], "latency_ms": 0,
                 ])
-            case "fetch_fiat_rates":
-                return CoreJSON.string(["type": "fiat_rates", "body": ["type": "failed"], "latency_ms": 0])
-            case "fetch_chain_info":
-                let chainId = (operation["chain_id"] as? NSNumber)?.intValue ?? 0
-                return CoreJSON.string([
-                    "type": "chain_info", "chain_id": chainId,
-                    "data": chains[chainId] ?? NSNull(),
-                ])
-            case "fetch_search_index":
-                return CoreJSON.string(["type": "search_index", "chains": []])
             case "rpc_get_code":
                 let address = operation["address"] as? String ?? ""
                 return CoreJSON.string([

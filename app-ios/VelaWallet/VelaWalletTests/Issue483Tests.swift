@@ -154,11 +154,11 @@ struct Issue483Tests {
     /// (`before_boot`) as a `.failed` the fee read as "can't reach the chain",
     /// for ever — and refused before the routing core ever heard of it, so
     /// `onOutcome` (told only of a call the core concluded) never fired. The
-    /// chain here has no endpoint that answers (its index is a refused local
-    /// port), so the routed call ends in the core's own verdict, quickly.
+    /// chain here is one Vela does not ship and nobody added — it has no
+    /// endpoint at all — so the routed call ends in the core's own verdict,
+    /// quickly.
     @Test func aCallBeforeBootBootsAndIsRouted() async {
         let defaults = UserDefaults(suiteName: "483.\(UUID().uuidString)")!
-        defaults.set(#"{"ethereumDataURL":"https://127.0.0.1:1"}"#, forKey: VelaStore.Key.serviceEndpoints)
         let store = VelaStore(defaults: defaults)
         let orphan = RpcPool(store: store, accounts: AccountStore(defaults: defaults))
         var concluded: [Int] = []
@@ -176,7 +176,6 @@ struct Issue483Tests {
     /// read reaches the routing core.
     @Test func aRelayOnAnUnbootedPoolReadsInsteadOfRefusing() async {
         let defaults = UserDefaults(suiteName: "483.\(UUID().uuidString)")!
-        defaults.set(#"{"ethereumDataURL":"https://127.0.0.1:1"}"#, forKey: VelaStore.Key.serviceEndpoints)
         let store = VelaStore(defaults: defaults)
         let orphan = RpcPool(store: store, accounts: AccountStore(defaults: defaults))
         var concluded: [Int] = []

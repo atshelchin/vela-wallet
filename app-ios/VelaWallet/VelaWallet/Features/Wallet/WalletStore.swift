@@ -56,18 +56,12 @@ final class WalletStore {
     private(set) var spin = RefreshSpin()
     @ObservationIgnored private var spinRelease: Task<Void, Never>?
 
-    /// `registry`: the token registry the balance read plan takes its
-    /// stablecoins and wrapped coin from (spec 082 RE9); `nil` reads the
-    /// native coin and the person's own tokens only (tests, a gallery).
     /// `executor`: a test's (its chains' reads and per-chain deadline); the
     /// app's reads the pool.
-    init(store: VelaStore, pool: RpcPool, held: HeldTokens, registry: ChainTokens? = nil,
+    init(store: VelaStore, pool: RpcPool, held: HeldTokens,
          executor custom: BalanceExecutor? = nil) {
         self.shelf = store
         self.executor = custom ?? BalanceExecutor(store: store, pool: pool, held: held)
-        if let registry {
-            executor.chainDocument = { [registry] chainId in await registry.document(chainId: chainId) }
-        }
         self.core = CoreStore(
             bridge: BalanceDashboardCore(),
             perform: { [executor] operation in await executor.perform(operation) },

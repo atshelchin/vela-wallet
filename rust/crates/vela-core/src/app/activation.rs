@@ -584,6 +584,133 @@ pub fn is_activation_call(account: &str, to: &str, value_wei: &str, data: &str) 
 }
 
 // ---------------------------------------------------------------------------
+// Before activation (spec 111 B14)
+// ---------------------------------------------------------------------------
+
+/// What a wallet that is not known to be active may safely do with its
+/// address, and the words every place says it in (B14) — the home card, the
+/// Receive screen, the end of creating.
+///
+/// **Why.** Until the activation lands, the only record of a wallet's public
+/// keys is the device that made it (and, for a sign-in on a new device, the
+/// passkeys themselves). Web storage is volatile: a person clears site data, or
+/// Safari's tracking prevention wipes script-writable storage after seven days
+/// without a visit. A one-key wallet survives that — its address is its key's
+/// own Safe, so its passkey alone adds it again anywhere. A multi-key wallet
+/// does not: it can be added again only with **every** one of its passkeys
+/// (the sign-in's key collection, `login`), and without them what it holds is
+/// out of reach. So the address is offered on Ethereum only — to receive the
+/// ETH the activation needs — and every other network opens once Ethereum
+/// holds the keys. The address cannot be hidden (it is the same on every
+/// chain); the words say not to use it elsewhere yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct PreActivation {
+    /// The one network the address is offered on: [`ACTIVATION_CHAIN_ID`].
+    pub receive_chain_id: u32,
+    /// The activation could not be confirmed (`Unknown`): treated as not
+    /// active here, and said so.
+    pub unconfirmed: bool,
+    /// More than one founding key: losing this device's record costs the
+    /// wallet unless every passkey is still at hand.
+    pub multi_key: bool,
+    /// The home card's body (`activation.card.body` / `…bodyMultiKey`).
+    pub card_body_key: String,
+    /// The Receive screen's warning title ("Receive only on Ethereum for
+    /// now" / "Can't confirm this wallet is activated").
+    pub receive_title_key: String,
+    /// Its first sentence: not active yet, or couldn't be confirmed.
+    pub receive_lead_key: String,
+    /// The rest: what clearing this browser costs (one key / several), and
+    /// not to use the address on other networks yet.
+    pub receive_body_key: String,
+    /// "Activation needs about {{amount}} ETH." — drawn when the fee is known.
+    pub amount_key: String,
+    /// What a network other than Ethereum says in place of the address.
+    pub others_key: String,
+    /// The line under "Wallet created".
+    pub created_key: String,
+    /// The browser has not agreed to keep this site's data (`persist()`
+    /// refused or unavailable) while a multi-key wallet is not active: the
+    /// warning says so. `None` otherwise — including before it was asked.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub storage_key: Option<String>,
+}
+
+pub const CARD_BODY_KEY: &str = "activation.card.body";
+pub const CARD_BODY_MULTI_KEY: &str = "activation.card.bodyMultiKey";
+pub const STORAGE_AT_RISK_KEY: &str = "activation.storageAtRisk";
+pub const RECEIVE_TITLE_KEY: &str = "receive.beforeActivation.title";
+pub const RECEIVE_UNKNOWN_TITLE_KEY: &str = "receive.beforeActivation.unknownTitle";
+pub const RECEIVE_NOT_ACTIVE_KEY: &str = "receive.beforeActivation.notActive";
+pub const RECEIVE_UNKNOWN_KEY: &str = "receive.beforeActivation.unknown";
+pub const RECEIVE_SINGLE_KEY: &str = "receive.beforeActivation.singleKey";
+pub const RECEIVE_MULTI_KEY: &str = "receive.beforeActivation.multiKey";
+pub const RECEIVE_AMOUNT_KEY: &str = "receive.beforeActivation.amount";
+pub const RECEIVE_OTHERS_KEY: &str = "receive.beforeActivation.othersLocked";
+pub const CREATED_SINGLE_KEY: &str = "onboarding.create.notActiveSingleKey";
+pub const CREATED_MULTI_KEY: &str = "onboarding.create.notActiveMultiKey";
+
+/// Every corpus key [`pre_activation`] can name — for the corpus test.
+pub const PRE_ACTIVATION_KEYS: [&str; 13] = [
+    CARD_BODY_KEY,
+    CARD_BODY_MULTI_KEY,
+    STORAGE_AT_RISK_KEY,
+    RECEIVE_TITLE_KEY,
+    RECEIVE_UNKNOWN_TITLE_KEY,
+    RECEIVE_NOT_ACTIVE_KEY,
+    RECEIVE_UNKNOWN_KEY,
+    RECEIVE_SINGLE_KEY,
+    RECEIVE_MULTI_KEY,
+    RECEIVE_AMOUNT_KEY,
+    RECEIVE_OTHERS_KEY,
+    CREATED_SINGLE_KEY,
+    CREATED_MULTI_KEY,
+];
+
+/// [`PreActivation`] for a wallet of `key_count` founding keys whose
+/// activation is `activation`; `None` once it is active (receive anywhere).
+/// `storage_durable` is the browser's answer to `navigator.storage.persist()`
+/// (`Some(false)`: refused or unavailable; `None`: not asked yet).
+#[must_use]
+pub fn pre_activation(
+    activation: Activation,
+    key_count: usize,
+    storage_durable: Option<bool>,
+) -> Option<PreActivation> {
+    if activation.is_active() {
+        return None;
+    }
+    let unconfirmed = activation == Activation::Unknown;
+    let multi_key = key_count > 1;
+    let pick = |single: &str, multi: &str| if multi_key { multi } else { single }.to_owned();
+    Some(PreActivation {
+        receive_chain_id: ACTIVATION_CHAIN_ID,
+        unconfirmed,
+        multi_key,
+        card_body_key: pick(CARD_BODY_KEY, CARD_BODY_MULTI_KEY),
+        receive_title_key: if unconfirmed {
+            RECEIVE_UNKNOWN_TITLE_KEY
+        } else {
+            RECEIVE_TITLE_KEY
+        }
+        .to_owned(),
+        receive_lead_key: if unconfirmed {
+            RECEIVE_UNKNOWN_KEY
+        } else {
+            RECEIVE_NOT_ACTIVE_KEY
+        }
+        .to_owned(),
+        receive_body_key: pick(RECEIVE_SINGLE_KEY, RECEIVE_MULTI_KEY),
+        amount_key: RECEIVE_AMOUNT_KEY.to_owned(),
+        others_key: RECEIVE_OTHERS_KEY.to_owned(),
+        created_key: pick(CREATED_SINGLE_KEY, CREATED_MULTI_KEY),
+        storage_key: (multi_key && storage_durable == Some(false))
+            .then(|| STORAGE_AT_RISK_KEY.to_owned()),
+    })
+}
+
+// ---------------------------------------------------------------------------
 // The bindings' doors (uniffi and wasm take and give these as text)
 // ---------------------------------------------------------------------------
 
@@ -659,6 +786,21 @@ pub fn activate_card_json(
 #[must_use]
 pub fn activation_call_json(address: &str) -> String {
     serde_json::to_string(&activation_call(address)).unwrap_or_default()
+}
+
+/// [`pre_activation`] as JSON, `None` once the wallet is active.
+#[must_use]
+pub fn pre_activation_json(
+    activation: &str,
+    key_count: u32,
+    storage_durable: Option<bool>,
+) -> Option<String> {
+    pre_activation(
+        activation_of_wire(activation),
+        usize::try_from(key_count).unwrap_or(usize::MAX),
+        storage_durable,
+    )
+    .and_then(|view| serde_json::to_string(&view).ok())
 }
 
 #[cfg(test)]

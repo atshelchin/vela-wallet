@@ -361,6 +361,7 @@ const OTHER_RUNNERS = new Map([
   ['balance-pool-unreached.json', 'app_balance_dashboard.rs'],
   ['balance-stamp.json', 'app_balance_dashboard.rs'],
   ['incoming-scan.json', 'app_incoming_scan.rs'],
+  ['key-recovery.json', 'key_recovery_vectors.rs (spec 111 B14)'],
   ['price-feeds.json', 'price_feed_vectors.rs (spec 111 B5)'],
   ['site-start-chain.json', 'site_start_chain_vectors.rs, dapp/protocol.test.ts'],
 ]);

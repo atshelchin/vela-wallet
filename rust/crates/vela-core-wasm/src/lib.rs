@@ -809,6 +809,23 @@ pub fn activate_card(
     )
 }
 
+/// Spec 111 B14: what a wallet not known to be active may receive where, and
+/// the words for it (`{receive_chain_id, unconfirmed, multi_key,
+/// card_body_key, receive_title_key, receive_lead_key, receive_body_key,
+/// amount_key, others_key, created_key, storage_key}`), `undefined` once it
+/// is active. `storageDurable`: the browser's answer to
+/// `navigator.storage.persist()` (`false`: refused or unavailable;
+/// `undefined`: not asked).
+#[wasm_bindgen(js_name = preActivation)]
+#[must_use]
+pub fn pre_activation(
+    activation: &str,
+    key_count: u32,
+    storage_durable: Option<bool>,
+) -> Option<String> {
+    vela_core::app::activation::pre_activation_json(activation, key_count, storage_durable)
+}
+
 /// The activation's one call: `{chain_id: 1, to, value_wei: "0", data: "0x"}`.
 #[wasm_bindgen(js_name = activationCall)]
 #[must_use]

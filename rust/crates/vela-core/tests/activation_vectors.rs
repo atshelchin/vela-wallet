@@ -11,7 +11,7 @@ use serde_json::Value;
 use vela_core::app::activation::{
     activate_card_json, activation_call_json, activation_from_answer_json,
     activation_from_answers_json, activation_from_code, activation_wire, gate_view_json,
-    submit_gate_json,
+    pre_activation_json, submit_gate_json, PRE_ACTIVATION_KEYS,
 };
 
 fn vectors() -> Value {
@@ -71,8 +71,25 @@ fn every_activation_vector_is_the_cores_answer() {
             "activation_call" => parsed(Some(activation_call_json(
                 text(input, "address").unwrap_or_default(),
             ))),
+            "pre_activation" => parsed(pre_activation_json(
+                activation(),
+                u32::try_from(input["key_count"].as_u64().unwrap_or_default())
+                    .unwrap_or_else(|_| unreachable!("{name}")),
+                input["storage_durable"].as_bool(),
+            )),
             other => panic!("{name}: unknown fn {other}"),
         };
         assert_eq!(got, case["expect"], "{name}");
+    }
+}
+
+/// Spec 111 B14: every word the pre-activation warning can name is in the
+/// corpus (the parity gate holds zh to the same keys).
+#[test]
+fn every_pre_activation_word_is_in_the_corpus() {
+    let i18n = vela_core::i18n::I18n::embedded().unwrap_or_else(|e| unreachable!("{e}"));
+    let opts = vela_core::i18n::Options::default();
+    for key in PRE_ACTIVATION_KEYS {
+        assert!(i18n.exists(key, &opts), "{key}");
     }
 }

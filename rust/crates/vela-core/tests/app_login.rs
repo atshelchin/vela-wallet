@@ -719,23 +719,282 @@ fn a_legacy_wallet_is_found_on_the_gnosis_registry() {
     );
 }
 
-/// No Safe, not a one-key address, no record: a multi-key wallet must be
-/// activated before it can be added.
+// ---------------------------------------------------------------------------
+// (6b) A multi-key wallet not yet active: each of its passkeys (spec 111 B14)
+// ---------------------------------------------------------------------------
+
+const CRED3: &str = "c0ffee03";
+const CRED4: &str = "c0ffee04";
+
+/// Address first, the first passkey signed, Ethereum and Gnosis said nothing:
+/// the machine now collects the wallet's passkeys. Returns the view's state.
+fn collecting(sut: &mut Sut, chain: &mut Chain, address: &str, first: Assertion) {
+    let next = address_first(sut, chain, address, first, vec![]);
+    assert!(next.is_empty(), "no refusal, no prompt: {next:?}");
+    let view = sut.view();
+    assert!(!view.busy, "waiting for the person");
+    let keys = view.collecting_keys.expect("collecting");
+    assert_eq!((keys.used, keys.max), (1, 7));
+}
+
+/// One more passkey: the ceremony is asked, the assertion answers it.
+fn another(sut: &mut Sut, assertion: Assertion) -> Vec<ShellOperation> {
+    let next = sut.dispatch(Event::AddWalletKey {
+        method: KeyMethod::Platform,
+    });
+    assert!(
+        matches!(next.as_slice(), [op] if is_passkey_prompt(op)),
+        "{next:?}"
+    );
+    assert!(sut.view().busy);
+    authenticate(sut, assertion)
+}
+
+/// Two passkeys of a two-key wallet, key 0 first: saved with both, not active,
+/// each key under its own credential and name.
 #[test]
-fn a_multi_key_wallet_not_yet_active_is_refused() {
+fn a_multi_key_wallet_not_yet_active_is_added_from_each_of_its_passkeys() {
     let (a, b) = (support::test_key(3), support::test_key(4));
     let address = support::address_of_keys(&[pk(&a), pk(&b)]);
     let mut chain = Chain::default();
     let mut sut = Sut::new();
-    let next = address_first(
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Family"));
+    let reads = chain.passkey_reads();
+    let next = another(&mut sut, signed(&b, CRED2, "Family · Phone"));
+    assert_eq!(
+        chain.passkey_reads(),
+        reads,
+        "no read: the passkeys are the proof"
+    );
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert!(!account.activated);
+    assert_eq!(account.name, "Family");
+    assert_eq!(account.id, CRED, "the first passkey used signs in");
+    assert_eq!(account.keys.len(), 2);
+    assert_eq!(account.keys[0].public_key_hex, pk(&a));
+    assert_eq!(account.keys[0].credential_id, CRED);
+    assert_eq!(account.keys[0].name, "Family");
+    assert_eq!(account.keys[1].public_key_hex, pk(&b));
+    assert_eq!(account.keys[1].credential_id, CRED2);
+    assert_eq!(account.keys[1].name, "Phone");
+    assert_eq!(
+        account
+            .sign_in_key
+            .as_ref()
+            .map(|k| k.credential_id.as_str()),
+        Some(CRED)
+    );
+    // The save completes as any added wallet does.
+    let next = sut.resolve(ShellResult::AccountSaved);
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::CompleteOnboarding {
+            mode: CompletionMode::AddAccount { .. }
+        }]
+    ));
+}
+
+/// The order the passkeys are used in does not matter: key 0 is found, and
+/// the derivation orders the rest itself.
+#[test]
+fn the_passkeys_may_be_used_in_any_order() {
+    let (a, b, c) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(5),
+    );
+    let keys = vec![pk(&a), pk(&b), pk(&c)];
+    let address = support::address_of_keys(&keys);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(
         &mut sut,
         &mut chain,
         &address,
-        signed(&a, CRED, "Ann"),
-        vec![],
+        signed(&c, CRED3, "Trip · Key"),
     );
+    let next = another(&mut sut, signed(&b, CRED2, "Trip · Laptop"));
+    assert!(next.is_empty(), "two of three make nothing: {next:?}");
+    assert_eq!(sut.view().collecting_keys.map(|k| k.used), Some(2));
+    let next = another(&mut sut, signed(&a, CRED, "Trip"));
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(
+        account.keys[0].public_key_hex,
+        pk(&a),
+        "key 0 is the shared signer's"
+    );
+    assert_eq!(account.name, "Trip");
+    assert_eq!(
+        account.id, CRED3,
+        "the first passkey used that is the wallet's"
+    );
+    assert!(vela_core::safe_config::keys_make_address(
+        &account
+            .keys
+            .iter()
+            .map(|k| k.public_key_hex.clone())
+            .collect::<Vec<_>>(),
+        &address
+    ));
+}
+
+/// A passkey of another wallet used by mistake does not spoil the rest.
+#[test]
+fn a_strangers_passkey_does_not_spoil_the_collection() {
+    let (a, b, stranger) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(9),
+    );
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&stranger, CRED4, "Other"),
+    );
+    assert!(another(&mut sut, signed(&b, CRED2, "Family · Phone")).is_empty());
+    let account = saved(&another(&mut sut, signed(&a, CRED, "Family")));
+    assert_eq!(account.keys.len(), 2);
+    assert_eq!(
+        account.id, CRED2,
+        "the stranger's passkey is not the sign-in key"
+    );
+    assert!(account.keys.iter().all(|k| k.credential_id != CRED4));
+}
+
+/// The same passkey twice: said, and the collection keeps waiting.
+#[test]
+fn a_passkey_already_used_is_refused_and_collecting_goes_on() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Family"));
+    let next = another(&mut sut, signed(&a, CRED, "Family"));
+    assert_eq!(refused(&next), SignInRefusal::KeyAlreadyUsed);
+    let view = sut.view();
+    assert!(!view.busy);
+    assert_eq!(view.collecting_keys.map(|k| k.used), Some(1));
+    assert!(sut
+        .resolve(ShellResult::PromptAnswered { accepted: false })
+        .is_empty());
+    assert!(
+        saved(&another(&mut sut, signed(&b, CRED2, "Family · Phone")))
+            .address
+            .eq_ignore_ascii_case(&address)
+    );
+}
+
+/// Stop: the refusal says the passkeys used don't make this address; idle.
+#[test]
+fn stopping_refuses_with_what_it_means() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Ann"));
+    let next = sut.dispatch(Event::StopCollecting);
+    assert_eq!(refused(&next), SignInRefusal::MultiKeyNotActive);
+    let view = sut.view();
+    assert!(!view.busy);
+    assert!(view.collecting_keys.is_none());
+    // A passkey now is not an answer to anything.
+    assert!(sut
+        .dispatch(Event::AddWalletKey {
+            method: KeyMethod::Platform
+        })
+        .is_empty());
+}
+
+/// A closed passkey sheet, or a failed ceremony, keeps the collection.
+#[test]
+fn a_cancelled_or_failed_passkey_keeps_collecting() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Ann"));
+    sut.dispatch(Event::AddWalletKey {
+        method: KeyMethod::SecurityKey,
+    });
+    let next = sut.resolve(ShellResult::PasskeyFailed {
+        kind: FailureKind::Cancelled,
+        message: None,
+        error: None,
+    });
+    assert!(next.is_empty(), "{next:?}");
+    assert_eq!(sut.view().collecting_keys.map(|k| k.used), Some(1));
+    sut.dispatch(Event::AddWalletKey {
+        method: KeyMethod::Platform,
+    });
+    let next = sut.resolve(ShellResult::PasskeyFailed {
+        kind: FailureKind::Other,
+        message: Some("boom".to_owned()),
+        error: None,
+    });
+    assert!(matches!(prompt(&next), PromptKind::SignInFailed { .. }));
+    assert!(sut.view().collecting_keys.is_some());
+    assert!(saved(&another(&mut sut, signed(&b, CRED2, "Ann · Phone")))
+        .address
+        .eq_ignore_ascii_case(&address));
+}
+
+/// Cancel ends the collection; nothing is saved.
+#[test]
+fn cancel_ends_the_collection() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Ann"));
+    assert!(sut.dispatch(Event::Cancel).is_empty());
+    let view = sut.view();
+    assert!(!view.busy && view.collecting_keys.is_none());
+}
+
+/// Bounded: seven passkeys that make nothing end in the refusal.
+#[test]
+fn seven_passkeys_that_make_nothing_are_refused() {
+    let wallet: Vec<String> = (20..22).map(|i| pk(&support::test_key(i))).collect();
+    let address = support::address_of_keys(&wallet);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    let first = support::test_key(30);
+    collecting(&mut sut, &mut chain, &address, signed(&first, "aa00", "X"));
+    for i in 1..6u8 {
+        let key = support::test_key(30 + i);
+        let next = another(&mut sut, signed(&key, &format!("aa{i:02}"), "X"));
+        assert!(next.is_empty(), "{i}: {next:?}");
+    }
+    let last = support::test_key(37);
+    let next = another(&mut sut, signed(&last, "aa07", "X"));
     assert_eq!(refused(&next), SignInRefusal::MultiKeyNotActive);
     assert!(!sut.view().busy);
+    assert!(sut.view().collecting_keys.is_none());
+}
+
+/// The screen names each passkey used, from its handle ("" when none).
+#[test]
+fn the_collection_names_the_passkeys_used() {
+    let (a, b, c) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(5),
+    );
+    let address = support::address_of_keys(&[pk(&a), pk(&b), pk(&c)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Trip"));
+    let mut foreign = signed(&b, CRED2, "x");
+    foreign.user_id_hex = Some("00ff".to_owned());
+    another(&mut sut, foreign);
+    let names = sut.view().collecting_keys.map(|k| k.names);
+    assert_eq!(names, Some(vec!["Trip".to_owned(), String::new()]));
 }
 
 // ---------------------------------------------------------------------------
@@ -1423,6 +1682,12 @@ fn every_sign_in_word_is_in_the_corpus() {
         "onboarding.login.addressContinue",
         "onboarding.login.chainUnreachableTitle",
         "onboarding.login.chainUnreachableBody",
+        "onboarding.login.collect.title",
+        "onboarding.login.collect.body",
+        "onboarding.login.collect.count",
+        "onboarding.login.collect.next",
+        "onboarding.login.collect.stop",
+        "onboarding.login.collect.unnamed",
     ];
     for refusal in [
         SignInRefusal::InvalidAddress,
@@ -1431,6 +1696,7 @@ fn every_sign_in_word_is_in_the_corpus() {
         SignInRefusal::ForeignOwner,
         SignInRefusal::NotOneOfKeys,
         SignInRefusal::MultiKeyNotActive,
+        SignInRefusal::KeyAlreadyUsed,
     ] {
         let (title, body) = refusal.keys();
         keys.push(title);

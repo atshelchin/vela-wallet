@@ -44,10 +44,12 @@ struct Case {
 /// r9 S4's new site's chain, `site_start_chain_vectors.rs`; r12-3's pool
 /// signal, `app_balance_dashboard.rs`; spec 111's price rule,
 /// `price_feed_vectors.rs`; spec 111's activation gate,
-/// `activation_vectors.rs`).
-const OWN_RUNNER_FILES: [&str; 6] = [
+/// `activation_vectors.rs`; spec 111 B14's key collection,
+/// `key_recovery_vectors.rs`).
+const OWN_RUNNER_FILES: [&str; 7] = [
     "activation.json",
     "incoming-scan.json",
+    "key-recovery.json",
     "price-feeds.json",
     "balance-stamp.json",
     "site-start-chain.json",

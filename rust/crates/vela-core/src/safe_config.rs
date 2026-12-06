@@ -260,6 +260,155 @@ pub fn founding_order(keys: &[String], address: &str) -> Option<Vec<String>> {
     })
 }
 
+// ---------------------------------------------------------------------------
+// A wallet not yet active, from its passkeys (spec 111 B14)
+// ---------------------------------------------------------------------------
+
+/// The most candidate keys one assertion contributes: ECDSA recovery yields at
+/// most two, and only the first two are ever searched.
+pub const CANDIDATES_PER_PASSKEY: usize = 2;
+
+/// The founding keys of a wallet that is not yet active, found from the
+/// candidate keys of several of its passkeys' assertions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecoveredKeys {
+    /// Founding order: the shared signer's key first, then the rest (the
+    /// derivation orders them itself). Normalised `04‖x‖y`.
+    pub keys: Vec<String>,
+    /// For each key, the index of the passkey (its place in the input) whose
+    /// assertion it is the real key of.
+    pub sources: Vec<usize>,
+}
+
+/// Spec 111 B14: which of these passkeys make `address`, and how.
+///
+/// Before activation Ethereum holds no key set, so a multi-key wallet can be
+/// added on a new device only by assembling it from its passkeys: one
+/// assertion each, every assertion recovering at most two candidate keys (one
+/// of them the passkey's own). The address is a function of the FULL key set
+/// (`safe::compute_safe_address_multi`) with exactly one degree of freedom:
+/// which key is the shared signer's (key 0); the rest are sorted by the
+/// derivation itself. So the search is exact and bounded — for every subset
+/// of the passkeys (a passkey of another wallet used by mistake must not spoil
+/// the rest), every choice of one candidate per passkey (≤ 2 each), and every
+/// choice of key 0, derive and compare. At most [`safe::MAX_MULTI_KEYS`]
+/// passkeys are searched (more answers `None`): Σₖ C(7,k)·2ᵏ·k = 5,103
+/// derivations at the very worst.
+///
+/// `newest` restricts the search to subsets that contain that passkey — the
+/// sign-in searches again after each new passkey, and every subset without it
+/// was already searched. `None` searches every subset.
+///
+/// A match is a proof, not a guess: a wrong candidate (the recovery's second
+/// key, which no one holds) or a key of another wallet derives a different
+/// address, and finding a set that collides with the entered one is
+/// infeasible. No match is `None`.
+#[must_use]
+pub fn recover_founding_keys(
+    passkeys: &[Vec<String>],
+    address: &str,
+    newest: Option<usize>,
+) -> Option<RecoveredKeys> {
+    if passkeys.is_empty() || passkeys.len() > safe::MAX_MULTI_KEYS {
+        return None;
+    }
+    if newest.is_some_and(|index| index >= passkeys.len()) {
+        return None;
+    }
+    let target = address.trim();
+    // Parsed once: (passkey index, normalised hex, parsed key) per candidate.
+    let parsed: Vec<Vec<(String, crate::types::P256PublicKey)>> = passkeys
+        .iter()
+        .map(|candidates| {
+            candidates
+                .iter()
+                .take(CANDIDATES_PER_PASSKEY)
+                .filter_map(|hex| {
+                    let hex = normalized_key(hex);
+                    safe::parse_public_key(&hex).ok().map(|key| (hex, key))
+                })
+                .collect()
+        })
+        .collect();
+    let count = passkeys.len();
+    // Smaller wallets first: the fewest passkeys that make the address.
+    let mut subsets: Vec<u32> = (1u32..(1u32 << count))
+        .filter(|mask| newest.is_none_or(|index| mask & (1 << index) != 0))
+        .collect();
+    subsets.sort_by_key(|mask| (mask.count_ones(), *mask));
+    for mask in subsets {
+        let members: Vec<usize> = (0..count).filter(|i| mask & (1 << i) != 0).collect();
+        if members.iter().any(|&i| parsed[i].is_empty()) {
+            continue;
+        }
+        // Every choice of one candidate per member: a mixed-radix counter.
+        let radices: Vec<usize> = members.iter().map(|&i| parsed[i].len()).collect();
+        let mut choice = vec![0usize; members.len()];
+        loop {
+            let picked: Vec<(usize, &String, &crate::types::P256PublicKey)> = members
+                .iter()
+                .zip(&choice)
+                .map(|(&i, &c)| (i, &parsed[i][c].0, &parsed[i][c].1))
+                .collect();
+            let distinct = picked
+                .iter()
+                .enumerate()
+                .all(|(a, x)| picked[a + 1..].iter().all(|y| x.1 != y.1));
+            if distinct {
+                if let Some(found) = derive_with_any_first(&picked, target) {
+                    return Some(found);
+                }
+            }
+            // Next choice.
+            let mut digit = 0;
+            loop {
+                if digit == choice.len() {
+                    break;
+                }
+                choice[digit] += 1;
+                if choice[digit] < radices[digit] {
+                    break;
+                }
+                choice[digit] = 0;
+                digit += 1;
+            }
+            if digit == choice.len() {
+                break;
+            }
+        }
+    }
+    None
+}
+
+/// Each key of `picked` as key 0 in turn; the founding order whose Safe is
+/// `target`, or `None`.
+fn derive_with_any_first(
+    picked: &[(usize, &String, &crate::types::P256PublicKey)],
+    target: &str,
+) -> Option<RecoveredKeys> {
+    (0..picked.len()).find_map(|first| {
+        let order: Vec<&(usize, &String, &crate::types::P256PublicKey)> =
+            std::iter::once(&picked[first])
+                .chain(
+                    picked
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != first)
+                        .map(|(_, p)| p),
+                )
+                .collect();
+        let keys: Vec<crate::types::P256PublicKey> =
+            order.iter().map(|(_, _, key)| (*key).clone()).collect();
+        let info = safe::compute_safe_address_multi(&keys).ok()?;
+        info.address
+            .eq_ignore_ascii_case(target)
+            .then(|| RecoveredKeys {
+                keys: order.iter().map(|(_, hex, _)| (*hex).clone()).collect(),
+                sources: order.iter().map(|(i, _, _)| *i).collect(),
+            })
+    })
+}
+
 /// A P-256 key as one string: lowercase hex, uncompressed `04‖x‖y`, no `0x`.
 #[must_use]
 pub fn normalized_key(hex: &str) -> String {

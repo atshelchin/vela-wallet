@@ -1201,11 +1201,14 @@ pub enum SignInRefusal {
     ForeignOwner,
     /// The passkey that signed is not one of the wallet's keys.
     NotOneOfKeys,
-    /// No Safe on Ethereum, and the passkey's key alone does not make the
-    /// address, and the legacy registry holds no record of it: a multi-key
-    /// wallet must be activated on Ethereum (from a device that has it)
-    /// before it can be added here.
+    /// No Safe on Ethereum, the passkeys used do not make the address (alone
+    /// or together — spec 111 B14's key collection, stopped or at its bound),
+    /// and the legacy registry holds no record of it. Use every one of the
+    /// wallet's passkeys, or activate it from a device that has it.
     MultiKeyNotActive,
+    /// B14: this passkey was already used in this key collection. Not an end:
+    /// the collection waits for another passkey.
+    KeyAlreadyUsed,
 }
 
 impl SignInRefusal {
@@ -1236,6 +1239,10 @@ impl SignInRefusal {
             Self::MultiKeyNotActive => (
                 "onboarding.login.refused.multiKeyNotActiveTitle",
                 "onboarding.login.refused.multiKeyNotActiveBody",
+            ),
+            Self::KeyAlreadyUsed => (
+                "onboarding.login.refused.keyAlreadyUsedTitle",
+                "onboarding.login.refused.keyAlreadyUsedBody",
             ),
         }
     }

@@ -17,8 +17,14 @@
 //!                                   ├─ derive([P]) == address ─► one-key wallet, not active yet ─► save
 //!                                   ├─ Gnosis registry CONTRACT: a unit with P whose metadata names
 //!                                   │  the address and whose members derive it ─► legacy wallet ─► save
-//!                                   └─ neither ─► refuse: a multi-key wallet must be activated first
+//!                                   └─ neither ─► collect the wallet's passkeys (B14) ─┐
 //!   any read unanswered ─► "can't read the chain" ─Try again─► read again (same assertion)
+//!
+//!   CollectingKeys ◄──────────────────────────────────────────────────────┘
+//!     ├─ AddWalletKey ─► one assertion ─► new passkey? ─► search subsets × candidates × key 0
+//!     │                                    (≤ 7 passkeys)   └─ derive == address ─► save (not active)
+//!     │                                    └─ used already: "already used", keep collecting
+//!     └─ StopCollecting / 7 used, no match ─► refuse: these passkeys don't make this address
 //! ```
 //!
 //! Nothing is believed that is not checked. The address is the person's claim;
@@ -37,6 +43,21 @@
 //!
 //! The local sign-in — a passkey this device already holds an account for —
 //! is unchanged: it enters at once, with no chain read.
+//!
+//! **A multi-key wallet that is not active yet (spec 111 B14).** Ethereum holds
+//! no key set for it, so the only way to add it on a device that never held
+//! it, with no service, is to assemble it from its passkeys: the person uses
+//! each of them in turn (one assertion each), and after every new one the
+//! core searches exactly ([`crate::safe_config::recover_founding_keys`]):
+//! every subset of the passkeys used that contains the new one, every choice
+//! of one recovered candidate per passkey (≤ 2), every choice of key 0 — the
+//! derivation's only degree of freedom. A match is a proof (a wrong candidate
+//! or a stranger's key derives another address); no match keeps collecting,
+//! up to [`crate::safe::MAX_MULTI_KEYS`] passkeys, and the person may stop at
+//! any time. The user handle's uuid is minted per KEY, not per wallet
+//! (`encodeUserHandle` on every registration), so it cannot tell which wallet
+//! a passkey belongs to; the passkeys' names are shown instead, and a passkey
+//! of another wallet simply never joins a match.
 
 use crux_core::{command::AbortHandle, render::render, App, Command};
 use serde::{Deserialize, Serialize};
@@ -93,6 +114,15 @@ pub enum Event {
     AddressEntered { address: String },
     /// Back out of the address question (or any wait): nothing is saved.
     Cancel,
+    /// Spec 111 B14, while collecting a not-yet-active wallet's passkeys
+    /// ([`LoginView::collecting_keys`]): use one more of them, from `method`.
+    AddWalletKey {
+        #[serde(default)]
+        method: KeyMethod,
+    },
+    /// B14: stop collecting — refused, with what it means (the passkeys used
+    /// don't make this address). Nothing is saved.
+    StopCollecting,
     /// Spec 110 D14, D15: the person's Recovery mode, said before signing in —
     /// its rpId when it is on (`None`: off). Ignored while a sign-in is under
     /// way.
@@ -123,6 +153,8 @@ pub enum Stage {
     Reading,
     /// A read went unanswered: waiting for "Try again" or "Cancel".
     AwaitingRetry,
+    /// B14: waiting for the next passkey of a not-yet-active wallet (or Stop).
+    CollectingKeys,
     Saving,
     Completing,
 }
@@ -144,6 +176,16 @@ enum Chain {
     Active(Vec<String>),
     /// No Safe on Ethereum.
     NotDeployed,
+}
+
+/// One passkey used in a key collection (B14).
+#[derive(Clone, Debug)]
+struct Collected {
+    assertion: Assertion,
+    /// The keys its signature recovers (≤ 2), normalised.
+    candidates: Vec<String>,
+    /// Where the person reached for it.
+    method: KeyMethod,
 }
 
 #[derive(Default)]
@@ -174,6 +216,9 @@ pub struct Model {
     /// Entering as the stored account at this index, whose record is being
     /// re-saved to name the key that just signed in ([`enter_known`]).
     entering: Option<usize>,
+    /// B14: the passkeys used so far to assemble a not-yet-active wallet, in
+    /// the order they were used. Empty outside a key collection.
+    collected: Vec<Collected>,
     attempt: u64,
     abort: Option<AbortHandle>,
 }
@@ -193,6 +238,24 @@ pub struct LoginView {
     pub needs_address: bool,
     /// Reading the wallet's keys from the chain (the screen may say so).
     pub reading_chain: bool,
+    /// Spec 111 B14: collecting the passkeys of a wallet not yet active on
+    /// Ethereum ([`Event::AddWalletKey`], [`Event::StopCollecting`],
+    /// [`Event::Cancel`]). `None` outside a collection.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub collecting_keys: Option<KeyCollectionView>,
+}
+
+/// B14: where a key collection stands.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct KeyCollectionView {
+    /// Passkeys used so far.
+    pub used: u32,
+    /// The most that will be asked for ([`crate::safe::MAX_MULTI_KEYS`]).
+    pub max: u32,
+    /// Each passkey's own name from its user handle, in the order used; `""`
+    /// when it carries none (the screen numbers it).
+    pub names: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -240,8 +303,27 @@ impl App for Login {
                 if let Some(handle) = model.abort.take() {
                     handle.abort();
                 }
+                model.collected = Vec::new();
                 model.stage = Stage::Idle;
                 render()
+            }
+            Event::AddWalletKey { method } => {
+                if model.stage != Stage::CollectingKeys {
+                    return Command::done();
+                }
+                model.method = method;
+                authenticate(model)
+            }
+            Event::StopCollecting => {
+                if model.stage != Stage::CollectingKeys {
+                    return Command::done();
+                }
+                model.attempt += 1;
+                model.collected = Vec::new();
+                idle_with_prompt(
+                    model,
+                    PromptKind::sign_in_refused(SignInRefusal::MultiKeyNotActive, None),
+                )
             }
             Event::RecoveryKnown { rp_id } => {
                 if model.stage == Stage::Idle {
@@ -259,10 +341,24 @@ impl App for Login {
     }
 
     fn view(&self, model: &Model) -> LoginView {
+        let collecting = !model.collected.is_empty()
+            && matches!(model.stage, Stage::CollectingKeys | Stage::Authenticating);
         LoginView {
-            busy: !matches!(model.stage, Stage::Idle | Stage::AwaitingAddress),
+            busy: !matches!(
+                model.stage,
+                Stage::Idle | Stage::AwaitingAddress | Stage::CollectingKeys
+            ),
             needs_address: model.stage == Stage::AwaitingAddress,
             reading_chain: model.stage == Stage::Reading,
+            collecting_keys: collecting.then(|| KeyCollectionView {
+                used: u32::try_from(model.collected.len()).unwrap_or(u32::MAX),
+                max: u32::try_from(crate::safe::MAX_MULTI_KEYS).unwrap_or(u32::MAX),
+                names: model
+                    .collected
+                    .iter()
+                    .map(|c| c.assertion.user_name().unwrap_or_default())
+                    .collect(),
+            }),
         }
     }
 }
@@ -318,6 +414,7 @@ fn sign_in(
     model.answers = Vec::new();
     model.asking = Vec::new();
     model.entering = None;
+    model.collected = Vec::new();
     model.method = method;
     model.stage = Stage::CheckingSupport;
     request(model, ShellOperation::CheckPasskeySupport)
@@ -404,6 +501,14 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
         }
 
         // -- authentication --------------------------------------------------
+        (Stage::Authenticating, ShellResult::PasskeyAuthenticated { assertion, now_iso })
+            if !model.collected.is_empty() =>
+        {
+            if model.observed_at.is_empty() {
+                model.observed_at = now_iso;
+            }
+            collect_key(model, assertion)
+        }
         (Stage::Authenticating, ShellResult::PasskeyAuthenticated { assertion, now_iso }) => {
             // Before any resolution or persistence: can this provider's
             // signatures ever satisfy the Safe contracts?
@@ -478,6 +583,29 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
             idle_with_prompt(model, PromptKind::sign_in_failed(message))
         }
         (Stage::Completing, ShellResult::OnboardingCompleted) => Command::done(),
+
+        // -- ceremony failures while collecting (B14): keep collecting ---------
+        (
+            Stage::Authenticating,
+            ShellResult::PasskeyFailed {
+                kind,
+                message,
+                error,
+            },
+        ) if !model.collected.is_empty() => {
+            model.stage = Stage::CollectingKeys;
+            match kind {
+                FailureKind::Cancelled => render(),
+                FailureKind::NotSupported => {
+                    prompt_only(model, PromptKind::not_supported_login(model.method))
+                }
+                _ => prompt_only(
+                    model,
+                    PromptKind::sign_in_failed_via(message.unwrap_or_default(), model.method)
+                        .with_error_words(error.as_ref()),
+                ),
+            }
+        }
 
         // -- ceremony failures ------------------------------------------------
         (
@@ -568,10 +696,7 @@ fn step_walk(model: &mut Model) -> Command<Effect, Event> {
                         let account = legacy_account(model, &assertion, &wallet, &address);
                         begin_save(model, account)
                     }
-                    LegacyOutcome::NotFound => idle_with_prompt(
-                        model,
-                        PromptKind::sign_in_refused(SignInRefusal::MultiKeyNotActive, None),
-                    ),
+                    LegacyOutcome::NotFound => begin_collecting(model),
                     LegacyOutcome::Unreadable => chain_unreachable(model),
                 },
             }
@@ -824,6 +949,134 @@ fn legacy_account(
         rows,
         wallet_name,
         wallet.created_at_iso.clone(),
+        false,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// A wallet not yet active, from each of its passkeys (spec 111 B14)
+// ---------------------------------------------------------------------------
+
+/// No Safe, not a one-key address, no legacy record: the passkey that signed
+/// is the first of a collection. The screen offers the next one, or Stop.
+fn begin_collecting(model: &mut Model) -> Command<Effect, Event> {
+    let Some(assertion) = model.assertion.clone() else {
+        return Command::done();
+    };
+    let candidates = candidates_of(&assertion);
+    model.collected = vec![Collected {
+        assertion,
+        candidates,
+        method: model.method,
+    }];
+    model.stage = Stage::CollectingKeys;
+    render()
+}
+
+/// One more passkey of the collection signed: take it (unless already used),
+/// and search again.
+fn collect_key(model: &mut Model, assertion: Assertion) -> Command<Effect, Event> {
+    model.stage = Stage::CollectingKeys;
+    if !assertion.is_safe_compatible() {
+        return prompt_only(model, PromptKind::IncompatibleLogin);
+    }
+    let candidates = candidates_of(&assertion);
+    let used = model.collected.iter().any(|c| {
+        c.assertion.credential_id == assertion.credential_id
+            || c.candidates.iter().any(|key| candidates.contains(key))
+    });
+    if used || candidates.is_empty() {
+        return prompt_only(
+            model,
+            PromptKind::sign_in_refused(SignInRefusal::KeyAlreadyUsed, None),
+        );
+    }
+    model.collected.push(Collected {
+        assertion,
+        candidates,
+        method: model.method,
+    });
+    let Some(address) = model.address.clone() else {
+        return Command::done();
+    };
+    let passkeys: Vec<Vec<String>> = model
+        .collected
+        .iter()
+        .map(|c| c.candidates.clone())
+        .collect();
+    let newest = passkeys.len() - 1;
+    if let Some(found) =
+        crate::safe_config::recover_founding_keys(&passkeys, &address, Some(newest))
+    {
+        let account = recovered_account(model, &found, &address);
+        model.collected = Vec::new();
+        return begin_save(model, account);
+    }
+    if model.collected.len() >= crate::safe::MAX_MULTI_KEYS {
+        model.collected = Vec::new();
+        return idle_with_prompt(
+            model,
+            PromptKind::sign_in_refused(SignInRefusal::MultiKeyNotActive, None),
+        );
+    }
+    render()
+}
+
+/// The account a key collection assembled. The passkey that signs in from
+/// now on is the first one used that belongs to the wallet; the wallet's name
+/// is key 0's handle (or the wallet part of a later key's "wallet · label").
+fn recovered_account(
+    model: &mut Model,
+    found: &crate::safe_config::RecoveredKeys,
+    address: &str,
+) -> Account {
+    let signer = found.sources.iter().copied().min().unwrap_or(0);
+    if let Some(chosen) = model.collected.get(signer) {
+        model.assertion = Some(chosen.assertion.clone());
+        model.method = chosen.method;
+    }
+    let of = |index: usize| &model.collected[found.sources[index]];
+    let wallet_name = of(0).assertion.user_name().unwrap_or_else(|| {
+        (1..found.keys.len())
+            .find_map(|i| {
+                of(i)
+                    .assertion
+                    .user_name()
+                    .and_then(|h| h.split_once(" · ").map(|(w, _)| w.trim().to_owned()))
+                    .filter(|w| !w.is_empty())
+            })
+            .unwrap_or_else(|| FALLBACK_ACCOUNT_NAME.to_owned())
+    });
+    let rows = found
+        .keys
+        .iter()
+        .enumerate()
+        .map(|(index, key)| {
+            let assertion = &of(index).assertion;
+            let name = if index == 0 {
+                wallet_name.clone()
+            } else {
+                names_of(assertion, false)
+                    .1
+                    .unwrap_or_else(|| format!("Key {}", index + 1))
+            };
+            AccountKey {
+                credential_id: assertion.credential_id.clone(),
+                public_key_hex: key.clone(),
+                name,
+                transports: transports_from_attachment(&assertion.authenticator_attachment),
+                signer_origin: assertion.signer_origin.clone(),
+            }
+        })
+        .collect();
+    let assertion = model.collected[signer].assertion.clone();
+    account_of(
+        model,
+        &assertion,
+        address,
+        rows,
+        wallet_name,
+        String::new(),
         false,
     )
 }

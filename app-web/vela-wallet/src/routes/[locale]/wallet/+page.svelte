@@ -408,12 +408,18 @@
 	}
 	let activationAsked = $state(0);
 	const activeAccount = $derived(session.view.accounts[session.view.active_index]?.account);
+	// What the read depends on, as values: `identity` and `activeAccount` are
+	// new objects on every view the machines render, and a read that renders
+	// (the pool's view moves with every node it asks) must not ask again.
+	const activationAddress = $derived(identity?.address ?? '');
+	const activationKnown = $derived(activeAccount?.activated === true);
+	const activationKeyHex = $derived(activeAccount?.public_key_hex);
 	$effect(() => {
-		const address = identity?.address ?? '';
-		const known = activeAccount?.activated === true;
-		const publicKeyHex = activeAccount?.public_key_hex;
+		const address = activationAddress;
+		const known = activationKnown;
+		const publicKeyHex = activationKeyHex;
 		void activationAsked;
-		void activationWatch.follow(address, publicKeyHex, known);
+		untrack(() => void activationWatch.follow(address, publicKeyHex, known));
 	});
 	/** The fee in force, as the fee row reads it (`pending` folded into `busy`, issue 681). */
 	const feeInForce = $derived<FeeView>(speedControl.feeInForce);

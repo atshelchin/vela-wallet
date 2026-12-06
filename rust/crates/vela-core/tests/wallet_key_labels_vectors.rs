@@ -7,7 +7,7 @@
 //! `app-web/vela-wallet/src/lib/services/wallet-keys.test.ts`.
 
 use serde_json::Value;
-use vela_core::registry_lookup::{LookupAnswer, LookupOutcome, LookupRequest};
+use vela_core::registry_chain::{LookupAnswer, LookupOutcome, LookupRequest};
 use vela_core::wallet_keys::{step_json, KeysStep, KEY_N_KEY};
 
 const SAFE: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";

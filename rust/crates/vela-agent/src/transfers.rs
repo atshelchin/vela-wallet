@@ -10,6 +10,7 @@
 //! (`intent_rules::operation_progress`). The shell's send is reached through
 //! [`SendDesk`].
 
+use vela_core::app::activation::GateRefusal;
 use vela_core::app::balance_dashboard::BalanceToken;
 use vela_core::app::intent_rules::{self, Ceremony, Progress, SendFacts, TrackFacts};
 use vela_core::app::intents::{Actor, Operation, OperationState, Reason, ReasonCode, Recipient};
@@ -394,6 +395,9 @@ pub async fn prepare_batch(
     .await
 }
 
+/// What the review wait reports when the activation gate refused the send.
+const GATED: &str = "gated";
+
 /// Open the send on the token, let `fill` put the draft on the form, then
 /// Continue to the review — the order the form's own controls go in.
 async fn draft<D: SendDesk>(
@@ -524,10 +528,25 @@ async fn draft<D: SendDesk>(
         }
         match view_of(desk, session) {
             None => Some("the send was closed".to_owned()),
+            // Spec 111 (B8): the wallet may not send on this chain yet.
+            Some(view) if view.gate.is_some() => Some(GATED.to_owned()),
             Some(view) => (view.stage == SendStage::Confirm).then(|| "ok".to_owned()),
         }
     })
     .await;
+    if reviewed.as_deref() == Some(GATED) {
+        // The form says why; the agent hears it in the gate's own words — and
+        // whether trying again later can help.
+        let refusal = view_of(desk, session).and_then(|view| view.gate.map(|gate| gate.refusal));
+        desk.close();
+        return match refusal {
+            Some(GateRefusal::NotActive) => refused(
+                ReasonCode::NotActivated,
+                GateRefusal::NotActive.dapp_message(),
+            ),
+            _ => refused(ReasonCode::NotReady, GateRefusal::Unknown.dapp_message()),
+        };
+    }
     if reviewed.as_deref() != Some("ok") {
         desk.close();
         if stopped(by, desk) {

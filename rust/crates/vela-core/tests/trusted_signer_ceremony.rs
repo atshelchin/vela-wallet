@@ -14,12 +14,11 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 use vela_core::app::shell::{ProofPurpose, ShellOperation};
 use vela_core::app::KeyMethod;
-use vela_core::trusted_signer::ceremony::{request, verify, Answer, Ceremony, RegistryDeployment};
+use vela_core::trusted_signer::ceremony::{request, verify, Answer, Ceremony};
 use vela_core::trusted_signer::TrustedSignerError;
 
 const PAGE: &str = "https://sign.example.com";
 const CRED_HEX: &str = "a1b2c3d4";
-const REGISTRY: &str = "https://p256-index-v2.getvela.app";
 
 fn b64(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
@@ -34,19 +33,6 @@ fn register_op() -> ShellOperation {
         name: "Ann".to_owned(),
         exclude_credential_ids: vec!["0a0b".to_owned()],
         method: KeyMethod::SecurityKey,
-        page: Some(format!("{PAGE}/")),
-        rp_id: None,
-    }
-}
-
-fn member_op() -> ShellOperation {
-    ShellOperation::SignMemberProof {
-        credential_id: CRED_HEX.to_owned(),
-        public_key_hex: "04aa".to_owned(),
-        attestation_hex: String::new(),
-        transports: "usb,nfc".to_owned(),
-        method: KeyMethod::SecurityKey,
-        group_public_key_hex: "04bb".to_owned(),
         page: Some(format!("{PAGE}/")),
         rp_id: None,
     }
@@ -69,10 +55,6 @@ fn proof(purpose: ProofPurpose) -> Ceremony {
         method: KeyMethod::Platform,
         transports: String::new(),
     }
-}
-
-fn member() -> Ceremony {
-    Ceremony::of(&member_op()).unwrap()
 }
 
 /// An assertion answer over `challenge`, from `origin`, UV set unless `uv` is false.
@@ -119,7 +101,6 @@ fn registration(origin: &str) -> Value {
 fn a_ceremony_reads_from_the_operation_a_shell_already_holds() {
     for operation in [
         register_op(),
-        member_op(),
         ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Hybrid,
             page: Some(format!("{PAGE}/")),
@@ -144,24 +125,24 @@ fn a_ceremony_reads_from_the_operation_a_shell_already_holds() {
 /// browser goes to that authenticator instead of asking again.
 #[test]
 fn a_ceremony_tells_the_page_where_the_key_lives() {
-    let create = request(&register(), "r1", "Ann", REGISTRY, None);
+    let create = request(&register(), "r1", "Ann");
     let params = &create["intent"]["params"][0];
     assert_eq!(params["place"], "security_key");
     assert_eq!(params["hints"], json!(["security-key"]));
-    let member = request(
-        &member(),
+    let proving = request(
+        &Ceremony::SignProof {
+            credential_id: CRED_HEX.to_owned(),
+            purpose: ProofPurpose::Verify,
+            method: KeyMethod::SecurityKey,
+            transports: "usb,nfc".to_owned(),
+        },
         "r2",
         "Ann",
-        REGISTRY,
-        Some(&RegistryDeployment {
-            chain_id: 100,
-            contract: "0x01".to_owned(),
-        }),
     );
-    let params = &member["intent"]["params"][0];
+    let params = &proving["intent"]["params"][0];
     assert_eq!(params["transports"], json!(["usb", "nfc"]));
     assert_eq!(params["hints"], json!(["security-key"]));
-    let signing_in = request(&sign_in(), "r3", "Ann", REGISTRY, None);
+    let signing_in = request(&sign_in(), "r3", "Ann");
     assert_eq!(
         signing_in["intent"]["params"][0]["hints"],
         json!(["client-device"])
@@ -170,7 +151,7 @@ fn a_ceremony_tells_the_page_where_the_key_lives() {
 
 #[test]
 fn each_ceremony_asks_the_page_for_its_own_kind() {
-    let create = request(&register(), "r1", "Ann", REGISTRY, None);
+    let create = request(&register(), "r1", "Ann");
     assert_eq!(create["intent"]["method"], "vela_createPasskey");
     assert_eq!(
         create["intent"]["params"][0]["excludeCredentialIds"][0],
@@ -178,39 +159,20 @@ fn each_ceremony_asks_the_page_for_its_own_kind() {
     );
     assert_eq!(create["context"]["walletName"], "Ann");
     assert_eq!(
-        request(&sign_in(), "r2", "", "", None)["intent"]["method"],
+        request(&sign_in(), "r2", "")["intent"]["method"],
         "vela_signIn"
     );
-    let proof_request = request(&proof(ProofPurpose::RecoverSecond), "r3", "", "", None);
+    let proof_request = request(&proof(ProofPurpose::RecoverSecond), "r3", "");
     assert_eq!(
         proof_request["intent"]["params"][0]["purpose"],
         "recover_second"
     );
-    // A member proof carries the DEPLOYMENT, because that is all the page needs
-    // to compute the challenge itself — and the published page cannot fetch it
-    // (076: `default-src 'none'` is inside its hashed bytes).
-    let deployment = RegistryDeployment {
-        chain_id: 100,
-        contract: "0x5266DfF591B9F9EecfEdb8E7EfEf6c687854edaf".to_owned(),
-    };
-    let member_request = request(&member(), "r4", "Ann", REGISTRY, Some(&deployment));
-    assert_eq!(member_request["intent"]["method"], "vela_memberProof");
-    let params = &member_request["intent"]["params"][0];
-    assert_eq!(params["registry"], REGISTRY);
-    assert_eq!(params["chainId"], 100);
-    assert_eq!(params["registryContract"], deployment.contract);
-
-    // And without it the facts are null rather than guessed: a page that cannot
-    // compute the challenge must say so, not sign something it did not check.
-    let blind = request(&member(), "r5", "Ann", REGISTRY, None);
-    assert!(blind["intent"]["params"][0]["chainId"].is_null());
-    assert!(blind["intent"]["params"][0]["registryContract"].is_null());
 }
 
 #[test]
 fn a_registration_from_the_page_becomes_the_machines_registration() {
     let Answer::Registration(registration) =
-        verify(&register(), &registration(PAGE), PAGE, None).unwrap()
+        verify(&register(), &registration(PAGE), PAGE).unwrap()
     else {
         panic!("a create answers with a registration");
     };
@@ -222,12 +184,7 @@ fn a_registration_from_the_page_becomes_the_machines_registration() {
 #[test]
 fn a_registration_from_another_origin_is_refused() {
     assert!(matches!(
-        verify(
-            &register(),
-            &registration("https://evil.example"),
-            PAGE,
-            None
-        ),
+        verify(&register(), &registration("https://evil.example"), PAGE),
         Err(TrustedSignerError::Malformed(_))
     ));
 }
@@ -238,7 +195,6 @@ fn a_sign_in_takes_only_a_challenge_the_page_derived() {
         &sign_in(),
         &assertion(b"vela-signin-1790000000000-0011aabb", PAGE, true),
         PAGE,
-        None,
     );
     let Ok(Answer::Assertion(found)) = ok else {
         panic!("{ok:?}")
@@ -247,16 +203,11 @@ fn a_sign_in_takes_only_a_challenge_the_page_derived() {
     assert_eq!(found.credential_id, CRED_HEX);
     // 32 bytes a requester chose — an operation hash in disguise — is not a sign-in.
     assert_eq!(
-        verify(&sign_in(), &assertion(&[9u8; 32], PAGE, true), PAGE, None),
+        verify(&sign_in(), &assertion(&[9u8; 32], PAGE, true), PAGE),
         Err(TrustedSignerError::WrongChallenge)
     );
     assert_eq!(
-        verify(
-            &sign_in(),
-            &assertion(b"vela-recover-17", PAGE, true),
-            PAGE,
-            None
-        ),
+        verify(&sign_in(), &assertion(b"vela-recover-17", PAGE, true), PAGE),
         Err(TrustedSignerError::WrongChallenge)
     );
 }
@@ -264,9 +215,9 @@ fn a_sign_in_takes_only_a_challenge_the_page_derived() {
 #[test]
 fn a_proof_takes_its_purposes_prefix_and_its_own_key() {
     let recover = assertion(b"vela-recover-1790000000000", PAGE, true);
-    assert!(verify(&proof(ProofPurpose::RecoverSecond), &recover, PAGE, None).is_ok());
+    assert!(verify(&proof(ProofPurpose::RecoverSecond), &recover, PAGE).is_ok());
     assert_eq!(
-        verify(&proof(ProofPurpose::Verify), &recover, PAGE, None),
+        verify(&proof(ProofPurpose::Verify), &recover, PAGE),
         Err(TrustedSignerError::WrongChallenge)
     );
     let other_key = Ceremony::SignProof {
@@ -279,31 +230,9 @@ fn a_proof_takes_its_purposes_prefix_and_its_own_key() {
         verify(
             &other_key,
             &assertion(b"vela-verify-1790000000000", PAGE, true),
-            PAGE,
-            None
+            PAGE
         ),
         Err(TrustedSignerError::ForeignKey)
-    );
-}
-
-#[test]
-fn a_member_proof_signs_exactly_the_registrys_challenge() {
-    let challenge = [0x42u8; 32];
-    let signed = assertion(&challenge, PAGE, true);
-    assert!(verify(&member(), &signed, PAGE, Some(&challenge)).is_ok());
-    assert_eq!(
-        verify(
-            &member(),
-            &assertion(&[0x43u8; 32], PAGE, true),
-            PAGE,
-            Some(&challenge)
-        ),
-        Err(TrustedSignerError::WrongChallenge)
-    );
-    // Without the wallet's own fetch there is nothing to compare with.
-    assert_eq!(
-        verify(&member(), &signed, PAGE, None),
-        Err(TrustedSignerError::WrongChallenge)
     );
 }
 
@@ -313,8 +242,7 @@ fn an_unverified_user_or_a_foreign_origin_is_refused() {
         verify(
             &sign_in(),
             &assertion(b"vela-signin-1-00", PAGE, false),
-            PAGE,
-            None
+            PAGE
         ),
         Err(TrustedSignerError::NotVerified)
     );
@@ -326,8 +254,7 @@ fn an_unverified_user_or_a_foreign_origin_is_refused() {
                 "https://sign.getvela.app.evil.example",
                 true
             ),
-            PAGE,
-            None
+            PAGE
         ),
         Err(TrustedSignerError::Malformed(_))
     ));
@@ -337,12 +264,12 @@ fn an_unverified_user_or_a_foreign_origin_is_refused() {
 fn a_declined_or_refused_page_says_so() {
     let declined = json!({"v":1,"t":"error","id":"r1","code":"user_rejected"});
     assert_eq!(
-        verify(&sign_in(), &declined, PAGE, None),
+        verify(&sign_in(), &declined, PAGE),
         Err(TrustedSignerError::Declined)
     );
     let refused = json!({"v":1,"t":"error","id":"r1","code":"refused"});
     assert_eq!(
-        verify(&register(), &refused, PAGE, None),
+        verify(&register(), &refused, PAGE),
         Err(TrustedSignerError::Refused("refused".to_owned()))
     );
 }

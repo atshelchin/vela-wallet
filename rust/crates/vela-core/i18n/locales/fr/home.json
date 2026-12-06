@@ -879,5 +879,26 @@
     "allUnpriced": "Impossible d'obtenir le prix de vos tokens.",
     "currencyUnavailable": "Impossible de charger les taux en {{code}} pour le moment — les montants sont en dollars américains.",
     "networkFilterOnly": "Seul {{network}} est affiché"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "Activez d'abord ce portefeuille sur Ethereum",
+      "notActiveWay": "Il peut recevoir sur tous les réseaux, mais n'envoie que sur Ethereum tant qu'il n'y est pas activé. Recevez des ETH sur Ethereum, puis touchez Activer.",
+      "unknownReason": "Impossible de confirmer que le portefeuille est actif sur Ethereum",
+      "unknownWay": "Ethereum n'a pas répondu, donc rien n'a été envoyé. Vérifiez votre connexion et réessayez."
+    },
+    "card": {
+      "title": "Activer sur Ethereum",
+      "body": "Votre portefeuille est configuré sur Ethereum par sa première transaction. D'ici là, il peut recevoir sur tous les réseaux, mais n'envoyer que sur Ethereum.",
+      "addressLabel": "Votre adresse Ethereum",
+      "fee": "Frais de réseau : {{amount}} ETH",
+      "feePending": "Calcul des frais de réseau…",
+      "needEth": "Recevez encore {{amount}} ETH sur Ethereum pour l'activer.",
+      "action": "Activer"
+    },
+    "send": {
+      "title": "Activer le portefeuille",
+      "note": "Cette transaction ne déplace aucun fonds. Elle configure votre portefeuille sur Ethereum et y enregistre les clés publiques de ses clés d'accès, pour que tous les autres réseaux puissent les lire."
+    }
   }
 }

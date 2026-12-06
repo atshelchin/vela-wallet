@@ -27,26 +27,6 @@ pub fn trusted_signer_registry_rp_id(signer_origin: Option<String>) -> Option<St
     trusted_signer::registry_rp_id(signer_origin.as_deref())
 }
 
-/// The ONE relying party a unit is filed under, or an error naming the parties
-/// found when its members do not agree (ruling, 2026-09-23).
-///
-/// The registry stores a single `rpId` per unit and every member proves under
-/// its own, so a mixed set is refused here rather than written and never
-/// provable.
-/// `member_origins_json` is a JSON array of each member's signer origin, with
-/// `null` for a key the wallet's own authenticators made — wasm-bindgen has no
-/// `Vec<Option<String>>`, and the phones pass the same shape.
-#[wasm_bindgen(js_name = trustedSignerUnitRpId)]
-pub fn trusted_signer_unit_rp_id(
-    member_origins_json: &str,
-    wallet_rp_id: &str,
-) -> Result<String, JsValue> {
-    let origins: Vec<Option<String>> = serde_json::from_str(member_origins_json)
-        .map_err(|error| JsValue::from_str(&error.to_string()))?;
-    trusted_signer::registry_unit_rp_id(&origins, wallet_rp_id)
-        .map_err(|found| JsValue::from_str(&found.join(", ")))
-}
-
 /// The corpus key of the title a key ceremony on a self-hosted page is drawn
 /// under while it waits (spec 102) — `componentsUi.signing.ceremonyCreate`,
 /// `.ceremonySignIn` or `.ceremonyConfirm` — or `null` for an operation that is
@@ -58,22 +38,10 @@ pub fn trusted_signer_ceremony_title_key(operation_json: &str) -> Option<String>
         .map(|ceremony| ceremony.title_key().to_owned())
 }
 
-/// The registry deployment a member proof is bound to (`/api/health`'s
-/// `chainId` and `domainRegistry`), as the web names it.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DeploymentArgs {
-    chain_id: u64,
-    contract: String,
-}
-
 /// The page request for a key ceremony a machine sent to a page (spec 102
-/// R3) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
-/// `SignMemberProof` as its wire JSON, handed over verbatim
-/// (`trusted_signer::ceremony::request`): `{id, intent, context}`, the key's
-/// place and hints riding along (R5). `deployment_json` is
-/// `{chainId, contract}` for a member proof (the page computes the challenge
-/// from it and reaches no network itself, 076), `null` otherwise. `null`
+/// R3) — `RegisterPasskey`, `AuthenticatePasskey` or `SignProof` as its wire
+/// JSON, handed over verbatim (`trusted_signer::ceremony::request`): `{id,
+/// intent, context}`, the key's place and hints riding along (R5). `null`
 /// for an operation that is not a ceremony.
 #[wasm_bindgen(js_name = trustedSignerCeremonyRequest)]
 #[must_use]
@@ -81,34 +49,15 @@ pub fn trusted_signer_ceremony_request(
     operation_json: &str,
     id: &str,
     wallet_name: &str,
-    registry: &str,
-    deployment_json: Option<String>,
 ) -> Option<String> {
     let ceremony = trusted_signer::ceremony::Ceremony::from_json(operation_json)?;
-    let deployment = deployment_json
-        .as_deref()
-        .and_then(|json| serde_json::from_str::<DeploymentArgs>(json).ok())
-        .map(|d| trusted_signer::ceremony::RegistryDeployment {
-            chain_id: d.chain_id,
-            contract: d.contract,
-        });
-    Some(
-        trusted_signer::ceremony::request(
-            &ceremony,
-            id,
-            wallet_name,
-            registry,
-            deployment.as_ref(),
-        )
-        .to_string(),
-    )
+    Some(trusted_signer::ceremony::request(&ceremony, id, wallet_name).to_string())
 }
 
 /// The page's answer to a ceremony, judged as the apps judge it
 /// (`trusted_signer::ceremony::verify`): the ceremony asked for, from
 /// `signer_origin` (the page the wallet opened — the origin the authenticator
-/// signed), over a challenge the page was allowed to sign, and for a member
-/// proof over `expected_member_challenge_hex` (the one the wallet fetched).
+/// signed), over a challenge the page was allowed to sign.
 /// `{type: 'registered', registration}` or `{type: 'asserted', assertion}` —
 /// the machines' own `Registration` / `Assertion` wire JSON — or an error
 /// whose message is the refusal's code (`declined`, `refused`,
@@ -118,21 +67,13 @@ pub fn trusted_signer_ceremony_verify(
     operation_json: &str,
     answer_json: &str,
     signer_origin: &str,
-    expected_member_challenge_hex: Option<String>,
 ) -> Result<String, JsValue> {
     use trusted_signer::ceremony::{verify, Answer, Ceremony};
     let ceremony =
         Ceremony::from_json(operation_json).ok_or_else(|| JsValue::from_str("malformed"))?;
     let answer: serde_json::Value =
         serde_json::from_str(answer_json).map_err(|_| JsValue::from_str("malformed"))?;
-    let expected = match expected_member_challenge_hex.as_deref() {
-        Some(hex) => Some(
-            vela_core::primitives::from_hex(hex.trim_start_matches("0x"))
-                .map_err(|_| JsValue::from_str("malformed"))?,
-        ),
-        None => None,
-    };
-    match verify(&ceremony, &answer, signer_origin, expected.as_deref())
+    match verify(&ceremony, &answer, signer_origin)
         .map_err(|error| JsValue::from_str(error.code()))?
     {
         Answer::Registration(registration) => Ok(serde_json::json!({

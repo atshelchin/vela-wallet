@@ -154,7 +154,7 @@
       "accountNameHint": "Este nombre se guarda con tu llave pública on-chain para iniciar sesión entre dispositivos.",
       "accountNameLabel": "Nombre de la cuenta",
       "accountNamePlaceholder": "Billetera diaria",
-      "ack0": "Mi clave pública y el nombre de la cartera se escriben en el contrato on-chain.",
+      "ack0": "Mis claves públicas se escriben en Ethereum cuando activo la billetera: son públicas y permanentes. El nombre de mi billetera se queda en mis llaves de acceso y en mis dispositivos.",
       "ack1": "Mi clave privada permanece en el gestor de contraseñas del dispositivo o en la llave de seguridad. Vela nunca la ve.",
       "ack2": "He leído y acepto la ",
       "ack2And": " y los ",
@@ -299,7 +299,27 @@
       "pickTitle": "¿Cuál cartera?",
       "pickBody": "{{product}} guarda más de una cartera Vela. Elige en cuál quieres entrar.",
       "pickUnnamed": "Cartera sin nombre",
-      "noPasskeyHint": "Si este dispositivo no tiene una passkey de Vela, prueba con tu teléfono o una llave de seguridad, o crea una billetera."
+      "noPasskeyHint": "Si este dispositivo no tiene una passkey de Vela, prueba con tu teléfono o una llave de seguridad, o crea una billetera.",
+      "addressTitle": "Ingresa la dirección de tu billetera",
+      "addressBody": "Este dispositivo no ha abierto esta billetera antes. Ingresa su dirección: Vela lee sus claves en Ethereum y verifica que esta llave de acceso sea una de ellas.",
+      "addressPlaceholder": "0x…",
+      "addressContinue": "Continuar",
+      "chainUnreachableTitle": "No se puede leer la blockchain",
+      "chainUnreachableBody": "Vela no pudo leer las claves de esta billetera en la blockchain. No se guardó nada. Revisa tu conexión e inténtalo de nuevo.",
+      "refused": {
+        "invalidAddressTitle": "Esa no es una dirección de billetera",
+        "invalidAddressBody": "Una dirección de billetera empieza con 0x seguido de 40 letras y números.",
+        "notAWalletTitle": "No es una billetera Vela",
+        "notAWalletBody": "Hay un contrato en esta dirección en Ethereum, pero no es una billetera Vela. No se guardó nada.",
+        "keysChangedTitle": "Las claves de esta billetera se cambiaron fuera de Vela",
+        "keysChangedBody": "Las claves que Ethereum guarda para esta billetera ya no generan su dirección, así que Vela no puede confirmar qué claves la controlan. No se guardó nada.",
+        "foreignOwnerTitle": "Esta billetera tiene un propietario por el que Vela no puede firmar",
+        "foreignOwnerBody": "Uno de los propietarios de esta billetera en Ethereum no es una llave de acceso: es una dirección común u otro tipo de firmante. Vela solo abre billeteras controladas por llaves de acceso. No se guardó nada.",
+        "notOneOfKeysTitle": "Esta llave de acceso no es una de las claves de la billetera",
+        "notOneOfKeysBody": "La llave de acceso que usaste no controla la billetera de esta dirección. Revisa la dirección o inicia sesión con otra llave de acceso. No se guardó nada.",
+        "multiKeyNotActiveTitle": "Primero activa esta billetera",
+        "multiKeyNotActiveBody": "Una billetera con varias claves debe activarse en Ethereum (desde un dispositivo que la tenga) antes de poder agregarla aquí. No se guardó nada."
+      }
     },
     "storage": {
       "unreadableTitle": "No se pueden leer los datos de la wallet en este navegador",

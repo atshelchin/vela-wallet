@@ -432,7 +432,7 @@ const CATALOG: [Entry; 24] = [
     entry(
         "set_service_endpoint",
         Risk::Manage,
-        "Point one of the wallet's services (passkey_index, bundler_service) at another URL; empty restores its default.",
+        "Point one of the wallet's services (bundler_service) at another URL; empty restores its default.",
     ),
     entry(
         "reset_service_endpoints",
@@ -649,7 +649,7 @@ fn input_schema(kind: &str) -> serde_json::Value {
 
         "set_service_endpoint" => object(
             json!({
-                "field": strings(&["passkey_index", "bundler_service"]),
+                "field": strings(&["bundler_service"]),
                 "url": url_schema()
             }),
             &["field", "url"],
@@ -805,6 +805,11 @@ pub enum ReasonCode {
     /// it for good (ob-2): an agent may not, whatever the person would
     /// approve. The person can, from Settings, after seeing the warning.
     UnsyncedWallets,
+    /// Spec 111 (B8): the wallet is not active on Ethereum yet, so it sends
+    /// nothing on any other network. The way forward is the person's: receive
+    /// ETH on Ethereum, then Activate (any first send on Ethereum activates it
+    /// too). A read of Ethereum that failed is `not_ready` instead.
+    NotActivated,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

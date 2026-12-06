@@ -483,7 +483,7 @@
             "figure_maskable": true,
             "id": "swap",
             "kind": "dapp_tx",
-            "priced": true,
+            "priced": false,
             "site": "swap.example",
             "status": "confirmed",
             "subtitle": [
@@ -495,7 +495,7 @@
             "symbol": "USDC",
             "timestamp": 1699913000.0,
             "tx_hash": "0xacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac",
-            "usd_value": 237.5,
+            "usd_value": 0.0,
             "value": "237.5"
           },
           "type": "item"
@@ -1444,7 +1444,7 @@
             "figure_maskable": true,
             "id": "swap",
             "kind": "dapp_tx",
-            "priced": true,
+            "priced": false,
             "site": "swap.example",
             "status": "confirmed",
             "subtitle": [
@@ -1456,7 +1456,7 @@
             "symbol": "USDC",
             "timestamp": 1699913000.0,
             "tx_hash": "0xacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac",
-            "usd_value": 237.5,
+            "usd_value": 0.0,
             "value": "237.5"
           },
           "type": "item"

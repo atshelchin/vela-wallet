@@ -63,6 +63,9 @@ const SOURCE = [
 	[143, '0xe7cd86e13ac4309349f30b3435a9d337750fc82d', 'USDT0', 6],
 	[196, '0x1e4a5963abfd975d8c9021ce480b42188849d41d', 'USDT', 6],
 	[196, '0x74b7f16337b8972027f6196a17a631ac6de26d22', 'USDC', 6],
+	// USDT0 on X Layer: Tether's deployment per docs.usdt0.to/technical-documentation/deployments
+	// ("XLayer … Token: 0x779Ded0c…3736"), checked on chain 2026-12-06.
+	[196, '0x779ded0c9e1022225f8e0630b35a9b54be713736', 'USDT0', 6, 'USD₮0'],
 	[196, '0xc5015b9d9161dca7e18e32f6f25c4ad850731fd4', 'DAI', 18],
 	[480, '0x79a02482a880bce3f13e09da970dc34db4cd24d1', 'USDC', 6],
 	[1868, '0x102d758f688a4c1c5a80b116bd945d4455460282', 'USDT', 6, 'USD₮0'],

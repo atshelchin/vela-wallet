@@ -89,7 +89,19 @@
       "discardConfirm": "취소하기",
       "discardCancel": "계속 편집",
       "velaNetwork": "Vela 네트워크",
-      "velaNetworkHint": "Vela가 지원하는 네트워크입니다. 추가하면 이전 설정 그대로 네트워크 목록에 다시 표시됩니다."
+      "velaNetworkHint": "Vela가 지원하는 네트워크입니다. 추가하면 이전 설정 그대로 네트워크 목록에 다시 표시됩니다.",
+      "describe": {
+        "title": "네트워크 정보 입력",
+        "body": "Vela는 네트워크 정보를 조회하지 않습니다. 세부 정보를 입력하면 Vela가 RPC가 이 체인 ID로 응답하는지, 지갑 컨트랙트가 있는지 확인합니다.",
+        "explorerOptional": "탐색기(선택 사항)",
+        "chainIdInvalid": "체인 ID는 0보다 큰 정수로 입력하세요.",
+        "nameRequired": "네트워크 이름을 입력하세요.",
+        "symbolRequired": "네트워크 코인의 기호를 입력하세요(예: ETH).",
+        "symbolInvalid": "코인 기호는 영문자 또는 숫자 1~11자입니다.",
+        "rpcRequired": "네트워크의 RPC URL을 입력하세요.",
+        "rpcInvalid": "RPC URL은 https://로 시작해야 합니다(이 기기를 가리키면 http:// 가능).",
+        "explorerInvalid": "탐색기 URL은 https://로 시작하거나(이 기기를 가리키면 http:// 가능) 비워 두어야 합니다."
+      }
     },
     "treasury": {
       "modalTitle": "트레저리",

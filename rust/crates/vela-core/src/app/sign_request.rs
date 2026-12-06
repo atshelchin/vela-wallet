@@ -2,7 +2,7 @@
 //! `sign_request`).
 //!
 //! ```text
-//! RequestArrived ─► Reviewing ─approve─► GasPrecheck ─► (Sponsoring ─► FundingWait ─retry─┐)
+//! RequestArrived ─► Reviewing ─approve─► GasPrecheck ─► (FundingWait ─retry──────────────┐)
 //!      │4902/4100/TTL/replay                │ ok                                          │
 //!      ▼                                    ▼                                             │
 //!   refused                            Submitting ─OpSubmitted─► record(pending)          │
@@ -114,6 +114,7 @@ use crux_core::{App, Command};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use super::activation::{self, Activation, GateRefusal, GateView};
 use super::approval_guard::enforce_within_consent;
 use super::fee_policy::{is_tempo_chain, tempo_quote_is_stale, FeeTier, TEMPO_FEE_TOKEN_DECIMALS};
 use super::parent_safe_guard::{
@@ -511,6 +512,14 @@ pub enum SignErrorKind {
     /// -32603 — the page did not pass its check (spec 102 R6), so it was not
     /// opened. Nothing was signed; the hand-off said why.
     PageNotOpened,
+    /// 4100 — spec 111 (B8): the wallet is not active on Ethereum yet, so it
+    /// sends nothing on any other network; the page is told so in
+    /// [`activation::GateRefusal::dapp_message`]'s words. Nothing was signed.
+    /// The sheet draws `activation.gate.notActive*` ([`SignView::gate`]).
+    NotActivated,
+    /// 4100 — spec 111 (B8): whether the wallet is active on Ethereum could
+    /// not be read, so it sends nothing here for now. Try again re-reads it.
+    ActivationUnknown,
 }
 
 /// Why the account's trusted signing page did not sign, when the person did
@@ -751,8 +760,8 @@ pub struct SignTrackerWithdraw {
 /// to submit), passkey ceremonies, bundler RPC, storage, and the message-regex
 /// classification of submit failures into [`SignSubmitOutcome`].
 ///
-/// Abortable operations (`CheckBundlerFunding`, `AttemptSponsorship`,
-/// `SignAndSubmit` pre-passkey) must honour the bridge's
+/// Abortable operations (`CheckBundlerFunding`, `SignAndSubmit`
+/// pre-passkey) must honour the bridge's
 /// `cancelled_effect_ids` channel for a true abort.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -776,11 +785,6 @@ pub enum SignOperation {
         account: String,
         bundler_cost_wei: Option<String>,
         bust_cache: bool,
-    },
-    /// `attemptSilentSponsorship` (can take ~25 s).
-    AttemptSponsorship {
-        funding: SignFundingNeeded,
-        force: bool,
     },
     /// The passkey + build + submit pipeline (`handleDAppRequest`). The shell
     /// reports the accepted hash mid-flight via [`Event::OpSubmitted`] and
@@ -843,6 +847,14 @@ pub enum SignOperation {
         account: String,
         data: String,
     },
+    /// Spec 111 (B8): is `address` active on Ethereum? Asked when a
+    /// transaction (`eth_sendTransaction` / `wallet_sendCalls`) arrives for
+    /// any chain but Ethereum, before it can be confirmed — never for a
+    /// message. Answered [`SignShellResult::ActivationRead`] with the same
+    /// `id`: `active` from the account record's cache, otherwise
+    /// `eth_getCode(address)` on chain 1 through the RPC pool mapped with
+    /// `activation::activation_from_code` (`unknown` when no node answered).
+    ReadActivation { id: String, address: String },
     /// Wait `ms`, then answer [`SignShellResult::SimVerdictTimerFired`] with
     /// the same `id` and `round` (PR 3) — the deadline of the wait the
     /// confirm keeps for the simulation's verdict ([`SIM_VERDICT_WAIT_MS`]).
@@ -850,16 +862,6 @@ pub enum SignOperation {
     /// to answer it, does not shorten it, and answers it even when the
     /// request has gone (a stale answer is dropped here by `id` and `round`).
     SimVerdictTimer { id: String, round: u32, ms: u32 },
-}
-
-/// Silent-sponsorship outcomes (`attemptSilentSponsorship`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub enum SignSponsorship {
-    Funded,
-    Confirming,
-    Denied { reason: Option<String> },
 }
 
 /// The FINAL outcome of a `SignAndSubmit`. The shell's result-mapping layer
@@ -1001,9 +1003,6 @@ pub enum SignShellResult {
     PreCheck {
         funding: Option<SignFundingNeeded>,
     },
-    Sponsorship {
-        outcome: SignSponsorship,
-    },
     Submit {
         outcome: SignSubmitOutcome,
         now_ms: f64,
@@ -1016,6 +1015,11 @@ pub enum SignShellResult {
     SimVerdictTimerFired {
         id: String,
         round: u32,
+    },
+    /// The answer to [`SignOperation::ReadActivation`] (spec 111).
+    ActivationRead {
+        id: String,
+        activation: Activation,
     },
     /// The answer to [`SignOperation::ReadSafeOwner`] (§31).
     SafeOwnerRead {
@@ -1237,9 +1241,8 @@ pub enum Event {
     LandingClosed { user_op_hash: String },
     /// A durable transport disconnected. Owner-aware clear
     /// (`dapp-connection.tsx:420-431`). Since spec 082 (RB2) it also stops a
-    /// pipeline of that transport still before the passkey (pre-check,
-    /// sponsoring, reactive sponsoring); past the commitment point nothing
-    /// changes.
+    /// pipeline of that transport still before the passkey (the pre-check);
+    /// past the commitment point nothing changes.
     TransportDropped { transport_id: String },
     /// Internal: an effect resolved. `attempt` is captured by the core when
     /// the request is made; a result carrying an older attempt belongs to a
@@ -1681,6 +1684,13 @@ struct Pending {
     /// The parent rule decides first: owned (or unreadable) → the parent's
     /// words; not owned → this refusal, so it is never signed.
     deferred_block: Option<SignBlockedView>,
+    /// Spec 111 (B8): the activation read for this transaction is still out —
+    /// the confirm stays shut.
+    activation_reading: bool,
+    /// Spec 111 (B8): the gate refused this transaction. The sheet says why
+    /// ([`SignView::gate`]); it is never signed, and closing it answers the
+    /// page 4100 with the reason.
+    gate: Option<GateRefusal>,
 }
 
 /// The wait the confirm keeps for the simulation's verdict (PR 3).
@@ -1704,13 +1714,6 @@ enum SimWait {
 enum Stage {
     /// `checkBundlerFunding` racing its 15 s timeout.
     Precheck,
-    /// Proactive silent sponsorship (pre-submit).
-    Sponsoring { funding: SignFundingNeeded },
-    /// Reactive sponsorship after an underfunded submit failure.
-    ReactiveSponsoring {
-        funding: SignFundingNeeded,
-        message: String,
-    },
     /// Passkey + submit in flight — the commitment window (BUG-2).
     Submitting,
     /// §4: persisting the record BEFORE the response goes out.
@@ -1954,6 +1957,14 @@ impl Model {
     /// verdict the tracker reached after the submit (spec 097 N4) is shown
     /// and answered, never signed again from the sheet.
     fn failure_retryable(&self) -> bool {
+        // Spec 111: a read of Ethereum that failed may answer next time.
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.gate == Some(GateRefusal::Unknown) && !p.responded)
+        {
+            return true;
+        }
         self.pending
             .as_ref()
             .is_some_and(|p| p.held.is_some() && !self.settled_submitted(&p.id))
@@ -2019,8 +2030,10 @@ pub enum SignSurface {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum SignFundingPresentation {
+    /// Ask the person to deposit. Since spec 111 (D4: Vela sponsors nothing)
+    /// the only presentation: the `confirming` beat after a silent
+    /// sponsorship went with the sponsorship.
     Topup,
-    Confirming,
 }
 
 /// What a swipe-dismiss means right now (`SigningRequestModal` onClose).
@@ -2141,7 +2154,7 @@ pub enum SignPhase {
     /// No pipeline for the request on the sheet: the form.
     #[default]
     Idle,
-    /// Pre-check, sponsoring, or the submit stage before its prompt opened
+    /// Pre-check, or the submit stage before its prompt opened
     /// (`send.txPreparing`).
     Preparing,
     /// The passkey / Trusted Signer prompt is up (`send.txSigning`, or
@@ -2266,6 +2279,13 @@ pub struct SignView {
     /// Present when the request was refused because it would have changed who
     /// controls the account; the sheet shows it and offers only Dismiss.
     pub blocked: Option<SignBlockedView>,
+    /// Spec 111 (B8): the activation gate refused the transaction on the
+    /// sheet — the reason and the way forward (`activation.gate.*`), and Try
+    /// again ([`Event::RetryTapped`]) when `retry`. Closing the sheet answers
+    /// the page 4100 with the reason. `None`: not refused by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub gate: Option<GateView>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2415,7 +2435,7 @@ impl App for SignRequest {
                 // RB2: nobody is left to answer, so a pipeline of that
                 // transport (or the one whose sheet just went) that has not
                 // reached the passkey stops here — its late pre-check or
-                // sponsorship answer can no longer lead to a signature.
+                // answer can no longer lead to a signature.
                 let asker_gone = model
                     .inflight
                     .as_ref()
@@ -2442,6 +2462,7 @@ impl App for SignRequest {
                     SignShellResult::AccountSwitched
                         | SignShellResult::SimVerdictTimerFired { .. }
                         | SignShellResult::SafeOwnerRead { .. }
+                        | SignShellResult::ActivationRead { .. }
                 );
                 if attempt != model.attempt && !own_correlation {
                     // A result from a rejected pipeline (BUG-2): the 4001 is
@@ -2459,23 +2480,13 @@ impl App for SignRequest {
         let is_signing = matching
             && matches!(
                 stage,
-                Some(
-                    Stage::Precheck
-                        | Stage::Sponsoring { .. }
-                        | Stage::Submitting
-                        | Stage::PersistingResult { .. }
-                )
+                Some(Stage::Precheck | Stage::Submitting | Stage::PersistingResult { .. })
             );
-        // TS: isSubmitting flips at the commitment point and stays through the
-        // reactive underfunded recovery (`finally` clears it).
+        // TS: isSubmitting flips at the commitment point.
         let is_submitting = matching
             && matches!(
                 stage,
-                Some(
-                    Stage::Submitting
-                        | Stage::PersistingResult { .. }
-                        | Stage::ReactiveSponsoring { .. }
-                )
+                Some(Stage::Submitting | Stage::PersistingResult { .. })
             );
 
         let phase = if !matching {
@@ -2483,15 +2494,12 @@ impl App for SignRequest {
         } else {
             match model.inflight.as_ref().map(|f| (&f.stage, f.ceremony)) {
                 None => SignPhase::Idle,
-                Some((Stage::Precheck | Stage::Sponsoring { .. }, _)) => SignPhase::Preparing,
+                Some((Stage::Precheck, _)) => SignPhase::Preparing,
                 Some((Stage::Submitting, Ceremony::NotYet)) => SignPhase::Preparing,
                 Some((Stage::Submitting, Ceremony::Up)) => SignPhase::AwaitingSignature,
-                Some((
-                    Stage::Submitting
-                    | Stage::ReactiveSponsoring { .. }
-                    | Stage::PersistingResult { .. },
-                    _,
-                )) => SignPhase::Submitting,
+                Some((Stage::Submitting | Stage::PersistingResult { .. }, _)) => {
+                    SignPhase::Submitting
+                }
             }
         };
 
@@ -2544,7 +2552,14 @@ impl App for SignRequest {
             .is_some_and(|p| p.responded || p.held.is_some())
         {
             Some(ConfirmBlock::Answered)
-        } else if model.pending.as_ref().is_some_and(|p| p.owner_reading) {
+        } else if model.pending.as_ref().is_some_and(|p| p.gate.is_some()) {
+            // Spec 111: the activation gate refused it — never signable.
+            Some(ConfirmBlock::Refused)
+        } else if model
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.owner_reading || p.activation_reading)
+        {
             // §31: whether this account owns a Safe the request would act
             // for is still being read.
             Some(ConfirmBlock::Reading)
@@ -2608,6 +2623,11 @@ impl App for SignRequest {
             notice: model.notice,
             global_chain_id: model.global_chain_id(),
             blocked: model.blocked.clone(),
+            gate: model
+                .pending
+                .as_ref()
+                .and_then(|p| p.gate)
+                .map(GateView::from),
         }
     }
 }
@@ -2627,7 +2647,7 @@ fn swipe_action(model: &Model) -> SignSwipeAction {
     // request got "another request is open", app-wide, until the process was
     // killed. Found on a device (FR-019); the shells send `SwipeDismissed`,
     // not `RejectTapped`, which is why the unit test missed it.
-    if model.blocked.is_some() {
+    if model.blocked.is_some() || model.pending.as_ref().is_some_and(|p| p.gate.is_some()) {
         return SignSwipeAction::Reject;
     }
     // §39 (R22 follow-up): the same for an error that sent the site nothing
@@ -2639,11 +2659,7 @@ fn swipe_action(model: &Model) -> SignSwipeAction {
         || (model.inflight_matches_pending()
             && matches!(
                 model.inflight.as_ref().map(|f| &f.stage),
-                Some(
-                    Stage::Submitting
-                        | Stage::PersistingResult { .. }
-                        | Stage::ReactiveSponsoring { .. }
-                )
+                Some(Stage::Submitting | Stage::PersistingResult { .. })
             ));
     let owed_and_unheld = model
         .pending
@@ -2656,11 +2672,7 @@ fn swipe_action(model: &Model) -> SignSwipeAction {
         model.inflight_matches_pending()
             && matches!(
                 model.inflight.as_ref().map(|f| &f.stage),
-                Some(
-                    Stage::Submitting
-                        | Stage::PersistingResult { .. }
-                        | Stage::ReactiveSponsoring { .. }
-                )
+                Some(Stage::Submitting | Stage::PersistingResult { .. })
             )
     } {
         return SignSwipeAction::Dismiss;
@@ -3099,6 +3111,8 @@ fn on_request_arrived(model: &mut Model, arrival: Arrival) -> Command<SignEffect
             owner_facts: Vec::new(),
             owner_reading: false,
             deferred_block: None,
+            activation_reading: false,
+            gate: None,
         });
         commands.push(render());
         return Command::all(commands);
@@ -3145,9 +3159,76 @@ fn on_request_arrived(model: &mut Model, arrival: Arrival) -> Command<SignEffect
         owner_facts: Vec::new(),
         owner_reading: !reads.is_empty(),
         deferred_block,
+        activation_reading: false,
+        gate: None,
     });
+    // Spec 111 (B8): a transaction off Ethereum needs the account active
+    // there — read before it can be confirmed. Messages are never gated.
+    if is_transaction_method(&pending_method(model)) && activation::needs_activation(chain_id) {
+        if let Some(pending) = model.pending.as_mut() {
+            pending.activation_reading = true;
+        }
+        let id = model
+            .pending
+            .as_ref()
+            .map(|p| p.id.clone())
+            .unwrap_or_default();
+        commands.push(request_op(
+            model,
+            SignOperation::ReadActivation {
+                id,
+                address: signer.clone(),
+            },
+            false,
+        ));
+    }
     commands.push(render());
     Command::all(commands)
+}
+
+/// A method that submits a user operation (and so passes the activation
+/// gate): a transaction or a batch of calls. Signatures are not.
+fn is_transaction_method(method: &str) -> bool {
+    method == "eth_sendTransaction" || method == "wallet_sendCalls"
+}
+
+fn pending_method(model: &Model) -> String {
+    model
+        .pending
+        .as_ref()
+        .map(|p| p.method.clone())
+        .unwrap_or_default()
+}
+
+/// The sheet's kind for a gate refusal.
+fn gate_kind(refusal: GateRefusal) -> SignErrorKind {
+    match refusal {
+        GateRefusal::NotActive => SignErrorKind::NotActivated,
+        GateRefusal::Unknown => SignErrorKind::ActivationUnknown,
+    }
+}
+
+/// Spec 111 (B8): the activation read for request `id` came back.
+fn on_activation_read(model: &mut Model, id: &str, read: Activation) -> Command<SignEffect, Event> {
+    let Some(pending) = model.pending.as_mut().filter(|p| p.id == id) else {
+        return Command::done();
+    };
+    if !pending.activation_reading {
+        return Command::done();
+    }
+    pending.activation_reading = false;
+    let chain_id = pending
+        .per_request_chain
+        .unwrap_or_else(|| model.global_chain_id());
+    if let Some(refusal) = activation::submit_gate(chain_id, read).refusal() {
+        if let Some(pending) = model.pending.as_mut() {
+            pending.gate = Some(refusal);
+        }
+        model.sign_error_refused = false;
+        model.sign_error_refusal_key = None;
+        model.sign_error = Some(SignErrorNotice::new(gate_kind(refusal), None));
+    }
+    render()
 }
 
 // ---------------------------------------------------------------------------
@@ -3325,7 +3406,7 @@ fn on_chain_switch(
 fn stop_presubmit_inflight(model: &mut Model) {
     let before_passkey = matches!(
         model.inflight.as_ref().map(|f| &f.stage),
-        Some(Stage::Precheck | Stage::Sponsoring { .. } | Stage::ReactiveSponsoring { .. })
+        Some(Stage::Precheck)
     );
     if !before_passkey {
         return;
@@ -3343,7 +3424,7 @@ fn kill_presubmit_pipeline(model: &mut Model) {
     if model.inflight_matches_pending()
         && matches!(
             model.inflight.as_ref().map(|f| &f.stage),
-            Some(Stage::Precheck | Stage::Sponsoring { .. } | Stage::ReactiveSponsoring { .. })
+            Some(Stage::Precheck)
         )
     {
         model.inflight = None;
@@ -3404,7 +3485,11 @@ fn approve_with(
     }
     // A refused request is never signed (spec 081, §31), and one whose
     // Safes are still being read waits — however the shell asks.
-    if model.blocked.is_some() || pending.owner_reading {
+    if model.blocked.is_some()
+        || pending.owner_reading
+        || pending.activation_reading
+        || pending.gate.is_some()
+    {
         return Command::done();
     }
     // §12.1.6: the approval surface may not act before the granted-account
@@ -3848,6 +3933,17 @@ fn reject(model: &mut Model) -> Command<SignEffect, Event> {
     // which, so a page cannot report "user rejected" for a decision the user
     // was never offered.
     let op = match model.blocked.as_ref() {
+        // Spec 111 (B8): the activation gate's refusal — EIP-1193 4100 with
+        // the reason, never "user rejected".
+        _ if pending.gate.is_some() => {
+            let refusal = pending.gate.unwrap_or(GateRefusal::Unknown);
+            respond_op(
+                &pending.transport_id,
+                &pending.id,
+                // The kind's words are the refusal's own (`dapp_message`).
+                err_payload(activation::GATE_DAPP_CODE, gate_kind(refusal), None),
+            )
+        }
         Some(blocked) => respond_op(
             &pending.transport_id,
             &pending.id,
@@ -3864,7 +3960,7 @@ fn reject(model: &mut Model) -> Command<SignEffect, Event> {
         ),
     };
     model.settle(&pending.id, SignSettledOutcome::Rejected);
-    // BUG-2: a reject DURING the pre-check/sponsorship aborts the pipeline
+    // BUG-2: a reject DURING the pre-check aborts the pipeline
     // before it can submit (`signCancelledRef`, `dapp-connection.tsx:701-709`).
     kill_presubmit_pipeline(model);
     model.clear_sheet();
@@ -3888,6 +3984,28 @@ fn dismiss(model: &mut Model) -> Command<SignEffect, Event> {
 /// the confirm is live once more. A refusal, or a failure with no held answer,
 /// has nothing to retry.
 fn retry(model: &mut Model) -> Command<SignEffect, Event> {
+    // Spec 111: "can't confirm the wallet is active on Ethereum" — Try again
+    // reads it again.
+    if let Some(pending) = model
+        .pending
+        .as_mut()
+        .filter(|p| p.gate == Some(GateRefusal::Unknown) && !p.responded)
+    {
+        pending.gate = None;
+        pending.activation_reading = true;
+        let id = pending.id.clone();
+        let index = sign_account_index(&model.accounts, model.active_index, None) as usize;
+        let address = model
+            .accounts
+            .get(index)
+            .map(|a| a.address.clone())
+            .unwrap_or_default();
+        model.sign_error = None;
+        model.sign_error_refused = false;
+        model.sign_error_refusal_key = None;
+        let op = request_op(model, SignOperation::ReadActivation { id, address }, false);
+        return Command::all([op, render()]);
+    }
     if !model.failure_retryable() {
         return Command::done();
     }
@@ -4362,6 +4480,9 @@ fn accept(model: &mut Model, result: SignShellResult) -> Command<SignEffect, Eve
         }
         SignShellResult::Responded | SignShellResult::RecordUpdated => Command::done(),
         SignShellResult::SimVerdictTimerFired { id, round } => on_sim_deadline(model, &id, round),
+        SignShellResult::ActivationRead { id, activation } => {
+            on_activation_read(model, &id, activation)
+        }
         SignShellResult::SafeOwnerRead {
             id,
             chain_id,
@@ -4379,7 +4500,6 @@ fn accept(model: &mut Model, result: SignShellResult) -> Command<SignEffect, Eve
         }
         SignShellResult::RecordPersisted => on_record_persisted(model),
         SignShellResult::PreCheck { funding } => on_precheck(model, funding),
-        SignShellResult::Sponsorship { outcome } => on_sponsorship(model, outcome),
         SignShellResult::Submit { outcome, now_ms } => on_submit(model, outcome, now_ms),
     }
 }
@@ -4453,77 +4573,35 @@ fn on_precheck(
         // No funding needed / timeout / error — proceed; the post-submit
         // classification is the safety net (`dapp-connection.tsx:666-698`).
         None => proceed_submit(model),
-        Some(f) => {
-            // Silent sponsorship first — the approve tap IS the commitment
-            // moment; only a non-funded outcome surfaces UI.
-            if let Some(fl) = model.inflight.as_mut() {
-                fl.stage = Stage::Sponsoring { funding: f.clone() };
-            }
-            let command = request_op(
-                model,
-                SignOperation::AttemptSponsorship {
-                    funding: f,
-                    force: false,
-                },
-                true,
-            );
-            Command::all([command, render()])
-        }
+        // Spec 111 D4: Vela sponsors nothing. The relay gas account this
+        // account pays through is short, so the person tops it up — the
+        // funding view, pinned to THIS request (③). There used to be a silent
+        // treasury sponsorship first; it is gone.
+        Some(f) => funding_for_inflight(model, f, None),
     }
 }
 
-fn on_sponsorship(model: &mut Model, outcome: SignSponsorship) -> Command<SignEffect, Event> {
+/// Open the top-up funding view for the in-flight request — unless a NEWER
+/// request owns the sheet (③, fail-closed): then the superseded pipeline is
+/// answered -32603 instead of left hanging, and the funding view never
+/// hijacks the newer request (`dapp-connection.tsx:860-864`).
+fn funding_for_inflight(
+    model: &mut Model,
+    funding: SignFundingNeeded,
+    message: Option<String>,
+) -> Command<SignEffect, Event> {
     let Some(fl) = model.inflight.clone() else {
         return Command::done();
     };
-    match fl.stage {
-        Stage::Sponsoring { funding } => {
-            // ③ (fail-closed divergence): if a NEWER request owns the sheet,
-            // the funding view must not hijack it — the superseded pipeline is
-            // answered -32603 instead of left hanging (the TS proactive path
-            // had no id check and could cover the new request; `:860-864` is
-            // the reactive precedent this generalises).
-            if !model.pending.as_ref().is_some_and(|p| p.id == fl.id) {
-                return fail_inflight(
-                    model,
-                    CODE_INTERNAL,
-                    SignErrorKind::SubmitFailed,
-                    Some("superseded before funding".to_owned()),
-                );
-            }
-            match outcome {
-                SignSponsorship::Funded => proceed_submit(model),
-                SignSponsorship::Confirming => {
-                    to_funding_wait(model, funding, SignFundingPresentation::Confirming, None)
-                }
-                SignSponsorship::Denied { reason } => {
-                    to_funding_wait(model, funding, SignFundingPresentation::Topup, reason)
-                }
-            }
-        }
-        Stage::ReactiveSponsoring { funding, message } => {
-            // ③: a late funding sheet never hijacks a newer request — the
-            // superseded pipeline falls to its generic error response
-            // (`dapp-connection.tsx:860-864`).
-            if !model.pending.as_ref().is_some_and(|p| p.id == fl.id) {
-                return fail_inflight(
-                    model,
-                    CODE_INTERNAL,
-                    SignErrorKind::SubmitFailed,
-                    Some(message),
-                );
-            }
-            match outcome {
-                SignSponsorship::Denied { reason } => {
-                    to_funding_wait(model, funding, SignFundingPresentation::Topup, reason)
-                }
-                // 'funded' from the forced retry still shows the confirming
-                // beat — its first poll flips and replays (`:865-869`).
-                _ => to_funding_wait(model, funding, SignFundingPresentation::Confirming, None),
-            }
-        }
-        _ => Command::done(),
+    if !model.pending.as_ref().is_some_and(|p| p.id == fl.id) {
+        return fail_inflight(
+            model,
+            CODE_INTERNAL,
+            SignErrorKind::SubmitFailed,
+            Some(message.unwrap_or_else(|| "superseded before funding".to_owned())),
+        );
     }
+    to_funding_wait(model, funding, SignFundingPresentation::Topup, None)
 }
 
 /// Hand off to the in-sheet funding view, pinned to THIS request (③). The
@@ -4700,7 +4778,7 @@ fn on_submit_outcome(
             // any more. Sending nothing left the page's promise unsettled for
             // good (the desktop's tab queued every later request behind it).
             // The prompt came back unsigned: the person's refusal, once — the
-            // same rule as `on_sponsorship`, which answers a superseded
+            // same rule as `funding_for_inflight`, which answers a superseded
             // pipeline rather than leave it hanging. Not to a page already
             // gone (it has its 4900), not while the request is back on the
             // sheet (open for a retry like any other), and never after a
@@ -4892,25 +4970,9 @@ fn on_submit_outcome(
             answer_still_landing(model, detail)
         }
         SignSubmitOutcome::Underfunded { message, funding } => match funding {
-            Some(f) => {
-                // Reactive recovery: try to heal silently before asking the
-                // user for anything (`dapp-connection.tsx:850-854`).
-                if let Some(inner) = model.inflight.as_mut() {
-                    inner.stage = Stage::ReactiveSponsoring {
-                        funding: f.clone(),
-                        message,
-                    };
-                }
-                let command = request_op(
-                    model,
-                    SignOperation::AttemptSponsorship {
-                        funding: f,
-                        force: true,
-                    },
-                    false,
-                );
-                Command::all([command, render()])
-            }
+            // Spec 111 D4: no silent sponsorship — the person tops up the
+            // gas account, then Continue replays the request.
+            Some(f) => funding_for_inflight(model, f, Some(message)),
             None => fail_inflight(
                 model,
                 CODE_INTERNAL,

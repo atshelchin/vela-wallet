@@ -200,13 +200,6 @@ pub const UNFOLLOWED_AFTER_MS: f64 = 3.0 * super::sign_request::PAGE_WAIT_CAP_MS
 /// allocation from a number read off the disk.
 pub const MAX_DAPP_DECIMALS: u32 = 36;
 
-/// Symbols treated as ≈ $1 so stablecoin transfers are never shown as $0.00
-/// (`activity.ts:150-152`, verbatim).
-pub const STABLE_SYMBOLS: [&str; 15] = [
-    "USDT", "USDT0", "USDC", "USDC.E", "DAI", "BUSD", "TUSD", "FDUSD", "USDE", "PYUSD", "USDP",
-    "GUSD", "LUSD", "FRAX", "USDD",
-];
-
 // ---------------------------------------------------------------------------
 // Wire value types
 // ---------------------------------------------------------------------------
@@ -525,7 +518,7 @@ pub struct FeedItem {
     /// face-value fallback included (invariant ⑧).
     pub usd_value: f64,
     /// `usd_value` is a figure the wallet knows: a price stored with the
-    /// record, or a stablecoin's face value (spec 097 N7). `false` when no
+    /// record (spec 097 N7; no stablecoin peg since spec 111). `false` when no
     /// price is known — the shell draws NO fiat figure then, never
     /// "≈ $0.00": unknown is not zero.
     #[serde(default)]
@@ -3363,9 +3356,10 @@ fn build_batch(group: &[&FeedTxRecord]) -> Option<FeedBatch> {
 // Valuation — the `txUsdValue` port (`activity.ts:149-181`)
 // ---------------------------------------------------------------------------
 
-/// Numeric USD for a record. Prefers the value stored at event time; if
-/// missing/zero but the token is a known stablecoin, falls back to the token
-/// amount (≈ $1 each) — a received USDT never shows $0.00 (invariant ⑧).
+/// Numeric USD for a record: the value stored at event time (priced then from
+/// Chainlink's feeds), else 0 — "price unavailable". Spec 111 B5 retired the
+/// $1 stablecoin peg this used to fall back to: a stablecoin is worth what its
+/// feed says, and a figure no feed gave is not drawn.
 pub fn tx_usd_value(t: &FeedTxRecord) -> f64 {
     tx_usd(t).unwrap_or(0.0)
 }
@@ -3373,18 +3367,17 @@ pub fn tx_usd_value(t: &FeedTxRecord) -> f64 {
 /// [`tx_usd_value`], or `None` when no price is known (spec 097 N7: unknown
 /// is not zero) — what [`FeedItem::priced`] reads.
 fn tx_usd(t: &FeedTxRecord) -> Option<f64> {
-    usd_of(t.usd.as_deref(), &t.symbol, &t.value)
+    usd_of(t.usd.as_deref())
 }
 
-/// [`tx_usd`] over its three inputs, so a dApp row (whose stored `value` is
-/// wei) is valued on its human amount.
-fn usd_of(usd: Option<&str>, symbol: &str, value: &str) -> Option<f64> {
-    let figure = usd_value_of(usd, symbol, value);
+/// [`tx_usd`] over the stored figure alone.
+fn usd_of(usd: Option<&str>) -> Option<f64> {
+    let figure = usd_value_of(usd);
     (figure > 0.0).then_some(figure)
 }
 
 /// The `txUsdValue` port proper: 0 when unknown.
-fn usd_value_of(usd: Option<&str>, symbol: &str, value: &str) -> f64 {
+fn usd_value_of(usd: Option<&str>) -> f64 {
     // `tx.usd ? parseFloat(tx.usd.replace(/[^0-9.]/g, '')) : 0` — an absent
     // OR empty string is falsy.
     let stored = match usd {
@@ -3400,22 +3393,7 @@ fn usd_value_of(usd: Option<&str>, symbol: &str, value: &str) -> f64 {
     if stored.is_finite() && stored > 0.0 {
         return stored;
     }
-    if is_stable(symbol) {
-        // `parseFloat(tx.value || '0')`.
-        let raw = if value.is_empty() { "0" } else { value };
-        let amount = js_parse_float(raw);
-        if amount.is_finite() && amount > 0.0 {
-            return amount;
-        }
-    }
     0.0
-}
-
-/// `isStable`: upper-case, fold the Tether glyph "₮" to "T" so the on-chain
-/// "USD₮0" matches "USDT0" (`stableKey`, ported verbatim).
-pub fn is_stable(symbol: &str) -> bool {
-    let key = symbol.to_uppercase().replace('₮', "T");
-    STABLE_SYMBOLS.iter().any(|s| *s == key)
 }
 
 /// JS `parseFloat`: longest valid numeric prefix after leading whitespace;

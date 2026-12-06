@@ -89,7 +89,19 @@
       "discardConfirm": "Vazgeç",
       "discardCancel": "Düzenlemeye devam et",
       "velaNetwork": "Vela ağı",
-      "velaNetworkHint": "Vela bu ağı destekliyor. Eklemek, onu daha önceki ayarlarıyla birlikte ağ listenize geri getirir."
+      "velaNetworkHint": "Vela bu ağı destekliyor. Eklemek, onu daha önceki ayarlarıyla birlikte ağ listenize geri getirir.",
+      "describe": {
+        "title": "Ağı tanımlayın",
+        "body": "Vela ağları aramaz. Ayrıntıları girin; Vela, RPC'nin bu zincir kimliği için yanıt verdiğini ve cüzdan sözleşmelerinin orada olduğunu kontrol eder.",
+        "explorerOptional": "Gezgin (isteğe bağlı)",
+        "chainIdInvalid": "Zincir kimliğini 0'dan büyük bir tam sayı olarak girin.",
+        "nameRequired": "Ağın adını girin.",
+        "symbolRequired": "Ağın coin sembolünü girin (örneğin ETH).",
+        "symbolInvalid": "Coin sembolü 1 ile 11 arasında harf veya rakamdan oluşur.",
+        "rpcRequired": "Ağ için bir RPC URL'si girin.",
+        "rpcInvalid": "RPC URL'si https:// ile başlamalıdır (bu cihaza yönelikse http:// olabilir).",
+        "explorerInvalid": "Gezgin URL'si https:// ile başlamalı (bu cihaza yönelikse http:// olabilir) ya da boş bırakılmalıdır."
+      }
     },
     "treasury": {
       "modalTitle": "Hazine",

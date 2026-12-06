@@ -744,8 +744,8 @@ fn an_unusable_floor_price_falls_through_to_the_blind_fallback() {
 /// The floor is `$0.01 ÷ price`, so an UNDER-estimated price RAISES what the
 /// user pays. The shell's price is its own on-chain derivation, and on exactly
 /// the coins this branch serves — no relay price, therefore almost never a
-/// Chainlink feed — `choose_native_price` hands back the raw DEX quote with no
-/// sanity band; `wallet-api.ts` records X Layer's WOKB/USDC pool quoting OKB at
+/// Chainlink feed — a shell's price was then a raw DEX quote with no sanity
+/// band (before spec 111's Chainlink-only prices); `wallet-api.ts` records X Layer's WOKB/USDC pool quoting OKB at
 /// ~$5 against a true ~$120. Uncapped, that junk quote would charge 0.002 OKB,
 /// twice the blind floor this issue exists to cut. So the shell's price may
 /// only ever LOWER the floor: the worst case is what today already charges.

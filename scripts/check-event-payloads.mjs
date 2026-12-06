@@ -29,14 +29,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, basename, relative } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-// Both ts-rs mirrors: the core's machines, and the multisig family's own
-// directory (generate_multisig_bindings). Without the second, a multisig
-// event was scored against a same-named event of another machine
-// (`start` against BhistEvent's) and reported as keys nobody declares.
-const GENS = [
-	join(ROOT, 'app-web/vela-wallet/src/lib/core/generated'),
-	join(ROOT, 'app-web/vela-wallet/src/lib/multisig/generated')
-];
+// The core's ts-rs mirror. (The multisig family's own directory went with
+// multisig in spec 111.)
+const GENS = [join(ROOT, 'app-web/vela-wallet/src/lib/core/generated')];
 const SHELLS = [
 	{ name: 'ios', dir: join(ROOT, 'app-ios/VelaWallet/VelaWallet'), ext: /\.swift$/ },
 	{

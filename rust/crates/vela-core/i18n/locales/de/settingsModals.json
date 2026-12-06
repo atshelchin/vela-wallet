@@ -89,7 +89,19 @@
       "discardConfirm": "Verwerfen",
       "discardCancel": "Weiter bearbeiten",
       "velaNetwork": "Vela-Netzwerk",
-      "velaNetworkHint": "Vela unterstützt dieses Netzwerk. Hinzufügen bringt es mit deinen bisherigen Einstellungen zurück in deine Netzwerkliste."
+      "velaNetworkHint": "Vela unterstützt dieses Netzwerk. Hinzufügen bringt es mit deinen bisherigen Einstellungen zurück in deine Netzwerkliste.",
+      "describe": {
+        "title": "Netzwerk beschreiben",
+        "body": "Vela schlägt Netzwerke nicht nach. Gib die Details ein; Vela prüft, ob der RPC für diese Chain-ID antwortet und ob die Wallet-Verträge dort vorhanden sind.",
+        "explorerOptional": "Explorer (optional)",
+        "chainIdInvalid": "Gib die Chain-ID als ganze Zahl größer als 0 ein.",
+        "nameRequired": "Gib den Namen des Netzwerks ein.",
+        "symbolRequired": "Gib das Symbol der Netzwerk-Coin ein (zum Beispiel ETH).",
+        "symbolInvalid": "Ein Coin-Symbol besteht aus 1 bis 11 Buchstaben oder Ziffern.",
+        "rpcRequired": "Gib eine RPC-URL für das Netzwerk ein.",
+        "rpcInvalid": "Die RPC-URL muss mit https:// beginnen (oder http:// zu diesem Gerät).",
+        "explorerInvalid": "Die Explorer-URL muss mit https:// beginnen (oder http:// zu diesem Gerät) oder leer bleiben."
+      }
     },
     "treasury": {
       "modalTitle": "Treasury",

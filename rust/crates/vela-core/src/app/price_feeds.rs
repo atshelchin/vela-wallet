@@ -7,10 +7,11 @@
 //!   listed): token/USD for the native coins and stablecoins that have one,
 //!   fiat/USD for the display currencies.
 //! - [`coin_feed`] / [`token_feed`] — which feed prices a coin. A native
-//!   coin by its chain's own symbol (POL → MATIC / USD, xDAI → DAI / USD, Arc's
-//!   native USDC → USDC / USD); an ERC-20 only as the built-in token it is
-//!   ([`super::token_registry`]) — never by the symbol a contract calls
-//!   itself (USDT0 → USDT / USD). Everything else is "price unavailable".
+//!   coin by its chain's own symbol (POL → MATIC / USD, xDAI → DAI / USD);
+//!   an ERC-20 only as the built-in token it is ([`super::token_registry`]) —
+//!   never by the symbol a contract calls itself (USDT0 → USDT / USD).
+//!   Nothing on a testnet: its coins are worthless, whatever they are called.
+//!   Everything else is "price unavailable".
 //! - [`OFFERED_CURRENCIES`] — the display currencies: USD and the sixteen
 //!   fiat feeds, exactly the currencies there is a feed for.
 //! - [`price_from_round`] — the one reading of a round: a positive answer no
@@ -43,7 +44,7 @@
 
 use serde::Serialize;
 
-use super::network_admin::builtin_native_symbol;
+use super::network_admin::{builtin_native_symbol, BUILTIN_CHAINS};
 use super::token_registry::registry_token;
 pub use crate::l10n::currency::OFFERED_CURRENCIES;
 
@@ -161,15 +162,32 @@ pub fn coin_feed(symbol: &str) -> Option<&'static PriceFeed> {
 /// The feed that prices a holding: the chain's own coin (`token_address`
 /// `None`) by the chain's own symbol, an ERC-20 only as the built-in token it
 /// is on that chain. `None` — "price unavailable" — for everything else: a
-/// network someone added, a token someone added, a coin with no feed.
+/// network someone added, a token someone added, a coin with no feed, and
+/// anything on a testnet.
+///
+/// A testnet's coins are worthless whatever they are called: Sepolia's "ETH"
+/// is not ether, and Arc Testnet's "USDC" is not a dollar. The feeds price
+/// mainnet assets, so a built-in testnet (`BUILTIN_CHAINS`' `testnet`) is
+/// never priced by them — its native coin and its tokens alike.
 #[must_use]
 pub fn token_feed(chain_id: u32, token_address: Option<&str>) -> Option<&'static PriceFeed> {
+    if is_builtin_testnet(chain_id) {
+        return None;
+    }
     match token_address {
         None => builtin_native_symbol(chain_id).and_then(coin_feed),
         Some(address) => {
             registry_token(chain_id, address).and_then(|token| coin_feed(token.symbol))
         }
     }
+}
+
+/// A network Vela ships as a testnet. (A network someone added never has a
+/// built-in coin or token to price in the first place.)
+fn is_builtin_testnet(chain_id: u32) -> bool {
+    BUILTIN_CHAINS
+        .iter()
+        .any(|chain| chain.chain_id == chain_id && chain.testnet)
 }
 
 /// The feed a display currency's rate comes from; `None` for USD (its rate
@@ -346,7 +364,6 @@ mod tests {
         assert_eq!(token_feed(8453, None).map(|f| f.asset), Some("ETH"));
         assert_eq!(token_feed(137, None).map(|f| f.asset), Some("POL"));
         assert_eq!(token_feed(100, None).map(|f| f.asset), Some("DAI"));
-        assert_eq!(token_feed(5_042_002, None).map(|f| f.asset), Some("USDC"));
         assert_eq!(token_feed(143, None), None, "MON has no feed");
         assert_eq!(token_feed(7777, None), None, "a network someone added");
         assert_eq!(
@@ -358,6 +375,48 @@ mod tests {
             token_feed(1, Some("0x9999999999999999999999999999999999999999")),
             None,
             "a stranger, whatever it calls itself"
+        );
+    }
+
+    /// Spec 111 B4 follow-up: a testnet's coins are worthless — never the
+    /// mainnet feed, native coin or token, whatever the symbol says.
+    #[test]
+    fn nothing_on_a_testnet_is_priced() {
+        for chain in BUILTIN_CHAINS.iter().filter(|c| c.testnet) {
+            assert_eq!(token_feed(chain.chain_id, None), None, "{}", chain.id);
+            for (contract, _) in super::super::token_registry::registry_contracts_on(chain.chain_id)
+            {
+                assert_eq!(
+                    token_feed(chain.chain_id, Some(contract)),
+                    None,
+                    "{} {contract}",
+                    chain.id
+                );
+            }
+        }
+        assert_eq!(token_feed(11_155_111, None), None, "Sepolia ETH");
+        assert_eq!(token_feed(80_002, None), None, "Amoy POL");
+        assert_eq!(token_feed(43_113, None), None, "Fuji AVAX");
+        assert_eq!(token_feed(5_042_002, None), None, "Arc Testnet USDC");
+        assert_eq!(
+            token_feed(
+                5_042_002,
+                Some("0x3600000000000000000000000000000000000000")
+            ),
+            None,
+            "Arc Testnet's USDC token"
+        );
+        // …while the same coins on mainnets still are.
+        assert_eq!(token_feed(1, None).map(|f| f.asset), Some("ETH"));
+        assert_eq!(token_feed(43_114, None).map(|f| f.asset), Some("AVAX"));
+    }
+
+    /// X Layer's USDT0 (spec 111 B3) prices as USDT, like every USDT0.
+    #[test]
+    fn x_layer_usdt0_prices_as_usdt() {
+        assert_eq!(
+            token_feed(196, Some("0x779ded0c9e1022225f8e0630b35a9b54be713736")).map(|f| f.asset),
+            Some("USDT")
         );
     }
 

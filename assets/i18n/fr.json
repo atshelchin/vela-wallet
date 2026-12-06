@@ -359,6 +359,27 @@
   "addedTestnet": "{{name}} a été ajouté à l'espace testnet.",
   "addedMainnet": "{{name}} a été ajouté à l'espace mainnet."
  },
+ "activation": {
+  "gate": {
+   "notActiveReason": "Activez d'abord ce portefeuille sur Ethereum",
+   "notActiveWay": "Il peut recevoir sur tous les réseaux, mais n'envoie que sur Ethereum tant qu'il n'y est pas activé. Recevez des ETH sur Ethereum, puis touchez Activer.",
+   "unknownReason": "Impossible de confirmer que le portefeuille est actif sur Ethereum",
+   "unknownWay": "Ethereum n'a pas répondu, donc rien n'a été envoyé. Vérifiez votre connexion et réessayez."
+  },
+  "card": {
+   "title": "Activer sur Ethereum",
+   "body": "Votre portefeuille est configuré sur Ethereum par sa première transaction. D'ici là, il peut recevoir sur tous les réseaux, mais n'envoyer que sur Ethereum.",
+   "addressLabel": "Votre adresse Ethereum",
+   "fee": "Frais de réseau : {{amount}} ETH",
+   "feePending": "Calcul des frais de réseau…",
+   "needEth": "Recevez encore {{amount}} ETH sur Ethereum pour l'activer.",
+   "action": "Activer"
+  },
+  "send": {
+   "title": "Activer le portefeuille",
+   "note": "Cette transaction ne déplace aucun fonds. Elle configure votre portefeuille sur Ethereum et y enregistre les clés publiques de ses clés d'accès, pour que tous les autres réseaux puissent les lire."
+  }
+ },
  "send": {
   "filterStable": "Stablecoins",
   "filterGas": "Gas",
@@ -925,7 +946,7 @@
    "accountNameHint": "Ce nom est enregistré avec votre clé publique on-chain pour la connexion multi-appareils.",
    "accountNameLabel": "Nom du compte",
    "accountNamePlaceholder": "Portefeuille du quotidien",
-   "ack0": "Ma clé publique et le nom de mon portefeuille sont inscrits dans le contrat on-chain.",
+   "ack0": "Mes clés publiques sont inscrites sur Ethereum quand j'active le portefeuille — publiques et permanentes. Le nom du portefeuille reste dans mes clés d'accès et sur mes appareils.",
    "ack1": "Ma clé privée reste dans le gestionnaire de mots de passe de mon appareil ou sur ma clé de sécurité. Vela ne la voit jamais.",
    "ack2": "J'ai lu et j'accepte la ",
    "ack2And": " et les ",
@@ -1070,7 +1091,27 @@
    "pickTitle": "Quel portefeuille ?",
    "pickBody": "{{product}} contient plusieurs portefeuilles Vela. Choisissez celui auquel vous connecter.",
    "pickUnnamed": "Portefeuille sans nom",
-   "noPasskeyHint": "Si cet appareil n'a pas de passkey Vela, essayez votre téléphone ou une clé de sécurité, ou créez un portefeuille."
+   "noPasskeyHint": "Si cet appareil n'a pas de passkey Vela, essayez votre téléphone ou une clé de sécurité, ou créez un portefeuille.",
+   "addressTitle": "Saisissez l'adresse de votre portefeuille",
+   "addressBody": "Cet appareil n'a jamais ouvert ce portefeuille. Saisissez son adresse : Vela lit ses clés sur Ethereum et vérifie que cette clé d'accès en fait partie.",
+   "addressPlaceholder": "0x…",
+   "addressContinue": "Continuer",
+   "chainUnreachableTitle": "Impossible de lire la blockchain",
+   "chainUnreachableBody": "Vela n'a pas pu lire les clés de ce portefeuille sur la blockchain. Rien n'a été enregistré. Vérifiez votre connexion et réessayez.",
+   "refused": {
+    "invalidAddressTitle": "Ce n'est pas une adresse de portefeuille",
+    "invalidAddressBody": "Une adresse de portefeuille commence par 0x suivi de 40 lettres et chiffres.",
+    "notAWalletTitle": "Pas un portefeuille Vela",
+    "notAWalletBody": "Il y a un contrat à cette adresse sur Ethereum, mais ce n'est pas un portefeuille Vela. Rien n'a été enregistré.",
+    "keysChangedTitle": "Les clés de ce portefeuille ont été modifiées hors de Vela",
+    "keysChangedBody": "Les clés qu'Ethereum détient pour ce portefeuille ne donnent plus son adresse : Vela ne peut pas confirmer quelles clés le contrôlent. Rien n'a été enregistré.",
+    "foreignOwnerTitle": "Ce portefeuille a un propriétaire pour lequel Vela ne peut pas signer",
+    "foreignOwnerBody": "L'un des propriétaires de ce portefeuille sur Ethereum n'est pas une clé d'accès : c'est une simple adresse ou un autre type de signataire. Vela n'ouvre que les portefeuilles contrôlés par des clés d'accès. Rien n'a été enregistré.",
+    "notOneOfKeysTitle": "Cette clé d'accès ne fait pas partie des clés du portefeuille",
+    "notOneOfKeysBody": "La clé d'accès utilisée ne contrôle pas le portefeuille à cette adresse. Vérifiez l'adresse ou connectez-vous avec une autre clé d'accès. Rien n'a été enregistré.",
+    "multiKeyNotActiveTitle": "Activez d'abord ce portefeuille",
+    "multiKeyNotActiveBody": "Un portefeuille à plusieurs clés doit être activé sur Ethereum (depuis un appareil qui le possède) avant de pouvoir être ajouté ici. Rien n'a été enregistré."
+   }
   },
   "storage": {
    "unreadableTitle": "Les données du portefeuille de ce navigateur sont illisibles",
@@ -2253,7 +2294,19 @@
    "discardConfirm": "Abandonner",
    "discardCancel": "Continuer",
    "velaNetwork": "Réseau Vela",
-   "velaNetworkHint": "Vela prend en charge ce réseau. L'ajouter le remet dans votre liste de réseaux, avec les réglages que vous aviez."
+   "velaNetworkHint": "Vela prend en charge ce réseau. L'ajouter le remet dans votre liste de réseaux, avec les réglages que vous aviez.",
+   "describe": {
+    "title": "Décrire le réseau",
+    "body": "Vela ne recherche pas les réseaux. Saisissez ses informations ; Vela vérifie que le RPC répond pour cet ID de chaîne et que les contrats du portefeuille y sont.",
+    "explorerOptional": "Explorateur (facultatif)",
+    "chainIdInvalid": "Saisissez l'ID de chaîne sous forme de nombre entier supérieur à 0.",
+    "nameRequired": "Saisissez le nom du réseau.",
+    "symbolRequired": "Saisissez le symbole de la monnaie du réseau (par exemple ETH).",
+    "symbolInvalid": "Un symbole de monnaie compte de 1 à 11 lettres ou chiffres.",
+    "rpcRequired": "Saisissez une URL RPC pour le réseau.",
+    "rpcInvalid": "L'URL RPC doit commencer par https:// (ou http:// vers cet appareil).",
+    "explorerInvalid": "L'URL de l'explorateur doit commencer par https:// (ou http:// vers cet appareil) ou rester vide."
+   }
   },
   "treasury": {
    "modalTitle": "Trésorerie",

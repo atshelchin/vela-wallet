@@ -881,6 +881,7 @@ fun main(args: Array<String>) {
     // (the same list as rust/scripts/verify-web.mjs). Named, so a new suite-less
     // file still fails here, never silently skipped.
     val otherRunners = setOf(
+        "activation.json", // activation_vectors.rs (spec 111 step 6)
         "balance-pool-unreached.json", // app_balance_dashboard.rs, PoolUnreachedVectorsTest.kt, R13NativeAdoptionTests.swift
         "balance-stamp.json", // app_balance_dashboard.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift
         "incoming-scan.json", // app_incoming_scan.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift

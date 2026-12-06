@@ -1,68 +1,63 @@
-//! Machine B — signing in with an existing passkey, and recovering when the
-//! index server has never heard of it.
+//! Machine B — signing in: with a passkey this device already knows, or
+//! address first on a new device (spec 111 D5, D6, B11).
 //!
 //! ```text
-//! Idle ─sign in─► support ─► authenticate ─► Safe-compat check
-//!                                                  │
-//!            local account ◄────── load accounts ──┘
-//!                  │                     │ no local match
-//!                  │                     ▼
-//!                  │          ask the registry about each candidate key
-//!                  │            │ record          │ nobody could say  │ Gnosis: no record
-//!                  │            ▼                 ▼                   ▼
-//!                  │      save ─► enter   "can't reach the     offer on-device
-//!                  │                       registry" ─retry─►  recovery ─accept─► 2nd signature
-//!                  │                       (same signature,                           │
-//!                  │                        no new prompt)                            │
-//!                  ▼                                                                  │
-//!               enter ◄───────────────── save ◄─── rebuild public key ◄───────────────┘
-//!                                          └─► publish to the registry, then enter
+//! SignIn{address?} ─► support ─┬─ address given ─► read Ethereum (key set) ─┐
+//!                              └────────────────────────────────────────────┤
+//!                                                                           ▼
+//!                            authenticate (one assertion) ─► load accounts ─┬─ credential known here ─► enter
+//!                                                                           │
+//!                       no address yet ─► AwaitingAddress ─AddressEntered───┤
+//!                                                                           ▼
+//!   read Ethereum: eth_getCode ─┬─ code ─► getOwners ─► configs ─► K, derive(K) == address?
+//!                               │            (safe_config)          └─ no: refuse "keys changed outside Vela"
+//!                               │          assertion verifies under a key in K? ─► save ─► enter
+//!                               │                                  └─ no: refuse "not one of the wallet's keys"
+//!                               └─ no code ─► P ∈ candidates(assertion):
+//!                                   ├─ derive([P]) == address ─► one-key wallet, not active yet ─► save
+//!                                   ├─ Gnosis registry CONTRACT: a unit with P whose metadata names
+//!                                   │  the address and whose members derive it ─► legacy wallet ─► save
+//!                                   └─ neither ─► refuse: a multi-key wallet must be activated first
+//!   any read unanswered ─► "can't read the chain" ─Try again─► read again (same assertion)
 //! ```
 //!
-//! Two signatures from the same credential pin down exactly one public key —
-//! and from it a ONE-KEY Safe address. That is the wallet only when the key
-//! founded no group: a multi-key wallet's address needs every founding key
-//! (`compute_safe_address_multi`), which no signature can supply. So the
-//! rebuild is offered only on a VERDICT that the key has no record — Gnosis,
-//! the record's home, saying so ([`VerifiedBy::Gnosis`]). An index that is
-//! behind, a chain that cannot be read, or a lookup that failed is not a
-//! verdict: the person is told the registry cannot be reached and may try
-//! again from the signature already made. A correct answer a little later,
-//! never a confident wrong one now — a rebuilt wrong address is saved on this
-//! device and every later sign-in here enters it without asking anyone.
+//! Nothing is believed that is not checked. The address is the person's claim;
+//! Ethereum (or, for a wallet made before spec 111, the registry contract on
+//! Gnosis) and the passkey are the proof. A key set read from Ethereum must
+//! derive the address entered; the assertion must verify under one of those
+//! keys. Either failing is a refusal with the reason, and nothing is saved.
+//!
+//! One assertion is all it takes. ECDSA recovery turns one signature into the
+//! (at most two) public keys it verifies under: the passkey's key is one of
+//! them, and a key "in K" or one whose one-key Safe IS the address can only be
+//! the real one — the other candidate has no holder, and finding a collision
+//! with the address is infeasible. (The spec sketched a second assertion to
+//! pin the key down for the no-code branch; the address already pins it, so
+//! the person is asked once.)
+//!
+//! The local sign-in — a passkey this device already holds an account for —
+//! is unchanged: it enters at once, with no chain read.
 
 use crux_core::{command::AbortHandle, render::render, App, Command};
 use serde::{Deserialize, Serialize};
 
-use super::shell::{CompletionMode, Effect, ProofPurpose, ShellOperation, ShellResult};
+use super::activation::{ChainAnswer, ChainRead};
+use super::shell::{CompletionMode, Effect, ShellOperation, ShellResult};
 use super::{
-    address_from_public_key_hex, valid_display_name, Account, AccountKey, Assertion, FailureKind,
-    KeyMethod, PromptKind, RegistryPublishMember, SignInKey,
+    Account, AccountKey, Assertion, FailureKind, KeyMethod, PromptKind, SignInKey, SignInRefusal,
 };
-use crate::error::CoreError;
-use crate::primitives;
-use crate::registry_metadata::{RegistryMetadata, REGISTRY_METADATA_VERSION};
-use crate::registry_resolve::VerifiedBy;
+use crate::registry_chain::{
+    legacy_step, LegacyOutcome, LegacyStep, LegacyWallet, LookupAnswer, LookupOutcome,
+    LookupRequest,
+};
+use crate::safe_config::{key_set_step, normalized_key, KeySetOutcome, KeySetRefusal, KeySetStep};
 use crate::webauthn;
 
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
 
-/// Probes before the index server is declared unreachable, and the gap between
-/// them — today's `for (i = 0; i < 3; i++)` with a 2 s sleep.
-const HEALTH_PROBES: u8 = 3;
-const HEALTH_PROBE_GAP_MS: u32 = 2000;
-
 /// Fallback when a credential carries no name this app can trust.
 const FALLBACK_ACCOUNT_NAME: &str = "Wallet";
-
-/// §39 (R22 follow-up, r22-8): the words a key-index group that does not
-/// make its recorded address is said in — Vela could not check which wallet
-/// the passkey opens, nothing was saved.
-pub const REGISTRY_MISMATCH_WORDS: &str = "onboarding.login.registryUnreachableBody";
-
-/// The Safe deployment this wallet uses, recorded in the registry metadata.
-const WALLET_VERSION: &str = "safe-1.4.1";
 
 // ---------------------------------------------------------------------------
 // Events
@@ -72,29 +67,35 @@ const WALLET_VERSION: &str = "safe-1.4.1";
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS), ts(rename = "LoginEvent"))]
 pub enum Event {
-    /// Screen mounted — starts the reachability probe.
+    /// Screen mounted. Nothing to probe any more (no index service).
     Start,
     /// "I already have a wallet". `method` is which authenticator to sign in
     /// with — `Platform` (the default) lets the system choose; `SecurityKey`
-    /// forces the app-owned CTAP path, so a wallet on a hardware key is
-    /// reachable even when a platform passkey is also present.
+    /// forces the app-owned CTAP path.
     SignIn {
         #[serde(default)]
         method: KeyMethod,
-        /// Spec 102: "Sign in on my own signing page" — a saved page, normalised
-        /// by the core. A page on a custom domain is where the ceremony runs
-        /// (its keys answer nowhere else, R3) and the account is locked to it
-        /// (R2); a `getvela.app` page signs in in the app and becomes the
-        /// account's venue. `None`: the app, and the account's venue as it was.
+        /// Spec 102: "Sign in on my own signing page" — a saved page,
+        /// normalised by the core. `None`: the app.
         #[serde(default)]
         page: Option<String>,
+        /// Spec 111 (D5): the wallet's address, when the person entered it
+        /// first. Its key set is read from Ethereum BEFORE the passkey is
+        /// asked, so a refusal costs no prompt. `None`: the passkey first —
+        /// an account this device knows is entered at once; any other asks
+        /// for the address ([`LoginView::needs_address`]).
+        #[serde(default)]
+        address: Option<String>,
     },
+    /// The address, after a passkey this device has no account for
+    /// ([`LoginView::needs_address`]). The signature already made is used:
+    /// no new prompt.
+    AddressEntered { address: String },
+    /// Back out of the address question (or any wait): nothing is saved.
+    Cancel,
     /// Spec 110 D14, D15: the person's Recovery mode, said before signing in —
-    /// its rpId when it is on (`None`: off). The shell finds the account with
-    /// its own passkey call for that rpId; an account found then is saved
-    /// under it (its `signing_domain`), so recovery signs for it. Anything
-    /// but a domain [`crate::prefs::recovery_rp_id`] writes is off. Ignored
-    /// while a sign-in is under way.
+    /// its rpId when it is on (`None`: off). Ignored while a sign-in is under
+    /// way.
     RecoveryKnown {
         #[serde(default)]
         rp_id: Option<String>,
@@ -102,15 +103,6 @@ pub enum Event {
     /// Internal: a sign-in effect resolved, tagged with the attempt that asked.
     #[serde(skip)]
     ShellCompleted { attempt: u64, result: ShellResult },
-    /// Internal: a health-probe effect resolved. Deliberately a separate
-    /// channel — probing runs independently of sign-in, so it must not be
-    /// discarded when a sign-in attempt supersedes.
-    #[serde(skip)]
-    HealthCompleted { result: ShellResult },
-    /// Internal: the background index heal finished. Ignored by construction —
-    /// the user is already in the wallet and nothing about it may change state.
-    #[serde(skip)]
-    HealIgnored,
 }
 
 // ---------------------------------------------------------------------------
@@ -124,92 +116,65 @@ pub enum Stage {
     CheckingSupport,
     Authenticating,
     LoadingAccounts,
-    /// One signature yields two candidate keys; we ask the registry which one
-    /// it already knows before asking the user to sign a second time.
-    MatchingKey,
-    /// The matched key belongs to a registry group — fetching its founding
-    /// members to reconstruct the (possibly multi-key) wallet.
-    FetchingUnit,
-    /// The resolved account's name fell to the fallback — asking the v1
-    /// index for the display name a v1-era wallet stored server-side.
-    ResolvingName,
-    /// Waiting for the user to accept or decline on-device recovery.
-    AwaitingConsent,
-    /// The registry could not say whether either candidate has a record;
-    /// waiting for "Try again" (re-asks from the signature already made) or
-    /// "Cancel".
+    /// A passkey this device has no account for signed; waiting for the
+    /// wallet's address.
+    AwaitingAddress,
+    /// Reading the chain (one request at a time).
+    Reading,
+    /// A read went unanswered: waiting for "Try again" or "Cancel".
     AwaitingRetry,
-    /// Waiting for the second signature that pins down the public key.
-    Recovering,
-    /// Running the possession-proven publish before entering (option B).
-    Publishing,
     Saving,
     Completing,
 }
 
-/// What follows a name resolution: entering directly (the account is
-/// already registered) or the recovery publish.
+/// Which walk the reads in flight belong to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum AfterName {
+enum Walk {
+    /// The key set on Ethereum (`safe_config::key_set_step`).
     #[default]
-    Save,
-    Publish,
+    KeySet,
+    /// The legacy registry on Gnosis (`registry_chain::legacy_step`).
+    Legacy,
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct Health {
-    probes_done: u8,
-    unreachable: bool,
-    /// The LAST failed probe never left the machine (`IndexTransportFailed`).
-    /// Read only once `unreachable` is set, so a single local blip inside an
-    /// otherwise-remote failure does not change the sentence.
-    local: bool,
+/// What the chain said about the address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Chain {
+    /// Ethereum holds the Safe: its verified key set.
+    Active(Vec<String>),
+    /// No Safe on Ethereum.
+    NotDeployed,
 }
 
 #[derive(Default)]
 pub struct Model {
     stage: Stage,
-    /// The assertion this attempt authenticated with. In the recovery branch it
-    /// is also the *first* of the two signatures.
+    /// The assertion this attempt authenticated with.
     assertion: Option<Assertion>,
     /// Wall clock observed during authentication, used for `created_at`.
     observed_at: String,
     /// The account about to be persisted.
     pending: Option<Account>,
-    /// Every account this device already stores, kept from the credential
-    /// match so the ADDRESS match below can still see it. A wallet is its
-    /// address, and the credential check alone cannot say "this wallet is
-    /// already here" — see [`begin_save`].
-    known: Vec<Account>,
-    /// Candidate public keys from the first signature still to be checked
-    /// against the registry (`04‖x‖y` hex).
-    candidates: Vec<String>,
-    /// The candidate currently being queried.
-    querying: Option<String>,
-    /// Some candidate's answer this round was not a verdict: the lookup
-    /// failed, or nobody but the index vouched for "no record" (or for
-    /// "registered, no groups"). Then running out of candidates means "can't
-    /// reach the registry", never the rebuild.
-    unverified: bool,
-    /// Every unverified answer this round was a lookup that never left this
-    /// device (`IndexFailed { network: true }`) — the prompt can then say
-    /// "check your connection" rather than blame the registry.
-    unverified_local: bool,
-    /// Where the flow continues once the name resolution answers.
-    after_name: AfterName,
-    /// The authenticator the person chose on the sign-in screen. Carried so the
-    /// "who are you?" ceremony runs on the route they asked for.
+    /// Every account this device already stores (`None` until loaded).
+    known: Option<Vec<Account>>,
+    /// The address the person entered, lowercase `0x…`.
+    address: Option<String>,
+    /// What Ethereum said about it, once read.
+    chain: Option<Chain>,
+    walk: Walk,
+    /// The current walk's transcript, and the requests still to make.
+    answers: Vec<LookupAnswer>,
+    asking: Vec<LookupRequest>,
+    /// The authenticator the person chose on the sign-in screen.
     method: KeyMethod,
     /// Spec 102: the signing page the person chose to sign in on, normalised.
     page: Option<String>,
-    /// Spec 110 D15: the recovery rpId the account is being found under
-    /// ([`Event::RecoveryKnown`]); `None`: Recovery mode is off.
+    /// Spec 110 D15: the recovery rpId the account is being found under.
     recovery_rp_id: Option<String>,
     /// Entering as the stored account at this index, whose record is being
     /// re-saved to name the key that just signed in ([`enter_known`]).
     entering: Option<usize>,
     attempt: u64,
-    health: Health,
     abort: Option<AbortHandle>,
 }
 
@@ -222,14 +187,12 @@ pub struct Model {
 pub struct LoginView {
     /// A sign-in is in flight — the welcome button shows its spinner.
     pub busy: bool,
-    /// The index server did not answer its health probe. The screen surfaces
-    /// the endpoint settings so the user can point the app somewhere reachable.
-    pub endpoint_unreachable: bool,
-    /// The probe could not get out of THIS MACHINE (spec 038): every route the
-    /// shell tried refused locally. Implies `endpoint_unreachable`. The screen
-    /// says "check your network" and does NOT offer the endpoint field — a
-    /// different URL cannot fix a machine that cannot reach any of them.
-    pub transport_failed: bool,
+    /// Spec 111: the passkey that signed has no account on this device — the
+    /// screen asks for the wallet's address ([`Event::AddressEntered`], or
+    /// [`Event::Cancel`]).
+    pub needs_address: bool,
+    /// Reading the wallet's keys from the chain (the screen may say so).
+    pub reading_chain: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -247,19 +210,45 @@ impl App for Login {
 
     fn update(&self, event: Event, model: &mut Model) -> Command<Effect, Event> {
         match event {
-            Event::Start => {
-                model.health = Health::default();
-                Command::all([probe_health(), render()])
+            Event::Start => render(),
+            Event::SignIn {
+                method,
+                page,
+                address,
+            } => sign_in(model, method, page, address),
+            Event::AddressEntered { address } => {
+                if model.stage != Stage::AwaitingAddress {
+                    return Command::done();
+                }
+                match normalized_address(&address) {
+                    Some(address) => {
+                        model.address = Some(address);
+                        advance(model)
+                    }
+                    // Still waiting: the person may correct it.
+                    None => prompt_only(
+                        model,
+                        PromptKind::sign_in_refused(SignInRefusal::InvalidAddress, None),
+                    ),
+                }
             }
-            Event::SignIn { method, page } => sign_in(model, method, page),
+            Event::Cancel => {
+                if matches!(model.stage, Stage::Idle | Stage::Saving | Stage::Completing) {
+                    return Command::done();
+                }
+                model.attempt += 1;
+                if let Some(handle) = model.abort.take() {
+                    handle.abort();
+                }
+                model.stage = Stage::Idle;
+                render()
+            }
             Event::RecoveryKnown { rp_id } => {
                 if model.stage == Stage::Idle {
                     model.recovery_rp_id = crate::prefs::recovery_mode(rp_id.as_deref());
                 }
                 Command::done()
             }
-            Event::HealthCompleted { result } => accept_health(model, result),
-            Event::HealIgnored => Command::done(),
             Event::ShellCompleted { attempt, result } => {
                 if attempt != model.attempt {
                     return Command::done(); // belongs to a superseded attempt
@@ -271,58 +260,29 @@ impl App for Login {
 
     fn view(&self, model: &Model) -> LoginView {
         LoginView {
-            busy: model.stage != Stage::Idle,
-            endpoint_unreachable: model.health.unreachable,
-            transport_failed: model.health.unreachable && model.health.local,
+            busy: !matches!(model.stage, Stage::Idle | Stage::AwaitingAddress),
+            needs_address: model.stage == Stage::AwaitingAddress,
+            reading_chain: model.stage == Stage::Reading,
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Reachability probe
-// ---------------------------------------------------------------------------
-
-fn accept_health(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
-    match result {
-        ShellResult::IndexHealth { ok: true } => {
-            // Reachable — stop probing and say nothing.
-            model.health.probes_done = HEALTH_PROBES;
-            Command::done()
-        }
-        ShellResult::IndexHealth { ok: false } => probe_failed(model, false),
-        ShellResult::IndexTransportFailed => probe_failed(model, true),
-        ShellResult::Waited => probe_health(),
-        _ => Command::done(),
-    }
-}
-
-/// One failed probe. `local` is what the shell said about THIS probe; it is
-/// what the verdict reports only if this probe is the one that made the index
-/// unreachable.
-fn probe_failed(model: &mut Model, local: bool) -> Command<Effect, Event> {
-    model.health.probes_done += 1;
-    model.health.local = local;
-    if model.health.probes_done >= HEALTH_PROBES {
-        model.health.unreachable = true;
-        render()
-    } else {
-        Command::request_from_shell(ShellOperation::Wait {
-            ms: HEALTH_PROBE_GAP_MS,
-        })
-        .then_send(|result| Event::HealthCompleted { result })
-    }
-}
-
-fn probe_health() -> Command<Effect, Event> {
-    Command::request_from_shell(ShellOperation::ProbeIndexHealth)
-        .then_send(|result| Event::HealthCompleted { result })
 }
 
 // ---------------------------------------------------------------------------
 // Sign-in
 // ---------------------------------------------------------------------------
 
-fn sign_in(model: &mut Model, method: KeyMethod, page: Option<String>) -> Command<Effect, Event> {
+fn normalized_address(address: &str) -> Option<String> {
+    let lower = address.trim().to_ascii_lowercase();
+    let hex = lower.strip_prefix("0x")?;
+    (hex.len() == 40 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then_some(lower)
+}
+
+fn sign_in(
+    model: &mut Model,
+    method: KeyMethod,
+    page: Option<String>,
+    address: Option<String>,
+) -> Command<Effect, Event> {
     if model.stage != Stage::Idle {
         return Command::done(); // one ceremony at a time
     }
@@ -334,18 +294,102 @@ fn sign_in(model: &mut Model, method: KeyMethod, page: Option<String>) -> Comman
             Err(_) => return Command::done(),
         },
     };
+    let address = match address.filter(|a| !a.trim().is_empty()) {
+        None => None,
+        Some(raw) => match normalized_address(&raw) {
+            Some(address) => Some(address),
+            None => {
+                model.attempt += 1;
+                return idle_with_prompt(
+                    model,
+                    PromptKind::sign_in_refused(SignInRefusal::InvalidAddress, None),
+                );
+            }
+        },
+    };
     model.page = page;
     model.attempt += 1;
     model.assertion = None;
     model.pending = None;
-    model.candidates = Vec::new();
-    model.querying = None;
-    model.unverified = false;
-    model.unverified_local = true;
+    model.known = None;
+    model.address = address;
+    model.chain = None;
+    model.walk = Walk::KeySet;
+    model.answers = Vec::new();
+    model.asking = Vec::new();
     model.entering = None;
     model.method = method;
     model.stage = Stage::CheckingSupport;
     request(model, ShellOperation::CheckPasskeySupport)
+}
+
+/// The next thing to do, from what is known so far. See the module diagram.
+fn advance(model: &mut Model) -> Command<Effect, Event> {
+    // An address entered first is read before any passkey prompt.
+    if model.address.is_some() && model.chain.is_none() && model.assertion.is_none() {
+        return begin_walk(model, Walk::KeySet);
+    }
+    let Some(assertion) = model.assertion.clone() else {
+        return authenticate(model);
+    };
+    let Some(known) = model.known.clone() else {
+        model.stage = Stage::LoadingAccounts;
+        return request(model, ShellOperation::LoadAccounts);
+    };
+    // Already known here: enter immediately, no chain involved — unless the
+    // person named another wallet, which this passkey must then prove.
+    if let Some(index) = known
+        .iter()
+        .position(|account| account.matches_credential(&assertion.credential_id))
+    {
+        let same = model
+            .address
+            .as_deref()
+            .is_none_or(|address| known[index].address.eq_ignore_ascii_case(address));
+        if same {
+            return enter_known(model, index);
+        }
+    }
+    let Some(address) = model.address.clone() else {
+        model.stage = Stage::AwaitingAddress;
+        return render();
+    };
+    match model.chain.clone() {
+        None => begin_walk(model, Walk::KeySet),
+        Some(Chain::Active(keys)) => match account_from_keys(model, &assertion, &keys, &address) {
+            Some(account) => begin_save(model, account),
+            None => idle_with_prompt(
+                model,
+                PromptKind::sign_in_refused(SignInRefusal::NotOneOfKeys, None),
+            ),
+        },
+        Some(Chain::NotDeployed) => {
+            let candidates = candidates_of(&assertion);
+            // One key: its own Safe is the address.
+            if let Some(key) = candidates.iter().find(|candidate| {
+                crate::safe_config::keys_make_address(std::slice::from_ref(candidate), &address)
+            }) {
+                let account = single_key_account(model, &assertion, key, &address);
+                return begin_save(model, account);
+            }
+            // A wallet made before spec 111: the registry contract, read-only.
+            begin_walk(model, Walk::Legacy)
+        }
+    }
+}
+
+fn authenticate(model: &mut Model) -> Command<Effect, Event> {
+    model.stage = Stage::Authenticating;
+    let page = ceremony_page(model);
+    request(
+        model,
+        ShellOperation::AuthenticatePasskey {
+            method: model.method,
+            page,
+            // D14: the sign-in's mode, fixed when it started.
+            rp_id: model.recovery_rp_id.clone(),
+        },
+    )
 }
 
 fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
@@ -353,17 +397,7 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
         // -- support probe ---------------------------------------------------
         (Stage::CheckingSupport, ShellResult::PasskeySupport { supported }) => {
             if supported {
-                model.stage = Stage::Authenticating;
-                let page = ceremony_page(model);
-                request(
-                    model,
-                    ShellOperation::AuthenticatePasskey {
-                        method: model.method,
-                        page,
-                        // D14: the sign-in's mode, fixed when it started.
-                        rp_id: model.recovery_rp_id.clone(),
-                    },
-                )
+                advance(model)
             } else {
                 idle_with_prompt(model, PromptKind::not_supported_login(model.method))
             }
@@ -378,245 +412,50 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
             }
             model.assertion = Some(assertion);
             model.observed_at = now_iso;
-            model.stage = Stage::LoadingAccounts;
-            request(model, ShellOperation::LoadAccounts)
+            advance(model)
         }
 
-        // -- resolution: local ------------------------------------------------
+        // -- local accounts --------------------------------------------------
         (Stage::LoadingAccounts, ShellResult::AccountsLoaded { accounts }) => {
-            let Some(assertion) = model.assertion.clone() else {
-                return Command::done();
-            };
-            model.known = accounts.clone();
-            match accounts
-                .iter()
-                .position(|account| account.matches_credential(&assertion.credential_id))
-            {
-                // Already known here: enter immediately, no server involved.
-                Some(active_index) => enter_known(model, active_index),
-                None => {
-                    // The registry cannot be looked up by credential id, but
-                    // one signature already yields two candidate keys — one
-                    // real, one with no holder. Whichever the registry knows
-                    // is the real one, so the common case (already published)
-                    // needs no second signature at all.
-                    begin_candidate_match(model)
-                }
-            }
+            model.known = Some(accounts);
+            advance(model)
         }
         (Stage::LoadingAccounts, ShellResult::StorageFailed { message }) => {
             idle_with_prompt(model, PromptKind::sign_in_failed(message))
         }
 
-        // -- the registry could not be reached --------------------------------
-        // "Try again" asks again from the signature already made: the
-        // candidates come from it, so no new passkey prompt is needed.
+        // -- chain reads -----------------------------------------------------
+        (Stage::Reading, ShellResult::ChainAnswered { answer }) => {
+            let Some(asked) = (!model.asking.is_empty()).then(|| model.asking.remove(0)) else {
+                return Command::done();
+            };
+            let (outcome, body) = match answer {
+                ChainAnswer::Ok { result } => (LookupOutcome::Ok, Some(result)),
+                ChainAnswer::Error { .. } => (LookupOutcome::NotFound, None),
+                ChainAnswer::Unreachable => (LookupOutcome::Failed, None),
+            };
+            model.answers.push(LookupAnswer {
+                id: asked.id().to_owned(),
+                outcome,
+                body,
+            });
+            if model.asking.is_empty() {
+                step_walk(model)
+            } else {
+                ask_next(model)
+            }
+        }
         (Stage::AwaitingRetry, ShellResult::PromptAnswered { accepted }) => {
             if accepted {
-                begin_candidate_match(model)
+                // Read again from scratch; the signature already made stands.
+                begin_walk(model, model.walk)
             } else {
                 model.stage = Stage::Idle;
                 render()
             }
         }
-
-        // -- recovery ----------------------------------------------------------
-        (Stage::AwaitingConsent, ShellResult::PromptAnswered { accepted }) => {
-            let Some(assertion) = model.assertion.clone() else {
-                return Command::done();
-            };
-            if !accepted {
-                model.stage = Stage::Idle;
-                return render();
-            }
-            model.stage = Stage::Recovering;
-            request(
-                model,
-                ShellOperation::SignProof {
-                    // The same credential that just signed, so what it reported
-                    // about itself a moment ago still describes it.
-                    transports: transports_from_attachment(&assertion.authenticator_attachment),
-                    credential_id: assertion.credential_id,
-                    // Run the second signature on the SAME route as the first: a
-                    // phone over caBLE stays on caBLE (a USB proof would look for a
-                    // security key that was never plugged in, and no QR would show).
-                    method: model.method,
-                    purpose: ProofPurpose::RecoverSecond,
-                    page: ceremony_page(model),
-                    rp_id: model.recovery_rp_id.clone(),
-                },
-            )
-        }
-        (
-            Stage::Recovering,
-            ShellResult::ProofSigned {
-                assertion: second, ..
-            },
-        ) => {
-            let Some(first) = model.assertion.clone() else {
-                return Command::done();
-            };
-            match recover_account(&first, &second, &model.observed_at) {
-                // Both candidates were already checked against the registry and
-                // neither was known, so the recovered key is unpublished: the
-                // publish follows — and it FREEZES the name into the group
-                // metadata, which is exactly why a fallback name is worth one
-                // legacy lookup first.
-                Some(account) => resolve_name_then(model, account, AfterName::Publish),
-                // The two signatures did not pin down exactly one key (or the
-                // bytes would not parse). Nothing is persisted on a guess.
-                None => idle_with_prompt(model, PromptKind::RecoverFailed),
-            }
-        }
-        (Stage::Recovering, ShellResult::PasskeyFailed { kind, .. }) => match kind {
-            FailureKind::Cancelled => {
-                model.stage = Stage::Idle;
-                render()
-            }
-            _ => idle_with_prompt(model, PromptKind::RecoverFailed),
-        },
-
-        // -- one-signature match: which candidate does the registry know? -----
-        // A candidate the registry already holds IS the real key — the false
-        // candidate has no holder and can never be registered. Enter directly:
-        // one signature, and no publish (it is already there).
-        (
-            Stage::MatchingKey,
-            ShellResult::RegistryKeyStatus {
-                registered: true,
-                unit_ids,
-                verified_by,
-            },
-        ) => {
-            // A key belonging to a group must be reconstructed from the FULL
-            // founding set — deriving from this key alone would produce the
-            // wrong address for any multi-key wallet. The lowest id is the
-            // founding group (multi-unit membership is an explicit non-goal).
-            // Whoever listed the group, the unit fetch checks it: the address
-            // saved must derive from the members it returns.
-            match unit_ids.iter().min().copied() {
-                Some(unit_id) => {
-                    model.stage = Stage::FetchingUnit;
-                    request(model, ShellOperation::RegistryQueryUnit { unit_id })
-                }
-                // A registered key predating groups: the historical
-                // single-key resolution — on Gnosis's word only. Vela never
-                // writes an entry without a group, so "registered, no groups"
-                // from an index nobody could check (an old schema, a foreign
-                // or broken one) is not this wallet's shape; believing it
-                // would open a one-key address after ONE signature.
-                None if verified_by == VerifiedBy::Gnosis => match matched_account(model) {
-                    Some(account) => resolve_name_then(model, account, AfterName::Save),
-                    None => offer_recovery(model),
-                },
-                None => unverified_then_next(model, false),
-            }
-        }
-        // This candidate has no record. Only Gnosis — the record's home —
-        // can say so; anyone else's "no" is "nobody could say".
-        (
-            Stage::MatchingKey,
-            ShellResult::RegistryKeyStatus {
-                registered: false,
-                verified_by,
-                ..
-            },
-        ) => {
-            if verified_by == VerifiedBy::Gnosis {
-                query_next_candidate(model)
-            } else {
-                unverified_then_next(model, false)
-            }
-        }
-        // The lookup failed. That is not "no record" — and the OTHER
-        // candidate may still resolve to a group, so it is asked before the
-        // round ends.
-        (Stage::MatchingKey, ShellResult::IndexFailed { network, .. }) => {
-            unverified_then_next(model, network)
-        }
-
-        // -- group reconstruction ----------------------------------------------
-        (
-            Stage::FetchingUnit,
-            ShellResult::RegistryUnit {
-                metadata_hex,
-                members,
-                verified_by,
-            },
-        ) => {
-            let Some(assertion) = model.assertion.clone() else {
-                return Command::done();
-            };
-            match reconstruct_account(
-                &assertion,
-                &metadata_hex,
-                &members,
-                &model.observed_at,
-                verified_by,
-            ) {
-                // The group is already on-chain — no publish, just enter.
-                Some(account) => resolve_name_then(model, account, AfterName::Save),
-                // The fetched members do not recompute to the recorded
-                // address. Nothing is persisted on a guess.
-                // §39 (r22-8): said in the catalog's words — never the core's
-                // English, never the biometric advice for a failure that is
-                // not the passkey's.
-                None => idle_with_prompt(
-                    model,
-                    PromptKind::SignInFailed {
-                        detail: "registry group does not match its address".to_owned(),
-                        phone_link: false,
-                        words_key: Some(REGISTRY_MISMATCH_WORDS.to_owned()),
-                    },
-                ),
-            }
-        }
-        // The unit is known to exist but could not be read. A multi-key
-        // wallet's address CANNOT be derived from one key, so entering with a
-        // single-key guess would fund the wrong Safe. It is the registry that
-        // could not be reached, so the person is told that, and may ask again
-        // from the signature already made.
-        (Stage::FetchingUnit, ShellResult::IndexFailed { network, .. }) => {
-            model.unverified = true;
-            model.unverified_local = network;
-            registry_unreachable(model)
-        }
-
-        // -- name resolution (v1-era wallets) ----------------------------------
-        (Stage::ResolvingName, ShellResult::LegacyName { name }) => {
-            let Some(mut account) = model.pending.take() else {
-                return Command::done();
-            };
-            if let Some(name) = name.filter(|name| valid_display_name(name)) {
-                if let Some(first) = account.keys.iter_mut().find(|key| key.name == account.name) {
-                    first.name = name.clone();
-                }
-                account.name = name;
-            }
-            match model.after_name {
-                AfterName::Save => begin_save(model, account),
-                AfterName::Publish => {
-                    model.pending = Some(account);
-                    begin_publish(model)
-                }
-            }
-        }
-
-        // -- publish before entering (option B) --------------------------------
-        // Publish landed (or the identical group was already there): enter.
-        (Stage::Publishing, ShellResult::RegistryPublished) => match model.pending.clone() {
-            Some(account) => begin_save(model, account),
-            None => Command::done(),
-        },
-        // Publish failed: the recovered wallet is still valid; enter anyway.
-        (Stage::Publishing, ShellResult::IndexFailed { .. }) => match model.pending.clone() {
-            Some(account) => begin_save(model, account),
-            None => Command::done(),
-        },
 
         // -- persistence and handover -----------------------------------------
-        // Publishing to the registry already happened before this point
-        // (option B), so save simply hands the wallet over.
         (Stage::Saving, ShellResult::AccountSaved) => {
             if let Some(active_index) = model.entering.take() {
                 return complete_known(model, active_index);
@@ -640,7 +479,7 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
         }
         (Stage::Completing, ShellResult::OnboardingCompleted) => Command::done(),
 
-        // -- ceremony failures anywhere else ------------------------------------
+        // -- ceremony failures ------------------------------------------------
         (
             _,
             ShellResult::PasskeyFailed {
@@ -669,18 +508,130 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Chain walks
 // ---------------------------------------------------------------------------
 
-/// Build the account for a credential and a known public key.
+fn begin_walk(model: &mut Model, walk: Walk) -> Command<Effect, Event> {
+    model.walk = walk;
+    model.answers = Vec::new();
+    model.asking = Vec::new();
+    step_walk(model)
+}
+
+/// Ask the current walk what it needs next, or act on its verdict.
+fn step_walk(model: &mut Model) -> Command<Effect, Event> {
+    let Some(address) = model.address.clone() else {
+        return Command::done();
+    };
+    match model.walk {
+        Walk::KeySet => match key_set_step(&address, &model.answers) {
+            KeySetStep::Ask { requests } => {
+                model.asking = requests;
+                ask_next(model)
+            }
+            KeySetStep::Done { outcome } => match outcome {
+                KeySetOutcome::Keys { keys } => {
+                    model.chain = Some(Chain::Active(keys));
+                    advance(model)
+                }
+                KeySetOutcome::NotDeployed => {
+                    model.chain = Some(Chain::NotDeployed);
+                    advance(model)
+                }
+                KeySetOutcome::Unreadable => chain_unreachable(model),
+                KeySetOutcome::Refused { reason, owner } => {
+                    let refusal = match reason {
+                        KeySetRefusal::NotASafe => SignInRefusal::NotAWallet,
+                        KeySetRefusal::ForeignOwner => SignInRefusal::ForeignOwner,
+                        KeySetRefusal::KeysChanged => SignInRefusal::KeysChanged,
+                    };
+                    idle_with_prompt(model, PromptKind::sign_in_refused(refusal, owner))
+                }
+            },
+        },
+        Walk::Legacy => {
+            let candidates = model
+                .assertion
+                .as_ref()
+                .map(candidates_of)
+                .unwrap_or_default();
+            match legacy_step(&address, &candidates, &model.answers) {
+                LegacyStep::Ask { requests } => {
+                    model.asking = requests;
+                    ask_next(model)
+                }
+                LegacyStep::Done { outcome } => match outcome {
+                    LegacyOutcome::Found { wallet } => {
+                        let Some(assertion) = model.assertion.clone() else {
+                            return Command::done();
+                        };
+                        let account = legacy_account(model, &assertion, &wallet, &address);
+                        begin_save(model, account)
+                    }
+                    LegacyOutcome::NotFound => idle_with_prompt(
+                        model,
+                        PromptKind::sign_in_refused(SignInRefusal::MultiKeyNotActive, None),
+                    ),
+                    LegacyOutcome::Unreadable => chain_unreachable(model),
+                },
+            }
+        }
+    }
+}
+
+/// Make the first outstanding read.
+fn ask_next(model: &mut Model) -> Command<Effect, Event> {
+    let Some(next) = model.asking.first().cloned() else {
+        return step_walk(model);
+    };
+    let (chain_id, read) = match next {
+        LookupRequest::EthCall {
+            chain_id, to, data, ..
+        } => (chain_id, ChainRead::Call { to, data }),
+        LookupRequest::GetCode {
+            chain_id, address, ..
+        } => (chain_id, ChainRead::GetCode { address }),
+    };
+    model.stage = Stage::Reading;
+    request(model, ShellOperation::ReadChain { chain_id, read })
+}
+
+/// A read went unanswered: say so, and offer to read again.
+fn chain_unreachable(model: &mut Model) -> Command<Effect, Event> {
+    model.stage = Stage::AwaitingRetry;
+    model.asking = Vec::new();
+    request(
+        model,
+        ShellOperation::Prompt {
+            kind: PromptKind::ChainUnreachable,
+            confirmable: true,
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Accounts from what the chain said
+// ---------------------------------------------------------------------------
+
+/// The keys an assertion's signature verifies under — at most two, one of them
+/// the passkey's own (normalised `04‖x‖y`).
+fn candidates_of(assertion: &Assertion) -> Vec<String> {
+    assertion
+        .to_core()
+        .ok()
+        .and_then(|core| webauthn::recover_candidates(&core).ok())
+        .unwrap_or_default()
+        .iter()
+        .map(|key| normalized_key(key))
+        .collect()
+}
+
 /// Where a credential lives, inferred from what an ASSERTION reported.
 ///
 /// Registration reports transports outright; an assertion does not — it reports
 /// only `authenticatorAttachment`. So this is a hint, and it is deliberately a
-/// WIDE one for a cross-platform credential: "not on this device, could be a
-/// key or could be a phone" is the truth, and naming both routes lets the
-/// platform offer both. Naming neither is what makes Android pick the security
-/// key and strand somebody holding a phone.
+/// WIDE one for a cross-platform credential: naming both routes lets the
+/// platform offer both.
 fn transports_from_attachment(attachment: &str) -> String {
     match attachment {
         "platform" => "internal".to_owned(),
@@ -689,98 +640,209 @@ fn transports_from_attachment(attachment: &str) -> String {
     }
 }
 
-fn account_from_key(assertion: &Assertion, public_key_hex: &str, now_iso: &str) -> Option<Account> {
-    let address = address_from_public_key_hex(public_key_hex).ok()?;
-    let name = account_name(assertion);
-    Some(Account {
-        id: assertion.credential_id.clone(),
-        name: name.clone(),
-        address,
+/// The wallet's name and the signing key's own label, from the passkey's
+/// `user.id` (`name\0uuid`). A later key of a multi-key wallet was minted as
+/// "wallet · label" (`create_wallet::passkey_display_name`): the wallet's name
+/// is the part before the separator.
+fn names_of(assertion: &Assertion, signing_is_first: bool) -> (String, Option<String>) {
+    let Some(handle) = assertion.user_name() else {
+        return (FALLBACK_ACCOUNT_NAME.to_owned(), None);
+    };
+    if signing_is_first {
+        return (handle, None);
+    }
+    match handle.split_once(" · ") {
+        Some((wallet, label)) if !wallet.trim().is_empty() && !label.trim().is_empty() => {
+            (wallet.trim().to_owned(), Some(label.trim().to_owned()))
+        }
+        _ => (handle.clone(), Some(handle)),
+    }
+}
+
+fn key_for(
+    assertion: &Assertion,
+    signing: bool,
+    public_key_hex: &str,
+    credential_id: String,
+    name: String,
+) -> AccountKey {
+    AccountKey {
+        credential_id: if signing {
+            assertion.credential_id.clone()
+        } else {
+            credential_id
+        },
         public_key_hex: public_key_hex.to_owned(),
-        created_at_iso: now_iso.to_owned(),
-        keys: vec![AccountKey {
-            credential_id: assertion.credential_id.clone(),
-            public_key_hex: public_key_hex.to_owned(),
-            name,
-            transports: transports_from_attachment(&assertion.authenticator_attachment),
-            signer_origin: assertion.signer_origin.clone(),
-        }],
-        // Named as it is saved (`begin_save`): the key, and how the account
-        // signs.
+        name,
+        // The chain stores no transports; the key that just signed is the only
+        // one this device saw. Empty is the honest answer for the others.
+        transports: if signing {
+            transports_from_attachment(&assertion.authenticator_attachment)
+        } else {
+            String::new()
+        },
+        signer_origin: if signing {
+            assertion.signer_origin.clone()
+        } else {
+            None
+        },
+    }
+}
+
+fn account_of(
+    model: &Model,
+    assertion: &Assertion,
+    address: &str,
+    keys: Vec<AccountKey>,
+    name: String,
+    created_at_iso: String,
+    activated: bool,
+) -> Account {
+    Account {
+        // The id names the credential this device knows — the one that
+        // signed; the chain does not know the others' credential ids.
+        id: assertion.credential_id.clone(),
+        name,
+        address: crate::primitives::checksum_address(address)
+            .unwrap_or_else(|_| address.to_owned()),
+        public_key_hex: keys
+            .first()
+            .map(|key| key.public_key_hex.clone())
+            .unwrap_or_default(),
+        created_at_iso: if created_at_iso.is_empty() {
+            model.observed_at.clone()
+        } else {
+            created_at_iso
+        },
+        keys,
+        // Named as it is saved (`begin_save`).
         sign_in_key: None,
         signing_domain: crate::signing_venue::APP_DOMAIN.to_owned(),
         signing_venue: crate::signing_venue::SigningVenue::InVela,
         identity: crate::registry_resolve::Identity::Confirmed,
-    })
-}
-
-/// Rebuild the wallet from two signatures by the same credential.
-fn recover_account(first: &Assertion, second: &Assertion, now_iso: &str) -> Option<Account> {
-    let (a, b) = (first.to_core().ok()?, second.to_core().ok()?);
-    let key = webauthn::recover_public_key_from_assertions(&a, &b).ok()??;
-    let public_key_hex = format!(
-        "04{}{}",
-        primitives::to_hex(&key.x, false),
-        primitives::to_hex(&key.y, false)
-    );
-    account_from_key(first, &public_key_hex, now_iso)
-}
-
-/// The name to show, from the credential's own user handle when the index has
-/// none. Never a raw foreign handle — see `Assertion::user_name`.
-fn account_name(assertion: &Assertion) -> String {
-    assertion
-        .user_name()
-        .unwrap_or_else(|| FALLBACK_ACCOUNT_NAME.to_owned())
-}
-
-/// Continue with `account`, first recovering its display name from the v1
-/// index when — and only when — the passkey handle yielded none (the name
-/// fell to the fallback). A v2-era wallet, or any handle that decodes,
-/// never makes this extra request.
-fn resolve_name_then(
-    model: &mut Model,
-    account: Account,
-    after: AfterName,
-) -> Command<Effect, Event> {
-    if account.name != FALLBACK_ACCOUNT_NAME {
-        return match after {
-            AfterName::Save => begin_save(model, account),
-            AfterName::Publish => {
-                model.pending = Some(account);
-                begin_publish(model)
-            }
-        };
+        activated,
     }
-    let credential_id = account.id.clone();
-    model.pending = Some(account);
-    model.after_name = after;
-    model.stage = Stage::ResolvingName;
-    request(model, ShellOperation::LookupLegacyName { credential_id })
 }
 
-/// Persist the recovered wallet and hand it over — unless this device already
+/// The account for an ACTIVE wallet whose verified key set is `keys` — when the
+/// assertion verifies under one of them; `None` when it does not.
+fn account_from_keys(
+    model: &Model,
+    assertion: &Assertion,
+    keys: &[String],
+    address: &str,
+) -> Option<Account> {
+    let candidates = candidates_of(assertion);
+    let signing = keys.iter().position(|key| candidates.contains(key))?;
+    let (wallet_name, own_label) = names_of(assertion, signing == 0);
+    let rows = keys
+        .iter()
+        .enumerate()
+        .map(|(index, key)| {
+            let name = if index == 0 {
+                wallet_name.clone()
+            } else if index == signing {
+                own_label
+                    .clone()
+                    .unwrap_or_else(|| format!("Key {}", index + 1))
+            } else {
+                format!("Key {}", index + 1)
+            };
+            key_for(assertion, index == signing, key, String::new(), name)
+        })
+        .collect();
+    Some(account_of(
+        model,
+        assertion,
+        address,
+        rows,
+        wallet_name,
+        String::new(),
+        true,
+    ))
+}
+
+/// A one-key wallet not yet active: its address is its key's own Safe.
+fn single_key_account(model: &Model, assertion: &Assertion, key: &str, address: &str) -> Account {
+    let (name, _) = names_of(assertion, true);
+    let rows = vec![key_for(assertion, true, key, String::new(), name.clone())];
+    account_of(model, assertion, address, rows, name, String::new(), false)
+}
+
+/// A wallet the legacy registry recorded (made before spec 111).
+fn legacy_account(
+    model: &Model,
+    assertion: &Assertion,
+    wallet: &LegacyWallet,
+    address: &str,
+) -> Account {
+    let signing = wallet
+        .keys
+        .iter()
+        .position(|key| *key == wallet.signing_key)
+        .unwrap_or(0);
+    let (handle_name, own_label) = names_of(assertion, signing == 0);
+    // The name the owner wrote into the registry is the wallet's name on every
+    // device; the passkey's own handle only when the registry holds none.
+    let recorded = |index: usize| {
+        wallet
+            .key_names
+            .get(index)
+            .map(|n| n.trim().to_owned())
+            .filter(|n| super::valid_display_name(n))
+    };
+    let wallet_name = recorded(0).unwrap_or(handle_name);
+    let rows = wallet
+        .keys
+        .iter()
+        .enumerate()
+        .map(|(index, key)| {
+            let name = if index == 0 {
+                wallet_name.clone()
+            } else {
+                recorded(index)
+                    .or_else(|| (index == signing).then(|| own_label.clone()).flatten())
+                    .unwrap_or_else(|| format!("Key {}", index + 1))
+            };
+            key_for(
+                assertion,
+                index == signing,
+                key,
+                wallet
+                    .credential_ids
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_default(),
+                name,
+            )
+        })
+        .collect();
+    account_of(
+        model,
+        assertion,
+        address,
+        rows,
+        wallet_name,
+        wallet.created_at_iso.clone(),
+        false,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Persistence
+// ---------------------------------------------------------------------------
+
+/// Persist the verified wallet and hand it over — unless this device already
 /// has it, in which case just enter as that account.
 ///
-/// **A wallet IS its address**, and the credential match above cannot see
-/// that. The address derives from the wallet's WHOLE key set, so signing in
-/// with a second passkey of a multi-key wallet — one the stored record does
-/// not list, which is every record written before that key joined — finds no
-/// credential match, recovers the wallet from the registry, and arrives here
-/// with the SAME address under a different `id`. `SaveAccount` upserts by
-/// `id`, so that used to append: one wallet, twice in the switcher, twice in
-/// every account list, and both entries opening the same Safe. (The pair also
-/// crashed the web's switcher, which keyed its rows by address — issue 214
-/// follow-up, founder-reported 2026-09-16.)
-///
-/// So the existing record wins and stays as it is — but for the key it signs
-/// with ([`enter_known`]): it may carry a name the user chose, and its address
-/// — the only thing that decides which Safe this is — is by definition the
-/// same. Entering through `SetWallet` rather than `AddAccount` is what makes
-/// this "sign in", not "add".
+/// **A wallet IS its address**: signing in with a passkey of a wallet whose
+/// stored record does not list it arrives here with the SAME address. The
+/// existing record wins (it may carry names the person chose); entering
+/// through `SetWallet` rather than `AddAccount` is what makes this "sign in",
+/// not "add".
 fn begin_save(model: &mut Model, mut account: Account) -> Command<Effect, Event> {
-    if let Some(active_index) = model
-        .known
+    let known = model.known.clone().unwrap_or_default();
+    if let Some(active_index) = known
         .iter()
         .position(|existing| existing.address.eq_ignore_ascii_case(&account.address))
     {
@@ -826,21 +888,20 @@ fn ceremony_page(model: &Model) -> Option<String> {
 /// Enter as an account this device already holds, found by credential or by
 /// address. Its record now names the key that just signed in: signing in with
 /// another key is how a person changes the key they sign with. It is re-saved
-/// only when that changed, and a failed write still enters — the sign-in
-/// itself succeeded, and the stored record keeps the key it named before. A
-/// record that does not list the credential (found by address) keeps its key
-/// too: a signature from a key the record does not hold could not be verified.
+/// only when that changed, and a failed write still enters. A record that does
+/// not list the credential (found by address) keeps its key too.
 ///
 /// Spec 102: a sign-in on a chosen page also makes that page the account's
-/// venue, when it can reach the account's keys; a sign-in in the app leaves
-/// the venue the person chose before.
+/// venue, when it can reach the account's keys.
 fn enter_known(model: &mut Model, active_index: usize) -> Command<Effect, Event> {
     let key = sign_in_key(model);
     let venue = model
         .page
         .as_deref()
         .and_then(crate::signing_venue::SigningVenue::page);
-    if let (Some(account), Some(key)) = (model.known.get_mut(active_index), key) {
+    let mut known = model.known.take().unwrap_or_default();
+    let mut save = None;
+    if let (Some(account), Some(key)) = (known.get_mut(active_index), key) {
         if account.matches_credential(&key.credential_id) {
             let mut changed = account.sign_in_key.as_ref() != Some(&key);
             account.sign_in_key = Some(key);
@@ -851,19 +912,22 @@ fn enter_known(model: &mut Model, active_index: usize) -> Command<Effect, Event>
             }
             if changed {
                 account.stamp_page_origin();
-                let account = account.clone();
-                model.entering = Some(active_index);
-                model.stage = Stage::Saving;
-                return request(model, ShellOperation::SaveAccount { account });
+                save = Some(account.clone());
             }
         }
+    }
+    model.known = Some(known);
+    if let Some(account) = save {
+        model.entering = Some(active_index);
+        model.stage = Stage::Saving;
+        return request(model, ShellOperation::SaveAccount { account });
     }
     complete_known(model, active_index)
 }
 
 fn complete_known(model: &mut Model, active_index: usize) -> Command<Effect, Event> {
     model.stage = Stage::Completing;
-    let accounts = model.known.clone();
+    let accounts = model.known.clone().unwrap_or_default();
     request(
         model,
         ShellOperation::CompleteOnboarding {
@@ -875,326 +939,13 @@ fn complete_known(model: &mut Model, active_index: usize) -> Command<Effect, Eve
     )
 }
 
-/// Recover the two candidate keys from the first signature and start checking
-/// them against the registry. If neither can even be recovered, fall back to
-/// the two-signature path (which then fails the same way, harmlessly).
-///
-/// Also the "Try again" of [`registry_unreachable`]: a fresh round over the
-/// same signature.
-fn begin_candidate_match(model: &mut Model) -> Command<Effect, Event> {
-    model.unverified = false;
-    model.unverified_local = true;
-    let candidates = model
-        .assertion
-        .as_ref()
-        .and_then(|assertion| assertion.to_core().ok())
-        .and_then(|core| webauthn::recover_candidates(&core).ok())
-        .unwrap_or_default();
-    if candidates.is_empty() {
-        return offer_recovery(model);
-    }
-    model.candidates = candidates;
-    query_next_candidate(model)
-}
-
-/// Query the next untried candidate against the registry. When both are
-/// exhausted: on a verdict that neither has a record, offer the on-device
-/// (two-signature) recovery; when some answer was not a verdict, say the
-/// registry cannot be reached and offer to ask again.
-fn query_next_candidate(model: &mut Model) -> Command<Effect, Event> {
-    if model.candidates.is_empty() {
-        return if model.unverified {
-            registry_unreachable(model)
-        } else {
-            offer_recovery(model)
-        };
-    }
-    let candidate = model.candidates.remove(0);
-    model.querying = Some(candidate.clone());
-    model.stage = Stage::MatchingKey;
-    request(
-        model,
-        ShellOperation::RegistryQueryByPublicKey {
-            public_key_hex: candidate,
-        },
-    )
-}
-
-/// This candidate's answer was not a verdict (`local`: the lookup never left
-/// this device). Note it, and ask about the next one.
-fn unverified_then_next(model: &mut Model, local: bool) -> Command<Effect, Event> {
-    model.unverified = true;
-    model.unverified_local &= local;
-    query_next_candidate(model)
-}
-
-/// Nobody could say whether this passkey has a record: no rebuild (it would
-/// be a guess at a one-key address), and nothing is saved. "Try again" asks
-/// again from the signature already made.
-fn registry_unreachable(model: &mut Model) -> Command<Effect, Event> {
-    model.stage = Stage::AwaitingRetry;
-    let local = model.unverified_local;
-    request(
-        model,
-        ShellOperation::Prompt {
-            kind: PromptKind::RegistryUnreachable { local },
-            confirmable: true,
-        },
-    )
-}
-
-/// The account for the candidate the registry just confirmed it knows.
-fn matched_account(model: &Model) -> Option<Account> {
-    let assertion = model.assertion.as_ref()?;
-    let public_key_hex = model.querying.as_ref()?;
-    account_from_key(assertion, public_key_hex, &model.observed_at)
-}
-
-/// Rebuild the wallet from its registry group.
-///
-/// Recomputation is the authority, the metadata blob the cross-check: the
-/// address that is persisted MUST be derivable from the fetched members, or
-/// nothing is. The fetch order is the canonical founding order, so the
-/// straight derivation matches first try; if it does not (a server that
-/// reordered members), every member is tried as the pinned `keys[0]` — the
-/// only degree of freedom, since `compute_safe_address_multi` canonically
-/// orders the rest internally.
-fn reconstruct_account(
-    assertion: &Assertion,
-    metadata_hex: &str,
-    members: &[super::RegistryUnitMember],
-    now_iso: &str,
-    verified_by: VerifiedBy,
-) -> Option<Account> {
-    // §37 (review 1-7): the signing member is matched by its PUBLIC KEY, not
-    // its credential id alone. The id is a label the index hands back; the
-    // key is what the signature just made recoverable — one of the two
-    // candidates it yields. A group whose member under this id holds another
-    // key is not this wallet, whatever the query said: its address would be
-    // one this passkey cannot sign for.
-    let candidates: Vec<String> = assertion
-        .to_core()
-        .ok()
-        .and_then(|core| webauthn::recover_candidates(&core).ok())
-        .unwrap_or_default()
-        .iter()
-        .map(|key| normalized_key(key))
-        .collect();
-    if members.is_empty()
-        || !members.iter().any(|member| {
-            member.credential_id == assertion.credential_id
-                && candidates.contains(&normalized_key(&member.public_key_hex))
-        })
-    {
-        // A group that does not even contain the signing key is not this
-        // wallet, whatever the query said.
-        return None;
-    }
-    let metadata = RegistryMetadata::decode_hex(metadata_hex).ok()?;
-
-    let ordered = reorder_to_address(members, &metadata.address)?;
-
-    // r9-12 / r8-25: the name the wallet published in the passkey index is
-    // its name on every device (the index answers it to every other device
-    // that names this account); the signing key's own user handle — one
-    // key's name, which differs per key of a multi-key wallet — only when
-    // the index holds none.
-    let name = metadata
-        .key_names
-        .first()
-        .map(|n| n.trim().to_owned())
-        .filter(|n| !n.is_empty())
-        .or_else(|| assertion.user_name())
-        .unwrap_or_else(|| FALLBACK_ACCOUNT_NAME.to_owned());
-    let keys: Vec<AccountKey> = ordered
-        .iter()
-        .enumerate()
-        .map(|(index, member)| AccountKey {
-            credential_id: member.credential_id.clone(),
-            public_key_hex: member.public_key_hex.clone(),
-            name: metadata
-                .key_names
-                .get(index)
-                .cloned()
-                .unwrap_or_else(|| format!("Key {}", index + 1)),
-            // The registry stores no transports, and the one key that just
-            // signed is the only one this device saw. Empty is the honest
-            // answer for the others.
-            transports: if member.credential_id == assertion.credential_id {
-                transports_from_attachment(&assertion.authenticator_attachment)
-            } else {
-                String::new()
-            },
-            // The key that answered on a signing page carries that page's
-            // origin; on a custom domain every other key gets it too, once the
-            // account's venue is settled (`stamp_page_origin`).
-            signer_origin: if member.credential_id == assertion.credential_id {
-                assertion.signer_origin.clone()
-            } else {
-                None
-            },
-        })
-        .collect();
-    let first = keys.first()?;
-    Some(Account {
-        id: first.credential_id.clone(),
-        name,
-        address: metadata.address.clone(),
-        public_key_hex: first.public_key_hex.clone(),
-        created_at_iso: if metadata.created_at_iso.is_empty() {
-            now_iso.to_owned()
-        } else {
-            metadata.created_at_iso.clone()
-        },
-        keys,
-        // Named as it is saved (`begin_save`): the key, and how the account
-        // signs.
-        sign_in_key: None,
-        signing_domain: crate::signing_venue::APP_DOMAIN.to_owned(),
-        signing_venue: crate::signing_venue::SigningVenue::InVela,
-        // §37: a multi-key group nobody but the index vouched for.
-        identity: crate::registry_resolve::identity_of(members.len(), verified_by),
-    })
-}
-
-/// A P-256 key as one string: lowercase hex, uncompressed `04‖x‖y`, no `0x`.
-fn normalized_key(hex: &str) -> String {
-    let body = hex.trim().trim_start_matches("0x").to_ascii_lowercase();
-    if body.len() == 128 {
-        format!("04{body}")
-    } else {
-        body
-    }
-}
-
-/// The founding order whose derivation equals `address`, or `None`. Tries the
-/// given order first, then each member as the pin.
-fn reorder_to_address<'a>(
-    members: &'a [super::RegistryUnitMember],
-    address: &str,
-) -> Option<Vec<&'a super::RegistryUnitMember>> {
-    let derives_to = |ordered: &[&super::RegistryUnitMember]| -> bool {
-        let hexes: Vec<String> = ordered
-            .iter()
-            .map(|member| member.public_key_hex.clone())
-            .collect();
-        super::address_from_public_key_hexes(&hexes)
-            .map(|derived| derived.eq_ignore_ascii_case(address))
-            .unwrap_or(false)
-    };
-
-    let as_fetched: Vec<&super::RegistryUnitMember> = members.iter().collect();
-    if derives_to(&as_fetched) {
-        return Some(as_fetched);
-    }
-    for pin in 0..members.len() {
-        let mut ordered: Vec<&super::RegistryUnitMember> = Vec::with_capacity(members.len());
-        ordered.push(&members[pin]);
-        ordered.extend(
-            members
-                .iter()
-                .enumerate()
-                .filter_map(|(index, member)| (index != pin).then_some(member)),
-        );
-        if derives_to(&ordered) {
-            return Some(ordered);
-        }
-    }
-    None
-}
-
-/// Offer the two-signature recovery — the second signature disambiguates the
-/// candidates. Reached only when Gnosis said neither candidate has a record
-/// (or no candidate could be recovered at all).
-fn offer_recovery(model: &mut Model) -> Command<Effect, Event> {
-    model.stage = Stage::AwaitingConsent;
-    request(
-        model,
-        ShellOperation::Prompt {
-            kind: PromptKind::RecoverOffer,
-            confirmable: true,
-        },
-    )
-}
-
-/// Emit the possession-proven publish for the pending account. A metadata
-/// encoding failure never blocks reaching the wallet.
-fn begin_publish(model: &mut Model) -> Command<Effect, Event> {
-    let Some(account) = model.pending.clone() else {
-        return Command::done();
-    };
-    // The authenticatorAttachment IS exposed on the login assertion (unlike the
-    // attestation object and transports), so carry it onto the published entry.
-    let attachment = model
-        .assertion
-        .as_ref()
-        .map(|assertion| assertion.authenticator_attachment.clone())
-        .unwrap_or_default();
-    match registry_publish_op(
-        &account,
-        &attachment,
-        model.method,
-        ceremony_page(model),
-        model.recovery_rp_id.clone(),
-    ) {
-        Ok(operation) => {
-            model.stage = Stage::Publishing;
-            request(model, operation)
-        }
-        Err(_) => begin_save(model, account),
-    }
-}
-
-/// Build the single-key registry publish operation for an account.
-fn registry_publish_op(
-    account: &Account,
-    authenticator_attachment: &str,
-    method: KeyMethod,
-    page: Option<String>,
-    rp_id: Option<String>,
-) -> Result<ShellOperation, CoreError> {
-    let metadata = RegistryMetadata {
-        version: REGISTRY_METADATA_VERSION,
-        address: account.address.clone(),
-        wallet_version: WALLET_VERSION.to_owned(),
-        key_names: vec![account.name.clone()],
-        created_at_iso: account.created_at_iso.clone(),
-    };
-    Ok(ShellOperation::RegistryPublish {
-        metadata_hex: metadata.encode_hex()?,
-        members: vec![RegistryPublishMember {
-            credential_id: account.id.clone(),
-            public_key_hex: account.public_key_hex.clone(),
-            // A recovered key carries no create()-time attestation object and no
-            // transports (getTransports() is create-only) — but its assertion
-            // DOES expose authenticatorAttachment, so that one is preserved.
-            attestation_hex: String::new(),
-            authenticator_attachment: authenticator_attachment.to_owned(),
-            transports: String::new(),
-            // Legacy mode: the executor mints a fresh group key and signs
-            // this member live (one prompt) — recovery has no creation-time
-            // proof to replay.
-            proof: None,
-        }],
-        group_seed_hex: String::new(),
-        group_public_key_hex: String::new(),
-        // The live possession signature runs on the same route the sign-in and
-        // the recovery signature did.
-        method,
-        // The re-publish is answered once the group has landed, as it always
-        // was: issue #409 changed when a CREATED one-key wallet is entered,
-        // and a sign-in writes no pending record a landing watch could settle.
-        answer_when_accepted: false,
-        // …and that live signature is made on the page the sign-in ran on,
-        // when it ran on one (R3).
-        page,
-        // D15: found in Recovery mode — filed, and proven, under its rpId.
-        rp_id,
-    })
-}
-
 fn idle_with_prompt(model: &mut Model, prompt: PromptKind) -> Command<Effect, Event> {
     model.stage = Stage::Idle;
+    prompt_only(model, prompt)
+}
+
+/// Tell the person something without changing where the flow stands.
+fn prompt_only(model: &mut Model, prompt: PromptKind) -> Command<Effect, Event> {
     let attempt = model.attempt;
     Command::all([
         Command::request_from_shell(ShellOperation::Prompt {

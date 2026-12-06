@@ -89,7 +89,19 @@
       "discardConfirm": "Buang",
       "discardCancel": "Lanjut mengedit",
       "velaNetwork": "Jaringan Vela",
-      "velaNetworkHint": "Vela mendukung jaringan ini. Menambahkannya mengembalikannya ke daftar jaringan Anda, beserta pengaturan yang pernah Anda buat."
+      "velaNetworkHint": "Vela mendukung jaringan ini. Menambahkannya mengembalikannya ke daftar jaringan Anda, beserta pengaturan yang pernah Anda buat.",
+      "describe": {
+        "title": "Jelaskan jaringan",
+        "body": "Vela tidak mencari info jaringan. Masukkan detailnya; Vela memeriksa bahwa RPC menjawab untuk chain ID ini dan kontrak dompet tersedia di sana.",
+        "explorerOptional": "Explorer (opsional)",
+        "chainIdInvalid": "Masukkan chain ID berupa bilangan bulat di atas 0.",
+        "nameRequired": "Masukkan nama jaringan.",
+        "symbolRequired": "Masukkan simbol koin jaringan (misalnya ETH).",
+        "symbolInvalid": "Simbol koin terdiri dari 1 sampai 11 huruf atau angka.",
+        "rpcRequired": "Masukkan URL RPC jaringan.",
+        "rpcInvalid": "URL RPC harus diawali https:// (atau http:// ke perangkat ini).",
+        "explorerInvalid": "URL explorer harus diawali https:// (atau http:// ke perangkat ini), atau dibiarkan kosong."
+      }
     },
     "treasury": {
       "modalTitle": "Treasury",

@@ -586,68 +586,17 @@ pub mod ceremonies {
     use vela_core::app::shell::ProofPurpose;
     use vela_core::app::KeyMethod;
     use vela_core::signthis::ceremony::{self, CeremonyInput};
-    use vela_core::trusted_signer::ceremony::{Ceremony, RegistryDeployment};
+    use vela_core::trusted_signer::ceremony::Ceremony;
 
     pub const NOW_MS: u64 = 1_800_000_000_000;
     pub const NONCE: [u8; 8] = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef];
-    pub const REGISTRY: &str = "https://p256-index-v2.getvela.app";
-    pub const REGISTRY_CONTRACT: &str = "0x6666666666666666666666666666666666666666";
-
-    pub fn group_public_key_hex() -> String {
-        to_hex(
-            signing_key(40)
-                .verifying_key()
-                .to_sec1_point(false)
-                .as_bytes(),
-            false,
-        )
-    }
-
-    /// 20 versioned attestation bytes: version, AAGUID, flags, reserved.
-    pub fn attestation_hex() -> String {
-        format!("01{}5d0000", "ad".repeat(16))
-    }
-
-    /// The registry's member challenge for the key with `seed`, computed
-    /// here as the registry contract does (`memberBindingFor`), with alloy's
-    /// ABI encoder — not with the recipe code.
-    pub fn registry_challenge(seed: u8) -> Vec<u8> {
-        use alloy_dyn_abi::DynSolValue;
-        use alloy_primitives::{Address, U256};
-        let bytes = |hex: &str| vela_core::primitives::from_hex(hex).expect("hex");
-        let binding = vela_core::primitives::keccak256(
-            &DynSolValue::Tuple(vec![
-                DynSolValue::Bytes(bytes(&group_public_key_hex())),
-                DynSolValue::Bytes(bytes(&attestation_hex())),
-            ])
-            .abi_encode_params(),
-        );
-        vela_core::primitives::keccak256(
-            &DynSolValue::Tuple(vec![
-                DynSolValue::Uint(U256::from(GNOSIS), 256),
-                DynSolValue::Address(REGISTRY_CONTRACT.parse::<Address>().expect("address")),
-                DynSolValue::String(pins::RP_ID.to_owned()),
-                DynSolValue::Bytes(bytes(&wallet_key(seed).public_key_hex)),
-                DynSolValue::FixedBytes(alloy_primitives::B256::from_slice(&binding), 32),
-            ])
-            .abi_encode_params(),
-        )
-    }
 
     pub fn cases() -> Vec<Case> {
-        let deployment = RegistryDeployment {
-            chain_id: GNOSIS,
-            contract: REGISTRY_CONTRACT.to_owned(),
-        };
-        let challenge = registry_challenge(7);
         let build = |n: u8, name: &'static str, ceremony: Ceremony| -> Case {
             let request = ceremony::request(
                 &CeremonyInput {
                     ceremony: &ceremony,
                     wallet_name: "Alice",
-                    registry: REGISTRY,
-                    deployment: Some(&deployment),
-                    member_challenge: Some(&challenge),
                     now_ms: NOW_MS + u64::from(n),
                     nonce: NONCE,
                 },
@@ -695,18 +644,6 @@ pub mod ceremonies {
                     purpose: ProofPurpose::RecoverFirst,
                     method: KeyMethod::SecurityKey,
                     transports: "usb,nfc".into(),
-                },
-            ),
-            build(
-                24,
-                "ceremony/member-proof",
-                Ceremony::SignMemberProof {
-                    credential_id: wallet_key(7).credential_id,
-                    public_key_hex: wallet_key(7).public_key_hex,
-                    attestation_hex: attestation_hex(),
-                    group_public_key_hex: group_public_key_hex(),
-                    method: KeyMethod::Platform,
-                    transports: "internal,hybrid".into(),
                 },
             ),
         ]

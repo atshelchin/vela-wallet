@@ -797,10 +797,11 @@ fn a_ceremony_on_its_page_has_its_own_title() {
         title(json!({"type": "sign_proof", "credential_id": "ab", "purpose": "verify"})),
         Some("componentsUi.signing.ceremonyConfirm")
     );
+    // Spec 111: the registry member proof is no ceremony any more.
     assert_eq!(
         title(json!({"type": "sign_member_proof", "credential_id": "ab",
                      "public_key_hex": "04", "group_public_key_hex": "04"})),
-        Some("componentsUi.signing.ceremonyConfirm")
+        None
     );
     assert_eq!(title(json!({"type": "read_stored"})), None);
 }
@@ -827,8 +828,6 @@ fn a_ceremony_names_its_key_as_the_page_does() {
         json!({"type": "authenticate_passkey", "page": OWN, "method": "security_key"}),
         json!({"type": "sign_proof", "credential_id": "ab", "purpose": "verify",
                "method": "security_key"}),
-        json!({"type": "sign_member_proof", "credential_id": "ab", "public_key_hex": "04",
-               "group_public_key_hex": "04", "method": "security_key"}),
     ] {
         let used = label(op);
         assert_eq!(used.place_key, "onboarding.create.methodSecurityKeyTitle");

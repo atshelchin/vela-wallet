@@ -89,7 +89,19 @@
       "discardConfirm": "Descartar",
       "discardCancel": "Continuar editando",
       "velaNetwork": "Rede da Vela",
-      "velaNetworkHint": "A Vela é compatível com esta rede. Ao adicioná-la, ela volta para sua lista de redes, com as configurações que você tinha."
+      "velaNetworkHint": "A Vela é compatível com esta rede. Ao adicioná-la, ela volta para sua lista de redes, com as configurações que você tinha.",
+      "describe": {
+        "title": "Descreva a rede",
+        "body": "A Vela não consulta redes. Informe os detalhes; a Vela verifica se o RPC responde para este ID de cadeia e se os contratos da carteira estão lá.",
+        "explorerOptional": "Explorador (opcional)",
+        "chainIdInvalid": "Informe o ID de cadeia como um número inteiro maior que 0.",
+        "nameRequired": "Informe o nome da rede.",
+        "symbolRequired": "Informe o símbolo da moeda da rede (por exemplo ETH).",
+        "symbolInvalid": "O símbolo de uma moeda tem de 1 a 11 letras ou números.",
+        "rpcRequired": "Informe uma URL de RPC para a rede.",
+        "rpcInvalid": "A URL de RPC deve começar com https:// (ou http:// para este dispositivo).",
+        "explorerInvalid": "A URL do explorador deve começar com https:// (ou http:// para este dispositivo) ou ficar em branco."
+      }
     },
     "treasury": {
       "modalTitle": "Tesouraria",

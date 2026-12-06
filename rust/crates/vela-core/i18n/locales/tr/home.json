@@ -872,5 +872,26 @@
     "allUnpriced": "Tokenlarınızın hiçbirinin fiyatı alınamadı.",
     "currencyUnavailable": "{{code}} kurları şu an yüklenemiyor — tutarlar ABD doları cinsinden.",
     "networkFilterOnly": "Yalnızca {{network}} gösteriliyor"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "Önce bu cüzdanı Ethereum'da etkinleştirin",
+      "notActiveWay": "Her ağda alım yapabilir, ancak Ethereum'da etkinleştirilene kadar yalnızca Ethereum'da gönderebilir. Ethereum'da ETH alın, ardından Etkinleştir'e dokunun.",
+      "unknownReason": "Cüzdanın Ethereum'da etkin olduğu doğrulanamıyor",
+      "unknownWay": "Ethereum yanıt vermedi, bu yüzden hiçbir şey gönderilmedi. Bağlantınızı kontrol edip tekrar deneyin."
+    },
+    "card": {
+      "title": "Ethereum'da etkinleştir",
+      "body": "Cüzdanınız Ethereum'daki ilk işlemiyle kurulur. O zamana kadar her ağda alım yapabilir, ancak yalnızca Ethereum'da gönderebilir.",
+      "addressLabel": "Ethereum adresiniz",
+      "fee": "Ağ ücreti: {{amount}} ETH",
+      "feePending": "Ağ ücreti hesaplanıyor…",
+      "needEth": "Etkinleştirmek için Ethereum'da {{amount}} ETH daha alın.",
+      "action": "Etkinleştir"
+    },
+    "send": {
+      "title": "Cüzdanı etkinleştir",
+      "note": "Bu işlem para taşımaz. Cüzdanınızı Ethereum'da kurar ve geçiş anahtarlarının açık anahtarlarını oraya kaydeder; böylece diğer tüm ağlar bunları okuyabilir."
+    }
   }
 }

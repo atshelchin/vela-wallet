@@ -879,5 +879,26 @@
     "allUnpriced": "No se pudo obtener el precio de ninguno de tus tokens.",
     "currencyUnavailable": "No se pueden cargar las tasas de {{code}} por ahora: los montos están en dólares estadounidenses.",
     "networkFilterOnly": "Solo se muestra {{network}}"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "Primero activa esta billetera en Ethereum",
+      "notActiveWay": "Puede recibir en cualquier red, pero solo envía en Ethereum hasta que se active ahí. Recibe ETH en Ethereum y luego toca Activar.",
+      "unknownReason": "No se puede confirmar que la billetera esté activa en Ethereum",
+      "unknownWay": "Ethereum no respondió, así que no se envió nada. Revisa tu conexión e inténtalo de nuevo."
+    },
+    "card": {
+      "title": "Activar en Ethereum",
+      "body": "Tu billetera se configura en Ethereum con su primera transacción. Hasta entonces puede recibir en cualquier red, pero solo enviar en Ethereum.",
+      "addressLabel": "Tu dirección de Ethereum",
+      "fee": "Comisión de red: {{amount}} ETH",
+      "feePending": "Calculando la comisión de red…",
+      "needEth": "Recibe {{amount}} ETH más en Ethereum para activarla.",
+      "action": "Activar"
+    },
+    "send": {
+      "title": "Activar billetera",
+      "note": "Esta transacción no mueve dinero. Configura tu billetera en Ethereum y registra ahí las claves públicas de sus llaves de acceso, para que todas las demás redes puedan leerlas."
+    }
   }
 }

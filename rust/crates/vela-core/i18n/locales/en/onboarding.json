@@ -154,7 +154,7 @@
       "accountNameHint": "This name is stored with your public key on-chain for cross-device sign-in.",
       "accountNameLabel": "Account Name",
       "accountNamePlaceholder": "Everyday wallet",
-      "ack0": "My public key and wallet name are written into the on-chain contract.",
+      "ack0": "My public keys are written to Ethereum when I activate the wallet — public and permanent. My wallet's name stays in my passkeys and on my devices.",
       "ack1": "My private key stays in my device's password manager or security key. Vela never sees it.",
       "ack2": "I have read and agree to the ",
       "ack2And": " and ",
@@ -297,7 +297,27 @@
       "pickTitle": "Which wallet?",
       "pickBody": "{{product}} holds more than one Vela wallet. Choose the one to sign in to.",
       "pickUnnamed": "Unnamed wallet",
-      "noPasskeyHint": "If this device has no Vela passkey, try your phone or a security key, or create a wallet."
+      "noPasskeyHint": "If this device has no Vela passkey, try your phone or a security key, or create a wallet.",
+      "addressTitle": "Enter your wallet's address",
+      "addressBody": "This device hasn't opened this wallet before. Enter its address — Vela reads its keys from Ethereum and checks that this passkey is one of them.",
+      "addressPlaceholder": "0x…",
+      "addressContinue": "Continue",
+      "chainUnreachableTitle": "Can't read the blockchain",
+      "chainUnreachableBody": "Vela couldn't read this wallet's keys from the blockchain. Nothing was saved. Check your connection and try again.",
+      "refused": {
+        "invalidAddressTitle": "That's not a wallet address",
+        "invalidAddressBody": "A wallet address starts with 0x followed by 40 letters and digits.",
+        "notAWalletTitle": "Not a Vela wallet",
+        "notAWalletBody": "There's a contract at this address on Ethereum, but it isn't a Vela wallet. Nothing was saved.",
+        "keysChangedTitle": "This wallet's keys were changed outside Vela",
+        "keysChangedBody": "The keys Ethereum holds for this wallet no longer make its address, so Vela can't confirm which keys control it. Nothing was saved.",
+        "foreignOwnerTitle": "This wallet has an owner Vela can't sign for",
+        "foreignOwnerBody": "One of this wallet's owners on Ethereum isn't a passkey — it's a plain address or another kind of signer. Vela only opens wallets controlled by passkeys. Nothing was saved.",
+        "notOneOfKeysTitle": "This passkey isn't one of the wallet's keys",
+        "notOneOfKeysBody": "The passkey you used doesn't control the wallet at this address. Check the address, or sign in with another passkey. Nothing was saved.",
+        "multiKeyNotActiveTitle": "Activate this wallet first",
+        "multiKeyNotActiveBody": "A multi-key wallet must be activated on Ethereum (from a device that has it) before it can be added here. Nothing was saved."
+      }
     },
     "storage": {
       "unreadableTitle": "This browser's wallet data can't be read",

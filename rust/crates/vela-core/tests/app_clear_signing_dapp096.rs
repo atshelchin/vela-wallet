@@ -5,8 +5,8 @@
 //! CoW, Sky), verbatim. The shell here is a realistic one with no descriptor
 //! service: the chain answers `decimals()`/`symbol()` for the tokens these
 //! dApps touched, the public 4-byte database answers with unnamed signatures,
-//! and every descriptor fetch comes back empty — so whatever reads well here
-//! reads well because of what the wallet itself knows.
+//! and nothing is fetched (spec 111) — so whatever reads well here reads
+//! well because of what the wallet itself knows.
 //!
 //! The rules pinned (096 F4–F7, F9): the coin a call sends is said in the
 //! readable part; a decoded number is never labelled "Value"; an approval
@@ -110,10 +110,6 @@ fn abi_string(text: &str) -> String {
 fn answer(op: &Op) -> Res {
     match op {
         Op::Now => Res::Clock { now_ms: NOW },
-        Op::HttpGet { path } => Res::DescriptorFetched {
-            path: path.clone(),
-            json: None,
-        },
         Op::RpcGetCode { chain_id, address } => Res::RpcAnswer {
             probe: ClearProbe::Code,
             chain_id: *chain_id,

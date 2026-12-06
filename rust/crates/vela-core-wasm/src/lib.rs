@@ -425,117 +425,6 @@ pub fn recover_public_key_from_assertions(
 }
 
 // ---------------------------------------------------------------------------
-// p256-index registry (group/member proofs + metadata blob)
-// ---------------------------------------------------------------------------
-
-/// Mirror of `registry_proof::RegistryProof` — the WebAuthn-shaped proof the
-/// registry contract verifies.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi)]
-#[serde(rename_all = "camelCase")]
-pub struct RegistryProofJs {
-    pub authenticator_data: String,
-    #[serde(rename = "clientDataJSON")]
-    pub client_data_json: String,
-    pub challenge_index: u32,
-    pub type_index: u32,
-    pub r: String,
-    pub s: String,
-}
-
-impl From<vela_core::registry_proof::RegistryProof> for RegistryProofJs {
-    fn from(proof: vela_core::registry_proof::RegistryProof) -> Self {
-        RegistryProofJs {
-            authenticator_data: proof.authenticator_data,
-            client_data_json: proof.client_data_json,
-            challenge_index: proof.challenge_index,
-            type_index: proof.type_index,
-            r: proof.r,
-            s: proof.s,
-        }
-    }
-}
-
-/// Mirror of `registry_proof::GroupProof`.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi)]
-#[serde(rename_all = "camelCase")]
-pub struct GroupProofJs {
-    pub group_public_key_hex: String,
-    pub proof: RegistryProofJs,
-}
-
-impl From<vela_core::registry_proof::GroupProof> for GroupProofJs {
-    fn from(built: vela_core::registry_proof::GroupProof) -> Self {
-        GroupProofJs {
-            group_public_key_hex: built.group_public_key_hex,
-            proof: built.proof.into(),
-        }
-    }
-}
-
-/// Input for `encodeRegistryMetadata`; `version` is supplied by the core.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(from_wasm_abi)]
-#[serde(rename_all = "camelCase")]
-pub struct RegistryMetadataInput {
-    pub address: String,
-    pub wallet_version: String,
-    pub key_names: Vec<String>,
-    pub created_at_iso: String,
-}
-
-/// The uncompressed public key of the one-time group key a 32-byte seed
-/// derives — needed before requesting the group's challenge.
-#[wasm_bindgen(js_name = groupPublicKeyFromSeed)]
-pub fn group_public_key_from_seed(seed_hex: &str) -> JsResult<String> {
-    vela_core::registry_proof::group_public_key_from_seed(seed_hex).map_err(err)
-}
-
-/// Derive the one-time group key from a 32-byte seed and build its closing
-/// proof over the group's content-hash challenge.
-#[wasm_bindgen(js_name = buildGroupProof)]
-pub fn build_group_proof(
-    seed_hex: &str,
-    rp_id: &str,
-    challenge_hex: &str,
-) -> JsResult<GroupProofJs> {
-    vela_core::registry_proof::build_group_proof(seed_hex, rp_id, challenge_hex)
-        .map(Into::into)
-        .map_err(err)
-}
-
-/// Assemble a member passkey's proof from its real WebAuthn assertion.
-#[wasm_bindgen(js_name = buildMemberProof)]
-pub fn build_member_proof(
-    authenticator_data_hex: &str,
-    client_data_json_hex: &str,
-    signature_der_hex: &str,
-) -> JsResult<RegistryProofJs> {
-    vela_core::registry_proof::build_member_proof(
-        authenticator_data_hex,
-        client_data_json_hex,
-        signature_der_hex,
-    )
-    .map(Into::into)
-    .map_err(err)
-}
-
-/// Encode the wallet's registry metadata blob to `0x`-hex, bounded to the
-/// contract's 2048-byte cap.
-#[wasm_bindgen(js_name = encodeRegistryMetadata)]
-pub fn encode_registry_metadata(input: RegistryMetadataInput) -> JsResult<String> {
-    let meta = vela_core::registry_metadata::RegistryMetadata {
-        version: vela_core::registry_metadata::REGISTRY_METADATA_VERSION,
-        address: input.address,
-        wallet_version: input.wallet_version,
-        key_names: input.key_names,
-        created_at_iso: input.created_at_iso,
-    };
-    meta.encode_hex().map_err(err)
-}
-
-// ---------------------------------------------------------------------------
 // identicon (spec 003-rust-identicon, contracts/identicon-api.md)
 // ---------------------------------------------------------------------------
 
@@ -623,56 +512,71 @@ pub fn passkey_provider_icon_data_uri(aaguid: &str, dark: bool) -> Option<String
     vela_core::passkey::provider_icon_data_uri(aaguid, dark)
 }
 
-/// **Signing in when the index is gone** (spec 062): the registry contract's
-/// side of the index's two read questions, answered in the index's own JSON
-/// shapes so a shell's existing parsing runs unchanged. `…Plan` = the chains to
-/// try (in order) and the two `eth_call`s to make on one of them; the matching
-/// function turns the two raw results into the body, or nothing when that
-/// chain did not really answer (the shell then tries the next). Unit ids are
-/// per deployment: ask about a key's units on the chain that listed them.
-#[wasm_bindgen(js_name = registryChainKeyPlan)]
+/// **A wallet's key set, read from Ethereum** (spec 111 B10, `vela_core::
+/// safe_config::key_set_step`): the next read (`eth_getCode`, `getOwners()`,
+/// each owner's `getConfiguration`) on chain 1 through the RPC pool, or the
+/// verdict — `{type:"done", outcome}` with `outcome` one of `{type:"keys",
+/// keys}` (verified: they derive `address`; shared signer's key first),
+/// `{type:"not_deployed"}`, `{type:"unreadable"}` or `{type:"refused",
+/// reason: "not_a_safe"|"foreign_owner"|"keys_changed", owner?}`.
+/// `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
+/// error is `outcome: "not_found"`, no answer `"failed"`). Every network but
+/// Ethereum builds its `initCode` from these keys.
+#[wasm_bindgen(js_name = keySetStep)]
 #[must_use]
-pub fn registry_chain_key_plan(public_key_hex: &str) -> Option<String> {
-    vela_core::registry_chain::key_status_plan_json(public_key_hex)
+pub fn key_set_step(address: &str, answers_json: &str) -> String {
+    vela_core::safe_config::key_set_step_json(address, answers_json)
 }
 
-/// See [`registry_chain_key_plan`].
-#[wasm_bindgen(js_name = registryChainKeyStatus)]
+/// Spec 111 B3: what a described network still lacks, field by field, as
+/// JSON `[{field, key}]` (`network_admin::describe_issues`). Empty: the
+/// description may be sent.
+#[wasm_bindgen(js_name = networkDescribeIssues)]
 #[must_use]
-pub fn registry_chain_key_status(has_entry_hex: &str, groups_hex: &str) -> Option<String> {
-    vela_core::registry_chain::key_status_json(has_entry_hex, groups_hex)
+pub fn network_describe_issues(
+    chain_id: &str,
+    name: &str,
+    native_symbol: &str,
+    rpc_url: &str,
+    explorer_url: &str,
+) -> String {
+    vela_core::app::network_admin::describe_issues_json(
+        chain_id,
+        name,
+        native_symbol,
+        rpc_url,
+        explorer_url,
+    )
 }
 
-/// See [`registry_chain_key_plan`].
-#[wasm_bindgen(js_name = registryChainUnitPlan)]
+/// The describe-a-network form's corpus keys: `{title_key, body_key,
+/// submit_key, labels: [{field, key}]}`.
+#[wasm_bindgen(js_name = networkDescribeForm)]
 #[must_use]
-pub fn registry_chain_unit_plan(unit_id: u32) -> Option<String> {
-    vela_core::registry_chain::unit_plan_json(u64::from(unit_id))
+pub fn network_describe_form() -> String {
+    vela_core::app::network_admin::describe_form_json()
 }
 
-/// See [`registry_chain_key_plan`].
-#[wasm_bindgen(js_name = registryChainUnit)]
-#[must_use]
-pub fn registry_chain_unit(unit_id: u32, unit_hex: &str, members_hex: &str) -> Option<String> {
-    vela_core::registry_chain::unit_json(u64::from(unit_id), unit_hex, members_hex)
+/// Spec 111 B10: the `initCode` (`0x` hex) of the account at `account` from
+/// its key set (`key_hexes_json`: `["04…", …]`, the shared signer's key
+/// first — on a network other than Ethereum, the keys `keySetStep` read from
+/// Ethereum). Refused when the keys do not make `account`.
+#[wasm_bindgen(js_name = initCodeForAccount)]
+pub fn init_code_for_account(account: &str, key_hexes_json: &str) -> JsResult<String> {
+    let keys: Vec<String> = serde_json::from_str(key_hexes_json)
+        .map_err(|e| err(vela_core::error::CoreError::InvalidPublicKey(e.to_string())))?;
+    vela_core::user_op::init_code_for_account(account, &keys)
+        .map(|code| vela_core::primitives::to_hex(&code, true))
+        .map_err(err)
 }
 
-/// Sign-in's first question — which groups does this key belong to? — through
-/// the three layers: the index, then the registry contract on Gnosis, then on
-/// Ethereum. See `vela_core::registry_resolve`.
-#[wasm_bindgen(js_name = registryResolveKeyStep)]
+/// Spec 111: the stored account with its activation cached — `activated: true`
+/// when `activation` is `active`, unchanged otherwise. `undefined` for a
+/// record this build cannot read.
+#[wasm_bindgen(js_name = accountWithActivation)]
 #[must_use]
-pub fn registry_resolve_key_step(public_key_hex: &str, answers_json: &str) -> String {
-    vela_core::registry_resolve::key_step_json(public_key_hex, answers_json)
-}
-
-/// Sign-in's second question — who are this group's members? — with an index
-/// answer PROVED against the chain (`contentHash`), not merely believed.
-/// `source` is the token the key step returned.
-#[wasm_bindgen(js_name = registryResolveUnitStep)]
-#[must_use]
-pub fn registry_resolve_unit_step(unit_id: u32, source: &str, answers_json: &str) -> String {
-    vela_core::registry_resolve::unit_step_json(u64::from(unit_id), source, answers_json)
+pub fn account_with_activation(account_json: &str, activation: &str) -> Option<String> {
+    vela_core::app::account_with_activation_json(account_json, activation)
 }
 
 /// §37 (review 1-7): re-check an unconfirmed account on the chain alone —
@@ -829,6 +733,63 @@ fn epoch_seconds(value: f64) -> Option<u64> {
     (value.is_finite() && (0.0..=9.007_199_254_740_991e15).contains(&value)).then_some(value as u64)
 }
 
+// ---------------------------------------------------------------------------
+// Spec 111 step 6 — the Ethereum activation and its gate (`app::activation`)
+// ---------------------------------------------------------------------------
+
+/// The activation from an `eth_getCode(address)` answer on chain 1
+/// (`undefined` when no RPC answered): `"active"` | `"not_active"` |
+/// `"unknown"`. An `active` one is cached on the account record.
+#[wasm_bindgen(js_name = activationFromCode)]
+#[must_use]
+pub fn activation_from_code(code: Option<String>) -> String {
+    use vela_core::app::activation;
+    activation::activation_wire(activation::activation_from_code(code.as_deref()))
+}
+
+/// THE gate (spec 111 B8): `{"type":"allowed"}` |
+/// `{"type":"refused","refusal":"not_active"|"unknown"}` for a user operation
+/// on `chainId` from a wallet whose activation is `activation`.
+#[wasm_bindgen(js_name = activationSubmitGate)]
+#[must_use]
+pub fn activation_submit_gate(chain_id: u32, activation: &str) -> String {
+    vela_core::app::activation::submit_gate_json(chain_id, activation)
+}
+
+/// A refused submit as a screen draws it (`{refusal, reason_key,
+/// way_forward_key, retry}`), `undefined` when allowed.
+#[wasm_bindgen(js_name = activationGateView)]
+#[must_use]
+pub fn activation_gate_view(chain_id: u32, activation: &str) -> Option<String> {
+    vela_core::app::activation::gate_view_json(chain_id, activation)
+}
+
+/// The home card while the wallet is not active on Ethereum (`{address,
+/// chain_id, fee_wei, balance_wei, shortfall_wei, enabled}`), `undefined`
+/// when there is none.
+#[wasm_bindgen(js_name = activateCard)]
+#[must_use]
+pub fn activate_card(
+    activation: &str,
+    address: &str,
+    fee_wei: Option<String>,
+    balance_wei: Option<String>,
+) -> Option<String> {
+    vela_core::app::activation::activate_card_json(
+        activation,
+        address,
+        fee_wei.as_deref(),
+        balance_wei.as_deref(),
+    )
+}
+
+/// The activation's one call: `{chain_id: 1, to, value_wei: "0", data: "0x"}`.
+#[wasm_bindgen(js_name = activationCall)]
+#[must_use]
+pub fn activation_call(address: &str) -> String {
+    vela_core::app::activation::activation_call_json(address)
+}
+
 /// The core's built-in public RPCs of a network, in order — the RPC pool's
 /// `builtin` tier, below the curated `public` one (`app::chain_rpcs`, spec
 /// 111 B3: the chain index the shells fetched for this tier is gone). Empty
@@ -914,45 +875,6 @@ pub fn dapp_origin_lock(origin: &str) -> String {
         vela_core::app::dapp_permissions::OriginLock::Insecure => "insecure",
     }
     .to_owned()
-}
-
-/// **Backing the founding record up to Ethereum — the next step of the walk**
-/// (spec 062). Server-free: every request is an `eth_call` against the
-/// registry contract, on Gnosis (where the record lives) or Ethereum (where
-/// the backup goes). `answers_json` is the transcript (`LookupAnswer[]`, the
-/// same shape `registryNameStep` uses); the return is a `BackupStep` as JSON —
-/// requests to perform, or the verdict and, when the wallet is not backed up,
-/// the one call that would do it. No passkey is involved at any point.
-/// `target_chain` is Ethereum when absent; Base (8453) is the operator's
-/// rehearsal deployment; anything else is refused.
-#[wasm_bindgen(js_name = registryBackupStep)]
-#[must_use]
-pub fn registry_backup_step(
-    address: &str,
-    founding_public_key_hex: &str,
-    answers_json: &str,
-    target_chain: Option<u32>,
-) -> String {
-    vela_core::registry_backup::step_json(
-        address,
-        founding_public_key_hex,
-        target_chain,
-        answers_json,
-    )
-}
-
-/// **The registered name behind an address — the next step of the lookup.**
-///
-/// The v2 passkey index cannot be asked about an address, so the name is
-/// reached through the chain (`vela_core::registry_lookup`). `answers_json` is
-/// the transcript so far (`LookupAnswer[]`); the return is a `LookupStep` as
-/// JSON: requests to perform (an `eth_call`, a GET against the configured
-/// index), or the verdict and how long it may be remembered. The shell owns
-/// the transport; every rule is the core's.
-#[wasm_bindgen(js_name = registryNameStep)]
-#[must_use]
-pub fn registry_name_step(address: &str, answers_json: &str) -> String {
-    vela_core::registry_lookup::step_json(address, answers_json)
 }
 
 /// **Does this name actually belong to this address — the next step of the
@@ -1061,78 +983,6 @@ pub fn passkey_provider_name(aaguid: &str) -> String {
     vela_core::passkey::provider_name(aaguid)
         .unwrap_or_default()
         .to_owned()
-}
-
-// ---------------------------------------------------------------------------
-// Native-coin price selection (`vela_core::app::balance_dashboard`)
-// ---------------------------------------------------------------------------
-//
-// The floor under the home hero number and under every per-row fiat value: get
-// the native coin's USD price wrong and every holding priced through it is
-// wrong too (X Layer's WOKB reads $5 out of a near-empty pool and $81 out of
-// the liquid one). The rules — the deepest-pool max within one stable, the
-// cross-stable max, the DEX/Chainlink sanity band and the source ladder —
-// have always lived in `balance_dashboard.rs`; these three exports are how the
-// web shell finally executes them instead of re-deciding in TypeScript.
-//
-// Pure kernels, not a machine: the shell still owns the multicall, the ABI
-// decode and the log line. It hands over decoded numbers and gets a verdict.
-
-/// One stable's DEX quotes for 1 native coin, as the shell decodes them out of
-/// the multicall. Each stable is its own group because its own `decimals()`
-/// normalizes the amount — USDC (6) and DAI (18) must never be compared under
-/// one shared scale.
-#[derive(Serialize, Deserialize, Tsify)]
-pub struct NativeQuoteGroup {
-    /// Successful quote outputs in THIS stable's base units, as decimal
-    /// strings (failed calls are simply absent).
-    #[serde(rename = "amountsOut")]
-    pub amounts_out: Vec<String>,
-    /// This stable's `decimals()` read; `null` = the read failed, and the core
-    /// applies its own `DEFAULT_QUOTE_DECIMALS`.
-    #[serde(rename = "quoteDecimals")]
-    pub quote_decimals: Option<u32>,
-}
-
-/// Wrapper so the group list crosses the boundary as one value.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(from_wasm_abi)]
-pub struct NativeQuoteGroups {
-    pub groups: Vec<NativeQuoteGroup>,
-}
-
-/// The chosen price and the rung of the ladder it came from. `source` is the
-/// `NativePriceSource` variant name; `"none"` when nothing could price.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi)]
-pub struct NativePriceChoice {
-    pub price: Option<f64>,
-    pub source: String,
-}
-
-fn source_name(source: vela_core::app::balance_dashboard::NativePriceSource) -> &'static str {
-    use vela_core::app::balance_dashboard::NativePriceSource as S;
-    match source {
-        S::Dex => "dex",
-        S::ChainlinkSanity => "chainlinkSanity",
-        S::ChainlinkLocal => "chainlinkLocal",
-        S::ChainlinkEth => "chainlinkEth",
-    }
-}
-
-/// The deepest pool across ALL stable quotes — `best_native_dex_price`, which
-/// folds `best_group_price` over each group.
-#[wasm_bindgen(js_name = bestNativeDexPrice)]
-pub fn best_native_dex_price(groups: NativeQuoteGroups) -> Option<f64> {
-    let groups: Vec<vela_core::app::balance_dashboard::NativeQuoteGroup> = groups
-        .groups
-        .into_iter()
-        .map(|g| vela_core::app::balance_dashboard::NativeQuoteGroup {
-            amounts_out: g.amounts_out,
-            quote_decimals: g.quote_decimals,
-        })
-        .collect();
-    vela_core::app::balance_dashboard::best_native_dex_price(&groups)
 }
 
 /// The lowest gas price a chain accepts, as a decimal string (money crosses
@@ -1446,41 +1296,6 @@ pub fn network_chain_is_testnet(chain_id: u32, custom_json: &str) -> bool {
 #[must_use]
 pub fn shown_networks_settle(stored: &str, evidence_json: &str) -> String {
     vela_core::app::shown_networks::settle_json(stored, evidence_json)
-}
-
-/// The $1 peg for a native gas coin that IS a dollar stablecoin — Tempo's
-/// `USD`, Arc's `USDC`. `None` means "not pegged": the caller falls through to
-/// the Chainlink/DEX ladder unchanged.
-///
-/// This exists so the rule is written once. It used to be a `symbol == "USD"`
-/// literal in each of the four shells, which is four chances to disagree about
-/// what a coin is worth.
-#[wasm_bindgen(js_name = peggedNativeUsd)]
-pub fn pegged_native_usd(symbol: &str) -> Option<f64> {
-    vela_core::app::balance_dashboard::pegged_native_usd(symbol)
-}
-
-/// The source ladder and its sanity band — `choose_native_price`.
-#[wasm_bindgen(js_name = chooseNativePrice)]
-pub fn choose_native_price(
-    dex: Option<f64>,
-    chainlink_local: Option<f64>,
-    chainlink_eth: Option<f64>,
-) -> NativePriceChoice {
-    match vela_core::app::balance_dashboard::choose_native_price(
-        dex,
-        chainlink_local,
-        chainlink_eth,
-    ) {
-        Some(chosen) => NativePriceChoice {
-            price: Some(chosen.price),
-            source: source_name(chosen.source).to_owned(),
-        },
-        None => NativePriceChoice {
-            price: None,
-            source: "none".to_owned(),
-        },
-    }
 }
 
 // ---------------------------------------------------------------------------

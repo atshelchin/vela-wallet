@@ -31,8 +31,8 @@
  * - **It would not have caught the Add Network search row.** `onTap` IS
  *   passed — by the Networks list two hundred lines above. One site forgot
  *   it; the handler is not unused. Deciding whether a PARTICULAR site should
- *   pass one needs a person: `ContactRow.onSend` is rightly omitted on a
- *   screen with no swipe actions, and a script that flagged that would cry
+ *   pass one needs a person: a swipe action is rightly omitted on a screen
+ *   that draws no swipe actions, and a script that flagged that would cry
  *   wolf until nobody read it. The sweep's own numbers: 116 (view, call-site)
  *   pairs omit something, 6 were bugs.
  * - **It does not follow optionals through a host.** `SendFormBody.onDenom`
@@ -62,12 +62,7 @@ const isDrawing = (path) => /Fixtures|Gallery|Preview|Mock/i.test(path);
  * This list is meant to stay short. An entry that cannot say why is a bug
  * being filed under "known".
  */
-const ALLOWED = new Map([
-  [
-    "ContactRow.onSend",
-    "The control is a SWIPE action, and it is only drawn when the row carries a `swipe` model — which `ContactsLive` never sets. Nothing inert reaches the screen. Remove this entry when contacts grow swipe actions.",
-  ],
-]);
+const ALLOWED = new Map([]);
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {

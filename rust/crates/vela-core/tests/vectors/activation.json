@@ -1,0 +1,269 @@
+{
+ "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None).",
+ "cases": [
+  {
+   "name": "code-present",
+   "fn": "activation_from_code",
+   "input": {
+    "code": "0x6080604052"
+   },
+   "expect": "active"
+  },
+  {
+   "name": "code-empty",
+   "fn": "activation_from_code",
+   "input": {
+    "code": "0x"
+   },
+   "expect": "not_active"
+  },
+  {
+   "name": "code-zeros",
+   "fn": "activation_from_code",
+   "input": {
+    "code": "0x0000"
+   },
+   "expect": "not_active"
+  },
+  {
+   "name": "code-no-answer",
+   "fn": "activation_from_code",
+   "input": {
+    "code": null
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "code-not-hex",
+   "fn": "activation_from_code",
+   "input": {
+    "code": "<html>"
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "ethereum-always-active",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 1,
+    "activation": "active"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "ethereum-always-not_active",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 1,
+    "activation": "not_active"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "ethereum-always-unknown",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 1,
+    "activation": "unknown"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "base-active",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 8453,
+    "activation": "active"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "base-not-active",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 8453,
+    "activation": "not_active"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "not_active"
+   }
+  },
+  {
+   "name": "gnosis-unknown",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 100,
+    "activation": "unknown"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "unknown"
+   }
+  },
+  {
+   "name": "unreadable-word-is-unknown",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 137,
+    "activation": "Active"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "unknown"
+   }
+  },
+  {
+   "name": "view-not-active",
+   "fn": "gate_view",
+   "input": {
+    "chain_id": 10,
+    "activation": "not_active"
+   },
+   "expect": {
+    "refusal": "not_active",
+    "reason_key": "activation.gate.notActiveReason",
+    "way_forward_key": "activation.gate.notActiveWay",
+    "retry": false
+   }
+  },
+  {
+   "name": "view-unknown",
+   "fn": "gate_view",
+   "input": {
+    "chain_id": 10,
+    "activation": "unknown"
+   },
+   "expect": {
+    "refusal": "unknown",
+    "reason_key": "activation.gate.unknownReason",
+    "way_forward_key": "activation.gate.unknownWay",
+    "retry": true
+   }
+  },
+  {
+   "name": "view-allowed",
+   "fn": "gate_view",
+   "input": {
+    "chain_id": 1,
+    "activation": "not_active"
+   },
+   "expect": null
+  },
+  {
+   "name": "card-active-none",
+   "fn": "activate_card",
+   "input": {
+    "activation": "active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_wei": "10",
+    "balance_wei": "20"
+   },
+   "expect": null
+  },
+  {
+   "name": "card-unknown-none",
+   "fn": "activate_card",
+   "input": {
+    "activation": "unknown",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_wei": "10",
+    "balance_wei": "20"
+   },
+   "expect": null
+  },
+  {
+   "name": "card-unquoted",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_wei": null,
+    "balance_wei": "20"
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "fee_wei": null,
+    "balance_wei": "20",
+    "shortfall_wei": null,
+    "enabled": false
+   }
+  },
+  {
+   "name": "card-short",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_wei": "1500000000000000",
+    "balance_wei": "400000000000000"
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "fee_wei": "1500000000000000",
+    "balance_wei": "400000000000000",
+    "shortfall_wei": "1100000000000000",
+    "enabled": false
+   }
+  },
+  {
+   "name": "card-covered",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_wei": "1500000000000000",
+    "balance_wei": "1500000000000000"
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "fee_wei": "1500000000000000",
+    "balance_wei": "1500000000000000",
+    "shortfall_wei": null,
+    "enabled": true
+   }
+  },
+  {
+   "name": "card-garbage-fee",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_wei": "1e18",
+    "balance_wei": "5"
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "fee_wei": null,
+    "balance_wei": "5",
+    "shortfall_wei": null,
+    "enabled": false
+   }
+  },
+  {
+   "name": "call",
+   "fn": "activation_call",
+   "input": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F"
+   },
+   "expect": {
+    "chain_id": 1,
+    "to": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "value_wei": "0",
+    "data": "0x"
+   }
+  }
+ ]
+}

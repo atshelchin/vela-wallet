@@ -169,6 +169,7 @@ fn approved() -> DomainDriver<SignRequest> {
         now_ms: NOW,
         first_party: false,
     });
+    sign.active_on_ethereum();
     sign.dispatch(SignEvent::ApproveTapped {
         opts: support::reviewed_opts(),
     });

@@ -2,13 +2,14 @@
 //! signing (`contracts/clear-signer-channel.md` §1.3–1.4).
 //!
 //! The create and sign-in machines speak to a shell in passkey operations
-//! (`RegisterPasskey`, `AuthenticatePasskey`, `SignProof`, `SignMemberProof`).
+//! (`RegisterPasskey`, `AuthenticatePasskey`, `SignProof`).
 //! When the operation names a `page` — a wallet on a custom domain, whose keys
 //! only its page can mint or use (spec 102 R3) — the shell hands the operation
 //! here, sends the request this builds to that page, and hands the page's
 //! answer back to [`verify`] — whose result it reports exactly as a platform
-//! ceremony's (`PasskeyRegistered`, `PasskeyAuthenticated`, `ProofSigned`,
-//! `MemberProofSigned`).
+//! ceremony's (`PasskeyRegistered`, `PasskeyAuthenticated`, `ProofSigned`).
+//! Spec 111 retired the fourth, the registry member proof, with the registry
+//! publish.
 //!
 //! The operation's key place rides along (R5): `place` and the WebAuthn
 //! `hints` for it, and for a proof the key's transports, so the browser goes
@@ -18,9 +19,7 @@
 //! did:
 //! - a sign-in challenge is `vela-signin-…`;
 //! - a proof is `vela-verify-…` / `vela-recover-…`;
-//! - none of those is 32 bytes a Safe could take for an operation hash;
-//! - a member proof's is exactly the one the wallet fetched from the registry
-//!   for the same inputs.
+//! - none of those is 32 bytes a Safe could take for an operation hash.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -38,9 +37,8 @@ use crate::webauthn::validate_client_data;
 pub const CREATE: &str = "vela_createPasskey";
 pub const SIGN_IN: &str = "vela_signIn";
 pub const PROOF: &str = "vela_proof";
-pub const MEMBER_PROOF: &str = "vela_memberProof";
 
-/// The four passkey operations the Trusted Signer runs, with only the fields a
+/// The three passkey operations the Trusted Signer runs, with only the fields a
 /// ceremony needs. It reads the operation's own wire JSON (anything else in
 /// it is ignored), so a shell passes the operation it already holds — and the
 /// web's wasm does not link a reader for every machine operation.
@@ -61,17 +59,6 @@ pub enum Ceremony {
     SignProof {
         credential_id: String,
         purpose: ProofPurpose,
-        #[serde(default)]
-        method: KeyMethod,
-        #[serde(default)]
-        transports: String,
-    },
-    SignMemberProof {
-        credential_id: String,
-        public_key_hex: String,
-        #[serde(default)]
-        attestation_hex: String,
-        group_public_key_hex: String,
         #[serde(default)]
         method: KeyMethod,
         #[serde(default)]
@@ -109,22 +96,6 @@ impl Ceremony {
                 method: *method,
                 transports: transports.clone(),
             },
-            ShellOperation::SignMemberProof {
-                credential_id,
-                public_key_hex,
-                attestation_hex,
-                group_public_key_hex,
-                method,
-                transports,
-                ..
-            } => Self::SignMemberProof {
-                credential_id: credential_id.clone(),
-                public_key_hex: public_key_hex.clone(),
-                attestation_hex: attestation_hex.clone(),
-                group_public_key_hex: group_public_key_hex.clone(),
-                method: *method,
-                transports: transports.clone(),
-            },
             _ => return None,
         })
     }
@@ -142,7 +113,7 @@ impl Ceremony {
     ///
     /// - create a key (the first, or another) → `ceremonyCreate`;
     /// - sign in, and the two recovery proofs of a sign-in → `ceremonySignIn`;
-    /// - the proof that a new key signs, and a member proof → `ceremonyConfirm`.
+    /// - the proof that a new key signs → `ceremonyConfirm`.
     #[must_use]
     pub const fn title_key(&self) -> &'static str {
         match self {
@@ -155,8 +126,7 @@ impl Ceremony {
             Self::SignProof {
                 purpose: ProofPurpose::Verify,
                 ..
-            }
-            | Self::SignMemberProof { .. } => "componentsUi.signing.ceremonyConfirm",
+            } => "componentsUi.signing.ceremonyConfirm",
         }
     }
 
@@ -179,8 +149,7 @@ impl Ceremony {
         Some(match self {
             Self::RegisterPasskey { method, .. }
             | Self::AuthenticatePasskey { method }
-            | Self::SignProof { method, .. }
-            | Self::SignMemberProof { method, .. } => *method,
+            | Self::SignProof { method, .. } => *method,
         })
     }
 }
@@ -208,44 +177,9 @@ const fn purpose_name(purpose: ProofPurpose) -> &'static str {
     }
 }
 
-/// Which registry deployment a member proof is bound to.
-///
-/// The member challenge is
-/// `keccak256(abi.encode(chainId, contract, rpId, publicKey, binding))`, so
-/// these two facts are all the page needs to compute it — and computing it is
-/// what it already does, refusing anything that does not match.
-///
-/// **Why the wallet supplies them rather than the page fetching them.** The
-/// page used to read them from the registry's `/api/health`, which the
-/// published page cannot do at all: `default-src 'none'` is inside its hashed
-/// bytes (spec 076), so a page whose hash a wallet accepts can reach no
-/// network. Measured, and then measured again the hard way — creating a wallet
-/// failed at its second step with 「注册表没有应答」 (owner, 2026-09-24).
-///
-/// Handing them over is also stronger than fetching them. The page never signs
-/// a challenge it was given; it signs the one it derived from what is on
-/// screen. So a requester that lies about either fact gets a different
-/// challenge — and the wallet, which fetched the real one, refuses the answer
-/// (`verify`'s `expected_member_challenge`). The registry stops being a party
-/// this step has to trust.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RegistryDeployment {
-    pub chain_id: u64,
-    /// The `domainRegistry` contract, `0x`-prefixed.
-    pub contract: String,
-}
-
-/// The page request for a ceremony. `registry` is the registry service the
-/// wallet uses, named so the card can show it. `deployment` is required by a
-/// member proof and ignored by every other ceremony.
+/// The page request for a ceremony.
 #[must_use]
-pub fn request(
-    ceremony: &Ceremony,
-    id: &str,
-    wallet_name: &str,
-    registry: &str,
-    deployment: Option<&RegistryDeployment>,
-) -> Value {
+pub fn request(ceremony: &Ceremony, id: &str, wallet_name: &str) -> Value {
     let (method, mut params) = match ceremony {
         Ceremony::RegisterPasskey {
             name,
@@ -274,30 +208,6 @@ pub fn request(
             json!({
                 "credentialId": hex_to_b64url(credential_id),
                 "purpose": purpose_name(*purpose),
-                "place": method.name(),
-                "transports": transport_list(transports),
-            }),
-        ),
-        Ceremony::SignMemberProof {
-            credential_id,
-            public_key_hex,
-            attestation_hex,
-            group_public_key_hex,
-            method,
-            transports,
-        } => (
-            MEMBER_PROOF,
-            json!({
-                "credentialId": hex_to_b64url(credential_id),
-                "publicKey": public_key_hex,
-                "attestation": attestation_hex,
-                "groupPublicKey": group_public_key_hex,
-                "registry": registry,
-                // Absent when the wallet could not learn the deployment. The
-                // page then has nothing to compute the challenge from and says
-                // so, rather than signing something it could not check.
-                "chainId": deployment.map(|d| d.chain_id),
-                "registryContract": deployment.map(|d| d.contract.clone()),
                 "place": method.name(),
                 "transports": transport_list(transports),
             }),
@@ -408,8 +318,7 @@ fn verify_registration(answer: &Value, signer_origin: &str) -> Result<Answer, Tr
 
 /// Accept the page's answer to `ceremony` only if it is the ceremony that was
 /// asked for, from `signer_origin`, over a challenge the page was allowed to
-/// sign — and for a member proof, over `expected_member_challenge` (the one
-/// the wallet fetched from the registry for the same inputs).
+/// sign.
 ///
 /// # Errors
 /// Every [`TrustedSignerError`] but `WrongToken`, which is the channel's to
@@ -419,7 +328,6 @@ pub fn verify(
     ceremony: &Ceremony,
     answer: &Value,
     signer_origin: &str,
-    expected_member_challenge: Option<&[u8]>,
 ) -> Result<Answer, TrustedSignerError> {
     if answer.get("t").and_then(Value::as_str) == Some("error") {
         let code = answer
@@ -431,8 +339,7 @@ pub fn verify(
     let named = match ceremony {
         Ceremony::RegisterPasskey { .. } => return verify_registration(answer, signer_origin),
         Ceremony::AuthenticatePasskey { .. } => None,
-        Ceremony::SignProof { credential_id, .. }
-        | Ceremony::SignMemberProof { credential_id, .. } => Some(credential_id),
+        Ceremony::SignProof { credential_id, .. } => Some(credential_id),
     };
 
     let assertion = answer
@@ -459,7 +366,6 @@ pub fn verify(
             ..
         } => derived(&challenge, "vela-verify-"),
         Ceremony::SignProof { .. } => derived(&challenge, "vela-recover-"),
-        Ceremony::SignMemberProof { .. } => expected_member_challenge == Some(challenge.as_slice()),
         Ceremony::RegisterPasskey { .. } => false,
     };
     if !allowed {

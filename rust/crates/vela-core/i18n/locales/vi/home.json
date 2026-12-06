@@ -872,5 +872,26 @@
     "allUnpriced": "Không lấy được giá cho token nào của bạn.",
     "currencyUnavailable": "Hiện không tải được tỷ giá {{code}} — số tiền đang hiển thị bằng đô la Mỹ.",
     "networkFilterOnly": "Chỉ hiển thị {{network}}"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "Hãy kích hoạt ví này trên Ethereum trước",
+      "notActiveWay": "Ví có thể nhận trên mọi mạng, nhưng chỉ gửi được trên Ethereum cho đến khi được kích hoạt ở đó. Hãy nhận ETH trên Ethereum, rồi nhấn Kích hoạt.",
+      "unknownReason": "Không thể xác nhận ví đã được kích hoạt trên Ethereum",
+      "unknownWay": "Ethereum không phản hồi nên chưa có gì được gửi. Hãy kiểm tra kết nối và thử lại."
+    },
+    "card": {
+      "title": "Kích hoạt trên Ethereum",
+      "body": "Ví của bạn được thiết lập trên Ethereum bằng giao dịch đầu tiên. Trước đó, ví có thể nhận trên mọi mạng nhưng chỉ gửi được trên Ethereum.",
+      "addressLabel": "Địa chỉ Ethereum của bạn",
+      "fee": "Phí mạng: {{amount}} ETH",
+      "feePending": "Đang tính phí mạng…",
+      "needEth": "Hãy nhận thêm {{amount}} ETH trên Ethereum để kích hoạt.",
+      "action": "Kích hoạt"
+    },
+    "send": {
+      "title": "Kích hoạt ví",
+      "note": "Giao dịch này không chuyển tiền. Nó thiết lập ví của bạn trên Ethereum và ghi khóa công khai của các passkey ở đó, để mọi mạng khác có thể đọc."
+    }
   }
 }

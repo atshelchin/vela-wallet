@@ -154,7 +154,7 @@
       "accountNameHint": "Ce nom est enregistré avec votre clé publique on-chain pour la connexion multi-appareils.",
       "accountNameLabel": "Nom du compte",
       "accountNamePlaceholder": "Portefeuille du quotidien",
-      "ack0": "Ma clé publique et le nom de mon portefeuille sont inscrits dans le contrat on-chain.",
+      "ack0": "Mes clés publiques sont inscrites sur Ethereum quand j'active le portefeuille — publiques et permanentes. Le nom du portefeuille reste dans mes clés d'accès et sur mes appareils.",
       "ack1": "Ma clé privée reste dans le gestionnaire de mots de passe de mon appareil ou sur ma clé de sécurité. Vela ne la voit jamais.",
       "ack2": "J'ai lu et j'accepte la ",
       "ack2And": " et les ",
@@ -299,7 +299,27 @@
       "pickTitle": "Quel portefeuille ?",
       "pickBody": "{{product}} contient plusieurs portefeuilles Vela. Choisissez celui auquel vous connecter.",
       "pickUnnamed": "Portefeuille sans nom",
-      "noPasskeyHint": "Si cet appareil n'a pas de passkey Vela, essayez votre téléphone ou une clé de sécurité, ou créez un portefeuille."
+      "noPasskeyHint": "Si cet appareil n'a pas de passkey Vela, essayez votre téléphone ou une clé de sécurité, ou créez un portefeuille.",
+      "addressTitle": "Saisissez l'adresse de votre portefeuille",
+      "addressBody": "Cet appareil n'a jamais ouvert ce portefeuille. Saisissez son adresse : Vela lit ses clés sur Ethereum et vérifie que cette clé d'accès en fait partie.",
+      "addressPlaceholder": "0x…",
+      "addressContinue": "Continuer",
+      "chainUnreachableTitle": "Impossible de lire la blockchain",
+      "chainUnreachableBody": "Vela n'a pas pu lire les clés de ce portefeuille sur la blockchain. Rien n'a été enregistré. Vérifiez votre connexion et réessayez.",
+      "refused": {
+        "invalidAddressTitle": "Ce n'est pas une adresse de portefeuille",
+        "invalidAddressBody": "Une adresse de portefeuille commence par 0x suivi de 40 lettres et chiffres.",
+        "notAWalletTitle": "Pas un portefeuille Vela",
+        "notAWalletBody": "Il y a un contrat à cette adresse sur Ethereum, mais ce n'est pas un portefeuille Vela. Rien n'a été enregistré.",
+        "keysChangedTitle": "Les clés de ce portefeuille ont été modifiées hors de Vela",
+        "keysChangedBody": "Les clés qu'Ethereum détient pour ce portefeuille ne donnent plus son adresse : Vela ne peut pas confirmer quelles clés le contrôlent. Rien n'a été enregistré.",
+        "foreignOwnerTitle": "Ce portefeuille a un propriétaire pour lequel Vela ne peut pas signer",
+        "foreignOwnerBody": "L'un des propriétaires de ce portefeuille sur Ethereum n'est pas une clé d'accès : c'est une simple adresse ou un autre type de signataire. Vela n'ouvre que les portefeuilles contrôlés par des clés d'accès. Rien n'a été enregistré.",
+        "notOneOfKeysTitle": "Cette clé d'accès ne fait pas partie des clés du portefeuille",
+        "notOneOfKeysBody": "La clé d'accès utilisée ne contrôle pas le portefeuille à cette adresse. Vérifiez l'adresse ou connectez-vous avec une autre clé d'accès. Rien n'a été enregistré.",
+        "multiKeyNotActiveTitle": "Activez d'abord ce portefeuille",
+        "multiKeyNotActiveBody": "Un portefeuille à plusieurs clés doit être activé sur Ethereum (depuis un appareil qui le possède) avant de pouvoir être ajouté ici. Rien n'a été enregistré."
+      }
     },
     "storage": {
       "unreadableTitle": "Les données du portefeuille de ce navigateur sont illisibles",

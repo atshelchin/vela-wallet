@@ -1,0 +1,612 @@
+//! Spec 111 step 6 — the Ethereum activation: whether a wallet is live on
+//! Ethereum, and the one gate every path that submits a user operation asks.
+//!
+//! A wallet's configuration (its passkeys' public keys) is written nowhere but
+//! by its own first user operation on Ethereum (D3, B9): that operation's
+//! `initCode` deploys the Safe and configures every founding key, and from then
+//! on any network reads the configuration from Ethereum (B10). Until then the
+//! wallet can receive on any network and send only on Ethereum — where its
+//! first send IS the activation (B8).
+//!
+//! ```text
+//! eth_getCode(address) on chain 1 ─┬─ code   ─► Active    (cached on the account, for good)
+//!                                  ├─ empty  ─► NotActive (read again next time)
+//!                                  └─ no RPC ─► Unknown   (read again; never counts as Active)
+//!
+//! submit_gate(chain, activation):
+//!   chain 1                 ─► Allowed   (the first operation there is the activation)
+//!   other chain, Active     ─► Allowed
+//!   other chain, NotActive  ─► Refused   "Activate this wallet on Ethereum first" + the way there
+//!   other chain, Unknown    ─► Refused   "Can't confirm the wallet is active on Ethereum" + retry
+//! ```
+//!
+//! Message signatures (EIP-1271 / ERC-6492) are not transactions and are never
+//! gated: an undeployed account signs through ERC-6492's envelope.
+//!
+//! This module is pure. The machines ask for the read ([`ChainRead`]) through
+//! their own shell vocabulary, and hand the answer ([`ChainAnswer`]) back here.
+
+use serde::{Deserialize, Serialize};
+
+#[cfg(feature = "bindings")]
+use ts_rs::TS;
+
+/// The chain a wallet is activated on, and whose state is its configuration's
+/// record (D3): Ethereum mainnet.
+pub const ACTIVATION_CHAIN_ID: u32 = 1;
+
+/// EIP-1193's "Unauthorized" — the code a dApp is refused with when the wallet
+/// may not send on its chain yet (spec 111, "The gate").
+pub const GATE_DAPP_CODE: i32 = 4100;
+
+/// The corpus keys the refusals are said in. English is authoritative; every
+/// locale carries them (`activation.*`).
+pub const NOT_ACTIVE_REASON_KEY: &str = "activation.gate.notActiveReason";
+pub const NOT_ACTIVE_WAY_KEY: &str = "activation.gate.notActiveWay";
+pub const UNKNOWN_REASON_KEY: &str = "activation.gate.unknownReason";
+pub const UNKNOWN_WAY_KEY: &str = "activation.gate.unknownWay";
+
+/// What a dApp is told, in English: an EIP-1193 error message is read by the
+/// site's developer and its logs, not localised by the wallet (the same rule
+/// as every other dApp error the core words).
+pub const NOT_ACTIVE_DAPP_MESSAGE: &str = "This wallet is not active on Ethereum yet. Activate it on Ethereum first (receive ETH on Ethereum, then Activate in the wallet); until then it can send only on Ethereum.";
+pub const UNKNOWN_DAPP_MESSAGE: &str = "The wallet can't confirm it is active on Ethereum right now, so it can't send on this network. Try again in a moment.";
+
+/// Whether the wallet's Safe exists on Ethereum.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum Activation {
+    /// The Safe has code on Ethereum. Permanent: a Safe cannot be undeployed,
+    /// so this is cached on the account record and never read again.
+    Active,
+    /// Ethereum answered: no code at the address.
+    NotActive,
+    /// No RPC answered (or answered something that is not a code read). Read
+    /// again; never counts as [`Self::Active`].
+    #[default]
+    Unknown,
+}
+
+impl Activation {
+    #[must_use]
+    pub fn is_active(self) -> bool {
+        self == Self::Active
+    }
+}
+
+/// One read a machine asks its shell to make on [`ACTIVATION_CHAIN_ID`] (or,
+/// for the legacy registry, the chain named beside it) through the RPC pool.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum ChainRead {
+    /// `eth_getCode(address, "latest")`.
+    GetCode { address: String },
+    /// `eth_call({to, data}, "latest")`.
+    Call { to: String, data: String },
+}
+
+/// What the shell's read came back with — the node's `result`, verbatim; its
+/// JSON-RPC error; or nothing at all.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum ChainAnswer {
+    /// The node's `result` hex (`0x` for no code / an empty return).
+    Ok { result: String },
+    /// The node answered with a JSON-RPC error (a revert, an unknown method).
+    Error { message: String },
+    /// No endpoint answered.
+    Unreachable,
+}
+
+impl ChainAnswer {
+    /// The `result` hex, when the node answered one.
+    #[must_use]
+    pub fn result(&self) -> Option<&str> {
+        match self {
+            Self::Ok { result } => Some(result),
+            _ => None,
+        }
+    }
+}
+
+/// An `eth_getCode` answer holds contract code: not empty, not zeros.
+#[must_use]
+pub fn is_code(code: &str) -> bool {
+    let body = code.trim();
+    let body = body
+        .strip_prefix("0x")
+        .or_else(|| body.strip_prefix("0X"))
+        .unwrap_or(body);
+    body.chars().all(|c| c.is_ascii_hexdigit()) && !body.trim_start_matches('0').is_empty()
+}
+
+/// The activation from an `eth_getCode` result on chain 1 — `None` when no RPC
+/// answered. A result that is not hex is not an answer.
+#[must_use]
+pub fn activation_from_code(code: Option<&str>) -> Activation {
+    match code.map(str::trim) {
+        None => Activation::Unknown,
+        Some(code) => {
+            let body = code
+                .strip_prefix("0x")
+                .or_else(|| code.strip_prefix("0X"))
+                .unwrap_or(code);
+            if !body.chars().all(|c| c.is_ascii_hexdigit()) {
+                Activation::Unknown
+            } else if is_code(code) {
+                Activation::Active
+            } else {
+                Activation::NotActive
+            }
+        }
+    }
+}
+
+/// [`activation_from_code`] over a [`ChainAnswer`] to a `GetCode` read: a
+/// JSON-RPC error is no answer.
+#[must_use]
+pub fn activation_from_answer(answer: &ChainAnswer) -> Activation {
+    activation_from_code(answer.result())
+}
+
+/// The activation to act on: the account record's cached `Active` wins (it is
+/// permanent), otherwise what was just read.
+#[must_use]
+pub fn effective_activation(cached_active: bool, read: Activation) -> Activation {
+    if cached_active {
+        Activation::Active
+    } else {
+        read
+    }
+}
+
+/// Why a submit was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum GateRefusal {
+    /// Ethereum says the Safe has no code: activate it there first.
+    NotActive,
+    /// Ethereum could not be read: try again.
+    Unknown,
+}
+
+impl GateRefusal {
+    /// The sentence that says why (`activation.gate.*Reason`).
+    #[must_use]
+    pub const fn reason_key(self) -> &'static str {
+        match self {
+            Self::NotActive => NOT_ACTIVE_REASON_KEY,
+            Self::Unknown => UNKNOWN_REASON_KEY,
+        }
+    }
+
+    /// The sentence that says what to do (`activation.gate.*Way`).
+    #[must_use]
+    pub const fn way_forward_key(self) -> &'static str {
+        match self {
+            Self::NotActive => NOT_ACTIVE_WAY_KEY,
+            Self::Unknown => UNKNOWN_WAY_KEY,
+        }
+    }
+
+    /// Does trying again (a fresh read) make sense? Only for a read that failed:
+    /// a wallet Ethereum says is not active stays so until it is activated.
+    #[must_use]
+    pub const fn retry(self) -> bool {
+        matches!(self, Self::Unknown)
+    }
+
+    /// The EIP-1193 message a dApp is refused with ([`GATE_DAPP_CODE`]).
+    #[must_use]
+    pub const fn dapp_message(self) -> &'static str {
+        match self {
+            Self::NotActive => NOT_ACTIVE_DAPP_MESSAGE,
+            Self::Unknown => UNKNOWN_DAPP_MESSAGE,
+        }
+    }
+}
+
+/// The gate's decision for one submit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum SubmitGate {
+    Allowed,
+    Refused { refusal: GateRefusal },
+}
+
+impl SubmitGate {
+    #[must_use]
+    pub fn allowed(self) -> bool {
+        self == Self::Allowed
+    }
+
+    #[must_use]
+    pub fn refusal(self) -> Option<GateRefusal> {
+        match self {
+            Self::Allowed => None,
+            Self::Refused { refusal } => Some(refusal),
+        }
+    }
+}
+
+/// Does a submit of a user operation on `chain_id` need the activation read at
+/// all? Only off Ethereum: there everything is allowed.
+#[must_use]
+pub fn needs_activation(chain_id: u32) -> bool {
+    chain_id != ACTIVATION_CHAIN_ID
+}
+
+/// THE gate (B8): may a user operation be submitted on `chain_id` for a wallet
+/// whose activation is `activation`? Every submit path — Send, a dApp's
+/// `eth_sendTransaction` / `wallet_sendCalls` over any transport, the agent —
+/// asks this before anything is quoted or signed. Message signatures never do.
+#[must_use]
+pub fn submit_gate(chain_id: u32, activation: Activation) -> SubmitGate {
+    if !needs_activation(chain_id) {
+        return SubmitGate::Allowed;
+    }
+    match activation {
+        Activation::Active => SubmitGate::Allowed,
+        Activation::NotActive => SubmitGate::Refused {
+            refusal: GateRefusal::NotActive,
+        },
+        Activation::Unknown => SubmitGate::Refused {
+            refusal: GateRefusal::Unknown,
+        },
+    }
+}
+
+/// What a screen draws for a refused submit — the reason, the way forward,
+/// and whether to offer Try again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct GateView {
+    pub refusal: GateRefusal,
+    pub reason_key: String,
+    pub way_forward_key: String,
+    pub retry: bool,
+}
+
+impl From<GateRefusal> for GateView {
+    fn from(refusal: GateRefusal) -> Self {
+        Self {
+            refusal,
+            reason_key: refusal.reason_key().to_owned(),
+            way_forward_key: refusal.way_forward_key().to_owned(),
+            retry: refusal.retry(),
+        }
+    }
+}
+
+/// [`submit_gate`] as what a screen draws: `None` when allowed.
+#[must_use]
+pub fn gate_view(chain_id: u32, activation: Activation) -> Option<GateView> {
+    submit_gate(chain_id, activation)
+        .refusal()
+        .map(GateView::from)
+}
+
+// ---------------------------------------------------------------------------
+// Activate (spec 111, "Activate")
+// ---------------------------------------------------------------------------
+
+/// The home card shown while the wallet is not active on Ethereum: its
+/// Ethereum address, the ETH the activation's quoted fee needs, and whether
+/// Activate may be pressed (the balance covers that fee).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct ActivateCard {
+    /// The wallet's address — the same on Ethereum as everywhere.
+    pub address: String,
+    /// Always [`ACTIVATION_CHAIN_ID`].
+    pub chain_id: u32,
+    /// The activation's quoted fee, wei, decimal string; `None` until quoted.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub fee_wei: Option<String>,
+    /// The account's ETH on Ethereum, wei, decimal string; `None` until read.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub balance_wei: Option<String>,
+    /// What is still missing (`fee − balance`, wei), when the balance does not
+    /// cover the fee; `None` when it does or either is unknown.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub shortfall_wei: Option<String>,
+    /// Activate may be pressed: the fee is quoted and the balance covers it.
+    pub enabled: bool,
+}
+
+fn wei(value: Option<&str>) -> Option<u128> {
+    let value = value?.trim();
+    if value.is_empty() || !value.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok()
+}
+
+/// The home card's facts, or `None` when there is no card: the wallet is
+/// active (or its activation could not be read — the card never claims "not
+/// active" on a guess; the gate already says "can't confirm").
+#[must_use]
+pub fn activate_card(
+    activation: Activation,
+    address: &str,
+    fee_wei: Option<&str>,
+    balance_wei: Option<&str>,
+) -> Option<ActivateCard> {
+    if activation != Activation::NotActive {
+        return None;
+    }
+    let fee = wei(fee_wei);
+    let balance = wei(balance_wei);
+    let (enabled, shortfall) = match (fee, balance) {
+        (Some(fee), Some(balance)) if balance >= fee => (true, None),
+        (Some(fee), Some(balance)) => (false, Some((fee - balance).to_string())),
+        _ => (false, None),
+    };
+    Some(ActivateCard {
+        address: address.trim().to_owned(),
+        chain_id: ACTIVATION_CHAIN_ID,
+        fee_wei: fee.map(|f| f.to_string()),
+        balance_wei: balance.map(|b| b.to_string()),
+        shortfall_wei: shortfall,
+        enabled,
+    })
+}
+
+/// The activation's one call: zero value to the account itself, no data. It
+/// does nothing but carry the `initCode` that deploys and configures the Safe;
+/// sent through the ordinary send path (quoted, previewed, signed, submitted
+/// to the relay as a bundler, paid from the account's own ETH — D4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct ActivationCall {
+    pub chain_id: u32,
+    pub to: String,
+    /// `"0"`.
+    pub value_wei: String,
+    /// `"0x"`.
+    pub data: String,
+}
+
+/// [`ActivationCall`] for the account at `address`.
+#[must_use]
+pub fn activation_call(address: &str) -> ActivationCall {
+    ActivationCall {
+        chain_id: ACTIVATION_CHAIN_ID,
+        to: address.trim().to_owned(),
+        value_wei: "0".to_owned(),
+        data: "0x".to_owned(),
+    }
+}
+
+/// Is this call the activation's no-op self-call (zero value, no data, to the
+/// account itself)? The self-call guard lets exactly this through: it moves
+/// nothing and changes no owner.
+#[must_use]
+pub fn is_activation_call(account: &str, to: &str, value_wei: &str, data: &str) -> bool {
+    let zero_value = {
+        let v = value_wei.trim();
+        let v = v.strip_prefix("0x").unwrap_or(v);
+        v.is_empty() || v.chars().all(|c| c == '0')
+    };
+    let no_data = {
+        let d = data.trim();
+        d.is_empty() || d.eq_ignore_ascii_case("0x")
+    };
+    zero_value && no_data && account.trim().eq_ignore_ascii_case(to.trim())
+}
+
+// ---------------------------------------------------------------------------
+// The bindings' doors (uniffi and wasm take and give these as text)
+// ---------------------------------------------------------------------------
+
+/// An [`Activation`] from its wire name (`active` | `not_active` | `unknown`);
+/// anything else is `unknown` — never `active` on a word nobody wrote.
+#[must_use]
+pub fn activation_of_wire(name: &str) -> Activation {
+    serde_json::from_value(serde_json::Value::String(name.trim().to_owned())).unwrap_or_default()
+}
+
+/// The wire name of an [`Activation`].
+#[must_use]
+pub fn activation_wire(activation: Activation) -> String {
+    match activation {
+        Activation::Active => "active",
+        Activation::NotActive => "not_active",
+        Activation::Unknown => "unknown",
+    }
+    .to_owned()
+}
+
+/// [`submit_gate`] as JSON: `{"type":"allowed"}` |
+/// `{"type":"refused","refusal":"not_active"|"unknown"}`.
+#[must_use]
+pub fn submit_gate_json(chain_id: u32, activation: &str) -> String {
+    serde_json::to_string(&submit_gate(chain_id, activation_of_wire(activation)))
+        .unwrap_or_default()
+}
+
+/// [`gate_view`] as JSON (`{refusal, reason_key, way_forward_key, retry}`),
+/// `None` when allowed.
+#[must_use]
+pub fn gate_view_json(chain_id: u32, activation: &str) -> Option<String> {
+    gate_view(chain_id, activation_of_wire(activation))
+        .and_then(|view| serde_json::to_string(&view).ok())
+}
+
+/// [`activate_card`] as JSON (`{address, chain_id, fee_wei, balance_wei,
+/// shortfall_wei, enabled}`), `None` when there is no card.
+#[must_use]
+pub fn activate_card_json(
+    activation: &str,
+    address: &str,
+    fee_wei: Option<&str>,
+    balance_wei: Option<&str>,
+) -> Option<String> {
+    activate_card(
+        activation_of_wire(activation),
+        address,
+        fee_wei,
+        balance_wei,
+    )
+    .and_then(|card| serde_json::to_string(&card).ok())
+}
+
+/// [`activation_call`] as JSON (`{chain_id, to, value_wei, data}`).
+#[must_use]
+pub fn activation_call_json(address: &str) -> String {
+    serde_json::to_string(&activation_call(address)).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ADDR: &str = "0x762EdA60D3B68755c271D608644650278f88329F";
+
+    #[test]
+    fn code_reads() {
+        assert_eq!(activation_from_code(None), Activation::Unknown);
+        assert_eq!(activation_from_code(Some("0x")), Activation::NotActive);
+        assert_eq!(activation_from_code(Some("")), Activation::NotActive);
+        assert_eq!(activation_from_code(Some("0x0000")), Activation::NotActive);
+        assert_eq!(activation_from_code(Some("0x6080")), Activation::Active);
+        assert_eq!(activation_from_code(Some("nonsense")), Activation::Unknown);
+        assert_eq!(
+            activation_from_answer(&ChainAnswer::Error {
+                message: "boom".into()
+            }),
+            Activation::Unknown
+        );
+        assert_eq!(
+            activation_from_answer(&ChainAnswer::Unreachable),
+            Activation::Unknown
+        );
+        assert_eq!(
+            activation_from_answer(&ChainAnswer::Ok {
+                result: "0x60".into()
+            }),
+            Activation::Active
+        );
+    }
+
+    #[test]
+    fn cached_active_wins_and_unknown_never_counts() {
+        assert_eq!(
+            effective_activation(true, Activation::Unknown),
+            Activation::Active
+        );
+        assert_eq!(
+            effective_activation(false, Activation::Unknown),
+            Activation::Unknown
+        );
+        assert!(!Activation::Unknown.is_active());
+    }
+
+    #[test]
+    fn the_gate() {
+        for activation in [
+            Activation::Active,
+            Activation::NotActive,
+            Activation::Unknown,
+        ] {
+            assert_eq!(submit_gate(1, activation), SubmitGate::Allowed);
+        }
+        assert_eq!(submit_gate(8453, Activation::Active), SubmitGate::Allowed);
+        assert_eq!(
+            submit_gate(8453, Activation::NotActive),
+            SubmitGate::Refused {
+                refusal: GateRefusal::NotActive
+            }
+        );
+        assert_eq!(
+            submit_gate(100, Activation::Unknown),
+            SubmitGate::Refused {
+                refusal: GateRefusal::Unknown
+            }
+        );
+        let view =
+            gate_view(100, Activation::Unknown).unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(view.retry);
+        assert_eq!(view.reason_key, UNKNOWN_REASON_KEY);
+        let view =
+            gate_view(10, Activation::NotActive).unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(!view.retry);
+        assert_eq!(view.way_forward_key, NOT_ACTIVE_WAY_KEY);
+        assert!(gate_view(1, Activation::NotActive).is_none());
+    }
+
+    #[test]
+    fn the_card() {
+        assert!(activate_card(Activation::Active, ADDR, Some("1"), Some("2")).is_none());
+        assert!(activate_card(Activation::Unknown, ADDR, Some("1"), Some("2")).is_none());
+        let card = activate_card(Activation::NotActive, ADDR, None, Some("5"))
+            .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(!card.enabled);
+        let card = activate_card(Activation::NotActive, ADDR, Some("10"), Some("4"))
+            .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(!card.enabled);
+        assert_eq!(card.shortfall_wei.as_deref(), Some("6"));
+        let card = activate_card(Activation::NotActive, ADDR, Some("10"), Some("10"))
+            .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(card.enabled);
+        assert_eq!(card.chain_id, 1);
+    }
+
+    /// The self-call guard lets the activation's no-op call through, from a
+    /// dApp as from the send: it names no function, so it changes no owner.
+    #[test]
+    fn the_self_call_guard_lets_the_activation_through() {
+        let call = activation_call(ADDR);
+        let params = serde_json::json!([{ "to": call.to, "value": "0x0", "data": call.data }]);
+        assert!(super::super::self_call_guard::detect_self_call(
+            "eth_sendTransaction",
+            Some(&params),
+            ADDR
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn the_wire() {
+        assert_eq!(activation_of_wire("active"), Activation::Active);
+        assert_eq!(activation_of_wire("not_active"), Activation::NotActive);
+        assert_eq!(activation_of_wire("Active"), Activation::Unknown);
+        assert_eq!(activation_of_wire(""), Activation::Unknown);
+        assert_eq!(activation_wire(Activation::NotActive), "not_active");
+        assert_eq!(submit_gate_json(1, "nonsense"), r#"{"type":"allowed"}"#);
+        assert_eq!(
+            submit_gate_json(10, "nonsense"),
+            r#"{"type":"refused","refusal":"unknown"}"#
+        );
+        assert!(gate_view_json(10, "active").is_none());
+        assert_eq!(
+            activation_call_json(ADDR),
+            format!(r#"{{"chain_id":1,"to":"{ADDR}","value_wei":"0","data":"0x"}}"#)
+        );
+    }
+
+    #[test]
+    fn the_call() {
+        let call = activation_call(ADDR);
+        assert_eq!(call.chain_id, 1);
+        assert!(is_activation_call(
+            ADDR,
+            &call.to.to_lowercase(),
+            &call.value_wei,
+            &call.data
+        ));
+        assert!(!is_activation_call(ADDR, ADDR, "1", "0x"));
+        assert!(!is_activation_call(ADDR, ADDR, "0", "0x12"));
+        assert!(!is_activation_call(
+            ADDR,
+            "0x0000000000000000000000000000000000000001",
+            "0",
+            "0x"
+        ));
+    }
+}

@@ -89,7 +89,19 @@
       "discardConfirm": "Abandonner",
       "discardCancel": "Continuer",
       "velaNetwork": "Réseau Vela",
-      "velaNetworkHint": "Vela prend en charge ce réseau. L'ajouter le remet dans votre liste de réseaux, avec les réglages que vous aviez."
+      "velaNetworkHint": "Vela prend en charge ce réseau. L'ajouter le remet dans votre liste de réseaux, avec les réglages que vous aviez.",
+      "describe": {
+        "title": "Décrire le réseau",
+        "body": "Vela ne recherche pas les réseaux. Saisissez ses informations ; Vela vérifie que le RPC répond pour cet ID de chaîne et que les contrats du portefeuille y sont.",
+        "explorerOptional": "Explorateur (facultatif)",
+        "chainIdInvalid": "Saisissez l'ID de chaîne sous forme de nombre entier supérieur à 0.",
+        "nameRequired": "Saisissez le nom du réseau.",
+        "symbolRequired": "Saisissez le symbole de la monnaie du réseau (par exemple ETH).",
+        "symbolInvalid": "Un symbole de monnaie compte de 1 à 11 lettres ou chiffres.",
+        "rpcRequired": "Saisissez une URL RPC pour le réseau.",
+        "rpcInvalid": "L'URL RPC doit commencer par https:// (ou http:// vers cet appareil).",
+        "explorerInvalid": "L'URL de l'explorateur doit commencer par https:// (ou http:// vers cet appareil) ou rester vide."
+      }
     },
     "treasury": {
       "modalTitle": "Trésorerie",

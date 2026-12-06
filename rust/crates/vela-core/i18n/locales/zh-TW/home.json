@@ -872,5 +872,26 @@
     "allUnpriced": "你的代幣都無法取得價格。",
     "currencyUnavailable": "暫時無法取得 {{code}} 匯率——金額以美元顯示。",
     "networkFilterOnly": "僅顯示 {{network}}"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "請先在以太坊上啟用此錢包",
+      "notActiveWay": "它可以在任何網路上收款，但在以太坊上啟用之前只能在以太坊上傳送。請先在以太坊上收到 ETH，然後點一下「啟用」。",
+      "unknownReason": "無法確認錢包已在以太坊上啟用",
+      "unknownWay": "以太坊沒有回應，因此沒有傳送任何內容。請檢查網路連線後再試一次。"
+    },
+    "card": {
+      "title": "在以太坊上啟用",
+      "body": "你的錢包會由它在以太坊上的第一筆交易完成設定。在此之前，它可以在任何網路上收款，但只能在以太坊上傳送。",
+      "addressLabel": "你的以太坊地址",
+      "fee": "網路費用：{{amount}} ETH",
+      "feePending": "正在計算網路費用…",
+      "needEth": "再於以太坊上收到 {{amount}} ETH 即可啟用。",
+      "action": "啟用"
+    },
+    "send": {
+      "title": "啟用錢包",
+      "note": "這筆交易不會轉移任何資金。它會在以太坊上設定你的錢包，並在那裡記錄其通行金鑰的公鑰，讓其他所有網路都能讀取。"
+    }
   }
 }

@@ -154,6 +154,7 @@ fn batch_approved(id: &str, params_json: &str, opts: SignApproveOpts) -> Signer 
         now_ms: NOW,
         first_party: false,
     });
+    signer.active_on_ethereum();
     signer.dispatch(Event::ApproveTapped { opts });
     let ops = signer.resolve(Res::PreCheck { funding: None });
     assert!(
@@ -318,6 +319,7 @@ fn a_transaction_still_waits_for_its_receipt() {
         now_ms: NOW,
         first_party: false,
     });
+    signer.active_on_ethereum();
     signer.dispatch(Event::ApproveTapped {
         opts: support::reviewed_opts(),
     });

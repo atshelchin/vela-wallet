@@ -879,5 +879,26 @@
     "allUnpriced": "Non è stato possibile ottenere il prezzo di nessuno dei tuoi token.",
     "currencyUnavailable": "Al momento non è possibile caricare i tassi in {{code}}: gli importi sono in dollari USA.",
     "networkFilterOnly": "Solo {{network}}"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "Attiva prima questo wallet su Ethereum",
+      "notActiveWay": "Può ricevere su qualsiasi rete, ma invia solo su Ethereum finché non viene attivato lì. Ricevi ETH su Ethereum, poi tocca Attiva.",
+      "unknownReason": "Impossibile confermare che il wallet sia attivo su Ethereum",
+      "unknownWay": "Ethereum non ha risposto, quindi non è stato inviato nulla. Controlla la connessione e riprova."
+    },
+    "card": {
+      "title": "Attiva su Ethereum",
+      "body": "Il tuo wallet viene configurato su Ethereum dalla sua prima transazione. Fino ad allora può ricevere su qualsiasi rete, ma inviare solo su Ethereum.",
+      "addressLabel": "Il tuo indirizzo Ethereum",
+      "fee": "Commissione di rete: {{amount}} ETH",
+      "feePending": "Calcolo della commissione di rete…",
+      "needEth": "Ricevi altri {{amount}} ETH su Ethereum per attivarlo.",
+      "action": "Attiva"
+    },
+    "send": {
+      "title": "Attiva wallet",
+      "note": "Questa transazione non sposta denaro. Configura il tuo wallet su Ethereum e vi registra le chiavi pubbliche delle sue passkey, così tutte le altre reti possono leggerle."
+    }
   }
 }

@@ -8,8 +8,8 @@
 //! where they live. The registry knows the rest — each member's attestation
 //! carries the authenticator model (AAGUID) and whether the credential is
 //! synced — and the registry's metadata carries the names as the owner wrote
-//! them. So the rows come from the CONTRACT, read directly (Gnosis, then the
-//! Ethereum backup; never our index server), and fall back to what the device
+//! them. So the rows come from the CONTRACT, read directly (Gnosis, read-only —
+//! spec 111 D6; never an index server), and fall back to what the device
 //! remembers when no chain answers. A fallback row says less; it never says
 //! something else.
 //!
@@ -26,12 +26,11 @@ use alloy_dyn_abi::DynSolValue;
 use alloy_primitives::U256;
 use serde::{Deserialize, Serialize};
 
-use crate::registry_backup::{
-    call_data, decode, is_address, names, public_key_bytes, returned, unit_from, MAX_UNITS,
-    REGISTRY, SIG_GET_UNIT, SIG_GROUPS_OF_KEY, UNIT_TUPLE,
+use crate::registry_chain::{
+    self, call_data, decode, is_address, names, public_key_bytes, returned, unit_from,
+    LookupAnswer, LookupOutcome, LookupRequest, MAX_UNITS, READ_CHAINS, REGISTRY, SIG_GET_UNIT,
+    SIG_GROUPS_OF_KEY, UNIT_TUPLE,
 };
-use crate::registry_chain::{self, READ_CHAINS};
-use crate::registry_lookup::{LookupAnswer, LookupOutcome, LookupRequest};
 use crate::registry_metadata::RegistryMetadata;
 use crate::signing_venue::KeyRoute;
 use crate::{passkey, primitives};
@@ -720,23 +719,8 @@ mod tests {
     }
 
     #[test]
-    fn a_silent_gnosis_is_answered_by_the_ethereum_backup() {
-        let (done, _) = run(&[100]);
-        let KeysStep::Done {
-            source,
-            chain_id,
-            keys,
-        } = done
-        else {
-            unreachable!()
-        };
-        assert_eq!((source, chain_id), (KeysSource::Registry, Some(1)));
-        assert_eq!(keys.len(), 3);
-    }
-
-    #[test]
     fn with_no_chain_the_device_says_what_it_knows_and_vouches_for_nothing() {
-        let (done, _) = run(&[100, 1]);
+        let (done, _) = run(&[100]);
         let KeysStep::Done {
             source,
             chain_id,
@@ -750,6 +734,24 @@ mod tests {
         assert_eq!(keys[0].name, "Parallel Multi");
         assert_eq!(keys[0].synced, None);
         assert_eq!(keys[0].provider_name, "");
+    }
+
+    /// A `getUnit` answer whose metadata names another wallet.
+    fn unit_about_someone_else() -> String {
+        use alloy_primitives::{FixedBytes, U256};
+        let metadata = br#"{"version":1,"address":"0x1111111111111111111111111111111111111111","wallet_version":"safe-1.4.1","key_names":["x"],"created_at_iso":""}"#;
+        primitives::to_hex(
+            &DynSolValue::Tuple(vec![DynSolValue::Tuple(vec![
+                DynSolValue::String("getvela.app".to_owned()),
+                DynSolValue::Bytes(metadata.to_vec()),
+                DynSolValue::Bytes(vec![4; 65]),
+                DynSolValue::FixedBytes(FixedBytes::<32>::ZERO, 32),
+                DynSolValue::Uint(U256::from(1), 32),
+                DynSolValue::Uint(U256::from(1), 256),
+            ])])
+            .abi_encode_params(),
+            true,
+        )
     }
 
     #[test]
@@ -768,15 +770,17 @@ mod tests {
                         else {
                             unreachable!()
                         };
-                        let body = fixture["answers"][chain_id.to_string()][&data].as_str();
+                        // The recording holds the units this key's own wallet
+                        // needed; any other unit the walk asks about answers
+                        // as a unit about some other wallet.
+                        let body = fixture["answers"][chain_id.to_string()][&data]
+                            .as_str()
+                            .map(str::to_owned)
+                            .unwrap_or_else(unit_about_someone_else);
                         answers.push(LookupAnswer {
                             id,
-                            outcome: if body.is_some() {
-                                LookupOutcome::Ok
-                            } else {
-                                LookupOutcome::Failed
-                            },
-                            body: body.map(str::to_owned),
+                            outcome: LookupOutcome::Ok,
+                            body: Some(body),
                         });
                     }
                 }

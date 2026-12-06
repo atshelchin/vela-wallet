@@ -45,7 +45,7 @@ pub struct StorageItem {
 }
 
 /// Every row, in the order the page draws them.
-pub const ITEMS: [StorageItem; 6] = [
+pub const ITEMS: [StorageItem; 5] = [
     StorageItem {
         id: "transactions",
         group: StorageGroup::User,
@@ -83,21 +83,9 @@ pub const ITEMS: [StorageItem; 6] = [
         prefixes: &[],
     },
     StorageItem {
-        id: "rates",
-        group: StorageGroup::Cache,
-        keys: &[],
-        prefixes: &["vela.fiatRates", "vela.fxRates", "vela.fiatFeedAddrs"],
-    },
-    StorageItem {
         id: "scan",
         group: StorageGroup::Cache,
-        // The last answer to "is this wallet's record on Ethereum?", per
-        // account: what the Keys block draws while it asks again (perf-8).
-        keys: &[
-            "vela.rpc.banned",
-            "vela.recipientIdentity",
-            "vela.backupCheck",
-        ],
+        keys: &["vela.rpc.banned", "vela.recipientIdentity"],
         prefixes: &[
             "vela.tokenMeta.",
             "recipient_id:",
@@ -118,24 +106,37 @@ pub const ITEMS: [StorageItem; 6] = [
 ];
 
 /// Keys of features the wallet no longer has (spec 111): the address book's
-/// (B6) and the in-app browser's history, tabs and favourites (B7). Nothing
-/// reads or writes them now, and no row draws them; a shell deletes one when
-/// it finds it ([`is_retired_key`]), so a device that had them does not keep
-/// counting data nobody can open. The erase takes them anyway, as it takes
-/// every key of ours.
-pub const RETIRED_KEYS: [&str; 6] = [
+/// (B6), the in-app browser's history, tabs and favourites (B7), the fiat
+/// rates the retired rate service and the shells' own feed tables cached (B5:
+/// prices are Chainlink's now, `vela.chainlinkPrices`), and step 6's — the
+/// pending-upload outbox of the registry publish, and the registry backup's
+/// last check. Nothing reads or writes them now, and no row draws them; a
+/// shell deletes one when it finds it ([`is_retired_key`]), so a device that
+/// had them does not keep counting data nobody can open. The erase takes them
+/// anyway, as it takes every key of ours.
+pub const RETIRED_KEYS: [&str; 11] = [
     "vela.contacts",
     "vela.contactGroups",
     "vela.contacts.dismissed",
     "vela.browserHistory",
     "vela.explore",
     "vela.bhist",
+    "vela.fiatRates.v1",
+    "vela.fxRates.v1",
+    "vela.fiatFeedAddrs.v1",
+    "vela.pendingUploads",
+    "vela.backupCheck",
 ];
 
-/// Is this a key of a retired feature ([`RETIRED_KEYS`]), to delete on sight?
+/// Prefixes of retired stores that wrote one key per subject or version — a
+/// key under one is retired too (`vela.fiatRates.v2`, `vela.fxRates`).
+pub const RETIRED_PREFIXES: [&str; 3] = ["vela.fiatRates", "vela.fxRates", "vela.fiatFeedAddrs"];
+
+/// Is this a key of a retired feature ([`RETIRED_KEYS`], [`RETIRED_PREFIXES`]),
+/// to delete on sight?
 #[must_use]
 pub fn is_retired_key(key: &str) -> bool {
-    RETIRED_KEYS.contains(&key)
+    RETIRED_KEYS.contains(&key) || RETIRED_PREFIXES.iter().any(|p| key.starts_with(p))
 }
 
 /// Every key the app writes is under this prefix — the erase is a scan of it.
@@ -178,11 +179,10 @@ pub fn is_ours(key: &str) -> bool {
 /// Would "erase this device" delete this key? Everything of ours — found by
 /// scanning, never by a list of what to delete.
 ///
-/// The pending-upload outbox included (owner, 2026-10-28): erasing means
-/// everything. It used to be kept, so a key the registry never confirmed
-/// could still be retried; now the erase's confirmation names every wallet
-/// that has not finished syncing ([`crate::app::session::SessionView::unsynced`])
-/// and asks for an explicit confirm before it goes.
+/// Erasing means everything (owner, 2026-10-28). The erase's confirmation
+/// names every wallet this device alone can open
+/// ([`crate::app::session::SessionView::unrecoverable`], spec 111) and asks
+/// for an explicit confirm before it goes.
 #[must_use]
 pub fn is_erasable_key(key: &str) -> bool {
     is_ours(key)
@@ -236,14 +236,23 @@ mod tests {
         assert!(is_retired_key("vela.bhist"));
         assert!(is_retired_key("vela.contacts.dismissed"));
         assert!(!is_retired_key("vela.customTokens"));
-        assert_eq!(row("vela.fiatRates.v1"), Some("rates"));
-        assert_eq!(row("vela.fiatFeedAddrs.v1"), Some("rates"));
+        // Spec 111 B5: the rate caches are retired, no row draws them.
+        for key in [
+            "vela.fiatRates.v1",
+            "vela.fxRates.v1",
+            "vela.fiatFeedAddrs.v1",
+            "vela.fxRates",
+            "vela.fiatRates.v2",
+            "vela.pendingUploads",
+            "vela.backupCheck",
+        ] {
+            assert_eq!(row(key), None, "{key}");
+            assert!(is_retired_key(key), "{key}");
+        }
         assert_eq!(row("vela.tokenMeta.100:0xabc"), Some("scan"));
         assert_eq!(row("recipient_id:0xabc"), Some("scan"));
         assert_eq!(row("vela.receiveWatch.0xabc"), Some("scan"));
         assert_eq!(row("vela.trust"), Some("scan"));
-        assert_eq!(row("vela.backupCheck"), Some("scan"));
-        assert!(is_cache_key("vela.backupCheck"));
         assert_eq!(row("vela.perm.https://app.uniswap.org"), Some("dapps"));
         assert_eq!(row("vela.chain.https://app.uniswap.org"), Some("dapps"));
     }
@@ -273,8 +282,7 @@ mod tests {
         assert!(is_erasable_key("vela.perm.https://x"));
         assert!(is_erasable_key("recipient_id:0xabc"));
         assert!(is_erasable_key("vela.some-key-added-next-year"));
-        // Erasing means everything (owner, 2026-10-28) — the outbox too; the
-        // confirmation names what it would lose instead.
+        // Erasing means everything (owner, 2026-10-28) — retired keys too.
         assert!(is_erasable_key("vela.pendingUploads"));
         assert!(!is_erasable_key("theme_preference"));
     }

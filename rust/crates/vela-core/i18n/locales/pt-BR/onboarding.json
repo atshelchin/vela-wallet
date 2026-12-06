@@ -154,7 +154,7 @@
       "accountNameHint": "Este nome é armazenado junto com sua chave pública on-chain para login em vários dispositivos.",
       "accountNameLabel": "Nome da conta",
       "accountNamePlaceholder": "Carteira do dia a dia",
-      "ack0": "Minha chave pública e o nome da carteira são gravados no contrato on-chain.",
+      "ack0": "Minhas chaves públicas são gravadas na Ethereum quando eu ativo a carteira — públicas e permanentes. O nome da carteira fica só nas minhas chaves de acesso e nos meus dispositivos.",
       "ack1": "Minha chave privada fica no gerenciador de senhas do dispositivo ou na chave de segurança. A Vela nunca a vê.",
       "ack2": "Li e concordo com a ",
       "ack2And": " e os ",
@@ -299,7 +299,27 @@
       "pickTitle": "Qual carteira?",
       "pickBody": "A {{product}} guarda mais de uma carteira Vela. Escolha em qual você quer entrar.",
       "pickUnnamed": "Carteira sem nome",
-      "noPasskeyHint": "Se este dispositivo não tem uma passkey da Vela, tente pelo celular ou por uma chave de segurança, ou crie uma carteira."
+      "noPasskeyHint": "Se este dispositivo não tem uma passkey da Vela, tente pelo celular ou por uma chave de segurança, ou crie uma carteira.",
+      "addressTitle": "Digite o endereço da sua carteira",
+      "addressBody": "Este dispositivo ainda não abriu esta carteira. Digite o endereço — a Vela lê as chaves dela na Ethereum e confere se esta chave de acesso é uma delas.",
+      "addressPlaceholder": "0x…",
+      "addressContinue": "Continuar",
+      "chainUnreachableTitle": "Não foi possível ler a blockchain",
+      "chainUnreachableBody": "A Vela não conseguiu ler as chaves desta carteira na blockchain. Nada foi salvo. Verifique sua conexão e tente de novo.",
+      "refused": {
+        "invalidAddressTitle": "Isso não é um endereço de carteira",
+        "invalidAddressBody": "Um endereço de carteira começa com 0x seguido de 40 letras e números.",
+        "notAWalletTitle": "Não é uma carteira Vela",
+        "notAWalletBody": "Há um contrato neste endereço na Ethereum, mas não é uma carteira Vela. Nada foi salvo.",
+        "keysChangedTitle": "As chaves desta carteira foram alteradas fora da Vela",
+        "keysChangedBody": "As chaves que a Ethereum guarda para esta carteira não geram mais o endereço dela, então a Vela não consegue confirmar quais chaves a controlam. Nada foi salvo.",
+        "foreignOwnerTitle": "Esta carteira tem um proprietário pelo qual a Vela não pode assinar",
+        "foreignOwnerBody": "Um dos proprietários desta carteira na Ethereum não é uma chave de acesso — é um endereço comum ou outro tipo de signatário. A Vela só abre carteiras controladas por chaves de acesso. Nada foi salvo.",
+        "notOneOfKeysTitle": "Esta chave de acesso não é uma das chaves da carteira",
+        "notOneOfKeysBody": "A chave de acesso que você usou não controla a carteira deste endereço. Confira o endereço ou entre com outra chave de acesso. Nada foi salvo.",
+        "multiKeyNotActiveTitle": "Ative esta carteira primeiro",
+        "multiKeyNotActiveBody": "Uma carteira com várias chaves precisa ser ativada na Ethereum (a partir de um dispositivo que a tenha) antes de ser adicionada aqui. Nada foi salvo."
+      }
     },
     "storage": {
       "unreadableTitle": "Os dados da carteira neste navegador não podem ser lidos",

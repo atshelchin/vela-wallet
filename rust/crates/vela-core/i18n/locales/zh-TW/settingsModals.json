@@ -89,7 +89,19 @@
       "discardConfirm": "放棄",
       "discardCancel": "繼續編輯",
       "velaNetwork": "Vela 網路",
-      "velaNetworkHint": "Vela 支援此網路。新增後它會回到你的網路清單，你之前的設定都還在。"
+      "velaNetworkHint": "Vela 支援此網路。新增後它會回到你的網路清單，你之前的設定都還在。",
+      "describe": {
+        "title": "描述網路",
+        "body": "Vela 不會線上查詢網路資訊。請填寫網路詳情，Vela 會檢查該 RPC 是否對應這個鏈 ID，以及錢包所需的合約是否存在。",
+        "explorerOptional": "瀏覽器（選填）",
+        "chainIdInvalid": "請輸入大於 0 的整數鏈 ID。",
+        "nameRequired": "請輸入網路名稱。",
+        "symbolRequired": "請輸入該網路原生幣的符號（例如 ETH）。",
+        "symbolInvalid": "幣種符號為 1 到 11 個字母或數字。",
+        "rpcRequired": "請輸入該網路的 RPC 網址。",
+        "rpcInvalid": "RPC 網址必須以 https:// 開頭（指向本機時可用 http://）。",
+        "explorerInvalid": "瀏覽器網址必須以 https:// 開頭（指向本機時可用 http://），或留空。"
+      }
     },
     "treasury": {
       "modalTitle": "金庫",

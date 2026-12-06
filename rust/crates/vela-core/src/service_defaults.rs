@@ -3,7 +3,7 @@
 //!
 //! ## One source of service defaults
 //!
-//! The key index, the relay (bundler and sponsor), the bug report — each shell used to carry its own copy of these addresses
+//! The relay (bundler and gas quotes), the bug report, the signing page — each shell used to carry its own copy of these addresses
 //! (Android's `RegistryClient.DEFAULT_REGISTRY_URL`, iOS's
 //! `RegistryClient.defaultURL`, the desktop's `registry::DEFAULT_REGISTRY_URL`,
 //! the web's `DEFAULT_SERVICE_ENDPOINTS`). A copy is a second place to forget:
@@ -36,11 +36,9 @@ use serde::{Deserialize, Serialize};
 // The defaults
 // ---------------------------------------------------------------------------
 
-/// The passkey key index (p256-index v2): where a new account's keys are
-/// recorded and a returning passkey finds its wallet.
-pub const PASSKEY_INDEX_URL: &str = "https://p256-index-v2.getvela.app";
-/// The Vela relay: the ERC-4337 bundler, gas quotes and the sponsor
-/// (`/v1/sponsor`, `/v1/treasury`, `/v1/account`).
+/// The Vela relay: the ERC-4337 bundler and gas quotes (`/v1/treasury`,
+/// `/v1/account`). Spec 111 (D4): it sponsors nothing; the key index that sat
+/// beside it here (p256-index) is gone.
 pub const BUNDLER_SERVICE_URL: &str = "https://vela-relay-cf.getvela.app";
 /// The passkey model directory: answers for models the compiled catalog does
 /// not carry. Read only.
@@ -71,7 +69,6 @@ pub const REFUSED_ENGLISH: &str =
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceDefaults {
-    pub passkey_index_url: String,
     pub bundler_service_url: String,
     pub aaguid_directory_url: String,
     pub bug_report_url: String,
@@ -82,7 +79,6 @@ pub struct ServiceDefaults {
 #[must_use]
 pub fn service_defaults() -> ServiceDefaults {
     ServiceDefaults {
-        passkey_index_url: PASSKEY_INDEX_URL.to_owned(),
         bundler_service_url: BUNDLER_SERVICE_URL.to_owned(),
         aaguid_directory_url: AAGUID_DIRECTORY_URL.to_owned(),
         bug_report_url: BUG_REPORT_URL.to_owned(),
@@ -96,8 +92,7 @@ pub fn service_defaults_json() -> String {
     serde_json::to_string(&service_defaults()).unwrap_or_default()
 }
 
-const ALL_DEFAULTS: [&str; 5] = [
-    PASSKEY_INDEX_URL,
+const ALL_DEFAULTS: [&str; 4] = [
     BUNDLER_SERVICE_URL,
     AAGUID_DIRECTORY_URL,
     BUG_REPORT_URL,
@@ -537,8 +532,8 @@ mod tests {
     #[test]
     fn hosts_are_read_from_every_scheme() {
         assert_eq!(
-            url_host("https://P256-Index-V2.getvela.app./api/register").as_deref(),
-            Some("p256-index-v2.getvela.app")
+            url_host("https://Vela-Relay-CF.getvela.app./v1/account").as_deref(),
+            Some("vela-relay-cf.getvela.app")
         );
         assert_eq!(
             url_host("wss://relay.example.dev/#abc").as_deref(),
@@ -583,7 +578,7 @@ mod tests {
 
     #[test]
     fn only_a_test_builds_production_write_is_refused() {
-        let url = "https://p256-index-v2.getvela.app/api/register";
+        let url = "https://vela-relay-cf.getvela.app/rpc";
         assert!(write_verdict(true, false, "POST", url, Some("{}")).is_refused());
         assert!(!write_verdict(false, false, "POST", url, Some("{}")).is_refused());
         assert!(!write_verdict(true, true, "POST", url, Some("{}")).is_refused());

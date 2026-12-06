@@ -36,6 +36,7 @@ use crate::safe;
 use crate::types::{ClientDataKind, WebAuthnAssertion};
 use crate::webauthn;
 
+pub mod activation;
 pub mod activity_feed;
 pub mod agent_review;
 pub mod approval_guard;
@@ -268,6 +269,26 @@ pub struct Account {
         ts(as = "Option<crate::registry_resolve::Identity>", optional)
     )]
     pub identity: crate::registry_resolve::Identity,
+    /// Spec 111: the wallet's Safe has code on Ethereum — it is ACTIVE
+    /// (`activation::Activation::Active`). Permanent once true (a Safe cannot
+    /// be undeployed), so it is cached here and never read again; `false`
+    /// means "not known to be active" and is re-read. Absent on the wire
+    /// reads `false`, and `false` is not written.
+    #[cfg_attr(feature = "bindings", ts(as = "Option<bool>", optional))]
+    pub activated: bool,
+}
+
+/// Spec 111: the stored account with its activation cached — `activated`
+/// set when `activation` is `active`, the record returned unchanged
+/// otherwise (an Active account never goes back). `None` for a record this
+/// build cannot read.
+#[must_use]
+pub fn account_with_activation_json(account_json: &str, activation: &str) -> Option<String> {
+    let mut account: Account = serde_json::from_str(account_json).ok()?;
+    if activation::activation_of_wire(activation).is_active() {
+        account.activated = true;
+    }
+    serde_json::to_string(&account).ok()
 }
 
 /// §37 (review 1-7): whether an account may be received at, and what the
@@ -643,163 +664,6 @@ pub(crate) fn new_signing(page: Option<&str>) -> (String, crate::signing_venue::
     }
 }
 
-/// One draft key inside a multi-member [`PendingUpload`], founding order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct PendingUploadMember {
-    pub credential_id: String,
-    pub name: String,
-    pub public_key_hex: String,
-    pub attestation_object_hex: String,
-    #[serde(default)]
-    pub authenticator_attachment: String,
-    #[serde(default)]
-    pub transports: String,
-    /// See [`AccountKey::signer_origin`] — kept for the same older builds,
-    /// which retry an interrupted publish from this record.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signer_origin: Option<String>,
-}
-
-/// A key set that still owes the index server a successful publish. Written
-/// *before* the first upload attempt so an interrupted creation is retried on a
-/// later launch.
-///
-/// The scalar fields mirror `members[0]` (legacy single-key records have no
-/// `members` and the scalars are the whole story). A record without
-/// [`Self::publish`] must never be retried silently — replaying its publish
-/// takes one passkey prompt per member. One WITH it is retried by the session
-/// on its own (ob-2): every member's creation-time proof rides in it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct PendingUpload {
-    pub id: String,
-    pub name: String,
-    pub public_key_hex: String,
-    pub attestation_object_hex: String,
-    pub created_at_iso: String,
-    /// Browser-reported display hints captured at creation, preserved so an
-    /// interrupted publish retried on a later launch keeps them (they are not
-    /// recoverable from the attestation object).
-    #[serde(default)]
-    pub authenticator_attachment: String,
-    #[serde(default)]
-    pub transports: String,
-    /// Full founding key set. Empty ⇒ legacy single-key record.
-    #[serde(default)]
-    pub members: Vec<PendingUploadMember>,
-    /// Issue 409: the registry task a ONE-key wallet's publish was accepted
-    /// under. Present ⇒ the registry holds the registration, signed and
-    /// queued, and this record is waiting only for the landing to be
-    /// confirmed — which the session's landing watch does by reading that
-    /// task: a read, no passkey. Absent on every multi-key record (those are
-    /// entered only after the landing, and the record goes with it) and on any
-    /// record whose publish was never accepted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub task_id: Option<String>,
-    /// ob-2: the publish itself, exactly as the create flow sends it — so a
-    /// wallet whose sync failed, or whose page closed mid-sync, is published
-    /// by the session on its next try (and the next launch) with no prompt.
-    /// Absent on records written before it, which still need a sign-in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub publish: Option<PendingPublish>,
-}
-
-/// A registry publish that can be replayed later without a single prompt
-/// (ob-2): every member carries the possession proof it made at creation, and
-/// the one-time group key those proofs bind to travels with them.
-///
-/// The group key is single-purpose — it closes THIS group over its content
-/// hash and nothing else — and the record holding it goes once the group has
-/// landed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct PendingPublish {
-    pub metadata_hex: String,
-    pub members: Vec<RegistryPublishMember>,
-    pub group_seed_hex: String,
-    pub group_public_key_hex: String,
-    /// Spec 102 R3: the page the unit is filed under, as the create's own
-    /// publish names it. `None`: the app.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page: Option<String>,
-    /// Spec 110 D15: the rpId the unit is filed under when no page names it
-    /// (a wallet made in Recovery mode). `None`: as `page` says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rp_id: Option<String>,
-}
-
-impl PendingPublish {
-    /// Can it be sent with no prompt at all? Every member proven, and the
-    /// group key present.
-    #[must_use]
-    pub fn replayable(&self) -> bool {
-        !self.members.is_empty()
-            && !self.group_seed_hex.is_empty()
-            && !self.group_public_key_hex.is_empty()
-            && self.members.iter().all(|member| member.proof.is_some())
-    }
-}
-
-impl PendingUpload {
-    /// Is this record waiting ONLY for its registry landing to be confirmed —
-    /// a one-key wallet whose publish the registry already accepted? Those are
-    /// the records a read can settle (issue 409). Everything else still owes
-    /// the registry a publish, and a publish takes a passkey.
-    #[must_use]
-    pub fn awaits_landing(&self) -> Option<&str> {
-        if self.members.len() > 1 {
-            return None;
-        }
-        self.task_id.as_deref().filter(|task| !task.is_empty())
-    }
-
-    /// ob-2: the publish this record still owes, when it can be sent with no
-    /// prompt. A record waiting only on its landing has nothing to send.
-    #[must_use]
-    pub fn replayable_publish(&self) -> Option<&PendingPublish> {
-        if self.awaits_landing().is_some() {
-            return None;
-        }
-        self.publish.as_ref().filter(|publish| publish.replayable())
-    }
-
-    /// The wallet this record is for, derived from its whole founding set
-    /// (the scalar key alone for a legacy record); `None` when the keys
-    /// derive none.
-    #[must_use]
-    pub fn address(&self) -> Option<String> {
-        let keys: Vec<String> = if self.members.is_empty() {
-            vec![self.public_key_hex.clone()]
-        } else {
-            self.members
-                .iter()
-                .map(|member| member.public_key_hex.clone())
-                .collect()
-        };
-        address_from_public_key_hexes(&keys).ok()
-    }
-}
-
-/// One record of the pending-upload outbox as a reader finds it on disk
-/// (issue 409). `None` when this build cannot read it.
-///
-/// The outbox is the shells' JSON, written by every build that ever ran on
-/// the device — and by tests that seed it with whatever shape they need. One
-/// record that will not parse must cost only itself: the landing watch that
-/// reads the outbox would otherwise refuse the whole answer, and with it every
-/// record it could have settled.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct OutboxRecord(pub Option<PendingUpload>);
-
-impl<'de> Deserialize<'de> for OutboxRecord {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let raw = serde_json::Value::deserialize(d)?;
-        Ok(Self(serde_json::from_value(raw).ok()))
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Spec 048: the retired client's spelling
 //
@@ -880,6 +744,9 @@ impl<'de> Deserialize<'de> for Account {
             /// strictest one it can — never `confirmed`.
             #[serde(default)]
             identity: Option<serde_json::Value>,
+            /// Spec 111. Read loosely: anything but `true` is "not known".
+            #[serde(default)]
+            activated: Option<serde_json::Value>,
         }
         let w = Wire::deserialize(d)?;
         let identity = match w.identity {
@@ -904,6 +771,7 @@ impl<'de> Deserialize<'de> for Account {
             signing_domain: String::new(),
             signing_venue: crate::signing_venue::SigningVenue::InVela,
             identity,
+            activated: w.activated.and_then(|v| v.as_bool()).unwrap_or(false),
         };
         let stored = w
             .signing_venue
@@ -1139,6 +1007,8 @@ impl Serialize for Account {
             signed_in_with: Option<OlderBuildsCopy<'a>>,
             #[serde(skip_serializing_if = "crate::registry_resolve::Identity::is_confirmed")]
             identity: crate::registry_resolve::Identity,
+            #[serde(skip_serializing_if = "std::ops::Not::not")]
+            activated: bool,
         }
         let copy = self
             .sign_in_key
@@ -1161,145 +1031,10 @@ impl Serialize for Account {
             signing_venue: &self.signing_venue,
             signed_in_with: copy,
             identity: self.identity,
+            activated: self.activated,
         }
         .serialize(s)
     }
-}
-
-impl<'de> Deserialize<'de> for PendingUploadMember {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Wire {
-            credential_id: Option<String>,
-            #[serde(rename = "credentialId")]
-            credential_id_camel: Option<String>,
-            #[serde(default)]
-            name: String,
-            public_key_hex: Option<String>,
-            #[serde(rename = "publicKeyHex")]
-            public_key_hex_camel: Option<String>,
-            attestation_object_hex: Option<String>,
-            #[serde(rename = "attestationObjectHex")]
-            attestation_object_hex_camel: Option<String>,
-            #[serde(default)]
-            authenticator_attachment: String,
-            #[serde(default, rename = "authenticatorAttachment")]
-            authenticator_attachment_camel: String,
-            #[serde(default)]
-            transports: String,
-            #[serde(default)]
-            signer_origin: Option<String>,
-        }
-        let w = Wire::deserialize(d)?;
-        Ok(PendingUploadMember {
-            credential_id: either(w.credential_id, w.credential_id_camel, "credential_id")?,
-            name: w.name,
-            public_key_hex: either(w.public_key_hex, w.public_key_hex_camel, "public_key_hex")?,
-            attestation_object_hex: either(
-                w.attestation_object_hex,
-                w.attestation_object_hex_camel,
-                "attestation_object_hex",
-            )?,
-            authenticator_attachment: if w.authenticator_attachment.is_empty() {
-                w.authenticator_attachment_camel
-            } else {
-                w.authenticator_attachment
-            },
-            transports: w.transports,
-            signer_origin: w.signer_origin.filter(|o| !o.is_empty()),
-        })
-    }
-}
-
-impl<'de> Deserialize<'de> for PendingUpload {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Wire {
-            id: String,
-            #[serde(default)]
-            name: String,
-            public_key_hex: Option<String>,
-            #[serde(rename = "publicKeyHex")]
-            public_key_hex_camel: Option<String>,
-            attestation_object_hex: Option<String>,
-            #[serde(rename = "attestationObjectHex")]
-            attestation_object_hex_camel: Option<String>,
-            created_at_iso: Option<String>,
-            #[serde(rename = "createdAt")]
-            created_at_camel: Option<String>,
-            #[serde(default)]
-            authenticator_attachment: String,
-            #[serde(default, rename = "authenticatorAttachment")]
-            authenticator_attachment_camel: String,
-            #[serde(default)]
-            transports: String,
-            #[serde(default)]
-            members: Vec<PendingUploadMember>,
-            #[serde(default)]
-            task_id: Option<String>,
-            #[serde(default)]
-            publish: Option<PendingPublish>,
-        }
-        let w = Wire::deserialize(d)?;
-        Ok(PendingUpload {
-            id: w.id,
-            name: w.name,
-            public_key_hex: either(w.public_key_hex, w.public_key_hex_camel, "public_key_hex")?,
-            attestation_object_hex: either(
-                w.attestation_object_hex,
-                w.attestation_object_hex_camel,
-                "attestation_object_hex",
-            )?,
-            created_at_iso: either(w.created_at_iso, w.created_at_camel, "created_at_iso")?,
-            authenticator_attachment: if w.authenticator_attachment.is_empty() {
-                w.authenticator_attachment_camel
-            } else {
-                w.authenticator_attachment
-            },
-            transports: w.transports,
-            members: w.members,
-            task_id: w.task_id.filter(|task| !task.is_empty()),
-            publish: w.publish,
-        })
-    }
-}
-
-/// One member passkey to include in a possession-proven registry publish, in
-/// canonical founding order. The executor signs each with its credential.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct RegistryPublishMember {
-    pub credential_id: String,
-    /// Uncompressed P-256 point, `04‖x‖y` hex.
-    pub public_key_hex: String,
-    /// Empty, or 20 versioned attestation bytes (hex).
-    pub attestation_hex: String,
-    /// Browser-reported display hints (not signed): the
-    /// `authenticatorAttachment` token and the comma-joined transports list.
-    #[serde(default)]
-    pub authenticator_attachment: String,
-    #[serde(default)]
-    pub transports: String,
-    /// The possession proof collected AT CREATION (interleaved flow). Absent
-    /// on the login re-publish, whose executor signs the member live.
-    #[serde(default)]
-    pub proof: Option<crate::registry_proof::RegistryProof>,
-}
-
-/// One founding member of a registry group (Unit), as fetched back from the
-/// index. The mirror of [`RegistryPublishMember`] on the read side; ascending
-/// fetch order IS the canonical founding order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct RegistryUnitMember {
-    pub credential_id: String,
-    /// Uncompressed P-256 point, `04‖x‖y` hex.
-    pub public_key_hex: String,
-    /// Browser-reported display hints recorded at registration.
-    #[serde(default)]
-    pub authenticator_attachment: String,
-    #[serde(default)]
-    pub transports: String,
 }
 
 /// Where a key lives — how the person chose to mint a founding key, or which
@@ -1376,7 +1111,7 @@ pub enum StatusKey {
 }
 
 /// A question or notice for the user. One variant per existing `showAlert` call
-/// site; `RecoverOffer` is the only one whose answer changes the flow.
+/// site; `ChainUnreachable` is the only one whose answer changes the flow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -1406,17 +1141,6 @@ pub enum PromptKind {
         /// reads `false`.
         #[serde(default)]
         phone_link: bool,
-        /// ob-4: the passkey WAS made and stays on the key list, unconfirmed —
-        /// only its membership confirmation could not reach the passkey index.
-        /// The sheet says the key is kept and that its row's Confirm finishes
-        /// it, instead of the index's raw words under "Error". Omitted when
-        /// false, so a reader that predates it reads the old sheet.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        key_kept: bool,
-        /// With `key_kept`: the request never left this device (offline), so
-        /// the sheet says "check your connection" rather than blame the index.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        local: bool,
         /// Round 10 (real-device S3): the corpus key of the sentence for the
         /// platform's error, when the shell passed its facts
         /// ([`ShellResult::PasskeyFailed`]'s `error`; the rule is
@@ -1428,20 +1152,22 @@ pub enum PromptKind {
         #[cfg_attr(feature = "bindings", ts(optional))]
         words_key: Option<String>,
     },
-    /// Only on Gnosis's verdict that the passkey has no record: the rebuild
-    /// makes a ONE-key wallet, and nobody else's "no record" can rule out a
-    /// multi-key one.
-    RecoverOffer,
-    RecoverFailed,
-    /// Sign-in could not find out whether this passkey has a wallet record:
-    /// a lookup failed, or nobody but the index vouched for its answer.
-    /// Nothing was saved. Confirmable — "Try again" asks again from the
-    /// signature already made (no new passkey prompt); "Cancel" ends it.
-    /// `local`: every failed lookup never left this device, so the sheet says
-    /// "check your connection" rather than blame the registry.
-    RegistryUnreachable {
-        #[serde(default)]
-        local: bool,
+    /// Spec 111: sign-in could not read the wallet's keys from the chain
+    /// (Ethereum, or the legacy registry on Gnosis): no RPC answered. Nothing
+    /// was saved. Confirmable — "Try again" reads again, from the signature
+    /// already made when there is one (no new passkey prompt); "Cancel" ends it.
+    ChainUnreachable,
+    /// Spec 111 (B11): sign-in refused, and why — the chain and the passkey
+    /// are the proof, and one of them did not hold. Nothing was saved.
+    /// `title_key` / `body_key` are the corpus keys the sheet says it in;
+    /// `owner` names the owner a [`SignInRefusal::ForeignOwner`] is about.
+    SignInRefused {
+        refusal: SignInRefusal,
+        title_key: String,
+        body_key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        owner: Option<String>,
     },
     SignInFailed {
         detail: String,
@@ -1455,7 +1181,77 @@ pub enum PromptKind {
     },
 }
 
+/// Why an address-first sign-in was refused (spec 111, "Signing in on a new
+/// device").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum SignInRefusal {
+    /// What was entered is not an address.
+    InvalidAddress,
+    /// The address holds code that is not a Safe.
+    NotAWallet,
+    /// The Safe's keys on Ethereum no longer make its address: they were
+    /// changed outside Vela.
+    KeysChanged,
+    /// An owner of the Safe is neither the passkey signer nor one of its
+    /// per-key proxies — a key Vela cannot sign with.
+    ForeignOwner,
+    /// The passkey that signed is not one of the wallet's keys.
+    NotOneOfKeys,
+    /// No Safe on Ethereum, and the passkey's key alone does not make the
+    /// address, and the legacy registry holds no record of it: a multi-key
+    /// wallet must be activated on Ethereum (from a device that has it)
+    /// before it can be added here.
+    MultiKeyNotActive,
+}
+
+impl SignInRefusal {
+    /// The sheet's title and body corpus keys (`onboarding.login.refused.*`).
+    #[must_use]
+    pub fn keys(self) -> (&'static str, &'static str) {
+        match self {
+            Self::InvalidAddress => (
+                "onboarding.login.refused.invalidAddressTitle",
+                "onboarding.login.refused.invalidAddressBody",
+            ),
+            Self::NotAWallet => (
+                "onboarding.login.refused.notAWalletTitle",
+                "onboarding.login.refused.notAWalletBody",
+            ),
+            Self::KeysChanged => (
+                "onboarding.login.refused.keysChangedTitle",
+                "onboarding.login.refused.keysChangedBody",
+            ),
+            Self::ForeignOwner => (
+                "onboarding.login.refused.foreignOwnerTitle",
+                "onboarding.login.refused.foreignOwnerBody",
+            ),
+            Self::NotOneOfKeys => (
+                "onboarding.login.refused.notOneOfKeysTitle",
+                "onboarding.login.refused.notOneOfKeysBody",
+            ),
+            Self::MultiKeyNotActive => (
+                "onboarding.login.refused.multiKeyNotActiveTitle",
+                "onboarding.login.refused.multiKeyNotActiveBody",
+            ),
+        }
+    }
+}
+
 impl PromptKind {
+    /// Spec 111: a refused sign-in, said in the corpus's words.
+    #[must_use]
+    pub fn sign_in_refused(refusal: SignInRefusal, owner: Option<String>) -> Self {
+        let (title, body) = refusal.keys();
+        Self::SignInRefused {
+            refusal,
+            title_key: title.to_owned(),
+            body_key: body.to_owned(),
+            owner,
+        }
+    }
+
     /// A failed create, classified: the detail is the platform's (or the
     /// core's own) words, kept for the technical details.
     #[must_use]
@@ -1464,36 +1260,7 @@ impl PromptKind {
         Self::CreateFailed {
             detail,
             phone_link,
-            key_kept: false,
-            local: false,
             words_key: None,
-        }
-    }
-
-    /// ob-4: a drafted key's membership confirmation could not reach the
-    /// passkey index. The key is kept; `local` = never left this device.
-    #[must_use]
-    pub fn key_kept_unconfirmed(detail: String, local: bool) -> Self {
-        Self::CreateFailed {
-            detail,
-            phone_link: false,
-            key_kept: true,
-            local,
-            words_key: None,
-        }
-    }
-
-    /// r18-8 (§28, §32): the member challenge to the live index was refused
-    /// by this test build before it left. The key is kept; the sheet says
-    /// the test build's sentence, never the index or the network.
-    #[must_use]
-    pub fn key_kept_refused(detail: String) -> Self {
-        Self::CreateFailed {
-            detail,
-            phone_link: false,
-            key_kept: true,
-            local: false,
-            words_key: Some(crate::service_defaults::REFUSED_KEY.to_owned()),
         }
     }
 
@@ -1520,16 +1287,14 @@ impl PromptKind {
         Self::CreateFailed {
             detail,
             phone_link,
-            key_kept: false,
-            local: false,
             words_key: None,
         }
     }
 
     /// The sentence for the platform's error (round 10, real-device S3):
     /// with the shell's facts, a failed create or sign-in names the corpus
-    /// key a sheet draws instead of the platform's raw words. A kept key
-    /// (ob-4) keeps its own words; without facts nothing changes.
+    /// key a sheet draws instead of the platform's raw words; without facts
+    /// nothing changes.
     #[must_use]
     pub fn with_error_words(self, facts: Option<&passkey_error::PasskeyErrorFacts>) -> Self {
         let Some(facts) = facts else {
@@ -1538,16 +1303,10 @@ impl PromptKind {
         let key = Some(passkey_error::words_of(facts).key);
         match self {
             Self::CreateFailed {
-                detail,
-                phone_link,
-                key_kept: false,
-                local,
-                ..
+                detail, phone_link, ..
             } => Self::CreateFailed {
                 detail,
                 phone_link,
-                key_kept: false,
-                local,
                 words_key: key,
             },
             Self::SignInFailed {
@@ -1608,14 +1367,8 @@ pub(crate) fn public_key_hex_from_attestation(
     ))
 }
 
-/// The counterfactual Safe address for a public key — the wallet's identity.
-pub(crate) fn address_from_public_key_hex(public_key_hex: &str) -> Result<String, CoreError> {
-    let key = safe::parse_public_key(public_key_hex)?;
-    Ok(safe::compute_safe_address(&key.x, &key.y)?.address)
-}
-
-/// The counterfactual Safe address for a founding key set. Byte-identical to
-/// [`address_from_public_key_hex`] for a single key (the release-gated
+/// The counterfactual Safe address for a founding key set — the wallet's
+/// identity. Byte-identical to `safe::compute_safe_address` for a single key (the release-gated
 /// `compute_safe_address_multi` N=1 equivalence); `keys[0]` is the pinned
 /// shared-signer key, the rest are canonically ordered inside.
 pub(crate) fn address_from_public_key_hexes(hexes: &[String]) -> Result<String, CoreError> {
@@ -1768,6 +1521,7 @@ mod tests {
             signing_domain: crate::signing_venue::APP_DOMAIN.to_owned(),
             signing_venue: crate::signing_venue::SigningVenue::InVela,
             identity: Default::default(),
+            activated: false,
         }
     }
 

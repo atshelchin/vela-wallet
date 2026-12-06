@@ -265,20 +265,17 @@ pub fn posture(sign: &SignView, clear: &ClearSigningView, sim: Option<&SimVerdic
     let changes_unread = checked.is_some_and(super::sim_outcome::changes_unread);
     let grants_unlimited = checked.is_some_and(super::sim_outcome::grants_unlimited);
     // §41 (P2-6): a reading whose only source is a name anyone can register
-    // (the public selector database, 4byte) or a descriptor the chain-data
-    // service fetched (unsigned, unpinned: G25) describes the request; it
+    // (the public selector database, 4byte) describes the request; it
     // vouches for nothing. It lifts no call out of "… anyway" by itself: only
     // a corroborated simulation of the transaction — two independent nodes,
     // or the person's own node, saying what it does — makes the press plain.
     // A signature has no simulation to corroborate it: such a reading of one
     // is "… anyway".
     let unvouched = clear.surface == ClearSurface::ClearSign
-        && clear.result.as_ref().is_some_and(|result| {
-            matches!(
-                result.provenance,
-                ClearProvenance::SelectorDb | ClearProvenance::Fetched
-            )
-        });
+        && clear
+            .result
+            .as_ref()
+            .is_some_and(|result| result.provenance == ClearProvenance::SelectorDb);
     let corroborated = checked.is_some() && !sim_unread && !changes_unread;
     let anyway = clear.sign_anyway || sim_unread || changes_unread || (unvouched && !corroborated);
     let reading_danger = clear

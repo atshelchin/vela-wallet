@@ -1,0 +1,70 @@
+//! Spec 111 step 6 — one activation gate for every shell. The shared vectors
+//! (`tests/vectors/activation.json`) are answered here by the core's rule
+//! through the same text doors the bindings use (`activation_from_code`,
+//! `activation_submit_gate`, `activation_gate_view`, `activate_card`,
+//! `activation_call`), and by each shell through its binding of them.
+
+#![cfg(feature = "crux")]
+
+use serde_json::Value;
+use vela_core::app::activation::{
+    activate_card_json, activation_call_json, activation_from_code, activation_wire,
+    gate_view_json, submit_gate_json,
+};
+
+fn vectors() -> Value {
+    let path = format!(
+        "{}/tests/vectors/activation.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| unreachable!("{path}: {e}"));
+    serde_json::from_str(&text).unwrap_or_else(|e| unreachable!("{path}: {e}"))
+}
+
+fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
+    input[key].as_str()
+}
+
+fn parsed(answer: Option<String>) -> Value {
+    answer.map_or(Value::Null, |text| {
+        serde_json::from_str(&text).unwrap_or_else(|e| unreachable!("{text}: {e}"))
+    })
+}
+
+#[test]
+fn every_activation_vector_is_the_cores_answer() {
+    let doc = vectors();
+    let cases = doc["cases"].as_array().unwrap_or_else(|| unreachable!());
+    assert!(cases.len() >= 20, "the table shrank: {}", cases.len());
+    for case in cases {
+        let name = case["name"].as_str().unwrap_or_default();
+        let input = &case["input"];
+        let chain = || {
+            u32::try_from(
+                input["chain_id"]
+                    .as_u64()
+                    .unwrap_or_else(|| unreachable!("{name}")),
+            )
+            .unwrap_or_else(|_| unreachable!("{name}"))
+        };
+        let activation = || text(input, "activation").unwrap_or_default();
+        let got = match case["fn"].as_str().unwrap_or_default() {
+            "activation_from_code" => {
+                Value::String(activation_wire(activation_from_code(text(input, "code"))))
+            }
+            "submit_gate" => parsed(Some(submit_gate_json(chain(), activation()))),
+            "gate_view" => parsed(gate_view_json(chain(), activation())),
+            "activate_card" => parsed(activate_card_json(
+                activation(),
+                text(input, "address").unwrap_or_default(),
+                text(input, "fee_wei"),
+                text(input, "balance_wei"),
+            )),
+            "activation_call" => parsed(Some(activation_call_json(
+                text(input, "address").unwrap_or_default(),
+            ))),
+            other => panic!("{name}: unknown fn {other}"),
+        };
+        assert_eq!(got, case["expect"], "{name}");
+    }
+}

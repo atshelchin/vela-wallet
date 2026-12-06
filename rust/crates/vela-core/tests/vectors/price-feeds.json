@@ -222,13 +222,40 @@
    "expect": "DAI"
   },
   {
-   "name": "arc-native-usdc",
+   "name": "arc-testnet-usdc-is-worthless",
    "fn": "price_feed_asset",
    "input": {
     "chain_id": 5042002,
     "token_address": null
    },
-   "expect": "USDC"
+   "expect": null
+  },
+  {
+   "name": "sepolia-eth-is-worthless",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 11155111,
+    "token_address": null
+   },
+   "expect": null
+  },
+  {
+   "name": "arc-testnet-usdc-token-is-worthless",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 5042002,
+    "token_address": "0x3600000000000000000000000000000000000000"
+   },
+   "expect": null
+  },
+  {
+   "name": "usdt0-on-x-layer",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 196,
+    "token_address": "0x779ded0c9e1022225f8e0630b35a9b54be713736"
+   },
+   "expect": "USDT"
   },
   {
    "name": "mon-has-none",

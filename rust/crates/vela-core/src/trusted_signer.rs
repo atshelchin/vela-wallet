@@ -310,40 +310,6 @@ pub fn registry_rp_id(signer_origin: Option<&str>) -> Option<String> {
     Some(host)
 }
 
-/// The relying party a whole registry unit belongs to — or why the key set
-/// cannot be published at all.
-///
-/// The contract stores ONE `rpId` per unit (`Unit { rpId, … }`, and it is
-/// inside the `contentHash` the group proof signs), and each member's proof
-/// carries `sha256(rpId)` inside authenticator data its OWN authenticator
-/// produced. A key that belongs to another relying party therefore cannot
-/// produce a proof this unit will accept — not by convention, by WebAuthn.
-///
-/// So a wallet's keys must share one relying party (ruling, 2026-09-23). A set
-/// that does not is refused HERE, loudly, rather than published as a unit
-/// nobody can ever prove membership of.
-///
-/// `member_origins` is each member's `signer_origin` in founding order — a key
-/// on an authenticator this device reaches itself has none, and belongs to the
-/// wallet's own relying party.
-pub fn registry_unit_rp_id(
-    member_origins: &[Option<String>],
-    wallet_rp_id: &str,
-) -> Result<String, Vec<String>> {
-    let mut seen: Vec<String> = Vec::new();
-    for origin in member_origins {
-        let rp = registry_rp_id(origin.as_deref()).unwrap_or_else(|| wallet_rp_id.to_owned());
-        if !seen.contains(&rp) {
-            seen.push(rp);
-        }
-    }
-    match seen.len() {
-        0 => Ok(wallet_rp_id.to_owned()),
-        1 => Ok(seen.remove(0)),
-        _ => Err(seen),
-    }
-}
-
 fn host_of(authority: &str) -> String {
     let authority = authority.to_ascii_lowercase();
     if let Some(v6) = authority.strip_prefix('[') {
@@ -1188,39 +1154,5 @@ mod tests {
             Some("notgetvela.app"),
             "a lookalike is not a subdomain"
         );
-    }
-
-    /// A unit carries one relying party, and every member's proof is signed
-    /// under its own. A set that disagrees cannot be proved, so it is refused
-    /// before it is written rather than after (ruling, 2026-09-23).
-    #[test]
-    fn a_unit_takes_one_relying_party_or_none() {
-        let app = "getvela.app";
-        // Keys on authenticators this device reaches: the wallet's own.
-        assert_eq!(registry_unit_rp_id(&[None, None], app).as_deref(), Ok(app));
-        assert_eq!(registry_unit_rp_id(&[], app).as_deref(), Ok(app));
-        // The official page resolves to the same relying party, so a page key
-        // and a platform key CAN share a unit — which is what makes the
-        // shipped flow work.
-        assert_eq!(
-            registry_unit_rp_id(&[Some("https://sign.getvela.app".to_owned()), None], app)
-                .as_deref(),
-            Ok(app)
-        );
-        // A self-hosted page: the whole set is that domain's.
-        assert_eq!(
-            registry_unit_rp_id(
-                &[
-                    Some("http://localhost:8140".to_owned()),
-                    Some("http://localhost:8140/sign.html".to_owned())
-                ],
-                app
-            )
-            .as_deref(),
-            Ok("localhost")
-        );
-        // Mixed: refused, and it says which relying parties it found.
-        let mixed = registry_unit_rp_id(&[Some("http://localhost:8140".to_owned()), None], app);
-        assert_eq!(mixed, Err(vec!["localhost".to_owned(), app.to_owned()]));
     }
 }

@@ -146,7 +146,7 @@ enter address ─► read Ethereum ─┬─ code ─► getOwners ─► config
                                 │                                   └─ no: refuse ("keys changed outside Vela")   │
                                 │                                       verifies against a key in K? ─► save ─► enter
                                 │                                                       └─ no: "this passkey isn't one of the wallet's keys"
-                                └─ no code ─► assert twice ─► recover public key P
+                                └─ no code ─► assert once ─► recover candidates P
                                               ├─ derive([P]) == address ─► single-key wallet, not active yet ─► save
                                               ├─ Gnosis registry CONTRACT: a unit of P whose metadata names address,
                                               │  derive(members) == address ─► legacy wallet ─► save (read-only use of the registry)
@@ -159,6 +159,13 @@ Key order for `derive`: the shared signer's key first, then the proxies' keys in
 address, a different signer) → refuse with the reason. The wallet's name comes from the asserting passkey's
 `user.id`; other keys are named "Key 2" … as on any device that did not mint them. The local sign-in that finds an
 account already saved on this device is unchanged.
+
+**As built (2026-12-06):** the no-code branch asks for **one** assertion, not two. A P-256 signature recovers at
+most two candidate keys; the entered address pins the one whose `derive([P])` (or Gnosis unit) equals it, so the
+proof is the same with one prompt fewer. Each newly minted key is still verified once right after creation (the
+core checks the signature recovers that key under the same credential id), so a provider that reports success but
+stored nothing is caught. Signing out warns when the device holds a multi-key wallet not known to be active
+(it cannot be added on another device until activated).
 
 ### Removed with it
 `PASSKEY_INDEX_URL` and its endpoint field / agent intent field; `registry_proof`, `registry_metadata` (writing),

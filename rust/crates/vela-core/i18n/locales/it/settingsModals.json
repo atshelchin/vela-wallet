@@ -89,7 +89,19 @@
       "discardConfirm": "Scarta",
       "discardCancel": "Continua a modificare",
       "velaNetwork": "Rete Vela",
-      "velaNetworkHint": "Vela supporta questa rete. Aggiungerla la riporta nel tuo elenco di reti, con le impostazioni che avevi."
+      "velaNetworkHint": "Vela supporta questa rete. Aggiungerla la riporta nel tuo elenco di reti, con le impostazioni che avevi.",
+      "describe": {
+        "title": "Descrivi la rete",
+        "body": "Vela non cerca le reti online. Inserisci i dettagli: Vela verifica che l'RPC risponda per questo ID di catena e che i contratti del wallet siano presenti.",
+        "explorerOptional": "Explorer (facoltativo)",
+        "chainIdInvalid": "Inserisci l'ID di catena come numero intero maggiore di 0.",
+        "nameRequired": "Inserisci il nome della rete.",
+        "symbolRequired": "Inserisci il simbolo della moneta della rete (ad esempio ETH).",
+        "symbolInvalid": "Il simbolo di una moneta ha da 1 a 11 lettere o cifre.",
+        "rpcRequired": "Inserisci un URL RPC per la rete.",
+        "rpcInvalid": "L'URL RPC deve iniziare con https:// (o http:// verso questo dispositivo).",
+        "explorerInvalid": "L'URL dell'explorer deve iniziare con https:// (o http:// verso questo dispositivo) o restare vuoto."
+      }
     },
     "treasury": {
       "modalTitle": "Treasury",

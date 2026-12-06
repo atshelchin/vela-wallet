@@ -713,7 +713,7 @@ pub fn account(status: u16, body: &str) -> Result<AccountView, LinkError> {
 
 /// Spec 110 I2: the provenance of everything Elume says — fetched from a
 /// service, never authenticated. Beside clear signing's
-/// [`crate::app::clear_signing::ClearLineSource`] and like its `Fetched`, it
+/// [`crate::app::clear_signing::ClearLineSource`], it
 /// can add a warning and never lower one
 /// ([`crate::app::clear_signing::with_explained`]); unlike every source of
 /// that enum it never makes a line of the reading: it is drawn in a block of

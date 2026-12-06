@@ -35,9 +35,7 @@ use vela_core::signthis::{
 };
 use vela_core::trusted_signer::RequestInput;
 
-use crate::trusted_signer_bridge::{
-    SignerIntegrityLine, SignerRegistryDeployment, TrustedSignerInput,
-};
+use crate::trusted_signer_bridge::{SignerIntegrityLine, TrustedSignerInput};
 use crate::{inner_calls, op_of, UserOpDraft, WalletKeyRecord, WebAuthnAssertion};
 
 // ---------------------------------------------------------------------------
@@ -210,9 +208,8 @@ pub fn signthis_signature_request(
 
 /// The SignThis request for a key ceremony (`signthis::ceremony::request`):
 /// `operation_json` is the machine's operation (`register_passkey`,
-/// `authenticate_passkey`, `sign_proof`, `sign_member_proof`) as its wire
-/// JSON; `member_challenge` the registry's challenge this app fetched for a
-/// member proof; `now_ms` the shell's clock; `nonce` 8 random bytes. Always
+/// `authenticate_passkey`, `sign_proof`) as its wire JSON; `now_ms` the
+/// shell's clock; `nonce` 8 random bytes. Always
 /// for the web deployment: there is no account yet whose choice of the
 /// extension could be read. To give it by hand instead (paste, camera), a
 /// shell sets the kept request's `channel` to `"hand"`.
@@ -221,28 +218,21 @@ pub fn signthis_signature_request(
 /// [`SignThisBuildError`]: `malformed` for an operation that is not a
 /// ceremony.
 #[uniffi::export]
-#[allow(clippy::needless_pass_by_value, clippy::too_many_arguments)]
+#[allow(clippy::needless_pass_by_value)]
 pub fn signthis_ceremony_request(
     operation_json: String,
     wallet_name: String,
-    registry: String,
-    deployment: Option<SignerRegistryDeployment>,
-    member_challenge: Option<Vec<u8>>,
     now_ms: u64,
     nonce: Vec<u8>,
     id: Vec<u8>,
 ) -> Result<SignThisKept, SignThisBuildError> {
     use vela_core::signthis::ceremony::{request, CeremonyInput};
-    use vela_core::trusted_signer::ceremony::{Ceremony, RegistryDeployment};
+    use vela_core::trusted_signer::ceremony::Ceremony;
     let id = request_id(&id)?;
     let ceremony =
         Ceremony::from_json(&operation_json).ok_or_else(|| malformed("not a ceremony"))?;
     let nonce =
         <[u8; 8]>::try_from(nonce.as_slice()).map_err(|_| malformed("a nonce is 8 bytes"))?;
-    let deployment = deployment.map(|d| RegistryDeployment {
-        chain_id: d.chain_id,
-        contract: d.contract,
-    });
     let name = if wallet_name.trim().is_empty() {
         "Vela"
     } else {
@@ -252,9 +242,6 @@ pub fn signthis_ceremony_request(
         &CeremonyInput {
             ceremony: &ceremony,
             wallet_name: name,
-            registry: &registry,
-            deployment: deployment.as_ref(),
-            member_challenge: member_challenge.as_deref(),
             now_ms,
             nonce,
         },
@@ -278,9 +265,7 @@ pub fn signthis_ceremony_line_key(operation_json: String) -> Option<String> {
         Ceremony::SignProof { purpose, .. } if purpose != ProofPurpose::Verify => {
             "componentsUi.signing.signthis.ceremonySignIn"
         }
-        Ceremony::SignProof { .. } | Ceremony::SignMemberProof { .. } => {
-            "componentsUi.signing.signthis.ceremonyConfirm"
-        }
+        Ceremony::SignProof { .. } => "componentsUi.signing.signthis.ceremonyConfirm",
     };
     Some(key.to_owned())
 }
@@ -703,38 +688,6 @@ pub fn signthis_accept_create(kept: SignThisKept, answer: String) -> SignThisCer
     }
 }
 
-/// A member proof's answer, by the member's own key, over exactly the
-/// registry's challenge this app fetched (`accept_over`), as the core's
-/// `Assertion` JSON.
-#[uniffi::export]
-#[must_use]
-#[allow(clippy::needless_pass_by_value)]
-pub fn signthis_accept_member_proof(
-    kept: SignThisKept,
-    answer: String,
-    key: WalletKeyRecord,
-    member_challenge: Vec<u8>,
-) -> SignThisCeremonyOutcome {
-    let hex = |bytes: &[u8]| vela_core::primitives::to_hex(bytes, false);
-    match signthis_accept(kept, answer, vec![key], member_challenge) {
-        SignThisOutcome::Accepted {
-            credential_id_hex,
-            assertion,
-        } => SignThisCeremonyOutcome::Asserted {
-            assertion_json: serde_json::json!({
-                "credential_id": credential_id_hex,
-                "signature_der_hex": hex(&assertion.signature_der),
-                "authenticator_data_hex": hex(&assertion.authenticator_data),
-                "client_data_json_hex": hex(&assertion.client_data_json),
-                "user_id_hex": serde_json::Value::Null,
-                "authenticator_attachment": "",
-            })
-            .to_string(),
-        },
-        SignThisOutcome::Refused { refusal } => SignThisCeremonyOutcome::Refused { refusal },
-    }
-}
-
 // ---------------------------------------------------------------------------
 // The route
 // ---------------------------------------------------------------------------
@@ -981,9 +934,6 @@ mod tests {
         let kept = signthis_ceremony_request(
             operation.to_string(),
             String::new(),
-            String::new(),
-            None,
-            None,
             1_800_000_000_000,
             vec![1; 8],
             vec![0x51; 16],

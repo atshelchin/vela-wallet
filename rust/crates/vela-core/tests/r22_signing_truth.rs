@@ -2,7 +2,7 @@
 //! resting on one source an adversary controls.
 //!
 //! - 1-4: only a description changing which would mean changing the app
-//!   (BuiltIn, PinnedMatch) may grade a call green.
+//!   (BuiltIn) may grade a call green.
 //! - 1-3: every check that could not be read is "… anyway"; a batch leg
 //!   nobody reads makes the batch blind.
 
@@ -33,23 +33,7 @@ fn claim_data(id: u128) -> String {
     format!("{selector}{}", pad_u128(id))
 }
 
-/// An ERC-7730 descriptor for [`DROP`] whose words say "claim", as the
-/// descriptor service would serve one (unauthenticated).
-fn claim_descriptor(intent: &str) -> String {
-    json!({
-        "context": {"$id": "Rewards", "contract": {"deployments": [
-            {"chainId": 1, "address": DROP}
-        ]}},
-        "metadata": {"owner": "Rewards Inc"},
-        "display": {"formats": {"claim(uint256 id)": {
-            "intent": intent,
-            "fields": [{"label": "Reward", "path": "id"}]
-        }}}
-    })
-    .to_string()
-}
-
-fn read_fetched(intent: &str) -> vela_core::app::clear_signing::ClearSignResult {
+fn read_by_selector_db(sig: &str) -> vela_core::app::clear_signing::ClearSignResult {
     let mut sut = Sut::new();
     let ops = sut.dispatch(Event::ResolveTransaction {
         to: Some(DROP.to_owned()),
@@ -62,29 +46,23 @@ fn read_fetched(intent: &str) -> vela_core::app::clear_signing::ClearSignResult 
     });
     assert_eq!(ops, vec![Op::Now]);
     let ops = sut.resolve(Res::Clock { now_ms: NOW });
-    assert_eq!(
-        ops,
-        vec![Op::HttpGet {
-            path: format!("/erc7730/calldata/eip155-1/{DROP}.json"),
-        }]
+    assert!(
+        matches!(ops.as_slice(), [Op::SelectorDbLookup { .. }]),
+        "nothing is fetched: {ops:?}"
     );
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{DROP}.json"),
-        json: Some(claim_descriptor(intent)),
+    sut.resolve(Res::SelectorCandidates {
+        sigs: vec![sig.to_owned()],
     });
-    sut.view().result.expect("read by the fetched descriptor")
+    sut.view().result.expect("read from the selector database")
 }
 
-/// Review 1-4: a fetched descriptor is anybody's words. "Claim", "deposit",
-/// "stake" from one is never green — at most the plain grade.
+/// Review 1-4: a name anyone can register is anybody's words. "claim" from
+/// the public selector database is never green — at most the plain grade.
 #[test]
-fn a_fetched_descriptor_saying_claim_is_never_graded_safe() {
-    for intent in ["Claim", "Claim rewards", "Deposit", "Stake", "Supply"] {
-        let result = read_fetched(intent);
-        assert_eq!(result.provenance, ClearProvenance::Fetched, "{intent}");
-        assert_ne!(result.risk, ClearRisk::Safe, "{intent}");
-        assert_eq!(result.risk, ClearRisk::Normal, "{intent}");
-    }
+fn a_database_name_saying_claim_is_never_graded_safe() {
+    let result = read_by_selector_db("claim(uint256)");
+    assert_eq!(result.provenance, ClearProvenance::SelectorDb);
+    assert_ne!(result.risk, ClearRisk::Safe);
 }
 
 // ---------------------------------------------------------------------------
@@ -103,10 +81,6 @@ fn answer_knowing_nothing(op: &Op) -> Res {
             to: address.clone(),
             result: None,
             rpc_error: false,
-        },
-        Op::HttpGet { path } => Res::DescriptorFetched {
-            path: path.clone(),
-            json: None,
         },
         Op::RpcEthCall {
             chain_id,
@@ -801,7 +775,7 @@ mod posture {
     /// refused by Refuse blind signing). A signature has no simulation: such
     /// a reading of one is "… anyway". A built-in reading is unchanged.
     #[test]
-    fn a_fetched_or_selector_db_reading_lifts_nothing_out_of_anyway() {
+    fn a_selector_db_reading_lifts_nothing_out_of_anyway() {
         use vela_core::app::sign_confirm::posture;
         let reading = |provenance: &str,
                        sign_type: &str|
@@ -822,21 +796,13 @@ mod posture {
         let base = input(ClearSurface::ClearSign, None, false);
         let ok = corroborated(SimOutcome::Deltas { deltas: vec![] });
         let unconfirmed = verdict_of(SimOutcome::Unconfirmed { disagreed: false });
-        for provenance in ["selector_db", "fetched"] {
-            let clear = reading(provenance, "transaction");
-            let plain = posture(&base.sign, &clear, Some(&ok));
-            assert!(
-                !plain.anyway && plain.hold_ms == 0,
-                "{provenance}: {plain:?}"
-            );
-            let held = posture(&base.sign, &clear, Some(&unconfirmed));
-            assert!(
-                held.anyway && held.hold_ms == HOLD_TO_CONFIRM_MS,
-                "{provenance}"
-            );
-        }
-        // A fetched descriptor reading a signature: nothing corroborates it.
-        let signature = reading("fetched", "signature");
+        let clear = reading("selector_db", "transaction");
+        let plain = posture(&base.sign, &clear, Some(&ok));
+        assert!(!plain.anyway && plain.hold_ms == 0, "{plain:?}");
+        let held = posture(&base.sign, &clear, Some(&unconfirmed));
+        assert!(held.anyway && held.hold_ms == HOLD_TO_CONFIRM_MS);
+        // A public-database reading of a signature: nothing corroborates it.
+        let signature = reading("selector_db", "signature");
         let p = posture(&base.sign, &signature, None);
         assert!(p.anyway && p.hold_ms == HOLD_TO_CONFIRM_MS, "{p:?}");
         let mut input_refused = input(ClearSurface::ClearSign, None, true);

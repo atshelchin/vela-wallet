@@ -3,7 +3,6 @@
   "refusedKey": "common.testBuild.productionWriteRefused",
   "optInName": "VELA_ALLOW_PRODUCTION_WRITES",
   "defaults": {
-    "passkeyIndexUrl": "https://p256-index-v2.getvela.app",
     "bundlerServiceUrl": "https://vela-relay-cf.getvela.app",
     "aaguidDirectoryUrl": "https://aaguid-explorer.awesometools.dev",
     "bugReportUrl": "https://getvela.app/api/bug-report",

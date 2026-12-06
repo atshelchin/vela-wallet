@@ -359,6 +359,27 @@
   "addedTestnet": "{{name}} è stata aggiunta allo spazio testnet.",
   "addedMainnet": "{{name}} è stata aggiunta allo spazio mainnet."
  },
+ "activation": {
+  "gate": {
+   "notActiveReason": "Attiva prima questo wallet su Ethereum",
+   "notActiveWay": "Può ricevere su qualsiasi rete, ma invia solo su Ethereum finché non viene attivato lì. Ricevi ETH su Ethereum, poi tocca Attiva.",
+   "unknownReason": "Impossibile confermare che il wallet sia attivo su Ethereum",
+   "unknownWay": "Ethereum non ha risposto, quindi non è stato inviato nulla. Controlla la connessione e riprova."
+  },
+  "card": {
+   "title": "Attiva su Ethereum",
+   "body": "Il tuo wallet viene configurato su Ethereum dalla sua prima transazione. Fino ad allora può ricevere su qualsiasi rete, ma inviare solo su Ethereum.",
+   "addressLabel": "Il tuo indirizzo Ethereum",
+   "fee": "Commissione di rete: {{amount}} ETH",
+   "feePending": "Calcolo della commissione di rete…",
+   "needEth": "Ricevi altri {{amount}} ETH su Ethereum per attivarlo.",
+   "action": "Attiva"
+  },
+  "send": {
+   "title": "Attiva wallet",
+   "note": "Questa transazione non sposta denaro. Configura il tuo wallet su Ethereum e vi registra le chiavi pubbliche delle sue passkey, così tutte le altre reti possono leggerle."
+  }
+ },
  "send": {
   "filterStable": "Stablecoin",
   "filterGas": "Gas",
@@ -925,7 +946,7 @@
    "accountNameHint": "Questo nome viene memorizzato on-chain insieme alla tua chiave pubblica per l'accesso da più dispositivi.",
    "accountNameLabel": "Nome dell'account",
    "accountNamePlaceholder": "Wallet quotidiano",
-   "ack0": "La mia chiave pubblica e il nome del portafoglio vengono scritti nel contratto on-chain.",
+   "ack0": "Le mie chiavi pubbliche vengono scritte su Ethereum quando attivo il wallet: pubbliche e permanenti. Il nome del wallet resta nelle mie passkey e sui miei dispositivi.",
    "ack1": "La mia chiave privata resta nel gestore di password del dispositivo o nella chiave di sicurezza. Vela non la vede mai.",
    "ack2": "Ho letto e accetto la ",
    "ack2And": " e i ",
@@ -1070,7 +1091,27 @@
    "pickTitle": "Quale portafoglio?",
    "pickBody": "{{product}} contiene più di un portafoglio Vela. Scegli quello in cui accedere.",
    "pickUnnamed": "Portafoglio senza nome",
-   "noPasskeyHint": "Se questo dispositivo non ha una passkey di Vela, prova con il telefono o una chiave di sicurezza, oppure crea un wallet."
+   "noPasskeyHint": "Se questo dispositivo non ha una passkey di Vela, prova con il telefono o una chiave di sicurezza, oppure crea un wallet.",
+   "addressTitle": "Inserisci l'indirizzo del wallet",
+   "addressBody": "Questo dispositivo non ha mai aperto questo wallet. Inserisci il suo indirizzo: Vela legge le sue chiavi da Ethereum e verifica che questa passkey sia una di esse.",
+   "addressPlaceholder": "0x…",
+   "addressContinue": "Continua",
+   "chainUnreachableTitle": "Impossibile leggere la blockchain",
+   "chainUnreachableBody": "Vela non è riuscita a leggere le chiavi di questo wallet dalla blockchain. Non è stato salvato nulla. Controlla la connessione e riprova.",
+   "refused": {
+    "invalidAddressTitle": "Questo non è un indirizzo di wallet",
+    "invalidAddressBody": "Un indirizzo di wallet inizia con 0x seguito da 40 lettere e cifre.",
+    "notAWalletTitle": "Non è un wallet Vela",
+    "notAWalletBody": "A questo indirizzo su Ethereum c'è un contratto, ma non è un wallet Vela. Non è stato salvato nulla.",
+    "keysChangedTitle": "Le chiavi di questo wallet sono state modificate fuori da Vela",
+    "keysChangedBody": "Le chiavi che Ethereum registra per questo wallet non generano più il suo indirizzo, quindi Vela non può confermare quali chiavi lo controllano. Non è stato salvato nulla.",
+    "foreignOwnerTitle": "Questo wallet ha un proprietario per cui Vela non può firmare",
+    "foreignOwnerBody": "Uno dei proprietari di questo wallet su Ethereum non è una passkey: è un indirizzo semplice o un altro tipo di firmatario. Vela apre solo wallet controllati da passkey. Non è stato salvato nulla.",
+    "notOneOfKeysTitle": "Questa passkey non è una delle chiavi del wallet",
+    "notOneOfKeysBody": "La passkey usata non controlla il wallet a questo indirizzo. Controlla l'indirizzo o accedi con un'altra passkey. Non è stato salvato nulla.",
+    "multiKeyNotActiveTitle": "Attiva prima questo wallet",
+    "multiKeyNotActiveBody": "Un wallet con più chiavi deve essere attivato su Ethereum (da un dispositivo che lo ha) prima di poterlo aggiungere qui. Non è stato salvato nulla."
+   }
   },
   "storage": {
    "unreadableTitle": "I dati del wallet in questo browser non sono leggibili",
@@ -2253,7 +2294,19 @@
    "discardConfirm": "Scarta",
    "discardCancel": "Continua a modificare",
    "velaNetwork": "Rete Vela",
-   "velaNetworkHint": "Vela supporta questa rete. Aggiungerla la riporta nel tuo elenco di reti, con le impostazioni che avevi."
+   "velaNetworkHint": "Vela supporta questa rete. Aggiungerla la riporta nel tuo elenco di reti, con le impostazioni che avevi.",
+   "describe": {
+    "title": "Descrivi la rete",
+    "body": "Vela non cerca le reti online. Inserisci i dettagli: Vela verifica che l'RPC risponda per questo ID di catena e che i contratti del wallet siano presenti.",
+    "explorerOptional": "Explorer (facoltativo)",
+    "chainIdInvalid": "Inserisci l'ID di catena come numero intero maggiore di 0.",
+    "nameRequired": "Inserisci il nome della rete.",
+    "symbolRequired": "Inserisci il simbolo della moneta della rete (ad esempio ETH).",
+    "symbolInvalid": "Il simbolo di una moneta ha da 1 a 11 lettere o cifre.",
+    "rpcRequired": "Inserisci un URL RPC per la rete.",
+    "rpcInvalid": "L'URL RPC deve iniziare con https:// (o http:// verso questo dispositivo).",
+    "explorerInvalid": "L'URL dell'explorer deve iniziare con https:// (o http:// verso questo dispositivo) o restare vuoto."
+   }
   },
   "treasury": {
    "modalTitle": "Treasury",

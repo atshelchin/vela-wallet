@@ -555,22 +555,6 @@ pub fn passkey_provider_png(
     )?)
 }
 
-/// Sign-in's first question through the three layers — index, Gnosis,
-/// Ethereum. See `vela_core::registry_resolve`.
-#[uniffi::export]
-#[must_use]
-pub fn registry_resolve_key_step(public_key_hex: String, answers_json: String) -> String {
-    vela_core::registry_resolve::key_step_json(&public_key_hex, &answers_json)
-}
-
-/// Sign-in's second question, with an index answer PROVED against the chain.
-/// `source` is the token the key step returned.
-#[uniffi::export]
-#[must_use]
-pub fn registry_resolve_unit_step(unit_id: u32, source: String, answers_json: String) -> String {
-    vela_core::registry_resolve::unit_step_json(u64::from(unit_id), &source, &answers_json)
-}
-
 /// §37 (review 1-7): re-check an unconfirmed account on the chain alone.
 /// See `vela_core::registry_resolve::confirm_step`.
 #[uniffi::export]
@@ -895,34 +879,60 @@ pub fn wallet_keys_step(
     )
 }
 
-/// **Signing in when the index is gone** (spec 062): the registry contract's
-/// side of the index's two read questions, answered in the index's own JSON
-/// shapes so a shell's existing parsing runs unchanged. `…Plan` = the chains to
-/// try (in order) and the two `eth_call`s to make on one of them; the matching
-/// function turns the two raw results into the body, or nothing when that
-/// chain did not really answer (the shell then tries the next). Unit ids are
-/// per deployment: ask about a key's units on the chain that listed them.
+/// **A wallet's key set, read from Ethereum** (spec 111 B10,
+/// `vela_core::safe_config::key_set_step`): the next read (`eth_getCode`,
+/// `getOwners()`, each owner's `getConfiguration`) on chain 1 through the RPC
+/// pool, or the verdict — `{type:"done", outcome}` with `outcome` one of
+/// `{type:"keys", keys}` (verified: they derive `address`; the shared
+/// signer's key first), `{type:"not_deployed"}`, `{type:"unreadable"}` or
+/// `{type:"refused", reason: "not_a_safe"|"foreign_owner"|"keys_changed",
+/// owner?}`. `answers_json` is the transcript (`LookupAnswer[]`; a node's
+/// JSON-RPC error is `outcome: "not_found"`, no answer `"failed"`). Every
+/// network but Ethereum builds its `initCode` from these keys.
 #[uniffi::export]
-pub fn registry_chain_key_plan(public_key_hex: String) -> Option<String> {
-    vela_core::registry_chain::key_status_plan_json(&public_key_hex)
+#[must_use]
+pub fn key_set_step(address: String, answers_json: String) -> String {
+    vela_core::safe_config::key_set_step_json(&address, &answers_json)
 }
 
-/// See [`registry_chain_key_plan`].
+/// Spec 111 B3: what a described network still lacks, field by field
+/// (`network_admin::describe_issues`), as JSON `[{field, key}]` — `field` one
+/// of `chain_id`, `name`, `native_symbol`, `rpc_url`, `explorer_url`; `key`
+/// the corpus key of the field's error. Empty: `ChainDescribed` may be sent.
 #[uniffi::export]
-pub fn registry_chain_key_status(has_entry_hex: String, groups_hex: String) -> Option<String> {
-    vela_core::registry_chain::key_status_json(&has_entry_hex, &groups_hex)
+#[must_use]
+pub fn network_describe_issues(
+    chain_id: String,
+    name: String,
+    native_symbol: String,
+    rpc_url: String,
+    explorer_url: String,
+) -> String {
+    vela_core::app::network_admin::describe_issues_json(
+        &chain_id,
+        &name,
+        &native_symbol,
+        &rpc_url,
+        &explorer_url,
+    )
 }
 
-/// See [`registry_chain_key_plan`].
+/// The describe-a-network form's corpus keys (`network_admin::
+/// describe_form_json`): `{title_key, body_key, submit_key, labels:
+/// [{field, key}]}`.
 #[uniffi::export]
-pub fn registry_chain_unit_plan(unit_id: u32) -> Option<String> {
-    vela_core::registry_chain::unit_plan_json(u64::from(unit_id))
+#[must_use]
+pub fn network_describe_form() -> String {
+    vela_core::app::network_admin::describe_form_json()
 }
 
-/// See [`registry_chain_key_plan`].
+/// Spec 111: the stored account with its activation cached — `activated: true`
+/// when `activation` is `active`, unchanged otherwise. `None` for a record
+/// this build cannot read.
 #[uniffi::export]
-pub fn registry_chain_unit(unit_id: u32, unit_hex: String, members_hex: String) -> Option<String> {
-    vela_core::registry_chain::unit_json(u64::from(unit_id), &unit_hex, &members_hex)
+#[must_use]
+pub fn account_with_activation(account_json: String, activation: String) -> Option<String> {
+    vela_core::app::account_with_activation_json(&account_json, &activation)
 }
 
 /// The curated public RPCs of a built-in network, in order — the RPC pool's
@@ -992,6 +1002,69 @@ pub fn display_rate_from_round_data(code: String, result_hex: String, now: u64) 
     vela_core::app::price_feeds::display_rate_from_round_data(&code, &result_hex, now)
 }
 
+// ---------------------------------------------------------------------------
+// Spec 111 step 6 — the Ethereum activation and its gate (`app::activation`)
+// ---------------------------------------------------------------------------
+
+/// The activation from an `eth_getCode(address)` answer on chain 1 — `None`
+/// when no RPC answered: `"active"` | `"not_active"` | `"unknown"`. An
+/// `active` one is the shell's to cache on the account record (it is
+/// permanent); the others are read again.
+#[uniffi::export]
+#[must_use]
+pub fn activation_from_code(code: Option<String>) -> String {
+    use vela_core::app::activation;
+    activation::activation_wire(activation::activation_from_code(code.as_deref()))
+}
+
+/// THE gate (spec 111 B8): may a user operation be submitted on `chain_id`
+/// for a wallet whose activation is `activation` (its wire name; anything
+/// else is `unknown`)? `{"type":"allowed"}` |
+/// `{"type":"refused","refusal":"not_active"|"unknown"}`. Chain 1 is always
+/// allowed. Message signatures are never gated.
+#[uniffi::export]
+#[must_use]
+pub fn activation_submit_gate(chain_id: u32, activation: String) -> String {
+    vela_core::app::activation::submit_gate_json(chain_id, &activation)
+}
+
+/// What a screen draws for a refused submit — `{refusal, reason_key,
+/// way_forward_key, retry}` — or `None` when the submit is allowed.
+#[uniffi::export]
+#[must_use]
+pub fn activation_gate_view(chain_id: u32, activation: String) -> Option<String> {
+    vela_core::app::activation::gate_view_json(chain_id, &activation)
+}
+
+/// The home card while the wallet is not active on Ethereum — `{address,
+/// chain_id, fee_wei, balance_wei, shortfall_wei, enabled}` (wei as decimal
+/// strings; `enabled` once the ETH balance covers the activation's quoted
+/// fee) — or `None` (active, or not known: no card on a guess).
+#[uniffi::export]
+#[must_use]
+pub fn activate_card(
+    activation: String,
+    address: String,
+    fee_wei: Option<String>,
+    balance_wei: Option<String>,
+) -> Option<String> {
+    vela_core::app::activation::activate_card_json(
+        &activation,
+        &address,
+        fee_wei.as_deref(),
+        balance_wei.as_deref(),
+    )
+}
+
+/// The activation's one call — `{chain_id: 1, to: address, value_wei: "0",
+/// data: "0x"}`. Activate opens the send with `SendOpenParams.activate`,
+/// which drafts exactly this; shells need this only to show or check it.
+#[uniffi::export]
+#[must_use]
+pub fn activation_call(address: String) -> String {
+    vela_core::app::activation::activation_call_json(&address)
+}
+
 /// The core's built-in public RPCs of a network, in order — the RPC pool's
 /// `builtin` tier, below the curated `public` one (`app::chain_rpcs`, spec
 /// 111 B3: the chain index the shells fetched for this tier is gone). Empty
@@ -1045,41 +1118,6 @@ pub fn cut_token_amount(plain: String) -> String {
 #[uniffi::export]
 pub fn dapp_origin_lock(origin: String) -> String {
     snake_name(&vela_core::app::dapp_permissions::origin_lock(&origin))
-}
-
-/// **Backing the founding record up to Ethereum — the next step of the walk**
-/// (spec 062). Server-free: every request is an `eth_call` against the
-/// registry contract, on Gnosis (where the record lives) or Ethereum (where
-/// the backup goes). `answers_json` is the transcript (`LookupAnswer[]`, the
-/// same shape `registryNameStep` uses); the return is a `BackupStep` as JSON —
-/// requests to perform, or the verdict and, when the wallet is not backed up,
-/// the one call that would do it. No passkey is involved at any point.
-#[uniffi::export]
-pub fn registry_backup_step(
-    address: String,
-    founding_public_key_hex: String,
-    answers_json: String,
-    target_chain: Option<u32>,
-) -> String {
-    vela_core::registry_backup::step_json(
-        &address,
-        &founding_public_key_hex,
-        target_chain,
-        &answers_json,
-    )
-}
-
-/// **The registered name behind an address — the next step of the lookup.**
-///
-/// The v2 passkey index cannot be asked about an address, so the name is
-/// reached through the chain (`vela_core::registry_lookup`). `answers_json` is
-/// the transcript so far (`LookupAnswer[]`); the return is a `LookupStep` as
-/// JSON: requests to perform (an `eth_call`, a GET against the configured
-/// index), or the verdict and how long it may be remembered. The shell owns
-/// the transport; every rule is the core's.
-#[uniffi::export]
-pub fn registry_name_step(address: String, answers_json: String) -> String {
-    vela_core::registry_lookup::step_json(&address, &answers_json)
 }
 
 /// **Does this name actually belong to this address — the next step of the
@@ -1552,129 +1590,6 @@ pub fn amount_text_caret(raw: String, clean: String, caret: u32) -> u32 {
     u32::try_from(at).unwrap_or(u32::MAX)
 }
 
-// -- registry proofs (spec 019) -----------------------------------------------
-//
-// Returned as JSON strings rather than as uniffi records, deliberately. Both
-// consumers of these values want JSON and want it in the SAME shape: the core
-// takes the member proof back as part of a `member_proof_signed` shell result,
-// and the registry's HTTP API takes it as a camelCase request body. A mirror
-// record would mean two more FFI types on both platforms and a hand-written
-// re-serialization on each — three ways for the field names to drift apart on
-// the one payload where a wrong name means the server rejects a wallet the
-// person has already minted every key for.
-
-/// The uncompressed public key (`04‖x‖y` hex) of the one-time group key a
-/// 32-byte `seed_hex` derives. Needed before the group's challenge can be
-/// requested, because the contract binds the challenge to this key.
-#[uniffi::export]
-pub fn registry_group_public_key_from_seed(seed_hex: String) -> Result<String, CoreError> {
-    Ok(vela_core::registry_proof::group_public_key_from_seed(
-        &seed_hex,
-    )?)
-}
-
-/// The group's closing proof, as `{"groupPublicKey": …, "proof": { … }}`.
-#[uniffi::export]
-pub fn registry_build_group_proof(
-    seed_hex: String,
-    rp_id: String,
-    challenge_hex: String,
-) -> Result<String, CoreError> {
-    let proof = vela_core::registry_proof::build_group_proof(&seed_hex, &rp_id, &challenge_hex)?;
-    serde_json::to_string(&proof)
-        .map_err(|error| CoreError::Internal(format!("could not serialize group proof: {error}")))
-}
-
-/// One member's possession proof, as the registry's camelCase object.
-#[uniffi::export]
-pub fn registry_build_member_proof(
-    authenticator_data_hex: String,
-    client_data_json_hex: String,
-    signature_der_hex: String,
-) -> Result<String, CoreError> {
-    let proof = vela_core::registry_proof::build_member_proof(
-        &authenticator_data_hex,
-        &client_data_json_hex,
-        &signature_der_hex,
-    )?;
-    serde_json::to_string(&proof)
-        .map_err(|error| CoreError::Internal(format!("could not serialize member proof: {error}")))
-}
-
-// ---------------------------------------------------------------------------
-// Native-coin pricing (spec 041)
-// ---------------------------------------------------------------------------
-//
-// These two are RULES, and they were reachable from the web (`vela-core-wasm`)
-// but not from Swift or Kotlin — so each native client was one convenient
-// afternoon away from writing its own price ladder, and two wallets would have
-// disagreed about what a coin is worth. The desktop handover asked for exactly
-// this promotion rather than a third copy.
-//
-// The shell still owns the multicall and the decoding; what crosses here is the
-// judgement: which quote is deepest, and which source to believe.
-
-/// One stable quote token's successful multicall outputs.
-#[derive(uniffi::Record)]
-pub struct NativeQuoteGroup {
-    /// Quote outputs in THIS stable's base units, as decimal strings. Failed
-    /// calls are simply absent — the shell drops them, it does not zero them.
-    pub amounts_out: Vec<String>,
-    /// This stable's `decimals()` read; `None` = the read failed (the core
-    /// defaults it, and that default is its business).
-    pub quote_decimals: Option<u32>,
-}
-
-/// The chosen price and where it came from.
-#[derive(uniffi::Record)]
-pub struct NativePriceChoice {
-    /// `None` = nothing could price this coin. **Not zero, and not one.**
-    pub price: Option<f64>,
-    /// `dex` | `chainlink_sanity` | `chainlink_local` | `chainlink_eth` | `none`.
-    pub source: String,
-}
-
-/// The deepest pool across every stable quote.
-#[uniffi::export]
-pub fn best_native_dex_price(groups: Vec<NativeQuoteGroup>) -> Option<f64> {
-    let groups: Vec<vela_core::app::balance_dashboard::NativeQuoteGroup> = groups
-        .into_iter()
-        .map(
-            |group| vela_core::app::balance_dashboard::NativeQuoteGroup {
-                amounts_out: group.amounts_out,
-                quote_decimals: group.quote_decimals,
-            },
-        )
-        .collect();
-    vela_core::app::balance_dashboard::best_native_dex_price(&groups)
-}
-
-/// The first usable price across quote groups — the CUSTOM-token rule.
-///
-/// Deliberately not [`best_native_dex_price`]: that one takes the deepest pool
-/// across every stable, because a near-empty pool would otherwise price a
-/// chain's own coin. This one walks the stables in the shell's preference order
-/// and takes the first that answers, because for an arbitrary token the
-/// preferred venue is the trustworthy one and a deeper pool elsewhere may be a
-/// different asset wearing a similar ticker.
-///
-/// Each group is scaled by its OWN `decimals()`. Mixing them is a 10^12
-/// mispricing on any chain carrying both a 6-decimal and an 18-decimal stable,
-/// which is most of them.
-#[uniffi::export]
-pub fn first_grouped_quote_price(groups: Vec<NativeQuoteGroup>) -> Option<f64> {
-    let groups: Vec<vela_core::app::balance_dashboard::NativeQuoteGroup> = groups
-        .into_iter()
-        .map(
-            |group| vela_core::app::balance_dashboard::NativeQuoteGroup {
-                amounts_out: group.amounts_out,
-                quote_decimals: group.quote_decimals,
-            },
-        )
-        .collect();
-    vela_core::app::balance_dashboard::first_grouped_quote_price(&groups)
-}
-
 /// One balance a chain's read covers (spec 082 RE9).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BalanceReadSlot {
@@ -1926,10 +1841,12 @@ pub fn user_op_draft(
     fee: UserOpFeeMode,
     floors: GasFloorsRecord,
 ) -> Result<UserOpDraft, CoreError> {
+    // Spec 111 B10: an undeployed account's keys must make it — on another
+    // network, the keys read from Ethereum (`key_set_step`).
     let init_code = if deployed {
         Vec::new()
     } else {
-        vela_core::user_op::build_init_code_for_keys(&key_hexes)?
+        vela_core::user_op::init_code_for_account(&sender, &key_hexes)?
     };
     let inner = inner_calls(&calls)?;
     let batch = batch_for(&inner, &fee)?;
@@ -3161,49 +3078,6 @@ pub fn shown_networks_hidden(stored: String) -> Vec<u32> {
     vela_core::app::shown_networks::hidden_chain_ids_json(&stored)
 }
 
-/// The $1 peg for a native gas coin that IS a dollar stablecoin — Tempo's
-/// `USD`, Arc's `USDC`. `None` means "not pegged": the caller falls through to
-/// the Chainlink/DEX ladder unchanged.
-///
-/// This exists so the rule is written once. It used to be a `symbol == "USD"`
-/// literal in each of the four shells, which is four chances to disagree about
-/// what a coin is worth.
-#[uniffi::export]
-pub fn pegged_native_usd(symbol: String) -> Option<f64> {
-    vela_core::app::balance_dashboard::pegged_native_usd(&symbol)
-}
-
-/// The source ladder and its sanity band: a DEX price that disagrees with
-/// Chainlink by too much loses to Chainlink.
-#[uniffi::export]
-pub fn choose_native_price(
-    dex: Option<f64>,
-    chainlink_local: Option<f64>,
-    chainlink_eth: Option<f64>,
-) -> NativePriceChoice {
-    use vela_core::app::balance_dashboard::NativePriceSource as Source;
-    match vela_core::app::balance_dashboard::choose_native_price(
-        dex,
-        chainlink_local,
-        chainlink_eth,
-    ) {
-        Some(chosen) => NativePriceChoice {
-            price: Some(chosen.price),
-            source: match chosen.source {
-                Source::Dex => "dex",
-                Source::ChainlinkSanity => "chainlink_sanity",
-                Source::ChainlinkLocal => "chainlink_local",
-                Source::ChainlinkEth => "chainlink_eth",
-            }
-            .to_owned(),
-        },
-        None => NativePriceChoice {
-            price: None,
-            source: "none".to_owned(),
-        },
-    }
-}
-
 /// Does this chain have no native coin?
 ///
 /// Tempo's gas is a TIP-20 stablecoin, so it has nothing to read a native
@@ -3907,5 +3781,59 @@ mod tests_r19_native {
         assert!(!network_space_shows_fiat("testnet".to_owned()));
         assert!(network_space_shows_fiat(String::new()));
         assert!(network_space_shows_fiat("nonsense".to_owned()));
+    }
+}
+
+#[cfg(test)]
+mod tests_111_activation {
+    use super::*;
+
+    /// Spec 111 step 6: the shared activation vectors, through the uniffi
+    /// exports the natives call — the same answers as the core's runner.
+    #[test]
+    fn the_activation_vectors_through_uniffi() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../vela-core/tests/vectors/activation.json"
+        );
+        let doc: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(path).unwrap_or_else(|e| unreachable!("{path}: {e}")),
+        )
+        .unwrap_or_else(|e| unreachable!("{e}"));
+        let parsed = |answer: Option<String>| {
+            answer.map_or(serde_json::Value::Null, |text| {
+                serde_json::from_str(&text).unwrap_or_else(|e| unreachable!("{text}: {e}"))
+            })
+        };
+        let cases = doc["cases"].as_array().unwrap_or_else(|| unreachable!());
+        for case in cases {
+            let input = &case["input"];
+            let s = |key: &str| input[key].as_str().map(str::to_owned);
+            let chain = || u32::try_from(input["chain_id"].as_u64().unwrap_or(0)).unwrap_or(0);
+            let got = match case["fn"].as_str().unwrap_or_default() {
+                "activation_from_code" => {
+                    serde_json::Value::String(activation_from_code(s("code")))
+                }
+                "submit_gate" => parsed(Some(activation_submit_gate(
+                    chain(),
+                    s("activation").unwrap_or_default(),
+                ))),
+                "gate_view" => parsed(activation_gate_view(
+                    chain(),
+                    s("activation").unwrap_or_default(),
+                )),
+                "activate_card" => parsed(activate_card(
+                    s("activation").unwrap_or_default(),
+                    s("address").unwrap_or_default(),
+                    s("fee_wei"),
+                    s("balance_wei"),
+                )),
+                "activation_call" => {
+                    parsed(Some(activation_call(s("address").unwrap_or_default())))
+                }
+                other => panic!("unknown fn {other}"),
+            };
+            assert_eq!(got, case["expect"], "{}", case["name"]);
+        }
     }
 }

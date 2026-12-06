@@ -187,7 +187,6 @@ f989ef9bfaae0fee03c36625e88eae99806a879d813411f876e7e03a2ffd8314";
 
 // `DEFAULT_SERVICE_ENDPOINTS` (models/types.ts:317-324) — names kept, the
 // values are `crate::service_defaults`'s, the one spelling (§28).
-pub const DEFAULT_PASSKEY_INDEX_URL: &str = crate::service_defaults::PASSKEY_INDEX_URL;
 pub const DEFAULT_BUNDLER_SERVICE_URL: &str = crate::service_defaults::BUNDLER_SERVICE_URL;
 
 /// The curated public RPCs of the built-in networks — the pool's `public`
@@ -354,27 +353,16 @@ pub const RPC_FIELD_OPTIONAL: &str = "settingsModals.addNetwork.customRpcTitle";
 pub const RPC_FIELD_REQUIRED: &str = "settingsModals.network.fieldRpcUrl";
 
 /// `SERVICE_IDENTITY` (SettingsScreen.tsx:340-344) — the `/api/health`
-/// `service` field each endpoint must report. A passkey index pointed at the
-/// wrong service is a LOGIN SAFETY problem, not a latency problem
-/// (invariant ⑥).
+/// `service` field each endpoint must report (invariant ⑥).
 pub fn service_identity(field: NetEndpointField) -> &'static str {
     match field {
-        NetEndpointField::PasskeyIndex => "webauthn-p256-publickey-index",
         NetEndpointField::BundlerService => "vela-relay",
     }
 }
 
 /// Whether a health response's `service` field is one this endpoint accepts.
-/// The passkey index accepts BOTH the legacy `…-index` and the v2 `…-registry`
-/// identities during the migration to the possession-proven registry.
 pub fn identity_accepted(field: NetEndpointField, service: Option<&str>) -> bool {
-    match field {
-        NetEndpointField::PasskeyIndex => matches!(
-            service,
-            Some("webauthn-p256-publickey-index") | Some("webauthn-p256-publickey-registry")
-        ),
-        _ => service == Some(service_identity(field)),
-    }
+    service == Some(service_identity(field))
 }
 
 /// One built-in network (models/chains.ts `CHAINS`, the fields this machine
@@ -1053,14 +1041,12 @@ pub struct NetNetworkConfig {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct NetServiceEndpoints {
-    pub passkey_index_url: String,
     pub bundler_service_url: String,
 }
 
 impl Default for NetServiceEndpoints {
     fn default() -> Self {
         Self {
-            passkey_index_url: DEFAULT_PASSKEY_INDEX_URL.to_owned(),
             bundler_service_url: DEFAULT_BUNDLER_SERVICE_URL.to_owned(),
         }
     }
@@ -1074,8 +1060,8 @@ impl NetServiceEndpoints {
     ///
     /// Spec 081 FR-002: three shells had each re-implemented "empty means the
     /// default" beside a cached URL, and one of them cached it for the life of
-    /// the process — so a person could change their public-key index in
-    /// Settings and still be registered against ours.
+    /// the process — so a person could change an endpoint in Settings and
+    /// still be served by ours.
     ///
     /// An address the URL rule refuses ([`is_allowed_endpoint_url`]) is
     /// treated as unset too: Settings no longer saves one, and one stored
@@ -1092,14 +1078,12 @@ impl NetServiceEndpoints {
 
     fn get(&self, field: NetEndpointField) -> &str {
         match field {
-            NetEndpointField::PasskeyIndex => &self.passkey_index_url,
             NetEndpointField::BundlerService => &self.bundler_service_url,
         }
     }
 
     fn set(&mut self, field: NetEndpointField, value: String) {
         match field {
-            NetEndpointField::PasskeyIndex => self.passkey_index_url = value,
             NetEndpointField::BundlerService => self.bundler_service_url = value,
         }
     }
@@ -1110,19 +1094,18 @@ impl NetServiceEndpoints {
 #[must_use]
 pub fn default_endpoint(field: NetEndpointField) -> &'static str {
     match field {
-        NetEndpointField::PasskeyIndex => DEFAULT_PASSKEY_INDEX_URL,
         NetEndpointField::BundlerService => DEFAULT_BUNDLER_SERVICE_URL,
     }
 }
 
 /// The stored (possibly partial) endpoints blob — a missing field falls back
 /// to its default, exactly as `{...DEFAULT_SERVICE_ENDPOINTS, ...JSON.parse}`
-/// merges (storage.ts:177). The chain-data and fiat-rates services a blob
-/// written before spec 111 still names are read past: nothing uses them.
+/// merges (storage.ts:177). The key-index, chain-data and fiat-rates
+/// services a blob written before spec 111 still names are read past:
+/// nothing uses them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct NetStoredEndpoints {
-    pub passkey_index_url: Option<String>,
     pub bundler_service_url: Option<String>,
 }
 
@@ -1270,17 +1253,13 @@ pub struct NetCompatibility {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum NetEndpointField {
-    PasskeyIndex,
     BundlerService,
 }
 
 /// The fields in UI order (SettingsScreen.tsx:462-467). The chain-data and
-/// fiat-rates services are gone (spec 111 B3, B5): networks are built in and
-/// prices come from Chainlink on Ethereum.
-pub const ENDPOINT_FIELDS: [NetEndpointField; 2] = [
-    NetEndpointField::PasskeyIndex,
-    NetEndpointField::BundlerService,
-];
+/// fiat-rates services are gone (spec 111 B3, B5), and so is the key index
+/// (step 6): wallets are found on Ethereum.
+pub const ENDPOINT_FIELDS: [NetEndpointField; 1] = [NetEndpointField::BundlerService];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2303,8 +2282,137 @@ fn described_chain_info(
     }
 }
 
+/// One field of the describe-a-network form (spec 111 B3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum DescribeField {
+    ChainId,
+    Name,
+    NativeSymbol,
+    RpcUrl,
+    ExplorerUrl,
+}
+
+/// What is wrong with one field, and the corpus key that says it
+/// (`settingsModals.addNetwork.describe.*`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct DescribeIssue {
+    pub field: DescribeField,
+    pub key: String,
+}
+
+/// The describe-a-network form's corpus keys, in the form's order — the label
+/// a field is drawn under (existing keys, shared with the add-token sheet) and
+/// the form's own lines. One set for every shell.
+pub const DESCRIBE_LABEL_KEYS: [(DescribeField, &str); 5] = [
+    (DescribeField::ChainId, "addToken.labelChainId"),
+    (DescribeField::Name, "addToken.labelName"),
+    (DescribeField::NativeSymbol, "addToken.labelSymbol"),
+    (DescribeField::RpcUrl, "addToken.labelRpcUrl"),
+    (
+        DescribeField::ExplorerUrl,
+        "settingsModals.addNetwork.describe.explorerOptional",
+    ),
+];
+pub const DESCRIBE_TITLE_KEY: &str = "settingsModals.addNetwork.describe.title";
+pub const DESCRIBE_BODY_KEY: &str = "settingsModals.addNetwork.describe.body";
+/// The form's button: the compatibility check it starts.
+pub const DESCRIBE_SUBMIT_KEY: &str = "settingsModals.addNetwork.compatibilityCheck";
+
+/// A chain id as the form holds it: a whole number above zero that fits `u32`.
+#[must_use]
+pub fn describe_chain_id(text: &str) -> Option<u32> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > 10 || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<u32>().ok().filter(|id| *id > 0)
+}
+
+/// What a described network still lacks — every field's issue, in the form's
+/// order; empty when [`Event::ChainDescribed`] may be sent. The chain id is the
+/// form's text (a shell may hold it as typed); the URLs follow the one rule for
+/// every address a person types ([`is_allowed_endpoint_url`]), the explorer
+/// being optional.
+#[must_use]
+pub fn describe_issues(
+    chain_id: &str,
+    name: &str,
+    native_symbol: &str,
+    rpc_url: &str,
+    explorer_url: &str,
+) -> Vec<DescribeIssue> {
+    let issue = |field, key: &str| DescribeIssue {
+        field,
+        key: format!("settingsModals.addNetwork.describe.{key}"),
+    };
+    let mut issues = Vec::new();
+    if describe_chain_id(chain_id).is_none() {
+        issues.push(issue(DescribeField::ChainId, "chainIdInvalid"));
+    }
+    if name.trim().is_empty() {
+        issues.push(issue(DescribeField::Name, "nameRequired"));
+    }
+    let symbol = native_symbol.trim();
+    if symbol.is_empty() {
+        issues.push(issue(DescribeField::NativeSymbol, "symbolRequired"));
+    } else if symbol.chars().count() > 11 || !symbol.chars().all(char::is_alphanumeric) {
+        issues.push(issue(DescribeField::NativeSymbol, "symbolInvalid"));
+    }
+    let rpc = rpc_url.trim();
+    if rpc.is_empty() {
+        issues.push(issue(DescribeField::RpcUrl, "rpcRequired"));
+    } else if !is_allowed_endpoint_url(rpc) {
+        issues.push(issue(DescribeField::RpcUrl, "rpcInvalid"));
+    }
+    let explorer = explorer_url.trim();
+    if !explorer.is_empty() && !is_allowed_endpoint_url(explorer) {
+        issues.push(issue(DescribeField::ExplorerUrl, "explorerInvalid"));
+    }
+    issues
+}
+
+/// The form's words for the bindings: `{title_key, body_key, submit_key,
+/// labels: [{field, key}]}`.
+#[must_use]
+pub fn describe_form_json() -> String {
+    serde_json::json!({
+        "title_key": DESCRIBE_TITLE_KEY,
+        "body_key": DESCRIBE_BODY_KEY,
+        "submit_key": DESCRIBE_SUBMIT_KEY,
+        "labels": DESCRIBE_LABEL_KEYS
+            .iter()
+            .map(|(field, key)| serde_json::json!({ "field": field, "key": key }))
+            .collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+/// [`describe_issues`] over JSON for the bindings: `[{field, key}]`.
+#[must_use]
+pub fn describe_issues_json(
+    chain_id: &str,
+    name: &str,
+    native_symbol: &str,
+    rpc_url: &str,
+    explorer_url: &str,
+) -> String {
+    serde_json::to_string(&describe_issues(
+        chain_id,
+        name,
+        native_symbol,
+        rpc_url,
+        explorer_url,
+    ))
+    .unwrap_or_else(|_| "[]".to_owned())
+}
+
 /// [`Event::ChainDescribed`]: the description is kept, its RPC is the one
-/// typed, and the chain is picked — checked as any pick is.
+/// typed, and the chain is picked — checked as any pick is. The form's own
+/// field errors ([`describe_issues`]) are advisory: a description without a
+/// usable RPC still reaches the wizard, which says so in its own words.
 fn chain_described(model: &mut Model, info: NetChainInfo) -> Command<NetEffect, Event> {
     let chain_id = info.chain_id;
     model.wizard.custom_rpc = info.rpc_url.clone();
@@ -3598,13 +3706,6 @@ fn effective_bundler_service_url(model: &Model) -> &str {
     model.endpoints.effective(NetEndpointField::BundlerService)
 }
 
-/// `getPasskeyIndexURL()` (storage.ts:198-200). Spec 081 FR-002 — the one
-/// endpoint no shell was asking the core about.
-#[must_use]
-pub fn effective_passkey_index_url(model: &Model) -> &str {
-    model.endpoints.effective(NetEndpointField::PasskeyIndex)
-}
-
 /// The HTTPS exception: `/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/`
 /// (SettingsScreen.tsx:352, plus the IPv6 loopback). Anchored on the FULL
 /// host label — `http://127.0.0.1.evil.com` is NOT localhost.
@@ -3998,9 +4099,6 @@ fn accept(model: &mut Model, attempt: u64, result: NetShellResult) -> Command<Ne
             model.overrides = network_configs;
             model.shown = shown_networks;
             model.endpoints = NetServiceEndpoints {
-                passkey_index_url: endpoints
-                    .passkey_index_url
-                    .unwrap_or_else(|| DEFAULT_PASSKEY_INDEX_URL.to_owned()),
                 bundler_service_url: endpoints
                     .bundler_service_url
                     .unwrap_or_else(|| DEFAULT_BUNDLER_SERVICE_URL.to_owned()),

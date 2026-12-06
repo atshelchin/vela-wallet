@@ -879,5 +879,26 @@
     "allUnpriced": "Não foi possível obter o preço de nenhum dos seus tokens.",
     "currencyUnavailable": "Não é possível carregar as cotações de {{code}} agora — os valores estão em dólares americanos.",
     "networkFilterOnly": "Mostrando só {{network}}"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "Ative esta carteira na Ethereum primeiro",
+      "notActiveWay": "Ela pode receber em qualquer rede, mas só envia na Ethereum até ser ativada lá. Receba ETH na Ethereum e depois toque em Ativar.",
+      "unknownReason": "Não foi possível confirmar que a carteira está ativa na Ethereum",
+      "unknownWay": "A Ethereum não respondeu, então nada foi enviado. Verifique sua conexão e tente de novo."
+    },
+    "card": {
+      "title": "Ativar na Ethereum",
+      "body": "Sua carteira é configurada na Ethereum pela primeira transação. Até lá, ela pode receber em qualquer rede, mas só enviar na Ethereum.",
+      "addressLabel": "Seu endereço na Ethereum",
+      "fee": "Taxa de rede: {{amount}} ETH",
+      "feePending": "Calculando a taxa de rede…",
+      "needEth": "Receba mais {{amount}} ETH na Ethereum para ativar.",
+      "action": "Ativar"
+    },
+    "send": {
+      "title": "Ativar carteira",
+      "note": "Esta transação não movimenta dinheiro. Ela configura sua carteira na Ethereum e registra lá as chaves públicas das suas chaves de acesso, para que todas as outras redes possam lê-las."
+    }
   }
 }

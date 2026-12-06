@@ -154,7 +154,7 @@
       "accountNameHint": "Tên này được lưu trên chuỗi cùng khóa công khai của bạn để đăng nhập trên nhiều thiết bị.",
       "accountNameLabel": "Tên tài khoản",
       "accountNamePlaceholder": "Ví hằng ngày",
-      "ack0": "Khóa công khai và tên ví của tôi được ghi vào hợp đồng on-chain.",
+      "ack0": "Khóa công khai của tôi được ghi lên Ethereum khi tôi kích hoạt ví — công khai và vĩnh viễn. Tên ví chỉ nằm trong passkey và trên thiết bị của tôi.",
       "ack1": "Khóa riêng tư nằm trong trình quản lý mật khẩu của thiết bị hoặc khóa bảo mật. Vela không bao giờ thấy nó.",
       "ack2": "Tôi đã đọc và đồng ý với ",
       "ack2And": " và ",
@@ -297,7 +297,27 @@
       "pickTitle": "Ví nào?",
       "pickBody": "{{product}} đang giữ nhiều hơn một ví Vela. Hãy chọn ví bạn muốn đăng nhập.",
       "pickUnnamed": "Ví chưa đặt tên",
-      "noPasskeyHint": "Nếu thiết bị này không có passkey Vela, hãy thử bằng điện thoại hoặc khóa bảo mật, hoặc tạo ví mới."
+      "noPasskeyHint": "Nếu thiết bị này không có passkey Vela, hãy thử bằng điện thoại hoặc khóa bảo mật, hoặc tạo ví mới.",
+      "addressTitle": "Nhập địa chỉ ví",
+      "addressBody": "Thiết bị này chưa từng mở ví này. Hãy nhập địa chỉ ví — Vela sẽ đọc các khóa của ví từ Ethereum và kiểm tra passkey này có thuộc ví hay không.",
+      "addressPlaceholder": "0x…",
+      "addressContinue": "Tiếp tục",
+      "chainUnreachableTitle": "Không đọc được blockchain",
+      "chainUnreachableBody": "Vela không đọc được các khóa của ví này từ blockchain. Chưa có gì được lưu. Hãy kiểm tra kết nối và thử lại.",
+      "refused": {
+        "invalidAddressTitle": "Đây không phải địa chỉ ví",
+        "invalidAddressBody": "Địa chỉ ví bắt đầu bằng 0x, theo sau là 40 chữ cái và chữ số.",
+        "notAWalletTitle": "Không phải ví Vela",
+        "notAWalletBody": "Địa chỉ này trên Ethereum là một hợp đồng nhưng không phải ví Vela. Chưa có gì được lưu.",
+        "keysChangedTitle": "Khóa của ví này đã bị thay đổi bên ngoài Vela",
+        "keysChangedBody": "Các khóa Ethereum lưu cho ví này không còn tạo ra địa chỉ của nó, nên Vela không thể xác nhận khóa nào kiểm soát ví. Chưa có gì được lưu.",
+        "foreignOwnerTitle": "Ví này có một chủ sở hữu mà Vela không thể ký thay",
+        "foreignOwnerBody": "Một chủ sở hữu của ví này trên Ethereum không phải passkey mà là một địa chỉ thường hoặc loại người ký khác. Vela chỉ mở ví do passkey kiểm soát. Chưa có gì được lưu.",
+        "notOneOfKeysTitle": "Passkey này không phải khóa của ví",
+        "notOneOfKeysBody": "Passkey bạn dùng không kiểm soát ví ở địa chỉ này. Hãy kiểm tra lại địa chỉ hoặc đăng nhập bằng passkey khác. Chưa có gì được lưu.",
+        "multiKeyNotActiveTitle": "Hãy kích hoạt ví này trước",
+        "multiKeyNotActiveBody": "Ví nhiều khóa phải được kích hoạt trên Ethereum (từ thiết bị đang có ví) trước khi có thể thêm vào đây. Chưa có gì được lưu."
+      }
     },
     "storage": {
       "unreadableTitle": "Không đọc được dữ liệu ví trong trình duyệt này",

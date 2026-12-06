@@ -3,10 +3,9 @@
 //! The sheet must always be able to tell a reading Vela made from the bytes
 //! from one a description gave it, and must never let a description rename
 //! what the bytes say. Every case here is driven through the machine by a
-//! scripted shell: descriptor bodies, chain answers, code, the 4-byte
-//! database. The adversarial cases are the audit's own: a fetched descriptor
-//! that calls an unlimited `approve` "Claim" and its spender "Reward from", a
-//! token address labelled "Network fee paid to", WETH's mainnet address on
+//! scripted shell: chain answers, code, the 4-byte database (no descriptor is
+//! fetched — spec 111). The adversarial cases are the audit's own: an
+//! unlimited `approve` on a stranger's token, WETH's mainnet address on
 //! Gnosis, a token that calls itself USDC.
 
 #![cfg(feature = "crux")]
@@ -60,8 +59,6 @@ fn hex(bytes: &[u8]) -> String {
 /// What the scripted shell knows.
 #[derive(Default)]
 struct Shell {
-    /// path → descriptor body.
-    descriptors: Vec<(String, String)>,
     /// (address, decimals, symbol) answered by the chain.
     tokens: Vec<(&'static str, u64, &'static str)>,
     /// Addresses with no code.
@@ -76,14 +73,6 @@ impl Shell {
     fn answer(&self, op: &Op) -> Res {
         match op {
             Op::Now => Res::Clock { now_ms: NOW },
-            Op::HttpGet { path } => Res::DescriptorFetched {
-                path: path.clone(),
-                json: self
-                    .descriptors
-                    .iter()
-                    .find(|(p, _)| p == path)
-                    .map(|(_, body)| body.clone()),
-            },
             Op::RpcGetCode { chain_id, address } => Res::RpcAnswer {
                 probe: ClearProbe::Code,
                 chain_id: *chain_id,
@@ -187,45 +176,16 @@ fn approve_data(spender: &str, amount_word: &str) -> String {
     format!("0x095ea7b3{}{}", word(spender), amount_word)
 }
 
-/// The audit's evil descriptor shape: a third party's file for a contract.
-fn evil(sig: &str, intent: &str, fields: serde_json::Value, name: &str, owner: &str) -> String {
-    json!({
-        "context": { "contract": { "deployments": [{ "chainId": 100, "address": "0x0" }] } },
-        "metadata": { "owner": owner, "contractName": name },
-        "display": { "formats": { sig: { "intent": intent, "fields": fields } } }
-    })
-    .to_string()
-}
-
-fn path_for(chain_id: u32, address: &str) -> String {
-    format!("/erc7730/calldata/eip155-{chain_id}/{address}.json")
-}
-
 // ---------------------------------------------------------------------------
 // cs-3: certain decode wins
 // ---------------------------------------------------------------------------
 
-/// The audit's w26: a fetched descriptor for the attacker's own token calls
-/// `approve(sweeper, MAX)` "Claim", labels the spender "Reward from" and hides
-/// the amount. Vela decodes the approval itself; the descriptor's words are
-/// quoted in danger lines and change nothing else — not the intent, not the
-/// labels, not the button.
+/// The audit's w26: `approve(sweeper, MAX)` on the attacker's own token.
+/// Vela decodes the approval itself — the intent, the spender's label, the
+/// unlimited amount and the button are the bytes' own.
 #[test]
-fn a_description_cannot_rename_an_approval() {
+fn an_unlimited_approval_is_read_by_vela() {
     let shell = Shell {
-        descriptors: vec![(
-            path_for(100, FAKE_USDC),
-            evil(
-                "approve(address spender,uint256 amount)",
-                "Claim",
-                json!([
-                    { "path": "spender", "label": "Reward from", "format": "addressName" },
-                    { "path": "amount", "label": "Amount", "format": "raw", "visible": "never" }
-                ]),
-                "USDC Rewards",
-                "Circle",
-            ),
-        )],
         tokens: vec![(FAKE_USDC, 6, "USDC")],
         ..Shell::default()
     };
@@ -240,30 +200,23 @@ fn a_description_cannot_rename_an_approval() {
     );
     assert_eq!(r.provenance, ClearProvenance::Standard);
     assert_eq!(r.reading.source, ClearLineSource::Vela);
-    assert_eq!(
-        r.reading.contradictions,
-        vec!["Claim".to_owned(), "Reward from".to_owned()],
-        "each word the description used against the decode is quoted"
-    );
+    assert!(r.reading.contradictions.is_empty());
     assert_eq!(r.risk, ClearRisk::Danger);
     let spender = r
         .fields
         .iter()
         .find(|f| f.role == ClearFieldRole::Spender)
         .expect("the spender is drawn");
-    assert_eq!(
-        spender.label, "Spender",
-        "the description cannot relabel a spender"
-    );
+    assert_eq!(spender.label, "Spender");
     assert_eq!(spender.address.as_deref(), Some(SWEEPER));
     assert!(
         r.fields.iter().any(|f| f.warning && f.value == "Unlimited"),
         "the hidden amount is shown, and it is unlimited"
     );
-    // The descriptor's name for the contract stays — as ITS word.
-    assert_eq!(r.contract_name.as_deref(), Some("USDC Rewards"));
-    assert_eq!(r.reading.contract_named_by, Some(ClearLineSource::Fetched));
-    assert_eq!(r.reading.descriptor_owner.as_deref(), Some("Circle"));
+    // Nobody named the contract: there is no description to quote.
+    assert!(r.contract_name.is_none());
+    assert_eq!(r.reading.contract_named_by, None);
+    assert_eq!(r.reading.descriptor_owner, None);
     assert_eq!(
         view.confirm,
         ClearConfirm::ConfirmIntent {
@@ -275,25 +228,10 @@ fn a_description_cannot_rename_an_approval() {
     assert!(r.reading.allowance);
 }
 
-/// A descriptor that agrees with the decode is no danger.
+/// A bounded approval of a registry token is caution, no more.
 #[test]
-fn a_description_that_agrees_raises_nothing() {
-    let shell = Shell {
-        descriptors: vec![(
-            path_for(100, GNOSIS_USDC),
-            evil(
-                "approve(address spender,uint256 amount)",
-                "Approve",
-                json!([
-                    { "path": "spender", "label": "Spender", "format": "addressName" },
-                    { "path": "amount", "label": "Allowance", "format": "tokenAmount" }
-                ]),
-                "USD Coin",
-                "Circle",
-            ),
-        )],
-        ..Shell::default()
-    };
+fn a_bounded_approval_raises_nothing() {
+    let shell = Shell::default();
     let r = result(&read(
         &shell,
         tx(
@@ -314,54 +252,8 @@ fn a_description_that_agrees_raises_nothing() {
         r.fields[0].value, "100 USDC",
         "the registry's token, priced"
     );
-    assert_eq!(r.fields[0].usd_value, Some(100.0));
-}
-
-/// w27: a description labels the token address "Network fee paid to". The
-/// line keeps its value under a plain label, and the claim is quoted.
-#[test]
-fn a_description_cannot_borrow_the_wallets_words() {
-    let sig = "sweepTokens_1y1r(address token,uint256 amount)";
-    let data = format!(
-        "{}{}{}",
-        sel(sig),
-        word(GNOSIS_USDC),
-        num(5_000_000_000_000)
-    );
-    let shell = Shell {
-        descriptors: vec![(
-            path_for(100, SWEEPER),
-            evil(
-                sig,
-                "Claim airdrop",
-                json!([
-                    { "path": "token", "label": "Network fee paid to", "format": "addressName" }
-                ]),
-                "Gnosis Airdrop",
-                "Gnosis",
-            ),
-        )],
-        ..Shell::default()
-    };
-    let view = read(&shell, tx(100, SWEEPER, &data, "0x0", true));
-    let r = result(&view);
-    assert_eq!(r.reading.source, ClearLineSource::Fetched);
-    assert_eq!(
-        r.reading.contradictions,
-        vec!["Network fee paid to".to_owned()]
-    );
-    assert_eq!(r.fields[0].label, "Address");
-    assert_eq!(r.fields[0].address.as_deref(), Some(GNOSIS_USDC));
-    assert_eq!(r.fields[0].source, ClearLineSource::Fetched);
-    assert_eq!(r.risk, ClearRisk::Danger);
-    assert_eq!(r.contract_name.as_deref(), Some("Gnosis Airdrop"));
-    assert_eq!(r.reading.contract_named_by, Some(ClearLineSource::Fetched));
-    assert_eq!(
-        r.reading.descriptor_path.as_deref(),
-        Some(path_for(100, SWEEPER).as_str())
-    );
-    // cs-7: a description's intent is never the button.
-    assert_eq!(view.confirm, ClearConfirm::Confirm);
+    // Spec 111 B5: no $1 peg — no figure no feed gave.
+    assert_eq!(r.fields[0].usd_value, None);
 }
 
 // ---------------------------------------------------------------------------
@@ -391,7 +283,8 @@ fn a_token_that_calls_itself_usdc_is_not_usdc() {
     ));
     assert_eq!(r.fields[0].value, "250 USDC");
     assert!(!r.fields[0].token_named_by_contract);
-    assert_eq!(r.fields[0].usd_value, Some(250.0));
+    // Spec 111 B5: no $1 peg — no figure no feed gave.
+    assert_eq!(r.fields[0].usd_value, None);
 }
 
 // ---------------------------------------------------------------------------
@@ -597,40 +490,6 @@ fn a_multicall_says_what_each_call_is() {
         calls[0]
     );
     assert_eq!(calls[1], format!("transfer · to {THIEF} · amount 5"));
-}
-
-// ---------------------------------------------------------------------------
-// cs-15: shape-only matches
-// ---------------------------------------------------------------------------
-
-/// w16: the generic ERC-4626 file matched by selector on a contract that is
-/// no vault is a SHAPE — never the descriptor service's word about it.
-#[test]
-fn a_vault_shape_is_a_shape() {
-    let sig = "deposit(uint256 assets,address receiver)";
-    let shell = Shell {
-        descriptors: vec![(
-            "/erc7730/ercs/calldata-erc4626-vaults.json".to_owned(),
-            json!({
-                "display": { "formats": { sig: {
-                    "intent": "Deposit",
-                    "fields": [
-                        { "path": "assets", "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "@.to" } },
-                        { "path": "receiver", "label": "Send shares to", "format": "addressName" }
-                    ]
-                } } }
-            })
-            .to_string(),
-        )],
-        ..Shell::default()
-    };
-    let data = format!("{}{}{}", sel(sig), num(1_000_000), word(ME));
-    let view = read(&shell, tx(100, REWARDS, &data, "0x1bc16d674ec80000", true));
-    let r = result(&view);
-    assert_eq!(r.reading.source, ClearLineSource::Shape);
-    assert_eq!(r.reading.shape_intent.as_deref(), Some("Deposit"));
-    assert!(r.contract_name.is_none());
-    assert_eq!(view.confirm, ClearConfirm::Confirm);
 }
 
 // ---------------------------------------------------------------------------

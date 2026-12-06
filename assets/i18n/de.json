@@ -359,6 +359,27 @@
   "addedTestnet": "{{name}} wurde zum Testnet-Bereich hinzugefügt.",
   "addedMainnet": "{{name}} wurde zum Mainnet-Bereich hinzugefügt."
  },
+ "activation": {
+  "gate": {
+   "notActiveReason": "Aktiviere diese Wallet zuerst auf Ethereum",
+   "notActiveWay": "Sie kann auf jedem Netzwerk empfangen, sendet aber nur auf Ethereum, bis sie dort aktiviert ist. Empfange ETH auf Ethereum und tippe dann auf Aktivieren.",
+   "unknownReason": "Es lässt sich nicht bestätigen, dass die Wallet auf Ethereum aktiv ist",
+   "unknownWay": "Ethereum hat nicht geantwortet, daher wurde nichts gesendet. Prüfe deine Verbindung und versuche es erneut."
+  },
+  "card": {
+   "title": "Auf Ethereum aktivieren",
+   "body": "Deine Wallet wird durch ihre erste Transaktion auf Ethereum eingerichtet. Bis dahin kann sie auf jedem Netzwerk empfangen, aber nur auf Ethereum senden.",
+   "addressLabel": "Deine Ethereum-Adresse",
+   "fee": "Netzwerkgebühr: {{amount}} ETH",
+   "feePending": "Netzwerkgebühr wird berechnet…",
+   "needEth": "Empfange noch {{amount}} ETH auf Ethereum, um sie zu aktivieren.",
+   "action": "Aktivieren"
+  },
+  "send": {
+   "title": "Wallet aktivieren",
+   "note": "Diese Transaktion bewegt kein Geld. Sie richtet deine Wallet auf Ethereum ein und hinterlegt dort die öffentlichen Schlüssel ihrer Passkeys, damit alle anderen Netzwerke sie lesen können."
+  }
+ },
  "send": {
   "filterStable": "Stablecoins",
   "filterGas": "Gas",
@@ -922,7 +943,7 @@
    "accountNameHint": "Dieser Name wird zusammen mit Ihrem öffentlichen Schlüssel on-chain für die geräteübergreifende Anmeldung gespeichert.",
    "accountNameLabel": "Kontoname",
    "accountNamePlaceholder": "Alltags-Wallet",
-   "ack0": "Mein öffentlicher Schlüssel und der Wallet-Name werden in den On-Chain-Vertrag geschrieben.",
+   "ack0": "Meine öffentlichen Schlüssel werden bei der Aktivierung des Wallets auf Ethereum geschrieben – öffentlich und dauerhaft. Der Name des Wallets bleibt in meinen Passkeys und auf meinen Geräten.",
    "ack1": "Mein privater Schlüssel bleibt im Passwortmanager des Geräts oder auf dem Sicherheitsschlüssel. Vela sieht ihn nie.",
    "ack2": "Ich habe gelesen und stimme zu: ",
    "ack2And": " und ",
@@ -1065,7 +1086,27 @@
    "pickTitle": "Welche Wallet?",
    "pickBody": "Auf {{product}} liegt mehr als eine Vela-Wallet. Wählen Sie die aus, in der Sie sich anmelden möchten.",
    "pickUnnamed": "Wallet ohne Namen",
-   "noPasskeyHint": "Wenn dieses Gerät keinen Vela-Passkey hat, versuchen Sie es mit Ihrem Telefon oder einem Sicherheitsschlüssel – oder erstellen Sie eine Wallet."
+   "noPasskeyHint": "Wenn dieses Gerät keinen Vela-Passkey hat, versuchen Sie es mit Ihrem Telefon oder einem Sicherheitsschlüssel – oder erstellen Sie eine Wallet.",
+   "addressTitle": "Wallet-Adresse eingeben",
+   "addressBody": "Dieses Gerät hat dieses Wallet noch nie geöffnet. Gib seine Adresse ein – Vela liest die Schlüssel von Ethereum und prüft, ob dieser Passkey dazugehört.",
+   "addressPlaceholder": "0x…",
+   "addressContinue": "Weiter",
+   "chainUnreachableTitle": "Blockchain nicht lesbar",
+   "chainUnreachableBody": "Vela konnte die Schlüssel dieses Wallets nicht von der Blockchain lesen. Nichts wurde gespeichert. Prüfe deine Verbindung und versuche es erneut.",
+   "refused": {
+    "invalidAddressTitle": "Das ist keine Wallet-Adresse",
+    "invalidAddressBody": "Eine Wallet-Adresse beginnt mit 0x, gefolgt von 40 Buchstaben und Ziffern.",
+    "notAWalletTitle": "Kein Vela-Wallet",
+    "notAWalletBody": "An dieser Adresse auf Ethereum liegt ein Vertrag, aber kein Vela-Wallet. Nichts wurde gespeichert.",
+    "keysChangedTitle": "Die Schlüssel dieses Wallets wurden außerhalb von Vela geändert",
+    "keysChangedBody": "Die Schlüssel, die Ethereum für dieses Wallet führt, ergeben nicht mehr seine Adresse – Vela kann nicht bestätigen, welche Schlüssel es kontrollieren. Nichts wurde gespeichert.",
+    "foreignOwnerTitle": "Dieses Wallet hat einen Eigentümer, für den Vela nicht signieren kann",
+    "foreignOwnerBody": "Einer der Eigentümer dieses Wallets auf Ethereum ist kein Passkey, sondern eine einfache Adresse oder eine andere Art von Signierer. Vela öffnet nur Wallets, die von Passkeys kontrolliert werden. Nichts wurde gespeichert.",
+    "notOneOfKeysTitle": "Dieser Passkey gehört nicht zu den Schlüsseln des Wallets",
+    "notOneOfKeysBody": "Der verwendete Passkey kontrolliert das Wallet an dieser Adresse nicht. Prüfe die Adresse oder melde dich mit einem anderen Passkey an. Nichts wurde gespeichert.",
+    "multiKeyNotActiveTitle": "Aktiviere dieses Wallet zuerst",
+    "multiKeyNotActiveBody": "Ein Wallet mit mehreren Schlüsseln muss auf Ethereum aktiviert werden (von einem Gerät, das es hat), bevor es hier hinzugefügt werden kann. Nichts wurde gespeichert."
+   }
   },
   "storage": {
    "unreadableTitle": "Die Wallet-Daten dieses Browsers sind nicht lesbar",
@@ -2248,7 +2289,19 @@
    "discardConfirm": "Verwerfen",
    "discardCancel": "Weiter bearbeiten",
    "velaNetwork": "Vela-Netzwerk",
-   "velaNetworkHint": "Vela unterstützt dieses Netzwerk. Hinzufügen bringt es mit deinen bisherigen Einstellungen zurück in deine Netzwerkliste."
+   "velaNetworkHint": "Vela unterstützt dieses Netzwerk. Hinzufügen bringt es mit deinen bisherigen Einstellungen zurück in deine Netzwerkliste.",
+   "describe": {
+    "title": "Netzwerk beschreiben",
+    "body": "Vela schlägt Netzwerke nicht nach. Gib die Details ein; Vela prüft, ob der RPC für diese Chain-ID antwortet und ob die Wallet-Verträge dort vorhanden sind.",
+    "explorerOptional": "Explorer (optional)",
+    "chainIdInvalid": "Gib die Chain-ID als ganze Zahl größer als 0 ein.",
+    "nameRequired": "Gib den Namen des Netzwerks ein.",
+    "symbolRequired": "Gib das Symbol der Netzwerk-Coin ein (zum Beispiel ETH).",
+    "symbolInvalid": "Ein Coin-Symbol besteht aus 1 bis 11 Buchstaben oder Ziffern.",
+    "rpcRequired": "Gib eine RPC-URL für das Netzwerk ein.",
+    "rpcInvalid": "Die RPC-URL muss mit https:// beginnen (oder http:// zu diesem Gerät).",
+    "explorerInvalid": "Die Explorer-URL muss mit https:// beginnen (oder http:// zu diesem Gerät) oder leer bleiben."
+   }
   },
   "treasury": {
    "modalTitle": "Treasury",

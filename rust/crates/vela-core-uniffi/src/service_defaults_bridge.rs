@@ -12,7 +12,6 @@ use vela_core::service_defaults as rule;
 /// Every production service default.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct ServiceDefaults {
-    pub passkey_index_url: String,
     pub bundler_service_url: String,
     pub aaguid_directory_url: String,
     pub bug_report_url: String,
@@ -25,7 +24,6 @@ pub struct ServiceDefaults {
 pub fn service_defaults() -> ServiceDefaults {
     let d = rule::service_defaults();
     ServiceDefaults {
-        passkey_index_url: d.passkey_index_url,
         bundler_service_url: d.bundler_service_url,
         aaguid_directory_url: d.aaguid_directory_url,
         bug_report_url: d.bug_report_url,
@@ -138,7 +136,7 @@ mod tests {
     fn the_record_is_the_cores() {
         let d = service_defaults();
         let core = rule::service_defaults();
-        assert_eq!(d.passkey_index_url, core.passkey_index_url);
+        assert_eq!(d.bundler_service_url, core.bundler_service_url);
         assert_eq!(d.signing_page_url, core.signing_page_url);
     }
 

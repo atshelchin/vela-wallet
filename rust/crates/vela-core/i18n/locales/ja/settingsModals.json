@@ -89,7 +89,19 @@
       "discardConfirm": "破棄",
       "discardCancel": "編集を続ける",
       "velaNetwork": "Vela のネットワーク",
-      "velaNetworkHint": "Vela はこのネットワークに対応しています。追加するとネットワーク一覧に戻り、以前の設定もそのまま使えます。"
+      "velaNetworkHint": "Vela はこのネットワークに対応しています。追加するとネットワーク一覧に戻り、以前の設定もそのまま使えます。",
+      "describe": {
+        "title": "ネットワークを入力",
+        "body": "Vela はネットワーク情報を検索しません。詳細を入力すると、RPC がこのチェーン ID に応答するか、ウォレットのコントラクトがあるかを Vela が確認します。",
+        "explorerOptional": "エクスプローラー（任意）",
+        "chainIdInvalid": "チェーン ID は 0 より大きい整数で入力してください。",
+        "nameRequired": "ネットワーク名を入力してください。",
+        "symbolRequired": "ネットワークのコインのシンボルを入力してください（例：ETH）。",
+        "symbolInvalid": "コインのシンボルは 1〜11 文字の英数字です。",
+        "rpcRequired": "ネットワークの RPC URL を入力してください。",
+        "rpcInvalid": "RPC URL は https:// で始まる必要があります（このデバイス宛てなら http:// も可）。",
+        "explorerInvalid": "エクスプローラーの URL は https:// で始める（このデバイス宛てなら http:// も可）か、空欄にしてください。"
+      }
     },
     "treasury": {
       "modalTitle": "Treasury",

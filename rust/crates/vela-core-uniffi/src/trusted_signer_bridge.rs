@@ -270,10 +270,7 @@ enum Judge {
         keys: Vec<WalletKeyRecord>,
     },
     /// A passkey ceremony for this machine operation (spec 075).
-    Ceremony {
-        operation_json: String,
-        expected_member_challenge: Option<Vec<u8>>,
-    },
+    Ceremony { operation_json: String },
 }
 
 /// What to do after bytes arrived.
@@ -317,8 +314,6 @@ impl TrustedSignerConnection {
 
     /// Spec 075: a session that opens with a passkey ceremony
     /// (`trusted_signer_ceremony_request`'s request for `operation_json`).
-    /// `expected_member_challenge` is the registry's challenge the wallet
-    /// fetched itself, for a member proof.
     #[uniffi::constructor]
     pub fn new_ceremony(
         signer_url: String,
@@ -326,7 +321,6 @@ impl TrustedSignerConnection {
         id: String,
         request_json: String,
         operation_json: String,
-        expected_member_challenge: Option<Vec<u8>>,
     ) -> Result<Arc<Self>, CoreError> {
         let request = serde_json::from_str(&request_json)
             .map_err(|e| CoreError::Internal(format!("request_json: {e}")))?;
@@ -337,10 +331,7 @@ impl TrustedSignerConnection {
                 &id,
                 &request,
             )),
-            judge: Mutex::new(Judge::Ceremony {
-                operation_json,
-                expected_member_challenge,
-            }),
+            judge: Mutex::new(Judge::Ceremony { operation_json }),
             signer_origin: trusted_signer::ws::origin_of(&signer_url),
         }))
     }
@@ -363,17 +354,11 @@ impl TrustedSignerConnection {
                         },
                     });
                 }
-                Judge::Ceremony {
-                    operation_json,
-                    expected_member_challenge,
-                } => {
+                Judge::Ceremony { operation_json } => {
                     out.ceremony = Some(match outcome {
-                        Ok(answer) => ceremony_verdict(
-                            operation_json,
-                            &answer,
-                            &self.signer_origin,
-                            expected_member_challenge.as_deref(),
-                        ),
+                        Ok(answer) => {
+                            ceremony_verdict(operation_json, &answer, &self.signer_origin)
+                        }
                         Err(error) => TrustedSignerCeremonyOutcome::Refused {
                             refusal: error.into(),
                         },
@@ -408,16 +393,12 @@ impl TrustedSignerConnection {
         id: String,
         request_json: String,
         operation_json: String,
-        expected_member_challenge: Option<Vec<u8>>,
     ) -> Result<TrustedSignerStep, CoreError> {
         let request = serde_json::from_str(&request_json)
             .map_err(|e| CoreError::Internal(format!("request_json: {e}")))?;
         let step = lock(&self.inner).send(&id, &request);
         if !step.write.is_empty() {
-            *lock(&self.judge) = Judge::Ceremony {
-                operation_json,
-                expected_member_challenge,
-            };
+            *lock(&self.judge) = Judge::Ceremony { operation_json };
         }
         Ok(bare(step))
     }
@@ -458,42 +439,25 @@ pub enum TrustedSignerCeremonyOutcome {
 }
 
 /// The page request for a machine operation (`RegisterPasskey`,
-/// `AuthenticatePasskey`, `SignProof`, `SignMemberProof` as their wire JSON)
+/// `AuthenticatePasskey`, `SignProof` as their wire JSON)
 /// whose `page` is set — a wallet on a custom domain, whose keys only its page
 /// can mint or use (spec 102 R3); `None` for any other operation. The
 /// operation's `method` is the key's PLACE (`platform`, `hybrid`,
-/// `security_key`), passed to the page as `place` and `hints` (R5). `registry`
-/// is the registry service named in a member proof's request; `deployment`
-/// the registry deployment the page computes the member challenge from.
+/// `security_key`), passed to the page as `place` and `hints` (R5).
 #[uniffi::export]
 pub fn trusted_signer_ceremony_request(
     operation_json: String,
     id: String,
     wallet_name: String,
-    registry: String,
-    deployment: Option<SignerRegistryDeployment>,
 ) -> Option<String> {
     let ceremony = trusted_signer::ceremony::Ceremony::from_json(&operation_json)?;
-    let deployment = deployment.map(|d| trusted_signer::ceremony::RegistryDeployment {
-        chain_id: d.chain_id,
-        contract: d.contract,
-    });
-    Some(
-        trusted_signer::ceremony::request(
-            &ceremony,
-            &id,
-            &wallet_name,
-            &registry,
-            deployment.as_ref(),
-        )
-        .to_string(),
-    )
+    Some(trusted_signer::ceremony::request(&ceremony, &id, &wallet_name).to_string())
 }
 
 /// The corpus key of the title a shell draws while a ceremony waits on its
 /// page (spec 102) — `componentsUi.signing.ceremonyCreate` (a key is being
 /// made), `.ceremonySignIn` (sign-in and its recovery proofs) or
-/// `.ceremonyConfirm` (a new key's proof, a member proof) — instead of the
+/// `.ceremonyConfirm` (a new key's proof) — instead of the
 /// hand-off card's "Review and sign" title: a ceremony has nothing to review.
 /// `None` for an operation that is not a ceremony.
 #[uniffi::export]
@@ -515,35 +479,15 @@ pub fn trusted_signer_ceremony_key_label(operation_json: String) -> Option<Strin
         .and_then(|ceremony| serde_json::to_string(&ceremony.key_label()).ok())
 }
 
-/// The registry deployment a member proof is bound to — the chain and the
-/// `domainRegistry` contract, as `/api/health` names them.
-///
-/// The shell reads these once from its registry and hands them over, because
-/// the page cannot: `default-src 'none'` is inside its hashed bytes (076), so a
-/// page whose hash a wallet accepts reaches no network. The page computes the
-/// challenge from them and refuses anything that does not match, so lying about
-/// either fact produces a challenge the wallet did not ask for.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct SignerRegistryDeployment {
-    pub chain_id: u64,
-    pub contract: String,
-}
-
 /// Judge a ceremony's answer that arrived by another channel (BLE).
 #[uniffi::export]
 pub fn trusted_signer_verify_ceremony(
     operation_json: String,
     answer_json: String,
     signer_origin: String,
-    expected_member_challenge: Option<Vec<u8>>,
 ) -> TrustedSignerCeremonyOutcome {
     match serde_json::from_str::<serde_json::Value>(&answer_json) {
-        Ok(answer) => ceremony_verdict(
-            &operation_json,
-            &answer,
-            &signer_origin,
-            expected_member_challenge.as_deref(),
-        ),
+        Ok(answer) => ceremony_verdict(&operation_json, &answer, &signer_origin),
         Err(error) => TrustedSignerCeremonyOutcome::Refused {
             refusal: TrustedSignerRefusal::Malformed {
                 detail: error.to_string(),
@@ -556,7 +500,6 @@ fn ceremony_verdict(
     operation_json: &str,
     answer: &serde_json::Value,
     signer_origin: &str,
-    expected: Option<&[u8]>,
 ) -> TrustedSignerCeremonyOutcome {
     let Some(ceremony) = trusted_signer::ceremony::Ceremony::from_json(operation_json) else {
         return TrustedSignerCeremonyOutcome::Refused {
@@ -567,7 +510,7 @@ fn ceremony_verdict(
     };
     use trusted_signer::ceremony::Answer;
     let json = |value: Result<String, serde_json::Error>| value.unwrap_or_default();
-    match trusted_signer::ceremony::verify(&ceremony, answer, signer_origin, expected) {
+    match trusted_signer::ceremony::verify(&ceremony, answer, signer_origin) {
         Ok(Answer::Registration(registration)) => TrustedSignerCeremonyOutcome::Registered {
             registration_json: json(serde_json::to_string(&registration)),
         },
@@ -580,32 +523,14 @@ fn ceremony_verdict(
     }
 }
 
-// --- The registry's relying party ------------------------------------------
+// --- A page's relying party -------------------------------------------------
 
-/// The rpId the registry must be asked for a key that lives behind a page —
-/// the page's own domain, since that is the only one it could have minted the
-/// key for. `None` when the key is on an authenticator this device reaches
-/// itself: the wallet's own rpId, as before.
+/// The rpId of a key that lives behind a page — the page's own domain, since
+/// that is the only one it could have minted the key for. `None` when the key
+/// is on an authenticator this device reaches itself: the wallet's own rpId.
 #[uniffi::export]
 pub fn trusted_signer_registry_rp_id(signer_origin: Option<String>) -> Option<String> {
     trusted_signer::registry_rp_id(signer_origin.as_deref())
-}
-
-/// The relying party a whole unit belongs to, or the several it found — a
-/// wallet's keys must share one, because the contract stores one `rpId` per
-/// unit and every member proves membership under its own authenticator's.
-/// A mixed set can never be proved, so it is refused before it is written.
-#[uniffi::export]
-pub fn trusted_signer_unit_rp_id(
-    member_origins: Vec<Option<String>>,
-    wallet_rp_id: String,
-) -> Result<String, CoreError> {
-    trusted_signer::registry_unit_rp_id(&member_origins, &wallet_rp_id).map_err(|found| {
-        CoreError::Internal(format!(
-            "these keys belong to different sites ({}), and a wallet's keys must share one",
-            found.join(", ")
-        ))
-    })
 }
 
 /// A poisoned lock is a panic that already happened; the state behind it is a

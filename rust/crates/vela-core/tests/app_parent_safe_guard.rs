@@ -138,7 +138,7 @@ fn boot() -> Sut {
 }
 
 fn arrive_as(sut: &mut Sut, method: &str, params: &Value, first_party: bool) -> Vec<Op> {
-    sut.dispatch(Event::RequestArrived {
+    let mut ops = sut.dispatch(Event::RequestArrived {
         id: "rid-1".to_owned(),
         method: method.to_owned(),
         params_json: params.to_string(),
@@ -155,7 +155,15 @@ fn arrive_as(sut: &mut Sut, method: &str, params: &Value, first_party: bool) -> 
         request_ts_ms: None,
         now_ms: NOW,
         first_party,
-    })
+    });
+    // Spec 111 (B8): off Ethereum the account is read active (the gate's own
+    // rules are app_sign_request.rs's).
+    let gated = ops.iter().any(|op| matches!(op, Op::ReadActivation { .. }));
+    ops.retain(|op| !matches!(op, Op::ReadActivation { .. }));
+    if gated {
+        ops.extend(sut.active_on_ethereum());
+    }
+    ops
 }
 
 fn arrive(sut: &mut Sut, method: &str, params: &Value) -> Vec<Op> {

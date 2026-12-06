@@ -93,13 +93,27 @@ fn an_airkeys_passkey_from_before_the_flags_is_a_plain_security_key() {
 
 type Sut = Driver<CreateWallet>;
 
-const GROUP_SEED: &str = "5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed";
-const GROUP_KEY: &str = "04feedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeed\
-feedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeedfeed01";
+const CREDENTIAL: &str = "AAcr2AbJfw4ArxofwzKPp2Op";
 
-/// The form filled, the group key minted, and the wallet's first key made by
-/// the authenticator behind `object`, reported as SignThis's answer reports
-/// AirKeys (cross-platform, no transports), and confirmed.
+/// The same AirKeys credential's real assertion (`getOneCredential`), as the
+/// key's verification answers it: one `get()` the core checks the key made.
+fn airkeys_assertion() -> vela_core::app::Assertion {
+    let vectors: Value = serde_json::from_str(VECTORS).expect("the vectors parse");
+    let a = &vectors["exchanges"]["getOneCredential"]["answer"]["result"]["assertion"];
+    vela_core::app::Assertion {
+        credential_id: CREDENTIAL.to_owned(),
+        signature_der_hex: bare(&a["signature"]),
+        authenticator_data_hex: bare(&a["authenticatorData"]),
+        client_data_json_hex: bare(&a["clientDataJSON"]),
+        user_id_hex: None,
+        authenticator_attachment: "cross-platform".to_owned(),
+        signer_origin: None,
+    }
+}
+
+/// The form filled and the wallet's first key made by the authenticator
+/// behind `object`, reported as SignThis's answer reports AirKeys
+/// (cross-platform, no transports), and verified.
 fn one_key(object: String) -> Sut {
     let mut sut = Sut::new();
     sut.dispatch(Event::Start);
@@ -111,17 +125,13 @@ fn one_key(object: String) -> Sut {
     }
     sut.dispatch(Event::Submit);
     sut.resolve(ShellResult::PasskeySupport { supported: true });
-    sut.resolve(ShellResult::GroupKeyGenerated {
-        seed_hex: GROUP_SEED.to_owned(),
-        group_public_key_hex: GROUP_KEY.to_owned(),
-    });
     sut.dispatch(Event::AddKey {
         name: String::new(),
         method: KeyMethod::SecurityKey,
     });
     sut.resolve(ShellResult::PasskeyRegistered {
         registration: Registration {
-            credential_id: "AAcr2AbJfw4ArxofwzKPp2Op".to_owned(),
+            credential_id: CREDENTIAL.to_owned(),
             attestation_object_hex: object,
             client_data_json_hex: bare(&credential("create")["clientDataJSON"]),
             authenticator_attachment: "cross-platform".to_owned(),
@@ -130,8 +140,9 @@ fn one_key(object: String) -> Sut {
         },
         now_iso: NOW.to_owned(),
     });
-    sut.resolve(ShellResult::MemberProofSigned {
-        proof: support::member_proof("k1"),
+    sut.resolve(ShellResult::ProofSigned {
+        assertion: airkeys_assertion(),
+        now_iso: NOW.to_owned(),
     });
     sut
 }
@@ -149,16 +160,21 @@ fn one_airkeys_key_creates_a_wallet_and_the_screen_says_what_it_rests_on() {
         assert_eq!(row.backup, Some(KeyBackup::RecoveryPhrase));
         assert_eq!(row.kind, KeyMethod::SecurityKey);
         assert!(!view.needs_second_key, "no second key is asked for");
-        assert!(view.can_finish);
+        // Only `create`'s credential has a recorded assertion to verify with
+        // (`getOneCredential`); the other exchange's key stays unverified.
+        let verified = exchange == "create";
+        assert_eq!(view.can_finish, verified, "{exchange}");
         assert_eq!(view.sole_key_note.as_deref(), Some(SOLE_PHRASE_KEY_NOTE));
         // The wire the shells read.
         let json = serde_json::to_value(&view).expect("the view serializes");
         assert_eq!(json["keys"][0]["backup"], "recovery_phrase");
         assert_eq!(json["sole_key_note"], SOLE_PHRASE_KEY_NOTE);
-        assert!(matches!(
-            sut.dispatch(Event::FinishKeys).as_slice(),
-            [ShellOperation::SavePendingUpload { .. }]
-        ));
+        if verified {
+            assert!(matches!(
+                sut.dispatch(Event::FinishKeys).as_slice(),
+                [ShellOperation::SaveAccount { .. }]
+            ));
+        }
     }
 }
 

@@ -17,6 +17,7 @@ use std::collections::VecDeque;
 
 use crux_core::{Core, Request};
 use support::DomainDriver;
+use vela_core::app::activation::{Activation, GateRefusal};
 use vela_core::app::fee_policy::{
     to_base_units, AmountIssue, FeeAssetView, FeeEstimateView, FeeTier,
 };
@@ -460,10 +461,23 @@ fn without_form_quote(ops: Vec<Op>) -> Vec<Op> {
         .collect()
 }
 
-/// Run Continue to a settled confirm step with the given estimate.
-fn continue_to_confirm(sut: &mut Sut, fee: FeeEstimateView) {
+/// Press Continue, dropping the form quote's debounce; off Ethereum, answer
+/// the activation read (spec 111, B8) `active`, as a shell with the account's
+/// cached activation does. The ops after the gate come back.
+fn press_continue(sut: &mut Sut) -> Vec<Op> {
     let ops = sut.dispatch(Event::Continue);
     drain_form_quote(sut);
+    if matches!(ops.as_slice(), [Op::ReadActivation { .. }]) {
+        return sut.resolve(Res::ActivationRead {
+            activation: Activation::Active,
+        });
+    }
+    ops
+}
+
+/// Run Continue to a settled confirm step with the given estimate.
+fn continue_to_confirm(sut: &mut Sut, fee: FeeEstimateView) {
+    let ops = press_continue(sut);
     assert!(
         matches!(
             ops.as_slice(),
@@ -2148,8 +2162,7 @@ fn max_during_the_continue_precheck_leaves_the_continue_to_finish() {
     sut.dispatch(Event::SetAmount {
         amount: "10".to_owned(),
     });
-    let ops = sut.dispatch(Event::Continue);
-    drain_form_quote(&mut sut);
+    let ops = press_continue(&mut sut);
     assert!(
         matches!(
             ops.as_slice(),
@@ -4598,8 +4611,7 @@ fn a_requote_on_confirm_asks_a_transfer_nothing_again() {
     sut.dispatch(Event::SetAmount {
         amount: "10".to_owned(),
     });
-    let ops = sut.dispatch(Event::Continue);
-    drain_form_quote(&mut sut);
+    let ops = press_continue(&mut sut);
     assert!(
         matches!(ops.first(), Some(Op::EstimateFee { .. })),
         "{ops:?}"
@@ -8522,33 +8534,14 @@ fn payee(address: &str, name: Option<&str>, source: Option<SendNameSource>) -> S
     }
 }
 
-/// S2: the confirm's To row printed "Wallet" — a name from the public
-/// registry, where anyone can register any name — and the address only
-/// behind a tap on the identicon. The core now says who is paid: the address,
-/// the name beside it, and that the name is the registry's, not the person's.
+/// Spec 111: the public wallet registry names nobody — a `passkey` answer is
+/// not drawn, and the address stands alone.
 #[test]
-fn a_registry_name_never_stands_for_the_address_on_the_confirm() {
+fn a_registry_name_is_not_drawn() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     set_named_recipient(&mut sut, DEV_WALLET, identity("Wallet", Some("passkey")));
-    let expected = vec![payee(
-        DEV_WALLET,
-        Some("Wallet"),
-        Some(SendNameSource::Registry),
-    )];
-    assert_eq!(sut.view().payees, expected, "the form's line says the same");
-    sut.dispatch(Event::SetAmount {
-        amount: "0.1".to_owned(),
-    });
-    continue_to_confirm(&mut sut, native_fee(1, 1_000));
-    let view = sut.view();
-    assert_eq!(
-        view.payees, expected,
-        "the address the slide signs, in full"
-    );
-    let json = serde_json::to_value(&view).expect("serializes");
-    assert_eq!(json["payees"][0]["address"], DEV_WALLET);
-    assert_eq!(json["payees"][0]["name_source"]["type"], "registry");
+    assert_eq!(sut.view().payees, vec![payee(DEV_WALLET, None, None)]);
 }
 
 /// The person's own account is named in their own word, untagged — and the
@@ -8690,13 +8683,13 @@ fn sweep_to_confirm(to: &str, answer: Res) -> Sut {
 /// "To Wallet" row.
 #[test]
 fn a_sweep_names_its_one_payee_with_the_address() {
-    let sut = sweep_to_confirm(DEV_WALLET, identity("Wallet", Some("passkey")));
+    let sut = sweep_to_confirm(DEV_WALLET, identity("Savings", Some("self")));
     assert_eq!(
         sut.view().payees,
         vec![payee(
             DEV_WALLET,
-            Some("Wallet"),
-            Some(SendNameSource::Registry)
+            Some("Savings"),
+            Some(SendNameSource::Own)
         )]
     );
 }
@@ -8707,7 +8700,7 @@ fn a_sweep_names_its_one_payee_with_the_address() {
 /// and no single figure stands for the batch.
 #[test]
 fn a_two_coin_sweep_receipt_lists_both_coins() {
-    let mut sut = sweep_to_confirm(DEV_WALLET, identity("Wallet", Some("passkey")));
+    let mut sut = sweep_to_confirm(DEV_WALLET, identity("Savings", Some("self")));
     slide_to_submit(&mut sut);
     sut.resolve(submitted(HASH));
     let view = sut.view();
@@ -9067,8 +9060,7 @@ fn continue_with(sut: &mut Sut, token: &SendToken, amount: &str) {
     sut.dispatch(Event::SetAmount {
         amount: amount.to_owned(),
     });
-    let ops = sut.dispatch(Event::Continue);
-    drain_form_quote(sut);
+    let ops = press_continue(sut);
     assert!(
         matches!(
             ops.as_slice(),
@@ -9511,8 +9503,7 @@ fn unichain_to_the_treasury_answer() -> Sut {
         "the form is complete: Continue is live"
     );
 
-    let ops = sut.dispatch(Event::Continue);
-    drain_form_quote(&mut sut);
+    let ops = press_continue(&mut sut);
     assert!(
         matches!(
             ops.as_slice(),
@@ -10527,4 +10518,235 @@ fn the_testnet_space_prices_nothing_on_send() {
         token_id: usdc("5").id(),
     });
     assert!(main.view().denom_toggle_shown);
+}
+
+// ===========================================================================
+// Spec 111 — the activation gate (B8) and Activate
+// ===========================================================================
+
+/// Polygon USDC addressed and typed, Continue pressed: off Ethereum the first
+/// thing asked is the activation — before any quote.
+fn polygon_form() -> Sut {
+    let mut sut = boot(vec![eth("1"), polygon_usdc("100"), polygon_pol("5")]);
+    sut.dispatch(Event::SelectToken {
+        token_id: polygon_usdc("100").id(),
+    });
+    settle_warm_quote(&mut sut);
+    set_recipient(&mut sut, RECIPIENT);
+    sut.dispatch(Event::SetAmount {
+        amount: "10".to_owned(),
+    });
+    drain_form_quote(&mut sut);
+    sut
+}
+
+#[test]
+fn off_ethereum_continue_asks_the_activation_before_any_quote_111() {
+    let mut sut = polygon_form();
+    let ops = sut.dispatch(Event::Continue);
+    assert_eq!(
+        ops,
+        vec![Op::ReadActivation {
+            address: ACCOUNT.to_owned()
+        }],
+        "nothing is quoted before the gate answers"
+    );
+    // Not active: refused on the form, with the reason and the way there.
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::NotActive,
+    });
+    assert!(ops.is_empty(), "a refusal quotes nothing: {ops:?}");
+    let view = sut.view();
+    assert_eq!(view.stage, SendStage::EnterDetails);
+    let gate = view.gate.expect("the gate says why");
+    assert_eq!(gate.refusal, GateRefusal::NotActive);
+    assert_eq!(gate.reason_key, "activation.gate.notActiveReason");
+    assert_eq!(gate.way_forward_key, "activation.gate.notActiveWay");
+    assert!(!gate.retry);
+    assert!(!view.activating);
+
+    // Continue again asks again — and a read nobody answered offers a retry.
+    let ops = sut.dispatch(Event::Continue);
+    assert!(matches!(ops.as_slice(), [Op::ReadActivation { .. }]));
+    assert!(
+        sut.view().gate.is_none(),
+        "the press lowers the old refusal"
+    );
+    sut.resolve(Res::ActivationRead {
+        activation: Activation::Unknown,
+    });
+    let gate = sut.view().gate.expect("unknown is refused too");
+    assert_eq!(gate.refusal, GateRefusal::Unknown);
+    assert!(gate.retry);
+
+    // Active: the ordinary pre-check, and never asked again on this form.
+    sut.dispatch(Event::Continue);
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::Active,
+    });
+    assert!(
+        matches!(
+            ops.as_slice(),
+            [
+                Op::EstimateFee { chain_id: 137, .. },
+                Op::ProbeTreasury { chain_id: 137 },
+                Op::StartTimer { .. }
+            ]
+        ),
+        "{ops:?}"
+    );
+    assert!(sut.view().gate.is_none());
+}
+
+#[test]
+fn on_ethereum_continue_never_asks_the_activation_111() {
+    let mut sut = boot(vec![eth("2")]);
+    select_eth(&mut sut);
+    set_recipient(&mut sut, RECIPIENT);
+    sut.dispatch(Event::SetAmount {
+        amount: "0.1".to_owned(),
+    });
+    let ops = sut.dispatch(Event::Continue);
+    drain_form_quote(&mut sut);
+    assert!(
+        !ops.iter().any(|op| matches!(op, Op::ReadActivation { .. })),
+        "the first operation on Ethereum IS the activation: {ops:?}"
+    );
+    assert!(matches!(
+        ops.first(),
+        Some(Op::EstimateFee { chain_id: 1, .. })
+    ));
+}
+
+#[test]
+fn a_late_activation_answer_for_an_abandoned_continue_changes_nothing_111() {
+    let mut sut = polygon_form();
+    sut.dispatch(Event::Continue);
+    // The person goes back to the picker before Ethereum answers.
+    sut.dispatch(Event::Back);
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::Active,
+    });
+    assert!(
+        !ops.iter().any(|op| matches!(op, Op::EstimateFee { .. })),
+        "{ops:?}"
+    );
+}
+
+fn activation_open() -> Sut {
+    let mut sut = Sut::new();
+    let ops = sut.dispatch(open_event(SendOpenParams {
+        activate: true,
+        // Whatever else a shell sends, the activation is the activation.
+        prefilled_recipient: Some(RECIPIENT.to_owned()),
+        prefilled_amount_base: Some("5".to_owned()),
+        ..SendOpenParams::default()
+    }));
+    assert_eq!(
+        ops,
+        vec![Op::FetchTokens {
+            address: ACCOUNT.to_owned()
+        }]
+    );
+    let ops = sut.resolve(loaded(vec![eth("0.01"), polygon_usdc("3")]));
+    for op in ops {
+        match op {
+            Op::ResolveIdentity { .. } => {
+                sut.resolve(Res::IdentityResolved { identity: None });
+            }
+            Op::StartTimer {
+                tag: SendTimerTag::FormEstimate,
+                ..
+            } => drain_form_quote(&mut sut),
+            Op::PrewarmFees { .. } => {
+                sut.resolve(Res::FeesPrewarmed);
+            }
+            Op::LoadAccountCredential { .. } => {
+                sut.resolve(credential(Some(PK)));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    sut
+}
+
+#[test]
+fn activate_is_the_zero_value_self_call_on_ethereum_through_the_ordinary_send_111() {
+    let mut sut = activation_open();
+    let view = sut.view();
+    assert_eq!(view.stage, SendStage::EnterDetails);
+    assert!(view.activating, "the form is the activation");
+    assert_eq!(view.recipient, ACCOUNT, "to the account itself");
+    assert!(
+        view.recipient_warning.is_none(),
+        "no 'your own address' warning"
+    );
+    assert!(view.can_continue, "its zero is a send");
+
+    let mut ops = sut.dispatch(Event::Continue);
+    drain_form_quote(&mut sut);
+    if matches!(ops.as_slice(), [Op::LoadAccountCredential { .. }]) {
+        ops = sut.resolve(credential(Some(PK)));
+    }
+    match ops.as_slice() {
+        [Op::EstimateFee {
+            chain_id: 1,
+            tx: Some(call),
+            batch: None,
+            ..
+        }, Op::ProbeTreasury { chain_id: 1 }, Op::StartTimer { .. }] => {
+            assert_eq!(call.to, ACCOUNT);
+            assert_eq!(call.value, "0");
+            assert_eq!(call.data, "0x");
+        }
+        other => panic!("the activation is quoted like any send: {other:?}"),
+    }
+    sut.resolve(fee_ok(native_fee(1, 1_000_000_000_000)));
+    let probes = sut.resolve(covered());
+    sut.drop_oldest();
+    for op in probes {
+        match op {
+            Op::ResolveRisk { .. } => {
+                sut.resolve(Res::RiskResolved { risk: None });
+            }
+            Op::StartTimer {
+                tag: SendTimerTag::RiskWait,
+                ..
+            } => {
+                sut.resolve(Res::TimerElapsed {
+                    tag: SendTimerTag::RiskWait,
+                });
+            }
+            Op::SimulateCalls { .. } => {
+                sut.resolve(Res::SimResolved { sim_json: None });
+            }
+            other => panic!("unexpected confirm probe {other:?}"),
+        }
+    }
+    assert_eq!(sut.view().stage, SendStage::Confirm);
+    match slide_to_submit(&mut sut) {
+        Op::SubmitUserOp {
+            chain_id, calls, ..
+        } => {
+            assert_eq!(chain_id, 1);
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0].to, ACCOUNT);
+            assert_eq!(calls[0].value, "0");
+            assert_eq!(calls[0].data, "0x");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_zero_is_still_refused_on_an_ordinary_send_111() {
+    let mut sut = boot(vec![eth("2")]);
+    select_eth(&mut sut);
+    set_recipient(&mut sut, ACCOUNT);
+    sut.dispatch(Event::SetAmount {
+        amount: "0".to_owned(),
+    });
+    let view = sut.view();
+    assert!(!view.activating);
+    assert!(!view.can_continue);
 }

@@ -24,12 +24,6 @@
       "kind": "proof",
       "name": "ceremony/proof-recover-first",
       "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515117\",\"method\":\"get\",\"params\":{\"challenge\":{\"op\":\"text\",\"text\":\"vela-recover-1800000000023\"},\"credentials\":[{\"id\":\"0x0707c0ffee01\",\"transports\":[\"usb\",\"nfc\"]}],\"expect\":\"0x76656c612d7265636f7665722d31383030303030303030303233\",\"route\":{\"hints\":[\"security-key\"]}},\"rpId\":\"getvela.app\",\"v\":1}"
-    },
-    {
-      "expect": "0xf424f49a2c3a510d9a197510f16a04de96d45c44d2bf13ae117ec4c9d083c665",
-      "kind": "member_proof",
-      "name": "ceremony/member-proof",
-      "request": "{\"claims\":{\"registry\":\"https://p256-index-v2.getvela.app\",\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515118\",\"method\":\"get\",\"params\":{\"challenge\":{\"data\":{\"items\":[{\"name\":\"chainId\",\"type\":\"uint256\",\"value\":\"100\"},{\"name\":\"registry\",\"type\":\"address\",\"value\":\"0x6666666666666666666666666666666666666666\"},{\"name\":\"rpId\",\"type\":\"string\",\"value\":\"getvela.app\"},{\"name\":\"publicKey\",\"type\":\"bytes\",\"value\":\"0x041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a3\"},{\"name\":\"binding\",\"type\":\"bytes32\",\"value\":{\"data\":{\"items\":[{\"name\":\"groupPublicKey\",\"type\":\"bytes\",\"value\":\"0x042b2fd82cd7f45b899945ea255129310a1d8ae65df67e264dcd2b95aee49873b63c9411037b88069331fb0c0e31361bb4f86295fc2fc4fdc760c26faa07f2f0cd\"},{\"name\":\"attestation\",\"type\":\"bytes\",\"value\":\"0x01adadadadadadadadadadadadadadadad5d0000\"}],\"op\":\"abi\"},\"op\":\"keccak256\"}}],\"op\":\"abi\"},\"op\":\"keccak256\"},\"credentials\":[{\"id\":\"0x0707c0ffee01\",\"transports\":[\"internal\",\"hybrid\"]}],\"expect\":\"0xf424f49a2c3a510d9a197510f16a04de96d45c44d2bf13ae117ec4c9d083c665\",\"route\":{\"hints\":[\"client-device\"]}},\"rpId\":\"getvela.app\",\"v\":1}"
     }
   ]
 }

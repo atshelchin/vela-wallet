@@ -64,6 +64,7 @@ use crux_core::macros::effect;
 use crux_core::{render::render, render::RenderOperation, App, Command};
 use serde::{Deserialize, Serialize};
 
+use super::activation::{self, Activation, GateView};
 use super::fee_policy::{
     encode_erc20_transfer, fee_in_units_of, from_base_units, is_tempo_chain, max_native_sendable,
     parse_amount_units, reserve_fee_token, reserve_native_gas, same_balance_fee_limit,
@@ -478,6 +479,13 @@ pub struct SendOpenParams {
     pub locked: bool,
     /// Comma-joined `tokenId()`s → multiSelect hand-off.
     pub preselected_multi: Option<String>,
+    /// Spec 111 "Activate": open as the wallet's Ethereum activation — the
+    /// zero-value call to the account itself on chain 1
+    /// ([`activation::activation_call`]), quoted, previewed, signed and
+    /// submitted like any send. Every other field is ignored: the core locks
+    /// the form to that one call. Absent: an ordinary send.
+    #[serde(default)]
+    pub activate: bool,
 }
 
 /// Display-currency context (`useDisplayCurrency`): the USD→fiat rate and the
@@ -750,23 +758,21 @@ pub enum SendLockError {
     Token,
 }
 
-/// Recipient identity (passkey index → ENS), best-effort display data.
+/// Recipient identity (own accounts → ENS), best-effort display data.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct SendRecipientIdentity {
     pub name: Option<String>,
     /// Where the name came from, as the shell's resolver labels it: `self`
-    /// (one of the person's own accounts), `passkey` (the public wallet
-    /// registry), or a name service's label (`ENS`, `.bnb`, `Basename`…).
+    /// (one of the person's own accounts) or a name service's label (`ENS`,
+    /// `.bnb`, `Basename`…). Spec 111: the public wallet registry (`passkey`)
+    /// names nobody any more.
     pub source: Option<String>,
 }
 
-/// Whose word a payee's name is (spec 097 F, S2).
-///
-/// The public wallet registry is a name anyone can register for their own
-/// address: "Wallet", "Binance", the name of the friend someone is about to
-/// pay. On the page that signs, such a name is a claim about the address,
-/// never the address itself, and never the person's own name for them.
+/// Whose word a payee's name is (spec 097 F, S2). On the page that signs, a
+/// name service's name is a claim about the address, never the address itself,
+/// and never the person's own name for them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -774,9 +780,6 @@ pub enum SendNameSource {
     /// The person's own word: one of their own accounts, or a name column
     /// in a list they imported. Drawn with no tag.
     Own,
-    /// The public wallet registry (the passkey index). Drawn with
-    /// `send.velaUser` beside it.
-    Registry,
     /// A name service whose name resolves forward to this address
     /// (`name_verify`). `label` is the service's own name ("ENS", ".bnb"),
     /// drawn as it is.
@@ -1292,6 +1295,16 @@ pub enum SendOperation {
         account: String,
         chain_ids: Vec<u32>,
     },
+    /// Spec 111 (B8): is the account active on Ethereum? Asked on Continue,
+    /// before anything is quoted, for a send on any chain but Ethereum.
+    /// Answer [`SendShellResult::ActivationRead`]: `active` straight from the
+    /// account record when it is cached there, otherwise `eth_getCode(address)`
+    /// on chain 1 through the RPC pool, mapped with
+    /// `activation::activation_from_code` (`unknown` when no node answered).
+    /// An `active` answer is the shell's to cache on the account record.
+    ReadActivation {
+        address: String,
+    },
     /// `findAccountByCredentialId(id)` → the stored public key.
     LoadAccountCredential {
         account_id: String,
@@ -1444,6 +1457,10 @@ pub enum SendShellResult {
     },
     TreasuryProbed {
         probe: SendTreasuryProbe,
+    },
+    /// The answer to [`SendOperation::ReadActivation`].
+    ActivationRead {
+        activation: Activation,
     },
     /// `None` = the account record is missing its public key, or the read
     /// threw — both alert `send.alertAccountUnavailableBody` today.
@@ -1968,6 +1985,10 @@ enum Pipeline {
     ContinueCredential {
         id: u64,
     },
+    /// Spec 111 (B8): Continue's activation read, before the quote.
+    ActivationRead {
+        id: u64,
+    },
     /// The `Promise.all([estimate, treasury])` racing the 15s timer.
     PreCheck {
         fee_id: u64,
@@ -2120,6 +2141,12 @@ struct FeeCardCoin {
 
 #[derive(Default)]
 pub struct Model {
+    /// Spec 111: what Ethereum last said about this account. `Active` is
+    /// permanent; anything else is read again at the next Continue.
+    activation: Activation,
+    /// Spec 111 (B8): the last Continue was refused by the activation gate on
+    /// this chain — the form says why and what to do ([`SendView::gate`]).
+    gate: Option<(u32, GateView)>,
     account: Option<SendAccountRef>,
     params: SendOpenParams,
     display: SendDisplayContext,
@@ -2897,6 +2924,18 @@ pub struct SendView {
     /// rows.
     pub recipient_is_token_contract: bool,
     pub sim_json: Option<String>,
+    /// Spec 111 (B8): the activation gate refused this chain at the last
+    /// Continue — the form draws the reason and the way forward
+    /// (`activation.gate.*`), and offers Continue again when `retry` (a read
+    /// that failed). `None`: nothing refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub gate: Option<GateView>,
+    /// Spec 111 "Activate": this form is the wallet's Ethereum activation —
+    /// the zero-value call to itself. The screens title it so and draw no
+    /// "your own address" warning; everything else is the ordinary send.
+    #[serde(default)]
+    pub activating: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -3276,7 +3315,8 @@ impl Send {
             None => String::new(),
         };
 
-        let amount_resolves = js_parse_float(&token_amount) > 0.0;
+        // Spec 111: the activation's zero is the one zero that is a send.
+        let amount_resolves = js_parse_float(&token_amount) > 0.0 || activating(model);
         // The split's gate and its reasons are one computation — asked whenever
         // there IS a split, token or not. A split can exist before a token does
         // (the book hands recipients over while the token list is still out),
@@ -3513,6 +3553,8 @@ impl Send {
             }),
             recipient_is_token_contract: recipient_is_token_contract(model),
             sim_json: model.sim_json.clone(),
+            gate: gate_shown(model),
+            activating: activating(model),
         }
     }
 }
@@ -3577,13 +3619,13 @@ fn payees(model: &Model) -> Vec<SendPayee> {
 }
 
 /// The resolver's source label, read: `self` is one of the person's own
-/// accounts, `passkey` the public wallet registry, anything else a name
-/// service's label. Blank says nothing.
+/// accounts, anything else a name service's label. Blank says nothing, and
+/// neither does `passkey` — the public wallet registry names nobody since
+/// spec 111 (recipient naming is ENS and the person's own accounts).
 fn name_source_of(source: Option<&str>) -> Option<SendNameSource> {
     match source.map(str::trim)? {
-        "" => None,
+        "" | "passkey" => None,
         "self" => Some(SendNameSource::Own),
-        "passkey" => Some(SendNameSource::Registry),
         label => Some(SendNameSource::Service {
             label: label.to_owned(),
         }),
@@ -3723,6 +3765,12 @@ fn open(
         in_flight,
         ..Model::default()
     };
+    let params = match (&account, params.activate) {
+        (Some(account), true) => activation_params(&account.address),
+        // No account, no activation: there is nothing to activate.
+        (None, true) => SendOpenParams::default(),
+        (_, false) => params,
+    };
     model.account = account;
     model.display = display;
     model.step = if has_preselection(&params) {
@@ -3741,6 +3789,57 @@ fn open(
     model.params = params;
     model.loading = true;
     boot_fetch(model)
+}
+
+/// Spec 111 "Activate": the activation as a locked request — native ETH on
+/// chain 1, zero, to the account itself ([`activation::activation_call`]). The
+/// locked-request path resolves it like any payment link, so the quote, the
+/// preview, the passkey, the submit and the receipt are the ordinary send's.
+fn activation_params(address: &str) -> SendOpenParams {
+    let call = activation::activation_call(address);
+    SendOpenParams {
+        prefilled_recipient: Some(call.to),
+        prefilled_chain_id: Some(call.chain_id.to_string()),
+        prefilled_amount_base: Some(call.value_wei),
+        locked: true,
+        activate: true,
+        ..SendOpenParams::default()
+    }
+}
+
+/// This form is the activation, exactly: opened as one, and still the
+/// zero-value call to the account itself in Ethereum's own coin. Only then is
+/// a zero amount a send (every other zero is refused, as ever).
+fn activating(model: &Model) -> bool {
+    model.params.activate
+        && !model.split_mode
+        && !model.multi_select_mode
+        && model.selected_token.as_ref().is_some_and(|token| {
+            token.is_native()
+                && token.chain_id == activation::ACTIVATION_CHAIN_ID
+                && to_base_units(&model_token_amount(model, token), token.decimals) == Some(0)
+        })
+        && model.account.as_ref().is_some_and(|account| {
+            activation::is_activation_call(&account.address, model.recipient.trim(), "0", "0x")
+        })
+}
+
+/// The activation gate's refusal standing over this form's chain, if any.
+fn gate_shown(model: &Model) -> Option<GateView> {
+    let chain_id = model.selected_token.as_ref()?.chain_id;
+    match &model.gate {
+        Some((gated, view)) if *gated == chain_id => Some(view.clone()),
+        _ => None,
+    }
+}
+
+/// May a user operation on this form's chain be signed? The gate's own
+/// question, asked again at the confirm: a stale frame never signs past it.
+fn gate_allows(model: &Model) -> bool {
+    model
+        .selected_token
+        .as_ref()
+        .is_none_or(|token| activation::submit_gate(token.chain_id, model.activation).allowed())
 }
 
 fn boot_fetch(model: &mut Model) -> Cmd {
@@ -4605,7 +4704,9 @@ fn tap_max(model: &mut Model) -> Cmd {
     // works again once the check has answered.
     if matches!(
         model.pipeline,
-        Pipeline::ContinueCredential { .. } | Pipeline::PreCheck { .. }
+        Pipeline::ContinueCredential { .. }
+            | Pipeline::ActivationRead { .. }
+            | Pipeline::PreCheck { .. }
     ) {
         return Command::done();
     }
@@ -5914,6 +6015,10 @@ fn recipient_warning(model: &Model) -> Option<SendRecipientWarning> {
     if to.bytes().skip(2).all(|byte| byte == b'0') {
         return Some(SendRecipientWarning::ZeroAddress);
     }
+    // The activation is a call to the account itself, on purpose.
+    if activating(model) {
+        return None;
+    }
     sends_to_self(model).then_some(SendRecipientWarning::OwnAddress)
 }
 
@@ -6310,7 +6415,7 @@ fn handle_continue(model: &mut Model) -> Cmd {
             .as_ref()
             .map(|tk| js_parse_float(&model_token_amount(model, tk)));
         if let Some(n) = amount_num {
-            if n.is_nan() || n <= 0.0 {
+            if (n.is_nan() || n <= 0.0) && !activating(model) {
                 return alert(model, SendAlertKind::InvalidAmount);
             }
         }
@@ -6338,6 +6443,26 @@ fn handle_continue(model: &mut Model) -> Cmd {
         );
     }
 
+    // Spec 111 (B8): off Ethereum, the account must be active there before
+    // anything is quoted. A refusal from an earlier Continue comes down: this
+    // press asks again (the retry of "can't confirm").
+    model.gate = None;
+    if let (Some(token), Some(account)) = (model.selected_token.as_ref(), model.account.as_ref()) {
+        if activation::needs_activation(token.chain_id) && !model.activation.is_active() {
+            let address = account.address.clone();
+            let id = next(model);
+            model.pipeline = Pipeline::ActivationRead { id };
+            return Command::all([
+                issue(id, SendOperation::ReadActivation { address }),
+                render(),
+            ]);
+        }
+    }
+    continue_past_gate(model)
+}
+
+/// The rest of Continue, once the activation gate allows this chain.
+fn continue_past_gate(model: &mut Model) -> Cmd {
     let (Some(_), Some(_)) = (model.selected_token.as_ref(), model.account.as_ref()) else {
         // No token/account context: jump straight to confirm (the TS `else`).
         model.step = SendStep::Confirm;
@@ -6578,7 +6703,8 @@ fn slide_confirm_at(model: &mut Model, drawn: Option<FeeEstimate>) -> Cmd {
             || model
                 .selected_token
                 .as_ref()
-                .is_some_and(|token| !(js_parse_float(&model_token_amount(model, token)) > 0.0)));
+                .is_some_and(|token| !(js_parse_float(&model_token_amount(model, token)) > 0.0)))
+        && !activating(model);
     if unresolved {
         return edit_amount(model);
     }
@@ -7158,7 +7284,9 @@ fn can_change_token(model: &Model) -> bool {
         && !model.estimating_gas
         && !matches!(
             model.pipeline,
-            Pipeline::ContinueCredential { .. } | Pipeline::PreCheck { .. }
+            Pipeline::ContinueCredential { .. }
+                | Pipeline::ActivationRead { .. }
+                | Pipeline::PreCheck { .. }
         )
 }
 
@@ -7325,6 +7453,7 @@ fn accept(model: &mut Model, id: u64, result: SendShellResult) -> Cmd {
             }
             network_added(model, outcome)
         }
+        R::ActivationRead { activation } => accept_activation(model, id, activation),
         R::AccountCredential { public_key_hex } => accept_credential(model, id, public_key_hex),
         R::FeeEstimated { outcome } => accept_fee(model, id, outcome),
         R::TreasuryProbed { probe } => accept_treasury(model, id, probe),
@@ -7484,6 +7613,26 @@ fn accept(model: &mut Model, id: u64, result: SendShellResult) -> Cmd {
         | R::AlertAcknowledged
         | R::HapticPlayed
         | R::Closed => Command::done(),
+    }
+}
+
+/// Spec 111 (B8): Continue's activation read answered.
+fn accept_activation(model: &mut Model, id: u64, read: Activation) -> Cmd {
+    if model.pipeline != (Pipeline::ActivationRead { id }) {
+        return Command::done();
+    }
+    model.pipeline = Pipeline::Idle;
+    // `Active` is for good; a later `Unknown` never takes it back.
+    model.activation = activation::effective_activation(model.activation.is_active(), read);
+    let Some(chain_id) = model.selected_token.as_ref().map(|token| token.chain_id) else {
+        return render();
+    };
+    match activation::gate_view(chain_id, model.activation) {
+        Some(view) => {
+            model.gate = Some((chain_id, view));
+            render()
+        }
+        None => continue_past_gate(model),
     }
 }
 
@@ -8000,7 +8149,8 @@ fn relay_stopped(model: &Model) -> bool {
 /// — the stop's own notice, the fee row re-quoting, the receipt or the error
 /// panel — so a refusal is never silent.
 fn confirm_gate_open(model: &Model) -> bool {
-    model.tx == SendTxStatus::Idle
+    gate_allows(model)
+        && model.tx == SendTxStatus::Idle
         && !model.lock.busy()
         && model.tx_error.is_none()
         && !risk_pending(model)

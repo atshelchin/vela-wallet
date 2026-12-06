@@ -154,7 +154,7 @@
       "accountNameHint": "Bu ad, cihazlar arası giriş için açık anahtarınızla birlikte zincir üzerinde saklanır.",
       "accountNameLabel": "Hesap Adı",
       "accountNamePlaceholder": "Günlük cüzdan",
-      "ack0": "Açık anahtarım ve cüzdan adım zincir üstü sözleşmeye yazılır.",
+      "ack0": "Cüzdanı etkinleştirdiğimde açık anahtarlarım Ethereum'a yazılır — herkese açık ve kalıcı. Cüzdanımın adı yalnızca geçiş anahtarlarımda ve cihazlarımda kalır.",
       "ack1": "Özel anahtarım cihazımın parola yöneticisinde veya güvenlik anahtarında kalır. Vela onu asla görmez.",
       "ack2": "Şunları okudum ve kabul ediyorum: ",
       "ack2And": " ve ",
@@ -297,7 +297,27 @@
       "pickTitle": "Hangi cüzdan?",
       "pickBody": "{{product}} birden fazla Vela cüzdanı içeriyor. Giriş yapmak istediğinizi seçin.",
       "pickUnnamed": "Adsız cüzdan",
-      "noPasskeyHint": "Bu cihazda Vela passkey'i yoksa telefonunuzu veya bir güvenlik anahtarını deneyin ya da bir cüzdan oluşturun."
+      "noPasskeyHint": "Bu cihazda Vela passkey'i yoksa telefonunuzu veya bir güvenlik anahtarını deneyin ya da bir cüzdan oluşturun.",
+      "addressTitle": "Cüzdan adresini girin",
+      "addressBody": "Bu cihaz bu cüzdanı daha önce açmadı. Adresini girin — Vela anahtarlarını Ethereum'dan okur ve bu geçiş anahtarının onlardan biri olduğunu doğrular.",
+      "addressPlaceholder": "0x…",
+      "addressContinue": "Devam",
+      "chainUnreachableTitle": "Blokzincir okunamıyor",
+      "chainUnreachableBody": "Vela bu cüzdanın anahtarlarını blokzincirden okuyamadı. Hiçbir şey kaydedilmedi. Bağlantınızı kontrol edip tekrar deneyin.",
+      "refused": {
+        "invalidAddressTitle": "Bu bir cüzdan adresi değil",
+        "invalidAddressBody": "Cüzdan adresi 0x ile başlar ve ardından 40 harf ve rakam gelir.",
+        "notAWalletTitle": "Vela cüzdanı değil",
+        "notAWalletBody": "Ethereum'da bu adreste bir sözleşme var ama bu bir Vela cüzdanı değil. Hiçbir şey kaydedilmedi.",
+        "keysChangedTitle": "Bu cüzdanın anahtarları Vela dışında değiştirilmiş",
+        "keysChangedBody": "Ethereum'un bu cüzdan için tuttuğu anahtarlar artık adresini oluşturmuyor; Vela cüzdanı hangi anahtarların kontrol ettiğini doğrulayamıyor. Hiçbir şey kaydedilmedi.",
+        "foreignOwnerTitle": "Bu cüzdanın Vela'nın imzalayamadığı bir sahibi var",
+        "foreignOwnerBody": "Bu cüzdanın Ethereum'daki sahiplerinden biri geçiş anahtarı değil; düz bir adres ya da başka türde bir imzacı. Vela yalnızca geçiş anahtarlarıyla kontrol edilen cüzdanları açar. Hiçbir şey kaydedilmedi.",
+        "notOneOfKeysTitle": "Bu geçiş anahtarı cüzdanın anahtarlarından biri değil",
+        "notOneOfKeysBody": "Kullandığınız geçiş anahtarı bu adresteki cüzdanı kontrol etmiyor. Adresi kontrol edin veya başka bir geçiş anahtarıyla giriş yapın. Hiçbir şey kaydedilmedi.",
+        "multiKeyNotActiveTitle": "Önce bu cüzdanı etkinleştirin",
+        "multiKeyNotActiveBody": "Çok anahtarlı bir cüzdanın buraya eklenebilmesi için önce Ethereum'da (cüzdanın bulunduğu bir cihazdan) etkinleştirilmesi gerekir. Hiçbir şey kaydedilmedi."
+      }
     },
     "storage": {
       "unreadableTitle": "Bu tarayıcıdaki cüzdan verileri okunamıyor",

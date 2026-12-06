@@ -359,6 +359,27 @@
   "addedTestnet": "{{name}} ditambahkan ke ruang testnet.",
   "addedMainnet": "{{name}} ditambahkan ke ruang mainnet."
  },
+ "activation": {
+  "gate": {
+   "notActiveReason": "Aktifkan dompet ini di Ethereum terlebih dahulu",
+   "notActiveWay": "Dompet bisa menerima di jaringan mana pun, tetapi hanya bisa mengirim di Ethereum sampai diaktifkan di sana. Terima ETH di Ethereum, lalu ketuk Aktifkan.",
+   "unknownReason": "Tidak dapat memastikan dompet aktif di Ethereum",
+   "unknownWay": "Ethereum tidak merespons, jadi tidak ada yang dikirim. Periksa koneksi Anda lalu coba lagi."
+  },
+  "card": {
+   "title": "Aktifkan di Ethereum",
+   "body": "Dompet Anda disiapkan di Ethereum oleh transaksi pertamanya. Sampai saat itu, dompet bisa menerima di jaringan mana pun, tetapi hanya bisa mengirim di Ethereum.",
+   "addressLabel": "Alamat Ethereum Anda",
+   "fee": "Biaya jaringan: {{amount}} ETH",
+   "feePending": "Menghitung biaya jaringan…",
+   "needEth": "Terima {{amount}} ETH lagi di Ethereum untuk mengaktifkan.",
+   "action": "Aktifkan"
+  },
+  "send": {
+   "title": "Aktifkan dompet",
+   "note": "Transaksi ini tidak memindahkan dana. Transaksi ini menyiapkan dompet Anda di Ethereum dan mencatat kunci publik passkey-nya di sana, agar semua jaringan lain bisa membacanya."
+  }
+ },
  "send": {
   "filterStable": "Stablecoin",
   "filterGas": "Gas",
@@ -922,7 +943,7 @@
    "accountNameHint": "Nama ini disimpan di blockchain bersama kunci publik Anda untuk masuk lintas perangkat.",
    "accountNameLabel": "Nama Akun",
    "accountNamePlaceholder": "Dompet harian",
-   "ack0": "Kunci publik dan nama dompet saya ditulis ke dalam kontrak on-chain.",
+   "ack0": "Kunci publik saya ditulis ke Ethereum saat saya mengaktifkan dompet — publik dan permanen. Nama dompet hanya tersimpan di passkey dan perangkat saya.",
    "ack1": "Kunci privat saya tersimpan di pengelola kata sandi perangkat atau kunci keamanan. Vela tidak pernah melihatnya.",
    "ack2": "Saya telah membaca dan menyetujui ",
    "ack2And": " dan ",
@@ -1065,7 +1086,27 @@
    "pickTitle": "Dompet yang mana?",
    "pickBody": "{{product}} menyimpan lebih dari satu dompet Vela. Pilih yang ingin Anda masuki.",
    "pickUnnamed": "Dompet tanpa nama",
-   "noPasskeyHint": "Jika perangkat ini tidak punya passkey Vela, coba dengan ponsel atau kunci keamanan Anda, atau buat dompet."
+   "noPasskeyHint": "Jika perangkat ini tidak punya passkey Vela, coba dengan ponsel atau kunci keamanan Anda, atau buat dompet.",
+   "addressTitle": "Masukkan alamat dompet",
+   "addressBody": "Perangkat ini belum pernah membuka dompet ini. Masukkan alamatnya — Vela membaca kuncinya dari Ethereum dan memeriksa bahwa passkey ini salah satunya.",
+   "addressPlaceholder": "0x…",
+   "addressContinue": "Lanjutkan",
+   "chainUnreachableTitle": "Tidak dapat membaca blockchain",
+   "chainUnreachableBody": "Vela tidak dapat membaca kunci dompet ini dari blockchain. Tidak ada yang disimpan. Periksa koneksi Anda lalu coba lagi.",
+   "refused": {
+    "invalidAddressTitle": "Itu bukan alamat dompet",
+    "invalidAddressBody": "Alamat dompet diawali 0x lalu 40 huruf dan angka.",
+    "notAWalletTitle": "Bukan dompet Vela",
+    "notAWalletBody": "Ada kontrak di alamat ini di Ethereum, tetapi itu bukan dompet Vela. Tidak ada yang disimpan.",
+    "keysChangedTitle": "Kunci dompet ini diubah di luar Vela",
+    "keysChangedBody": "Kunci yang tercatat di Ethereum untuk dompet ini tidak lagi menghasilkan alamatnya, jadi Vela tidak dapat memastikan kunci mana yang mengendalikannya. Tidak ada yang disimpan.",
+    "foreignOwnerTitle": "Dompet ini punya pemilik yang tidak bisa ditandatangani Vela",
+    "foreignOwnerBody": "Salah satu pemilik dompet ini di Ethereum bukan passkey — melainkan alamat biasa atau jenis penanda tangan lain. Vela hanya membuka dompet yang dikendalikan passkey. Tidak ada yang disimpan.",
+    "notOneOfKeysTitle": "Passkey ini bukan salah satu kunci dompet",
+    "notOneOfKeysBody": "Passkey yang Anda gunakan tidak mengendalikan dompet di alamat ini. Periksa alamatnya, atau masuk dengan passkey lain. Tidak ada yang disimpan.",
+    "multiKeyNotActiveTitle": "Aktifkan dompet ini dulu",
+    "multiKeyNotActiveBody": "Dompet multi-kunci harus diaktifkan di Ethereum (dari perangkat yang memilikinya) sebelum bisa ditambahkan di sini. Tidak ada yang disimpan."
+   }
   },
   "storage": {
    "unreadableTitle": "Data dompet di browser ini tidak dapat dibaca",
@@ -2248,7 +2289,19 @@
    "discardConfirm": "Buang",
    "discardCancel": "Lanjut mengedit",
    "velaNetwork": "Jaringan Vela",
-   "velaNetworkHint": "Vela mendukung jaringan ini. Menambahkannya mengembalikannya ke daftar jaringan Anda, beserta pengaturan yang pernah Anda buat."
+   "velaNetworkHint": "Vela mendukung jaringan ini. Menambahkannya mengembalikannya ke daftar jaringan Anda, beserta pengaturan yang pernah Anda buat.",
+   "describe": {
+    "title": "Jelaskan jaringan",
+    "body": "Vela tidak mencari info jaringan. Masukkan detailnya; Vela memeriksa bahwa RPC menjawab untuk chain ID ini dan kontrak dompet tersedia di sana.",
+    "explorerOptional": "Explorer (opsional)",
+    "chainIdInvalid": "Masukkan chain ID berupa bilangan bulat di atas 0.",
+    "nameRequired": "Masukkan nama jaringan.",
+    "symbolRequired": "Masukkan simbol koin jaringan (misalnya ETH).",
+    "symbolInvalid": "Simbol koin terdiri dari 1 sampai 11 huruf atau angka.",
+    "rpcRequired": "Masukkan URL RPC jaringan.",
+    "rpcInvalid": "URL RPC harus diawali https:// (atau http:// ke perangkat ini).",
+    "explorerInvalid": "URL explorer harus diawali https:// (atau http:// ke perangkat ini), atau dibiarkan kosong."
+   }
   },
   "treasury": {
    "modalTitle": "Treasury",

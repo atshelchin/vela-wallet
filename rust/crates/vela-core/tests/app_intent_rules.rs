@@ -602,8 +602,7 @@ fn a_url_is_read_as_where_it_goes_not_what_it_carries() {
     let w = world(json!({ "networks": {
         "networks": [{ "chain_id": 56, "rpc_url": "https://rpc.example/v2/sk-secret", "explorer_url": "https://bscscan.com" }],
         "endpoints": [
-            { "field": "passkey_index", "value": "https://index.example/?key=sk-secret", "default_value": "https://index.getvela.app" },
-            { "field": "bundler_service", "value": "", "default_value": "https://relay.getvela.app/v1" }
+            { "field": "bundler_service", "value": "https://relay.example/?key=sk-secret", "default_value": "https://relay.getvela.app/v1" }
         ]
     } }));
     let state = agent_state(&w, "wallet", &json!([]), &json!([]));
@@ -618,10 +617,17 @@ fn a_url_is_read_as_where_it_goes_not_what_it_carries() {
     );
     assert_eq!(
         state["networks"]["services"][0]["url"],
-        "https://index.example/…"
+        "https://relay.example/…"
     );
+    let w = world(json!({ "networks": {
+        "networks": [],
+        "endpoints": [
+            { "field": "bundler_service", "value": "", "default_value": "https://relay.getvela.app/v1" }
+        ]
+    } }));
+    let state = agent_state(&w, "wallet", &json!([]), &json!([]));
     assert_eq!(
-        state["networks"]["services"][1]["url"], "https://relay.getvela.app/v1",
+        state["networks"]["services"][0]["url"], "https://relay.getvela.app/v1",
         "the wallet's own default is read whole"
     );
 }

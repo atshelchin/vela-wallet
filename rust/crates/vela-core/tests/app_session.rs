@@ -15,21 +15,15 @@
 mod support;
 
 use support::DomainDriver;
+use vela_core::app::activation::Activation;
 use vela_core::app::session::{
     Event, Session, SessionOperation as Op, SessionRoute, SessionShellResult as Res,
 };
 use vela_core::app::shell::CompletionMode;
 use vela_core::app::{Account, AccountKey};
 
-/// The session machine, with its landing watch (issue #409) answered out of
-/// the way.
-///
-/// The watch starts on every restore into Active and every establishment, by
-/// reading the pending-upload outbox. The rules in THIS file are about the
-/// session's other duties, so that one read is answered here with an empty
-/// outbox — which asks for nothing further — and kept out of the operation
-/// lists the tests compare. The watch's own rules are pinned in
-/// `app_session_landing_409.rs`, against the bare machine.
+/// The session machine. Spec 111 retired its landing watch; every operation
+/// it asks for is one the tests compare.
 struct Sut {
     inner: DomainDriver<Session>,
 }
@@ -42,33 +36,15 @@ impl Sut {
     }
 
     fn dispatch(&mut self, event: Event) -> Vec<Op> {
-        let ops = self.inner.dispatch(event);
-        self.without_the_watch(ops)
+        self.inner.dispatch(event)
     }
 
     fn resolve(&mut self, result: Res) -> Vec<Op> {
-        let ops = self.inner.resolve(result);
-        self.without_the_watch(ops)
+        self.inner.resolve(result)
     }
 
     fn view(&self) -> vela_core::app::session::SessionView {
         self.inner.view()
-    }
-
-    fn without_the_watch(&mut self, ops: Vec<Op>) -> Vec<Op> {
-        if ops.contains(&Op::LoadPendingUploads) {
-            let more = self.inner.resolve_matching(
-                |op| *op == Op::LoadPendingUploads,
-                Res::PendingUploadsLoaded { records: vec![] },
-            );
-            assert!(
-                more.is_empty(),
-                "an empty outbox asks for nothing: {more:?}"
-            );
-        }
-        ops.into_iter()
-            .filter(|op| *op != Op::LoadPendingUploads)
-            .collect()
     }
 }
 
@@ -720,7 +696,6 @@ fn removing_a_row_that_is_not_there_does_nothing() {
 fn the_sign_out_dialog_counts_the_wallets_it_takes() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: false });
     assert_eq!(
         sut.view().sign_out.map(|s| s.account_count),
         Some(2),
@@ -728,27 +703,28 @@ fn the_sign_out_dialog_counts_the_wallets_it_takes() {
     );
 }
 
-/// Invariant ⑤ — signing out with un-synced pending uploads warns; and LOGOUT
-/// ends the sign-in on disk too (open question 2, decided in spec 017): the
-/// confirm emits both clears alongside the in-memory wipe.
+/// Invariant ⑤ (spec 111) — a multi-key wallet not known to be active on
+/// Ethereum can be opened on no other device, so signing out warns, naming
+/// it; and LOGOUT ends the sign-in on disk too (open question 2, decided in
+/// spec 017): the confirm emits both clears alongside the in-memory wipe.
 #[test]
-fn sign_out_warns_when_uploads_are_pending() {
-    let mut sut = active_pair();
-    let ops = sut.dispatch(Event::SignOut);
-    assert_eq!(ops, vec![Op::CheckPendingUploads]);
-    assert!(
-        sut.view().sign_out.is_none(),
-        "the dialog waits for the check"
+fn sign_out_warns_of_a_multi_key_wallet_not_yet_active() {
+    let mut sut = restored(
+        vec![legacy("c1", "Ann", ADDR_A), multi("m1", "Duo", ADDR_B)],
+        0,
     );
-    assert!(sut
-        .resolve(Res::PendingUploads { has_pending: true })
-        .is_empty());
+    let duo = sut.view().accounts[1].account.address.clone();
+    let ops = sut.dispatch(Event::SignOut);
+    assert!(ops.is_empty(), "nothing to ask: {ops:?}");
     let view = sut.view();
     assert_eq!(
-        view.sign_out.map(|s| s.pending_upload_warning),
+        view.sign_out.map(|s| s.unrecoverable_warning),
         Some(true),
         "the warning rides the dialog"
     );
+    assert_eq!(view.unrecoverable.len(), 1);
+    assert_eq!(view.unrecoverable[0].name, "Duo");
+    assert_eq!(view.unrecoverable[0].address, duo);
 
     let ops = sut.dispatch(Event::SignOutConfirmed);
     assert_eq!(
@@ -766,68 +742,87 @@ fn sign_out_warns_when_uploads_are_pending() {
     assert!(view.sign_out.is_none());
 }
 
+/// One-key wallets are found anywhere from their key alone: no warning.
 #[test]
-fn sign_out_without_pending_uploads_carries_no_warning() {
+fn sign_out_with_one_key_wallets_carries_no_warning() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: false });
     assert_eq!(
-        sut.view().sign_out.map(|s| s.pending_upload_warning),
+        sut.view().sign_out.map(|s| s.unrecoverable_warning),
+        Some(false)
+    );
+    assert!(sut.view().unrecoverable.is_empty());
+}
+
+/// Spec 111: Active, once known, is cached on the account for good — the
+/// record is re-saved once; anything else changes nothing.
+#[test]
+fn an_active_wallet_is_cached_once_and_stops_warning() {
+    let mut sut = restored(vec![multi("m1", "Duo", ADDR_B)], 0);
+    let address = sut.view().accounts[0].account.address.clone();
+    assert!(sut
+        .dispatch(Event::ActivationKnown {
+            address: address.clone(),
+            activation: Activation::NotActive,
+        })
+        .is_empty());
+    assert!(sut
+        .dispatch(Event::ActivationKnown {
+            address: address.to_uppercase().replace("0X", "0x"),
+            activation: Activation::Unknown,
+        })
+        .is_empty());
+    let ops = sut.dispatch(Event::ActivationKnown {
+        address: address.clone(),
+        activation: Activation::Active,
+    });
+    let [Op::SaveAccount { account }] = ops.as_slice() else {
+        panic!("the cache is written: {ops:?}");
+    };
+    assert!(account.activated);
+    assert!(sut.view().unrecoverable.is_empty());
+    assert!(sut
+        .dispatch(Event::ActivationKnown {
+            address,
+            activation: Activation::Active,
+        })
+        .is_empty());
+    sut.dispatch(Event::SignOut);
+    assert_eq!(
+        sut.view().sign_out.map(|s| s.unrecoverable_warning),
         Some(false)
     );
 }
 
-/// Invariant ⑤ structurally — there is no confirm path that skips the check:
-/// without the dialog open, `SignOutConfirmed` is inert, including while the
-/// check is still in flight.
+/// Invariant ⑤ structurally — without the dialog open, `SignOutConfirmed` is
+/// inert.
 #[test]
 fn confirm_without_the_dialog_is_inert() {
     let mut sut = active_pair();
     assert!(sut.dispatch(Event::SignOutConfirmed).is_empty());
     assert!(sut.view().has_wallet, "no dialog → no logout");
-
-    sut.dispatch(Event::SignOut); // check in flight, dialog not open yet
-    assert!(sut.dispatch(Event::SignOutConfirmed).is_empty());
-    assert!(sut.view().has_wallet);
 }
 
-/// Ported verbatim: `hasPendingUploads()` throwing kills `handleOpenSignOut`
-/// before `setShowSignOut(true)` — the dialog silently never opens. Fail-closed
-/// for ⑤, and the user can simply tap again.
-#[test]
-fn failed_upload_check_leaves_the_dialog_closed() {
-    let mut sut = active_pair();
-    sut.dispatch(Event::SignOut);
-    assert!(sut.resolve(Res::PendingUploadsUnavailable).is_empty());
-    assert!(sut.view().sign_out.is_none());
-    assert!(sut.view().has_wallet, "still signed in");
-    // The next tap re-checks.
-    assert_eq!(sut.dispatch(Event::SignOut), vec![Op::CheckPendingUploads]);
-}
-
-/// Dismissing closes the dialog without logging out; reopening re-runs the
-/// pending-upload check (its answer may have changed).
+/// Dismissing closes the dialog without logging out; reopening decides the
+/// warning afresh.
 #[test]
 fn dismiss_closes_the_dialog_and_reopen_rechecks() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: true });
     assert!(sut.dispatch(Event::SignOutDismissed).is_empty());
     let view = sut.view();
     assert!(view.sign_out.is_none());
     assert!(view.has_wallet, "dismiss is not a logout");
     assert_eq!(view.allowed_route, SessionRoute::Wallet);
-
-    assert_eq!(sut.dispatch(Event::SignOut), vec![Op::CheckPendingUploads]);
+    sut.dispatch(Event::SignOut);
+    assert!(sut.view().sign_out.is_some());
 }
 
-/// The check is single-flight and the dialog does not stack.
+/// The dialog does not stack.
 #[test]
 fn sign_out_is_single_flight() {
     let mut sut = active_pair();
-    assert_eq!(sut.dispatch(Event::SignOut), vec![Op::CheckPendingUploads]);
-    assert!(sut.dispatch(Event::SignOut).is_empty(), "check in flight");
-    sut.resolve(Res::PendingUploads { has_pending: false });
+    sut.dispatch(Event::SignOut);
     assert!(
         sut.dispatch(Event::SignOut).is_empty(),
         "dialog already open"
@@ -848,7 +843,6 @@ fn sign_out_requires_an_active_session() {
 fn the_logout_clear_acks_change_nothing() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: false });
     sut.dispatch(Event::SignOutConfirmed);
     assert!(sut.resolve(Res::SignedInWalletCleared).is_empty());
     assert!(sut.resolve(Res::ExtensionCacheCleared).is_empty());
@@ -864,7 +858,6 @@ fn the_logout_clear_acks_change_nothing() {
 fn sign_in_again_after_sign_out() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: false });
     sut.dispatch(Event::SignOutConfirmed);
     assert_eq!(sut.view().allowed_route, SessionRoute::Onboarding);
 
@@ -905,17 +898,16 @@ fn route_gate_follows_the_session_phase() {
 }
 
 /// A result the machine never asked for (or no longer expects) changes
-/// nothing — here a pending-upload answer arriving with no check in flight
-/// must not open the dialog.
+/// nothing — here an accounts answer arriving outside the restore.
 #[test]
 fn mispaired_results_are_inert() {
     let mut sut = active_pair();
     sut.dispatch(Event::SwitchAccount { index: 1 }); // SaveActiveIndex outstanding
     let before = sut.view();
     assert!(sut
-        .resolve(Res::PendingUploads { has_pending: true })
+        .resolve(Res::AccountsLoaded { accounts: vec![] })
         .is_empty());
-    assert_eq!(sut.view(), before, "no dialog from an unrequested answer");
+    assert_eq!(sut.view(), before, "no change from an unrequested answer");
 }
 
 // ---------------------------------------------------------------------------
@@ -941,6 +933,7 @@ fn an_expo_era_record_restores_the_session() {
         signing_domain: "getvela.app".to_owned(),
         signing_venue: vela_core::signing_venue::SigningVenue::InVela,
         identity: Default::default(),
+        activated: false,
     };
     let json = serde_json::to_string(&Res::AccountsLoaded {
         accounts: vec![stored.clone()],

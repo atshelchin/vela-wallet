@@ -7,15 +7,14 @@
  * fixture-complete UI on three clients that no person could open, and every
  * gate in the repository stayed green throughout. The specific shapes:
  *
- *   - desktop  `src/explore/` and `src/signing/` exist on disk and are not
- *              declared in `main.rs`, so rustc never reads them. Rust does not
- *              warn about a directory nobody declared.
- *   - Android  `feature/explore/` and `feature/signing/` compile (the package
- *              is on the source path) but no `VelaDestinations` route and no
- *              `composable(...)` reaches them.
- *   - iOS      `Features/Explore/` and `Features/Signing/` compile (folder-
- *              synced target) but `PageOverride.Page` has no case and
- *              `ExploreScreen(` is never instantiated.
+ *   - desktop  `src/signing/` (and a screen family since removed) existed on
+ *              disk and was not declared in `main.rs`, so rustc never read
+ *              it. Rust does not warn about a directory nobody declared.
+ *   - Android  `feature/signing/` compiled (the package is on the source
+ *              path) but no `VelaDestinations` route and no `composable(...)`
+ *              reached it.
+ *   - iOS      `Features/Signing/` compiled (folder-synced target) but
+ *              `PageOverride.Page` had no case for it.
  *
  * Note what those three have in common: on every platform the compiler was
  * happy. Only navigation can see this, which is why the check is navigation-
@@ -56,12 +55,9 @@ const EXEMPT = {
 	// `send` draws no screen of its own: the send flow's pages are the `flows`
 	// family's (SendFormBody, SendConfirmBody, …), and `send/SendLive.kt` only
 	// builds their models from the core's view (spec 043).
-	// `browser` (spec 044) draws no screen either: the in-app browser's pages
-	// are the `explore` family's, hosted by `BrowserPage` there; `browser/`
-	// holds the machines, the provider bridge and the live model builder.
 	// documents (045): the platform's picker/creator/share sheet, an Activity-bound
-	// port with no screen of its own — reached from the batch sheet and the contacts menu.
-	android: new Set(['send', 'browser', 'documents']),
+	// port with no screen of its own — reached from the batch sheet.
+	android: new Set(['send', 'documents']),
 	// The same three shapes as Android's, found red on this branch's parent and
 	// red since they were written (spec 058 checked 057's tip):
 	// `Send` draws no screen — the send journey's pages are the `Flows` family's
@@ -70,8 +66,7 @@ const EXEMPT = {
 	// `Scan` is the camera itself — a session, a decoder and a photo picker
 	// (055); the viewfinder is `Flows`' `ScanSurfaceView`.
 	// `Documents` is the platform's picker/share sheet, a `UIDocumentPicker`
-	// port with no screen of its own (054), reached from the batch sheet and
-	// the contacts menu.
+	// port with no screen of its own (054), reached from the batch sheet.
 	ios: new Set(['Send', 'Scan', 'Documents'])
 };
 
@@ -99,11 +94,11 @@ const failures = [];
 // A screen family is reachable if the navigation root renders one of its
 // composables/views, OR if some already-reachable family does. Reachability is
 // TRANSITIVE and both platforms rely on it: `signing` is never rendered by the
-// navigation root — the browser raises it — so a check that only looked one hop
+// navigation root — a dApp connection raises it — so a check that only looked one hop
 // from the root would call the signing sheet dead while a person can open it.
 //
 // Imports are stripped before anything is matched. An `import
-// ...feature.explore.ExploreScreen` line survives the deletion of every call to
+// ...feature.signing.SigningSheet` line survives the deletion of every call to
 // it (Kotlin warns about an unused import; it does not error), so counting
 // imports as usage lets a dead screen look reachable. Found the honest way, by
 // deleting the call and watching an earlier version of this check stay green.

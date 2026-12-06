@@ -1574,10 +1574,29 @@ for (let i = 1; i < PATHS.length; i++) {
 //   beside "Cloud-synced" and "Device-bound") and `solePhraseKeyNote` (the
 //   key list's one sentence when such a key is the wallet's only one).
 //   2443 + 2 = 2445 paths, 2320 leaves, 125 branches.
-if (PATHS.length !== 2445) fail(`expected 2445 paths (2320 leaf + 125 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2320) fail(`expected 2320 leaf paths, got ${leafSet.size}`);
+// 2462 (spec 111 step 6, the Ethereum activation, 2026-12-06): + 13 leaves
+//   under a new top-level `activation` (in home.json) — `gate.*` (the four
+//   sentences the activation gate refuses a send with: not active / can't
+//   confirm, each with its way forward), `card.*` (the home card while the
+//   wallet is not active on Ethereum) and `send.*` (the send screen while it
+//   is the activation) — and 4 branches (`activation`, `activation.gate`,
+//   `activation.card`, `activation.send`). 2445 + 17 = 2462 paths, 2333
+//   leaves, 129 branches.
+// 2492 (spec 111 step 6, address-first sign-in and describing a network,
+//   2026-12-06): + 18 leaves under `onboarding.login` — `address{Title,Body,
+//   Placeholder,Continue}` (the address a passkey with no account here is
+//   asked for), `chainUnreachable{Title,Body}` (no chain answered: try again)
+//   and `refused.*` (the six refusals, title and body each) — and + 10 under
+//   `settingsModals.addNetwork.describe` (the describe-a-network form's
+//   title, intro, optional explorer label and its seven field errors), with
+//   2 branches (`onboarding.login.refused`, `settingsModals.addNetwork.
+//   describe`). `onboarding.create.ack0` changes value only (keys reach
+//   Ethereum at activation). 2462 + 30 = 2492 paths, 2361 leaves, 131
+//   branches.
+if (PATHS.length !== 2492) fail(`expected 2492 paths (2361 leaf + 131 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2361) fail(`expected 2361 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 125) fail(`expected 125 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 131) fail(`expected 131 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):
 // a key dropped from one namespace and not landed in the other fails here.
 // 579 (round 6, the outside owner's connect page, 2026-10-30): + 17

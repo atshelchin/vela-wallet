@@ -29,8 +29,8 @@ use vela_core::app::network_admin::{
     NetEndpointField, NetHealthBody, NetNetworkConfig, NetOperation as Op, NetOverrideField,
     NetProbeHealth, NetProviderKeys, NetRpcFailureKind, NetServiceEndpoints, NetServiceHealth,
     NetShellResult as Res, NetStoredEndpoints, NetWizardErrorKind, NetWizardPhase, NetworkAdmin,
-    BUILTIN_CHAINS, DEFAULT_BUNDLER_SERVICE_URL, DEFAULT_PASSKEY_INDEX_URL, ENDPOINT_FIELDS,
-    MISSING_CONTRACTS_HINT, NO_P256_HINT, P256_PRECOMPILE, PUBLIC_RPCS, REQUIRED_CONTRACTS,
+    BUILTIN_CHAINS, DEFAULT_BUNDLER_SERVICE_URL, ENDPOINT_FIELDS, MISSING_CONTRACTS_HINT,
+    NO_P256_HINT, P256_PRECOMPILE, PUBLIC_RPCS, REQUIRED_CONTRACTS,
 };
 use vela_core::app::shown_networks::{NetShownNetworks, RECORD_VERSION};
 
@@ -289,7 +289,7 @@ fn mutations_before_the_store_loads_are_dropped() {
         .is_empty());
     assert!(sut
         .dispatch(Event::EndpointBlurred {
-            field: NetEndpointField::PasskeyIndex
+            field: NetEndpointField::BundlerService
         })
         .is_empty());
     assert_eq!(sut.view().wizard.phase, NetWizardPhase::Idle);
@@ -303,29 +303,21 @@ fn a_partially_stored_endpoints_blob_merges_with_the_defaults() {
         custom_networks: vec![],
         network_configs: vec![],
         endpoints: NetStoredEndpoints {
-            passkey_index_url: Some("https://my-index.example".to_owned()),
-            ..Default::default()
+            bundler_service_url: Some("https://my-index.example".to_owned()),
         },
         provider_keys: NetProviderKeys::default(),
         shown_networks: None,
     });
     let view = sut.view();
-    assert_eq!(view.endpoints.len(), 2, "the passkey index and the relay");
+    assert_eq!(view.endpoints.len(), 1, "the relay alone");
     assert_eq!(view.endpoints[0].value, "https://my-index.example");
-    assert_eq!(view.endpoints[1].value, DEFAULT_BUNDLER_SERVICE_URL);
 }
 
-/// Spec 111 B3, B5: the chain-data and fiat-rates services are gone — the
-/// endpoint editor has the two services Vela still runs.
+/// Spec 111: the key-index, chain-data and fiat-rates services are gone —
+/// the endpoint editor has the one service Vela still runs, its relay.
 #[test]
-fn the_endpoint_editor_has_exactly_the_two_services_vela_runs() {
-    assert_eq!(
-        ENDPOINT_FIELDS,
-        [
-            NetEndpointField::PasskeyIndex,
-            NetEndpointField::BundlerService
-        ]
-    );
+fn the_endpoint_editor_has_exactly_the_relay() {
+    assert_eq!(ENDPOINT_FIELDS, [NetEndpointField::BundlerService]);
     let view = started().view();
     let fields: Vec<_> = view.endpoints.iter().map(|e| e.field).collect();
     assert_eq!(fields, ENDPOINT_FIELDS);
@@ -880,7 +872,6 @@ fn a_blank_endpoint_resolves_to_its_default_whatever_the_blank_looks_like() {
         let with = |value: &str| {
             let mut e = NetServiceEndpoints::default();
             let slot = match field {
-                NetEndpointField::PasskeyIndex => &mut e.passkey_index_url,
                 NetEndpointField::BundlerService => &mut e.bundler_service_url,
             };
             *slot = value.to_owned();
@@ -1089,7 +1080,6 @@ fn custom_service_endpoints_feed_the_new_network_record() {
         network_configs: vec![],
         endpoints: NetStoredEndpoints {
             bundler_service_url: Some("https://my-relay.example".to_owned()),
-            ..Default::default()
         },
         provider_keys: NetProviderKeys::default(),
         shown_networks: None,
@@ -1489,7 +1479,6 @@ fn a_builtin_rows_bundler_follows_the_configured_relay() {
         network_configs: vec![],
         endpoints: NetStoredEndpoints {
             bundler_service_url: Some("https://my-relay.example".to_owned()),
-            ..Default::default()
         },
         provider_keys: NetProviderKeys::default(),
         shown_networks: None,
@@ -1531,7 +1520,6 @@ fn a_legacy_overrides_snapshot_of_the_shipped_relay_is_not_an_override() {
         }],
         endpoints: NetStoredEndpoints {
             bundler_service_url: Some("https://my-relay.example".to_owned()),
-            ..Default::default()
         },
         provider_keys: NetProviderKeys::default(),
         shown_networks: None,
@@ -1558,7 +1546,6 @@ fn a_real_per_network_bundler_still_wins_over_the_configured_relay() {
         }],
         endpoints: NetStoredEndpoints {
             bundler_service_url: Some("https://my-relay.example".to_owned()),
-            ..Default::default()
         },
         provider_keys: NetProviderKeys::default(),
         shown_networks: None,
@@ -1694,27 +1681,26 @@ fn a_page_opened_before_the_store_answers_probes_the_stored_urls() {
         custom_networks: vec![],
         network_configs: vec![],
         endpoints: NetStoredEndpoints {
-            passkey_index_url: Some("https://index.example".to_owned()),
-            ..NetStoredEndpoints::default()
+            bundler_service_url: Some("https://index.example".to_owned()),
         },
         provider_keys: NetProviderKeys::default(),
         shown_networks: None,
     });
     assert!(
         ops.contains(&Op::FetchServiceHealth {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
             base_url: "https://index.example".to_owned(),
         }),
         "the owed probe asks about the configured index, not the default: {ops:?}"
     );
     assert!(
         !ops.contains(&Op::FetchServiceHealth {
-            field: NetEndpointField::PasskeyIndex,
-            base_url: DEFAULT_PASSKEY_INDEX_URL.to_owned(),
+            field: NetEndpointField::BundlerService,
+            base_url: DEFAULT_BUNDLER_SERVICE_URL.to_owned(),
         }),
         "and never about the default"
     );
-    assert_eq!(ops.len(), 2, "both fields, once each: {ops:?}");
+    assert_eq!(ops.len(), 1, "the one field, once: {ops:?}");
 
     // Owed once. A second load (a re-read after a write) does not re-probe.
     let ops = sut.resolve(store_loaded(vec![], vec![]));
@@ -1722,21 +1708,15 @@ fn a_page_opened_before_the_store_answers_probes_the_stored_urls() {
 }
 
 #[test]
-fn opening_the_endpoint_editor_probes_both_fields() {
+fn opening_the_endpoint_editor_probes_the_relay() {
     let mut sut = started();
     let ops = sut.dispatch(Event::EndpointsOpened);
     assert_eq!(
         ops,
-        vec![
-            Op::FetchServiceHealth {
-                field: NetEndpointField::PasskeyIndex,
-                base_url: DEFAULT_PASSKEY_INDEX_URL.to_owned(),
-            },
-            Op::FetchServiceHealth {
-                field: NetEndpointField::BundlerService,
-                base_url: DEFAULT_BUNDLER_SERVICE_URL.to_owned(),
-            },
-        ]
+        vec![Op::FetchServiceHealth {
+            field: NetEndpointField::BundlerService,
+            base_url: DEFAULT_BUNDLER_SERVICE_URL.to_owned(),
+        }]
     );
 }
 
@@ -1744,7 +1724,7 @@ fn opening_the_endpoint_editor_probes_both_fields() {
 fn plain_http_reads_not_https_and_is_never_fetched() {
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         value: "http://index.example".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointsRefreshRequested);
@@ -1752,14 +1732,14 @@ fn plain_http_reads_not_https_and_is_never_fetched() {
         !ops.iter().any(|op| matches!(
             op,
             Op::FetchServiceHealth {
-                field: NetEndpointField::PasskeyIndex,
+                field: NetEndpointField::BundlerService,
                 ..
             }
         )),
         "no fetch for a non-HTTPS URL"
     );
     assert_eq!(
-        endpoint_view(&sut, NetEndpointField::PasskeyIndex),
+        endpoint_view(&sut, NetEndpointField::BundlerService),
         NetServiceHealth::NotHttps
     );
 }
@@ -1777,36 +1757,37 @@ fn localhost_http_is_allowed_but_lookalike_hosts_are_not() {
 
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         value: "http://localhost:3000".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointsRefreshRequested);
     assert!(ops.iter().any(|op| matches!(
         op,
         Op::FetchServiceHealth {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
             ..
         }
     )));
 }
 
-/// A passkey index answering with another service's identity is a login
-/// hazard — the badge must read invalid, not ok.
+/// A relay answering with another service's identity reads invalid, not ok.
 #[test]
 fn the_endpoint_identity_must_match_the_service() {
     let mut sut = started();
     sut.dispatch(Event::EndpointsOpened);
-    // FIFO: the passkey field first — it answers with the WRONG service
-    // identity (the relay's).
     sut.resolve(Res::ServiceHealth {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         body: NetHealthBody::Identity {
-            service: Some("vela-relay".to_owned()),
+            service: Some("webauthn-p256-publickey-index".to_owned()),
             status: Some("ok".to_owned()),
         },
         latency_ms: 25.0,
     });
-    // The relay answers with its own — a correct identity reads ok.
+    assert_eq!(
+        endpoint_view(&sut, NetEndpointField::BundlerService),
+        NetServiceHealth::InvalidResponse { latency_ms: 25.0 }
+    );
+    sut.dispatch(Event::EndpointsRefreshRequested);
     sut.resolve(Res::ServiceHealth {
         field: NetEndpointField::BundlerService,
         body: NetHealthBody::Identity {
@@ -1819,10 +1800,6 @@ fn the_endpoint_identity_must_match_the_service() {
         endpoint_view(&sut, NetEndpointField::BundlerService),
         NetServiceHealth::Ok { latency_ms: 30.0 }
     );
-    assert_eq!(
-        endpoint_view(&sut, NetEndpointField::PasskeyIndex),
-        NetServiceHealth::InvalidResponse { latency_ms: 25.0 }
-    );
 }
 
 #[test]
@@ -1830,7 +1807,7 @@ fn a_degraded_status_is_invalid_even_with_the_right_identity() {
     let mut sut = started();
     sut.dispatch(Event::EndpointsOpened);
     sut.resolve(Res::ServiceHealth {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         body: NetHealthBody::Identity {
             service: Some("webauthn-p256-publickey-index".to_owned()),
             status: Some("degraded".to_owned()),
@@ -1838,7 +1815,7 @@ fn a_degraded_status_is_invalid_even_with_the_right_identity() {
         latency_ms: 30.0,
     });
     assert_eq!(
-        endpoint_view(&sut, NetEndpointField::PasskeyIndex),
+        endpoint_view(&sut, NetEndpointField::BundlerService),
         NetServiceHealth::InvalidResponse { latency_ms: 30.0 }
     );
 }
@@ -1847,42 +1824,42 @@ fn a_degraded_status_is_invalid_even_with_the_right_identity() {
 fn saving_an_endpoint_trims_and_strips_crlf_and_flushes_pools() {
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         value: "  https://pk.example/a\r\nX-Injected: 1  ".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
     });
     let Some(Op::WriteServiceEndpoints { endpoints }) = ops.first() else {
         panic!("expected the endpoints write, got {ops:?}");
     };
     assert_eq!(
-        endpoints.passkey_index_url, "https://pk.example/aX-Injected: 1",
+        endpoints.bundler_service_url, "https://pk.example/aX-Injected: 1",
         "trimmed, CR/LF stripped — no header injection survives the save"
     );
-    assert!(!endpoints.passkey_index_url.contains('\r'));
-    assert!(!endpoints.passkey_index_url.contains('\n'));
+    assert!(!endpoints.bundler_service_url.contains('\r'));
+    assert!(!endpoints.bundler_service_url.contains('\n'));
     assert_eq!(ops.get(1), Some(&Op::InvalidatePools { chain_id: None }));
-    // …and both fields re-probe (2 write ops + 2 probes).
-    assert_eq!(ops.len(), 4);
+    // …and the field re-probes (2 write ops + 1 probe).
+    assert_eq!(ops.len(), 3);
 }
 
 #[test]
 fn the_probe_base_url_drops_one_trailing_slash_but_the_saved_value_keeps_it() {
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         value: "https://pk.example/".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
     });
     let Some(Op::WriteServiceEndpoints { endpoints }) = ops.first() else {
         panic!("expected the endpoints write, got {ops:?}");
     };
-    assert_eq!(endpoints.passkey_index_url, "https://pk.example/");
+    assert_eq!(endpoints.bundler_service_url, "https://pk.example/");
     assert!(ops.contains(&Op::FetchServiceHealth {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         base_url: "https://pk.example".to_owned(),
     }));
 }
@@ -1903,11 +1880,11 @@ fn an_endpoint_the_url_rule_refuses_is_not_saved() {
     ] {
         let mut sut = started();
         sut.dispatch(Event::EndpointEdited {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
             value: bad.to_owned(),
         });
         let ops = sut.dispatch(Event::EndpointBlurred {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
         });
         assert!(
             !ops.iter()
@@ -1919,7 +1896,7 @@ fn an_endpoint_the_url_rule_refuses_is_not_saved() {
         let field = view
             .endpoints
             .iter()
-            .find(|e| e.field == NetEndpointField::PasskeyIndex)
+            .find(|e| e.field == NetEndpointField::BundlerService)
             .expect("field");
         assert!(field.refused, "{bad:?}: the field says it was not saved");
         assert_eq!(field.value, bad, "the typed value stays, to be fixed");
@@ -1927,17 +1904,17 @@ fn an_endpoint_the_url_rule_refuses_is_not_saved() {
 
         // The next keystroke clears the refusal; a good address then saves.
         sut.dispatch(Event::EndpointEdited {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
             value: "https://index.example".to_owned(),
         });
-        assert!(!endpoint_refused(&sut, NetEndpointField::PasskeyIndex));
+        assert!(!endpoint_refused(&sut, NetEndpointField::BundlerService));
         let ops = sut.dispatch(Event::EndpointBlurred {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
         });
         let Some(Op::WriteServiceEndpoints { endpoints }) = ops.first() else {
             panic!("expected the endpoints write, got {ops:?}");
         };
-        assert_eq!(endpoints.passkey_index_url, "https://index.example");
+        assert_eq!(endpoints.bundler_service_url, "https://index.example");
     }
 }
 
@@ -1975,13 +1952,15 @@ fn a_blank_endpoint_still_saves_and_reset_clears_a_refusal() {
 #[test]
 fn a_stored_endpoint_the_url_rule_refuses_resolves_to_the_default() {
     let e = NetServiceEndpoints {
-        passkey_index_url: "javascript:alert(1)".to_owned(),
-        bundler_service_url: "http://localhost:8080/relay".to_owned(),
+        bundler_service_url: "javascript:alert(1)".to_owned(),
     };
     assert_eq!(
-        e.effective(NetEndpointField::PasskeyIndex),
-        DEFAULT_PASSKEY_INDEX_URL
+        e.effective(NetEndpointField::BundlerService),
+        DEFAULT_BUNDLER_SERVICE_URL
     );
+    let e = NetServiceEndpoints {
+        bundler_service_url: "http://localhost:8080/relay".to_owned(),
+    };
     assert_eq!(
         e.effective(NetEndpointField::BundlerService),
         "http://localhost:8080/relay",
@@ -1989,7 +1968,6 @@ fn a_stored_endpoint_the_url_rule_refuses_resolves_to_the_default() {
     );
     let e = NetServiceEndpoints {
         bundler_service_url: "http://relay.example".to_owned(),
-        ..NetServiceEndpoints::default()
     };
     assert_eq!(
         e.effective(NetEndpointField::BundlerService),
@@ -2067,7 +2045,7 @@ fn resetting_endpoints_restores_defaults_without_a_pool_flush() {
             .any(|op| matches!(op, Op::InvalidatePools { .. })),
         "verbatim quirk: no pool flush on reset"
     );
-    assert_eq!(ops.len(), 3, "1 write + 2 probes");
+    assert_eq!(ops.len(), 2, "1 write + 1 probe");
 }
 
 // ===========================================================================
@@ -3238,5 +3216,84 @@ fn a_retired_key_url_is_not_your_chosen_node() {
         "http://eth-mainnet.g.alchemy.com/v2/abc",
     ] {
         assert!(!is_provider_key_url(url), "{url}");
+    }
+}
+
+// ===========================================================================
+// Spec 111 B3: the describe-a-network form's field rules and words
+// ===========================================================================
+
+#[test]
+fn a_described_network_says_what_each_field_lacks() {
+    use vela_core::app::network_admin::{describe_chain_id, describe_issues, DescribeField};
+    let fields = |issues: Vec<vela_core::app::network_admin::DescribeIssue>| {
+        issues
+            .into_iter()
+            .map(|i| {
+                (
+                    i.field,
+                    i.key.rsplit('.').next().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(describe_issues("1337", "Mine", "ETH", "https://rpc.example", "").is_empty());
+    assert!(describe_issues(
+        " 7 ",
+        "Mine",
+        "MINE2",
+        "http://localhost:8545",
+        "https://x.example"
+    )
+    .is_empty());
+    assert_eq!(
+        fields(describe_issues("0", " ", "", "", "javascript:alert(1)")),
+        vec![
+            (DescribeField::ChainId, "chainIdInvalid".to_owned()),
+            (DescribeField::Name, "nameRequired".to_owned()),
+            (DescribeField::NativeSymbol, "symbolRequired".to_owned()),
+            (DescribeField::RpcUrl, "rpcRequired".to_owned()),
+            (DescribeField::ExplorerUrl, "explorerInvalid".to_owned()),
+        ]
+    );
+    assert_eq!(
+        fields(describe_issues(
+            "12a",
+            "Mine",
+            "E-TH",
+            "http://rpc.example",
+            ""
+        )),
+        vec![
+            (DescribeField::ChainId, "chainIdInvalid".to_owned()),
+            (DescribeField::NativeSymbol, "symbolInvalid".to_owned()),
+            (DescribeField::RpcUrl, "rpcInvalid".to_owned()),
+        ]
+    );
+    assert_eq!(describe_chain_id("4294967295"), Some(u32::MAX));
+    assert_eq!(describe_chain_id("4294967296"), None);
+}
+
+#[test]
+fn every_describe_word_is_in_the_corpus() {
+    use vela_core::app::network_admin::{
+        describe_issues, DESCRIBE_BODY_KEY, DESCRIBE_LABEL_KEYS, DESCRIBE_SUBMIT_KEY,
+        DESCRIBE_TITLE_KEY,
+    };
+    let i18n = vela_core::i18n::I18n::embedded().expect("embedded corpus");
+    let opts = vela_core::i18n::Options::default();
+    let mut keys: Vec<String> = DESCRIBE_LABEL_KEYS
+        .iter()
+        .map(|(_, key)| (*key).to_owned())
+        .chain([DESCRIBE_TITLE_KEY, DESCRIBE_BODY_KEY, DESCRIBE_SUBMIT_KEY].map(str::to_owned))
+        .collect();
+    keys.extend(
+        describe_issues("x", "", "", "", "ftp://x")
+            .into_iter()
+            .chain(describe_issues("1", "a", "TOO-LONG-SYMBOL", "ftp://x", ""))
+            .map(|i| i.key),
+    );
+    for key in keys {
+        assert!(i18n.exists(&key, &opts), "{key}");
     }
 }

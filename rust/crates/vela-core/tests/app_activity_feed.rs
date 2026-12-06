@@ -13,7 +13,7 @@ mod support;
 
 use support::DomainDriver;
 use vela_core::app::activity_feed::{
-    history_empty_key, home_empty_key, is_stable, tx_usd_value, ActivityFeed, Event, FeedAllowance,
+    history_empty_key, home_empty_key, tx_usd_value, ActivityFeed, Event, FeedAllowance,
     FeedBatchKind, FeedCounterpartyRole, FeedDappChange, FeedDappContent, FeedDappOperation,
     FeedDirection, FeedFact, FeedItem, FeedLine, FeedOperation as Op, FeedRow,
     FeedShellResult as Res, FeedTxKind, FeedTxRecord, FeedTxStatus, FeedView, HISTORY_EMPTY_ALL,
@@ -1527,52 +1527,43 @@ fn unresolved_alias_never_retries() {
 }
 
 // ---------------------------------------------------------------------------
-// ⑧ — stablecoin face-value: never $0.00
+// ⑧, spec 111 B5 — a figure only from a price: no stablecoin peg
 // ---------------------------------------------------------------------------
 
 #[test]
-fn stablecoin_face_value_is_never_zero() {
-    // No stored USD at all → face value.
+fn a_stored_price_is_the_only_figure() {
+    // No stored USD: price unavailable, whatever the coin — a stablecoin is
+    // worth what its Chainlink feed says, not a $1 peg.
     let r = recv("r", "0xBob", "45.5", "USDT", 100_000.0);
-    assert_eq!(tx_usd_value(&r), 45.5);
+    assert_eq!(tx_usd_value(&r), 0.0);
+    let r = recv("r", "0xBob", "12", "USD₮0", 100_000.0);
+    assert_eq!(tx_usd_value(&r), 0.0);
 
-    // Stored "$0.00" (the legacy unknown marker) → face value, not zero.
+    // Stored "$0.00" (the legacy unknown marker) is unknown too.
     let mut r = recv("r", "0xBob", "45.5", "USDT", 100_000.0);
     r.usd = Some("$0.00".to_owned());
-    assert_eq!(tx_usd_value(&r), 45.5);
+    assert_eq!(tx_usd_value(&r), 0.0);
 
-    // The on-chain Tether glyph folds: "USD₮0" is a stablecoin.
-    let r = recv("r", "0xBob", "12", "USD₮0", 100_000.0);
-    assert_eq!(tx_usd_value(&r), 12.0);
-
-    // A real stored value wins over the face value ("$1,234.56" → 1234.56).
+    // A real stored value is the figure ("$1,234.56" → 1234.56).
     let mut r = recv("r", "0xBob", "45.5", "USDT", 100_000.0);
     r.usd = Some("$1,234.56".to_owned());
     assert_eq!(tx_usd_value(&r), 1234.56);
-
-    // Unpriced non-stablecoins honestly stay 0.
-    let r = recv("r", "0xBob", "4840000", "SNDRA", 100_000.0);
-    assert_eq!(tx_usd_value(&r), 0.0);
-
-    // Empty value string → parseFloat('0') → no face value to show.
-    let mut r = recv("r", "0xBob", "", "USDT", 100_000.0);
-    r.usd = Some(String::new()); // falsy, like an absent field
-    assert_eq!(tx_usd_value(&r), 0.0);
-
-    assert!(is_stable("usdc.e"), "case-folded match");
-    assert!(!is_stable("WETH"));
 }
 
-/// The valuation flows into the folded items (both directions).
+/// The valuation flows into the folded items (both directions): unpriced rows
+/// say so.
 #[test]
-fn items_carry_the_stable_face_value() {
-    let r1 = recv("r1", "0xBob", "45.5", "USDT", 200_000.0);
+fn items_carry_no_figure_without_a_price() {
+    let mut r1 = recv("r1", "0xBob", "45.5", "USDT", 200_000.0);
+    r1.usd = Some("$45.49".to_owned());
     let s1 = send("s1", "0xU1", "0xCafe", "10", 100_000.0); // USDC, no usd stored
     let mut sut = boot(vec![r1, s1]);
     drain_aliases(&mut sut);
     let rows = items(&sut);
-    assert_eq!(rows[0].usd_value, 45.5);
-    assert_eq!(rows[1].usd_value, 10.0);
+    assert_eq!(rows[0].usd_value, 45.49);
+    assert!(rows[0].priced);
+    assert_eq!(rows[1].usd_value, 0.0);
+    assert!(!rows[1].priced);
 }
 
 // ---------------------------------------------------------------------------
@@ -2474,8 +2465,8 @@ fn a_swap_row_says_what_left_and_what_was_expected_back() {
             (FeedDirection::Out, Some("0.1"), "USDC", Some(6)),
         ]
     );
-    // A stablecoin out is worth its face; ETH has no stored price.
-    assert!((rows[2].usd_value - 0.1).abs() < 1e-9);
+    // No stored price, no figure — a stablecoin included (spec 111 B5).
+    assert!(rows[2].usd_value.abs() < f64::EPSILON);
     assert!(rows[0].usd_value.abs() < f64::EPSILON);
 
     // What the wallet itself sent is a fact; an outflow the sheet measured is

@@ -872,5 +872,26 @@
     "allUnpriced": "Tidak satu pun token Anda bisa diberi harga.",
     "currencyUnavailable": "Kurs {{code}} tidak dapat dimuat saat ini — jumlah ditampilkan dalam dolar AS.",
     "networkFilterOnly": "Hanya menampilkan {{network}}"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "Aktifkan dompet ini di Ethereum terlebih dahulu",
+      "notActiveWay": "Dompet bisa menerima di jaringan mana pun, tetapi hanya bisa mengirim di Ethereum sampai diaktifkan di sana. Terima ETH di Ethereum, lalu ketuk Aktifkan.",
+      "unknownReason": "Tidak dapat memastikan dompet aktif di Ethereum",
+      "unknownWay": "Ethereum tidak merespons, jadi tidak ada yang dikirim. Periksa koneksi Anda lalu coba lagi."
+    },
+    "card": {
+      "title": "Aktifkan di Ethereum",
+      "body": "Dompet Anda disiapkan di Ethereum oleh transaksi pertamanya. Sampai saat itu, dompet bisa menerima di jaringan mana pun, tetapi hanya bisa mengirim di Ethereum.",
+      "addressLabel": "Alamat Ethereum Anda",
+      "fee": "Biaya jaringan: {{amount}} ETH",
+      "feePending": "Menghitung biaya jaringan…",
+      "needEth": "Terima {{amount}} ETH lagi di Ethereum untuk mengaktifkan.",
+      "action": "Aktifkan"
+    },
+    "send": {
+      "title": "Aktifkan dompet",
+      "note": "Transaksi ini tidak memindahkan dana. Transaksi ini menyiapkan dompet Anda di Ethereum dan mencatat kunci publik passkey-nya di sana, agar semua jaringan lain bisa membacanya."
+    }
   }
 }

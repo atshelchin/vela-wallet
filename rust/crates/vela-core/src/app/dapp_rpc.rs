@@ -702,6 +702,9 @@ pub fn sign_error_message(kind: SignErrorKind) -> &'static str {
         SignErrorKind::PageNotOpened => {
             "The signing page did not pass its check and was not opened; nothing was signed"
         }
+        // Spec 111 (B8): the activation gate — EIP-1193 4100.
+        SignErrorKind::NotActivated => super::activation::NOT_ACTIVE_DAPP_MESSAGE,
+        SignErrorKind::ActivationUnknown => super::activation::UNKNOWN_DAPP_MESSAGE,
     }
 }
 

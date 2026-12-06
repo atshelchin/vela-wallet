@@ -154,7 +154,7 @@
       "accountNameHint": "此名稱會連同您的公鑰一起記錄在鏈上，用於跨裝置登入。",
       "accountNameLabel": "帳戶名稱",
       "accountNamePlaceholder": "日常錢包",
-      "ack0": "我的公鑰和錢包名稱會寫入鏈上合約。",
+      "ack0": "啟用錢包時，我的公鑰會寫入以太坊——公開且永久。錢包名稱只保存在我的通行金鑰和裝置上。",
       "ack1": "我的私鑰保存在裝置密碼本或硬體安全金鑰裡，Vela 看不到。",
       "ack2": "我已閱讀並同意",
       "ack2And": "和",
@@ -297,7 +297,27 @@
       "pickTitle": "登入哪個錢包？",
       "pickBody": "{{product}} 上儲存了多個 Vela 錢包，請選擇要登入的那個。",
       "pickUnnamed": "未命名錢包",
-      "noPasskeyHint": "如果這台裝置上沒有 Vela 的通行密鑰，可以改用手機或安全密鑰，或者建立一個錢包。"
+      "noPasskeyHint": "如果這台裝置上沒有 Vela 的通行密鑰，可以改用手機或安全密鑰，或者建立一個錢包。",
+      "addressTitle": "輸入錢包地址",
+      "addressBody": "這台裝置還沒開啟過這個錢包。輸入它的地址，Vela 會從以太坊讀取它的金鑰，並核對這個通行金鑰是否是其中之一。",
+      "addressPlaceholder": "0x…",
+      "addressContinue": "繼續",
+      "chainUnreachableTitle": "無法讀取區塊鏈",
+      "chainUnreachableBody": "Vela 無法從區塊鏈讀取這個錢包的金鑰。沒有儲存任何內容。請檢查網路後再試一次。",
+      "refused": {
+        "invalidAddressTitle": "這不是錢包地址",
+        "invalidAddressBody": "錢包地址以 0x 開頭，後面是 40 位字母和數字。",
+        "notAWalletTitle": "不是 Vela 錢包",
+        "notAWalletBody": "以太坊上這個地址是一個合約，但不是 Vela 錢包。沒有儲存任何內容。",
+        "keysChangedTitle": "這個錢包的金鑰已在 Vela 之外被變更",
+        "keysChangedBody": "以太坊上記錄的這個錢包的金鑰已推導不出它的地址，Vela 無法確認由哪些金鑰控制它。沒有儲存任何內容。",
+        "foreignOwnerTitle": "這個錢包有一個 Vela 無法代為簽署的擁有者",
+        "foreignOwnerBody": "這個錢包在以太坊上的某個擁有者不是通行金鑰，而是一般地址或其他類型的簽署者。Vela 只開啟由通行金鑰控制的錢包。沒有儲存任何內容。",
+        "notOneOfKeysTitle": "這個通行金鑰不是該錢包的金鑰",
+        "notOneOfKeysBody": "你使用的通行金鑰不控制這個地址的錢包。請檢查地址，或用另一個通行金鑰登入。沒有儲存任何內容。",
+        "multiKeyNotActiveTitle": "請先啟用這個錢包",
+        "multiKeyNotActiveBody": "多金鑰錢包必須先在以太坊上啟用（在已有該錢包的裝置上操作），才能在這裡新增。沒有儲存任何內容。"
+      }
     },
     "storage": {
       "unreadableTitle": "此瀏覽器裡的錢包資料無法讀取",

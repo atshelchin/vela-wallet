@@ -31,8 +31,8 @@
 //!   TTL check itself runs in the shell executor, which owns the clock)
 //! - `src/services/wallet-api.ts:55-220` — fetch semantics (execution stays in
 //!   the shell; the *write gate* and the merge/sort/filter decisions are here)
-//! - `src/services/wallet-api.ts:289-427` — native-coin pricing: deepest-pool
-//!   selection and the DEX↔Chainlink sanity band, as pure functions
+//! - Prices: Chainlink feeds on Ethereum only (`super::price_feeds`, spec 111
+//!   B5). The DEX quote ladder and its sanity band are gone.
 //! - `src/hooks/use-balance-privacy.ts` — the hand-the-phone-over privacy
 //!   model, hydrate race included
 //! - `src/services/rpc-pool.ts:156-185` — consumed classification: the shell
@@ -55,8 +55,6 @@
 //! - `parseFloat`'s `Infinity`-literal form parses as 0 here (a balance string
 //!   is never that word; a numeric-prefix scan covers everything
 //!   `formatRawBalance` can emit).
-//! - A malformed DEX quote amount is skipped (cannot price), where the TS
-//!   decode layer could not produce one at all.
 //! - Per-account switcher refresh results arriving after an account switch are
 //!   dropped by the attempt tag (TS would still apply them to the — by then
 //!   closed — modal's rows; dropping is the safe side of the same behavior).
@@ -118,9 +116,6 @@ pub const LIVE_POLL_MS: f64 = 10_000.0;
 /// Persisted per-account total TTL (`balance-cache.ts:11`). The shell executor
 /// applies it on read (it owns the clock); the core owns the WRITE gate.
 pub const BALANCE_CACHE_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
-/// Quote-token decimals fallback when the `decimals()` read failed
-/// (`wallet-api.ts:360, 379`).
-pub const DEFAULT_QUOTE_DECIMALS: u32 = 6;
 
 /// How long one chain's balance read may take before the round gives up on it
 /// (spec 092). That chain is a failed chain for the round — it joins the
@@ -431,205 +426,6 @@ fn has_unpriced(tokens: &[BalanceToken]) -> bool {
     tokens
         .iter()
         .any(|t| token_balance_double(&t.balance) > 0.0 && t.price_usd.is_none())
-}
-
-// ---------------------------------------------------------------------------
-// Native-coin pricing — `wallet-api.ts:289-427`, previously untested money
-// display rules, ported as pure functions the shell executor prices with
-// ---------------------------------------------------------------------------
-
-/// One stable's DEX quotes for 1 native coin (`nativeQuoteGroups`,
-/// `wallet-api.ts:304-312`). Each stable is its OWN group so its own decimals
-/// normalize the amount — USDC (6) and DAI (18) must never be compared under
-/// one shared scale.
-#[derive(Clone, Debug, PartialEq)]
-pub struct NativeQuoteGroup {
-    /// Successful quote outputs in THIS stable's base units, decimal strings
-    /// (the shell decodes the multicall; failed calls are simply absent).
-    pub amounts_out: Vec<String>,
-    /// This stable's `decimals()` read; `None` = the read failed → default 6
-    /// (`wallet-api.ts:379`).
-    pub quote_decimals: Option<u32>,
-}
-
-/// `extractBestPrice` (`wallet-api.ts:580-598`): the deepest-pool price within
-/// ONE quote token. For a fixed input, a more-liquid pool returns more output
-/// (less slippage), so the max is the least-distorted price — this dodges a
-/// broken/near-empty pool quoting a garbage low value. Zero outputs are
-/// skipped (`amountOut > 0n`).
-pub fn best_group_price(group: &NativeQuoteGroup) -> Option<f64> {
-    let decimals = group.quote_decimals.unwrap_or(DEFAULT_QUOTE_DECIMALS);
-    let scale = 10f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
-    let mut best: Option<f64> = None;
-    for amount in &group.amounts_out {
-        // `Number(bigint)` rounds to the nearest f64; `str::parse` on the same
-        // decimal digits rounds identically. Malformed input cannot price.
-        let Ok(value) = amount.trim().parse::<f64>() else {
-            continue;
-        };
-        if value <= 0.0 || !value.is_finite() {
-            continue;
-        }
-        let price = value / scale;
-        if best.is_none_or(|b| price > b) {
-            best = Some(price);
-        }
-    }
-    best
-}
-
-/// The cross-stable max (`wallet-api.ts:374-381`) — the X Layer WOKB case:
-/// one stable's pool can be near-empty and quote OKB at ~$5 while another
-/// holds the liquid pool (~$81); taking the first would lock in the junk.
-pub fn best_native_dex_price(groups: &[NativeQuoteGroup]) -> Option<f64> {
-    let mut best: Option<f64> = None;
-    for group in groups {
-        if let Some(price) = best_group_price(group) {
-            if best.is_none_or(|b| price > b) {
-                best = Some(price);
-            }
-        }
-    }
-    best
-}
-
-/// `firstGroupedQuotePrice` (`wallet-api.ts:648-662`): the first usable price
-/// across quote groups, each scaled by ITS OWN quote token's decimals.
-///
-/// The CUSTOM-token counterpart of [`best_native_dex_price`], and deliberately
-/// a different rule. The native path takes the maximum because every group
-/// prices the same coin and the deepest pool is the least distorted. A custom
-/// token's groups are tried in a stated ORDER — the preferred stablecoin first
-/// (`pickQuoteToken`), then the rest in chain order — so the first pool that
-/// answers is the one the caller asked for, and taking a maximum would silently
-/// promote whichever stable happened to quote highest.
-///
-/// The rule this replaced took the first surviving quote out of a FLAT list
-/// that mixed quote tokens and divided it by ONE token's `decimals()`. On any
-/// chain whose stablecoin list holds both a 6-decimal (USDC/USDT) and an
-/// 18-decimal (DAI/WXDAI) entry, a custom token with no USDC pool but a live
-/// DAI pool was priced 10^12 times too high — and that number is what the
-/// portfolio total, the sort order and the ingest valuation all consume.
-///
-/// `quote_decimals: None` falls back to [`DEFAULT_QUOTE_DECIMALS`] — the SAME
-/// group's fallback, never a neighbour's real value. A zero amount does not
-/// price: a zero-output quote is a dead pool, not a free token.
-#[must_use]
-pub fn first_grouped_quote_price(groups: &[NativeQuoteGroup]) -> Option<f64> {
-    for group in groups {
-        let decimals = group.quote_decimals.unwrap_or(DEFAULT_QUOTE_DECIMALS);
-        let scale = 10f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
-        for amount in &group.amounts_out {
-            // The TS calls `BigInt(raw)`, which THROWS on a malformed string
-            // and would abort the whole lookup. Nothing malformed can reach it
-            // there (the decoder only emits digits), so skipping is the same
-            // behaviour on every input that actually occurs — and a safer one
-            // on the input that does not.
-            let Ok(value) = amount.trim().parse::<f64>() else {
-                continue;
-            };
-            if value > 0.0 && value.is_finite() {
-                return Some(value / scale);
-            }
-        }
-    }
-    None
-}
-
-/// The USD price of a native gas coin that is a dollar stablecoin *by
-/// construction* — a chain where no DEX pool and no Chainlink feed can price
-/// the coin, because the coin is the dollar.
-///
-/// This rule used to be a `symbol == "USD"` literal written four times over:
-/// `price-service.ts:116` (web), `Prices.swift:136` (iOS),
-/// `ChainlinkPrices.kt:87` (Android) and `executor/chainlink.rs:144`
-/// (desktop). Tempo needed one symbol and the four copies agreed by luck;
-/// Arc needs a second (`USDC`, spec 060), and four hand-maintained copies of
-/// a PRICE is how a wallet starts quoting two different numbers for the same
-/// coin. So the table moved here, next to the ladder that consumes it.
-///
-/// `None` means "not pegged" and the caller falls through to the existing
-/// Chainlink/DEX ladder unchanged — this function only ever *adds* a price
-/// where there was none.
-///
-/// Why a peg and not a feed: a pegged coin's price is a protocol fact, not a
-/// market observation. It is also what makes the universal $0.01 fee floor
-/// apply — `fee_policy::calculate_in_band_fee_amount` charges "$0.01 worth of
-/// the native coin" only when the coin HAS a price, and degrades to a blind
-/// 0.001-coin floor when it does not. On Arc that degraded floor would be a
-/// tenth of a cent; with the peg, Arc gets exactly the floor Gnosis and
-/// Ethereum get.
-pub fn pegged_native_usd(symbol: &str) -> Option<f64> {
-    match symbol.trim().to_ascii_uppercase().as_str() {
-        // Tempo: gas is paid in USD stablecoins and the chain has no coin of
-        // its own; the wallet names that "USD" (`CHAINS`, `chains.ts`).
-        "USD" => Some(1.0),
-        // Arc (5042): the native coin IS USDC.
-        "USDC" => Some(1.0),
-        // Stable (988): the native coin IS USDT0, Tether's omnichain USDT.
-        "USDT0" => Some(1.0),
-        _ => None,
-    }
-}
-
-/// Where the chosen native price came from — mirrors `nativePriceSource`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NativePriceSource {
-    Dex,
-    /// The DEX price failed the sanity band → Chainlink wins.
-    ChainlinkSanity,
-    ChainlinkLocal,
-    ChainlinkEth,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct NativePrice {
-    pub price: f64,
-    pub source: NativePriceSource,
-}
-
-/// The source ladder + sanity band (`wallet-api.ts:396-417`): DEX preferred,
-/// but a DEX price deviating beyond ratio (0.5, 2.0) against the best
-/// Chainlink read means low liquidity → prefer Chainlink. `chainlink_local`
-/// carries the `Number.isFinite(usd) && usd > 0` decode gate
-/// (`wallet-api.ts:388-390`) with it; the Ethereum-mainnet fallback is
-/// deliberately ungated, verbatim.
-pub fn choose_native_price(
-    dex: Option<f64>,
-    chainlink_local: Option<f64>,
-    chainlink_eth: Option<f64>,
-) -> Option<NativePrice> {
-    let chainlink_local = chainlink_local.filter(|p| p.is_finite() && *p > 0.0);
-    let chainlink_best = chainlink_local.or(chainlink_eth);
-    if let (Some(dex_price), Some(cl_price)) = (dex, chainlink_best) {
-        let ratio = dex_price / cl_price;
-        if ratio > 0.5 && ratio < 2.0 {
-            return Some(NativePrice {
-                price: dex_price,
-                source: NativePriceSource::Dex,
-            });
-        }
-        return Some(NativePrice {
-            price: cl_price,
-            source: NativePriceSource::ChainlinkSanity,
-        });
-    }
-    if let Some(dex_price) = dex {
-        return Some(NativePrice {
-            price: dex_price,
-            source: NativePriceSource::Dex,
-        });
-    }
-    if let Some(price) = chainlink_local {
-        return Some(NativePrice {
-            price,
-            source: NativePriceSource::ChainlinkLocal,
-        });
-    }
-    chainlink_eth.map(|price| NativePrice {
-        price,
-        source: NativePriceSource::ChainlinkEth,
-    })
 }
 
 // ---------------------------------------------------------------------------

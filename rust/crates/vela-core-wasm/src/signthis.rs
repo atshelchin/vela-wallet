@@ -188,40 +188,25 @@ pub fn signthis_signature_request(args_json: &str, id_hex: &str) -> Result<Strin
 #[serde(rename_all = "camelCase")]
 struct CeremonyRequestArgs {
     /// The machine's operation, its wire JSON (`RegisterPasskey`,
-    /// `AuthenticatePasskey`, `SignProof`, `SignMemberProof`).
+    /// `AuthenticatePasskey`, `SignProof`).
     operation: serde_json::Value,
     #[serde(default)]
     wallet_name: String,
-    #[serde(default)]
-    registry: String,
-    /// `{chainId, contract}` for a member proof.
-    #[serde(default)]
-    deployment: Option<DeploymentArgs>,
-    /// The registry's challenge for a member proof, hex.
-    #[serde(default)]
-    member_challenge_hex: Option<String>,
     /// The shell's clock, Unix ms.
     now_ms: u64,
     /// 8 random bytes from the shell, hex.
     nonce_hex: String,
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DeploymentArgs {
-    chain_id: u64,
-    contract: String,
-}
-
 /// The SignThis request for a key ceremony (`signthis::ceremony::request`):
 /// the challenge is the core's (a creation's and a sign-in's from the
-/// shell's clock and 8 random bytes; a member proof's the registry's), as
+/// shell's clock and 8 random bytes), as
 /// `signThisSignatureRequest` answers. `malformed: …` for an operation that
 /// is not a ceremony.
 #[wasm_bindgen(js_name = signThisCeremonyRequest)]
 pub fn signthis_ceremony_request(args_json: &str, id_hex: &str) -> Result<String, JsValue> {
     use vela_core::signthis::ceremony::{request, CeremonyInput};
-    use vela_core::trusted_signer::ceremony::{Ceremony, RegistryDeployment};
+    use vela_core::trusted_signer::ceremony::Ceremony;
     let a: CeremonyRequestArgs = serde_json::from_str(args_json).map_err(js)?;
     let id = request_id(id_hex)?;
     let ceremony = Ceremony::from_json(&a.operation.to_string())
@@ -230,24 +215,10 @@ pub fn signthis_ceremony_request(args_json: &str, id_hex: &str) -> Result<String
         .ok()
         .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
         .ok_or_else(|| JsValue::from_str("malformed: a nonce is 8 bytes of hex"))?;
-    let member_challenge = match a.member_challenge_hex.as_deref() {
-        Some(hex) => Some(
-            vela_core::primitives::from_hex(hex.trim())
-                .map_err(|_| JsValue::from_str("malformed: the member challenge is not hex"))?,
-        ),
-        None => None,
-    };
-    let deployment = a.deployment.map(|d| RegistryDeployment {
-        chain_id: d.chain_id,
-        contract: d.contract,
-    });
     let built = request(
         &CeremonyInput {
             ceremony: &ceremony,
             wallet_name: &a.wallet_name,
-            registry: &a.registry,
-            deployment: deployment.as_ref(),
-            member_challenge: member_challenge.as_deref(),
             now_ms: a.now_ms,
             nonce,
         },

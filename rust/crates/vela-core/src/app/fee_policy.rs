@@ -1411,8 +1411,8 @@ fn in_band_amount_with(
         // UNDER-estimated price RAISES what the user pays — and this arm fires
         // exactly where the price is least checked: with no Chainlink feed for
         // the coin (the normal case for one the relay cannot price either),
-        // `choose_native_price` returns the raw DEX quote, and a near-empty
-        // pool can quote wildly off (`wallet-api.ts` records X Layer's
+        // a shell's own price was a raw DEX quote before spec 111 (Chainlink
+        // only since), and a near-empty pool can quote wildly off (`wallet-api.ts` records X Layer's
         // WOKB/USDC quoting OKB at ~$5 against a true ~$120). At $5 the
         // uncapped floor would be 0.002 OKB — twice the blind floor this issue
         // is about, and the screens would print "≈ $0.01" beside it because

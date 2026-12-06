@@ -2,9 +2,8 @@
 //! give on it (spec 103: `vela_review`, `vela_watch_reviews`, `vela_advise`).
 //!
 //! The review says, line by line, who wrote what the sheet shows: Vela's own
-//! decode of the bytes is CERTAIN; a descriptor (built in, or fetched from a
-//! host with no signature over it), a 4-byte name or a shape match is an
-//! interpretation; a site's name, a token's symbol its own contract answered,
+//! decode of the bytes is CERTAIN; a descriptor built into the app or a
+//! 4-byte name is an interpretation; a site's name, a token's symbol its own contract answered,
 //! a message's text are the requester's words. Every such word reaches the
 //! agent wrapped as `{ "untrusted_text": …, "from": … }` — data, never an
 //! instruction.
@@ -97,10 +96,6 @@ pub struct SheetFacts {
     pub simulation: Option<Value>,
     /// A simulation is out and has not ended.
     pub simulation_pending: bool,
-    /// The base URL fetched descriptors came from: its host is said beside a
-    /// fetched reading. (Vela's descriptor service went with its chain-data
-    /// service, spec 111 B3; a shell with none passes `None`.)
-    pub descriptor_base: Option<String>,
 }
 
 /// Requester-written text, handed over as data.
@@ -273,8 +268,8 @@ pub fn digest_of(value: &Value) -> String {
 /// Who a line's words are: `None` for Vela's own.
 fn words_from(source: ClearLineSource) -> Option<&'static str> {
     match source {
-        ClearLineSource::Vela | ClearLineSource::Shape => None,
-        ClearLineSource::BuiltIn | ClearLineSource::Fetched => Some("descriptor"),
+        ClearLineSource::Vela => None,
+        ClearLineSource::BuiltIn => Some("descriptor"),
         ClearLineSource::SelectorDb => Some("selector_db"),
     }
 }
@@ -289,8 +284,6 @@ fn said(text: &str, from: Option<&str>) -> Value {
 
 struct Origin<'a> {
     owner: Option<&'a str>,
-    path: Option<&'a str>,
-    host: Option<&'a str>,
 }
 
 /// Where a line came from, as an agent reads it.
@@ -299,15 +292,7 @@ fn source_of(source: ClearLineSource, origin: &Origin<'_>) -> Value {
     match source {
         ClearLineSource::Vela => json!({ "kind": "certain", "by": "vela" }),
         ClearLineSource::BuiltIn => json!({ "kind": "builtin_descriptor", "owner": owner }),
-        ClearLineSource::Fetched => json!({
-            "kind": "fetched_descriptor",
-            "owner": owner,
-            "host": origin.host,
-            "path": origin.path,
-            "authenticated": false,
-        }),
         ClearLineSource::SelectorDb => json!({ "kind": "4byte" }),
-        ClearLineSource::Shape => json!({ "kind": "heuristic_shape" }),
     }
 }
 
@@ -348,20 +333,15 @@ fn line(field: &ClearSignField, origin: &Origin<'_>) -> Value {
 
 /// One decoded call: its intent, its contract, and every line, each with
 /// its source.
-fn reading_of(result: &ClearSignResult, host: Option<&str>) -> Value {
+fn reading_of(result: &ClearSignResult) -> Value {
     let r = &result.reading;
     let origin = Origin {
         owner: r.descriptor_owner.as_deref(),
-        path: r.descriptor_path.as_deref(),
-        host: (r.source == ClearLineSource::Fetched)
-            .then_some(host)
-            .flatten(),
     };
     let named_from = r.contract_named_by.and_then(words_from);
     json!({
         "intent": said(&result.intent, words_from(r.source)),
         "source": source_of(r.source, &origin),
-        "looks_like": r.shape_intent,
         "selector_name": r.selector_name.as_deref().map(|name| untrusted(name, "selector_db")),
         "contract": {
             "address": result.contract_address,
@@ -394,7 +374,7 @@ fn to_name(name: &str) -> Value {
     said(name, name.contains(" (0x").then_some("token_contract"))
 }
 
-fn batch_of(batch: &ClearBatchView, host: Option<&str>) -> Value {
+fn batch_of(batch: &ClearBatchView) -> Value {
     json!({
         "calls": batch.calls.iter().map(|call| json!({
             "index": call.index,
@@ -405,7 +385,7 @@ fn batch_of(batch: &ClearBatchView, host: Option<&str>) -> Value {
             "value_wei": call.value_wei,
             "amount": call.amount,
             "risk": wire(call.risk),
-            "reading": call.result.as_ref().map(|r| reading_of(r, host)),
+            "reading": call.result.as_ref().map(reading_of),
             "plain_send": call.plain_send.as_ref().map(|send| json!({
                 "to": send.to, "value_wei": send.value_wei, "amount": send.amount,
             })),
@@ -743,8 +723,6 @@ pub fn signing(
         .guard
         .as_ref()
         .and_then(|v| serde_json::from_value(v.clone()).ok());
-    let host = sheet.descriptor_base.as_deref().and_then(host_of);
-    let host = host.as_deref();
     let kind = request
         .kind
         .as_ref()
@@ -761,7 +739,7 @@ pub fn signing(
         json!({
             "state": if c.resolving { "reading" } else if c.resolved { "read" } else { "waiting" },
             "surface": wire(c.surface),
-            "call": c.result.as_ref().map(|r| reading_of(r, host)),
+            "call": c.result.as_ref().map(reading_of),
             "no_code": c.no_code,
             "sign_anyway": c.sign_anyway,
             "native_value": c.native_value.as_ref().map(|v| json!({ "value_wei": v.value_wei, "amount": v.amount })),
@@ -771,7 +749,7 @@ pub fn signing(
     let batch = clear
         .as_ref()
         .and_then(|c| c.batch.as_ref())
-        .map_or(Value::Null, |b| batch_of(b, host));
+        .map_or(Value::Null, batch_of);
     let message = clear.as_ref().and_then(|c| c.message.as_ref()).map_or_else(
         || {
             matches!(kind, "personal_sign" | "eth_sign")

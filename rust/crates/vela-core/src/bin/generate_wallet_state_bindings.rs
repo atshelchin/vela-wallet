@@ -236,6 +236,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     vela_core::app::passkey_end::CeremonyEnd::export_all(&config)?; // passkeyCeremonyEnd
     vela_core::app::rpc_pool::NodeStanding::export_all(&config)?; // rpcNodeStanding
     MarkView::export_all(&config)?; // tokenMark, chainMark (DESIGN L, 2026-10-08)
+                                    // Spec 111 step 6: the activation's JSON doors (`activationSubmitGate`,
+                                    // `activationGateView`, `activateCard`, `activationCall`).
+    vela_core::app::activation::SubmitGate::export_all(&config)?;
+    vela_core::app::activation::GateView::export_all(&config)?;
+    vela_core::app::activation::ActivateCard::export_all(&config)?;
+    vela_core::app::activation::ActivationCall::export_all(&config)?;
 
     // Not a type: the core's service defaults as values (§28). The web reads
     // them before the core can load (Welcome loads no wasm), so they are

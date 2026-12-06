@@ -323,6 +323,28 @@ fn assemble_init_code(setup_data: &[u8], salt_nonce: &[u8]) -> Result<Vec<u8>, C
     Ok(out)
 }
 
+/// Spec 111 (B10): the `initCode` for the account at `account`, from its key
+/// set — refused unless those keys derive `account`. On a network other than
+/// Ethereum the keys are the ones read from Ethereum
+/// ([`crate::safe_config::key_set_step`]); a set that makes another address is
+/// never deployed (it would be a different, unreachable Safe), whatever the
+/// caller believed.
+///
+/// # Errors
+/// [`CoreError::InvalidAddress`] when the keys do not make `account`; the
+/// key errors of [`build_init_code_for_keys`].
+pub fn init_code_for_account(
+    account: &str,
+    public_key_hexes: &[String],
+) -> Result<Vec<u8>, CoreError> {
+    if !crate::safe_config::keys_make_address(public_key_hexes, account) {
+        return Err(CoreError::InvalidAddress(
+            "these keys do not make this account".to_owned(),
+        ));
+    }
+    build_init_code_for_keys(public_key_hexes)
+}
+
 /// InitCode for a founding key set. One key is byte-identical to the
 /// historical single-owner setup; more take their setup data and salt from
 /// `compute_safe_address_multi` — extra owners plus their signer proxies,
@@ -1251,6 +1273,27 @@ mod tests {
             selector("createProxyWithNonce(address,bytes,uint256)")
         );
         assert_eq!(out, ok(build_init_code_for_keys(&keys)));
+    }
+
+    #[test]
+    fn the_init_code_is_refused_for_keys_that_make_another_account() {
+        let keys = vec![KEY_A.to_owned(), KEY_B.to_owned()];
+        let account = crate::safe::compute_safe_address_multi(
+            &keys
+                .iter()
+                .map(|k| parse_public_key(k).unwrap_or_else(|_| unreachable!()))
+                .collect::<Vec<_>>(),
+        )
+        .map(|i| i.address)
+        .unwrap_or_default();
+        assert_eq!(
+            init_code_for_account(&account, &keys).ok(),
+            build_init_code_for_keys(&keys).ok()
+        );
+        assert!(init_code_for_account(&account, &keys[..1]).is_err());
+        assert!(
+            init_code_for_account("0x0000000000000000000000000000000000000001", &keys).is_err()
+        );
     }
 
     #[test]

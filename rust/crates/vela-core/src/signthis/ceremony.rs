@@ -1,5 +1,5 @@
 //! Spec 110 I1 for the ceremonies besides signing — creating a passkey,
-//! sign-in, the proofs and a member proof — from the operation a shell
+//! sign-in and the proofs — from the operation a shell
 //! already holds ([`Ceremony`], as [`crate::trusted_signer::ceremony::request`]
 //! takes it).
 //!
@@ -15,21 +15,19 @@
 //! | `RegisterPasskey` | `create` | `text` `vela-create-<ms>-<16 hex>` |
 //! | `AuthenticatePasskey` | `get`, no credentials | `text` `vela-signin-<ms>-<16 hex>` |
 //! | `SignProof` | `get`, its credential | `text` `vela-verify-<ms>` / `vela-recover-<ms>` |
-//! | `SignMemberProof` | `get`, its credential | `keccak256` over `abi` ([`super::recipe::member_proof`]) |
 //!
 //! A text challenge is never 32 bytes (SPEC §3.1), so none of them can be
-//! taken for an operation hash. A member proof's `expect` is the challenge
-//! the shell fetched from the registry (`expected_member_challenge`, as
-//! [`crate::trusted_signer::ceremony::verify`] takes it): the registry
-//! computes it, the core writes the recipe, the page compares the two.
+//! taken for an operation hash. (The registry member proof went with the
+//! registry publish in spec 111; SignThis's protocol keeps its `member_proof`
+//! kind and recipe, which this wallet no longer asks for.)
 
 use serde_json::{json, Map};
 
 use super::SignThisRequest;
-use super::{assemble, claim, credential_id, pins, recipe, route, transports, BuildError, Kind};
+use super::{assemble, claim, credential_id, recipe, route, transports, BuildError, Kind};
 use crate::app::shell::ProofPurpose;
 use crate::primitives::to_hex;
-use crate::trusted_signer::ceremony::{Ceremony, RegistryDeployment};
+use crate::trusted_signer::ceremony::Ceremony;
 
 /// SPEC §2: `name` is 1 to 64 bytes.
 const MAX_NAME_BYTES: usize = 64;
@@ -40,12 +38,6 @@ pub struct CeremonyInput<'a> {
     pub ceremony: &'a Ceremony,
     /// The wallet's name, as `ceremony::request` takes it — a claim.
     pub wallet_name: &'a str,
-    /// The registry service, for a member proof — a claim.
-    pub registry: &'a str,
-    /// A member proof's registry deployment (its chain and contract).
-    pub deployment: Option<&'a RegistryDeployment>,
-    /// A member proof's challenge as the registry answered it: its `expect`.
-    pub member_challenge: Option<&'a [u8]>,
     /// The shell's clock, Unix milliseconds: the time a text challenge names.
     pub now_ms: u64,
     /// 8 random bytes from the shell: the nonce of a creation's and a
@@ -82,8 +74,7 @@ pub fn proof_text(purpose: ProofPurpose, now_ms: u64) -> String {
 ///
 /// # Errors
 /// [`BuildError::Malformed`]: a name SignThis cannot take (1–64 bytes, no
-/// NUL), a credential id that is not hex, a member proof without its
-/// deployment or its 32-byte registry challenge.
+/// NUL), a credential id that is not hex.
 pub fn request(input: &CeremonyInput<'_>, id: &[u8; 16]) -> Result<SignThisRequest, BuildError> {
     let mut params = Map::new();
     let mut claims = Map::new();
@@ -137,36 +128,6 @@ pub fn request(input: &CeremonyInput<'_>, id: &[u8; 16]) -> Result<SignThisReque
             params.insert("credentials".into(), credential(credential_id, transports)?);
             let text = proof_text(*purpose, input.now_ms);
             (Kind::Proof, recipe::text(&text)?, text.into_bytes())
-        }
-        Ceremony::SignMemberProof {
-            credential_id,
-            public_key_hex,
-            attestation_hex,
-            group_public_key_hex,
-            transports,
-            ..
-        } => {
-            params.insert("credentials".into(), credential(credential_id, transports)?);
-            let deployment = input.deployment.ok_or_else(|| {
-                BuildError::Malformed("a member proof without its registry deployment".into())
-            })?;
-            let expect = input
-                .member_challenge
-                .filter(|c| c.len() == 32)
-                .ok_or_else(|| {
-                    BuildError::Malformed("a member proof without the registry's challenge".into())
-                })?
-                .to_vec();
-            claim(&mut claims, "registry", Some(input.registry));
-            let challenge = recipe::member_proof(
-                deployment.chain_id,
-                &deployment.contract,
-                pins::RP_ID,
-                public_key_hex,
-                group_public_key_hex,
-                attestation_hex,
-            )?;
-            (Kind::MemberProof, challenge, expect)
         }
     };
     let hints: Vec<String> = input

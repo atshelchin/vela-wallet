@@ -154,7 +154,7 @@
       "accountNameHint": "이 이름은 기기 간 로그인을 위해 공개 키와 함께 온체인에 저장됩니다.",
       "accountNameLabel": "계정 이름",
       "accountNamePlaceholder": "일상 지갑",
-      "ack0": "공개 키와 지갑 이름이 온체인 컨트랙트에 기록됩니다.",
+      "ack0": "지갑을 활성화하면 공개 키가 이더리움에 기록됩니다(공개, 영구). 지갑 이름은 패스키와 기기에만 남습니다.",
       "ack1": "개인 키는 기기의 암호 관리자나 보안 키에 보관되며 Vela는 볼 수 없습니다.",
       "ack2": "다음에 동의합니다: ",
       "ack2And": " 및 ",
@@ -297,7 +297,27 @@
       "pickTitle": "어느 지갑인가요?",
       "pickBody": "{{product}}에 Vela 지갑이 여러 개 있습니다. 로그인할 지갑을 선택하세요.",
       "pickUnnamed": "이름 없는 지갑",
-      "noPasskeyHint": "이 기기에 Vela 패스키가 없다면 휴대폰이나 보안 키로 시도하거나 지갑을 만드세요."
+      "noPasskeyHint": "이 기기에 Vela 패스키가 없다면 휴대폰이나 보안 키로 시도하거나 지갑을 만드세요.",
+      "addressTitle": "지갑 주소 입력",
+      "addressBody": "이 기기에서 이 지갑을 연 적이 없습니다. 주소를 입력하면 Vela가 이더리움에서 키를 읽고 이 패스키가 그중 하나인지 확인합니다.",
+      "addressPlaceholder": "0x…",
+      "addressContinue": "계속",
+      "chainUnreachableTitle": "블록체인을 읽을 수 없음",
+      "chainUnreachableBody": "Vela가 블록체인에서 이 지갑의 키를 읽지 못했습니다. 아무것도 저장되지 않았습니다. 연결을 확인하고 다시 시도하세요.",
+      "refused": {
+        "invalidAddressTitle": "지갑 주소가 아닙니다",
+        "invalidAddressBody": "지갑 주소는 0x로 시작하고 뒤에 영문자와 숫자 40자가 옵니다.",
+        "notAWalletTitle": "Vela 지갑이 아닙니다",
+        "notAWalletBody": "이더리움에서 이 주소에는 컨트랙트가 있지만 Vela 지갑이 아닙니다. 아무것도 저장되지 않았습니다.",
+        "keysChangedTitle": "이 지갑의 키가 Vela 밖에서 변경되었습니다",
+        "keysChangedBody": "이더리움에 기록된 이 지갑의 키로는 더 이상 주소가 만들어지지 않아, Vela가 어떤 키가 지갑을 제어하는지 확인할 수 없습니다. 아무것도 저장되지 않았습니다.",
+        "foreignOwnerTitle": "이 지갑에는 Vela가 서명할 수 없는 소유자가 있습니다",
+        "foreignOwnerBody": "이더리움에서 이 지갑의 소유자 중 하나는 패스키가 아니라 일반 주소 또는 다른 종류의 서명자입니다. Vela는 패스키로 제어되는 지갑만 엽니다. 아무것도 저장되지 않았습니다.",
+        "notOneOfKeysTitle": "이 패스키는 이 지갑의 키가 아닙니다",
+        "notOneOfKeysBody": "사용한 패스키는 이 주소의 지갑을 제어하지 않습니다. 주소를 확인하거나 다른 패스키로 로그인하세요. 아무것도 저장되지 않았습니다.",
+        "multiKeyNotActiveTitle": "먼저 이 지갑을 활성화하세요",
+        "multiKeyNotActiveBody": "여러 키를 가진 지갑은 여기에 추가하기 전에 (지갑이 있는 기기에서) 이더리움에서 활성화해야 합니다. 아무것도 저장되지 않았습니다."
+      }
     },
     "storage": {
       "unreadableTitle": "이 브라우저의 지갑 데이터를 읽을 수 없습니다",

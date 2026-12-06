@@ -417,52 +417,22 @@ fn a_ceremony_names_its_key_or_none_and_signs_text_it_can_be_shown() {
         proof["params"]["credentials"][0]["transports"],
         json!(["usb", "nfc"])
     );
-
-    // A member proof's expect is the registry's challenge, and its recipe
-    // writes every input of it.
-    let member = case("ceremony/member-proof");
-    assert_eq!(
-        member.request.expect,
-        signthis_support::ceremonies::registry_challenge(7)
-    );
-    let member = parsed(&member.request);
-    assert_eq!(
-        member["claims"]["registry"],
-        signthis_support::ceremonies::REGISTRY
-    );
-    let items = member["params"]["challenge"]["data"]["items"]
-        .as_array()
-        .unwrap();
-    assert_eq!(items[2]["value"], pins::RP_ID);
 }
 
 #[cfg(feature = "crux")]
 #[test]
-fn a_member_proof_without_the_registrys_challenge_builds_no_request() {
+fn a_passkey_name_signthis_cannot_take_builds_no_request() {
     use vela_core::app::KeyMethod;
     use vela_core::signthis::ceremony::{self, CeremonyInput};
     use vela_core::trusted_signer::ceremony::Ceremony;
-    let ceremony = Ceremony::SignMemberProof {
-        credential_id: "c0ffee".into(),
-        public_key_hex: signthis_support::wallet_key(7).public_key_hex,
-        attestation_hex: String::new(),
-        group_public_key_hex: signthis_support::ceremonies::group_public_key_hex(),
-        method: KeyMethod::Platform,
-        transports: String::new(),
-    };
     let input = CeremonyInput {
-        ceremony: &ceremony,
+        ceremony: &Ceremony::AuthenticatePasskey {
+            method: KeyMethod::Platform,
+        },
         wallet_name: "",
-        registry: "",
-        deployment: None,
-        member_challenge: None,
         now_ms: 1,
         nonce: [0; 8],
     };
-    assert!(matches!(
-        ceremony::request(&input, &signthis_support::id(97)),
-        Err(BuildError::Malformed(_))
-    ));
     // A passkey name SignThis cannot take is refused before the page is.
     let long = Ceremony::RegisterPasskey {
         name: "x".repeat(65),

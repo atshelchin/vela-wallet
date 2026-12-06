@@ -1,54 +1,177 @@
-//! Signing in when the index service is gone — the registry contract read
-//! directly, in the index's own words (spec 062).
+//! The legacy passkey registry, read directly from its contract on Gnosis —
+//! read-only (spec 111 D6).
 //!
-//! A passkey finds its wallet through two questions: *which units did this key
-//! found?* and *who are that unit's members, and what does its metadata say?*
-//! Every shell asks them of the index service, which is a cache of the registry
-//! contract. When the index does not answer, sign-in stops — even though the
-//! answers are sitting on Gnosis, and, for a person who backed their record up,
-//! on Ethereum too. A backup nothing can read is not a backup.
-//!
-//! This module is the contract's side of those two questions:
+//! Wallets created before spec 111 recorded their founding keys in the
+//! `WebAuthnP256PublicKeyRegistry` contract on Gnosis. Nothing new is ever
+//! written there, and no index service stands in front of it any more: when a
+//! wallet's address has no Safe on Ethereum, sign-in asks the contract itself
+//! (`login`), and Settings' keys view names a legacy wallet's keys from it
+//! (`wallet_keys`). Two questions:
 //!
 //! ```text
-//! /api/query?publicKey=K   ⇔  hasEntry(K) + getGroupsOfKey(K, 0, 8, newest first)
-//! /api/query?unitId=N      ⇔  getUnit(N)  + getGroupMembers(N, 0, 7, founding order)
+//! which units did this key found?   hasEntry(K) + getGroupsOfKey(K, 0, 8, newest first)
+//! who are unit N's members?         getUnit(N)  + getGroupMembers(N, 0, 7, founding order)
 //! ```
 //!
-//! and it answers in the **index's JSON shapes**, so a shell's existing
-//! parsing, guards and error handling run unchanged on either source — the
-//! fallback is a different transport, never a second implementation of login.
-//!
-//! Unit ids are per DEPLOYMENT: unit 10 on Gnosis is unit 0 on Ethereum. A
-//! shell must ask about a key's units on the chain that listed them.
+//! Every answer is decoded here; the address a unit is believed to make is
+//! always re-derived from its members by the reader, never taken from the
+//! unit's metadata alone.
 
-use alloy_dyn_abi::DynSolValue;
+use alloy_dyn_abi::{DynSolType, DynSolValue};
 use alloy_primitives::U256;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::primitives;
-use crate::registry_backup::{
-    self, call_data, decode, public_key_bytes, REGISTRY, SIG_GET_UNIT, SIG_GROUPS_OF_KEY,
-    UNIT_TUPLE,
-};
+use crate::registry_metadata::RegistryMetadata;
 
-/// Where the record lives, then where a person may have copied it. The order
-/// a shell tries them in once the index has not answered.
-pub const READ_CHAINS: [u32; 2] = [registry_backup::SOURCE_CHAIN, registry_backup::TARGET_CHAIN];
+/// `WebAuthnP256PublicKeyRegistry` V13. A CREATE2 deployment: the same
+/// bytecode, constructor and salt give this address on every chain.
+pub const REGISTRY: &str = "0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9";
+
+/// Where the record lives: Gnosis. The only chain read (D6).
+pub const REGISTRY_CHAIN: u32 = 100;
+
+/// The chains a shell reads the registry on, in order: Gnosis alone.
+pub const READ_CHAINS: [u32; 1] = [REGISTRY_CHAIN];
 
 /// A wallet's founding set is at most seven keys (`safe::MAX_MULTI_KEYS`); a
 /// key founds few wallets and the newest are the ones worth a call.
 const MAX_MEMBERS: u64 = 7;
-const MAX_UNITS: u64 = 8;
+pub(crate) const MAX_UNITS: u64 = 8;
 
 const SIG_HAS_ENTRY: &str = "hasEntry(bytes)";
 const SIG_GROUP_MEMBERS: &str = "getGroupMembers(uint256,uint256,uint256,bool)";
+pub(crate) const SIG_GROUPS_OF_KEY: &str = "getGroupsOfKey(bytes,uint256,uint256,bool)";
+pub(crate) const SIG_GET_UNIT: &str = "getUnit(uint256)";
+/// `Unit { rpId, metadata, groupPublicKey, contentHash, memberCount, createdAt }`.
+pub(crate) const UNIT_TUPLE: &str = "(string,bytes,bytes,bytes32,uint32,uint256)";
 /// `Entry { publicKey, attestation, credentialId, authenticatorAttachment, transports, createdAt }`.
 const ENTRY_TUPLE: &str = "(bytes,bytes,bytes,bytes,bytes,uint256)";
 
-/// One `eth_call` against the registry. The shell performs it on whichever
-/// [`READ_CHAINS`] entry it is trying and hands the raw `result` hex back.
+// ---------------------------------------------------------------------------
+// The transcript a shell keeps: requests it performs, answers it appends
+// ---------------------------------------------------------------------------
+
+/// One thing the shell must fetch. `id` is opaque to the shell: it comes back
+/// on the [`LookupAnswer`] and nothing else is read from it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LookupRequest {
+    /// `eth_call({to, data}, "latest")` on `chain_id`. The answer's body is the
+    /// raw `result` hex.
+    EthCall {
+        id: String,
+        chain_id: u32,
+        to: String,
+        data: String,
+    },
+    /// `eth_getCode(address, "latest")` on `chain_id` (spec 111: the Ethereum
+    /// key-set walk, `safe_config`). The answer's body is the raw code hex.
+    GetCode {
+        id: String,
+        chain_id: u32,
+        address: String,
+    },
+}
+
+impl LookupRequest {
+    /// The id the answer must carry.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        match self {
+            Self::EthCall { id, .. } | Self::GetCode { id, .. } => id,
+        }
+    }
+}
+
+/// How a request ended. `Failed` is nobody saying anything — never a verdict.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LookupOutcome {
+    /// An answer arrived; `body` carries it.
+    Ok,
+    /// The node answered, with a JSON-RPC error (a revert): the other side
+    /// SAYING no. The registry walks read it as [`Self::Failed`]; the Ethereum
+    /// key-set walk reads it as "not what a Vela Safe answers".
+    NotFound,
+    /// Unreachable, timed out, an RPC error.
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookupAnswer {
+    pub id: String,
+    pub outcome: LookupOutcome,
+    pub body: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Encoding and decoding
+// ---------------------------------------------------------------------------
+
+pub(crate) fn call_data(signature: &str, args: &[DynSolValue]) -> Option<String> {
+    let mut data = primitives::function_selector(signature).ok()?;
+    data.extend(DynSolValue::Tuple(args.to_vec()).abi_encode_params());
+    Some(primitives::to_hex(&data, true))
+}
+
+/// The returned bytes of an answered call. `None` = nobody answered (or not
+/// hex) — which is never a verdict.
+pub(crate) fn returned(answer: &LookupAnswer) -> Option<Vec<u8>> {
+    if answer.outcome != LookupOutcome::Ok {
+        return None;
+    }
+    primitives::from_hex(answer.body.as_deref()?).ok()
+}
+
+pub(crate) fn decode(types: &str, data: &[u8]) -> Option<Vec<DynSolValue>> {
+    match DynSolType::parse(types)
+        .ok()?
+        .abi_decode_params(data)
+        .ok()?
+    {
+        DynSolValue::Tuple(values) => Some(values),
+        single => Some(vec![single]),
+    }
+}
+
+pub(crate) struct Unit {
+    pub(crate) metadata: Vec<u8>,
+}
+
+pub(crate) fn unit_from(value: &DynSolValue) -> Option<Unit> {
+    let fields = value.as_tuple()?;
+    Some(Unit {
+        metadata: fields.get(1)?.as_bytes()?.to_vec(),
+    })
+}
+
+/// Is this unit's metadata about `address_lower`? A blob that does not decode
+/// is about nobody.
+pub(crate) fn names(unit: &Unit, address_lower: &str) -> bool {
+    RegistryMetadata::decode_hex(&primitives::to_hex(&unit.metadata, false))
+        .is_ok_and(|metadata| metadata.address.to_lowercase() == address_lower)
+}
+
+pub(crate) fn public_key_bytes(public_key_hex: &str) -> Option<Vec<u8>> {
+    let bytes = primitives::from_hex(public_key_hex).ok()?;
+    match bytes.len() {
+        65 if bytes[0] == 0x04 => Some(bytes),
+        // The account record's older shape: bare x‖y.
+        64 => Some([&[0x04][..], &bytes].concat()),
+        _ => None,
+    }
+}
+
+pub(crate) fn is_address(address: &str) -> bool {
+    address
+        .strip_prefix("0x")
+        .is_some_and(|hex| hex.len() == 40 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// One `eth_call` against the registry. The shell performs it on
+/// [`REGISTRY_CHAIN`] and hands the raw `result` hex back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChainCall {
     pub to: String,
@@ -193,7 +316,7 @@ pub fn unit_json(unit_id: u64, unit_hex: &str, members_hex: &str) -> Option<Stri
 // JSON doors, for the bindings
 // ---------------------------------------------------------------------------
 
-/// `{"chains":[100,1],"calls":[{to,data},{to,data}]}` for a public key, or
+/// `{"chains":[100],"calls":[{to,data},{to,data}]}` for a public key, or
 /// `None` for a key this build cannot read.
 #[must_use]
 pub fn key_status_plan_json(public_key_hex: &str) -> Option<String> {
@@ -204,6 +327,224 @@ pub fn key_status_plan_json(public_key_hex: &str) -> Option<String> {
 #[must_use]
 pub fn unit_plan_json(unit_id: u64) -> Option<String> {
     Some(json!({ "chains": READ_CHAINS, "calls": unit_calls(unit_id)? }).to_string())
+}
+
+// ---------------------------------------------------------------------------
+// Spec 111 D6 — finding a legacy wallet at an address, from a signature
+// ---------------------------------------------------------------------------
+
+/// A legacy wallet the registry recorded: its founding keys in the order that
+/// derives its address, their names as the owner wrote them, and which of the
+/// keys signed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LegacyWallet {
+    /// Uncompressed `04‖x‖y` lowercase hex, founding order.
+    pub keys: Vec<String>,
+    /// The members' credential ids (bare hex as the registry stores them),
+    /// parallel to `keys`.
+    pub credential_ids: Vec<String>,
+    /// `key_names` from the unit's metadata, founding order (may be shorter).
+    pub key_names: Vec<String>,
+    pub created_at_iso: String,
+    /// The candidate key that is one of the members — the key that signed.
+    pub signing_key: String,
+}
+
+/// What [`legacy_step`] concluded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LegacyOutcome {
+    Found {
+        wallet: LegacyWallet,
+    },
+    /// The registry answered every question, and holds no unit of these keys
+    /// that makes this address.
+    NotFound,
+    /// A question went unanswered: nothing is concluded.
+    Unreadable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LegacyStep {
+    Ask { requests: Vec<LookupRequest> },
+    Done { outcome: LegacyOutcome },
+}
+
+fn ok_body(answer: &LookupAnswer) -> Option<&str> {
+    (answer.outcome == LookupOutcome::Ok)
+        .then_some(answer.body.as_deref())
+        .flatten()
+}
+
+fn eth_call_to(id: String, call: &ChainCall) -> LookupRequest {
+    LookupRequest::EthCall {
+        id,
+        chain_id: REGISTRY_CHAIN,
+        to: call.to.clone(),
+        data: call.data.clone(),
+    }
+}
+
+/// Is there a legacy wallet at `address` founded (in part) by one of
+/// `candidates` — the public keys a passkey's signature could have been made
+/// with (`webauthn::recover_candidates`)? Read from the Gnosis registry
+/// contract only, read-only (D6).
+///
+/// A unit is the wallet only when its metadata names `address`, one of its
+/// members IS a candidate (so the signature verifies under a member's key),
+/// and its members derive `address` (`safe_config::founding_order`). The
+/// metadata alone is never believed.
+#[must_use]
+pub fn legacy_step(address: &str, candidates: &[String], answers: &[LookupAnswer]) -> LegacyStep {
+    use crate::safe_config::{founding_order, normalized_key};
+    let address_lower = address.trim().to_ascii_lowercase();
+    if !is_address(&address_lower) {
+        return LegacyStep::Done {
+            outcome: LegacyOutcome::NotFound,
+        };
+    }
+    let answer = |id: &str| answers.iter().find(|a| a.id == id);
+    let candidates: Vec<String> = candidates.iter().map(|c| normalized_key(c)).collect();
+
+    // 1. Which units did each candidate found?
+    let mut asks = Vec::new();
+    let mut units: Vec<u64> = Vec::new();
+    let mut unread = false;
+    for (index, candidate) in candidates.iter().enumerate() {
+        let Some(calls) = key_status_calls(candidate) else {
+            continue;
+        };
+        let ids = [format!("key:{index}:0"), format!("key:{index}:1")];
+        let (Some(entry), Some(groups)) = (answer(&ids[0]), answer(&ids[1])) else {
+            asks.extend(
+                ids.iter()
+                    .zip(&calls)
+                    .map(|(id, call)| eth_call_to(id.clone(), call)),
+            );
+            continue;
+        };
+        let Some(body) = ok_body(entry)
+            .zip(ok_body(groups))
+            .and_then(|(entry, groups)| key_status_json(entry, groups))
+            .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+        else {
+            unread = true;
+            continue;
+        };
+        for id in body["groups"]["unitIds"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_u64)
+        {
+            if !units.contains(&id) {
+                units.push(id);
+            }
+        }
+    }
+    if !asks.is_empty() {
+        return LegacyStep::Ask { requests: asks };
+    }
+
+    // 2. Each unit's metadata and members.
+    let mut found = None;
+    for unit_id in &units {
+        let Some(calls) = unit_calls(*unit_id) else {
+            continue;
+        };
+        let ids = [format!("unit:{unit_id}:0"), format!("unit:{unit_id}:1")];
+        let (Some(unit), Some(members)) = (answer(&ids[0]), answer(&ids[1])) else {
+            asks.extend(
+                ids.iter()
+                    .zip(&calls)
+                    .map(|(id, call)| eth_call_to(id.clone(), call)),
+            );
+            continue;
+        };
+        let Some(body) = ok_body(unit)
+            .zip(ok_body(members))
+            .and_then(|(unit, members)| unit_json(*unit_id, unit, members))
+            .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+        else {
+            unread = true;
+            continue;
+        };
+        if found.is_some() {
+            continue;
+        }
+        let Ok(metadata) =
+            RegistryMetadata::decode_hex(body["unit"]["metadata"].as_str().unwrap_or_default())
+        else {
+            continue;
+        };
+        if metadata.address.to_ascii_lowercase() != address_lower {
+            continue;
+        }
+        let items = body["members"]["items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let members: Vec<(String, String)> = items
+            .iter()
+            .filter_map(|m| {
+                Some((
+                    normalized_key(m["publicKey"].as_str()?),
+                    m["credentialId"].as_str()?.to_owned(),
+                ))
+            })
+            .collect();
+        if members.len() != items.len() {
+            continue;
+        }
+        let Some(signing_key) = candidates
+            .iter()
+            .find(|c| members.iter().any(|(k, _)| k == *c))
+            .cloned()
+        else {
+            continue;
+        };
+        let keys: Vec<String> = members.iter().map(|(k, _)| k.clone()).collect();
+        let Some(ordered) = founding_order(&keys, &address_lower) else {
+            continue;
+        };
+        let credential_ids = ordered
+            .iter()
+            .filter_map(|k| members.iter().find(|(m, _)| m == k).map(|(_, c)| c.clone()))
+            .collect();
+        // The names follow the unit's own order; reordered only when the pin
+        // moved (an index that reordered members — never the contract).
+        let key_names = if ordered == keys {
+            metadata.key_names.clone()
+        } else {
+            ordered
+                .iter()
+                .map(|k| {
+                    keys.iter()
+                        .position(|m| m == k)
+                        .and_then(|i| metadata.key_names.get(i).cloned())
+                        .unwrap_or_default()
+                })
+                .collect()
+        };
+        found = Some(LegacyWallet {
+            keys: ordered,
+            credential_ids,
+            key_names,
+            created_at_iso: metadata.created_at_iso.clone(),
+            signing_key,
+        });
+    }
+    if !asks.is_empty() {
+        return LegacyStep::Ask { requests: asks };
+    }
+    LegacyStep::Done {
+        outcome: match found {
+            Some(wallet) => LegacyOutcome::Found { wallet },
+            None if unread => LegacyOutcome::Unreadable,
+            None => LegacyOutcome::NotFound,
+        },
+    }
 }
 
 #[cfg(test)]
@@ -348,11 +689,11 @@ mod tests {
     fn the_plans_name_the_chains_in_the_order_they_are_tried() {
         let plan = key_status_plan_json(&key()).unwrap_or_default();
         assert!(
-            plan.starts_with(r#"{"calls":["#) || plan.contains(r#""chains":[100,1]"#),
+            plan.starts_with(r#"{"calls":["#) || plan.contains(r#""chains":[100]"#),
             "{plan}"
         );
         assert!(unit_plan_json(3)
             .unwrap_or_default()
-            .contains(r#""chains":[100,1]"#));
+            .contains(r#""chains":[100]"#));
     }
 }

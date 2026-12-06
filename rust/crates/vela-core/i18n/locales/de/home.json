@@ -872,5 +872,26 @@
     "allUnpriced": "Für keinen deiner Token konnte ein Preis ermittelt werden.",
     "currencyUnavailable": "{{code}}-Kurse können gerade nicht geladen werden – die Beträge sind in US-Dollar.",
     "networkFilterOnly": "Nur {{network}} wird angezeigt"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "Aktiviere diese Wallet zuerst auf Ethereum",
+      "notActiveWay": "Sie kann auf jedem Netzwerk empfangen, sendet aber nur auf Ethereum, bis sie dort aktiviert ist. Empfange ETH auf Ethereum und tippe dann auf Aktivieren.",
+      "unknownReason": "Es lässt sich nicht bestätigen, dass die Wallet auf Ethereum aktiv ist",
+      "unknownWay": "Ethereum hat nicht geantwortet, daher wurde nichts gesendet. Prüfe deine Verbindung und versuche es erneut."
+    },
+    "card": {
+      "title": "Auf Ethereum aktivieren",
+      "body": "Deine Wallet wird durch ihre erste Transaktion auf Ethereum eingerichtet. Bis dahin kann sie auf jedem Netzwerk empfangen, aber nur auf Ethereum senden.",
+      "addressLabel": "Deine Ethereum-Adresse",
+      "fee": "Netzwerkgebühr: {{amount}} ETH",
+      "feePending": "Netzwerkgebühr wird berechnet…",
+      "needEth": "Empfange noch {{amount}} ETH auf Ethereum, um sie zu aktivieren.",
+      "action": "Aktivieren"
+    },
+    "send": {
+      "title": "Wallet aktivieren",
+      "note": "Diese Transaktion bewegt kein Geld. Sie richtet deine Wallet auf Ethereum ein und hinterlegt dort die öffentlichen Schlüssel ihrer Passkeys, damit alle anderen Netzwerke sie lesen können."
+    }
   }
 }

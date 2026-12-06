@@ -872,5 +872,26 @@
     "allUnpriced": "你的代币都无法获取价格。",
     "currencyUnavailable": "暂时无法获取 {{code}} 汇率——金额以美元显示。",
     "networkFilterOnly": "仅显示 {{network}}"
+  },
+  "activation": {
+    "gate": {
+      "notActiveReason": "请先在以太坊上激活此钱包",
+      "notActiveWay": "它可以在任何网络上收款，但在以太坊上激活之前只能在以太坊上发送。请先在以太坊上收到 ETH，然后点按“激活”。",
+      "unknownReason": "无法确认钱包已在以太坊上激活",
+      "unknownWay": "以太坊没有响应，因此没有发送任何内容。请检查网络连接后重试。"
+    },
+    "card": {
+      "title": "在以太坊上激活",
+      "body": "你的钱包由它在以太坊上的第一笔交易完成设置。在此之前，它可以在任何网络上收款，但只能在以太坊上发送。",
+      "addressLabel": "你的以太坊地址",
+      "fee": "网络费用：{{amount}} ETH",
+      "feePending": "正在计算网络费用…",
+      "needEth": "再在以太坊上收到 {{amount}} ETH 即可激活。",
+      "action": "激活"
+    },
+    "send": {
+      "title": "激活钱包",
+      "note": "这笔交易不转移任何资金。它会在以太坊上设置你的钱包，并在那里记录其通行密钥的公钥，供其他所有网络读取。"
+    }
   }
 }

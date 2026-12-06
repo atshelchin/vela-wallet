@@ -89,7 +89,19 @@
       "discardConfirm": "Bỏ",
       "discardCancel": "Tiếp tục sửa",
       "velaNetwork": "Mạng của Vela",
-      "velaNetworkHint": "Vela hỗ trợ mạng này. Thêm vào sẽ đưa mạng trở lại danh sách của bạn, cùng mọi cài đặt bạn đã có."
+      "velaNetworkHint": "Vela hỗ trợ mạng này. Thêm vào sẽ đưa mạng trở lại danh sách của bạn, cùng mọi cài đặt bạn đã có.",
+      "describe": {
+        "title": "Mô tả mạng",
+        "body": "Vela không tra cứu thông tin mạng. Hãy nhập chi tiết; Vela sẽ kiểm tra RPC có trả lời đúng chain ID này không và các hợp đồng của ví có ở đó không.",
+        "explorerOptional": "Trình khám phá (không bắt buộc)",
+        "chainIdInvalid": "Nhập chain ID là số nguyên lớn hơn 0.",
+        "nameRequired": "Nhập tên mạng.",
+        "symbolRequired": "Nhập ký hiệu đồng coin của mạng (ví dụ ETH).",
+        "symbolInvalid": "Ký hiệu coin gồm 1 đến 11 chữ cái hoặc chữ số.",
+        "rpcRequired": "Nhập URL RPC của mạng.",
+        "rpcInvalid": "URL RPC phải bắt đầu bằng https:// (hoặc http:// nếu trỏ tới chính thiết bị này).",
+        "explorerInvalid": "URL trình khám phá phải bắt đầu bằng https:// (hoặc http:// nếu trỏ tới chính thiết bị này), hoặc để trống."
+      }
     },
     "treasury": {
       "modalTitle": "Ngân quỹ",

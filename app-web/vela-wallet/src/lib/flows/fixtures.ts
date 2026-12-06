@@ -8,12 +8,10 @@
  * feature replaces this file and nothing else.
  *
  * Where a mock invented content that the product already has a canon for, the
- * canon wins: the contact picker uses spec 018's roster, and every address is
- * spec 015's or spec 018's, so identicon artwork matches across features and
- * across clients.
+ * canon wins: every address is spec 015's or spec 018's roster, so identicon
+ * artwork matches across features and across clients.
  */
 import { CHAIN_COLORS, IDENTITY, NETWORK_COUNT } from '#lib/wallet/fixtures.ts';
-import { CONTACTS, GROUPS } from '#lib/contacts/fixtures.ts';
 import { fill } from '#lib/wallet/messages.ts';
 import type { WalletFlowMessages } from './messages';
 import type {
@@ -22,7 +20,6 @@ import type {
 	AssetRowModel,
 	AssetsModel,
 	BatchImportModel,
-	ContactPickModel,
 	DesktopFlowModel,
 	DesktopFlowStateId,
 	FactRowModel,
@@ -63,8 +60,34 @@ export const NETWORKS = [
 export const USDT_CONTRACT = '0xdAC17F958D2ee523a2206206994597C13D831ec7';
 export const USDT_CONTRACT_SHORT = '0xdAC1…1ec7';
 
+/** Spec 018's roster: the people the mocks pay and are paid by. */
+interface Person {
+	name: string;
+	addressDisplay: string;
+	addressFull: string;
+}
+
 /** The counterparty every send mock addresses. Spec 018's Alice. */
-const ALICE = CONTACTS[0];
+const ALICE: Person = {
+	name: 'Alice',
+	addressDisplay: '0x9F3c…21aE',
+	addressFull: '0x9F3cA71b04E82f5C55d9B21aE00734F8Dd8021aE'
+};
+const AHAO: Person = {
+	name: '阿豪',
+	addressDisplay: '0x77Bd…4F02',
+	addressFull: '0x77Bd59A302cC93D23dB0d0BA6a45C6830EF74F02'
+};
+const BOB: Person = {
+	name: 'Bob · 泵泵',
+	addressDisplay: '0x44Aa…9C21',
+	addressFull: '0x44AaF19cE84f22101b5D6cbA918B92DcA5f19C21'
+};
+const HOLD_ON: Person = {
+	name: 'hold on',
+	addressDisplay: '0xCafe…F00d',
+	addressFull: '0xCafe9078B1c2A04d33Ff21B0BC934eB8A812F00d'
+};
 
 const TX_HASH_RECEIVED = '0x8f3a…c21d';
 /**
@@ -113,7 +136,6 @@ export const MOBILE_FLOW_STATES: FlowStateId[] = [
 	'sd2b',
 	'sd2c',
 	'sd2d',
-	'sd2e',
 	'sd2f',
 	'sd2g',
 	'sd2h',
@@ -143,7 +165,6 @@ export const DESKTOP_FLOW_STATES: DesktopFlowStateId[] = [
 	'dsd3',
 	'dsd4',
 	'dsd2c',
-	'dsd2e',
 	'dsd2f'
 ];
 
@@ -418,8 +439,8 @@ function txDetail(
 			value: kind === 'received' ? ALICE.addressDisplay : 'hold on',
 			lead: {
 				kind: 'identicon',
-				svg: identicon(kind === 'received' ? ALICE.addressFull : CONTACTS[6].addressFull),
-				address: kind === 'received' ? ALICE.addressFull : CONTACTS[6].addressFull
+				svg: identicon(kind === 'received' ? ALICE.addressFull : HOLD_ON.addressFull),
+				address: kind === 'received' ? ALICE.addressFull : HOLD_ON.addressFull
 			},
 			mono: kind === 'received',
 			copy: m['componentsUi.identiconViewer.copyAddress']
@@ -816,7 +837,6 @@ function sendForm(
 				lines: [ALICE.addressDisplay, ''],
 				address: ALICE.addressFull,
 				identiconSvg: identicon(ALICE.addressFull),
-				pickLabel: m['send.recipientPickAria'],
 				scanLabel: m['send.scanAria'],
 				note: m['send.multiSendSameRecipient']
 			},
@@ -850,25 +870,24 @@ function sendForm(
 				{
 					ordinal: fill(m['send.recipientN'], { n: 2 }),
 					name: 'Alice',
-					addressShort: CONTACTS[1].addressDisplay,
-					identiconSvg: identicon(CONTACTS[1].addressFull),
-					address: CONTACTS[1].addressFull,
+					addressShort: AHAO.addressDisplay,
+					identiconSvg: identicon(AHAO.addressFull),
+					address: AHAO.addressFull,
 					amount: '30',
 					removeLabel: m['send.removeRecipient']
 				},
 				{
 					ordinal: fill(m['send.recipientN'], { n: 3 }),
 					name: 'hold on',
-					addressShort: CONTACTS[6].addressDisplay,
-					identiconSvg: identicon(CONTACTS[6].addressFull),
-					address: CONTACTS[6].addressFull,
+					addressShort: HOLD_ON.addressDisplay,
+					identiconSvg: identicon(HOLD_ON.addressFull),
+					address: HOLD_ON.addressFull,
 					amount: '40',
 					removeLabel: m['send.removeRecipient']
 				}
 			],
 			recipientActions: [
 				{ id: 'add', label: m['send.addRecipient'] },
-				{ id: 'contacts', label: m['send.fromContacts'] },
 				{ id: 'import', label: m['send.batchImport'] }
 			],
 			summary: {
@@ -899,39 +918,14 @@ function sendForm(
 			lines: addressLines(ALICE.addressFull),
 			address: ALICE.addressFull,
 			identiconSvg: identicon(ALICE.addressFull),
-			pickLabel: m['send.recipientPickAria'],
 			// Issue 468: the scan door, as the live form draws it (and the sweep
-			// above, and every other app) — the board drew the book alone.
+			// above, and every other app).
 			scanLabel: m['send.scanAria']
 		},
 		addRecipient: m['send.addRecipient'],
 		fee,
 		speed,
 		cta: m['send.continueBtn']
-	};
-}
-
-function contactPick(m: WalletFlowMessages, identicon: Identicon): ContactPickModel {
-	return {
-		title: m['send.pickContactTitle'],
-		closeLabel: m['componentsUi.identiconViewer.close'],
-		searchPlaceholder: m['send.pickContactSearch'],
-		groupsTitle: m['contacts.sectionGroups'],
-		groups: GROUPS.slice(0, 2).map((g, i) => ({
-			name: g.name,
-			count: fill(m['contacts.groupMembers'], { count: g.count }),
-			colors: (i === 0
-				? [CHAIN_COLORS.polygon, CHAIN_COLORS.bnb]
-				: [CHAIN_COLORS.gnosis, CHAIN_COLORS.arbitrum]) as [string, string]
-		})),
-		contactsTitle: m['contacts.title'],
-		contacts: CONTACTS.slice(0, 3).map((c) => ({
-			name: c.name,
-			group: c.groups[0],
-			addressDisplay: c.addressDisplay,
-			addressFull: c.addressFull,
-			identiconSvg: identicon(c.addressFull)
-		}))
 	};
 }
 
@@ -968,7 +962,7 @@ function feeTokenPick(m: WalletFlowMessages): FeeTokenPickModel {
 }
 
 function batchImport(m: WalletFlowMessages, identicon: Identicon): BatchImportModel {
-	const bob = CONTACTS[3];
+	const bob = BOB;
 	return {
 		title: m['send.batchTitle'],
 		closeLabel: m['componentsUi.identiconViewer.close'],
@@ -1165,18 +1159,18 @@ function sendConfirm(
 							value: '50 USDT'
 						},
 						{
-							identiconSvg: identicon(CONTACTS[1].addressFull),
-							address: CONTACTS[1].addressFull,
+							identiconSvg: identicon(AHAO.addressFull),
+							address: AHAO.addressFull,
 							label: 'Alice',
 							// On the page that signs, a name never stands alone.
-							detail: CONTACTS[1].addressDisplay,
+							detail: AHAO.addressDisplay,
 							value: '30 USDT'
 						},
 						{
-							identiconSvg: identicon(CONTACTS[6].addressFull),
-							address: CONTACTS[6].addressFull,
+							identiconSvg: identicon(HOLD_ON.addressFull),
+							address: HOLD_ON.addressFull,
 							label: 'hold on',
-							detail: CONTACTS[6].addressDisplay,
+							detail: HOLD_ON.addressDisplay,
 							value: '40 USDT'
 						}
 					]
@@ -1356,13 +1350,6 @@ export function buildFlowState(
 				state,
 				base: { kind: 'send-form', model: sendForm(m, identicon, 'split') },
 				sheet: { kind: 'batch-import', model: batchImport(m, identicon) },
-				textScale: scale
-			};
-		case 'sd2e':
-			return {
-				state,
-				base: { kind: 'send-form', model: sendForm(m, identicon, 'single') },
-				sheet: { kind: 'contact-pick', model: contactPick(m, identicon) },
 				textScale: scale
 			};
 		case 'sd2f':
@@ -1548,14 +1535,6 @@ export function buildDesktopFlowState(
 				backLabel: back,
 				closeLabel: close,
 				body: { kind: 'send-confirm', model: sendConfirm(m, identicon, 'single') }
-			};
-		case 'dsd2e':
-			return {
-				state,
-				title: m['send.pickContactTitle'],
-				backLabel: back,
-				closeLabel: close,
-				body: { kind: 'contact-pick', model: contactPick(m, identicon) }
 			};
 		case 'dsd2f':
 			return {

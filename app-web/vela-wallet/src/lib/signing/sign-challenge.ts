@@ -4,7 +4,7 @@
  *
  * Every signing path (the dApp sheet's transactions and messages — on the web
  * and in the Chrome extension, which packages this same client — the wallet's
- * own send, the key backup, a multisig executor's operation) calls this with
+ * own send, the key backup) calls this with
  * the digest it computed, and continues exactly as before: what comes back is
  * an `Assertion` over THAT digest, by one of the account's keys.
  *
@@ -45,25 +45,16 @@
  *   refusal carries the core's reason to the sign/send core
  *   (`venue_blocked`), which says it in the person's language.
  *
- * A multisig member's approval goes to its page through
- * `multisig/core/page-approval.svelte.ts` (the page needs the raw SafeTx, not
- * a digest); one that reaches here routed to a page is refused, never signed
- * in Vela behind the person's choice.
- *
  * An account this device holds no readable record of signs nothing here
  * where this shell's passkeys are `getvela.app`'s (spec 110 D1): the wallet's
  * own passkey call would sign outside SignThis, and SignThis cannot be asked
- * without the account's keys. Off `getvela.app` it signs as it always did. A
- * member's owner proof
- * (`vela_multisigCreate`, §16) is a signature like the others here: the page
- * is handed the multisig's genesis, never the challenge.
+ * without the account's keys. Off `getvela.app` it signs as it always did.
  */
 
 import {
 	recoveryAccept,
 	signingPlan,
 	signThisAccept,
-	signThisApprovalRequest,
 	signThisSignatureRequest,
 	toHex,
 	trustedSignerSignatureAccept,
@@ -212,12 +203,7 @@ export class AccountNotHereError extends Error {
 }
 
 /** The kinds the page decodes from an assembled operation (`SignatureKind::{UserOperation, Batch}`). */
-const OPERATION_METHODS = new Set([
-	'',
-	'eth_sendTransaction',
-	'wallet_sendCalls',
-	'vela_multisigExecute'
-]);
+const OPERATION_METHODS = new Set(['', 'eth_sendTransaction', 'wallet_sendCalls']);
 
 /** Stands in for the browser in tests (`page-handoff.svelte.ts`). */
 let handoffDeps: PageHandoffDeps | undefined;
@@ -375,15 +361,7 @@ async function signOnPage(
 	operation: OperationForPage | undefined
 ): Promise<Assertion> {
 	const { method, params, origin, chainId } = signer.request;
-	// An approval is the multisig's to hand over (it carries the SafeTx); an
-	// operation the page cannot see is not signed behind it.
-	if (method === 'vela_multisigApprove') throw new PageSignFailedError('unsupported', method);
-	// A multisig's owner proof (§16) goes like any signature: its params are
-	// the core's (`PasskeyPurpose::Record.params` — the genesis, the member,
-	// the networks), the page reads the address, the members and the rule
-	// from the genesis itself, and the core accepts only an answer over the
-	// sponsor challenge for the address that genesis makes — which must be
-	// `challenge`.
+	// An operation the page cannot see is not signed behind it.
 	if (OPERATION_METHODS.has(method) && operation === undefined) {
 		throw new PageSignFailedError('unsupported', 'no operation');
 	}
@@ -452,8 +430,6 @@ async function signOnSignThis(
 	operation: OperationForPage | undefined
 ): Promise<Assertion> {
 	const { method, params, origin, chainId } = signer.request;
-	// An approval is the multisig's to hand over (it carries the SafeTx).
-	if (method === 'vela_multisigApprove') throw new PageSignFailedError('unsupported', method);
 	if (OPERATION_METHODS.has(method) && operation === undefined) {
 		throw new PageSignFailedError('unsupported', 'no operation');
 	}
@@ -507,77 +483,6 @@ async function signOnSignThis(
 		const outcome = handoffOutcome(error);
 		if (outcome !== error) throw outcome;
 		// The core would not build a request for this: nothing was opened.
-		throw new PageSignFailedError(
-			'unsupported',
-			error instanceof Error ? error.message : String(error)
-		);
-	}
-}
-
-/** A multisig member's approval, as SignThis is handed it. */
-export interface SignThisApproval {
-	/** The member's stored record. */
-	member: { address: string; name: string } & Record<string, unknown>;
-	chainId: number;
-	multisig: string;
-	multisigName: string | null;
-	/** The raw SafeTx the machine carries (`MultisigPasskeyPurpose.tx`). */
-	tx: unknown;
-	keys: TrustedSignerKey[];
-	signal?: AbortSignal;
-}
-
-/**
- * Spec 110: a member's approval that Vela's sheet signs today, on SignThis —
- * the core's approval request over exactly `challenge` (the member's
- * `SafeMessage` over the SafeTx), back as an `Assertion` over `challenge`
- * that the machine continues with as it does with its own passkey's — for
- * every member whose route here is SignThis (`routeHere`).
- */
-export async function approveOnSignThis(
-	challenge: Uint8Array,
-	approval: SignThisApproval
-): Promise<Assertion> {
-	const record = approval.member;
-	const next = routeHere(record, 'vela_multisigApprove');
-	if (next?.type === 'blocked') throw new VenueBlockedError(next.block);
-	if (next?.type !== 'signthis') {
-		throw new PageSignFailedError('unsupported', next?.type ?? 'vela_multisigApprove');
-	}
-	const plan = signingPlan(record);
-	const digestHex = toHex(challenge);
-	try {
-		return await handOffToSignThis<Assertion>(
-			{
-				kind: 'approval',
-				signer: record.name,
-				keyLabel: plan?.key_label ?? null,
-				channel: next.channel,
-				onUnusable: () => backToWebPage(record.address),
-				build: (idHex) =>
-					signThisApprovalRequest(
-						{
-							chainId: approval.chainId,
-							multisig: approval.multisig,
-							multisigName: approval.multisigName,
-							tx: approval.tx,
-							member: record.address,
-							memberName: record.name,
-							credentialIdsHex: approval.keys.map((k) => k.credentialId),
-							keyRoute: plan?.key ?? undefined,
-							digestHex
-						},
-						idHex
-					),
-				accept: (answer, kept) =>
-					signThisAccept({ request: kept, answer, keys: approval.keys, digestHex }),
-				signal: approval.signal
-			},
-			signThisDeps
-		);
-	} catch (error) {
-		const outcome = handoffOutcome(error);
-		if (outcome !== error) throw outcome;
 		throw new PageSignFailedError(
 			'unsupported',
 			error instanceof Error ? error.message : String(error)

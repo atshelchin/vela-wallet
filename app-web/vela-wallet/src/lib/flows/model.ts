@@ -49,7 +49,6 @@ export type FlowStateId =
 	| 'sd2b'
 	| 'sd2c'
 	| 'sd2d'
-	| 'sd2e'
 	| 'sd2f'
 	| 'sd2g'
 	| 'sd2h'
@@ -86,7 +85,6 @@ export type DesktopFlowStateId =
 	 * so the same bodies the phone raises as sheets become panels here.
 	 */
 	| 'dsd2c'
-	| 'dsd2e'
 	| 'dsd2f';
 
 /* ------------------------------------------------------------------ chrome */
@@ -512,7 +510,7 @@ export interface SendPickModel {
 	header: FlowHeaderModel;
 	/**
 	 * Who the money is for, when the core already holds a recipient — a scanned
-	 * code, a contact handed over, an address kept across Back (issue 332).
+	 * code, a recipient handed over, an address kept across Back (issue 332).
 	 * The picker is where the person chooses WHAT to send; without this line a
 	 * scan that worked looked exactly like one that had done nothing.
 	 */
@@ -567,14 +565,14 @@ export interface ProvenanceView {
 
 /** SD2b's recipient card: who, how much, and a way to drop them. */
 export interface RecipientCardModel {
-	/** Live rows only: the core's draft id, so a per-row pick can name its target. */
+	/** Live rows only: the core's draft id, so a per-row scan can name its target. */
 	id?: string;
 	ordinal: string;
 	/** Who the row pays, as it reads at rest: a name when there is one, else the short address. */
 	name: string;
 	/**
-	 * The short address UNDER a name. A row that arrived from a spreadsheet or
-	 * the book carries a name, and the editable card used to drop it and show
+	 * The short address UNDER a name. A row that arrived from a spreadsheet
+	 * carries a name, and the editable card used to drop it and show
 	 * a clipped address instead — so a payroll of forty people read as forty
 	 * hex strings. The name is what the person recognises; the address is what
 	 * is paid, so a named row shows both.
@@ -593,9 +591,8 @@ export interface RecipientCardModel {
 	addressLabel?: string;
 	/** Live rows only: what an empty address field asks for. */
 	addressPlaceholder?: string;
-	pickLabel?: string;
 	/**
-	 * Live rows only: the row's OWN scan door, beside the book's (issue 471).
+	 * Live rows only: the row's OWN scan door (issue 471).
 	 * A code scanned from it lands in this row — the core's
 	 * `open_scanner { target }` — where the picker's "Scan to fill" used to
 	 * be the only way to scan into a split.
@@ -845,10 +842,9 @@ export interface SendFormModel {
 		/** The whole address, when there is one: the identicon viewer's seed. */
 		address?: string;
 		identiconSvg: string;
-		pickLabel: string;
 		/**
-		 * The scan door beside the book's: single and sweep both draw it
-		 * (issue 468). Absent, no scan button is drawn.
+		 * The scan door: single and sweep both draw it (issue 468). Absent, no
+		 * scan button is drawn.
 		 */
 		scanLabel?: string;
 		/** sweep's "every token goes to the same address". */
@@ -860,8 +856,8 @@ export interface SendFormModel {
 	addRecipient?: string;
 	/** split only. */
 	recipients?: RecipientCardModel[];
-	/** split only: add / from contacts / import, as ghost pills. */
-	recipientActions?: { id: 'add' | 'contacts' | 'import'; label: string }[];
+	/** split only: add / import, as ghost pills. */
+	recipientActions?: { id: 'add' | 'import'; label: string }[];
 	/**
 	 * split and sweep: the total line above the fee. `detail` is the same sum
 	 * in the display currency; `over` is the core's `split_over_balance` — the
@@ -879,8 +875,7 @@ export interface SendFormModel {
 	/**
 	 * split only: one amount into every row that has none — offered when a row
 	 * has a figure and another does not. The common split is the same amount to
-	 * everyone (a bonus, a refund, a group from the book arrives with no amounts
-	 * at all), and typing it forty times is the form failing at its one job.
+	 * everyone (a bonus, a refund), and typing it forty times is the form failing at its one job.
 	 */
 	fillEmpty?: { label: string; amount: string };
 	fee: FeeRowModel;
@@ -904,28 +899,6 @@ export interface SendFormModel {
 	 */
 	hint?: string;
 	cta: string;
-}
-
-/**
- * SD2e — the contact picker sheet: the book alone. Scanning is each
- * recipient row's own icon (issue 471), never a row in here.
- */
-export interface ContactPickModel {
-	title: string;
-	closeLabel: string;
-	searchPlaceholder: string;
-	groupsTitle: string;
-	groups: { name: string; count: string; colors: [string, string] }[];
-	contactsTitle: string;
-	contacts: {
-		name: string;
-		group?: string;
-		/** Empty when the title is the short address already (send-20). */
-		addressDisplay: string;
-		/** The seed of the artwork — what the identicon viewer shows beside it. */
-		addressFull: string;
-		identiconSvg: string;
-	}[];
 }
 
 /** SD2f — the fee-token sheet. */
@@ -1306,7 +1279,6 @@ export type FlowSheetModel =
 	| { kind: 'tx-detail'; model: TxDetailModel }
 	| { kind: 'token-detail'; model: TokenDetailModel }
 	| { kind: 'add-token'; model: AddTokenModel }
-	| { kind: 'contact-pick'; model: ContactPickModel }
 	| { kind: 'fee-token'; model: FeeTokenPickModel }
 	| { kind: 'batch-import'; model: BatchImportModel };
 
@@ -1338,6 +1310,5 @@ export type DesktopFlowBody =
 	| { kind: 'send-form'; model: SendFormModel }
 	| { kind: 'send-confirm'; model: SendConfirmModel }
 	| { kind: 'send-receipt'; model: SendReceiptModel }
-	| { kind: 'contact-pick'; model: ContactPickModel }
 	| { kind: 'fee-token'; model: FeeTokenPickModel }
 	| { kind: 'batch-import'; model: BatchImportModel };

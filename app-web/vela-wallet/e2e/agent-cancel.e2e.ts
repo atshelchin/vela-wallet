@@ -12,9 +12,7 @@ import { denyOffOrigin } from './stub-chain';
 test.use({ viewport: { width: 390, height: 844 } });
 test.setTimeout(120_000);
 
-const BOB = '0x' + 'b0'.repeat(20);
-
-test('a cancelled call withdraws its approval, and the contact stays', async ({ page }) => {
+test('a cancelled call withdraws its approval, and the balances stay hidden', async ({ page }) => {
 	await denyOffOrigin(page);
 	const bridge = await playBridge(page);
 	await page.goto('/en/parallel');
@@ -25,22 +23,22 @@ test('a cancelled call withdraws its approval, and the contact stays', async ({ 
 	await page.reload();
 	await expect.poll(() => bridge.tools().length, { timeout: 30_000 }).toBeGreaterThan(30);
 
-	expect(await bridge.call('vela_save_contact', { address: BOB, name: 'Bob' })).toMatchObject({
+	expect(await bridge.call('vela_set_balance_privacy', { hidden: true })).toMatchObject({
 		status: 'completed'
 	});
 
-	// A manage-level request: the person is asked in the wallet.
-	const deleting = bridge.start('vela_delete_contact', { address: BOB });
+	// A manage-level request — showing the balances undoes the person's
+	// privacy: the person is asked in the wallet.
+	const showing = bridge.start('vela_set_balance_privacy', { hidden: false });
 	const sheet = page.getByText(en('settings.agent.approveTitle'));
 	await expect(sheet).toBeVisible({ timeout: 15_000 });
 
 	// The bridge gives up on the call (its timeout): the request is withdrawn.
-	deleting.cancel();
+	showing.cancel();
 	await expect(sheet).toBeHidden({ timeout: 10_000 });
 
 	const state = await bridge.call('vela_state');
-	const contacts = state.contacts as { address: string }[];
-	expect(contacts.some((c) => c.address.toLowerCase() === BOB)).toBe(true);
+	expect((state.balances as { hidden: boolean } | null)?.hidden).toBe(true);
 	expect((state.waiting_for_person as unknown[]).length).toBe(0);
-	expect(deleting.answered(), 'a cancelled call is not answered').toBe(false);
+	expect(showing.answered(), 'a cancelled call is not answered').toBe(false);
 });

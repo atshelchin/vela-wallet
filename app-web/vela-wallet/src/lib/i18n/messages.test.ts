@@ -13,12 +13,10 @@ import { fillTemplate } from './fill';
 import {
 	rawResolve,
 	resolveFlowMessages,
-	resolveMultisigMessages,
 	resolveWalletFlowMessages,
 	resolveWelcomeMessages,
 	textDirection
 } from './engine.server';
-import { pluralForm } from './plural';
 
 describe('welcome messages resolve through the vela-core engine', () => {
 	for (const locale of SUPPORTED_LOCALES) {
@@ -276,24 +274,8 @@ describe('plurals and labels from the visual pass', () => {
 		expect(flow['onboarding.create.progressSubtitle']).toContain('{{count}}');
 	});
 
-	it('"1 member", "2 members" — and never "member(s)" in any locale (vis-11)', () => {
-		const en = resolveMultisigMessages('en').create.thresholdSpare;
-		expect(fillTemplate(pluralForm(en, 1), { count: 1 })).toContain('1 member can');
-		expect(fillTemplate(pluralForm(en, 2), { count: 2 })).toContain('2 members can');
+	it('a hash copy has words of its own in every locale', () => {
 		for (const locale of SUPPORTED_LOCALES) {
-			const copy = resolveMultisigMessages(locale).create.thresholdSpare;
-			for (const form of Object.values(copy.forms)) {
-				expect(form, locale).toContain('{{count}}');
-				expect(form, locale).not.toMatch(/\(s\)|\(er\)|\(ов\)/);
-			}
-		}
-	});
-
-	it('safeTxHash and a hash copy have words of their own in every locale', () => {
-		for (const locale of SUPPORTED_LOCALES) {
-			const multisig = resolveMultisigMessages(locale);
-			expect(multisig.proposal.hash, locale).not.toBe('home.multisig.proposal.hash');
-			expect(multisig.proposal.hash.length, locale).toBeGreaterThan(0);
 			const flow = resolveWalletFlowMessages(locale);
 			expect(flow['componentsTx.receipt.copyHash'], locale).not.toBe(
 				flow['componentsUi.identiconViewer.copyAddress']

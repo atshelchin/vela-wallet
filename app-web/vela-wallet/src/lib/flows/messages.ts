@@ -269,8 +269,9 @@ export const WALLET_FLOW_KEYS = [
 	'send.sendTitle',
 	'send.maxBtn',
 	// r4a-2: a token nobody vouches for shows its contract; a lookalike of
-	// the native coin or a vouched token says it is not the real one — the
-	// multisig's words, one set for every surface that names a token.
+	// the native coin or a vouched token says it is not the real one — one set
+	// of words (filed under `home.multisig` in the corpus) for every surface
+	// that names a token.
 	'home.multisig.token.unverified',
 	'home.multisig.token.lookalike',
 	'home.multisig.token.contract',
@@ -286,10 +287,8 @@ export const WALLET_FLOW_KEYS = [
 	// line somebody forgot to draw.
 	'send.recipientPlaceholder',
 	'send.addRecipient',
-	'send.fromContacts',
 	'send.batchImport',
 	'send.removeRecipient',
-	'send.recipientPickAria',
 	// The trust line the `send` core resolves for a recipient (spec 026).
 	'componentsUi.signing.firstTimeTag',
 	// Spec 096 F12: the recipient is a token's own contract (`send` core).
@@ -323,8 +322,8 @@ export const WALLET_FLOW_KEYS = [
 	'componentsTx.receipt.statusNotSent',
 	'componentsTx.receipt.notSentBody',
 	// §28 (r18-8): a submit this test build's guard refused, said as that
-	// (`SendLiveInputs.productionWriteRefused`) — the multisig and onboarding
-	// paths' sentence.
+	// (`SendLiveInputs.productionWriteRefused`) — the onboarding path's
+	// sentence.
 	'common.testBuild.productionWriteRefused',
 	// send-11: a passkey prompt that signed nothing, said calmly.
 	'componentsUi.signing.passkeyClosed',
@@ -344,8 +343,6 @@ export const WALLET_FLOW_KEYS = [
 	'send.submitSlow',
 	'send.txErrorChainBusy',
 	'send.txErrorChainUnreachable',
-	// A multisig proposal a shell cannot make yet, said as that.
-	'send.txErrorProposalNotSupported',
 	// Round 7: the account's trusted signing page did not sign — not
 	// answering, an answer that is not this send's, its refusal, its check.
 	'componentsUi.signing.trustedSignerUnanswered',
@@ -445,13 +442,6 @@ export const WALLET_FLOW_KEYS = [
 	// for a caption; `gwei` and `wei` are proper nouns and are not translated.
 	'send.gasPriceLabel',
 
-	// send · contact picker
-	'send.pickContactTitle',
-	'send.pickContactSearch',
-	'contacts.sectionGroups',
-	'contacts.title',
-	'contacts.groupMembers',
-
 	// send · batch import
 	'send.batchTitle',
 	'send.batchUnitFiat',
@@ -485,8 +475,8 @@ export const WALLET_FLOW_KEYS = [
 	'send.batchTemplateSaved',
 	'send.batchImportFailedTitle',
 	'send.batchImportFailedBody',
-	// 087: a file in a legacy code page is refused with how to save it — the
-	// contacts import's own sentence.
+	// 087: a file in a legacy code page is refused with how to save it (the
+	// corpus files this sentence under `contacts`).
 	'contacts.importFailEncoding',
 	// The sentences those issues did NOT find waiting (new with them): what the
 	// first choice on the importer is, what token mode does with the sheet's

@@ -25,7 +25,7 @@ import {
 } from './advisor';
 
 /** The views the allow list is read from (`World::agent_may_use_active`). */
-const GATE_NEEDS = ['session', 'agent_wallets', 'shown_multisig'] as const;
+const GATE_NEEDS = ['session', 'agent_wallets'] as const;
 
 function ask(open: OpenReview | null, args: Record<string, unknown> | null): AdviceAnswer {
 	return JSON.parse(
@@ -51,7 +51,7 @@ export function advise(args: Record<string, unknown>) {
 	const open = openReview(networks());
 	const answer = ask(open, args);
 	if (!answer.ok) return rejected(answer.code, answer.detail);
-	// A dApp's request on its sheet, else a multisig proposal's review (§3.6).
+	// A dApp's request on its sheet.
 	const requestId = openRequestId();
 	if (!answer.advice || requestId === null) {
 		return rejected('not_found', 'no signing review is open');

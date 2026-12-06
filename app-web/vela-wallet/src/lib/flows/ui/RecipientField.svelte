@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * SD2's and SD2d's recipient field: the address in full over two lines,
-	 * with the identicon that fingerprints it and the buttons that fill it.
+	 * with the identicon that fingerprints it and the scan button that fills it.
 	 *
 	 * The identicon sits INSIDE the field, next to the characters it is drawn
 	 * from. Address poisoning works by matching the first and last few
@@ -18,12 +18,10 @@
 		/** The whole address, when there is one: the artwork opens the viewer on it. */
 		address?: string;
 		identiconSvg: string;
-		pickLabel: string;
 		scanLabel?: string;
 		note?: string;
 		/** The note is a warning (spec 096 F12), drawn in the warning tone. */
 		noteWarn?: boolean;
-		onpick?: () => void;
 		onscan?: () => void;
 		/**
 		 * Present ⇒ the address can be typed or pasted here (spec 026). Absent,
@@ -38,11 +36,9 @@
 		lines,
 		address,
 		identiconSvg,
-		pickLabel,
 		scanLabel,
 		note,
 		noteWarn = false,
-		onpick,
 		onscan,
 		oninput,
 		placeholder
@@ -76,9 +72,6 @@
 				{#each lines as line, i (i)}<span class="line">{line}</span>{/each}
 			</span>
 		{/if}
-		<button type="button" aria-label={pickLabel} onclick={onpick}>
-			<Icon icon={UTILITY_ICONS['user-round']} size="md" />
-		</button>
 		{#if scanLabel !== undefined}
 			<button type="button" aria-label={scanLabel} onclick={onscan}>
 				<Icon icon={UTILITY_ICONS['qr-code']} size="md" />

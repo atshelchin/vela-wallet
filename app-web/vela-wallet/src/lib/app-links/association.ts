@@ -1,7 +1,7 @@
 /**
  * The app-link association files `wallet.getvela.app` serves, so the iOS and
- * Android apps may open this host's links (a `/pay` link above all, and the
- * fragment-gated multisig links) instead of the browser.
+ * Android apps may open this host's links (a `/pay` link above all) instead of
+ * the browser.
  *
  * ONE source of truth each, owned by the platform that consumes it:
  *

@@ -179,34 +179,6 @@ async function enrichTokenIndex(
 	);
 }
 
-/** The multisigs this browser added (`multisig/core/store.svelte.ts`'s key). */
-const MULTISIG_ACCOUNTS_KEY = 'vela.multisigAccounts';
-
-/**
- * r9-17: the networks `address` lives on when it is a multisig this browser
- * added — its record's networks, where its proposals are looked for. Read
- * from the stored list (the store's own JSON, as `shown-networks.ts` reads
- * it), so this module needs no store. A Vela account lives on every network
- * and has none.
- */
-function multisigNetworks(address: string): number[] {
-	try {
-		const raw = globalThis.localStorage?.getItem(MULTISIG_ACCOUNTS_KEY);
-		if (!raw) return [];
-		const rows = JSON.parse(raw) as unknown;
-		if (!Array.isArray(rows)) return [];
-		const row = rows.find(
-			(r: { address?: unknown }) =>
-				typeof r?.address === 'string' && r.address.toLowerCase() === address.toLowerCase()
-		) as { chainIds?: unknown } | undefined;
-		return Array.isArray(row?.chainIds)
-			? row.chainIds.filter((id): id is number => Number.isSafeInteger(id) && id > 0)
-			: [];
-	} catch {
-		return [];
-	}
-}
-
 /**
  * r9-17: what this browser knows when it scans `address` — facts, no choice.
  * Which networks are scanned, how far back and how often is the core's
@@ -215,10 +187,8 @@ function multisigNetworks(address: string): number[] {
 export function scanFacts(address: string, tokens: APIToken[]): TrustScanFacts {
 	return {
 		held_chain_ids: [...new Set(tokens.map(tokenChainId))],
-		account_networks: multisigNetworks(address).map((chain_id) => ({
-			chain_id,
-			deploy_block: null
-		})),
+		// A Vela account lives on every network: none of its own to name.
+		account_networks: [],
 		space_chain_ids: spaceNetworksSync().map((net) => net.chainId),
 		added_chain_ids: getCustomChainIdsSync()
 	};
@@ -233,9 +203,8 @@ export async function syncReceivedTransfers(address: string): Promise<number> {
 	try {
 		const tokens = await fetchTokens(address).catch(() => [] as APIToken[]);
 		const facts = scanFacts(address, tokens);
-		// r9-17: the networks are the core's — where the account holds, where
-		// it lives (a multisig's networks, so its first receipt on a network
-		// it holds nothing on yet is seen), else the space's defaults.
+		// r9-17: the networks are the core's — where the account holds, else
+		// the space's defaults.
 		const plan = incomingScanPlan(facts);
 		// home-5: a native coin paid to an account with no code leaves no log
 		// for the scan below to find — its balance is what moves. Read beside

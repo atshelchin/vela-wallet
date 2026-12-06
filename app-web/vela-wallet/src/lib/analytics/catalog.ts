@@ -157,10 +157,6 @@ export const EVENTS = {
 	network_removed: ['chain'],
 	network_rpc_set: ['chain'],
 
-	// Contacts.
-	contact_added: [],
-	contacts_imported: [],
-	contacts_exported: [],
 	// The app-download prompt ("Get Vela on your phone").
 	store_prompt_shown: ['placement', 'platform'],
 	store_click: ['store', 'placement'],

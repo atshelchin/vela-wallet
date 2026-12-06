@@ -5,7 +5,6 @@
 import { analyticsConsent } from '#lib/analytics/consent.svelte.ts';
 import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 import { agentSettings } from '#lib/agent/settings.svelte.ts';
-import { contactsBook } from '#lib/contacts/core/contacts-book.svelte.ts';
 import { intentCheck, loadCore } from '#lib/core/client.ts';
 import type { IntentCheck } from '#lib/core/generated/IntentCheck.ts';
 import { preferences } from '#lib/services/preferences.svelte.ts';
@@ -19,10 +18,6 @@ import { balance } from '#lib/wallet/core/balance.svelte.ts';
 import { feed } from '#lib/wallet/core/feed.svelte.ts';
 import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 import type { World } from './world';
-import { shownAddress } from '#lib/multisig/core/shown.ts';
-import { multisigAsAccount } from '#lib/multisig/core/ext.ts';
-import { proposals } from '#lib/multisig/core/proposals.svelte.ts';
-import { multisig } from '#lib/multisig/core/store.svelte.ts';
 
 export type { IntentOutcome } from './intents.svelte';
 
@@ -30,7 +25,6 @@ export type { IntentOutcome } from './intents.svelte';
 export function world(): World {
 	return {
 		session: session.view,
-		contacts: contactsBook.view,
 		currency: currency.view,
 		feeTier: feeTierPreference.view,
 		preferences: {
@@ -47,15 +41,7 @@ export function world(): World {
 		balance: balance.view,
 		feed: feed.view,
 		networks: networkAdmin.view.loaded ? networkAdmin.view : null,
-		networkSpace: networkSpace.current,
-		multisigs: multisig.accounts.map((a) => ({
-			address: a.address,
-			name: multisigAsAccount(a).name,
-			threshold: a.threshold,
-			owners: a.owners,
-			waiting: multisig.active?.address === a.address ? proposals.open.length : null
-		})),
-		shownMultisig: multisig.active?.address ?? null
+		networkSpace: networkSpace.current
 	};
 }
 
@@ -70,13 +56,10 @@ export const intents = new Intents({
 				JSON.stringify({
 					agent_enabled: seen.agent.enabled,
 					wallets: seen.agent.wallets,
-					// The account on screen: a multisig shown is the agent's wallet too.
-					wallet: shownAddress(seen.session?.address ?? ''),
+					// The account on screen.
+					wallet: seen.session?.address ?? '',
 					// Every wallet here: what an erase takes with it.
-					device_wallets: [
-						...(seen.session?.accounts ?? []).map((row) => row.account.address),
-						...seen.multisigs.map((m) => m.address)
-					],
+					device_wallets: (seen.session?.accounts ?? []).map((row) => row.account.address),
 					// ob-2: what an erase may lose for good — never an agent's to take.
 					unsynced_wallets: (seen.session?.unsynced ?? []).map(
 						(wallet) => wallet.name.trim() || wallet.address

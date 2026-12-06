@@ -23,7 +23,6 @@ const live = {
 
 vi.mock('#lib/core/client.ts', () => ({ intentAdvice, intentAdviceStanding, intentReview }));
 vi.mock('#lib/session/core/session.svelte.ts', () => ({ session: { view: { address: ME } } }));
-vi.mock('#lib/multisig/core/store.svelte.ts', () => ({ multisig: { active: null } }));
 vi.mock('#lib/services/endpoints', () => ({ getEthereumDataURL: () => 'https://data.example' }));
 vi.mock('#lib/settings/core/network-admin.svelte.ts', () => ({
 	networkAdmin: { view: { loaded: false } }
@@ -41,7 +40,6 @@ vi.mock('#lib/signing/core/sign-resident.svelte.ts', () => ({
 vi.mock('#lib/intents/index.svelte.ts', () => ({
 	world: () => ({
 		session: { address: ME, accounts: [] },
-		contacts: null,
 		currency: null,
 		feeTier: null,
 		preferences: {},
@@ -50,9 +48,7 @@ vi.mock('#lib/intents/index.svelte.ts', () => ({
 		balance: null,
 		feed: null,
 		networks: null,
-		networkSpace: 'mainnet',
-		multisigs: [],
-		shownMultisig: null
+		networkSpace: 'mainnet'
 	})
 }));
 

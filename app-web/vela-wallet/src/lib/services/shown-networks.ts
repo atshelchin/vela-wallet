@@ -5,7 +5,7 @@
  * The core decides (`shown_networks`): a network the table marks
  * `shownByDefault: false` is shown once the person shows it, and a device
  * with no record yet is settled ONCE from what it holds — a last-known
- * balance, a record of activity, a multisig, a token added there, settings of
+ * balance, a record of activity, a token added there, settings of
  * the person's own, the network added by hand before Vela shipped it. This
  * file reads those stores as they are (the evidence), hands them over, and
  * stores the record the core answers. Reading nothing found is what the core
@@ -27,8 +27,6 @@ import { getItem, setItem } from './storage';
 export const SHOWN_NETWORKS_KEY = 'vela.shownNetworks';
 /** The holdings the home last showed (`holdings-cache.ts`). */
 const HOLDINGS_KEY = 'vela.holdingsCache';
-/** The multisigs this browser added (`multisig/core/store.svelte.ts`). */
-const MULTISIG_KEY = 'vela.multisigAccounts';
 
 /** The stored record, or `null` when there is none or it cannot be read. */
 export async function loadShownNetworks(): Promise<NetShownNetworks | null> {
@@ -70,21 +68,6 @@ async function heldChainIds(): Promise<number[]> {
 	}
 }
 
-/** Networks a multisig on this browser is used on. */
-function multisigChainIds(): number[] {
-	try {
-		const raw = globalThis.localStorage?.getItem(MULTISIG_KEY);
-		if (!raw) return [];
-		const rows = JSON.parse(raw) as unknown;
-		if (!Array.isArray(rows)) return [];
-		return rows.flatMap((row: { chainIds?: unknown }) =>
-			Array.isArray(row?.chainIds) ? row.chainIds.filter(isChainId) : []
-		);
-	} catch {
-		return [];
-	}
-}
-
 /** What `networks.ts` has already read: the person's networks and settings. */
 export interface StoredNetworks {
 	custom: readonly CustomNetworkRecord[];
@@ -111,7 +94,8 @@ export async function gatherNetworkUse({
 	return {
 		balance_chain_ids: held,
 		activity_chain_ids: txs.map((t) => t.chainId).filter(isChainId),
-		multisig_chain_ids: multisigChainIds(),
+		// No multisigs on this wallet (spec 111).
+		multisig_chain_ids: [],
 		chosen_chain_ids: tokens.map((t) => t.chainId).filter(isChainId),
 		overrides,
 		added_chain_ids: custom.map((n) => n.chainId)

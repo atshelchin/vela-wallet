@@ -122,34 +122,32 @@ test('saved RPC provider keys become the networks’ own RPCs, once (2026-10-29)
 
 test('a storage row asks first, names itself, and clears only on confirm', async ({ page }) => {
 	await openSettings(page);
-	const book = JSON.stringify([
-		{ address: '0x0000000000000000000000000000000000000001', name: 'A' }
-	]);
-	await kvPut(page, 'vela.contacts', book);
+	const history = JSON.stringify([]);
+	await kvPut(page, 'vela.transactionHistory', history);
 	await openPanel(page, en('settings.storage.title'));
 
-	const row = page.locator('li', { hasText: en('settings.storage.itemContacts') });
-	const question = page.getByRole('dialog', { name: en('settings.storage.itemContacts') });
+	const row = page.locator('li', { hasText: en('settings.storage.itemTransactions') });
+	const question = page.getByRole('dialog', { name: en('settings.storage.itemTransactions') });
 
 	// Cancelled: nothing goes.
 	await row.getByRole('button').click();
 	await expect(question).toBeVisible();
 	await question.getByRole('button', { name: en('common.cancel') }).click();
 	await expect(question).toBeHidden();
-	expect(await kvGet(page, 'vela.contacts')).toBe(book);
+	expect(await kvGet(page, 'vela.transactionHistory')).toBe(history);
 
-	// Confirmed: the address book goes, and only it.
+	// Confirmed: the history goes, and only it.
 	await row.getByRole('button').click();
 	await question.getByRole('button', { name: en('settings.storage.clear') }).click();
 	await expect(question).toBeHidden();
-	await expect.poll(() => kvGet(page, 'vela.contacts')).toBeNull();
+	await expect.poll(() => kvGet(page, 'vela.transactionHistory')).toBeNull();
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 });
 
 test('erase asks the phone’s question, and a confirm leaves nothing behind', async ({ page }) => {
 	await openSettings(page);
 	await page.evaluate(() => localStorage.setItem('vela.somethingNobodyHasWrittenYet', 'x'));
-	await kvPut(page, 'vela.contacts', '[]');
+	await kvPut(page, 'vela.transactionHistory', '[]');
 
 	await page.getByRole('button', { name: en('settings.eraseDevice.title') }).click();
 	const question = page.getByRole('dialog', { name: en('settings.eraseDevice.title') });
@@ -158,7 +156,7 @@ test('erase asks the phone’s question, and a confirm leaves nothing behind', a
 
 	// First run: the guard sends a browser with no wallet back to Welcome.
 	await page.waitForURL(/\/en$/, { timeout: 20_000 });
-	expect(await kvGet(page, 'vela.contacts')).toBeNull();
+	expect(await kvGet(page, 'vela.transactionHistory')).toBeNull();
 	expect(
 		await page.evaluate(() => localStorage.getItem('vela.somethingNobodyHasWrittenYet'))
 	).toBeNull();

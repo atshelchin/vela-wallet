@@ -106,7 +106,6 @@
 <PageHandoffSheet
 	m={data.handoff}
 	locale={data.locale}
-	wide={false}
 	closeLabel={strings('common.cancel')}
 	kind="ceremony"
 />

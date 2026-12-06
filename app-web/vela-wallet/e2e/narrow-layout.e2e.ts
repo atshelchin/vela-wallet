@@ -7,24 +7,22 @@
  * 16/15 when a field with 15 px text takes focus, and never zooms back out
  * (`viewport-zoom.test.ts`; `app.html` caps the scale on iOS alone). These
  * hold the other half — that the layout itself fits — on the screens the
- * tester walked: the wallet home with a Vela account and with a multisig
- * shown, both carrying long names, the account switcher, the settings home
- * and its Switch account sheet; and they hold that an iPhone gets the cap.
+ * tester walked: the wallet home with an account carrying a long name, the
+ * account switcher, the settings home and its Switch account sheet; and they
+ * hold that an iPhone gets the cap.
  *
  * Every request off this machine is refused: the screens are drawn in the
  * states a failing network gives them, which carry the most words.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { FIXTURES, multisigOf, storedRow, type Multisig } from './stub-multisig';
 
 const WIDTHS = [320, 375, 402, 430] as const;
 const LONG_NAME = 'Everyday wallet for the family budget and the long trips';
-const MULTISIG_NAME = 'Harbor operations fund for the whole crew and partners';
 
 const ACCOUNT = {
 	id: 'e2e-credential-long',
 	name: LONG_NAME,
-	address: FIXTURES.one,
+	address: '0xD400866e00B055B20752a826CD5C89b811de130b',
 	public_key_hex: '04' + 'ab'.repeat(64),
 	created_at_iso: '2026-01-01T00:00:00.000Z',
 	keys: []
@@ -69,28 +67,20 @@ async function overflow(page: Page): Promise<string[]> {
 	});
 }
 
-async function seed(page: Page, multisig?: Multisig): Promise<void> {
+async function seed(page: Page): Promise<void> {
 	await page.context().route(
 		(url) => url.hostname !== 'localhost' && url.hostname !== '127.0.0.1',
 		(route) => route.abort()
 	);
 	await page.addInitScript(
-		({ account, row, address }) => {
+		({ account }) => {
 			localStorage.setItem('vela.intro.seen', String(Date.now()));
 			if (localStorage.getItem('vela.accounts') === null) {
 				localStorage.setItem('vela.accounts', JSON.stringify([account]));
 				localStorage.setItem('vela.activeAccountIndex', '0');
-				if (row) {
-					localStorage.setItem('vela.multisigAccounts', JSON.stringify([row]));
-					localStorage.setItem('vela.activeMultisig', address);
-				}
 			}
 		},
-		{
-			account: ACCOUNT,
-			row: multisig ? storedRow(multisig) : null,
-			address: multisig?.address ?? ''
-		}
+		{ account: ACCOUNT }
 	);
 }
 
@@ -109,10 +99,7 @@ for (const width of WIDTHS) {
 
 			await name.click();
 			const switcher = page.getByRole('dialog');
-			await expect(switcher.getByRole('button', { name: 'Add account' })).toBeVisible();
-			expect(await overflow(page)).toEqual([]);
-			await switcher.getByRole('button', { name: 'Add account' }).click();
-			await expect(switcher.getByRole('button', { name: /^Create multisig/ })).toBeVisible();
+			await expect(switcher.getByRole('button', { name: 'Create New Account' })).toBeVisible();
 			expect(await overflow(page)).toEqual([]);
 
 			await page.goto('/en/settings');
@@ -123,18 +110,6 @@ for (const width of WIDTHS) {
 			await expect(
 				page.getByRole('dialog').getByRole('button', { name: 'Create New Account' })
 			).toBeVisible();
-			expect(await overflow(page)).toEqual([]);
-		});
-
-		test('the wallet home of a multisig with a long name fits the screen', async ({ page }) => {
-			const ms = await multisigOf([FIXTURES.one, FIXTURES.two, FIXTURES.three], 2, MULTISIG_NAME);
-			await seed(page, ms);
-			await page.goto('/en/wallet');
-			await expect(page.getByRole('button', { name: MULTISIG_NAME })).toBeVisible();
-			expect(await overflow(page)).toEqual([]);
-
-			await page.getByRole('button', { name: MULTISIG_NAME }).click();
-			await expect(page.getByRole('dialog').getByText(LONG_NAME)).toBeVisible();
 			expect(await overflow(page)).toEqual([]);
 		});
 	});

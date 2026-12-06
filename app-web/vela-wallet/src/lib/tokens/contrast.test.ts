@@ -159,7 +159,7 @@ describe('WCAG AA over the exact token values, both modes', () => {
  * these files fg.subtle may only colour a glyph (a ✕, a chevron, a dot) — a
  * rule that names one of those — never a text block.
  */
-describe('information never drawn in fg.subtle on the multisig screens (r4D-11)', () => {
+describe('information never drawn in fg.subtle on the account screens (r4D-11)', () => {
 	const ROOT = join(__dirname, '..', '..');
 	const FILES = [
 		'lib/wallet/ui/WalletHeader.svelte',
@@ -174,23 +174,7 @@ describe('information never drawn in fg.subtle on the multisig screens (r4D-11)'
 		'lib/settings/ui/SectionLabel.svelte',
 		'lib/flows/ui/FactRow.svelte',
 		'lib/flows/ui/RecipientField.svelte',
-		'lib/multisig/ui/AddMultisigSheet.svelte',
-		'lib/multisig/ui/CreateMultisigSheet.svelte',
-		'lib/multisig/ui/CustomServiceNote.svelte',
-		'lib/multisig/ui/MultisigRows.svelte',
-		'lib/multisig/ui/MultisigSettings.svelte',
-		'lib/multisig/ui/ProposalSheet.svelte',
-		// The round-4 merge: the other branches' new multisig surfaces, held to the same rule.
 		'lib/flows/ui/ProvenanceNote.svelte',
-		'lib/multisig/external/TxReview.svelte',
-		'lib/multisig/ui/AuthorityNotice.svelte',
-		'lib/multisig/ui/ExternalSignSheet.svelte',
-		'lib/multisig/ui/InviteSheet.svelte',
-		'lib/multisig/ui/MemberChanges.svelte',
-		'lib/multisig/ui/MultisigHomeCard.svelte',
-		'lib/multisig/ui/NetworkChoice.svelte',
-		'lib/multisig/ui/RiskConfirmSheet.svelte',
-		'routes/[locale]/connect/+page.svelte',
 		// r4D-11 (round 6): the one review's source note ("Its code, … read
 		// before and after") is the signing sheet's line, 11px on the sheet.
 		'lib/signing/ui/SourceLine.svelte'

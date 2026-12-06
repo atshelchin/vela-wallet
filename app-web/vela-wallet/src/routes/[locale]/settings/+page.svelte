@@ -88,8 +88,6 @@
 	} from '#lib/settings/model.ts';
 	import { hostLabel } from '#lib/dapp/host.ts';
 	import {
-		accountAmount,
-		accountLoading,
 		switcherBalances,
 		withLiveAccounts,
 		withLiveAccountsDesktop,
@@ -151,15 +149,7 @@
 	import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 	import type { LiveSpace } from '#lib/settings/live.ts';
 	import type { PageProps } from './$types';
-	import { shownAddress, shownIdentity } from '#lib/multisig/core/shown.ts';
-	import { multisigName } from '#lib/multisig/core/display.ts';
-	import { multisig } from '#lib/multisig/core/store.svelte.ts';
-	import MultisigHost from '#lib/multisig/ui/MultisigHost.svelte';
 	import ElumeAccount from '#lib/elume/ElumeAccount.svelte';
-	import MultisigRows from '#lib/multisig/ui/MultisigRows.svelte';
-	import MultisigSettings from '#lib/multisig/ui/MultisigSettings.svelte';
-	import { multisigUi } from '#lib/multisig/core/ui.svelte.ts';
-	import Button from '#lib/ui/Button.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -170,16 +160,19 @@
 	const welcome = $derived(resolve(`/[locale]${STAY_QUERY}`, { locale: data.locale }));
 	const createHref = $derived(resolve('/[locale]/create', { locale: data.locale }));
 	const walletHref = $derived(resolve('/[locale]/wallet', { locale: data.locale }));
-	const contactsHref = $derived(resolve('/[locale]/contacts', { locale: data.locale }));
 	const wide = new MediaQuery(`(min-width: ${BREAKPOINT_DESKTOP}px)`, false);
 
 	const view = $derived(session.view);
 	const signedIn = $derived(view.allowed_route === 'wallet');
 
-	// A multisig shown is the account these settings are for, as on the wallet.
-	const shownMultisig = $derived(signedIn ? multisig.active : null);
 	const identity = $derived<WalletIdentity | null>(
-		signedIn ? shownIdentity(view, data.multisigMessages, data.locale) : null
+		signedIn
+			? {
+					name: view.accounts[view.active_index]?.account.name ?? '',
+					address: view.address,
+					identiconSvg: identiconSvgForClient(view.address)
+				}
+			: null
 	);
 
 	/**
@@ -196,9 +189,7 @@
 						name: identity.name,
 						addressDisplay: shortenAddress(identity.address),
 						addressFull: identity.address,
-						identiconSvg: identity.identiconSvg,
-						...(identity.rule ? { rule: identity.rule } : {}),
-						...(identity.waiting ? { waiting: identity.waiting } : {})
+						identiconSvg: identity.identiconSvg
 					}
 					// No network list: it is the wallet's filter (spec 028 Phase 9,
 					// RULING 2), and a click that left this page for the wallet was a
@@ -423,24 +414,6 @@
 	}
 	onMount(() => screenDesk.attach(['settings'], present));
 
-	// `?addNetwork=<chainId>` (a multisig's proposal on a network this device
-	// lacks): Add network, that chain filled in — the wizard looks it up in
-	// the chain index, and asks for an RPC when the index does not know it.
-	onMount(() => {
-		const asked = new URLSearchParams(location.search).get('addNetwork') ?? '';
-		if (!/^[1-9]\d{0,15}$/.test(asked)) return;
-		const chainId = Number(asked);
-		replaceUrl(location.pathname + location.hash);
-		void present({ type: 'settings', page: 'add-network' }).then((failed) => {
-			if (failed === null)
-				networkAdmin.dispatch({
-					type: 'chain_selected',
-					chain_id: chainId,
-					keep_custom_rpc: false
-				});
-		});
-	});
-
 	// R22: `?network=<chainId>` (the signing sheet's hint under a simulation
 	// nobody independent confirmed): that network's editor, where its RPC and
 	// "Only use my node" are.
@@ -478,7 +451,7 @@
 			.finish(async (linked) => {
 				// E8: the first connection offers the wallet in front; a list the
 				// person already chose is kept.
-				const active = shownAddress(session.view.address);
+				const active = session.view.address;
 				await intents.invoke('person', {
 					type: 'configure_agent',
 					enabled: true,
@@ -595,8 +568,7 @@
 					track('setting_fee_speed_changed', { speed: event.id });
 				}
 				return;
-			// Spec 102: where the account reviews and signs — on the web, where
-			// its multisig approvals go (2026-10-29). The core rules (R1).
+			// Spec 102: where the account reviews and signs. The core rules (R1).
 			case 'signing-venue':
 				if (view.address !== '') session.chooseVenue(view.address, event.venue);
 				return;
@@ -737,18 +709,15 @@
 	const accountsInput = $derived.by(() => {
 		// The live total stands in for the active row only while it is a
 		// figure — not hidden, not a home that read nothing (`switcherBalances`).
-		// The live total is the account shown — a multisig's, when one is.
-		const balances = switcherBalances(balance.view, shownAddress(view.address));
+		const balances = switcherBalances(balance.view, view.address);
 		const hidden = balance.view.switcher.hidden;
 		return {
 			rows: view.accounts,
-			// A multisig shown: no Vela row is the active account.
-			activeIndex: shownMultisig ? -1 : view.active_index,
+			activeIndex: view.active_index,
 			balances,
 			hidden,
 			currency: currency.view,
 			identicon: identiconSvgForClient,
-			others: multisig.accounts.map((a) => a.address),
 			// home-9: no figure for test coins in the testnet space.
 			noValue: networkSpace.testnet,
 			// ms-24: a row the core is still reading is drawn as loading.
@@ -761,7 +730,6 @@
 
 	function selectAccount(position: number): void {
 		const row = view.accounts[position];
-		multisig.activate(null);
 		if (row !== undefined)
 			void intents.invoke('person', { type: 'switch_account', address: row.account.address });
 	}
@@ -778,11 +746,7 @@
 
 	/** The switcher is on screen: the balance core refreshes every row's total. */
 	function accountsOpen(open: boolean): void {
-		if (open)
-			balance.openSwitcher([
-				...view.accounts.map((row) => row.account.address),
-				...multisig.accounts.map((a) => a.address)
-			]);
+		if (open) balance.openSwitcher(view.accounts.map((row) => row.account.address));
 		else balance.closeSwitcher();
 	}
 
@@ -949,22 +913,18 @@
 					agentSettings.wallets.length === 0 && agentSetUp(agentSettings)
 						? a.walletsNone
 						: undefined,
-				// Every account here, multisigs among them.
-				rows: [
-					...session.view.accounts.map((row) => ({
+				// Every account here.
+				rows: session.view.accounts
+					.map((row) => ({
 						address: row.account.address,
 						name: row.account.name
-					})),
-					...multisig.accounts.map((a) => ({
-						address: a.address,
-						name: multisigName(a, data.multisigMessages)
 					}))
-				].map((row) => ({
-					id: `agent-wallet-${row.address}`,
-					title: row.name,
-					subtitle: `${row.address.slice(0, 6)}…${row.address.slice(-4)}`,
-					on: agentSettings.wallets.some((w) => w.toLowerCase() === row.address.toLowerCase())
-				}))
+					.map((row) => ({
+						id: `agent-wallet-${row.address}`,
+						title: row.name,
+						subtitle: `${row.address.slice(0, 6)}…${row.address.slice(-4)}`,
+						on: agentSettings.wallets.some((w) => w.toLowerCase() === row.address.toLowerCase())
+					}))
 			}
 		};
 	});
@@ -1044,8 +1004,8 @@
 	 * record (the core's reader migrated it), never the raw store.
 	 *
 	 * A real choice on the web and in the extension (owner, 2026-10-30: the
-	 * page, everywhere): every transaction, batch, message and multisig
-	 * approval of the account goes where it says (`signingRoute`), so the rows
+	 * page, everywhere): every transaction, batch and message of the account
+	 * goes where it says (`signingRoute`), so the rows
 	 * are an app's (R1 alone decides which can be picked), and the screen says
 	 * what a page protects against and what it does not
 	 * (`settings.venue.pageProtects` / `pageLimit`). The web saves no signing
@@ -1056,13 +1016,9 @@
 	$effect(() => {
 		if (activeAccount && signsOnSignThis(activeAccount.address, '')) void findSignThisExtension();
 	});
-	/**
-	 * Spec 110 I3: the account's Elume row — for an account that signs on
-	 * SignThis, not a multisig (its members sign in for themselves).
-	 */
+	/** Spec 110 I3: the account's Elume row — for an account that signs on SignThis. */
 	const elumeShown = $derived(
 		activeAccount !== undefined &&
-			!shownMultisig &&
 			data.signingMessages.elume !== undefined &&
 			signsOnSignThis(activeAccount.address, '')
 	);
@@ -1141,16 +1097,13 @@
 		model = {
 			...model,
 			keys: walletKeysModel(walletKeys, backupRow, m, customDomain),
-			// Where an account signs is a passkey account's choice; a multisig's
-			// members sign where each of them does.
-			venue: shownMultisig ? undefined : liveVenue,
+			// Where an account signs is a passkey account's choice.
+			venue: liveVenue,
 			// Spec 102: no Signing pages on the web — it opens none, so a list of
 			// pages it trusts would be a list of nothing it does.
 			signingPages: undefined
 		};
-		// The phone's first block (founder, 2026-09-05): 通讯录 is a tab on the
-		// bar under this very screen, so the block it made up goes with it. The
-		// report (spec 081 FR-016) is in the LAST block, after 关于 — "what is
+		// The report (spec 081 FR-016) is in the LAST block, after 关于 — "what is
 		// this" and "something is wrong" are one errand — and Community sits
 		// right above that block; the fixture already orders them so, the same
 		// on all four shells (2026-09-27).
@@ -1159,9 +1112,7 @@
 			sections: model.sections
 				.map((section) => ({
 					...section,
-					rows: withAgentRow(
-						section.rows.filter((row) => row.id !== 'contacts' && row.id !== 'signing-pages')
-					)
+					rows: withAgentRow(section.rows.filter((row) => row.id !== 'signing-pages'))
 				}))
 				.filter((section) => section.rows.length > 0 || section.appearanceControls === true)
 		};
@@ -1195,8 +1146,7 @@
 			account: {
 				...model.account,
 				keys: walletKeysModel(walletKeys, backupRow, m, customDomain),
-				// A multisig signs no messages: no venue row for it, as on the phone.
-				venue: shownMultisig ? undefined : liveVenue
+				venue: liveVenue
 			},
 			// Spec 102: the web opens no signing page — see the phone model above.
 			signingPages: undefined,
@@ -1404,13 +1354,9 @@
 		if (view.allowed_route === 'onboarding') void goto(welcome, { replace: true });
 	});
 
-	/**
-	 * The tab bar. 钱包 and 通讯录 have routes (spec 024 gave the book its
-	 * own); 探索 has none on web by decision (spec 022), so it stays put.
-	 */
-	function selectTab(id: 'wallet' | 'contacts' | 'explore' | 'settings') {
+	/** The tab bar: the wallet is its own route; Settings is here. */
+	function selectTab(id: 'wallet' | 'settings') {
 		if (id === 'wallet') void goto(walletHref);
-		else if (id === 'contacts') void goto(contactsHref);
 	}
 
 	function signOut() {
@@ -1456,9 +1402,6 @@
 				onfeedbackopen={(open) => reportSend.surface(open)}
 				onfeedbackdone={() => reportSend.done()}
 				onethereumbackup={startBackup}
-				accountMore={multisigRows}
-				accountExtra={multisigAdd}
-				accountKeys={shownMultisig ? multisigKeys : undefined}
 				accountElume={elumeShown ? elumeRow : undefined}
 			/>
 		</div>
@@ -1492,21 +1435,10 @@
 				onfeedbackopen={(open) => reportSend.surface(open)}
 				onfeedbackdone={() => reportSend.done()}
 				onethereumbackup={startBackup}
-				accountMore={multisigRows}
-				accountExtra={multisigWays}
-				accountKeys={shownMultisig ? multisigKeys : undefined}
 				accountElume={elumeShown ? elumeRow : undefined}
 			/>
 		</main>
 	{/if}
-	<MultisigHost
-		m={data.multisigMessages}
-		signing={data.signingMessages}
-		locale={data.locale}
-		wide={wide.current}
-		closeLabel={liveHome.closeLabel}
-		current={view.address || null}
-	/>
 {:else}
 	<!-- The core has not ruled yet. The shape of a screen, not a fixture account. -->
 	<CoreWaiting rows={5} />
@@ -1535,46 +1467,6 @@
 	receipt={data.signingMessages.receipt}
 />
 
-{#snippet multisigRows()}
-	<MultisigRows
-		m={data.multisigMessages}
-		removeLabel={data.multisigMessages.settings.remove}
-		removeNamed={liveHome.accountsSheet.removeNamed}
-		cancelLabel={liveHome.accountsSheet.removeCancel ?? ''}
-		amount={(address) => accountAmount(accountsInput, address)}
-		loading={(address) => accountLoading(accountsInput, address)}
-		onselect={(account) => multisig.activate(account.address)}
-	/>
-{/snippet}
-
-{#snippet multisigAdd()}
-	{@render multisigWays(() => {})}
-{/snippet}
-
-{#snippet multisigWays(leave: () => void)}
-	<!-- r4D-19: the two ways to a multisig, here too (the switcher had them alone).
-	     r14-1: on the phone too, under Switch account — `leave` closes that
-	     sheet first; the flow is the switcher's own (`multisigUi`). -->
-	<div class="multisig-add">
-		<Button
-			variant="secondary"
-			shape="rounded"
-			onclick={() => {
-				leave();
-				multisigUi.open({ kind: 'create' });
-			}}>{data.multisigMessages.switcher.create}</Button
-		>
-		<Button
-			variant="secondary"
-			shape="rounded"
-			onclick={() => {
-				leave();
-				multisigUi.open({ kind: 'add' });
-			}}>{data.multisigMessages.switcher.add}</Button
-		>
-	</div>
-{/snippet}
-
 {#snippet securityExtra()}
 	<!-- Spec 110 D14, D15: Recovery mode — off by default; a tap opens its one
 	     screen (turn on, asked once; turn off, nothing asked). -->
@@ -1601,35 +1493,11 @@
 	{/if}
 {/snippet}
 
-{#snippet multisigKeys()}
-	{#if shownMultisig}
-		<MultisigSettings
-			m={data.multisigMessages}
-			account={shownMultisig}
-			payer={view.address || null}
-			cancelLabel={liveHome.accountsSheet.removeCancel ?? ''}
-			removeNamed={liveHome.accountsSheet.removeNamed}
-		/>
-	{/if}
-{/snippet}
-
 <style>
-	.multisig-add {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
-		margin-block-start: var(--space-sm);
-	}
-
-	.multisig-add > :global(*) {
-		flex: 1;
-	}
-
 	/* The phone screens are `height: 100%` of whatever holds them, and the
 	   root layout only sets a MIN-height — so without a frame the screen
 	   stood as tall as its own rows, the DOCUMENT scrolled, and the tab bar
-	   scrolled away with it (founder, 2026-09-05). The contacts route frames
-	   its phone the same way. */
+	   scrolled away with it (founder, 2026-09-05). */
 	.page {
 		/* home-10: less the testnet bar, when it shows. */
 		height: calc(100dvh - var(--space-bar, 0dvh));

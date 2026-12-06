@@ -15,7 +15,6 @@
 	import AddToken from './screens/AddToken.svelte';
 	import Assets from './screens/Assets.svelte';
 	import BatchImport from './screens/BatchImport.svelte';
-	import ContactPick from './screens/ContactPick.svelte';
 	import FeeTokenPick from './screens/FeeTokenPick.svelte';
 	import History from './screens/History.svelte';
 	import ReceiveList from './screens/ReceiveList.svelte';
@@ -74,26 +73,13 @@
 		toggleSpeed?(): void;
 		pickSpeed?(id: string): void;
 		/**
-		 * The recipient picker's two answers (spec 028 US5, wired by the contacts
-		 * session): one person from the book, or a whole group as split-mode
-		 * recipients. Optional, and the same shape `FlowsMobile` declares —
-		 * the person by ADDRESS, never by a place in a list the book re-sorts
-		 * (issue 467).
-		 */
-		pickContact?(address: string): void;
-		pickGroup?(index: number): void;
-		/**
-		 * The split rows (spec 028 Phase 10): a row typed into, the book opened
-		 * for one row — or for the split as a whole when `index` is null, where
-		 * the core puts the pick in the first empty row or a new one — and the
+		 * The split rows (spec 028 Phase 10): a row typed into, and the
 		 * picker's class chips.
 		 */
 		recipientRowChanged?(index: number, patch: { address?: string; amount?: string }): void;
-		pickContactFor?(index: number | null): void;
 		/**
 		 * The scanner, for one split row (issue 471): the code it reads lands
-		 * in THAT row — the core's `open_scanner { target }`, as the book's
-		 * per-row pick is `open_contact_picker { target }`.
+		 * in THAT row — the core's `open_scanner { target }`.
 		 */
 		scanFor?(index: number): void;
 		filterClass?(id: string): void;
@@ -233,7 +219,6 @@
 	{:else if body.kind === 'send-form'}
 		<SendForm
 			model={body.model}
-			onpickRecipient={() => go('contact-pick')}
 			onscan={() => (send ? send.openScanner() : go('scan'))}
 			onfee={() => (send ? send.openFeeSheet() : go('fee-token'))}
 			onfeerefresh={send?.refreshFee ? () => send.refreshFee?.() : undefined}
@@ -246,9 +231,8 @@
 				if (id === 'import') {
 					if (send) send.openBatch();
 					else go('batch-import');
-				} else if (id === 'add' && send) send.addRecipient();
-				else if (id === 'contacts' && send?.pickContactFor) send.pickContactFor(null);
-				else go(id === 'contacts' ? 'contact-pick' : 'add-recipient');
+				} else if (send) send.addRecipient();
+				else go('add-recipient');
 			}}
 			oncontinue={() => (send ? send.advance() : go('send-confirm'))}
 			onaddRecipient={send ? () => send.addRecipient() : undefined}
@@ -256,7 +240,6 @@
 			onrecipientRow={send?.recipientRowChanged
 				? (i, patch) => send.recipientRowChanged?.(i, patch)
 				: undefined}
-			onpickRecipientRow={send?.pickContactFor ? (i) => send.pickContactFor?.(i) : undefined}
 			onscanRecipientRow={send?.scanFor ? (i) => send.scanFor?.(i) : undefined}
 			onamount={send ? (value) => send.amountChanged(value) : undefined}
 			onrecipient={send ? (value) => send.recipientChanged(value) : undefined}
@@ -278,12 +261,6 @@
 			onsignthisrecovery={send?.signThisRecovery ? () => send.signThisRecovery?.() : undefined}
 			elume={send?.elume}
 			onexplain={send?.explain ? () => send.explain?.() : undefined}
-		/>
-	{:else if body.kind === 'contact-pick'}
-		<ContactPick
-			model={body.model}
-			onselect={send?.pickContact ? (address) => send.pickContact?.(address) : undefined}
-			ongroup={send?.pickGroup ? (i) => send.pickGroup?.(i) : undefined}
 		/>
 	{:else if body.kind === 'fee-token'}
 		<FeeTokenPick model={body.model} onselect={send ? (i) => send.pickFeeToken(i) : undefined} />

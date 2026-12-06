@@ -2,8 +2,7 @@
  * The request window's message manifest (spec 027 T322).
  *
  * Client-safe: names keys and shapes only — resolution happens in
- * `engine.server.ts` at build time, exactly like `wallet/messages.ts` and
- * `explore/messages.ts`.
+ * `engine.server.ts` at build time, exactly like `wallet/messages.ts`.
  *
  * Every key here already exists in the corpus. The words a person reads when a
  * site asks for their address were written for the in-app browser's connect
@@ -31,33 +30,10 @@ export interface RequestMessages {
 	/** dapp-8: the window's title while a signature waits for somebody to sign in. */
 	signInTitle: string;
 	/**
-	 * dapp-7: a multisig asked for a message signature — what it cannot give
-	 * yet, and why (template — '{{host}}'), said before the site is told no;
-	 * and the line a connect for a multisig adds.
-	 */
-	multisigNoMessagesTitle: string;
-	multisigNoMessagesBody: string;
-	multisigConnectNote: string;
-	/**
-	 * §31: a site asked a multisig to act for a Safe it owns (the core's
-	 * refusal, `data.reason: "parent_safe"`) — said in the signing sheet's own
-	 * words: its refusal title, and the sentence `data.key` names (templates —
-	 * '{{function}}', '{{safe}}').
-	 */
-	parentSafeTitle: string;
-	parentSafeBlocked: string;
-	parentSafeUnchecked: string;
-	/**
-	 * §35 (SEC-PARENT-2): `componentsUi.signing.multisigSelfCallBlocked` — the
-	 * site asked this multisig to change who controls it (`{{function}}`).
-	 */
-	multisigSelfCallBlocked: string;
-	/**
 	 * r10 follow-up (template — '{{network}}'): a network-space switch moved
 	 * the site since its last request; the consent says so once.
 	 */
 	spaceMoved: string;
-	gotIt: string;
 	/**
 	 * Spec 096 F11: the consent names what a Connect shares — the account and
 	 * the network — under the labels the in-app browsers' consent uses

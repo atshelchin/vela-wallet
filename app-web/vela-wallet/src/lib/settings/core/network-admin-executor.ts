@@ -193,7 +193,8 @@ function decodeStoredEndpoints(stored: ServiceEndpoints): NetStoredEndpoints {
 		passkey_index_url: asOptionalString(stored.passkeyIndexURL),
 		bundler_service_url: asOptionalString(stored.bundlerServiceURL),
 		fiat_rates_url: asOptionalString(stored.fiatRatesURL),
-		genesis_service_url: asOptionalString(stored.genesisServiceURL)
+		// No multisig service on this wallet (spec 111).
+		genesis_service_url: null
 	};
 }
 
@@ -453,8 +454,8 @@ export async function executeNetworkAdminOperation(effect: NetEffect): Promise<N
 				network_configs: decodeArray(networkConfigs, decodeNetworkConfig),
 				endpoints: decodeStoredEndpoints(loadServiceEndpoints()),
 				provider_keys: decodeProviderKeys(providers),
-				// The web keeps multisig accounts: their service is one of its endpoints.
-				multisig_service: true,
+				// No multisig accounts here (spec 111): their service is no endpoint.
+				multisig_service: false,
 				...(shown === null ? {} : { shown_networks: shown })
 			};
 		}
@@ -492,14 +493,14 @@ export async function executeNetworkAdminOperation(effect: NetEffect): Promise<N
 		case 'write_service_endpoints': {
 			// Through the onboarding module (D3a): same key, same camelCase shape.
 			// The core sends the complete merged record — its strings, verbatim,
-			// exactly as the Expo saver received them (and the multisig service).
+			// exactly as the Expo saver received them — but the multisig service,
+			// which this wallet does not use (spec 111).
 			const e = operation.endpoints;
 			saveServiceEndpoints({
 				ethereumDataURL: e.ethereum_data_url,
 				passkeyIndexURL: e.passkey_index_url,
 				bundlerServiceURL: e.bundler_service_url,
-				fiatRatesURL: e.fiat_rates_url,
-				genesisServiceURL: e.genesis_service_url
+				fiatRatesURL: e.fiat_rates_url
 			});
 			return { type: 'written' };
 		}
@@ -615,7 +616,7 @@ export function networkAdminOperationFailure(effect: NetEffect): NetShellResult 
 					genesis_service_url: null
 				},
 				provider_keys: { alchemy: null, drpc: null, ankr: null },
-				multisig_service: true
+				multisig_service: false
 			};
 		case 'write_custom_networks':
 		case 'write_network_configs':

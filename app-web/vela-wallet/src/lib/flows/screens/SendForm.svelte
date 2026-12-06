@@ -25,9 +25,8 @@
 
 	interface Props {
 		model: SendFormModel;
-		onpickRecipient?: () => void;
 		onscan?: () => void;
-		onrecipientAction?: (id: 'add' | 'contacts' | 'import') => void;
+		onrecipientAction?: (id: 'add' | 'import') => void;
 		onremoveRecipient?: (index: number) => void;
 		onfee?: () => void;
 		/** Ask the chain for the fee again (spec 068). */
@@ -42,11 +41,10 @@
 		onchangeToken?: () => void;
 		onaddRecipient?: () => void;
 		/**
-		 * The split rows, typed into (spec 028 Phase 10): a patch to one row,
-		 * and the book opened for one row. Absent, the cards are the drawn ones.
+		 * The split rows, typed into (spec 028 Phase 10): a patch to one row.
+		 * Absent, the cards are the drawn ones.
 		 */
 		onrecipientRow?: (index: number, patch: { address?: string; amount?: string }) => void;
-		onpickRecipientRow?: (index: number) => void;
 		/** The scanner opened for one row (issue 471): its code lands in that row. */
 		onscanRecipientRow?: (index: number) => void;
 		/**
@@ -71,7 +69,6 @@
 
 	let {
 		model,
-		onpickRecipient,
 		onscan,
 		onrecipientAction,
 		onremoveRecipient,
@@ -84,7 +81,6 @@
 		onchangeToken,
 		onaddRecipient,
 		onrecipientRow,
-		onpickRecipientRow,
 		onscanRecipientRow,
 		oncontinue,
 		onamount,
@@ -94,8 +90,8 @@
 		onfillEmpty
 	}: Props = $props();
 
-	/** The three doors into a split, each with the glyph of what it opens. */
-	const ACTION_ICONS = { add: 'plus', contacts: 'users-round', import: 'upload' } as const;
+	/** The two doors into a split, each with the glyph of what it opens. */
+	const ACTION_ICONS = { add: 'plus', import: 'upload' } as const;
 </script>
 
 <div class="form">
@@ -156,11 +152,9 @@
 			lines={model.recipient.lines}
 			address={model.recipient.address}
 			identiconSvg={model.recipient.identiconSvg}
-			pickLabel={model.recipient.pickLabel}
 			scanLabel={model.recipient.scanLabel}
 			note={model.recipient.note}
 			noteWarn={model.recipient.noteWarn}
-			onpick={onpickRecipient}
 			{onscan}
 			oninput={onrecipient}
 		/>
@@ -182,7 +176,6 @@
 						symbol={model.token?.symbol}
 						onremove={() => onremoveRecipient?.(i)}
 						oninput={onrecipientRow ? (patch) => onrecipientRow(i, patch) : undefined}
-						onpick={onpickRecipientRow ? () => onpickRecipientRow(i) : undefined}
 						onscan={onscanRecipientRow ? () => onscanRecipientRow(i) : undefined}
 					/>
 				</li>
@@ -204,7 +197,7 @@
 				...action,
 				icon: ACTION_ICONS[action.id]
 			}))}
-			onselect={(id) => onrecipientAction?.(id as 'add' | 'contacts' | 'import')}
+			onselect={(id) => onrecipientAction?.(id as 'add' | 'import')}
 		/>
 	{/if}
 

@@ -78,15 +78,14 @@ export interface SendShellPorts {
 	/** `router.back()` out of the Send flow. */
 	close(): void;
 	/**
-	 * The person's own name for `address` — one of their accounts, or a
-	 * contact they saved — or `null` (vis-24). Asked before any lookup, so the
+	 * The person's own name for `address` — one of their accounts — or
+	 * `null` (vis-24). Asked before any lookup, so the
 	 * confirm and the receipt name a known recipient as the person knows it.
 	 * Absent: no local names (a harness).
 	 */
 	knownName?(address: string): string | null;
 	/**
-	 * r4a-18: `address` is one of the person's own accounts on this device
-	 * (a Vela account, a multisig here), or a member of the multisig sending —
+	 * r4a-18: `address` is one of the person's own accounts on this device —
 	 * never a stranger, whatever its history. Absent: none (a harness).
 	 */
 	ownAddress?(address: string): boolean;

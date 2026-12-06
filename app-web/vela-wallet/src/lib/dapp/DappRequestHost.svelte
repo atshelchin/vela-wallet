@@ -1,12 +1,4 @@
 <script lang="ts">
-	import { accountName } from '#lib/multisig/core/account-name.ts';
-	import { multisig } from '#lib/multisig/core/store.svelte.ts';
-	import { multisigAccountsForExt, multisigAsAccount } from '#lib/multisig/core/ext.ts';
-	import { multisigUi } from '#lib/multisig/core/ui.svelte.ts';
-	import { holdDappRequest, type DappHold } from '#lib/multisig/shell/dapp-requests.svelte.ts';
-	import type { MultisigDappAnswer } from '#lib/multisig/generated/MultisigDappAnswer.ts';
-	import type { MultisigHeldRequest } from '#lib/multisig/generated/MultisigHeldRequest.ts';
-
 	/**
 	 * One dApp request, from arrival to answer — wherever it is answered.
 	 *
@@ -60,7 +52,6 @@
 	import { chainName } from '#lib/services/networks.ts';
 	import { chainLogoURL } from '#lib/flows/marks.ts';
 	import type { RequestMessages } from '#lib/dapp/messages.ts';
-	import { multisigRefusalWords } from '#lib/dapp/multisig-refusal.ts';
 	import { panelSurface } from '#lib/dapp/panel-surface.svelte.ts';
 	import { focusOwnWindow, openInBrowserTab } from '#lib/extension/open-tab.ts';
 	import { oneSurface } from '#lib/extension/one-surface.svelte.ts';
@@ -73,8 +64,7 @@
 	} from '#lib/dapp/transport.ts';
 	import AddNetworkCard from '#lib/dapp/AddNetworkCard.svelte';
 	import { addNetworkCard } from '#lib/dapp/add-network.ts';
-	import { dappAddChainAsk, dappAddOutcomeError, signRequestTtlMs } from '#lib/core/kernels.ts';
-	import { poolRpcCall } from '#lib/services/rpc-pool.ts';
+	import { dappAddChainAsk, dappAddOutcomeError } from '#lib/core/kernels.ts';
 	import { networkAdmin, onDappAddSettled } from '#lib/settings/core/network-admin.svelte.ts';
 	import type { DappAddOutcome } from '#lib/core/generated/DappAddOutcome.ts';
 	import { isSigningMethod } from '#lib/services/dapp-submit.ts';
@@ -144,15 +134,9 @@
 		return oneSurface.hold();
 	});
 
-	// A multisig shown is the account dApps see, as on the wallet.
 	const facts = $derived({
-		activeAddress: multisig.active?.address ?? session.view.address,
-		addresses: session.view.loading
-			? null
-			: [
-					...session.view.accounts.map((r) => r.account.address),
-					...multisig.accounts.map((a) => a.address)
-				]
+		activeAddress: session.view.address,
+		addresses: session.view.loading ? null : session.view.accounts.map((r) => r.account.address)
 	});
 
 	/**
@@ -291,14 +275,8 @@
 					publishExtSnapshot({
 						isLoading: session.view.loading,
 						hasWallet: session.view.has_wallet,
-						accounts: [
-							...session.view.accounts.map((row) => row.account),
-							...multisigAccountsForExt().accounts
-						],
-						active:
-							multisigAccountsForExt().active ??
-							session.view.accounts[session.view.active_index]?.account ??
-							null,
+						accounts: session.view.accounts.map((row) => row.account),
+						active: session.view.accounts[session.view.active_index]?.account ?? null,
 						theme: 'dark',
 						locale
 					}),
@@ -385,9 +363,7 @@
 		clearTimeout(timer);
 		const view = balanceView();
 		if (view.address === null || view.address.toLowerCase() !== address.toLowerCase()) return;
-		const active = multisig.active;
-		const own = active && active.address.toLowerCase() === address.toLowerCase() ? active : null;
-		const lives = accountLivesOn(view, own?.chainIds ?? [], multisig.view?.recent_networks ?? []);
+		const lives = accountLivesOn(view);
 		if (lives) await setExtAccountChains(view.address, lives);
 	}
 
@@ -423,9 +399,7 @@
 			request = null;
 			leave();
 		} else if (stage.kind === 'signing') {
-			const shared = multisig.find(stage.grantedAddress);
-			if (shared) await handOffToMultisig(incoming, shared.address);
-			else await handOffToSigning(incoming, stage.grantedAddress);
+			await handOffToSigning(incoming, stage.grantedAddress);
 		}
 	}
 
@@ -436,28 +410,6 @@
 
 	/** dapp-8: a signing request waiting for somebody to sign in, in the window. */
 	let awaitingSignIn = $state(false);
-
-	/**
-	 * dapp-7: a multisig was asked for a message signature, which it cannot
-	 * give yet. The window says why before the site is told no; its button
-	 * (or any way out) sends the refusal.
-	 */
-	let multisigNo = $state<{
-		rid: string;
-		host: string;
-		error: { code: number; message: string; data?: unknown };
-	} | null>(null);
-
-	/**
-	 * What the refusal is said in (`multisigRefusalWords`): §31's parent-Safe
-	 * sentence when the core says `data.reason: "parent_safe"` (the site asked
-	 * this multisig to act for a Safe it owns), else dapp-7's.
-	 */
-	const multisigNoWords = $derived(
-		multisigRefusalWords(multisigNo?.error, multisigNo?.host ?? '', m)
-	);
-	const multisigNoTitle = $derived(multisigNoWords.title);
-	const multisigNoBody = $derived(multisigNoWords.body);
 
 	/**
 	 * The worker withdrew `rid` — its page left, its surface closed, or its
@@ -481,15 +433,8 @@
 			signRequest.dispatch({ type: 'transport_dropped', transport_id: signingTransport });
 			signingTransport = null;
 		}
-		// A multisig's review goes too (the machine withdraws it, answering
-		// nobody); a proposal already made stays in the mailbox for the members.
-		const held = multisigHold;
-		multisigHold = null;
-		multisigNo = null;
 		awaitingSignIn = false;
 		owing = null;
-		held?.leave();
-		multisigUi.closeDapp(rid);
 		request = null;
 		busy = false;
 		if (orphaned) {
@@ -509,18 +454,12 @@
 		if (mode === 'window') void take();
 
 		// The surface is going away with an answer still owed. The code is NOT
-		// this screen's to pick — it is asked of the core, once, in `settleOnClose`
-		// — except a multisig's proposal, which is not rejected by the window
-		// closing: the site is told it was proposed.
+		// this screen's to pick — it is asked of the core, once, in `settleOnClose`.
 		const settle = () => {
 			if (!owing) return;
 			const rid = owing;
 			owing = null;
-			const multisigAnswer = multisigHold?.closing();
-			multisigHold = null;
-			if (multisigAnswer?.error && multisigAnswer.error.code !== 4001) {
-				void answerRequest(rid, { error: multisigAnswer.error }).catch(() => {});
-			} else void settleOnClose(rid);
+			void settleOnClose(rid);
 		};
 		window.addEventListener('pagehide', settle);
 		return () => {
@@ -551,7 +490,6 @@
 		await signRequest.boot();
 		signRequest.syncNetworks();
 		signRequest.syncAccounts();
-		signRequest.syncMultisigs();
 		const transportId = signRequest.registerTransport({
 			sendResponse: (_id, result, error, opHash) => {
 				// The answer goes out FIRST and unconditionally. Everything below
@@ -622,116 +560,6 @@
 				chain_id: incoming.spaceNote.chainId
 			});
 		}
-	}
-
-	/**
-	 * A multisig's request, held by the proposals machine: what the site is
-	 * owed if this surface goes away mid-way (the machine's answer for leaving
-	 * it — "proposed, waiting" once it is in the mailbox), and the person's
-	 * way out.
-	 */
-	let multisigHold: DappHold | null = null;
-
-	/**
-	 * A request to a multisig (docs/multisig-vault-design.md §6), handed to the
-	 * proposals machine (`shell/dapp-requests.svelte.ts`): its review opens
-	 * first — what the site asks, read by the core, at the number it would
-	 * take — and nothing is signed until the person presses "Propose and
-	 * approve" (approved here with a member's passkey, or by a member's own
-	 * wallet), asked of the worker first (RB5). The machine holds an
-	 * `eth_sendTransaction` until the transaction that executed it — but never
-	 * past the extension's limit: before it, the site is told it was proposed
-	 * and is waiting (-32000, never a fake hash) — answers a `wallet_sendCalls`
-	 * the batch's id once it is proposed (`wallet_getCallsStatus` follows it
-	 * from there, in the worker), and answers every way out of the sheet:
-	 * Decline or a close before proposing is the person's 4001; a close after
-	 * it says it was proposed, and it stays in Activity. A multisig signs no
-	 * messages yet (dapp-7: said in the window first).
-	 */
-	async function handOffToMultisig(incoming: ExtensionRequest, address: string): Promise<void> {
-		const rid = incoming.rid;
-		const account = multisig.find(address);
-		if (!account) return;
-		// Where a batch's execution is looked for later: read while it is reviewed.
-		const head = incoming.method === 'wallet_sendCalls' ? headBlock(chainId) : undefined;
-		const hold = await holdDappRequest({
-			rid,
-			account,
-			method: incoming.method,
-			params: incoming.params,
-			origin: incoming.origin,
-			chainId,
-			limitMs: signRequestTtlMs(),
-			// RB5: a page that is gone gets nothing signed.
-			claim: async () => {
-				const live = await claimFor(rid, 'approve');
-				if (!live) withdraw(rid);
-				return live;
-			},
-			// dapp-7: said in the window first; the site hears it when the person
-			// has read it (or leaves).
-			refused: (error) => {
-				if (owing === rid) multisigNo = { rid, host: hostLabel(incoming.origin), error };
-			},
-			answer: (answer, held) => answerMultisig(incoming, answer, held, head)
-		});
-		if (owing === rid) multisigHold = hold;
-		else hold.leave();
-	}
-
-	/**
-	 * The machine's answer to a multisig's request, to its site — once. A
-	 * `wallet_sendCalls` proposed is answered the batch's id, and the worker
-	 * is told where to read it from (the multisig, the proposal's number, the
-	 * block it was proposed around), so `wallet_getCallsStatus` says pending
-	 * until the members execute it. The sheet stays up on the proposal.
-	 */
-	async function answerMultisig(
-		incoming: ExtensionRequest,
-		answer: MultisigDappAnswer,
-		held: MultisigHeldRequest,
-		head: Promise<string | undefined> | undefined
-	): Promise<void> {
-		const rid = incoming.rid;
-		if (owing !== rid) return;
-		owing = null;
-		request = null;
-		multisigHold = null;
-		multisigNo = null;
-		const batch =
-			held.method === 'wallet_sendCalls' && !answer.error && !!held.safe_tx_hash && !!held.nonce;
-		if (batch) {
-			const fromBlock = await head;
-			const nonce = `0x${BigInt(held.nonce ?? '0').toString(16)}`;
-			await answerRequest(
-				rid,
-				{ result: answer.result },
-				{ chainId, multisig: { safe: held.safe, nonce, ...(fromBlock ? { fromBlock } : {}) } }
-			);
-		} else {
-			await answerRequest(
-				rid,
-				answer.error
-					? {
-							error: {
-								code: Number(answer.error.code),
-								message: answer.error.message,
-								...(answer.error.data !== undefined ? { data: answer.error.data } : {})
-							}
-						}
-					: { result: answer.result }
-			);
-		}
-		leave();
-	}
-
-	/** The chain's head block now, or `undefined` when it does not answer within a moment. */
-	async function headBlock(chain: number): Promise<string | undefined> {
-		const read = poolRpcCall('eth_blockNumber', [], chain)
-			.then((answer) => (typeof answer.result === 'string' ? answer.result : undefined))
-			.catch(() => undefined);
-		const late = new Promise<undefined>((done) => setTimeout(() => done(undefined), 4_000));
-		return Promise.race([read, late]);
 	}
 
 	/**
@@ -951,14 +779,6 @@
 		}
 	});
 
-	/** dapp-7: the person read why a multisig cannot sign it; the site hears the refusal. */
-	function closeMultisigNo(): void {
-		const no = multisigNo;
-		if (!no || owing !== no.rid) return;
-		// The machine answers it its refusal (`answerMultisig`).
-		multisigHold?.leave();
-	}
-
 	function openOnboarding(create: boolean): void {
 		void openInBrowserTab(create ? `${locale}/create.html` : `${locale}.html`);
 	}
@@ -977,14 +797,8 @@
 		const row = session.view.accounts.find(
 			(r) => r.account.address.toLowerCase() === address.toLowerCase()
 		);
-		// A multisig shown is the account the site sees: named as the wallet names it.
-		const shared = multisig.find(address);
 		return {
-			name: row
-				? accountName(row.account.address, row.account.name)
-				: shared
-					? multisigAsAccount(shared).name
-					: '',
+			name: row ? row.account.name : '',
 			address,
 			short: shortenAddress(address),
 			identiconSvg: identiconSvgForClient(address)
@@ -1000,14 +814,8 @@
 			? m.spaceMoved.replace('{{network}}', chainName(request.spaceNote.chainId))
 			: null
 	);
-	/** dapp-7: a connect for a multisig says what a multisig cannot be asked. */
-	const consentMultisig = $derived(
-		stage.kind === 'consent' && !!stage.address && !!multisig.find(stage.address)
-	);
 	/** Unused by the panel; the window draws its own preparing line. */
-	const showWindowChrome = $derived(
-		mode === 'window' && (stage.kind !== 'signing' || !!multisigNo) && !landing
-	);
+	const showWindowChrome = $derived(mode === 'window' && stage.kind !== 'signing' && !landing);
 </script>
 
 {#snippet consentFacts()}
@@ -1070,20 +878,6 @@
 				/>
 			</BottomSheet>
 		</div>
-	{:else if multisigNo}
-		<div class="layer">
-			<BottomSheet
-				title={multisigNoTitle}
-				closeLabel={m.gotIt}
-				dismissible="explicit"
-				onclose={closeMultisigNo}
-			>
-				<div class="card">
-					<p class="body" data-testid="multisig-refusal">{multisigNoBody}</p>
-					<Button variant="primary" shape="rounded" onclick={closeMultisigNo}>{m.gotIt}</Button>
-				</div>
-			</BottomSheet>
-		</div>
 	{:else if stage.kind === 'consent' && request}
 		<div class="layer">
 			<BottomSheet
@@ -1095,7 +889,6 @@
 				<div class="card">
 					{@render consentFacts()}
 					<p class="body">{m.body}</p>
-					{#if consentMultisig}<p class="body">{m.multisigConnectNote}</p>{/if}
 					{#if spaceMovedLine}<p class="body" data-testid="consent-space-note">
 							{spaceMovedLine}
 						</p>{/if}
@@ -1117,12 +910,6 @@
 				ondismiss={onAddNetworkClosed}
 				onsetup={openChainSetup}
 			/>
-		{:else if multisigNo}
-			<h1>{multisigNoTitle}</h1>
-			<p class="body" data-testid="multisig-refusal">{multisigNoBody}</p>
-			<div class="stack">
-				<Button variant="primary" shape="rounded" onclick={closeMultisigNo}>{m.gotIt}</Button>
-			</div>
 		{:else if needsWallet && (stage.kind === 'consent' || stage.kind === 'loading')}
 			<!-- Nobody is signed in: said from the moment the session knows it
 			     (Safari r13: "Preparing wallet…" for 70 s), the request read or not. -->
@@ -1145,7 +932,6 @@
 			<h1>{cardTitle}</h1>
 			{@render consentFacts()}
 			<p class="body">{m.body}</p>
-			{#if consentMultisig}<p class="body">{m.multisigConnectNote}</p>{/if}
 			{#if spaceMovedLine}<p class="body" data-testid="consent-space-note">
 					{spaceMovedLine}
 				</p>{/if}

@@ -20,10 +20,6 @@ export interface WalletIdentity {
 	name: string;
 	address: string;
 	identiconSvg: string;
-	/** A multisig's approval rule, linking to its settings. */
-	rule?: { label: string; title: string; href: string };
-	/** r4D-7: another account has something waiting — the switcher's button says so (these words). */
-	waiting?: string;
 }
 
 /** The header a page carries before the session has answered. */
@@ -46,15 +42,13 @@ export function shortenAddress(address: string): string {
 	return `${address.slice(0, 8)}…${address.slice(-6)}`;
 }
 
-/** The wallet header for an identity — also the explore sidebar's (spec 022). */
+/** The wallet header for an identity. */
 export function identityHeader(identity: WalletIdentity): WalletHeaderModel {
 	return {
 		name: identity.name,
 		addressDisplay: shortenAddress(identity.address),
 		addressFull: identity.address,
-		identiconSvg: identity.identiconSvg,
-		...(identity.rule ? { rule: identity.rule } : {}),
-		...(identity.waiting ? { waiting: identity.waiting } : {})
+		identiconSvg: identity.identiconSvg
 	};
 }
 

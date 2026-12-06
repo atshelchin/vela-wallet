@@ -306,13 +306,9 @@ test('the scanner opened from the send form fills the row it was opened from', a
 	await expect(recipient).toHaveValue(ALICE);
 });
 
-test('a split row’s own scan icon fills THAT row, and the picker offers no scan', async ({
-	page
-}) => {
-	// Issue 471. Scanning into a split used to be "Scan to fill the address",
-	// a row inside the contact picker — and the only way to scan there. Each
-	// row now has its own scan icon beside its contacts icon, and the code
-	// lands in the row it was opened from (the core's `open_scanner { target }`).
+test('a split row’s own scan icon fills THAT row', async ({ page }) => {
+	// Issue 471. Each row has its own scan icon, and the code lands in the row
+	// it was opened from (the core's `open_scanner { target }`).
 	await stubCamera(page, 'NotAllowedError');
 	await openHome(page);
 	await page
@@ -331,26 +327,10 @@ test('a split row’s own scan icon fills THAT row, and the picker offers no sca
 	await page.getByRole('button', { name: en('send.addRecipient') }).click();
 	await expect(rows).toHaveCount(3);
 
-	// Every row has the two doors: the book and the scanner.
+	// Every row has its scan door.
 	for (let i = 0; i < 3; i += 1) {
-		await expect(
-			rows.nth(i).getByRole('button', { name: en('send.recipientPickAria') })
-		).toBeVisible();
 		await expect(rows.nth(i).getByRole('button', { name: en('send.scanAria') })).toBeVisible();
 	}
-
-	// The book, opened from a row, is the book alone — no scan row in it…
-	await rows
-		.nth(0)
-		.getByRole('button', { name: en('send.recipientPickAria') })
-		.click();
-	const picker = page.getByRole('dialog', { name: en('send.pickContactTitle') });
-	await expect(picker).toBeVisible();
-	await expect(picker.getByRole('button', { name: /scan/i })).toHaveCount(0);
-	// …and closing it without a pick aims nothing: the scan that follows is
-	// the second row's own (the core's stale-target fix).
-	await page.keyboard.press('Escape');
-	await expect(picker).toHaveCount(0);
 
 	await rows
 		.nth(1)

@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
 	ceremonyRouteWebFlow,
-	multisigApprovalRoute,
 	signingRoute,
 	signThisAccountAfterFlow,
 	type SignThisChannel
@@ -50,12 +49,6 @@ describe('where each signature goes (R7)', () => {
 				c.route
 			);
 		}
-	});
-
-	it('a member’s approval follows the same rule', () => {
-		const account = VECTORS.accounts.in_vela;
-		expect(signingRoute(account, 'personal_sign')).toEqual({ type: 'in_vela' });
-		expect(multisigApprovalRoute(account)).toEqual({ type: 'in_vela' });
 	});
 });
 

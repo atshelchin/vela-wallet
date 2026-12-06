@@ -44,13 +44,11 @@ const DISPATCHED: Record<string, Place> = {
 	'sendSession.select_token': { step: 'prepare_transfer' },
 	'sendSession.change_token': { step: 'prepare_transfer' },
 	'sendSession.set_recipient': { step: 'prepare_transfer' },
-	'sendSession.picked_address': { step: 'prepare_transfer' },
 	'sendSession.set_amount': { step: 'prepare_transfer' },
 	'sendSession.tap_max': { step: 'prepare_transfer' },
 	'sendSession.continue': { step: 'prepare_transfer' },
 	'sendSession.enter_split_mode': { step: 'prepare_batch_transfer' },
 	'sendSession.recipients_changed': { step: 'prepare_batch_transfer' },
-	'sendSession.append_split_recipients': { step: 'prepare_batch_transfer' },
 	'sendSession.slide_confirm': { intent: 'submit_transfer' },
 	'sendSession.back': { step: 'cancel_transfer' },
 	'sendSession.done': { view: 'the receipt closed' },
@@ -61,8 +59,6 @@ const DISPATCHED: Record<string, Place> = {
 	'sendSession.toggle_all_multi_tokens': { later: 'several tokens to one address (sweep)' },
 	'sendSession.display_changed': { view: SHOWN },
 	'sendSession.toggle_fiat_input': { view: 'typing the amount in fiat or in the token' },
-	'sendSession.open_contact_picker': { view: 'a picker; the recipient is the step' },
-	'sendSession.close_contact_picker': { view: 'a picker; the recipient is the step' },
 	'sendSession.open_scanner': { none: 'the camera, which an agent has no use for' },
 	'sendSession.close_scanner': { none: 'the camera, which an agent has no use for' },
 	'sendSession.scan_resolved': { none: 'the camera, which an agent has no use for' },
@@ -120,13 +116,6 @@ const DISPATCHED: Record<string, Place> = {
 	'networkAdmin.dapp_add_declined': { none: DAPP },
 	'networkAdmin.dapp_add_cancelled': { none: DAPP },
 	'networkAdmin.dapp_add_retried': { none: DAPP },
-	// The address book.
-	'contacts.inspect_recipient': { step: 'show' },
-	'contacts.import_file': { none: FILE },
-	'contacts.export_requested': { none: FILE },
-	'contacts.export_taken': { none: FILE },
-	'contacts.import_acknowledged': { none: FILE },
-	'contactsBook.history_changed': { machine: 'the send history' },
 	// A dApp's signing request: the person answers it, the passkey signs.
 	'signRequest.approve_tapped': { later: "answering a dApp's signing request" },
 	'signRequest.dismiss_tapped': { later: "answering a dApp's signing request" },
@@ -138,25 +127,7 @@ const DISPATCHED: Record<string, Place> = {
 	'signRequest.sim_settled': { machine: 'the simulation' },
 	'signRequest.transport_dropped': { machine: 'the dApp’s connection' },
 	'login.sign_in': { later: 'signing in or creating a wallet: the passkey’s own ceremony' },
-	'login.recovery_known': { machine: "the person's Recovery mode, as stored (spec 110 D15)" },
-	// W8: an outside owner's wallet, asked through Vela's live session (the
-	// core's multisig session machine, ExternalSignSheet).
-	'host.mailbox_tick': { machine: 'the mailbox read while an outside wallet is asked' },
-	'session.ask_again': { later: "asking a multisig's outside owner through their own wallet" },
-	'session.stop_waiting': { later: "asking a multisig's outside owner through their own wallet" },
-	'session.another_wallet': {
-		later: "asking a multisig's outside owner through their own wallet"
-	},
-	'session.close': { later: "asking a multisig's outside owner through their own wallet" },
-	// W8: the /connect page acts for an outside owner and their own wallet,
-	// never for this wallet's person (the core's multisig page machine).
-	'host.refresh': { machine: 'the connect page’s refresh' },
-	'machine.refresh': { machine: 'the connect page’s refresh' },
-	'machine.link': { machine: 'the link the connect page was opened with' },
-	'machine.join': { none: "the connect page joins an outside owner's own session" },
-	'host.connect_wallet': { none: "the outside owner's own wallet, on the connect page" },
-	'machine.estimate_fee': { view: "what executing costs the outside owner's wallet" },
-	'machine.balance': { view: "what the outside owner's wallet holds" }
+	'login.recovery_known': { machine: "the person's Recovery mode, as stored (spec 110 D15)" }
 };
 
 /** Resident methods the screens call. */
@@ -181,7 +152,6 @@ const FUNCTIONS: Record<string, Place> = {
 			"answering a dApp's request in the extension's window: the web wallet's agent has no browser (spec 107 E7)"
 	},
 	'dapp/add-network.addNetworkCard': { view: 'what the sheet draws' },
-	'dapp/multisig-refusal.multisigRefusalWords': { view: 'what the sheet draws' },
 	'dapp/panel-surface.isPanelDocument': { machine: 'a read' },
 	'dapp/panel-surface.panelNeedsWallet': { machine: 'a read' },
 	'dapp/transport.inExtension': { machine: 'a read' },
@@ -287,8 +257,6 @@ const CALLED: Record<string, Place> = {
 	'balance.boot': { machine: 'boot' },
 	'balance.setAccount': { machine: 'the account' },
 	'balance.noteAccount': { machine: 'the account' },
-	// r10-1: the networks the shown account lives on, for the stamp.
-	'balance.livesOn': { machine: 'the account' },
 	'balance.settledFor': { machine: 'a read' },
 	'balance.openSwitcher': { view: 'the account switcher shown' },
 	'balance.closeSwitcher': { view: 'the account switcher shown' },
@@ -314,19 +282,13 @@ const CALLED: Record<string, Place> = {
 	'feed.interacting': { machine: 'a list scrolled' },
 	'feed.privacyChanged': { step: 'set_balance_privacy' },
 	'feed.chainFilter': { view: 'the network filter' },
-	'feed.contactFilter': { view: 'a contact’s page shown' },
 	'chainFilter.select': { view: 'the network filter' },
-	'contactsBook.setAccount': { machine: 'the account' },
-	'contactsBook.dispatch': { machine: 'its events are placed above' },
-	// r4-create: the address book read once, for the create sheet's contacts picker.
-	'contactsBook.ensure': { machine: 'the address book, read' },
 	'networkAdmin.dispatch': { machine: 'its events are placed above' },
 	'networkAdmin.boot': { machine: 'boot' },
 	'signRequest.dispatch': { machine: 'its events are placed above' },
 	'signRequest.boot': { machine: 'boot' },
 	'signRequest.syncNetworks': { machine: 'the networks' },
 	'signRequest.syncAccounts': { machine: 'the accounts' },
-	'signRequest.syncMultisigs': { machine: 'the device’s multisigs (§31)' },
 	'signRequest.registerTransport': { machine: 'the dApp’s connection' },
 	'currency.boot': { machine: 'boot' },
 	'preferences.boot': { machine: 'boot' },
@@ -403,20 +365,12 @@ const PERSON = [
 	'clear_storage_item',
 	'configure_agent',
 	'delete_activity',
-	'delete_contact',
-	'delete_group',
 	'erase_device',
 	'refresh_balances',
 	'remove_network',
 	'remove_wallet',
 	'reset_service_endpoints',
-	'save_contact',
-	'save_group',
 	'set_balance_privacy',
-	// Round 3: the contact's star.
-	'set_contact_favorite',
-	'set_contact_groups',
-	'set_group_members',
 	'set_network_space',
 	'set_preference',
 	'sign_out',
@@ -426,7 +380,7 @@ const PERSON = [
 
 const ROOT = join(__dirname, '../..');
 const RESIDENTS =
-	'session|balance|feed|contactsBook|networkAdmin|chainFilter|preferences|currency|feeTierPreference|analyticsConsent|agentSettings|identiconViewer|reportSend|signRequest|' +
+	'session|balance|feed|networkAdmin|chainFilter|preferences|currency|feeTierPreference|analyticsConsent|agentSettings|identiconViewer|reportSend|signRequest|' +
 	// Spec 107: residents the gate did not see.
 	'relayReportSend|signingSheet|networkSpace|scanner|agentLink';
 

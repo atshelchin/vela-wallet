@@ -85,7 +85,7 @@ function answer(operation: NetOperation, chain: Chain): NetShellResult | undefin
 					genesis_service_url: null
 				},
 				provider_keys: { alchemy: null, drpc: null, ankr: null },
-				multisig_service: true
+				multisig_service: false
 			};
 		case 'fetch_chain_info':
 			return { type: 'chain_info', chain_id: operation.chain_id, data: chain.doc };

@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initSync, intentCheck } from '../../../../../rust/pkg-web/vela_core.js';
 import { WASM_URL } from '../../../../../rust/pkg-web/vela_core_wasm_url.js';
-import type { ContactsView } from '#lib/core/generated/ContactsView.ts';
 import type { IntentAction } from '#lib/core/generated/IntentAction.ts';
 import type { IntentCheck } from '#lib/core/generated/IntentCheck.ts';
 import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
@@ -24,39 +23,10 @@ beforeAll(() => {
 	initSync({ module: readFileSync(`../../assets/wasm${WASM_URL}`) });
 });
 
-const ALICE = '0x00000000219ab540356cbb839cbe05303d7705fa';
-const BOB = '0x1111111111111111111111111111111111111111';
 const MINE = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
-function person(address: string, name: string) {
-	return {
-		address,
-		name,
-		resolved_name: null,
-		resolved_source: null,
-		kind: 'unknown',
-		favorite: false,
-		note: null,
-		tx_count: 0,
-		last_used_ms: 0,
-		first_seen_ms: 0,
-		source: 'manual'
-	};
-}
-
-function book(names: Record<string, string>): ContactsView {
-	return {
-		loaded: true,
-		contacts: Object.entries(names).map(([address, name]) => person(address, name)),
-		sections: [],
-		groups: [],
-		last_import: null,
-		import_failure: null,
-		import_failure_key: null,
-		export: null,
-		recipient: null
-	} as unknown as ContactsView;
-}
+/** One activity record, `r1`: what a manage-level step deletes. */
+const RECORDS = { transactions: [{ id: 'r1', user_op_hash: '' }] } as unknown as FeedView;
 
 function session(): SessionView {
 	return {
@@ -73,7 +43,6 @@ function session(): SessionView {
 function world(): World {
 	return {
 		session: session(),
-		contacts: book({ [ALICE]: 'Alice' }),
 		currency: null,
 		feeTier: null,
 		preferences: {
@@ -87,11 +56,9 @@ function world(): World {
 		},
 		agent: { enabled: true, wallets: [session().address] },
 		networkSpace: 'mainnet',
-		multisigs: [],
-		shownMultisig: null,
 		operations: [],
 		balance: null,
-		feed: null,
+		feed: RECORDS,
 		networks: null
 	};
 }
@@ -146,48 +113,65 @@ const code = (outcome: IntentOutcome) =>
 
 const tick = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const deleteAlice: IntentAction = { type: 'delete_contact', address: ALICE };
-const saveBob: IntentAction = { type: 'save_contact', address: BOB, name: 'Bob' };
+/** A manage-level step: the record `r1` deleted from Activity. */
+const deleteR1: IntentAction = { type: 'delete_activity', id: 'r1' };
+/** An everyday step: the theme set to dark. */
+const darkTheme: IntentAction = {
+	type: 'set_preference',
+	preference: { kind: 'theme', value: 'dark' }
+};
+
+/** `world` with the theme it says. */
+function themed(now: World, theme: string): World {
+	return { ...now, preferences: { ...now.preferences, theme } };
+}
+
+/** `world` with no activity records left. */
+function noRecords(now: World): World {
+	return { ...now, feed: { transactions: [] } as unknown as FeedView };
+}
 
 describe('the person and an agent, one way in (spec 103)', () => {
 	it('answers completed only once the change is seen', async () => {
 		const h = harness();
-		const pending = h.intents.invoke('person', saveBob);
+		const pending = h.intents.invoke('person', darkTheme);
 		await tick();
-		expect(h.performed).toEqual([saveBob]);
+		expect(h.performed).toEqual([darkTheme]);
 		let settled = false;
 		void pending.then(() => (settled = true));
 		await tick();
 		expect(settled, 'performed, not yet seen').toBe(false);
-		h.world = { ...h.world, contacts: book({ [ALICE]: 'Alice', [BOB]: 'Bob' }) };
+		h.world = themed(h.world, 'dark');
 		expect(code(await pending)).toBe('completed');
 	});
 
 	it('opens where an agent’s change is seen, once it is done', async () => {
 		const h = harness((action, now) => {
-			if (action.type === 'save_contact')
-				h.world = { ...now, contacts: book({ [ALICE]: 'Alice', [action.address]: action.name }) };
+			if (action.type === 'set_preference' && action.preference.kind === 'theme')
+				h.world = themed(now, action.preference.value);
 		});
-		expect(code(await h.intents.invoke('person', saveBob))).toBe('completed');
+		expect(code(await h.intents.invoke('person', darkTheme))).toBe('completed');
 		expect(h.revealed, 'the person is where they did it').toEqual([]);
-		const carol = `0x${'c'.repeat(40)}`;
-		const saveCarol: IntentAction = { type: 'save_contact', address: carol, name: 'Carol' };
-		expect(code(await h.intents.invoke('agent', saveCarol))).toBe('completed');
-		expect(h.revealed).toEqual([{ type: 'contact', address: carol }]);
+		const lightTheme: IntentAction = {
+			type: 'set_preference',
+			preference: { kind: 'theme', value: 'light' }
+		};
+		expect(code(await h.intents.invoke('agent', lightTheme))).toBe('completed');
+		expect(h.revealed).toEqual([{ type: 'settings', page: 'appearance' }]);
 
 		const refused = harness(() => 'storage is full');
-		expect(code(await refused.intents.invoke('agent', saveBob))).toBe('refused');
+		expect(code(await refused.intents.invoke('agent', darkTheme))).toBe('refused');
 		expect(refused.revealed, 'nothing changed: nothing to show').toEqual([]);
 	});
 
 	it('does not claim a change that never shows', async () => {
 		const h = harness();
-		expect(code(await h.intents.invoke('person', saveBob))).toBe('not_observed');
+		expect(code(await h.intents.invoke('person', darkTheme))).toBe('not_observed');
 	});
 
 	it('passes on the owner’s refusal', async () => {
 		const h = harness(() => 'storage is full');
-		const outcome = await h.intents.invoke('person', saveBob);
+		const outcome = await h.intents.invoke('person', darkTheme);
 		expect(outcome).toEqual({
 			status: 'rejected',
 			reason: { code: 'refused', detail: 'storage is full' }
@@ -197,9 +181,8 @@ describe('the person and an agent, one way in (spec 103)', () => {
 	it('asks nothing for what already holds', async () => {
 		const h = harness();
 		const outcome = await h.intents.invoke('agent', {
-			type: 'save_contact',
-			address: ALICE,
-			name: 'Alice'
+			type: 'set_preference',
+			preference: { kind: 'theme', value: 'system' }
 		});
 		expect(code(outcome)).toBe('completed');
 		expect(h.performed).toEqual([]);
@@ -207,14 +190,17 @@ describe('the person and an agent, one way in (spec 103)', () => {
 
 	it('names what is not there', async () => {
 		const h = harness();
-		const outcome = await h.intents.invoke('person', { type: 'delete_contact', address: BOB });
+		const outcome = await h.intents.invoke('person', { type: 'delete_activity', id: 'r9' });
 		expect(code(outcome)).toBe('not_found');
 		expect(h.performed).toEqual([]);
 	});
 
 	it('refuses malformed input with the core’s own words', async () => {
 		const h = harness();
-		const outcome = await h.intents.invoke('agent', { type: 'delete_contact', address: '0x1' });
+		const outcome = await h.intents.invoke('agent', {
+			type: 'set_preference',
+			preference: { kind: 'theme', value: 'purple' }
+		});
 		expect(code(outcome)).toBe('invalid_input');
 	});
 
@@ -251,17 +237,17 @@ describe('who may ask', () => {
 	it('refuses a switched-off agent, and not the person', async () => {
 		const h = harness();
 		h.world = { ...h.world, agent: { enabled: false, wallets: [] } };
-		expect(code(await h.intents.invoke('agent', saveBob))).toBe('agent_off');
-		void h.intents.invoke('person', saveBob);
+		expect(code(await h.intents.invoke('agent', darkTheme))).toBe('agent_off');
+		void h.intents.invoke('person', darkTheme);
 		await tick();
-		expect(h.performed).toEqual([saveBob]);
+		expect(h.performed).toEqual([darkTheme]);
 	});
 
 	it('holds an agent’s manage-level request until the person approves', async () => {
 		const h = harness((action, now) => {
-			if (action.type === 'delete_contact') h.world = { ...now, contacts: book({}) };
+			if (action.type === 'delete_activity') h.world = noRecords(now);
 		});
-		const pending = h.intents.invoke('agent', deleteAlice);
+		const pending = h.intents.invoke('agent', deleteR1);
 		await tick();
 		expect(h.performed, 'nothing before the approval').toEqual([]);
 		expect(h.intents.approvals).toHaveLength(1);
@@ -270,7 +256,7 @@ describe('who may ask', () => {
 
 		h.intents.answer(h.intents.approvals[0].id, true);
 		expect(code(await pending)).toBe('completed');
-		expect(h.performed).toEqual([deleteAlice]);
+		expect(h.performed).toEqual([deleteR1]);
 		expect(h.intents.approvals).toEqual([]);
 	});
 
@@ -294,11 +280,10 @@ describe('who may ask', () => {
 
 	it('stops the agent, and only the agent', async () => {
 		const h = harness((action, now) => {
-			if (action.type === 'save_contact')
-				h.world = { ...now, contacts: book({ [ALICE]: 'Alice', [BOB]: 'Bob' }) };
+			if (action.type === 'set_preference') h.world = themed(now, 'dark');
 		});
-		const theirs = h.intents.invoke('agent', deleteAlice);
-		const mine = h.intents.invoke('person', saveBob);
+		const theirs = h.intents.invoke('agent', deleteR1);
+		const mine = h.intents.invoke('person', darkTheme);
 		await tick();
 		h.intents.stop();
 		expect(code(await theirs)).toBe('stopped');
@@ -308,9 +293,9 @@ describe('who may ask', () => {
 
 	it('looks again after an approval: the wallet may have changed under it', async () => {
 		const h = harness();
-		const pending = h.intents.invoke('agent', deleteAlice);
+		const pending = h.intents.invoke('agent', deleteR1);
 		await tick();
-		h.world = { ...h.world, contacts: book({}) };
+		h.world = noRecords(h.world);
 		h.intents.answer(h.intents.approvals[0].id, true);
 		expect(code(await pending)).toBe('not_found');
 		expect(h.performed).toEqual([]);
@@ -555,7 +540,7 @@ describe('a call the agent’s side gave up on (the bridge’s timeout, a lost c
 	it('withdraws its approval, and a late “allow” does nothing', async () => {
 		const h = harness();
 		const gaveUp = new AbortController();
-		const pending = h.intents.invoke('agent', deleteAlice, { signal: gaveUp.signal });
+		const pending = h.intents.invoke('agent', deleteR1, { signal: gaveUp.signal });
 		await tick();
 		const [asked] = h.intents.approvals;
 		expect(asked).toBeDefined();
@@ -571,7 +556,7 @@ describe('a call the agent’s side gave up on (the bridge’s timeout, a lost c
 	it('is not done when it is given up between the approval and the step', async () => {
 		const h = harness();
 		const gaveUp = new AbortController();
-		const pending = h.intents.invoke('agent', deleteAlice, { signal: gaveUp.signal });
+		const pending = h.intents.invoke('agent', deleteR1, { signal: gaveUp.signal });
 		await tick();
 		h.intents.answer(h.intents.approvals[0].id, true);
 		gaveUp.abort();
@@ -583,7 +568,7 @@ describe('a call the agent’s side gave up on (the bridge’s timeout, a lost c
 		const h = harness();
 		const gaveUp = new AbortController();
 		gaveUp.abort();
-		expect(code(await h.intents.invoke('agent', saveBob, { signal: gaveUp.signal }))).toBe(
+		expect(code(await h.intents.invoke('agent', darkTheme, { signal: gaveUp.signal }))).toBe(
 			'stopped'
 		);
 		expect(h.performed).toEqual([]);

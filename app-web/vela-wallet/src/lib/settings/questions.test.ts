@@ -13,8 +13,8 @@ const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
 describe('storageClearQuestion', () => {
 	it('names the row, carries its group’s warning, and confirms with its own word', () => {
 		const storage = buildMobileState('st13', m, IDENTICON).storage;
-		expect(storageClearQuestion(storage, 'contacts', m.common.cancel)).toEqual({
-			title: m.storage.itemContacts,
+		expect(storageClearQuestion(storage, 'transactions', m.common.cancel)).toEqual({
+			title: m.storage.itemTransactions,
 			body: m.storage.userData,
 			confirm: m.storage.clear,
 			cancel: m.common.cancel,

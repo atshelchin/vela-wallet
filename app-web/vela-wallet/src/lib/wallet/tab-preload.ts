@@ -28,8 +28,6 @@ function destinationHref(id: WebDestination, locale: string): string {
 	switch (id) {
 		case 'wallet':
 			return resolve('/[locale]/wallet', { locale });
-		case 'contacts':
-			return resolve('/[locale]/contacts', { locale });
 		case 'settings':
 			return resolve('/[locale]/settings', { locale });
 	}
@@ -41,8 +39,6 @@ function routeFor(id: WebDestination): RouteId {
 	switch (id) {
 		case 'wallet':
 			return '/[locale]/wallet';
-		case 'contacts':
-			return '/[locale]/contacts';
 		case 'settings':
 			return '/[locale]/settings';
 	}

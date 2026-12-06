@@ -452,7 +452,6 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 		const { keys } = await account({ type: 'page', url: 'https://sign.getvela.app/' });
 		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(true);
 		expect(signsOnSignThis(ADDRESS, '')).toBe(true);
-		expect(signsOnSignThis(ADDRESS, 'vela_multisigApprove')).toBe(true);
 		const b = browser();
 		const old = vi.fn(async () => new Response('', { status: 500 }));
 		setPageHandoffDeps({
@@ -1408,16 +1407,16 @@ describe('Recovery mode (D14, D15): a setting the person turns on; the wallet on
 				...(rp_id === null ? {} : { rp_id })
 			}) as unknown as Parameters<typeof recoveryRpIdFor>[0];
 		const kinds = ['register_passkey', 'sign_proof', 'sign_member_proof', 'authenticate_passkey'];
-		// Off: an owner's or member's proof through the sheet, and every ceremony — SignThis.
-		expect(routeHere(storedRecord(), 'vela_multisigCreate')?.type).toBe('signthis');
+		// Off: a signature through the sheet, and every ceremony — SignThis.
+		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
 		expect(ceremoniesOnSignThis(null)).toBe(true);
 		expect(recoveryRpIdHere()).toBeNull();
 		for (const kind of kinds) expect(recoveryRpIdFor(op(kind, null))).toBeNull();
-		// On: the next flow is told so; a proof through the sheet is in Vela.
+		// On: the next flow is told so; a signature through the sheet is in Vela.
 		recoveryMode.set('getvela.app');
 		expect(recoveryRpIdHere()).toBe('getvela.app');
 		expect(ceremoniesOnSignThis(null)).toBe(false);
-		expect(routeHere(storedRecord(), 'vela_multisigCreate')).toEqual({
+		expect(routeHere(storedRecord(), 'personal_sign')).toEqual({
 			type: 'recovery',
 			rp_id: 'getvela.app'
 		});

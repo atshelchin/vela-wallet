@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * SD2b's three ways to add a recipient (spec 021 component 24): by hand,
-	 * from contacts, or from a spreadsheet — and SD2c's two ways to bring a
+	 * SD2b's ways to add a recipient (spec 021 component 24): by hand, or
+	 * from a spreadsheet — and SD2c's two ways to bring a
 	 * list that is not pasted: pick a file, or take the template first.
 	 *
 	 * Outline pills, never accent: they add a ROW to a form, and the accent in
@@ -63,9 +63,9 @@
 		justify-content: center;
 		gap: var(--space-sm);
 		flex: 1;
-		/* Grows to share the row, but never below its own label: three locales
-		   in, "From contacts" is longer than the third of a phone it would
-		   otherwise get, and the row wraps instead of clipping. */
+		/* Grows to share the row, but never below its own label: a long
+		   label in some locales is wider than its share of a phone, and the
+		   row wraps instead of clipping. */
 		min-width: max-content;
 		min-height: var(--size-control-sm);
 		/* Three of these share a phone's width in English with their glyphs;

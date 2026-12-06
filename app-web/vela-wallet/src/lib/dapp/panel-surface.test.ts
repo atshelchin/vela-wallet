@@ -354,7 +354,7 @@ describe('the panel owes a request while another screen shows (RB9, G55)', () =>
 		const at = (routeId: string | null, current: typeof owed | null = owed) =>
 			panelNeedsWallet({ caller, current, routeId, allowedRoute });
 		expect(at('/[locale]/settings')).toBe(true);
-		expect(at('/[locale]/contacts')).toBe(true);
+		expect(at('/[locale]/create')).toBe(true);
 		expect(at('/[locale]/wallet')).toBe(false);
 		expect(at('/[locale]/settings', null)).toBe(false);
 		// A request window, or a page that is not a surface at all, never moves.

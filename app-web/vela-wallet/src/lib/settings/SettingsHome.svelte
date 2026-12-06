@@ -66,28 +66,15 @@
 	interface Props {
 		model: SettingsHomeModel;
 		/** Spec 022: the web app has no 探索 — see TabBar's `destinations`. */
-		destinations?: readonly ('wallet' | 'contacts' | 'explore' | 'settings')[];
+		destinations?: readonly ('wallet' | 'settings')[];
 		/** Leaving settings for another tab. Absent in the gallery. */
-		onselecttab?: (id: 'wallet' | 'contacts' | 'explore' | 'settings') => void;
+		onselecttab?: (id: 'wallet' | 'settings') => void;
 		/** The one real behaviour behind this screen today. */
 		onsignout?: () => void;
-		/** 通讯录 row — the contacts screens are their own route. */
-		onopencontacts?: () => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
 		onethereumbackup?: () => void;
-		/** More rows in the account list: the multisigs on this device. */
-		accountMore?: import('svelte').Snippet;
-		/**
-		 * r14-1: under the account list's own buttons, more ways to add one —
-		 * Create multisig and Add multisig, as the desktop's `accountExtra`
-		 * and every native switch-account surface offer them. Its argument
-		 * closes this sheet: the flow it opens is a sheet of its own.
-		 */
-		accountExtra?: import('svelte').Snippet<[close: () => void]>;
 		/** Spec 110 I3: the account's Elume row (its sign-in, plan, Disconnect). */
 		accountElume?: import('svelte').Snippet;
-		/** In place of the keys block: a multisig's own settings, while one is shown. */
-		accountKeys?: import('svelte').Snippet;
 		/** The network surfaces' live wiring (spec 024). Absent = gallery. */
 		onnetevent?: OnNetEvent;
 		/** The person chose a display currency in the sheet (spec 024 phase 5). */
@@ -167,12 +154,8 @@
 		destinations,
 		onselecttab,
 		onsignout,
-		onopencontacts,
 		onethereumbackup,
-		accountMore,
-		accountExtra,
 		accountElume,
-		accountKeys,
 		onnetevent,
 		oncurrencyselect,
 		onstorageclear,
@@ -247,10 +230,6 @@
 	};
 
 	function selectRow(id: string) {
-		if (id === 'contacts') {
-			onopencontacts?.();
-			return;
-		}
 		const next = PAGE_OF[id];
 		if (next !== undefined) {
 			page = next;
@@ -385,7 +364,7 @@
 			case 'clear-caches':
 				return model.clearCachesSheet.title;
 			// The row being cleared or removed names it: "localhost:8814",
-			// "Contacts and groups", "X Layer". An untitled sheet asked
+			// "Transaction history", "X Layer". An untitled sheet asked
 			// "Disconnect?" without saying what.
 			case 'clear-storage-item':
 			case 'remove-network':
@@ -462,14 +441,11 @@
 				{#if page === 'home'}
 					<AccountRow account={model.account} onselect={openAccounts} />
 
-					{#if accountKeys || model.keys !== undefined}
+					{#if model.keys !== undefined}
 						<!-- Under the account it belongs to (spec 062). -->
 						<div class="keys-block">
-							{#if accountKeys}{@render accountKeys()}{:else if model.keys}<KeysBlock
-									model={model.keys}
-									onbackup={() => onethereumbackup?.()}
-								/>{/if}
-							<!-- A Vela account and a multisig alike: both are Safes. -->
+							<KeysBlock model={model.keys} onbackup={() => onethereumbackup?.()} />
+							<!-- A Vela account is a standard Safe. -->
 							<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
 						</div>
 					{/if}
@@ -689,9 +665,7 @@
 									onaccountremove(position);
 									close();
 								}}
-						more={accountMore}
 					/>
-					{#if accountExtra}{@render accountExtra(close)}{/if}
 				{:else if overlay === 'sign-out'}
 					<ConfirmSheet sheet={model.signOutSheet} onconfirm={onsignout} oncancel={close} />
 				{:else if overlay === 'language'}

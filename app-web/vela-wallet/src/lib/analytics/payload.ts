@@ -10,7 +10,7 @@
  *
  * Left out on purpose:
  *   - every query parameter but the five campaign tags (`UTM_PARAMS`): a
- *     contact's Send carries `?to=<address>` and a pay link
+ *     wallet's Send link carries `?to=<address>` and a pay link
  *     `?to=…&amount=…`, and none of that may leave. The tags stay because
  *     they are how a visit is attributed — getvela.app's links to the wallet
  *     carry them — and how a test session marks itself

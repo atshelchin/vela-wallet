@@ -153,8 +153,7 @@ function advise(
 			JSON.stringify({
 				world: {
 					session: { address: ME, accounts: [] },
-					agent_wallets: allowed ? [ME] : [],
-					shown_multisig: null
+					agent_wallets: allowed ? [ME] : []
 				},
 				current_digest: current,
 				current_fee: fee,

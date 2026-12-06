@@ -26,7 +26,6 @@ declare global {
 		/** The history entries the app's own Back stacks write (`#lib/ui/history.ts`). */
 		interface PageState {
 			velaFlow?: number;
-			velaContacts?: string;
 			velaCreate?: string;
 		}
 	}

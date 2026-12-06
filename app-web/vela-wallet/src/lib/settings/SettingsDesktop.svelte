@@ -64,7 +64,7 @@
 		model: SettingsDesktopModel;
 		/** The app sidebar's own model (spec 015). Absent in component boards. */
 		sidebar?: SidebarModel;
-		onnav?: (id: 'wallet' | 'contacts' | 'explore' | 'settings') => void;
+		onnav?: (id: 'wallet' | 'settings') => void;
 		onsignout?: () => void;
 		/** The network surfaces' live wiring (spec 024). Absent = gallery. */
 		onnetevent?: OnNetEvent;
@@ -107,14 +107,8 @@
 		onaccountsopen?: (open: boolean) => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
 		onethereumbackup?: () => void;
-		/** More rows in the account list: the multisigs on this device. */
-		accountMore?: import('svelte').Snippet;
-		/** Under the account list's own buttons: more ways to add one (r4D-19: a multisig). */
-		accountExtra?: import('svelte').Snippet;
 		/** Spec 110 I3: the account's Elume row (its sign-in, plan, Disconnect). */
 		accountElume?: import('svelte').Snippet;
-		/** In place of the keys block: a multisig's own settings, while one is shown. */
-		accountKeys?: import('svelte').Snippet;
 		/** A storage row's action, by its own id (the phone's `onstorageclear`). */
 		onstorageclear?: (id: string) => void;
 		/** "Clear all caches" was confirmed. Absent in the gallery. */
@@ -150,10 +144,7 @@
 		onaccountremove,
 		onaccountsopen,
 		onethereumbackup,
-		accountMore,
-		accountExtra,
 		accountElume,
-		accountKeys,
 		onstorageclear,
 		onclearcaches,
 		onfeedbacksend,
@@ -380,19 +371,14 @@
 					onremove={onaccountremove}
 					oncreate={onaccountcreate}
 					onsignin={onaccountsignin}
-					more={accountMore}
 				/>
-				{#if accountExtra}{@render accountExtra()}{/if}
 
-				{#if accountKeys || model.account.keys !== undefined}
+				{#if model.account.keys !== undefined}
 					<!-- Which keys control this wallet, and their Ethereum backup beneath
 					     them (spec 062). Signed HERE: the page hosts the sheet. -->
 					<hr />
-					{#if accountKeys}{@render accountKeys()}{:else if model.account.keys}<KeysBlock
-							model={model.account.keys}
-							onbackup={() => onethereumbackup?.()}
-						/>{/if}
-					<!-- A Vela account and a multisig alike: both are Safes. -->
+					<KeysBlock model={model.account.keys} onbackup={() => onethereumbackup?.()} />
+					<!-- A Vela account is a standard Safe. -->
 					<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
 				{/if}
 

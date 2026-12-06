@@ -4,14 +4,19 @@
  * questions and opening events it already had still hold now that the wide
  * layout shares them.
  */
-import { createRawSnippet, tick } from 'svelte';
+import { tick } from 'svelte';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildMobileState } from './fixtures';
-import type { MobileSettingsStateId, SettingsHomeModel, SettingsRowModel } from './model';
+import type {
+	MobileSettingsStateId,
+	SettingsHomeModel,
+	SettingsRowModel,
+	WalletKeysModel
+} from './model';
 import type { SettingsNetEvent } from './net-events';
 import type { SettingsPrefEvent } from './pref-events';
 import SettingsHome from './SettingsHome.svelte';
@@ -21,6 +26,18 @@ const m = words();
 // the fixtures are built over the loaded core.
 beforeAll(() => loadCore());
 const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
+
+/** A keys block still reading the device's record: enough for the block to stand. */
+const LOADING_KEYS = {
+	title: 'Keys',
+	subtitle: '',
+	count: '',
+	loading: true,
+	asking: false,
+	rows: [],
+	backupLines: [],
+	copy: { action: 'Copy', done: 'Copied' }
+} satisfies WalletKeysModel;
 
 async function drawn(state: MobileSettingsStateId) {
 	const net: SettingsNetEvent[] = [];
@@ -150,13 +167,13 @@ describe('what the phone already did', () => {
 	it('a storage row asks first, naming itself', async () => {
 		const view = await drawn('st13');
 		const row = [...view.root.querySelectorAll('li')].find((li) =>
-			li.textContent?.includes(String(m.storage.itemContacts))
+			li.textContent?.includes(String(m.storage.itemTransactions))
 		);
 		await view.click(row?.querySelector('button'));
 		expect(view.cleared).toEqual([]);
-		expect(view.sheet()?.getAttribute('aria-label')).toBe(String(m.storage.itemContacts));
+		expect(view.sheet()?.getAttribute('aria-label')).toBe(String(m.storage.itemTransactions));
 		await view.click(view.buttonIn(view.sheet() as HTMLElement, String(m.storage.clear)));
-		expect(view.cleared).toEqual(['contacts']);
+		expect(view.cleared).toEqual(['transactions']);
 	});
 });
 
@@ -487,16 +504,13 @@ describe('usage statistics and the Safe line, on the phone', () => {
 
 	it('says under the account’s keys that it is a Safe, linking Safe{Wallet}', async () => {
 		const screen = render(SettingsHome, {
-			props: {
-				model: buildMobileState('st1', m, IDENTICON),
-				accountKeys: createRawSnippet(() => ({ render: () => '<p class="members">members</p>' }))
-			}
+			props: { model: { ...buildMobileState('st1', m, IDENTICON), keys: LOADING_KEYS } }
 		});
 		await tick();
 		const line = screen.container.querySelector('.keys-block .safe-wallet');
 		expect(line?.textContent).toContain('Safe{Wallet}');
 		expect(line?.querySelector('a')?.getAttribute('href')).toBe('https://app.safe.global');
-		expect(line?.previousElementSibling?.classList.contains('members')).toBe(true);
+		expect(line?.previousElementSibling?.classList.contains('keys')).toBe(true);
 		await screen.unmount();
 	});
 });

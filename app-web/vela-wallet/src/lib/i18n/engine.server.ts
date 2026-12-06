@@ -25,16 +25,13 @@ import {
 	BALANCE_SAID_KEYS,
 	type WalletMessages
 } from '#lib/wallet/messages.ts';
-import type { ContactsMessages } from '#lib/contacts/messages.ts';
 import { INTRO_KEYS } from '#lib/intro/slides.ts';
 import { FEE_REASON_KEYS, WALLET_FLOW_KEYS, type WalletFlowMessages } from '#lib/flows/messages.ts';
-import type { ExploreMessages } from '#lib/explore/messages.ts';
 import type { RequestMessages } from '#lib/dapp/messages.ts';
 import { CONNECT_KEYS, type ConnectMessages } from '#lib/connect/messages.ts';
 import type { AgentMessages } from '#lib/agent/messages.ts';
 import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
 import type { ExtensionMessages } from '#lib/extension/messages.ts';
-import { MULTISIG_SHAPE, type MultisigMessages } from '#lib/multisig/messages.ts';
 import {
 	CERTAIN_KEYS,
 	SIM_SAID_KEYS,
@@ -79,10 +76,10 @@ const CATALOGS = import.meta.glob('../../../../../assets/i18n/*.json', {
 
 /**
  * The on-demand namespaces (gen-i18n's `ON_DEMAND`, round 5): `home.multisig`
- * is left out of the main catalog every native shell holds — none draws it —
- * and written as `assets/i18n/multisig/<lng>.json`. This app draws it (the
- * multisig screens, the connect page, the send flow's token note), and
- * resolves at build time, so it merges each locale's back in here.
+ * is left out of the main catalog every native shell holds and written as
+ * `assets/i18n/multisig/<lng>.json`. This app still draws a few of its leaves
+ * (a token's provenance note, its copy and explorer controls), and resolves
+ * at build time, so it merges each locale's back in here.
  */
 const ON_DEMAND = import.meta.glob('../../../../../assets/i18n/*/*.json', {
 	query: '?raw',
@@ -151,9 +148,7 @@ export function resolveWelcomeMessages(locale: Locale): WelcomeMessages {
 		heroTitleFit: t(locale, 'onboarding.welcome.heroTitleFit'),
 		heroSubtitle: t(locale, 'onboarding.welcome.heroSubtitle'),
 		createWallet: t(locale, 'onboarding.welcome.createWallet'),
-		alreadyHaveWallet: t(locale, 'onboarding.welcome.alreadyHaveWallet'),
-		linkWaiting: t(locale, 'onboarding.welcomeWeb.linkWaiting'),
-		linkBroken: t(locale, 'onboarding.welcomeWeb.linkBroken')
+		alreadyHaveWallet: t(locale, 'onboarding.welcome.alreadyHaveWallet')
 	};
 }
 
@@ -220,8 +215,6 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 	return {
 		nav: {
 			wallet: k('componentsUi.mainNav.wallet'),
-			contacts: k('componentsUi.mainNav.contacts'),
-			explore: k('componentsUi.mainNav.explore'),
 			settings: k('componentsUi.mainNav.settings')
 		},
 		balance: {
@@ -354,108 +347,6 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 	};
 }
 
-/** The serializable strings the contacts screens render (spec 018, D3). */
-export function resolveContactsMessages(locale: Locale): ContactsMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	return {
-		title: k('contacts.title'),
-		searchPlaceholder: k('contacts.searchPlaceholder'),
-		sectionGroups: k('contacts.sectionGroups'),
-		sectionContacts: k('contacts.sectionContacts'),
-		manage: k('contacts.manage'),
-		allContacts: k('contacts.allContacts'),
-		countPeople: k('contacts.countPeople'),
-		groupMembers: k('contacts.groupMembers'),
-		membersCount: k('contacts.membersCount'),
-		groupNew: k('contacts.groupNew'),
-		groupEdit: k('contacts.groupEdit'),
-		groupRename: k('contacts.groupRename'),
-		groupDelete: k('contacts.groupDelete'),
-		moveGroup: k('contacts.moveGroup'),
-		addMember: k('contacts.addMember'),
-		addContact: k('contacts.addContact'),
-		addTitle: k('contacts.addTitle'),
-		saveToContacts: k('contacts.saveToContacts'),
-		editTitle: k('contacts.editTitle'),
-		sectionFavorites: k('contacts.sectionFavorites'),
-		favoriteAdd: k('contacts.favoriteAdd'),
-		favoriteRemove: k('contacts.favoriteRemove'),
-		noteLabel: k('contacts.noteLabel'),
-		notePlaceholder: k('contacts.notePlaceholder'),
-		nameLabel: k('contacts.nameLabel'),
-		namePlaceholder: k('contacts.namePlaceholder'),
-		addressPlaceholder: k('contacts.addressPlaceholder'),
-		save: k('contacts.save'),
-		invalidAddress: k('contacts.invalidAddress'),
-		invalidChecksum: k('contacts.invalidChecksum'),
-		groupNameLabel: k('contacts.groupNameLabel'),
-		groupNamePlaceholder: k('contacts.groupNamePlaceholder'),
-		edit: k('contacts.edit'),
-		empty: k('contacts.empty'),
-		emptyHint: k('contacts.emptyHint'),
-		noResults: k('contacts.noResults'),
-		batchSend: k('contacts.batchSend'),
-		batchSendHint: k('contacts.batchSendHint'),
-		batchSendHintTitled: k('contacts.batchSendHintTitled'),
-		batchSendNeedsMembers: k('contacts.batchSendNeedsMembers'),
-		importFile: k('contacts.importFile'),
-		importAll: k('contacts.importAll'),
-		importGroup: k('contacts.importGroup'),
-		exportTitle: k('contacts.exportTitle'),
-		exportAll: k('contacts.exportAll'),
-		exportGroup: k('contacts.exportGroup'),
-		recentActivity: k('contacts.recentActivity'),
-		viewAllActivity: k('contacts.viewAllActivity'),
-		addressLabel: k('contacts.addressLabel'),
-		copyAddress: k('componentsUi.identiconViewer.copyAddress'),
-		send: k('componentsUi.dock.send'),
-		deleteContact: k('contacts.deleteContact'),
-		delete: k('contacts.delete'),
-		deleteTitle: k('contacts.deleteTitle'),
-		deleteBody: k('contacts.deleteBody'),
-		cancel: k('contacts.cancel'),
-		importDoneTitle: k('contacts.importDoneTitle'),
-		importDoneBody: k('contacts.importDoneBody'),
-		importDoneInvalid: k('contacts.importDoneInvalid'),
-		importFailTitle: k('contacts.importFailTitle'),
-		importFailBody: k('contacts.importFailBody'),
-		importFailEncoding: k('contacts.importFailEncoding'),
-		importFailEmpty: k('contacts.importFailEmpty'),
-		exportBody: k('contacts.exportBody'),
-		groupDeleteBody: k('contacts.groupDeleteBody'),
-		groupMembersLabel: k('contacts.groupMembersLabel'),
-		groupNoContacts: k('contacts.groupNoContacts'),
-		copied: k('componentsUi.identiconViewer.copied'),
-		noActivity: k('history.emptyTitle'),
-		done: k('common.done'),
-		duplicateAddress: k('contacts.duplicateAddress'),
-		updateExisting: k('contacts.updateExisting'),
-		groupPickEmpty: k('contacts.groupPickEmpty'),
-		saveFailed: k('contacts.saveFailed'),
-		back: k('onboarding.common.back'),
-		memberCount: pluralCopy(locale, 'contacts.memberCount'),
-		batchSendHintCount: pluralCopy(locale, 'contacts.batchSendHintCount'),
-		batchSendHintTitledCount: pluralCopy(locale, 'contacts.batchSendHintTitledCount'),
-		activity: {
-			sent: k('history.labelSent'),
-			received: k('history.labelReceived'),
-			today: k('componentsUi.dayGroup.today'),
-			yesterday: k('componentsUi.dayGroup.yesterday'),
-			all: k('history.filterAll')
-		},
-		shell: {
-			navWallet: k('componentsUi.mainNav.wallet'),
-			navContacts: k('componentsUi.mainNav.contacts'),
-			navExplore: k('componentsUi.mainNav.explore'),
-			navSettings: k('componentsUi.mainNav.settings'),
-			networksTitle: k('settingsModals.network.modalTitle'),
-			allNetworks: k('componentsUi.networkFilter.allNetworks'),
-			close: k('componentsUi.identiconViewer.close')
-		}
-	};
-}
-
 /**
  * Spec 102: a venue refusal's lines, by the corpus key the core names
  * (`VenueBlock::key()`) — Settings and both sheets carry the same three.
@@ -469,7 +360,7 @@ function venueBlockWords(k: (key: string) => string): Record<VenueBlockKey, stri
 
 /**
  * Spec 102 (D4): the hand-off card's words — every signing sheet's (the page,
- * everywhere: 2026-10-30), the multisig's, and the gallery's boards.
+ * everywhere: 2026-10-30), and the gallery's boards.
  */
 export function resolveHandoffMessages(locale: Locale): HandoffMessages {
 	activate(locale);
@@ -514,8 +405,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		title: k('settings.title'),
 		nav: {
 			wallet: k('componentsUi.mainNav.wallet'),
-			contacts: k('componentsUi.mainNav.contacts'),
-			explore: k('componentsUi.mainNav.explore'),
 			settings: k('componentsUi.mainNav.settings')
 		},
 		sections: {
@@ -529,10 +418,8 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		},
 		account: {
 			switch: k('settings.account.switch'),
-			contactsSubtitle: k('settings.account.contactsSubtitle'),
 			openInSafe: k('settings.account.openInSafe')
 		},
-		contacts: k('componentsUi.mainNav.contacts'),
 		feedback: { title: k('settings.feedback.title'), subtitle: k('settings.feedback.subtitle') },
 		analytics: {
 			title: k('settings.analytics.title'),
@@ -782,8 +669,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			bundlerHint: k('settingsModals.endpoints.bundlerHint'),
 			fiatLabel: k('settingsModals.endpoints.fiatLabel'),
 			fiatHint: k('settingsModals.endpoints.fiatHint'),
-			genesisLabel: k('settingsModals.endpoints.genesisLabel'),
-			genesisHint: k('settingsModals.endpoints.genesisHint'),
 			reset: k('settingsModals.endpoints.resetToDefaults'),
 			resetTitle: k('settingsModals.endpoints.resetTitle'),
 			resetBody: k('settingsModals.endpoints.resetBody'),
@@ -802,15 +687,12 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			legendCaches: k('settings.storage.legendCaches'),
 			legendSessions: k('settings.storage.legendSessions'),
 			itemTransactions: k('settings.storage.itemTransactions'),
-			itemContacts: k('settings.storage.itemContacts'),
 			itemCustom: k('settings.storage.itemCustom'),
-			itemBrowsing: k('settings.storage.itemBrowsing'),
 			itemBalances: k('settings.storage.itemBalances'),
 			itemRates: k('settings.storage.itemRates'),
 			itemScan: k('settings.storage.itemScan'),
 			itemDapps: k('settings.storage.itemDapps'),
 			records: k('settings.storage.records'),
-			contactsCount: k('settings.storage.contactsCount'),
 			itemsCount: k('settings.storage.itemsCount'),
 			sitesCount: k('settings.storage.sitesCount'),
 			clear: k('settings.storage.clear'),
@@ -1039,14 +921,6 @@ export function resolveWalletFlowMessages(locale: Locale): WalletFlowMessages {
 }
 
 /**
- * The send picker's "N members" under a group (set-16): the address book's
- * own plural key, picked by count where the picker draws.
- */
-export function resolveMemberCountCopy(locale: Locale): PluralCopy {
-	return pluralCopy(locale, 'contacts.memberCount');
-}
-
-/**
  * A plural key as the forms `locale` has — the core's categories for it, the
  * same set `resolveFlowMessages` ships — for a screen that knows the count
  * only when it draws (`pluralForm`).
@@ -1067,7 +941,6 @@ export function rawResolve(locale: Locale, key: string): string {
 	return engine.t(key);
 }
 
-/** The serializable strings the Explore screens render (spec 022 §5). */
 /**
  * The request window's copy (spec 027). These keys were written for the in-app
  * browser's connect sheet and say the right thing wherever a request arrives
@@ -1096,15 +969,7 @@ export function resolveRequestMessages(locale: Locale): RequestMessages {
 		createWallet: k('onboarding.welcome.createWallet'),
 		haveWallet: k('onboarding.welcome.alreadyHaveWallet'),
 		signInTitle: k('connect.browser.signInTitle'),
-		multisigNoMessagesTitle: k('connect.browser.multisigNoMessagesTitle'),
-		multisigNoMessagesBody: k('connect.browser.multisigNoMessagesBody'),
-		multisigConnectNote: k('connect.browser.multisigConnectNote'),
-		parentSafeTitle: k('componentsUi.signing.selfCallBlockedTitle'),
-		parentSafeBlocked: k('componentsUi.signing.parentSafeBlocked'),
-		parentSafeUnchecked: k('componentsUi.signing.parentSafeUnchecked'),
-		multisigSelfCallBlocked: k('componentsUi.signing.multisigSelfCallBlocked'),
 		spaceMoved: k('connect.browser.spaceMoved'),
-		gotIt: k('common.gotIt'),
 		addNetwork: {
 			title: k('settingsModals.addNetwork.modalTitle'),
 			lead: k('connect.browser.addLead'),
@@ -1247,12 +1112,6 @@ export function resolveAgentMessages(locale: Locale): AgentMessages {
 			show: action('show'),
 			switch_account: action('switchAccount'),
 			set_preference: action('setPreference'),
-			save_contact: action('saveContact'),
-			delete_contact: action('deleteContact'),
-			save_group: action('saveGroup'),
-			delete_group: action('deleteGroup'),
-			set_group_members: action('setGroupMembers'),
-			set_contact_groups: action('setContactGroups'),
 			remove_wallet: action('removeWallet'),
 			sign_out: action('signOut'),
 			erase_device: action('eraseDevice'),
@@ -1267,7 +1126,6 @@ export function resolveAgentMessages(locale: Locale): AgentMessages {
 			set_balance_privacy: action('setBalancePrivacy'),
 			set_network_space: action('setNetworkSpace'),
 			refresh_balances: action('refreshBalances'),
-			set_contact_favorite: action('setContactFavorite'),
 			add_network: action('addNetwork'),
 			set_network_endpoint: action('setNetworkEndpoint'),
 			set_only_my_node: action('setOnlyMyNode'),
@@ -1305,71 +1163,6 @@ export function resolveExtensionMessages(locale: Locale): ExtensionMessages {
 		openInPanelTitle: k('connect.ext.openInPanelTitle'),
 		openInPanelBody: k('connect.ext.openInPanelBody'),
 		goToPanel: k('connect.ext.goToPanel')
-	};
-}
-
-export function resolveExploreMessages(locale: Locale): ExploreMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	return {
-		title: k('explore.title'),
-		searchPlaceholder: k('explore.searchPlaceholder'),
-		scan: k('explore.scan'),
-		startTitle: k('explore.startTitle'),
-		startHint: k('explore.startHint'),
-		startCta: k('explore.startCta'),
-		favorites: k('explore.favorites'),
-		recent: k('explore.recent'),
-		edit: k('explore.edit'),
-		done: k('explore.done'),
-		add: k('explore.add'),
-		clear: k('explore.clear'),
-		manageGroups: k('explore.manageGroups'),
-		rename: k('explore.rename'),
-		hide: k('explore.hide'),
-		show: k('explore.show'),
-		delete: k('explore.delete'),
-		openInNewTab: k('explore.openInNewTab'),
-		removeFromFavorites: k('explore.removeFromFavorites'),
-		siteCount: pluralCopy(locale, 'explore.siteCount'),
-		tabs: k('explore.tabs'),
-		newTab: k('explore.newTab'),
-		startPage: k('explore.startPage'),
-		closeAllTabs: k('explore.closeAllTabs'),
-		closeTab: k('explore.closeTab'),
-		openTabs: pluralCopy(locale, 'explore.openTabs'),
-		addToFavorites: k('explore.addToFavorites'),
-		addedToFavorites: k('explore.addedToFavorites'),
-		share: k('explore.share'),
-		copyLink: k('explore.copyLink'),
-		refresh: k('explore.refresh'),
-		openInSystemBrowser: k('explore.openInSystemBrowser'),
-		disconnect: k('explore.disconnect'),
-		closePage: k('explore.closePage'),
-		secureSite: k('explore.secureSite'),
-		localSite: k('explore.localSite'),
-		a11yLocal: k('connect.browser.a11yLocal'),
-		a11yInsecure: k('connect.browser.a11yInsecure'),
-		connectedTag: k('explore.connectedTag'),
-		connectionTitle: k('explore.connectionTitle'),
-		switchAccount: k('explore.switchAccount'),
-		network: k('explore.network'),
-		connectionExplainer: k('explore.connectionExplainer'),
-		autoRequestHint: k('explore.autoRequestHint'),
-		back: k('explore.back'),
-		forward: k('explore.forward'),
-		reload: k('explore.reload'),
-		siteMenu: k('explore.siteMenu'),
-		account: k('explore.account'),
-		addressBar: k('explore.addressBar'),
-		close: k('explore.close'),
-		nav: {
-			wallet: k('componentsUi.mainNav.wallet'),
-			contacts: k('componentsUi.mainNav.contacts'),
-			explore: k('componentsUi.mainNav.explore'),
-			settings: k('componentsUi.mainNav.settings')
-		},
-		closeLabel: k('componentsUi.signing.close')
 	};
 }
 
@@ -1766,41 +1559,4 @@ export function resolveSignThisMessages(locale: Locale): SignThisMessages {
 	return Object.fromEntries(
 		SIGNTHIS_KEYS.map((key) => [key, t(locale, `componentsUi.signing.signthis.${key}`)])
 	) as SignThisMessages;
-}
-
-/** The multisig screens' copy: every leaf of `home.multisig`, by the shape's keys. */
-export function resolveMultisigMessages(locale: Locale): MultisigMessages {
-	activate(locale);
-	// A leaf shaped `{ locale, forms }` in the shape is a plural key: it ships
-	// as this locale's forms, picked at render by count (`pluralForm`).
-	const walk = (node: Record<string, unknown>, prefix: string): Record<string, unknown> =>
-		Object.fromEntries(
-			Object.entries(node).map(([key, value]) => [
-				key,
-				typeof value === 'string'
-					? t(locale, `${prefix}.${key}`)
-					: 'forms' in (value as Record<string, unknown>)
-						? pluralCopy(locale, `${prefix}.${key}`)
-						: walk(value as Record<string, unknown>, `${prefix}.${key}`)
-			])
-		);
-	const words = walk(
-		MULTISIG_SHAPE as unknown as Record<string, unknown>,
-		'home.multisig'
-	) as unknown as MultisigMessages;
-	// A member who approves on a trusted signing page sees the apps' hand-off card.
-	return {
-		...words,
-		handoff: resolveHandoffMessages(locale),
-		signthis: resolveSignThisMessages(locale),
-		// r18-8 (§28, §32): a test build's refusal, in its own words.
-		testBuild: { productionWriteRefused: t(locale, 'common.testBuild.productionWriteRefused') },
-		// R22 / r21-1: the held confirm's words and an expired execution's.
-		signing: {
-			holdToConfirm: t(locale, 'componentsUi.signing.holdToConfirm'),
-			confirmAgain: t(locale, 'componentsUi.signing.confirmAgain'),
-			notSent: t(locale, 'componentsTx.receipt.statusNotSent'),
-			expired: t(locale, 'componentsUi.signing.expired')
-		}
-	};
 }

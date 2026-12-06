@@ -156,8 +156,10 @@ describe('Settings → Community', () => {
 		// The report opens a sheet here — a chevron, not the external mark the
 		// Community rows above it wear.
 		expect(sections.at(-1)?.rows[1].trailing).toBe('chevron');
-		// And nowhere else: the first block is Contacts alone.
-		expect(sections[0].rows.map((row) => row.id)).toEqual(['contacts']);
+		// No address book row (spec 111).
+		expect(sections.flatMap((section) => section.rows).map((row) => row.id)).not.toContain(
+			'contacts'
+		);
 	});
 
 	it.each(['en', 'zh', 'de', 'es-MX'] as const)('titles the group in %s', (locale) => {
@@ -324,7 +326,9 @@ describe('canon numbers (pinned against the PNGs)', () => {
 		expect(st1.storage.amount).toBe('2.4');
 		expect(st1.storage.unit).toBe('MB');
 		expect(st1.storage.summary).toContain('216');
-		expect(st1.storage.groups.map((g) => g.items.length)).toEqual([4, 3, 1]);
+		// The web's user data: history and custom items (no address book, no
+		// browser history — spec 111).
+		expect(st1.storage.groups.map((g) => g.items.length)).toEqual([2, 3, 1]);
 		// Only the cache group offers a clear-them-all action.
 		expect(st1.storage.groups.map((g) => g.action !== undefined)).toEqual([false, true, false]);
 		// User data and connections clear destructively; caches do not.

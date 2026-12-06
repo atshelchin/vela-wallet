@@ -1141,7 +1141,7 @@ test.describe('a request’s life in the extension (spec 082)', () => {
 					if (!link) throw new Error('no ' + label + ' in the panel');
 					link.click();
 				};
-				for (const label of ['Settings', 'Wallet', 'Contacts', 'Wallet', 'Settings', 'Contacts', 'Wallet']) {
+				for (const label of ['Settings', 'Wallet', 'Settings', 'Wallet', 'Settings', 'Wallet']) {
 					nav(label);
 					await new Promise((r) => setTimeout(r, 2000));
 				}
@@ -1480,7 +1480,7 @@ test.describe('a request’s life in the extension (spec 082)', () => {
 			return { over: root.scrollWidth - edge, cut: cut.slice(0, 8), path: location.pathname };
 		})()`;
 		try {
-			for (const tab of ['Wallet', 'Contacts', 'Settings']) {
+			for (const tab of ['Wallet', 'Settings']) {
 				await size(360);
 				await run(`(async () => {
 					const link = [...document.querySelectorAll('a, button')].find(

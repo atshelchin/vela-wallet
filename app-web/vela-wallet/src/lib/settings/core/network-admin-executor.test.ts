@@ -65,8 +65,7 @@ describe('read_store', () => {
 		kv.set('vela.networkConfig', JSON.stringify([{ chainId: 1, rpcURL: 'https://rpc.example' }]));
 		kv.set('vela.rpcProviders', JSON.stringify({ alchemy: 'key-a' }));
 		endpointsStore.record = {
-			passkeyIndexURL: 'https://idx.example',
-			genesisServiceURL: 'http://127.0.0.1:8788'
+			passkeyIndexURL: 'https://idx.example'
 		};
 
 		const result = await executeNetworkAdminOperation(effect({ type: 'read_store' }));
@@ -97,10 +96,10 @@ describe('read_store', () => {
 			passkey_index_url: 'https://idx.example',
 			bundler_service_url: null,
 			fiat_rates_url: null,
-			genesis_service_url: 'http://127.0.0.1:8788'
+			genesis_service_url: null
 		});
-		// The web keeps multisig accounts: their service is one of its endpoints.
-		expect(result.multisig_service).toBe(true);
+		// No multisig accounts here (spec 111): their service is no endpoint.
+		expect(result.multisig_service).toBe(false);
 	});
 
 	// set-2: `[null]`, a record with no chain, a chain id serde cannot read as
@@ -195,8 +194,7 @@ describe('writes', () => {
 			ethereumDataURL: 'https://data.example',
 			passkeyIndexURL: 'https://idx.example',
 			bundlerServiceURL: 'https://relay.example',
-			fiatRatesURL: 'https://fx.example',
-			genesisServiceURL: 'http://127.0.0.1:8788'
+			fiatRatesURL: 'https://fx.example'
 		});
 	});
 });

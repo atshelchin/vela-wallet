@@ -28,13 +28,6 @@
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { replaceUrl } from '#lib/ui/history.ts';
-	import {
-		forgetKeptLink,
-		isMultisigLink,
-		keepLink,
-		linkWaiting
-	} from '#lib/multisig/core/kept-link.ts';
-	import { loadCore } from '#lib/core/client.ts';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 	import BrandMark from '#lib/ui/BrandMark.svelte';
@@ -71,14 +64,9 @@
 	import type { PromptKind } from '#lib/onboarding/generated/PromptKind.ts';
 	import { track, type AnalyticsEventProps } from '#lib/analytics/index.ts';
 	import { analyticsMethod } from '#lib/analytics/methods.ts';
-	import { carriedLinkHash } from '#lib/multisig/core/kept-link.ts';
 
 	let { data }: PageProps = $props();
 
-	/** r5reg: a multisig link opened here (or sent here) is kept for the wallet. */
-	let waitingLink = $state(false);
-	/** r10: the multisig link opened here does not read. */
-	let brokenLink = $state(false);
 	const m = $derived(data.messages);
 	const locale = $derived(data.locale);
 
@@ -212,8 +200,7 @@
 		session.accountEstablished(mode);
 		// Signing in ends where the wallet is, not back on the page that
 		// started it — the same landing all three native clients make.
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved wallet, with the link's hash
-		await goto(walletHref + carriedLinkHash(location.hash), { replace: true });
+		await goto(walletHref, { replace: true });
 	}
 
 	/**
@@ -282,43 +269,17 @@
 	});
 
 	onMount(() => {
-		// r4b-9, r4b-17: a multisig link opened here (`/en#msa=…`), or sent here
-		// by a wallet with no account yet, is kept and opened in the wallet —
-		// after creating or signing in, or at once for someone signed in.
-		keepLink(location.hash);
-		waitingLink = linkWaiting();
 		// ob-6: a signed-in person who opens `/`, `/en` or presses Back into
 		// Welcome is taken to the wallet. `app.html` already hid this page
 		// before paint on the same rule; the attribute goes once we have left.
 		if (welcomeBelongsInWallet()) {
-			// r4b-17: a multisig link opened here (`/en#msa=…`) goes on to the wallet.
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved wallet, with the link's hash
-			void goto(walletHref + carriedLinkHash(location.hash), { replace: true }).finally(() => {
+			void goto(walletHref, { replace: true }).finally(() => {
 				delete document.documentElement.dataset.intro;
 			});
 			return () => {
 				login?.dispose();
 				login = null;
 			};
-		}
-		// r10: a link opened here is read by the core's codec before Welcome says
-		// it waits — a damaged invite is said as damaged and not kept. The core
-		// is fetched only for a page opened with a multisig link (Welcome alone
-		// loads no wasm, `budgets.e2e.ts`).
-		const opened = location.hash;
-		if (isMultisigLink(opened)) {
-			void (async () => {
-				try {
-					await loadCore();
-					const { linkBroken } = await import('#lib/multisig/core/link.ts');
-					if (!linkBroken(opened)) return;
-					forgetKeptLink(opened);
-					waitingLink = linkWaiting();
-					brokenLink = true;
-				} catch {
-					// No core here: the wallet's own codec says it once it opens.
-				}
-			})();
 		}
 		if (shouldShowIntro()) intro = true;
 		// Sent here to sign in (`/import`, vis-22): the way-in sheet, past the intro.
@@ -389,13 +350,6 @@
 				<div class="hero">
 					<h1 class="headline" class:long={m.heroTitleFit === 'long'}>{m.heroTitle}</h1>
 					<p class="sub">{m.heroSubtitle}</p>
-					{#if brokenLink}
-						<!-- r10: a link that does not read is said as that, never as waiting. -->
-						<p class="sub" role="alert" data-testid="welcome-link-broken">{m.linkBroken}</p>
-					{:else if waitingLink}
-						<!-- r5reg: a multisig link opened here waits for the wallet being made. -->
-						<p class="sub" role="status" data-testid="welcome-link-waiting">{m.linkWaiting}</p>
-					{/if}
 				</div>
 			</div>
 
@@ -478,13 +432,7 @@
 
 <!-- Spec 102 R3: a sign-in the core sends to the signing page — the hand-off
      card, under the ceremony's own title. -->
-<PageHandoffSheet
-	m={data.handoff}
-	{locale}
-	wide={false}
-	closeLabel={strings('common.cancel')}
-	kind="ceremony"
-/>
+<PageHandoffSheet m={data.handoff} {locale} closeLabel={strings('common.cancel')} kind="ceremony" />
 
 <!-- Spec 110 step 3: a getvela.app ceremony on SignThis — its line and its button. -->
 <SignThisCeremonySheet m={data.signthis} closeLabel={strings('common.cancel')} />

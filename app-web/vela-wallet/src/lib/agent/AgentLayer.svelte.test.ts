@@ -15,7 +15,6 @@ vi.mock('#lib/intents/index.svelte.ts', () => ({
 	world: () => ({})
 }));
 vi.mock('#lib/core/client', () => ({ intentApprovalDetailIn: () => 'null' }));
-vi.mock('#lib/contacts/core/contacts-book.svelte.ts', () => ({ contactsBook: { view: null } }));
 vi.mock('#lib/settings/core/network-admin.svelte.ts', () => ({
 	networkAdmin: { view: { networks: [], wizard: { chain_info: null } } }
 }));

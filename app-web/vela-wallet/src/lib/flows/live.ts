@@ -71,11 +71,6 @@ import { addressLines } from './fixtures';
 import { MASK } from '#lib/wallet/fixtures.ts';
 import { liveBatchImport, type BatchLiveInputs } from './live-batch';
 import {
-	liveContactPick,
-	unreadContactPick,
-	type ContactPickLiveInputs
-} from './live-contact-pick';
-import {
 	liveFeeTokenPick,
 	liveNetworkPill,
 	liveSendConfirm,
@@ -120,14 +115,6 @@ export interface FlowsLiveInputs {
 	send?: SendLiveInputs;
 	/** The batch importer, while its sheet is open (spec 026 US3). */
 	batch?: BatchLiveInputs;
-	/**
-	 * The address book, for the recipient picker (spec 028 US5). Present while
-	 * a send is open and the book has been read; absent, the live picker lists
-	 * nobody — never the gallery's people, whose addresses a tap would send
-	 * real money to (`unreadContactPick`). The gallery never comes through
-	 * here.
-	 */
-	contactPick?: ContactPickLiveInputs;
 	/**
 	 * The `manage_tokens` core's view while the add-token sheet is open (spec
 	 * 028 US4), with the flat flow corpus beside it — the same shape `batch`
@@ -982,17 +969,6 @@ export function withLiveFlow(model: FlowScreenModel, inputs: FlowsLiveInputs): F
 			sheet: { kind: 'token-detail', model: liveTokenDetail(model.sheet.model, inputs) }
 		};
 	}
-	if (model.sheet?.kind === 'contact-pick') {
-		next = {
-			...next,
-			sheet: {
-				kind: 'contact-pick',
-				model: inputs.contactPick
-					? liveContactPick(model.sheet.model, inputs.contactPick)
-					: unreadContactPick(model.sheet.model)
-			}
-		};
-	}
 	if (inputs.addToken && model.sheet?.kind === 'add-token') {
 		next = {
 			...next,
@@ -1088,16 +1064,6 @@ function withLiveDesktopBody(model: DesktopFlowModel, inputs: FlowsLiveInputs): 
 						body: { kind: 'batch-import', model: liveBatchImport(model.body.model, inputs.batch) }
 					}
 				: model;
-		case 'contact-pick':
-			return {
-				...model,
-				body: {
-					kind: 'contact-pick',
-					model: inputs.contactPick
-						? liveContactPick(model.body.model, inputs.contactPick)
-						: unreadContactPick(model.body.model)
-				}
-			};
 		default:
 			return model;
 	}

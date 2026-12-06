@@ -16,7 +16,6 @@
 	import AddToken from './screens/AddToken.svelte';
 	import Assets from './screens/Assets.svelte';
 	import BatchImport from './screens/BatchImport.svelte';
-	import ContactPick from './screens/ContactPick.svelte';
 	import FeeTokenPick from './screens/FeeTokenPick.svelte';
 	import History from './screens/History.svelte';
 	import ReceiveList from './screens/ReceiveList.svelte';
@@ -65,11 +64,6 @@
 		selectAll(): void;
 		pickCta(): void;
 		/**
-		 * The recipient picker's two answers (spec 028 US5): one person from
-		 * the book, or a whole group as split-mode recipients. Indices into the
-		 * live `ContactPickModel`'s lists.
-		 */
-		/**
 		 * The fee row's ⟳ and the folded speed control (spec 068). All three
 		 * are the session's: a refresh is a fresh measurement on the SAME
 		 * quote session, and a tier pick re-prices this one send without
@@ -79,24 +73,13 @@
 		toggleSpeed?(): void;
 		pickSpeed?(id: string): void;
 		/**
-		 * One person from the book, by ADDRESS (issue 467): the book re-sorts
-		 * while names resolve, and a place in the list can be somebody else
-		 * by the time the tap lands.
-		 */
-		pickContact?(address: string): void;
-		pickGroup?(index: number): void;
-		/**
-		 * The split rows (spec 028 Phase 10): a row typed into, the book opened
-		 * for one row — or for the split as a whole when `index` is null, where
-		 * the core puts the pick in the first empty row or a new one — and the
+		 * The split rows (spec 028 Phase 10): a row typed into, and the
 		 * picker's class chips.
 		 */
 		recipientRowChanged?(index: number, patch: { address?: string; amount?: string }): void;
-		pickContactFor?(index: number | null): void;
 		/**
 		 * The scanner, for one split row (issue 471): the code it reads lands
-		 * in THAT row — the core's `open_scanner { target }`, as the book's
-		 * per-row pick is `open_contact_picker { target }`.
+		 * in THAT row — the core's `open_scanner { target }`.
 		 */
 		scanFor?(index: number): void;
 		filterClass?(id: string): void;
@@ -308,7 +291,6 @@
 		<FlowScreen header={base.model.header} {onback}>
 			<SendForm
 				model={base.model}
-				onpickRecipient={() => go('contact-pick')}
 				onscan={() => go('scan')}
 				onfee={() => go('fee-token')}
 				onfeerefresh={send?.refreshFee ? () => send.refreshFee?.() : undefined}
@@ -318,19 +300,11 @@
 				onmax={send ? () => send.max() : undefined}
 				onchangeToken={send ? () => send.changeToken() : undefined}
 				onrecipientAction={(id) => {
-					// The split form's three pills (Phase 10): a blank row, the book
-					// into the split, the importer sheet. Live, the first two are the
-					// session's; the gallery keeps the drawn navigation.
+					// The split form's two pills (Phase 10): a blank row, the
+					// importer sheet. Live, the first is the session's; the gallery
+					// keeps the drawn navigation.
 					if (id === 'add' && send) send.addRecipient();
-					else if (id === 'contacts' && send?.pickContactFor) send.pickContactFor(null);
-					else
-						go(
-							id === 'import'
-								? 'batch-import'
-								: id === 'contacts'
-									? 'contact-pick'
-									: 'add-recipient'
-						);
+					else go(id === 'import' ? 'batch-import' : 'add-recipient');
 				}}
 				oncontinue={() => (send ? send.advance() : go('send-confirm'))}
 				onaddRecipient={send ? () => send.addRecipient() : undefined}
@@ -338,7 +312,6 @@
 				onrecipientRow={send?.recipientRowChanged
 					? (i, patch) => send.recipientRowChanged?.(i, patch)
 					: undefined}
-				onpickRecipientRow={send?.pickContactFor ? (i) => send.pickContactFor?.(i) : undefined}
 				onscanRecipientRow={send?.scanFor ? (i) => send.scanFor?.(i) : undefined}
 				onamount={send ? (value) => send.amountChanged(value) : undefined}
 				onrecipient={send ? (value) => send.recipientChanged(value) : undefined}
@@ -431,19 +404,6 @@
 					onpick={addToken?.pick ? (id) => addToken.pick?.(id) : undefined}
 					oncustomrpc={addToken?.customRpc ? (value) => addToken.customRpc?.(value) : undefined}
 					onrecheck={addToken?.recheck ? () => addToken.recheck?.() : undefined}
-				/>
-			</BottomSheet>
-		{:else if sheet.kind === 'contact-pick'}
-			<BottomSheet
-				title={sheet.model.title}
-				closeLabel={sheet.model.closeLabel}
-				height="tall"
-				onclose={closeSheet}
-			>
-				<ContactPick
-					model={sheet.model}
-					onselect={send?.pickContact ? (address) => send.pickContact?.(address) : undefined}
-					ongroup={send?.pickGroup ? (i) => send.pickGroup?.(i) : undefined}
 				/>
 			</BottomSheet>
 		{:else if sheet.kind === 'fee-token'}

@@ -212,9 +212,9 @@ test('erasing leaves nothing of this wallet in the browser (SC-407)', async ({ p
 		localStorage.setItem('vela.somethingNobodyHasWrittenYet', 'x');
 		localStorage.setItem('vela.pendingUploads', '[{"unconfirmed":true}]');
 	});
-	await seedKv(page, 'vela.contacts');
+	await seedKv(page, 'vela.transactionHistory');
 	expect(await velaKeys(page)).toContain('vela.accounts');
-	expect(await kvKeys(page)).toContain('vela.contacts');
+	expect(await kvKeys(page)).toContain('vela.transactionHistory');
 
 	// An erase that finds a key still there after its sweep stays on the sheet
 	// and says "try again" — and this test then only timed out waiting to
@@ -275,7 +275,7 @@ test('cancelling an erase changes nothing at all', async ({ page }) => {
 
 test('an erase another tab holds back says so, and finishes once it lets go', async ({ page }) => {
 	await openSettings(page);
-	await seedKv(page, 'vela.contacts');
+	await seedKv(page, 'vela.transactionHistory');
 	// A connection to the database that ignores the delete's `versionchange`
 	// and stays open — what an older tab, or a page script, can hold.
 	await page.evaluate(

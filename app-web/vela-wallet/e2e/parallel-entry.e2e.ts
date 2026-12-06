@@ -10,7 +10,7 @@
  *      a real hazard, not a tidiness question.
  */
 import { expect, test } from '@playwright/test';
-import { denyOffOrigin, readKv } from './stub-chain';
+import { denyOffOrigin } from './stub-chain';
 import { chunksCarrying, collectScripts, en, seedSignedIn } from './live-helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -49,10 +49,6 @@ test('entering swaps in the fixture wallet and marks it; leaving gives the real 
 	const swapped = await page.evaluate(() => localStorage.getItem('vela.accounts'));
 	expect(swapped).not.toBe(realWallet);
 	expect(JSON.parse(swapped!)).toHaveLength(4);
-	// The fixture contact is seeded into the book the core reads.
-	const contacts = await readKv(page, 'vela.contacts');
-	expect(contacts).toContain('Alice Chen');
-
 	// The badge is a door back out.
 	await page.getByTestId('parallel-space-badge').click();
 	await expect(page).toHaveURL(/\/en\/parallel$/);
@@ -61,7 +57,6 @@ test('entering swaps in the fixture wallet and marks it; leaving gives the real 
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 	await expect(page.getByTestId('parallel-space-badge')).toHaveCount(0);
 	expect(await page.evaluate(() => localStorage.getItem('vela.accounts'))).toBe(realWallet);
-	expect(await readKv(page, 'vela.contacts')).not.toContain('Alice Chen');
 });
 
 test('the space survives a reload, and the multi-key golden Safe is one of its wallets', async ({

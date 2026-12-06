@@ -608,8 +608,6 @@ export function buildDesktopState(
 			header: header(m, identicon),
 			nav: [
 				{ id: 'wallet', label: m.nav.wallet, selected: true },
-				{ id: 'contacts', label: m.nav.contacts, selected: false },
-				{ id: 'explore', label: m.nav.explore, selected: false },
 				{ id: 'settings', label: m.nav.settings, selected: false }
 			],
 			networksTitle: m.sidebar.networks,

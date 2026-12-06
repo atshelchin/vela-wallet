@@ -5,8 +5,6 @@ import {
 	resolveSettingsMessages,
 	resolveSigningMessages,
 	resolveWalletFlowMessages,
-	resolveMultisigMessages,
-	resolveMemberCountCopy,
 	resolveWalletMessages
 } from '#lib/i18n/engine.server.ts';
 import { pickRescueMessages } from '#lib/settings/live.ts';
@@ -58,10 +56,6 @@ export const load: PageServerLoad = ({ params }) => {
 		DESKTOP_FLOW_STATES.map((id) => [id, buildDesktopFlowState(id, flowMessages, identiconSvgFor)])
 	);
 
-	// No explore data here (spec 022 founder call): 探索 is the in-app dApp
-	// browser, and this client IS a browser tab — it cannot host one. The
-	// vocabulary still ships for the gallery, which is the design source the
-	// three native clients are reviewed against.
 	return {
 		walletMessages: messages,
 		home: { ...home, header: EMPTY_HEADER },
@@ -72,8 +66,6 @@ export const load: PageServerLoad = ({ params }) => {
 		// were built with (spec 026), so a live screen and its drawn twin can
 		// never disagree about a label.
 		flowMessages,
-		// The send picker's group line, in the locale's plural (set-16).
-		memberCount: resolveMemberCountCopy(locale),
 		// The signing sheet's copy (spec 026): the same manifest the gallery
 		// boards are built from, so a live sheet and its drawn twin cannot
 		// disagree about a word.
@@ -86,7 +78,6 @@ export const load: PageServerLoad = ({ params }) => {
 		// The account switcher behind the header's name (founder call,
 		// 2026-09-05) is the settings sheet, so it speaks that corpus too.
 		accountsMessages: settingsMessages.accounts,
-		multisigMessages: resolveMultisigMessages(locale),
 		// Spec 077 FR-001: in the extension's side panel this page answers dApp
 		// requests over the wallet, so it carries the consent card's words. They
 		// are the in-app browser's connect copy (spec 022) — one corpus, which is

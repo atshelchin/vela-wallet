@@ -26,7 +26,6 @@ import { networkId } from '#lib/services/networks.ts';
 import { session } from '#lib/session/core/session.svelte.ts';
 import { balance } from '#lib/wallet/core/balance.svelte.ts';
 import { txTrackerView } from '#lib/wallet/core/tracker-resident.ts';
-import { shownAddress } from '#lib/multisig/core/shown.ts';
 
 export type Draft = { chain_id: number; token: string | null; to: string; amount: string };
 export type BatchDraft = {
@@ -271,10 +270,10 @@ class Transfers {
 		// "Not held" is only true of balances that have been read: right after
 		// the page opens, or an account switch, they may not have been yet —
 		// and the view may still be the previous account's. Only the shown
-		// account's own (a multisig, if one is), settled, is read.
+		// account's own, settled, is read.
 		const loaded = await until(() => {
 			if (stopped()) return 'stopped';
-			const account = shownAddress(session.view.address);
+			const account = session.view.address;
 			return account !== '' &&
 				balance.settledFor(account) &&
 				same(balance.view.address ?? '', account)
@@ -529,7 +528,7 @@ class Transfers {
 			}
 			// Only what moved: a read that changes nothing writes nothing (the
 			// world is read from templates too, where a write is refused).
-			const fields = ['state', 'user_op_hash', 'tx_hash', 'reason', 'safe_tx_hash'] as const;
+			const fields = ['state', 'user_op_hash', 'tx_hash', 'reason'] as const;
 			for (const field of fields) {
 				if (operation[field] !== next.operation[field])
 					(operation as Record<string, unknown>)[field] = next.operation[field];
@@ -545,7 +544,7 @@ class Transfers {
 			(operation) => operation.session === sessionId && !FINAL.includes(operation.state)
 		);
 		if (existing) return existing;
-		const account = shownAddress(session.view.address);
+		const account = session.view.address;
 		const created: Tracked = {
 			id: `transfer-${this.#next++}`,
 			// The account in front as it comes on its review: whose it is.
@@ -566,7 +565,7 @@ class Transfers {
 	}
 
 	#plain(operation: Tracked): IntentOperation {
-		const { id, state, chain_id, user_op_hash, tx_hash, reason, safe_tx_hash, account } = operation;
+		const { id, state, chain_id, user_op_hash, tx_hash, reason, account } = operation;
 		return {
 			id,
 			state,
@@ -574,8 +573,6 @@ class Transfers {
 			user_op_hash,
 			tx_hash,
 			reason,
-			// A multisig's proposal; absent for a Vela account's transfer.
-			...(safe_tx_hash ? { safe_tx_hash } : {}),
 			...(account ? { account } : {})
 		};
 	}

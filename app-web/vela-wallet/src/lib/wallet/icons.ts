@@ -22,7 +22,7 @@ export type IconDef =
 	| { style: 'fill'; paths: string[] }
 	| { style: 'mixed'; elements: MixedElement[] };
 
-export type NavIconId = 'wallet' | 'contacts' | 'explore' | 'settings';
+export type NavIconId = 'wallet' | 'settings';
 
 export const NAV_ICONS: Record<NavIconId, { outline: IconDef; solid: IconDef }> = {
 	wallet: {
@@ -43,49 +43,6 @@ export const NAV_ICONS: Record<NavIconId, { outline: IconDef; solid: IconDef }> 
 					tag: 'path',
 					mode: 'fill',
 					d: 'M18 3a1 1 0 0 1 1 1v3h1a1 1 0 0 1 1 1v3h-4a2 2 0 0 0 0 4h4v4a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13z'
-				}
-			]
-		}
-	},
-	contacts: {
-		outline: {
-			style: 'stroke',
-			elements: [
-				{ tag: 'path', d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' },
-				{ tag: 'path', d: 'M16 3.128a4 4 0 0 1 0 7.744' },
-				{ tag: 'path', d: 'M22 21v-2a4 4 0 0 0-3-3.87' },
-				{ tag: 'circle', cx: '9', cy: '7', r: '4' }
-			]
-		},
-		solid: {
-			style: 'mixed',
-			elements: [
-				{ tag: 'path', mode: 'fill', d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2z' },
-				{ tag: 'circle', mode: 'fill', cx: '9', cy: '7', r: '4' },
-				{ tag: 'path', mode: 'stroke', d: 'M16 3.128a4 4 0 0 1 0 7.744' },
-				{ tag: 'path', mode: 'stroke', d: 'M22 21v-2a4 4 0 0 0-3-3.87' }
-			]
-		}
-	},
-	explore: {
-		outline: {
-			style: 'stroke',
-			elements: [
-				{ tag: 'circle', cx: '12', cy: '12', r: '10' },
-				{
-					tag: 'path',
-					d: 'm16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z'
-				}
-			]
-		},
-		solid: {
-			style: 'mixed',
-			elements: [
-				{
-					tag: 'path',
-					mode: 'fill',
-					fillRule: 'evenodd',
-					d: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM16.24 7.76l-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z'
 				}
 			]
 		}

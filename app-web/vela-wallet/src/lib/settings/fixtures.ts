@@ -218,17 +218,6 @@ export function chainMeta(m: SettingsMessages, chainId: number): string {
 function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionModel[] {
 	return [
 		{
-			rows: [
-				{
-					id: 'contacts',
-					icon: 'users-round',
-					title: m.contacts,
-					subtitle: m.account.contactsSubtitle,
-					trailing: 'chevron'
-				}
-			]
-		},
-		{
 			label: m.sections.appearance,
 			appearanceControls: true,
 			rows: [
@@ -591,23 +580,9 @@ function storage(m: SettingsMessages): StorageModel {
 						destructive: true
 					},
 					{
-						id: 'contacts',
-						label: m.storage.itemContacts,
-						meta: `${fill(m.storage.contactsCount, { count: 18 })} · 42 KB`,
-						action: m.storage.clear,
-						destructive: true
-					},
-					{
 						id: 'custom',
 						label: m.storage.itemCustom,
 						meta: `${fill(m.storage.itemsCount, { count: 5 })} · 12 KB`,
-						action: m.storage.clear,
-						destructive: true
-					},
-					{
-						id: 'browsing',
-						label: m.storage.itemBrowsing,
-						meta: `${fill(m.storage.records, { count: 31 })} · 58 KB`,
 						action: m.storage.clear,
 						destructive: true
 					}

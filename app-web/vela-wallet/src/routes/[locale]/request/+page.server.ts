@@ -1,6 +1,5 @@
 import { error } from '@sveltejs/kit';
 import {
-	resolveMultisigMessages,
 	resolveRequestMessages,
 	resolveSigningMessages,
 	resolveWalletMessages
@@ -26,11 +25,8 @@ export const load: PageServerLoad = ({ params }) => {
 		requestMessages: resolveRequestMessages(locale),
 		// The sheet is 026's, and so are its words.
 		signingMessages: resolveSigningMessages(locale),
-		// A request to a multisig opens its proposal here, and an outside
-		// member's wallet may be asked from here.
-		multisigMessages: resolveMultisigMessages(locale),
-		// Every artwork drawn here (the signer line, the consent card, a
-		// proposal's members) opens the identicon viewer.
+		// Every artwork drawn here (the signer line, the consent card) opens
+		// the identicon viewer.
 		identiconViewer: resolveWalletMessages(locale).identiconViewer
 	};
 };

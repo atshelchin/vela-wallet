@@ -61,13 +61,7 @@ describe('drift gate', () => {
 });
 
 describe('literal audit — product UI references tokens, never raw values', () => {
-	/**
-	 * BrandMark carries asset colors verbatim from the design SVGs. DemoPage is
-	 * the other kind of exception: it draws a STAND-IN WEB PAGE inside the
-	 * explore browser (spec 022), and a website's palette and type scale are
-	 * not ours to express in our tokens — the day it becomes a real WebView,
-	 * those values leave with it.
-	 */
+	/** BrandMark carries asset colors verbatim from the design SVGs. */
 	const LITERAL_WHITELIST = new Set([
 		'BrandMark.svelte',
 		'AppIcon.svelte',
@@ -77,7 +71,6 @@ describe('literal audit — product UI references tokens, never raw values', () 
 		// read the live tokens at save time; only the asset's fills are values.
 		'brand-mark.ts',
 		'share-image.ts',
-		'DemoPage.svelte',
 		'chains.ts',
 		// spec 026: the parallel-space badge is deliberately NOT product chrome.
 		// Its violet exists to look foreign — a design token would make a test
@@ -96,14 +89,11 @@ describe('literal audit — product UI references tokens, never raw values', () 
 
 	const sources = [
 		...collect(join(APP_ROOT, 'src/lib/ui')),
-		// spec 018 T018: the contacts feature layer is audited too.
-		...collect(join(APP_ROOT, 'src/lib/contacts')),
 		// spec 021: and the wallet-flow layer, on the same terms.
 		...collect(join(APP_ROOT, 'src/lib/flows')),
-		// spec 022: so are explore and signing. Their `fixtures.ts` is exempt for
-		// the same reason the wallet's is — a site's brand colour and a token's
-		// chain colour are CONTENT, and a design token cannot name them.
-		...collect(join(APP_ROOT, 'src/lib/explore')),
+		// spec 022: so is signing. Its `fixtures.ts` is exempt for the same
+		// reason the wallet's is — a site's brand colour and a token's chain
+		// colour are CONTENT, and a design token cannot name them.
 		...collect(join(APP_ROOT, 'src/lib/signing')),
 		// spec 024 T010: the live-wiring layers. `core` and `services` hold no
 		// visuals at all, which is exactly why they are audited — a colour

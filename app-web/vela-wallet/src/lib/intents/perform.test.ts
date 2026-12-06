@@ -60,12 +60,12 @@ describe('show', () => {
 	});
 
 	it('takes a page already open back to its top, without a new history step', async () => {
-		at('/en/contacts');
+		at('/en/wallet');
 		const present = vi.fn(() => null);
-		const detach = screenDesk.attach(['contacts'], present);
+		const detach = screenDesk.attach(['home'], present);
 		try {
-			expect(await show({ type: 'contacts' })).toBeNull();
-			expect(present).toHaveBeenCalledWith({ type: 'contacts' });
+			expect(await show({ type: 'home' })).toBeNull();
+			expect(present).toHaveBeenCalledWith({ type: 'home' });
 			expect(seams.goto).not.toHaveBeenCalled();
 		} finally {
 			detach();
@@ -74,8 +74,17 @@ describe('show', () => {
 
 	it('goes to the page when it is elsewhere, and waits for nothing it does not draw', async () => {
 		at('/en/settings');
-		expect(await show({ type: 'contacts' })).toBeNull();
-		expect(seams.goto).toHaveBeenCalledWith('/en/contacts');
+		expect(await show({ type: 'home' })).toBeNull();
+		expect(seams.goto).toHaveBeenCalledWith('/en/wallet');
+	});
+
+	it('has no address book to show (spec 111): said, and nowhere is gone to', async () => {
+		at('/en/settings');
+		expect(await show({ type: 'contacts' })).toBe('this wallet has no address book');
+		expect(await show({ type: 'contact', address: '0x' + 'b0'.repeat(20) })).toBe(
+			'this wallet has no address book'
+		);
+		expect(seams.goto).not.toHaveBeenCalled();
 	});
 });
 

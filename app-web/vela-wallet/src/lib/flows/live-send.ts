@@ -90,36 +90,6 @@ import { provenanceNote } from '#lib/services/token-provenance.ts';
 
 export interface SendLiveInputs {
 	send: SendView;
-	/**
-	 * A multisig's words (its own corpus, `home.multisig`): where a Vela
-	 * account's send shows its fee, a multisig's shows who must approve —
-	 * the member who executes pays the fee — and its confirm proposes.
-	 * Read only when the core says the send is a multisig's (`send.multisig`).
-	 */
-	multisig?: {
-		/** "Approvals" */
-		label: string;
-		/** "Needs {{m}} of {{n}} members" */
-		rule: string;
-		/** r4D-13: a multisig of one — "Needs its only member's approval", never "1 of 1 members". */
-		ruleSolo?: string;
-		/** "The network fee is paid by the executing member's account." */
-		feeNote: string;
-		/** "Propose and approve" */
-		confirm: string;
-		/**
-		 * The network's members now, as this wallet read them there (owners are
-		 * each network's; owner, 2026-10-29) — an undeployed network's are what
-		 * its genesis starts it with. `'reading'`: being read now, and no rule
-		 * is said yet (r4a-6: never the genesis's standing in for the chain's);
-		 * `null`: the chain could not be read, and the rule is the genesis's.
-		 */
-		membersOn?: (chainId: number) => { threshold: number; owners: number } | 'reading' | null;
-		/** r4D-10: the proposal's own words when its waiting list could not be read. */
-		mailboxDown?: string;
-		/** r4D-10: …and when this device is offline. */
-		offline?: string;
-	};
 	fee: FeeView;
 	m: WalletFlowMessages;
 	/** The review on screen is one the person's AI agent drafted (spec 103). */
@@ -152,7 +122,7 @@ export interface SendLiveInputs {
 	 * §28 (r18-8): the submit the confirm says failed was refused by this
 	 * test build's guard before it left (`SendSession.productionWriteRefused`)
 	 * — said with `common.testBuild.productionWriteRefused` in place of the
-	 * generic line, as the multisig and onboarding paths say it. Nothing else
+	 * generic line, as the onboarding path says it. Nothing else
 	 * changes: nothing was sent, and Try again stays.
 	 */
 	productionWriteRefused?: boolean;
@@ -302,8 +272,7 @@ export function liveNetworkPill(
 }
 
 /**
- * Ids for recipient rows the SHELL adds (a blank row, a row a contact is
- * picked into). The `s` marks the minter: the core seeds its own rows from a
+ * Ids for recipient rows the SHELL adds (a blank row). The `s` marks the minter: the core seeds its own rows from a
  * `rcpt_{n}` counter this module cannot see, and two counters sharing one
  * namespace would eventually hand two rows the same id — a duplicate key,
  * and a picker that fills both. Ids are opaque everywhere they are read.
@@ -556,21 +525,6 @@ export function formChainOf(
 }
 
 /**
- * "2 of 3 members approve" on the send's network: its members there now when
- * this wallet read them, else the multisig's own rule (its genesis's, what a
- * network it is not deployed on starts with).
- */
-function multisigRule(inputs: SendLiveInputs, send: SendView): string {
-	const own = send.multisig!;
-	const chain = formChainOf(send);
-	const there = chain === null ? null : (inputs.multisig?.membersOn?.(chain) ?? null);
-	if (there === 'reading') return '…';
-	const n = there?.owners ?? own.owners;
-	if (n === 1 && inputs.multisig!.ruleSolo) return inputs.multisig!.ruleSolo;
-	return fill(inputs.multisig!.rule, { m: there?.threshold ?? own.threshold, n });
-}
-
-/**
  * The fee's failure, as the send form and its confirm may draw it (PR 2
  * polish): only when it answered the form's own chain. Right after a token
  * switch the form names another chain before the fee machine has been asked
@@ -582,21 +536,6 @@ function sendFeeFailure(inputs: Pick<SendLiveInputs, 'send' | 'fee'>): FeeFailur
 
 function feeRow(inputs: SendLiveInputs, template: FeeRowModel): FeeRowModel {
 	const { send, fee, m } = inputs;
-	// A multisig pays no fee of its own: the row says who must approve.
-	if (send.multisig && inputs.multisig) {
-		return {
-			label: inputs.multisig.label,
-			mark: template.mark,
-			value: multisigRule(inputs, send),
-			openLabel: template.openLabel,
-			refreshLabel: m['send.feeRefresh'],
-			refreshing: false,
-			// Calm, as the stale note is: a fact about who pays, not a fault.
-			staleNote: inputs.multisig.feeNote,
-			tap: 'none',
-			plain: true
-		};
-	}
 	// PR 2 note 1: the fee failed — said once by the core for this row and
 	// the line under the confirm, and kept through the re-ask it makes by
 	// itself. Nothing in hand is drawn over it: the send machine may still
@@ -1055,7 +994,6 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 		address: send.recipient || undefined,
 		// send-20: only a whole address has a face — "0x123" is nobody yet.
 		identiconSvg: isHexAddress(send.recipient.trim()) ? identicon(send.recipient.trim()) : '',
-		pickLabel: m['send.recipientPickAria'],
 		scanLabel: m['send.scanAria'],
 		// The trust line the core resolved: that the address is a token's own
 		// contract (spec 096 F12), else a name when it knows one, and the
@@ -1168,7 +1106,6 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 						amountValue: amountToInput(draft.amount),
 						addressLabel: m['send.recipientLabel'],
 						addressPlaceholder: m['send.recipientPlaceholder'],
-						pickLabel: m['send.recipientPickAria'],
 						// The row's own scan door (issue 471): the code lands in THIS
 						// row, as the book's pick does.
 						scanLabel: m['send.scanAria'],
@@ -1198,7 +1135,6 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 		recipientActions: split
 			? [
 					{ id: 'add' as const, label: m['send.addRecipient'] },
-					{ id: 'contacts' as const, label: m['send.fromContacts'] },
 					{ id: 'import' as const, label: m['send.batchImport'] }
 				]
 			: undefined,
@@ -1625,14 +1561,10 @@ function confirmHolds(
 			case 'generic':
 			case 'proposal_mailbox_down':
 			case 'proposal_offline':
-				// A proposal's own words replace these (`liveSendConfirm`), and a
-				// test build's refusal its own (`inRecovery`).
-				return { error: { text: m['send.txErrorGeneric'], retry: m['send.txRetryBtn'] } };
 			case 'proposal_not_supported':
-				// A shell that cannot propose a multisig's transaction yet
-				// (`SendProposeFailure::NotSupported` — never this one, which can):
-				// said as that, and no retry that would meet the same answer.
-				return { error: { text: m['send.txErrorProposalNotSupported'] } };
+				// A test build's refusal has its own words (`inRecovery`). The
+				// proposal failures are a multisig's, never this wallet's (spec 111).
+				return { error: { text: m['send.txErrorGeneric'], retry: m['send.txRetryBtn'] } };
 			case 'page_unanswered':
 			case 'page_mismatch':
 			case 'page_not_opened':
@@ -1719,42 +1651,10 @@ function confirmHolds(
 	return { ...note, held: words ?? m['componentsUi.signing.confirmBlock.previousPending'] };
 }
 
-/**
- * SD3 — the confirm screen. A multisig's is the same page with two words
- * changed: who must approve stands where the fee would, and the confirm
- * proposes (the member who executes pays the fee).
- */
+/** SD3 — the confirm screen. */
 export function liveSendConfirm(model: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
 	const drafted = inputs.draftedByAgent ? inputs.m['send.draftedByAgent'] : undefined;
-	const page = inRecovery(
-		onSignThis({ ...liveSendConfirmPage(model, inputs), drafted }, inputs),
-		inputs
-	);
-	const { send, m } = inputs;
-	if (!send.multisig || !inputs.multisig) return page;
-	const feeLabels = new Set([m['send.estFeeLabel'], m['send.feeTokenEstimate']]);
-	const approvals: FactRowModel = {
-		label: inputs.multisig.label,
-		value: multisigRule(inputs, send),
-		note: inputs.multisig.feeNote
-	};
-	// r4D-10: one cause, one message, one button — the proposal's own words,
-	// and the confirm itself proposes again (no second "Try again").
-	const words =
-		send.tx_error === 'proposal_mailbox_down'
-			? inputs.multisig.mailboxDown
-			: send.tx_error === 'proposal_offline'
-				? inputs.multisig.offline
-				: undefined;
-	const error = page.error
-		? { ...page.error, text: words ?? page.error.text, retry: undefined }
-		: undefined;
-	return {
-		...page,
-		error,
-		facts: page.facts.map((fact) => (feeLabels.has(fact.label) ? approvals : fact)),
-		cta: inputs.multisig.confirm
-	};
+	return inRecovery(onSignThis({ ...liveSendConfirmPage(model, inputs), drafted }, inputs), inputs);
 }
 
 /**

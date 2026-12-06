@@ -37,7 +37,6 @@ describe('RecipientField (vis-1)', () => {
 				label: 'Recipient',
 				lines: [ADDRESS.slice(0, 21), ADDRESS.slice(21)],
 				identiconSvg: '',
-				pickLabel: 'Choose a contact',
 				oninput
 			}
 		});

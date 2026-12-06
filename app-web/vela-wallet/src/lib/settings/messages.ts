@@ -2,8 +2,7 @@
  * Settings message manifest (spec 023).
  *
  * Client-safe: names keys and shapes only — resolution happens in
- * `engine.server.ts` at build time, exactly like `wallet/messages.ts` and
- * `contacts/messages.ts`.
+ * `engine.server.ts` at build time, exactly like `wallet/messages.ts`.
  *
  * Most of this copy was already in the corpus before this feature: the
  * `settings.*` namespace has shipped since the React Native app, and
@@ -32,7 +31,7 @@ export const DRAWN_CURRENCY_CODES: readonly string[] = [
 
 export interface SettingsMessages {
 	title: string;
-	nav: { wallet: string; contacts: string; explore: string; settings: string };
+	nav: { wallet: string; settings: string };
 	sections: {
 		account: string;
 		appearance: string;
@@ -47,11 +46,9 @@ export interface SettingsMessages {
 	};
 	account: {
 		switch: string;
-		contactsSubtitle: string;
 		/** "This account is a standard Safe — you can also open it in {{app}}". */
 		openInSafe: string;
 	};
-	contacts: string;
 	feedback: { title: string; subtitle: string };
 	/** "Share anonymous usage statistics" — the web wallet's and extension's switch. */
 	analytics: { title: string; subtitle: string };
@@ -381,9 +378,6 @@ export interface SettingsMessages {
 		bundlerHint: string;
 		fiatLabel: string;
 		fiatHint: string;
-		/** The multisig service (web only: multisigs are), and what it sees. */
-		genesisLabel: string;
-		genesisHint: string;
 		reset: string;
 		/** Spec 072 (FR-010): resetting is destructive and asks first. */
 		resetTitle: string;
@@ -404,16 +398,13 @@ export interface SettingsMessages {
 		legendCaches: string;
 		legendSessions: string;
 		itemTransactions: string;
-		itemContacts: string;
 		itemCustom: string;
-		itemBrowsing: string;
 		itemBalances: string;
 		itemRates: string;
 		itemScan: string;
 		itemDapps: string;
 		/** Templates with `{{count}}`. */
 		records: string;
-		contactsCount: string;
 		itemsCount: string;
 		sitesCount: string;
 		clear: string;
@@ -864,8 +855,6 @@ export const SETTINGS_KEYS = [
 	'settings.sites.listLabel',
 	'settings.sites.empty',
 	'componentsUi.mainNav.wallet',
-	'componentsUi.mainNav.contacts',
-	'componentsUi.mainNav.explore',
 	'componentsUi.mainNav.settings',
 	'settings.sections.account',
 	'settings.sections.appearance',
@@ -875,7 +864,6 @@ export const SETTINGS_KEYS = [
 	'settings.sections.privacy',
 	'settings.sections.security',
 	'settings.account.switch',
-	'settings.account.contactsSubtitle',
 	'settings.account.openInSafe',
 	'settings.feedback.title',
 	'settings.feedback.subtitle',
@@ -1093,8 +1081,6 @@ export const SETTINGS_KEYS = [
 	'settingsModals.endpoints.bundlerHint',
 	'settingsModals.endpoints.fiatLabel',
 	'settingsModals.endpoints.fiatHint',
-	'settingsModals.endpoints.genesisLabel',
-	'settingsModals.endpoints.genesisHint',
 	'settingsModals.endpoints.resetToDefaults',
 	'settingsModals.endpoints.resetTitle',
 	'settingsModals.endpoints.resetBody',
@@ -1111,15 +1097,12 @@ export const SETTINGS_KEYS = [
 	'settings.storage.legendCaches',
 	'settings.storage.legendSessions',
 	'settings.storage.itemTransactions',
-	'settings.storage.itemContacts',
 	'settings.storage.itemCustom',
-	'settings.storage.itemBrowsing',
 	'settings.storage.itemBalances',
 	'settings.storage.itemRates',
 	'settings.storage.itemScan',
 	'settings.storage.itemDapps',
 	'settings.storage.records',
-	'settings.storage.contactsCount',
 	'settings.storage.itemsCount',
 	'settings.storage.sitesCount',
 	'settings.storage.clear',

@@ -143,7 +143,7 @@ const WALLET_ROUTE = '/[locale]/wallet';
 
 /**
  * RB9 (G55): the side panel owes a request while another screen shows —
- * Settings, Contacts, Feedback — so it goes to the wallet, where the request
+ * Settings, Feedback — so it goes to the wallet, where the request
  * rises. Only the panel moves; a request window, or a page that is no surface
  * at all, stays where it is.
  *

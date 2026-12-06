@@ -18,7 +18,6 @@
 	import { worldJson } from '#lib/intents/world.ts';
 	import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 	import { intents, world } from '#lib/intents/index.svelte.ts';
-	import { contactsBook } from '#lib/contacts/core/contacts-book.svelte.ts';
 	import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 	import { feed } from '#lib/wallet/core/feed.svelte.ts';
 	import PromptSheet from '#lib/ui/onboarding/v2/PromptSheet.svelte';
@@ -38,19 +37,16 @@
 	const name = (type: string) => messages.actions[type] ?? type;
 
 	/**
-	 * What the request names, as the person knows it: a contact's, wallet's
-	 * or network's name, a setting as Settings says it — and, the core's, the
+	 * What the request names, as the person knows it: a wallet's or
+	 * network's name, a setting as Settings says it — and, the core's, the
 	 * wallets a switch moves between.
 	 */
 	function detail(action: IntentAction): string | null {
-		const book = contactsBook.view;
 		const net = networkAdmin.view;
 		const checking = net.wizard.chain_info;
 		return approvalDetail(action, {
 			messages,
 			locale: page.params.locale ?? 'en',
-			contacts: book?.contacts ?? [],
-			groups: book?.groups ?? [],
 			networks: net.networks,
 			checking: checking ? { chain_id: checking.chain_id, name: checking.name } : null,
 			records: feed.view.transactions,

@@ -19,7 +19,7 @@
 	interface Props {
 		model: WalletDesktopModel;
 		/** Sidebar navigation. Absent in the gallery, where the rail is a picture. */
-		onnav?: (id: 'wallet' | 'contacts' | 'explore' | 'settings') => void;
+		onnav?: (id: 'wallet' | 'settings') => void;
 		/** The sidebar header's name button: the account switcher. Absent in the gallery. */
 		onaccounts?: () => void;
 		/** Spec 025: tap-to-hide. The core owns `hidden`; this only reports the tap. */
@@ -64,8 +64,6 @@
 		column?: Snippet;
 		/** A card at the top of the content, above the balance (the app prompt). Live only. */
 		banner?: Snippet;
-		/** An activity group's own action (its note's Retry), by id. Live only. */
-		ongroupaction?: (id: string) => void;
 		/**
 		 * r10 follow-up: the list's scroll or drag started (`true`) or settled
 		 * (`false`) — the incoming check waits meanwhile. Absent in the gallery.
@@ -87,7 +85,6 @@
 		onbalancerefresh,
 		column,
 		banner,
-		ongroupaction,
 		ongesture
 	}: Props = $props();
 
@@ -163,8 +160,6 @@
 							icon={UTILITY_ICONS.inbox}
 							title={model.activitySection.empty.title}
 							caption={model.activitySection.empty.caption}
-							action={model.activitySection.empty.action}
-							onaction={ongroupaction}
 						/>
 					{:else}
 						{#if model.activitySection.note}
@@ -175,7 +170,7 @@
 						{/if}
 						{#each model.activityGroups as group (group.label)}
 							<p class="day">{group.label}</p>
-							<GroupNote {group} onaction={ongroupaction} />
+							<GroupNote {group} />
 							<ul>
 								{#each group.rows as row, i (i)}
 									<li>

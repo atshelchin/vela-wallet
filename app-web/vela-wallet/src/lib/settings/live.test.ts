@@ -811,8 +811,9 @@ describe('liveEndpoints', () => {
 		expect(model.fields[0].hint).toBeUndefined();
 	});
 
-	// The multisig service: one more endpoint (web only), its privacy note its `info`.
-	it('words the multisig service like the others', () => {
+	// Spec 111: a service this wallet does not use (the multisig genesis
+	// service) is not drawn, whatever the core lists.
+	it('draws no field for a service this wallet does not use', () => {
 		const view: NetView = {
 			...VIEW,
 			endpoints: [
@@ -825,13 +826,7 @@ describe('liveEndpoints', () => {
 				}
 			]
 		};
-		expect(liveEndpoints(view, m).fields[0]).toMatchObject({
-			id: 'genesis_service',
-			label: m.endpoints.genesisLabel,
-			info: m.endpoints.genesisHint,
-			placeholder: 'https://safe-genesis.getvela.app',
-			badge: { tone: 'ok' }
-		});
+		expect(liveEndpoints(view, m).fields).toEqual([]);
 	});
 
 	// set-8: a refused value is not saved, and the field says so.
@@ -892,8 +887,8 @@ describe('device storage counts what it lists (set-19)', () => {
 		keyCount: 10,
 		groups: { user: 1024 + 512, cache: 512, sessions: 0 },
 		items: {
-			transactions: item('user', 0, 0),
-			contacts: item('user', 512, 3),
+			transactions: item('user', 512, 3),
+			contacts: item('user', 0, 0),
 			custom: item('user', 0, 0),
 			browsing: item('user', 0, 0),
 			balances: item('cache', 0, 0),
@@ -1088,37 +1083,6 @@ describe('liveAccountsSheet', () => {
 		);
 		expect(m.accounts.syncing).toBe('Saved on this device · syncing…');
 		expect(sheet.rows.map((r) => r.note)).toEqual([undefined, m.accounts.syncing]);
-	});
-
-	// A multisig is an account: counted and summed with the Vela accounts,
-	// and the live total is the shown one's — never pinned on the Vela
-	// account beneath a multisig.
-	it('counts and sums the multisigs, and gives the live total to the account shown', async () => {
-		const { liveAccountsSheet, switcherBalances, accountAmount } = await import('./live');
-		const safe = '0xCCCC000000000000000000000000000000000003';
-		const view = {
-			display_total_usd: 1650.54,
-			switcher: {
-				hidden: false,
-				balances: [{ address: rows[0]!.account.address, usd: 0 }]
-			}
-		} as unknown as Parameters<typeof switcherBalances>[0];
-		const balances = switcherBalances(view, safe);
-		const input = {
-			rows,
-			activeIndex: -1,
-			balances,
-			hidden: false,
-			currency: usd,
-			identicon: () => '',
-			others: [safe]
-		};
-		const sheet = liveAccountsSheet(input, m.accounts);
-		expect(sheet.rows[0]!.amount, 'the Vela account keeps its own total').not.toContain('1,650');
-		expect(accountAmount(input, safe)).toContain('1,650.54');
-		expect(sheet.summary).toContain('3');
-		expect(sheet.summary).toContain('1,650.54');
-		expect(accountAmount({ ...input, hidden: true }, safe)).not.toContain('1,650');
 	});
 
 	it('leaves an unpriced row blank rather than inventing a figure', async () => {
@@ -1814,17 +1778,16 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 	it('says the total is only what is known so far, and draws no figure for the unknown one', async () => {
 		const { liveAccountsSheet, accountAmount } = await import('./live');
 		const a = '0xAAAA000000000000000000000000000000000001';
-		const safe = '0xCCCC000000000000000000000000000000000003';
+		const b = '0xBBBB000000000000000000000000000000000002';
 		const input = {
-			rows: [account('a', a)],
+			rows: [account('a', a), account('b', b)],
 			activeIndex: 0,
 			balances: new Map([[a.toLowerCase(), 12]]),
 			hidden: false,
 			currency: usd,
-			identicon: () => '',
-			others: [safe]
+			identicon: () => ''
 		};
-		expect(accountAmount(input, safe)).toBe('');
+		expect(accountAmount(input, b)).toBe('');
 		const sheet = liveAccountsSheet(input, m.accounts);
 		expect(sheet.summary).toContain(fill(m.accounts.totalPartial, { amount: '$12.00' }));
 		// Every figure known: the plain total.
@@ -1833,7 +1796,7 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 				...input,
 				balances: new Map([
 					[a.toLowerCase(), 12],
-					[safe.toLowerCase(), 3]
+					[b.toLowerCase(), 3]
 				])
 			},
 			m.accounts
@@ -1845,7 +1808,6 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 		const { liveAccountsSheet, accountAmount, accountLoading } = await import('./live');
 		const a = '0xAAAA000000000000000000000000000000000001';
 		const b = '0xBBBB000000000000000000000000000000000002';
-		const safe = '0xCCCC000000000000000000000000000000000003';
 		const input = {
 			rows: [account('a', a), account('b', b)],
 			activeIndex: 0,
@@ -1853,12 +1815,11 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 			hidden: false,
 			currency: usd,
 			identicon: () => '',
-			others: [safe],
 			loading: true
 		};
 		// Unread while the core reads: loading, and no figure (no "$0.00").
-		expect(accountLoading(input, safe)).toBe(true);
-		expect(accountAmount(input, safe)).toBe('');
+		expect(accountLoading(input, b)).toBe(true);
+		expect(accountAmount(input, b)).toBe('');
 		const sheet = liveAccountsSheet(input, m.accounts);
 		expect(sheet.rows.map((r) => r.loading)).toEqual([false, true]);
 		expect(sheet.rows[1].amount).toBe('');
@@ -1866,9 +1827,9 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 		// A known row is its figure, loading or not.
 		expect(accountLoading(input, a)).toBe(false);
 		// The read is over: a row still without a figure is no longer "loading".
-		expect(accountLoading({ ...input, loading: false }, safe)).toBe(false);
+		expect(accountLoading({ ...input, loading: false }, b)).toBe(false);
 		// Hidden or the testnet space: neither a figure nor a loading bar.
-		expect(accountLoading({ ...input, hidden: true }, safe)).toBe(false);
-		expect(accountLoading({ ...input, noValue: true }, safe)).toBe(false);
+		expect(accountLoading({ ...input, hidden: true }, b)).toBe(false);
+		expect(accountLoading({ ...input, noValue: true }, b)).toBe(false);
 	});
 });

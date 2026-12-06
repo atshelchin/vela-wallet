@@ -106,18 +106,6 @@ describe('the round trip', () => {
 		expect(local.has('vela.accounts')).toBe(false);
 		expect(local.has('vela.activeAccountIndex')).toBe(false);
 	});
-
-	it('seeds one fixture contact and removes exactly that one', async () => {
-		kv.set('vela.contacts', JSON.stringify([{ address: '0xmine', name: 'Mine', kind: 'eoa' }]));
-		await enterParallelSpace();
-		const seeded = JSON.parse(kv.get('vela.contacts')!) as { address: string }[];
-		expect(seeded).toHaveLength(2);
-		await enterParallelSpace(); // idempotent
-		expect(JSON.parse(kv.get('vela.contacts')!)).toHaveLength(2);
-		await exitParallelSpace();
-		const left = JSON.parse(kv.get('vela.contacts')!) as { address: string }[];
-		expect(left).toEqual([{ address: '0xmine', name: 'Mine', kind: 'eoa' }]);
-	});
 });
 
 describe('the signer swap', () => {

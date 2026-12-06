@@ -10,7 +10,6 @@
  */
 
 import { showsFiat } from '#lib/network-space/fiat.ts';
-import { accountName } from '#lib/multisig/core/account-name.ts';
 import { resetEndpointsQuestion } from './questions';
 import { fill } from '#lib/wallet/messages.ts';
 import { pluralForm } from '#lib/i18n/plural.ts';
@@ -39,6 +38,7 @@ import type { NetNetworkRow } from '#lib/core/generated/NetNetworkRow.ts';
 import type { NetProbeHealth } from '#lib/core/generated/NetProbeHealth.ts';
 import type { NetServiceHealth } from '#lib/core/generated/NetServiceHealth.ts';
 import type { NetView } from '#lib/core/generated/NetView.ts';
+import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
 import type { NetWizardView } from '#lib/core/generated/NetWizardView.ts';
 import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
 import type { FeeTierPrefView } from '#lib/core/generated/FeeTierPrefView.ts';
@@ -619,20 +619,29 @@ function setupLink(refusal: NetRefusal, m: SettingsMessages): AddNetworkModel['s
 // Endpoints
 // ---------------------------------------------------------------------------
 
-const ENDPOINT_COPY = {
+type EndpointCopyKey = keyof SettingsMessages['endpoints'];
+
+/**
+ * The words for each service field this wallet uses. A field the core lists
+ * that has none here is a service this wallet does not use (spec 111: the
+ * multisig genesis service) and is not drawn.
+ */
+const ENDPOINT_COPY: Partial<
+	Record<NetEndpointField, { label: EndpointCopyKey; hint: EndpointCopyKey }>
+> = {
 	ethereum_data: { label: 'chainDataLabel', hint: 'chainDataHint' },
 	passkey_index: { label: 'passkeyLabel', hint: 'passkeyHint' },
 	bundler_service: { label: 'bundlerLabel', hint: 'bundlerHint' },
-	fiat_rates: { label: 'fiatLabel', hint: 'fiatHint' },
-	genesis_service: { label: 'genesisLabel', hint: 'genesisHint' }
-} as const;
+	fiat_rates: { label: 'fiatLabel', hint: 'fiatHint' }
+};
 
 export function liveEndpoints(view: NetView, m: SettingsMessages): EndpointsModel {
 	return {
 		title: m.advanced.endpointsTitle,
 		description: m.endpoints.description,
-		fields: view.endpoints.map((e) => {
+		fields: view.endpoints.flatMap((e) => {
 			const copy = ENDPOINT_COPY[e.field];
+			if (copy === undefined) return [];
 			return {
 				id: e.field,
 				label: m.endpoints[copy.label],
@@ -1325,11 +1334,6 @@ export interface LiveAccountsInput {
 	currency: CurrencyView;
 	identicon: (address: string) => string;
 	/**
-	 * The multisigs on this device, by address: accounts too — counted and
-	 * summed with the rows, their own rows drawn by the multisig section.
-	 */
-	others?: readonly string[];
-	/**
 	 * The testnet space (spec 105, home-9): test coins have no value, so no
 	 * row and no total says a figure — the hero says none either.
 	 */
@@ -1402,8 +1406,7 @@ function liveAccountRows(input: LiveAccountsInput, syncing: string) {
 		return {
 			// ob-2: saved here, not yet findable elsewhere — said on its row.
 			...(unsynced.has(row.account.address.toLowerCase()) ? { note: syncing } : {}),
-			// r9-12: the one name the core gives this address everywhere.
-			name: accountName(row.account.address, row.account.name),
+			name: row.account.name,
 			addressDisplay: shortenAddress(row.account.address),
 			addressFull: row.account.address,
 			identiconSvg: input.identicon(row.account.address),
@@ -1418,7 +1421,7 @@ function liveAccountRows(input: LiveAccountsInput, syncing: string) {
 
 /** "3 accounts · $3,262.40 total" over what is actually known. */
 function liveAccountsSummary(input: LiveAccountsInput, m: SettingsMessages['accounts']): string {
-	const addresses = [...input.rows.map((row) => row.account.address), ...(input.others ?? [])];
+	const addresses = input.rows.map((row) => row.account.address);
 	let total = 0;
 	// ms-24: an account whose figure is not known yet adds nothing — and the
 	// total says it is only what is known so far, never a whole it is not.
@@ -1522,8 +1525,11 @@ function sizeText(bytes: number): string {
 	return `${amount} ${unit}`;
 }
 
-/** The drawn rows that describe something this client does not have. */
-const WEB_HAS_NO: Partial<Record<StorageItemId, true>> = { browsing: true };
+/**
+ * The drawn rows that describe something this client does not have: a browser
+ * of its own, an address book (spec 111 B6).
+ */
+const WEB_HAS_NO: Partial<Record<StorageItemId, true>> = { browsing: true, contacts: true };
 
 /** The row's meta line: the fixture's own shape, with the measured figures. */
 function storageItemMeta(
@@ -1535,10 +1541,7 @@ function storageItemMeta(
 	const size = sizeText(item.bytes);
 	switch (id) {
 		case 'transactions':
-		case 'browsing':
 			return `${fill(m.storage.records, { count: item.count })} · ${size}`;
-		case 'contacts':
-			return `${fill(m.storage.contactsCount, { count: item.count })} · ${size}`;
 		case 'custom':
 			return `${fill(m.storage.itemsCount, { count: item.count })} · ${size}`;
 		case 'dapps':

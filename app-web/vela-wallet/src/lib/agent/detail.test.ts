@@ -14,8 +14,6 @@ function context(locale: 'en' | 'zh' = 'en', over: Partial<DetailContext> = {}):
 	return {
 		messages: resolveAgentMessages(locale),
 		locale,
-		contacts: [{ address: '0x00000000219ab540356cbb839cbe05303d7705fa', name: 'Alice' }],
-		groups: [{ id: 'g1', name: 'Work' }],
 		networks: [{ chain_id: 100, display_name: 'Gnosis' }],
 		checking: null,
 		records: [
@@ -112,12 +110,8 @@ describe('an approval’s detail, in the person’s words', () => {
 		).toBe('Linea');
 	});
 
-	it('names a record by what it moved, a contact and group by name', () => {
+	it('names a record by what it moved', () => {
 		expect(detail({ type: 'delete_activity', id: 'r1' })).toBe('5 xDAI · 0x1111…1111');
-		expect(
-			detail({ type: 'delete_contact', address: '0x00000000219AB540356cBB839Cbe05303d7705Fa' })
-		).toBe('Alice');
-		expect(detail({ type: 'delete_group', id: 'g1' })).toBe('Work');
 	});
 
 	it('leaves the wallets a switch moves between to the core, by their names', () => {
@@ -128,12 +122,12 @@ describe('an approval’s detail, in the person’s words', () => {
 describe('the sheet’s sentence', () => {
 	it('is the locale’s: an em dash and a period in English, a full-width stop in Chinese', () => {
 		const en = resolveAgentMessages('en');
-		expect(approvalMessage('Delete a contact', 'Alice', en)).toBe(
-			`Delete a contact — Alice. ${en.approveHint}`
+		expect(approvalMessage('Remove a network', 'Gnosis', en)).toBe(
+			`Remove a network — Gnosis. ${en.approveHint}`
 		);
 		expect(approvalMessage('Clear caches', null, en)).toBe(`Clear caches. ${en.approveHint}`);
 		const zh = resolveAgentMessages('zh');
-		const said = approvalMessage('删除联系人', 'Alice', zh);
+		const said = approvalMessage('移除网络', 'Gnosis', zh);
 		expect(said).toContain('。');
 		expect(said).not.toContain('. ');
 	});

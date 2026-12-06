@@ -1060,8 +1060,8 @@ export interface SettingsHomeModel {
 	page: SettingsPageId;
 	overlay: SettingsOverlayId;
 	/** Which tab the bottom bar highlights — 钱包 for the SR rescue states. */
-	tab: 'wallet' | 'contacts' | 'explore' | 'settings';
-	tabs: { wallet: string; contacts: string; explore: string; settings: string };
+	tab: 'wallet' | 'settings';
+	tabs: { wallet: string; settings: string };
 	account: AccountRowModel;
 	/** Live only (spec 062): the keys that control the wallet, and their Ethereum backup. */
 	keys?: WalletKeysModel;

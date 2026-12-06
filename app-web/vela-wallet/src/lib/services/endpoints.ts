@@ -27,10 +27,7 @@ export const DEFAULT_SERVICE_ENDPOINTS = {
 	// Spec 038 #E4: the AAGUID directory is meant to be OUR node; until it
 	// exists the default is the one the core's catalog names, and the field
 	// is what moves the lookup the day it does — no build in between.
-	aaguidDirectoryURL: SERVICE_DEFAULTS.aaguidDirectoryUrl,
-	// The multisig service (Safe Genesis Registry): records multisigs and
-	// carries their proposals.
-	genesisServiceURL: SERVICE_DEFAULTS.genesisServiceUrl
+	aaguidDirectoryURL: SERVICE_DEFAULTS.aaguidDirectoryUrl
 } as const;
 
 /**
@@ -66,15 +63,4 @@ export function getAaguidDirectoryURL(): string {
 		loadServiceEndpoints().aaguidDirectoryURL,
 		DEFAULT_SERVICE_ENDPOINTS.aaguidDirectoryURL
 	);
-}
-
-/**
- * The multisig service in use, no trailing slash (its paths are appended);
- * the default when the record holds none, or one the rule refuses.
- */
-export function getGenesisServiceURL(): string {
-	return stored(
-		loadServiceEndpoints().genesisServiceURL,
-		DEFAULT_SERVICE_ENDPOINTS.genesisServiceURL
-	).replace(/\/+$/, '');
 }

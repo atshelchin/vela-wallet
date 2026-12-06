@@ -98,46 +98,6 @@ export interface WalletLiveInputs {
 	 * either (`showsFiat`). Absent: the device's space.
 	 */
 	space?: NetworkSpace;
-	/**
-	 * r13-1: the account shown lives in the other space (the core's
-	 * `network_space::lives_elsewhere`): `heading` (that space's) stands in
-	 * the figure's place, and the home claims nothing of the space in front
-	 * — no status line ("Live · listening for payments"), no refresh, no
-	 * empty states ("No activity yet", "Deposit your first asset").
-	 */
-	elsewhere?: { heading: string };
-	/**
-	 * r13-7: the shown multisig's history (`ProposalsView.history`): while
-	 * its first read is out, Activity is being read, never "No activity yet";
-	 * if it could not be read, Activity says that (`unreadText`).
-	 */
-	multisigHistory?: {
-		stand: 'reading' | 'read' | 'unread';
-		unreadText: string;
-		/**
-		 * §18 item 3: Try again under the unread line — the proposals machine's
-		 * `retry` (`MULTISIG_RETRY`), as the natives draw it on the empty state.
-		 */
-		retry?: { id: string; label: string };
-	};
-}
-
-/**
- * §18 item 3: Activity says the shown multisig's history could not be read —
- * its empty state, with Try again (the natives' place) — so the waiting
- * group does not say it again: one sentence and one control per failure.
- * Over rows (the chain filter's too), Activity shows the rows and the group's
- * note says it, with its Retry.
- */
-export function activitySaysHistory(
-	inputs: Pick<WalletLiveInputs, 'feed' | 'chainFilter' | 'multisigHistory'> & {
-		balance?: Pick<BalanceView, 'address'>;
-	}
-): boolean {
-	const filter = inputs.chainFilter ?? null;
-	const mine = inputs.balance ? feedFor(inputs.feed, inputs.balance.address) : inputs.feed;
-	const feed = mine ? narrowedFeed(mine, filter) : mine;
-	return !!feed && feed.rows.length === 0 && inputs.multisigHistory?.stand === 'unread';
 }
 
 /** A held token's key — chain, contract (or `native`), symbol — for a tap to name. */
@@ -1329,7 +1289,7 @@ function activityMode(
 	if (!feed.settled) return 'loading';
 	// vis-4: "No activity yet" is said once the wallet has finished its first
 	// look (`checking_key`, the core's "Checking…"), not over a cached total
-	// while the reads — a multisig's waiting proposals among them — are out.
+	// while the reads are out.
 	return view.balance_unknown || (view.checking_key ?? null) !== null ? 'loading' : 'empty';
 }
 
@@ -1480,31 +1440,6 @@ function liveSections(inputs: WalletLiveInputs) {
 	const feed = mine ? narrowedFeed(mine, filter) : mine;
 	// The networks the last read could not reach: their rows are last-known.
 	const quiet = new Set(view.unreachable_networks.map((row) => row.chain_id));
-	if (inputs.elsewhere) {
-		// r13-1: nothing here is this account's — no figure, no status, no
-		// empty state that would say "nothing" of a space it does not live in.
-		const hero: BalanceModel = {
-			label: m.balance.totalLabel,
-			a11yHide: m.balance.a11yHide,
-			a11yShow: m.balance.a11yShow,
-			state: 'no-value',
-			noValueText: inputs.elsewhere.heading
-		};
-		return {
-			balance: hero,
-			assetsMode: 'rows' as const,
-			assetsEmpty: undefined,
-			assetRows: tokens.map((t) => liveAssetRow(t, currency, m, view.hidden, true, false)),
-			activityMode: 'rows' as const,
-			activityNote: undefined as string | undefined,
-			activityGroups: feed ? liveActivityGroups(feed.home_rows, m, feed.hidden) : [],
-			activityEmpty: { title: m.activity.emptyTitle, caption: m.activity.emptyCaption }
-		};
-	}
-	const history = inputs.multisigHistory;
-	const historyMode =
-		feed && feed.rows.length === 0 && history?.stand === 'reading' ? ('loading' as const) : null;
-	const historyUnread = activitySaysHistory(inputs);
 	const unread = activityUnreadLine(feed, m);
 	return {
 		balance: liveBalance(view, currency, m, inputs.refresh, inputs.noValue),
@@ -1520,7 +1455,7 @@ function liveSections(inputs: WalletLiveInputs) {
 		assetRows: tokens.map((t) =>
 			liveAssetRow(t, currency, m, view.hidden, inputs.noValue !== undefined, quiet.has(t.chain_id))
 		),
-		activityMode: historyMode ?? activityMode(view, feed, unread),
+		activityMode: activityMode(view, feed, unread),
 		// Round 16 leftover 5: over rows, the networks the scan could not read.
 		activityNote: feed && feed.rows.length > 0 ? unread : undefined,
 		// The home's Activity is the newest three (issue 469): the core's
@@ -1531,24 +1466,16 @@ function liveSections(inputs: WalletLiveInputs) {
 		activityGroups: feed ? liveActivityGroups(feed.home_rows, m, feed.hidden) : [],
 		// Spec 082 RG5: which empty line the home says is the core's
 		// (`FeedView.home_empty_key`) — "no activity" or "none on this network".
-		// r13-7: a multisig's history that could not be read is said as that,
-		// never "No activity yet".
 		activityEmpty:
-			historyUnread && history
-				? {
-						title: history.unreadText,
-						caption: '',
-						...(history.retry ? { action: history.retry } : {})
+			unread !== undefined
+				? { title: unread, caption: '' }
+				: {
+						title:
+							feed?.home_empty_key === 'home.emptyNoActivityNetwork'
+								? m.activity.emptyTitleNetwork
+								: m.activity.emptyTitle,
+						caption: m.activity.emptyCaption
 					}
-				: unread !== undefined
-					? { title: unread, caption: '' }
-					: {
-							title:
-								feed?.home_empty_key === 'home.emptyNoActivityNetwork'
-									? m.activity.emptyTitleNetwork
-									: m.activity.emptyTitle,
-							caption: m.activity.emptyCaption
-						}
 	};
 }
 

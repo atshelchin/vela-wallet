@@ -4,8 +4,7 @@
  * usable everywhere, superseding "the web opens no signing page").
  *
  * Every hand-off is the same four steps, whatever is signed (a transaction, a
- * batch, the wallet's own send, a message — `sign-challenge.ts`; a multisig
- * member's approval — `multisig/core/page-approval.svelte.ts`):
+ * batch, the wallet's own send, a message — `sign-challenge.ts`):
  *
  * 1. the page is checked as every Vela app checks it (spec 076/102 R6): the
  *    core picks the version (`trustedSignerPageTarget`), this fetches exactly
@@ -24,7 +23,7 @@
  *    opens the checked address, and only the page's Service Worker pin stands
  *    between the check and the open;
  * 3. the answer is accepted only as the core accepts it (the caller's
- *    `accept`: `trustedSignerSignatureAccept` / `trustedSignerApprovalAccept`)
+ *    `accept`: `trustedSignerSignatureAccept`)
  *    — over exactly the bytes the core computed, by the account's key, checked
  *    as the chain will. Nothing the page says about what it signed is read;
  * 4. while the page has the request, the asker is kept (`keepAlive`, the
@@ -99,22 +98,21 @@ export class PageHandoffError extends Error {
 }
 
 /**
- * What is handed to the page: a member's approval, any other signature, or a
- * key ceremony — creating a key, signing in, a proof (spec 102 R3: a
- * custom-domain wallet's).
+ * What is handed to the page: a signature, or a key ceremony — creating a
+ * key, signing in, a proof (spec 102 R3: a custom-domain wallet's).
  */
 /**
  * `elume`: the wallet's own sign-in to Elume (spec 110 I3), a message the
  * signing sheet's account signs on SignThis for itself — never the sheet's
  * signature.
  */
-export type HandoffKind = 'approval' | 'signature' | 'ceremony' | 'elume';
+export type HandoffKind = 'signature' | 'ceremony' | 'elume';
 
 /** The hand-off card, as the hosts draw it. */
 export interface PageHandoff {
 	/**
-	 * Which host draws it: the multisig's (`approval`), the signing sheet's
-	 * (`signature`), or onboarding's (`ceremony`).
+	 * Which host draws it: the signing sheet's (`signature`), or
+	 * onboarding's (`ceremony`).
 	 */
 	kind: HandoffKind;
 	/**
@@ -143,19 +141,8 @@ export interface PageHandoff {
 class Handoffs {
 	current = $state<PageHandoff | null>(null);
 	/**
-	 * How many hosts that draw each kind are mounted: a route with no signing
-	 * host (the contacts page) still draws a multisig executor's signature —
-	 * its multisig host stands in.
-	 */
-	drawers = $state<Record<HandoffKind, number>>({
-		approval: 0,
-		signature: 0,
-		ceremony: 0,
-		elume: 0
-	});
-	/**
 	 * R22 (spec 102 D4): the card's Open IS the confirm that raised it — the
-	 * dApp sheet's, a multisig approve or execute — and follows its posture:
+	 * dApp sheet's — and follows its posture:
 	 * the danger style for an "… anyway" or a danger, held for the core's
 	 * `hold_ms`. Set by that confirm as it is pressed; `null`: a plain Open.
 	 */
@@ -320,7 +307,7 @@ export interface HandoffInput<T> {
 	/**
 	 * Tell the asker the request is still being answered (the extension's
 	 * `claim('sign')`); `false` — the request is gone, the page is closed.
-	 * Absent: nobody to keep (the wallet's own send, a multisig).
+	 * Absent: nobody to keep (the wallet's own send).
 	 */
 	keepAlive?: () => Promise<boolean>;
 }

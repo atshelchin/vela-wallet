@@ -346,17 +346,6 @@ export function checksumAddress(address: string): string {
 	return translated(() => wasm.checksumAddress(address));
 }
 
-/**
- * What an entered address reads as (send-2, set-4): `valid`, `malformed`, or
- * `checksum` — mixed case that is not its EIP-55 checksum, a typo or an
- * altered copy. The core's one rule for every field that takes an address.
- */
-export type AddressEntry = 'valid' | 'malformed' | 'checksum';
-
-export function addressEntry(address: string): AddressEntry {
-	return wasm.addressEntry(address) as AddressEntry;
-}
-
 export function functionSelector(signature: string): Uint8Array {
 	return translated(() => wasm.functionSelector(signature));
 }
@@ -766,27 +755,12 @@ export function attestSafeMessageHash(
 // ---------------------------------------------------------------------------
 
 /**
- * Where a multisig member's approval goes (`trusted_signer::approval::
- * approval_route` — the one rule every signature follows, `signingRoute`, for
- * `vela_multisigApprove`): the member's own passkey prompt, the trusted
- * signing page the member chose to review and sign on, or nowhere and why.
- * `account` is the member's record as STORED.
- */
-export type ApprovalRoute = SigningRoute;
-
-export function multisigApprovalRoute(account: unknown): ApprovalRoute | null {
-	const route = wasm.multisigApprovalRoute(JSON.stringify(account));
-	return route === undefined ? null : (JSON.parse(route) as ApprovalRoute);
-}
-
-/**
  * R7 (`signing_venue::signing_route`, owner 2026-10-30) — where a request of
  * `method` by the stored `account` goes, on the web and in the Chrome
  * extension exactly as in the apps: Vela's own sheet (`in_vela`), the
  * account's trusted signing page (`page`, its base address), or nowhere and
  * why (`blocked`). `method` is the JSON-RPC method — `''` for the wallet's own
- * send, `vela_multisigExecute` for a multisig executor's operation,
- * `vela_multisigApprove` for a member's approval. `null` for a record this
+ * send. `null` for a record this
  * build cannot read, or a method no venue signs (`eth_sign`, anything
  * unknown).
  */
@@ -797,7 +771,7 @@ export function signingRoute(account: unknown, method: string): SigningRoute | n
 
 /**
  * The page's `{intent, context}` for a transaction, a batch, the wallet's own
- * send (`method: ''`), a multisig executor's operation or a message
+ * send (`method: ''`) or a message
  * (`trusted_signer::request`): the ASSEMBLED operation in the page's field
  * names (`userOp`) with its calls before the fee leg, the account, its keys
  * and route.
@@ -842,47 +816,6 @@ export function trustedSignerSignatureAccept(args: {
 		'authenticatorAttachment'
 	>;
 	return { ...accepted, authenticatorAttachment: '' };
-}
-
-/** The page's `{intent, context}` for a member's approval (`trusted_signer::approval::request`). */
-export function trustedSignerApprovalRequest(args: {
-	chainId: number;
-	chainName?: string | null;
-	nativeSymbol?: string | null;
-	multisig: string;
-	multisigName?: string | null;
-	tx: unknown;
-	member: string;
-	memberName?: string | null;
-	credentialIdsHex: string[];
-	keyRoute?: unknown;
-	/** r9-10: the review asks for "… anyway": the page says so, in the danger style. */
-	anyway?: boolean;
-	/** r10 page: the members and approvals now — a member change reads before → after. */
-	owners?: string[];
-	threshold?: number | null;
-}): { intent: unknown; context: unknown } {
-	return JSON.parse(wasm.trustedSignerApprovalRequest(JSON.stringify(args))) as {
-		intent: unknown;
-		context: unknown;
-	};
-}
-
-/**
- * The page's answer as the member's approval — or a throw whose message is
- * the refusal's code (`wrong_challenge`, `foreign_key`, `bad_signature`,
- * `not_verified`, `malformed`). Accepted only as the core accepts it: a
- * user-verified assertion over exactly the approval bytes the core computed,
- * by one of the member's keys, that verifies the way the chain will.
- */
-export function trustedSignerApprovalAccept<T>(args: {
-	result: unknown;
-	chainId: number;
-	member: string;
-	safeTxHash: string;
-	keys: { credentialId: string; publicKeyHex: string }[];
-}): T {
-	return JSON.parse(wasm.trustedSignerApprovalAccept(JSON.stringify(args))) as T;
 }
 
 /** R6: which version of the page at `base` is checked and opened (`launch::target`). */
@@ -1040,8 +973,8 @@ export function signThisCeremonyRouteWeb(page: string | null, rpId: string): Sig
 
 /**
  * The SignThis request for a transaction, a batch, the wallet's own send
- * (`method: ''`), a multisig executor's operation, a site's message or typed
- * data, or a multisig owner's proof (`signthis::request`) — the arguments of
+ * (`method: ''`), a site's message or typed data (`signthis::request`) — the
+ * arguments of
  * {@link trustedSignerSignatureRequest}, with `digestHex`: the bytes this
  * shell signs with the answer, which must be the request's `expect`. `idHex`
  * is 16 random bytes. Throws `refused: …` | `unsupported: …` | `malformed: …`.
@@ -1051,24 +984,6 @@ export function signThisSignatureRequest(
 	idHex: string
 ): SignThisKept {
 	return JSON.parse(wasm.signThisSignatureRequest(JSON.stringify(args), idHex)) as SignThisKept;
-}
-
-/** The SignThis request for a multisig member's approval (`signthis::approval_request`). */
-export function signThisApprovalRequest(
-	args: {
-		chainId: number;
-		multisig: string;
-		multisigName?: string | null;
-		tx: unknown;
-		member: string;
-		memberName?: string | null;
-		credentialIdsHex: string[];
-		keyRoute?: unknown;
-		digestHex: string;
-	},
-	idHex: string
-): SignThisKept {
-	return JSON.parse(wasm.signThisApprovalRequest(JSON.stringify(args), idHex)) as SignThisKept;
 }
 
 /**
@@ -2394,7 +2309,7 @@ export function siteStartChainFor(
 /**
  * r9-17: the networks an account's incoming scan reads, and where its native
  * balance is watched — the core's `incoming_scan::scan_plan` over the facts
- * the shell gathered (held chains, a multisig's networks, the space, the
+ * the shell gathered (held chains, the space, the
  * networks the person added). The scan itself plans from the same facts
  * (`token_trust`'s `scan_requested`); this is asked to prime the registry and
  * the native watch.

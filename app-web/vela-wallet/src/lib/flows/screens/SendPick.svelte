@@ -42,7 +42,7 @@
 
 <div class="pick">
 	<!-- Whom this is for, above what to send (issue 332): a scanned code or a
-	     contact lands here, and the person confirms the payee while choosing. -->
+	     handed-over address lands here, and the person confirms the payee while choosing. -->
 	{#if model.recipient !== undefined}
 		<div class="recipient">
 			<FactRow fact={model.recipient} />

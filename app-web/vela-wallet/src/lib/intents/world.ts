@@ -4,7 +4,6 @@
  * — each call reads the residents as they are.
  */
 import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
-import type { ContactsView } from '#lib/core/generated/ContactsView.ts';
 import type { FeedView } from '#lib/core/generated/FeedView.ts';
 import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
 import type { FeeTierPrefView } from '#lib/core/generated/FeeTierPrefView.ts';
@@ -14,7 +13,6 @@ import type { SessionView } from '#lib/session/generated/SessionView.ts';
 
 export type World = {
 	session: SessionView | null;
-	contacts: ContactsView | null;
 	currency: CurrencyView | null;
 	feeTier: FeeTierPrefView | null;
 	/** The preferences the shell keeps itself, in the shared spellings. */
@@ -37,23 +35,12 @@ export type World = {
 	networks: NetView | null;
 	/** The space in front (spec 105). */
 	networkSpace: 'mainnet' | 'testnet';
-	/** The multisigs on this device; `waiting` is read for the one in front only. */
-	multisigs: {
-		address: string;
-		name: string;
-		threshold: number;
-		owners: string[];
-		waiting: number | null;
-	}[];
-	/** The multisig in front, when one is. */
-	shownMultisig: string | null;
 };
 
 /** The world as the core's judgements read it (`intent_rules::World`): its spellings. */
 function coreWorld(world: World): Record<string, unknown> {
 	return {
 		session: world.session,
-		contacts: world.contacts,
 		balance: world.balance,
 		feed: world.feed,
 		networks: world.networks,
@@ -72,8 +59,6 @@ function coreWorld(world: World): Record<string, unknown> {
 		agent_enabled: world.agent.enabled,
 		agent_wallets: world.agent.wallets,
 		network_space: world.networkSpace,
-		multisigs: world.multisigs,
-		shown_multisig: world.shownMultisig,
 		// Spec 107 (E7): the web wallet has no browser of its own — dApps reach
 		// it through the extension. Only `open_site` means something here.
 		explore: {

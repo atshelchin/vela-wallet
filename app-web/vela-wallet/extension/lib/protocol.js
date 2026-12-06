@@ -589,59 +589,10 @@ function relayRefused(answer) {
 }
 
 /**
- * The EIP-5792 status of a batch a MULTISIG answered with — its id is the
- * proposal's safeTxHash (`dapp_rpc::multisig_calls_status`, twinned): `100`
- * while it waits for approvals and execution; `200` with the receipt of the
- * transaction whose `ExecutionSuccess` names it (`executionReceipt`); `400`
- * once the multisig's number is past it and no execution names it
- * (`numberUsed`: another transaction, a cancellation, ran at its number).
- */
-export function multisigCallsStatusResult(id, chainId, executionReceipt, numberUsed) {
-	const status = {
-		version: '2.0.0',
-		id,
-		chainId: toHexChainId(chainId),
-		status: 100,
-		atomic: true
-	};
-	const receipt =
-		executionReceipt &&
-		typeof executionReceipt === 'object' &&
-		!Array.isArray(executionReceipt) &&
-		typeof executionReceipt.transactionHash === 'string'
-			? executionReceipt
-			: null;
-	if (!receipt) {
-		if (numberUsed === true) status.status = 400;
-		return status;
-	}
-	const succeeded = receipt.status !== '0x0';
-	status.status = succeeded ? 200 : 500;
-	status.receipts = [
-		{
-			logs: Array.isArray(receipt.logs) ? receipt.logs : [],
-			status: succeeded ? '0x1' : '0x0',
-			blockHash: receipt.blockHash ?? null,
-			blockNumber: receipt.blockNumber ?? null,
-			gasUsed: receipt.gasUsed ?? null,
-			transactionHash: receipt.transactionHash
-		}
-	];
-	return status;
-}
-
-/** `keccak256("ExecutionSuccess(bytes32,uint256)")`: a Safe's, its first topic the safeTxHash. */
-export const SAFE_EXECUTION_SUCCESS =
-	'0x442e715f626346e8c54381002da614f62bee8d27386535b2521ec8540898556e';
-/** A Safe's `nonce()` call. */
-export const SAFE_NONCE_CALL = '0xaffed0e0';
-
-/**
  * `wallet_getCapabilities` `[address, chainIds?]`: `atomic: supported` on each
  * of the wallet's `chainIds` (those the page names, when it names some), for
- * an address the site was granted — else `{ error }` (4100; no address -32602).
- * A multisig sends a batch as ONE proposal, executed whole, so it is atomic
- * too (`dapp_rpc::capabilities`, twinned).
+ * an address the site was granted — else `{ error }` (4100; no address -32602)
+ * (`dapp_rpc::capabilities`, twinned).
  */
 export function capabilitiesResult(params, granted, chainIds) {
 	const list = Array.isArray(params) ? params : [];

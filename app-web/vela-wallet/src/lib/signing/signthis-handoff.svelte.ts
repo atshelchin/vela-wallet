@@ -676,7 +676,7 @@ class SignThisSessions {
 export const signThisSession = new SignThisSessions();
 
 export interface SignThisHandoffInput<T> {
-	/** Which host's signature this is (`signature` for the signing sheet's, `approval` for a multisig's). */
+	/** Which host's signature this is (`signature` for the signing sheet's, `ceremony` for a key ceremony, `elume` for Elume's sign-in). */
 	kind: HandoffKind;
 	/** The account signing, by its name on this device. */
 	signer: string;

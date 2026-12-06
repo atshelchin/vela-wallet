@@ -12,11 +12,7 @@ import { FeeSpeedCore } from '#lib/core/client.ts';
 import type { SendToken } from '#lib/core/generated/SendToken.ts';
 import type { SendView } from '#lib/core/generated/SendView.ts';
 import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
-import {
-	resolveMultisigMessages,
-	resolveWalletFlowMessages,
-	resolveWalletMessages
-} from '#lib/i18n/engine.server.ts';
+import { resolveWalletFlowMessages, resolveWalletMessages } from '#lib/i18n/engine.server.ts';
 import type { WalletIdentity } from '#lib/wallet/identity.ts';
 import { shortenAddress } from '#lib/wallet/identity.ts';
 import { chainName } from '#lib/services/networks.ts';
@@ -442,14 +438,12 @@ describe('the form', () => {
 		expect(liveSendForm(formModel(), inputs({})).recipient?.note).toBeUndefined();
 	});
 
-	// Issue 468: the board's single form and the live one have the same two
-	// doors on the recipient row — the book and the scanner.
-	it('draws the same recipient doors as its board', () => {
+	// Issue 468: the board's single form and the live one have the same
+	// scan door on the recipient row.
+	it('draws the same recipient door as its board', () => {
 		const board = formModel().recipient;
 		const live = liveSendForm(formModel(), inputs({})).recipient;
-		expect(live?.pickLabel).toBe(m['send.recipientPickAria']);
 		expect(live?.scanLabel).toBe(m['send.scanAria']);
-		expect(board?.pickLabel).toBe(live?.pickLabel);
 		expect(board?.scanLabel).toBe(live?.scanLabel);
 	});
 
@@ -911,7 +905,7 @@ describe('the confirm screen, spec 110 D14', () => {
 	/**
 	 * §28 (r18-8): a submit this test build's guard refused before it left.
 	 * The core's classification is unchanged (`generic`, with Try again); the
-	 * line says why, in the multisig and onboarding paths' sentence.
+	 * line says why, in the onboarding path's sentence.
 	 */
 	it('refused by this test build: the test build’s sentence, and Try again stays', () => {
 		const failed = { ...send, tx_status: 'error' as const, tx_error: 'generic' as const };
@@ -1373,14 +1367,12 @@ describe('the core’s refusals reach the screen (spec 038 #D4)', () => {
 				})
 			);
 
-		// Issue 471: every split row has the same two doors the single field
-		// has — the book and the scanner — each for THAT row. Scanning into a
-		// split used to be a row inside the contact picker and nowhere else.
-		it('gives every row the book and the scanner, named as the single field names them', () => {
+		// Issue 471: every split row has the same scan door the single field
+		// has, for THAT row.
+		it('gives every row the scanner, named as the single field names it', () => {
 			const rows = split({}).recipients ?? [];
 			expect(rows.map((row) => row.id)).toEqual(['a', 'b']);
 			for (const row of rows) {
-				expect(row.pickLabel).toBe(m['send.recipientPickAria']);
 				expect(row.scanLabel).toBe(m['send.scanAria']);
 			}
 			expect(liveSendForm(formModel(), inputs({})).recipient?.scanLabel).toBe(m['send.scanAria']);
@@ -3579,114 +3571,6 @@ describe('no fiat figure before the display currency commits — Send', () => {
 	});
 });
 
-describe('a multisig send', () => {
-	const words = resolveMultisigMessages('en');
-	const multisig = (send: Partial<SendView>): SendLiveInputs => ({
-		...inputs({ multisig: { threshold: 2, owners: 3 }, ...send }),
-		multisig: {
-			label: words.proposal.approvals,
-			rule: words.panel.title,
-			feeNote: words.proposal.feeNote,
-			confirm: words.send.propose
-		}
-	});
-
-	it('the form says who must approve where the fee would be, calmly', () => {
-		const fee = liveSendForm(formModel(), multisig({ selected_token: ETH, fee: QUOTE })).fee;
-		expect(fee.label).toBe('Approvals');
-		expect(fee.value).toBe('Needs 2 of 3 members');
-		expect(fee.staleNote).toBe(words.proposal.feeNote);
-		expect(fee.reason).toBeUndefined();
-		expect(fee.plain).toBe(true);
-		expect(fee.tap).toBe('none');
-	});
-
-	it('r4D-13: a multisig of one needs its one member — never "Needs 1 of 1 members"', () => {
-		const solo: SendLiveInputs = {
-			...inputs({ multisig: { threshold: 1, owners: 1 }, selected_token: ETH, fee: QUOTE }),
-			multisig: {
-				label: words.proposal.approvals,
-				rule: words.panel.title,
-				ruleSolo: words.panel.titleSolo,
-				feeNote: words.proposal.feeNote,
-				confirm: words.send.propose
-			}
-		};
-		const value = liveSendForm(formModel(), solo).fee.value;
-		expect(value).toBe("Needs its only member's approval");
-		expect(value).not.toContain('1 of 1');
-	});
-
-	it('the confirm swaps the fee fact for the approvals and proposes', () => {
-		const confirm = liveSendConfirm(
-			confirmModel(),
-			multisig({ selected_token: ETH, confirm_amount: '0.5', recipient: '0x' + 'ab'.repeat(20) })
-		);
-		expect(confirm.cta).toBe('Propose and approve');
-		const approvals = confirm.facts.find((fact) => fact.label === 'Approvals');
-		expect(approvals?.value).toBe('Needs 2 of 3 members');
-		expect(confirm.facts.some((fact) => fact.label === m['send.estFeeLabel'])).toBe(false);
-	});
-
-	it("says the rule of the send's network, as its members are there now", () => {
-		const base = multisig({ selected_token: ETH, fee: QUOTE });
-		const chain = ETH.chain_id;
-		const on = (members: { threshold: number; owners: number } | null) => ({
-			...base,
-			multisig: { ...base.multisig!, membersOn: (id: number) => (id === chain ? members : null) }
-		});
-		// A member added and the threshold lowered on this network.
-		expect(liveSendForm(formModel(), on({ threshold: 1, owners: 4 })).fee.value).toBe(
-			'Needs 1 of 4 members'
-		);
-		// Nothing read there: the multisig's own rule (what it starts with).
-		expect(liveSendForm(formModel(), on(null)).fee.value).toBe('Needs 2 of 3 members');
-	});
-
-	// r4a-6: while the network's members are being read, no rule is said —
-	// never the genesis's standing in for a chain whose members changed.
-	it("says no rule while the send's network is still being read", () => {
-		const base = multisig({ selected_token: ETH, fee: QUOTE });
-		const reading = {
-			...base,
-			multisig: { ...base.multisig!, membersOn: () => 'reading' as const }
-		};
-		expect(liveSendForm(formModel(), reading).fee.value).toBe('…');
-		expect(
-			liveSendConfirm(confirmModel(), {
-				...reading,
-				send: { ...reading.send, confirm_amount: '1' }
-			}).facts.find((f) => f.label === reading.multisig.label)?.value
-		).toBe('…');
-	});
-
-	it('a Vela account send is untouched', () => {
-		const fee = liveSendForm(formModel(), inputs({ selected_token: ETH, fee: QUOTE })).fee;
-		expect(fee.plain).toBeUndefined();
-		expect(fee.value).toBe('0.0021 ETH');
-	});
-
-	// r4D-10: one cause, one message, one button — the proposal's own words,
-	// and the confirm (Propose and approve) is the way to try again.
-	it('a proposal the mailbox or the network stopped says which, once, with no second button', () => {
-		const said = (tx_error: SendView['tx_error']) => {
-			const base = multisig({ selected_token: ETH, tx_status: 'error', tx_error });
-			return liveSendConfirm(confirmModel(), {
-				...base,
-				multisig: {
-					...base.multisig!,
-					mailboxDown: words.proposal.mailboxDown,
-					offline: words.proposal.reason.offline
-				}
-			});
-		};
-		expect(said('proposal_mailbox_down').error).toEqual({ text: words.proposal.mailboxDown });
-		expect(said('proposal_offline').error).toEqual({ text: words.proposal.reason.offline });
-		expect(said('generic').error?.retry).toBeUndefined();
-		expect(said('proposal_mailbox_down').cta).toBe(words.send.propose);
-	});
-});
-
 describe('entered addresses and amounts, as the core read them', () => {
 	const TO = '0x' + 'ab'.repeat(20);
 
@@ -3897,12 +3781,6 @@ describe('the send flow’s round-2 findings', () => {
 			expect(model.error?.text).toContain(network);
 			expect(model.error?.text).not.toBe(m['componentsUi.signing.passkeyTimedOut']);
 		}
-	});
-
-	it('a proposal a shell cannot make yet is said as that, with no retry', () => {
-		const model = confirm({ tx_status: 'error', tx_error: 'proposal_not_supported' });
-		expect(model.error).toEqual({ text: m['send.txErrorProposalNotSupported'] });
-		expect(model.error?.text).not.toBe(m['send.txErrorGeneric']);
 	});
 
 	it('r5reg-3: a Max filled again from a newer quote says so before the confirm', () => {

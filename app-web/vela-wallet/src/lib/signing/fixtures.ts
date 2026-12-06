@@ -9,7 +9,6 @@
  * that any change to the renderer has to face what a wallet shows when it does
  * NOT know what a transaction does.
  */
-import { SITES } from '#lib/explore/fixtures.ts';
 import { CHAIN_COLORS, IDENTITY } from '#lib/wallet/fixtures.ts';
 import type { SigningMessages } from './messages';
 import { rawWords } from './raw-json';
@@ -94,12 +93,12 @@ const T = {
 
 /** dApps as the signing header draws them. `unknown` is the no-name case. */
 const D = {
-	uniswap: { name: SITES.uniswap.name, host: SITES.uniswap.host, letter: 'U', tint: '#FF007A' },
+	uniswap: { name: 'Uniswap', host: 'app.uniswap.org', letter: 'U', tint: '#FF007A' },
 	oneinch: { name: '1inch', host: 'app.1inch.io', letter: '1', tint: '#C2352D' },
-	opensea: { name: SITES.opensea.name, host: SITES.opensea.host, letter: 'O', tint: '#2081E2' },
+	opensea: { name: 'OpenSea', host: 'opensea.io', letter: 'O', tint: '#2081E2' },
 	morpho: { name: 'Morpho', host: 'app.morpho.org', letter: 'M', tint: '#2E5BFF' },
 	safe: { name: 'Safe', host: 'app.safe.global', letter: 'S', tint: '#12FF80' },
-	ens: { name: SITES.ens.name, host: SITES.ens.host, letter: 'E', tint: '#5284FF' },
+	ens: { name: 'ENS', host: 'app.ens.domains', letter: 'E', tint: '#5284FF' },
 	phish: { name: 'opensae-mint', host: 'opensae-mint.xyz', letter: 'O', tint: '#6E6B62' }
 };
 

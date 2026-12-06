@@ -27,16 +27,6 @@ export interface WalletHeaderModel {
 	/** Inline SVG markup from vela-core (circular variant, no ids). */
 	identiconSvg: string;
 	/**
-	 * A multisig's approval rule ("2/3"), beside its address: the one thing
-	 * that tells it from a Vela account, and the way to its settings.
-	 */
-	rule?: { label: string; title: string; href: string };
-	/**
-	 * r4D-7: another account has something waiting — a dot on the switcher's
-	 * button, these words its accessible name.
-	 */
-	waiting?: string;
-	/**
 	 * ob-2: this wallet is saved on this device and its registration has not
 	 * landed — a quiet line under the address, and a retry once it has failed
 	 * a while (`retry`, absent while it is still trying on its own).
@@ -164,14 +154,8 @@ export interface ActivityRowModel {
 
 export interface ActivityGroupModel {
 	label: string;
-	/**
-	 * A line under the label about the group itself — a multisig's waiting
-	 * transactions that could not be refreshed say so here, rather than the
-	 * home saying there is nothing.
-	 */
+	/** A line about what could not be read (the networks the scan could not read). */
 	note?: string;
-	/** The one thing to do about what the note says (the multisig service is away: Retry). */
-	action?: { id: string; label: string };
 	rows: ActivityRowModel[];
 }
 
@@ -221,12 +205,6 @@ export interface SectionModel {
 	empty?: {
 		title: string;
 		caption: string;
-		/**
-		 * §18 item 3: a control under the line when what is empty is a read
-		 * that failed (a multisig's history not read): Try again, answered by
-		 * the page's group action (`id`).
-		 */
-		action?: { id: string; label: string };
 	};
 	/**
 	 * Round 16 leftover 5: a line over the rows about what could not be read
@@ -248,8 +226,6 @@ export interface ChainRowModel {
 
 export interface TabsModel {
 	wallet: string;
-	contacts: string;
-	explore: string;
 	settings: string;
 }
 
@@ -312,7 +288,7 @@ export type PanelModel = ReceivePanelModel | AssetDetailPanelModel;
 
 export interface SidebarModel {
 	header: WalletHeaderModel;
-	nav: { id: 'wallet' | 'contacts' | 'explore' | 'settings'; label: string; selected: boolean }[];
+	nav: { id: 'wallet' | 'settings'; label: string; selected: boolean }[];
 	networksTitle: string;
 	networks: ChainRowModel[];
 }

@@ -1,6 +1,6 @@
 /**
  * What an agent's request names, in the person's words (spec 103): the
- * approval sheet says which contact, network, setting or record it changes —
+ * approval sheet says which network, setting or record it changes —
  * by the names the wallet shows, never a raw id ("analytics: false",
  * "rates", "chain 59144").
  *
@@ -17,8 +17,6 @@ export type DetailContext = {
 	messages: AgentMessages;
 	/** The page's locale, for names the browser knows (languages, currencies). */
 	locale: string;
-	contacts: { address: string; name?: string | null }[];
-	groups: { id: string; name: string }[];
 	/** The networks the wallet knows, and the one an add is checking. */
 	networks: { chain_id: number; display_name: string }[];
 	checking: { chain_id: number; name: string } | null;
@@ -124,12 +122,6 @@ const to = (url: string | null | undefined) => (url && url.trim() ? ` → ${url.
 export function approvalDetail(action: IntentAction, ctx: DetailContext): string | null {
 	const m = ctx.messages;
 	switch (action.type) {
-		case 'delete_contact': {
-			const known = ctx.contacts.find((c) => same(c.address, action.address));
-			return known?.name || short(action.address);
-		}
-		case 'delete_group':
-			return ctx.groups.find((g) => g.id === action.id)?.name ?? action.id;
 		case 'clear_storage_item':
 			return m.storage[action.item] ?? action.item;
 		case 'set_preference':

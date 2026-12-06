@@ -19,7 +19,6 @@
 	import { openRecoveryMode, signThisBack } from '#lib/signing/signthis-recovery.svelte.ts';
 	import { loadAccounts as storedAccounts } from '#lib/onboarding/core/storage.ts';
 	import SignThisExtensionOffer from '#lib/signing/ui/SignThisExtensionOffer.svelte';
-	import { accountName } from '#lib/multisig/core/account-name.ts';
 	/**
 	 * The wallet a signed-in person lands in — the web's answer to the iOS root
 	 * view and the desktop's `SessionRoute::Wallet` branch (spec 019).
@@ -84,10 +83,7 @@
 	import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 	import { BREAKPOINT_DESKTOP } from '#lib/tokens/tokens.ts';
 	import { session } from '#lib/session/core/session.svelte.ts';
-	import { contactsBook } from '#lib/contacts/core/contacts-book.svelte.ts';
-	import type { ContactGroupView } from '#lib/core/generated/ContactGroupView.ts';
-	import type { ContactsView } from '#lib/core/generated/ContactsView.ts';
-	import { readFlowHandoff } from '#lib/flows/contact-handoff.ts';
+	import { readFlowHandoff } from '#lib/flows/flow-handoff.ts';
 	import { validatePayQuery } from '#lib/flows/core/payment-request.ts';
 	import { payPrefill } from '#lib/pay/link.ts';
 	import { takeKeptPay } from '#lib/pay/kept.ts';
@@ -125,28 +121,7 @@
 		syncLine,
 		type WalletIdentity
 	} from '#lib/wallet/identity.ts';
-	import { shownIdentity } from '#lib/multisig/core/shown.ts';
 	import { receiveIdentity } from '#lib/onboarding/core/receive-identity.svelte.ts';
-	import { multisig } from '#lib/multisig/core/store.svelte.ts';
-	import { multisigUi } from '#lib/multisig/core/ui.svelte.ts';
-	import MultisigHost from '#lib/multisig/ui/MultisigHost.svelte';
-	import MultisigHomeCard from '#lib/multisig/ui/MultisigHomeCard.svelte';
-	import { keepLink } from '#lib/multisig/core/kept-link.ts';
-	import {
-		MULTISIG_NON_MEMBERS,
-		MULTISIG_RETRY,
-		missingOfRow,
-		proposalOfRow,
-		waitingRows
-	} from '#lib/multisig/core/activity.svelte.ts';
-	import {
-		membersAnywhere,
-		proposals as multisigProposals
-	} from '#lib/multisig/core/proposals.svelte.ts';
-	import { livesElsewhere } from '#lib/multisig/core/elsewhere.ts';
-	import { multisigKnownName, ownOrMember } from '#lib/multisig/core/known.ts';
-	import { readMembers } from '#lib/multisig/core/chain.ts';
-	import { localOwners } from '#lib/multisig/core/owners.ts';
 	import FlowsMobile from '#lib/flows/FlowsMobile.svelte';
 	import FlowsPanel from '#lib/flows/FlowsPanel.svelte';
 	import ScanSurface from '#lib/flows/ui/ScanSurface.svelte';
@@ -169,8 +144,7 @@
 	import { loadCore } from '#lib/core/client.ts';
 	import { currency } from '#lib/settings/core/currency.svelte.ts';
 	import { feeTierPreference } from '#lib/settings/core/fee-tier.svelte.ts';
-	import { activitySaysHistory, withLiveWallet, withLiveWalletDesktop } from '#lib/wallet/live.ts';
-	import type { ActivityGroupModel } from '#lib/wallet/model.ts';
+	import { withLiveWallet, withLiveWalletDesktop } from '#lib/wallet/live.ts';
 	import {
 		addTokenChoice,
 		receiveAssetPicked,
@@ -238,7 +212,7 @@
 	import type { SendAlertKind } from '#lib/core/generated/SendAlertKind.ts';
 	import type { SendView } from '#lib/core/generated/SendView.ts';
 
-	import { WEB_DESTINATIONS, webNavItems } from '#lib/wallet/destinations.ts';
+	import { WEB_DESTINATIONS } from '#lib/wallet/destinations.ts';
 	import { chainFilter } from '#lib/wallet/chain-filter.svelte.ts';
 	import {
 		balanceTokenId,
@@ -259,11 +233,6 @@
 	import { activityFeedTx } from '#lib/wallet/core/feed-resident.ts';
 	import type { PageProps } from './$types';
 
-	/** The sidebar's copy of the rule in `destinations.ts`: three rows, not four. */
-	function webNav(model: typeof data.desktop) {
-		return { ...model, sidebar: { ...model.sidebar, nav: webNavItems(model.sidebar.nav) } };
-	}
-
 	let { data }: PageProps = $props();
 
 	/**
@@ -273,7 +242,6 @@
 	const welcome = $derived(resolve(`/[locale]${STAY_QUERY}`, { locale: data.locale }));
 	const createHref = $derived(resolve('/[locale]/create', { locale: data.locale }));
 	const settings = $derived(resolve('/[locale]/settings', { locale: data.locale }));
-	const contactsHref = $derived(resolve('/[locale]/contacts', { locale: data.locale }));
 	const wide = new MediaQuery(`(min-width: ${BREAKPOINT_DESKTOP}px)`, false);
 
 	const view = $derived(session.view);
@@ -285,9 +253,14 @@
 	 * rendered from the address, never from the name.
 	 */
 	const identity = $derived<WalletIdentity | null>(
-		signedIn ? shownIdentity(view, data.multisigMessages, data.locale) : null
+		signedIn
+			? {
+					name: view.accounts[view.active_index]?.account.name ?? '',
+					address: view.address,
+					identiconSvg: identiconSvgForClient(view.address)
+				}
+			: null
 	);
-	$effect(() => multisig.boot());
 
 	/**
 	 * The account switcher (founder call, 2026-09-05), opened from the header's
@@ -296,11 +269,6 @@
 	 * the foot of this page draws it.
 	 */
 	let switching = $state(false);
-	// r4a-24: a multisig sheet (a link that arrived, a proposal) opens alone —
-	// the switcher closes first, never two modals stacked.
-	$effect(() => {
-		if (multisigUi.sheet !== null) switching = false;
-	});
 
 	/**
 	 * The third column's own two subjects (spec 015 D3 and 021 A2, live): the
@@ -762,40 +730,6 @@
 			: undefined
 	);
 
-	// --- The address book beside a send (spec 028 US5) -----------------------
-	//
-	// The recipient picker (SD2e / DSD2e) showed the gallery's three fixture
-	// people in the middle of a live transfer, and `show_contact_picker` —
-	// the core's own state for it — was read by nothing. The picker reads the
-	// app's one address book (`contacts-book.svelte.ts`), read at sign-in
-	// below and shared with the contacts page: it opens on a book already
-	// read, and a contact added there is here without a second read. (It was
-	// a session of this route's own, built per send — 024 D8's route scope,
-	// which the founder's "通讯录 flashes on every visit" retired.) A pick
-	// dispatches the send core's `picked_address`; a group seeds split mode.
-	const contactsView = $derived<ContactsView | null>(contactsBook.view);
-
-	/**
-	 * A whole group as split-mode recipients, amounts blank — ADDED to whoever is
-	 * already on the form (`append_split_recipients`). It used to seed, which
-	 * replaces: picking a second group threw the first away.
-	 */
-	function seedGroup(group: ContactGroupView): void {
-		if (group.members.length === 0) return;
-		sendSession?.dispatch({
-			type: 'append_split_recipients',
-			recipients: group.members.map((member) => ({
-				id: '',
-				address: member.address,
-				amount: '',
-				// The person's own word only (spec 097 F): a draft's name is drawn
-				// untagged on the page that signs, so a registry or name-service
-				// name must not ride in as if it were theirs.
-				name: member.name
-			}))
-		});
-	}
-
 	/**
 	 * The balance machine, as Send's `FetchTokens` reads it (`send-holdings.ts`).
 	 * Mapped exactly as a walk's answer is: the machine's tokens are
@@ -857,9 +791,6 @@
 		sendGeneration = sendDesk.begin();
 		await loadCore();
 		if (!identity) return;
-		// The picker's suggestions come from the send history, which may have
-		// grown since the book was read: re-read that alone (the book stays).
-		contactsBook.dispatch({ type: 'history_changed' });
 		// The tracker owns the receipt from the moment the op is accepted; the
 		// send core only hears the verdict back (invariant ⑥'s ordering half).
 		setSendTrackerSink((handoff) => {
@@ -886,30 +817,10 @@
 		});
 		startTxTracker();
 		const account = identity.address;
-		// A multisig sends through the same flow; its confirm proposes, and the
-		// members approve it (docs/multisig-vault-design.md §5).
-		const sendingMultisig = multisig.active;
-		const credentialId = sendingMultisig
-			? ''
-			: (session.view.accounts[session.view.active_index]?.account.id ?? '');
+		const credentialId = session.view.accounts[session.view.active_index]?.account.id ?? '';
 		sendSession = createSendSession({
 			onView: (view) => {
-				const proposed = view.proposed && !sendView?.proposed ? view.proposed : null;
 				sendView = view;
-				// Proposed: the send is done here; the transaction's own sheet
-				// takes over (approve, execute, ask the others).
-				if (proposed) {
-					queueMicrotask(() => {
-						// An agent following this transfer reads it as proposed before its review closes.
-						transfers.sync();
-						closeSend();
-						multisigUi.open({
-							kind: 'proposal',
-							chainId: proposed.chain_id,
-							safeTxHash: proposed.safe_tx_hash
-						});
-					});
-				}
 			},
 			onError: (error) => console.error('[send] core fault:', error),
 			ports: {
@@ -929,26 +840,19 @@
 				// (the feed's `ReconcileCompleted`), pending until the tracker says.
 				recordsWritten: () => feed.reconciled(1),
 				// vis-24: the person's own name for a recipient — one of their
-				// accounts, else a contact they named — before any lookup.
+				// accounts — before any lookup.
 				knownName: (address) => {
 					const low = address.toLowerCase();
 					const own = session.view.accounts.find(
 						(row) => row.account.address.toLowerCase() === low
 					);
-					if (own) return accountName(own.account.address, own.account.name);
-					// r4a-18: a multisig here, or a member of the multisig sending.
-					const kept = multisigKnownName(address, sendingMultisig);
-					if (kept) return kept;
-					const contact = contactsView?.contacts.find((c) => c.address.toLowerCase() === low);
-					// Only a name the person gave: a resolved one is a service's word.
-					return contact?.name ?? null;
+					return own ? own.account.name : null;
 				},
-				// r4a-18: one of the person's own accounts, or a member of the
-				// multisig sending — never told as a first transfer.
+				// r4a-18: one of the person's own accounts — never told as a first transfer.
 				ownAddress: (address) =>
 					session.view.accounts.some(
 						(row) => row.account.address.toLowerCase() === address.toLowerCase()
-					) || ownOrMember(address, sendingMultisig ? membersAnywhere(sendingMultisig) : []),
+					),
 				// ONE source for holdings (spec 078): the asset list's, already in
 				// memory. `null` until it has settled a round for this account —
 				// the executor then walks the chains as it always has.
@@ -981,15 +885,7 @@
 			account: {
 				id: credentialId,
 				address: account,
-				name: identity?.name ?? null,
-				...(sendingMultisig
-					? {
-							multisig: {
-								threshold: sendingMultisig.threshold,
-								owners: sendingMultisig.owners.length
-							}
-						}
-					: {})
+				name: identity?.name ?? null
 			},
 			params: {
 				preselected_symbol: null,
@@ -1094,10 +990,6 @@
 		// what the recipient row dispatches and `scan_resolved` is what closes it,
 		// so the picker, the form and the sweep all open the same one.
 		if (view.show_scanner) return 's1' as const;
-		// The picker too (spec 028 US5): `open_contact_picker` is what the
-		// recipient row dispatches, and a pick — or `close_contact_picker` —
-		// is what takes it down.
-		if (view.show_contact_picker) return 'sd2e' as const;
 		// The fee coins opened from the confirm's failed fee line (PR 2 polish:
 		// "Pay with another coin") rise over the confirm, not over the form
 		// two steps back — see `mobileFlowModel`.
@@ -1250,22 +1142,6 @@
 						);
 						sendSession?.dispatch({ type: 'recipients_changed', recipients: rows });
 					},
-					// The book, for one row — or, with no row named (the split's "from
-					// contacts"), for the split as a whole. Where the pick lands is the
-					// core's (`apply_picked_address`): the row named, else the first row
-					// with no address yet, else a new row at the end.
-					pickContactFor: (index: number | null) => {
-						const target = index === null ? null : (sendView?.recipients[index]?.id ?? null);
-						sendSession?.dispatch({ type: 'open_contact_picker', target });
-					},
-					// The person the tapped row was drawn for, by address (issue 467) —
-					// never a place in the book, which re-sorts while names resolve.
-					pickContact: (address: string) =>
-						sendSession?.dispatch({ type: 'picked_address', address }),
-					pickGroup: (index: number) => {
-						const group = contactsView?.groups[index];
-						if (group) seedGroup(group);
-					},
 					removeRecipient: (index: number) => {
 						const rows = (sendView?.recipients ?? []).filter((_, i) => i !== index);
 						sendSession?.dispatch({ type: 'recipients_changed', recipients: rows });
@@ -1307,8 +1183,7 @@
 					openBatch: () => void openBatch(),
 					openScanner: () => sendSession?.dispatch({ type: 'open_scanner' }),
 					// The scanner, for one split row (issue 471): the code lands in the
-					// row named, exactly as `pickContactFor` names the book's. A row the
-					// view no longer has opens the plain scanner — the core then puts
+					// row named. A row the view no longer has opens the plain scanner — the core then puts
 					// the code in the first row with no address yet.
 					scanFor: (index: number) => {
 						const target = sendView?.recipients[index]?.id;
@@ -1528,69 +1403,19 @@
 	});
 
 	/**
-	 * r4a-6: the send's network's members, read from its chain when the
-	 * multisig's own refresh has not read that network (a network it is not
-	 * followed on yet) — `'reading'` meanwhile, so the form never says the
-	 * genesis's rule for a chain whose members have changed.
-	 */
-	let sendMembers = $state<Record<string, { threshold: number; owners: number } | 'failed'>>({});
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- which reads were asked: never drawn
-	const askedMembers = new Set<string>();
-	function sendMembersOn(
-		chainId: number
-	): { threshold: number; owners: number } | 'reading' | null {
-		const there = multisigProposals.chain(chainId)?.members;
-		if (there) return { threshold: there.threshold, owners: there.owners.length };
-		const shown = multisig.active;
-		if (!shown) return null;
-		const key = `${shown.address.toLowerCase()}:${chainId}`;
-		const read = sendMembers[key];
-		if (read === 'failed') return null;
-		if (read) return read;
-		// Asked once; the answer lands outside the derivation that asked.
-		if (!askedMembers.has(key)) {
-			askedMembers.add(key);
-			void readMembers(chainId, shown.address, shown.genesis)
-				.then((read) => {
-					sendMembers = {
-						...sendMembers,
-						[key]: { threshold: read.threshold, owners: read.owners.length }
-					};
-				})
-				.catch(() => {
-					sendMembers = { ...sendMembers, [key]: 'failed' };
-				});
-		}
-		return 'reading';
-	}
-
-	/**
 	 * Spec 110 step 3: this send is signed on SignThis — the active account's
-	 * route here (`signingRouteWeb`), or, for a multisig's proposal, a member
-	 * on this device whose approval goes there. The confirm then opens the
-	 * page in its press, and the page is checked when the confirm opens.
+	 * route here (`signingRouteWeb`). The confirm then opens the page in its
+	 * press, and the page is checked when the confirm opens.
 	 */
 	const sendOnSignThis = $derived.by(() => sendSignsOnSignThis());
 
 	function sendSignsOnSignThis(): boolean {
 		return sendSigner() !== null;
 	}
-	/** Who signs this send on SignThis, and as what: the account's own send, or a member's approval. */
+	/** Who signs this send on SignThis: the account's own send. */
 	function sendSigner(): { address: string; method: string } | null {
 		if (!sendView || sendView.stage !== 'confirm' || !identity) return null;
-		if (!sendView.multisig) {
-			return signsOnSignThis(identity.address, '')
-				? { address: identity.address, method: '' }
-				: null;
-		}
-		try {
-			const member = storedAccounts().find(
-				(account) => routeHere(account, 'vela_multisigApprove')?.type === 'signthis'
-			);
-			return member ? { address: member.address, method: 'vela_multisigApprove' } : null;
-		} catch {
-			return null;
-		}
+		return signsOnSignThis(identity.address, '') ? { address: identity.address, method: '' } : null;
 	}
 	function checkSendPage(again = false): void {
 		const signer = sendSigner();
@@ -1598,23 +1423,17 @@
 	}
 	/**
 	 * Spec 110 D14: who signs this send in Recovery mode — the core's route for
-	 * the account (or, for a multisig, a member here) is `recovery` — or none.
+	 * the account is `recovery` — or none.
 	 */
 	function sendRecoverySigner(): { address: string; method: string } | null {
 		if (!sendView || sendView.stage !== 'confirm' || !identity) return null;
 		try {
-			if (!sendView.multisig) {
-				const own = storedAccounts().find(
-					(account) => account.address.toLowerCase() === identity.address.toLowerCase()
-				);
-				return own && routeHere(own, '')?.type === 'recovery'
-					? { address: identity.address, method: '' }
-					: null;
-			}
-			const member = storedAccounts().find(
-				(account) => routeHere(account, 'vela_multisigApprove')?.type === 'recovery'
+			const own = storedAccounts().find(
+				(account) => account.address.toLowerCase() === identity.address.toLowerCase()
 			);
-			return member ? { address: member.address, method: 'vela_multisigApprove' } : null;
+			return own && routeHere(own, '')?.type === 'recovery'
+				? { address: identity.address, method: '' }
+				: null;
 		} catch {
 			return null;
 		}
@@ -1687,34 +1506,10 @@
 					// picker says so in the home's own line.
 					outage: sendPickOutage(balance.view, data.walletMessages.assets),
 					alert: sendAlert,
-					// A multisig has no speed to pick: its fee is the executor's.
-					...(sendView.multisig
-						? {
-								multisig: {
-									label: data.multisigMessages.proposal.approvals,
-									rule: data.multisigMessages.panel.title,
-									ruleSolo: data.multisigMessages.panel.titleSolo,
-									feeNote: data.multisigMessages.proposal.feeNote,
-									// r4C-10: with no member here, nobody here approves it.
-									confirm:
-										localOwners([
-											...(multisig.active?.owners ?? []),
-											...multisigProposals.chains.flatMap((c) => c.members.owners)
-										]).length > 0
-											? data.multisigMessages.send.propose
-											: data.multisigMessages.send.proposeOnly,
-									mailboxDown: data.multisigMessages.proposal.mailboxDown,
-									offline: data.multisigMessages.proposal.reason.offline,
-									// The rule on the send's network: its members there now.
-									membersOn: sendMembersOn
-								}
-							}
-						: {
-								speed: {
-									view: speedControl.view,
-									feeOptions: (tier: FeeTier) => speedControl.feeOptions(tier)
-								}
-							})
+					speed: {
+						view: speedControl.view,
+						feeOptions: (tier: FeeTier) => speedControl.feeOptions(tier)
+					}
 				}
 			: undefined
 	);
@@ -1733,8 +1528,6 @@
 		// The scanner is a centred modal on this layout; the host below draws
 		// it for `ds1` and hides the panel.
 		if (view.show_scanner) return 'ds1' as const;
-		// The picker is the core's state too (spec 028 US5).
-		if (view.show_contact_picker) return 'dsd2e' as const;
 		if (feeSheetOpen) return 'dsd2f' as const;
 		if (batchView) return 'dsd2c' as const;
 		switch (view.stage) {
@@ -1933,9 +1726,8 @@
 		return subscribeNetworks(() => void publishExtChains());
 	});
 
-	// r9: a new site starts where the account lives — a multisig's own
-	// networks, then where it holds something (the holdings in their worth's
-	// order), then where this device's transactions were — before the space's
+	// r9: a new site starts where the account lives — where it holds
+	// something (the holdings in their worth's order) — before the space's
 	// first (the core's `site_start_chain_for`, read by the worker).
 	//
 	// r10: stored for the ACCOUNT the holdings are (the balance view's own
@@ -1948,9 +1740,7 @@
 		const view = balance.view;
 		const address = view.address;
 		if (address === null) return;
-		const active = multisig.active;
-		const own = active && active.address.toLowerCase() === address.toLowerCase() ? active : null;
-		const lives = accountLivesOn(view, own?.chainIds ?? [], multisig.view?.recent_networks ?? []);
+		const lives = accountLivesOn(view);
 		if (lives) void setExtAccountChains(address, lives);
 	});
 
@@ -1979,15 +1769,8 @@
 	$effect(() => {
 		const address = identity?.address;
 		if (address !== undefined) {
-			// r10-1: a multisig lives on its networks, held or not — the stamp
-			// speaks for them, never for a testnet that happened to answer.
-			const shownMultisig = multisig.active;
-			const lives = shownMultisig?.address === address ? shownMultisig.chainIds : [];
-			void balance.livesOn(address, lives).then(() => balance.setAccount(address));
+			void balance.setAccount(address);
 			void feed.setAccount(address);
-			// Read at sign-in, like iOS's store: the book is in memory before
-			// anybody opens 通讯录 or the send picker.
-			void contactsBook.setAccount(address);
 		}
 	});
 
@@ -2020,22 +1803,6 @@
 		return () => clearInterval(id);
 	});
 
-	/** r9 (S4): how often a shown multisig's home reads its balances. */
-	const MULTISIG_BALANCE_FLOOR_MS = 60_000;
-	// r9 (S4): a multisig's funds move without this device — another member
-	// executes, a site's batch runs — so its home reads itself every minute
-	// while it is shown and the page visible — forced, so the read is a read
-	// and never the 5-minute token cache answering "Updated now" — and the
-	// "Updated" beside its total never ages past that with a healthy network.
-	// An unreachable one says so in the home's own line.
-	$effect(() => {
-		if (!multisig.active) return;
-		const id = setInterval(() => {
-			if (document.visibilityState === 'visible') balance.refresh(true);
-		}, MULTISIG_BALANCE_FLOOR_MS);
-		return () => clearInterval(id);
-	});
-
 	/**
 	 * The deposit watcher lives exactly as long as a receive screen is showing
 	 * (research D12): created on entry with THIS address, disposed on leave.
@@ -2057,8 +1824,7 @@
 	 * §37 (review 1-7): the core's `receive_standing` for the account shown,
 	 * when it holds the address back — Receive then draws its words in place
 	 * of every row, code, copy, share and request, and no deposit watch or
-	 * request session runs behind it. `null`: Receive as ever (receivable,
-	 * or not a stored Vela account — a multisig).
+	 * request session runs behind it. `null`: Receive as ever (receivable).
 	 */
 	const receiveHeld = $derived(receiveIdentity.held(identity?.address));
 	const receiveChecking = $derived(receiveIdentity.checking(identity?.address));
@@ -2200,41 +1966,6 @@
 		void intents.invoke('person', { type: 'set_balance_privacy', hidden: !balance.view.hidden });
 	}
 
-	/**
-	 * r13-1: the shown multisig lives in the other space — the core's word
-	 * (`lives_elsewhere`), as the native homes say it. Read again when the
-	 * networks or the space change, and once the core is in (the balance
-	 * view's first frame comes from it).
-	 */
-	const elsewhere = $derived.by(() => {
-		void networksVersion;
-		void balance.view.address;
-		const active = multisig.active;
-		return active ? livesElsewhere(active.chainIds, networkSpace.current) : null;
-	});
-	/** r13-1: the switch there, through the intents (spec 103). */
-	function switchSpace(space: 'mainnet' | 'testnet'): void {
-		void intents.invoke('person', { type: 'set_network_space', space });
-	}
-	/** r13-7: the shown multisig's history (`ProposalsView.history`), for Activity. */
-	const multisigHistory = $derived.by(() => {
-		const active = multisig.active;
-		const view = multisigProposals.view;
-		if (!active || !view || view.followed?.toLowerCase() !== active.address.toLowerCase()) {
-			return undefined;
-		}
-		const chainId = view.history_unreadable[0] ?? active.chainIds[0];
-		return {
-			stand: view.history,
-			unreadText: fill(data.multisigMessages.panel.historyUnreadable, {
-				network: chainId === undefined ? '' : chainName(chainId)
-			}),
-			// §18 item 3: Try again on Activity's empty state, as the natives
-			// draw it — the proposals machine's `retry` (`groupAction`).
-			retry: { id: MULTISIG_RETRY, label: data.multisigMessages.review.state.tryAgain }
-		};
-	});
-
 	/** Fixture base → identity overlay → live balance/holdings (research D10). */
 	const liveInputs = $derived({
 		// send-19: while a send is open, only the networks that matter to it
@@ -2257,91 +1988,11 @@
 		// r18-9: the core's rule (`network_space::shows_fiat`), every surface's.
 		noValue: !showsFiat(networkSpace.current)
 			? (networkSpace.words?.noValue ?? undefined)
-			: undefined,
-		// r13-1: an account of the other space claims nothing of this one.
-		elsewhere:
-			elsewhere && networkSpace.words
-				? {
-						heading:
-							elsewhere.space === 'testnet'
-								? networkSpace.words.headingTestnet
-								: networkSpace.words.headingMainnet
-					}
-				: undefined,
-		multisigHistory
+			: undefined
 	});
-	// A multisig's transactions waiting for approval come first in Activity,
-	// drawn as its pending rows; a tap opens the transaction.
-	$effect(() => {
-		// A contract call is read as its sheet reads it (the signing words).
-		if (multisig.active) waitingRows.follow(data.multisigMessages, multisig.active.address);
-	});
-	const waiting = $derived(
-		multisig.active
-			? waitingRows.group(
-					data.multisigMessages,
-					data.walletMessages.activity.toName,
-					// §18 item 3: said on Activity's empty state, not twice.
-					activitySaysHistory(liveInputs)
-				)
-			: null
-	);
-	/**
-	 * The multisig transaction a feed row is: its own id, or — a batch's rows
-	 * folded into one under their operation hash — the id of a record folded
-	 * there.
-	 */
-	function multisigOfRow(id: string | undefined): { chainId: number; safeTxHash: string } | null {
-		const own = proposalOfRow(id);
-		if (own !== null || !id) return own;
-		const folded = feed.view?.transactions.find(
-			(tx) => tx.user_op_hash === id && proposalOfRow(tx.id) !== null
-		);
-		return folded ? proposalOfRow(folded.id) : null;
-	}
-	/** A tap on Activity: a multisig transaction opens as one; anything else, its detail. */
+	/** A tap on Activity: the row's detail. */
 	function openActivity(row: { id?: string }) {
-		const proposal = multisigOfRow(row.id);
-		const missing = missingOfRow(row.id);
-		if (row.id === MULTISIG_NON_MEMBERS) {
-			// §37: the list's disclosure — proposals no member approved, shown or hidden.
-			proposalTapped = true;
-			multisigProposals.showNonMembers(!multisigProposals.showingNonMembers);
-		} else if (proposal) {
-			// The row's own tap goes on to the transaction detail: not for this one.
-			proposalTapped = true;
-			multisigUi.open({ kind: 'proposal', ...proposal });
-		} else if (missing !== null) {
-			// Proposals on a network this device lacks: the way to add it.
-			proposalTapped = true;
-			multisigUi.open({ kind: 'missing', chainId: missing });
-		} else selectedTxId = row.id ?? null;
-	}
-	let proposalTapped = false;
-	/** An activity group's action: the waiting group's Retry, while the multisig service is away. */
-	function groupAction(id: string) {
-		if (id === MULTISIG_RETRY) void multisigProposals.retry();
-	}
-	function flowTo(...args: Parameters<typeof enter>) {
-		if (args[0] === 'tx-detail' && proposalTapped) {
-			proposalTapped = false;
-			return;
-		}
-		enter(...args);
-	}
-	function withWaiting<
-		T extends {
-			activityGroups: ActivityGroupModel[];
-			activitySection: { mode: 'rows' | 'empty' | 'loading' };
-		}
-	>(model: T): T {
-		return waiting
-			? {
-					...model,
-					activityGroups: [waiting, ...model.activityGroups],
-					activitySection: { ...model.activitySection, mode: 'rows' }
-				}
-			: model;
+		selectedTxId = row.id ?? null;
 	}
 	/** ob-2: the line under a wallet saved here that has not synced yet. */
 	const sync = $derived(
@@ -2352,28 +2003,20 @@
 	const liveHome = $derived(
 		identity === null
 			? data.home
-			: homeWithSync(
-					withWaiting(withLiveWallet(homeWithIdentity(data.home, identity), liveInputs)),
-					sync
-				)
+			: homeWithSync(withLiveWallet(homeWithIdentity(data.home, identity), liveInputs), sync)
 	);
 	const liveDesktop = $derived(
 		identity === null
 			? data.desktop
-			: withWaiting(
-					withLiveWalletDesktop(
-						webNav(desktopWithSync(desktopWithIdentity(data.desktop, identity), sync)),
-						{
-							customChainIds,
-							...liveInputs,
-							// Two things cannot occupy one column (founder, 2026-09-05: the
-							// token's detail and the picker were drawn side by side). While a
-							// flow holds the column the asset panel stays closed; the flow
-							// itself still reads `selectedToken` through `flowInputs`.
-							selectedToken: desktopFlow === undefined ? liveInputs.selectedToken : undefined
-						}
-					)
-				)
+			: withLiveWalletDesktop(desktopWithSync(desktopWithIdentity(data.desktop, identity), sync), {
+					customChainIds,
+					...liveInputs,
+					// Two things cannot occupy one column (founder, 2026-09-05: the
+					// token's detail and the picker were drawn side by side). While a
+					// flow holds the column the asset panel stays closed; the flow
+					// itself still reads `selectedToken` through `flowInputs`.
+					selectedToken: desktopFlow === undefined ? liveInputs.selectedToken : undefined
+				})
 	);
 
 	/** The pushed assets screen shows the same holdings as the home (D10). */
@@ -2388,16 +2031,7 @@
 		emptyCopy: data.flows.t4.base.kind === 'assets' ? data.flows.t4.base.model.empty : undefined,
 		send: sendInputs,
 		batch: batchInputs,
-		addToken: addTokenInputs,
-		contactPick:
-			contactsView && sendView
-				? {
-						view: contactsView,
-						m: data.flowMessages,
-						memberCount: data.memberCount,
-						identicon: identiconSvgForClient
-					}
-				: undefined
+		addToken: addTokenInputs
 	});
 
 	/**
@@ -2452,19 +2086,12 @@
 	// reloading person back to Welcome mid-boot.
 	$effect(() => {
 		if (view.allowed_route !== 'onboarding') return;
-		// r4b-9: a multisig link opened here before there is an account is kept
-		// through Welcome and opened once the wallet is.
-		keepLink(location.hash);
 		void goto(welcome, { replace: true });
 	});
 
-	/**
-	 * 设置 (spec 023) and 通讯录 (spec 024) have routes; 探索 has none on web
-	 * by decision (spec 022), so it stays put.
-	 */
-	function select(id: 'wallet' | 'contacts' | 'explore' | 'settings') {
+	/** The tab bar: Settings is its own route (spec 023); the wallet is here. */
+	function select(id: 'wallet' | 'settings') {
 		if (id === 'settings') void goto(settings);
-		else if (id === 'contacts') void goto(contactsHref);
 	}
 
 	// --- The signing sheet (spec 026 Phase 5, hosted since 027 T340) ---------
@@ -2475,11 +2102,10 @@
 	// implementation of it.
 
 	/**
-	 * A person arriving from the address book (spec 028 US5): `?to=` opens a
-	 * send with the recipient filled — what a scanned address does — `?group=`
-	 * opens one and seeds split mode with the group's members once the book has
-	 * answered, `?flow=receive` opens the receive card. Read once; the query is
-	 * then dropped from the URL so a reload is a plain visit.
+	 * A wallet URL that opens a flow (`flow-handoff.ts`): `?to=` opens a send
+	 * with the recipient filled — what a scanned address does — and
+	 * `?flow=receive` the receive card. Read once; the query is then dropped
+	 * from the URL so a reload is a plain visit.
 	 */
 	let handedOff = false;
 	$effect(() => {
@@ -2495,12 +2121,7 @@
 			return;
 		}
 		nav.enter('send');
-		void openSend(
-			handoff.kind === 'send' ? { prefilled_recipient: handoff.recipient } : undefined
-		).then(() => {
-			if (handoff.kind !== 'group-send') return;
-			pendingGroup = handoff.groupId;
-		});
+		void openSend({ prefilled_recipient: handoff.recipient });
 	});
 
 	/**
@@ -2540,17 +2161,6 @@
 		});
 	});
 
-	/** A group hand-off waits for the book to load, then seeds the split. */
-	let pendingGroup = $state<string | null>(null);
-	$effect(() => {
-		const id = pendingGroup;
-		const view = contactsView;
-		if (id === null || !view?.loaded || !sendSession) return;
-		pendingGroup = null;
-		const group = view.groups.find((g) => g.id === id);
-		if (group) seedGroup(group);
-	});
-
 	/**
 	 * What a pushed step is ABOUT, before the step opens (spec 028 Phase 9).
 	 * The history screen names a row by position, the receive list a network,
@@ -2567,21 +2177,6 @@
 			const token = visibleBalanceTokens(balance.view.tokens, chainFilter.chainId)[index];
 			selectedAssetId = token === undefined ? null : balanceTokenId(token);
 		}
-	}
-
-	/**
-	 * r4D-17 / r5reg-9: a multisig transaction's row on the History screen
-	 * opens the multisig's own sheet — its timeline, who executed it — as the
-	 * home's row does, never the plain detail with "Delete record" (an
-	 * execution on chain is no local record to delete). `true` when it did.
-	 */
-	function openedAsMultisig(to: string): boolean {
-		if (to !== 'tx-detail') return false;
-		const proposal = multisigOfRow(selectedTxId ?? undefined);
-		if (proposal === null) return false;
-		selectedTxId = null;
-		multisigUi.open({ kind: 'proposal', ...proposal });
-		return true;
 	}
 
 	/**
@@ -3164,8 +2759,6 @@
 				// closing it, not stepping the core back a stage.
 				if (feeSheetOpen) feeSheetOpen = false;
 				else if (batchView) closeBatch();
-				else if (sendView.show_contact_picker)
-					sendSession?.dispatch({ type: 'close_contact_picker' });
 				else sendSession?.dispatch({ type: 'back' });
 				return;
 			}
@@ -3182,12 +2775,6 @@
 		}}
 		onnavigate={(to, index) => {
 			noteTarget(to, index);
-			if (openedAsMultisig(to)) return;
-			// The picker opens through the core, as the scanner does.
-			if (to === 'contact-pick' && sendSession) {
-				sendSession.dispatch({ type: 'open_contact_picker', target: null });
-				return;
-			}
 			// No desktop token screen exists: the asset detail column is
 			// it (nav.svelte.ts), and it opens through the model.
 			if (to === 'token-detail') {
@@ -3215,14 +2802,6 @@
 <!-- "Get Vela on your phone" — draws nothing until the store links exist
      (`#lib/app-prompt/config.ts`), and never again once closed. -->
 {#snippet appPrompt()}
-	<!-- r4D-7, r4D-8: the multisig's own lines — what waits here, its first steps. -->
-	<MultisigHomeCard
-		m={data.multisigMessages}
-		onfund={() => flowTo('receive')}
-		{elsewhere}
-		onswitch={switchSpace}
-		locale={data.locale ?? 'en'}
-	/>
 	<AppPrompt placement="home" messages={data.appPrompt} />
 {/snippet}
 
@@ -3241,7 +2820,7 @@
 					: undefined}
 				onnav={select}
 				onaccounts={() => (switching = true)}
-				onflow={flowTo}
+				onflow={enter}
 				onbalancetoggle={toggleBalances}
 				onstatus={openRescue}
 				onbalancerefresh={refreshBalances}
@@ -3255,7 +2834,6 @@
 				}}
 				onassetclose={() => (selectedAssetId = null)}
 				onactivity={openActivity}
-				ongroupaction={groupAction}
 				ongesture={listGestured}
 			/>
 		</div>
@@ -3289,12 +2867,11 @@
 					destinations={WEB_DESTINATIONS}
 					onselect={select}
 					onaccounts={() => (switching = true)}
-					onflow={flowTo}
+					onflow={enter}
 					onbalancetoggle={toggleBalances}
 					onstatus={openRescue}
 					onbalancerefresh={refreshBalances}
 					onactivity={openActivity}
-					ongroupaction={groupAction}
 					onasset={(row) => (selectedAssetId = row.id ?? null)}
 					narrowed={homeNarrowed}
 					onshowall={() => chainFilter.select(null)}
@@ -3339,23 +2916,6 @@
 		oncreate={() => void goto(createHref)}
 		onsignin={() => void goto(welcome)}
 		onclose={() => (switching = false)}
-		multisigCopy={data.multisigMessages}
-	/>
-{/if}
-
-{#if identity}
-	<MultisigHost
-		m={data.multisigMessages}
-		signing={data.signingMessages}
-		locale={data.locale}
-		wide={wide.current}
-		closeLabel={data.walletMessages.identiconViewer.close}
-		current={view.address || null}
-		takeKept
-		onchanged={() => {
-			refreshBalances();
-			feed.focusTick();
-		}}
 	/>
 {/if}
 
@@ -3373,14 +2933,11 @@
 			// Backing out of the scanner is closing the scanner, not stepping
 			// back a stage — the core opened it and the core closes it.
 			if (sendView?.show_scanner) sendSession?.dispatch({ type: 'close_scanner' });
-			else if (sendView?.show_contact_picker)
-				sendSession?.dispatch({ type: 'close_contact_picker' });
 			else if (sendView) sendSession?.dispatch({ type: 'back' });
 			else nav.back();
 		}}
 		onnavigate={(to, index) => {
 			noteTarget(to, index);
-			if (openedAsMultisig(to)) return;
 			// The token sheet's two doors leave the assets flow for the
 			// token's own send form / code (RULING 3).
 			if (to === 'send-token') {
@@ -3400,8 +2957,6 @@
 			if (to === 'fee-token') feeSheetOpen = true;
 			else if (to === 'batch-import') void openBatch();
 			else if (to === 'scan' && sendSession) sendSession.dispatch({ type: 'open_scanner' });
-			else if (to === 'contact-pick' && sendSession)
-				sendSession.dispatch({ type: 'open_contact_picker', target: null });
 			else if (to === 'add-token') {
 				nav.push(to);
 				void openAddToken();
@@ -3413,7 +2968,6 @@
 			// on a row pushes a fresh one (issue 328).
 			if (nav.mobileTop === 't3') closeAddToken();
 			if (flowState !== undefined) nav.sheetClosed(flowState);
-			if (sendView?.show_contact_picker) sendSession?.dispatch({ type: 'close_contact_picker' });
 			// The fee-coin sheet closed without a pick: it is closed, not
 			// merely hidden until the next re-render raises it again.
 			if (feeSheetOpen) feeSheetOpen = false;
@@ -3526,7 +3080,7 @@
 	/* The phone screens are `height: 100%` of whatever holds them, and the
 	   root layout only sets a MIN-height — so without a frame the screen
 	   stood as tall as its own rows, the DOCUMENT scrolled, and the tab bar
-	   scrolled away with it (founder, 2026-09-05). The contacts route frames
+	   scrolled away with it (founder, 2026-09-05). The settings route frames
 	   its phone the same way. */
 	.page {
 		position: relative;
@@ -3537,8 +3091,8 @@
 		background: var(--color-bg-base);
 	}
 
-	/* The three columns are `height: 100%` of this frame (the settings and
-	   contacts routes frame theirs the same way). The flow column lives
+	/* The three columns are `height: 100%` of this frame (the settings
+	   route frames its own the same way). The flow column lives
 	   inside the frame now, so there is nothing to lay out beside it. */
 	.desktop-shell {
 		/* home-10: less the testnet bar, when it shows. */

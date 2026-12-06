@@ -1,11 +1,11 @@
 /**
  * The pages' own screens, reachable from outside them (spec 103).
  *
- * Which asset, transaction, contact or settings page is open is each page's
- * own state — the wallet page's `selectedAssetId`, the contacts page's `ui`,
- * Settings' `page` — so a `show` intent has no other way to it. While mounted,
- * a page attaches a presenter for the screens it draws: the same code its
- * own rows run when tapped. Nothing about what is drawn is decided here.
+ * Which asset, transaction or settings page is open is each page's own
+ * state — the wallet page's `selectedAssetId`, Settings' `page` — so a
+ * `show` intent has no other way to it. While mounted, a page attaches a
+ * presenter for the screens it draws: the same code its own rows run when
+ * tapped. Nothing about what is drawn is decided here.
  */
 import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 
@@ -41,7 +41,7 @@ class ScreenDesk {
 	}
 
 	/**
-	 * A whole page's own screen (the contact list, home): the page is the
+	 * A whole page's own screen (home, Settings): the page is the
 	 * screen, so a page already mounted is told to go back to its top —
 	 * nothing it had open left over it (agent-13). A page not mounted yet
 	 * opens at its top anyway: nothing is waited for.

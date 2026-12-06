@@ -296,8 +296,7 @@ describe('a picker opened while the home’s round is still out', () => {
 	});
 
 	it('lists what has answered, and its row opens the send form — not the asset page', async () => {
-		// The desktop test's path (e2e/onchain/multisig.onchain.ts, "the desktop"):
-		// the home streams its rows (home-20) and Send opens before the round has
+		// The desktop path: the home streams its rows (home-20) and Send opens before the round has
 		// settled, so `FetchTokens` walks. The picker must show the row the home
 		// shows, or the tap meant for it lands on the home's row beside it.
 		roundStillOut();
@@ -314,8 +313,7 @@ describe('a picker opened while the home’s round is still out', () => {
 			account: {
 				id: '',
 				address: ACCOUNT,
-				name: 'Desk fund',
-				multisig: { threshold: 2, owners: 2 }
+				name: 'Desk fund'
 			},
 			params: {
 				preselected_symbol: null,

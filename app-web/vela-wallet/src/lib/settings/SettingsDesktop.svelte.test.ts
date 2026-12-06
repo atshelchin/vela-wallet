@@ -3,7 +3,7 @@
  * did, it now does too — showing the endpoints is a core event, and every
  * destructive row asks first, naming what goes.
  */
-import { createRawSnippet, tick } from 'svelte';
+import { tick } from 'svelte';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '#lib/tokens/tokens.css';
@@ -11,7 +11,7 @@ import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildDesktopState } from './fixtures';
 import { withEraseFailure } from './live';
-import type { SettingsDesktopModel } from './model';
+import type { SettingsDesktopModel, WalletKeysModel } from './model';
 import type { SettingsNetEvent } from './net-events';
 import type { SettingsPrefEvent } from './pref-events';
 import SettingsDesktop from './SettingsDesktop.svelte';
@@ -21,6 +21,18 @@ const m = words();
 // the fixtures are built over the loaded core.
 beforeAll(() => loadCore());
 const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
+
+/** A keys block still reading the device's record: enough for the block to stand. */
+const LOADING_KEYS = {
+	title: 'Keys',
+	subtitle: '',
+	count: '',
+	loading: true,
+	asking: false,
+	rows: [],
+	backupLines: [],
+	copy: { action: 'Copy', done: 'Copied' }
+} satisfies WalletKeysModel;
 
 async function drawn(model: SettingsDesktopModel = buildDesktopState('dst1', m, IDENTICON)) {
 	const net: SettingsNetEvent[] = [];
@@ -76,16 +88,16 @@ describe('a destructive row asks first', () => {
 		const view = await drawn();
 		await view.click(view.nav(String(m.storage.title)));
 		const row = [...view.root.querySelectorAll('li')].find((li) =>
-			li.textContent?.includes(String(m.storage.itemContacts))
+			li.textContent?.includes(String(m.storage.itemTransactions))
 		);
 		await view.click(row?.querySelector('button'));
 
-		// Asked, not done: the whole address book used to go on this one click.
+		// Asked, not done: the whole history used to go on this one click.
 		expect(view.cleared).toEqual([]);
-		expect(view.dialog()?.getAttribute('aria-label')).toBe(String(m.storage.itemContacts));
+		expect(view.dialog()?.getAttribute('aria-label')).toBe(String(m.storage.itemTransactions));
 
 		await view.click(view.buttonIn(view.dialog() as HTMLElement, String(m.storage.clear)));
-		expect(view.cleared).toEqual(['contacts']);
+		expect(view.cleared).toEqual(['transactions']);
 		// Gone once it has played its way out (vis-19).
 		await vi.waitFor(() => expect(view.dialog()).toBeNull());
 	});
@@ -213,10 +225,7 @@ describe('Privacy and the Safe line, on the desktop', () => {
 	it('says under the account’s keys that it is a Safe, linking Safe{Wallet}', async () => {
 		const base = buildDesktopState('dst1', m, IDENTICON);
 		const screen = render(SettingsDesktop, {
-			props: {
-				model: base,
-				accountKeys: createRawSnippet(() => ({ render: () => '<p class="members">members</p>' }))
-			}
+			props: { model: { ...base, account: { ...base.account, keys: LOADING_KEYS } } }
 		});
 		await tick();
 		const line = screen.container.querySelector('.safe-wallet');
@@ -224,10 +233,10 @@ describe('Privacy and the Safe line, on the desktop', () => {
 		const link = line?.querySelector('a');
 		expect(link?.getAttribute('href')).toBe('https://app.safe.global');
 		expect(link?.getAttribute('target')).toBe('_blank');
-		// Under the account's own part: after the multisig's members.
-		const members = screen.container.querySelector('.members');
+		// Under the account's own keys.
+		const keys = screen.container.querySelector('.keys');
 		expect(
-			members && line && members.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING
+			keys && line && keys.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy();
 		await screen.unmount();
 	});

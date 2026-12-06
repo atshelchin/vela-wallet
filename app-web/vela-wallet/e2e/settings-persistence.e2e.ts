@@ -114,8 +114,8 @@ test('the live routes load the SAME fingerprinted core artifact as the rest of t
 		if (request.url().endsWith('.wasm')) wasmUrls.add(request.url());
 	});
 	await openSettings(page);
-	await page.goto('/en/contacts');
-	await expect(page.getByRole('heading', { name: en('contacts.title') }).first()).toBeVisible();
+	await page.goto('/en/wallet');
+	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 	// One artifact, not a per-feature zoo — wiring more machines costs 0 bytes.
 	expect([...wasmUrls].length).toBe(1);
 	expect([...wasmUrls][0]).toMatch(/vela_core_bg\.[0-9a-f]+\.wasm$/);

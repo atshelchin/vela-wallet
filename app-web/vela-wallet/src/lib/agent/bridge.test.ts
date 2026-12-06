@@ -79,10 +79,7 @@ vi.mock('#lib/intents/review', () => ({ reviewOf: () => ({ note: 'n', transfer: 
 vi.mock('#lib/flows/send-desk.svelte.ts', () => ({ sendDesk: { port: null } }));
 const sessionView = { address: '' };
 vi.mock('#lib/session/core/session.svelte.ts', () => ({ session: { view: sessionView } }));
-const ensure = vi.fn(() => Promise.resolve());
-vi.mock('#lib/contacts/core/contacts-book.svelte.ts', () => ({ contactsBook: { ensure } }));
 vi.mock('#lib/signing/core/sign-resident.svelte.ts', () => ({ signRequest: { view: {} } }));
-vi.mock('#lib/multisig/core/shown.ts', () => ({ shownAddress: (a: string) => a }));
 vi.mock('#lib/settings/core/network-admin.svelte.ts', () => ({
 	networkAdmin: { boot: () => Promise.resolve(), view: { loaded: false } }
 }));
@@ -236,20 +233,6 @@ describe('the person switches the agent off (Stop)', () => {
 		]);
 		expect(clients[0].closed).toBe(true);
 		expect(agent.status).toBe('off');
-	});
-});
-
-describe('the address book, for an agent answering from any page (agent-6)', () => {
-	it('is read for the signed-in account once the tools are up', async () => {
-		ensure.mockClear();
-		sessionView.address = '0x' + 'ab'.repeat(20);
-		try {
-			await bridge();
-			await tick();
-			expect(ensure).toHaveBeenCalledWith('0x' + 'ab'.repeat(20));
-		} finally {
-			sessionView.address = '';
-		}
 	});
 });
 

@@ -158,7 +158,6 @@ describe('the core’s rule, through the wasm', () => {
 		expect(SERVICE_DEFAULTS).toEqual(VECTOR.defaults);
 		expect(JSON.parse(wasm.serviceDefaults())).toEqual(VECTOR.defaults);
 		expect(DEFAULT_SERVICE_ENDPOINTS.passkeyIndexURL).toBe(SERVICE_DEFAULTS.passkeyIndexUrl);
-		expect(DEFAULT_SERVICE_ENDPOINTS.genesisServiceURL).toBe(SERVICE_DEFAULTS.genesisServiceUrl);
 		expect(DEFAULT_REGISTRY_URL).toBe(SERVICE_DEFAULTS.passkeyIndexUrl);
 		expect(BUG_REPORT_ENDPOINT).toBe(SERVICE_DEFAULTS.bugReportUrl);
 	});

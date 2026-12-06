@@ -88,14 +88,10 @@ export async function readRequest(rid: string): Promise<ExtensionRequest | null>
 
 /**
  * What an answer that names an operation rides with, for the worker
- * (`extension/lib/op-receipt.js`): the chain it went to — and, for a batch a
- * multisig answered with (its id the proposal's safeTxHash), the multisig,
- * the proposal's number and the block it was proposed at, which is where
- * `wallet_getCallsStatus` reads it from.
+ * (`extension/lib/op-receipt.js`): the chain it went to.
  */
 export interface AnsweredOp {
 	chainId: number;
-	multisig?: { safe: string; nonce: string; fromBlock?: string };
 }
 
 /**

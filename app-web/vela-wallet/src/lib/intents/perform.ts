@@ -11,7 +11,6 @@ import { match, resolve } from '$app/paths';
 import { analyticsConsent } from '#lib/analytics/consent.svelte.ts';
 import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 import { agentSettings } from '#lib/agent/settings.svelte.ts';
-import { contactsBook } from '#lib/contacts/core/contacts-book.svelte.ts';
 import type { IntentAction } from '#lib/core/generated/IntentAction.ts';
 import type { IntentActor } from '#lib/core/generated/IntentActor.ts';
 import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
@@ -50,7 +49,6 @@ import * as networks from './networks';
 import { addToken } from './tokens';
 import { transfers } from './transfers.svelte';
 import type { World } from './world';
-import { multisig } from '#lib/multisig/core/store.svelte.ts';
 
 /**
  * What doing it came to: `null` (done — the change is for the caller to see),
@@ -78,25 +76,24 @@ function indexOf(world: World, address: string): number | null {
 	return world.session?.accounts.find((row) => same(row.account.address, address))?.index ?? null;
 }
 
+/** No address book (spec 111 B6): what a contact's action or screen is told. */
+const NO_ADDRESS_BOOK = 'this wallet has no address book';
+
+/** The screens with no page here: Explore (spec 107 E7) and the address book (spec 111 B6). */
+type Unshown = Extract<IntentScreen['type'], 'explore' | 'contacts' | 'contact' | 'group'>;
+
 /** The route a screen is drawn on. */
 function routeOf(
-	screen: IntentScreen
-): '/[locale]/wallet' | '/[locale]/contacts' | '/[locale]/settings' {
+	screen: Exclude<IntentScreen, { type: Unshown }>
+): '/[locale]/wallet' | '/[locale]/settings' {
 	switch (screen.type) {
 		case 'home':
 		case 'asset':
 		case 'activity':
 		case 'receive':
 			return '/[locale]/wallet';
-		case 'contacts':
-		case 'contact':
-		case 'group':
-			return '/[locale]/contacts';
 		case 'settings':
 			return '/[locale]/settings';
-		// No browser of its own (spec 107 E7); the core refuses to show it.
-		case 'explore':
-			return '/[locale]/wallet';
 	}
 }
 
@@ -110,14 +107,13 @@ export async function show(screen: IntentScreen): Promise<string | null> {
 	// on stays as it was, and nothing waits for an Explore never drawn
 	// (agent-12: open_site took 8 s and left Settings for the wallet).
 	if (screen.type === 'explore') return null;
+	if (screen.type === 'contacts' || screen.type === 'contact' || screen.type === 'group') {
+		return NO_ADDRESS_BOOK;
+	}
 	const page = resolve(routeOf(screen), { locale: currentLocale() });
-	// Already there: no new history step under the page's own (a contact's
-	// screen is one, which going back to the list takes back).
+	// Already there: no new history step under the page's own.
 	if (location.pathname !== page) await goto(page);
-	const whole =
-		screen.type === 'home' ||
-		screen.type === 'contacts' ||
-		(screen.type === 'settings' && screen.page === null);
+	const whole = screen.type === 'home' || (screen.type === 'settings' && screen.page === null);
 	return whole ? screenDesk.top(screen) : screenDesk.present(screen);
 }
 
@@ -192,19 +188,10 @@ export async function perform(
 			return show(action.screen);
 		case 'switch_account':
 		case 'remove_wallet': {
-			// A multisig is an account too: shown, or taken off this device.
-			const shared = multisig.find(action.address);
-			if (shared) {
-				if (action.type === 'switch_account') multisig.activate(shared.address);
-				else multisig.remove(shared.address);
-				return null;
-			}
 			const index = indexOf(world, action.address);
 			if (index === null) return 'no wallet on this device has that address';
-			if (action.type === 'switch_account') {
-				multisig.activate(null);
-				session.switchAccount(index);
-			} else session.removeAccount(index);
+			if (action.type === 'switch_account') session.switchAccount(index);
+			else session.removeAccount(index);
 			return null;
 		}
 		case 'sign_out':
@@ -214,43 +201,13 @@ export async function perform(
 			await setPreference(action.preference);
 			return null;
 		case 'save_contact':
-			contactsBook.dispatch({
-				type: 'save',
-				input: {
-					address: action.address.trim(),
-					name: action.name.trim(),
-					// Absent keeps the note; given (an empty one clears it), it is the note.
-					note: action.note === undefined ? null : action.note.trim(),
-					favorite: null,
-					kind: null,
-					resolved_name: null,
-					resolved_source: null
-				},
-				now_ms: nowMs
-			});
-			return null;
 		case 'delete_contact':
-			contactsBook.dispatch({ type: 'delete', address: action.address, now_ms: nowMs });
-			return null;
 		case 'save_group':
-			contactsBook.dispatch({
-				type: 'group_save',
-				input: { id: action.id, name: action.name.trim(), color: null, members: null }
-			});
-			return null;
 		case 'delete_group':
-			contactsBook.dispatch({ type: 'group_delete', id: action.id });
-			return null;
 		case 'set_group_members':
-			contactsBook.dispatch({ type: 'set_group_members', id: action.id, members: action.members });
-			return null;
 		case 'set_contact_groups':
-			contactsBook.dispatch({
-				type: 'set_contact_groups',
-				address: action.address,
-				group_ids: action.group_ids
-			});
-			return null;
+		case 'set_contact_favorite':
+			return NO_ADDRESS_BOOK;
 		case 'erase_device':
 			// The sweep VERIFIES before it resolves: a rejection means data is
 			// still here, and the person stays where they can see it said.
@@ -268,9 +225,6 @@ export async function perform(
 				return null;
 			}
 			await clearStorageItem(action.item as Exclude<StorageItemId, 'dapps'>);
-			// The address book is resident: it reads the cleared stores again,
-			// or it would show — and re-save — what was just removed.
-			if (action.item === 'contacts') await contactsBook.reload();
 			// So is the feed: it reads its cleared store again (agent-23).
 			if (action.item === 'transactions') feed.historyCleared();
 			return null;
@@ -314,9 +268,6 @@ export async function perform(
 			// scans, and starts the back-off again.
 			balance.refresh(true, true);
 			feed.refreshed();
-			return null;
-		case 'set_contact_favorite':
-			contactsBook.dispatch({ type: 'toggle_favorite', address: action.address, now_ms: nowMs });
 			return null;
 		case 'add_network':
 			return networks.addNetwork(action.chain_id, action.rpc_url);

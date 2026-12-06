@@ -40,13 +40,8 @@ export function createSendSession(options: SendSessionOptions): SendSession {
 			onError: options.onError
 		}
 	);
-	// r4b-5: a send closed while its multisig proposal is being made stops it.
 	session = {
 		...shell,
-		dispose: () => {
-			executor.dispose();
-			shell.dispose();
-		},
 		productionWriteRefused: executor.productionWriteRefused
 	};
 	return session;

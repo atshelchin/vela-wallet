@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { accountName } from '#lib/multisig/core/account-name.ts';
 	/**
 	 * The signing sheet, wherever a request can arrive (spec 027 T340).
 	 *
@@ -507,7 +506,7 @@
 	const identity = $derived(
 		view.has_wallet
 			? {
-					name: accountName(view.address, view.accounts[view.active_index]?.account.name ?? ''),
+					name: view.accounts[view.active_index]?.account.name ?? '',
 					address: view.address,
 					identiconSvg: identiconSvgForClient(view.address)
 				}
@@ -1206,7 +1205,6 @@
 	<PageHandoffSheet
 		m={messages.handoff}
 		locale={typeof document === 'undefined' ? 'en' : document.documentElement.lang || 'en'}
-		wide={false}
 		closeLabel={messages.close}
 		kind="signature"
 	/>

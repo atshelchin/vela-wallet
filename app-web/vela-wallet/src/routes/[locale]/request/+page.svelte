@@ -27,9 +27,7 @@
 	 */
 	import DappRequestHost from '#lib/dapp/DappRequestHost.svelte';
 	import SigningHost from '#lib/signing/SigningHost.svelte';
-	import MultisigHost from '#lib/multisig/ui/MultisigHost.svelte';
 	import IdenticonViewerHost from '#lib/wallet/ui/IdenticonViewerHost.svelte';
-	import { session } from '#lib/session/core/session.svelte.ts';
 	import { FeeQuote } from '#lib/flows/core/fee-quote.svelte.ts';
 	import { browser } from '$app/env';
 	import { followSharedTracker } from '#lib/wallet/core/tracker-resident.ts';
@@ -77,16 +75,6 @@
 	receipt={data.signingMessages.receipt}
 	onlanding={() => host?.noteLanding()}
 	onreceiptdone={() => host?.noteReceiptDone()}
-/>
-
-<!-- A multisig's request: its proposal, and an outside member's wallet. -->
-<MultisigHost
-	m={data.multisigMessages}
-	signing={data.signingMessages}
-	locale={data.locale ?? 'en'}
-	wide={false}
-	closeLabel={data.signingMessages.receipt.done ?? ''}
-	current={session.view.address || null}
 />
 
 <!-- Every artwork above opens the viewer on its address, as in the wallet. -->

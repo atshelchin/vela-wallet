@@ -10,7 +10,7 @@
 import { INTENT_TERMS } from '#lib/signing/terms.ts';
 
 export interface WalletMessages {
-	nav: { wallet: string; contacts: string; explore: string; settings: string };
+	nav: { wallet: string; settings: string };
 	balance: {
 		totalLabel: string;
 		liveIndicator: string;
@@ -258,8 +258,6 @@ export const BALANCE_SAID_KEYS = ['componentsUi.funding.checking', 'home.liveInd
 /** Every corpus key the wallet screens consume (tests iterate this). */
 export const WALLET_KEYS = [
 	'componentsUi.mainNav.wallet',
-	'componentsUi.mainNav.contacts',
-	'componentsUi.mainNav.explore',
 	'componentsUi.mainNav.settings',
 	'home.totalBalance',
 	'home.liveIndicator',

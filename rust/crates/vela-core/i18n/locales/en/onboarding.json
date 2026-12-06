@@ -130,6 +130,8 @@
       "stepNamingLabel": "Name",
       "successMessage_one": "Your key can sign in on its own. The contract deploys with your first transaction.",
       "successMessage_other": "Any of your {{count}} keys can sign in on its own. The contract deploys with your first transaction.",
+      "notActiveSingleKey": "Before you receive anything, activate it on Ethereum: until then only this browser knows its keys. Send just the ETH needed to activate first. If this browser's data is cleared, you can add it again with its passkey.",
+      "notActiveMultiKey": "Before you receive anything, activate it on Ethereum: until then only this browser knows its keys. Send just the ETH needed to activate first. If this browser's data is cleared before then, it can be added again only with every one of its passkeys.",
       "successTitle": "Wallet created",
       "taskDeriveAddress": "Deriving the account address",
       "taskVerifyKey": "Verifying the passkey's public key",
@@ -177,8 +179,18 @@
         "foreignOwnerBody": "One of this wallet's owners on Ethereum isn't a passkey — it's a plain address or another kind of signer. Vela only opens wallets controlled by passkeys. Nothing was saved.",
         "notOneOfKeysTitle": "This passkey isn't one of the wallet's keys",
         "notOneOfKeysBody": "The passkey you used doesn't control the wallet at this address. Check the address, or sign in with another passkey. Nothing was saved.",
-        "multiKeyNotActiveTitle": "Activate this wallet first",
-        "multiKeyNotActiveBody": "A multi-key wallet must be activated on Ethereum (from a device that has it) before it can be added here. Nothing was saved."
+        "multiKeyNotActiveTitle": "These passkeys don't make this address",
+        "multiKeyNotActiveBody": "The passkeys you used don't make this address together, and the wallet isn't activated on Ethereum, so Vela can't read its keys. Use every one of its passkeys, or activate it from a device that has it. Nothing was saved.",
+        "keyAlreadyUsedTitle": "Already used",
+        "keyAlreadyUsedBody": "This passkey was already used for this wallet. Use a different one."
+      },
+      "collect": {
+        "title": "Use each of this wallet's passkeys",
+        "body": "This passkey alone doesn't make this address, and the wallet isn't activated on Ethereum, so its other keys can't be read there. If it has several passkeys, use each of them in turn. Vela adds the wallet once together they make this address.",
+        "count": "{{used}} of up to {{max}} passkeys used",
+        "next": "Use another passkey",
+        "stop": "Stop",
+        "unnamed": "Passkey {{n}}"
       }
     },
     "storage": {

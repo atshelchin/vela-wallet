@@ -1606,10 +1606,16 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `componentsUi.signing.signthis.modeWebOnly`. 33 branches went with them.
 //   The on-demand `multisig` catalog (728 leaves) went too: nothing reads it.
 //   2476 + 8 − 906 − 33 = 1545 paths, 1447 leaves, 98 branches.
-if (PATHS.length !== 1545) fail(`expected 1545 paths (1447 leaf + 98 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1447) fail(`expected 1447 leaf paths, got ${leafSet.size}`);
+// Spec 111 B14 (2026-12-07, before activation): +20 leaves —
+//   `activation.card.bodyMultiKey`, `activation.storageAtRisk`, the eight
+//   `receive.beforeActivation.*`, `onboarding.create.notActive{Single,Multi}Key`,
+//   the six `onboarding.login.collect.*`, `onboarding.login.refused.
+//   keyAlreadyUsed{Title,Body}` — and +2 branches (`receive.beforeActivation`,
+//   `onboarding.login.collect`): 1567 paths, 1467 leaves, 100 branches.
+if (PATHS.length !== 1567) fail(`expected 1567 paths (1467 leaf + 100 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1467) fail(`expected 1467 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 98) fail(`expected 98 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 100) fail(`expected 100 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

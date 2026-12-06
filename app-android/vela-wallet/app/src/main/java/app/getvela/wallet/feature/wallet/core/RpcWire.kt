@@ -39,8 +39,6 @@ enum class RpcSource {
     @SerialName("public") Public,
 
     @SerialName("builtin") Builtin,
-
-    @SerialName("fallback") Fallback,
 }
 
 @Serializable

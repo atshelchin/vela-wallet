@@ -36,8 +36,14 @@ class NetworkEndpointSourceTest {
                 RpcEndpointSeed("https://polygon-bor-rpc.publicnode.com", RpcSource.Public),
                 RpcEndpointSeed("https://polygon.gateway.tenderly.co", RpcSource.Public),
             ),
-            polygon,
+            polygon.filter { it.source != RpcSource.Builtin },
         )
+        // Then the core's built-in tier (spec 111 B3), below the curated
+        // public one, each https, none repeated.
+        val builtin = polygon.dropWhile { it.source != RpcSource.Builtin }
+        assertTrue("Polygon ships built-in RPCs", builtin.isNotEmpty())
+        assertTrue(builtin.all { it.source == RpcSource.Builtin && it.url.startsWith("https://") })
+        assertEquals(polygon.size, polygon.map { it.url.trimEnd('/') }.toSet().size)
         // The endpoint issue 483 found dead on every call is gone with the shell's having no list of its own.
         assertFalse(polygon.any { it.url.contains("1rpc.io") })
     }
@@ -46,8 +52,9 @@ class NetworkEndpointSourceTest {
     fun `an endpoint is never listed twice`() {
         // A default that IS one of the public ones (trailing slash or not) stays the default, once.
         val gnosis = seeds(row(100, "https://gnosis-rpc.publicnode.com/"), chain = 100)
-        assertEquals(listOf(RpcSource.Default, RpcSource.Public), gnosis.map { it.source })
+        assertEquals(listOf(RpcSource.Default, RpcSource.Public), gnosis.map { it.source }.filter { it != RpcSource.Builtin })
         assertEquals(1, gnosis.count { it.url.trimEnd('/') == "https://gnosis-rpc.publicnode.com" })
+        assertEquals("no URL twice across the tiers", gnosis.size, gnosis.map { it.url.trimEnd('/') }.toSet().size)
     }
 
     @Test

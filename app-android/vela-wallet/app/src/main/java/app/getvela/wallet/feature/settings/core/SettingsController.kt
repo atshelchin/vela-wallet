@@ -46,6 +46,12 @@ class SettingsController(
      * which is the same thing it read for the whole of spec 040.
      */
     pool: RpcPool? = null,
+    /**
+     * Chainlink's feeds on Ethereum mainnet (spec 111 B5), the one source of a
+     * display currency's rate — the app passes the instance the home's prices
+     * read, so both judge the same batch.
+     */
+    prices: app.getvela.wallet.feature.wallet.core.ChainlinkPrices? = pool?.let { app.getvela.wallet.feature.wallet.core.ChainlinkPrices(it) },
     /** Spec 043: the settings screen's "clear caches" reaches the relay client too. */
     clearBundlerCache: () -> Unit = {},
 ) {
@@ -62,10 +68,6 @@ class SettingsController(
      * has not loaded yet. Resolving at call time is what makes that legal, and
      * an explicit return type is what lets the compiler see it.
      */
-    /** Spec 047: the chain-data base every logo is fetched from — follows the endpoints table as it is edited. */
-    internal fun ethereumDataBase(): kotlinx.coroutines.flow.Flow<String> =
-        kotlinx.coroutines.flow.flow { networkHost.view.collect { emit(endpointUrl(NetEndpointField.EthereumData)) } }
-
     internal fun endpointUrl(field: NetEndpointField): String =
         networkHost.view.value.endpoints
             .firstOrNull { row -> row.field == field }
@@ -83,31 +85,20 @@ class SettingsController(
             .firstOrNull { row -> row.field == field }
             ?.value?.trim()?.ifBlank { null }
 
-    private val rates = pool?.let {
-        CurrencyRates(
-            pool = it,
-            store = store,
-            endpoint = { endpointUrl(NetEndpointField.FiatRates) },
-        )
-    }
+    /** USD → a display currency: that currency's Chainlink feed, or `null` (never 1). */
+    private val rates: (suspend (String) -> Double?)? = prices?.let { feeds -> { code -> feeds.displayRate(code) } }
 
-    /**
-     * The network checks, pointed at the ethereum-data service this device is
-     * configured for — which is this machine's own view, so a person who
-     * redirects that endpoint searches THEIR index rather than the default one.
-     */
-    private val probes = NetworkProbes(
-        chainIndexUrl = { endpointUrl(NetEndpointField.EthereumData) },
-    )
+    /** The network checks: one named endpoint at a time, nothing looked up. */
+    private val probes = NetworkProbes()
 
     private val currencyExecutor = CurrencyExecutor(
         store = store,
         primaryLocale = { primaryLocale(context) },
-        rates = { code -> rates?.resolve(code) },
+        rates = { code -> rates?.invoke(code) },
     )
 
-    /** Spec 045: the same rate waterfall, for a code the batch prices in (`null` = cannot price, never 1). */
-    suspend fun fiatRate(code: String): Double? = rates?.resolve(code)
+    /** Spec 045: the same rate, for a code the batch prices in (`null` = cannot price, never 1). */
+    suspend fun fiatRate(code: String): Double? = rates?.invoke(code)
 
     /** The display currency's view as the core wrote it — the AI agent reads the wallet whole (spec 104). */
     val currencyJson: StateFlow<String?> get() = currencyHost.viewJson
@@ -327,14 +318,15 @@ class SettingsController(
     /**
      * Add a chain by id with **no confirm step** — the scan path.
      *
-     * The core calls this `auto`: on a compatible verdict it saves the network
-     * and clears the wizard in one move. That is right for a QR code or a deep
-     * link, where there is no list to have picked from; it is wrong for
-     * somebody browsing search results, who would watch the screen empty itself
-     * and never see the checks. Wiring a row tap here was exactly that bug.
+     * The core calls this `auto`: a Vela network out of the person's lists is
+     * shown again in one move; any other chain is "not found", because
+     * nothing about a network is looked up (spec 111 B3) — a network Vela
+     * does not ship is one a person describes. Right for a QR code or a deep
+     * link, where there is no list to have picked from; wrong for somebody
+     * browsing search results, who would watch the screen empty itself.
      */
     fun addNetworkByChainId(chainId: Long) =
-        net(NetEvent.AddByChainIdRequested(chainId, nowIso()))
+        net(NetEvent.AddByChainIdRequested(chainId))
 
     /**
      * [addNetworkByChainId], awaited — for Send's "add this network" (PR 3
@@ -345,7 +337,7 @@ class SettingsController(
      * key for why the wizard stopped.
      */
     suspend fun addNetworkSettled(chainId: Long, sentence: (String) -> String): app.getvela.wallet.feature.send.core.SendAddNetworkOutcome {
-        val number = networkHost.dispatchNumbered(NetEvent.AddByChainIdRequested(chainId, nowIso()), NetEvent.serializer())
+        val number = networkHost.dispatchNumbered(NetEvent.AddByChainIdRequested(chainId), NetEvent.serializer())
         return app.getvela.wallet.feature.send.core.SendAddNetwork.await(
             commits = networkHost.commits,
             applied = { networkHost.applied(number) },

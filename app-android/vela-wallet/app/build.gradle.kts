@@ -308,6 +308,11 @@ android {
             // Static File (not Provider): AGP 9 disallows Providers here; the task
             // dependency is carried by the merge*Assets wiring below.
             assets.srcDir(projectDir.resolve("build/generated/velaI18n"))
+            // The network and token logos (spec 111, Appendix B): the repo's ONE
+            // copy, assets/logos, bundled at the same path the core names them by
+            // (`logos/chains/eip155-1.png`). Synced at build time, never copied
+            // into the source tree.
+            assets.srcDir(projectDir.resolve("build/generated/velaLogos"))
         }
         // The parallel space's fixed keyset (spec 043, research D2): a SECOND
         // uniffi library, bindings and .so both in the debug source set, so a
@@ -517,6 +522,14 @@ val syncVelaI18nAssets = tasks.register<Sync>("syncVelaI18nAssets") {
     into(layout.buildDirectory.dir("generated/velaI18n/i18n"))
 }
 
+val syncVelaLogoAssets = tasks.register<Sync>("syncVelaLogoAssets") {
+    description = "Copies the bundled network and token logos (assets/logos) into build assets (spec 111)."
+    from(velaRepoRoot.resolve("assets/logos")) {
+        include("chains/*.png", "tokens/*.png")
+    }
+    into(layout.buildDirectory.dir("generated/velaLogos/logos"))
+}
+
 // AGP compiles against a jlink'd image of the platform's system modules, and
 // it runs `jlink` from the JDK GRADLE ITSELF is running on — not from
 // `JAVA_HOME`, which Gradle only consults when it starts a new daemon. A daemon
@@ -567,10 +580,10 @@ val velaCheckCoreBindings = tasks.register<Exec>("velaCheckCoreBindings") {
 }
 
 tasks.named("preBuild") {
-    dependsOn(velaCheckCoreBindings, cargoNdkBuild, syncVelaI18nAssets)
+    dependsOn(velaCheckCoreBindings, cargoNdkBuild, syncVelaI18nAssets, syncVelaLogoAssets)
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
-    dependsOn(syncVelaI18nAssets)
+    dependsOn(syncVelaI18nAssets, syncVelaLogoAssets)
 }
 tasks.withType<Test>().configureEach {
     dependsOn(rustHostLib, rustHostQrLib)

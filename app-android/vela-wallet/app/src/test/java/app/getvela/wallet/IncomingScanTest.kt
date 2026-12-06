@@ -4,10 +4,6 @@ import app.getvela.wallet.core.crux.CoreHost
 import app.getvela.wallet.core.crux.JsonShell
 import app.getvela.wallet.core.crux.asBridge
 import app.getvela.wallet.core.data.KeyValueStore
-import app.getvela.wallet.feature.wallet.core.ChainDex
-import app.getvela.wallet.feature.wallet.core.ChainInfo
-import app.getvela.wallet.feature.wallet.core.ChainNative
-import app.getvela.wallet.feature.wallet.core.ChainStable
 import app.getvela.wallet.feature.wallet.core.FeedEvent
 import app.getvela.wallet.feature.wallet.core.FeedExecutor
 import app.getvela.wallet.feature.wallet.core.FeedOperation
@@ -63,7 +59,8 @@ class IncomingScanTest {
     }
 
     private val wallet = "0x1111111111111111111111111111111111111111"
-    private val usdc = "0x2791bca1f2de4661ed88a30c99a7a9449aa84174"
+    /** Polygon's native USDC — one of the core's built-in stablecoins (spec 111 B4). */
+    private val usdc = "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359"
     private val stranger = "0xbadbadbadbadbadbadbadbadbadbadbadbadbad0"
 
     /**
@@ -186,18 +183,9 @@ class IncomingScanTest {
         val scan = IncomingScan(
             trust = trustHost,
             feed = feed,
-            chainInfo = { chainId ->
-                ChainInfo(
-                    chainId = chainId,
-                    native = ChainNative("Polygon", "POL", 18),
-                    stables = listOf(
-                        ChainStable("USDC", "native", usdc),
-                        ChainStable("NEWC", "bridge", unknownStable),
-                    ),
-                    wrappedNative = "0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270",
-                    dex = ChainDex("uniswap-v3", "0x61ffe014ba17989e743c5f6cb21bf9697530b21e", null),
-                )
-            },
+            // This chain's listed stablecoins, as the test needs them (the
+            // shipping app hands the core's built-in list, `BuiltinStables`).
+            registryStables = { listOf(usdc, unknownStable) },
             heldChains = { listOf(137) },
             heldTokens = { emptyList() },
             nativeSymbol = { "POL" },
@@ -246,17 +234,18 @@ class IncomingScanTest {
 
     @Test
     fun `a transfer of a registry stablecoin becomes a stored receipt`() = runBlocking {
-        val harness = harness(listOf(transferLog(usdc)))
+        // The endpoint claims another name for it.
+        val harness = harness(listOf(transferLog(usdc)), symbol = "NOTUSDC")
 
         assertEquals(1, harness.scan.runOnce(wallet))
 
         val record = storedRecords(harness).single()
         assertEquals("50", record.value)
-        // "USDC.e", not "USDC": this contract is in the core's own pinned
-        // metadata table, and the core's fact beats anything an endpoint says
-        // its `symbol()` returns. That is the point of pinning it — an endpoint
-        // cannot rename a person's stablecoin.
-        assertEquals("USDC.e", record.symbol)
+        // "USDC", not what the endpoint said: this contract is in the core's
+        // own built-in table, and the core's fact beats anything an endpoint
+        // says its `symbol()` returns — an endpoint cannot rename a person's
+        // stablecoin.
+        assertEquals("USDC", record.symbol)
         assertEquals(6, record.decimals)
         assertEquals(137, record.chain_id)
         assertEquals(wallet, record.to)

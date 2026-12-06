@@ -11,7 +11,6 @@ import app.getvela.wallet.feature.wallet.core.BalanceOperation
 import app.getvela.wallet.feature.wallet.core.BalanceShellResult
 import app.getvela.wallet.feature.wallet.core.BalanceToken
 import app.getvela.wallet.feature.wallet.core.BalanceView
-import app.getvela.wallet.feature.wallet.core.ChainDoc
 import app.getvela.wallet.feature.wallet.core.HoldingsCache
 import app.getvela.wallet.feature.wallet.core.RpcEndpointSeed
 import app.getvela.wallet.feature.wallet.core.RpcEndpointSource
@@ -75,8 +74,7 @@ class HomeHoldingsRestoreTest {
             pool = pool,
             networks = networks,
             store = FakeStore(),
-            chainInfo = { ChainDoc.Absent },
-            mainnetPrices = { emptyMap() },
+            prices = { emptyMap() },
             chainDeadlineMs = 60_000,
         )
         val host = CoreHost(

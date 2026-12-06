@@ -13,7 +13,7 @@ import org.json.JSONObject
 /**
  * The network checks behind the settings screens: is this endpoint alive, what
  * chain does it think it is on, does it have the P-256 precompile, is this
- * service healthy, does this chain exist.
+ * service healthy. Nothing about a network is looked up (spec 111 B3).
  *
  * Port of the network half of
  * `app-web/vela-wallet/src/lib/settings/core/network-admin-executor.ts`.
@@ -29,10 +29,7 @@ import org.json.JSONObject
  * chain id is fatal, whether a service calling itself something unexpected means
  * unhealthy — every one of those is `network_admin.rs`.
  */
-class NetworkProbes(
-    /** The ethereum-data service, from the machine's own endpoint list. */
-    private val chainIndexUrl: () -> String,
-) {
+class NetworkProbes {
 
     /** What one probe observed. `reportedChainId` is null when nothing answered. */
     data class Probe(val reportedChainId: Long?, val latencyMs: Int)
@@ -45,7 +42,6 @@ class NetworkProbes(
         val httpStatus: Int?,
         val service: String?,
         val status: String?,
-        val rateCount: Int?,
         val latencyMs: Int,
     )
 
@@ -117,105 +113,16 @@ class NetworkProbes(
         // A cache-buster: a health check answered from a cache is a health
         // check of the cache.
         val url = "${baseUrl.trimEnd('/')}/api/health?_t=$started"
-        val response = get(url) ?: return Health(null, null, null, null, elapsed(started))
+        val response = get(url) ?: return Health(null, null, null, elapsed(started))
         val latency = elapsed(started)
-        if (response.second != null) return Health(response.second, null, null, null, latency)
+        if (response.second != null) return Health(response.second, null, null, latency)
 
         val json = runCatching { JSONObject(response.first.orEmpty()) }.getOrNull()
         return Health(
             httpStatus = null,
             service = json?.optString("service")?.ifBlank { null },
             status = json?.optString("status")?.ifBlank { null },
-            rateCount = null,
             latencyMs = latency,
-        )
-    }
-
-    /**
-     * The fiat endpoint, counted.
-     *
-     * The two accepted shapes are a shell question — how many rates came back.
-     * Whether zero of them is a failure is the core's.
-     */
-    suspend fun fiatRates(url: String): Health {
-        val started = System.currentTimeMillis()
-        val response = get(url) ?: return Health(null, null, null, null, elapsed(started))
-        val latency = elapsed(started)
-        if (response.second != null) return Health(response.second, null, null, null, latency)
-
-        val body = response.first.orEmpty()
-        val count = runCatching { JSONArray(body).length() }.getOrNull()
-            ?: runCatching { JSONObject(body).optJSONObject("rates")?.length() }.getOrNull()
-            ?: 0
-        return Health(null, null, null, rateCount = count, latencyMs = latency)
-    }
-
-    // -- the chain registry ---------------------------------------------------
-
-    /** Every chain the index knows, for the add-network search. */
-    suspend fun searchIndex(): List<NetChainIndexEntry> {
-        val base = chainIndexUrl().trimEnd('/')
-        if (base.isEmpty()) return emptyList()
-        val body = get("$base/index/fuse-chains.json")?.first ?: return emptyList()
-        val rows = runCatching { JSONObject(body).optJSONArray("data") }.getOrNull()
-            ?: return emptyList()
-
-        val out = ArrayList<NetChainIndexEntry>(rows.length())
-        for (index in 0 until rows.length()) {
-            val row = rows.optJSONObject(index) ?: continue
-            val chainId = row.optLong("chainId", -1)
-            // **One unrepresentable chain must not cost the whole index.**
-            //
-            // The core holds a chain id as `u32`, and the public index carries
-            // ids past it — 7,078,815,900 is in there today. Handing one over
-            // makes serde reject the ENTIRE `search_index` result, so the
-            // fault this produced was not "that chain is missing" but "network
-            // search does nothing at all", with a core fault in the log and
-            // nothing on screen.
-            //
-            // Dropping it is honest: a chain this core cannot represent is a
-            // chain this wallet cannot add, so it is not offered. Whether the
-            // core's own type should widen is a question for every platform —
-            // the web guards this no better, and iOS met the same defect in
-            // spec 050 — and it is recorded rather than answered here.
-            if (chainId < 0 || chainId > U32_MAX) continue
-            out.add(
-                NetChainIndexEntry(
-                    chain_id = chainId,
-                    name = row.optString("name"),
-                    short_name = row.optString("shortName"),
-                    native_currency_symbol = row.optString("nativeCurrencySymbol"),
-                    has_logo = row.optBoolean("hasLogo", false),
-                ),
-            )
-        }
-        return out
-    }
-
-    /** One chain's registry document, for the add-network wizard. */
-    suspend fun chainInfo(chainId: Long): NetRawChainData? {
-        val base = chainIndexUrl().trimEnd('/')
-        if (base.isEmpty()) return null
-        val body = get("$base/chains/eip155-$chainId.json")?.first ?: return null
-        val raw = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        val native = raw.optJSONObject("nativeCurrency")
-
-        return NetRawChainData(
-            // Same ceiling as the index: a chain id the core cannot hold is
-            // reported as absent rather than as a number it will reject.
-            chain_id = raw.optLong("chainId", -1).takeIf { it in 0..U32_MAX },
-            name = raw.optString("name").ifBlank { null },
-            short_name = raw.optString("shortName").ifBlank { null },
-            native_currency_name = native?.optString("name")?.ifBlank { null },
-            native_currency_symbol = native?.optString("symbol")?.ifBlank { null },
-            native_currency_decimals = native?.takeIf { it.has("decimals") }?.optLong("decimals"),
-            rpc = raw.optJSONArray("rpc")?.let { array ->
-                (0 until array.length()).mapNotNull { array.optString(it).ifBlank { null } }
-            } ?: emptyList(),
-            explorers = raw.optJSONArray("explorers")?.let { array ->
-                (0 until array.length()).map { array.optJSONObject(it)?.optString("url").orEmpty() }
-            } ?: emptyList(),
-            testnet = raw.optBoolean("testnet", false),
         )
     }
 

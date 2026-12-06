@@ -26,6 +26,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -138,11 +139,11 @@ class NetworkLedgerTest {
         val loaded = host.settle { it.loaded }
         assertTrue(STABLE in loaded.hidden_vela_chain_ids)
 
-        // The search finds it whether or not the chain index answers (it
-        // does not, here) — as Vela's own.
+        // The search finds it locally (spec 111 B3: nothing is fetched) — as
+        // Vela's own, the only kind of network the search offers.
         host.send(NetEvent.SearchInput("Stable"))
         val found = host.settle { v -> v.wizard.suggestions.any { it.chain_id == STABLE } }
-        assertTrue(found.wizard.suggestions.single { it.chain_id == STABLE }.vela)
+        assertEquals("Stable", found.wizard.suggestions.single { it.chain_id == STABLE }.name)
 
         host.send(NetEvent.ChainSelected(chain_id = STABLE, keep_custom_rpc = false))
         val picked = host.settle { it.wizard.phase == NetWizardPhase.Checked }
@@ -213,27 +214,26 @@ class NetworkLedgerTest {
         assertFalse(100L in invalidated)
     }
 
-    // -- the multisig service is an endpoint -----------------------------------
+    // -- the endpoints ---------------------------------------------------------
 
     @Test
-    fun theMultisigServiceIsListedSavedAndReset() {
+    fun theEndpointsAreTheKeyIndexAndTheRelayListedSavedAndReset() {
         val store = FakeStore()
         val host = host(store)
         host.send(NetEvent.Started)
         val loaded = host.settle { it.loaded }
-        assertEquals(NetEndpointField.entries.toList(), loaded.endpoints.map { it.field })
-        val genesis = loaded.endpoints.single { it.field == NetEndpointField.GenesisService }
-        assertEquals(NetServiceEndpoints("", "", "", "").genesis_service_url, genesis.default_value)
+        assertEquals(listOf(NetEndpointField.PasskeyIndex, NetEndpointField.BundlerService), loaded.endpoints.map { it.field })
+        val relay = loaded.endpoints.single { it.field == NetEndpointField.BundlerService }
 
         host.send(NetEvent.EndpointsOpened)
-        host.send(NetEvent.EndpointEdited(NetEndpointField.GenesisService, "https://genesis.mine.example"))
-        host.send(NetEvent.EndpointBlurred(NetEndpointField.GenesisService))
-        val saved = store.await(KeyValueStore.Keys.SERVICE_ENDPOINTS) { it?.contains("genesis.mine.example") == true }
-        assertEquals("https://genesis.mine.example", JSONObject(saved!!).getString("genesisServiceURL"))
+        host.send(NetEvent.EndpointEdited(NetEndpointField.BundlerService, "https://relay.mine.example"))
+        host.send(NetEvent.EndpointBlurred(NetEndpointField.BundlerService))
+        val saved = store.await(KeyValueStore.Keys.SERVICE_ENDPOINTS) { it?.contains("relay.mine.example") == true }
+        assertEquals("https://relay.mine.example", JSONObject(saved!!).getString("bundlerServiceURL"))
 
         host.send(NetEvent.ResetEndpointsToDefaults)
-        val reset = store.await(KeyValueStore.Keys.SERVICE_ENDPOINTS) { it?.contains("genesis.mine.example") == false }
-        assertEquals(genesis.default_value, JSONObject(reset!!).getString("genesisServiceURL"))
+        val reset = store.await(KeyValueStore.Keys.SERVICE_ENDPOINTS) { it?.contains("relay.mine.example") == false }
+        assertEquals(relay.default_value, JSONObject(reset!!).getString("bundlerServiceURL"))
     }
 
     @Test
@@ -243,27 +243,32 @@ class NetworkLedgerTest {
         host.send(NetEvent.Started)
         host.settle { it.loaded }
         host.send(NetEvent.EndpointsOpened)
-        host.send(NetEvent.EndpointEdited(NetEndpointField.GenesisService, "http://genesis.example.com"))
-        host.send(NetEvent.EndpointBlurred(NetEndpointField.GenesisService))
-        host.settle { v -> v.endpoints.single { it.field == NetEndpointField.GenesisService }.refused }
-        assertFalse(store.values[KeyValueStore.Keys.SERVICE_ENDPOINTS].orEmpty().contains("genesis.example.com"))
+        host.send(NetEvent.EndpointEdited(NetEndpointField.BundlerService, "http://relay.example.com"))
+        host.send(NetEvent.EndpointBlurred(NetEndpointField.BundlerService))
+        host.settle { v -> v.endpoints.single { it.field == NetEndpointField.BundlerService }.refused }
+        assertFalse(store.values[KeyValueStore.Keys.SERVICE_ENDPOINTS].orEmpty().contains("relay.example.com"))
     }
 
     // -- the executor: the web's bytes ----------------------------------------
 
     @Test
-    fun theExecutorKeepsTheMultisigServiceAsTheWebDoes() = runBlocking {
-        val store = FakeStore(mapOf(KeyValueStore.Keys.SERVICE_ENDPOINTS to """{"genesisServiceURL":"https://g.example"}"""))
+    fun theExecutorWritesTheEndpointsInTheWebsBytesAndDropsTheRetiredOnes() = runBlocking {
+        val store = FakeStore(
+            mapOf(KeyValueStore.Keys.SERVICE_ENDPOINTS to """{"bundlerServiceURL":"https://r.example","genesisServiceURL":"https://g.example","ethereumDataURL":"https://d.example"}"""),
+        )
         val executor = NetworkAdminExecutor(store)
         val loaded = executor.perform(NetOperation.ReadStore) as NetShellResult.StoreLoaded
-        assertTrue("the multisig service is one of this shell's endpoints", loaded.multisig_service)
-        assertEquals("https://g.example", loaded.endpoints.genesis_service_url)
-        assertTrue((executor.neutralAnswer(NetOperation.ReadStore) as NetShellResult.StoreLoaded).multisig_service)
+        assertEquals("https://r.example", loaded.endpoints.bundler_service_url)
+        assertNull(loaded.endpoints.passkey_index_url)
 
-        executor.perform(NetOperation.WriteServiceEndpoints(NetServiceEndpoints("https://a", "https://b", "https://c", "https://d", "https://e")))
+        executor.perform(NetOperation.WriteServiceEndpoints(NetServiceEndpoints("https://a", "https://b")))
         val written = JSONObject(store.values[KeyValueStore.Keys.SERVICE_ENDPOINTS]!!)
-        assertEquals("https://e", written.getString("genesisServiceURL"))
-        assertEquals("https://d", written.getString("fiatRatesURL"))
+        assertEquals("https://a", written.getString("passkeyIndexURL"))
+        assertEquals("https://b", written.getString("bundlerServiceURL"))
+        // The services spec 111 removed are not written back.
+        assertFalse(written.has("genesisServiceURL"))
+        assertFalse(written.has("ethereumDataURL"))
+        assertFalse(written.has("fiatRatesURL"))
     }
 
     // -- the pool's whole view --------------------------------------------------

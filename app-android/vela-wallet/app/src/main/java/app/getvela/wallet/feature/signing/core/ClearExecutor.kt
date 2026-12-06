@@ -10,15 +10,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The `clear_signing` machine's five arms (spec 044 T030; the desktop's
- * `executor/clear_signing.rs`): descriptors from the data endpoint the
- * settings machine names, selector candidates from openchain then 4byte
+ * The `clear_signing` machine's arms (spec 044 T030; the desktop's
+ * `executor/clear_signing.rs`): selector candidates from openchain then 4byte
  * (cached), a routed `eth_call` with the one distinction the core cannot
  * re-derive (answered / REVERTED / could not ask), the clock, a timer.
+ *
+ * A published descriptor (`/erc7730/...`) is answered "none" at once: the
+ * chain-data service that served them is gone (spec 111), and the core falls
+ * back to its built-in and standard decoding.
  */
 class ClearExecutor(
-    /** The chain-data base URL (`ethereumDataURL` in the service endpoints). */
-    private val dataBase: () -> String,
     /** `eth_call` through the pool: `(result, reverted)` — `(null, true)` is a revert, `(null, false)` no answer. */
     private val ethCall: suspend (chainId: Int, to: String, data: String) -> Pair<String?, Boolean>,
     /** `eth_getCode` through the pool, the raw code; `null` = no answer (cs-13). */
@@ -27,7 +28,7 @@ class ClearExecutor(
     private val selectorCache = HashMap<String, List<String>>()
 
     suspend fun perform(operation: ClearOperation): ClearShellResult = when (operation) {
-        is ClearOperation.HttpGet -> ClearShellResult.DescriptorFetched(operation.path, descriptor(operation.path))
+        is ClearOperation.HttpGet -> ClearShellResult.DescriptorFetched(operation.path, null)
         is ClearOperation.RpcEthCall -> {
             val (result, reverted) = ethCall(operation.chain_id, operation.to, operation.data)
             ClearShellResult.RpcAnswer(operation.probe, operation.chain_id, operation.to, result, rpc_error = result == null && reverted)
@@ -55,16 +56,6 @@ class ClearExecutor(
         is ClearOperation.Timer -> ClearShellResult.TimedOut(operation.token)
         ClearOperation.Now -> ClearShellResult.Clock(System.currentTimeMillis().toDouble())
         is ClearOperation.RpcGetCode -> ClearShellResult.RpcAnswer(ClearProbe.Code, operation.chain_id, operation.address, null, false)
-    }
-
-    private suspend fun descriptor(path: String): String? = withContext(Dispatchers.IO) {
-        val base = dataBase().ifBlank { return@withContext null }
-        runCatching {
-            VelaHttp.client.newBuilder().callTimeout(DESCRIPTOR_TIMEOUT_MS, TimeUnit.MILLISECONDS).build()
-                .newCall(Request.Builder().url(base.trimEnd('/') + "/" + path.trimStart('/')).header("accept", "application/json").get().build())
-                .execute()
-                .use { response -> if (response.code == 200) response.body?.string() else null }
-        }.getOrNull()
     }
 
     /** Eight hex digits, or nothing is worth asking about. */
@@ -104,7 +95,6 @@ class ClearExecutor(
     }
 
     companion object {
-        const val DESCRIPTOR_TIMEOUT_MS = 6_000L
         const val SELECTOR_TIMEOUT_MS = 5_000L
     }
 }

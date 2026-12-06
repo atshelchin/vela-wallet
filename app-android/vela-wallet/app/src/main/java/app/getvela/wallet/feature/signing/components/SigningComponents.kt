@@ -117,7 +117,7 @@ fun SigningHeader(
             // Spec 082 RE13 (G12): two lines each and never an ellipsis — the
             // end of a host is the part a spoofer controls, so it is never the
             // part cut off. Whether the host is said at all is the core's
-            // (`browserSiteLabel`): an empty [host] means the name IS it.
+            // (`site_label`): an empty [host] means the name IS it.
             Text(
                 text = name,
                 color = colors.fgBase,

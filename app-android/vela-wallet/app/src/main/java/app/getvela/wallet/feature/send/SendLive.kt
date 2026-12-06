@@ -561,7 +561,7 @@ object SendLive {
             sweepSummary = s.t(I18nKeys.Flows.MULTI_SEND_SUMMARY, mapOf("n" to picked.size.toString(), "chain" to (ctx.chainNames[chainId] ?: "chain-$chainId"))),
             sweepRows = picked.map { row ->
                 SweepRowModel(
-                    mark = WalletLive.mark(row.chain_id.toInt(), row.symbol, row.token_address, row.logo_urls),
+                    mark = WalletLive.mark(row.chain_id.toInt(), row.symbol, row.token_address),
                     symbol = row.symbol,
                     balanceLabel = s.t(I18nKeys.Flows.BALANCE_LABEL, mapOf("amount" to trim(row.balance))),
                     amount = trim(sweepAmount(view, row)),
@@ -602,7 +602,7 @@ object SendLive {
     }
 
     private fun assetRow(token: SendToken, ctx: Context): AssetRowModel {
-        val mark = WalletLive.mark(token.chain_id.toInt(), token.symbol, token.token_address, token.logo_urls)
+        val mark = WalletLive.mark(token.chain_id.toInt(), token.symbol, token.token_address)
         return AssetRowModel(
             id = tokenId(token),
             ticker = token.symbol,
@@ -642,7 +642,7 @@ object SendLive {
             header = fallback.header.copy(title = s.t(I18nKeys.Flows.SEND_TITLE, mapOf("symbol" to symbol))),
             token = token?.let {
                 SendTokenCardModel(
-                    mark = WalletLive.mark(it.chain_id.toInt(), it.symbol, it.token_address, it.logo_urls),
+                    mark = WalletLive.mark(it.chain_id.toInt(), it.symbol, it.token_address),
                     symbol = it.symbol,
                     // Spec 078: the balance EXACTLY as the asset list's row
                     // prints it — the one token-amount rule, called the same
@@ -1271,7 +1271,7 @@ object SendLive {
         val sweep = if (view.multi_select_mode) sweepBreakdown(view, ctx) else null
         return fallback.copy(
             // A sweep moves several coins; one mark would name the wrong one.
-            mark = if (view.multi_select_mode) null else token?.let { WalletLive.mark(it.chain_id, it.symbol, it.token_address, it.logo_urls) },
+            mark = if (view.multi_select_mode) null else token?.let { WalletLive.mark(it.chain_id, it.symbol, it.token_address) },
             // One send: the figure and its unit as two pieces (spec 078 round
             // 2). A split's total keeps one phrase; a sweep says how many coins.
             amount = when {
@@ -1436,8 +1436,6 @@ object SendLive {
                 // Spec 102: a venue that cannot be used here is not a failure
                 // trying again would fix — the notice says why, and no retry.
                 view.tx_error == SendTxErrorKey.VenueBlocked -> null
-                // A proposal this shell cannot make would meet the same answer.
-                view.tx_error == SendTxErrorKey.ProposalNotSupported -> null
                 // send-15: a fresh quote, nonce and signature — "Review again";
                 // §35: an expired one the same — a new signature, its own window.
                 wentFirst(view) || expired(view) -> s.t(I18nKeys.Flows.TX_REVIEW_AGAIN)
@@ -1467,7 +1465,7 @@ object SendLive {
             if (usd != null) totalUsd += usd
             val value = "${trim(figure)} ${token.symbol}"
             BreakdownRowModel(
-                lead = WalletLive.mark(token.chain_id.toInt(), token.symbol, token.token_address, token.logo_urls),
+                lead = WalletLive.mark(token.chain_id.toInt(), token.symbol, token.token_address),
                 label = token.symbol,
                 // The coin's amount always; its worth beside it once the currency is the person's.
                 value = usd?.let { ctx.money.fiat(it) }?.let { "$value · ≈$it" } ?: value,
@@ -1604,12 +1602,6 @@ object SendLive {
             SendTxErrorKey.NonceUsed -> s.t(I18nKeys.Flows.WENT_FIRST)
             // §35: it expired before it was submitted — nothing was sent, calmly.
             SendTxErrorKey.Expired -> s.t(I18nKeys.Flows.EXPIRED)
-            // A proposal's own words (web-only multisig); here the plain line.
-            SendTxErrorKey.ProposalMailboxDown, SendTxErrorKey.ProposalOffline -> s.t(I18nKeys.Flows.TX_ERROR_GENERIC)
-            // A multisig's proposal this shell cannot make
-            // (`SendProposeFailure::NotSupported`): said as that — never the
-            // mailbox, and no retry that would meet the same answer.
-            SendTxErrorKey.ProposalNotSupported -> s.t(I18nKeys.Flows.TX_ERROR_PROPOSAL_NOT_SUPPORTED)
             // r5reg-3: the network's failure, by its name — never the passkey's.
             SendTxErrorKey.ChainBusy, SendTxErrorKey.ChainUnreachable -> s.t(
                 if (view.tx_error == SendTxErrorKey.ChainBusy) I18nKeys.Flows.TX_ERROR_CHAIN_BUSY else I18nKeys.Flows.TX_ERROR_CHAIN_UNREACHABLE,

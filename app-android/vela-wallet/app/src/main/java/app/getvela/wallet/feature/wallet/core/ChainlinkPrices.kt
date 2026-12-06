@@ -1,96 +1,149 @@
 package app.getvela.wallet.feature.wallet.core
 
 import app.getvela.wallet.core.diagnostics.VelaLog
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
-import uniffi.vela_core_uniffi.peggedNativeUsd
+import uniffi.vela_core_uniffi.displayRateFromRoundData
+import uniffi.vela_core_uniffi.priceFeedsJson
+import uniffi.vela_core_uniffi.priceFromRoundData
 
 /**
- * The last rung of the price ladder: Chainlink's feeds on Ethereum mainnet.
+ * Every price this app shows and every display currency's rate: Chainlink's
+ * `AggregatorV3` feeds on Ethereum mainnet, and nothing else (spec 111 B5).
  *
- * Port of `app-web/vela-wallet/src/lib/services/price-service.ts`. One
- * Multicall3 batch on chain 1, cached for three minutes, read only when a
- * chain's own DEX and its own local feed have not answered — `choose_native_price`
- * decides that, not this class.
+ * The feeds are the CORE's table (`price_feeds_json`): which asset, which
+ * proxy, its decimals and heartbeat. This class reads every feed's
+ * `latestRoundData()` in one Multicall3 batch on chain 1 through the RPC pool
+ * and hands each raw answer back to the core, which says what it is worth —
+ * `price_from_round_data` for a coin or stablecoin, `display_rate_from_round_data`
+ * for a currency. A round that is too old, zero, negative or stamped in the
+ * future is `null`: "price unavailable", never a number.
  *
- * Every feed here reports USD with 8 decimals.
+ * **What is kept is the raw round, not a price.** A failed read leaves the
+ * last rounds in place, and every answer is judged again against the clock of
+ * the moment it is asked — so a round that was fresh a minute ago is still a
+ * price, and one that has outlived its heartbeat stops being one by itself.
+ * Nothing here ever turns a failed read into a figure.
  */
-class ChainlinkPrices(private val pool: RpcPool) {
+class ChainlinkPrices(
+    private val pool: RpcPool,
+    /** Epoch seconds, for the core's age rule. */
+    private val nowS: () -> Long = { System.currentTimeMillis() / 1000 },
+    /** Monotonic-enough milliseconds, for this class's own refresh cadence. */
+    private val clockMs: () -> Long = System::currentTimeMillis,
+) {
 
+    private class Feed(
+        val asset: String,
+        val address: String,
+        val decimals: Int,
+        val heartbeatS: Long,
+        val kind: String,
+    )
+
+    private val lock = Mutex()
+
+    /** `asset → latestRoundData()` raw answer, from the last batch that answered. */
     @Volatile
-    private var cache: Pair<Map<String, Double>, Long>? = null
-    private val lock = Any()
+    private var rounds: Map<String, String> = emptyMap()
 
-    /** Symbol → USD. Empty when the batch could not be had; never partial-invented. */
-    suspend fun prices(): Map<String, Double> {
-        cache?.let { (prices, at) ->
-            if (System.currentTimeMillis() - at < CACHE_TTL_MS) return prices
+    /** When the last read was tried, and whether it answered. */
+    private var triedAtMs: Long? = null
+    private var lastAnswered = false
+
+    /**
+     * The USD price of every coin and stablecoin feed that has a fresh round,
+     * by the table's `asset` (a [uniffi.vela_core_uniffi.BalanceReadSlot.priceFeed]).
+     * A feed missing from the map is "price unavailable".
+     */
+    suspend fun coinPrices(): Map<String, Double> {
+        val raw = rounds()
+        val now = nowS().toULong()
+        val out = HashMap<String, Double>()
+        FEEDS.filter { it.kind != KIND_FIAT }.forEach { feed ->
+            val hex = raw[feed.asset] ?: return@forEach
+            val price = runCatching {
+                priceFromRoundData(hex, feed.decimals.toUByte(), now, feed.heartbeatS.toUInt())
+            }.getOrNull()
+            if (price != null && price.isFinite() && price > 0.0) out[feed.asset] = price
         }
+        return out
+    }
 
-        val symbols = FEEDS.keys.toList()
-        val calls = symbols.map { symbol -> Abi.Call(FEEDS.getValue(symbol), Abi.encodeLatestRound()) }
+    /**
+     * What US$1 is in [code], from that currency's own feed; USD is 1. `null`:
+     * no feed for it, or no fresh round — and `null` is not 1 (the core keeps
+     * the USD figure rather than convert without a rate).
+     */
+    suspend fun displayRate(code: String): Double? {
+        val upper = code.trim().uppercase()
+        if (upper == "USD") return 1.0
+        val hex = rounds()[upper] ?: return null
+        return runCatching { displayRateFromRoundData(upper, hex, nowS().toULong()) }
+            .getOrNull()
+            ?.takeIf { it.isFinite() && it > 0.0 }
+    }
+
+    /** The rounds to judge: re-read when the last read is old enough, else as they are. */
+    private suspend fun rounds(): Map<String, String> = lock.withLock {
+        val tried = triedAtMs
+        val wait = if (lastAnswered) REFRESH_MS else RETRY_MS
+        if (tried != null && clockMs() - tried < wait) return rounds
+        triedAtMs = clockMs()
+        val read = read()
+        lastAnswered = read != null
+        if (read != null) rounds = read
+        rounds
+    }
+
+    /** One batch of every feed on chain 1; `null` when the chain did not answer. */
+    private suspend fun read(): Map<String, String>? {
+        if (FEEDS.isEmpty()) return emptyMap()
+        val calls = FEEDS.map { feed -> Abi.Call(feed.address, Abi.encodeLatestRound()) }
         val request = JSONObject()
             .put("to", Abi.MULTICALL3)
             .put("data", Abi.encodeAggregate3(calls))
-
-        val answer = pool.call(ETHEREUM, "eth_call", listOf(request, "latest"))
-        if (answer !is RpcResult.Body) {
-            // Keep whatever was last known rather than dropping every price:
-            // a stale mainnet feed is a better answer than none, and the core
-            // still prefers a chain's own sources over this one.
-            return cache?.first ?: emptyMap()
+        val answer = pool.call(FEED_CHAIN_ID, "eth_call", listOf(request, "latest"))
+        val hex = (answer as? RpcResult.Body)?.json?.optString("result")?.takeIf { it.startsWith("0x") }
+            ?: return null
+        val results = Abi.decodeAggregate3(hex).takeIf { it.isNotEmpty() } ?: return null
+        val out = HashMap<String, String>()
+        FEEDS.forEachIndexed { index, feed ->
+            val result = results.getOrNull(index)?.takeIf { it.success } ?: return@forEachIndexed
+            out[feed.asset] = result.data
         }
-
-        val hex = answer.json.optString("result").takeIf { it.startsWith("0x") }
-            ?: return cache?.first ?: emptyMap()
-        val results = Abi.decodeAggregate3(hex)
-
-        val prices = HashMap<String, Double>()
-        symbols.forEachIndexed { index, symbol ->
-            val result = results.getOrNull(index) ?: return@forEachIndexed
-            if (!result.success) return@forEachIndexed
-            Abi.decodeChainlinkUsd(result.data)?.let { prices[symbol] = it }
-        }
-
-        VelaLog.event("balance.chainlink", "read", "feeds" to "${prices.size}/${symbols.size}")
-        if (prices.isEmpty()) return cache?.first ?: emptyMap()
-        synchronized(lock) { cache = prices to System.currentTimeMillis() }
-        return prices
+        VelaLog.event("prices.chainlink", "read", "feeds" to "${out.size}/${FEEDS.size}")
+        return out
     }
 
-    companion object {
-        private const val CACHE_TTL_MS = 3L * 60 * 1000
-        private const val ETHEREUM = 1
+    private companion object {
+        /** A fresh batch at most once a minute; a feed's own heartbeat is an hour or a day. */
+        const val REFRESH_MS = 60_000L
 
-        /**
-         * Immutable proxy addresses. The aggregator behind each one changes;
-         * the proxy does not.
-         */
-        private val FEEDS: Map<String, String> = linkedMapOf(
-            "ETH" to "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
-            "BNB" to "0x14e613AC691a42F21B17a6Dc7232f070FF175d25",
-            "MATIC" to "0x7bAC85A8a13A4BcD8abb3eB7d6b4d632c5a57676",
-            "AVAX" to "0xFF3EEb22B5E3dE6e705b44749C2559d704923FD7",
-            "DAI" to "0xAed0c38402a5d19df6E4c03F4E2DceD6e29c1ee9",
-        )
+        /** After a read that did not answer, the next try waits this long. */
+        const val RETRY_MS = 15_000L
 
-        /** What this wallet calls a coin, versus what Chainlink calls its feed. */
-        private val ALIASES = mapOf("POL" to "MATIC", "XDAI" to "DAI")
+        const val KIND_FIAT = "fiat"
 
-        /**
-         * A native symbol's mainnet price, or `null`.
-         *
-         * A chain whose gas coin IS a dollar stablecoin (Tempo's `USD`, Arc's
-         * `USDC`) is pegged: there is no feed to read because the coin is the
-         * dollar. The table is the CORE's — it used to be a literal here and in
-         * the three other shells, which is four chances to disagree about what a
-         * coin is worth (spec 060). It is also what earns such a chain the
-         * ordinary $0.01 fee floor, which is "$0.01 worth of the native coin"
-         * and needs a price to exist.
-         */
-        fun resolve(nativeSymbol: String, prices: Map<String, Double>): Double? {
-            val upper = nativeSymbol.uppercase()
-            peggedNativeUsd(upper)?.let { return it }
-            return prices[upper] ?: ALIASES[upper]?.let { prices[it] }
+        /** The core's table, read once: it is compiled into the core. */
+        val TABLE: JSONObject by lazy { runCatching { JSONObject(priceFeedsJson()) }.getOrDefault(JSONObject()) }
+
+        /** The chain every feed is read on — the table's (Ethereum mainnet). */
+        val FEED_CHAIN_ID: Int by lazy { TABLE.optInt("chain_id", 1) }
+
+        val FEEDS: List<Feed> by lazy {
+            val array = TABLE.optJSONArray("feeds") ?: return@lazy emptyList()
+            (0 until array.length()).mapNotNull { index ->
+                val row = array.optJSONObject(index) ?: return@mapNotNull null
+                Feed(
+                    asset = row.optString("asset").ifBlank { return@mapNotNull null },
+                    address = row.optString("address").ifBlank { return@mapNotNull null },
+                    decimals = row.optInt("decimals", -1).takeIf { it in 0..255 } ?: return@mapNotNull null,
+                    heartbeatS = row.optLong("heartbeat_s", -1).takeIf { it > 0 } ?: return@mapNotNull null,
+                    kind = row.optString("kind"),
+                )
+            }
         }
     }
 }

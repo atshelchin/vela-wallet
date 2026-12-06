@@ -29,11 +29,17 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * A logo fetched from the chain-data endpoint, drawn over the glyph the shell
- * would draw anyway (the web's `RemoteLogo.svelte`, spec 047): the first URL
- * that answers with an image wins, a miss is remembered so the glyph stays
- * put without a refetch storm, and nothing is drawn until the bytes are here
- * — the fallback is the whole mark, not a blank circle.
+ * A logo drawn over the glyph the shell would draw anyway (the web's
+ * `RemoteLogo.svelte`, spec 047): the first source that gives an image wins,
+ * a miss is remembered so the glyph stays put without a refetch storm, and
+ * nothing is drawn until the bytes are here — the fallback is the whole mark,
+ * not a blank circle.
+ *
+ * Two kinds of source. A network's or a token's logo ships in the app (spec
+ * 111, Appendix B): the core names it by its path under the repository's
+ * `assets/` folder (`logos/chains/eip155-1.png`), and the build bundles that
+ * folder under the same path, so it is opened from the APK and never fetched.
+ * A dApp's own icon is the one thing still fetched — from the dApp's site.
  */
 /**
  * How long a logo that failed stays failed (spec 082 RE10, W20) — the core's
@@ -119,6 +125,7 @@ object LogoStore {
     suspend fun load(context: Context, url: String): Bitmap? {
         memory.get(url)?.let { return it }
         if (LogoMisses.missed(url)) return null
+        if (isBundled(url)) return bundled(context, url)
         return withContext(Dispatchers.IO) {
             // The status rides along: what the miss is decides how long it lasts.
             val fetched = runCatching {
@@ -131,6 +138,24 @@ object LogoStore {
             bitmap
         }
     }
+
+    /**
+     * A logo the core names by its bundle path (no scheme): opened from the
+     * APK's assets. A path the bundle does not hold is a miss for the session
+     * — it will not appear by asking again.
+     */
+    private fun isBundled(source: String): Boolean = !source.contains("://")
+
+    private suspend fun bundled(context: Context, path: String): Bitmap? = withContext(Dispatchers.IO) {
+        val bitmap = runCatching {
+            context.applicationContext.assets.open(path.trimStart('/')).use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        if (bitmap == null) LogoMisses.record(path, HTTP_NOT_FOUND) else memory.put(path, bitmap)
+        bitmap
+    }
+
+    /** What a bundle path that does not open is recorded as: missing, for the session. */
+    private const val HTTP_NOT_FOUND = 404
 
     /** Tests and the erase-device path: forget everything held in memory. */
     fun clear() { memory.evictAll(); LogoMisses.clear() }

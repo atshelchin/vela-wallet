@@ -36,8 +36,6 @@ object Abi {
     private const val SEL_GET_ETH_BALANCE = "4d2301cc" // getEthBalance(address)
     private const val SEL_BALANCE_OF = "70a08231" // balanceOf(address)
     private const val SEL_DECIMALS = "313ce567" // decimals()
-    private const val SEL_QUOTE_V3 = "c6a5026a" // quoteExactInputSingle((address,address,uint256,uint24,uint160))
-    private const val SEL_GET_AMOUNTS_OUT = "5509a1ac" // getAmountsOut(uint256,(address,address,bool,address)[])
     private const val SEL_SYMBOL = "95d89b41" // symbol()
     private const val SEL_NAME = "06fdde03" // name()
     private const val SEL_ALLOWANCE = "dd62ed3e" // allowance(address,address)
@@ -96,41 +94,6 @@ object Abi {
         "0x" + SEL_GET_ETH_BALANCE + addressWord(address)
 
     fun encodeLatestRound(): String = "0x$SEL_LATEST_ROUND"
-
-    /**
-     * Uniswap-V3 `quoteExactInputSingle`. The struct is static, so the encoding
-     * is the fields in order; `sqrtPriceLimitX96` is 0 (no limit).
-     */
-    fun encodeQuoteV3(
-        tokenIn: String,
-        tokenOut: String,
-        amountIn: BigInteger,
-        fee: Int,
-    ): String = "0x" + SEL_QUOTE_V3 +
-        addressWord(tokenIn) +
-        addressWord(tokenOut) +
-        word(amountIn) +
-        word(BigInteger.valueOf(fee.toLong())) +
-        word(BigInteger.ZERO)
-
-    /**
-     * Solidly (Aerodrome/Velodrome V2) `getAmountsOut(uint256, Route[])` for a
-     * single hop. `Route = (address from, address to, bool stable, address
-     * factory)`; a zero factory means the router's default.
-     */
-    fun encodeGetAmountsOut(
-        amountIn: BigInteger,
-        tokenIn: String,
-        tokenOut: String,
-        stable: Boolean,
-    ): String = "0x" + SEL_GET_AMOUNTS_OUT +
-        word(amountIn) +
-        word(BigInteger.valueOf(0x40)) + // offset to Route[] — two head words
-        word(BigInteger.ONE) + //           routes.length
-        addressWord(tokenIn) +
-        addressWord(tokenOut) +
-        word(if (stable) BigInteger.ONE else BigInteger.ZERO) +
-        word(BigInteger.ZERO)
 
     // -- decoding ------------------------------------------------------------
 
@@ -235,64 +198,7 @@ object Abi {
         return String(bytes.toByteArray(), Charsets.UTF_8).trim().ifBlank { null }
     }
 
-    /**
-     * `getAmountsOut → uint256[]`. For one hop the array is
-     * `[amountIn, amountOut]`, and the answer is the last element:
-     * `offset | length | amounts[0] | amounts[1]`.
-     */
-    fun decodeAmountsOut(hex: String): BigInteger {
-        val d = strip(hex)
-        if (d.length < 256) return BigInteger.ZERO
-        return runCatching { BigInteger(d.substring(192, 256), 16) }
-            .getOrDefault(BigInteger.ZERO)
-    }
-
-    /**
-     * Chainlink `latestRoundData → (roundId, answer, startedAt, updatedAt,
-     * answeredInRound)` — the USD price is `answer`, the second word, with the
-     * feeds' fixed 8 decimals.
-     *
-     * `answer` is `int256`: a negative value is a feed reporting something this
-     * cannot interpret as a price, and it must not wrap into an enormous
-     * positive one.
-     *
-     * **A deliberate divergence from the web port.** `decChainlinkUsd` there
-     * reads the word as unsigned ("always positive for USD feeds") while its
-     * sibling `decChainlinkAnswer` applies the sign. A negative answer would
-     * therefore decode as ~1.16e69 and sail through the caller's `> 0` gate.
-     * The feeds are positive in practice, so this is defence rather than a
-     * fixed bug — but a wallet should not have a path where one bad word prices
-     * a coin at 10^69 dollars.
-     *
-     * Returns `null` rather than a number for anything unusable, which is the
-     * `isFinite && > 0` gate `choose_native_price` documents as the shell's.
-     */
-    fun decodeChainlinkUsd(hex: String): Double? = decodeChainlinkAnswer(hex, USD_FEED_DECIMALS)
-
-    /**
-     * The same answer, scaled by a decimals the caller read from the feed.
-     *
-     * The USD price feeds all use 8, but the FIAT feeds do not — PHP reports 18
-     * — so anything reading a currency feed must pass what that feed said about
-     * itself. Assuming 8 there is a rate off by a factor of 10^10.
-     */
-    fun decodeChainlinkAnswer(hex: String, decimals: Int): Double? {
-        val d = strip(hex)
-        if (d.length < 128) return null
-        if (decimals < 0 || decimals > 38) return null
-        val raw = runCatching { BigInteger(d.substring(64, 128), 16) }.getOrNull() ?: return null
-        val signed = if (raw.bitLength() >= 256) raw.subtract(TWO_POW_256) else raw
-        if (signed.signum() <= 0) return null
-        val price = signed.toDouble() / StrictMath.pow(10.0, decimals.toDouble())
-        return if (price.isFinite() && price > 0.0) price else null
-    }
-
     // -- helpers -------------------------------------------------------------
-
-    private val TWO_POW_256: BigInteger = BigInteger.ONE.shiftLeft(256)
-
-    /** Every Chainlink USD PRICE feed reports 8. The fiat feeds do not. */
-    private const val USD_FEED_DECIMALS = 8
 
     private fun strip(hex: String): String = if (hex.startsWith("0x")) hex.substring(2) else hex
 

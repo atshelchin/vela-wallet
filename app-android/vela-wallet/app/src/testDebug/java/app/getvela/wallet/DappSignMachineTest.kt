@@ -181,7 +181,6 @@ class DappSignMachineTest {
                     val stored = store.values[KeyValueStore.Keys.TRANSACTIONS].orEmpty()
                     events += if (stored.contains(userOpHash)) "track:persisted" else "track:NOT-PERSISTED"
                 }
-                override fun dataBase() = ""
                 override suspend fun ethCall(chainId: Int, to: String, data: String): Pair<String?, Boolean> = null to false
                 override fun trackerView() = tracker
             },

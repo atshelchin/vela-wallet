@@ -20,14 +20,13 @@ import kotlinx.coroutines.flow.first
  *
  * **Why strings.** These keys are the *cross-client compatibility contract*:
  * the same names and the same camelCase JSON payloads the web and desktop
- * clients read and write, so a wallet's address book follows its owner between
- * devices. Typed accessors would invite reshaping on the way through, and a
+ * clients read and write, so a wallet's settings mean the same on every
+ * client. Typed accessors would invite reshaping on the way through, and a
  * reshaped record is a record the other clients no longer recognise. Values go
  * in and come out as the bytes the core produced.
  *
  * **What belongs here**: anything keyed `vela.*` that survives a restart and
- * belongs to the *account* — contacts, groups, networks, endpoints, display
- * preferences. **What does not**: the theme preference, which lives in its own
+ * belongs to the *account* — networks, endpoints, display preferences. **What does not**: the theme preference, which lives in its own
  * store precisely so that signing out cannot reach it.
  *
  * Reads and writes are best-effort by design (spec 040
@@ -155,12 +154,6 @@ interface KeyValueStore {
          * Absent: no round has settled yet, and nothing is settled on it.
          */
         const val HELD_CHAIN_IDS = "vela.heldChainIds"
-
-        /** USD → fiat from Chainlink's mainnet feeds; stale beats absent. */
-        const val FIAT_RATES = "vela.fiatRates.v1"
-
-        /** The FX endpoint's table, keyed by the URL it came from. */
-        const val FX_RATES = "vela.fxRates.v1"
     }
 }
 

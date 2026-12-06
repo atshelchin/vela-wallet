@@ -86,7 +86,7 @@ class SigningHeaderAndRouteTest {
     }
 
     /**
-     * Spec 082 RE7/RE13 (G12): the name is the core's `browserSiteLabel` — a
+     * Spec 082 RE7/RE13 (G12): the name is the core's `siteLabel` — a
      * host said once, whole, its port kept; the header wraps it to two lines
      * rather than cutting the end a spoofer controls.
      */

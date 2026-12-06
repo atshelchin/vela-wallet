@@ -335,7 +335,7 @@ object WalletLive {
             positive = received,
             masked = masked,
             badgeColor = badgeColour(item.chain_id),
-            badgeLogoUrl = Marks.chainLogoUrl(item.chain_id),
+            badgeLogoUrl = Marks.chainLogo(item.chain_id),
             danger = allowance?.unlimited == true,
             // What came back masks whenever the balance is hidden, whatever
             // the row's own figure is (`privacy`).
@@ -402,7 +402,6 @@ object WalletLive {
                 is FeedLine.From -> strings.t(I18nKeys.Wallet.FROM_NAME, mapOf("name" to (line.name ?: shortenAddress(line.address))))
                 is FeedLine.Site -> line.site
                 is FeedLine.Network -> chainNames[line.chain_id] ?: line.chain_id.toString()
-                is FeedLine.Day -> dayLabel(line.day_start_ms, strings, now)
             }?.takeIf { it.isNotBlank() }
         }.joinToString(" · ")
 
@@ -912,8 +911,8 @@ object WalletLive {
      * token, no badge where it would repeat the coin) in this shell's colours.
      * [tokenAddress] is `null` for the chain's own coin.
      */
-    fun mark(chainId: Int, symbol: String, tokenAddress: String?, logoUrls: List<String> = emptyList()): TokenMarkModel =
-        markModel(symbol, chainId, Marks.tokenMark(chainId, symbol, tokenAddress, logoUrls))
+    fun mark(chainId: Int, symbol: String, tokenAddress: String?): TokenMarkModel =
+        markModel(symbol, chainId, Marks.tokenMark(chainId, symbol, tokenAddress))
 
     /**
      * Every NETWORK's mark (the kind rule): a network row or fact, a notice
@@ -933,8 +932,8 @@ object WalletLive {
     private fun markModel(ticker: String, chainId: Int, mark: uniffi.vela_core_uniffi.MarkView): TokenMarkModel = TokenMarkModel(
         ticker = ticker,
         badgeColor = badgeColour(mark.badgeChainId?.toInt() ?: chainId),
-        logoUrls = mark.logoUrls,
-        badgeLogoUrl = mark.badgeLogoUrl,
+        logoUrls = listOfNotNull(mark.logoAsset),
+        badgeLogoUrl = mark.badgeLogoAsset,
         badgeHidden = mark.badgeChainId == null,
     )
 

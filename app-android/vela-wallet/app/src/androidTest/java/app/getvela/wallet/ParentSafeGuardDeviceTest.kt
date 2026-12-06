@@ -26,18 +26,16 @@ import uniffi.vela_core_uniffi.SignRequestCore
 
 /**
  * §31 on a device, through the app's OWN core library (the .so this APK
- * ships): a site's request that would make this account act for a multisig
- * it is a member of is refused by the signing machine, never signed, and
- * answered `-32603` `parent_safe_blocked`; a Safe not on the device's list is
+ * ships): a site's request that would make this account act for a Safe is
  * read first (`read_safe_owner`), and one nobody could read is refused
- * "couldn't check". The sheet says it in the catalog's words, from the
+ * "couldn't check" by the signing machine, never signed, and answered
+ * `-32603` `parent_safe_blocked`. The sheet says it in the catalog's words, from the
  * catalog this APK carries. (The JVM proofs of the entry points are
  * `ParentSafeEntryPointsTest`; this pins that the phone's library is the same.)
  */
 @RunWith(AndroidJUnit4::class)
 class ParentSafeGuardDeviceTest {
     private val signer = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    private val parent = "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe"
     private val unknown = "0x7777777777777777777777777777777777777777"
     private val chain = 8453
 
@@ -47,12 +45,11 @@ class ParentSafeGuardDeviceTest {
 
     private fun tx(to: String, data: String) = JSONArray().put(JSONObject().put("to", to).put("data", data).put("value", "0x0"))
 
-    /** The signing machine booted as the app boots it per request: networks, the one signer, the device's multisigs. */
-    private fun machine(multisigs: List<String>): CoreScript {
+    /** The signing machine booted as the app boots it per request: networks and the one signer. */
+    private fun machine(): CoreScript {
         val script = CoreScript(SignRequestCore().asBridge()) { null }
         script.dispatch(Wire.json.encodeToString(SignEvent.serializer(), SignEvent.NetworksChanged(listOf(chain))))
         script.dispatch(Wire.json.encodeToString(SignEvent.serializer(), SignEvent.AccountsChanged(listOf(SignAccountRef(address = signer, credential_id = "00")), 0)))
-        script.dispatch(Wire.json.encodeToString(SignEvent.serializer(), SignEvent.MultisigsChanged(multisigs)))
         return script
     }
 
@@ -83,7 +80,7 @@ class ParentSafeGuardDeviceTest {
 
     @Test
     fun a_safe_nobody_could_read_is_refused_couldnt_check() {
-        val script = machine(listOf(parent))
+        val script = machine()
         arrive(script, tx(unknown, "0xd4d9bdcd" + "cd".repeat(32)))
         val read = script.waitingOperations().first { it.optString("type") == "read_safe_owner" }
         assertEquals(unknown, read.getString("safe"))

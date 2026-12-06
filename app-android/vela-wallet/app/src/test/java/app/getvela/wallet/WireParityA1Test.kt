@@ -42,7 +42,6 @@ class WireParityA1Test {
     @Test
     fun `the target's code is answered as a code probe, raw`() = runBlocking<Unit> {
         val executor = ClearExecutor(
-            dataBase = { "" },
             ethCall = { _, _, _ -> null to false },
             getCode = { chainId, address -> if (chainId == 100 && address == "0xabc") "0x6080" else null },
         )
@@ -138,6 +137,7 @@ class WireParityA1Test {
         val endpoints = NetworkEndpointSource(
             networks = { NetView(loaded = true, networks = listOf(row(100, "http://127.0.0.1:8945", ownRpc = true, onlyMine = true), row(1, "https://eth.example", ownRpc = false, onlyMine = false))) },
             publicRpcs = { emptyList() },
+            builtinRpcs = { emptyList() },
         )
         val executor = RpcPoolExecutor(FakeStore(), registry, endpoints, now = { 5.0 })
         val mine = executor.perform(RpcOperation.LoadPoolConfig(100)) as RpcShellResult.PoolConfig

@@ -152,7 +152,6 @@ class SigningFeeCoinTest {
             override suspend fun switchAccount(address: String) = true
             override fun nativeSymbol(chainId: Int) = "POL"
             override fun trackSubmitted(handoff: app.getvela.wallet.feature.send.core.TrackHandoff) = Unit
-            override fun dataBase() = ""
             override suspend fun ethCall(chainId: Int, to: String, data: String): Pair<String?, Boolean> = null to false
             override suspend fun simulate(chainId: Int, params: List<Any?>): RpcResult? {
                 simulated.incrementAndGet()

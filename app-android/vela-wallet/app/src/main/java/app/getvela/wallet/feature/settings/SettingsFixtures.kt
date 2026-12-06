@@ -117,22 +117,6 @@ object SettingsFixtures {
         "it" to "Italiano",
     )
 
-    /**
-     * Currency names come from the FX provider, not the corpus: the list is
-     * provider-driven (the endpoint decides which currencies exist), so their
-     * names are data here rather than 120 translated strings.
-     */
-    private val CURRENCIES = listOf(
-        "USD" to "US Dollar",
-        "EUR" to "Euro",
-        "GBP" to "British Pound",
-        "CNY" to "Chinese Yuan",
-        "JPY" to "Japanese Yen",
-        "KRW" to "South Korean Won",
-        "HKD" to "Hong Kong Dollar",
-        "VND" to "Vietnamese Dong",
-    )
-
     private val NUMBER_SAMPLES =
         listOf("1,234,567.89", "1,234,567.89", "1.234.567,89", "1 234 567,89", "12,34,567.89")
     private val DATE_SAMPLES =
@@ -544,13 +528,6 @@ object SettingsFixtures {
         description = s.t(I18nKeys.SettingsUi.ENDPOINTS_DESCRIPTION),
         fields = listOf(
             UrlFieldModel(
-                "chain-data",
-                s.t(I18nKeys.SettingsUi.ENDPOINT_CHAIN_DATA),
-                "https://ethereum-data.getvela.app",
-                hint = s.t(I18nKeys.SettingsUi.ENDPOINT_CHAIN_DATA_HINT),
-                badge = latency(62),
-            ),
-            UrlFieldModel(
                 "passkey",
                 s.t(I18nKeys.SettingsUi.ENDPOINT_PASSKEY),
                 "https://p256-index-rs.getvela.app",
@@ -563,13 +540,6 @@ object SettingsFixtures {
                 "https://vela-relay-cf.getvela.app",
                 hint = s.t(I18nKeys.SettingsUi.ENDPOINT_RELAY_HINT),
                 badge = latency(104),
-            ),
-            UrlFieldModel(
-                "fiat",
-                s.t(I18nKeys.SettingsUi.ENDPOINT_FIAT),
-                "https://vela-currency.getvela.app/v2/…",
-                hint = s.t(I18nKeys.SettingsUi.ENDPOINT_FIAT_HINT),
-                badge = latency(1200, s.t(I18nKeys.SettingsUi.NETWORK_SLOW)),
             ),
         ),
         reset = s.t(I18nKeys.SettingsUi.ENDPOINTS_RESET),
@@ -601,23 +571,9 @@ object SettingsFixtures {
                             destructive = true,
                         ),
                         StorageItemModel(
-                            "contacts",
-                            s.t(I18nKeys.SettingsUi.ITEM_CONTACTS),
-                            "${s.t(I18nKeys.SettingsUi.COUNT_CONTACTS, mapOf("count" to "18"))} · 42 KB",
-                            clear,
-                            destructive = true,
-                        ),
-                        StorageItemModel(
                             "custom",
                             s.t(I18nKeys.SettingsUi.ITEM_CUSTOM),
                             "${s.t(I18nKeys.SettingsUi.COUNT_ITEMS, mapOf("count" to "5"))} · 12 KB",
-                            clear,
-                            destructive = true,
-                        ),
-                        StorageItemModel(
-                            "browsing",
-                            s.t(I18nKeys.SettingsUi.ITEM_BROWSING),
-                            "${records(31)} · 58 KB",
                             clear,
                             destructive = true,
                         ),
@@ -829,7 +785,8 @@ object SettingsFixtures {
     private fun currencySheet(s: VelaStrings) = SelectSheetModel(
         title = s.t(I18nKeys.SettingsUi.CURRENCY_SHEET_TITLE),
         searchPlaceholder = s.t(I18nKeys.SettingsUi.CURRENCY_SEARCH),
-        rows = CURRENCIES.mapIndexed { i, (code, name) ->
+        // The core's display currencies (spec 111 B5), as the live picker lists them.
+        rows = app.getvela.wallet.feature.settings.core.CurrencyCatalog.entries.mapIndexed { i, (code, name) ->
             // The symbol is the core's, in the board's language — as the live picker asks it.
             SelectRowModel(code, code, glyph = app.getvela.wallet.feature.wallet.WalletLive.Money.fiatSign(code, s.language), caption = name, selected = i == 0)
         },
@@ -1355,9 +1312,9 @@ object SettingsFixtures {
 
     /** Which of the wizard's stops a board draws; `null` on every other board. */
     fun wizardStop(state: SettingsScreenState): NetBoards.Stop? = when (state) {
-        SettingsScreenState.ST10E -> NetBoards.Stop.ScanMissingContracts
-        SettingsScreenState.ST10F -> NetBoards.Stop.ScanNoP256
-        SettingsScreenState.ST10G -> NetBoards.Stop.ScanCheckFailed
+        SettingsScreenState.ST10E -> NetBoards.Stop.WizardMissingContracts
+        SettingsScreenState.ST10F -> NetBoards.Stop.WizardNoP256
+        SettingsScreenState.ST10G -> NetBoards.Stop.WizardUnverified
         SettingsScreenState.ST10H -> NetBoards.Stop.AlreadyAdded
         SettingsScreenState.ST10I -> NetBoards.Stop.NotFound
         SettingsScreenState.ST10J -> NetBoards.Stop.NoRpcEndpoint

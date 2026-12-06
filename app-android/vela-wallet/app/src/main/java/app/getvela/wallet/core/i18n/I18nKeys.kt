@@ -863,8 +863,6 @@ object I18nKeys {
         /** r5reg-3: the reads before the passkey did not get through — the network's failure, by its name. */
         const val TX_ERROR_CHAIN_BUSY = "send.txErrorChainBusy"
         const val TX_ERROR_CHAIN_UNREACHABLE = "send.txErrorChainUnreachable"
-        /** A multisig's proposal this shell cannot make (`SendTxErrorKey::ProposalNotSupported`): said as that, no retry. */
-        const val TX_ERROR_PROPOSAL_NOT_SUPPORTED = "send.txErrorProposalNotSupported"
         /** send-15:another transaction of this account spent the nonce first; nothing was sent. */
         const val WENT_FIRST = "componentsUi.signing.wentFirst"
         /**

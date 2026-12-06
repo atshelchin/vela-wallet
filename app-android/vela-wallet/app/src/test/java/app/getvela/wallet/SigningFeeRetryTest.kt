@@ -107,7 +107,6 @@ class SigningFeeRetryTest {
             override fun nativeSymbol(chainId: Int) = "XDAI"
             override fun trackSubmitted(handoff: app.getvela.wallet.feature.send.core.TrackHandoff) = Unit
             override fun inFlightOps() = inFlight
-            override fun dataBase() = ""
             override suspend fun ethCall(chainId: Int, to: String, data: String): Pair<String?, Boolean> = null to false
         },
     )

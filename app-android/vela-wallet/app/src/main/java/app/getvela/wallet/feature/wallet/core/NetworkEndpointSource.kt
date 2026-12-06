@@ -18,12 +18,10 @@ import kotlinx.coroutines.flow.StateFlow
  * decides what that is worth.
  *
  * A built-in chain's own endpoint is followed by the core's curated public
- * ones (`publicRpcUrls`): the list the other three shells seed their `public`
- * tier from, and the only fallback this shell has.
- *
- * **What this does not yet collect** (spec 041 phase 2, when the chain index
- * becomes reachable): the index's own RPC list and the provider-key URLs.
- * Every extra tier is a wider net rather than a different behaviour.
+ * ones (`publicRpcUrls`), then the core's built-in public list
+ * (`builtinRpcUrls`, spec 111 B3) — the `builtin` tier, which replaced the
+ * chain index the shells used to fetch. Nothing about a network's endpoints
+ * is looked up: every tier is the person's, or ships in the core.
  */
 class NetworkEndpointSource(
     /**
@@ -55,6 +53,14 @@ class NetworkEndpointSource(
     private val publicRpcs: (chainId: Int) -> List<String> = { chainId ->
         uniffi.vela_core_uniffi.publicRpcUrls(chainId.toUInt())
     },
+    /**
+     * The core's built-in public RPCs of a network (`chain_rpcs`, spec 111
+     * B3): the pool's `builtin` tier, below the curated `public` one. Empty
+     * for a network Vela does not ship.
+     */
+    private val builtinRpcs: (chainId: Int) -> List<String> = { chainId ->
+        uniffi.vela_core_uniffi.builtinRpcUrls(chainId.toUInt())
+    },
 ) : RpcEndpointSource {
 
     override suspend fun forChain(chainId: Int): RpcSeeds {
@@ -69,10 +75,13 @@ class NetworkEndpointSource(
         // After the chain's own endpoint, the core's public tier — the same
         // place every shell collects it. One already listed is not listed twice.
         val public = publicRpcs(chainId).filter { it.trimEnd('/') != own?.trimEnd('/') }
+        val seen = (listOfNotNull(own) + public).map { it.trimEnd('/') }.toSet()
+        val builtin = builtinRpcs(chainId).filter { it.trimEnd('/') !in seen }.distinctBy { it.trimEnd('/') }
         VelaLog.event(
             "rpc.seeds", "chain $chainId",
             "rpc" to own?.let { runCatching { java.net.URI(it).host }.getOrNull() },
             "public" to public.size,
+            "builtin" to builtin.size,
             "bundler" to row.bundler_url.takeIf { it.isNotBlank() },
         )
         return RpcSeeds(
@@ -87,7 +96,8 @@ class NetworkEndpointSource(
                         source = if (row.is_custom || row.own_rpc) RpcSource.User else RpcSource.Default,
                     )
                 },
-            ) + public.map { RpcEndpointSeed(url = it, source = RpcSource.Public) },
+            ) + public.map { RpcEndpointSeed(url = it, source = RpcSource.Public) } +
+                builtin.map { RpcEndpointSeed(url = it, source = RpcSource.Builtin) },
             bundler = listOfNotNull(
                 row.bundler_url.takeIf { it.isNotBlank() }
                     ?.let { RpcEndpointSeed(url = it, source = RpcSource.Builtin) },

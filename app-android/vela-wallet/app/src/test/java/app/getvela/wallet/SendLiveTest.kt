@@ -146,40 +146,35 @@ class SendLiveTest {
      */
     @Test
     fun `the fee row keeps the paying coin while a new speed is measured`() {
-        app.getvela.wallet.core.marks.Marks.base = "https://data.example/"
-        try {
-            val drawn = FlowFixtures.build(FlowState.SD2, strings).base as FlowBase.SendForm
-            val usdc = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"
-            val inUsdc = fee().copy(fee_asset = FeeAssetView.Erc20(token = usdc, decimals = 6, amount = "10000", symbol = "USDC"))
-            // The core names the estimate in hand's coin, whichever speed is shown.
-            val view = SendView(
-                stage = SendStage.EnterDetails, selected_token = xdai, tokens = listOf(xdai), recipient = recipient, amount = "0.1", fee = inUsdc,
-                fee_coin = SendFeeCoin(symbol = "USDC", contract = usdc, chain_id = 100),
-            )
-            val usdcMark = WalletLive.mark(100, "USDC", usdc)
-            assertTrue(usdcMark.logoUrls.first().startsWith("https://data.example/assets/eip155-100/"))
+        val drawn = FlowFixtures.build(FlowState.SD2, strings).base as FlowBase.SendForm
+        val usdc = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"
+        val inUsdc = fee().copy(fee_asset = FeeAssetView.Erc20(token = usdc, decimals = 6, amount = "10000", symbol = "USDC"))
+        // The core names the estimate in hand's coin, whichever speed is shown.
+        val view = SendView(
+            stage = SendStage.EnterDetails, selected_token = xdai, tokens = listOf(xdai), recipient = recipient, amount = "0.1", fee = inUsdc,
+            fee_coin = SendFeeCoin(symbol = "USDC", contract = usdc, chain_id = 100),
+        )
+        val usdcMark = WalletLive.mark(100, "USDC", usdc)
+        assertEquals("the built-in USDC wears its bundled logo", listOf("logos/tokens/USDC.png"), usdcMark.logoUrls)
 
-            fun row(tier: FeeTier) = SendLive.form(
-                drawn.model, view, FeeView(), ctx(),
-                SendLive.SpeedInputs(app.getvela.wallet.feature.send.core.FeeSpeedView(tier = tier, picked = true)) { null },
-            ).fee
+        fun row(tier: FeeTier) = SendLive.form(
+            drawn.model, view, FeeView(), ctx(),
+            SendLive.SpeedInputs(app.getvela.wallet.feature.send.core.FeeSpeedView(tier = tier, picked = true)) { null },
+        ).fee
 
-            // Fast is the estimate's own speed; Slow was just picked and is measuring.
-            val own = row(FeeTier.Fast)
-            assertTrue(own.value, own.value.endsWith(" USDC"))
-            assertEquals(usdcMark, own.mark)
-            val measuring = row(FeeTier.Slow)
-            assertEquals(strings.t(I18nKeys.Flows.FEE_ESTIMATING), measuring.value)
-            assertEquals("the coin that pays, not none and not the chain's own", usdcMark, measuring.mark)
+        // Fast is the estimate's own speed; Slow was just picked and is measuring.
+        val own = row(FeeTier.Fast)
+        assertTrue(own.value, own.value.endsWith(" USDC"))
+        assertEquals(usdcMark, own.mark)
+        val measuring = row(FeeTier.Slow)
+        assertEquals(strings.t(I18nKeys.Flows.FEE_ESTIMATING), measuring.value)
+        assertEquals("the coin that pays, not none and not the chain's own", usdcMark, measuring.mark)
 
-            // No chain known (the core's `null`): the empty disc, claiming no coin.
-            val none = SendLive.form(drawn.model, view.copy(fee = null, fee_coin = null), FeeView(), ctx()).fee
-            assertEquals("", none.mark.ticker)
-            assertTrue(none.mark.logoUrls.isEmpty())
-            assertTrue(none.mark.badgeHidden)
-        } finally {
-            app.getvela.wallet.core.marks.Marks.base = ""
-        }
+        // No chain known (the core's `null`): the empty disc, claiming no coin.
+        val none = SendLive.form(drawn.model, view.copy(fee = null, fee_coin = null), FeeView(), ctx()).fee
+        assertEquals("", none.mark.ticker)
+        assertTrue(none.mark.logoUrls.isEmpty())
+        assertTrue(none.mark.badgeHidden)
     }
 
     private val bnb = SendToken(network = "chain-56", chain_id = 56, symbol = "BNB", balance = "0.01", decimals = 18, token_address = null, price_usd = 600.0)
@@ -195,44 +190,34 @@ class SendLiveTest {
      */
     @Test
     fun `a failed quote on BNB Chain wears the BNB mark, not an empty disc`() {
-        app.getvela.wallet.core.marks.Marks.base = "https://data.example/"
-        try {
-            val drawn = FlowFixtures.build(FlowState.SD2, strings).base as FlowBase.SendForm
-            val view = SendView(
-                stage = SendStage.EnterDetails, selected_token = bnb, tokens = listOf(bnb, usdt), recipient = recipient, amount = "0.001",
-                fee = null, fee_coin = SendFeeCoin(symbol = "BNB", contract = null, chain_id = 56),
-            )
-            val row = SendLive.form(drawn.model, view, FeeView(failed = app.getvela.wallet.feature.send.core.FeeFailure.QuoteUnavailable), ctx()).fee
-            assertEquals("the quote failed: no figure", "—", row.value)
-            val bnbMark = WalletLive.mark(56, "BNB", null)
-            assertEquals(bnbMark, row.mark)
-            assertEquals("BNB", row.mark.ticker)
-            assertTrue("BNB Chain's own coin wears a logo", row.mark.logoUrls.isNotEmpty())
-            assertTrue("the chain's own coin on its own chain wears no badge", row.mark.badgeHidden)
-        } finally {
-            app.getvela.wallet.core.marks.Marks.base = ""
-        }
+        val drawn = FlowFixtures.build(FlowState.SD2, strings).base as FlowBase.SendForm
+        val view = SendView(
+            stage = SendStage.EnterDetails, selected_token = bnb, tokens = listOf(bnb, usdt), recipient = recipient, amount = "0.001",
+            fee = null, fee_coin = SendFeeCoin(symbol = "BNB", contract = null, chain_id = 56),
+        )
+        val row = SendLive.form(drawn.model, view, FeeView(failed = app.getvela.wallet.feature.send.core.FeeFailure.QuoteUnavailable), ctx()).fee
+        assertEquals("the quote failed: no figure", "—", row.value)
+        val bnbMark = WalletLive.mark(56, "BNB", null)
+        assertEquals(bnbMark, row.mark)
+        assertEquals("BNB", row.mark.ticker)
+        assertTrue("BNB Chain's own coin wears a logo", row.mark.logoUrls.isNotEmpty())
+        assertTrue("the chain's own coin on its own chain wears no badge", row.mark.badgeHidden)
     }
 
     /** C10: a coin chosen before any estimate of it names the row at once — the USDT mark, not BNB's and not a blank. */
     @Test
     fun `USDT chosen with no estimate wears the USDT mark`() {
-        app.getvela.wallet.core.marks.Marks.base = "https://data.example/"
-        try {
-            val drawn = FlowFixtures.build(FlowState.SD2, strings).base as FlowBase.SendForm
-            val view = SendView(
-                stage = SendStage.EnterDetails, selected_token = bnb, tokens = listOf(bnb, usdt), recipient = recipient, amount = "0.001",
-                fee = null, fee_busy = true, gas_fee_token = bscUsdt, fee_coin = SendFeeCoin(symbol = "USDT", contract = bscUsdt, chain_id = 56),
-            )
-            val row = SendLive.form(drawn.model, view, FeeView(busy = true, fee_token = bscUsdt), ctx()).fee
-            assertEquals(strings.t(I18nKeys.Flows.FEE_ESTIMATING), row.value)
-            val usdtMark = WalletLive.mark(56, "USDT", bscUsdt)
-            assertEquals(usdtMark, row.mark)
-            assertTrue(row.mark.logoUrls.first(), row.mark.logoUrls.first().startsWith("https://data.example/assets/eip155-56/"))
-            assertFalse("a token on its chain wears the chain's badge", row.mark.badgeHidden)
-        } finally {
-            app.getvela.wallet.core.marks.Marks.base = ""
-        }
+        val drawn = FlowFixtures.build(FlowState.SD2, strings).base as FlowBase.SendForm
+        val view = SendView(
+            stage = SendStage.EnterDetails, selected_token = bnb, tokens = listOf(bnb, usdt), recipient = recipient, amount = "0.001",
+            fee = null, fee_busy = true, gas_fee_token = bscUsdt, fee_coin = SendFeeCoin(symbol = "USDT", contract = bscUsdt, chain_id = 56),
+        )
+        val row = SendLive.form(drawn.model, view, FeeView(busy = true, fee_token = bscUsdt), ctx()).fee
+        assertEquals(strings.t(I18nKeys.Flows.FEE_ESTIMATING), row.value)
+        val usdtMark = WalletLive.mark(56, "USDT", bscUsdt)
+        assertEquals(usdtMark, row.mark)
+        assertEquals(listOf("logos/tokens/USDT.png"), row.mark.logoUrls)
+        assertFalse("a token on its chain wears the chain's badge", row.mark.badgeHidden)
     }
 
     /**
@@ -791,25 +776,6 @@ class SendLiveTest {
     }
 
     /**
-     * A multisig's proposal this shell cannot make (`SendProposeFailure::
-     * NotSupported`): said as that, in the corpus's own sentence — never the
-     * mailbox's or the generic line — and with no retry that would meet the
-     * same answer.
-     */
-    @Test
-    fun `a proposal this phone cannot make says so, and offers no retry`() {
-        val drawn = (FlowFixtures.build(FlowState.SD3, strings).base as FlowBase.SendConfirm).model
-        val confirm = SendView(stage = SendStage.Confirm, selected_token = xdai, recipient = recipient, confirm_amount = "0.001", fee = fee())
-        val refused = SendLive.confirm(drawn, confirm.copy(tx_status = SendTxStatus.Error, tx_error = SendTxErrorKey.ProposalNotSupported), ctx())
-        assertEquals(strings.t(I18nKeys.Flows.TX_ERROR_PROPOSAL_NOT_SUPPORTED), refused.notice)
-        assertFalse(refused.notice == strings.t(I18nKeys.Flows.TX_ERROR_GENERIC))
-        assertFalse("a real sentence, not the key", refused.notice!!.startsWith("send."))
-        assertNull("no retry", refused.noticeAction)
-        val wire = app.getvela.wallet.core.crux.Wire.json.decodeFromString(SendView.serializer(), """{"tx_error":"proposal_not_supported"}""")
-        assertEquals(SendTxErrorKey.ProposalNotSupported, wire.tx_error)
-    }
-
-    /**
      * Spec 097 F (S3): a two-coin sweep's success screen said "Send ETH |
      * Sent 0.000418 ETH | To Wallet · Base" although 0.034929 USDC moved in
      * the same operation (Android captioned it "2 recipients" besides — a
@@ -1005,30 +971,28 @@ class SendLiveTest {
      */
     @Test
     fun `the fee sheet never asks for chain 0`() {
-        app.getvela.wallet.core.marks.Marks.base = "https://data.example/"
-        try {
-            val drawn = FlowFixtures.build(FlowState.SD2F, strings).sheet as FlowSheet.FeeToken
-            val usdc = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"
-            val measuring = FeeView(
-                fee = null,
-                options = listOf(
-                    FeeOptionView(symbol = "XDAI", contract = null, decimals = 18, balance = "1", recipient = "0x2", usd_balance = "1", selected = true),
-                    FeeOptionView(symbol = "USDC", contract = usdc, decimals = 6, balance = "1", recipient = "0x2", usd_balance = "1"),
-                ),
-            )
-            val rows = SendLive.feeSheet(drawn.model, measuring, SendView(selected_token = xdai), ctx()).rows
-            assertEquals(listOf("https://data.example/chainlogos/eip155-100.png"), rows[0].mark.logoUrls)
-            assertTrue(rows[1].mark.logoUrls.all { it.startsWith("https://data.example/assets/eip155-100/") })
-            assertEquals("https://data.example/chainlogos/eip155-100.png", rows[1].mark.badgeLogoUrl)
-            assertTrue(rows.none { row -> (row.mark.logoUrls + listOfNotNull(row.mark.badgeLogoUrl)).any { "eip155-0" in it } })
-            // A sweep's coins are on the sweep's chain.
-            val sweep = SendView(multi_select_mode = true, multi_chain_id = 56)
-            assertEquals(56, SendLive.feeSheetChain(measuring, sweep))
-            // Nothing picked and nothing measured: still a chain, never 0.
-            assertEquals(1, SendLive.feeSheetChain(measuring, SendView()))
-        } finally {
-            app.getvela.wallet.core.marks.Marks.base = ""
-        }
+        val drawn = FlowFixtures.build(FlowState.SD2F, strings).sheet as FlowSheet.FeeToken
+        val usdc = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"
+        val measuring = FeeView(
+            fee = null,
+            options = listOf(
+                FeeOptionView(symbol = "XDAI", contract = null, decimals = 18, balance = "1", recipient = "0x2", usd_balance = "1", selected = true),
+                FeeOptionView(symbol = "USDC", contract = usdc, decimals = 6, balance = "1", recipient = "0x2", usd_balance = "1"),
+            ),
+        )
+        val rows = SendLive.feeSheet(drawn.model, measuring, SendView(selected_token = xdai), ctx()).rows
+        // Gnosis ships no logo of its own: its coin is its letters, and
+        // USDC wears its own bundled logo over the chain's dot.
+        assertTrue(rows[0].mark.logoUrls.isEmpty())
+        assertEquals("XDAI", rows[0].mark.ticker)
+        assertEquals(listOf("logos/tokens/USDC.png"), rows[1].mark.logoUrls)
+        assertFalse("badged with the send's chain, not chain 0", rows[1].mark.badgeHidden)
+        assertTrue(rows.none { row -> (row.mark.logoUrls + listOfNotNull(row.mark.badgeLogoUrl)).any { "eip155-0" in it } })
+        // A sweep's coins are on the sweep's chain.
+        val sweep = SendView(multi_select_mode = true, multi_chain_id = 56)
+        assertEquals(56, SendLive.feeSheetChain(measuring, sweep))
+        // Nothing picked and nothing measured: still a chain, never 0.
+        assertEquals(1, SendLive.feeSheetChain(measuring, SendView()))
     }
 
     /** Issue 211: a coin the core judged unable to pay is dimmed and says why, not drawn like the rest. */
@@ -1223,33 +1187,28 @@ class SendLiveTest {
      */
     @Test
     fun `a network row and a network's notice wear the network's own logo`() {
-        app.getvela.wallet.core.marks.Marks.base = "https://data.example/"
-        try {
-            val usdc = xdai.copy(symbol = "USDC", token_address = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83")
-            val sd3 = (FlowFixtures.build(FlowState.SD3, strings).base as FlowBase.SendConfirm).model
-            fun networkLead(token: SendToken): app.getvela.wallet.feature.flows.TokenMarkModel {
-                val view = SendView(stage = SendStage.Confirm, selected_token = token, recipient = recipient, confirm_amount = "1", fee = fee())
-                val row = SendLive.confirm(sd3, view, ctx()).facts.first { it.label == strings.t(I18nKeys.Flows.DETAIL_CHAIN) }
-                return (row.lead as app.getvela.wallet.feature.flows.FactLead.Token).mark
-            }
-            val gnosis = networkLead(usdc)
-            assertEquals(listOf("https://data.example/chainlogos/eip155-100.png"), gnosis.logoUrls)
-            assertTrue(gnosis.badgeHidden)
-            val eth = SendToken(network = "chain-8453", chain_id = 8453, symbol = "ETH", balance = "1", decimals = 18, token_address = null, price_usd = null)
-            assertEquals(listOf("https://data.example/chainlogos/eip155-8453.png"), networkLead(eth).logoUrls)
-            // The coin itself still wears its home chain's logo, with Base's badge.
-            val hero = SendLive.confirm(sd3, SendView(stage = SendStage.Confirm, selected_token = eth, recipient = recipient, confirm_amount = "1", fee = fee()), ctx()).mark!!
-            assertEquals(listOf("https://data.example/chainlogos/eip155-1.png"), hero.logoUrls)
-            assertEquals("https://data.example/chainlogos/eip155-8453.png", hero.badgeLogoUrl)
-
-            val sd1 = (FlowFixtures.build(FlowState.SD1, strings).base as FlowBase.SendPick).model
-            val scanned = SendLive.pick(sd1, SendView(tokens = listOf(eth), request_chain_id = 8453), ctx()).notice!!.mark
-            assertEquals(listOf("https://data.example/chainlogos/eip155-8453.png"), scanned.logoUrls)
-            val sweep = SendLive.pick(sd1, SendView(tokens = listOf(eth), multi_chain_id = 8453), ctx(), sweepPicking = true).notice!!.mark
-            assertEquals(listOf("https://data.example/chainlogos/eip155-8453.png"), sweep.logoUrls)
-        } finally {
-            app.getvela.wallet.core.marks.Marks.base = ""
+        val usdc = xdai.copy(symbol = "USDC", token_address = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83")
+        val sd3 = (FlowFixtures.build(FlowState.SD3, strings).base as FlowBase.SendConfirm).model
+        fun networkLead(token: SendToken): app.getvela.wallet.feature.flows.TokenMarkModel {
+            val view = SendView(stage = SendStage.Confirm, selected_token = token, recipient = recipient, confirm_amount = "1", fee = fee())
+            val row = SendLive.confirm(sd3, view, ctx()).facts.first { it.label == strings.t(I18nKeys.Flows.DETAIL_CHAIN) }
+            return (row.lead as app.getvela.wallet.feature.flows.FactLead.Token).mark
         }
+        val gnosis = networkLead(usdc)
+        assertTrue("Gnosis ships no logo: its letters, never USDC's logo", gnosis.logoUrls.isEmpty())
+        assertTrue(gnosis.badgeHidden)
+        val eth = SendToken(network = "chain-8453", chain_id = 8453, symbol = "ETH", balance = "1", decimals = 18, token_address = null, price_usd = null)
+        assertEquals(listOf("logos/chains/eip155-8453.png"), networkLead(eth).logoUrls)
+        // The coin itself still wears its home chain's logo, with Base's badge.
+        val hero = SendLive.confirm(sd3, SendView(stage = SendStage.Confirm, selected_token = eth, recipient = recipient, confirm_amount = "1", fee = fee()), ctx()).mark!!
+        assertEquals(listOf("logos/chains/eip155-1.png"), hero.logoUrls)
+        assertEquals("logos/chains/eip155-8453.png", hero.badgeLogoUrl)
+
+        val sd1 = (FlowFixtures.build(FlowState.SD1, strings).base as FlowBase.SendPick).model
+        val scanned = SendLive.pick(sd1, SendView(tokens = listOf(eth), request_chain_id = 8453), ctx()).notice!!.mark
+        assertEquals(listOf("logos/chains/eip155-8453.png"), scanned.logoUrls)
+        val sweep = SendLive.pick(sd1, SendView(tokens = listOf(eth), multi_chain_id = 8453), ctx(), sweepPicking = true).notice!!.mark
+        assertEquals(listOf("logos/chains/eip155-8453.png"), sweep.logoUrls)
     }
 
     /**
@@ -1368,7 +1327,7 @@ class SendLiveTest {
     @Test
     fun `the treasury stop writes the core's coin and figures, and none it did not give`() {
         val drawn = (FlowFixtures.build(FlowState.SD3, strings).base as FlowBase.SendConfirm).model
-        val pol = SendToken(network = "polygon", chain_id = 137, symbol = "POL", balance = "5", decimals = 18, token_address = null, price_usd = 0.11, logo_urls = emptyList(), spam = false)
+        val pol = SendToken(network = "polygon", chain_id = 137, symbol = "POL", balance = "5", decimals = 18, token_address = null, price_usd = 0.11, spam = false)
         val stop = SendTreasuryStatus(
             chain_id = 137, address = "0x3e59292e18417f814112f731e7163534c6d2fe3c", asset = SendTreasuryAsset.Native,
             balance = "40000000000000", floor = "100000000000000", bootstrap_needed = true, operator_served = true,

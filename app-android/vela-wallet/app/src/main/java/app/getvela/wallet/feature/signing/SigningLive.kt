@@ -462,13 +462,13 @@ object SigningLive {
         val headline = (drawn.getOrNull(lead) as? SigningBlock.Intent)?.text
         val blocks = if (lead >= 0) drawn.filterIndexed { index, _ -> index != lead } else drawn
         // Spec 082 RE7: the name and whether the host is said again are the
-        // core's (`browserSiteLabel`); a request carries no page title, so a
+        // core's (`site_label`); a request carries no page title, so a
         // site is named by its host, once.
-        val label = if (own) null else uniffi.vela_core_uniffi.browserSiteLabel("", host)
+        val label = if (own) null else uniffi.vela_core_uniffi.siteLabel("", host)
         return fallback.copy(
             dappName = label?.name.orEmpty(),
             dappHost = label?.hostLine.orEmpty(),
-            dappLetter = uniffi.vela_core_uniffi.browserSiteLetter(host),
+            dappLetter = uniffi.vela_core_uniffi.siteLetter(host),
             dappTint = tintOf(host),
             dappOwn = own,
             headline = headline,
@@ -479,7 +479,7 @@ object SigningLive {
             dappIconUrls = if (own) emptyList() else siteIconUrls(request.origin),
             networkName = ctx.chainName,
             networkDot = ctx.chainDot,
-            networkLogoUrl = app.getvela.wallet.core.marks.Marks.chainLogoUrl(ctx.chainId),
+            networkLogoUrl = app.getvela.wallet.core.marks.Marks.chainLogo(ctx.chainId),
             trustedSignerWait = if (ctx.signthis) signthisWait(ctx, ctx.trustedSignerWaiting) else trustedSignerWait(ctx),
             trustedSignerNotice = ctx.trustedSignerNotice,
             handoff = handoff?.let { handoffModel(it, s) },

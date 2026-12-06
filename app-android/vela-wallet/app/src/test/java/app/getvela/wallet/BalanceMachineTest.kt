@@ -11,11 +11,6 @@ import app.getvela.wallet.feature.wallet.core.BalanceOperation
 import app.getvela.wallet.feature.wallet.core.BalanceShellResult
 import app.getvela.wallet.feature.wallet.core.BalanceToken
 import app.getvela.wallet.feature.wallet.core.BalanceView
-import app.getvela.wallet.feature.wallet.core.ChainDex
-import app.getvela.wallet.feature.wallet.core.ChainDoc
-import app.getvela.wallet.feature.wallet.core.ChainInfo
-import app.getvela.wallet.feature.wallet.core.ChainNative
-import app.getvela.wallet.feature.wallet.core.ChainStable
 import app.getvela.wallet.feature.wallet.core.RpcEndpointSeed
 import app.getvela.wallet.feature.wallet.core.RpcEndpointSource
 import app.getvela.wallet.feature.wallet.core.RpcPool
@@ -77,18 +72,14 @@ class BalanceMachineTest {
 
     private fun harness(
         rows: List<NetNetworkRow>,
-        chains: Map<Int, ChainInfo> = emptyMap(),
-        mainnet: Map<String, Double> = emptyMap(),
+        /** The Chainlink feeds' fresh prices, by feed asset (`ETH`, `POL`, `USDC`…). */
+        prices: Map<String, Double> = emptyMap(),
         /** The device's own storage — the custom-token cases write into it. */
         store: FakeStore = FakeStore(),
         /** URLs whose connection is held open (spec 092). */
         stall: (url: String) -> Boolean = { false },
         /** The per-chain deadline; the core's 18 s unless a test needs it short. */
         chainDeadlineMs: Long? = null,
-        /** Chains whose read throws inside the shell before anything is sent (PR 2 note 11). */
-        faultyChains: Set<Int> = emptySet(),
-        /** Chains whose registry document could not be read — no answer, not "no such document" (PR 2 polish). */
-        unreadDocs: Set<Int> = emptySet(),
         answer: (url: String, method: String) -> app.getvela.wallet.feature.wallet.core.RpcPostResult,
     ): Harness {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -105,14 +96,7 @@ class BalanceMachineTest {
             pool = pool,
             networks = networks,
             store = store,
-            chainInfo = { chainId ->
-                if (chainId in faultyChains) throw IllegalStateException("a fault inside the app")
-                when {
-                    chainId in unreadDocs -> ChainDoc.Unread
-                    else -> chains[chainId]?.let { ChainDoc.Doc(it) } ?: ChainDoc.Absent
-                }
-            },
-            mainnetPrices = { mainnet },
+            prices = { prices },
             chainDeadlineMs = chainDeadlineMs ?: uniffi.vela_core_uniffi.balanceChainReadDeadlineMs().toLong(),
         )
         val host = CoreHost(
@@ -179,7 +163,7 @@ class BalanceMachineTest {
             pool = RpcPool(FakeStore(), PerChainEndpoints(), CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }, h.transport),
             networks = MutableStateFlow(NetView(loaded = true, networks = listOf(row(1, "ETH", "Ethereum"), row(100, "XDAI", "Gnosis")))),
             store = FakeStore(),
-            mainnetPrices = { emptyMap() },
+            prices = { emptyMap() },
         )
         executor.stream = { event -> if (event is BalanceEvent.ChainAssetsArrived) synchronized(streamed) { streamed += event } }
         runBlocking { executor.perform(BalanceOperation.FetchTokens(ADDRESS, force = false, pull = false, generation = 7)) }
@@ -208,78 +192,31 @@ class BalanceMachineTest {
     }
 
     @Test
-    fun aChainWithNoNativeCoinIsNeverAsked() {
+    fun aChainWithNoNativeCoinIsNeverAskedForANativeBalance() {
         // **The 4×10^57 trap.** Tempo's RPC answers the same constant for every
         // address and its native symbol is `USD`, so a stablecoin peg would
         // price that constant at a dollar. The guard is the CORE's read plan
         // (no native slot on a chain without a coin), not a magnitude
-        // threshold invented here. With no registry document and no tokens of
-        // its own there is nothing on it to read, so it is not queried at all
-        // (its stablecoins, when listed: `…IsReadForItsStables…` below).
-        val h = harness(
-            listOf(row(1, "ETH", "Ethereum"), row(4217, "USD", "Tempo")),
-        ) { _, _ -> FakeRpcTransport.body("0x14d1120d7b160000") }
-        h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
-
-        h.host.settle { it.tokens.isNotEmpty() }
-        assertTrue(
-            "Ethereum was read",
-            h.transport.asked.any { it.contains("chain-1.example") },
-        )
-        assertFalse(
-            "a chain with no native coin must never be asked for a native balance",
-            h.transport.asked.any { it.contains("chain-4217.example") },
-        )
-    }
-
-    // -- PR 2 polish: a chain with no native coin, and its registry document ----
-
-    private val pathUsd = ChainStable("pathUSD", "native", "0x20C0000000000000000000000000000000000000")
-
-    private fun tempoLike(stables: List<ChainStable>) = ChainInfo(
-        chainId = 4217,
-        native = ChainNative("USD", "USD", 18),
-        stables = stables,
-        wrappedNative = null,
-        dex = null,
-    )
-
-    /**
-     * Tempo's money is all in its registry's stablecoins (the core's plan has
-     * no native slot). With its document UNREAD there is nothing honest to
-     * read: the chain was not read — on the failed list, as a chain that did
-     * not answer — never "answered, holds nothing", a $0.00 over money nobody
-     * could see. And it is never asked for the constant `eth_getBalance`.
-     */
-    @Test
-    fun aChainWithNoNativeCoinWhoseRegistryWasUnreadIsNotRead() {
+        // threshold invented here. Its built-in stablecoin is read; the
+        // constant never is.
         val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
         val h = harness(
             listOf(row(1, "ETH", "Ethereum"), row(4217, "USD", "Tempo")),
-            unreadDocs = setOf(4217),
         ) { url, method ->
             if (url.contains("chain-4217")) asked += method
             FakeRpcTransport.body("0x14d1120d7b160000")
         }
         h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
-        val view = h.host.settle { it.failed_chain_ids.contains(4217) && it.tokens.isNotEmpty() }
-        assertEquals(listOf("ETH"), view.tokens.map { it.symbol })
-        assertTrue("not read: it fails like a chain that did not answer", view.unreachable_networks.any { it.chain_id == 4217 })
-        assertTrue("not the app's fault", view.internal_chain_ids.isEmpty())
-        assertTrue("nothing was asked of it: $asked", asked.isEmpty())
-        // The integration's note 4: the executor says WHICH failure this is
-        // (`registry_chain_ids`), so the core words it as the token list —
-        // the chain's RPC was never the problem, and was never asked — and
-        // offers no RPC fix for it.
-        val tempo = view.unreachable_networks.single { it.chain_id == 4217 }
-        assertEquals("token_list", tempo.cause)
-        assertFalse("no RPC to fix", tempo.rpc_fixable)
-        assertEquals("the one unreachable network is there for its list", "assets.tokenListUnreachable", view.unreachable_key)
+
+        h.host.settle { it.tokens.isNotEmpty() && it.last_refreshed_at_ms != null }
+        assertTrue("Ethereum was read", h.transport.asked.any { it.contains("chain-1.example") })
+        assertFalse("a chain with no native coin must never be asked for a native balance: $asked", asked.contains("eth_getBalance"))
     }
 
     /**
-     * The other half: a chain whose RPC did not answer is NOT reported as a
-     * token-list failure — its row keeps the network's cause and its fix.
+     * A chain whose RPC did not answer keeps the network's cause and its fix
+     * — the token list is built in (spec 111 B4), so it is never "could not
+     * load its token list".
      */
     @Test
     fun aChainWhoseRpcDidNotAnswerIsNotATokenListFailure() {
@@ -294,23 +231,9 @@ class BalanceMachineTest {
         assertEquals("assets.unreachableOne", view.unreachable_key)
     }
 
-    /** "No such document" (a 404) is an answer: nothing listed, so the chain answered holding nothing — as before. */
-    @Test
-    fun aChainWithNoNativeCoinAndNoSuchDocumentAnswered() {
-        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val h = harness(listOf(row(1, "ETH", "Ethereum"), row(4217, "USD", "Tempo"))) { url, method ->
-            if (url.contains("chain-4217")) asked += method
-            FakeRpcTransport.body("0x14d1120d7b160000")
-        }
-        h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
-        val view = h.host.settle { it.tokens.isNotEmpty() && !it.holdings_loading && it.last_refreshed_at_ms != null }
-        assertFalse("an absent document is an answer: ${view.failed_chain_ids}", view.failed_chain_ids.contains(4217))
-        assertTrue("and nothing to ask: $asked", asked.isEmpty())
-    }
-
     /**
-     * With its document read, Tempo's stablecoins are read in the one batch
-     * and counted at their peg — and a batch that fails is a chain that did
+     * Tempo's built-in stablecoin (USDT0) is read in the one batch and priced
+     * by its feed (USDT / USD) — and a batch that fails is a chain that did
      * not answer, never the native-only fallback's `eth_getBalance`.
      */
     @Test
@@ -318,25 +241,22 @@ class BalanceMachineTest {
         val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
         val h = harness(
             listOf(row(4217, "USD", "Tempo")),
-            chains = mapOf(4217 to tempoLike(listOf(pathUsd))),
+            prices = mapOf("USDT" to 1.0),
         ) { url, method ->
             if (url.contains("chain-4217")) asked += method
-            // pathUSD: balanceOf → 5_000_000, decimals → 6.
-            batched(word(java.math.BigInteger.valueOf(5_000_000)), word(java.math.BigInteger.valueOf(6)))
+            // USDT0: balanceOf → 5_000_000; its six decimals are built in, not read.
+            batched(word(java.math.BigInteger.valueOf(5_000_000)))
         }
         h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
         val view = h.host.settle { it.tokens.isNotEmpty() }
         val token = view.tokens.single()
-        assertEquals("pathUSD", token.symbol)
+        assertEquals("USDT0", token.symbol)
         assertEquals("5", token.balance)
         assertEquals(1.0, token.price_usd!!, 1e-9)
         assertEquals(5.0, view.display_total_usd!!, 1e-9)
         assertFalse("never the constant: $asked", asked.contains("eth_getBalance"))
 
-        val down = harness(
-            listOf(row(4217, "USD", "Tempo")),
-            chains = mapOf(4217 to tempoLike(listOf(pathUsd))),
-        ) { url, method ->
+        val down = harness(listOf(row(4217, "USD", "Tempo"))) { url, method ->
             if (url.contains("chain-4217")) asked += "down:$method"
             FakeRpcTransport.body("0x")
         }
@@ -416,13 +336,15 @@ class BalanceMachineTest {
      */
     @Test
     fun aReadThatNeverLeftTheAppIsNeverCantReach() {
+        // The device's store will not open: each chain's read throws before
+        // anything is sent (its saved tokens are read first).
         val h = harness(
             listOf(row(1, "ETH", "Ethereum"), row(100, "XDAI", "Gnosis")),
-            faultyChains = setOf(1),
+            store = FakeStore().apply { failReads = true },
         ) { _, _ -> FakeRpcTransport.body("0x14d1120d7b160000") }
         h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
-        val view = h.host.settle { it.failed_chain_ids.contains(1) && it.tokens.isNotEmpty() }
-        assertEquals(listOf(1), view.internal_chain_ids)
+        val view = h.host.settle { it.failed_chain_ids.containsAll(listOf(1, 100)) }
+        assertEquals(listOf(1, 100), view.internal_chain_ids.sorted())
         assertEquals("componentsUi.gas.reasonInternal", view.internal_key)
         assertTrue("not the network's doing: ${view.unreachable_networks}", view.unreachable_networks.none { it.chain_id == 1 })
         assertFalse("Ethereum was never asked", h.transport.asked.any { it.contains("chain-1.example") })
@@ -444,7 +366,7 @@ class BalanceMachineTest {
     fun aRoundWhereEveryChainFailedIsUnreachableNotZero() {
         val h = harness(
             listOf(row(1, "ETH", "Ethereum"), row(100, "XDAI", "Gnosis")),
-            faultyChains = setOf(1, 100),
+            store = FakeStore().apply { failReads = true },
         ) { _, _ -> FakeRpcTransport.body("0x14d1120d7b160000") }
         h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
         val view = h.host.settle { it.unreachable }
@@ -516,9 +438,9 @@ class BalanceMachineTest {
 
     @Test
     fun anUnpricedHoldingIsNotCountedAsZeroDollars() {
-        // Phase 4b has no price source, so every holding arrives unpriced. The
-        // core must say the total is unknown rather than call it $0 — the whole
-        // reason `display_total_usd` is nullable.
+        // No fresh feed round (no price given), so the holding arrives
+        // unpriced. The core must say the total is unknown rather than call
+        // it $0 — the whole reason `display_total_usd` is nullable.
         val h = harness(listOf(row(1, "ETH", "Ethereum"))) { _, _ ->
             FakeRpcTransport.body("0x14d1120d7b160000")
         }
@@ -567,40 +489,27 @@ class BalanceMachineTest {
             offsets + elements.joinToString("")
     }
 
-    private fun polygonLike(stables: List<ChainStable>) = ChainInfo(
-        chainId = 137,
-        native = ChainNative("Polygon", "POL", 18),
-        stables = stables,
-        wrappedNative = "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",
-        dex = ChainDex("uniswap-v3", "0x61fFE014bA17989E743c5F6cB21bF9697530B21e", null),
-    )
-
-    private val usdc = ChainStable("USDC", "native", "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174")
-    private val dai = ChainStable("DAI", "bridge", "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063")
+    /** Polygon's built-in stablecoins, in the core's plan order (spec 111 B4). */
+    private val usdc = "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359"
 
     /**
-     * The whole batch, decoded and priced.
+     * The whole batch, decoded and priced by the feeds.
      *
-     * Slots, in the order the executor builds them: native balance, USDC
-     * balance, USDC decimals, wrapped balance, wrapped decimals, then four
-     * V3 quotes (one per fee tier) of one POL against USDC.
+     * Slots, in the order the core's plan names them: native balance, then
+     * the built-in USDC, DAI and USDT balances — their decimals are built in,
+     * so none is read.
      */
     @Test
-    fun oneCallPerChainPricesTheCoinAndItsStables() {
+    fun oneCallPerChainReadsTheCoinAndItsStablesAndTheFeedsPriceThem() {
         val h = harness(
             rows = listOf(row(137, "POL", "Polygon")),
-            chains = mapOf(137 to polygonLike(listOf(usdc))),
+            prices = mapOf("POL" to 0.25, "USDC" to 1.0),
         ) { _, _ ->
             batched(
                 word(java.math.BigInteger("2000000000000000000")), // 2 POL
                 word(java.math.BigInteger("5000000")), //              5 USDC
-                word(java.math.BigInteger.valueOf(6)), //              USDC decimals
-                null, //                                              no wrapped balance
-                word(java.math.BigInteger.valueOf(18)),
-                word(java.math.BigInteger.valueOf(250_000)), //        $0.25 per POL
-                null,
-                null,
-                null,
+                null, //                                              no DAI
+                null, //                                              no USDT
             )
         }
         h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
@@ -613,8 +522,7 @@ class BalanceMachineTest {
 
         val stable = view.tokens.first { it.symbol == "USDC" }
         assertEquals("5", stable.balance)
-        // A curated stablecoin is a MEMBERSHIP verdict, not a missing factor
-        // defaulting to 1.
+        // Its own feed's price — never a $1 peg.
         assertEquals(1.0, stable.price_usd!!, 1e-9)
         assertEquals(6, stable.decimals)
 
@@ -623,71 +531,26 @@ class BalanceMachineTest {
     }
 
     /**
-     * **The 10^12 trap.**
-     *
-     * A chain carrying both a 6-decimal USDC and an 18-decimal DAI, where only
-     * the DAI pool answers. Scaling that quote by the neighbouring USDC's
-     * decimals prices the coin a trillion times too high. Each quote group must
-     * carry its OWN `decimals()` read — which is the reason the calls are
-     * grouped per stable rather than kept in one flat list.
+     * **No fresh round, no price.** A stablecoin whose feed has no fresh
+     * round is unpriced — it is not worth $1 by assumption (spec 111 B5).
      */
     @Test
-    fun aQuoteIsScaledByItsOwnStablesDecimals() {
+    fun aStablecoinWithoutAFreshFeedIsUnpricedNotPegged() {
         val h = harness(
             rows = listOf(row(137, "POL", "Polygon")),
-            chains = mapOf(137 to polygonLike(listOf(usdc, dai))),
+            prices = mapOf("POL" to 0.25),
         ) { _, _ ->
-            batched(
-                word(java.math.BigInteger("1000000000000000000")), // 1 POL
-                null, word(java.math.BigInteger.valueOf(6)), //        USDC: none held, 6 decimals
-                null, word(java.math.BigInteger.valueOf(18)), //       DAI:  none held, 18 decimals
-                null, word(java.math.BigInteger.valueOf(18)), //       wrapped
-                // USDC quotes: the pool is dead, every tier fails.
-                null, null, null, null,
-                // DAI quotes: 0.25 DAI per POL, in DAI's 18 base units.
-                word(java.math.BigInteger("250000000000000000")), null, null, null,
-            )
+            batched(word(java.math.BigInteger("1000000000000000000")), word(java.math.BigInteger("5000000")), null, null)
         }
         h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
-
-        val view = h.host.settle { it.tokens.isNotEmpty() }
-
-        val pol = view.tokens.first { it.symbol == "POL" }
-        // Scaled by USDC's 6 this would be 250,000,000,000 dollars a coin.
-        assertEquals(0.25, pol.price_usd!!, 1e-9)
+        val view = h.host.settle { it.tokens.size >= 2 }
+        assertNull(view.tokens.first { it.symbol == "USDC" }.price_usd)
+        assertEquals(0.25, view.tokens.first { it.symbol == "POL" }.price_usd!!, 1e-9)
     }
 
     /**
-     * A DEX quote that disagrees with Chainlink by too much loses to it.
-     *
-     * The band is the core's (`choose_native_price`), and this test exists to
-     * prove the shell actually hands it both numbers — a shell that forgot the
-     * Chainlink argument would still look right whenever the pools are healthy.
-     */
-    @Test
-    fun aThinPoolLosesToChainlink() {
-        val h = harness(
-            rows = listOf(row(137, "POL", "Polygon")),
-            chains = mapOf(137 to polygonLike(listOf(usdc))),
-            mainnet = mapOf("MATIC" to 0.25), // POL's feed key on mainnet
-        ) { _, _ ->
-            batched(
-                word(java.math.BigInteger("1000000000000000000")),
-                null, word(java.math.BigInteger.valueOf(6)),
-                null, word(java.math.BigInteger.valueOf(18)),
-                // A near-empty pool quoting POL at $5.
-                word(java.math.BigInteger.valueOf(5_000_000)), null, null, null,
-            )
-        }
-        h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
-
-        val view = h.host.settle { it.tokens.isNotEmpty() }
-
-        assertEquals(0.25, view.tokens.single().price_usd!!, 1e-9)
-    }
-
-    /**
-     * A chain without Multicall3 still shows what it holds.
+     * A chain without the batch still shows what it holds — and keeps its
+     * price, which is read on Ethereum, not on this chain.
      *
      * The batch is a convenience; a balance is not. A chain somebody added
      * themselves may have no Multicall3 deployment, and losing a real holding
@@ -698,7 +561,7 @@ class BalanceMachineTest {
     fun aChainWithoutTheBatchFallsBackToAPlainBalance() {
         val h = harness(
             rows = listOf(row(137, "POL", "Polygon")),
-            chains = mapOf(137 to polygonLike(listOf(usdc))),
+            prices = mapOf("POL" to 0.25),
         ) { _, method ->
             // `eth_call` answers with something that is not a batch at all.
             if (method == "eth_call") FakeRpcTransport.body("0x")
@@ -710,8 +573,7 @@ class BalanceMachineTest {
 
         val pol = view.tokens.single()
         assertEquals("2", pol.balance)
-        // No batch means no quotes and no feed: shown, and honestly unpriced.
-        assertNull(pol.price_usd)
+        assertEquals(0.25, pol.price_usd!!, 1e-9)
     }
 
     // -- custom tokens (spec 041 phase 4d) -----------------------------------
@@ -737,30 +599,23 @@ class BalanceMachineTest {
     }
 
     /**
-     * A custom token is read and priced through the CORE's rule.
+     * A token the person added is read, shown, and not priced: nothing but
+     * a Chainlink feed prices a holding (spec 111 B5), and no feed names it.
      *
-     * Slots: native, USDC balance, USDC decimals, wrapped balance, wrapped
-     * decimals, NEWC balance, then the native quote tiers, then NEWC's own.
+     * Slots: native, USDC, DAI, USDT, NEWC (its saved decimals: no read).
      */
     @Test
-    fun aCustomTokenIsReadAndPricedByTheCoresRule() {
+    fun aCustomTokenIsReadAndShownUnpriced() {
         val store = withCustomToken(FakeStore())
         val h = harness(
             rows = listOf(row(137, "POL", "Polygon")),
-            chains = mapOf(137 to polygonLike(listOf(usdc))),
+            prices = mapOf("POL" to 0.25, "USDC" to 1.0),
             store = store,
         ) { _, _ ->
             batched(
                 word(java.math.BigInteger("1000000000000000000")), // 1 POL
-                null, word(java.math.BigInteger.valueOf(6)), //        USDC: none held
-                null, word(java.math.BigInteger.valueOf(18)), //       wrapped
+                null, null, null, //                                  no stables
                 word(java.math.BigInteger("3000000000000000000")), // 3 NEWC
-                // POL priced at $0.25 against USDC.
-                word(java.math.BigInteger.valueOf(250_000)), null, null, null,
-                // NEWC → USDC: $2.00, in USDC's six decimals.
-                word(java.math.BigInteger.valueOf(2_000_000)), null, null, null,
-                // NEWC → wrapped POL: not needed, path A answered.
-                null, null, null, null,
             )
         }
         h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
@@ -770,32 +625,29 @@ class BalanceMachineTest {
         val token = view.tokens.first { it.symbol == "NEWC" }
         assertEquals("3", token.balance)
         assertEquals(newc, token.token_address)
-        assertEquals(2.0, token.price_usd!!, 1e-9)
-        // 1 POL at $0.25 + 3 NEWC at $2.00 = $6.25, and the core adds up.
-        assertEquals(6.25, view.display_total_usd!!, 1e-9)
+        assertNull("no feed, no price", token.price_usd)
+        assertTrue("held and listed among the unpriced", view.unpriced_tokens.any { it.symbol == "NEWC" })
     }
 
     /**
      * Spec 082 RE9 (G24): which balances a read covers is the core's
-     * `balanceReadPlan`. A token the person added that IS a registry
-     * stablecoin is read once — not twice, which counted it twice — keeps its
-     * peg price, and borrows the person's saved decimals, so no `decimals()`
-     * read is spent on it.
+     * `balanceReadPlan`. A token the person added that IS a built-in
+     * stablecoin is read once — not twice, which counted it twice — keeps
+     * its feed's price, and borrows the person's saved decimals.
      *
-     * Slots: native, USDC balance (decimals known: no read), wrapped balance,
-     * wrapped decimals, then the native quote tiers against USDC.
+     * Slots: native, USDC, DAI, USDT.
      */
     @Test
-    fun aCustomTokenThatIsARegistryStableIsReadOnceAtItsPeg() {
+    fun aCustomTokenThatIsABuiltInStableIsReadOnceAtItsFeedsPrice() {
         val store = FakeStore().also {
             runBlocking {
                 it.write(
                     app.getvela.wallet.core.data.KeyValueStore.Keys.CUSTOM_TOKENS,
                     org.json.JSONArray().put(
                         org.json.JSONObject()
-                            .put("id", "137_${usdc.contract.lowercase()}")
+                            .put("id", "137_$usdc")
                             .put("chainId", 137)
-                            .put("contractAddress", usdc.contract.lowercase())
+                            .put("contractAddress", usdc)
                             .put("symbol", "USDC")
                             .put("name", "USD Coin")
                             .put("decimals", 6),
@@ -805,96 +657,23 @@ class BalanceMachineTest {
         }
         val h = harness(
             rows = listOf(row(137, "POL", "Polygon")),
-            chains = mapOf(137 to polygonLike(listOf(usdc))),
+            prices = mapOf("POL" to 0.25, "USDC" to 1.0),
             store = store,
         ) { _, _ ->
             batched(
                 word(java.math.BigInteger("1000000000000000000")), // 1 POL
-                word(java.math.BigInteger("5000000")), //              5 USDC, six saved decimals
-                null, word(java.math.BigInteger.valueOf(18)), //       wrapped
-                word(java.math.BigInteger.valueOf(250_000)), null, null, null,
+                word(java.math.BigInteger("5000000")), //              5 USDC
+                null, null,
             )
         }
         h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
 
         val view = h.host.settle { it.tokens.size >= 2 }
-        val usdcRows = view.tokens.filter { it.token_address.equals(usdc.contract, ignoreCase = true) }
+        val usdcRows = view.tokens.filter { it.token_address.equals(usdc, ignoreCase = true) }
         assertEquals("read once", 1, usdcRows.size)
         assertEquals("5", usdcRows.single().balance)
         assertEquals(1.0, usdcRows.single().price_usd!!, 1e-9)
         assertEquals(5.25, view.display_total_usd!!, 1e-9)
-    }
-
-    /**
-     * **The 10^12 trap, on the custom path.**
-     *
-     * Two stables with different decimals, and only the 18-decimal one quotes.
-     * Scaling that by the 6-decimal neighbour's value prices the token a
-     * trillion times too high — into a portfolio total and a sort order.
-     */
-    @Test
-    fun aCustomTokensQuoteIsScaledByItsOwnStablesDecimals() {
-        val store = withCustomToken(FakeStore())
-        val h = harness(
-            rows = listOf(row(137, "POL", "Polygon")),
-            chains = mapOf(137 to polygonLike(listOf(usdc, dai))),
-            store = store,
-        ) { _, _ ->
-            batched(
-                word(java.math.BigInteger("1000000000000000000")), // 1 POL
-                null, word(java.math.BigInteger.valueOf(6)), //        USDC
-                null, word(java.math.BigInteger.valueOf(18)), //       DAI
-                null, word(java.math.BigInteger.valueOf(18)), //       wrapped
-                word(java.math.BigInteger("1000000000000000000")), // 1 NEWC
-                // Native quotes: USDC answers $0.25.
-                word(java.math.BigInteger.valueOf(250_000)), null, null, null,
-                null, null, null, null,
-                // NEWC → USDC: dead. NEWC → DAI: 0.5 DAI, at 18 decimals.
-                null, null, null, null,
-                word(java.math.BigInteger("500000000000000000")), null, null, null,
-                // NEWC → wrapped: unused.
-                null, null, null, null,
-            )
-        }
-        h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
-
-        val view = h.host.settle { it.tokens.any { token -> token.symbol == "NEWC" } }
-
-        // Scaled by USDC's 6 this would be 500,000,000,000 dollars a token.
-        assertEquals(0.5, view.tokens.first { it.symbol == "NEWC" }.price_usd!!, 1e-9)
-    }
-
-    /**
-     * A token nothing could price is held, shown, and not counted.
-     *
-     * Path B multiplies by the native coin's price, so it cannot run when the
-     * coin has none: multiplying by an unknown is a fabrication, not a
-     * fallback.
-     */
-    @Test
-    fun aCustomTokenNothingCanPriceStaysUnpriced() {
-        val store = withCustomToken(FakeStore())
-        val h = harness(
-            rows = listOf(row(137, "POL", "Polygon")),
-            chains = mapOf(137 to polygonLike(listOf(usdc))),
-            store = store,
-        ) { _, _ ->
-            batched(
-                word(java.math.BigInteger("1000000000000000000")),
-                null, word(java.math.BigInteger.valueOf(6)),
-                null, word(java.math.BigInteger.valueOf(18)),
-                word(java.math.BigInteger("1000000000000000000")), // 1 NEWC held
-                // No quotes answer at all — not for POL, not for NEWC.
-                null, null, null, null,
-                null, null, null, null,
-                null, null, null, null,
-            )
-        }
-        h.host.dispatch(BalanceEvent.AccountChanged(ADDRESS), BalanceEvent.serializer())
-
-        val view = h.host.settle { it.tokens.any { token -> token.symbol == "NEWC" } }
-
-        assertNull(view.tokens.first { it.symbol == "NEWC" }.price_usd)
     }
 
     /**

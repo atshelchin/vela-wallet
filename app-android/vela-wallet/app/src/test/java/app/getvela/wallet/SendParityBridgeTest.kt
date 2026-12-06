@@ -3,7 +3,6 @@ package app.getvela.wallet
 import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.i18n.VelaStrings
-import app.getvela.wallet.core.marks.Marks
 import app.getvela.wallet.feature.flows.FlowBase
 import app.getvela.wallet.feature.flows.FlowFixtures
 import app.getvela.wallet.feature.flows.FlowState
@@ -176,38 +175,33 @@ class SendParityBridgeTest {
      */
     @Test
     fun `with no estimate the fee row wears the cores coin`() {
-        Marks.base = "https://data.example/"
-        try {
-            val usdt = "0x55d398326f99059fF775485246999027B3197955"
-            val send = controller(
-                listOf(
-                    BalanceToken(chain_id = 56, symbol = "BNB", name = "BNB", balance = "0.01", decimals = 18, price_usd = 600.0),
-                    BalanceToken(chain_id = 56, symbol = "USDT", name = "Tether USD", balance = "50", decimals = 18, token_address = usdt, price_usd = 1.0),
-                ),
-                networks = listOf(gnosis, NetNetworkRow(id = "bsc", chain_id = 56, display_name = "BNB Chain", native_symbol = "BNB")),
-            )
-            send.open(SendAccountRef(id = "cred", address = safe), SendDisplayContext(code = "USD", rate = 1.0, fiat_decimals = 2))
-            val loaded = send.settle { it.tokens.size == 2 }
-            send.selectToken(SendLive.tokenId(loaded.tokens.single { it.token_address == null }))
-            val failed = send.settle { it.stage == SendStage.EnterDetails && it.selected_token != null && !it.estimating_gas && !it.fee_busy }
-            assertNull("this relay prices nothing", failed.fee)
-            assertEquals(SendFeeCoin(symbol = "BNB", contract = null, chain_id = 56), failed.fee_coin)
-            val drawn = SendLive.form(sd2(), failed, send.fee.value, ctx()).fee
-            assertEquals(WalletLive.mark(56, "BNB", null), drawn.mark)
-            assertTrue("BNB's logo, not an empty disc", drawn.mark.logoUrls.isNotEmpty())
+        val usdt = "0x55d398326f99059fF775485246999027B3197955"
+        val send = controller(
+            listOf(
+                BalanceToken(chain_id = 56, symbol = "BNB", name = "BNB", balance = "0.01", decimals = 18, price_usd = 600.0),
+                BalanceToken(chain_id = 56, symbol = "USDT", name = "Tether USD", balance = "50", decimals = 18, token_address = usdt, price_usd = 1.0),
+            ),
+            networks = listOf(gnosis, NetNetworkRow(id = "bsc", chain_id = 56, display_name = "BNB Chain", native_symbol = "BNB")),
+        )
+        send.open(SendAccountRef(id = "cred", address = safe), SendDisplayContext(code = "USD", rate = 1.0, fiat_decimals = 2))
+        val loaded = send.settle { it.tokens.size == 2 }
+        send.selectToken(SendLive.tokenId(loaded.tokens.single { it.token_address == null }))
+        val failed = send.settle { it.stage == SendStage.EnterDetails && it.selected_token != null && !it.estimating_gas && !it.fee_busy }
+        assertNull("this relay prices nothing", failed.fee)
+        assertEquals(SendFeeCoin(symbol = "BNB", contract = null, chain_id = 56), failed.fee_coin)
+        val drawn = SendLive.form(sd2(), failed, send.fee.value, ctx()).fee
+        assertEquals(WalletLive.mark(56, "BNB", null), drawn.mark)
+        assertTrue("BNB's logo, not an empty disc", drawn.mark.logoUrls.isNotEmpty())
 
-            send.chooseFeeToken(usdt)
-            val chosen = send.settle { it.fee_coin?.contract != null }
-            assertNull(chosen.fee)
-            assertEquals("USDT", chosen.fee_coin!!.symbol)
-            assertTrue(chosen.fee_coin!!.contract.equals(usdt, ignoreCase = true))
-            assertEquals(56, chosen.fee_coin!!.chain_id)
-            val usdtRow = SendLive.form(sd2(), chosen, send.fee.value, ctx()).fee
-            assertEquals(WalletLive.mark(56, "USDT", chosen.fee_coin!!.contract), usdtRow.mark)
-            assertTrue(usdtRow.mark.logoUrls.first().startsWith("https://data.example/assets/eip155-56/"))
-        } finally {
-            Marks.base = ""
-        }
+        send.chooseFeeToken(usdt)
+        val chosen = send.settle { it.fee_coin?.contract != null }
+        assertNull(chosen.fee)
+        assertEquals("USDT", chosen.fee_coin!!.symbol)
+        assertTrue(chosen.fee_coin!!.contract.equals(usdt, ignoreCase = true))
+        assertEquals(56, chosen.fee_coin!!.chain_id)
+        val usdtRow = SendLive.form(sd2(), chosen, send.fee.value, ctx()).fee
+        assertEquals(WalletLive.mark(56, "USDT", chosen.fee_coin!!.contract), usdtRow.mark)
+        assertEquals(listOf("logos/tokens/USDT.png"), usdtRow.mark.logoUrls)
     }
 
     private fun sd2() = (FlowFixtures.build(FlowState.SD2, strings).base as FlowBase.SendForm).model

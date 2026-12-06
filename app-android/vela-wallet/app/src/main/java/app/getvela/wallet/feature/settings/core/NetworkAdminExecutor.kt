@@ -2,16 +2,15 @@ package app.getvela.wallet.feature.settings.core
 
 import app.getvela.wallet.core.data.KeyValueStore
 import app.getvela.wallet.core.diagnostics.VelaLog
-import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * The only place the `network_admin` core touches the outside world.
  *
- * Sixteen operations: **six storage, one timer, nine network**. The nine were
- * fail-closed for the whole of spec 040, which had no network layer; they are
- * live now, and the one that is still a no-op says why in place.
+ * Storage operations and network checks. The network ones were fail-closed
+ * for the whole of spec 040, which had no network layer; they are live now,
+ * and the one that is still a no-op says why in place.
  *
  * Port source:
  * `app-web/vela-wallet/src/lib/settings/core/network-admin-executor.ts`.
@@ -64,11 +63,6 @@ class NetworkAdminExecutor(
                 network_configs = configs,
                 endpoints = decodeStoredEndpoints(store.read(KeyValueStore.Keys.SERVICE_ENDPOINTS)),
                 provider_keys = decodeProviderKeys(store.read(KeyValueStore.Keys.RPC_PROVIDERS)),
-                // The multisig service is one of this device's endpoints, as
-                // on the web: the core lists, probes and resets it with the
-                // other four. Where it points is a setting of the device,
-                // whichever surface reads it.
-                multisig_service = true,
                 // The device's shown Vela networks, settled (once, by the
                 // core) before the ledger reads them: never a list drawn
                 // before it. Absent: every network is shown.
@@ -96,19 +90,15 @@ class NetworkAdminExecutor(
             NetShellResult.Written
         }
 
-        // The core sends the COMPLETE merged record — five strings, written
+        // The core sends the COMPLETE merged record, written
         // verbatim. Merging here instead would mean two places deciding what an
         // unset endpoint is, and the onboarding sheet reads this same key.
         is NetOperation.WriteServiceEndpoints -> {
             store.write(
                 KeyValueStore.Keys.SERVICE_ENDPOINTS,
                 JSONObject().apply {
-                    put("ethereumDataURL", operation.endpoints.ethereum_data_url)
                     put("passkeyIndexURL", operation.endpoints.passkey_index_url)
                     put("bundlerServiceURL", operation.endpoints.bundler_service_url)
-                    put("fiatRatesURL", operation.endpoints.fiat_rates_url)
-                    // The web's key for the multisig service (`genesisServiceURL`).
-                    put("genesisServiceURL", operation.endpoints.genesis_service_url)
                 }.toString(),
             )
             NetShellResult.Written
@@ -142,31 +132,14 @@ class NetworkAdminExecutor(
             NetShellResult.Written
         }
 
-        // -- the one timer: live ----------------------------------------------
-
-        // A real wait. The core owns how long (it sends the ms); the shell owns
-        // only the sleeping. Cancellation is the driver's — a superseded search
-        // has its job cancelled and this answer is never delivered.
-        is NetOperation.StartSearchDebounce -> {
-            delay(operation.ms)
-            NetShellResult.DebounceElapsed
-        }
-
         // -- network -----------------------------------------------------------
         //
         // Every arm reports what it observed and nothing more. None of them
-        // guesses: an empty index is not "no such chain", an unreachable probe
-        // is not "incompatible", and a null code is not "not a contract". The
-        // core decides what each absence means — and with no probes wired at
-        // all, every one of these answers the same shape it did in 040.
-
-        is NetOperation.FetchSearchIndex ->
-            NetShellResult.SearchIndex(chains = probes?.searchIndex().orEmpty())
-
-        is NetOperation.FetchChainInfo -> NetShellResult.ChainInfo(
-            chain_id = operation.chain_id,
-            data = probes?.chainInfo(operation.chain_id),
-        )
+        // guesses: an unreachable probe is not "incompatible", and a null code
+        // is not "not a contract". The core decides what each absence means —
+        // and with no probes wired at all, every one of these answers the same
+        // shape it did in 040. Nothing about a network is looked up (spec 111
+        // B3): its facts are built in, or what the person or the page gave.
 
         is NetOperation.ProbeRpc -> {
             val probe = probes?.probeRpc(operation.url)
@@ -221,20 +194,6 @@ class NetworkAdminExecutor(
             )
         }
 
-        is NetOperation.FetchFiatRates -> {
-            val health = probes?.fiatRates(operation.url)
-            NetShellResult.FiatRates(
-                body = when {
-                    health == null -> NetHealthBody.Failed
-                    health.httpStatus != null -> NetHealthBody.HttpError(health.httpStatus.toLong())
-                    // Zero rates IS a body — an endpoint that answered with an
-                    // empty table. Whether that counts as healthy is the core's.
-                    else -> NetHealthBody.Rates((health.rateCount ?: 0).toLong())
-                },
-                latency_ms = health?.latencyMs?.toLong() ?: 0,
-            )
-        }
-
         // Forget what the pool learned about these endpoints, so a person who
         // has just fixed a URL is not still routed around it.
         is NetOperation.InvalidatePools -> {
@@ -277,7 +236,7 @@ class NetworkAdminExecutor(
      */
     @Suppress("CyclomaticComplexMethod")
     fun neutralAnswer(operation: NetOperation): NetShellResult = when (operation) {
-        is NetOperation.ReadStore -> NetShellResult.StoreLoaded(multisig_service = true)
+        is NetOperation.ReadStore -> NetShellResult.StoreLoaded()
         is NetOperation.WriteCustomNetworks,
         is NetOperation.WriteNetworkConfigs,
         is NetOperation.WriteServiceEndpoints,
@@ -285,16 +244,12 @@ class NetworkAdminExecutor(
         -> NetShellResult.Written
         // Nothing is known to have been written: the keys stay, the next load retries.
         is NetOperation.RetireProviderKeys -> NetShellResult.ProviderKeysRetired(configs_written = false, keys_removed = false)
-        is NetOperation.StartSearchDebounce -> NetShellResult.DebounceElapsed
-        is NetOperation.FetchSearchIndex -> NetShellResult.SearchIndex()
-        is NetOperation.FetchChainInfo -> NetShellResult.ChainInfo(operation.chain_id, null)
         is NetOperation.ProbeRpc -> NetShellResult.Probed(operation.url, null, 0)
         is NetOperation.ProbeReachable -> NetShellResult.Reachable(operation.url, false, 0)
         is NetOperation.RpcGetCode -> NetShellResult.Code(operation.url, operation.address, null)
         is NetOperation.RpcCallP256 -> NetShellResult.P256Call(operation.url, null)
         is NetOperation.FetchServiceHealth ->
             NetShellResult.ServiceHealth(operation.field, NetHealthBody.Failed, 0)
-        is NetOperation.FetchFiatRates -> NetShellResult.FiatRates(NetHealthBody.Failed, 0)
         is NetOperation.InvalidatePools -> NetShellResult.Invalidated
         is NetOperation.ClearBundlerCache -> NetShellResult.BundlerCacheCleared
         is NetOperation.DappAddSettled -> NetShellResult.Written
@@ -311,7 +266,6 @@ class NetworkAdminExecutor(
                 icon_label = record.string("iconLabel"),
                 icon_color = record.string("iconColor"),
                 icon_bg = record.string("iconBg"),
-                logo_url = record.string("logoURL"),
                 is_l2 = record.optBoolean("isL2", false),
                 rpc_url = record.string("rpcURL"),
                 explorer_url = record.string("explorerURL"),
@@ -332,7 +286,6 @@ class NetworkAdminExecutor(
         put("iconLabel", network.icon_label)
         put("iconColor", network.icon_color)
         put("iconBg", network.icon_bg)
-        put("logoURL", network.logo_url)
         put("isL2", network.is_l2)
         put("rpcURL", network.rpc_url)
         put("explorerURL", network.explorer_url)
@@ -389,7 +342,6 @@ class NetworkAdminExecutor(
         val evidence = NetUseEvidence(
             balance_chain_ids = held.longs(),
             activity_chain_ids = chainIdsOf(store.read(KeyValueStore.Keys.TRANSACTIONS)),
-            multisig_chain_ids = emptyList(),
             chosen_chain_ids = chainIdsOf(store.read(KeyValueStore.Keys.CUSTOM_TOKENS)),
             overrides = configs,
             added_chain_ids = custom.map { it.chain_id },
@@ -422,11 +374,8 @@ class NetworkAdminExecutor(
     private fun decodeStoredEndpoints(raw: String?): NetStoredEndpoints {
         val record = obj(raw) ?: return NetStoredEndpoints()
         return NetStoredEndpoints(
-            ethereum_data_url = record.optionalString("ethereumDataURL"),
             passkey_index_url = record.optionalString("passkeyIndexURL"),
             bundler_service_url = record.optionalString("bundlerServiceURL"),
-            fiat_rates_url = record.optionalString("fiatRatesURL"),
-            genesis_service_url = record.optionalString("genesisServiceURL"),
         )
     }
 

@@ -66,8 +66,7 @@ enum class SignErrorKind {
 
     /**
      * §31: the request would have made this account act for a Safe it owns —
-     * a multisig on this device, or one whose `isOwner` read true (or could
-     * not be read). Refused, never signed; `-32603`, never "anyway".
+     * one whose `isOwner` read true (or could not be read). Refused, never signed; `-32603`, never "anyway".
      */
     @SerialName("parent_safe_blocked") ParentSafeBlocked,
 
@@ -304,11 +303,11 @@ data class SignBlockedView(
     val leg_index: Int? = null,
     val nested: Boolean = false,
     /**
-     * §31: the Safe this account owns that the request would have acted for
-     * (a multisig it is a member of). `null`: the account itself (spec 081).
+     * §31: the Safe this account owns that the request would have acted for.
+     * `null`: the account itself (spec 081).
      */
     val parent: String? = null,
-    /** §31: why — `member`, `owner` or `unchecked`; `null` with [parent]. */
+    /** §31: why — `owner` or `unchecked`; `null` with [parent]. */
     val reason: ParentReason? = null,
     /**
      * §37 (review 1-11): a refused sign-in ([function] is `signIn`) — the
@@ -334,9 +333,6 @@ const val SIGN_IN_REFUSED_TITLE_KEY = "componentsUi.signing.signIn.refusedTitle"
 /** §31: why a request that would act for a Safe this account owns was refused. */
 @Serializable
 enum class ParentReason {
-    /** The Safe is one of this device's multisigs. */
-    @SerialName("member") Member,
-
     /** The chain says this account is one of its owners. */
     @SerialName("owner") Owner,
 
@@ -991,15 +987,6 @@ sealed class SignEvent {
     @Serializable
     @SerialName("accounts_changed")
     data class AccountsChanged(val accounts: List<SignAccountRef>, val active_index: Int) : SignEvent()
-
-    /**
-     * §31: every multisig on this device (the multisig list, any member) —
-     * sent with the accounts and again whenever the list changes. A site's
-     * request that would act for one of them is refused at once.
-     */
-    @Serializable
-    @SerialName("multisigs_changed")
-    data class MultisigsChanged(val addresses: List<String>) : SignEvent()
 
     @Serializable
     @SerialName("request_arrived")

@@ -160,7 +160,7 @@ import app.getvela.wallet.feature.wallet.core.RpcTransportOutcome
 import app.getvela.wallet.feature.settings.core.CurrencyOperation
 import app.getvela.wallet.feature.settings.core.CurrencyShellResult
 import app.getvela.wallet.feature.settings.core.CurrencyView
-import app.getvela.wallet.feature.settings.core.NetChainIndexEntry
+import app.getvela.wallet.feature.settings.core.NetChainSuggestion
 import app.getvela.wallet.feature.settings.core.NetChainInfo
 import app.getvela.wallet.feature.settings.core.NetChainMismatch
 import app.getvela.wallet.feature.settings.core.NetCompatibility
@@ -176,7 +176,6 @@ import app.getvela.wallet.feature.settings.core.NetOperation
 import app.getvela.wallet.feature.settings.core.NetOverrideField
 import app.getvela.wallet.feature.settings.core.NetProbeHealth
 import app.getvela.wallet.feature.settings.core.NetProviderKeys
-import app.getvela.wallet.feature.settings.core.NetRawChainData
 import app.getvela.wallet.feature.settings.core.NetRpcFailureKind
 import app.getvela.wallet.feature.settings.core.NetServiceEndpoints
 import app.getvela.wallet.feature.settings.core.NetServiceHealth
@@ -410,12 +409,11 @@ class CoreWireDriftTest {
         assertVariantsExhaustive<app.getvela.wallet.feature.wallet.core.FeedDappOperation>("FeedDappOperation")
         assertStringUnion<app.getvela.wallet.feature.wallet.core.FeedDappContent>("FeedDappContent")
         assertStringUnion<app.getvela.wallet.feature.wallet.core.DappAction>("DappAction")
-        // A contact's rows (spec 093): the view's list, the event that fills
-        // it, and the day part of their second line — each declared here and
-        // checked against the mirror by the gates above.
-        assertTrue("contact_rows" in serializer<FeedView>().descriptor.elementNames)
-        assertTrue("contact_filter_changed" in variantNames(FeedEvent.serializer()))
-        assertTrue("day" in variantNames(app.getvela.wallet.feature.wallet.core.FeedLine.serializer()))
+        // The address book is gone (spec 111): no contact's rows, no event
+        // to fill them, no day part of their second line.
+        assertFalse("contact_rows" in serializer<FeedView>().descriptor.elementNames)
+        assertFalse("contact_filter_changed" in variantNames(FeedEvent.serializer()))
+        assertFalse("day" in variantNames(app.getvela.wallet.feature.wallet.core.FeedLine.serializer()))
         assertFieldsExist<FeedView>("FeedView")
         assertVariantsExist<FeedEvent>("FeedEvent")
     }
@@ -666,15 +664,13 @@ class CoreWireDriftTest {
         assertTrue("hidden_vela_chain_ids" in serializer<NetView>().descriptor.elementNames)
         assertTrue("only_mine" in serializer<NetNetworkRow>().descriptor.elementNames)
         assertTrue("own_rpc" in serializer<NetNetworkRow>().descriptor.elementNames)
-        // Every field: `error_key` is the sentence a stop is said in, and
-        // `compat` rides beside an error on the scan path — a field left
-        // unread here is a stop with the wrong words.
+        // Every field: `error_key` is the sentence a stop is said in — a
+        // field left unread here is a stop with the wrong words.
         assertFieldsExhaustive<NetWizardView>("NetWizardView")
-        assertFieldsExist<NetChainIndexEntry>("NetChainIndexEntry")
+        assertFieldsExist<NetChainSuggestion>("NetChainSuggestion")
         assertFieldsExist<NetChainInfo>("NetChainInfo")
         assertFieldsExist<NetCompatibility>("NetCompatibility")
         assertFieldsExist<NetContractStatus>("NetContractStatus")
-        assertFieldsExist<NetRawChainData>("NetRawChainData")
     }
 
     @Test
@@ -827,19 +823,15 @@ class CoreWireDriftTest {
         assertVariantsExhaustive<SendLockError>("SendLockError")
         assertVariantsExhaustive<SendScan>("SendScan")
         assertVariantsExhaustive<SendReceiptOutcome>("SendReceiptOutcome")
-        // A1: the multisig proposal is answered (never left to spin), and the
+        // A1: every result is answered (never left to spin), and the
         // recipient's risk carries every fact the core reads (r4a-18, round 3).
         assertVariantFieldsExhaustive(SendShellResult.serializer(), "SendShellResult")
         assertFieldsExhaustive<SendRecipientRisk>("SendRecipientRisk")
-        assertStringUnion<app.getvela.wallet.feature.send.core.SendProposeFailure>("SendProposeFailure")
         assertStringUnion<app.getvela.wallet.feature.send.core.SendPasskeyNote>("SendPasskeyNote")
         assertStringUnion<app.getvela.wallet.feature.send.core.SendRecipientWarning>("SendRecipientWarning")
-        assertFieldsExhaustive<app.getvela.wallet.feature.send.core.ReviewedTransfer>("ReviewedTransfer")
         assertFieldsExist<app.getvela.wallet.feature.send.core.SendSubmitSlow>("SendSubmitSlow")
         assertFieldsExist<app.getvela.wallet.feature.send.core.SendMaxMoved>("SendMaxMoved")
-        assertFieldsExist<app.getvela.wallet.feature.send.core.SendMultisigRef>("SendMultisigRef")
-        assertFieldsExist<app.getvela.wallet.feature.send.core.SendProposed>("SendProposed")
-        for (field in listOf("risk_unfinished", "risk_history_unread", "passkey_note", "submit_slow", "max_moved", "recipient_warning", "proposed")) {
+        for (field in listOf("risk_unfinished", "risk_history_unread", "passkey_note", "submit_slow", "max_moved", "recipient_warning")) {
             assertTrue(field, field in serializer<SendView>().descriptor.elementNames)
         }
     }

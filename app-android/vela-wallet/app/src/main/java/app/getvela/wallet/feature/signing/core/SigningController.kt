@@ -295,9 +295,6 @@ class SigningController(
          */
         fun inFlightOps(): StateFlow<List<app.getvela.wallet.feature.send.core.InFlightOp>>? = null
 
-        /** The descriptor endpoint base. */
-        fun dataBase(): String
-
         /** `eth_call` through the pool: `(result, reverted)`. */
         suspend fun ethCall(chainId: Int, to: String, data: String): Pair<String?, Boolean>
 
@@ -480,12 +477,11 @@ class SigningController(
         receiptWaitMs = receiptWaitMs,
         receiptPollMs = receiptPollMs,
         origin = { _request.value?.origin.orEmpty() },
-        // A page in this app's browser — never the wallet's own requests (the key backup).
+        // A dApp's request (a page reached over a dApp connection) — never the wallet's own requests (the key backup).
         originSeenByBrowser = { _request.value?.let { it.transportId != app.getvela.wallet.feature.signing.SigningLive.WALLET_TRANSPORT } ?: false },
         timer = simVerdictTimer,
     )
     private val clearExecutor = ClearExecutor(
-        dataBase = { ports.dataBase() },
         ethCall = { c, to, d -> ports.ethCall(c, to, d) },
         getCode = { c, address -> ports.getCode(c, address) },
     )
@@ -1007,9 +1003,13 @@ class SigningController(
     fun guardRevoke() = guardHost.dispatch(GuardEvent.RevokeChosen, GuardEvent.serializer())
     fun guardGrant() = guardHost.dispatch(GuardEvent.GrantDeliberatelyChosen, GuardEvent.serializer())
 
-    /** The descriptor service's host — what a fetched description's line names (cs-14). */
+    /**
+     * The descriptor service's host — what a fetched description's line names
+     * (cs-14). None: no descriptor is fetched (spec 111, the chain-data
+     * service is gone), so no description names one.
+     */
     val descriptorHost: String
-        get() = runCatching { java.net.URI(ports.dataBase()).host }.getOrNull().orEmpty()
+        get() = ""
 
     // -- the agent's opinion (spec 103) ----------------------------------------------
 
@@ -1029,7 +1029,8 @@ class SigningController(
         feeJson = feeJson.value,
         sim = sim.value,
         simFacts = simFacts,
-        descriptorBase = runCatching { ports.dataBase() }.getOrNull(),
+        // No descriptor service (spec 111): nothing was fetched from one.
+        descriptorBase = null,
     )
 
     /** cs-17: one batch leg's deliberate "Allow all" — the core's consent for THAT leg alone. */

@@ -204,29 +204,4 @@ class SendRiskTest {
         }
         assertEquals(app.getvela.wallet.feature.send.core.SendRecipientIdentity(name = "Savings", source = "self"), identity)
     }
-
-    @Test
-    fun `a multisig proposal is answered at once, never left to spin`() {
-        // Native multisig M2: the send hands a multisig's transfer to the
-        // proposals machine (`SendPorts.proposeSafeTx`). A shell with none
-        // says so at once — not proposed, nothing signed — never silence.
-        val answer = runBlocking {
-            executor().perform(
-                SendOperation.ProposeSafeTx(
-                    chain_id = 100,
-                    multisig = "0x88cCA0EeDbF2C4426110bbFc998F048689266894",
-                    transfers = listOf(app.getvela.wallet.feature.send.core.ReviewedTransfer("0x2222222222222222222222222222222222222222", null, "1")),
-                ),
-            )
-        }
-        assertEquals(
-            SendShellResult.ProposeFailed(cancelled = false, reason = app.getvela.wallet.feature.send.core.SendProposeFailure.NotSupported),
-            answer,
-        )
-        // An escaped failure is still answered with the wire's nearest reason.
-        assertEquals(
-            SendShellResult.ProposeFailed(cancelled = false, reason = app.getvela.wallet.feature.send.core.SendProposeFailure.MailboxDown),
-            executor().neutralAnswer(SendOperation.ProposeSafeTx(100, "0x1", emptyList())),
-        )
-    }
 }

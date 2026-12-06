@@ -93,7 +93,7 @@ class NetworkAdminExecutorTest {
         assertEquals(1L, loaded.network_configs[0].chain_id)
         assertEquals("https://b.example", loaded.endpoints.bundler_service_url)
         // Absent stays absent — the core applies the defaults, not the shell.
-        assertNull(loaded.endpoints.fiat_rates_url)
+        assertNull(loaded.endpoints.passkey_index_url)
         assertEquals("key-1", loaded.provider_keys.alchemy)
         assertNull(loaded.provider_keys.drpc)
     }
@@ -128,7 +128,6 @@ class NetworkAdminExecutorTest {
             icon_label = "F",
             icon_color = "#111",
             icon_bg = "#222",
-            logo_url = "https://logo.example",
             is_l2 = false,
             rpc_url = "https://rpc.example",
             explorer_url = "https://scan.example",
@@ -145,7 +144,7 @@ class NetworkAdminExecutorTest {
         assertEquals("Forty Two", stored.getString("displayName"))
         assertEquals(42, stored.getInt("chainId"))
         assertEquals("https://rpc.example", stored.getString("rpcURL"))
-        assertEquals("https://logo.example", stored.getString("logoURL"))
+        assertFalse("no logo is stored: none is fetched (spec 111)", stored.has("logoURL"))
         assertEquals("2026-09-05T10:00:00Z", stored.getString("addedAt"))
         assertFalse(stored.getBoolean("isL2"))
     }
@@ -156,19 +155,17 @@ class NetworkAdminExecutorTest {
         executor(store).perform(
             NetOperation.WriteServiceEndpoints(
                 NetServiceEndpoints(
-                    ethereum_data_url = "https://data.example",
                     passkey_index_url = "https://index.example",
                     bundler_service_url = "https://bundler.example",
-                    fiat_rates_url = "https://rates.example",
                 ),
             ),
         )
         val stored = JSONObject(store.values[KeyValueStore.Keys.SERVICE_ENDPOINTS])
         // The same key onboarding's endpoint sheet reads — one storage home.
         assertEquals("https://index.example", stored.getString("passkeyIndexURL"))
-        // Five, the multisig service's (`genesisServiceURL`) with them, as the web writes it.
-        assertEquals(5, stored.length())
-        assertEquals("https://safe-genesis.getvela.app", stored.getString("genesisServiceURL"))
+        // The two the core lists — the services spec 111 removed are not written.
+        assertEquals(2, stored.length())
+        assertEquals("https://bundler.example", stored.getString("bundlerServiceURL"))
     }
 
     // -- retire_provider_keys (the core's `retire_provider_keys`) -------------
@@ -285,20 +282,12 @@ class NetworkAdminExecutorTest {
         assertTrue(store.values.isEmpty())
     }
 
-    // -- the fail-closed nine ------------------------------------------------
+    // -- the fail-closed network checks --------------------------------------
 
     @Test
     fun everyNetworkOperationAnswersItsUnknownShape() = runBlocking {
         val net = executor()
 
-        assertEquals(
-            NetShellResult.SearchIndex(emptyList()),
-            net.perform(NetOperation.FetchSearchIndex),
-        )
-        assertEquals(
-            NetShellResult.ChainInfo(8453, null),
-            net.perform(NetOperation.FetchChainInfo(8453)),
-        )
         assertEquals(
             NetShellResult.Probed("https://rpc", null, 0),
             net.perform(NetOperation.ProbeRpc("https://rpc")),
@@ -316,14 +305,10 @@ class NetworkAdminExecutorTest {
             net.perform(NetOperation.RpcCallP256("https://rpc")),
         )
         assertEquals(
-            NetShellResult.ServiceHealth(NetEndpointField.FiatRates, NetHealthBody.Failed, 0),
+            NetShellResult.ServiceHealth(NetEndpointField.BundlerService, NetHealthBody.Failed, 0),
             net.perform(
-                NetOperation.FetchServiceHealth(NetEndpointField.FiatRates, "https://rates"),
+                NetOperation.FetchServiceHealth(NetEndpointField.BundlerService, "https://relay"),
             ),
-        )
-        assertEquals(
-            NetShellResult.FiatRates(NetHealthBody.Failed, 0),
-            net.perform(NetOperation.FetchFiatRates("https://rates")),
         )
         assertEquals(NetShellResult.Invalidated, net.perform(NetOperation.InvalidatePools(null)))
         assertEquals(
@@ -333,26 +318,14 @@ class NetworkAdminExecutorTest {
     }
 
     @Test
-    fun theDebounceIsARealWait() = runBlocking {
-        // The core owns how long; the shell owns only the sleeping. A no-op
-        // here would make every keystroke fetch, which is the behaviour the
-        // debounce exists to prevent.
-        val started = System.nanoTime()
-        val result = executor().perform(NetOperation.StartSearchDebounce(40))
-        val elapsedMs = (System.nanoTime() - started) / 1_000_000
-        assertEquals(NetShellResult.DebounceElapsed, result)
-        assertTrue("waited $elapsedMs ms, expected at least 30", elapsedMs >= 30)
-    }
-
-    @Test
     fun everyOperationHasANeutralAnswer() {
         // Exhaustiveness is the compiler's (a `when` over a sealed hierarchy
         // with no `else`); this pins the two that could plausibly be given the
         // wrong shape by hand.
         val net = executor()
         assertEquals(
-            // Nothing read — and the multisig service still one of the endpoints.
-            NetShellResult.StoreLoaded(multisig_service = true),
+            // Nothing read.
+            NetShellResult.StoreLoaded(),
             net.neutralAnswer(NetOperation.ReadStore),
         )
         assertEquals(

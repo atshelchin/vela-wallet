@@ -37,21 +37,10 @@ class SendAddNetworkTest {
 
     @Test
     fun `each way the network machine stops is its own answer, in the core's sentence`() {
-        // No such chain in the catalog.
+        // A chain Vela does not ship: nothing to look it up in (spec 111 B3).
         assertEquals(SendAddNetworkOutcome.NotFound, settled(NetBoards.view(NetBoards.Stop.NotFound)))
 
-        // Refused — and WHY rides along, the core's own words: no verifier is
-        // not "contracts missing", and neither is "not found".
-        val noP256 = settled(NetBoards.view(NetBoards.Stop.ScanNoP256)) as SendAddNetworkOutcome.NotCompatible
-        assertEquals(strings.t("settingsModals.addNetwork.noP256Hint"), noP256.detail)
-        assertTrue(noP256.detail!!, noP256.detail!!.contains("0x100"))
-        val missing = settled(NetBoards.view(NetBoards.Stop.ScanMissingContracts)) as SendAddNetworkOutcome.NotCompatible
-        assertEquals(strings.t("settingsModals.addNetwork.incompatibleHint"), missing.detail)
-
-        // A check that reached no verdict is said as that — never as a refusal's reason.
-        val unverified = settled(NetBoards.view(NetBoards.Stop.ScanCheckFailed)) as SendAddNetworkOutcome.NotCompatible
-        assertEquals("Unable to verify — RPC request failed", unverified.detail)
-        // No RPC listed: not added, and the sentence says what is needed.
+        // No RPC given: not added, and the sentence says what is needed.
         val noRpc = settled(NetBoards.view(NetBoards.Stop.NoRpcEndpoint)) as SendAddNetworkOutcome.NotCompatible
         assertEquals(strings.t("settingsModals.addNetwork.noRpcEndpoint"), noRpc.detail)
 
@@ -64,7 +53,7 @@ class SendAddNetworkTest {
         val row = NetNetworkRow(id = "zircuit", chain_id = NetBoards.CHAIN_ID, display_name = "Zircuit", native_symbol = "ETH", is_custom = true)
         // The scan path saves and clears the wizard in one move.
         assertEquals(SendAddNetworkOutcome.Added, settled(NetView(loaded = true, networks = listOf(row), last_added_chain_id = NetBoards.CHAIN_ID)))
-        for (phase in listOf(NetWizardPhase.Resolving, NetWizardPhase.Checking, NetWizardPhase.Searching)) {
+        for (phase in listOf(NetWizardPhase.Checking, NetWizardPhase.Suggested)) {
             assertNull("$phase", settled(NetView(loaded = true, wizard = NetWizardView(phase = phase))))
         }
         // The wizard reset under the attempt, nothing saved: an error, not a wait.
@@ -96,11 +85,11 @@ class SendAddNetworkTest {
         commits.value = 2
         yield()
         assertFalse(answer.isCompleted)
-        // Its verdict: refused, no P-256 verifier.
-        view = NetBoards.view(NetBoards.Stop.ScanNoP256)
+        // Its verdict: no RPC to check it with.
+        view = NetBoards.view(NetBoards.Stop.NoRpcEndpoint)
         commits.value = 3
         val outcome = withTimeout(5_000) { answer.await() } as SendAddNetworkOutcome.NotCompatible
-        assertEquals(strings.t("settingsModals.addNetwork.noP256Hint"), outcome.detail)
+        assertEquals(strings.t("settingsModals.addNetwork.noRpcEndpoint"), outcome.detail)
         val took = (System.nanoTime() - started) / 1_000_000
         assertTrue("answered in $took ms — never a ten-second wait", took < 5_000)
     }

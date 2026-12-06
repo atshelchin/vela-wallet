@@ -110,8 +110,7 @@ class R19NativeFixesTest {
             pool = pool,
             networks = MutableStateFlow(NetView(loaded = true, networks = rows)),
             store = FakeStore(),
-            chainInfo = { app.getvela.wallet.feature.wallet.core.ChainDoc.Absent },
-            mainnetPrices = { emptyMap() },
+            prices = { emptyMap() },
             chainDeadlineMs = deadlineMs,
         )
         val balance = CoreHost(

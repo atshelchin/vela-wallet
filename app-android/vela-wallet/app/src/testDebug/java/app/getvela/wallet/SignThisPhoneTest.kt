@@ -89,7 +89,7 @@ class SignThisPhoneTest {
     @Test
     fun `the route is the core's native one`() {
         val json = record(venue = JSONObject().put("type", "in_vela")).toString()
-        for (method in listOf("", "eth_sendTransaction", "personal_sign", "eth_signTypedData_v4", "vela_multisigApprove")) {
+        for (method in listOf("", "eth_sendTransaction", "personal_sign", "eth_signTypedData_v4")) {
             assertEquals(method, SigningRoute.SignThis("web"), SigningRoute.native(json, method, null))
             assertEquals(method, SigningRoute.Recovery("getvela.app"), SigningRoute.native(json, method, "getvela.app"))
             // Anything but a domain as the core writes it is off.
@@ -98,6 +98,8 @@ class SignThisPhoneTest {
             assertEquals(method, SigningRoute.SignThis("web"), SigningRoute.native(json, method, "example.org"))
         }
         assertNull(SigningRoute.native(json, "eth_sign", null))
+        // Spec 111: the multisig approval is gone with multisig.
+        assertNull(SigningRoute.native(json, "vela_multisigApprove", null))
         val chose = record(venue = JSONObject().put("type", "signthis").put("channel", "extension")).toString()
         assertEquals(SigningRoute.SignThis("extension"), SigningRoute.native(chose, "", null))
         assertEquals(SigningRoute.SignThis("web"), SigningRoute.ceremony(null, null))

@@ -56,13 +56,12 @@ enum class SettingsScreenState {
     /**
      * The wizard's STOPS, each through the live builder from a view the real
      * `network_admin` machine wrote (`NetBoards`), so a board says the core's
-     * own sentence (`NetWizardView.error_key`): the scan path — a chain added
-     * by id, with no confirm step — refused for missing contracts, the check
-     * kept beside the stop, so its reason and Chain Setup show (ST10E), for
-     * no P-256 verifier, nothing to deploy (ST10F), and unable to verify
-     * (ST10G); a network that is already added (ST10H), one nobody could find
-     * (ST10I), and one the catalog lists no RPC for — the box to type one in
-     * is there (ST10J).
+     * own sentence (`NetWizardView.error_key`): a described network refused
+     * for missing contracts, so the check's reason and Chain Setup show
+     * (ST10E), for no P-256 verifier, nothing to deploy (ST10F), and unable to
+     * verify (ST10G); a network that is already added (ST10H), one Vela does
+     * not ship that nobody described (ST10I), and one described with no RPC —
+     * the box to type one in is there (ST10J).
      */
     ST10E, ST10F, ST10G, ST10H, ST10I, ST10J,
 

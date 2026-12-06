@@ -164,14 +164,18 @@ class SettingsFixturesTest {
         assertEquals("暂时读不到 Tempo 的代币列表", SettingsFixtures.buildState(SettingsScreenState.SR7, strings("zh")).unreachable.title)
     }
 
-    /** ST10E–ST10J: every stop is on the Add network page, saying something. */
+    /**
+     * ST10E–ST10J: every stop and verdict is on the Add network page, saying
+     * something — a stop or a refusal in its callout, "unable to verify" in
+     * the candidate's pill.
+     */
     @Test
     fun `each wizard stop board says its sentence in every shipped locale`() {
         for (locale in SHIPPED_LOCALES) {
             val s = strings(locale)
             for (state in SettingsScreenState.entries.filter { SettingsFixtures.wizardStop(it) != null }) {
                 val add = SettingsFixtures.buildState(state, s).addNetwork
-                val text = add.callout?.text.orEmpty()
+                val text = add.callout?.text ?: add.candidate?.badge?.label.orEmpty()
                 assertTrue("$locale $state: a stop always says why", text.isNotBlank())
                 assertTrue("$locale $state: a sentence, not a key ($text)", !text.contains("settingsModals.") && !text.contains("addToken."))
             }
@@ -313,7 +317,8 @@ class SettingsFixturesTest {
         assertEquals("2.4", model.amount)
         assertEquals("MB", model.unit)
         assertTrue(model.summary.contains("216"))
-        assertEquals(listOf(4, 3, 1), model.groups.map { it.items.size })
+        // Spec 111: no address book and no browsing data in user data.
+        assertEquals(listOf(2, 3, 1), model.groups.map { it.items.size })
         // Only the cache group offers a clear-them-all action.
         assertEquals(listOf(false, true, false), model.groups.map { it.action != null })
         // User data and connections clear destructively; caches do not.

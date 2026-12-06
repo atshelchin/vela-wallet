@@ -20,13 +20,17 @@ class ServiceLaunchInputsTest {
         val merged = JSONObject(
             ServiceLaunchInputs.mergeEndpoints(
                 """{"passkeyIndexURL":"https://index.example","bundlerServiceURL":"https://relay.example"}""",
-                """{"bundlerServiceURL":"http://127.0.0.1:8990","genesis_service_url":"http://127.0.0.1:8987"}""",
+                """{"bundlerServiceURL":"http://127.0.0.1:8990","passkey_index_url":"http://127.0.0.1:8987"}""",
             ),
         )
-        assertEquals("https://index.example", merged.getString("passkeyIndexURL"))
+        assertEquals("http://127.0.0.1:8987", merged.getString("passkeyIndexURL"))
         assertEquals("http://127.0.0.1:8990", merged.getString("bundlerServiceURL"))
-        assertEquals("http://127.0.0.1:8987", merged.getString("genesisServiceURL"))
-        assertFalse(merged.has("genesis_service_url"))
+        assertFalse(merged.has("passkey_index_url"))
+        // Spec 111: the multisig service is no endpoint any more.
+        val refused = runCatching {
+            ServiceLaunchInputs.mergeEndpoints(null, """{"genesis_service_url":"http://127.0.0.1:8987"}""")
+        }.exceptionOrNull()
+        assertTrue(refused is IllegalArgumentException)
     }
 
     @Test

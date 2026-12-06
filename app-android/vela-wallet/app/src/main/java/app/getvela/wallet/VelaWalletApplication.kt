@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import app.getvela.wallet.feature.settings.SettingsPage
 import app.getvela.wallet.feature.flows.WalletFlowEntry
 import app.getvela.wallet.feature.send.core.SendOpenParams
-import app.getvela.wallet.core.marks.Marks
 import app.getvela.wallet.core.diagnostics.CrashReport
 import app.getvela.wallet.core.data.Preferences
 import app.getvela.wallet.feature.signing.SigningAftercare
@@ -59,7 +58,6 @@ import app.getvela.wallet.feature.signing.core.SignAccountRef
 import app.getvela.wallet.feature.send.core.StoreAccountPort
 import app.getvela.wallet.feature.signing.core.SignErrorKind
 import app.getvela.wallet.feature.signing.core.SignResponsePayload
-import app.getvela.wallet.feature.settings.core.NetEndpointField
 import app.getvela.wallet.feature.settings.core.RegistryBackup
 import app.getvela.wallet.feature.settings.core.WalletKeys
 import app.getvela.wallet.feature.send.core.RelayClient
@@ -73,6 +71,7 @@ import app.getvela.wallet.feature.onboarding.core.AccountStore
 import app.getvela.wallet.feature.onboarding.core.RegistryClient
 import app.getvela.wallet.feature.onboarding.core.SessionController
 import app.getvela.wallet.feature.settings.core.SettingsController
+import app.getvela.wallet.feature.wallet.core.ChainlinkPrices
 import app.getvela.wallet.feature.settings.core.NetView
 import app.getvela.wallet.feature.settings.core.NetworkSpacePreference
 import app.getvela.wallet.feature.settings.core.NetworkSpaces
@@ -83,6 +82,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import app.getvela.wallet.core.data.DebugSeed
+import app.getvela.wallet.core.data.RetiredStorage
 import app.getvela.wallet.core.data.VelaStore
 import app.getvela.wallet.feature.settings.core.DeviceStorage
 import app.getvela.wallet.core.platform.Haptics
@@ -267,6 +267,7 @@ class AppContainer(private val app: Application) {
             context = app,
             scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
             pool = pool,
+            prices = prices,
             // "Clear caches" forgets what the relay client learned too —
             // deployment, nonces, resolved base URLs (spec 043 T049).
             clearBundlerCache = { relay.clearCaches() },
@@ -370,6 +371,13 @@ class AppContainer(private val app: Application) {
     }
 
     /**
+     * Every price and every display currency's rate: Chainlink's feeds on
+     * Ethereum mainnet (spec 111 B5), one batch for the home and the currency
+     * alike — two readers would be two opinions about the same feed.
+     */
+    val prices: ChainlinkPrices by lazy { ChainlinkPrices(pool) }
+
+    /**
      * The wallet home's machines — the RPC pool and the balance dashboard — on
      * the same terms as [settings].
      *
@@ -386,6 +394,7 @@ class AppContainer(private val app: Application) {
             networks = spaceNetworks,
             pool = pool,
             scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
+            prices = prices,
             // A payment from one of this person's OWN wallets should say so by
             // name, and that costs no network call at all.
             ownAccounts = {
@@ -1050,7 +1059,6 @@ class AppContainer(private val app: Application) {
                     override suspend fun safeOwnerCall(chainId: Int, safe: String, data: String): RpcResult =
                         // R22 (SEC-PARENT-3): corroborated — a "not an owner" stands on two nodes.
                         pool.call(chainId, "eth_call", listOf(JSONObject().put("to", safe).put("data", data), "latest"), corroborate = true)
-                    override fun dataBase(): String = settings.endpointUrl(NetEndpointField.EthereumData)
                     // The pool's answer as it came; the core reads it (`simOutcome`, RG6).
                     // R22: corroborated — both nodes' answers go to the core in one envelope.
                     override suspend fun simulate(chainId: Int, params: List<Any?>): RpcResult =
@@ -1154,9 +1162,9 @@ class AppContainer(private val app: Application) {
     }
 
     fun start() {
-        // Spec 047: logos come from the chain-data endpoint (the founder's ruling); the base follows the endpoints table.
-        CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
-            settings.ethereumDataBase().collect { base -> Marks.base = base }
+        // Spec 111: what the retired features stored (contacts, browsing) goes.
+        CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+            RetiredStorage.sweep(VelaStore(app))
         }
         // Spec 102: the saved signing pages — read (and the 071 page imported)
         // before any account's venue choices are drawn.

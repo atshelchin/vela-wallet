@@ -4,7 +4,6 @@ import app.getvela.wallet.core.marks.Marks
 import app.getvela.wallet.feature.wallet.WalletLive
 import app.getvela.wallet.feature.wallet.components.tokenGlyph
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -12,7 +11,6 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,8 +27,6 @@ import java.io.File
  * different logo than the rule says fails here, not on somebody's phone.
  */
 class MarksTest {
-    @After fun reset() { Marks.base = "" }
-
     private class Case(val name: String, val fn: String, val input: JsonObject, val expect: JsonElement)
 
     private fun cases(): List<Case> {
@@ -51,7 +47,6 @@ class MarksTest {
 
     private fun JsonObject.str(key: String): String = this[key]!!.jsonPrimitive.content
     private fun JsonObject.strOrNull(key: String): String? = this[key]!!.let { if (it is JsonNull) null else it.jsonPrimitive.content }
-    private fun JsonObject.strings(key: String): List<String> = (this[key] as JsonArray).map { it.jsonPrimitive.content }
 
     @Test
     fun `every vector reads the same through this shell's marks`() {
@@ -61,67 +56,74 @@ class MarksTest {
         for (case in cases) {
             seen += case.fn
             val input = case.input
-            // The endpoint as Settings would store it; the core reads blank as the built-in one.
-            Marks.base = input.str("ethereum_data_url")
             val chainId = input["chain_id"]!!.jsonPrimitive.int
             when (case.fn) {
                 "token_mark" -> {
                     val symbol = input.str("symbol")
                     val address = input.strOrNull("token_address")
-                    val named = input.strings("named")
                     val expect = case.expect.jsonObject
-                    val view = Marks.tokenMark(chainId, symbol, address, named)
-                    assertMark(case.name, expect, view.glyph, view.logoUrls, view.badgeChainId?.toInt(), view.badgeLogoUrl)
+                    val view = Marks.tokenMark(chainId, symbol, address)
+                    assertMark(case.name, expect, view.glyph, view.logoAsset, view.badgeChainId?.toInt(), view.badgeLogoAsset)
 
                     // What the screens draw: the shell's model and its circle's letters.
-                    val model = WalletLive.mark(chainId, symbol, address, named)
-                    assertEquals("${case.name}: logos on screen", view.logoUrls, model.logoUrls)
+                    val model = WalletLive.mark(chainId, symbol, address)
+                    assertEquals("${case.name}: logo on screen", listOfNotNull(view.logoAsset), model.logoUrls)
                     assertEquals("${case.name}: badge drawn exactly when the core names its chain", expect["badge_chain_id"] is JsonNull, model.badgeHidden)
-                    assertEquals("${case.name}: badge logo on screen", expect.strOrNull("badge_logo_url"), model.badgeLogoUrl)
+                    assertEquals("${case.name}: badge logo on screen", expect.strOrNull("badge_logo_asset"), model.badgeLogoUrl)
                     assertEquals("${case.name}: the circle's letters are the core's glyph", expect.str("glyph"), tokenGlyph(model.ticker))
                 }
                 "chain_mark" -> {
                     val native = input.str("native_symbol")
                     val expect = case.expect.jsonObject
                     val view = Marks.chainMark(chainId, native)
-                    assertMark(case.name, expect, view.glyph, view.logoUrls, view.badgeChainId?.toInt(), view.badgeLogoUrl)
+                    assertMark(case.name, expect, view.glyph, view.logoAsset, view.badgeChainId?.toInt(), view.badgeLogoAsset)
 
                     val model = WalletLive.chainMark(chainId, native)
-                    assertEquals("${case.name}: logos on screen", view.logoUrls, model.logoUrls)
+                    assertEquals("${case.name}: logo on screen", listOfNotNull(view.logoAsset), model.logoUrls)
                     assertTrue("${case.name}: a network never wears a badge", model.badgeHidden)
                     assertNull(model.badgeLogoUrl)
                     assertEquals("${case.name}: the circle's letters are the core's glyph", expect.str("glyph"), tokenGlyph(model.ticker))
                 }
-                "chain_logo_url" -> {
+                "chain_logo_asset" -> {
                     val value = case.expect.jsonObject["value"]!!
-                    assertEquals(case.name, if (value is JsonNull) null else value.jsonPrimitive.content, Marks.chainLogoUrl(chainId))
+                    assertEquals(case.name, if (value is JsonNull) null else value.jsonPrimitive.content, Marks.chainLogo(chainId))
                 }
                 else -> error("no arm for `${case.fn}` (${case.name}) — add it here")
             }
         }
-        assertEquals("every function the core exports is replayed", setOf("token_mark", "chain_mark", "chain_logo_url"), seen)
+        assertEquals("every function the core exports is replayed", setOf("token_mark", "chain_mark", "chain_logo_asset"), seen)
     }
 
-    private fun assertMark(name: String, expect: JsonObject, glyph: String, logos: List<String>, badgeChain: Int?, badgeLogo: String?) {
+    private fun assertMark(name: String, expect: JsonObject, glyph: String, logo: String?, badgeChain: Int?, badgeLogo: String?) {
         assertEquals("$name: glyph", expect.str("glyph"), glyph)
-        assertEquals("$name: logo_urls", expect.strings("logo_urls"), logos)
+        assertEquals("$name: logo_asset", expect.strOrNull("logo_asset"), logo)
         val chain = expect["badge_chain_id"]!!
         assertEquals("$name: badge_chain_id", if (chain is JsonNull) null else chain.jsonPrimitive.int, badgeChain)
-        assertEquals("$name: badge_logo_url", expect.strOrNull("badge_logo_url"), badgeLogo)
+        assertEquals("$name: badge_logo_asset", expect.strOrNull("badge_logo_asset"), badgeLogo)
     }
 
     /**
-     * The endpoint is read when the mark is asked for: a re-pointed
-     * 服务节点 changes every logo from then on, with no relaunch, and blank
-     * is the built-in endpoint rather than "letters only".
+     * Every logo the core names ships in the app (spec 111): the path is the
+     * repository's `assets/` folder, which the build bundles under the same
+     * path — so a mark the core draws never names a file the APK lacks.
      */
     @Test
-    fun `a changed endpoint changes the next mark, and blank is the built-in one`() {
-        Marks.base = ""
-        assertEquals(listOf("https://ethereum-data.getvela.app/chainlogos/eip155-1.png"), Marks.tokenMark(1, "ETH", null).logoUrls)
-        Marks.base = "https://data.example/"
-        assertEquals(listOf("https://data.example/chainlogos/eip155-1.png"), Marks.tokenMark(1, "ETH", null).logoUrls)
-        assertEquals("https://data.example/chainlogos/eip155-8453.png", Marks.chainLogoUrl(8453))
+    fun `every logo the core names is in the bundled assets`() {
+        val root = File(System.getProperty("vela.repo.root") ?: error("vela.repo.root not set — run via Gradle"), "assets")
+        val named = cases().flatMap { case ->
+            val expect = case.expect.jsonObject
+            listOfNotNull(
+                expect["logo_asset"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content,
+                expect["badge_logo_asset"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content,
+                expect["value"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content,
+            )
+        }.toSet()
+        assertTrue("the vectors name logos", named.isNotEmpty())
+        for (path in named) assertTrue("$path is bundled", File(root, path).isFile)
+        for (id in listOf(1, 10, 56, 137, 8453, 42161, 43114)) {
+            val path = Marks.chainLogo(id) ?: error("chain $id ships a logo")
+            assertTrue("$path is bundled", File(root, path).isFile)
+        }
     }
 
     /**
@@ -132,14 +134,13 @@ class MarksTest {
      */
     @Test
     fun `a network wears its own logo, a coin its home chain's`() {
-        Marks.base = "https://data.example/"
         val network = WalletLive.chainMark(8453, "ETH")
-        assertEquals(listOf("https://data.example/chainlogos/eip155-8453.png"), network.logoUrls)
+        assertEquals(listOf("logos/chains/eip155-8453.png"), network.logoUrls)
         assertTrue(network.badgeHidden)
         val coin = WalletLive.mark(8453, "ETH", null)
-        assertEquals(listOf("https://data.example/chainlogos/eip155-1.png"), coin.logoUrls)
+        assertEquals(listOf("logos/chains/eip155-1.png"), coin.logoUrls)
         assertFalse(coin.badgeHidden)
-        assertEquals("https://data.example/chainlogos/eip155-8453.png", coin.badgeLogoUrl)
+        assertEquals("logos/chains/eip155-8453.png", coin.badgeLogoUrl)
         assertEquals("the dot under the badge is the coin's chain's colour", WalletLive.badge(8453), coin.badgeColor)
     }
 
@@ -156,13 +157,13 @@ class MarksTest {
         assertEquals(13f, metrics.badgeLogoSize.value, 0f)
     }
 
-    /** Chain 0 names no network: nothing is asked of the endpoint for it. */
+    /** Chain 0 names no network: it has no logo. */
     @Test
-    fun `chain 0 asks the endpoint for nothing`() {
-        assertNull(Marks.chainLogoUrl(0))
-        assertTrue(Marks.chainMark(0, "ETH").logoUrls.isEmpty())
-        assertTrue(Marks.tokenMark(0, "USDC", "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48").logoUrls.isEmpty())
-        assertNull("a negative id is not a chain either", Marks.chainLogoUrl(-1))
+    fun `chain 0 has no logo`() {
+        assertNull(Marks.chainLogo(0))
+        assertNull(Marks.chainMark(0, "ETH").logoAsset)
+        assertNull(Marks.tokenMark(0, "USDC", "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48").logoAsset)
+        assertNull("a negative id is not a chain either", Marks.chainLogo(-1))
     }
 
     /**

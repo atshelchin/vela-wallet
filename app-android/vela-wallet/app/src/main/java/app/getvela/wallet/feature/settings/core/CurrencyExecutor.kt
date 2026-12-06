@@ -57,8 +57,8 @@ class CurrencyExecutor(
         is CurrencyOperation.ReadDeviceCurrency ->
             CurrencyShellResult.DeviceCurrency(readDeviceCurrency())
 
-        // The rate waterfall: a Chainlink fiat feed, then the configured FX
-        // endpoint, then nothing.
+        // The rate: the currency's own Chainlink feed on Ethereum mainnet
+        // (spec 111 B5), or nothing — there is no FX service to fall back on.
         //
         // `null`, NOT `1`. The core splits on that difference and refuses to
         // convert without a rate, keeping the USD figure on screen. A defaulted

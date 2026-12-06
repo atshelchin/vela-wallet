@@ -199,23 +199,18 @@ class SettingsNetworksLiveTest {
     // -- the endpoints page --------------------------------------------------------
 
     @Test
-    fun `every endpoint the core lists, the multisig service with them, each probed`() {
+    fun `every endpoint the core lists, each probed`() {
         val endpoints = list(NetBoards.ledger(endpoints = true)).endpoints
+        // Spec 111: the key index and the relay — no chain-data, rates or multisig service.
         assertEquals(NetEndpointField.entries.map { it.name }, endpoints.fields.map { it.id })
+        assertEquals(listOf("PasskeyIndex", "BundlerService"), endpoints.fields.map { it.id })
         val byId = endpoints.fields.associateBy { it.id }
-        val genesis = byId.getValue(NetEndpointField.GenesisService.name)
-        assertEquals("Multisig service", genesis.label)
-        assertEquals(strings.t(I18nKeys.SettingsUi.ENDPOINT_GENESIS_HINT), genesis.hint)
-        assertEquals("https://safe-genesis.getvela.app", genesis.placeholder)
-        assertEquals(SettingsTone.Ok, genesis.badge!!.tone)
-        assertEquals(SettingsTone.Ok, byId.getValue(NetEndpointField.EthereumData.name).badge!!.tone)
         assertEquals(strings.t(I18nKeys.SettingsUi.HEALTH_INVALID), byId.getValue(NetEndpointField.PasskeyIndex.name).badge!!.label)
-        assertEquals(SettingsTone.Warn, byId.getValue(NetEndpointField.FiatRates.name).badge!!.tone)
         val relay = byId.getValue(NetEndpointField.BundlerService.name)
         assertEquals(strings.t(I18nKeys.SettingsUi.HEALTH_URL_REFUSED), relay.hint)
         assertEquals(SettingsTone.Error, relay.tone)
         assertEquals(strings.t(I18nKeys.SettingsUi.ENDPOINTS_GUIDE), endpoints.guide)
-        assertEquals(strings.t(I18nKeys.SettingsUi.ENDPOINT_CHAIN_DATA), byId.getValue(NetEndpointField.EthereumData.name).label)
+        assertEquals(strings.t(I18nKeys.SettingsUi.ENDPOINT_RELAY), relay.label)
     }
 
     // -- where you review and sign ------------------------------------------------
@@ -252,6 +247,6 @@ class SettingsNetworksLiveTest {
         assertEquals("MegaETH", SettingsFixtures.buildState(SettingsScreenState.ST10L, strings).addNetwork.candidate!!.name)
         val endpoints = SettingsFixtures.buildState(SettingsScreenState.ST12B, strings)
         assertEquals(SettingsPage.Endpoints, endpoints.page)
-        assertEquals(5, endpoints.endpoints.fields.size)
+        assertEquals("the key index and the relay (spec 111)", 2, endpoints.endpoints.fields.size)
     }
 }

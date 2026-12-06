@@ -53,52 +53,6 @@ class AbiTest {
     }
 
     @Test
-    fun `a V3 quote carries five static fields in order`() {
-        val encoded = Abi.encodeQuoteV3(weth, usdc, BigInteger.TEN.pow(18), 3000)
-
-        assertEquals("0xc6a5026a", encoded.substring(0, 10))
-        val words = encoded.substring(10).chunked(64)
-        assertEquals(5, words.size)
-        assertEquals("0".repeat(24) + weth.substring(2).lowercase(), words[0])
-        assertEquals("0".repeat(24) + usdc.substring(2).lowercase(), words[1])
-        assertEquals(BigInteger.TEN.pow(18), BigInteger(words[2], 16))
-        assertEquals(BigInteger.valueOf(3000), BigInteger(words[3], 16))
-        // sqrtPriceLimitX96 = 0 — no limit, or the quote silently returns none.
-        assertEquals(BigInteger.ZERO, BigInteger(words[4], 16))
-    }
-
-    @Test
-    fun `a solidly route points past its own head words`() {
-        val encoded = Abi.encodeGetAmountsOut(BigInteger.TEN.pow(18), weth, usdc, stable = false)
-
-        val words = encoded.substring(10).chunked(64)
-        assertEquals(7, words.size)
-        assertEquals(BigInteger.TEN.pow(18), BigInteger(words[0], 16))
-        // The offset is measured from the start of the argument block, and the
-        // block has two head words before the array — 0x40, not 0x20.
-        assertEquals(BigInteger.valueOf(0x40), BigInteger(words[1], 16))
-        assertEquals(BigInteger.ONE, BigInteger(words[2], 16))
-        assertEquals(BigInteger.ZERO, BigInteger(words[5], 16)) // stable = false
-        assertEquals(BigInteger.ZERO, BigInteger(words[6], 16)) // default factory
-    }
-
-    @Test
-    fun `stable and volatile routes differ in exactly one word`() {
-        val volatile = Abi.encodeGetAmountsOut(BigInteger.ONE, weth, usdc, stable = false)
-        val stable = Abi.encodeGetAmountsOut(BigInteger.ONE, weth, usdc, stable = true)
-
-        val differing = volatile.chunked(64).zip(stable.chunked(64)).count { it.first != it.second }
-        assertEquals(1, differing)
-    }
-
-    /**
-     * The batch encoding, checked against its own decoder and by hand.
-     *
-     * Every element holds dynamic `bytes`, so the array is a list of byte
-     * offsets into an element area. An offset off by one word reads a
-     * neighbour's call as this one's.
-     */
-    @Test
     fun `a batch addresses each element by its byte offset`() {
         val calls = listOf(
             Abi.Call(usdc, Abi.encodeBalanceOf(alice)), // 4 + 32 = 36 bytes of data
@@ -196,51 +150,6 @@ class AbiTest {
 
         assertEquals(emptyList<Abi.CallResult>(), Abi.decodeAggregate3(hex))
     }
-
-    @Test
-    fun `an amounts array answers with its last element`() {
-        // Single hop: [amountIn, amountOut]. Reading the first would price
-        // every token at exactly 1.
-        val hex = "0x" + word(BigInteger.valueOf(32)) + word(BigInteger.TWO) +
-            word(BigInteger.TEN.pow(18)) + word(BigInteger.valueOf(2_500_000_000))
-
-        assertEquals(BigInteger.valueOf(2_500_000_000), Abi.decodeAmountsOut(hex))
-    }
-
-    @Test
-    fun `a short amounts array is zero, and zero does not price`() {
-        assertEquals(BigInteger.ZERO, Abi.decodeAmountsOut("0x" + word(BigInteger.ONE)))
-    }
-
-    @Test
-    fun `a chainlink answer is the second word, scaled by eight`() {
-        // $2,500.12345678 as the feeds report it.
-        val hex = "0x" + word(BigInteger("36893488147419103232")) + // a real roundId
-            word(BigInteger.valueOf(250_012_345_678L)) +
-            word(BigInteger.ZERO) + word(BigInteger.ZERO) + word(BigInteger.ZERO)
-
-        assertEquals(2500.12345678, Abi.decodeChainlinkUsd(hex)!!, 1e-8)
-    }
-
-    @Test
-    fun `a negative chainlink answer prices nothing`() {
-        // Read unsigned, this word is ~1.16e69 dollars and passes a `> 0` gate.
-        val negative = BigInteger.ONE.shiftLeft(256).subtract(BigInteger.valueOf(100_000_000))
-        val hex = "0x" + word(BigInteger.ZERO) + word(negative) +
-            word(BigInteger.ZERO) + word(BigInteger.ZERO) + word(BigInteger.ZERO)
-
-        assertNull(Abi.decodeChainlinkUsd(hex))
-    }
-
-    @Test
-    fun `a zero or truncated chainlink answer prices nothing`() {
-        val zero = "0x" + word(BigInteger.ZERO) + word(BigInteger.ZERO)
-
-        assertNull(Abi.decodeChainlinkUsd(zero))
-        assertNull(Abi.decodeChainlinkUsd("0x" + word(BigInteger.ONE)))
-    }
-
-    // -- helpers -------------------------------------------------------------
 
     private fun word(value: BigInteger): String = value.toString(16).padStart(64, '0')
 

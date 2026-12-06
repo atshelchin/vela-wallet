@@ -50,7 +50,6 @@ data class SendToken(
     val decimals: Int,
     val token_address: String? = null,
     val price_usd: Double? = null,
-    val logo_urls: List<String> = emptyList(),
     val spam: Boolean = false,
 )
 
@@ -375,7 +374,6 @@ data class SendTxRecord(
     val value: String,
     val symbol: String,
     val decimals: Int,
-    val logo_urls: List<String> = emptyList(),
     val chain_id: Int,
     val timestamp_s: Double,
     val usd: String? = null,
@@ -425,14 +423,6 @@ enum class SendTxErrorKey {
      * Try again signs anew.
      */
     @SerialName("expired") Expired,
-
-    /** A multisig's proposal: its own words replace these (web-only today). */
-    @SerialName("proposal_mailbox_down") ProposalMailboxDown,
-
-    @SerialName("proposal_offline") ProposalOffline,
-
-    /** A multisig's proposal this shell cannot make yet (`SendProposeFailure::NotSupported`): nothing was proposed. */
-    @SerialName("proposal_not_supported") ProposalNotSupported,
 
     /** r5reg-3: the reads before the passkey did not get through — the chain's nodes were busy. */
     @SerialName("chain_busy") ChainBusy,
@@ -512,21 +502,6 @@ data class SendRecipientRisk(
     val own: Boolean = false,
 )
 
-/** Why a multisig's proposal was not made, as the shell knows it (`SendProposeFailure`). */
-@Serializable
-enum class SendProposeFailure {
-    @SerialName("mailbox_down") MailboxDown,
-    @SerialName("offline") Offline,
-    /** r13-3: the multisig's network did not answer the reads the proposal is built from. */
-    @SerialName("chain_down") ChainDown,
-    /** This shell cannot propose a multisig's transaction yet — said as that, never as the mailbox. */
-    @SerialName("not_supported") NotSupported,
-}
-
-/** One transfer the review showed (`ReviewedTransfer`): base units, `token` `null` for the native coin. */
-@Serializable
-data class ReviewedTransfer(val to: String, val token: String? = null, val amount: String)
-
 /** `SendSubmitSlow`: the submit has run [seconds] without an answer; [busy] — the relay said it is busy. */
 @Serializable
 data class SendSubmitSlow(val seconds: Int = 0, val busy: Boolean = false)
@@ -561,14 +536,6 @@ enum class SendRecipientWarning {
     @SerialName("own_address") OwnAddress,
 }
 
-/** `SendMultisigRef`: the multisig this send is from — its rule. Web-only today; decoded so a view carrying it reads. */
-@Serializable
-data class SendMultisigRef(val threshold: Int = 0, val owners: Int = 0)
-
-/** `SendProposed`: the proposal a multisig send became. */
-@Serializable
-data class SendProposed(val chain_id: Int, val safe_tx_hash: String)
-
 /** `AmountIssue`: why the typed amount cannot be read. */
 @Serializable
 sealed class AmountIssue {
@@ -593,8 +560,6 @@ object SendRecipientWarningFailSoft :
 object SendSubmitSlowFailSoft : app.getvela.wallet.core.crux.FailSoftSerializer<SendSubmitSlow>(SendSubmitSlow.serializer())
 object SendMaxMovedFailSoft : app.getvela.wallet.core.crux.FailSoftSerializer<SendMaxMoved>(SendMaxMoved.serializer())
 object SendFeeMovedFailSoft : app.getvela.wallet.core.crux.FailSoftSerializer<SendFeeMoved>(SendFeeMoved.serializer())
-object SendMultisigRefFailSoft : app.getvela.wallet.core.crux.FailSoftSerializer<SendMultisigRef>(SendMultisigRef.serializer())
-object SendProposedFailSoft : app.getvela.wallet.core.crux.FailSoftSerializer<SendProposed>(SendProposed.serializer())
 
 @Serializable
 enum class SendTimerTag {
@@ -804,7 +769,6 @@ data class SendReceiptTransfer(
     val to_name: String? = null,
     val amount: String,
     val symbol: String,
-    val logo_urls: List<String> = emptyList(),
     val usd_value: Double,
 )
 
@@ -814,7 +778,6 @@ data class SendReceiptCoin(
     /** Token units, as signed. */
     val amount: String,
     val symbol: String,
-    val logo_urls: List<String> = emptyList(),
     val token_address: String? = null,
     val usd_value: Double,
 )
@@ -880,12 +843,6 @@ data class SendAccountRef(
     val id: String,
     val address: String,
     val name: String? = null,
-    /**
-     * A multisig account (docs/multisig-vault-design.md): its send is a
-     * proposal its members approve — no passkey and no fee of its own, the
-     * confirm proposes (native multisig M2). `null`: a Vela account.
-     */
-    val multisig: SendMultisigRef? = null,
 )
 
 @Serializable
@@ -973,7 +930,6 @@ data class SendView(
     val multi_chain_id: Int? = null,
     val multi_specs: List<SendMultiSpecView> = emptyList(),
     val show_scanner: Boolean = false,
-    val show_contact_picker: Boolean = false,
     val show_batch_import: Boolean = false,
     val estimating_gas: Boolean = false,
     val fee_busy: Boolean = false,
@@ -1001,12 +957,6 @@ data class SendView(
     /** The address money must not go to (zero, or this account's own), the core's word. */
     @Serializable(with = SendRecipientWarningFailSoft::class)
     val recipient_warning: SendRecipientWarning? = null,
-    /** A multisig's send: its rule. Web-only today. */
-    @Serializable(with = SendMultisigRefFailSoft::class)
-    val multisig: SendMultisigRef? = null,
-    /** A multisig's send became this proposal. */
-    @Serializable(with = SendProposedFailSoft::class)
-    val proposed: SendProposed? = null,
     /** The passkey sheet closed without a signature — how, for the line under the confirm. */
     @Serializable(with = SendPasskeyNoteFailSoft::class)
     val passkey_note: SendPasskeyNote? = null,
@@ -1225,18 +1175,6 @@ sealed class SendOperation {
     @SerialName("close")
     data object Close : SendOperation()
 
-    /**
-     * A multisig's send becomes a proposal (web-only today: multisig
-     * orchestration is not in this shell yet). Answered `propose_failed` —
-     * never left unanswered, which is a confirm that spins for ever.
-     */
-    @Serializable
-    @SerialName("propose_safe_tx")
-    data class ProposeSafeTx(
-        val chain_id: Int,
-        val multisig: String,
-        val transfers: List<ReviewedTransfer> = emptyList(),
-    ) : SendOperation()
 }
 
 // -- what the shell observed -------------------------------------------------
@@ -1294,15 +1232,6 @@ sealed class SendShellResult {
     @Serializable
     @SerialName("submit_failed")
     data class SubmitFailed(val failure: SendSubmitFailure) : SendShellResult()
-
-    @Serializable
-    @SerialName("proposed")
-    data class Proposed(val safe_tx_hash: String) : SendShellResult()
-
-    /** [reason] `null`: none the shell can name — never a guessed `mailbox_down` / `offline`. */
-    @Serializable
-    @SerialName("propose_failed")
-    data class ProposeFailed(val cancelled: Boolean, val reason: SendProposeFailure? = null) : SendShellResult()
 
     @Serializable
     @SerialName("passkey_cancel_acknowledged")
@@ -1436,22 +1365,9 @@ sealed class SendEvent {
     @SerialName("recipients_changed")
     data class RecipientsChanged(val recipients: List<SendRecipientDraft>) : SendEvent()
 
-    @Serializable
-    @SerialName("open_contact_picker")
-    data class OpenContactPicker(val target: String? = null) : SendEvent()
-
-    @Serializable
-    @SerialName("close_contact_picker")
-    data object CloseContactPicker : SendEvent()
-
-    @Serializable
-    @SerialName("picked_address")
-    data class PickedAddress(val address: String) : SendEvent()
-
     /**
-     * Issue #471: [target] is the split row the code lands in (its id), as
-     * [OpenContactPicker]'s; `null` (omitted on the wire) is the single
-     * field's / the home's scan.
+     * Issue #471: [target] is the split row the code lands in (its id);
+     * `null` (omitted on the wire) is the single field's / the home's scan.
      */
     @Serializable
     @SerialName("open_scanner")

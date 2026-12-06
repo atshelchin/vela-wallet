@@ -14,10 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
-import uniffi.vela_core_uniffi.NativeQuoteGroup
-import uniffi.vela_core_uniffi.bestNativeDexPrice
-import uniffi.vela_core_uniffi.firstGroupedQuotePrice
-import uniffi.vela_core_uniffi.chooseNativePrice
 import uniffi.vela_core_uniffi.BalanceReadSlot
 import uniffi.vela_core_uniffi.balanceReadPlan
 import uniffi.vela_core_uniffi.balanceChainReadDeadlineMs
@@ -30,36 +26,26 @@ import uniffi.vela_core_uniffi.balanceChainReadDeadlineMs
  * whether a holding can be counted at all. This class reads chains and reports
  * what it read.
  *
- * **One request per chain.** Native balance, every stablecoin balance, the
- * wrapped native token, the DEX quotes that price the coin and the chain's own
- * Chainlink feed all ride in a single `aggregate3`. Twelve chains cost twelve
- * requests, not a hundred and twenty, and the home screen is as slow as the
- * slowest chain rather than the sum of them.
+ * **One request per chain.** The native balance and every token balance the
+ * core's read plan names ride in a single `aggregate3`. Twelve chains cost
+ * twelve requests, not a hundred and twenty, and the home screen is as slow as
+ * the slowest chain rather than the sum of them.
  *
- * **Where the price rules are.** Not here. Which pool wins inside a quote
- * token, which stable wins across them, and whether a DEX quote is trustworthy
- * enough to beat Chainlink are `vela_core::app::balance_dashboard`, called over
- * the bridge. This class decodes words and asks.
- *
- * **Custom ERC-20s are read and priced too.** Their rule had no owner — it
- * existed only in the web's TypeScript — so it was ported into
- * `balance_dashboard::first_grouped_quote_price` rather than copied into
- * Kotlin. Two paths, both the core's: the token quoted directly against each
- * stablecoin in preference order, and failing that against the wrapped native
- * coin multiplied by the coin's own price.
+ * **Where the prices come from.** Chainlink's feeds on Ethereum mainnet, and
+ * only those (spec 111 B5): the read plan names the feed that prices each
+ * slot (`price_feed`), [ChainlinkPrices] reads the core's feed table once per
+ * round, and the core judges every round. A slot with no feed — a token the
+ * person added, a coin with no live feed — is shown unpriced, never guessed.
  */
 class BalanceExecutor(
     private val pool: RpcPool,
     private val networks: StateFlow<NetView>,
     private val store: KeyValueStore,
     /**
-     * What a chain holds and how to price it — its registry document, read
-     * ([ChainData.read]): there, absent (no such document), or unread (no
-     * answer to go on). Absent by default: nothing to add to the plan.
+     * Chainlink's mainnet feeds, by feed asset → USD ([ChainlinkPrices.coinPrices]):
+     * only fresh rounds. None by default — every holding unpriced.
      */
-    private val chainInfo: suspend (Int) -> ChainDoc = { ChainDoc.Absent },
-    /** Chainlink's mainnet feeds, the last rung of the ladder. */
-    private val mainnetPrices: suspend () -> Map<String, Double> = { emptyMap() },
+    private val prices: suspend () -> Map<String, Double> = { emptyMap() },
     private val now: () -> Double = { System.currentTimeMillis().toDouble() },
     /**
      * How long one chain's read may take before the round gives up on it —
@@ -168,7 +154,6 @@ class BalanceExecutor(
             "held" to holdings.tokens.size,
             "failed" to holdings.failed.size,
             "internal" to holdings.internal.size,
-            "registry" to holdings.registry.size,
             "rateLimited" to pool.view.value.rate_limited_chains.size,
         )
         return BalanceShellResult.FetchSettled(
@@ -181,7 +166,8 @@ class BalanceExecutor(
             rate_limited_chain_ids = pool.view.value.rate_limited_chains,
             read_chain_ids = holdings.read,
             internal_chain_ids = holdings.internal,
-            registry_chain_ids = holdings.registry,
+            // The token list is built in (spec 111 B4): never "could not load".
+            registry_chain_ids = emptyList(),
             // The pool's verdicts again (the web's `getOwnNodeUnreachedChains`
             // / `getFallbackChains`): a failed chain whose own node is the one
             // that did not answer — its standing, by the core's one rule
@@ -201,13 +187,6 @@ class BalanceExecutor(
         val read: List<Int> = emptyList(),
         /** The failed chains whose read never left the app (PR 2 note 11) — a subset of [failed]. */
         val internal: List<Int> = emptyList(),
-        /**
-         * The failed chains whose RPC was never asked because their token
-         * list could not be loaded and they have no coin of their own to read
-         * without it — a subset of [failed]. The core words them as "can't
-         * load its token list" and offers no RPC fix.
-         */
-        val registry: List<Int> = emptyList(),
     )
 
     /**
@@ -229,27 +208,17 @@ class BalanceExecutor(
          * note 11): not answered, and not the network's doing either.
          */
         val internal: Boolean = false,
-        /**
-         * Not answered because the chain's token list (its registry document)
-         * could not be loaded and it has no native coin to read without one:
-         * the RPC was never the problem, and was never asked.
-         */
-        val registryUnread: Boolean = false,
     )
 
-    /** What a slot in the batch is, which decides how it gets priced. */
-    private enum class Kind { Native, Stable, Wrapped, Custom }
-
     private class Slot(
-        val kind: Kind,
         val symbol: String,
         val name: String,
         val contract: String?,
         val knownDecimals: Int?,
         val balanceIndex: Int,
         val decimalsIndex: Int?,
-        /** A registry stablecoin's worth (the read plan's `peg_usd`); `null` otherwise. */
-        val pegUsd: Double? = null,
+        /** The Chainlink feed that prices it (the read plan's `price_feed`); `null`: unpriced. */
+        val priceFeed: String? = null,
     )
 
     /** A slot's decimals: saved, or read in the batch; `null` when the read failed. */
@@ -267,21 +236,16 @@ class BalanceExecutor(
      */
     private fun readPlan(
         chainId: Int,
-        stables: List<ChainStable>,
-        wrappedNative: String?,
         customs: List<CustomToken>,
     ): List<BalanceReadSlot> {
-        val stablesJson = JSONArray().apply {
-            stables.forEach { put(JSONObject().put("symbol", it.symbol).put("contract", it.contract)) }
-        }.toString()
         val customJson = JSONArray().apply {
             customs.forEach {
                 put(JSONObject().put("contract", it.contract).put("symbol", it.symbol).put("name", it.name).put("decimals", it.decimals.coerceIn(0, 255)))
             }
         }.toString()
-        return runCatching { balanceReadPlan(chainId.toUInt(), stablesJson, wrappedNative, customJson) }
+        return runCatching { balanceReadPlan(chainId.toUInt(), customJson) }
             .onFailure { VelaLog.failure("balance.plan", "the core refused the read plan", it) }
-            .getOrElse { listOf(BalanceReadSlot(kind = "native", contract = null, symbol = "", name = "", knownDecimals = null, pegUsd = null)) }
+            .getOrElse { listOf(BalanceReadSlot(kind = "native", contract = null, symbol = "", name = "", knownDecimals = null, priceFeed = null)) }
     }
 
     /**
@@ -291,8 +255,8 @@ class BalanceExecutor(
      * home screen as slow as the sum of every endpoint rather than the slowest
      * one. The pool serialises nothing — it routes each call on its own.
      *
-     * The mainnet Chainlink batch is fetched once up front, not per chain: it
-     * is the same five feeds whoever is asking.
+     * The mainnet Chainlink batch is read once up front, not per chain: it is
+     * the same feeds whoever is asking.
      */
     private suspend fun holdings(
         address: String,
@@ -309,7 +273,7 @@ class BalanceExecutor(
         // and its holdings never reached the home.
         val rows = networks.value.networks
 
-        val chainlinkUsd = runCatching { mainnetPrices() }.getOrDefault(emptyMap())
+        val feedUsd = runCatching { prices() }.getOrDefault(emptyMap())
 
         val results = rows.map { row ->
             async {
@@ -323,7 +287,7 @@ class BalanceExecutor(
                     // note 11): the chain is not "unreachable" — Vela failed
                     // before it asked. Said as that, never "Can't reach …".
                     try {
-                        readChain(address, row.chain_id.toInt(), row, chainlinkUsd)
+                        readChain(address, row.chain_id.toInt(), row, feedUsd)
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (fault: Throwable) {
@@ -343,153 +307,65 @@ class BalanceExecutor(
             failed = results.filterNot { it.answered }.map { it.chainId },
             read = results.map { it.chainId },
             internal = results.filter { it.internal }.map { it.chainId },
-            registry = results.filter { it.registryUnread && !it.answered }.map { it.chainId },
         )
     }
 
     /**
      * One chain, one round trip.
      *
-     * The batch carries: the native balance, each stablecoin's balance and
-     * `decimals()`, the wrapped native token's, a DEX quote of one whole coin
-     * against every stable, and the chain's own Chainlink feed if it has one.
-     * Positions are recorded as the calls are appended, because a result is
-     * matched to its call by index and nothing else.
+     * The batch carries the native balance and each token's balance (and its
+     * `decimals()` where the plan does not know them). Positions are recorded
+     * as the calls are appended, because a result is matched to its call by
+     * index and nothing else.
      */
     private suspend fun readChain(
         address: String,
         chainId: Int,
         row: NetNetworkRow,
-        mainnetPrices: Map<String, Double>,
+        feedUsd: Map<String, Double>,
     ): ChainAnswer {
-        val doc = chainInfo(chainId)
-        val chain = (doc as? ChainDoc.Doc)?.info
-        val nativeSymbol = chain?.native?.symbol ?: row.native_symbol
-        val nativeName = chain?.native?.name ?: row.display_name
-        val nativeDecimals = chain?.native?.decimals ?: NATIVE_DECIMALS
+        val nativeSymbol = row.native_symbol
+        val nativeName = row.display_name
 
         val calls = ArrayList<Abi.Call>()
         val slots = ArrayList<Slot>()
 
         // Which balances this read covers is the core's (`balanceReadPlan`,
-        // spec 082 RE9): the native coin, the registry's stablecoins (worth
-        // their peg), the wrapped native unless it IS the native (Celo's
-        // GoldToken: listing both showed CELO 6.96 and WCELO 6.96 for one
-        // holding, spec 038), then the person's own tokens — each contract
-        // once, the person's metadata lent to a registry entry. This file only
-        // turns each slot into its calls.
-        val stables = chain?.stables.orEmpty()
-        val plan = readPlan(chainId, stables, chain?.wrappedNative, customTokens(chainId))
-        // The core's plan reads no native coin on a chain that has none (Tempo).
+        // spec 082 RE9, spec 111 B4): the native coin, the chain's built-in
+        // stablecoins, then the person's own tokens — each contract once, the
+        // person's metadata lent to a built-in entry — each with the feed
+        // that prices it. This file only turns each slot into its calls. A
+        // chain with no native coin of its own (Tempo) gets no native slot.
+        val plan = readPlan(chainId, customTokens(chainId))
         val readsNative = plan.any { it.kind == "native" }
-        // PR 2 polish: such a chain's money is all in its registry's
-        // stablecoins. With its document UNREAD (no answer — not "no such
-        // document"), there is nothing honest to read: the chain was not
-        // read this round. It fails like a chain that did not answer — its
-        // last holdings carried, on the failed list — never "answered,
-        // holds nothing", a $0.00 over money nobody could see. An ABSENT
-        // document is an answer (nothing listed), and a chain with a coin of
-        // its own keeps today's degrade: its coin is still read.
-        if (!readsNative && doc == ChainDoc.Unread) {
-            VelaLog.event("balance.plan", "registry unread, chain not read", "chain" to chainId)
-            // The integration's note 4: said for what it is — the chain's
-            // token list, not its RPC (which nobody asked). The core then
-            // says "can't load its token list" and offers no RPC fix.
-            return ChainAnswer(chainId, answered = false, tokens = emptyList(), registryUnread = true)
-        }
         plan.forEach { slot ->
             val contract = slot.contract
             when (slot.kind) {
                 "native" -> {
-                    slots.add(Slot(Kind.Native, nativeSymbol, nativeName, null, nativeDecimals, balanceIndex = calls.size, decimalsIndex = null))
+                    slots.add(Slot(nativeSymbol, nativeName, null, NATIVE_DECIMALS, balanceIndex = calls.size, decimalsIndex = null, priceFeed = slot.priceFeed))
                     calls.add(Abi.Call(Abi.MULTICALL3, Abi.encodeGetEthBalance(address)))
                 }
-                "stable", "wrapped", "custom" -> {
+                "stable", "custom" -> {
                     if (contract.isNullOrBlank()) return@forEach
-                    val kind = when (slot.kind) {
-                        "stable" -> Kind.Stable
-                        "wrapped" -> Kind.Wrapped
-                        else -> Kind.Custom
-                    }
                     val known = slot.knownDecimals?.toInt()
                     val balanceIndex = calls.size
                     calls.add(Abi.Call(contract, Abi.encodeBalanceOf(address)))
-                    // Known decimals (the person saved them) cost no read.
+                    // Known decimals (the registry's, or the person saved them) cost no read.
                     val decimalsIndex = if (known == null) calls.size.also { calls.add(Abi.Call(contract, Abi.encodeDecimals())) } else null
                     slots.add(
                         Slot(
-                            kind,
-                            symbol = if (kind == Kind.Wrapped) "W$nativeSymbol" else slot.symbol,
-                            name = if (kind == Kind.Wrapped) "Wrapped $nativeName" else slot.name,
+                            symbol = slot.symbol,
+                            name = slot.name,
                             contract = contract,
                             knownDecimals = known,
                             balanceIndex = balanceIndex,
                             decimalsIndex = decimalsIndex,
-                            pegUsd = slot.pegUsd,
+                            priceFeed = slot.priceFeed,
                         ),
                     )
                 }
                 else -> VelaLog.event("balance.plan", "a slot this app cannot read", "kind" to slot.kind, "chain" to chainId)
             }
-        }
-        fun slotOf(contract: String): Slot? = slots.firstOrNull { it.contract.equals(contract, ignoreCase = true) }
-        val wrapped = slots.firstOrNull { it.kind == Kind.Wrapped }?.contract
-        val customs = slots.filter { it.kind == Kind.Custom }
-
-        // One quote group per stable, never one flat list. The amount a quote
-        // returns is denominated in THAT stable's base units, so a group scaled
-        // by a neighbour's `decimals()` mis-prices by 10^12 the moment a chain
-        // holds both a 6-decimal USDC and an 18-decimal DAI. Each group also
-        // carries its own stable's decimals; the core applies its own default
-        // when that read failed, rather than borrowing another group's value.
-        val quoteGroups = ArrayList<Pair<List<Int>, Slot?>>()
-        val dex = chain?.dex
-        if (wrapped != null && dex != null) {
-            val amountIn = BigInteger.TEN.pow(nativeDecimals)
-            stables.forEach { stable ->
-                val indices = quoteCalls(calls, dex, wrapped, stable.contract, amountIn)
-                if (indices.isNotEmpty()) quoteGroups.add(indices to slotOf(stable.contract))
-            }
-        }
-
-        // **The order IS the rule's input.** `first_grouped_quote_price` takes
-        // the first group that answers, so which stable comes first decides
-        // which venue prices somebody's token. The preference — native USDC,
-        // then any USDC, then USDT, then whatever is left — is the chain
-        // registry's, not this file's.
-        val preferred = ChainData.pickQuoteToken(stables)
-        val orderedStables = stables.sortedBy { stable -> if (stable == preferred) 0 else 1 }
-
-        // Custom-token prices, two paths and both the core's:
-        //
-        //   A  token → each stablecoin, in the shell's preference order, each
-        //      group scaled by ITS OWN decimals (`first_grouped_quote_price`).
-        //   B  token → the wrapped native coin, times the coin's own price.
-        //      One quote token here, so one scale, and the wrapped coin mirrors
-        //      the native decimals by construction.
-        val customDirect = HashMap<String, MutableList<Pair<List<Int>, Slot?>>>()
-        val customViaNative = HashMap<String, List<Int>>()
-        if (dex != null) {
-            customs.forEach { token ->
-                val tokenContract = token.contract ?: return@forEach
-                val amountIn = BigInteger.TEN.pow(token.knownDecimals ?: DEFAULT_DECIMALS)
-                val direct = ArrayList<Pair<List<Int>, Slot?>>()
-                orderedStables.forEach { stable ->
-                    val indices = quoteCalls(calls, dex, tokenContract, stable.contract, amountIn)
-                    if (indices.isNotEmpty()) direct.add(indices to slotOf(stable.contract))
-                }
-                if (direct.isNotEmpty()) customDirect[tokenContract] = direct
-                if (wrapped != null) {
-                    val viaNative = quoteCalls(calls, dex, tokenContract, wrapped, amountIn)
-                    if (viaNative.isNotEmpty()) customViaNative[tokenContract] = viaNative
-                }
-            }
-        }
-
-        var localFeedIndex: Int? = null
-        NATIVE_CHAINLINK_FEEDS[chainId]?.let { feed ->
-            localFeedIndex = calls.size
-            calls.add(Abi.Call(feed, Abi.encodeLatestRound()))
         }
 
         // The batch failed: the native coin the plain way — only where the plan
@@ -497,39 +373,11 @@ class BalanceExecutor(
         // answer is a constant, not a balance): it did not answer this round.
         val results = batch(chainId, calls)
             ?: return if (readsNative) {
-                nativeOnlyFallback(address, chainId, nativeSymbol, nativeName, nativeDecimals)
+                val nativeFeed = slots.firstOrNull { it.contract == null }?.priceFeed
+                nativeOnlyFallback(address, chainId, nativeSymbol, nativeName, NATIVE_DECIMALS, nativeFeed?.let { feedUsd[it] })
             } else {
                 ChainAnswer(chainId, answered = false, tokens = emptyList())
             }
-
-        // -- what the chain answered --
-
-        val dexPrice = bestNativeDexPrice(
-            quoteGroups.map { (indices, stable) ->
-                NativeQuoteGroup(
-                    amountsOut = quoteAmounts(results, indices, dex?.protocol),
-                    quoteDecimals = stable?.let { decimalsOf(it, results) }?.toUInt(),
-                )
-            },
-        )
-        val localChainlink = localFeedIndex
-            ?.let { results.getOrNull(it) }
-            ?.takeIf { it.success }
-            ?.let { Abi.decodeChainlinkUsd(it.data) }
-        val nativePrice = chooseNativePrice(
-            dex = dexPrice,
-            chainlinkLocal = localChainlink,
-            chainlinkEth = ChainlinkPrices.resolve(nativeSymbol, mainnetPrices),
-        )
-
-        VelaLog.event(
-            "balance.price",
-            "resolved",
-            "chain" to chainId,
-            "symbol" to nativeSymbol,
-            "usd" to nativePrice.price,
-            "source" to nativePrice.source,
-        )
 
         val tokens = slots.mapNotNull { slot ->
             val balanceResult = results.getOrNull(slot.balanceIndex)?.takeIf { it.success }
@@ -546,68 +394,15 @@ class BalanceExecutor(
                 balance = humanDecimal(raw, decimals),
                 decimals = decimals,
                 token_address = slot.contract,
-                price_usd = when (slot.kind) {
-                    Kind.Native, Kind.Wrapped -> nativePrice.price
-                    Kind.Custom -> customPrice(
-                        contract = slot.contract.orEmpty(),
-                        results = results,
-                        direct = customDirect,
-                        viaNative = customViaNative,
-                        protocol = dex?.protocol,
-                        nativeUsd = nativePrice.price,
-                        nativeDecimals = nativeDecimals,
-                    )
-                    // **The peg here is a membership verdict, not a default.**
-                    // The token came from this chain's curated stablecoin list,
-                    // and ≈$1 is what that list means — the read plan's
-                    // `peg_usd`, the core's. A de-peg gate was considered and
-                    // rejected on the web: the only measurement available is the
-                    // same DEX quote whose thin pools the price ladder already
-                    // defends against, and nulling a stablecoin on its say-so
-                    // would silently drop a real holding out of somebody's total.
-                    Kind.Stable -> slot.pegUsd
-                },
+                // The slot's own feed, judged fresh by the core — or nothing:
+                // an unpriced holding is shown and not counted, never pegged
+                // or quoted (spec 111 B5).
+                price_usd = slot.priceFeed?.let { feedUsd[it] },
                 spam = false,
             )
         }
 
         return ChainAnswer(chainId, answered = true, tokens = tokens)
-    }
-
-    /**
-     * What one custom token is worth, by the core's rules.
-     *
-     * Path A is `first_grouped_quote_price` — the first stable that answers,
-     * each group scaled by its own decimals. Path B is the wrapped native
-     * coin's quote times the coin's own price, and it only runs when A found
-     * nothing AND the coin itself has a price: multiplying by an unknown is not
-     * a fallback, it is a fabrication.
-     */
-    private fun customPrice(
-        contract: String,
-        results: List<Abi.CallResult>,
-        direct: Map<String, List<Pair<List<Int>, Slot?>>>,
-        viaNative: Map<String, List<Int>>,
-        protocol: String?,
-        nativeUsd: Double?,
-        nativeDecimals: Int,
-    ): Double? {
-        val groups = direct[contract].orEmpty().map { (indices, stable) ->
-            NativeQuoteGroup(
-                amountsOut = quoteAmounts(results, indices, protocol),
-                quoteDecimals = stable?.let { decimalsOf(it, results) }?.toUInt(),
-            )
-        }
-        firstGroupedQuotePrice(groups)?.let { return it }
-
-        if (nativeUsd == null) return null
-        val amounts = quoteAmounts(results, viaNative[contract].orEmpty(), protocol)
-        // One quote token, so one scale — and the wrapped coin mirrors the
-        // native decimals by construction. The same rule does the scaling.
-        val inNative = firstGroupedQuotePrice(
-            listOf(NativeQuoteGroup(amounts, nativeDecimals.toUInt())),
-        ) ?: return null
-        return inNative * nativeUsd
     }
 
     /** One custom token as this device recorded it. */
@@ -641,63 +436,6 @@ class BalanceExecutor(
         }
     }
 
-    /** The DEX calls for one pair, appended in place; the indices are the answer. */
-    private fun quoteCalls(
-        calls: MutableList<Abi.Call>,
-        dex: ChainDex,
-        tokenIn: String,
-        tokenOut: String,
-        amountIn: BigInteger,
-    ): List<Int> {
-        val indices = ArrayList<Int>()
-        when {
-            dex.protocol == "uniswap-v3" && dex.quoterV2 != null ->
-                // The fee tiers worth trying: 0.05%, 0.3%, 0.25% (PancakeSwap
-                // V3) and 1% for exotic pairs.
-                listOf(500, 3000, 2500, 10000).forEach { fee ->
-                    indices.add(calls.size)
-                    calls.add(
-                        Abi.Call(dex.quoterV2, Abi.encodeQuoteV3(tokenIn, tokenOut, amountIn, fee)),
-                    )
-                }
-
-            dex.protocol == "solidly" && dex.router != null ->
-                listOf(false, true).forEach { stable ->
-                    indices.add(calls.size)
-                    calls.add(
-                        Abi.Call(
-                            dex.router,
-                            Abi.encodeGetAmountsOut(amountIn, tokenIn, tokenOut, stable),
-                        ),
-                    )
-                }
-            // liquidity-book and curve are not quoted; those chains fall to
-            // Chainlink, which is what the ladder is for.
-        }
-        return indices
-    }
-
-    /**
-     * The successful quote outputs of one group, in that stable's base units.
-     *
-     * Decode only — no comparison, no scaling, no "which pool is best". A zero
-     * amount is reported as `"0"` rather than dropped, because deciding that a
-     * zero quote cannot price is the core's rule.
-     */
-    private fun quoteAmounts(
-        results: List<Abi.CallResult>,
-        indices: List<Int>,
-        protocol: String?,
-    ): List<String> = indices.mapNotNull { index ->
-        val result = results.getOrNull(index)?.takeIf { it.success } ?: return@mapNotNull null
-        val amount = if (protocol == "solidly") {
-            Abi.decodeAmountsOut(result.data)
-        } else {
-            Abi.decodeUint256(result.data)
-        }
-        amount.toString()
-    }
-
     /** The batch itself. `null` means this chain did not answer at all. */
     private suspend fun batch(chainId: Int, calls: List<Abi.Call>): List<Abi.CallResult>? {
         if (calls.isEmpty()) return emptyList()
@@ -726,6 +464,8 @@ class BalanceExecutor(
         symbol: String,
         name: String,
         decimals: Int,
+        /** The native coin's fresh feed price, read apart from this chain; `null`: unpriced. */
+        priceUsd: Double?,
     ): ChainAnswer {
         val answer = pool.call(chainId, "eth_getBalance", listOf(address, "latest"))
         if (answer !is RpcResult.Body) return ChainAnswer(chainId, answered = false, emptyList())
@@ -747,10 +487,9 @@ class BalanceExecutor(
                     balance = humanDecimal(raw, decimals),
                     decimals = decimals,
                     token_address = null,
-                    // No batch means no quotes and no local feed. An unpriced
-                    // holding is shown and not counted; that is the core's rule
-                    // and the honest answer here.
-                    price_usd = null,
+                    // The feed is read on Ethereum, not on this chain, so a
+                    // failed batch here does not cost the price.
+                    price_usd = priceUsd,
                     spam = false,
                 ),
             ),
@@ -793,30 +532,14 @@ class BalanceExecutor(
 
     private companion object {
         /**
-         * What a chain's native coin is denominated in when its registry
-         * document could not be fetched. Every EVM chain this wallet ships with
-         * uses 18; the one that has no native coin at all is filtered out above
-         * by the core's own predicate.
+         * What a chain's native coin is denominated in. Every EVM chain this
+         * wallet ships with uses 18 (and a network a person or a page adds is
+         * recorded with 18, `network_admin`); the one that has no native coin
+         * at all gets no native slot from the core's plan.
          */
         const val NATIVE_DECIMALS = 18
 
         /** What an ERC-20 is assumed to use when its own `decimals()` failed. */
         const val DEFAULT_DECIMALS = 18
-
-        /**
-         * The chain's OWN Chainlink feed for its native coin, read inside the
-         * same batch and so costing nothing extra. Polygon is deliberately
-         * absent: its feed did not survive the MATIC→POL migration, and the DEX
-         * quotes cover it.
-         */
-        val NATIVE_CHAINLINK_FEEDS: Map<Int, String> = mapOf(
-            1 to "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419", // ETH/USD
-            10 to "0x13e3Ee699D1909E989722E753853AE30b17e08c5", // ETH/USD on Optimism
-            56 to "0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE", // BNB/USD
-            100 to "0x678df3415fc31947dA4324eC63212874be5a82f8", // DAI/USD on Gnosis
-            8453 to "0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70", // ETH/USD on Base
-            42161 to "0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612", // ETH/USD on Arbitrum
-            43114 to "0x0A77230d17318075983913bC2145DB16C7366156", // AVAX/USD
-        )
     }
 }

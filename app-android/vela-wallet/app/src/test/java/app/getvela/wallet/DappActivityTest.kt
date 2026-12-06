@@ -288,23 +288,6 @@ class DappActivityTest {
         assertNull(FlowLive.requestDisplay("haiku", SWAP_PARAMS))
     }
 
-    /** The day line is worded as the date headers word it: today, yesterday, else the date. */
-    @Test
-    fun `a row's day line says today, yesterday or the date`() {
-        val now = System.currentTimeMillis()
-        val midnight = java.util.Calendar.getInstance().apply {
-            timeInMillis = now
-            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val yesterday = java.util.Calendar.getInstance().apply { timeInMillis = midnight; add(java.util.Calendar.DAY_OF_YEAR, -1) }.timeInMillis
-        val old = java.util.Calendar.getInstance().apply { timeInMillis = midnight; add(java.util.Calendar.DAY_OF_YEAR, -9) }.timeInMillis
-        fun line(day: Long) = WalletLive.subtitle(listOf(FeedLine.Day(day.toDouble())), zh, chains, now)
-        assertEquals(zh.t(I18nKeys.Wallet.DAY_TODAY), line(midnight))
-        assertEquals(zh.t(I18nKeys.Wallet.DAY_YESTERDAY), line(yesterday))
-        assertEquals(app.getvela.wallet.core.format.Formats.current.date(old), line(old))
-    }
-
     /**
      * Who got the money (core ebe50807b): a dApp's token transfer names its
      * recipient — "To", by the row's name for them, copyable — and no

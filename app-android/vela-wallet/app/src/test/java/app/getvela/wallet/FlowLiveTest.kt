@@ -3,7 +3,6 @@ package app.getvela.wallet
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.core.i18n.VelaStrings
-import app.getvela.wallet.core.marks.Marks
 import app.getvela.wallet.feature.flows.FactLead
 import app.getvela.wallet.feature.flows.FlowBase
 import app.getvela.wallet.feature.flows.FlowFixtures
@@ -127,50 +126,39 @@ class FlowLiveTest {
      *
      * The screen drew the lettered disc and nothing else, so a BNB code showed
      * a coloured circle reading "BNB" where web and iOS drew the coin. The
-     * model always had the URLs; this pins that it keeps handing them over, in
-     * order, for both a network code (R2) and a token's (R3).
+     * model always had the logo; this pins that it keeps handing it over —
+     * the bundled asset the core names (spec 111) — for both a network code
+     * (R2) and a token's (R3).
      */
     @Test
     fun `the centre mark carries the asset's logo candidates`() {
-        Marks.base = "https://data.example/"
-        try {
-            val bnb = FlowLive.receiveQr(
-                qrFixture(), mine, "Me",
-                PaymentRequestView(
-                    asset = ReceiveAsset(chain_id = 56, symbol = "BNB", network_name = "BNB Chain"),
-                ),
-            )
-            assertEquals(
-                listOf("https://data.example/chainlogos/eip155-56.png"),
-                bnb.centre.logoUrls,
-            )
-            // A coin on its own chain wears no chain badge — it would be the
-            // same logo twice.
-            assertTrue(bnb.centre.badgeHidden)
+        val bnb = FlowLive.receiveQr(
+            qrFixture(), mine, "Me",
+            PaymentRequestView(
+                asset = ReceiveAsset(chain_id = 56, symbol = "BNB", network_name = "BNB Chain"),
+            ),
+        )
+        assertEquals(listOf("logos/chains/eip155-56.png"), bnb.centre.logoUrls)
+        // A coin on its own chain wears no chain badge — it would be the
+        // same logo twice.
+        assertTrue(bnb.centre.badgeHidden)
 
-            val usdc = FlowLive.receiveQr(
-                qrFixture(), mine, "Me",
-                PaymentRequestView(
-                    asset = ReceiveAsset(
-                        chain_id = 100,
-                        token_address = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83",
-                        symbol = "USDC",
-                        network_name = "Gnosis",
-                    ),
+        val usdc = FlowLive.receiveQr(
+            qrFixture(), mine, "Me",
+            PaymentRequestView(
+                asset = ReceiveAsset(
+                    chain_id = 100,
+                    token_address = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83",
+                    symbol = "USDC",
+                    network_name = "Gnosis",
                 ),
-                strings = strings,
-            )
-            // Checksummed first, lowercase second — the fallback chain the
-            // renderer walks in order.
-            assertEquals(2, usdc.centre.logoUrls.size)
-            assertTrue(usdc.centre.logoUrls[0].startsWith("https://data.example/assets/eip155-100/0x"))
-            assertEquals(
-                "https://data.example/chainlogos/eip155-100.png",
-                usdc.centre.badgeLogoUrl,
-            )
-        } finally {
-            Marks.base = ""
-        }
+            ),
+            strings = strings,
+        )
+        // The built-in USDC wears USDC's bundled logo; Gnosis ships no
+        // logo of its own, so its badge is the dot alone.
+        assertEquals(listOf("logos/tokens/USDC.png"), usdc.centre.logoUrls)
+        assertEquals(null, usdc.centre.badgeLogoUrl)
     }
 
     /**
@@ -180,17 +168,12 @@ class FlowLiveTest {
      */
     @Test
     fun `a network code carries the network's mark, not its coin's`() {
-        Marks.base = "https://data.example/"
-        try {
-            val base = FlowLive.receiveQr(
-                qrFixture(), mine, "Me",
-                PaymentRequestView(asset = ReceiveAsset(chain_id = 8453, symbol = "ETH", network_name = "Base")),
-            )
-            assertEquals(listOf("https://data.example/chainlogos/eip155-8453.png"), base.centre.logoUrls)
-            assertTrue(base.centre.badgeHidden)
-        } finally {
-            Marks.base = ""
-        }
+        val base = FlowLive.receiveQr(
+            qrFixture(), mine, "Me",
+            PaymentRequestView(asset = ReceiveAsset(chain_id = 8453, symbol = "ETH", network_name = "Base")),
+        )
+        assertEquals(listOf("logos/chains/eip155-8453.png"), base.centre.logoUrls)
+        assertTrue(base.centre.badgeHidden)
     }
 
     /**
@@ -200,36 +183,28 @@ class FlowLiveTest {
      */
     @Test
     fun `the share card carries the network's mark and this address`() {
-        Marks.base = "https://data.example/"
-        try {
-            val drawn = (FlowFixtures.build(FlowState.R4, strings).base as FlowBase.Share).model
-            val card = FlowLive.shareCard(drawn, mine, "Me", "Gnosis", strings, chainId = 100, nativeSymbol = "XDAI")
-            assertEquals(mine, card.code)
-            assertEquals("https://data.example/chainlogos/eip155-100.png", card.chainLogoUrl)
-            assertEquals("XDAI", card.networkMark.ticker)
-            assertEquals(WalletLive.chainMark(100, "XDAI").badgeColor, card.networkMark.badgeColor)
-            assertEquals(mine.take(21) to mine.drop(21), card.lines)
-        } finally {
-            Marks.base = ""
-        }
+        val drawn = (FlowFixtures.build(FlowState.R4, strings).base as FlowBase.Share).model
+        val card = FlowLive.shareCard(drawn, mine, "Me", "Polygon", strings, chainId = 137, nativeSymbol = "POL")
+        assertEquals(mine, card.code)
+        assertEquals("logos/chains/eip155-137.png", card.chainLogoUrl)
+        assertEquals("POL", card.networkMark.ticker)
+        assertEquals(WalletLive.chainMark(137, "POL").badgeColor, card.networkMark.badgeColor)
+        assertEquals(mine.take(21) to mine.drop(21), card.lines)
     }
 
     /**
-     * No endpoint set yet (Settings not loaded, or the field left blank) is
-     * the built-in endpoint — the core's reading, not "letters only", which
-     * left the centre lettered until the container caught up — and the
-     * lettered disc stays under the logo as its fallback.
+     * A network that ships no logo (Gnosis) is its lettered disc alone —
+     * nothing is fetched to stand in for it (spec 111).
      */
     @Test
-    fun `without an endpoint the centre mark asks the built-in one, over its letters`() {
-        Marks.base = ""
+    fun `a network with no bundled logo is its letters`() {
         val live = FlowLive.receiveQr(
             qrFixture(), mine, "Me",
-            PaymentRequestView(asset = ReceiveAsset(chain_id = 56, symbol = "BNB")),
+            PaymentRequestView(asset = ReceiveAsset(chain_id = 100, symbol = "XDAI")),
         )
 
-        assertEquals(listOf("https://ethereum-data.getvela.app/chainlogos/eip155-56.png"), live.centre.logoUrls)
-        assertEquals("BNB", live.centre.ticker)
+        assertTrue(live.centre.logoUrls.isEmpty())
+        assertEquals("XDAI", live.centre.ticker)
     }
 
     // -- the warning gate -----------------------------------------------------
@@ -487,28 +462,23 @@ class FlowLiveTest {
      */
     @Test
     fun `a transaction's network fact wears the network's own logo`() {
-        Marks.base = "https://data.example/"
-        try {
-            val feed = feedOf(feedItem("eth-on-base", received = false, value = "0.01", symbol = "ETH", chainId = 8453))
-            val detail = FlowLive.txDetail(
-                txFixture(), feed, id = "eth-on-base", strings = strings,
-                chainNames = mapOf(8453 to "Base"), nativeSymbols = mapOf(8453 to "ETH"),
-            )!!
-            val network = detail.facts.first { it.label == strings.t(I18nKeys.Flows.DETAIL_CHAIN) }
-            assertEquals("Base", network.value)
-            val mark = (network.lead as FactLead.Token).mark
-            assertEquals(listOf("https://data.example/chainlogos/eip155-8453.png"), mark.logoUrls)
-            assertTrue("a network never wears a badge", mark.badgeHidden)
-            assertEquals("lettered with the network's coin", "ETH", mark.ticker)
+        val feed = feedOf(feedItem("eth-on-base", received = false, value = "0.01", symbol = "ETH", chainId = 8453))
+        val detail = FlowLive.txDetail(
+            txFixture(), feed, id = "eth-on-base", strings = strings,
+            chainNames = mapOf(8453 to "Base"), nativeSymbols = mapOf(8453 to "ETH"),
+        )!!
+        val network = detail.facts.first { it.label == strings.t(I18nKeys.Flows.DETAIL_CHAIN) }
+        assertEquals("Base", network.value)
+        val mark = (network.lead as FactLead.Token).mark
+        assertEquals(listOf("logos/chains/eip155-8453.png"), mark.logoUrls)
+        assertTrue("a network never wears a badge", mark.badgeHidden)
+        assertEquals("lettered with the network's coin", "ETH", mark.ticker)
 
-            // A token sent there: still the network's logo, never the token's.
-            val usdc = feedOf(feedItem("usdc", received = false, value = "5", symbol = "USDC", chainId = 100))
-            val gnosis = FlowLive.txDetail(txFixture(), usdc, id = "usdc", strings = strings, chainNames = mapOf(100 to "Gnosis"))!!
-                .facts.first { it.label == strings.t(I18nKeys.Flows.DETAIL_CHAIN) }
-            assertEquals(listOf("https://data.example/chainlogos/eip155-100.png"), (gnosis.lead as FactLead.Token).mark.logoUrls)
-        } finally {
-            Marks.base = ""
-        }
+        // A token sent there: still the network's logo, never the token's.
+        val usdc = feedOf(feedItem("usdc", received = false, value = "5", symbol = "USDC", chainId = 137))
+        val polygon = FlowLive.txDetail(txFixture(), usdc, id = "usdc", strings = strings, chainNames = mapOf(137 to "Polygon"))!!
+            .facts.first { it.label == strings.t(I18nKeys.Flows.DETAIL_CHAIN) }
+        assertEquals(listOf("logos/chains/eip155-137.png"), (polygon.lead as FactLead.Token).mark.logoUrls)
     }
 
     /**

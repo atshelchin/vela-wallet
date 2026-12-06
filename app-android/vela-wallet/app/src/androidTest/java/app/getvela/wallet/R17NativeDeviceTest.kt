@@ -2,7 +2,6 @@ package app.getvela.wallet
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.ComposeUiTestFlags
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -39,10 +38,9 @@ import androidx.compose.runtime.setValue
 @RunWith(AndroidJUnit4::class)
 class R17NativeDeviceTest {
 
-    init {
-        ComposeUiTestFlags.isStandardTestDispatcherSupportEnabled = true
-    }
-
+    // Compose 1.11 runs a StandardTestDispatcher effect context as is: the
+    // opt-in flag (`ComposeUiTestFlags.isStandardTestDispatcherSupportEnabled`)
+    // is gone from the library.
     @get:Rule
     val compose = createComposeRule(effectContext = StandardTestDispatcher())
 

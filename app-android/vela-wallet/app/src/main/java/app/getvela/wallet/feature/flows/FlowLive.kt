@@ -141,7 +141,7 @@ object FlowLive {
     ): ShareCardModel = fallback.copy(
         // Exactly what the screen's code says (spec 090).
         code = code.ifEmpty { address },
-        chainLogoUrl = chainId?.let { Marks.chainLogoUrl(it) },
+        chainLogoUrl = chainId?.let { Marks.chainLogo(it) },
         networkMark = chainId?.let { WalletLive.chainMark(it, nativeSymbol ?: fallback.networkMark.ticker) } ?: fallback.networkMark,
         name = name.ifBlank { shortAddress(address) },
         lines = addressLines(address),
@@ -200,7 +200,7 @@ object FlowLive {
                     name = row.display_name,
                     code = row.native_symbol,
                     badgeColor = badge(row.chain_id),
-                    logoUrl = Marks.chainLogoUrl(row.chain_id.toInt()),
+                    logoUrl = Marks.chainLogo(row.chain_id.toInt()),
                     addressDisplay = shown,
                     copyLabel = template?.copyLabel.orEmpty(),
                     qrLabel = template?.qrLabel.orEmpty(),

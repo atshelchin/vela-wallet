@@ -280,9 +280,6 @@ class FeedExecutor(
             value = row.optString("value"),
             symbol = row.optString("symbol"),
             decimals = row.optInt("decimals", 18),
-            logo_urls = row.optJSONArray("logoUrls")?.let { urls ->
-                (0 until urls.length()).mapNotNull { urls.optString(it).ifBlank { null } }
-            },
             chain_id = row.optInt("chainId"),
             timestamp = timestamp,
             day_start_ms = dayStartMs(timestamp),

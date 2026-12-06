@@ -37,14 +37,14 @@ class ParentSafeGuardVectorTest {
     }
 
     @Test
-    fun `the takeover on a multisig on the list is refused as a member`() {
+    fun `the takeover on a Safe the account owns is refused as its owner`() {
         val case = (vector["cases"] as JsonArray).map { it as JsonObject }
             .first { it["name"]!!.jsonPrimitive.content.startsWith("a: execTransaction(swapOwner)") }
         val got = Wire.json.parseToJsonElement(
             parentSafeCheck(Wire.json.encodeToString(JsonObject.serializer(), case["input"] as JsonObject)),
         ) as JsonObject
         assertEquals("refuse", got["verdict"]!!.jsonPrimitive.content)
-        assertEquals("member", got["reason"]!!.jsonPrimitive.content)
+        assertEquals("owner", got["reason"]!!.jsonPrimitive.content)
         assertEquals(vector["parent"], (got["target"] as JsonObject)["safe"])
     }
 }

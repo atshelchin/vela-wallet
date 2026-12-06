@@ -37,7 +37,6 @@ import app.getvela.wallet.core.crux.asBridge
 import app.getvela.wallet.core.data.KeyValueStore
 import app.getvela.wallet.core.data.VelaStore
 import app.getvela.wallet.core.diagnostics.VelaLog
-import app.getvela.wallet.feature.settings.core.NetEndpointField
 import app.getvela.wallet.feature.settings.core.NetView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -152,6 +151,11 @@ class WalletController(
      */
     val pool: RpcPool,
     private val scope: CoroutineScope,
+    /**
+     * Chainlink's feeds on Ethereum mainnet — every price the home shows
+     * (spec 111 B5). Passed in so the display currency reads the same batch.
+     */
+    private val prices: ChainlinkPrices = ChainlinkPrices(pool),
     /** This person's other accounts — a counterparty name with no network call. */
     private val ownAccounts: () -> List<FeedExecutor.FeedOwnAccount> = { emptyList() },
     /** The money-in buzz. */
@@ -182,26 +186,11 @@ class WalletController(
 
     private val store = VelaStore(context)
 
-    /**
-     * What each chain holds and how to price it — read from the ethereum-data
-     * service the `network_admin` machine points at, so a person who redirects
-     * that endpoint is honoured here too rather than by a second reader.
-     */
-    private val chains = ChainData(
-        endpoint = {
-            networks.value.endpoints
-                .firstOrNull { it.field == NetEndpointField.EthereumData }
-                ?.let { it.value.ifBlank { it.default_value } }
-                .orEmpty()
-        },
-    )
-
     private val executor = BalanceExecutor(
         pool = pool,
         networks = networks,
         store = store,
-        chainInfo = chains::read,
-        mainnetPrices = ChainlinkPrices(pool)::prices,
+        prices = prices::coinPrices,
         testnet = testnet,
     )
 
@@ -263,9 +252,6 @@ class WalletController(
     private val trustExecutor = TrustExecutor(
         pool = pool,
         store = store,
-        // An admitted token must show up in the balances now, not when the
-        // chain document's half-hour cache lapses.
-        invalidate = { chains.clear() },
     )
 
     private val trustHost = CoreHost(
@@ -307,7 +293,7 @@ class WalletController(
     private val scanner = IncomingScan(
         trust = trustHost,
         feed = feedExecutor,
-        chainInfo = chains::forChain,
+        registryStables = BuiltinStables::contracts,
         heldChains = {
             // Wait for the first balance read to settle — `last_refreshed_at_ms`
             // is the core's own "a read finished" stamp, and it is the only
@@ -914,16 +900,16 @@ class WalletController(
             .filter { it.chain_id == chainId }
             .mapNotNull { it.token_address?.lowercase() }
         trustHost.dispatch(TrustEvent.HeldTokensSnapshot(address = address.lowercase(), chain_id = chainId, tokens = held), TrustEvent.serializer())
-        runCatching { chains.forChain(chainId) }.getOrNull()?.let { info ->
-            trustHost.dispatch(
-                TrustEvent.RegistryTokensSnapshot(
-                    chain_id = chainId,
-                    stables = info.stables.mapNotNull { it.contract?.lowercase() },
-                    wrapped_native = info.wrappedNative?.lowercase(),
-                ),
-                TrustEvent.serializer(),
-            )
-        }
+        trustHost.dispatch(
+            TrustEvent.RegistryTokensSnapshot(
+                chain_id = chainId,
+                stables = BuiltinStables.contracts(chainId).map { it.lowercase() },
+                // No wrapped-native entry is built in (spec 111 B4): a wrapped
+                // coin is judged as any other token.
+                wrapped_native = null,
+            ),
+            TrustEvent.serializer(),
+        )
         trustHost.dispatch(TrustEvent.SimDeltasComputed(address = address.lowercase(), chain_id = chainId, deltas = deltas), TrustEvent.serializer())
         val settled = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
             trustHost.view.first { view -> view.sim?.let { it.ready && it.chain_id == chainId && it.address.equals(address, ignoreCase = true) } == true }

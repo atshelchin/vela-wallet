@@ -732,7 +732,7 @@ fun VelaNavHost(
                 ChainFilterSheet(
                     title = strings.t(I18nKeys.Wallet.ALL_NETWORKS),
                     allLabel = strings.t(I18nKeys.Wallet.ALL_NETWORKS),
-                    rows = networks.networks.map { ChainFilterRow(it.chain_id.toInt(), it.display_name, Marks.chainLogoUrl(it.chain_id.toInt()), WalletLive.badge(it.chain_id)) },
+                    rows = networks.networks.map { ChainFilterRow(it.chain_id.toInt(), it.display_name, Marks.chainLogo(it.chain_id.toInt()), WalletLive.badge(it.chain_id)) },
                     selected = chainFilter,
                     onPick = { id ->
                         chainFilter = id

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.getvela.wallet.core.marks.LogoStore
+import app.getvela.wallet.core.marks.Marks
 import app.getvela.wallet.feature.flows.FlowFixtures
 import app.getvela.wallet.feature.flows.ShareCardCapture
 import app.getvela.wallet.feature.flows.ShareCardModel
@@ -22,16 +23,9 @@ import java.io.File
 import java.util.Collections
 import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
-import okhttp3.Interceptor
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,15 +38,14 @@ import org.junit.runner.RunWith
  * in the picture is proved to carry the address, before and after a chat
  * app's downscale-and-JPEG.
  *
- * The logo cases ask for the chain-data endpoint's URLs through the app's
- * own logo fetch ([LogoStore]), answered from the test APK's fixtures
- * (`src/androidTest/assets/share-card-logos/`, the endpoint's own bytes:
- * Gnosis and Tempo serve WebP under a `.png` name) — never the internet, so
- * this passes on a machine or a CI runner with no direct way out. Each first
- * asserts the logo arrived, then that the saved card DRAWS it: against the
- * same card with the lettered disc, it differs only inside the logo's circle
- * in the code's centre — a card that silently fell back to the disc would
- * pass every other check.
+ * The logo cases ask for the network's logo the way the app does — the
+ * core's bundled asset path (`Marks.chainLogo`, spec 111), opened from the
+ * APK by the app's own [LogoStore] — so nothing is ever fetched. A network
+ * that ships no logo (Gnosis, Tempo) is drawn with its lettered disc. Each
+ * logo case first asserts the logo loaded, then that the saved card DRAWS
+ * it: against the same card with the lettered disc, it differs only inside
+ * the logo's circle in the code's centre — a card that silently fell back to
+ * the disc would pass every other check.
  *
  * ```bash
  * adb shell am instrument -w -e class app.getvela.wallet.ShareCardExportDeviceTest \
@@ -67,39 +60,6 @@ class ShareCardExportDeviceTest {
     val compose = createComposeRule()
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-
-    /** The chain-data URLs the fixtures answered, in order. */
-    private val served = Collections.synchronizedList(mutableListOf<String>())
-
-    /**
-     * The chain-data endpoint, from the test APK's assets: a logo it holds is
-     * answered with its bytes, as the endpoint serves them; anything else is
-     * a 404. Nothing is ever asked of the network.
-     */
-    private val fixtures = Interceptor { chain ->
-        val url = chain.request().url.toString()
-        val bytes = url.takeIf { it.startsWith("$LOGOS/") }?.let { logo ->
-            runCatching {
-                InstrumentationRegistry.getInstrumentation().context.assets
-                    .open("$FIXTURES/${logo.substringAfterLast('/')}")
-                    .use { it.readBytes() }
-            }.getOrNull()
-        }
-        if (bytes != null) served += url
-        Response.Builder()
-            .request(chain.request())
-            .protocol(Protocol.HTTP_1_1)
-            .code(if (bytes != null) 200 else 404)
-            .message(if (bytes != null) "OK" else "Not Found")
-            .body((bytes ?: ByteArray(0)).toResponseBody("image/png".toMediaType()))
-            .build()
-    }
-
-    @Before
-    fun answerLogosFromFixtures() = LogoStore.answerFrom(fixtures)
-
-    @After
-    fun giveTheNetworkBack() = LogoStore.answerFrom(null)
 
     private fun card(
         headline: String,
@@ -117,7 +77,7 @@ class ShareCardExportDeviceTest {
         identiconSeed = ADDRESS,
         wordmark = "Vela Wallet",
         code = ADDRESS,
-        chainLogoUrl = chainId?.let { "$LOGOS/eip155-$it.png" },
+        chainLogoUrl = chainId?.let { Marks.chainLogo(it) },
     )
 
     private val zh = card("扫码向我转账", "仅支持 Ethereum 网络付款", "大表哥", "ETH", Color(98, 126, 234), 1)
@@ -178,8 +138,8 @@ class ShareCardExportDeviceTest {
     /** Captures [model], writes it as `[file].png`, and checks what a camera and a chat app would get. */
     private fun export(file: String, model: ShareCardModel, height: Int) {
         if (model.chainLogoUrl != null) {
-            assertNotNull("the network's logo loads", runBlocking { shareCardLogo(context, model.chainLogoUrl) })
-            assertTrue("…from the fixture, not the internet", model.chainLogoUrl in served)
+            assertNotNull("the network's bundled logo loads", runBlocking { shareCardLogo(context, model.chainLogoUrl) })
+            assertTrue("…from the APK, never the internet", !model.chainLogoUrl.contains("://"))
         }
         val (bytes, disc) = capture(model)
         val dir = File(context.getExternalFilesDir(null), "share-cards").apply { mkdirs() }
@@ -201,9 +161,10 @@ class ShareCardExportDeviceTest {
     @Test
     fun zhEthereum() = export("zh-ethereum", zh, 1486)
 
+    /** Gnosis ships no logo: its lettered disc, nothing fetched. */
     @Test
-    fun enGnosisWebp() = export(
-        "en-gnosis-webp",
+    fun enGnosisNoBundledLogo() = export(
+        "en-gnosis-no-logo",
         card("Scan to Send Me Crypto", "Gnosis payments only", "MultiTest", "XDAI", Color(0, 163, 144), 100),
         1486,
     )
@@ -241,11 +202,6 @@ class ShareCardExportDeviceTest {
 
     private companion object {
         const val ADDRESS = "0x14fB1fB21751E29F7Ec48dC450017552E3D1eA5c"
-        const val LOGOS = "https://ethereum-data.getvela.app/chainlogos"
-
-        /** The endpoint's logos, byte for byte, in the test APK's assets. */
-        const val FIXTURES = "share-card-logos"
-
         /** The logo's circle on the saved card: 44 dp at the card's 2×. */
         const val LOGO_PX = 88
     }

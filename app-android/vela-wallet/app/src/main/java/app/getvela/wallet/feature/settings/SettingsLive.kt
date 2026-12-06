@@ -38,7 +38,6 @@ import app.getvela.wallet.feature.settings.core.NetServiceHealth
 import app.getvela.wallet.feature.settings.core.NetEndpointField
 import app.getvela.wallet.feature.settings.core.NetRpcField
 import app.getvela.wallet.feature.settings.core.NetView
-import app.getvela.wallet.feature.settings.core.NetWizardErrorKind
 import app.getvela.wallet.feature.settings.core.NetWizardPhase
 import app.getvela.wallet.feature.settings.core.VelaNetworkNames
 import app.getvela.wallet.feature.wallet.core.BalanceView
@@ -427,18 +426,15 @@ object SettingsLive {
         val unverified = checked && (compat == null || compat.rpc_failure != null)
         val compatible = checked && compat != null && compat.compatible && compat.rpc_failure == null
         // Why the wizard stopped, in the core's sentence (`error_key`): the
-        // network is already added, was not found, lists no RPC endpoint,
-        // could not be verified — or was refused by its check, in the check's
-        // own words. This file words no stop itself.
+        // network is already added, was not found, or lists no RPC endpoint.
+        // This file words no stop itself.
         val stop = wizard.error_key?.takeIf { stopped }
-        // The check answered and the chain is refused — in the wizard
-        // (`checked`), or on the scan path, which has no confirm step and so
-        // stops with the check kept beside it. The core's reason and — for
-        // missing contracts only — its link, the same on both.
-        val refusedStop = stopped && wizard.error is NetWizardErrorKind.NotCompatible
+        // The check answered and the chain is refused: the core's reason and —
+        // for missing contracts only — its link, on every path a network is
+        // added by (the check always ends `checked`).
         val refusedCheck = checked && !compatible && !unverified
         val refusal = compat?.hint_key?.takeIf { refusedCheck }
-        val setupUrl = compat?.setup_url?.takeIf { refusedStop || refusedCheck }
+        val setupUrl = compat?.setup_url?.takeIf { refusedCheck }
         // The RPC field and "Re-check with this RPC" are ONE rule, and it is
         // the core's (`rpc_field`, PR 3 final notes F4 / F14 / F22): the field
         // exactly when naming another endpoint is a way on — the check passed
@@ -466,7 +462,7 @@ object SettingsLive {
                             mark = ChainMarkModel(
                                 letter = entry.name.take(1).uppercase(),
                                 colorArgb = markColour(entry.chain_id),
-                                logoUrl = Marks.chainLogoUrl(entry.chain_id.toInt()),
+                                logoUrl = Marks.chainLogo(entry.chain_id.toInt()),
                             ),
                             name = entry.name,
                             meta = strings.t(
@@ -475,7 +471,8 @@ object SettingsLive {
                             ) + " · " + entry.native_currency_symbol,
                             // One of Vela's own networks, out of the list —
                             // said as what it is (the web's `suggestionRow`).
-                            tag = if (entry.vela) strings.t(I18nKeys.SettingsUi.ADD_VELA_NETWORK) else null,
+                            // The search offers nothing else (spec 111 B3).
+                            tag = strings.t(I18nKeys.SettingsUi.ADD_VELA_NETWORK),
                         )
                     }
                 },
@@ -485,7 +482,7 @@ object SettingsLive {
                         mark = ChainMarkModel(
                             letter = it.name.take(1).uppercase(),
                             colorArgb = markColour(it.chain_id),
-                            logoUrl = Marks.chainLogoUrl(it.chain_id.toInt()),
+                            logoUrl = Marks.chainLogo(it.chain_id.toInt()),
                         ),
                         name = it.name,
                         meta = strings.t(
@@ -722,17 +719,14 @@ object SettingsLive {
 
     /** What each endpoint is called and what it is for — the web's `ENDPOINT_COPY`. */
     private fun endpointCopy(field: NetEndpointField): Pair<String, String> = when (field) {
-        NetEndpointField.EthereumData -> I18nKeys.SettingsUi.ENDPOINT_CHAIN_DATA to I18nKeys.SettingsUi.ENDPOINT_CHAIN_DATA_HINT
         NetEndpointField.PasskeyIndex -> I18nKeys.SettingsUi.ENDPOINT_PASSKEY to I18nKeys.SettingsUi.ENDPOINT_PASSKEY_HINT
         NetEndpointField.BundlerService -> I18nKeys.SettingsUi.ENDPOINT_RELAY to I18nKeys.SettingsUi.ENDPOINT_RELAY_HINT
-        NetEndpointField.FiatRates -> I18nKeys.SettingsUi.ENDPOINT_FIAT to I18nKeys.SettingsUi.ENDPOINT_FIAT_HINT
-        NetEndpointField.GenesisService -> I18nKeys.SettingsUi.ENDPOINT_GENESIS to I18nKeys.SettingsUi.ENDPOINT_GENESIS_HINT
     }
 
     /**
      * The endpoints page from the core's view (the web's `liveEndpoints`):
-     * every service the core lists — the multisig service with them — each
-     * named, with what it is for, its probe's word, and, when the address was
+     * every service the core lists (the key index and the relay, spec 111),
+     * each named, with what it is for, its probe's word, and, when the address was
      * refused, that nothing was saved (outlined until it is edited).
      */
     fun endpoints(base: EndpointsModel, view: NetView, strings: VelaStrings): EndpointsModel = base.copy(
@@ -802,7 +796,7 @@ object SettingsLive {
                     mark = ChainMarkModel(
                         letter = row.display_name.take(1).uppercase(),
                         colorArgb = markColour(row.chain_id),
-                        logoUrl = Marks.chainLogoUrl(row.chain_id.toInt()),
+                        logoUrl = Marks.chainLogo(row.chain_id.toInt()),
                     ),
                     name = row.display_name,
                     meta = strings.t(
@@ -1039,7 +1033,6 @@ object SettingsLive {
                     val measured = report.items.firstOrNull { it.id == item.id } ?: return@map item
                     val count = measured.records?.let { n ->
                         when (item.id) {
-                            "contacts" -> strings.t(I18nKeys.SettingsUi.COUNT_CONTACTS, mapOf("count" to n.toString()))
                             "custom", "dapps" -> strings.t(I18nKeys.SettingsUi.COUNT_ITEMS, mapOf("count" to n.toString()))
                             else -> strings.t(I18nKeys.SettingsUi.COUNT_RECORDS, mapOf("count" to n.toString()))
                         }
@@ -1154,7 +1147,7 @@ object SettingsLive {
         val amount = SendLive.fromBase(short.max(java.math.BigDecimal.ZERO).toPlainString(), decimals)
         return model.copy(
             relayer = model.relayer.copy(
-                mark = ChainMarkModel(tokenGlyph(symbol), WalletLive.badge(chainId.toLong()).value.toLong() and 0xFFFFFFFFL, Marks.chainLogoUrl(chainId.toInt())),
+                mark = ChainMarkModel(tokenGlyph(symbol), WalletLive.badge(chainId.toLong()).value.toLong() and 0xFFFFFFFFL, Marks.chainLogo(chainId.toInt())),
                 name = chainName,
                 amountHint = strings.t(I18nKeys.SettingsUi.RELAYER_AMOUNT_HINT, mapOf("amount" to amount, "symbol" to (if (status.asset == SendTreasuryAsset.PathUsd) "pathUSD" else symbol))),
                 addressDisplay = ShortAddress.of(status.address),
@@ -1189,7 +1182,7 @@ object SettingsLive {
         val mismatch = row.rpc_chain_mismatch
         return fallback.copy(
             title = strings.t(I18nKeys.SettingsUi.RPC_FIX_TITLE),
-            mark = ChainMarkModel(row.display_name.take(1).uppercase(), markColour(row.chain_id), Marks.chainLogoUrl(row.chain_id.toInt())),
+            mark = ChainMarkModel(row.display_name.take(1).uppercase(), markColour(row.chain_id), Marks.chainLogo(row.chain_id.toInt())),
             name = row.display_name,
             meta = strings.t(I18nKeys.SettingsUi.CHAIN_ID, mapOf("chainId" to row.chain_id.toString())) + " · " + row.native_symbol,
             badge = badge,
@@ -1243,7 +1236,7 @@ object SettingsLive {
         return fallback.copy(
             title = row.display_name,
             subtitle = strings.t(I18nKeys.SettingsUi.CHAIN_ID, mapOf("chainId" to row.chain_id.toString())) + " · " + row.native_symbol,
-            mark = ChainMarkModel(row.display_name.take(1).uppercase(), markColour(row.chain_id), Marks.chainLogoUrl(row.chain_id.toInt())),
+            mark = ChainMarkModel(row.display_name.take(1).uppercase(), markColour(row.chain_id), Marks.chainLogo(row.chain_id.toInt())),
             name = row.display_name,
             note = strings.t(if (row.is_custom) I18nKeys.SettingsUi.NETWORK_CUSTOM else I18nKeys.SettingsUi.NETWORK_BUILTIN_NOTE),
             // What the probes measured (the web's `liveNetworkDetail`): the header
@@ -1326,7 +1319,7 @@ object SettingsLive {
             val amount = worth?.let { money.fiat(it) } ?: MASK
             UnreachableRowModel(
                 chainId = id,
-                mark = ChainMarkModel(name.take(1).uppercase(), markColour(id.toLong()), Marks.chainLogoUrl(id)),
+                mark = ChainMarkModel(name.take(1).uppercase(), markColour(id.toLong()), Marks.chainLogo(id)),
                 name = name,
                 line = if (withheld) "" else strings.t(network.line_key, mapOf("amount" to amount)),
                 lineWithheld = withheld,
@@ -1358,7 +1351,7 @@ object SettingsLive {
     ): BalanceDetailModel {
         val money = WalletLive.Money.of(currency, strings.language)
         fun name(id: Int) = chainNames[id] ?: id.toString()
-        fun mark(id: Int) = name(id).let { ChainMarkModel(it.take(1).uppercase(), markColour(id.toLong()), Marks.chainLogoUrl(id)) }
+        fun mark(id: Int) = name(id).let { ChainMarkModel(it.take(1).uppercase(), markColour(id.toLong()), Marks.chainLogo(id)) }
         val pending = view.rate_limited_chain_ids.distinct().map { id ->
             BalanceDetailRowModel(
                 id = id.toString(),

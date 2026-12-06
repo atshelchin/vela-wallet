@@ -151,8 +151,9 @@ class CurrencySymbolTest {
                 assertEquals("$language $what: two rows read alike — $symbols", symbols.size, symbols.values.toSet().size)
                 assertFalse("$language $what: a row with no symbol — $symbols", symbols.values.any { it.isBlank() })
                 symbols.forEach { (code, symbol) -> assertEquals("$language $what $code", WalletLive.Money.fiatSign(code, language), symbol) }
-                assertEquals("$language $what", "HK$", symbols.getValue("HKD"))
                 assertEquals("$language $what", "$", symbols.getValue("USD"))
+                // Spec 111 B5: exactly the core's display currencies — none the feeds cannot price.
+                assertFalse("$language $what", "HKD" in symbols || "VND" in symbols)
             }
             val chinese = language.startsWith("zh")
             assertEquals(language, if (chinese) "¥" else "CN¥", live.currencySheet.rows.single { it.id == "CNY" }.glyph)

@@ -11,8 +11,7 @@ class DeviceStorageTest {
     private fun store() = FakeStore(
         mapOf(
             "vela.transactionHistory" to """[{"id":1},{"id":2},{"id":3}]""",
-            "vela.contacts" to """[{"address":"0x1"}]""",
-            "vela.contactGroups" to """[]""",
+            "vela.customTokens" to """[{"chainId":1},{"chainId":137}]""",
             "vela.balanceCache" to "x".repeat(600),
             "vela.fiatRates.v1" to """{"USD":1}""",
             "vela.perm.https://app.uniswap.org" to """{"grants":[{"a":1}]}""",
@@ -27,9 +26,9 @@ class DeviceStorageTest {
         val tx = report.items.first { it.id == "transactions" }
         assertEquals(3, tx.records)
         assertEquals(listOf("vela.transactionHistory"), tx.keys)
-        val contacts = report.items.first { it.id == "contacts" }
-        assertEquals(1, contacts.records)
-        assertEquals(2, contacts.keys.size)
+        // The address book is gone (spec 111): no row for it.
+        assertTrue(report.items.none { it.id == "contacts" })
+        assertEquals(listOf("vela.customTokens"), report.items.first { it.id == "custom" }.keys)
         val balances = report.items.first { it.id == "balances" }
         assertEquals(600L, balances.bytes)
         assertNull(balances.records)
@@ -42,8 +41,8 @@ class DeviceStorageTest {
     @Test
     fun `clearing removes exactly the item's keys, caches all of theirs`() = runBlocking<Unit> {
         val s = store()
-        assertTrue(DeviceStorage.clear(s, "contacts"))
-        assertTrue("vela.contacts" !in s.values && "vela.contactGroups" !in s.values)
+        assertTrue(DeviceStorage.clear(s, "custom"))
+        assertTrue("vela.customTokens" !in s.values)
         assertTrue("vela.transactionHistory" in s.values)
         assertTrue(DeviceStorage.clearCaches(s))
         assertTrue("vela.balanceCache" !in s.values && "vela.fiatRates.v1" !in s.values)
@@ -61,7 +60,7 @@ class DeviceStorageTest {
         assertEquals(emptySet<String>(), s.values.keys)
         val stubborn = store().apply { refuseWrites = true }
         val leftovers = DeviceStorage.erase(stubborn)
-        assertEquals(8, leftovers.size)
+        assertEquals(7, leftovers.size)
     }
 
     /** Spec 072: the hidden balance is a preference — clearing the caches must not reveal balances. */

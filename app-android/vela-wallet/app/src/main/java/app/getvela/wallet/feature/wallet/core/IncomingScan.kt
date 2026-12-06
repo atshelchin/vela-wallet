@@ -5,8 +5,6 @@ import app.getvela.wallet.core.diagnostics.VelaLog
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -35,7 +33,8 @@ import org.json.JSONObject
 class IncomingScan(
     private val trust: CoreHost<TrustView>,
     private val feed: FeedExecutor,
-    private val chainInfo: suspend (Int) -> ChainInfo?,
+    /** The built-in stablecoin contracts of a chain ([BuiltinStables.contracts]). */
+    private val registryStables: (Int) -> List<String> = BuiltinStables::contracts,
     /**
      * The chains this person actually holds something on.
      *
@@ -114,19 +113,17 @@ class IncomingScan(
         // The registry's facts FIRST, and awaited, for every network the core
         // will scan: the allowlist is built from them, and a poll that starts
         // without them finds nothing.
-        chains.map { chainId ->
-            async {
-                val info = chainInfo(chainId) ?: return@async
-                trust.dispatch(
-                    TrustEvent.RegistryTokensSnapshot(
-                        chain_id = chainId,
-                        stables = info.stables.map { it.contract },
-                        wrapped_native = info.wrappedNative,
-                    ),
-                    TrustEvent.serializer(),
-                )
-            }
-        }.awaitAll()
+        chains.forEach { chainId ->
+            trust.dispatch(
+                TrustEvent.RegistryTokensSnapshot(
+                    chain_id = chainId,
+                    stables = registryStables(chainId),
+                    // No wrapped-native entry is built in (spec 111 B4).
+                    wrapped_native = null,
+                ),
+                TrustEvent.serializer(),
+            )
+        }
 
         chains.forEach { chainId ->
             val tokens = heldTokens(chainId)

@@ -7,7 +7,7 @@ import app.getvela.wallet.feature.settings.SettingsLive
 import app.getvela.wallet.feature.settings.SettingsScreenState
 import app.getvela.wallet.feature.settings.SettingsTone
 import app.getvela.wallet.feature.settings.core.CurrencyView
-import app.getvela.wallet.feature.settings.core.NetChainIndexEntry
+import app.getvela.wallet.feature.settings.core.NetChainSuggestion
 import app.getvela.wallet.feature.settings.core.NetChainInfo
 import app.getvela.wallet.feature.settings.core.NetCompatibility
 import app.getvela.wallet.feature.settings.core.NetContractStatus
@@ -196,7 +196,7 @@ class SettingsLiveTest {
     /** The web's `servicePill`: every `NetServiceHealth` worded, quiet while checking. */
     @Test
     fun anEndpointSaysWhatItsHealthCheckFound() {
-        fun endpoint(health: NetServiceHealth) = NetEndpointView(NetEndpointField.EthereumData, "", "https://d.example", health)
+        fun endpoint(health: NetServiceHealth) = NetEndpointView(NetEndpointField.BundlerService, "", "https://d.example", health)
         val view = NetView(
             loaded = true,
             endpoints = listOf(
@@ -433,9 +433,11 @@ class SettingsLiveTest {
         val selected = model.currencySheet.rows.filter { it.selected }
         assertEquals(1, selected.size)
         assertEquals("JPY", selected.single().id)
-        // Eight offered, in the catalogue's order — the same eight the web
-        // client offers.
-        assertEquals(8, model.currencySheet.rows.size)
+        // Exactly the core's display currencies, in its order (spec 111 B5):
+        // USD and the sixteen with a Chainlink fiat feed.
+        val core = org.json.JSONObject(uniffi.vela_core_uniffi.priceFeedsJson()).getJSONArray("display_currencies")
+        assertEquals((0 until core.length()).map { core.getString(it) }, model.currencySheet.rows.map { it.id })
+        assertEquals(17, model.currencySheet.rows.size)
         assertEquals("USD", model.currencySheet.rows.first().id)
     }
 
@@ -464,12 +466,11 @@ class SettingsLiveTest {
 
     // -- the add-network wizard (spec 041 phase 8) ---------------------------
 
-    private fun indexEntry(chainId: Long, name: String, symbol: String) = NetChainIndexEntry(
+    private fun indexEntry(chainId: Long, name: String, symbol: String) = NetChainSuggestion(
         chain_id = chainId,
         name = name,
         short_name = name.lowercase(),
         native_currency_symbol = symbol,
-        has_logo = false,
     )
 
     private fun chainInfo(chainId: Long, name: String, testnet: Boolean = false) = NetChainInfo(
@@ -482,7 +483,6 @@ class SettingsLiveTest {
         rpc_url = "https://rpc.example",
         rpc_urls = listOf("https://rpc.example"),
         explorer_url = "https://explorer.example",
-        logo_url = "",
         is_testnet = testnet,
     )
 
@@ -506,7 +506,7 @@ class SettingsLiveTest {
     }
 
     @Test
-    fun aSearchShowsWhatTheIndexAnswered() {
+    fun aSearchShowsTheVelaNetworksItFound() {
         val view = wizardView(
             NetWizardView(
                 query = "celo",
@@ -525,6 +525,8 @@ class SettingsLiveTest {
         assertEquals(listOf("42220", "44787"), add.results.map { it.id })
         assertTrue(add.results[0].meta.contains("42220"))
         assertTrue(add.results[0].meta.contains("CELO"))
+        // Every suggestion is one of Vela's own networks (spec 111 B3), said as that.
+        assertTrue(add.results.all { it.tag == strings.t(I18nKeys.SettingsUi.ADD_VELA_NETWORK) })
     }
 
     /**
@@ -606,10 +608,7 @@ class SettingsLiveTest {
             // checked, refused: another endpoint would not change it (F22)
             NetBoards.Stop.WizardNoP256 to null,
             NetBoards.Stop.WizardMissingContracts to null,
-            // the scan path's stops
-            NetBoards.Stop.ScanNoP256 to null,
-            NetBoards.Stop.ScanMissingContracts to null,
-            NetBoards.Stop.ScanCheckFailed to optional,
+            // the stops
             NetBoards.Stop.AlreadyAdded to null,
             NetBoards.Stop.NotFound to null,
             // the one thing asked for is not "(optional)" (F4)
@@ -825,67 +824,48 @@ class SettingsLiveTest {
         app.getvela.wallet.feature.settings.core.NetBoards.view(which)
 
     /**
-     * The scan path (a chain added by id, no confirm step) on a chain that
-     * lacks Vela's contracts. The core now keeps the check beside the stop,
-     * so the reason and Chain Setup show here exactly as in the wizard — it
-     * used to say only the general line, with no button.
+     * A described network that lacks Vela's contracts: the check's reason and
+     * Chain Setup, and nothing to add.
      */
     @Test
-    fun `the scan path refused for missing contracts says why and offers Chain Setup`() {
-        val view = stop(app.getvela.wallet.feature.settings.core.NetBoards.Stop.ScanMissingContracts)
-        assertEquals(NetWizardPhase.Error, view.wizard.phase)
-        assertTrue(view.wizard.error is app.getvela.wallet.feature.settings.core.NetWizardErrorKind.NotCompatible)
+    fun `a network refused for missing contracts says why and offers Chain Setup`() {
+        val view = stop(app.getvela.wallet.feature.settings.core.NetBoards.Stop.WizardMissingContracts)
+        assertEquals(NetWizardPhase.Checked, view.wizard.phase)
         assertEquals("missing_contracts", view.wizard.compat?.blocker)
-        assertEquals("settingsModals.addNetwork.incompatibleHint", view.wizard.error_key)
 
         val add = SettingsLive.withWizard(base(), view, strings).addNetwork
         assertEquals("Zircuit", add.candidate!!.name)
-        assertEquals(strings.t("settingsModals.addNetwork.incompatibleHint"), add.callout!!.text)
         assertEquals(strings.t(I18nKeys.SettingsUi.ADD_CHAIN_TOOL), add.secondary)
         assertEquals("https://getvela.app/chain-setup?chain=48900", add.secondaryUrl)
-        assertNull("a stop is never a verdict's checklist", add.checksTitle)
-        assertTrue(add.checks.isEmpty())
-        assertNull(add.primary)
         assertNull("a refusal: no re-check (F22)", add.recheck)
         assertNull(add.customRpc)
     }
 
-    /** The same path on a chain with no P-256 verifier: its own words, and nothing to deploy. */
+    /** The same on a chain with no P-256 verifier: nothing to deploy. */
     @Test
-    fun `the scan path refused for no P-256 verifier says so and offers nothing to deploy`() {
-        val view = stop(app.getvela.wallet.feature.settings.core.NetBoards.Stop.ScanNoP256)
+    fun `a network refused for no P-256 verifier offers nothing to deploy`() {
+        val view = stop(app.getvela.wallet.feature.settings.core.NetBoards.Stop.WizardNoP256)
         assertEquals("no_p256", view.wizard.compat?.blocker)
-        assertEquals("settingsModals.addNetwork.noP256Hint", view.wizard.error_key)
 
         val add = SettingsLive.withWizard(base(), view, strings).addNetwork
-        assertEquals(strings.t("settingsModals.addNetwork.noP256Hint"), add.callout!!.text)
-        assertTrue(add.callout!!.text, add.callout!!.text.contains("Vela wallets can't work here"))
         assertNull("nothing to deploy: no Chain Setup button", add.secondary)
         assertNull(add.secondaryUrl)
-        assertNull(add.primary)
         assertNull("a refusal: no re-check (F22)", add.recheck)
         assertNull(add.customRpc)
     }
 
-    /** A check that could not be completed there is "unable to verify" — no reason, no link, never a refusal. */
+    /** A check that could not be completed is "unable to verify" — never a refusal, and another RPC may answer. */
     @Test
-    fun `the scan path that could not check says unable to verify, with no reason and no link`() {
-        val view = stop(app.getvela.wallet.feature.settings.core.NetBoards.Stop.ScanCheckFailed)
-        assertTrue(view.wizard.error is app.getvela.wallet.feature.settings.core.NetWizardErrorKind.CheckFailed)
-        assertEquals("settingsModals.addNetwork.unableToVerify", view.wizard.error_key)
+    fun `a check that could not be completed is unable to verify, with an RPC to re-check with`() {
+        val view = stop(app.getvela.wallet.feature.settings.core.NetBoards.Stop.WizardUnverified)
+        assertNotNull(view.wizard.compat?.rpc_failure)
 
         val add = SettingsLive.withWizard(base(), view, strings).addNetwork
-        assertEquals(strings.t("settingsModals.addNetwork.unableToVerify"), add.callout!!.text)
         assertNull(add.secondary)
         assertNull(add.secondaryUrl)
-        assertNull(add.candidate!!.badge)
-        // A failed RPC request is what another RPC fixes: "Re-check with this
-        // RPC" has a box for "this" to mean, under the sentence that says why.
         assertNotNull("an RPC to re-check with can be typed", add.customRpc)
         assertEquals("another endpoint MAY answer: optional", "Custom RPC (optional)", add.customRpc!!.label)
-        assertTrue(add.calloutAsksForRpc)
         assertTrue(add.recheck!!.isNotBlank())
-        assertNull("nothing can be added from a stop", add.primary)
     }
 
     /**

@@ -16,7 +16,7 @@ import org.json.JSONObject
  * (`e2e/onchain/harness.ts` `useHarness`):
  *
  *   adb shell am start -n app.getvela.wallet/.MainActivity \
- *     --es vela.serviceEndpoints '{"bundlerServiceURL":"http://127.0.0.1:8990","genesisServiceURL":"http://127.0.0.1:8987"}' \
+ *     --es vela.serviceEndpoints '{"bundlerServiceURL":"http://127.0.0.1:8990","passkeyIndexURL":"http://127.0.0.1:8987"}' \
  *     --es vela.rpcOverrides '{"100":"http://127.0.0.1:8945","8453":"http://127.0.0.1:8946"}' \
  *     --es vela.pageLaunch 674b7333…   # §38: the signing page version (VELA_PAGE_LAUNCH)
  *
@@ -54,11 +54,8 @@ object ServiceLaunchInputs {
 
     /** Snake-case spellings a script may use for the stored camelCase names. */
     private val ENDPOINT_ALIASES = mapOf(
-        "ethereum_data_url" to "ethereumDataURL",
         "passkey_index_url" to "passkeyIndexURL",
         "bundler_service_url" to "bundlerServiceURL",
-        "fiat_rates_url" to "fiatRatesURL",
-        "genesis_service_url" to "genesisServiceURL",
     )
     private val ENDPOINT_NAMES = ENDPOINT_ALIASES.values.toSet()
 

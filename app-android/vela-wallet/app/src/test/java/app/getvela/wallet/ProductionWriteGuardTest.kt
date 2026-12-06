@@ -194,7 +194,6 @@ class ProductionWriteGuardTest {
         val defaults = vector.getJSONObject("defaults")
         val core = CoreServiceDefaults.value
         assertEquals(defaults.getString("passkeyIndexUrl"), core.passkeyIndexUrl)
-        assertEquals(defaults.getString("genesisServiceUrl"), core.genesisServiceUrl)
         assertEquals(defaults.getString("bundlerServiceUrl"), core.bundlerServiceUrl)
         assertEquals(defaults.getString("bugReportUrl"), core.bugReportUrl)
         assertEquals(core.passkeyIndexUrl, RegistryClient.DEFAULT_REGISTRY_URL)

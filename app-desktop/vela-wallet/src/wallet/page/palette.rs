@@ -1,7 +1,6 @@
-//! N-D2: the wallet's commands from the keyboard — ⌘1–⌘4 (Ctrl+1–4) for the
-//! sections, ⌘N Send, ⇧⌘R Receive, ⌘R Refresh, ⌘, Settings, ⌘F the section's
-//! search, and ⌘K the command palette that lists every one of them with its
-//! shortcut.
+//! N-D2: the wallet's commands from the keyboard — ⌘1–⌘2 (Ctrl+1–2) for the
+//! sections, ⌘N Send, ⇧⌘R Receive, ⌘R Refresh, ⌘, Settings, and ⌘K (or ⌘F)
+//! the command palette that lists every one of them with its shortcut.
 //!
 //! The palette is also the menu Windows and Linux have: gpui draws no menu
 //! bar there, so the same commands, the same words and the same shortcuts
@@ -49,20 +48,10 @@ impl WalletPage {
                 self.enter_flow(FlowEntry::Scan, cx);
             }
             Command::Refresh => self.refresh_by_hand(cx),
-            Command::Find => self.find(window, cx),
-            Command::Palette => self.open_palette(window, cx),
+            // No section has a search of its own: ⌘F is the palette.
+            Command::Find | Command::Palette => self.open_palette(window, cx),
         }
         cx.notify();
-    }
-
-    /// ⌘F: the search of the section on screen — the address book's, the
-    /// browser's address bar — and the palette where the section has none.
-    fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.section {
-            Section::Contacts => window.focus(&self.contacts_query_focus, cx),
-            Section::Explore => window.focus(&self.address_focus, cx),
-            Section::Wallet | Section::Settings => self.open_palette(window, cx),
-        }
     }
 
     fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -80,17 +69,8 @@ impl WalletPage {
         let query = query.trim().to_lowercase();
         crate::app_menu::COMMANDS
             .iter()
-            .filter(|entry| entry.command != Command::Palette)
-            // Find is a row only where the section has a search of its own;
-            // elsewhere ⌘F is this palette, already open.
-            .filter(|entry| {
-                entry.command != Command::Find
-                    || matches!(self.section, Section::Contacts | Section::Explore)
-            })
-            .filter(|entry| match entry.command {
-                Command::Section(section) => section.available(),
-                _ => true,
-            })
+            // Find is this palette, already open.
+            .filter(|entry| !matches!(entry.command, Command::Palette | Command::Find))
             .map(|entry| {
                 (
                     entry.command,
@@ -106,8 +86,6 @@ impl WalletPage {
     fn command_words(&self, command: Command) -> SharedString {
         match command {
             Command::Section(Section::Wallet) => self.strings.nav_wallet.clone(),
-            Command::Section(Section::Contacts) => self.strings.nav_contacts.clone(),
-            Command::Section(Section::Explore) => self.strings.nav_explore.clone(),
             Command::Section(Section::Settings) => self.strings.nav_settings.clone(),
             Command::Send => self.strings.action_send.clone(),
             Command::Receive => self.strings.action_receive.clone(),

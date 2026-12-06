@@ -29,10 +29,10 @@ use super::components::{
     status_chip, token_header_card,
 };
 use super::fixtures::{
-    AddToken, AddTokenResult, AssetsPanel, BatchImport, BreakdownRow, ContactPick, CtaState,
-    DepositEntry, FeeSpeedModel, FeeTokenPick, FlowBody, HistoryPanel, ReceiveList, ReceiveQr,
-    ScanModal, SendConfirm, SendForm, SendNotice, SendPick, SendReceipt, StatusChip, StatusTone,
-    Technical, TechnicalLine, TxDetail,
+    AddToken, AddTokenResult, AssetsPanel, BatchImport, BreakdownRow, CtaState, DepositEntry,
+    FeeSpeedModel, FeeTokenPick, FlowBody, HistoryPanel, ReceiveList, ReceiveQr, ScanModal,
+    SendConfirm, SendForm, SendNotice, SendPick, SendReceipt, StatusChip, StatusTone, Technical,
+    TechnicalLine, TxDetail,
 };
 
 /// One prepared click listener. The page builds these from `cx.listener`
@@ -40,11 +40,6 @@ use super::fixtures::{
 pub type Click = Box<ClickFn>;
 /// What a `Click` holds.
 pub type ClickFn = dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static;
-
-/// A pick that names its row by ADDRESS (issue 467): the panel hands each
-/// row's own address to it, so the press picks the person drawn under the
-/// pointer, whatever order the list was in when the listeners were made.
-pub type PickAddress = std::rc::Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
 
 /// The steps a panel can take, as listeners the page has already bound.
 ///
@@ -93,7 +88,6 @@ pub struct PanelActions {
     /// option in the order they draw — a pick is one-shot.
     pub toggle_speed: Option<Click>,
     pub pick_speed_rows: Vec<Click>,
-    pub open_contact_pick: Option<Click>,
     /// DSD2L's recipient pills — one more payee, or a pasted list of them.
     pub add_recipient: Option<Click>,
     pub open_batch_import: Option<Click>,
@@ -151,9 +145,6 @@ pub struct PanelActions {
     pub change_token: Option<Click>,
     /// DSD2L, live: ⇄ — type the amount in money, or back in the token (#197).
     pub toggle_denom: Option<Click>,
-    /// DSD2eL, live: a contact row's pick, given the address that row
-    /// draws (issue 467) — not one listener per index into the book.
-    pub pick_contact: Option<PickAddress>,
     /// DSD2fL, live: one listener per fee-coin row, in the relay's order.
     pub fee_rows: Vec<Click>,
     /// DSD2cL, live: the unit toggle's two halves (fiat, token).
@@ -190,15 +181,12 @@ pub struct PanelActions {
     /// DSD4L, live (send-5): the receipt's "Send again" over a payment proven
     /// never sent.
     pub send_again: Option<Click>,
-    /// DSD2eL, live: one listener per GROUP row — a whole group seeds a split.
-    pub pick_group_rows: Vec<Click>,
     /// DSD2bL, live: each split row's own amount field and its remove — in the
     /// order the rows draw, so row N edits payee N.
     pub split_amount_fields: Vec<AddressField>,
-    /// DSD2bL, live: each split row's own address, and the book for that row
-    /// (078 F-06) — in the order the rows draw.
+    /// DSD2bL, live: each split row's own address (078 F-06) — in the order
+    /// the rows draw.
     pub split_address_fields: Vec<AddressField>,
-    pub pick_recipient_rows: Vec<Click>,
     /// DSD2bL, live: each split row's own scan (issue 471), in the order
     /// the rows draw — the code lands in that row.
     pub scan_recipient_rows: Vec<Click>,
@@ -501,16 +489,6 @@ pub fn render(
             actions.notice_action,
         ),
         FlowBody::SendForm(model) => send_form(model, theme, icons, identicons, window, actions),
-        FlowBody::ContactPick(model) => contact_pick(
-            model,
-            theme,
-            icons,
-            identicons,
-            window,
-            actions.search,
-            actions.pick_contact,
-            actions.pick_group_rows,
-        ),
         FlowBody::FeeToken(model) => fee_token(model, theme, icons, actions.fee_rows),
         FlowBody::BatchImport(model) => {
             let (body, foot) = batch_import_parts(model, theme, icons, identicons, window, actions);
@@ -2034,8 +2012,8 @@ fn send_pick(
     }
     let query = search.as_ref().map(|f| f.value.clone()).unwrap_or_default();
     let mut col = column();
-    // Whom this is for, above what to send (issue #332): a scanned code or a
-    // contact lands here, and the person confirms the payee while choosing.
+    // Whom this is for, above what to send (issue #332): a scanned code
+    // lands here, and the person confirms the payee while choosing.
     if let Some(recipient) = &model.recipient {
         col = col.child(
             div()
@@ -2502,30 +2480,10 @@ fn send_form_parts(
                 window,
                 field.on_change,
             ));
-        if model.pick_contacts.is_some() {
-            card = card.child(clickable(
-                "flow-pick-contacts",
-                actions.open_contact_pick.take(),
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(36.))
-                    .rounded_full()
-                    .hover(|el| el.bg(theme.bg_sunken))
-                    .child(icon_img(
-                        icons,
-                        Icon::NavContacts,
-                        false,
-                        theme.fg_muted,
-                        18.,
-                    )),
-            ));
-        }
-        // The web's `RecipientField` scan button (078 F-01): after the book,
-        // the same 36 round button with an 18 glyph — the address that is on
-        // a screen, not in the book. Drawn only when a scan is bound: the
-        // gallery's form has no camera behind it.
+        // The web's `RecipientField` scan button (078 F-01): the same 36
+        // round button with an 18 glyph — the address that is on a screen.
+        // Drawn only when a scan is bound: the gallery's form has no camera
+        // behind it.
         if let Some(open_scan) = actions.open_scan.take() {
             card = card.child(clickable(
                 "flow-scan-recipient",
@@ -2573,9 +2531,8 @@ fn send_form_parts(
         );
     } else if let Some((label, lines, seed)) = &model.recipient {
         // The drawn form: the same raised card as the live one, holding the
-        // address it was given. Clicking it opens the book, as the mock does;
-        // the QR beside the book is the live form's scan (issue 471), so the
-        // board draws the field the person gets.
+        // address it was given; the QR beside it is the live form's scan
+        // (issue 471), so the board draws the field the person gets.
         let line = |text: SharedString| {
             div()
                 .font_family(theme::font_mono())
@@ -2584,7 +2541,7 @@ fn send_form_parts(
                 .whitespace_nowrap()
                 .child(text)
         };
-        let book = div()
+        let address = div()
             .flex()
             .items_center()
             .gap(px(8.))
@@ -2606,24 +2563,8 @@ fn send_form_parts(
                     .overflow_hidden()
                     .child(line(lines.0.clone()))
                     .child(line(lines.1.clone())),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(36.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon_img(
-                        icons,
-                        Icon::NavContacts,
-                        false,
-                        theme.fg_muted,
-                        18.,
-                    )),
             );
-        // Two doors, one card: the address and the book take the card's
-        // width; the scan is its own target, never inside the book's.
+        // The address takes the card's width; the scan is its own target.
         let card = div()
             .flex()
             .items_center()
@@ -2631,11 +2572,7 @@ fn send_form_parts(
             .p(px(12.))
             .rounded(px(12.))
             .bg(theme.bg_raised)
-            .child(div().flex_1().min_w(px(0.)).child(clickable(
-                "flow-recipient",
-                actions.open_contact_pick.take(),
-                book,
-            )))
+            .child(div().flex_1().min_w(px(0.)).child(address))
             .child(clickable(
                 "flow-scan-recipient",
                 actions.open_scan.take(),
@@ -2676,7 +2613,6 @@ fn send_form_parts(
 
     let mut amounts = actions.split_amount_fields.drain(..);
     let mut addresses = actions.split_address_fields.drain(..);
-    let mut picks = actions.pick_recipient_rows.drain(..);
     let mut scans = actions.scan_recipient_rows.drain(..);
     let mut removes = actions.remove_recipient_rows.drain(..);
     for (index, recipient) in model.recipients.iter().enumerate() {
@@ -2689,7 +2625,6 @@ fn send_form_parts(
             crate::flows::components::RecipientRowActions {
                 amount: amounts.next(),
                 address: addresses.next(),
-                pick: picks.next(),
                 scan: scans.next(),
                 remove: removes.next(),
             },
@@ -2726,16 +2661,15 @@ fn send_form_parts(
 
     if !model.recipient_actions.is_empty() {
         // The pills are ordered the way the fixture builds them — one more
-        // payee, the contact book, a pasted list — so each gets the listener
-        // that matches the label the mock prints on it.
+        // payee, a pasted list — so each gets the listener that matches the
+        // label the mock prints on it.
         let mut bound = [
             actions.add_recipient.take(),
-            actions.open_contact_pick.take(),
             actions.open_batch_import.take(),
         ];
         // The web's `GhostPillRow` with its `ACTION_ICONS` (078 T066): plus,
-        // users-round, upload.
-        const GLYPHS: [Icon; 3] = [Icon::Plus, Icon::UsersRound, Icon::Upload];
+        // upload.
+        const GLYPHS: [Icon; 2] = [Icon::Plus, Icon::Upload];
         let pills = model
             .recipient_actions
             .iter()
@@ -2962,194 +2896,6 @@ pub fn speed_control(
         ));
     }
     block
-}
-
-#[allow(clippy::too_many_arguments, clippy::allow_attributes)]
-fn contact_pick(
-    model: &ContactPick,
-    theme: &Theme,
-    icons: &mut IconCache,
-    identicons: &mut IdenticonCache,
-    window: &Window,
-    search: Option<AddressField>,
-    pick: Option<PickAddress>,
-    mut group_rows: Vec<Click>,
-) -> Div {
-    let query = search.as_ref().map(|f| f.value.clone()).unwrap_or_default();
-    // The book, and only the book (issue 471): the scan that used to head
-    // this list is now on every recipient row, beside the book's own icon.
-    let mut col = column().child(flow_search(
-        theme,
-        icons,
-        model.search_placeholder.clone(),
-        search,
-        window,
-    ));
-
-    // Groups only while nothing is typed, and only when there are some: a
-    // search is for a person, and the web drops the section as the query
-    // starts (`ContactPick.svelte`).
-    let groups: &[_] = if query.trim().is_empty() {
-        &model.groups
-    } else {
-        &[]
-    };
-    if !groups.is_empty() {
-        col = col.child(
-            div()
-                .pt(px(8.))
-                .text_size(theme::text_label())
-                .text_color(theme.fg_subtle)
-                .child(model.groups_title.clone()),
-        );
-    }
-    let mut per_group = std::mem::take(&mut group_rows).into_iter();
-    for (index, (name, count, first, second)) in groups.iter().enumerate() {
-        // The web's group row (078 F-11): 30 discs overlapping 12, the name
-        // 15 semibold, the count 11, a 14 chevron; padded 12 on a button's
-        // line.
-        let row = div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .py(px(12.))
-            .line_height(gpui::relative(crate::wallet::components::LINE_NORMAL))
-            // Two overlapping discs stand for "several people" without
-            // drawing any of them — a group has no single face to show.
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .child(div().size(px(30.)).rounded_full().bg(*first))
-                    .child(div().size(px(30.)).rounded_full().bg(*second).ml(px(-12.))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .text_size(theme::text_row_title())
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.fg_base)
-                    .child(name.clone()),
-            )
-            .child(
-                div()
-                    .text_size(theme::text_label())
-                    .text_color(theme.fg_subtle)
-                    .child(count.clone()),
-            )
-            .child(icon_img(
-                icons,
-                Icon::ChevronRight,
-                false,
-                theme.fg_subtle,
-                14.,
-            ));
-        col = col.child(clickable(
-            ElementId::from(("flow-group", index)),
-            per_group.next(),
-            row,
-        ));
-    }
-
-    col = col.child(
-        div()
-            .pt(px(8.))
-            .text_size(theme::text_label())
-            .text_color(theme.fg_subtle)
-            .child(model.contacts_title.clone()),
-    );
-
-    for (i, contact) in drawn_contacts(model, &query) {
-        // The web's `ContactPickRow` (078 F-11): a 30 avatar, the name 15
-        // semibold with its group as a raised 10 tag, the address mono 11,
-        // a 14 chevron; padded 12 on a button's line.
-        let mut name_row = div().flex().items_center().gap(px(4.)).min_w(px(0.)).child(
-            div()
-                .min_w(px(0.))
-                .text_size(theme::text_row_title())
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(theme.fg_base)
-                .truncate()
-                .child(contact.name.clone()),
-        );
-        if let Some(group) = &contact.group {
-            name_row = name_row.child(
-                div()
-                    .flex_none()
-                    .px(px(4.))
-                    .rounded(px(4.))
-                    .bg(theme.bg_raised)
-                    .text_size(theme::text_glyph())
-                    .text_color(theme.fg_muted)
-                    .child(group.clone()),
-            );
-        }
-        let entry = div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .py(px(12.))
-            .line_height(gpui::relative(crate::wallet::components::LINE_NORMAL))
-            .child(crate::wallet::components::identicon_avatar(
-                identicons,
-                contact.address_full.as_ref(),
-                30.,
-            ))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(name_row)
-                    .child(
-                        div()
-                            .font_family(theme::font_mono())
-                            .text_size(theme::text_label())
-                            .text_color(theme.fg_subtle)
-                            .truncate()
-                            .child(contact.address.clone()),
-                    ),
-            )
-            .child(icon_img(
-                icons,
-                Icon::ChevronRight,
-                false,
-                theme.fg_subtle,
-                14.,
-            ));
-        // Issue 467: the press carries the address this row draws. Pairing
-        // row N with listener N from another list is a race with the core,
-        // which re-sorts the book: lose it and the send goes to whoever is
-        // Nth now.
-        let press = pick.clone().map(|pick| -> Click {
-            let address = contact.address_full.to_string();
-            Box::new(move |_, window, cx| pick(&address, window, cx))
-        });
-        col = col.child(clickable(
-            ElementId::from(("flow-contact", i)),
-            press,
-            entry,
-        ));
-    }
-    col
-}
-
-/// The book's rows a search leaves, each with its place in the book (the
-/// row's element id) — drawn, and picked, from the same entries.
-fn drawn_contacts<'a>(
-    model: &'a ContactPick,
-    query: &'a str,
-) -> impl Iterator<Item = (usize, &'a crate::flows::fixtures::ContactEntry)> + 'a {
-    model
-        .contacts
-        .iter()
-        .enumerate()
-        .filter(move |(_, contact)| {
-            search_matches(query, &format!("{} {}", contact.name, contact.address))
-        })
 }
 
 fn fee_token(
@@ -4532,36 +4278,6 @@ mod tests {
     #[test]
     fn the_report_pill_keeps_the_phones_hook() {
         assert_eq!(RELAY_REPORT_ID, "relay-report");
-    }
-
-    /// Issue 467: a search hides rows, and each row still left is drawn —
-    /// and picked — from its own entry: the one 阿豪 is under carries 阿豪's
-    /// address, not the first row's.
-    #[test]
-    fn a_searched_contact_row_picks_the_address_it_draws() {
-        use crate::flows::fixtures::{A_HAO_FULL, ALICE_FULL, HOLD_ON_FULL};
-        let s = crate::flows::FlowStrings::resolve(&crate::loc::Loc::from_env());
-        let FlowBody::ContactPick(model) =
-            crate::flows::fixtures::body(crate::flows::FlowPanel::Dsd2e, &s)
-        else {
-            unreachable!("DSD2e is the contact picker");
-        };
-        let drawn = |query: &str| -> Vec<(usize, String)> {
-            drawn_contacts(&model, query)
-                .map(|(i, row)| (i, row.address_full.to_string()))
-                .collect()
-        };
-        assert_eq!(
-            drawn(""),
-            vec![
-                (0, ALICE_FULL.to_owned()),
-                (1, A_HAO_FULL.to_owned()),
-                (2, HOLD_ON_FULL.to_owned())
-            ]
-        );
-        assert_eq!(drawn("阿豪"), vec![(1, A_HAO_FULL.to_owned())]);
-        assert_eq!(drawn("hold"), vec![(2, HOLD_ON_FULL.to_owned())]);
-        assert!(drawn("nobody").is_empty());
     }
 
     /// Issue 460: a failed receipt's disc holds an exclamation — the cross

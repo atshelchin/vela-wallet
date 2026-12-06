@@ -13,7 +13,6 @@ use gpui::{Hsla, SharedString, rgb};
 use vela_core::app::clear_signing::ClearTerm;
 
 use super::{SigningStrings, Tone, fill};
-use crate::explore::fixtures as explore_fixtures;
 use crate::wallet::fixtures::{ADDRESS_FULL, WALLET_NAME, chain_ethereum};
 
 #[derive(Clone)]
@@ -750,7 +749,7 @@ pub fn build(state: &str, s: &SigningStrings) -> SigningModel {
         name: "Uniswap",
         host: "app.uniswap.org",
         letter: "U",
-        tint: explore_fixtures::brand_uniswap(),
+        tint: brand_uniswap(),
     };
     let oneinch = || Dapp {
         name: "1inch",
@@ -762,7 +761,7 @@ pub fn build(state: &str, s: &SigningStrings) -> SigningModel {
         name: "OpenSea",
         host: "opensea.io",
         letter: "O",
-        tint: explore_fixtures::brand_opensea(),
+        tint: brand_opensea(),
     };
     let morpho = || Dapp {
         name: "Morpho",
@@ -780,7 +779,7 @@ pub fn build(state: &str, s: &SigningStrings) -> SigningModel {
         name: "ENS",
         host: "app.ens.domains",
         letter: "E",
-        tint: explore_fixtures::brand_ens(),
+        tint: brand_ens(),
     };
     let unknown = || Dapp {
         name: "",
@@ -2805,6 +2804,18 @@ pub fn fee_would_fail() -> [vela_core::app::fee_policy::FeeView; 2] {
         host.view()
     };
     [run(false), run(true)]
+}
+
+/// The fixture sites' brand colours: data, not theme tokens — the same rule
+/// the wallet's chain dots follow.
+fn brand_uniswap() -> Hsla {
+    rgb(0xff007a).into()
+}
+fn brand_opensea() -> Hsla {
+    rgb(0x2081e2).into()
+}
+fn brand_ens() -> Hsla {
+    rgb(0x5284ff).into()
 }
 
 #[cfg(test)]

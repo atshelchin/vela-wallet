@@ -186,11 +186,10 @@ impl SendContext {
             })
             .unwrap_or_else(|| first_key_route(account, &keys));
         // Spec 110 (R7's successor on this shell): the core's native route,
-        // for the wallet's own send (a batch). A site's transaction, batch,
-        // message or typed data, and a multisig execution, follow the same
-        // route, so the dApp column and the multisig executor that derive
-        // their context from this one route identically. Fixed here, when
-        // the flow opens: Recovery mode changed later applies to the next.
+        // for the wallet's own send (a batch). A signing column follows the
+        // same route, so it derives its context from this one route
+        // identically. Fixed here, when the flow opens: Recovery mode
+        // changed later applies to the next.
         let venue = Venue::of(&route_with(&plan, SignatureKind::Batch, recovery));
         let ceremony = match &venue.recovery_rp_id {
             Some(rp_id) => ceremony.for_recovery(rp_id),
@@ -720,20 +719,16 @@ fn is_hex_address(address: &str) -> bool {
 }
 
 /// The person's own name for `address` (vis-24, r4a-18): one of their
-/// accounts on this device, else a contact they named — never a service's.
-/// The web's `knownName` port.
+/// accounts on this device — never a service's. The web's `knownName` port.
 #[must_use]
 pub fn known_name(address: &str) -> Option<String> {
     identity::own_account_name(address)
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
-        .or_else(|| crate::executor::contacts::contact_name(address))
 }
 
 /// `address` is one of the person's own accounts on this device (r4a-18):
-/// never a stranger, whatever its history. The web's `ownAddress` port —
-/// a multisig here, or a member of the one sending, is the web's alone
-/// until multisig lands on this shell.
+/// never a stranger, whatever its history. The web's `ownAddress` port.
 #[must_use]
 pub fn own_address(address: &str) -> bool {
     let wanted = address.trim();
@@ -746,8 +741,7 @@ pub fn own_address(address: &str) -> bool {
 }
 
 /// Who the recipient is (`resolve_identity`): the person's own names first
-/// (vis-24) — one of their accounts, or a contact they saved — local, no
-/// network, and told as theirs (`self`), never a service's; else the shared
+/// (vis-24) — one of their accounts — local, no network, and told as theirs (`self`), never a service's; else the shared
 /// waterfall (`identity::resolve`).
 fn send_identity(address: &str) -> Option<SendRecipientIdentity> {
     if let Some(name) = known_name(address) {
@@ -1076,10 +1070,9 @@ pub fn perform(operation: &SendOperation, ctx: &SendContext) -> SendAnswer {
             SendAnswer::Now(SendShellResult::PasskeyCancelAcknowledged)
         }
 
-        // Multisig accounts are web-only for now: the desktop never opens a
-        // send for one. Were a proposal ever asked of it, it says what is
-        // true — this app cannot propose one yet — never a mailbox that could
-        // not be read (`send.txErrorProposalNotSupported`, no retry).
+        // This wallet has no multisig accounts: a proposal is never asked
+        // of it. Were one ever asked, it says what is true — this app
+        // proposes none (`send.txErrorProposalNotSupported`, no retry).
         SendOperation::ProposeSafeTx { .. } => SendAnswer::Now(SendShellResult::ProposeFailed {
             cancelled: false,
             reason: Some(vela_core::app::send::SendProposeFailure::NotSupported),
@@ -1756,10 +1749,10 @@ mod tests {
     }
 
     /// r4a-18 / vis-24: one of the person's own accounts is theirs — never a
-    /// stranger — and named as they named it; a contact is named by the
-    /// person's own word, a resolved name never.
+    /// stranger — and named as they named it; anyone else is named by no
+    /// word of this device's.
     #[test]
-    fn an_own_account_or_a_named_contact_is_told_with_the_check() {
+    fn an_own_account_is_told_with_the_check() {
         crate::executor::storage::tests::with_temp_state("send-risk-own", || {
             let mine = account("usb", 1);
             let _ = storage::save_account(&mine);
@@ -1768,25 +1761,16 @@ mod tests {
             assert_eq!(own.known_name.as_deref(), Some("Wallet"));
             assert_eq!(own.first_time, Some(true), "a fact; the core withholds it");
 
-            let friend = format!("0x{}", "ef".repeat(20));
-            let resolved = format!("0x{}", "12".repeat(20));
-            let _ = storage::write_value(
-                storage::KEY_CONTACTS,
-                json!([
-                    { "address": friend.to_uppercase().replace("0X", "0x"), "name": " Ann " },
-                    { "address": resolved, "resolvedName": "bob.eth" },
-                ]),
-            );
-            let named = local_risk(None, &friend);
-            assert!(!named.own);
-            assert_eq!(named.known_name.as_deref(), Some("Ann"));
-            assert_eq!(local_risk(None, &resolved).known_name, None);
             assert_eq!(
-                send_identity(&friend)
+                send_identity(&mine.address)
                     .and_then(|found| found.source)
                     .as_deref(),
                 Some("self")
             );
+
+            let stranger = local_risk(None, &format!("0x{}", "ef".repeat(20)));
+            assert!(!stranger.own);
+            assert_eq!(stranger.known_name, None);
         });
     }
 

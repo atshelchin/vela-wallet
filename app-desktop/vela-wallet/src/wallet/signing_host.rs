@@ -12,15 +12,12 @@
 //! and the correlation rules it got wrong four times (spec 032 lesson 2, the
 //! fee session that must be ONE session) are not worth rediscovering.
 //!
-//! ## Who answers the dApp
+//! ## Who is answered
 //!
 //! `SendResponse` is `SignAnswer::Screen` in the executor because only this
-//! layer knows the transport a request arrived on. A site's answer does NOT
-//! go to the page from here: it is queued ([`SigningHost::take_answers`]) and
-//! the page hands it to the browser machine as `signing_answered`, which knows
-//! which document asked, whether it is still there, and which request waits
-//! in line behind this one (spec 070). The wallet's own requests ride
-//! [`WALLET_TRANSPORT`] and have no page to tell.
+//! layer knows the transport a request arrived on. The requests here are the
+//! wallet's own (the Ethereum backup): they ride [`WALLET_TRANSPORT`] and
+//! have no page to tell — the column closing is the whole acknowledgement.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -183,18 +180,13 @@ const CEREMONY_TICK_MS: u64 = 120;
 /// page to go to; the column closing is the whole acknowledgement.
 pub const WALLET_TRANSPORT: &str = "wallet";
 
-/// The transport of a request the in-app browser forwarded. One browser, one
-/// transport; the id must be stable for the life of the column, because it is
-/// what `TransportDropped` names when the page that asked goes away.
-pub const BROWSER_TRANSPORT: &str = "browser";
-
-/// One dApp request, as the shell received it.
+/// One request, as the shell received it — the wallet's own.
 pub struct IncomingRequest {
     pub id: String,
     pub method: String,
     /// Raw JSON-RPC params, verbatim and untrusted.
     pub params_json: String,
-    /// Read from the TRANSPORT, never from the page (`webview.rs`'s rule).
+    /// Read from the TRANSPORT, never from a page.
     pub origin: String,
     pub transport_id: String,
     /// The SITE's chain, as the browser machine keeps it per origin.
@@ -205,53 +197,13 @@ pub struct IncomingRequest {
     pub granted_address: Option<String>,
 }
 
-impl IncomingRequest {
-    /// A request the in-app browser forwarded, as the signing column opens
-    /// on it: the browser's transport, the SITE's chain, the account the
-    /// site was shown. The one mapping from the browser machine's hand-off
-    /// to this column (the page's `open_dapp_signing`), so a test that
-    /// drives the browser drives the column the same way.
-    #[must_use]
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    pub fn from_forwarded(forwarded: crate::executor::dapp_browser::Forwarded) -> Self {
-        Self {
-            id: forwarded.id,
-            method: forwarded.method,
-            params_json: forwarded.params_json,
-            origin: forwarded.origin,
-            transport_id: BROWSER_TRANSPORT.to_owned(),
-            // The SITE's chain, per origin, as the machine keeps it.
-            chain_id: forwarded.chain_id,
-            granted_address: Some(forwarded.granted_address),
-        }
-    }
-}
-
-/// A site's answer, for the browser machine to deliver.
-pub struct TransportAnswer {
-    pub id: String,
-    pub payload: vela_core::app::sign_request::SignResponsePayload,
-    /// Set when the answer IS a user-operation hash, so the page's later
-    /// receipt lookups for it can be translated by the core.
-    pub user_op_hash: Option<String>,
-}
-
 pub struct SigningHost {
-    /// The transport the request arrived on — [`WALLET_TRANSPORT`] is the
-    /// wallet asking itself, which is not a site and is not headed like one.
-    pub transport_id: String,
     /// The request this column is for — what a `cancel_signing` names.
     pub request_id: String,
-    /// The strip tab whose page asked (spec 082 RJ18: a column hidden by a
-    /// switch of section comes back with this tab's page). `None` for the
-    /// wallet's own requests; the page sets it as it opens the column.
-    pub tab: Option<String>,
     /// The request has been answered. The column may still be showing (a
     /// receipt, an error), but the request is over, so another may take the
     /// column's place.
     pub responded: bool,
-    /// Answers for a site, drained by the page.
-    answers: Vec<TransportAnswer>,
     /// The fee coin list, open in the sheet (the web's `feeOpen`).
     pub fee_open: bool,
     /// §39 (A1): the fee the sheet drew when its confirm began, held on the
@@ -364,59 +316,14 @@ pub struct SigningHost {
     /// held press, or the accessible path's second) — what a Retry of the
     /// same approval says again, never more than the person did.
     pressed_anyway: bool,
-    /// Submits running on a worker (the `Streaming` arm): counted from the
-    /// dispatch until the core has their result. A request whose page left
-    /// keeps its machines only while one runs (spec 082 RB2).
-    streaming: u32,
-    /// §31: this device's multisigs as last told to the signing machine
-    /// ([`device_multisigs`]) — told again only when the list changes.
-    multisigs_fed: Vec<String>,
-}
-
-/// Every multisig on this device (§31), as the signing machine is told it
-/// (`Event::MultisigsChanged`): the multisig accounts list — every one this
-/// device's Vela accounts are members of — in its own order. Read from the
-/// multisig machines, which boot with the wallet's session; none booted yet
-/// is an empty list, which costs nothing but speed (every Safe a request
-/// would act for is then read on chain), and the list is told again the
-/// moment the machines have it ([`SigningHost::follow_multisigs`]).
-#[must_use]
-pub fn device_multisigs(cx: &gpui::App) -> Vec<String> {
-    crate::multisig::host::booted(cx)
-        .map(|host| multisigs_of(&host.read(cx).machines().accounts_view))
-        .unwrap_or_default()
-}
-
-/// The multisig accounts list's addresses — [`device_multisigs`]'s mapping.
-#[must_use]
-pub fn multisigs_of(view: &vela_core::app::multisig_accounts::MultisigAccountsView) -> Vec<String> {
-    view.accounts
-        .iter()
-        .map(|row| row.account.address.clone())
-        .collect()
 }
 
 /// Whether a request's machines keep running, unseen, once its column goes
-/// (spec 079 FR-002, 082 RB2). Nothing is owed once the page has its answer.
-/// A page that LEFT is owed nothing either — but a submit still running for
-/// it may already have POSTed, and its `OpSubmitted` must reach the core so
-/// the operation is recorded and followed; once that run ends, nothing is
-/// left to do. Otherwise a request closed after its approval runs on until
-/// the page has its answer.
+/// (spec 079 FR-002). Nothing is owed once the request has its answer; a
+/// request closed after its approval runs on until it has.
 #[must_use]
-pub fn runs_unseen(
-    approved: bool,
-    responded: bool,
-    asker_gone: bool,
-    submit_running: bool,
-) -> bool {
-    if responded {
-        return false;
-    }
-    if asker_gone {
-        return submit_running;
-    }
-    approved
+pub fn runs_unseen(approved: bool, responded: bool) -> bool {
+    approved && !responded
 }
 
 impl SigningHost {
@@ -488,11 +395,8 @@ impl SigningHost {
         let (view, clear_view, guard_view) = (sign.view(), clear.view(), guard.view());
         let mut host = Self {
             sim: Simulation::default(),
-            transport_id: request.transport_id.clone(),
             request_id: request.id.clone(),
-            tab: None,
             responded: false,
-            answers: Vec::new(),
             fee_open: false,
             shown_fee: ShownFee::default(),
             origin: request.origin.clone(),
@@ -523,8 +427,6 @@ impl SigningHost {
             seen_submitted_ms: None,
             approved: false,
             pressed_anyway: false,
-            streaming: 0,
-            multisigs_fed: Vec::new(),
         };
         // The stored default speed (spec 069), read now and followed while
         // the sheet is up: the column sits beside Settings, which may change it.
@@ -543,13 +445,6 @@ impl SigningHost {
         let tracker = crate::resident::resident::<vela_core::app::tx_tracker::TxTracker>(cx);
         cx.observe(&tracker, |host, _, cx| host.forward_tracked(cx))
             .detach();
-        // §31: the device's multisig list, followed while the sheet is up —
-        // a multisig added (or the list first loaded) is told at once, and
-        // a request on the sheet that would act for it is refused.
-        if let Some(multisig) = crate::multisig::host::booted(cx) {
-            cx.observe(&multisig, |host, _, cx| host.follow_multisigs(cx))
-                .detach();
-        }
         // What is already in flight holds its account's nonce from the first
         // render: a transaction asked for meanwhile waits for it.
         host.forward_in_flight(cx);
@@ -598,12 +493,10 @@ impl SigningHost {
             .first()
             .map(|key| key.credential_id.clone())
             .unwrap_or_default();
-        self.multisigs_fed = device_multisigs(cx);
         let opening = opening_events(
             request,
             wallet,
             credential_id,
-            self.multisigs_fed.clone(),
             known_chain_ids(),
             now,
             plan,
@@ -1238,51 +1131,10 @@ impl SigningHost {
         speed_control::pick(self, tier, cx);
     }
 
-    /// The page that asked is gone (spec 082 RB2): a submit already running
-    /// stops before its ceremony, when the ceremony answers, or right before
-    /// the relay POST — whichever it reaches next.
-    pub fn asker_left(&self) {
-        self.ctx.asker_left();
-    }
-
-    /// Has the page that asked gone?
-    #[must_use]
-    pub fn asker_gone(&self) -> bool {
-        !self.ctx.still_asked()
-    }
-
-    /// Is a submit running for this request?
-    #[must_use]
-    pub fn submit_running(&self) -> bool {
-        self.streaming > 0
-    }
-
     /// [`runs_unseen`] for this request.
     #[must_use]
     pub fn owed_unseen(&self) -> bool {
-        runs_unseen(
-            self.approved,
-            self.responded,
-            self.asker_gone(),
-            self.submit_running(),
-        )
-    }
-
-    /// §31: the device's multisig list moved — told to the signing machine
-    /// when it is not the list it last heard.
-    fn follow_multisigs(&mut self, cx: &mut Context<Self>) {
-        let multisigs = device_multisigs(cx);
-        if multisigs == self.multisigs_fed {
-            return;
-        }
-        self.multisigs_fed.clone_from(&multisigs);
-        self.dispatch_sign(
-            SignEvent::MultisigsChanged {
-                addresses: multisigs,
-            },
-            cx,
-        );
-        cx.notify();
+        runs_unseen(self.approved, self.responded)
     }
 
     pub fn dispatch_sign(&mut self, event: SignEvent, cx: &mut Context<Self>) {
@@ -1358,7 +1210,6 @@ impl SigningHost {
                     .detach();
                 }
                 SignAnswer::Streaming(work) => {
-                    self.streaming += 1;
                     let (tx, mut rx) = futures::channel::mpsc::unbounded();
                     cx.spawn(async move |host, cx| {
                         let work = cx
@@ -1373,9 +1224,6 @@ impl SigningHost {
                         }
                         let result = work.await;
                         host.update(cx, |host, cx| {
-                            // Over before the core hears it, so the redraw
-                            // its answer causes sees nothing running.
-                            host.streaming = host.streaming.saturating_sub(1);
                             host.resolve_sign(id, result, cx);
                         })
                         .ok();
@@ -1521,43 +1369,9 @@ impl SigningHost {
         self.dispatch_sign(event, cx);
     }
 
-    /// What the page takes away, exactly once.
-    pub fn take_answers(&mut self) -> Vec<TransportAnswer> {
-        std::mem::take(&mut self.answers)
-    }
-
-    /// The answer is the user operation this sheet submitted — the hash the
-    /// tracker was handed, or the one the core is still waiting on. A
-    /// transaction hash or a signature is not, and is not claimed to be. A
-    /// batch answered `{ id }` (EIP-5792 2.0.0, spec 097 G) names its id.
-    fn user_op_hash_of(
-        &self,
-        payload: &vela_core::app::sign_request::SignResponsePayload,
-    ) -> Option<String> {
-        let result = payload.answered()?;
-        let submitted = [
-            self.handed_off.as_ref().map(|(_, hash)| hash.as_str()),
-            self.view.pending_op_hash.as_deref(),
-            self.view
-                .tracker_handoff
-                .as_ref()
-                .map(|handoff| handoff.user_op_hash.as_str()),
-        ];
-        submitted
-            .into_iter()
-            .flatten()
-            .any(|hash| hash.eq_ignore_ascii_case(result))
-            .then(|| result.to_owned())
-    }
-
-    /// The one screen-owned operation: answering the site.
+    /// The one screen-owned operation: the request answered.
     fn answer_transport(&mut self, id: u64, operation: &SignOperation, cx: &mut Context<Self>) {
-        if let SignOperation::SendResponse {
-            transport_id,
-            id: request_id,
-            payload,
-        } = operation
-        {
+        if let SignOperation::SendResponse { payload, .. } = operation {
             self.responded = true;
             // RJ4: a receipt wait still running for this request stops — the
             // page has its one answer.
@@ -1575,15 +1389,6 @@ impl SigningHost {
             });
             self.ending =
                 crate::signing::status::ending_of(&self.raw.0, payload, submitted.as_deref());
-            // The wallet's own requests (the Ethereum backup, spec 062) ride
-            // their own transport: there is no page to tell.
-            if transport_id != WALLET_TRANSPORT {
-                self.answers.push(TransportAnswer {
-                    id: request_id.clone(),
-                    payload: payload.clone(),
-                    user_op_hash: self.user_op_hash_of(payload),
-                });
-            }
         }
         // Answered either way: the core sequences record-then-respond off this
         // acknowledgement, and withholding it would strand the request.
@@ -1926,17 +1731,10 @@ impl Simulation {
 /// one goes out and its verdict will stand on this sheet ([`SimPlan`]), the
 /// machine hears `SimStarted` here, after the request and before anything is
 /// drawn, so no frame ever shows a confirm that is not waiting for it.
-///
-/// **The multisigs with the accounts** (§31): every multisig on this device
-/// ([`device_multisigs`]), so a site's request that would make this account
-/// act for one of them is refused at once — and any other Safe it would act
-/// for is read on chain before it can be signed.
-#[allow(clippy::too_many_arguments, reason = "one step, named parts")]
 pub(crate) fn opening_events(
     request: &IncomingRequest,
     wallet: &str,
     credential_id: String,
-    multisigs: Vec<String>,
     chain_ids: Vec<u32>,
     now_ms: f64,
     plan: SimPlan,
@@ -1950,9 +1748,6 @@ pub(crate) fn opening_events(
                 credential_id,
             }],
             active_index: 0,
-        },
-        SignEvent::MultisigsChanged {
-            addresses: multisigs,
         },
         arrival_of(request, now_ms),
     ];
@@ -2429,74 +2224,15 @@ mod tests {
     use super::*;
     use vela_core::app::fee_policy::{FeeFailure, FeePolicy};
 
-    /// Spec 079 FR-002 and 082 RB2: which requests keep their machines,
-    /// unseen, once their column goes. One closed after the approval keeps
-    /// them until the page has its answer. One whose page LEFT keeps them only
-    /// while its submit is still running — a POST that already went must
-    /// reach the core, so it is recorded and handed to the tracker, never
-    /// dropped with the column — and lets them go once that run ends.
+    /// Spec 079 FR-002: which requests keep their machines, unseen, once
+    /// their column goes. One closed after the approval keeps them until it
+    /// has its answer.
     #[test]
     fn a_request_runs_unseen_only_while_something_is_owed() {
-        // approved, responded, asker gone, submit running
-        assert!(
-            runs_unseen(true, false, false, false),
-            "FR-002: the answer is owed"
-        );
-        assert!(
-            !runs_unseen(true, true, false, true),
-            "answered: nothing owed"
-        );
-        assert!(!runs_unseen(false, false, false, false), "never approved");
-        assert!(
-            runs_unseen(true, false, true, true),
-            "the page left mid-submit: the op may be on its way"
-        );
-        assert!(
-            !runs_unseen(true, false, true, false),
-            "the page left and nothing runs: nothing to record, nobody to answer"
-        );
-    }
-
-    /// The wallet's own request is the only first-party one, and the core
-    /// hears so from the transport it rode — a site submitting the very same
-    /// registry call over the browser is still a site.
-    #[test]
-    fn only_the_wallets_own_transport_arrives_first_party() {
-        let wallet = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
-        let request = |transport: &str| IncomingRequest {
-            id: format!("{transport}-1"),
-            method: "eth_sendTransaction".to_owned(),
-            params_json: format!(
-                r#"[{{"from":"{wallet}","to":"{}","value":"0x0","data":"0xabcdef"}}]"#,
-                vela_core::registry_backup::REGISTRY
-            ),
-            origin: "https://getvela.app".to_owned(),
-            transport_id: transport.to_owned(),
-            chain_id: 1,
-            granted_address: None,
-        };
-        for (transport, own) in [(WALLET_TRANSPORT, true), (BROWSER_TRANSPORT, false)] {
-            let mut sign = CoreHost::<SignRequest>::new();
-            sign.dispatch(SignEvent::NetworksChanged { chain_ids: vec![1] });
-            sign.dispatch(SignEvent::AccountsChanged {
-                accounts: vec![SignAccountRef {
-                    address: wallet.to_owned(),
-                    credential_id: "cred0".to_owned(),
-                }],
-                active_index: 0,
-            });
-            let arrival = arrival_of(&request(transport), 1_000.0);
-            let SignEvent::RequestArrived { first_party, .. } = &arrival else {
-                unreachable!("an arrival is a RequestArrived")
-            };
-            assert_eq!(*first_party, own, "{transport}");
-            sign.dispatch(arrival);
-            assert_eq!(
-                sign.view().request.map(|request| request.first_party),
-                Some(own),
-                "{transport}: the sheet reads what the shell said"
-            );
-        }
+        // approved, responded
+        assert!(runs_unseen(true, false), "FR-002: the answer is owed");
+        assert!(!runs_unseen(true, true), "answered: nothing owed");
+        assert!(!runs_unseen(false, false), "never approved");
     }
 
     /// Spec 083 fee: the simulation's deltas reach the fee machine as what the
@@ -2770,7 +2506,7 @@ mod tests {
                 r#"[{"to":"0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83","data":"0xa9059cbb"}]"#
                     .to_owned(),
             origin: "http://127.0.0.1:8141".to_owned(),
-            transport_id: BROWSER_TRANSPORT.to_owned(),
+            transport_id: WALLET_TRANSPORT.to_owned(),
             dedicated_transport: true,
             per_request_chain: Some(100),
             dapp: None,
@@ -3087,7 +2823,7 @@ mod tests {
             method: "eth_sendTransaction".to_owned(),
             params_json: params,
             origin: "https://example.com".to_owned(),
-            transport_id: BROWSER_TRANSPORT.to_owned(),
+            transport_id: WALLET_TRANSPORT.to_owned(),
             chain_id: 1,
             granted_address: None,
         });
@@ -3560,7 +3296,7 @@ mod approve_tests {
             method: "personal_sign".to_owned(),
             params_json: format!(r#"["0x48656c6c6f","{wallet}"]"#),
             origin: "https://app.uniswap.org".to_owned(),
-            transport_id: BROWSER_TRANSPORT.to_owned(),
+            transport_id: WALLET_TRANSPORT.to_owned(),
             dedicated_transport: true,
             per_request_chain: Some(100),
             dapp: None,
@@ -4047,7 +3783,7 @@ mod sim_wait_tests {
                 method: method.to_owned(),
                 params_json: params_json.to_owned(),
                 origin: "https://app.uniswap.org".to_owned(),
-                transport_id: BROWSER_TRANSPORT.to_owned(),
+                transport_id: WALLET_TRANSPORT.to_owned(),
                 chain_id: 1,
                 granted_address: Some(ME.to_owned()),
             };
@@ -4059,7 +3795,6 @@ mod sim_wait_tests {
                 &request,
                 ME,
                 "cred0".to_owned(),
-                Vec::new(),
                 vec![1],
                 1_000.0,
                 plan,
@@ -4810,7 +4545,7 @@ mod sim_wait_tests {
             method: method.to_owned(),
             params_json: params.to_owned(),
             origin: "https://app.uniswap.org".to_owned(),
-            transport_id: BROWSER_TRANSPORT.to_owned(),
+            transport_id: WALLET_TRANSPORT.to_owned(),
             chain_id: 1,
             granted_address: Some(ME.to_owned()),
         };
@@ -4820,7 +4555,6 @@ mod sim_wait_tests {
                 .map(|event| match event {
                     SignEvent::NetworksChanged { .. } => "networks",
                     SignEvent::AccountsChanged { .. } => "accounts",
-                    SignEvent::MultisigsChanged { .. } => "multisigs",
                     SignEvent::RequestArrived { .. } => "arrived",
                     SignEvent::SimStarted { .. } => "sim_started",
                     _ => "other",
@@ -4834,7 +4568,6 @@ mod sim_wait_tests {
             &tx,
             ME,
             "cred0".to_owned(),
-            Vec::new(),
             vec![1],
             1.0,
             SimPlan::Awaited,
@@ -4842,13 +4575,7 @@ mod sim_wait_tests {
         );
         assert_eq!(
             kinds(&events),
-            [
-                "networks",
-                "accounts",
-                "multisigs",
-                "arrived",
-                "sim_started"
-            ]
+            ["networks", "accounts", "arrived", "sim_started"]
         );
         assert_eq!(sim.stage, SimStage::Out);
         // On the wire, as the core reads it.
@@ -4879,16 +4606,12 @@ mod sim_wait_tests {
             &tx,
             ME,
             "cred0".to_owned(),
-            Vec::new(),
             vec![1],
             1.0,
             SimPlan::Unseen,
             &mut unseen,
         );
-        assert_eq!(
-            kinds(&events),
-            ["networks", "accounts", "multisigs", "arrived"]
-        );
+        assert_eq!(kinds(&events), ["networks", "accounts", "arrived"]);
         assert_eq!(unseen.stage, SimStage::Out);
         assert!(unseen.land(a_send(), "rid-9").is_none());
         assert_eq!(
@@ -4907,7 +4630,6 @@ mod sim_wait_tests {
             &message,
             ME,
             "cred0".to_owned(),
-            Vec::new(),
             vec![1],
             1.0,
             sim_plan(
@@ -4916,23 +4638,19 @@ mod sim_wait_tests {
             ),
             &mut none,
         );
-        assert_eq!(
-            kinds(&events),
-            ["networks", "accounts", "multisigs", "arrived"]
-        );
+        assert_eq!(kinds(&events), ["networks", "accounts", "arrived"]);
         assert_eq!(none.stage, SimStage::NotAsked);
     }
 
     /// The timer is the request's, not a pipeline's and not the column's:
     /// the executor answers it the same whatever has become of the request
-    /// — the page gone, the column closing — and the core drops what is
+    /// — the column closing — and the core drops what is
     /// stale. A request refused while it waited leaves nothing held.
     #[test]
     fn the_deadline_is_answered_whatever_became_of_the_request() {
         let mut sheet = Sheet::open("eth_sendTransaction", &send_of(PEER), false);
         assert_eq!(sheet.timers.len(), 1);
         // The person closes the column while the verdict is out: a refusal.
-        sheet.ctx.asker_left();
         let closed = sheet.sign.dispatch(SignEvent::SwipeDismissed);
         let answered = closed
             .iter()
@@ -4981,662 +4699,6 @@ mod sim_wait_tests {
         ] {
             view.swipe_action = before;
             assert!(matches!(close_event(&view), SignEvent::SwipeDismissed));
-        }
-    }
-}
-
-/// §31 on this column's wiring: a site's request that would make the signing
-/// account act for a Safe it owns — a multisig on this device — is refused by
-/// the core's guard, worded in the parent Safe's sentence, never signed, and
-/// answered -32603 `parent_safe_blocked` when the person closes it.
-///
-/// [`Column`] is the column as `SigningHost` runs it, without a window: the
-/// request is told exactly what `begin` tells it ([`opening_events`], the
-/// device's multisig list beside the account), every operation the machine
-/// asks for goes to this shell's executor (`ReadSafeOwner` through the real
-/// pool — the chain is a loopback node), and the close is the column's own
-/// (`close_plan`, then [`close_event`]). The entry points drive it: the
-/// in-app browser's hand-off (`browser_host` tests) and these.
-#[cfg(test)]
-pub(crate) mod parent_safe_tests {
-    use super::*;
-    use crate::signing::SigningStrings;
-    use crate::signing::fixtures::Block;
-    use serde_json::Value;
-    use vela_core::app::parent_safe_guard::ParentReason;
-    use vela_core::app::sign_request::{SignErrorKind, SignResponsePayload};
-
-    /// The core's vector for the rule.
-    pub(crate) fn vector() -> Value {
-        serde_json::from_str(include_str!(
-            "../../../../rust/crates/vela-core/tests/vectors/rules/parent-safe-guard.json"
-        ))
-        .unwrap_or_else(|error| unreachable!("the vector: {error}"))
-    }
-
-    /// The vector's case `name`, whole.
-    pub(crate) fn case(name: &str) -> Value {
-        vector()["cases"]
-            .as_array()
-            .and_then(|cases| cases.iter().find(|case| case["name"] == name).cloned())
-            .unwrap_or_else(|| unreachable!("no case {name:?}"))
-    }
-
-    /// The takeover itself: `execTransaction(swapOwner)` on a multisig on the
-    /// list, signed "approved by msg.sender" (v = 1).
-    pub(crate) const TAKEOVER: &str =
-        "a: execTransaction(swapOwner) on a multisig on the list, v=1";
-
-    fn account_of(address: &str) -> Account {
-        Account {
-            id: "cred0".to_owned(),
-            name: "savings".to_owned(),
-            address: address.to_owned(),
-            public_key_hex: "04aa".to_owned(),
-            created_at_iso: String::new(),
-            keys: vec![vela_core::app::AccountKey {
-                credential_id: "cred0".to_owned(),
-                public_key_hex: "04aa".to_owned(),
-                name: String::new(),
-                transports: "internal".to_owned(),
-                signer_origin: None,
-            }],
-            sign_in_key: None,
-            signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
-            signing_venue: vela_core::signing_venue::SigningVenue::InVela,
-            identity: Default::default(),
-        }
-    }
-
-    /// The signing column for one request, as `SigningHost` runs it.
-    pub(crate) struct Column {
-        pub sign: CoreHost<SignRequest>,
-        ctx: SignContext,
-        /// Every operation the machine asked this shell for, in order.
-        pub asked: Vec<SignOperation>,
-        /// Every answer the site was sent, in order.
-        pub answers: Vec<SignResponsePayload>,
-    }
-
-    impl Column {
-        /// `SigningHost::begin`'s opening, for `request` signed by `wallet`,
-        /// with this device's multisigs `multisigs`.
-        pub(crate) fn open(
-            request: &IncomingRequest,
-            wallet: &str,
-            multisigs: Vec<String>,
-            chain_ids: Vec<u32>,
-        ) -> Self {
-            let calls = sign_executor::calls_of(&request.method, &request.params_json);
-            let plan = sim_plan(calls.as_deref(), false);
-            let mut sim = Simulation::default();
-            let opening = opening_events(
-                request,
-                wallet,
-                "cred0".to_owned(),
-                multisigs,
-                chain_ids,
-                1_000.0,
-                plan,
-                &mut sim,
-            );
-            let mut column = Self {
-                sign: CoreHost::<SignRequest>::new(),
-                ctx: SignContext::new(&account_of(wallet), CeremonyChannel::new().ceremony(0)),
-                asked: Vec::new(),
-                answers: Vec::new(),
-            };
-            for event in opening {
-                column.dispatch(event);
-            }
-            column
-        }
-
-        pub(crate) fn dispatch(&mut self, event: SignEvent) {
-            let pending = self.sign.dispatch(event);
-            self.pump(pending);
-        }
-
-        /// `SigningHost::pump_sign`, inline: the executor answers what it
-        /// answers (a blocking read is run here, on this thread), the
-        /// transport's answers are kept, a timer is left unanswered (the
-        /// clock is stopped), and nothing that would sign may be asked.
-        fn pump(&mut self, pending: Vec<Pending<SignOperation>>) {
-            for effect in pending {
-                self.asked.push(effect.operation.clone());
-                match sign_executor::perform(&effect.operation, &self.ctx) {
-                    SignAnswer::Now(result) => {
-                        let next = self.sign.resolve(effect.id, result);
-                        self.pump(next);
-                    }
-                    SignAnswer::Blocking(work) => {
-                        assert!(
-                            matches!(effect.operation, SignOperation::ReadSafeOwner { .. }),
-                            "only a read may run here: {:?}",
-                            effect.operation
-                        );
-                        let next = self.sign.resolve(effect.id, work());
-                        self.pump(next);
-                    }
-                    SignAnswer::After(..) => {}
-                    SignAnswer::Screen => {
-                        if let SignOperation::SendResponse { payload, .. } = &effect.operation {
-                            self.answers.push(payload.clone());
-                        }
-                        let next = self.sign.resolve(effect.id, SignShellResult::Responded);
-                        self.pump(next);
-                    }
-                    SignAnswer::Streaming(_) => {
-                        panic!("a refused request was submitted: {:?}", effect.operation)
-                    }
-                }
-            }
-        }
-
-        /// The column's ✕ (`SigningHost::close`): told now, as the core
-        /// reads the request's place.
-        pub(crate) fn close(&mut self) {
-            let view = self.sign.view();
-            let facts = close_facts_of(&view, crate::signing::status::Signature::NotYet, false);
-            assert_eq!(
-                crate::signing::status::close_plan(&facts),
-                crate::signing::status::ClosePlan::Now,
-                "a refused sheet closes at once"
-            );
-            self.dispatch(close_event(&view));
-        }
-
-        /// Nothing was signed or sent: no submit, no funding check, no
-        /// sponsorship was ever asked for.
-        pub(crate) fn nothing_signed(&self) -> bool {
-            !self.asked.iter().any(|op| {
-                matches!(
-                    op,
-                    SignOperation::SignAndSubmit { .. }
-                        | SignOperation::CheckBundlerFunding { .. }
-                        | SignOperation::AttemptSponsorship { .. }
-                        | SignOperation::PersistRecord { .. }
-                )
-            })
-        }
-
-        /// The ownership reads asked, `(chain, safe)`.
-        pub(crate) fn reads(&self) -> Vec<(u32, String)> {
-            self.asked
-                .iter()
-                .filter_map(|op| match op {
-                    SignOperation::ReadSafeOwner { chain_id, safe, .. } => {
-                        Some((*chain_id, safe.clone()))
-                    }
-                    _ => None,
-                })
-                .collect()
-        }
-
-        /// The refused sheet, as the page draws it (`status_blocks`), in
-        /// English: its title and its sentence.
-        pub(crate) fn said(&self) -> Vec<String> {
-            let s = SigningStrings::resolve(&crate::loc::Loc::for_language("en"));
-            crate::signing::live::status_blocks(&self.sign.view(), &s)
-                .into_iter()
-                .filter_map(|block| match block {
-                    Block::Intent { text, .. } | Block::Warning { text, .. } => {
-                        Some(text.to_string())
-                    }
-                    _ => None,
-                })
-                .collect()
-        }
-
-        /// Refused for `parent` (`reason`), said in its sentence, unsignable
-        /// however the confirm is pressed, nothing signed — and its close
-        /// answers the site -32603 `parent_safe_blocked`, once.
-        pub(crate) fn assert_refused(&mut self, parent: &str, reason: ParentReason) {
-            let view = self.sign.view();
-            let blocked = view
-                .blocked
-                .clone()
-                .unwrap_or_else(|| panic!("not refused: {:?}", view.error));
-            assert_eq!(blocked.parent.as_deref(), Some(parent));
-            assert_eq!(blocked.reason, Some(reason));
-            assert_eq!(
-                crate::signing::live::ColumnKind::of(&view),
-                crate::signing::live::ColumnKind::Refused,
-                "the refused column"
-            );
-            assert_eq!(
-                view.error.as_ref().map(|error| error.kind),
-                Some(SignErrorKind::ParentSafeBlocked)
-            );
-
-            // Its words: the parent Safe's sentence, under "Vela can't sign
-            // this" — never the self-call one ("your account").
-            let en = crate::loc::Loc::for_language("en");
-            let key = if reason == ParentReason::Unchecked {
-                "componentsUi.signing.parentSafeUnchecked"
-            } else {
-                "componentsUi.signing.parentSafeBlocked"
-            };
-            let short = crate::signing::live::short_address(parent);
-            let sentence = en
-                .t_texts(key, &[("function", &blocked.function), ("safe", &short)])
-                .to_string();
-            assert_eq!(
-                self.said(),
-                vec![
-                    en.t("componentsUi.signing.selfCallBlockedTitle")
-                        .to_string(),
-                    sentence.clone()
-                ]
-            );
-            assert!(
-                sentence.contains(&blocked.function) && sentence.contains(&short),
-                "{sentence}"
-            );
-
-            // The confirm is not there, and pressing it anyway does nothing.
-            self.dispatch(SignEvent::ApproveTapped {
-                opts: crate::signing::fixtures::admitted_opts(),
-            });
-            assert!(self.nothing_signed(), "{:?}", self.asked);
-            assert!(self.answers.is_empty(), "answered before it was read");
-
-            // Closed: the site hears the wallet's refusal, never the
-            // person's 4001.
-            self.close();
-            let [answer] = self.answers.as_slice() else {
-                panic!("one answer: {:?}", self.answers);
-            };
-            assert!(
-                matches!(
-                    answer,
-                    SignResponsePayload::Err {
-                        code: -32603,
-                        kind: SignErrorKind::ParentSafeBlocked,
-                        ..
-                    }
-                ),
-                "{answer:?}"
-            );
-            assert!(self.nothing_signed(), "{:?}", self.asked);
-        }
-    }
-
-    /// The vector's request as the browser hands it to the column.
-    pub(crate) fn request_of(case: &Value, chain_id: u32) -> IncomingRequest {
-        let input = &case["input"];
-        IncomingRequest::from_forwarded(crate::executor::dapp_browser::Forwarded {
-            tab: "t1".to_owned(),
-            id: "rid-31".to_owned(),
-            method: input["method"].as_str().unwrap_or_default().to_owned(),
-            params_json: input["params"].to_string(),
-            origin: "https://evil.example".to_owned(),
-            chain_id,
-            granted_address: input["signer"].as_str().unwrap_or_default().to_owned(),
-        })
-    }
-
-    /// §37 (review 1-11): a sign-in (EIP-4361) for another site than the one
-    /// asking is refused on arrival — under the sign-in's own title, in its
-    /// own sentence with the domain and the origin, never the self-call text
-    /// — nothing is signed, and its close answers -32603 `sign_in_refused`.
-    #[test]
-    fn a_sign_in_for_another_site_is_refused_in_its_own_words() {
-        const SIGNER: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
-        let message = format!(
-            "dapp.example wants you to sign in with your Ethereum account:\n{SIGNER}\n\nSign in.\n\nURI: https://dapp.example\nVersion: 1\nChain ID: 100\nNonce: 32891756\nIssued At: 2021-09-30T16:25:24Z"
-        );
-        let request = IncomingRequest::from_forwarded(crate::executor::dapp_browser::Forwarded {
-            tab: "t1".to_owned(),
-            id: "si-37".to_owned(),
-            method: "personal_sign".to_owned(),
-            params_json: serde_json::json!([message, SIGNER]).to_string(),
-            origin: "https://evil.example".to_owned(),
-            chain_id: 100,
-            granted_address: SIGNER.to_owned(),
-        });
-        let mut column = Column::open(&request, SIGNER, Vec::new(), vec![100]);
-        let view = column.sign.view();
-        let refusal = view
-            .blocked
-            .as_ref()
-            .and_then(|blocked| blocked.sign_in.clone())
-            .unwrap_or_else(|| panic!("not refused as a sign-in: {:?}", view.blocked));
-        assert_eq!(
-            crate::signing::live::ColumnKind::of(&view),
-            crate::signing::live::ColumnKind::Refused
-        );
-        assert_eq!(
-            view.error.as_ref().map(|error| error.kind),
-            Some(SignErrorKind::SignInRefused)
-        );
-        let en = crate::loc::Loc::for_language("en");
-        let vars: Vec<(&str, &str)> = refusal
-            .params
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .collect();
-        let sentence = en.t_texts(&refusal.key, &vars).to_string();
-        assert_eq!(
-            column.said(),
-            vec![
-                en.t("componentsUi.signing.signIn.refusedTitle").to_string(),
-                sentence.clone()
-            ]
-        );
-        assert!(
-            sentence.contains("dapp.example") && sentence.contains("evil.example"),
-            "{sentence}"
-        );
-        assert!(!sentence.contains("{{"), "{sentence}");
-
-        column.dispatch(SignEvent::ApproveTapped {
-            opts: crate::signing::fixtures::admitted_opts(),
-        });
-        assert!(column.nothing_signed(), "{:?}", column.asked);
-        column.close();
-        let [answer] = column.answers.as_slice() else {
-            panic!("one answer: {:?}", column.answers);
-        };
-        assert!(
-            matches!(
-                answer,
-                SignResponsePayload::Err {
-                    code: -32603,
-                    kind: SignErrorKind::SignInRefused,
-                    ..
-                }
-            ),
-            "{answer:?}"
-        );
-    }
-
-    /// The takeover, on a multisig this device has: refused at once — no
-    /// read, no confirm, nothing signed — and answered -32603.
-    #[test]
-    fn the_takeover_of_a_multisig_on_the_list_is_refused_at_once() {
-        let v = vector();
-        let case = case(TAKEOVER);
-        let (signer, parent) = (
-            v["signer"].as_str().unwrap_or_default(),
-            v["parent"].as_str().unwrap_or_default(),
-        );
-        let chain = u32::try_from(v["chainId"].as_u64().unwrap_or_default()).unwrap_or_default();
-        let mut column = Column::open(
-            &request_of(&case, chain),
-            signer,
-            vec![parent.to_owned()],
-            vec![chain],
-        );
-        assert!(
-            column.reads().is_empty(),
-            "a multisig on the list is not read"
-        );
-        column.assert_refused(parent, ParentReason::Member);
-    }
-
-    /// The list is told with the account, before the request: a multisig
-    /// the device has is never read on chain, and the event is in
-    /// `opening_events` between the accounts and the arrival.
-    #[test]
-    fn the_device_multisigs_are_told_with_the_account_before_the_request() {
-        let v = vector();
-        let parent = v["parent"].as_str().unwrap_or_default().to_owned();
-        let request = request_of(&case(TAKEOVER), 8453);
-        let mut sim = Simulation::default();
-        let events = opening_events(
-            &request,
-            v["signer"].as_str().unwrap_or_default(),
-            "cred0".to_owned(),
-            vec![parent.clone()],
-            vec![8453],
-            1.0,
-            SimPlan::None,
-            &mut sim,
-        );
-        let order: Vec<&str> = events
-            .iter()
-            .map(|event| match event {
-                SignEvent::NetworksChanged { .. } => "networks",
-                SignEvent::AccountsChanged { .. } => "accounts",
-                SignEvent::MultisigsChanged { addresses } => {
-                    assert_eq!(addresses, &vec![parent.clone()]);
-                    "multisigs"
-                }
-                SignEvent::RequestArrived { .. } => "arrived",
-                _ => "other",
-            })
-            .collect();
-        assert_eq!(order, ["networks", "accounts", "multisigs", "arrived"]);
-    }
-
-    /// A multisig the list gains while the request is on the sheet (the
-    /// list loading after the column opened): the request is refused then,
-    /// before anything could sign it.
-    #[test]
-    fn a_multisig_told_after_the_request_refuses_it_then() {
-        use crate::executor::pool::tests::{http, scripted_node, seed_pool};
-        use vela_core::app::rpc_pool::RpcSource;
-        const CHAIN: u32 = 424_331;
-        let v = vector();
-        let (signer, parent) = (
-            v["signer"].as_str().unwrap_or_default(),
-            v["parent"].as_str().unwrap_or_default(),
-        );
-        crate::executor::storage::tests::with_temp_state("sign-parent-late-list", || {
-            // Unknown at first: read on chain — and the node is slow to say.
-            let (slow, _) = scripted_node(
-                std::time::Duration::from_millis(10),
-                Some(http(
-                    "200 OK",
-                    r#"{"jsonrpc":"2.0","id":1,"result":"0x0000000000000000000000000000000000000000000000000000000000000000"}"#,
-                )),
-            );
-            seed_pool(CHAIN, &[(&slow, RpcSource::User)]);
-            let request = request_of(&case(TAKEOVER), CHAIN);
-            let mut column = Column {
-                sign: CoreHost::<SignRequest>::new(),
-                ctx: SignContext::new(&account_of(signer), CeremonyChannel::new().ceremony(0)),
-                asked: Vec::new(),
-                answers: Vec::new(),
-            };
-            let mut sim = Simulation::default();
-            let calls = sign_executor::calls_of(&request.method, &request.params_json);
-            let opening = opening_events(
-                &request,
-                signer,
-                "cred0".to_owned(),
-                Vec::new(),
-                vec![CHAIN],
-                1_000.0,
-                sim_plan(calls.as_deref(), false),
-                &mut sim,
-            );
-            // Told everything but the read's answer: the read is held.
-            let mut held = Vec::new();
-            for event in opening {
-                for effect in column.sign.dispatch(event) {
-                    column.asked.push(effect.operation.clone());
-                    if matches!(effect.operation, SignOperation::ReadSafeOwner { .. }) {
-                        held.push(effect);
-                    }
-                }
-            }
-            assert_eq!(column.reads(), vec![(CHAIN, parent.to_owned())]);
-            assert!(column.sign.view().blocked.is_none(), "read first");
-            // The list arrives: refused at once, the read still out.
-            column.dispatch(SignEvent::MultisigsChanged {
-                addresses: vec![parent.to_owned()],
-            });
-            // The read answering "not an owner" now changes nothing.
-            for effect in held {
-                if let SignAnswer::Blocking(work) =
-                    sign_executor::perform(&effect.operation, &column.ctx)
-                {
-                    let next = column.sign.resolve(effect.id, work());
-                    column.pump(next);
-                }
-            }
-            column.assert_refused(parent, ParentReason::Member);
-        });
-    }
-
-    /// A Safe this device does not have is read on chain first (`isOwner`
-    /// through the executor and this app's pool); while it is out the
-    /// confirm is shut, and "an owner" refuses.
-    #[test]
-    fn an_unknown_safe_is_read_and_an_owner_is_refused() {
-        use crate::executor::pool::tests::{chain_node, http, seed_pool};
-        use vela_core::app::rpc_pool::RpcSource;
-        const CHAIN: u32 = 424_332;
-        let v = vector();
-        let case = case("unknown Safe, isOwner true: refused");
-        let unknown = v["unknown"].as_str().unwrap_or_default();
-        crate::executor::storage::tests::with_temp_state("sign-parent-owner", || {
-            // R22: an honest network — two independent nodes of this
-            // chain say the same (a corroborated read).
-            let reply = || {
-                Some(http(
-                    "200 OK",
-                    r#"{"jsonrpc":"2.0","id":1,"result":"0x0000000000000000000000000000000000000000000000000000000000000001"}"#,
-                ))
-            };
-            let (owner, owner_log) = chain_node(CHAIN, reply());
-            let (witness, witness_log) = chain_node(CHAIN, reply());
-            seed_pool(
-                CHAIN,
-                &[(&owner, RpcSource::User), (&witness, RpcSource::Public)],
-            );
-            let mut column = Column::open(
-                &request_of(&case, CHAIN),
-                case["input"]["signer"].as_str().unwrap_or_default(),
-                vec![v["parent"].as_str().unwrap_or_default().to_owned()],
-                vec![CHAIN],
-            );
-            assert_eq!(column.reads(), vec![(CHAIN, unknown.to_owned())]);
-            // One `isOwner` asked of each node.
-            assert_eq!(owner_log.lock().map(|log| log.len()).unwrap_or(0), 1);
-            assert_eq!(witness_log.lock().map(|log| log.len()).unwrap_or(0), 1);
-            column.assert_refused(unknown, ParentReason::Owner);
-        });
-    }
-
-    /// The read nobody could make — the node hangs up — refuses: "couldn't
-    /// check", never signed.
-    #[test]
-    fn an_unknown_safe_nobody_could_read_is_refused_unchecked() {
-        use crate::executor::pool::tests::{scripted_node, seed_pool};
-        use vela_core::app::rpc_pool::RpcSource;
-        const CHAIN: u32 = 424_333;
-        let v = vector();
-        let case = case("isOwner unreadable (no node answered): refused, couldn't check");
-        let unknown = v["unknown"].as_str().unwrap_or_default();
-        crate::executor::storage::tests::with_temp_state("sign-parent-unreachable", || {
-            let (dead, _) = scripted_node(std::time::Duration::ZERO, None);
-            seed_pool(CHAIN, &[(&dead, RpcSource::User)]);
-            let mut column = Column::open(
-                &request_of(&case, CHAIN),
-                case["input"]["signer"].as_str().unwrap_or_default(),
-                Vec::new(),
-                vec![CHAIN],
-            );
-            assert_eq!(column.reads(), vec![(CHAIN, unknown.to_owned())]);
-            column.assert_refused(unknown, ParentReason::Unchecked);
-        });
-    }
-
-    /// The same read answered "not an owner": the request is the person's
-    /// to decide, as any other (the guard decides nothing more).
-    #[test]
-    fn an_unknown_safe_this_account_does_not_own_goes_on() {
-        use crate::executor::pool::tests::{chain_node, http, seed_pool};
-        use vela_core::app::rpc_pool::RpcSource;
-        const CHAIN: u32 = 424_334;
-        let case = case("unknown Safe, isOwner false: clear");
-        crate::executor::storage::tests::with_temp_state("sign-parent-not-owner", || {
-            // R22: "not an owner" stands only when two independent nodes
-            // say it — an honest network.
-            let reply = || {
-                Some(http(
-                    "200 OK",
-                    r#"{"jsonrpc":"2.0","id":1,"result":"0x0000000000000000000000000000000000000000000000000000000000000000"}"#,
-                ))
-            };
-            let (node, _) = chain_node(CHAIN, reply());
-            let (witness, _) = chain_node(CHAIN, reply());
-            seed_pool(
-                CHAIN,
-                &[(&node, RpcSource::User), (&witness, RpcSource::Public)],
-            );
-            let column = Column::open(
-                &request_of(&case, CHAIN),
-                case["input"]["signer"].as_str().unwrap_or_default(),
-                Vec::new(),
-                vec![CHAIN],
-            );
-            assert_eq!(column.reads().len(), 1);
-            let view = column.sign.view();
-            assert!(view.blocked.is_none(), "{:?}", view.blocked);
-            assert_ne!(
-                view.confirm_block,
-                Some(vela_core::app::sign_confirm::ConfirmBlock::Reading),
-                "the read is answered"
-            );
-            assert!(column.answers.is_empty());
-        });
-    }
-
-    /// R22 (SEC-PARENT-3): ONE node saying "not an owner" is not believed —
-    /// nobody independent confirmed it, so the request is refused "couldn't
-    /// check", never signed through as somebody else's Safe.
-    #[test]
-    fn one_node_saying_not_an_owner_is_refused_unchecked() {
-        use crate::executor::pool::tests::{chain_node, http, seed_pool};
-        use vela_core::app::rpc_pool::RpcSource;
-        const CHAIN: u32 = 424_335;
-        let case = case("unknown Safe, isOwner false: clear");
-        let unknown = vector()["unknown"].as_str().unwrap_or_default().to_owned();
-        crate::executor::storage::tests::with_temp_state("sign-parent-one-node", || {
-            let (node, _) = chain_node(
-                CHAIN,
-                Some(http(
-                    "200 OK",
-                    r#"{"jsonrpc":"2.0","id":1,"result":"0x0000000000000000000000000000000000000000000000000000000000000000"}"#,
-                )),
-            );
-            seed_pool(CHAIN, &[(&node, RpcSource::User)]);
-            let mut column = Column::open(
-                &request_of(&case, CHAIN),
-                case["input"]["signer"].as_str().unwrap_or_default(),
-                Vec::new(),
-                vec![CHAIN],
-            );
-            assert_eq!(column.reads().len(), 1);
-            column.assert_refused(&unknown, ParentReason::Unchecked);
-        });
-    }
-
-    /// The wording the sheet draws for each reason, in every language the
-    /// app ships: the parent sentence with the call and the Safe — the
-    /// catalog's own, never its key.
-    #[test]
-    fn the_parent_sentence_names_the_call_and_the_safe_in_every_language() {
-        for lang in crate::loc::LANGUAGES {
-            let loc = crate::loc::Loc::for_language(lang);
-            let s = SigningStrings::resolve(&loc);
-            for unchecked in [false, true] {
-                let text = crate::signing::live::parent_refusal_text(
-                    &s,
-                    "execTransaction",
-                    "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe",
-                    unchecked,
-                );
-                assert!(!text.contains("parentSafe"), "{lang}: {text}");
-                assert!(!text.contains("{{"), "{lang}: {text}");
-                assert!(text.contains("execTransaction"), "{lang}: {text}");
-                assert!(text.contains("0x5afe…5afe"), "{lang}: {text}");
-            }
-            assert_ne!(s.parent_blocked, s.parent_unchecked, "{lang}");
         }
     }
 }

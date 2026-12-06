@@ -215,18 +215,6 @@ fn balance_detail(currency: &CurrencyView) -> Vec<String> {
             .iter()
             .map(|row| row.line.to_string()),
     );
-    // The network picker's figure beside each network the wallet holds on:
-    // the network is listed either way, with or without its figure.
-    let per_network = crate::wallet::live::network_balances(&balance, "en", &money);
-    let mut networks: Vec<u32> = balance.tokens.iter().map(|token| token.chain_id).collect();
-    networks.sort_unstable();
-    networks.dedup();
-    out.extend(networks.iter().map(|chain_id| {
-        per_network
-            .get(chain_id)
-            .map(ToString::to_string)
-            .unwrap_or_default()
-    }));
     out
 }
 

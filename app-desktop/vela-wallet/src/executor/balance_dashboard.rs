@@ -395,10 +395,9 @@ impl Machine for BalanceDashboard {
         // The core resets its state and paints the hero from cache on this
         // event, so it is the boot: an address, or the empty string, which is
         // what "no account yet" looks like on the way from Welcome.
-        // Whose wallet: the multisig shown, else the session's account.
-        let address = crate::multisig::shown::address(cx);
+        let address = crate::session::view(cx).address;
         // perf-10: opened on a screen that draws no balance of its own
-        // (Settings, the address book), the account is NOTED — its cached
+        // (Settings), the account is NOTED — its cached
         // total read for the switcher and the privacy mask — and no network
         // is read until the home is shown ([`shown`]).
         let noted = NOTED_ONLY.load(Ordering::SeqCst) && !address.is_empty();
@@ -413,11 +412,9 @@ impl Machine for BalanceDashboard {
     /// front (home-1, home-3) — the web's `#restoreRows` after
     /// `account_changed`: the core lets them stand until each chain answers.
     fn boot_followups(cx: &App) -> Vec<Event> {
-        // r10-1: the networks each multisig here lives on, so the stamp
-        // speaks only for them (`Event::LivesOn`, kept per address).
-        let mut out = lives_on_known();
-        out.extend(restored_holdings(&crate::multisig::shown::address(cx)));
-        out
+        restored_holdings(&crate::session::view(cx).address)
+            .into_iter()
+            .collect()
     }
 
     fn perform(operation: &BalanceOperation) -> Answer<BalanceShellResult, Self::Event> {
@@ -722,67 +719,6 @@ pub fn dispatch(event: Event, cx: &mut App) {
     });
 }
 
-/// The networks each account here lives on, as last told (r10-1).
-static LIVES_ON: Mutex<Option<std::collections::BTreeMap<String, Vec<u32>>>> = Mutex::new(None);
-
-/// [`Event::LivesOn`] for every account whose networks are known — a
-/// multisig's, from its record (`chain_ids`).
-fn lives_on_known() -> Vec<Event> {
-    LIVES_ON
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .iter()
-        .flatten()
-        .map(|(address, chain_ids)| Event::LivesOn {
-            address: address.clone(),
-            chain_ids: chain_ids.clone(),
-        })
-        .collect()
-}
-
-/// Keep the networks `address` lives on; whether that changed what was kept.
-pub fn remember_lives_on(address: &str, chain_ids: Vec<u32>) -> bool {
-    let mut guard = LIVES_ON
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let map = guard.get_or_insert_with(Default::default);
-    let address = address.to_ascii_lowercase();
-    if map.get(&address) == Some(&chain_ids) {
-        return false;
-    }
-    map.insert(address, chain_ids);
-    true
-}
-
-/// The networks `address` lives on, as last told (a multisig's; none for a
-/// Vela account) — the incoming scan's `account_networks` (§9.4).
-#[must_use]
-pub fn lives_on_of(address: &str) -> Vec<u32> {
-    LIVES_ON
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_ref()
-        .and_then(|map| map.get(&address.to_ascii_lowercase()).cloned())
-        .unwrap_or_default()
-}
-
-/// r10-1 (docs/multisig-machines.md §9.3): `address` lives on `chain_ids` —
-/// a multisig's networks — so the hero's "Updated" moves only when they
-/// answered. Kept for the next boot, and told to the running machine when
-/// it changed. Never boots the balances: a machine not booted yet hears it
-/// with its boot.
-pub fn lives_on(address: &str, chain_ids: Vec<u32>, cx: &mut App) {
-    let address = address.to_ascii_lowercase();
-    if !remember_lives_on(&address, chain_ids.clone()) {
-        return;
-    }
-    if let Some(resident) = resident::existing::<BalanceDashboard>(cx) {
-        resident.update(cx, |resident, cx| {
-            resident.dispatch(Event::LivesOn { address, chain_ids }, cx);
-        });
-    }
-}
-
 /// The window opened on a screen that draws no balance of its own: the next
 /// boot only notes the account ([`Event::AccountNoted`], perf-10).
 static NOTED_ONLY: AtomicBool = AtomicBool::new(false);
@@ -790,7 +726,7 @@ static NOTED_ONLY: AtomicBool = AtomicBool::new(false);
 /// been told the home is shown yet.
 static BOOTED_NOTED: AtomicBool = AtomicBool::new(false);
 
-/// The window is opening on Settings or the address book, not the home:
+/// The window is opening on Settings, not the home:
 /// the balances note the account and read no network until it is shown.
 pub fn note_only() {
     NOTED_ONLY.store(true, Ordering::SeqCst);
@@ -805,7 +741,7 @@ pub fn shown(cx: &mut App) {
     if !BOOTED_NOTED.swap(false, Ordering::SeqCst) {
         return;
     }
-    let address = crate::multisig::shown::address(cx);
+    let address = crate::session::view(cx).address;
     if !address.is_empty() {
         dispatch(Event::AccountChanged { address }, cx);
     }
@@ -816,7 +752,7 @@ pub fn shown(cx: &mut App) {
 /// forces a read — then the rows this space last showed for it.
 pub fn space_switched(cx: &mut App) {
     dispatch(Event::SpaceChanged, cx);
-    let address = crate::multisig::shown::address(cx);
+    let address = crate::session::view(cx).address;
     if let Some(event) = restored_holdings(&address) {
         dispatch(event, cx);
     }

@@ -1,6 +1,6 @@
 //! Settings (spec 023): the desktop's second-level nav and its eight panels.
 //!
-//! Same split the contacts module uses — `fixtures` is the canonical data read
+//! Same split the wallet module uses — `fixtures` is the canonical data read
 //! off `design/settings/*.png`, `components` the reusable visuals — and the
 //! page state lives in `wallet::page`, which already owns the three-column
 //! shell this section slots into as a `Section::Settings` switch.
@@ -318,9 +318,6 @@ pub struct SettingsStrings {
     pub about_link_terms: SharedString,
     pub about_link_support: SharedString,
     pub about_footer: SharedString,
-    /// Spec 091: the hidden developer switch, its one line, and the notice
-    /// when seven taps on the version reveal it.
-    pub about_debug_mode: SharedString,
     /// R22: Settings → Security, and its one switch — "Refuse blind
     /// signing" (`settings.refuseBlind.*`).
     pub nav_security: SharedString,
@@ -329,8 +326,6 @@ pub struct SettingsStrings {
     /// R22: under "Only use my node" — what turning it on trusts
     /// (`settingsModals.network.onlyMineTrust`).
     pub only_mine_trust: SharedString,
-    pub about_debug_mode_body: SharedString,
-    pub about_debug_mode_revealed: SharedString,
     // rescue (DSR1)
     pub rpc_fix_title: SharedString,
     pub rpc_fix_warning: SharedString,
@@ -587,9 +582,6 @@ impl SettingsStrings {
             about_link_terms: s("about.linkTerms"),
             about_link_support: s("about.linkSupport"),
             about_footer: s("about.footer"),
-            about_debug_mode: s("about.debugMode"),
-            about_debug_mode_body: s("about.debugModeBody"),
-            about_debug_mode_revealed: s("about.debugModeRevealed"),
             rpc_fix_title: s("assets.rpcFixTitle"),
             rpc_fix_warning: s("assets.rpcFixWarning"),
             rpc_fix_label: s("assets.rpcFixLabel"),
@@ -657,19 +649,6 @@ mod tests {
         // The gallery's board says its three.
         let board = fixtures::accounts_summary(&SettingsStrings::resolve(&en), &en);
         assert!(board.starts_with("3 accounts · Total "), "{board}");
-    }
-
-    /// Spec 091: the debug-mode words resolve — never their own keys.
-    #[test]
-    fn the_debug_mode_words_resolve() {
-        let s = SettingsStrings::resolve(&crate::loc::Loc::from_env());
-        for (value, key) in [
-            (&s.about_debug_mode, "about.debugMode"),
-            (&s.about_debug_mode_body, "about.debugModeBody"),
-            (&s.about_debug_mode_revealed, "about.debugModeRevealed"),
-        ] {
-            assert!(!value.is_empty() && value.as_ref() != key, "{key}");
-        }
     }
 
     /// The words this cut newly reads.

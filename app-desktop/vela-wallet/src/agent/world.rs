@@ -11,7 +11,6 @@ use gpui::App;
 use serde_json::{Map, Value, json};
 use vela_core::app::activity_feed::ActivityFeed;
 use vela_core::app::balance_dashboard::BalanceDashboard;
-use vela_core::app::contacts::Contacts;
 use vela_core::app::display_currency::DisplayCurrency;
 use vela_core::app::fee_tier_pref::FeeTierPref;
 use vela_core::app::intent_rules::World;
@@ -45,13 +44,11 @@ pub fn views(cx: &mut App, operations: &[Operation], agent_enabled: bool) -> Val
     let mut world = Map::new();
     world.insert("session".into(), json!(session));
     if signed_in {
-        let contacts = resident::resident::<Contacts>(cx).read(cx).view();
         let balance = resident::resident::<BalanceDashboard>(cx).read(cx).view();
         let feed = resident::resident::<ActivityFeed>(cx).read(cx).view();
         let networks = resident::resident::<NetworkAdmin>(cx).read(cx).view();
         let currency = resident::resident::<DisplayCurrency>(cx).read(cx).view();
         let fee_tier = resident::resident::<FeeTierPref>(cx).read(cx).view();
-        world.insert("contacts".into(), json!(contacts));
         world.insert("balance".into(), json!(balance));
         world.insert("feed".into(), json!(feed));
         // The ledger has not read its stores yet: nothing to judge by.
@@ -60,17 +57,6 @@ pub fn views(cx: &mut App, operations: &[Operation], agent_enabled: bool) -> Val
         }
         world.insert("currency".into(), json!(currency));
         world.insert("fee_tier".into(), json!(fee_tier));
-    }
-    // Spec 107: Explore — the tabs, the lists, a dApp's request.
-    if signed_in && let Some(page) = super::page(cx).and_then(|page| page.upgrade()) {
-        let explore = resident::resident::<vela_core::app::explore_sites::ExploreSites>(cx)
-            .read(cx)
-            .view();
-        let history = resident::resident::<vela_core::app::browser_history::BrowserHistory>(cx)
-            .read(cx)
-            .view();
-        let facts = page.read(cx).agent_explore_facts(&explore, &history, cx);
-        world.insert("explore".into(), json!(facts));
     }
     world.insert("operations".into(), json!(operations));
     world.insert("preferences".into(), preferences());

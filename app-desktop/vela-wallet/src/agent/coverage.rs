@@ -34,13 +34,11 @@ use Place::{Intent, Later, Machine, None as NotOne, Step, View};
 
 /// The screens: what the person sees and clicks, and the hosts that drive a
 /// screen's own machines.
-const SCREENS: [&str; 12] = [
+const SCREENS: [&str; 10] = [
     "wallet",
     "flows",
     "settings",
     "signing",
-    "contacts",
-    "explore",
     "onboarding.rs",
     "onboarding_flow.rs",
     "hardware.rs",
@@ -62,17 +60,13 @@ const GPUI_EVENTS: [&str; 8] = [
 ];
 
 const FILE: &str = "a file the person picks or saves on this device";
-const DAPP: &str = "a dApp's own request, answered by the person to that dApp";
 const ONBOARD: &str = "signing in or creating a wallet: the passkey's own ceremony";
 const BOUNDARY: &str = "where this account signs is the signing boundary itself (spec 102)";
 const SWEEP: &str = "several tokens to one address (sweep)";
-const SIGN: &str = "answering a dApp's signing request";
+const SIGN: &str = "answering a signing request";
 /// Spec 105: which space a network the person added belongs to is their word
 /// on what has real value. An agent that could move a testnet into the
 /// mainnet space could make test coins read as money.
-/// AUDIT M1: a multisig made, added, imported or followed is the person's
-/// own word (its members, its rule, one passkey) — not offered to an agent yet.
-const MULTISIG: &str = "creating or adding a multisig: the person's own word and passkey";
 const SPACE_OF: &str = "which space a network belongs to is the person's word on what has value";
 
 /// The core events the screens send, by the name a screen spells them.
@@ -109,11 +103,6 @@ const EVENTS: &[(&str, Place)] = &[
         "ClearEvent::ResolveTypedData",
         Machine("decoding what is signed"),
     ),
-    ("ContactEvent::ExportRequested", NotOne(FILE)),
-    ("ContactEvent::ExportTaken", NotOne(FILE)),
-    ("ContactEvent::ImportAcknowledged", NotOne(FILE)),
-    ("ContactEvent::ImportFile", NotOne(FILE)),
-    ("ContactEvent::InspectRecipient", Step("show")),
     ("CreateEvent::AckToggled", Later(ONBOARD)),
     ("CreateEvent::AddKey", Later(ONBOARD)),
     ("CreateEvent::ConfirmKey", Later(ONBOARD)),
@@ -128,28 +117,6 @@ const EVENTS: &[(&str, Place)] = &[
     ("CreateEvent::SigningPageChosen", Later(ONBOARD)),
     ("CreateEvent::StartOver", Later(ONBOARD)),
     ("CreateEvent::Submit", Later(ONBOARD)),
-    ("DbrEvent::AddNetworkAnswered", NotOne(DAPP)),
-    ("DbrEvent::ConsentApproved", NotOne(DAPP)),
-    ("DbrEvent::ConsentRejected", Intent("reject_dapp_request")),
-    (
-        "DbrEvent::InspectorClosed",
-        View("a site's connection shown"),
-    ),
-    (
-        "DbrEvent::InspectorOpened",
-        View("a site's connection shown"),
-    ),
-    ("DbrEvent::LoadFinished", Machine("the page in the browser")),
-    ("DbrEvent::MultisigAnswered", NotOne(DAPP)),
-    (
-        "DbrEvent::NavigationStarted",
-        Machine("the page in the browser"),
-    ),
-    ("DbrEvent::RendererGone", Machine("the page in the browser")),
-    ("DbrEvent::RevokeAll", Step("clear_storage_item")),
-    ("DbrEvent::RevokeRequested", Intent("disconnect_site")),
-    ("DbrEvent::SigningAnswered", NotOne(DAPP)),
-    ("DbrEvent::SiteChainPicked", Intent("set_site_network")),
     ("FeeEvent::BalanceChangesMeasured", Machine("the fee quote")),
     ("FeeEvent::QuoteRequested", Machine("the fee quote")),
     ("FeeEvent::Requote", Machine("the fee quote")),
@@ -194,12 +161,6 @@ const EVENTS: &[(&str, Place)] = &[
     ("NetEvent::ChainSelected", Step("add_network")),
     ("NetEvent::CustomRpcEdited", Step("add_network")),
     ("NetEvent::CustomSpaceChanged", NotOne(SPACE_OF)),
-    ("NetEvent::DappAddApproved", NotOne(DAPP)),
-    ("NetEvent::DappAddApprovedUnverified", NotOne(DAPP)),
-    ("NetEvent::DappAddCancelled", NotOne(DAPP)),
-    ("NetEvent::DappAddDeclined", NotOne(DAPP)),
-    ("NetEvent::DappAddRequested", NotOne(DAPP)),
-    ("NetEvent::DappAddRetried", NotOne(DAPP)),
     ("NetEvent::EndpointBlurred", Intent("set_service_endpoint")),
     ("NetEvent::EndpointEdited", Step("set_service_endpoint")),
     ("NetEvent::EndpointsOpened", Step("set_service_endpoint")),
@@ -234,10 +195,6 @@ const EVENTS: &[(&str, Place)] = &[
     (
         "SendEvent::CloseBatchImport",
         View("the list importer shown; the list is the step"),
-    ),
-    (
-        "SendEvent::CloseContactPicker",
-        View("a picker; the recipient is the step"),
     ),
     (
         "SendEvent::CloseScanner",
@@ -289,14 +246,9 @@ const EVENTS: &[(&str, Place)] = &[
         View("the list importer shown; the list is the step"),
     ),
     (
-        "SendEvent::OpenContactPicker",
-        View("a picker; the recipient is the step"),
-    ),
-    (
         "SendEvent::OpenScanner",
         NotOne("the camera, which an agent has no use for"),
     ),
-    ("SendEvent::PickedAddress", Step("prepare_transfer")),
     ("SendEvent::ReceiptUpdate", Machine("the chain tracker")),
     (
         "SendEvent::RecipientsChanged",
@@ -342,10 +294,6 @@ const EVENTS: &[(&str, Place)] = &[
         View("the request's funding notice answered"),
     ),
     ("SignEvent::InFlightOps", Machine("the chain tracker")),
-    (
-        "SignEvent::MultisigsChanged",
-        Machine("the device's multisig list"),
-    ),
     ("SignEvent::NetworksChanged", Machine("the networks")),
     ("SignEvent::OpTracked", Machine("the chain tracker")),
     (
@@ -357,10 +305,6 @@ const EVENTS: &[(&str, Place)] = &[
     ("SignEvent::DismissTapped", Later(SIGN)),
     ("SignEvent::SwipeDismissed", Later(SIGN)),
     ("SigningPagesEvent::VersionTrusted", NotOne(BOUNDARY)),
-    (
-        "SitesEvent::SystemGroupHiddenSet",
-        View("which site groups the browser shows"),
-    ),
     ("SpeedEvent::Configure", Machine("the fee quote")),
     (
         "SpeedEvent::Pick",
@@ -418,60 +362,8 @@ const EVENTS: &[(&str, Place)] = &[
         "balance_dashboard::Event::UnreachableListOpened",
         View("a list shown"),
     ),
-    (
-        "browser_history::Event::ClearAll",
-        Intent("clear_recent_sites"),
-    ),
-    (
-        "browser_history::Event::DeleteOrigin",
-        Intent("forget_site"),
-    ),
-    (
-        "browser_history::Event::VisitRecorded",
-        Machine("a page visited"),
-    ),
-    (
-        "contacts::Event::HistoryChanged",
-        Machine("the send history read again"),
-    ),
     ("create_wallet::Event::SigningPageChosen", Later(ONBOARD)),
     ("create_wallet::Event::Start", Later(ONBOARD)),
-    (
-        "explore_sites::Event::FavoriteAdded",
-        Intent("set_site_favorite"),
-    ),
-    (
-        "explore_sites::Event::FavoriteRemoved",
-        Intent("set_site_favorite"),
-    ),
-    (
-        "explore_sites::Event::FavoriteRenamed",
-        Later("renaming a favorite site's tile"),
-    ),
-    (
-        "explore_sites::Event::PageLoaded",
-        Machine("the page in the browser"),
-    ),
-    ("explore_sites::Event::TabClosed", Intent("close_tab")),
-    ("explore_sites::Event::TabNavigated", Step("open_site")),
-    ("explore_sites::Event::TabOpened", Step("open_site")),
-    (
-        "explore_sites::Event::TabSelected",
-        Later("switching to another open tab; open_site reopens a site in front instead"),
-    ),
-    ("explore_sites::Event::TabsClosed", Intent("close_all_tabs")),
-    // Spec 107: the agent's own reject, on the sheets' own events.
-    (
-        "network_admin::Event::DappAddDeclined",
-        Intent("reject_dapp_request"),
-    ),
-    (
-        "sign_request::Event::RejectTapped",
-        Intent("reject_dapp_request"),
-    ),
-    // AUDIT M5: a site's request to a multisig, left or told — the site's.
-    ("ms_proposals::Event::DappLeave", NotOne(DAPP)),
-    ("ms_proposals::Event::DappSettled", NotOne(DAPP)),
     ("login::Event::RecoveryKnown", Later(ONBOARD)),
     ("login::Event::SignIn", Later(ONBOARD)),
     ("login::Event::Start", Later(ONBOARD)),
@@ -500,186 +392,12 @@ const EVENTS: &[(&str, Place)] = &[
         View("the request's own retry"),
     ),
     ("sign_request::Event::SwipeDismissed", Later(SIGN)),
-    (
-        "sign_request::Event::TransportDropped",
-        Machine("the dApp's connection"),
-    ),
-    // r10 follow-up: the site's request after a space switch moved it.
-    (
-        "sign_request::Event::SpaceNoted",
-        Machine("a dApp's request from a site the space switch moved"),
-    ),
     ("tx_tracker::Event::Submitted", Machine("the chain tracker")),
-    // AUDIT M1/M3: a multisig's own Settings (`multisig_settings.rs`) — its
-    // members, the change composed, its record. Proposing goes through the
-    // proposals machine's review and a member's passkey; no catalogued
-    // action asks it yet.
-    (
-        "ms_accounts::Event::CheckBackup",
-        View("whether the multisig's record is on Ethereum"),
-    ),
-    (
-        "ms_accounts::Event::CheckOn",
-        Machine("who can act for the multisig on a network, read from the chain"),
-    ),
-    (
-        "ms_accounts::Event::PlanRename",
-        View("where the multisig's shared name can be renamed"),
-    ),
-    (
-        "ms_accounts::Event::SaveToEthereum",
-        Later(MULTISIG_SETTINGS),
-    ),
-    ("ms_accounts::Event::ShareAgain", Later(MULTISIG_SETTINGS)),
-    ("ms_members::Event::Compose", Later(MULTISIG_SETTINGS)),
-    (
-        "ms_members::Event::Contacts",
-        Machine("the contacts book, for the member entry's suggestions"),
-    ),
-    ("ms_members::Event::Entry", Later(MULTISIG_SETTINGS)),
-    ("ms_members::Event::EntryKind", Later(MULTISIG_SETTINGS)),
-    ("ms_members::Event::EntryName", Later(MULTISIG_SETTINGS)),
-    ("ms_members::Event::Pick", Later(MULTISIG_SETTINGS)),
-    ("ms_members::Event::Proposing", Later(MULTISIG_SETTINGS)),
-    ("ms_members::Event::ReadEntry", Later(MULTISIG_SETTINGS)),
-    (
-        "ms_members::Event::Refresh",
-        Machine("each network's members, read again"),
-    ),
-    ("ms_members::Event::Step", Later(MULTISIG_SETTINGS)),
-    // AUDIT M1/M2/M4: the switcher's multisigs, the transaction's sheet,
-    // an outside owner's session. Signing ones (Approve, Execute, a Draft
-    // confirmed) go through the proposals machine's review and a member's
-    // passkey — never an intent's.
-    ("ms_accounts::Event::Activate", Later(MULTISIG_SHOWN)),
-    ("ms_accounts::Event::Remove", Later(MULTISIG_SHOWN)),
-    ("ms_accounts::Event::NewDraft", Later(MULTISIG_SHOWN)),
-    (
-        "ms_accounts::Event::InviteShared",
-        View("the invite was handed on"),
-    ),
-    ("multisig_accounts::Event::OpenLink", Later(MULTISIG_SHOWN)),
-    ("ms_proposals::Event::Approve", Later(MULTISIG_SIGNS)),
-    ("ms_proposals::Event::ApproveOutside", Later(MULTISIG_SIGNS)),
-    ("ms_proposals::Event::Execute", Later(MULTISIG_SIGNS)),
-    ("ms_proposals::Event::ApproveExecute", Later(MULTISIG_SIGNS)),
-    ("ms_proposals::Event::ProposeExecute", Later(MULTISIG_SIGNS)),
-    (
-        "ms_accounts::Event::SetFirstRun",
-        View("the home's first steps, set aside"),
-    ),
-    ("ms_proposals::Event::Draft", Later(MULTISIG_SIGNS)),
-    ("ms_proposals::Event::SendAgain", Later(MULTISIG_SIGNS)),
-    (
-        "ms_proposals::Event::CloseLinked",
-        View("a link's transaction let go"),
-    ),
-    (
-        "ms_proposals::Event::Preview",
-        Machine("the executor's look: fee and whether it runs"),
-    ),
-    (
-        "ms_proposals::Event::ReadSigners",
-        Machine("how the remaining approvals can come"),
-    ),
-    (
-        "ms_proposals::Event::Retry",
-        Machine("the multisig service asked again"),
-    ),
-    (
-        "ms_proposals::Event::Review",
-        Machine("the one review, gathered"),
-    ),
-    (
-        "ms_proposals::Event::ShowNonMembers",
-        View("proposals no member vouches for, shown or hidden"),
-    ),
-    (
-        "ms_proposals::Event::Timeline",
-        Machine("a transaction's history"),
-    ),
-    (
-        "ms_proposals::Event::Watch",
-        View("a transaction's sheet opened"),
-    ),
-    (
-        "ms_proposals::Event::Unwatch",
-        View("a transaction's sheet closed"),
-    ),
-    ("session::Event::AskAgain", Later(MULTISIG_SIGNS)),
-    // AUDIT M1: the multisig create and add sheets, and a link's stand.
-    ("ms_accounts::Event::Add", Later(MULTISIG)),
-    (
-        "ms_accounts::Event::Apply",
-        Machine("an invite's networks, kept with what it added"),
-    ),
-    (
-        "ms_accounts::Event::CheckNetworks",
-        Machine("which networks hold the Safe contracts"),
-    ),
-    (
-        "ms_accounts::Event::CloseLink",
-        View("a link's stand, drawn"),
-    ),
-    ("ms_accounts::Event::Create", Later(MULTISIG)),
-    ("ms_accounts::Event::DiscardDraft", Later(MULTISIG)),
-    (
-        "ms_accounts::Event::Draft",
-        Machine("the draft's address, as the form moves"),
-    ),
-    (
-        "ms_accounts::Event::DropLink",
-        View("a link's missing-network sheet closed"),
-    ),
-    ("ms_accounts::Event::Import", Later(MULTISIG)),
-    (
-        "ms_accounts::Event::KeepDraft",
-        Machine("the create form, kept as it moves"),
-    ),
-    ("ms_accounts::Event::KeepFound", Later(MULTISIG)),
-    (
-        "ms_accounts::Event::KeepInvited",
-        Machine("an invite's labels, kept with what it added"),
-    ),
-    (
-        "ms_accounts::Event::KeepLink",
-        Machine("an invite kept while its network is added"),
-    ),
-    ("ms_accounts::Event::OpenLink", Later(MULTISIG)),
-    ("ms_accounts::Event::ParseExport", NotOne(FILE)),
-    ("ms_accounts::Event::PickKind", Later(MULTISIG)),
-    (
-        "ms_accounts::Event::ReadKinds",
-        Machine("what the chain says of a member"),
-    ),
-    (
-        "ms_accounts::Event::ResolveEns",
-        Machine("an ENS name read on Ethereum"),
-    ),
-    // r15-2: Try again on a link's lookup that did not come back.
-    ("ms_accounts::Event::RetryLink", Later(MULTISIG)),
 ];
-
-/// Which account the wallet shows, among a person's multisigs.
-const MULTISIG_SHOWN: &str =
-    "showing, adding or removing a multisig, or opening its link: the person's own presses";
-
-/// A multisig transaction proposed, approved or executed.
-const MULTISIG_SIGNS: &str =
-    "proposing, approving or executing a multisig transaction: a member's passkey after its review";
-
-/// A multisig's own settings: changing its members or rule, renaming it,
-/// sharing or backing up its record.
-const MULTISIG_SETTINGS: &str =
-    "changing a multisig's members, its rule or its shared name: proposals its members approve";
 
 /// Direct calls into the session, the preferences, the storage and the
 /// residents' own functions.
 const CALLS: &[(&str, Place)] = &[
-    (
-        "activity_feed::contact_changed",
-        View("a contact's page shown"),
-    ),
     ("activity_feed::focus_tick", Step("refresh_balances")),
     // r10 follow-up: the person's moments, for the incoming check's cadence.
     ("activity_feed::refreshed", Step("refresh_balances")),
@@ -733,7 +451,6 @@ const CALLS: &[(&str, Place)] = &[
     ("format_prefs::time_word", Machine("a read")),
     ("preferences::boot", Machine("boot")),
     ("preferences::current", Machine("a read")),
-    ("preferences::debug_mode", Machine("a read")),
     (
         "preferences::load",
         Machine("the store read again after an erase"),
@@ -749,27 +466,11 @@ const CALLS: &[(&str, Place)] = &[
         "preferences::set_refuse_blind_signing",
         NotOne("the person's own safety switch (R22): no agent turns a protection off"),
     ),
-    (
-        "preferences::set_debug_mode",
-        NotOne("a developer's switch (spec 091), hidden in a release build"),
-    ),
     ("preferences::set_language", Intent("set_preference")),
     ("preferences::set_text_scale", Intent("set_preference")),
     ("preferences::set_theme", Intent("set_preference")),
     (
         "resident::forget::<ActivityFeed>",
-        Machine("a store cleared under its machine: it boots from disk again"),
-    ),
-    (
-        "resident::forget::<BrowserHistory>",
-        Machine("a store cleared under its machine: it boots from disk again"),
-    ),
-    (
-        "resident::forget::<Contacts>",
-        Machine("a store cleared under its machine: it boots from disk again"),
-    ),
-    (
-        "resident::forget::<ExploreSites>",
         Machine("a store cleared under its machine: it boots from disk again"),
     ),
     (
@@ -792,69 +493,9 @@ const CALLS: &[(&str, Place)] = &[
         "session::account_established",
         Machine("the account the pages were given"),
     ),
-    // Spec 107: the browser's own calls (webview, opener).
     (
         "opener::open",
         NotOne("a link opened in the system browser"),
-    ),
-    (
-        "opener::open_from_page",
-        NotOne("a page handed to the system browser"),
-    ),
-    ("webview::back", Intent("browse")),
-    ("webview::built", Machine("a read of the page's engine")),
-    ("webview::clear_browsing_data", Step("clear_storage_item")),
-    (
-        "webview::close",
-        View("the page's view placed, shown or hidden"),
-    ),
-    (
-        "webview::committed_url",
-        Machine("a read of the page's engine"),
-    ),
-    (
-        "webview::current_url",
-        Machine("a read of the page's engine"),
-    ),
-    (
-        "webview::cut_out",
-        View("the page's view placed, shown or hidden"),
-    ),
-    ("webview::deliver", Machine("the page in the browser")),
-    ("webview::engine", Machine("a read of the page's engine")),
-    (
-        "webview::engine_failure",
-        Machine("a read of the page's engine"),
-    ),
-    (
-        "webview::focus_parent",
-        View("the page's view placed, shown or hidden"),
-    ),
-    ("webview::forward", Intent("browse")),
-    (
-        "webview::hide",
-        View("the page's view placed, shown or hidden"),
-    ),
-    ("webview::is_live", Machine("a read of the page's engine")),
-    ("webview::live_tabs", Machine("a read of the page's engine")),
-    ("webview::navigate", Step("open_site")),
-    ("webview::on_leave_to", Machine("the page in the browser")),
-    ("webview::on_load_to", Machine("the page in the browser")),
-    ("webview::on_message_to", Machine("the page in the browser")),
-    ("webview::on_meta_to", Machine("the page in the browser")),
-    (
-        "webview::place",
-        View("the page's view placed, shown or hidden"),
-    ),
-    ("webview::reload", Intent("browse")),
-    ("webview::retry_engine", Step("browse")),
-    (
-        "webview::set_debug_mode",
-        NotOne("a developer's switch (spec 091), hidden in a release build"),
-    ),
-    (
-        "webview::show",
-        View("the page's view placed, shown or hidden"),
     ),
     ("session::accounts_unreadable", Machine("a read")),
     ("session::add_account", Later(ONBOARD)),
@@ -887,18 +528,12 @@ const PERSON: &[&str] = &[
     "clear_storage_item",
     "configure_agent",
     "delete_activity",
-    "delete_contact",
-    "delete_group",
     "erase_device",
     "refresh_balances",
     "remove_network",
     "remove_wallet",
     "reset_service_endpoints",
-    "save_contact",
-    "save_group",
     "set_balance_privacy",
-    "set_contact_groups",
-    "set_group_members",
     "set_network_space",
     "set_preference",
     "sign_out",
@@ -982,11 +617,9 @@ fn events(text: &str, found: &mut BTreeMap<String, String>, file: &str) {
     }
 }
 
-/// `session::switch_account(`, `resident::forget::<Contacts>(` …
+/// `session::switch_account(`, `resident::forget::<ActivityFeed>(` …
 fn calls(text: &str, found: &mut BTreeMap<String, String>, file: &str) {
-    const MODULES: [&str; 10] = [
-        // Spec 107: the browser's own calls — the gate saw none of them.
-        "webview",
+    const MODULES: [&str; 9] = [
         "opener",
         "session",
         "preferences",

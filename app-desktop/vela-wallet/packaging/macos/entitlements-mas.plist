@@ -13,11 +13,10 @@
                                 Keychain) for getvela.app — same claim as the
                                 Developer ID build (entitlements-signed.plist)
     network.client              every RPC, the relay, the index, the caBLE
-                                tunnel, the in-app browser (WKWebView's own
-                                processes are Apple's and carry their own)
+                                tunnel
     files.user-selected.read-write
-                                open/save panels: contacts import/export,
-                                batch import, the receive share card, a QR
+                                open/save panels: batch import, the
+                                receive share card, a QR
                                 image, feedback screenshots
     device.camera               the QR scanner's live preview
     device.bluetooth            a phone or tablet as the authenticator (caBLE
@@ -28,8 +27,7 @@
   Not here, on purpose: network.server (the app listens on nothing on macOS;
   the Trusted Signer answers through the velawallet:// URL scheme),
   downloads/pictures folder access (the panels grant per-file access),
-  JIT/unsigned-memory (no JIT in this process; WebKit's runs in Apple's
-  WebContent process), get-task-allow.
+  JIT/unsigned-memory (no JIT in this process), get-task-allow.
 -->
 <plist version="1.0">
 <dict>

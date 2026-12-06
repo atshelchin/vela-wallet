@@ -955,49 +955,6 @@ pub fn balance_detail(
     }
 }
 
-/// What the account holds on each network, in the display currency (spec 079
-/// FR-017, owner: "需要能看到这个网络上的余额吧") — the home screen's own
-/// figures, never fetched for the picker. A network gets no figure at all
-/// rather than a made-up zero when its balance is not known (it failed, or
-/// only rate-limited), and when nothing priced is held there. While balances
-/// are hidden every figure is the mask (`app::privacy`: the network picker is
-/// a masked surface, and a masked figure reads "••••" on every surface).
-#[must_use]
-pub fn network_balances(
-    view: &BalanceView,
-    locale: &str,
-    money: &Money,
-) -> std::collections::HashMap<u32, SharedString> {
-    let mut sums: std::collections::HashMap<u32, f64> = std::collections::HashMap::new();
-    for token in view.tokens.iter().filter(|token| {
-        !token.spam
-            && !view.failed_chain_ids.contains(&token.chain_id)
-            && !view.rate_limited_chain_ids.contains(&token.chain_id)
-    }) {
-        let Some(price) = token.price_usd else {
-            continue;
-        };
-        let usd = token.balance.parse::<f64>().unwrap_or(f64::NAN) * price;
-        if usd.is_finite() {
-            *sums.entry(token.chain_id).or_default() += usd;
-        }
-    }
-    sums.into_iter()
-        // Half a cent is the smallest figure a person reads as money.
-        .filter(|(_, usd)| *usd >= 0.005)
-        .filter_map(|(chain_id, usd)| {
-            let figure = if view.hidden {
-                crate::wallet::fixtures::MASK.to_owned()
-            } else {
-                // No figure at all while the display currency is not
-                // committed — as for a network whose balance is not known.
-                money.figure(usd, locale)?
-            };
-            Some((chain_id, SharedString::from(figure)))
-        })
-        .collect()
-}
-
 /// `$1,383.28` → `("$1,383", Some("28"))`.
 ///
 /// The hero draws the minor units smaller than the number — the design
@@ -1086,55 +1043,6 @@ mod tests {
         let comma = vela_core::l10n::number::NumberPreset::DotComma;
         assert_eq!(with_mark_of("1234.56".to_owned(), comma), "1234,56");
         assert_eq!(with_mark_of("0.0003".to_owned(), comma), "0,0003");
-    }
-
-    /// Spec 079: the picker's figure per network — the home screen's own
-    /// numbers, nothing where they are not known, nothing under the privacy
-    /// mask, never a zero.
-    #[test]
-    fn each_network_shows_what_the_account_holds_there() {
-        let token = |chain_id: u32, balance: &str, price: Option<f64>, spam: bool| BalanceToken {
-            chain_id,
-            symbol: "T".to_owned(),
-            name: "T".to_owned(),
-            balance: balance.to_owned(),
-            decimals: 18,
-            token_address: None,
-            price_usd: price,
-            spam,
-        };
-        let mut shown = view(Some(10.));
-        shown.tokens = vec![
-            token(1, "2", Some(3.), false),
-            token(1, "1", Some(1.5), false),
-            token(100, "0.001", Some(1.), false),
-            token(8453, "5", None, false),
-            token(10, "9", Some(1.), true),
-            token(42161, "4", Some(1.), false),
-            token(137, "4", Some(1.), false),
-        ];
-        shown.failed_chain_ids = vec![42161];
-        shown.rate_limited_chain_ids = vec![137];
-        let money = Money::usd();
-        let figures = network_balances(&shown, "en", money);
-        assert_eq!(
-            figures.get(&1),
-            Some(&SharedString::from(money.alone(7.5, "en")))
-        );
-        for chain_id in [100, 8453, 10, 42161, 137] {
-            assert!(
-                !figures.contains_key(&chain_id),
-                "chain {chain_id}: dust, unpriced, spam, failed and rate-limited have no figure"
-            );
-        }
-        shown.hidden = true;
-        let masked = network_balances(&shown, "en", money);
-        assert!(!masked.is_empty());
-        assert!(
-            masked
-                .values()
-                .all(|figure| figure.as_ref() == crate::wallet::fixtures::MASK)
-        );
     }
 
     /// A real `BalanceView` with the total substituted.
@@ -2046,55 +1954,6 @@ mod tests {
             s.status_failed.to_string()
         );
         assert_eq!(line(Vec::new()), "");
-    }
-
-    /// r13-7 (§17): a multisig's Activity over no rows says what its
-    /// history is (`ProposalsView.history`, the web's `multisigHistory`):
-    /// being read — skeletons, never "No activity yet"; not read — the
-    /// panel's line with Try again; read — the home as it is. Rows stay.
-    #[test]
-    fn a_multisigs_history_decides_its_empty_activity() {
-        use vela_core::app::multisig_proposals::HistoryStand;
-        let s = strings();
-        let empty = HomeActivity::Empty {
-            title: s.empty_activity_title.clone(),
-            caption: s.empty_activity_caption.clone(),
-        };
-        let history = |stand| MultisigHistory {
-            stand,
-            unread_text: "Couldn't read this multisig's history on Arc Testnet".into(),
-            retry_text: "Try again".into(),
-        };
-        assert_eq!(
-            with_multisig_history(empty.clone(), Some(&history(HistoryStand::Reading))),
-            HomeActivity::Loading
-        );
-        assert_eq!(
-            with_multisig_history(empty.clone(), Some(&history(HistoryStand::Unread))),
-            HomeActivity::Unread {
-                title: "Couldn't read this multisig's history on Arc Testnet".into(),
-                retry: "Try again".into(),
-            }
-        );
-        assert_eq!(
-            with_multisig_history(empty.clone(), Some(&history(HistoryStand::Read))),
-            empty
-        );
-        assert_eq!(with_multisig_history(empty.clone(), None), empty);
-        for stand in [HistoryStand::Reading, HistoryStand::Unread] {
-            assert_eq!(
-                with_multisig_history(HomeActivity::Rows, Some(&history(stand))),
-                HomeActivity::Rows
-            );
-        }
-        // §18 item 3: Activity says an unread history (with Try again) — so
-        // the waiting group does not say it again; over rows, or from the
-        // other space, it is not Activity's to say.
-        let unread = with_multisig_history(empty.clone(), Some(&history(HistoryStand::Unread)));
-        assert!(history_said_in_activity(&unread, false));
-        assert!(!history_said_in_activity(&unread, true));
-        assert!(!history_said_in_activity(&HomeActivity::Rows, false));
-        assert!(!history_said_in_activity(&empty, false));
     }
 
     /// Spec 082 RD10 / RG5 (T073): the home's Activity — rows, skeletons
@@ -5089,52 +4948,6 @@ pub enum HomeActivity {
     /// be read — said as that (round 16 leftover 5: the feed's own words,
     /// [`activity_unread_line`]), never "No activity yet".
     Unreachable { title: SharedString },
-    /// r13-7: a multisig's history that could not be read — said as that
-    /// (the panel's line), with Try again; never "No activity yet".
-    Unread {
-        title: SharedString,
-        retry: SharedString,
-    },
-}
-
-/// r13-7: where the shown multisig's history stands (the core's
-/// `ProposalsView.history`), with the words its Activity says when it could
-/// not be read.
-#[derive(Clone, Debug, PartialEq)]
-pub struct MultisigHistory {
-    pub stand: vela_core::app::multisig_proposals::HistoryStand,
-    pub unread_text: SharedString,
-    pub retry_text: SharedString,
-}
-
-/// r13-7 (the web's `withLiveWallet` `multisigHistory`): a multisig's
-/// Activity over no rows says what its history is — being read (skeletons,
-/// never "No activity yet"), or not read (the panel's line, with Try
-/// again). Read, rows, or no multisig: as it is.
-#[must_use]
-pub fn with_multisig_history(
-    state: HomeActivity,
-    history: Option<&MultisigHistory>,
-) -> HomeActivity {
-    use vela_core::app::multisig_proposals::HistoryStand;
-    match (state, history) {
-        (HomeActivity::Rows, _) => HomeActivity::Rows,
-        (_, Some(history)) if history.stand == HistoryStand::Reading => HomeActivity::Loading,
-        (_, Some(history)) if history.stand == HistoryStand::Unread => HomeActivity::Unread {
-            title: history.unread_text.clone(),
-            retry: history.retry_text.clone(),
-        },
-        (state, _) => state,
-    }
-}
-
-/// §18 item 3: Activity says the shown multisig's history could not be read
-/// — its empty state, with Try again ([`with_multisig_history`]) — unless
-/// the home claims nothing of this space (`elsewhere`). Then the waiting
-/// group does not say it again (`card_note`): one control per failure.
-#[must_use]
-pub fn history_said_in_activity(state: &HomeActivity, elsewhere: bool) -> bool {
-    !elsewhere && matches!(state, HomeActivity::Unread { .. })
 }
 
 /// r16-2 (the web's `feedFor`): the feed's rows are `shown`'s — the core

@@ -22,8 +22,6 @@ pub(crate) const RASTER_SCALE: u32 = 2;
 pub enum Icon {
     // nav (outline/solid pairs, fill style)
     NavWallet,
-    NavContacts,
-    NavExplore,
     NavSettings,
     // utility (stroke style)
     ArrowDownLeft,
@@ -43,14 +41,11 @@ pub enum Icon {
     Inbox,
     WalletOutline,
     // contacts (spec 018 contracts/icons.json, stroke style)
-    UserRoundPlus,
     UsersRound,
-    FolderPlus,
     Download,
     Upload,
     Pencil,
     Trash2,
-    Ellipsis,
     QrCode,
     Plus,
     /// Mobile back chevron. Part of the shared spec-018 glyph contract
@@ -95,9 +90,6 @@ pub enum Icon {
     #[allow(dead_code, reason = "cross-platform icon contract, phone-only glyphs")]
     Power,
     Lock,
-    /// Lucide `lock-open`: a page on plain http (spec 079, owner: a lock, and
-    /// only a lock, says whether the connection is https).
-    LockOpen,
     /// The group manager's shown eye on the phones — and, here, the report's
     /// "screenshots are public" line (078 round 3), as the web's.
     Eye,
@@ -122,20 +114,6 @@ fn body(icon: Icon, solid: bool) -> &'static str {
                 r##"<path fill="{c}" d="M18 3a1 1 0 0 1 1 1v3h1a1 1 0 0 1 1 1v3h-4a2 2 0 0 0 0 4h4v4a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13z"/>"##
             } else {
                 r##"<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>"##
-            }
-        }
-        Icon::NavContacts => {
-            if solid {
-                r##"<path fill="{c}" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2z"/><circle fill="{c}" cx="9" cy="7" r="4"/><path fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round" d="M16 3.128a4 4 0 0 1 0 7.744"/><path fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round" d="M22 21v-2a4 4 0 0 0-3-3.87"/>"##
-            } else {
-                r##"<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>"##
-            }
-        }
-        Icon::NavExplore => {
-            if solid {
-                r##"<path fill="{c}" fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM16.24 7.76l-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>"##
-            } else {
-                r##"<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>"##
             }
         }
         Icon::NavSettings => {
@@ -178,14 +156,8 @@ fn body(icon: Icon, solid: bool) -> &'static str {
             r##"<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>"##
         }
         // -- contacts glyphs (specs/018-contacts-ui/contracts/icons.json) ----
-        Icon::UserRoundPlus => {
-            r##"<path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M19 16v6"/><path d="M22 19h-6"/>"##
-        }
         Icon::UsersRound => {
             r##"<path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/>"##
-        }
-        Icon::FolderPlus => {
-            r##"<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>"##
         }
         Icon::Download => {
             r##"<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>"##
@@ -198,9 +170,6 @@ fn body(icon: Icon, solid: bool) -> &'static str {
         }
         Icon::Trash2 => {
             r##"<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"##
-        }
-        Icon::Ellipsis => {
-            r##"<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>"##
         }
         Icon::QrCode => {
             r##"<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>"##
@@ -259,9 +228,6 @@ fn body(icon: Icon, solid: bool) -> &'static str {
         Icon::Lock => {
             r##"<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>"##
         }
-        Icon::LockOpen => {
-            r##"<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>"##
-        }
         Icon::Eye => {
             r##"<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>"##
         }
@@ -281,10 +247,7 @@ fn body(icon: Icon, solid: bool) -> &'static str {
 }
 
 fn is_nav(icon: Icon) -> bool {
-    matches!(
-        icon,
-        Icon::NavWallet | Icon::NavContacts | Icon::NavExplore | Icon::NavSettings
-    )
+    matches!(icon, Icon::NavWallet | Icon::NavSettings)
 }
 
 /// The brand marks are filled shapes, not strokes.

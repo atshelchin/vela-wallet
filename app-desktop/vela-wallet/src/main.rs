@@ -8,7 +8,6 @@
 mod agent;
 mod app_menu;
 mod ceremony;
-mod contacts;
 mod core_host;
 mod ctap;
 mod dev_env;
@@ -18,7 +17,6 @@ mod dev_probe;
 mod dev_seed;
 mod diag;
 mod executor;
-mod explore;
 mod flows;
 mod gallery;
 mod hardware;
@@ -29,7 +27,6 @@ mod intro;
 mod intro_art;
 mod loc;
 mod marks;
-mod multisig;
 mod native_host;
 mod network_space;
 mod onboarding;
@@ -57,16 +54,6 @@ mod ui;
 // until the owner's key is compiled in (README "Updates").
 mod updater;
 mod wallet;
-#[cfg(not(target_os = "linux"))]
-mod webview;
-// Same name, no browser behind it: see the file's own header for why the Linux
-// build gets a module rather than a `cfg` in every caller.
-#[cfg(target_os = "linux")]
-#[path = "webview_absent.rs"]
-mod webview;
-// WebView2's own load, crash and certificate events, which wry drops (spec 083).
-#[cfg(target_os = "windows")]
-mod webview2_events;
 mod window_frame;
 mod window_state;
 
@@ -104,10 +91,6 @@ impl Root {
         // navigation.
         cx.observe_global::<session::SessionState>(|_, cx| cx.notify())
             .detach();
-        // A multisig shown (AUDIT M1): the wallet page is rebuilt for its
-        // address, as an account switch rebuilds it for another account.
-        cx.observe_global::<multisig::shown::Shown>(|_, cx| cx.notify())
-            .detach();
         Self {
             onboarding: None,
             wallet: None,
@@ -134,12 +117,9 @@ impl Render for Root {
                 // fresh machine rather than resuming a finished one.
                 self.wallet = None;
                 self.adding = false;
-                // The multisig machines are the signed-out person's too.
-                multisig::host::forget(cx);
-                // And so do the resident machines. Contacts, networks and the
-                // chosen currency belong to the ACCOUNT; a resident that
-                // outlived a sign-out would show the previous person's address
-                // book to the next one.
+                // The resident machines go too. Networks and the chosen
+                // currency belong to the ACCOUNT; a resident that outlived a
+                // sign-out would show the previous person's to the next one.
                 resident::drop_all(cx);
                 let page = self
                     .onboarding
@@ -164,23 +144,16 @@ impl Render for Root {
             SessionRoute::Wallet => {
                 self.onboarding = None;
                 let added = std::mem::take(&mut self.adding);
-                // The multisig machines, for the session (AUDIT M1–M6): the
-                // multisig they show is whose wallet this page is.
-                let _ = multisig::host::host(cx);
-                let shown = multisig::shown::current(cx);
-                let shown_address = shown
-                    .as_ref()
-                    .map_or_else(|| view.address.clone(), |s| s.address.clone());
                 // The active account changed under the page — one was added,
                 // or the switcher picked another. Everything the page and the
                 // resident machines hold was booted for the previous address
-                // (its name in the header, its hero, its address book), so
+                // (its name in the header, its hero, its activity), so
                 // they go, exactly as a sign-out drops them. A switch keeps
                 // the person where they were; a new account opens on its
                 // wallet.
                 let mut place = None;
                 if let Some((page, address)) = self.wallet.take() {
-                    if *address == shown_address {
+                    if *address == view.address {
                         self.wallet = Some((page, address));
                     } else {
                         if !added {
@@ -189,30 +162,14 @@ impl Render for Root {
                         resident::drop_all(cx);
                     }
                 }
-                let identity = match &shown {
-                    Some(shown) => Identity {
-                        name: shown
-                            .name
-                            .clone()
-                            .unwrap_or_else(|| {
-                                multisig::words::rule_chip(
-                                    &loc::Loc::from_env(),
-                                    shown.threshold,
-                                    shown.owners,
-                                )
-                            })
-                            .into(),
-                        address: shown.address.clone(),
-                    },
-                    None => Identity {
-                        name: view
-                            .accounts
-                            .get(view.active_index)
-                            .map_or_else(|| "".into(), |row| row.account.name.clone().into()),
-                        address: view.address.clone(),
-                    },
+                let identity = Identity {
+                    name: view
+                        .accounts
+                        .get(view.active_index)
+                        .map_or_else(|| "".into(), |row| row.account.name.clone().into()),
+                    address: view.address.clone(),
                 };
-                let address = shown_address;
+                let address = view.address.clone();
                 let (page, _) = self.wallet.get_or_insert_with(|| {
                     let page = cx.new(|cx| {
                         let mut page = WalletPage::signed_in(identity, window, cx);
@@ -237,8 +194,14 @@ impl Render for Root {
     }
 }
 
+/// The app's identity to the platform: the macOS bundle identifier
+/// (`packaging/macos/Info.plist.in`), Windows' AppUserModelID
+/// (`installer/VelaWallet.iss`), and the name Linux shows.
+const APP_ID: &str = "app.getvela.VelaWallet";
+const APP_NAME: &str = "Vela Wallet";
+
 /// Which root the window hosts.
-/// `VELA_PAGE=wallet|contacts|explore|settings|gallery`
+/// `VELA_PAGE=wallet|settings|gallery`
 /// (spec 015 research.md D4, extended by spec 018 research.md D1 and spec 023)
 /// — same env-pin family as `VELA_THEME`/`VELA_LANG`; the default remains the
 /// onboarding flow.
@@ -246,9 +209,6 @@ impl Render for Root {
 enum RootPage {
     Onboarding,
     Wallet,
-    Contacts,
-    /// Spec 022 — the browser, for review without clicking through the wallet.
-    Explore,
     Settings,
     Gallery,
 }
@@ -257,8 +217,6 @@ impl RootPage {
     fn from_env() -> Self {
         match dev_env::var!("VELA_PAGE").as_deref() {
             Some("wallet") => Self::Wallet,
-            Some("contacts") => Self::Contacts,
-            Some("explore") => Self::Explore,
             Some("settings") => Self::Settings,
             Some("gallery") => Self::Gallery,
             _ => Self::Onboarding,
@@ -308,12 +266,6 @@ fn open_main_window(cx: &mut App) {
         }),
         RootPage::Wallet => open_window_with(cx, |window, cx| {
             cx.new(|cx| WalletPage::new(false, window, cx))
-        }),
-        RootPage::Contacts => open_window_with(cx, |window, cx| {
-            cx.new(|cx| WalletPage::contacts(window, cx))
-        }),
-        RootPage::Explore => open_window_with(cx, |window, cx| {
-            cx.new(|cx| WalletPage::explore(window, cx))
         }),
         RootPage::Settings => open_window_with(cx, |window, cx| {
             cx.new(|cx| WalletPage::settings(window, cx))
@@ -443,19 +395,6 @@ fn main() {
             std::process::exit(2);
         }
         eprintln!("[vela-wallet] dev: signing page version from VELA_PAGE_LAUNCH");
-    }
-    // Windows: the in-app browser is a WebView2 CHILD window, and gpui's
-    // default renderer composes the whole window through DirectComposition
-    // with `CreateTargetForHwnd(hwnd, topmost = true)` — its visual sits ABOVE
-    // every child window, so pages loaded and were never seen (Explore "does
-    // not open pages" on Windows, while macOS's WKWebView, a subview over the
-    // layer, did). gpui's own fallback, a flip-model swap chain on the HWND,
-    // composes child windows over the content as Win32 always has. Set before
-    // the first window exists, and only if the person did not choose.
-    #[cfg(windows)]
-    if std::env::var_os("GPUI_DISABLE_DIRECT_COMPOSITION").is_none() {
-        // SAFETY: first thing in `main`, before any thread is spawned.
-        unsafe { std::env::set_var("GPUI_DISABLE_DIRECT_COMPOSITION", "1") };
     }
     // Spec 076: the Trusted Signer's answer comes back as a navigation to
     // `velawallet://sign-result`, because the published page carries
@@ -612,23 +551,11 @@ fn main() {
         // release key and updates itself — the first look at the feed, well
         // after the first frame.
         updater::prompt::boot(cx);
-        // M6: multisig notifications. The app's identity to the platform's
-        // notification center (Windows' AppUserModelID — before any window,
-        // and the installer's shortcuts carry the same; the name a Linux
-        // notification is from), a click's way to its transaction, and the
-        // permission asked if the person has them on.
-        cx.set_app_identity(
-            multisig::notify::deliver::APP_ID,
-            multisig::notify::deliver::APP_NAME,
-        );
-        cx.on_system_notification_response(|response, cx| {
-            multisig::notify::deliver::clicked(&response.tag, cx);
-        });
-        if multisig::notify::deliver::wanted() {
-            multisig::notify::deliver::prepare();
-        }
-        #[cfg(any(debug_assertions, feature = "dev-fixtures"))]
-        multisig::notify::deliver::sample_at_launch(cx);
+        // The app's identity to the platform: Windows' AppUserModelID
+        // (before any window — the installer's shortcuts carry the same, so a
+        // pinned shortcut and the running window are one taskbar button), the
+        // macOS bundle identifier and the name Linux shows.
+        cx.set_app_identity(APP_ID, APP_NAME);
         perf::mark("window_open_requested");
         open_main_window(cx);
         perf::mark("window_opened");

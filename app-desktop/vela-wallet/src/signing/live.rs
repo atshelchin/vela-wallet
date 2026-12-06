@@ -2612,7 +2612,7 @@ fn blind_tx_blocks(
 /// coin, so it is the recipient, not "interacting with". `leg` is the call's
 /// 1-based place in a batch, `None` for a lone call. The core's own
 /// `TxPlain` test: calldata empty or `0x`. Its one caller, the page's
-/// technical details, does not exist on Linux (no in-app browser).
+/// technical details, does not exist on Linux (no signing column).
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn tech_destination_label(data: &str, leg: Option<usize>, s: &SigningStrings) -> SharedString {
     let word = if matches!(data, "" | "0x") {
@@ -5002,7 +5002,7 @@ mod tests {
                 r#"[{"to":"0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83","data":"0xa9059cbb"}]"#
                     .to_owned(),
             origin: "https://app.example".to_owned(),
-            transport_id: crate::wallet::signing_host::BROWSER_TRANSPORT.to_owned(),
+            transport_id: crate::wallet::signing_host::WALLET_TRANSPORT.to_owned(),
             dedicated_transport: true,
             per_request_chain: Some(100),
             dapp: None,

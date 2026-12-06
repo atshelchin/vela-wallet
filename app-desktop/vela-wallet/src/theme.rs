@@ -140,8 +140,8 @@ impl Theme {
         self.dark
     }
 
-    /// A selected state's ink — the check beside a chosen network, account,
-    /// multisig or setting, and the chosen row's name: the neutral `fg.base`,
+    /// A selected state's ink — the check beside a chosen network, account
+    /// or setting, and the chosen row's name: the neutral `fg.base`,
     /// never the accent. The web's `.checked` / `.selected` and Android's
     /// checked tint; the accent is only the action that moves value (vis-6).
     #[must_use]
@@ -359,9 +359,6 @@ pub const WALLET_TOAST_TOP: f32 = 16.;
 // 1280×800 logical size (research.md D9 — named metrics only, no new colors).
 // ---------------------------------------------------------------------------
 
-/// Groups rail (column between sidebar and the contact list), DC1.
-pub const CONTACTS_RAIL_W: f32 = 216.;
-
 /// Spec 023 desktop SPEC: the settings second-level nav column, measured 216
 /// in DST1–DST8 — the contacts group rail's width. 240, the sidebar's, since
 /// the Community rows (2026-09-27): a brand mark, the handle, and a trailing
@@ -411,38 +408,16 @@ pub const SETTINGS_PANEL_W: f32 = 560.;
 /// centring parks the form in the middle of a wide window and opens a gap the
 /// size of the nav column beside it (founder-found, 2026-09-02).
 pub const SETTINGS_PANEL_PAD_X: f32 = 48.;
-/// Rail row height (全部联系人 / group rows / 新建分组).
-pub const CONTACTS_RAIL_ROW_H: f32 = 36.;
-/// The `分组` caption block between the 全部联系人 row and the group rows.
-pub const CONTACTS_RAIL_LABEL_H: f32 = 32.;
-/// Inset from the header hairline down to the first rail row / list section.
-pub const CONTACTS_BODY_PAD_TOP: f32 = 24.;
 /// Header/CTA control height shared by 添加联系人, 群发转账 and the ⋯ buttons.
 pub const CONTACTS_BUTTON_H: f32 = 40.;
 /// A settings dialog's buttons: the web's `Button` at `--size-control-lg`
 /// (078 T063) — Add Network, the chain setup tool, Save & Retry and the
 /// erase pair were drawn at the contacts page's 40.
 pub const DIALOG_BUTTON_H: f32 = 52.;
-/// Page-local search field in the contacts header (DC1: 780 → 1060).
-pub const CONTACTS_SEARCH_W: f32 = 280.;
-/// Dropdown/context menu card width and row height (M1/M2).
-pub const CONTACTS_MENU_W: f32 = 220.;
-pub const CONTACTS_MENU_ROW_H: f32 = 44.;
-/// The empty book's group (icon, title, caption, the CTA pair), DC3. The
-/// page centres it on the workspace only while the column beside the rail
-/// still holds it this wide.
-pub const CONTACTS_EMPTY_W: f32 = 360.;
-/// Contacts page header band (title + search + 添加联系人 + ⋯), DC1: the
-/// hairline under it sits at y = 92 in the mock.
-pub const CONTACTS_HEADER_H: f32 = 92.;
 /// Height of the gallery chip strip: 28 px chips, 8 px padding either side,
 /// and the 1 px hairline. Menus anchored in window coordinates offset by this
 /// whenever the gallery chrome is on screen.
 pub const GALLERY_BAR_H: f32 = 45.;
-/// Contact detail hero avatar (desktop third-column size — measured 48 in DC2).
-pub const CONTACTS_HERO_AVATAR: f32 = 48.;
-/// Contact row leading avatar (row size, same as the wallet rows).
-pub const CONTACTS_ROW_AVATAR: f32 = 30.;
 
 /// Contacts motion contract (spec 018 FR-011): named here so all four
 /// platforms share one set of values. The gpui build renders fixture states
@@ -980,10 +955,6 @@ mod tests {
             ("wallet/page.rs", include_str!("wallet/page.rs")),
             ("onboarding.rs", include_str!("onboarding.rs")),
             ("gallery.rs", include_str!("gallery.rs")),
-            (
-                "wallet/page/menu_float.rs",
-                include_str!("wallet/page/menu_float.rs"),
-            ),
         ] {
             let roots = source.matches(".font_family(theme::font_ui())").count();
             assert!(roots > 0, "{file} sets no UI face");

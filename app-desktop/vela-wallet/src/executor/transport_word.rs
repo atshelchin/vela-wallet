@@ -1,31 +1,16 @@
-//! Why a page did not load: one native HEAD, classified by the core
-//! (spec 079 US3, spec 082 RD4).
+//! A transport failure, named in a word — `dns`, `refused`, `timeout`,
+//! `tls`, `connect`, `proxy`, `other` — for a log line or a refusal that
+//! says what went wrong on the way out, never a URL.
 //!
-//! The load's rules — when to probe, what a probe's answer means, when to
-//! give up, when to try again — are the core's `browser_load::LoadWatch`
-//! (spec 082 moved them there with their tests). What stays here is the one
-//! thing the core cannot do: ask the network, over the wallet's own routes
-//! (`executor::proxy`), and name the failure with the probe's codes.
-//!
-//! A proxy that could not be used — not reached, timed out, or a PAC that
-//! could not run — is `probe_code::PROXY`, the panel's "your proxy isn't
-//! responding". A proxy that answered and refused the tunnel spoke for the
-//! host: that keeps the host's own code (refused / connect), as RD9 rules.
-
-use std::time::Duration;
+//! The classes are the core's probe codes (`browser_load::probe_code`), so a
+//! failure is named alike on every client. A proxy that could not be used —
+//! not reached, timed out, or a PAC that could not run — is `proxy`; a proxy
+//! that answered and refused the tunnel spoke for the host, which keeps the
+//! host's own class (refused / connect), as spec 082 RD9 rules.
 
 use vela_core::app::browser_load::probe_code;
 
 use crate::executor::proxy::ProxyFailure;
-
-/// What one probe said, and the route it took — for the log line.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProbeAnswer {
-    /// `Ok` — the site answered (any status); `Err` — a `probe_code`.
-    pub verdict: Result<(), i64>,
-    /// The proxy that failed, or `None`.
-    pub proxy: Option<ProxyFailure>,
-}
 
 /// The probe's code for a transport error (`browser_load::probe_code`).
 #[must_use]
@@ -98,48 +83,6 @@ fn io_code(io: &std::io::Error) -> i64 {
     }
 }
 
-/// Ask whether `url` answers at all: one HEAD over the app's own routes out,
-/// within `budget`. **Blocks** — run it off the frame. Any HTTP status is an
-/// answer: the site is up, whatever it thinks of a HEAD.
-pub fn probe(url: &str, budget: Duration) -> ProbeAnswer {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let target = url.to_owned();
-    let spawned = std::thread::Builder::new()
-        .name("vela-load-probe".to_owned())
-        .spawn(move || {
-            let answer = crate::executor::proxy::with_routes(&target, budget, |agent| {
-                agent.head(&target).call()
-            });
-            let _ = tx.send(match answer {
-                Ok(_) => ProbeAnswer {
-                    verdict: Ok(()),
-                    proxy: None,
-                },
-                Err(failure) => match failure.error {
-                    ureq::Error::StatusCode(_) => ProbeAnswer {
-                        verdict: Ok(()),
-                        proxy: None,
-                    },
-                    ref error => ProbeAnswer {
-                        verdict: Err(code_of(error, failure.proxy.as_ref())),
-                        proxy: failure.proxy.clone(),
-                    },
-                },
-            });
-        });
-    if spawned.is_err() {
-        return ProbeAnswer {
-            verdict: Err(0),
-            proxy: None,
-        };
-    }
-    // The whole walk of routes gets the one budget, not one each.
-    rx.recv_timeout(budget).unwrap_or(ProbeAnswer {
-        verdict: Err(probe_code::TIMEOUT),
-        proxy: None,
-    })
-}
-
 /// A probe verdict as a log word.
 #[must_use]
 pub fn verdict_word(verdict: Result<(), i64>) -> &'static str {
@@ -188,9 +131,8 @@ mod tests {
         assert_eq!(probe_code_of(&ureq::Error::RedirectFailed), 0);
     }
 
-    /// Spec 082 RJ10 (G45, L5): an expired certificate reaches the probe as an
-    /// I/O error wrapping rustls's own — and is the certificate class, which
-    /// the core words as such and never retries by itself.
+    /// Spec 082 RJ10 (G45, L5): an expired certificate arrives as an I/O
+    /// error wrapping rustls's own — and is the certificate class.
     #[test]
     fn an_expired_certificate_is_tls() {
         use std::io::{Error, ErrorKind};
@@ -211,22 +153,6 @@ mod tests {
             rustls::Error::DecryptError,
         ));
         assert_eq!(probe_code_of(&other), 0);
-        let failure = vela_core::app::browser_load::classify(
-            vela_core::app::browser_load::LoadPlatform::Probe,
-            probe_code_of(&expired),
-            None,
-            false,
-        )
-        .unwrap_or_else(|| unreachable!("a failure"));
-        assert_eq!(
-            failure.class,
-            vela_core::app::browser_load::LoadFailureClass::Certificate
-        );
-        assert!(
-            !failure.auto_retry,
-            "a certificate is never retried by itself"
-        );
-        assert_eq!(failure.reason_key, "explore.loadCertificate");
     }
 
     /// Spec 082 RD9: a proxy that could not be used is the proxy's failure;
@@ -260,34 +186,5 @@ mod tests {
             ),
             probe_code::REFUSED
         );
-        // And the core reads code 6 as the proxy class, with its words.
-        let failure = vela_core::app::browser_load::classify(
-            vela_core::app::browser_load::LoadPlatform::Probe,
-            probe_code::PROXY,
-            None,
-            false,
-        )
-        .unwrap_or_else(|| unreachable!("a failure"));
-        assert_eq!(
-            failure.class,
-            vela_core::app::browser_load::LoadFailureClass::Proxy
-        );
-        assert_eq!(failure.reason_key, "explore.loadProxy");
-    }
-
-    /// A real probe against this machine: a closed port is refused.
-    #[test]
-    fn the_probe_hears_a_refused_port() {
-        let closed = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .map(|addr| addr.port())
-            .unwrap_or(1);
-        // The listener is dropped: nothing listens there now.
-        let refused = probe(
-            &format!("http://127.0.0.1:{closed}/"),
-            Duration::from_millis(u64::from(vela_core::app::browser_load::PROBE_BUDGET_MS)),
-        );
-        assert_eq!(refused.verdict, Err(probe_code::REFUSED));
-        assert_eq!(verdict_word(refused.verdict), "refused");
     }
 }

@@ -1210,11 +1210,10 @@ pub fn net_refusal(compat: &NetCompatibility, loc: &crate::loc::Loc) -> Option<N
     })
 }
 
-/// `VELA_NET_REFUSAL=no_p256|missing_contracts` (developer builds): both
+/// `VELA_NET_REFUSAL=no_p256|missing_contracts` (developer builds): the
 /// places a network is added draw a chain refused for that reason
-/// (`fixtures::refused_wizard`, `fixtures::refused_dapp_add`). A real check
-/// cannot be made to end either way on demand — every built-in network has
-/// the verifier — and the two refusals have to be looked at side by side.
+/// (`fixtures::refused_wizard`). A real check cannot be made to end either
+/// way on demand — every built-in network has the verifier.
 /// The same env-pin family as `VELA_SETTINGS_STATE`.
 #[must_use]
 pub fn pinned_refusal() -> Option<vela_core::app::network_admin::NetBlocker> {

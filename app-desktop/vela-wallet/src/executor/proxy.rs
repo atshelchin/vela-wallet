@@ -53,7 +53,7 @@
 //! on the machine. [`dev_proxy`] (`VELA_DEV_PROXY=<host>:<port>`,
 //! `dev-fixtures` builds only) is then the one route of every request,
 //! loopback included — a fault the proxy injects must reach the app, not be
-//! routed around. The in-app browser takes the same proxy (`webview.rs`).
+//! routed around.
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;

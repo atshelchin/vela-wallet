@@ -356,17 +356,11 @@ fn sync_received(address: &str) -> (u32, Vec<u32>) {
 /// scanned, the windows and the backfill are the core's
 /// (`incoming_scan::scan_plan`, `token_trust`'s `ScanRequested`).
 fn scan_facts(address: &str) -> vela_core::app::incoming_scan::TrustScanFacts {
-    use vela_core::app::incoming_scan::{TrustAccountNetwork, TrustScanFacts};
+    use vela_core::app::incoming_scan::TrustScanFacts;
     TrustScanFacts {
         held_chain_ids: crate::executor::token_trust::held_of(address),
-        // A multisig's networks (its record's); a Vela account lives on none.
-        account_networks: crate::executor::balance_dashboard::lives_on_of(address)
-            .into_iter()
-            .map(|chain_id| TrustAccountNetwork {
-                chain_id,
-                deploy_block: None,
-            })
-            .collect(),
+        // A Vela account lives on no network of its own.
+        account_networks: Vec::new(),
         space_chain_ids: crate::network_space::space_chain_ids(),
         added_chain_ids: crate::executor::network_admin::read_store_custom_chain_ids(),
     }
@@ -627,8 +621,7 @@ impl Machine for ActivityFeed {
 
     fn boot_event(cx: &App) -> Event {
         Event::AccountSwitched {
-            // Whose activity: the multisig shown, else the session's.
-            address: crate::multisig::shown::address(cx),
+            address: crate::session::view(cx).address,
         }
     }
 
@@ -941,16 +934,6 @@ pub fn reconciled(resolved_count: u32, cx: &mut App) {
     });
 }
 
-/// Tell the feed whose contact page is open (spec 093) — `None` once it
-/// closes. The core then lists what passed between the account and that
-/// address (`FeedView::contact_rows`); the page draws those rows and filters
-/// nothing itself.
-pub fn contact_changed(address: Option<String>, cx: &mut App) {
-    resident::resident::<ActivityFeed>(cx).update(cx, |resident, cx| {
-        resident.dispatch(Event::ContactFilterChanged { address }, cx);
-    });
-}
-
 /// Tell the feed what the balance hero is doing about privacy.
 ///
 /// The core suppresses the toast while balances are hidden (invariant ④), and
@@ -968,35 +951,6 @@ pub fn privacy_changed(hidden: bool, cx: &mut App) {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    /// r9-17 (§9.4): the scan's facts are the account's — a multisig's
-    /// networks among them — and which networks are read is the core's plan:
-    /// a multisig holding nothing yet on Arc Testnet is scanned there.
-    #[test]
-    fn a_multisig_is_scanned_on_the_networks_it_lives_on() {
-        const ARC: u32 = 5_042_002;
-        const MS: &str = "0x07804b3012f5d87b1936401358941d99a881235a";
-        storage::tests::with_temp_state("feed-scan-facts", || {
-            crate::executor::balance_dashboard::remember_lives_on(MS, vec![ARC]);
-            let facts = scan_facts(MS);
-            assert_eq!(
-                facts
-                    .account_networks
-                    .iter()
-                    .map(|n| n.chain_id)
-                    .collect::<Vec<_>>(),
-                vec![ARC]
-            );
-            let plan = vela_core::app::incoming_scan::scan_plan(&facts);
-            assert!(plan.scan_chain_ids.contains(&ARC), "{plan:?}");
-            // A Vela account lives on none of its own.
-            assert!(
-                scan_facts("0x88cca0eedbf2c4426110bbfc998f048689266894")
-                    .account_networks
-                    .is_empty()
-            );
-        });
-    }
 
     /// The coverage a poll hands back is kept per account and read again.
     #[test]

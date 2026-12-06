@@ -34,7 +34,6 @@ pub mod approval_guard;
 pub mod balance_dashboard;
 pub mod balances;
 pub mod batch;
-pub mod browser_history;
 /// Spec 110: the browsers that can hold SignThis's extension, and opening it there.
 pub mod browsers;
 pub mod bug_report;
@@ -43,14 +42,11 @@ pub mod chain;
 pub mod chain_tokens;
 pub mod chainlink;
 pub mod clear_signing;
-pub mod contacts;
 pub mod custom_tokens;
-pub mod dapp_browser;
 pub mod device_storage;
 pub mod display_currency;
 /// Spec 110 I2, I3: signing in to Elume, and its explanation of a request.
 pub mod elume;
-pub mod explore_sites;
 pub mod fee;
 pub mod fee_signals;
 pub mod fee_tier_pref;
@@ -59,8 +55,6 @@ pub mod gpui_http;
 pub mod identity;
 /// Has a submitted operation landed, and how (083).
 pub mod landing;
-/// Spec 110 I4: the camera that films an AirKeys phone's code.
-pub mod lumen_camera;
 pub mod manage_tokens;
 pub mod native_link;
 pub mod native_manifest;
@@ -102,6 +96,8 @@ pub mod single_flight;
 pub mod storage;
 pub mod token_trust;
 pub mod tracker;
+/// A transport failure, named in a word (`dns`, `tls`, `proxy`, …).
+pub mod transport_word;
 pub mod trusted_signer;
 /// The Trusted Signer against the real page in a real browser — local only.
 #[cfg(test)]

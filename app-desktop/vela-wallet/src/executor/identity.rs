@@ -323,11 +323,7 @@ pub fn own_account_name(address: &str) -> Option<String> {
         .ok()?
         .into_iter()
         .find(|account| account.address.to_lowercase() == wanted)?;
-    // §9.1 (r9-12): this account's one name — the core's label (its
-    // published index name first), the same in Activity as on the header;
-    // the local name only while the machine has none.
-    crate::multisig::shown::label(&wanted)
-        .or_else(|| (!account.name.trim().is_empty()).then_some(account.name))
+    (!account.name.trim().is_empty()).then_some(account.name)
 }
 
 /// Is this a real address worth asking about?

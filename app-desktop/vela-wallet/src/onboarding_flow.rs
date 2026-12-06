@@ -1761,7 +1761,7 @@ mod tests {
             );
             failed.sync_error_key = Some(vela_core::service_defaults::REFUSED_KEY.to_owned());
             let hint = retry_hint(&loc, &failed);
-            crate::wallet::page::multisig::assert_test_builds_words(&loc, &hint);
+            crate::executor::production_guard::assert_test_builds_words(&loc, &hint);
             assert_ne!(hint, loc.t("onboarding.create.syncFailedHint"));
         }
     }

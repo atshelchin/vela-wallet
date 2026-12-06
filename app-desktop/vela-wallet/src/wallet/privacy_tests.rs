@@ -26,7 +26,6 @@ use serde_json::Value;
 
 use vela_core::app::activity_feed::{FeedRow, FeedView};
 use vela_core::app::balance_dashboard::BalanceView;
-use vela_core::app::contacts::ContactsView;
 
 use crate::flows::FlowStrings;
 use crate::flows::fixtures::{BreakdownRow, FactRow, TxDetail};
@@ -36,6 +35,11 @@ use crate::wallet::live::Money;
 
 const FIXTURE: &str =
     include_str!("../../../../rust/crates/vela-core/tests/fixtures/privacy-hidden.json");
+
+/// The fixture's surfaces this desktop does not draw (spec 111): a contact's
+/// activity — there is no address book — and the dApp browser's network
+/// picker — there is no browser.
+const NOT_ON_THIS_SHELL: [&str; 2] = ["contact_activity", "network_picker"];
 
 pub(super) fn fixture() -> Value {
     serde_json::from_str(FIXTURE).unwrap_or_else(|error| unreachable!("the fixture reads: {error}"))
@@ -52,28 +56,6 @@ pub(super) fn views(fixture: &Value, side: &str) -> (BalanceView, FeedView) {
 pub(super) fn strings() -> (WalletStrings, FlowStrings) {
     let loc = crate::loc::Loc::for_language("en");
     (WalletStrings::resolve(&loc), FlowStrings::resolve(&loc))
-}
-
-/// The one contact the feed's `contact_rows` are about (Bea).
-fn contacts() -> ContactsView {
-    let mut view = crate::core_host::CoreHost::<vela_core::app::contacts::Contacts>::new().view();
-    view.contacts = vec![
-        serde_json::from_value(serde_json::json!({
-            "address": "0xdddddddddddddddddddddddddddddddddddddddd",
-            "name": "Bea",
-            "resolved_name": null,
-            "resolved_source": null,
-            "kind": "unknown",
-            "favorite": false,
-            "note": null,
-            "tx_count": 1,
-            "last_used_ms": 1_699_913_600_000.0_f64,
-            "first_seen_ms": 1_699_913_600_000.0_f64,
-            "source": "manual",
-        }))
-        .unwrap_or_else(|error| unreachable!("a contact: {error}")),
-    ];
-    view
 }
 
 pub(super) fn activity_text(rows: &[ActivityRowModel]) -> Vec<String> {
@@ -215,12 +197,6 @@ fn masked_surfaces(balance: &BalanceView, feed: &FeedView) -> Vec<(&'static str,
     };
     out.push(("transfer_detail", details(false)));
     out.push(("dapp_detail", details(true)));
-    out.push((
-        "contact_activity",
-        crate::contacts::live::detail(&contacts(), 0, feed, &wallet, true, hidden)
-            .map(|detail| activity_text(&detail.activity))
-            .unwrap_or_default(),
-    ));
     let (total, rows) = crate::settings::live::switcher_figures(
         &balance.switcher,
         &[
@@ -257,13 +233,6 @@ fn masked_surfaces(balance: &BalanceView, feed: &FeedView) -> Vec<(&'static str,
             .map(|row| row.line.to_string()),
     );
     out.push(("balance_detail", balance_detail));
-    out.push((
-        "network_picker",
-        crate::wallet::live::network_balances(balance, "en", money)
-            .values()
-            .map(ToString::to_string)
-            .collect(),
-    ));
     out.push((
         "receipt_toast",
         crate::wallet::live::receipt_toast(feed, &wallet)
@@ -331,6 +300,9 @@ fn hidden_no_masked_surface_says_a_figure() {
     let named: Vec<&str> = surfaces.iter().map(|(name, _)| *name).collect();
     for surface in fixture["masked_surfaces"].as_array().into_iter().flatten() {
         let surface = surface.as_str().unwrap_or_default();
+        if NOT_ON_THIS_SHELL.contains(&surface) {
+            continue;
+        }
         assert!(named.contains(&surface), "{surface} is replayed");
     }
     for (surface, texts) in &surfaces {
@@ -355,10 +327,8 @@ fn hidden_no_masked_surface_says_a_figure() {
         "history",
         "transfer_detail",
         "dapp_detail",
-        "contact_activity",
         "account_switcher",
         "balance_detail",
-        "network_picker",
     ] {
         assert!(masked(surface), "{surface} draws the mask");
     }

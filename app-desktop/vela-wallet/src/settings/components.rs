@@ -1,6 +1,6 @@
 //! Settings visuals (spec 023): theme + resolved strings + fixture models in,
-//! elements out. Same contract `wallet::components` and `contacts::components`
-//! follow — no i18n keys, no page state, no window management.
+//! elements out. Same contract `wallet::components` follows — no i18n keys,
+//! no page state, no window management.
 //!
 //! The forty mocks in `design/settings/` are a small vocabulary re-dealt, and
 //! this is the vocabulary: a status pill, a callout, a nav row, a form row, a
@@ -21,6 +21,10 @@ use crate::ui::Accessible as _;
 use crate::wallet::components::icon_img;
 
 use super::fixtures::{Pill, StorageGroup, Tone};
+
+/// A network row's remove or move, as the row's press. `None` draws no
+/// control.
+pub type MenuAction = Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>;
 
 /// Leading glyph in a nav row / form control.
 const GLYPH_SM: f32 = 16.;
@@ -817,10 +821,10 @@ pub fn network_row(
     tag: Option<gpui::SharedString>,
     removable: bool,
     expanded: bool,
-    on_remove: Option<crate::contacts::components::MenuAction>,
+    on_remove: Option<MenuAction>,
     // Spec 105: a network the person added, to the other space — the
     // control's words and its press. `None` draws no control.
-    on_move: Option<(gpui::SharedString, crate::contacts::components::MenuAction)>,
+    on_move: Option<(gpui::SharedString, MenuAction)>,
 ) -> Stateful<Div> {
     // N-D1: the row is read as its name, what it says under it, and its badge.
     let row_words = crate::ui::a11y::sentence([

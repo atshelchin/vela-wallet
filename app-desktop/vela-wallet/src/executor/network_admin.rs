@@ -34,7 +34,6 @@ use gpui::App;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use vela_core::app::dapp_rpc::DappAddOutcome;
 use vela_core::app::network_admin::{
     DEFAULT_ETHEREUM_DATA_URL, Event, NetChainIndexEntry, NetCustomNetwork, NetHealthBody,
     NetNetworkConfig, NetOperation, NetProviderKeys, NetRawChainData, NetServiceEndpoints,
@@ -399,7 +398,7 @@ pub fn gather_network_use() -> NetUseEvidence {
     NetUseEvidence {
         balance_chain_ids: crate::executor::balance_dashboard::held_chain_ids(),
         activity_chain_ids: stored_chain_ids("vela.transactionHistory", "chainId"),
-        // Multisig accounts are the web's alone so far.
+        // This wallet has no multisig accounts.
         multisig_chain_ids: Vec::new(),
         chosen_chain_ids: stored_chain_ids("vela.customTokens", "chainId"),
         overrides: decode_list::<StoredConfig, NetNetworkConfig>(storage::KEY_NETWORK_CONFIG),
@@ -477,7 +476,8 @@ fn read_store() -> NetShellResult {
             passkey_index_url: endpoints.passkey_index_url,
             bundler_service_url: endpoints.bundler_service_url,
             fiat_rates_url: endpoints.fiat_rates_url,
-            // AUDIT M1: the multisig service, as the web stores it.
+            // The multisig service's endpoint, as a store from before keeps
+            // it: carried through, never shown or used here.
             genesis_service_url: endpoints.genesis_service_url,
         },
         provider_keys: NetProviderKeys {
@@ -485,9 +485,9 @@ fn read_store() -> NetShellResult {
             drpc: provider_keys.drpc,
             ankr: provider_keys.ankr,
         },
-        // AUDIT M1: this shell has multisig accounts: Settings → Service
-        // endpoints shows, probes and resets the multisig service.
-        multisig_service: true,
+        // This wallet has no multisig accounts: Settings → Service endpoints
+        // neither shows, probes nor resets the multisig service.
+        multisig_service: false,
         // Which Vela networks shown on the person's word they show — the
         // record settled above. None stored (a store that refused the write):
         // every one is shown.
@@ -849,41 +849,12 @@ impl Machine for NetworkAdmin {
                 crate::executor::relay::clear_cache(*chain_id, None);
                 Answer::Now(NetShellResult::BundlerCacheCleared)
             }
-            // Spec 100: a page's add-network request is over. The browser
-            // machine is the page's, so the outcome waits here until the page
-            // carries it there (`take_dapp_add_settled`) — on the notify this
-            // very answer causes.
-            NetOperation::DappAddSettled { tab, id, outcome } => {
-                if let Ok(mut settled) = DAPP_ADD_SETTLED.lock() {
-                    settled.push(DappAddSettle {
-                        tab: tab.clone(),
-                        id: id.clone(),
-                        outcome: outcome.clone(),
-                    });
-                }
-                Answer::Now(NetShellResult::Written)
-            }
+            // Spec 100: a page's add-network request is over. This wallet
+            // has no page to forward one (no built-in browser), so none ever
+            // opens; were one settled, there is nobody to tell.
+            NetOperation::DappAddSettled { .. } => Answer::Now(NetShellResult::Written),
         }
     }
-}
-
-/// One page's add-network request, ended by the sheet (spec 100) — for the
-/// browser machine's `add_network_answered`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DappAddSettle {
-    pub tab: String,
-    pub id: String,
-    pub outcome: DappAddOutcome,
-}
-
-static DAPP_ADD_SETTLED: std::sync::Mutex<Vec<DappAddSettle>> = std::sync::Mutex::new(Vec::new());
-
-/// Every ending not yet carried to the browser, oldest first.
-pub fn take_dapp_add_settled() -> Vec<DappAddSettle> {
-    DAPP_ADD_SETTLED
-        .lock()
-        .map(|mut settled| std::mem::take(&mut *settled))
-        .unwrap_or_default()
 }
 
 /// Write the five service endpoints, MERGING rather than replacing.

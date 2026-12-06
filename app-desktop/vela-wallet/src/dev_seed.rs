@@ -1,12 +1,11 @@
 //! F0.5 — developer launch inputs that point a profile at a local harness
-//! (the fork, the relay, the mailbox), the desktop twin of the web e2e
+//! (the fork, the relay), the desktop twin of the web e2e
 //! harness's `useHarness` (`app-web/vela-wallet/e2e/onchain/harness.ts`).
 //!
 //! | Variable | Shape | Written to |
 //! |---|---|---|
-//! | `VELA_SERVICE_ENDPOINTS` | JSON object, the stored camelCase names: `{"bundlerServiceURL": "http://127.0.0.1:9190", "genesisServiceURL": …, "passkeyIndexURL": …, "ethereumDataURL": …, "fiatRatesURL": …}` | `vela.serviceEndpoints`, merged field by field |
+//! | `VELA_SERVICE_ENDPOINTS` | JSON object, the stored camelCase names: `{"bundlerServiceURL": "http://127.0.0.1:9190", "passkeyIndexURL": …, "ethereumDataURL": …, "fiatRatesURL": …}` | `vela.serviceEndpoints`, merged field by field |
 //! | `VELA_RPC_OVERRIDES` | JSON object, chain id → RPC URL: `{"100": "http://127.0.0.1:9145"}` | `vela.networkConfig`, each chain's `rpcURL` (its other settings kept) |
-//! | `VELA_PEERCONNECT_RELAY` | a URL | `vela.peerconnectRelay` (the web's key; read once multisig lands here) |
 //!
 //! Each is read ONCE, at launch, before anything reads the store, and is
 //! written into the store as a person's own Settings would write it — so
@@ -26,16 +25,12 @@ use serde_json::{Map, Value};
 use crate::diag::vlog;
 use crate::executor::storage;
 
-/// Where the web keeps the PeerConnect relay (`vela.peerconnectRelay`).
-pub const PEERCONNECT_KEY: &str = "vela.peerconnectRelay";
-
-/// The stored endpoint names a seed may set — the five the ledger reads.
-const ENDPOINT_FIELDS: [&str; 5] = [
+/// The stored endpoint names a seed may set — the services this wallet uses.
+const ENDPOINT_FIELDS: [&str; 4] = [
     "ethereumDataURL",
     "passkeyIndexURL",
     "bundlerServiceURL",
     "fiatRatesURL",
-    "genesisServiceURL",
 ];
 
 /// Apply every launch input that is set. Never fails the launch: a seed that
@@ -57,14 +52,6 @@ pub fn apply() {
         match merge_rpc_overrides(stored, &seed) {
             Ok(value) => write(storage::KEY_NETWORK_CONFIG, value),
             Err(why) => vlog!("dev_seed", "VELA_RPC_OVERRIDES skipped: {why}"),
-        }
-    }
-    if let Some(relay) = crate::dev_env::var!("VELA_PEERCONNECT_RELAY") {
-        let relay = relay.trim();
-        if relay.is_empty() {
-            vlog!("dev_seed", "VELA_PEERCONNECT_RELAY skipped: empty");
-        } else {
-            write(PEERCONNECT_KEY, Value::String(relay.to_owned()));
         }
     }
 }
@@ -257,12 +244,12 @@ mod tests {
         let stored = json!({ "fiatRatesURL": "https://rates.example" });
         let merged = merge_endpoints(
             Some(stored),
-            r#"{"bundlerServiceURL":"http://127.0.0.1:9190","genesisServiceURL":" http://127.0.0.1:9187 "}"#,
+            r#"{"bundlerServiceURL":"http://127.0.0.1:9190","passkeyIndexURL":" http://127.0.0.1:9187 "}"#,
         )
         .unwrap_or_default();
         assert_eq!(merged["fiatRatesURL"], "https://rates.example");
         assert_eq!(merged["bundlerServiceURL"], "http://127.0.0.1:9190");
-        assert_eq!(merged["genesisServiceURL"], "http://127.0.0.1:9187");
+        assert_eq!(merged["passkeyIndexURL"], "http://127.0.0.1:9187");
         assert!(
             merge_endpoints(None, r#"{"bundler":"x"}"#).is_err(),
             "an unknown name"
@@ -304,19 +291,11 @@ mod tests {
                 merge_endpoints(None, r#"{"bundlerServiceURL":"http://127.0.0.1:9190"}"#)
                     .unwrap_or_default();
             write(storage::KEY_SERVICE_ENDPOINTS, endpoints);
-            write(
-                PEERCONNECT_KEY,
-                Value::String("ws://127.0.0.1:9192".to_owned()),
-            );
             let stored = storage::read_value(storage::KEY_SERVICE_ENDPOINTS)
                 .ok()
                 .flatten()
                 .unwrap_or_default();
             assert_eq!(stored["bundlerServiceURL"], "http://127.0.0.1:9190");
-            assert_eq!(
-                storage::read_value(PEERCONNECT_KEY).ok().flatten(),
-                Some(Value::String("ws://127.0.0.1:9192".to_owned()))
-            );
         });
     }
 }

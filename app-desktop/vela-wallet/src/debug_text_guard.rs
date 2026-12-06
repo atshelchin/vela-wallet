@@ -39,48 +39,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "developer probe: stderr only",
     ),
     (
-        "multisig/dev_script.rs",
-        "propose_send answered {end:?}",
-        "developer script's log_line",
-    ),
-    (
-        "multisig/dev_script.rs",
-        "propose answered {end:?}",
-        "developer script's log_line",
-    ),
-    (
-        "multisig/live.rs",
-        "format!(\"{failure:?}\")",
-        "ShellFailure::Unknown.message is diagnostics only: the core words it as unknown \
-         (\"Something went wrong, so nothing was sent\"), proven by \
-         an_execution_that_failed_is_said_in_the_cores_words_never_debug_text",
-    ),
-    (
         "ctap/cable.rs",
         "tunnel CLOSE {frame:?}",
         "the caBLE transport's log",
     ),
     ("ctap/cable.rs", "PSM={psm:?}", "the caBLE transport's log"),
-    (
-        "wallet/page/multisig.rs",
-        "page send: panel {:?}",
-        "the developer script's log (dev_script::note)",
-    ),
-    (
-        "wallet/page/multisig.rs",
-        "space_notes panel {:?}",
-        "the developer script's log (dev_script::note)",
-    ),
-    (
-        "wallet/page/multisig.rs",
-        "tabs {:?} selected {:?}",
-        "the developer script's log (dev_script::note)",
-    ),
-    (
-        "wallet/page/multisig.rs",
-        "elume_state signed_in",
-        "the developer script's log (dev_script::note)",
-    ),
     (
         "wallet/page.rs",
         "\"{:?}{:?}{:?}\"",
@@ -101,21 +64,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "ctap/usb.rs",
         "not a CTAP2 message: {error:?}",
         "UsbError::Encode's diagnostics, as above",
-    ),
-    (
-        "wallet/browser_host.rs",
-        "provider:{:?}",
-        "the status line's dedupe key (the first of the tuple); its words are loc.t",
-    ),
-    (
-        "wallet/browser_host.rs",
-        "{}:{}:{:?}",
-        "the status line's dedupe key; its words are loc.t(note.key) and the method",
-    ),
-    (
-        "wallet/browser_host.rs",
-        "format!(\"{:?}\", failure.class)",
-        "the class for the browser's vlog line only",
     ),
     ("executor/proxy.rs", "{route:?}|{}", "the agent cache's key"),
     (

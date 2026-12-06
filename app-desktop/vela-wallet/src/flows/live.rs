@@ -1,7 +1,7 @@
 //! The flow panels' display models, built from what the cores decided.
 //!
 //! The sibling of `flows/fixtures.rs`, never its replacement — the same split
-//! `wallet`, `settings` and `contacts` already have. A signed-in person gets
+//! `wallet` and `settings` already have. A signed-in person gets
 //! these; the gallery and an unsigned window get the mocks, because a mock is a
 //! picture of the design and this is somebody's money.
 //!
@@ -34,7 +34,6 @@ use vela_core::l10n::number::format_token_amount;
 use crate::flows::FlowStrings;
 use crate::wallet::fill;
 use vela_core::app::batch_import::{BatchFileFailure, BatchRateStatus, BatchUnit, BatchView};
-use vela_core::app::contacts::ContactsView;
 use vela_core::app::fee_policy::{FeeAssetView, FeeEstimateView, FeeTier, FeeView};
 use vela_core::app::fee_speed::{FeeSpeedView, offered};
 use vela_core::app::send::{
@@ -44,12 +43,12 @@ use vela_core::app::send::{
 };
 
 use crate::flows::fixtures::{
-    AddressCard, AssetsEmpty, AssetsPanel, BatchImport, BatchRow, BreakdownRow, ContactPick,
-    CtaState, DepositEntry as FlowDeposit, FactLead, FactRow, FeeRow, FeeSpeedModel,
-    FeeSpeedOption, FeeTokenPick, FeeTokenRow, FilterChip, HistoryGroup, HistoryPanel, NetworkRow,
-    NetworkSwitch, ReceiptStage, ReceiveGate, ReceiveList, ReceiveQr, RecipientCard, SendConfirm,
-    SendForm, SendNotice, SendPick, SendReceipt, StatusChip, StatusTone, SweepForm, SweepRow,
-    TokenMark, address_lines,
+    AddressCard, AssetsEmpty, AssetsPanel, BatchImport, BatchRow, BreakdownRow, CtaState,
+    DepositEntry as FlowDeposit, FactLead, FactRow, FeeRow, FeeSpeedModel, FeeSpeedOption,
+    FeeTokenPick, FeeTokenRow, FilterChip, HistoryGroup, HistoryPanel, NetworkRow, NetworkSwitch,
+    ReceiptStage, ReceiveGate, ReceiveList, ReceiveQr, RecipientCard, SendConfirm, SendForm,
+    SendNotice, SendPick, SendReceipt, StatusChip, StatusTone, SweepForm, SweepRow, TokenMark,
+    address_lines,
 };
 use crate::wallet::fixtures::{AssetRowModel, Fiat};
 
@@ -266,9 +265,7 @@ pub fn history_panel(
         _ if !ours => (true, None),
         HomeActivity::Rows | HomeActivity::Loading => (true, None),
         HomeActivity::Unreachable { title } => (false, Some(title.clone())),
-        HomeActivity::Empty { .. } | HomeActivity::Unread { .. } => {
-            (false, Some(s.history_empty_of(&view.history_empty_key)))
-        }
+        HomeActivity::Empty { .. } => (false, Some(s.history_empty_of(&view.history_empty_key))),
     };
     HistoryPanel {
         groups,
@@ -362,8 +359,8 @@ pub(crate) fn day_label(day_start_ms: f64, s: &FlowStrings) -> SharedString {
 }
 
 /// [`day_label`] with its two words given — for a surface that holds the
-/// wallet's strings rather than the flows' (a contact's rows say their day on
-/// their second line, `FeedLine::Day`). The same corpus words, the same rule.
+/// wallet's strings rather than the flows'. The same corpus words, the same
+/// rule.
 pub(crate) fn day_word(
     day_start_ms: f64,
     today: &SharedString,
@@ -2948,8 +2945,8 @@ mod treasury_tests {
 /// the whole list — so each of these is "the list, with one thing different".
 /// They are functions rather than closures inline in the page because the thing
 /// that would go wrong is invisible: a rebuild that dropped a row's `id` or its
-/// `name` would silently unname a payee and re-key a row the contact picker is
-/// aiming at, and nothing downstream would complain.
+/// `name` would silently unname a payee and re-key a row a scan is aiming at,
+/// and nothing downstream would complain.
 #[must_use]
 pub fn split_amount_edited(
     rows: &[SendRecipientDraft],
@@ -3123,11 +3120,11 @@ mod split_tests {
 
     /// One row changes; every other row survives byte for byte.
     ///
-    /// Ids and names are the part worth pinning. The contact picker aims at a
-    /// row BY ID (`picker_target`), and the payroll importer is where the names
-    /// come from — so a rebuild that regenerated ids would point the picker at
-    /// a row that no longer exists, and one that dropped names would quietly
-    /// turn "Alice" back into an address.
+    /// Ids and names are the part worth pinning. A scan aims at a row BY ID,
+    /// and the payroll importer is where the names come from — so a rebuild
+    /// that regenerated ids would point a scan at a row that no longer
+    /// exists, and one that dropped names would quietly turn "Alice" back
+    /// into an address.
     /// Spec 073: a split row's share and every other amount field run the
     /// core's rule. The cases read the same under every number preset (the
     /// preset is the machine's here), so none is set.
@@ -3772,33 +3769,6 @@ fn build_notice(
     ))
 }
 
-/// The groups' members as split rows, in the order `contact_pick` draws
-/// them — tapping a group ADDS everybody in it to the form, amounts blank,
-/// each under the name the PERSON gave them. The core assigns the row ids.
-///
-/// Only `name`, never `resolved_name` (spec 097 F, S2): a split row's name is
-/// the person's own word (the core calls it `own` and draws it untagged), and
-/// a resolved name is the registry's or a name service's — anyone's word for
-/// that address. Seeded as a row name, it would pass for the person's own.
-#[must_use]
-pub fn contact_group_members(view: &ContactsView) -> Vec<Vec<SendRecipientDraft>> {
-    view.groups
-        .iter()
-        .map(|group| {
-            group
-                .members
-                .iter()
-                .map(|member| SendRecipientDraft {
-                    id: String::new(),
-                    address: member.address.clone(),
-                    amount: String::new(),
-                    name: member.name.clone(),
-                })
-                .collect()
-        })
-        .collect()
-}
-
 /// What the core says about one split row, in the corpus's words.
 ///
 /// A repeat names the row it repeats (issue 203) — the first occurrence is
@@ -4017,11 +3987,7 @@ pub fn send_form(i: &SendInputs<'_>) -> SendForm {
             Vec::new()
         },
         recipient_actions: if split {
-            vec![
-                s.add_recipient.clone(),
-                s.from_contacts.clone(),
-                s.batch_import.clone(),
-            ]
+            vec![s.add_recipient.clone(), s.batch_import.clone()]
         } else {
             Vec::new()
         },
@@ -4063,7 +4029,6 @@ pub fn send_form(i: &SendInputs<'_>) -> SendForm {
             )
             .into()
         }),
-        pick_contacts: (!split).then(|| s.from_contacts.clone()),
         notice: send_notice(i, false),
         fee: send_fee_row(i),
         speed: send_speed(i),
@@ -4108,8 +4073,8 @@ fn tx_error_text(send: &SendView, s: &FlowStrings) -> Option<SharedString> {
                 |block| s.venue_blocks.say(block),
             )
         }
-        // A multisig's proposal: the desktop never makes one (multisig
-        // accounts are web-only), so these two are never set here.
+        // A multisig's proposal: this wallet has no multisig accounts and
+        // never makes one, so these two are never set here.
         vela_core::app::send::SendTxErrorKey::ProposalMailboxDown
         | vela_core::app::send::SendTxErrorKey::ProposalOffline => s.tx_error_generic.clone(),
         // …and were one asked of it, it says so (`ProposeSafeTx` answers
@@ -5248,55 +5213,6 @@ pub fn fee_token_contracts(fee: &FeeView) -> Vec<Option<String>> {
         .collect()
 }
 
-/// DSD2eL — the address book, as a picker. The rows are the core's book in
-/// its order; the group a person is filed under is the first that lists them.
-#[must_use]
-pub fn contact_pick(view: &ContactsView, s: &FlowStrings) -> ContactPick {
-    let group_of = |address: &str| {
-        view.groups
-            .iter()
-            .find(|group| {
-                group
-                    .members
-                    .iter()
-                    .any(|member| member.address.eq_ignore_ascii_case(address))
-            })
-            .map(|group| SharedString::from(group.name.clone()))
-    };
-    ContactPick {
-        search_placeholder: s.pick_contact_search.clone(),
-        groups_title: s.contacts_groups.clone(),
-        groups: view
-            .groups
-            .iter()
-            .map(|group| {
-                (
-                    SharedString::from(group.name.clone()),
-                    fill(&s.group_members, "count", &group.members.len().to_string()).into(),
-                    tint(100),
-                    tint(1),
-                )
-            })
-            .collect(),
-        contacts_title: s.contacts_title.clone(),
-        contacts: view
-            .contacts
-            .iter()
-            .map(|contact| crate::flows::fixtures::ContactEntry {
-                name: contact
-                    .name
-                    .clone()
-                    .or_else(|| contact.resolved_name.clone())
-                    .unwrap_or_else(|| shorten(&contact.address))
-                    .into(),
-                group: group_of(&contact.address),
-                address: shorten(&contact.address).into(),
-                address_full: contact.address.clone().into(),
-            })
-            .collect(),
-    }
-}
-
 /// The importer's list as the sheet had it: the rows that parsed and the
 /// lines the parser refused, in source order (both carry the same line
 /// numbering), so a refused line sits between its neighbours in the sheet —
@@ -5324,7 +5240,7 @@ fn batch_rows(view: &BatchView, symbol: &str, s: &FlowStrings) -> Vec<BatchRow> 
                     // them (078 T062) — the name ALONE hid which address it
                     // would pay.
                     name: row.name.clone().map(Into::into),
-                    address: crate::contacts::model::shorten(&row.address),
+                    address: crate::wallet::live::shorten_address(&row.address).into(),
                     seed: Some(row.address.clone().into()),
                     amount: amount.into(),
                     // A fiat sheet's figure exactly as the sheet wrote it, so
@@ -5598,13 +5514,10 @@ pub fn batch_merge(
 }
 
 /// Which panel the send journey is on. The core's `stage` decides the step;
-/// the two pickers are the core's flags; the fee sheet is the page's own.
+/// the batch import is the core's flag; the fee sheet is the page's own.
 #[must_use]
 pub fn send_panel(view: &SendView, fee_picker_open: bool) -> crate::flows::FlowPanel {
     use crate::flows::FlowPanel;
-    if view.show_contact_picker {
-        return FlowPanel::Dsd2e;
-    }
     if view.show_batch_import {
         return FlowPanel::Dsd2c;
     }
@@ -8983,130 +8896,6 @@ mod tests {
             ..ready
         };
         assert_eq!(batch_merge(&blocked, full - 2, false, &s), None);
-    }
-
-    /// A group pick carries each member's name — the one the person gave —
-    /// so the split rows say WHO, not just where.
-    ///
-    /// Spec 097 F: never the name the book RESOLVED ("bo.eth" below). A split
-    /// row's name is the person's own word — the core draws it untagged — and
-    /// a resolved name is the registry's or a name service's, anyone's word
-    /// for that address; seeded as a row name it passed for the person's own.
-    /// That member's row is the bare address now, which the confirm sets in
-    /// mono.
-    #[test]
-    fn a_group_pick_carries_each_members_name() {
-        use vela_core::app::contacts::{Contact, ContactGroupView, ContactKind, ContactSource};
-        let member = |address: &str, name: Option<&str>, resolved: Option<&str>| Contact {
-            address: address.to_owned(),
-            name: name.map(str::to_owned),
-            resolved_name: resolved.map(str::to_owned),
-            resolved_source: None,
-            kind: ContactKind::Eoa,
-            favorite: false,
-            note: None,
-            tx_count: 0,
-            last_used_ms: 0.0,
-            first_seen_ms: 0.0,
-            source: ContactSource::Manual,
-        };
-        let view = ContactsView {
-            save_failed: false,
-            loaded: true,
-            sections: Vec::new(),
-            contacts: Vec::new(),
-            groups: vec![ContactGroupView {
-                id: "grp_1".to_owned(),
-                name: "Payroll".to_owned(),
-                color: None,
-                members: vec![
-                    member("0xaa", Some("Ana"), Some("ana.eth")),
-                    member("0xbb", None, Some("bo.eth")),
-                    member("0xcc", None, None),
-                ],
-            }],
-            last_import: None,
-            import_failure: None,
-            import_failure_key: None,
-            export: None,
-            recipient: None,
-        };
-        let groups = contact_group_members(&view);
-        assert_eq!(groups.len(), 1);
-        let names: Vec<Option<&str>> = groups[0].iter().map(|r| r.name.as_deref()).collect();
-        assert_eq!(names, vec![Some("Ana"), None, None]);
-        assert!(
-            groups[0]
-                .iter()
-                .all(|r| r.amount.is_empty() && r.id.is_empty()),
-            "amounts are the person's to type, ids the core's to give"
-        );
-        assert_eq!(groups[0][2].address, "0xcc");
-    }
-
-    /// Issue 467: every row of the picker carries the WHOLE address of the
-    /// contact it draws — what its press picks — in the core's order, so
-    /// a re-sort moves the address with its row instead of handing row N's
-    /// press to whoever is Nth now.
-    #[test]
-    fn every_contact_row_carries_its_own_address() {
-        use vela_core::app::contacts::{Contact, ContactKind, ContactSource};
-        let contact = |address: &str, name: Option<&str>| Contact {
-            address: address.to_owned(),
-            name: name.map(str::to_owned),
-            resolved_name: None,
-            resolved_source: None,
-            kind: ContactKind::Eoa,
-            favorite: false,
-            note: None,
-            tx_count: 0,
-            last_used_ms: 0.0,
-            first_seen_ms: 0.0,
-            source: ContactSource::Manual,
-        };
-        let book = |contacts: Vec<Contact>| ContactsView {
-            save_failed: false,
-            loaded: true,
-            sections: Vec::new(),
-            contacts,
-            groups: Vec::new(),
-            last_import: None,
-            import_failure: None,
-            import_failure_key: None,
-            export: None,
-            recipient: None,
-        };
-        let ana = "0xaaaa000000000000000000000000000000000001";
-        let bo = "0xbbbb000000000000000000000000000000000002";
-        let s = strings();
-        let rows = |view: &ContactsView| -> Vec<(String, String)> {
-            contact_pick(view, &s)
-                .contacts
-                .iter()
-                .map(|row| (row.name.to_string(), row.address_full.to_string()))
-                .collect()
-        };
-        let before = book(vec![contact(ana, Some("Ana")), contact(bo, Some("Bo"))]);
-        assert_eq!(
-            rows(&before),
-            vec![
-                ("Ana".to_owned(), ana.to_owned()),
-                ("Bo".to_owned(), bo.to_owned())
-            ]
-        );
-        // The core re-sorted (Bo was just paid): each name keeps its address.
-        let after = book(vec![contact(bo, Some("Bo")), contact(ana, Some("Ana"))]);
-        assert_eq!(
-            rows(&after),
-            vec![
-                ("Bo".to_owned(), bo.to_owned()),
-                ("Ana".to_owned(), ana.to_owned())
-            ]
-        );
-        // The row shows the short form; the press has the whole one.
-        let row = &contact_pick(&after, &s).contacts[0];
-        assert_ne!(row.address, row.address_full);
-        assert_eq!(row.address_full.as_ref(), bo);
     }
 
     /// DA1L's three modes, the web's `liveHistory`: skeletons while nothing

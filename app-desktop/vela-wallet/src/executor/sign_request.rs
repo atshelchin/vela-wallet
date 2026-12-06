@@ -158,14 +158,9 @@ pub struct SignContext {
     /// rather than adding a second full one. Set by the host at the tap,
     /// before the submit is asked for.
     pub approved_at_ms: Option<f64>,
-    /// The page that asked is gone (spec 082 RB2, the money rule). Shared
-    /// with every clone, so the column's close reaches a submit already
-    /// running: it is read before the ceremony, when it answers, and right
-    /// before the relay POST — nothing is signed or sent for nobody.
-    asker_gone: Arc<AtomicBool>,
     /// The core's word that the write-ahead record is on disk (spec 082
     /// RJ1): `ClearToPost` fills it, and the running submit POSTs only after
-    /// it. Shared with every clone, like `asker_gone`.
+    /// it. Shared with every clone, so the submit already running sees it.
     clearance: Arc<user_op::Clearance>,
     /// The core has answered the page (spec 082 RJ4): the tracker knew how
     /// the operation ended before the receipt wait did. The wait stops, so a
@@ -254,19 +249,6 @@ impl SignContext {
         }
     }
 
-    /// The page that asked left (its tab closed or moved on): from now on
-    /// nothing is signed or sent for this request (RB2). An operation
-    /// already past the relay POST is recorded and followed as ever.
-    pub fn asker_left(&self) {
-        self.asker_gone.store(true, Ordering::SeqCst);
-    }
-
-    /// Is the page that asked still there?
-    #[must_use]
-    pub fn still_asked(&self) -> bool {
-        !self.asker_gone.load(Ordering::SeqCst)
-    }
-
     /// The core has answered the page (RJ4): a receipt wait still running
     /// for it stops at its next look.
     pub fn core_answered(&self) {
@@ -307,7 +289,6 @@ impl SignContext {
             account: account.address.clone(),
             trusted_signer: send.trusted_signer,
             approved_at_ms: None,
-            asker_gone: Arc::new(AtomicBool::new(false)),
             clearance: Arc::new(user_op::Clearance::default()),
             answered: Arc::new(AtomicBool::new(false)),
         }
@@ -480,7 +461,6 @@ pub fn perform(operation: &SignOperation, ctx: &SignContext) -> SignAnswer {
                     "eth_call",
                     json!([{ "to": safe, "data": data }, "latest"]),
                     Some(OWNER_READ_BUDGET),
-                    false,
                 );
                 owner_read(id, chain_id, safe, routed)
             }))
@@ -616,10 +596,6 @@ fn sign_and_submit(
     review: Option<&str>,
     sink: &crate::resident::Sink<Event>,
 ) -> SignSubmitOutcome {
-    // RB2: the page left between the approval and this worker starting.
-    if !ctx.still_asked() {
-        return asker_gone(id);
-    }
     // R22 (review 1-5): what the person confirmed, frozen by the core at the
     // confirm from the params the sheet showed. Without it nothing is signed
     // — no prompt, no hash — and the page hears a failure, never a success.
@@ -628,7 +604,7 @@ fn sign_and_submit(
         Err(refusal) => return refusal,
     };
     if is_message(method) {
-        return sign_message(ctx, id, chain_id, address, method, params_json, &review);
+        return sign_message(ctx, chain_id, address, method, params_json, &review);
     }
     let Some(calls) = calls_of(method, params_json) else {
         return SignSubmitOutcome::Failed {
@@ -647,7 +623,6 @@ fn sign_and_submit(
     let ask = ctx.ask(method, params_json);
     let signer = ctx.signer(&ask, &mut sign);
     let edges = |edge: CeremonyEdge| sink.send(ceremony_event(id, edge));
-    let asked = || ctx.still_asked();
     // RJ1 (G34): signed, hashed and the head read — the core writes the
     // record before a byte goes to the relay, and says so (`ClearToPost`).
     let before_post = |user_op_hash: &str, submit_block: Option<u64>| {
@@ -674,12 +649,11 @@ fn sign_and_submit(
         user_op::Reviewed::Dapp(&review),
         None,
         &edges,
-        &asked,
+        &user_op::always_asked,
         &before_post,
     );
     let submitted = match submitted {
         Ok(submitted) => submitted,
-        Err(user_op::SubmitFailure::AskerGone) => return asker_gone(id),
         Err(failure) => return submit_failure(chain_id, address, failure),
     };
     let user_op_hash = submitted.user_op_hash.clone();
@@ -728,16 +702,6 @@ fn sign_and_submit(
     after_landing(user_op_hash, landing)
 }
 
-/// The page that asked is gone and nothing was signed or sent (RB2): the core
-/// is told `AskerGone` — no answer, no record, the sheet clears.
-fn asker_gone(id: &str) -> SignSubmitOutcome {
-    vlog!(
-        "dapp",
-        "request {id}: the page that asked is gone; nothing signed or sent"
-    );
-    SignSubmitOutcome::AskerGone
-}
-
 /// The core event for one edge of request `id`'s ceremony (spec 082 RA9).
 fn ceremony_event(id: &str, edge: CeremonyEdge) -> Event {
     match edge {
@@ -751,7 +715,6 @@ fn ceremony_event(id: &str, edge: CeremonyEdge) -> Event {
 /// sign, answered as the EIP-1271 envelope — nothing submitted, no receipt.
 fn sign_message(
     ctx: &SignContext,
-    id: &str,
     chain_id: u32,
     address: &str,
     method: &str,
@@ -779,7 +742,6 @@ fn sign_message(
     };
     let ask = ctx.ask(method, params_json);
     let signer = ctx.signer(&ask, &mut sign);
-    let asked = || ctx.still_asked();
     match user_op::sign_message(
         chain_id,
         address,
@@ -787,13 +749,12 @@ fn sign_message(
         &ctx.keys,
         signer,
         &user_op::quiet,
-        &asked,
+        &user_op::always_asked,
         // §37: whether it is deployed on the request's chain, read through
         // the wallet's own RPC — the core wraps it in ERC-6492 if not.
         &user_op::account_code,
     ) {
         Ok(signature) => SignSubmitOutcome::Succeeded { result: signature },
-        Err(user_op::SubmitFailure::AskerGone) => asker_gone(id),
         Err(failure) => submit_failure(chain_id, address, failure),
     }
 }
@@ -2085,98 +2046,6 @@ mod tests {
         );
     }
 
-    /// RB2: the tab that asked went away while the pre-check ran. The late
-    /// pre-check answer is dropped by the host (`core_host` rule 3) and
-    /// nothing is signed or sent for a page that is gone.
-    #[test]
-    fn an_aborted_attempt_never_reaches_the_relay() {
-        let (mut host, ops) = approved_send("rid-gone");
-        let precheck = only(&ops, "the pre-check").id;
-        host.dispatch(Event::TransportDropped {
-            transport_id: TAB.to_owned(),
-        });
-        let after = host.resolve(precheck, SignShellResult::PreCheck { funding: None });
-        assert!(
-            !after
-                .iter()
-                .any(|op| matches!(op.operation, SignOperation::SignAndSubmit { .. })),
-            "a page that is gone gets nothing signed"
-        );
-    }
-
-    /// RB2, the money rule, past the commitment point: the tab that asked
-    /// closed while Touch ID was up. The core keeps an inflight it has
-    /// already handed to the submit, so the shell is the one that must stop
-    /// — the page's close marks the request's context, the running submit
-    /// (the executor's clone of it) sees that before the ceremony and before
-    /// the relay POST, and answers `AskerGone`: nothing sent, no answer to a
-    /// page that is not there, no record, nothing handed to the tracker.
-    #[test]
-    fn a_page_gone_during_the_passkey_gets_nothing_sent_answered_or_recorded() {
-        let (mut host, ops) = approved_send("rid-left");
-        let precheck = only(&ops, "the pre-check").id;
-        let ops = host.resolve(precheck, SignShellResult::PreCheck { funding: None });
-        let submit = only(&ops, "the submit").id;
-        host.dispatch(ceremony_event("rid-left", CeremonyEdge::Started));
-
-        // The column's context, and the copy the running submit holds.
-        let ctx = context(Some("http://127.0.0.1:8137"));
-        let running = ctx.clone();
-        assert!(running.still_asked());
-        ctx.asker_left();
-        let dropped = host.dispatch(Event::TransportDropped {
-            transport_id: TAB.to_owned(),
-        });
-        assert!(
-            answers(&dropped).is_empty(),
-            "the page has its 4900 already"
-        );
-        assert!(
-            !running.still_asked(),
-            "the submit already running sees the page leave"
-        );
-
-        // The executor stops before the ceremony — no event, no relay.
-        let (tx, mut rx) = futures::channel::mpsc::unbounded();
-        let outcome = sign_and_submit(
-            &running,
-            "rid-left",
-            100,
-            ME,
-            "eth_sendTransaction",
-            r#"[{"to":"0x76875e38fc6Bc2dEDCaed807cE00782DB5C0D141","value":"0x38d7ea4c68000"}]"#,
-            None,
-            None,
-            None,
-            &crate::resident::Sink::new(tx),
-        );
-        assert_eq!(outcome, SignSubmitOutcome::AskerGone);
-        assert!(rx.try_recv().is_err(), "no ceremony edge, no OpSubmitted");
-        // A ceremony or a POST that the check stopped reports the same.
-        assert_eq!(
-            submit_failure(100, ME, user_op::SubmitFailure::AskerGone),
-            SignSubmitOutcome::AskerGone
-        );
-
-        let after = host.resolve(
-            submit,
-            SignShellResult::Submit {
-                outcome,
-                now_ms: 9_000.0,
-            },
-        );
-        assert!(answers(&after).is_empty(), "nobody is left to answer");
-        assert!(
-            !after.iter().any(|op| matches!(
-                op.operation,
-                SignOperation::PersistRecord { .. } | SignOperation::UpdateRecord { .. }
-            )),
-            "nothing was sent, so nothing is recorded"
-        );
-        assert!(host.view().tracker_handoff.is_none());
-        assert!(host.view().pending_op_hash.is_none());
-    }
-
     /// Past the ceremony, the op signed and hashed: `OpSigned`, and what
     /// the core asked for in return (spec 082 RJ1). The submit's effect id
     /// comes back with it.
@@ -2657,10 +2526,9 @@ mod tests {
             Duration::from_millis(250)
         );
 
-        // Whatever has become of the request: the page gone, the column
-        // closed before the signature, the core's answer already out.
+        // Whatever has become of the request: the column closed before the
+        // signature, the core's answer already out.
         let gone = context(Some("https://app.uniswap.org"));
-        gone.asker_left();
         gone.core_answered();
         gone.abandoned.store(true, Ordering::SeqCst);
         let (delay, fired) = answered(&timer("another-request", 9, 4_000), &gone);
@@ -4252,7 +4120,6 @@ mod tests {
         let drifted = r#"["0x676f6f646279","0x88cca0eedbf2c4426110bbfc998f048689266894"]"#;
         let outcome = sign_message(
             &ctx,
-            "rid-r22",
             100,
             ME,
             "personal_sign",

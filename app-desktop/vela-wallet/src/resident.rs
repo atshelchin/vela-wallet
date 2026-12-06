@@ -149,8 +149,8 @@ where
     /// The event that starts this machine.
     ///
     /// Takes `&App` because some machines must be told *whose* data they are
-    /// about at boot: `contacts` needs the signed-in address, and the core's own
-    /// comment warns that missing it "crosses the books" between accounts.
+    /// about at boot: the activity feed needs the signed-in address, and a
+    /// machine booted without it would cross one account's data into another's.
     fn boot_event(cx: &App) -> Self::Event;
 
     /// What the machine is told right after [`Self::boot_event`]: a fact it
@@ -374,23 +374,6 @@ where
     entity
 }
 
-/// The resident for `A` if it has booted — never booting it.
-#[must_use]
-pub fn existing<A>(cx: &App) -> Option<Entity<ResidentCore<A>>>
-where
-    A: Machine,
-    A::Model: Default,
-    A::Effect: SplitEffect,
-    Op<A>: Clone + 'static,
-    Out<A>: 'static,
-    A::ViewModel: Clone + PartialEq,
-{
-    cx.try_global::<Residents>()
-        .and_then(|residents| residents.0.get(&TypeId::of::<A>()))
-        .and_then(|any| any.downcast_ref::<Entity<ResidentCore<A>>>())
-        .cloned()
-}
-
 /// Forget one machine: its store was cleared under it (spec 072), and the
 /// next use boots it from what is on disk now — rather than a machine that
 /// still holds the cleared list writing it back.
@@ -402,9 +385,9 @@ pub fn forget<A: 'static>(cx: &mut App) {
 
 /// Forget every machine.
 ///
-/// Called on sign-out. Contacts, networks and the chosen currency belong to the
+/// Called on sign-out. Networks and the chosen currency belong to the
 /// ACCOUNT, and a resident that outlived a sign-out would show the previous
-/// person's address book to the next one.
+/// person's to the next one.
 pub fn drop_all(cx: &mut App) {
     if cx.has_global::<Residents>() {
         cx.global_mut::<Residents>().0.clear();

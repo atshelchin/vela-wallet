@@ -754,9 +754,8 @@ VELA_THEME=light VELA_LANG=zh cargo run    # both
 | `VELA_SKIP_LAUNCH_ANIMATION=1` | [theme.rs:218](src/theme.rs#L218) | Skips the launch animation outright. For tests and screenshots — the deterministic alternative to sleeping ~1.9 s |
 | `VELA_UPDATE_GOLDEN=1` | [launch_animation.rs](src/ui/launch_animation.rs) | Rewrites the launch animation's golden references instead of asserting against them. Review the diff — a change here means the animation changed |
 | `VELA_LAUNCH_PREVIEW=<dir>` | [launch_animation.rs](src/ui/launch_animation.rs) | With `cargo test golden`, also writes each golden frame at the full 680 × 220 canvas over the app's background into `<dir>`, to look at |
-| `VELA_SERVICE_ENDPOINTS` | [dev_seed.rs](src/dev_seed.rs) | JSON object of stored endpoint names (`bundlerServiceURL`, `genesisServiceURL`, `passkeyIndexURL`, `ethereumDataURL`, `fiatRatesURL`) merged into `vela.serviceEndpoints` at launch — a local relay or mailbox |
+| `VELA_SERVICE_ENDPOINTS` | [dev_seed.rs](src/dev_seed.rs) | JSON object of stored endpoint names (`bundlerServiceURL`, `passkeyIndexURL`, `ethereumDataURL`, `fiatRatesURL`) merged into `vela.serviceEndpoints` at launch — a local relay |
 | `VELA_RPC_OVERRIDES` | [dev_seed.rs](src/dev_seed.rs) | JSON object chain id → RPC URL written into `vela.networkConfig` at launch (each chain's other settings kept) — a fork |
-| `VELA_PEERCONNECT_RELAY` | [dev_seed.rs](src/dev_seed.rs) | Written to `vela.peerconnectRelay` (the web's key), for multisig once it lands here |
 | `VELA_PERF=1` | [perf.rs](src/perf.rs) | The performance recorder: `[vela-perf]` lines on stderr — see [Performance](#performance) |
 | `VELA_PERF_ACTIVITY=<n>` | [dev_seed.rs](src/dev_seed.rs) | The signed-in account's history topped up to `n` transfers, and a last-known hero total and rows when it has none — the harness's 200-row History |
 | `VELA_PERF_SCROLL=1` | [page.rs](src/wallet/page.rs) | With `VELA_PERF=1`: History opens `VELA_PERF_SCROLL_AFTER` s (default 4) after launch and scrolls itself end to end and back for 6 s, recording every frame |
@@ -764,24 +763,21 @@ VELA_THEME=light VELA_LANG=zh cargo run    # both
 | `VELA_UPDATE_CHECK_AFTER_MS` | [updater/prompt.rs](src/updater/prompt.rs) | The first feed check this long after launch (default 8 s); only a build with a key asks at all |
 | `VELA_UPDATE_AUTO_INSTALL=1` | [updater/prompt.rs](src/updater/prompt.rs) | Presses Install 3 s after an offer — `scripts/update-e2e.sh`'s hand |
 | `VELA_UPDATE_RELAUNCH_LOG` | [updater/install_macos.rs](src/updater/install_macos.rs) | Where the relaunched app's stderr goes (`open --stderr`) |
-| `VELA_MULTISIG_NOTIFY=1` | [multisig/notify/deliver.rs](src/multisig/notify/deliver.rs) | Multisig notifications on, whatever the Settings switch says — see [Multisig notifications](#multisig-notifications) |
-| `VELA_ONBOARD_SCRIPT=<steps.json>` | [onboarding.rs](src/onboarding.rs) | `dev-fixtures` only: the welcome screen driven by a script — sign in, create, pick a key place, deliver a `signthis-vela://` answer link through `open_link::deliver` (spec 110's live proof of the ceremonies); log in `VELA_ONBOARD_SCRIPT_LOG`. `VELA_MULTISIG_SCRIPT` gained `{"page":"approve_request"}` and `{"deliver_link_from": file}` for the same proof on a site's request |
+| `VELA_ONBOARD_SCRIPT=<steps.json>` | [onboarding.rs](src/onboarding.rs) | `dev-fixtures` only: the welcome screen driven by a script — sign in, create, pick a key place, deliver a `signthis-vela://` answer link through `open_link::deliver` (spec 110's live proof of the ceremonies); log in `VELA_ONBOARD_SCRIPT_LOG` |
 | `VELA_HANDOFF=signthis\|signthis-checking\|signthis-down\|signthis-other\|signthis-extension\|signthis-extension-none` | [gallery.rs](src/gallery.rs) | The short sheet (spec 110) over a pinned drawing (`VELA_PAGE=gallery VELA_SIGNING_STATE=…`, `VELA_FLOW=DSD3`): its one button, the check under way, what failed in its place, or the button of an account set to the extension (in Google Chrome, or with no browser) |
-| `VELA_SIGNTHIS_HOSTS_DIR=<dir>`, `VELA_SIGNTHIS_SOCKET_DIR=<dir>` | [executor/native_manifest.rs](src/executor/native_manifest.rs), [executor/native_link.rs](src/executor/native_link.rs) | Spec 110 S5 b: the ONLY folder a developer build writes the native host's manifest into (a throwaway browser profile's `NativeMessagingHosts`; without it, none), and the folder of the app's socket (short: a socket path has 104 bytes on macOS). `VELA_MULTISIG_SCRIPT` gained `{"page":"extension_switch"}`, `{"page":"open_by_link"}`, `{"page":"paste_instead"}`, `{"page":"paste_text_to","file":…}`, `{"paste_answer_from": file}` and `{"wait_for_file": file}` |
-| `VELA_ELUME_SITE=<origin>`, `VELA_ELUME=offer\|signing-in\|failed\|armed`, `VELA_ELUME_ROW=signed-in\|plan\|no-plan\|disconnected` | [executor/elume.rs](src/executor/elume.rs), [gallery.rs](src/gallery.rs) | Spec 110 I2, I3: the Elume a developer build talks to (`https://…` or a loopback `http://localhost`/`127.0.0.1` host, a local copy of Elume; a value the core refuses turns Elume off, never back to `elume.dev`); the form's Elume line on the gallery's mock sheets (with `VELA_HANDOFF=signthis`), and Settings → Security's Elume row. The gallery has the waiting card's Elume states (`elume · …`). `VELA_MULTISIG_SCRIPT` gained `{"page":"elume_explain"}`, `elume_more`, `elume_read`, `elume_state`, `settings_security` and `elume_disconnect` |
-| `VELA_EXTENSION_BROWSERS=<Name>=<path>;…` | [executor/browsers.rs](src/executor/browsers.rs) | The browsers that can hold SignThis's extension, in place of those installed (spec 110): a live proof's throwaway Chrome for Testing, never the person's own; empty for "none installed". `VELA_MULTISIG_SCRIPT` gained `{"page":"use_web_once"}`, the extension wait's "Use the web page this time" |
+| `VELA_SIGNTHIS_HOSTS_DIR=<dir>`, `VELA_SIGNTHIS_SOCKET_DIR=<dir>` | [executor/native_manifest.rs](src/executor/native_manifest.rs), [executor/native_link.rs](src/executor/native_link.rs) | Spec 110 S5 b: the ONLY folder a developer build writes the native host's manifest into (a throwaway browser profile's `NativeMessagingHosts`; without it, none), and the folder of the app's socket (short: a socket path has 104 bytes on macOS) |
+| `VELA_ELUME_SITE=<origin>`, `VELA_ELUME=offer\|signing-in\|failed\|armed`, `VELA_ELUME_ROW=signed-in\|plan\|no-plan\|disconnected` | [executor/elume.rs](src/executor/elume.rs), [gallery.rs](src/gallery.rs) | Spec 110 I2, I3: the Elume a developer build talks to (`https://…` or a loopback `http://localhost`/`127.0.0.1` host, a local copy of Elume; a value the core refuses turns Elume off, never back to `elume.dev`); the form's Elume line on the gallery's mock sheets (with `VELA_HANDOFF=signthis`), and Settings → Security's Elume row. The gallery has the waiting card's Elume states (`elume · …`) |
+| `VELA_EXTENSION_BROWSERS=<Name>=<path>;…` | [executor/browsers.rs](src/executor/browsers.rs) | The browsers that can hold SignThis's extension, in place of those installed (spec 110): a live proof's throwaway Chrome for Testing, never the person's own; empty for "none installed" |
 | `VELA_RECOVERY_DRAFT=<text>` | [page.rs](src/wallet/page.rs) | Settings → Security (`VELA_SETTINGS_PAGE=security`) with Recovery mode's screen up and `<text>` typed — refused as "Turn on" would refuse it |
-| `VELA_MULTISIG_NOTIFY_TEST=1` | [multisig/notify/deliver.rs](src/multisig/notify/deliver.rs) | One sample notification ("Needs your approval · Send 1.5 xDAI") 4 s after launch, through the same words and the same door as a real one — to see delivery work on a machine |
 
-The last three are writes into the store, as Settings would write them —
-pair them with `VELA_STATE_DIR=<scratch dir>`. Against the multisig fork
-harness (`scripts/onchain/multisig-fork/up.sh`):
+`VELA_SERVICE_ENDPOINTS` and `VELA_RPC_OVERRIDES` are writes into the store,
+as Settings would write them — pair them with `VELA_STATE_DIR=<scratch dir>`.
+Against a local fork and relay:
 
 ```sh
 VELA_STATE_DIR=/tmp/vela-desk VELA_PARALLEL_SPACE=1 \
-VELA_SERVICE_ENDPOINTS='{"bundlerServiceURL":"http://127.0.0.1:9190","genesisServiceURL":"http://127.0.0.1:9187"}' \
+VELA_SERVICE_ENDPOINTS='{"bundlerServiceURL":"http://127.0.0.1:9190"}' \
 VELA_RPC_OVERRIDES='{"100":"http://127.0.0.1:9145"}' \
-VELA_PEERCONNECT_RELAY=ws://127.0.0.1:9192 \
 cargo dev
 ```
 
@@ -876,13 +872,11 @@ it names — Send opens the form, nothing moves until the person confirms.
 | Command | macOS | Windows / Linux | Menu (macOS) |
 |---|---|---|---|
 | Wallet | ⌘1 | Ctrl+1 | View |
-| Contacts | ⌘2 | Ctrl+2 | View |
-| Explore | ⌘3 | Ctrl+3 | View |
-| Settings | ⌘4, ⌘, | Ctrl+4, Ctrl+, | View; Vela Wallet → Settings |
+| Settings | ⌘2, ⌘, | Ctrl+2, Ctrl+, | View; Vela Wallet → Settings |
 | Send | ⌘N | Ctrl+N | Wallet |
 | Receive | ⇧⌘R | Ctrl+Shift+R | Wallet |
 | Refresh balances | ⌘R | Ctrl+R, F5 | Wallet |
-| Find (the section's search; the palette where it has none) | ⌘F | Ctrl+F | Edit |
+| Find (the command palette) | ⌘F | Ctrl+F | Edit |
 | Command Palette (`componentsUi.appMenu.commandPalette`) | ⌘K | Ctrl+K | Wallet |
 | Close window / Minimize / Full screen | ⌘W / ⌘M / ⌃⌘F | — | Window / View |
 
@@ -984,14 +978,9 @@ N-D3 and the motion pass, all on every desktop unless said otherwise.
   (`src/executor/elume.rs`, `src/signing/elume.rs`).
 - **Paste and drop** (`src/inbound.rs`): ⌘V (macOS, through the Edit menu)
   or Ctrl+V (Windows, Linux) with no field taking it, or a file dropped on
-  the home or the address book. A picture is read for a QR code; a saved link
-  (`.webloc`, `.url`, `.txt`) for its link. A payment link, an EIP-681
-  request or an address opens Send exactly as a scan of it would (an address
-  on the address book opens "Add contact" on it); a getvela.app multisig
-  proposal, invite or connect link that the core reads opens on the web
-  wallet — the CORE's rebuilt link at `wallet.getvela.app`, never the pasted
-  text — until multisig lands here; one that does not read is said in the
-  web's words. A payment link the core refuses says why (`pay_refusal`:
+  the home. A picture is read for a QR code; a saved link (`.webloc`, `.url`,
+  `.txt`) for its link. A payment link, an EIP-681 request or an address
+  opens Send exactly as a scan of it would. A payment link the core refuses says why (`pay_refusal`:
   recipient, network, token or amount, in the web's `receive.pay.*` words)
   on the scanner — scanned, pasted, dropped or opened by the OS. While
   files are dragged over the window it says what a drop takes
@@ -1017,97 +1006,6 @@ developer build.
 Linux has none yet: a StatusNotifierItem needs a `com.canonical.dbusmenu`
 menu over D-Bus, and GNOME shows none without an extension. Closing the
 window still quits (see the reopen quirk below), and the extra goes with it.
-
-## Multisig accounts
-
-AUDIT M1–M6. The desktop drives the SAME core machines the web does
-(`vela_core::app::multisig_*`, `docs/multisig-machines.md`), in-process:
-`src/multisig/` holds the one executor (`shell.rs`), the gpui-free host and
-notice router (`machines.rs`), the app's pipelines (`live.rs`: the service
-over the proxy routes, the RPC pool, the store, the passkey in Vela or on the
-member's trusted page, the executor's one user operation, a `fee_policy`
-quote), the gpui entity and its timers (`host.rs`) and the PeerConnect rooms
-an outside owner's session opens (`peer.rs`, over the vendored
-`rust/vendor/peerconnect`). The page draws the views (`src/wallet/page/
-multisig*.rs`): the switcher's multisigs, the home's waiting group, a
-transaction's sheet in the third column (its one review and state-diff guard
-before any signature), create / add / import / invite, a multisig's own
-Settings (members per network, member changes, its shared name), an outside
-owner's session, a site's request held until it executes.
-
-The multisig shown is whose wallet the page is (`multisig/shown.rs`): the
-window rebuilds the wallet page for its address, as an account switch does.
-
-The live proof runs the real app against `scripts/onchain/multisig-fork/`
-with no UI driver: `VELA_MULTISIG_SCRIPT=<steps.json>` (dev-fixtures builds
-only) dispatches machine events, waits on views, captures values and presses
-page controls, logging each step to `VELA_MULTISIG_SCRIPT_LOG`
-(`src/multisig/dev_script.rs` documents the steps).
-
-## Multisig notifications
-
-`src/multisig/notify.rs` (the rule) and `src/multisig/notify/` (words and
-delivery): "Needs your approval", "Approval counted: 2 of 3", "Ready to
-execute" and "Executed" for the multisigs on this device, titled with the
-multisig's name, the transaction's title after the words when the list
-says what it is. A click (or a press on the in-app line) brings the window
-forward, shows that multisig and opens the transaction's sheet.
-
-**Off by default** (`vela.desktop.multisigNotifications` = `"1"`), and
-turned on with the Settings → Appearance switch under the menu-bar one
-(`settingsModals.appearance.multisigNotifications`, over its `…Hint`); the
-web has no equivalent. A switch whose words are missing is not drawn.
-`VELA_MULTISIG_NOTIFY=1` turns them on in a developer build.
-
-There is no push service: the multisig host's own polls move the machines'
-views — the accounts and every other multisig's waiting list every 60 s,
-the multisig shown at its pace — and each move is compared with the last
-one. Nothing is decided here: "needs you", "ready" and "executed" are the
-core's views (`waiting_of`, the execution verdict, the timeline). The first
-look after launch (or after the switch is turned on), a multisig first
-seen, the multisig shown just switched to and a network read for the first
-time are a silent baseline; the others' lists count only from a full poll
-after the first round, never the list an earlier session kept. Each
-(multisig, transaction, kind) is said once a session. What the person did
-here — a proposal made here, an approval given by a member on this device,
-and the "ready" it caused — is not news. "Executed" is said only for a
-transaction seen open this session whose verdict or timeline says it ran;
-one that merely left a list may have been replaced, and is not said. For
-a multisig other than the one shown, its presence names every transaction
-waiting on this device by key (the core's `needs_you_keys` / `ready_keys`),
-and each is said once — r11-10: it named only the first, so once one
-transaction waited on a multisig not shown, the next ones went unsaid.
-Several new at once are said by the count ("R11 Team — 2 need your
-approval", opening the first new one). What the shown list had is known
-when it becomes an "other" again, and a list kept from an earlier page
-(`read_at` none) is never news.
-
-Delivery is gpui's `show_system_notification` on every desktop:
-
-- **macOS** — `UNUserNotificationCenter`. It works only from the bundled,
-  signed app; the permission is asked when the switch is turned on (and at
-  launch while it is on). A bare `cargo run` binary has no bundle id, and a
-  refused permission is a refusal: either way the notice is shown as a line
-  at the bottom of the window instead, and the log says why once. The line
-  stays until it is seen — the window in front for 8 s in all — or
-  dismissed with its × (r10). The permission asked covers alerts, sounds
-  and the Dock badge. Proven locally (r10) with a Developer ID–signed bundle
-  launched through LaunchServices: a banner "<name> — Needs your approval ·
-  <title>" for a proposal another member made. macOS refuses a bundle run
-  from `/private/tmp` ("Failed to find or validate client"), and keeps a
-  person's "Allow notifications" off per bundle identifier.
-- **Unseen** (`src/multisig/notify/attention.rs`): a notice posted while the
-  window is not in front badges the Dock icon with the count (macOS) and asks
-  for attention once (gpui's `request_attention`: a Dock bounce, Windows'
-  taskbar flash); both clear when the window comes forward.
-- **Windows** — a toast under the AppUserModelID `app.getvela.VelaWallet`,
-  set at launch; the installer's shortcuts carry the same id (one taskbar
-  button). Chosen over the tray icon's balloon, which needs the icon on and
-  becomes a toast on Windows 10 and 11 anyway.
-- **Linux** — `org.freedesktop.Notifications` over D-Bus. A session without
-  a notification daemon shows nothing (gpui logs it).
-
-The app polls only while it runs: closed, nothing is checked.
 
 ## Updates
 

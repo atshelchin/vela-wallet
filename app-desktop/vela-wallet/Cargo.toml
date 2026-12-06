@@ -11,13 +11,7 @@ edition = "2024"
 # release build carries neither the test scalars nor any path to a software
 # signer, and `cargo test` alone does not turn it on — the seam's own tests
 # run under `cargo test --features dev-fixtures`.
-#
-# `wry/mac-proxy` is here for the same reason (spec 082): the in-app browser's
-# half of the `VELA_DEV_PROXY` fault-proxy switch (`executor/proxy.rs`). It
-# links Network.framework's proxy calls, which exist only from macOS 14, so a
-# release build (12+, Info.plist.in) must not carry it, and a `dev-fixtures`
-# build is for macOS 14+.
-dev-fixtures = ["vela-core/dev-fixtures", "wry/mac-proxy"]
+dev-fixtures = ["vela-core/dev-fixtures"]
 # Phase 4 (native parity, performance): the launch / frame / core-dispatch
 # recorder (`src/perf.rs`) always on, without `VELA_PERF` — so the shipping
 # build's own optimisation can be measured with no developer switch compiled
@@ -79,11 +73,6 @@ vela-core = { path = "../../rust/crates/vela-core", features = [
   # monochrome-mask renderer with a null AssetSource at rev c97b7c0, so the
   # desktop draws the same rasterization Android/iOS decode.
   "identicon-raster",
-  # Spec 110 I4: an AirKeys owner approves by Lumen Code — the core's sender
-  # draws the request, its reader films the answer (`vela_core::lumen`, the
-  # reference's zero-dependency crate, vendored). The desktop runs both in
-  # process, as the web runs them in wasm and the phones through uniffi.
-  "lumen",
 ] }
 # Icon rasterization (spec 015 research.md D2): the 24×24 corpus SVGs are tinted
 # by string substitution and rasterized per (icon, color, size). Same crate the
@@ -238,14 +227,6 @@ futures = { version = "0.3", default-features = false, features = ["std"] }
 # of its own (`agent::runtime`), dialling through the app's proxy route the
 # way the cable tunnel does (`agent::dial`).
 clientmcp-client = { path = "../../rust/vendor/clientmcp-client" }
-# A multisig outside owner's room (AUDIT M5): PeerConnect's protocol crate,
-# vendored beside the core (`rust/vendor/peerconnect`; its manifest says from
-# where and how to refresh it) — the same Rust the web's connect page runs as
-# wasm, so both ends of a room speak one protocol. Its sans-I/O `Peer` only:
-# no `client` feature, so no second async WebSocket stack; the room's socket
-# is the blocking tungstenite above, dialled like the cable tunnel
-# (`multisig::peer`).
-peerconnect = { path = "../../rust/vendor/peerconnect" }
 # The agent's shared core (spec 104 phase 7): the runner, transfers, the tools
 # and the connection, one copy with the phones.
 vela-agent = { path = "../../rust/crates/vela-agent" }
@@ -259,7 +240,7 @@ url = "2"
 # work on every desktop even where the camera one does not.
 vela-qr = { path = "../../rust/vela-qr" }
 # Text in a charset vela-qr leaves to the platform (Shift_JIS, GB18030, Big5,
-# …): already in the graph (through ureq/wry), so no second copy.
+# …): already in the graph (through ureq), so no second copy.
 encoding_rs = "0.8"
 # btleplug keys its service-data map by `uuid::Uuid`; name the type to match
 # on the caBLE service UUIDs. Same major as btleplug pulls, so no second copy.
@@ -281,22 +262,6 @@ uuid = "1"
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 pcsc = "2.9"
 
-# The web engine for the dApp browser (spec 032 phase 13 spike).
-#
-# NOT on Linux, deliberately and temporarily: wry's `os-webview` there pulls
-# gtk + webkit2gtk + soup3, which the CI `desktop` job and
-# desktop-linux-packages.yml do not install — adding it unconditionally turns
-# the Linux build red before anything is drawn. wry's child webview is also
-# X11-only on Linux and needs `gtk::init` plus a GTK loop pumped alongside
-# gpui's, while gpui prefers Wayland when it is there. So Linux is a separate
-# decision, recorded rather than smuggled in.
-#
-# It brings objc2 0.6 alongside the 0.5 this crate pins to match gpui. They
-# coexist because nothing objc2-typed crosses between them: wry takes a
-# `raw-window-handle` 0.6 handle, which is the ONE version both sides already
-# agree on (gpui pins 0.6 too — see the note by `raw-window-handle` below).
-wry = "0.56"
-
 # The CTAP 2.3 BLE-only data channel (spec 019 T174): once a BLE-capable
 # authenticator advertises an L2CAP PSM, the platform connects a CoC directly —
 # no tunnel server, no relay, no GFW. btleplug has NO L2CAP, so the connection
@@ -313,10 +278,6 @@ nokhwa = { version = "0.10", default-features = false, features = [
     "input-avfoundation",
 ] }
 objc2 = "0.5"
-# The decision handler WebKit hands the in-app browser's navigation gate
-# (spec 095, `webview.rs` `mac_leaves`): an Objective-C block. The version
-# objc2 0.5 already pulls, so nothing new is fetched.
-block2 = "0.5"
 # The system proxy, as WebKit resolves it (spec 082 RD2, `executor/
 # proxy_macos.rs`): CFNetwork's per-URL lookup and its PAC runner, called
 # through a small `extern "C"` block over these two. Both already in the lock
@@ -397,16 +358,6 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
 
-# WebView2's own words, which wry 0.56 answers without reading (spec 083):
-# the HRESULT inside a failed build (no runtime vs. a profile folder it may not
-# write), a load's IsErrorPage / IsSuccess / WebErrorStatus, a renderer dying,
-# a certificate error, a new window's IsUserInitiated. Exactly the versions wry
-# 0.56.1 resolves in Cargo.lock — a second copy would make wry's
-# `ICoreWebView2` a different type from ours — so a wry bump that moves them
-# fails to compile here instead of drifting. Bump the three together.
-webview2-com = "0.38.2"
-windows-core = "0.61.2"
-
 # `GetTimeZoneInformation`, for the one fact the core cannot derive: which day
 # a timestamp belongs to. Bindings rather than a hand-rolled
 # `TIME_ZONE_INFORMATION`, because getting that struct's layout wrong is
@@ -422,7 +373,8 @@ windows-core = "0.61.2"
 windows-sys = { version = "0.59", features = [
     "Win32_System_Time",
     "Win32_Foundation",
-    # A menu over the page cuts a hole in the webview's window (spec 083 D2).
+    # N-D3: the notification-area icon's hidden window — `WNDCLASSW` names
+    # its background brush, a GDI type (`src/tray/windows.rs`).
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Storage_FileSystem",
@@ -440,13 +392,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_Security_Cryptography",
 ] }
 
-# The multisig scenarios (`src/multisig/scenarios.rs`) drive the desktop's
-# own host through the core's simulated world
-# (`rust/crates/vela-core/tests/multisig_world`), whose outside owners sign
-# with secp256k1 keys. The version vela-core already resolves, so the lock
-# gains no second copy.
 [dev-dependencies]
-k256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "alloc"] }
 # R22 follow-up (r22-5): the keyboard's way to a held confirm is tested in a
 # real gpui window — `TestAppContext` / `VisualTestContext`, simulated Tab,
 # Enter and a moved clock (`ui::hold_confirm`'s keyboard test). The SAME rev
@@ -497,16 +443,6 @@ opt-level = 3
 
 [profile.dev.package.crc32fast]
 opt-level = 3
-
-# Spec 110 I4: the Lumen Code reference (vendored, unchanged) reads every
-# camera frame of an AirKeys code. Built as every other shell builds it —
-# optimised, and with its counters wrapping as they do in a release build:
-# its tracker starts an age at `u32::MAX` and adds one
-# (`lumen-code/src/scan.rs`, `colour_age`), which a debug build's overflow
-# check turns into a panic on the first frame a code is located in.
-[profile.dev.package.lumen-code]
-opt-level = 3
-overflow-checks = false
 
 # Spec 095: gpui_macos without the private API the Mac App Store refuses
 # (`_windowResize…Cursor`, `_opaqueRectForWindowMoveWhenInTitlebar`,

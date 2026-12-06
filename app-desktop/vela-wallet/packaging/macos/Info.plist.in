@@ -81,17 +81,6 @@
             </array>
         </dict>
     </array>
-    <!-- The in-app browser loads the web as the iOS app does (its Info.plist
-         carries the same two keys): plain-http pages load — without the
-         wallet, which a page only reaches from a secure context — and so do
-         addresses on the local network. App Transport Security still covers
-         everything else the process might fetch through Apple's stack; the
-         wallet's own traffic is rustls over HTTPS and never reaches ATS. -->
-    <key>NSAppTransportSecurity</key>
-    <dict>
-        <key>NSAllowsArbitraryLoadsInWebContent</key> <true/>
-        <key>NSAllowsLocalNetworking</key>            <true/>
-    </dict>
     <key>NSHighResolutionCapable</key>   <true/>
     <!-- 12, not 11: gpui from Zed v1.28.1 requires macOS 12 (zed#65994): its
          Metal shaders are compiled for 12.0 and it calls 11/12 API without a

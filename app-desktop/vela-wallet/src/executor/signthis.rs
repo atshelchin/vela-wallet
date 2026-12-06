@@ -50,7 +50,6 @@ use vela_core::signthis::pins;
 use vela_core::signthis::recovery::{self, Observation, Reminder};
 use vela_core::signthis::url::{self, LaunchError};
 use vela_core::signthis::{self, BuildError, SignThisRequest};
-use vela_core::trusted_signer::approval::ApprovalInput;
 use vela_core::trusted_signer::ceremony::{Ceremony as CoreCeremony, RegistryDeployment};
 use vela_core::trusted_signer::{RequestInput, Verified};
 use vela_core::user_op::WalletKey;
@@ -804,8 +803,8 @@ fn exchange<T>(
     }
 }
 
-/// One signature through SignThis — a transaction, a batch, a site's
-/// message or typed data, a multisig execution or an owner's proof — over
+/// One signature through SignThis — a transaction, a batch, a message or
+/// typed data, or an owner's proof — over
 /// exactly `digest`, by one of `keys`, on `on`: the extension when the
 /// account is set to it, else the web deployment.
 pub fn sign(
@@ -819,24 +818,6 @@ pub fn sign(
         channel,
         on,
         |id| signthis::request_over(input, id, digest),
-        |request, answer| answer::accept_over(request, answer, keys, digest).map(assertion_of),
-    )
-}
-
-/// A multisig member's approval through SignThis: the `SafeMessage` over the
-/// `SafeTx`, every field on the page, over exactly `digest` (the approval
-/// bytes the core computed), by one of the member's `keys`.
-pub fn approve(
-    input: &ApprovalInput<'_>,
-    digest: &[u8],
-    keys: &[WalletKey],
-    on: SignThisChannel,
-    channel: &Channel,
-) -> Result<Assertion, PageEnd> {
-    exchange(
-        channel,
-        on,
-        |id| signthis::approval_request_over(input, id, digest),
         |request, answer| answer::accept_over(request, answer, keys, digest).map(assertion_of),
     )
 }

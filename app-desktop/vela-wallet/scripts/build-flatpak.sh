@@ -91,9 +91,8 @@ bundle="$dist_dir/$appid-$version-$arch.flatpak"
 
 repo_root="$(git -C "$project_root" rev-parse --show-toplevel)"
 
-# Everything the build reads: the crate, the vela-core path dependency, and
-# the multisig catalogs that loc.rs pulls in with include_str!.
-build_inputs=(app-desktop/vela-wallet rust assets)
+# Everything the build reads: the crate and the vela-core path dependency.
+build_inputs=(app-desktop/vela-wallet rust)
 
 manifest_to_build="$manifest"
 

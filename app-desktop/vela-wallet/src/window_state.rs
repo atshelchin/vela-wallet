@@ -1,6 +1,6 @@
 //! The window comes back where the person left it (N-D3 polish): its size,
 //! its place on the display it was on, whether it was zoomed, and the section
-//! it showed (Wallet, Contacts, Explore, Settings).
+//! it showed (Wallet, Settings).
 //!
 //! One record in the store, `vela.desktop.window` — a device preference like
 //! `vela.theme`, so an erase removes it with everything else ("vela." keys
@@ -61,7 +61,8 @@ pub struct Saved {
     pub height: f32,
     #[serde(default)]
     pub mode: Mode,
-    /// `wallet` / `contacts` / `explore` / `settings`.
+    /// `wallet` / `settings` — any other name, a section this wallet no
+    /// longer has, opens the wallet.
     #[serde(default)]
     pub section: Option<String>,
 }

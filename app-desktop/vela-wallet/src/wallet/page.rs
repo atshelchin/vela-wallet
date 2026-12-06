@@ -4,10 +4,6 @@
 //! One entity serves both `VELA_PAGE=wallet` (D1 default, panels open on
 //! interaction) and `VELA_PAGE=gallery` (adds the state-switcher strip,
 //! component boards and the identicon board).
-//!
-//! Spec 018 reuses this shell for 通讯录 rather than building a second page:
-//! the sidebar, third column, Esc handling and gallery chrome already exist,
-//! so contacts is a `Section` switch on the content column (research.md D1).
 
 use std::sync::Arc;
 
@@ -15,26 +11,11 @@ use gpui::AnimationExt as _;
 use gpui::AppContext as _;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    Anchor, Context, Div, ElementId, ExternalPaths, FocusHandle, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled, Window, anchored, deferred,
-    div, point, px,
+    Context, Div, ElementId, ExternalPaths, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyDownEvent, MouseDownEvent, ParentElement, Pixels, Render, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled, Window, deferred, div, px,
 };
 
-use crate::contacts::ContactsStrings;
-use crate::contacts::components as contacts_components;
-use crate::contacts::components::{
-    RailState, add_chip, address_block, contact_row, destructive_text_button, empty_state_cta,
-    ghost_add_row, group_chip, icon_button, menu_card, outline_button, primary_button, rail_label,
-    rail_row, row_divider, search_field, section_letter, text_action,
-};
-use crate::contacts::fixtures as contacts_fixtures;
-use crate::contacts::live as contacts_live;
-use crate::contacts::model::ContactRowModel;
-use crate::explore::ExploreStrings;
-use crate::explore::components as explore_components;
-use crate::explore::fixtures::{self as explore_fixtures, GroupAction};
-use crate::explore::live as explore_live;
 use crate::icons::{Icon, IconCache};
 use crate::identicon::IdenticonCache;
 use crate::loc::Loc;
@@ -47,29 +28,8 @@ use crate::ui::Accessible as _;
 /// (078 S-03 and round 3) — kept beside this file rather than in it.
 mod agent;
 mod feedback;
-/// Multisig accounts on this page (AUDIT M1–M6).
-pub(crate) mod multisig;
-/// The add sheet: an address, an invite, a Safe{Wallet} export (AUDIT M1).
-mod multisig_add;
-/// The create sheet (AUDIT M1).
-mod multisig_create;
-/// The created screen's line, for the scenarios (r18-8).
-#[cfg(all(test, feature = "dev-fixtures"))]
-pub(crate) use multisig_create::unshared_note as multisig_create_note;
-/// Where a multisig link opened here stands (AUDIT M1).
-mod multisig_links;
-/// Multisig notifications: the switch, the in-app line, a click's way in (M6).
-pub(crate) mod multisig_notify;
-/// The invite sheet (AUDIT M1).
-mod multisig_sheets;
 mod palette;
 use feedback::FeedbackDraft;
-
-/// A menu that drops over the in-app page (spec 099): in a window of its own
-/// on macOS, through a hole in the page's window on Windows, and never
-/// painted under the page.
-mod menu_float;
-use menu_float::{MenuFloat, OverPage, drops_over_page};
 
 /// How many focus handles the endpoints panel claims before the providers
 /// panel starts. Four fields, one per service.
@@ -81,7 +41,6 @@ const WIZARD_SEARCH_FOCUS: usize = ENDPOINT_FOCUS_COUNT + 3;
 const WIZARD_RPC_FOCUS: usize = WIZARD_SEARCH_FOCUS + 1;
 /// Two handles per network card, past everything above.
 const OVERRIDE_FOCUS_BASE: usize = WIZARD_RPC_FOCUS + 1;
-use crate::executor::dapp_browser::{Forwarded, SigningOrder};
 
 use crate::executor::display_currency;
 use crate::executor::format_prefs;
@@ -106,13 +65,10 @@ use crate::signing::fixtures as signing_fixtures;
 use crate::signing::live as signing_live;
 use crate::signing::trusted_signer as signing_trusted_signer;
 use crate::theme::{
-    self, CONTACTS_BODY_PAD_TOP, CONTACTS_BUTTON_H, CONTACTS_EMPTY_W, CONTACTS_HEADER_H,
-    CONTACTS_HERO_AVATAR, CONTACTS_RAIL_LABEL_H, CONTACTS_RAIL_ROW_H, CONTACTS_RAIL_W,
-    GALLERY_BAR_H, SETTINGS_PANEL_PAD_X, SETTINGS_PANEL_W, SIDEBAR_PAD, SIDEBAR_TOP, SIDEBAR_W,
-    THIRD_PANEL_W, Theme, ThemeMode, WALLET_CONTENT_MAX_W, WALLET_PAD_TOP, WALLET_PAD_X,
-    WALLET_ROW_MEASURE,
+    self, CONTACTS_BUTTON_H, GALLERY_BAR_H, SETTINGS_PANEL_PAD_X, SETTINGS_PANEL_W, SIDEBAR_PAD,
+    SIDEBAR_TOP, SIDEBAR_W, THIRD_PANEL_W, Theme, ThemeMode, WALLET_CONTENT_MAX_W, WALLET_PAD_TOP,
+    WALLET_PAD_X, WALLET_ROW_MEASURE,
 };
-use crate::wallet::browser_host::BrowserHost;
 use crate::wallet::live as wallet_live;
 use crate::wallet::money::{self, SendHost};
 use crate::window_frame::{
@@ -121,14 +77,7 @@ use crate::window_frame::{
 use vela_core::app::activity_feed::ActivityFeed;
 use vela_core::app::balance_dashboard::BalanceDashboard;
 use vela_core::app::batch_import::{BatchUnit, Event as BatchEvent};
-use vela_core::app::browser_history::BrowserHistory;
-use vela_core::app::contacts::{
-    ContactExportScope, ContactFileFormat, Contacts, Event as ContactEvent,
-};
-use vela_core::app::dapp_browser::Event as DbrEvent;
-use vela_core::app::dapp_rpc::DappAddOutcome;
 use vela_core::app::display_currency::DisplayCurrency;
-use vela_core::app::explore_sites::ExploreSites;
 use vela_core::app::fee_policy::Event as FeeEvent;
 use vela_core::app::intents::{Action, Preference};
 use vela_core::app::manage_tokens::{Event as MtokEvent, ManageTokens, MtokNetwork};
@@ -139,7 +88,6 @@ use vela_core::app::receive_watch::ReceiveWatch;
 use vela_core::app::send::{
     Event as SendEvent, SendDisplayContext, SendOpenParams, SendRecipientDraft,
 };
-use vela_core::app::sign_request::{SignErrorKind, SignResponsePayload};
 
 use super::WalletStrings;
 use super::components::{
@@ -158,31 +106,14 @@ pub enum PanelId {
     None,
     Receive,
     AssetDetail,
-    /// Spec 018 DC2 — the contacts third-column content.
-    ContactDetail,
-    /// Spec 022 DE3 — what a connected site can and cannot do.
-    Connection,
-    /// Spec 022 DE4 / DCS1–8 — a signing request, beside the page that raised
-    /// it. That adjacency is the desktop's own anti-phishing advantage: the
-    /// request and the site making it can be read against each other without
-    /// dismissing either.
+    /// Spec 022 DCS1–8 — a signing request the wallet made of itself (the
+    /// Ethereum backup), on the same sheet every signature of the account
+    /// goes to.
     Signing,
     /// Spec 021 — whatever is on top of `flows`. The stack is the state; this
     /// variant only says the column belongs to it.
     Flow,
-    /// Spec 099 FR-014 — the shown tab's layers: its page, whether the wallet
-    /// is offered to it, and every request it made with how it ended.
-    BrowserStatus,
-    /// A multisig transaction's sheet (AUDIT M2): its one review beside the
-    /// home that lists it.
-    Multisig,
 }
-
-/// What the contacts header row adds on top so its search field, buttons and
-/// ⋯ start below the drag strip. The row is centred inside
-/// `CONTACTS_HEADER_H`, so padding moves the group by only half — 16 buys the
-/// ~7px of clearance the 34px strip needs, with a little room to spare.
-const CONTACTS_HEADER_CAPTION_PAD: f32 = 16.;
 
 /// A switcher row's artwork (`size="row"`, `--icon-2xl`).
 const SWITCHER_IDENTICON: f32 = 30.;
@@ -190,88 +121,10 @@ const SWITCHER_IDENTICON: f32 = 30.;
 /// read as a picture rather than an avatar.
 const VIEWER_IDENTICON: f32 = 160.;
 
-/// The add-network sheet a page opened (spec 100), from the resident.
-fn page_adding_network(
-    cx: &mut gpui::App,
-) -> Option<vela_core::app::network_admin::NetDappAddView> {
-    resident::resident::<NetworkAdmin>(cx)
-        .read(cx)
-        .view()
-        .dapp_add
-}
-
-/// What the gallery chip strip adds on top for the same reason. It is not
-/// centred, so this is the clearance itself, less the 8 the bar already had.
+/// What the gallery chip strip adds on top so its chips start below the
+/// drag strip: the clearance itself, less the 8 the bar already had.
 fn gallery_bar_caption_pad(caption: bool) -> f32 {
     if caption { CAPTION_H + 4. - 8. } else { 0. }
-}
-
-/// Whether the Connection column has anything true to say (spec 097 E): the
-/// drawing (no session — the gallery), a site asking to connect, or the page
-/// on screen. Signed in on the start page it has none, and drew the mock's
-/// "app.uniswap.org · Connected" on Gnosis.
-fn connection_column_shown(signed_in: bool, asking: bool, page_on_screen: bool) -> bool {
-    !signed_in || asking || page_on_screen
-}
-
-/// The panel a switch of section leaves (spec 082 RJ18): a signing column
-/// that was only hidden comes back with Explore; anywhere else no panel.
-fn panel_after_switch(destination: Section, signing_kept: bool) -> PanelId {
-    if destination == Section::Explore && signing_kept {
-        PanelId::Signing
-    } else {
-        PanelId::None
-    }
-}
-
-/// Where a click on 探索 in the sidebar lands, and the column that comes
-/// with it (spec 099 navigation, the core's `explore_landing`): from another
-/// section, or again while Explore is up, its start page — the dApp's tab
-/// kept, live and unlit in the strip, one click from its page as it was
-/// left — and `panel` as the switch left it.
-///
-/// A request waiting on the person is never left with nothing on screen:
-/// - a signing column that comes back with Explore (RJ18, `panel` is
-///   `Signing` again) comes back with the page whose request it holds:
-///   `signing_tab`, `None` for the wallet's own;
-/// - otherwise what the browser machine holds in front of the person
-///   (`dapp`, the core's `waiting_tab`: a consent, then a signature, then an
-///   add-network) brings its page, and its column: the Connection column for
-///   a consent or an add-network — the one place the desktop asks them — and
-///   for a signature its own column, when one is open (`signing_column`).
-fn explore_landing_from_sidebar(
-    view: &vela_core::app::explore_sites::ExploreView,
-    from: Section,
-    panel: PanelId,
-    signing_tab: Option<&str>,
-    dapp: Option<&vela_core::app::dapp_browser::DbrView>,
-    signing_column: bool,
-) -> (vela_core::app::browser_tabs::ExploreLanding, PanelId) {
-    use vela_core::app::browser_tabs::{
-        ExploreEntry, ExploreLanding, explore_landing, waiting_tab,
-    };
-    let entry = if from == Section::Explore {
-        ExploreEntry::Reselect
-    } else {
-        ExploreEntry::Section
-    };
-    if panel == PanelId::Signing {
-        return (explore_landing(view, entry, signing_tab), panel);
-    }
-    let waiting = dapp.and_then(waiting_tab);
-    let landing = explore_landing(view, entry, waiting.as_deref());
-    let column = match (&landing, dapp) {
-        (ExploreLanding::Tab { id }, Some(dapp)) if waiting.as_deref() == Some(id.as_str()) => {
-            let signature = dapp.consent.is_none() && dapp.signing.is_some();
-            match (signature, signing_column) {
-                (true, true) => PanelId::Signing,
-                (true, false) => panel,
-                (false, _) => PanelId::Connection,
-            }
-        }
-        _ => panel,
-    };
-    (landing, column)
 }
 
 /// What becomes of a send parked under "Report this" (issue 466) once the
@@ -299,13 +152,6 @@ fn parked_send_after(section: Section, panel: PanelId) -> ParkedSend {
     }
 }
 
-/// Whether a request's ending that arrives now is kept (RJ18): the column is
-/// on screen, or only hidden by a switch of section. One the person closed
-/// opens for nothing.
-fn keeps_ending(panel: PanelId, signing_hidden: bool) -> bool {
-    panel == PanelId::Signing || signing_hidden
-}
-
 /// A close of the window (or Quit) the RD14 hold refused, counted (spec 082
 /// RJ17). `main.rs` bumps it; every wallet page observes it and says why.
 #[derive(Clone, Copy, Debug, Default)]
@@ -319,9 +165,6 @@ pub fn close_held(cx: &mut gpui::App) {
     cx.set_global(CloseHeld(next));
 }
 
-/// The words a held close shows: 提交至网络… — what the window is waiting on.
-const CLOSE_HELD_WORDS: &str = "send.txSubmitting";
-
 /// How often the hero redraws while it is on screen, so "Updated <ago>"
 /// ages (issue 462): at least every 30 s, as every shell does.
 const HERO_CLOCK: std::time::Duration = std::time::Duration::from_secs(30);
@@ -329,31 +172,21 @@ const HERO_CLOCK: std::time::Duration = std::time::Duration::from_secs(30);
 /// The column a held close brings forward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HeldColumn {
-    /// A dApp's request, submitting.
+    /// The signing column's request, submitting.
     Signing,
     /// The wallet's own Send.
     Send,
 }
 
-/// What a held close shows (RJ17): the words in the bar's notice slot when
-/// the browser is in front — the bar is the one place there that speaks —
-/// and the column whose submit is holding the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct CloseHeldNotice {
-    bar_words: Option<&'static str>,
-    column: Option<HeldColumn>,
-}
-
-fn close_held_notice(section: Section, signing: bool, send_open: bool) -> CloseHeldNotice {
-    CloseHeldNotice {
-        bar_words: (section == Section::Explore).then_some(CLOSE_HELD_WORDS),
-        column: if signing {
-            Some(HeldColumn::Signing)
-        } else if send_open {
-            Some(HeldColumn::Send)
-        } else {
-            None
-        },
+/// What a held close brings forward (RJ17): the column whose submit is
+/// holding the window.
+fn close_held_column(signing: bool, send_open: bool) -> Option<HeldColumn> {
+    if signing {
+        Some(HeldColumn::Signing)
+    } else if send_open {
+        Some(HeldColumn::Send)
+    } else {
+        None
     }
 }
 
@@ -362,21 +195,18 @@ fn close_held_notice(section: Section, signing: bool, send_open: bool) -> CloseH
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Section {
     Wallet,
-    Contacts,
-    /// Spec 022 — the browser. Same shell, third body.
-    Explore,
     /// Spec 023: the settings section — a second-level nav plus one panel,
-    /// hosted in the same three-column shell contacts already reuses.
+    /// hosted in the same three-column shell.
     Settings,
 }
 
 impl Section {
-    /// The section a saved name or `VELA_SECTION` names; the home otherwise.
+    /// The section a saved name or `VELA_SECTION` names; the home otherwise
+    /// (a window last left on a section this wallet no longer has opens on
+    /// the home).
     fn from_name(name: Option<&str>) -> Self {
         match name {
             Some("settings") => Section::Settings,
-            Some("contacts") => Section::Contacts,
-            Some("explore") => Section::Explore,
             _ => Section::Wallet,
         }
     }
@@ -385,39 +215,11 @@ impl Section {
     const fn name(self) -> &'static str {
         match self {
             Section::Wallet => "wallet",
-            Section::Contacts => "contacts",
-            Section::Explore => "explore",
             Section::Settings => "settings",
-        }
-    }
-
-    /// Whether THIS build has the destination — the web's rule
-    /// (`app-web/.../wallet/destinations.ts`), for the same reason.
-    ///
-    /// Linux has no in-app dApp browser (owner call, 2026-09-24). gpui runs as
-    /// a native Wayland client, and Wayland lets no program place another's
-    /// page inside its window, so the site could only open in a window of its
-    /// own — built, and parked on the local branch `linux-dapp-browser-wip`,
-    /// because a connect or a signature then had to be answered back in this
-    /// one. Three destinations, rather than a fourth that opens a picture.
-    pub const fn available(self) -> bool {
-        !(cfg!(target_os = "linux") && matches!(self, Section::Explore))
-    }
-
-    /// A place this build cannot show — a pinned or restored Explore on
-    /// Linux — opens the wallet instead.
-    #[must_use]
-    pub const fn or_wallet(self) -> Self {
-        if self.available() {
-            self
-        } else {
-            Section::Wallet
         }
     }
 }
 
-/// The two anchored menus DC5/DC6 define. Both render through one
-/// `menu_card` — the difference is which fixture feeds it and where it hangs.
 /// The two centred dialogs the settings section can raise (spec 023).
 ///
 /// The desktop SPEC's rule is that every phone 弹框 becomes either a section of
@@ -437,16 +239,8 @@ enum Confirm {
     ClearItem(&'static str),
     /// "Clear all caches".
     ClearCaches,
-    /// One connected site, named.
-    Disconnect { origin: String, name: SharedString },
-    /// Every connected site.
-    DisconnectAll,
     /// Service endpoints back to Vela's own, what was typed forgotten.
     ResetEndpoints,
-    /// One contact, named — the web asks before either delete (078 C-01).
-    DeleteContact { address: String, name: SharedString },
-    /// One group, named; its contacts stay in the book.
-    DeleteGroup { id: String, name: SharedString },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -460,28 +254,6 @@ enum SettingsDialog {
     EraseDevice,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum ContactsMenu {
-    /// Header ⋯ dropdown, right-aligned under the button (DC5 / M1).
-    Header,
-    /// Group-row context menu, top-left at the cursor (DC6 / M2).
-    Group,
-    /// Spec 022 M4 — right-click on a favourite tile (DE2).
-    Tile,
-    /// Spec 032 phase 40 — right-click on a row in Recent. The only way to
-    /// reach the core's `DeleteOrigin`, which forgets ONE site.
-    Recent,
-    /// Spec 034 — right-click on a contact row. Drawn since spec 018, opened
-    /// by nothing until now.
-    Contact,
-    /// Spec 070 — which network the site on screen is on, ticked; picking
-    /// one moves THAT site (`site_chain_picked`) and no other.
-    SiteNetwork,
-    /// Spec 099 — right-click on a tab: close it, the others, the ones to
-    /// its right, or all of them.
-    Tab,
-}
-
 /// The identicon, big, beside the address that drew it (078 H-02, the web's
 /// `IdenticonViewer`).
 #[derive(Clone, Debug)]
@@ -492,59 +264,6 @@ struct IdenticonViewer {
     /// earlier press's timer cannot take down a later press's tick.
     copied: Option<u64>,
     presses: u64,
-}
-
-/// What the explore name dialog is asking for.
-#[derive(Clone, Debug)]
-enum ExploreAsk {
-    /// Rename the favourite at this origin.
-    RenameFavorite { origin: String },
-    /// Pin a site by typing where it lives. The start page's "+ 添加" tile was
-    /// drawn with a pointer cursor and no listener, so the only way to get a
-    /// favourite was to open a site first and use the tab menu.
-    NewFavorite,
-}
-
-#[derive(Clone, Debug)]
-struct ExploreForm {
-    ask: ExploreAsk,
-    text: String,
-}
-
-/// The Explore groups, as the manage sheet lists them (078 W-11): the two
-/// the start page has, and no others (issue 465).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ExploreGroupRow {
-    Favorites,
-    Recent,
-}
-
-/// One row of "Manage groups": which section, its name, its second line and
-/// whether it is hidden now.
-type ExploreGroupLine = (ExploreGroupRow, SharedString, Option<SharedString>, bool);
-
-/// The rows "Manage groups" draws, in order: Favorites, saying how many sites
-/// it holds, then Recent dApps with no second line — its old one, "System",
-/// told nobody anything once every row is a system group.
-fn explore_group_rows(
-    view: &vela_core::app::explore_sites::ExploreView,
-    strings: &ExploreStrings,
-    loc: &Loc,
-) -> [ExploreGroupLine; 2] {
-    [
-        (
-            ExploreGroupRow::Favorites,
-            strings.favorites.clone(),
-            Some(crate::explore::site_count(loc, view.favorites.len())),
-            view.favorites_hidden,
-        ),
-        (
-            ExploreGroupRow::Recent,
-            strings.recent.clone(),
-            None,
-            view.recent_hidden,
-        ),
-    ]
 }
 
 /// The frame the viewfinder is showing, and the discipline that keeps its
@@ -615,12 +334,6 @@ enum GalleryTab {
     D1b,
     D2,
     D3,
-    Dc1,
-    Dc2,
-    Dc3,
-    Dc4,
-    Dc5,
-    Dc6,
     // spec 023 — one chip per settings mock.
     Dst1,
     Dst2,
@@ -647,24 +360,17 @@ enum GalleryTab {
     /// has one row and no "Fix", and the Settings banner's chip offers none.
     Dsr8,
     Components,
-    ContactsComponents,
     Identicons,
 }
 
 impl GalleryTab {
     /// The chip strip, in order. One array so the bar and the inventory test
     /// can never disagree about which states the gallery exposes.
-    const ALL: [(GalleryTab, &'static str); 26] = [
+    const ALL: [(GalleryTab, &'static str); 19] = [
         (GalleryTab::D1, "D1"),
         (GalleryTab::D1b, "D1b"),
         (GalleryTab::D2, "D2"),
         (GalleryTab::D3, "D3"),
-        (GalleryTab::Dc1, "DC1"),
-        (GalleryTab::Dc2, "DC2"),
-        (GalleryTab::Dc3, "DC3"),
-        (GalleryTab::Dc4, "DC4"),
-        (GalleryTab::Dc5, "DC5"),
-        (GalleryTab::Dc6, "DC6"),
         (GalleryTab::Dst1, "DST1"),
         (GalleryTab::Dst2, "DST2"),
         (GalleryTab::Dst3, "DST3"),
@@ -679,7 +385,6 @@ impl GalleryTab {
         (GalleryTab::Dsr7, "DSR7"),
         (GalleryTab::Dsr8, "DSR8"),
         (GalleryTab::Components, "Components"),
-        (GalleryTab::ContactsComponents, "Contacts"),
         (GalleryTab::Identicons, "Identicons"),
     ];
 
@@ -690,8 +395,6 @@ impl GalleryTab {
         FlowPanel::ALL.into_iter()
     }
 
-    /// The contacts state code this chip reproduces, if any
-    /// (data-model.md §Screen states — `dc1`…`dc6`).
     /// The chip `VELA_SETTINGS_STATE` names, if it names one.
     fn from_settings_env() -> Option<GalleryTab> {
         let want = crate::dev_env::var!("VELA_SETTINGS_STATE")?;
@@ -730,41 +433,20 @@ impl GalleryTab {
             _ => None,
         }
     }
-
-    #[allow(dead_code, reason = "gallery inventory contract, asserted by tests")]
-    fn contacts_state(self) -> Option<&'static str> {
-        match self {
-            GalleryTab::Dc1 => Some("dc1"),
-            GalleryTab::Dc2 => Some("dc2"),
-            GalleryTab::Dc3 => Some("dc3"),
-            GalleryTab::Dc4 => Some("dc4"),
-            GalleryTab::Dc5 => Some("dc5"),
-            GalleryTab::Dc6 => Some("dc6"),
-            _ => None,
-        }
-    }
 }
 
 pub struct WalletPage {
     mode: ThemeMode,
-    /// Where the dApp browser opens. The toolbar's address field writes here
-    /// and `webview::navigate` acts on it; the mock's Uniswap host is the
-    /// default so the live browser starts where the drawings say it does.
-    browser_home: String,
     /// Gallery-only appearance override (the VELA_THEME pin still wins at
     /// detect time; this cycles on top for quick eyeballing).
     override_mode: Option<ThemeMode>,
     strings: WalletStrings,
-    contacts: ContactsStrings,
     settings: SettingsStrings,
     /// The resolved language tag. `Loc` is consumed at construction for its
     /// strings; l10n formatting needs the tag itself, and re-reading the
     /// environment once per frame to get it would be silly.
     locale: gpui::SharedString,
-    explore: ExploreStrings,
     signing: SigningStrings,
-    /// Whether the explore column is showing a page or the start page.
-    browsing: bool,
     /// Which CS scenario the third column holds when `PanelId::Signing`.
     signing_state: &'static str,
     /// The signing sheet's "view raw data" disclosure. Per sheet: a new
@@ -850,12 +532,9 @@ pub struct WalletPage {
     /// How the last request ended, held in the signing column after the core
     /// closed it (078 G-04, spec 079): the tick, or "not landed yet" until
     /// the tracker sees it land.
-    dapp_landing: Option<DappLanding>,
+    signing_landing: Option<SigningLanding>,
     /// Numbers each ending, so a tick's timer closes only its own.
-    dapp_landing_seq: u64,
-    /// Spec 082 RJ18: the signing column was left for another section, not
-    /// closed — its ending is kept, and shown again when Explore returns.
-    signing_hidden: bool,
+    signing_landing_seq: u64,
     /// Issue 466: "Report this" left the send column for Settings →
     /// Feedback with the send parked, not closed ([`parked_send_after`]).
     send_parked: bool,
@@ -871,18 +550,10 @@ pub struct WalletPage {
     /// close refused nothing, so the answer must still get out.
     #[cfg(not(target_os = "linux"))]
     signing_background: Vec<gpui::Entity<crate::wallet::signing_host::SigningHost>>,
-    /// The contacts header search (078 X-05 / C-02): the web filters the
-    /// A–Z list as it is typed, in the shell (`letterSections`).
-    contacts_query: String,
     /// SR3, the balance breakdown the hero's status line opens (078 H-03).
     balance_detail_open: bool,
-    /// dapp-13: the add-network sheet's "Add without verifying" was opened,
-    /// and its warning and confirm are up.
-    add_unverified_open: bool,
     /// N-D2: the command palette (⌘K / Ctrl+K), while it is open.
     palette: Option<palette::Palette>,
-    /// The multisig surfaces' state (AUDIT M1–M6).
-    pub(crate) multisig: multisig::MultisigUi,
     palette_focus: gpui::FocusHandle,
     /// Spec 092: the list of networks the wallet cannot reach, which the
     /// hero's status line opens while any is.
@@ -893,7 +564,6 @@ pub struct WalletPage {
     /// Issue 462: redraws the hero every `HERO_CLOCK` while it is on screen,
     /// so "Updated now" becomes "Updated 1m" without anything else moving.
     hero_clock: Option<gpui::Task<()>>,
-    contacts_query_focus: gpui::FocusHandle,
     /// Spec 032: the send journey's two machines, alive while the flow is
     /// open and discarded with it — a second send starts from a fresh
     /// machine, never a resumed one.
@@ -948,114 +618,11 @@ pub struct WalletPage {
     /// copies, so an older copy's timer never clears a newer one's tick.
     copied: Option<SharedString>,
     copied_press: u64,
-    /// Spec 091: the taps on About's version so far (the core's count), and
-    /// the notice that debug mode is now available — `notice_press` counts
-    /// them as `copied_press` counts copies.
-    version_taps: vela_core::prefs::VersionTaps,
-    debug_notice: bool,
-    notice_press: u64,
-    /// Which favourite the open tile menu is about.
-    menu_origin: Option<String>,
-    /// The explore name dialog: renaming a tile, or pinning a site by its
-    /// address.
-    ///
-    /// One dialog for both, as the contacts one is for its two questions —
-    /// they ask the same thing and differ only in which event takes the
-    /// answer.
-    /// The Explore "Manage groups" sheet is open (078 W-11).
-    explore_groups: bool,
-    explore_form: Option<ExploreForm>,
-    explore_form_focus: gpui::FocusHandle,
     /// The cap field's focus, kept on the page so typing survives a redraw.
     cap_focus: FocusHandle,
     /// One cap field per batch leg — two legs in Custom at once must not share
     /// a focus handle, or typing in one lands in both.
     leg_cap_focus: std::collections::HashMap<u32, FocusHandle>,
-    /// The last document that settled as a visit (the core's
-    /// `visit_to_record`): its address and what it called itself. The star
-    /// names a pin after it by the core's rule (`pinned_title`) — only when it
-    /// is the pinned site, so a page still loading, or one that failed, is
-    /// never pinned under the page before's title (issue #329).
-    browser_visit: Option<vela_core::app::browser_load::Visit>,
-    /// Spec 079 US3 / 082 RD3–RD7: the shown tab's load — the core's
-    /// `LoadWatch`, fed by the wallet's requests, WebKit's own state and the
-    /// probe.
-    load: crate::wallet::browser_host::LoadDriver,
-    /// Spec 099 FR-005: every other tab's load, kept while it is not shown —
-    /// its view loads on behind the one on screen, and a failure it met is
-    /// there when it comes back.
-    loads: std::collections::BTreeMap<String, crate::wallet::browser_host::LoadDriver>,
-    /// Spec 099: the tab a tab menu was opened over.
-    menu_tab: Option<String>,
-    /// Spec 099: the window a menu over the page is drawn in (macOS).
-    menu_float: MenuFloat,
-    /// Spec 099 FR-014: per tab, the status line last put away (its Details
-    /// opened, or ✕) — the line comes back only for something new.
-    status_seen: std::collections::BTreeMap<String, String>,
-    /// Spec 099 FR-004: tabs whose view was let go to save memory — the next
-    /// time one is shown, its page loads again and says so.
-    suspended: std::collections::BTreeSet<String>,
-    /// The tab whose page was just loaded again after a suspension: the
-    /// bar says "reloaded to save memory" until it is left.
-    reloaded_tab: Option<String>,
-    /// Spec 082 RD6: the tab whose page is in the webview — `None` at launch,
-    /// when a restored tab waits unlit for a click. Under the start page it
-    /// may still name a page (spec 099 navigation: Explore entered again
-    /// lands on its start page), live and hidden until its tab is clicked.
-    shown_tab: Option<String>,
-    /// Spec 082 G54: the tab strip's measure and scroll, kept across frames.
-    tab_strip: explore_components::TabStripScroll,
-    /// Spec 082 RE1: the shown tab's web document as last committed — what
-    /// the bar may name.
-    bar_committed: Option<String>,
-    /// Back, forward and reload, as the engine says they can act (RD6); all
-    /// off on the start page.
-    nav_enabled: [bool; 3],
-    /// The engine poll (RD3) is running.
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    engine_polling: bool,
-    /// The pool's "came back" count as last acted on (spec 082 T069).
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    came_back_seen: u64,
-    /// Spec 082 RD1: a held navigation's words stand in the bar until this
-    /// press is superseded (`explore.requestOpen`, 2.5 s).
-    held_notice: Option<u64>,
-    held_press: u64,
-    /// Spec 082 RJ17: the held words are a held CLOSE's (`send.txSubmitting`),
-    /// not a held navigation's.
-    held_close: bool,
-    /// Spec 082 RF1: the chain whose notice is on screen, for its log lines.
-    chain_notice_shown: Option<u32>,
-    /// The browser machine (spec 070): every page's requests, the grants,
-    /// each site's chain, the signing line. Born the first time anything needs
-    /// it — a page's first message, or Settings listing the connected sites —
-    /// and alive for the rest of the session: leaving Explore settles nothing.
-    browser_host: Option<gpui::Entity<BrowserHost>>,
-    /// The consent sheet last seen, so the connection panel opens when a
-    /// NEW question appears rather than on every answer the machine delivers.
-    browser_consent: Option<(String, String)>,
-    /// The add-network sheet last seen (spec 100) — `(tab, id)` — for the
-    /// same reason.
-    browser_adding: Option<(String, String)>,
-    /// The `network_admin` resident this page watches for the add-network
-    /// sheet's endings (spec 100). A cleared store forgets the resident and a
-    /// new one boots, so the page re-watches whichever is current.
-    admin_watched: Option<gpui::EntityId>,
-    /// The page's sinks are installed once per page, not once per frame.
-    #[cfg(not(target_os = "linux"))]
-    dapp_requests_armed: bool,
-    /// The address bar while it is being typed in — `None` when it shows the
-    /// page (or the placeholder). What was typed goes through the core's
-    /// `browser_input`, so a word searches and a host gets a scheme.
-    address_draft: Option<String>,
-    /// The whole draft is selected (a click into the bar, or ⌘A / Ctrl+A):
-    /// what is typed or pasted next replaces it.
-    address_selected: bool,
-    /// What `edit_address` took into the bar. While the draft is still exactly
-    /// this, nobody has typed, and the bar follows the page (083 FR-006).
-    #[cfg(not(target_os = "linux"))]
-    address_opened: Option<String>,
-    address_focus: gpui::FocusHandle,
     /// The Wallet column's scroll position, for the bar drawn beside it.
     /// These columns glide (`ui::smooth_scroll`); `render` steps each of them
     /// once per frame — see `scrolls`.
@@ -1095,17 +662,6 @@ pub struct WalletPage {
     settings_scroll: crate::ui::SmoothScroll,
     /// The text-size slider's pointer state and motion (`ui::step_slider`).
     text_scale_slider: crate::ui::StepSlider,
-    /// The address book's list, the Explore start page's, and a pick
-    /// dialog's.
-    contacts_scroll: crate::ui::SmoothScroll,
-    explore_scroll: crate::ui::SmoothScroll,
-    pick_scroll: crate::ui::SmoothScroll,
-    /// The network picker's rows — logo, name, the account's figure there,
-    /// and the site's own ticked — named when it opened; `menu_origin` says
-    /// which site it is about.
-    site_networks: Vec<explore_fixtures::NetworkPick>,
-    /// `VELA_BROWSER_URL` is applied once, not on every frame the column draws.
-    browser_url_pinned: bool,
     /// `VELA_SEND_TO` was applied (once); `true` while its send is still to be
     /// carried to the confirm.
     send_to_pinned: Option<bool>,
@@ -1182,28 +738,6 @@ pub struct WalletPage {
     /// One blur subscription per settings focus slot, made on the frame after
     /// the slot's handle.
     field_blurs: Vec<gpui::Subscription>,
-    /// What the last address-book import did, as a title and a line. Cleared
-    /// by acknowledging it.
-    import_result: Option<(SharedString, SharedString)>,
-    /// The add/edit contact sheet: `Some((address, name))` while it is open.
-    ///
-    /// The ADDRESS is the identity — the core keys on it and an edit that
-    /// changed it would be a delete and an add wearing one button. So editing
-    /// an existing contact keeps it fixed and only the name is a draft.
-    contact_form: Option<ContactForm>,
-    /// 添加成员 / 移入分组 — the web's tick list with a Save (078 C-06).
-    pick: Option<PickDialog>,
-    /// The export's format question is up, for the whole book or one group
-    /// (078 C-07).
-    export_scope: Option<ContactExportScope>,
-    pick_query_focus: gpui::FocusHandle,
-    /// The group name sheet: `Some((id, name))`, with `None` for a new group.
-    /// One dialog for 新建分组 and 重命名分组, because they are one question.
-    group_form: Option<(Option<String>, String)>,
-    group_form_focus: gpui::FocusHandle,
-    contact_form_name_focus: gpui::FocusHandle,
-    contact_form_address_focus: gpui::FocusHandle,
-    contact_form_note_focus: gpui::FocusHandle,
     /// D3, live: WHICH holding the asset strip opened, as an index into the
     /// core's sorted `tokens`.
     ///
@@ -1257,16 +791,6 @@ pub struct WalletPage {
     /// (`activity_feed::Event::BalanceRead`, [`wallet_live::feed_balance_read`]).
     /// `None` = never told, so the first frame tells it.
     feed_balance: Option<(Option<String>, bool, Vec<u32>)>,
-    /// `None` = 全部联系人; `Some(i)` = the group view for `GROUPS[i]` (DC4).
-    group: Option<usize>,
-    /// Which contact the third column shows (index into the canon roster).
-    contact: usize,
-    /// The address the core was last asked to inspect, so opening a panel that
-    /// redraws every frame asks once.
-    inspected_contact: Option<String>,
-    /// The contact whose page the feed was last told is open (spec 093,
-    /// `ContactFilterChanged`) — told again only when it changes.
-    feed_contact: Option<String>,
     /// The accounts the switcher last announced. `None` = it is not on screen,
     /// and the core has been told so.
     switcher_addresses: Option<Vec<String>>,
@@ -1282,15 +806,6 @@ pub struct WalletPage {
     dialog_scrolls: std::collections::HashMap<&'static str, crate::ui::SmoothScroll>,
     /// 078 H-02 — the identicon viewer, over everything, switcher included.
     identicon_viewer: Option<IdenticonViewer>,
-    /// DC3: the fixture roster is empty.
-    contacts_empty: bool,
-    /// The open contact's 最近往来 shows every row, not the first three
-    /// (078 C-04). Forgotten when another contact opens, as the web's `open`
-    /// resets `allActivity`.
-    contact_all_activity: bool,
-    /// Open anchored menu: which fixture feeds it, the window-coordinate
-    /// anchor point, and which of the card's corners sits on that point.
-    menu: Option<(ContactsMenu, Point<Pixels>, Anchor)>,
     tab: GalleryTab,
     gallery: bool,
     /// The signed-in account, when there is one.
@@ -1330,8 +845,6 @@ struct SendBindings {
     /// DSD2cL: the rate string the core holds, and the field's focus.
     batch_rate: Option<String>,
     rate_focus: gpui::FocusHandle,
-    /// DSD2eL: each group's members as split rows, in drawn order.
-    group_members: Vec<Vec<SendRecipientDraft>>,
     /// SD1b: the picker is choosing SEVERAL tokens. A shell flag — the core's
     /// `multi_select_mode` flips only once a selection is confirmed — and the
     /// chain each row is on, so the first pick can name the network.
@@ -1428,34 +941,6 @@ impl Identity {
     }
 }
 
-/// 083 W14: the account a connect would hand over. It is the core's, which is
-/// the active one unless a switch is landing. Then it is named as the
-/// switcher names it, from the wallet's own list. An address the list does
-/// not have gets no name: the row's address line already says it, and the
-/// short address twice said nothing more.
-fn consent_account(
-    asked_for: Option<&str>,
-    active: &Identity,
-    accounts: &[vela_core::app::session::SessionAccountRow],
-) -> Identity {
-    match asked_for {
-        Some(address) if !address.eq_ignore_ascii_case(&active.address) => Identity {
-            name: accounts
-                .iter()
-                .find(|row| row.account.address.eq_ignore_ascii_case(address))
-                .map(|row| {
-                    SharedString::from(crate::multisig::shown::name_or(
-                        &row.account.address,
-                        &row.account.name,
-                    ))
-                })
-                .unwrap_or_default(),
-            address: address.to_owned(),
-        },
-        _ => active.clone(),
-    }
-}
-
 impl WalletPage {
     pub fn new(gallery: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut page = Self::with_section(Section::Wallet, gallery, window, cx);
@@ -1463,7 +948,7 @@ impl WalletPage {
             Self::land_pinned_keys(cx);
         }
         if gallery && let Some(tab) = GalleryTab::from_gallery_env() {
-            page.select_tab(tab, window);
+            page.select_tab(tab);
             // `VELA_SECTION=settings` with a chip: that chip's state as
             // Settings shows it — DSR8's banner, whose chip offers no "Fix".
             // A click a screenshot pass cannot make; the list the chip opens
@@ -1542,7 +1027,7 @@ impl WalletPage {
 
     /// The wallet as a signed-in person sees it.
     ///
-    /// `VELA_SECTION=settings|contacts|explore` starts it on that section
+    /// `VELA_SECTION=settings` starts it on that section
     /// instead of 钱包 — the same env-pin family as `VELA_PAGE` and
     /// `VELA_SETTINGS_STATE`, and added for the same reason that one was: the
     /// LIVE surfaces (spec 030) are only reachable by clicking, so without this
@@ -1555,7 +1040,7 @@ impl WalletPage {
         // the home, as it always has). `VELA_SECTION` wins in a dev build.
         let wanted =
             crate::dev_env::var!("VELA_SECTION").or_else(crate::window_state::take_launch_section);
-        let section = Section::from_name(wanted.as_deref()).or_wallet();
+        let section = Section::from_name(wanted.as_deref());
         // perf-10: a window opened on a screen that draws no balance of its
         // own notes the account and reads no network until the home shows.
         if section != Section::Wallet {
@@ -1564,16 +1049,10 @@ impl WalletPage {
         let mut page = Self::with_section(section, false, window, cx);
         page.identity = Some(identity);
         // §37: an active account the key index alone vouched for is checked
-        // on the chain at start, in the background — before its first use
-        // (whether or not a multisig is what the window shows).
+        // on the chain at start, in the background — before its first use.
         if let Some(account) = crate::wallet::money::active_account() {
             spawn_identity_check(account.address, cx);
         }
-        // The multisig machines' screen asks reach this page (AUDIT M1–M6).
-        page.multisig_observe(cx);
-        // `VELA_MULTISIG_SCRIPT` (developer builds): the live proof's driver.
-        #[cfg(feature = "dev-fixtures")]
-        crate::multisig::dev_script::start(cx);
         // `VELA_DROP_FILE=<path>` (developer builds): that file dropped on
         // the window once it is up — the `VELA_SCAN_FILE` seam, for the same
         // reason: a drag from the Finder is a gesture no headless pass makes.
@@ -1595,7 +1074,6 @@ impl WalletPage {
         if let Some(query) = crate::dev_env::var!("VELA_PALETTE") {
             page.palette = Some(palette::Palette { query, selected: 0 });
         }
-        page.pin_multisig_sheet(cx);
         // Money in flight outlives every screen: the tracker runs from the
         // moment somebody is signed in, not from the moment a send opens.
         crate::executor::tracker::start(cx);
@@ -1616,7 +1094,7 @@ impl WalletPage {
         if section == Section::Settings
             && let Some(tab) = GalleryTab::from_settings_env()
         {
-            page.select_tab(tab, window);
+            page.select_tab(tab);
         }
         if section == Section::Settings {
             page.pin_settings_page();
@@ -1736,15 +1214,7 @@ impl WalletPage {
     /// What the header, the receive panel and the identicon are drawn from.
     fn identity(&self) -> Identity {
         match self.identity.clone() {
-            // §9.1 (r9-12): the account's one name, the core's label — the
-            // same on the header as in Activity, Settings and every sheet;
-            // this device's own name only while the machine has none. (A
-            // multisig shown is in the labels only as a member of another,
-            // under the name the core gives it there.)
-            Some(identity) => Identity {
-                name: crate::multisig::shown::name_or(&identity.address, &identity.name).into(),
-                ..identity
-            },
+            Some(identity) => identity,
             None => Identity {
                 name: WALLET_NAME.into(),
                 address: ADDRESS_FULL.to_owned(),
@@ -1761,35 +1231,13 @@ impl WalletPage {
     pub fn settings(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut page = Self::with_section(Section::Settings, false, window, cx);
         if let Some(tab) = GalleryTab::from_settings_env() {
-            page.select_tab(tab, window);
+            page.select_tab(tab);
         }
         page.pin_settings_page();
         // `VELA_FEEDBACK_STATE` opens the Feedback page in one state, for a
         // screenshot pass that cannot click, drop or paste (078 round 3).
         if let Some(state) = crate::dev_env::var!("VELA_FEEDBACK_STATE") {
             page.pin_feedback_state(&state);
-        }
-        page
-    }
-
-    /// `VELA_PAGE=contacts` opens straight onto 通讯录 (spec 018 research D1).
-    pub fn contacts(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self::with_section(Section::Contacts, false, window, cx)
-    }
-
-    /// `VELA_PAGE=explore` opens straight onto the browser (spec 022).
-    pub fn explore(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut page = Self::with_section(Section::Explore, false, window, cx);
-        // `VELA_NET_REFUSAL` (developer builds): the Connection column is up,
-        // because that is where the pinned add-network sheet is drawn.
-        // …and `VELA_PANEL_SCROLL=bottom` shows the sheet's end — its line
-        // and whether there is a button under it — which a pass that cannot
-        // turn a wheel never reaches on a long sheet.
-        if settings_live::pinned_refusal().is_some() {
-            page.panel = PanelId::Connection;
-            if crate::dev_env::var!("VELA_PANEL_SCROLL").as_deref() == Some("bottom") {
-                page.panel_scroll.scroll_to_bottom();
-            }
         }
         page
     }
@@ -1806,9 +1254,7 @@ impl WalletPage {
             loc.language()
         );
         let strings = WalletStrings::resolve(&loc);
-        let contacts = ContactsStrings::resolve(&loc);
         let settings = SettingsStrings::resolve(&loc);
-        let explore = ExploreStrings::resolve(&loc);
         let signing = SigningStrings::resolve(&loc);
 
         // Spec 082 RJ17: a close the RD14 hold refused says why, here.
@@ -1846,10 +1292,6 @@ impl WalletPage {
                     cx,
                 );
                 crate::executor::activity_feed::focus_tick(cx);
-                // The multisig records and the list shown, read now (§1.4).
-                if let Some(host) = crate::multisig::host::booted(cx) {
-                    host.update(cx, |host, cx| host.shown_again(cx));
-                }
                 // A reconcile sweep, not a throttled poll: coming back is
                 // exactly when a submission somebody walked away from should
                 // be settled.
@@ -1866,21 +1308,6 @@ impl WalletPage {
             }
         })
         .detach();
-        // Spec 099: a menu in a window of its own closes as one in this
-        // window would — when the window goes to the background, or moves or
-        // resizes out from under it. (A press anywhere and Esc are the float's
-        // own watch, `menu_float::watch`.)
-        #[cfg(target_os = "macos")]
-        {
-            cx.observe_window_activation(window, |page, window, cx| {
-                if !window.is_window_active() {
-                    page.dismiss_menu_float(cx);
-                }
-            })
-            .detach();
-            cx.observe_window_bounds(window, |page, _, cx| page.dismiss_menu_float(cx))
-                .detach();
-        }
 
         let page = cx.weak_entity();
         window
@@ -1903,12 +1330,8 @@ impl WalletPage {
 
         Self {
             mode: ThemeMode::detect(window),
-            // The host the drawings browse. `https://` because a webview is
-            // not a place to make an exception about transport security.
-            browser_home: format!("https://{}", explore_fixtures::uniswap().host),
             override_mode: None,
             strings,
-            contacts,
             settings,
             section,
             panel: if FlowPanel::from_env().is_some() {
@@ -1943,25 +1366,20 @@ impl WalletPage {
             scan_notice_on_open: None,
             scan_camera_failure: None,
             receipt_ticking: false,
-            dapp_landing: None,
-            dapp_landing_seq: 0,
-            signing_hidden: false,
+            signing_landing: None,
+            signing_landing_seq: 0,
             send_parked: false,
             signing_last: None,
             #[cfg(not(target_os = "linux"))]
             signing_held: None,
             #[cfg(not(target_os = "linux"))]
             signing_background: Vec::new(),
-            contacts_query: String::new(),
             balance_detail_open: false,
-            add_unverified_open: false,
             palette: None,
-            multisig: multisig::MultisigUi::default(),
             palette_focus: cx.focus_handle(),
             unreachable_open: false,
             refresh_hold: None,
             hero_clock: None,
-            contacts_query_focus: cx.focus_handle(),
             send_host: None,
             agent_url_focus,
             agent_token_focus,
@@ -1988,44 +1406,8 @@ impl WalletPage {
             },
             copied: None,
             copied_press: 0,
-            version_taps: vela_core::prefs::VersionTaps::default(),
-            debug_notice: false,
-            notice_press: 0,
-            menu_origin: None,
-            explore_groups: false,
-            explore_form: None,
-            explore_form_focus: cx.focus_handle(),
-            browser_visit: None,
-            load: crate::wallet::browser_host::LoadDriver::default(),
-            shown_tab: None,
-            tab_strip: explore_components::TabStripScroll::default(),
-            loads: std::collections::BTreeMap::new(),
-            status_seen: std::collections::BTreeMap::new(),
-            menu_tab: None,
-            menu_float: MenuFloat::default(),
-            suspended: std::collections::BTreeSet::new(),
-            reloaded_tab: None,
-            bar_committed: None,
-            nav_enabled: [false; 3],
-            engine_polling: false,
-            came_back_seen: crate::executor::pool::came_back_count(),
-            held_notice: None,
-            held_press: 0,
-            held_close: false,
-            chain_notice_shown: None,
             cap_focus: cx.focus_handle(),
             leg_cap_focus: std::collections::HashMap::new(),
-            browser_host: None,
-            browser_consent: None,
-            browser_adding: None,
-            admin_watched: None,
-            #[cfg(not(target_os = "linux"))]
-            dapp_requests_armed: false,
-            address_draft: None,
-            #[cfg(not(target_os = "linux"))]
-            address_opened: None,
-            address_selected: false,
-            address_focus: cx.focus_handle(),
             content_scroll: crate::ui::SmoothScroll::new(),
             panel_scroll: crate::ui::SmoothScroll::new(),
             perf_scroll: None,
@@ -2042,11 +1424,6 @@ impl WalletPage {
             networks_scroll: crate::ui::SmoothScroll::new(),
             settings_scroll: crate::ui::SmoothScroll::new(),
             text_scale_slider: crate::ui::StepSlider::new(),
-            contacts_scroll: crate::ui::SmoothScroll::new(),
-            explore_scroll: crate::ui::SmoothScroll::new(),
-            pick_scroll: crate::ui::SmoothScroll::new(),
-            site_networks: Vec::new(),
-            browser_url_pinned: false,
             send_to_pinned: None,
             settings_network_pinned: false,
             send_amount_focus: cx.focus_handle(),
@@ -2075,20 +1452,8 @@ impl WalletPage {
             confirm: None,
             field_commits: std::collections::HashMap::new(),
             field_blurs: Vec::new(),
-            import_result: None,
-            contact_form: None,
-            pick: None,
-            export_scope: None,
-            pick_query_focus: cx.focus_handle(),
-            group_form: None,
-            group_form_focus: cx.focus_handle(),
-            contact_form_name_focus: cx.focus_handle(),
-            contact_form_address_focus: cx.focus_handle(),
-            contact_form_note_focus: cx.focus_handle(),
             locale: gpui::SharedString::from(loc.language().to_owned()),
-            explore,
             signing,
-            browsing: false,
             signing_state: "cs12",
             signing_advanced_open: false,
             settings_page: SettingsPage::Account,
@@ -2100,22 +1465,14 @@ impl WalletPage {
             erase_ack: false,
             settings_expanded_network: None,
             settings_open_dropdown: None,
-            group: None,
-            contact: 0,
-            inspected_contact: None,
-            feed_contact: None,
             switcher_addresses: None,
             removing_account: None,
             account_switcher: false,
             switcher_scroll: crate::ui::SmoothScroll::new(),
             dialog_scrolls: std::collections::HashMap::new(),
             identicon_viewer: None,
-            contacts_empty: false,
-            contact_all_activity: false,
-            menu: None,
             tab: match section {
-                Section::Wallet | Section::Explore => GalleryTab::D1,
-                Section::Contacts => GalleryTab::Dc1,
+                Section::Wallet => GalleryTab::D1,
                 Section::Settings => GalleryTab::Dst1,
             },
             gallery,
@@ -2244,978 +1601,6 @@ impl WalletPage {
             let _ = std::fs::write(&path, &png);
         })
         .detach();
-    }
-
-    /// The explore name sheet — renaming a tile, and pinning a site by its
-    /// address.
-    ///
-    /// The contacts dialog's twin, deliberately: same card, same field, same
-    /// two buttons. Two dialogs that ask for a name should not look like two
-    /// different questions.
-    fn explore_form_dialog(
-        &mut self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::AnyElement> {
-        let form = self.explore_form.clone()?;
-        let e = &self.explore;
-        let c = &self.contacts;
-        let title = match form.ask {
-            ExploreAsk::RenameFavorite { .. } => e.rename.clone(),
-            ExploreAsk::NewFavorite => e.add_to_favorites.clone(),
-        };
-        // The favourite's field takes a URL and nothing else — this dialog
-        // searches nothing — so it is named the way the corpus names the place
-        // a URL is typed (`explore.addressBar`). It used to promise
-        // "搜索 dApp，或输入网址": half of that offer did not exist.
-        let placeholder = match form.ask {
-            ExploreAsk::NewFavorite => e.address_bar.clone(),
-            _ => SharedString::from(""),
-        };
-        // A name that is only spaces is not a name — the core refuses it, and
-        // an armed Save that the core would drop is a button that lies.
-        //
-        // The favourite's field is held to the same standard against a
-        // stricter rule: it takes an ADDRESS, and `save_explore_form` drops
-        // anything `coerce_browser_url` refuses. Armed on "notanaddress", the
-        // button closed the dialog, pinned nothing, and said nothing.
-        let can_save = match form.ask {
-            ExploreAsk::NewFavorite => {
-                vela_core::app::dapp_session::coerce_browser_url(&form.text).is_some()
-            }
-            _ => !form.text.trim().is_empty(),
-        };
-        let focus = self.explore_form_focus.clone();
-        // No label: the card's heading is already this field's name, and
-        // repeating it verbatim in small caps under itself ("添加到收藏" over
-        // "添加到收藏") says the same thing twice. `name_field`'s own rule,
-        // the one the create screen has followed since spec 019.
-        let strings = crate::ui::NameFieldStrings {
-            label: SharedString::from(""),
-            placeholder,
-            helper: SharedString::from(""),
-            too_long_hint: SharedString::from(""),
-        };
-        let save_label = c.save.clone();
-
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .pb(px(16.))
-            .child(crate::ui::text_field(
-                "explore-form-name",
-                theme,
-                &strings,
-                &form.text,
-                false,
-                false,
-                &focus,
-                window,
-                {
-                    let page = cx.entity();
-                    move |text: String, _: &mut Window, cx: &mut gpui::App| {
-                        page.update(cx, |this: &mut Self, cx| {
-                            if let Some(form) = this.explore_form.as_mut() {
-                                form.text = text.clone();
-                            }
-                            cx.notify();
-                        });
-                    }
-                },
-            ))
-            .child(self.form_save(
-                theme,
-                "explore-form-save",
-                save_label,
-                can_save,
-                cx.listener(|this, _, _, cx| this.save_explore_form(cx)),
-            ));
-
-        Some(
-            crate::ui::dialog::dialog(
-                "explore-form",
-                theme,
-                window,
-                title,
-                None,
-                self.dialog_close_icon(theme),
-                body,
-                &self.dialog_scroll("explore-form"),
-                Self::closer(cx, |this, _| this.explore_form = None),
-            )
-            .into_any_element(),
-        )
-    }
-
-    /// "Manage groups" — the web's `GroupManageSheet` (E3), reached from the
-    /// Favorites heading's Edit (078 W-11). Exactly the two sections the start
-    /// page has, Favorites and Recent dApps, each with an eye to hide or show
-    /// it (issue 465 took the person's own groups out, and with them the
-    /// grip, the trash and "New group"). Hiding is the only thing a system
-    /// group offers: "hideable, never deletable".
-    fn explore_groups_dialog(
-        &mut self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::AnyElement> {
-        if !self.explore_groups {
-            return None;
-        }
-        let view = resident::resident::<ExploreSites>(cx).read(cx).view();
-        let rows = explore_group_rows(&view, &self.explore, &self.loc);
-        let manage_groups = self.explore.manage_groups.clone();
-
-        let mut list = div().flex().flex_col();
-        for (index, (row, title, meta, hidden)) in rows.into_iter().enumerate() {
-            let toggle = div()
-                .id(("explore-group-toggle", index))
-                .cursor_pointer()
-                .child(icon_img(
-                    &mut self.icons,
-                    if hidden { Icon::EyeOff } else { Icon::Eye },
-                    false,
-                    theme.fg_muted,
-                    18.,
-                ))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.set_explore_group_hidden(row, !hidden, cx);
-                }));
-            let line = div()
-                .flex()
-                .items_center()
-                .gap(px(16.))
-                .py(px(20.))
-                .border_b_1()
-                .border_color(theme.border_card)
-                // Hidden reads as hidden: the words dim, so the eye is a
-                // confirmation rather than the only clue.
-                .child(
-                    div()
-                        .when(hidden, |d| d.opacity(0.4))
-                        .text_size(theme::text_body())
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(theme.fg_base)
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .when(hidden, |d| d.opacity(0.4))
-                        .text_size(theme::text_row_sub())
-                        .text_color(theme.fg_subtle)
-                        .children(meta),
-                )
-                .child(toggle);
-            list = list.child(line);
-        }
-
-        let body = div().flex().flex_col().pb(px(8.)).child(list);
-        Some(
-            crate::ui::dialog::dialog(
-                "explore-groups",
-                theme,
-                window,
-                manage_groups,
-                None,
-                self.dialog_close_icon(theme),
-                body,
-                &self.dialog_scroll("explore-groups"),
-                Self::closer(cx, |this, _| this.explore_groups = false),
-            )
-            .into_any_element(),
-        )
-    }
-
-    /// Hide or show one of the two sections, by its kind.
-    fn set_explore_group_hidden(
-        &mut self,
-        row: ExploreGroupRow,
-        hidden: bool,
-        cx: &mut Context<Self>,
-    ) {
-        use vela_core::app::explore_sites::{Event as SitesEvent, ExploreSystemGroup};
-        let group = match row {
-            ExploreGroupRow::Favorites => ExploreSystemGroup::Favorites,
-            ExploreGroupRow::Recent => ExploreSystemGroup::Recent,
-        };
-        resident::resident::<ExploreSites>(cx).update(cx, |resident, cx| {
-            resident.dispatch(SitesEvent::SystemGroupHiddenSet { group, hidden }, cx);
-        });
-        cx.notify();
-    }
-
-    /// A dialog form's one answer (the web's `GroupForm`): the primary button
-    /// at full width, 8 under the field, dimmed until it can act. The ✕ is
-    /// the way out, so there is no Cancel beside it.
-    fn form_save(
-        &self,
-        theme: &Theme,
-        id: &'static str,
-        label: SharedString,
-        can_save: bool,
-        on_save: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
-    ) -> gpui::AnyElement {
-        if can_save {
-            crate::flows::components::ink_button(theme, label)
-                .mt(px(8.))
-                .id(id)
-                .cursor_pointer()
-                .on_click(on_save)
-                .into_any_element()
-        } else {
-            crate::flows::components::disabled_ink_button(theme, label)
-                .mt(px(8.))
-                .into_any_element()
-        }
-    }
-
-    /// Take what was typed and give it to the machine: a tile's new name, or
-    /// the address of a site to pin.
-    fn save_explore_form(&mut self, cx: &mut Context<Self>) {
-        let Some(form) = self.explore_form.take() else {
-            return;
-        };
-        let name = form.text.trim().to_owned();
-        let resident = resident::resident::<ExploreSites>(cx);
-        match form.ask {
-            ExploreAsk::RenameFavorite { origin } => {
-                resident.update(cx, |resident, cx| {
-                    resident.dispatch(
-                        vela_core::app::explore_sites::Event::FavoriteRenamed { origin, name },
-                        cx,
-                    );
-                });
-            }
-            ExploreAsk::NewFavorite => {
-                // Whatever was typed, coerced the way the address bar coerces
-                // it — "uniswap.org" is an address, and the core keys a
-                // favourite on the origin it derives from the URL.
-                let Some(url) = vela_core::app::dapp_session::coerce_browser_url(&name) else {
-                    // Not an address. Refusing is the same answer the address
-                    // bar gives; inventing `https://` in front of a typo would
-                    // pin a tile to a site that does not exist.
-                    return;
-                };
-                resident.update(cx, |resident, cx| {
-                    resident.dispatch(
-                        vela_core::app::explore_sites::Event::FavoriteAdded {
-                            url,
-                            title: None,
-                            now_ms: crate::executor::now_ms(),
-                        },
-                        cx,
-                    );
-                });
-            }
-        }
-        cx.notify();
-    }
-
-    /// The group name sheet — 新建分组 and 重命名分组.
-    ///
-    /// One dialog for both, because they ask the same question and the core
-    /// takes the same event: `ContactGroupInput` with `id: None` creates and an
-    /// existing id renames in place.
-    fn group_form_dialog(
-        &mut self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::AnyElement> {
-        let (id, name) = self.group_form.clone()?;
-        let s = &self.contacts;
-        let title = if id.is_some() {
-            s.group_rename.clone()
-        } else {
-            s.group_new.clone()
-        };
-        // A group with no name is a row nobody can tell from another.
-        let can_save = !name.trim().is_empty();
-        let focus = self.group_form_focus.clone();
-        let strings = crate::ui::NameFieldStrings {
-            label: s.group_name_label.clone(),
-            placeholder: s.group_name_placeholder.clone(),
-            helper: SharedString::from(""),
-            too_long_hint: SharedString::from(""),
-        };
-        let save_label = s.save.clone();
-
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .pb(px(16.))
-            .child(crate::ui::text_field(
-                "group-form-name",
-                theme,
-                &strings,
-                &name,
-                false,
-                false,
-                &focus,
-                window,
-                {
-                    let page = cx.entity();
-                    move |text: String, _: &mut Window, cx: &mut gpui::App| {
-                        page.update(cx, |this: &mut Self, cx| {
-                            if let Some((_, name)) = this.group_form.as_mut() {
-                                *name = text.clone();
-                            }
-                            cx.notify();
-                        });
-                    }
-                },
-            ))
-            .child(self.form_save(
-                theme,
-                "group-form-save",
-                save_label,
-                can_save,
-                cx.listener(|this, _, _, cx| {
-                    let Some((id, name)) = this.group_form.take() else {
-                        return;
-                    };
-                    // Through the intents (spec 103); a rename leaves the
-                    // membership alone there too.
-                    crate::agent::invoke_person(
-                        Action::SaveGroup {
-                            id,
-                            name: name.trim().to_owned(),
-                        },
-                        cx,
-                    );
-                    cx.notify();
-                }),
-            ));
-
-        Some(
-            crate::ui::dialog::dialog(
-                "group-form",
-                theme,
-                window,
-                title,
-                None,
-                self.dialog_close_icon(theme),
-                body,
-                &self.dialog_scroll("group-form"),
-                Self::closer(cx, |this, _| this.group_form = None),
-            )
-            .into_any_element(),
-        )
-    }
-
-    /// 添加成员 from the open group.
-    fn open_member_pick(&mut self, cx: &mut Context<Self>) {
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        let Some(group) = self.group.and_then(|index| view.groups.get(index)) else {
-            return;
-        };
-        self.pick_scroll = crate::ui::SmoothScroll::new();
-        self.pick = Some(PickDialog {
-            subject: PickSubject::Members {
-                group_id: group.id.clone(),
-            },
-            checked: group
-                .members
-                .iter()
-                .map(|member| member.address.to_lowercase())
-                .collect(),
-            query: String::new(),
-        });
-        self.menu = None;
-        cx.notify();
-    }
-
-    /// 移入分组 for one contact.
-    fn open_group_pick(&mut self, address: &str, cx: &mut Context<Self>) {
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        let lower = address.to_lowercase();
-        self.pick_scroll = crate::ui::SmoothScroll::new();
-        self.pick = Some(PickDialog {
-            subject: PickSubject::Groups {
-                address: address.to_owned(),
-            },
-            checked: view
-                .groups
-                .iter()
-                .filter(|group| {
-                    group
-                        .members
-                        .iter()
-                        .any(|member| member.address.to_lowercase() == lower)
-                })
-                .map(|group| group.id.clone())
-                .collect(),
-            query: String::new(),
-        });
-        self.menu = None;
-        cx.notify();
-    }
-
-    /// The web's `PickList` in its desktop dialog (078 C-06): every contact
-    /// or every group, the current ones ticked, a search past six rows, and a
-    /// Save that hands the WHOLE ticked set to the core — which is the shape
-    /// both of its events take, and which it normalises.
-    fn pick_dialog(
-        &mut self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::AnyElement> {
-        let pick = self.pick.clone()?;
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        let s = &self.contacts;
-        let (title, rows): (SharedString, Vec<PickRow>) = match &pick.subject {
-            PickSubject::Members { .. } => (
-                s.add_member.clone(),
-                contacts_live::rows(&view)
-                    .into_iter()
-                    .map(|row| {
-                        let address = row.address_full.to_string();
-                        PickRow {
-                            id: address.to_lowercase(),
-                            name: row.name.clone(),
-                            detail: SharedString::from(crate::wallet::live::shorten_address(
-                                &address,
-                            )),
-                            seed: Some(address),
-                        }
-                    })
-                    .collect(),
-            ),
-            PickSubject::Groups { .. } => (
-                s.move_group.clone(),
-                view.groups
-                    .iter()
-                    .map(|group| PickRow {
-                        id: group.id.clone(),
-                        name: SharedString::from(group.name.clone()),
-                        detail: SharedString::from(crate::wallet::fill(
-                            &s.group_members,
-                            "count",
-                            &group.members.len().to_string(),
-                        )),
-                        seed: None,
-                    })
-                    .collect(),
-            ),
-        };
-        let total = rows.len();
-        let query = pick.query.trim().to_lowercase();
-        let shown: Vec<_> = rows
-            .into_iter()
-            .filter(|row| {
-                query.is_empty()
-                    || format!("{} {}", row.name, row.detail)
-                        .to_lowercase()
-                        .contains(&query)
-            })
-            .collect();
-        let empty = s.group_no_contacts.clone();
-        let placeholder = s.search_placeholder.clone();
-        let save_label = s.save.clone();
-
-        let mut body = div().flex().flex_col().gap(px(8.)).pb(px(16.));
-        if total > 6 {
-            let page = cx.entity().downgrade();
-            let field = crate::flows::panels::AddressField {
-                focus: self.pick_query_focus.clone(),
-                value: pick.query.clone(),
-                placeholder: placeholder.clone(),
-                on_change: Box::new(move |text: String, _: &mut Window, cx: &mut gpui::App| {
-                    let _ = page.update(cx, |this, cx| {
-                        if let Some(pick) = this.pick.as_mut() {
-                            pick.query = text;
-                        }
-                        cx.notify();
-                    });
-                }),
-            };
-            body = body.child(crate::flows::components::flow_search(
-                theme,
-                &mut self.icons,
-                placeholder,
-                Some(field),
-                window,
-            ));
-        }
-        if total == 0 {
-            body = body.child(
-                div()
-                    .py(px(20.))
-                    .text_center()
-                    .text_size(theme::text_body())
-                    .text_color(theme.fg_muted)
-                    .child(crate::ui::prose(empty)),
-            );
-        } else {
-            let mut list = self.pick_scroll.attach(
-                div()
-                    .id("pick-list")
-                    .flex()
-                    .flex_col()
-                    .max_h(window.viewport_size().height * 0.5),
-                window,
-            );
-            for (
-                index,
-                PickRow {
-                    id,
-                    name,
-                    detail,
-                    seed,
-                },
-            ) in shown.into_iter().enumerate()
-            {
-                let on = pick.checked.contains(&id);
-                let avatar: gpui::AnyElement = match seed {
-                    Some(seed) => crate::wallet::components::identicon_avatar(
-                        &mut self.identicons,
-                        &seed,
-                        30.,
-                    )
-                    .into_any_element(),
-                    None => div()
-                        .size(px(30.))
-                        .flex_none()
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(theme.bg_raised)
-                        .child(icon_img(
-                            &mut self.icons,
-                            Icon::UsersRound,
-                            false,
-                            theme.fg_muted,
-                            18.,
-                        ))
-                        .into_any_element(),
-                };
-                let mut tick = div()
-                    .size(px(20.))
-                    .flex_none()
-                    .rounded(px(4.))
-                    .border_1()
-                    .flex()
-                    .items_center()
-                    .justify_center();
-                tick = if on {
-                    tick.border_color(theme.fg_base)
-                        .bg(theme.fg_base)
-                        .child(icon_img(
-                            &mut self.icons,
-                            Icon::Check,
-                            false,
-                            theme.fg_inverse,
-                            14.,
-                        ))
-                } else {
-                    tick.border_color(theme.border_strong)
-                };
-                let raised = theme.bg_raised;
-                list = list.child(
-                    div()
-                        .id(ElementId::from(("pick-row", index)))
-                        .flex()
-                        .items_center()
-                        .gap(px(12.))
-                        .py(px(8.))
-                        .px(px(4.))
-                        .border_b_1()
-                        .border_color(theme.divider)
-                        .cursor_pointer()
-                        .hover(move |el| el.bg(raised))
-                        .child(avatar)
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .flex()
-                                .flex_col()
-                                .gap(px(2.))
-                                .child(
-                                    div()
-                                        .text_size(theme::text_body())
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(theme.fg_base)
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .child(name),
-                                )
-                                .child(
-                                    div()
-                                        .font_family(theme::font_mono())
-                                        .text_size(theme::text_label())
-                                        .text_color(theme.fg_muted)
-                                        .child(detail),
-                                ),
-                        )
-                        .child(tick)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(pick) = this.pick.as_mut() {
-                                if let Some(at) = pick.checked.iter().position(|c| *c == id) {
-                                    pick.checked.remove(at);
-                                } else {
-                                    pick.checked.push(id.clone());
-                                }
-                            }
-                            cx.notify();
-                        })),
-                );
-            }
-            body = body.child(list);
-        }
-        body = body.child(self.form_save(
-            theme,
-            "pick-save",
-            save_label,
-            true,
-            cx.listener(|this, _, _, cx| {
-                let Some(pick) = this.pick.take() else {
-                    return;
-                };
-                match pick.subject {
-                    PickSubject::Members { group_id } => crate::agent::invoke_person(
-                        Action::SetGroupMembers {
-                            id: group_id,
-                            members: pick.checked,
-                        },
-                        cx,
-                    ),
-                    PickSubject::Groups { address } => crate::agent::invoke_person(
-                        Action::SetContactGroups {
-                            address,
-                            group_ids: pick.checked,
-                        },
-                        cx,
-                    ),
-                }
-                cx.notify();
-            }),
-        ));
-
-        Some(
-            crate::ui::dialog::dialog(
-                "contact-pick",
-                theme,
-                window,
-                title,
-                None,
-                self.dialog_close_icon(theme),
-                body,
-                &self.dialog_scroll("contact-pick"),
-                Self::closer(cx, |this, _| this.pick = None),
-            )
-            .into_any_element(),
-        )
-    }
-
-    /// The add/edit contact form — the third column, as the web draws it
-    /// (078 C-05): "a sheet sliding up the bottom of a desktop window is a
-    /// phone control at the wrong size", and a dialog over the list hid the
-    /// list the person was adding to.
-    ///
-    /// The ADDRESS is the identity the core keys on, so an edit keeps it fixed:
-    /// changing it would be a delete and an add wearing one button, and the old
-    /// contact would quietly survive.
-    fn contact_form_body(
-        &mut self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<(SharedString, bool, Div)> {
-        let form = self.contact_form.clone()?;
-        let s = &self.contacts;
-        let title = if form.editing {
-            if form.unsaved {
-                s.save_to_contacts.clone()
-            } else {
-                s.edit_title.clone()
-            }
-        } else {
-            s.add_title.clone()
-        };
-        // The web's gate, both halves: an address the core's `is_address`
-        // accepts, AND a name — a contact nobody named is the history row it
-        // already was.
-        let valid_address = is_evm_address(&form.address);
-        let can_save = valid_address && !form.name.trim().is_empty();
-        let name_focus = self.contact_form_name_focus.clone();
-        let address_focus = self.contact_form_address_focus.clone();
-
-        let name_strings = crate::ui::NameFieldStrings {
-            label: s.name_label.clone(),
-            placeholder: s.name_placeholder.clone(),
-            helper: SharedString::from(""),
-            too_long_hint: SharedString::from(""),
-        };
-        let address_strings = crate::ui::NameFieldStrings {
-            label: s.address_label.clone(),
-            placeholder: s.address_placeholder.clone(),
-            helper: SharedString::from(""),
-            too_long_hint: s.invalid_address.clone(),
-        };
-
-        let mut card = div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .pb(px(16.))
-            // The shell's own Tab walk (`ui::focus_walk`) stands aside here:
-            // this form walks its own fields, below.
-            .key_context(crate::ui::focus_walk::OWN_TAB)
-            // Tab, between the two fields this form has. Nothing in this shell
-            // bound it, so a person who typed a name and pressed Tab — the
-            // reflex every other form on their machine has taught them —
-            // stayed in the name field and typed the address into it. Handled
-            // here rather than in `text_field`, because "what is next" is a
-            // property of the form, not of a well: `tab_index` would have to
-            // be assigned across the whole window to mean anything.
-            .on_key_down({
-                let name = name_focus.clone();
-                let address = address_focus.clone();
-                let note = self.contact_form_note_focus.clone();
-                let editing = form.editing;
-                move |event: &gpui::KeyDownEvent, window, cx| {
-                    let ks = &event.keystroke;
-                    if ks.key != "tab"
-                        || ks.modifiers.platform
-                        || ks.modifiers.control
-                        || ks.modifiers.alt
-                    {
-                        return;
-                    }
-                    // The form's fields in order — name, the address (not a
-                    // field on an edit: it is fixed), the note — and Tab goes
-                    // round them. ⇧Tab would go back, when it arrives — which
-                    // on this gpui it does not: a keystroke with no `key_char`
-                    // (⇧Tab has none) goes to the input context first and is
-                    // swallowed there, so the app never sees it
-                    // (`gpui_macos/window.rs::handle_key_event`).
-                    let order: Vec<&gpui::FocusHandle> = if editing {
-                        vec![&name, &note]
-                    } else {
-                        vec![&name, &address, &note]
-                    };
-                    let at = order
-                        .iter()
-                        .position(|handle| handle.is_focused(window))
-                        .map_or(0, |at| (at + 1) % order.len());
-                    order[at].focus(window, cx);
-                    cx.stop_propagation();
-                }
-            })
-            .child(crate::ui::text_field(
-                "contact-form-name",
-                theme,
-                &name_strings,
-                &form.name,
-                false,
-                false,
-                &name_focus,
-                window,
-                {
-                    let page = cx.entity();
-                    move |text: String, _: &mut Window, cx: &mut gpui::App| {
-                        page.update(cx, |this: &mut Self, cx| {
-                            if let Some(form) = this.contact_form.as_mut() {
-                                form.name = text.clone();
-                            }
-                            cx.notify();
-                        });
-                    }
-                },
-            ));
-
-        if form.editing {
-            // Fixed, and shown as such — the web's `.fixed-address`: a small
-            // muted label over the address in the mono face, whole.
-            card = card.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .text_size(theme::text_label())
-                            .text_color(theme.fg_muted)
-                            .child(s.address_label.clone()),
-                    )
-                    .child(
-                        div()
-                            .font_family(theme::font_mono())
-                            .text_size(theme::text_label())
-                            .text_color(theme.fg_base)
-                            .child(SharedString::from(form.address.clone())),
-                    ),
-            );
-        } else {
-            card = card.child(crate::ui::text_field(
-                "contact-form-address",
-                theme,
-                &address_strings,
-                &form.address,
-                // Red, and saying why, once there is something typed that is
-                // not an address — not while the field is still empty, which
-                // is a person who has not started rather than one who is wrong.
-                !form.address.is_empty() && !valid_address,
-                false,
-                &address_focus,
-                window,
-                {
-                    let page = cx.entity();
-                    move |text: String, _: &mut Window, cx: &mut gpui::App| {
-                        page.update(cx, |this: &mut Self, cx| {
-                            if let Some(form) = this.contact_form.as_mut() {
-                                form.address = text.trim().to_owned();
-                            }
-                            cx.notify();
-                        });
-                    }
-                },
-            ));
-        }
-
-        // Round 3: the note — optional, only the person sees it, lines kept
-        // (the web's `<textarea>`), at most the core's 280 characters.
-        card = card.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .text_size(theme::text_label())
-                        .text_color(theme.fg_muted)
-                        .child(s.note_label.clone()),
-                )
-                .child(crate::ui::text_area(
-                    "contact-form-note",
-                    theme,
-                    &form.note,
-                    s.note_placeholder.clone(),
-                    3,
-                    false,
-                    &self.contact_form_note_focus,
-                    window,
-                    {
-                        let page = cx.entity();
-                        move |text: String, _: &mut Window, cx: &mut gpui::App| {
-                            page.update(cx, |this: &mut Self, cx| {
-                                if let Some(form) = this.contact_form.as_mut() {
-                                    form.note = text.chars().take(NOTE_MAX_CHARS).collect();
-                                }
-                                cx.notify();
-                            });
-                        }
-                    },
-                )),
-        );
-
-        let save = self.form_save(
-            theme,
-            "contact-form-save",
-            s.save.clone(),
-            can_save,
-            cx.listener(|this, _, _, cx| {
-                let Some(form) = this.contact_form.take() else {
-                    return;
-                };
-                let address = form.address.clone();
-                let page = cx.weak_entity();
-                // Through the intents (spec 103). The column that held the
-                // form shows what it made once it is saved, as the web's does
-                // on the desktop.
-                crate::agent::invoke_person_then(
-                    Action::SaveContact {
-                        address: form.address,
-                        name: form.name.trim().to_owned(),
-                        // Always said, as the web's form says it: an
-                        // emptied note is cleared, not kept.
-                        note: Some(clean_note(&form.note)),
-                    },
-                    cx,
-                    move |_, cx| {
-                        let _ = page.update(cx, |this, cx| {
-                            this.open_contact_by_address(&address, cx);
-                        });
-                    },
-                );
-                cx.notify();
-            }),
-        );
-
-        Some((title, form.editing, card.child(save)))
-    }
-
-    /// 编辑 on a contact: the form over the core's RECORD, not the row's
-    /// display name — the display of a nameless contact is its short address,
-    /// and saving that back would name them "0x4444…4444".
-    fn open_edit_contact(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        let Some(contact) = view
-            .contacts
-            .iter()
-            .find(|contact| contact.address.eq_ignore_ascii_case(address))
-        else {
-            return;
-        };
-        self.contact_form = Some(ContactForm {
-            editing: true,
-            address: contact.address.clone(),
-            name: contact.name.clone().unwrap_or_default(),
-            unsaved: contact.source == vela_core::app::contacts::ContactSource::Auto,
-            note: contact.note.clone().unwrap_or_default(),
-        });
-        self.menu = None;
-        window.focus(&self.contact_form_name_focus, cx);
-        cx.notify();
-    }
-
-    /// What the last address-book import did.
-    ///
-    /// The RN screen alerts; the desktop has a centred-dialog idiom already, so
-    /// this reuses the sign-out dialog's shape with one button. The counts are
-    /// the CORE's — it applied existing-wins and is the only thing that knows
-    /// how many rows were new.
-    fn import_result_dialog(
-        &mut self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::AnyElement> {
-        let (title, body) = self.import_result.clone()?;
-        let done = crate::flows::components::ink_button(theme, self.flow_strings.done.clone())
-            .w_auto()
-            .id("import-result-ok")
-            .cursor_pointer()
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.import_result = None;
-                cx.notify();
-            }));
-        Some(
-            crate::ui::dialog::dialog(
-                "import-result",
-                theme,
-                window,
-                title,
-                None,
-                self.dialog_close_icon(theme),
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(crate::ui::dialog::dialog_body(theme, body))
-                    .child(crate::ui::dialog::dialog_actions().child(done)),
-                &self.dialog_scroll("import-result"),
-                Self::closer(cx, |this, _| this.import_result = None),
-            )
-            .into_any_element(),
-        )
     }
 
     fn sign_out_dialog(
@@ -3606,13 +1991,9 @@ impl WalletPage {
     }
 
     /// The space's networks changed under the page — a switch, or a network
-    /// moved to the other space: the browser's chains are the space's, a
-    /// filter on a chain that left it is lifted, and an expanded row that
-    /// left the list is closed.
+    /// moved to the other space: a filter on a chain that left it is lifted,
+    /// and an expanded row that left the list is closed.
     fn follow_space_networks(&mut self, cx: &mut Context<Self>) {
-        if let Some(host) = self.browser_host.clone() {
-            host.update(cx, |host, cx| host.follow_networks(cx));
-        }
         if self
             .chain_filter
             .is_some_and(|chain_id| !crate::network_space::in_space(chain_id))
@@ -3631,9 +2012,8 @@ impl WalletPage {
     /// A page built for another account opens where the last one was left —
     /// a switch from Settings stays on Settings.
     pub fn restore_place(&mut self, (section, settings_page): (Section, SettingsPage)) {
-        self.section = section.or_wallet();
-        // perf-10: the other account, met on Settings or the address book,
-        // is noted — not read across every network — until the home shows.
+        self.section = section;
+        // perf-10: the other account, met on Settings, is noted — not read across every network — until the home shows.
         if self.section != Section::Wallet {
             crate::executor::balance_dashboard::note_only();
         }
@@ -3646,9 +2026,7 @@ impl WalletPage {
     fn relocalize(&mut self) {
         let loc = Loc::from_env();
         self.strings = WalletStrings::resolve(&loc);
-        self.contacts = ContactsStrings::resolve(&loc);
         self.settings = SettingsStrings::resolve(&loc);
-        self.explore = ExploreStrings::resolve(&loc);
         self.signing = SigningStrings::resolve(&loc);
         self.flow_strings = FlowStrings::resolve(&loc);
         self.locale = gpui::SharedString::from(loc.language().to_owned());
@@ -3736,27 +2114,11 @@ impl WalletPage {
         }
     }
 
-    /// "Erase this device", confirmed (spec 072 FR-011).
-    ///
-    /// Live dApp sessions first — every grant revoked through the browser
-    /// machine, so an open page hears `accountsChanged []` and `disconnect`,
-    /// and the page on screen closed — then the sweep, which VERIFIES. Only a
-    /// clean store leaves for the first run: something surviving keeps the
-    /// person here, signed in, told so in the dialog, with the button live.
+    /// "Erase this device", confirmed (spec 072 FR-011): the sweep, which
+    /// VERIFIES. Only a clean store leaves for the first run: something
+    /// surviving keeps the person here, signed in, told so in the dialog,
+    /// with the button live.
     fn erase_device(&mut self, cx: &mut Context<Self>) {
-        if let Some(host) = self.browser_host.clone() {
-            host.update(cx, |host, cx| host.dispatch(DbrEvent::RevokeAll, cx));
-        }
-        // The browser's OWN store — cookies, localStorage, databases, caches —
-        // which no `vela.` key names and an erase that skipped it left behind,
-        // so somebody was still signed in to the sites they had visited (main,
-        // spec 081 FR-017). On Linux there is no web view and this says so.
-        // Before the pages close: macOS reaches the store only through a live
-        // view.
-        if !crate::webview::clear_browsing_data() {
-            eprintln!("[vela-wallet] erase: no web view to clear; browsing data untouched");
-        }
-        self.close_browser_pages(cx);
         match crate::executor::device_storage::erase() {
             Ok(removed) => {
                 eprintln!("[vela-wallet] erase: {} key(s) removed", removed.len());
@@ -3767,8 +2129,6 @@ impl WalletPage {
                 // a first launch's: the preferences, the formats, a saved
                 // index endpoint, the endpoint pools.
                 crate::executor::preferences::load();
-                // Debug mode is hidden again, and off (spec 091).
-                self.follow_debug_mode(cx);
                 format_prefs::reload();
                 crate::executor::registry::set_registry_url("");
                 crate::executor::pool::refresh(None);
@@ -3803,15 +2163,10 @@ impl WalletPage {
         }
         match id {
             "transactions" => resident::forget::<ActivityFeed>(cx),
-            "contacts" => resident::forget::<Contacts>(cx),
             "custom" => {
                 resident::forget::<NetworkAdmin>(cx);
                 resident::forget::<ManageTokens>(cx);
                 crate::executor::balance_dashboard::refresh(cx);
-            }
-            "browsing" => {
-                resident::forget::<BrowserHistory>(cx);
-                resident::forget::<ExploreSites>(cx);
             }
             _ => crate::executor::balance_dashboard::refresh(cx),
         }
@@ -3844,35 +2199,8 @@ impl WalletPage {
                 cx,
             ),
             Confirm::ClearCaches => crate::agent::invoke_person(Action::ClearCaches, cx),
-            Confirm::Disconnect { origin, .. } => {
-                let host = self.browser_host(cx);
-                host.update(cx, |host, cx| {
-                    host.dispatch(DbrEvent::RevokeRequested { origin }, cx);
-                });
-            }
-            // Every connected site: the storage's `dapps` item.
-            Confirm::DisconnectAll => crate::agent::invoke_person(
-                Action::ClearStorageItem {
-                    item: "dapps".to_owned(),
-                },
-                cx,
-            ),
             Confirm::ResetEndpoints => {
                 crate::agent::invoke_person(Action::ResetServiceEndpoints, cx);
-            }
-            Confirm::DeleteContact { address, .. } => {
-                crate::agent::invoke_person(Action::DeleteContact { address }, cx);
-                // A detail panel open on it was about a row that is gone.
-                if self.panel == PanelId::ContactDetail {
-                    self.panel = PanelId::None;
-                }
-            }
-            Confirm::DeleteGroup { id, .. } => {
-                crate::agent::invoke_person(Action::DeleteGroup { id }, cx);
-                // The group that was open no longer exists; the rail falls
-                // back to the whole book rather than to whichever group slid
-                // into that index.
-                self.group = None;
             }
         }
         self.confirm = None;
@@ -3902,24 +2230,6 @@ impl WalletPage {
                 cancel: Some(s.cancel.clone()),
                 danger: false,
             },
-            Confirm::Disconnect { name, .. } => ConfirmCopy {
-                title: name.clone(),
-                body: s.storage_connections.clone(),
-                callout: None,
-                note: None,
-                confirm: self.explore.disconnect.clone(),
-                cancel: Some(s.cancel.clone()),
-                danger: true,
-            },
-            Confirm::DisconnectAll => ConfirmCopy {
-                title: s.item_dapps.clone(),
-                body: s.storage_connections.clone(),
-                callout: None,
-                note: None,
-                confirm: s.storage_disconnect_all.clone(),
-                cancel: Some(s.cancel.clone()),
-                danger: true,
-            },
             Confirm::ResetEndpoints => ConfirmCopy {
                 title: s.endpoints_reset_title.clone(),
                 body: s.endpoints_reset_body.clone(),
@@ -3927,32 +2237,6 @@ impl WalletPage {
                 note: None,
                 confirm: s.endpoints_reset_confirm.clone(),
                 cancel: Some(s.endpoints_reset_cancel.clone()),
-                danger: true,
-            },
-            Confirm::DeleteContact { name, .. } => ConfirmCopy {
-                title: self.contacts.delete_title.clone(),
-                body: SharedString::from(crate::wallet::fill(
-                    &self.contacts.delete_body,
-                    "name",
-                    name,
-                )),
-                callout: None,
-                note: None,
-                confirm: self.contacts.delete.clone(),
-                cancel: None,
-                danger: true,
-            },
-            Confirm::DeleteGroup { name, .. } => ConfirmCopy {
-                title: self.contacts.group_delete.clone(),
-                body: SharedString::from(crate::wallet::fill(
-                    &self.contacts.group_delete_body,
-                    "name",
-                    name,
-                )),
-                callout: None,
-                note: None,
-                confirm: self.contacts.delete.clone(),
-                cancel: None,
                 danger: true,
             },
         }
@@ -4025,16 +2309,14 @@ impl WalletPage {
     }
 
     /// The columns this page builds without the window at hand, stepped once
-    /// per frame at the top of `render` (`ui::smooth_scroll`). Dialogs and the
-    /// pick list step their own, in `attach`.
-    fn scrolls(&self) -> [&crate::ui::SmoothScroll; 6] {
+    /// per frame at the top of `render` (`ui::smooth_scroll`). Dialogs step
+    /// their own, in `attach`.
+    fn scrolls(&self) -> [&crate::ui::SmoothScroll; 4] {
         [
             &self.content_scroll,
             &self.panel_scroll,
             &self.networks_scroll,
             &self.settings_scroll,
-            &self.contacts_scroll,
-            &self.explore_scroll,
         ]
     }
 
@@ -4095,9 +2377,6 @@ impl WalletPage {
     /// Escape: the dialog on top goes, and only that one — the same order
     /// `render` stacks them in, read from the top. False when none was open.
     fn dismiss_top_dialog(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.multisig_escape(cx) {
-            return true;
-        }
         if let Some(pending) = self.agent_pending(cx) {
             crate::agent::answer(pending.id, false, cx);
         } else if self.palette.is_some() {
@@ -4112,20 +2391,6 @@ impl WalletPage {
             self.network_remove = None;
         } else if session::view(cx).sign_out.is_some() {
             session::sign_out_dismissed(cx);
-        } else if self.group_form.is_some() {
-            self.group_form = None;
-        } else if self.pick.is_some() {
-            self.pick = None;
-        } else if self.export_scope.is_some() {
-            self.export_scope = None;
-        } else if self.explore_form.is_some() {
-            self.explore_form = None;
-        } else if self.explore_groups {
-            self.explore_groups = false;
-        } else if self.contact_form.is_some() {
-            self.contact_form = None;
-        } else if self.import_result.is_some() {
-            self.import_result = None;
         } else if self.balance_detail_open {
             self.balance_detail_open = false;
         } else if self.settings_dialog.is_some() {
@@ -4133,9 +2398,6 @@ impl WalletPage {
             self.close_settings_dialog(cx);
         } else if self.unreachable_open {
             self.close_unreachable(cx);
-        } else if self.multisig_settings_escape(cx) {
-            // AUDIT M1/M3: what Settings' multisig block has open — on the
-            // page itself, so under every dialog.
         } else {
             return false;
         }
@@ -4168,40 +2430,16 @@ impl WalletPage {
 
     // -- column 1: sidebar ---------------------------------------------------
 
-    /// One of the four sections, as the sidebar's row (or ⌘1–⌘4, N-D2)
-    /// opens it. A section this build does not offer is not opened.
+    /// One of the two sections, as the sidebar's row (or ⌘1–⌘2, N-D2)
+    /// opens it. A signing column left for another section is hidden, not
+    /// closed: the row that opened it shows it again.
     pub(crate) fn go_to_section(&mut self, destination: Section, cx: &mut Context<Self>) {
-        if !destination.available() {
-            return;
-        }
         if destination != Section::Settings {
             // Leaving 设置 leaves the accounts panel with it.
             self.close_switcher(cx);
         }
-        // RJ18: a signing column left for another section is
-        // hidden, not closed; it comes back with Explore.
-        if self.panel == PanelId::Signing {
-            self.signing_hidden = true;
-        }
-        let kept = self.signing_hidden && self.signing_to_show();
-        let from = self.section;
         self.section = destination;
-        self.panel = panel_after_switch(destination, kept);
-        if self.panel == PanelId::Signing {
-            self.signing_hidden = false;
-        }
-        self.menu = None;
-        if destination == Section::Explore {
-            self.land_in_explore(from, cx);
-        }
-        // A visit refreshes the send history the suggestions come from — a
-        // send may have landed since — re-reading that alone and never
-        // unloading the book (the web's `history_changed` on the page).
-        if destination == Section::Contacts && from != Section::Contacts {
-            resident::resident::<Contacts>(cx).update(cx, |book, cx| {
-                book.dispatch(vela_core::app::contacts::Event::HistoryChanged, cx);
-            });
-        }
+        self.panel = PanelId::None;
         cx.notify();
     }
 
@@ -4213,42 +2451,22 @@ impl WalletPage {
 
         let section = self.section;
         let nav = [
-            (Icon::NavWallet, s.nav_wallet.clone(), Some(Section::Wallet)),
-            (
-                Icon::NavContacts,
-                s.nav_contacts.clone(),
-                Some(Section::Contacts),
-            ),
-            (
-                Icon::NavExplore,
-                s.nav_explore.clone(),
-                Some(Section::Explore),
-            ),
-            (
-                Icon::NavSettings,
-                s.nav_settings.clone(),
-                Some(Section::Settings),
-            ),
+            (Icon::NavWallet, s.nav_wallet.clone(), Section::Wallet),
+            (Icon::NavSettings, s.nav_settings.clone(), Section::Settings),
         ];
         let mut nav_col = div().flex().flex_col().gap(px(2.));
-        let nav = nav
-            .into_iter()
-            .filter(|(_, _, destination)| destination.is_none_or(Section::available));
-        for (i, (icon, label, destination)) in nav.enumerate() {
+        for (i, (icon, label, destination)) in nav.into_iter().enumerate() {
             let row = nav_row(
                 ElementId::from(("nav", i)),
                 theme,
                 &mut self.icons,
                 icon,
                 label,
-                destination == Some(section),
+                destination == section,
             );
-            nav_col = nav_col.child(match destination {
-                Some(destination) => row.on_click(cx.listener(move |this, _, _, cx| {
-                    this.go_to_section(destination, cx);
-                })),
-                None => row,
-            });
+            nav_col = nav_col.child(row.on_click(cx.listener(move |this, _, _, cx| {
+                this.go_to_section(destination, cx);
+            })));
         }
 
         let mut networks = self.networks_scroll.wire(
@@ -4355,46 +2573,12 @@ impl WalletPage {
                     on_account,
                     space,
                 );
-                // r8-13: a multisig shown says its rule under its name, as
-                // the web's header chip — pressed, its Settings.
-                let rule = if live { self.ms_rule_chip(cx) } else { None };
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(6.))
                     .mb(px(4.))
                     .child(header)
-                    .children(rule.map(|(label, title)| {
-                        div().px(px(12.)).flex().child(
-                            div()
-                                .id("sidebar-rule-chip")
-                                .a11y_button(SharedString::from(title))
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .px(px(8.))
-                                .py(px(2.))
-                                .rounded_full()
-                                .border_1()
-                                .border_color(theme.divider)
-                                .bg(theme.bg_raised)
-                                .cursor_pointer()
-                                .text_size(theme::text_label())
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme.fg_muted)
-                                .child(icon_img(
-                                    &mut self.icons,
-                                    Icon::UsersRound,
-                                    false,
-                                    theme.fg_muted,
-                                    12.,
-                                ))
-                                .child(label)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.go_to_section(Section::Settings, cx);
-                                })),
-                        )
-                    }))
                     .children(sync.map(|sync| {
                         div()
                             .id("sidebar-sync")
@@ -4466,10 +2650,6 @@ impl WalletPage {
         let balance = self.balance_model(cx);
         let activity = self.activity_models(cx);
         let assets = self.asset_models(cx);
-        // r11 (r10-4's body): a multisig used only in the other space — its
-        // note says where its money and its history are, so no "No activity
-        // yet" nor "Deposit your first asset" is said here.
-        let elsewhere = self.identity.is_some() && self.multisig_elsewhere(cx).is_some();
         self.keep_hero_clock(cx);
         // Phase 4 (`VELA_PERF`): the frame a signed-in home first reaches the
         // screen, and the frame its figure does — from the stored rows, or
@@ -4608,25 +2788,15 @@ impl WalletPage {
         // Nothing to list (spec 082 RD10, G1): skeletons while the balance
         // core has not ruled, else the core's empty line — never a blank
         // strip, which reads as a list that failed to load.
-        // §18 item 3: Activity says the multisig's history was not read (with
-        // Try again) — the waiting group then does not say it again.
-        let mut history_said = false;
         if self.identity.is_some() {
             // r16-2: the feed's own words — whose rows they are, and whether
             // it has looked (`FeedView.account` / `settled`) — over the
-            // account whose activity this is (the multisig shown, else the
-            // session's) — the balance's reads of its networks counted in
-            // the core (r17-3, `sync_feed_balance`).
+            // session's account — the balance's reads of its networks counted
+            // in the core (r17-3, `sync_feed_balance`).
             let feed = self.feed_view(cx);
             let shown = self.feed_shown(&feed, cx);
             let state =
                 wallet_live::home_activity(&feed, &shown, !activity.is_empty(), &self.strings);
-            // r13-7: a multisig's Activity says what its history is — being
-            // read, or not read (with Try again) — never "No activity yet"
-            // over either.
-            let history = self.multisig_history(cx);
-            let state = wallet_live::with_multisig_history(state, history.as_ref());
-            history_said = wallet_live::history_said_in_activity(&state, elsewhere);
             match state {
                 wallet_live::HomeActivity::Rows => {}
                 wallet_live::HomeActivity::Loading => {
@@ -4635,10 +2805,6 @@ impl WalletPage {
                         .child(skeleton_row(theme))
                         .child(skeleton_row(theme));
                 }
-                wallet_live::HomeActivity::Empty { .. }
-                | wallet_live::HomeActivity::Unreachable { .. }
-                | wallet_live::HomeActivity::Unread { .. }
-                    if elsewhere => {}
                 // r16-2: a network not read is named, never "No activity yet".
                 wallet_live::HomeActivity::Unreachable { title } => {
                     activity_col = activity_col.child(empty_state(
@@ -4648,30 +2814,6 @@ impl WalletPage {
                         title,
                         SharedString::default(),
                     ));
-                }
-                wallet_live::HomeActivity::Unread { title, retry } => {
-                    activity_col = activity_col.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .child(empty_state(
-                                theme,
-                                &mut self.icons,
-                                Icon::Inbox,
-                                title,
-                                SharedString::default(),
-                            ))
-                            .child(crate::ui::vela_button(
-                                "home-activity-retry",
-                                crate::ui::ButtonVariant::Secondary,
-                                retry,
-                                theme,
-                                // The proposals machine's `retry`: an unread
-                                // history is read again (the card's note's).
-                                cx.listener(|this, _, _, cx| this.ms_retry(cx)),
-                            )),
-                    );
                 }
                 wallet_live::HomeActivity::Empty { title, caption } => {
                     activity_col = activity_col.child(empty_state(
@@ -4724,7 +2866,6 @@ impl WalletPage {
             Self::pinned_first_read().map(fixtures::first_read_view)
         };
         if assets.is_empty()
-            && !elsewhere
             && strip_view
                 .as_ref()
                 .is_some_and(|view| wallet_live::assets_strip_empty(view, self.chain_filter))
@@ -4737,7 +2878,6 @@ impl WalletPage {
                 self.strings.empty_assets_caption.clone(),
             ));
         } else if assets.is_empty()
-            && !elsewhere
             && let Some((title, caption)) = strip_view
                 .as_ref()
                 .and_then(|view| wallet_live::assets_unread(view, &self.strings))
@@ -4827,21 +2967,6 @@ impl WalletPage {
                         div()
                             .max_w(px(WALLET_ROW_MEASURE))
                             .child(pills)
-                            .children(if self.identity.is_some() {
-                                self.multisig_other_space(theme, cx)
-                            } else {
-                                None
-                            })
-                            .children(if self.identity.is_some() {
-                                self.multisig_get_ready(theme, cx)
-                            } else {
-                                None
-                            })
-                            .children(if self.identity.is_some() {
-                                self.multisig_waiting_group(theme, history_said, cx)
-                            } else {
-                                None
-                            })
                             .child({
                                 // Both halves open the activity, as the whole
                                 // row did; taken apart so a screen reader meets
@@ -4930,328 +3055,6 @@ impl WalletPage {
 
     // -- column 2 (contacts): header + group rail + sectioned list -----------
 
-    /// Window-space top of the contacts content column: the gallery chip strip
-    /// pushes everything down when it is on screen, and the strip is itself
-    /// pushed down by the caption row where the page draws one.
-    fn contacts_top(&self, window: &Window) -> f32 {
-        if self.gallery {
-            GALLERY_BAR_H + gallery_bar_caption_pad(owns_titlebar(window))
-        } else {
-            0.
-        }
-    }
-
-    /// Where DC5's dropdown hangs when the gallery chip (rather than a click)
-    /// opens it: right-aligned under the header hairline, as in the mock.
-    fn header_menu_anchor(&self, window: &Window) -> Point<Pixels> {
-        point(
-            window.viewport_size().width - px(WALLET_PAD_X),
-            px(self.contacts_top(window) + CONTACTS_HEADER_H),
-        )
-    }
-
-    /// Where DC4's group-header ⋯ hangs: right-aligned under that button, one
-    /// control height below the top of the content body.
-    fn group_header_menu_anchor(&self, window: &Window) -> Point<Pixels> {
-        point(
-            window.viewport_size().width - px(WALLET_PAD_X),
-            px(self.contacts_top(window)
-                + CONTACTS_HEADER_H
-                + CONTACTS_BODY_PAD_TOP
-                // The round ⋯ is 36 (078 C-09).
-                + 36.),
-        )
-    }
-
-    /// Where DC6's context menu hangs when the gallery chip opens it: the
-    /// trailing edge of the 家人 rail row, which is where a right-click on that
-    /// row lands. The interactive path uses the real cursor position instead.
-    fn group_menu_anchor(&self, window: &Window) -> Point<Pixels> {
-        point(
-            px(SIDEBAR_W + WALLET_PAD_X + CONTACTS_RAIL_W),
-            px(self.contacts_top(window)
-                + CONTACTS_HEADER_H
-                + CONTACTS_BODY_PAD_TOP
-                + CONTACTS_RAIL_ROW_H
-                // The title's 8 above and its 1 rule (078 C-09).
-                + 9.
-                + CONTACTS_RAIL_LABEL_H
-                + CONTACTS_RAIL_ROW_H),
-        )
-    }
-
-    fn contacts_header(
-        &mut self,
-        theme: &Theme,
-        caption: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let title = self.contacts.title.clone();
-        let placeholder = self.contacts.search_placeholder.clone();
-        let add = self.contacts.add_contact.clone();
-
-        // The DC1 hairline is inset to the content column's padding, not bled
-        // to the sidebar edge — so it is a sibling row, not a bottom border.
-        //
-        // The row is centred in `CONTACTS_HEADER_H`, which puts the search
-        // field's top edge a few pixels inside the drag strip where the page
-        // draws its own caption. Padding the row pushes the whole centred
-        // group clear of it; the header's own height is unchanged, so the
-        // hairline — and every menu anchor hung off it — stays put.
-        let row = div()
-            .flex_1()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .px(px(WALLET_PAD_X))
-            .when(caption, |el| el.pt(px(CONTACTS_HEADER_CAPTION_PAD)))
-            .child(
-                div()
-                    .text_size(theme::text_panel_title())
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(theme.fg_base)
-                    .child(title),
-            )
-            .child(div().flex_1().min_w(px(0.)))
-            .child({
-                let live = self.contacts_search_input(theme, placeholder.clone(), window, cx);
-                search_field(theme, &mut self.icons, placeholder, Some(live))
-            })
-            .child(
-                crate::contacts::components::header_pill(
-                    "contacts-add",
-                    theme,
-                    &mut self.icons,
-                    Icon::UserRoundPlus,
-                    add,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_add_contact(window, cx);
-                })),
-            )
-            .child(
-                crate::contacts::components::round_icon_button(
-                    "contacts-more",
-                    theme,
-                    &mut self.icons,
-                    Icon::Ellipsis,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.menu = Some((
-                        ContactsMenu::Header,
-                        this.header_menu_anchor(window),
-                        Anchor::TopRight,
-                    ));
-                    cx.notify();
-                })),
-            );
-
-        div()
-            .flex_none()
-            .h(px(CONTACTS_HEADER_H))
-            .flex()
-            .flex_col()
-            .child(row)
-            // Edge to edge, as the web's `.head-rule` (078 C-09).
-            .child(div().h(px(1.)).flex_none().bg(theme.divider))
-    }
-
-    /// Nobody in the book (078 C-03): the core's loaded, empty roster — or
-    /// the gallery's DC3, which draws it without one.
-    fn contacts_book_empty(&self, cx: &mut Context<Self>) -> bool {
-        if self.contacts_empty {
-            return true;
-        }
-        if self.identity.is_none() {
-            return false;
-        }
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        view.loaded && view.contacts.is_empty()
-    }
-
-    /// 添加联系人's form, opened on its address — the header's button and the
-    /// empty book's both.
-    fn open_add_contact(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Only a real session saves anything: the fixture roster is a
-        // picture, and a picture must not grow a row.
-        if self.identity.is_none() {
-            return;
-        }
-        self.contact_form = Some(ContactForm::default());
-        // The address is the first thing to type, so it is the first thing
-        // focused.
-        window.focus(&self.contact_form_address_focus, cx);
-        cx.notify();
-    }
-
-    fn contacts_rail(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let all = self.contacts.all_contacts.clone();
-        let groups_label = self.contacts.section_groups.clone();
-        let new_group = self.contacts.group_new.clone();
-        // The count beside 全部联系人. A real session counts its own book; the
-        // mock's 12 under somebody's four contacts is the same small lie the
-        // group rail told. The WHOLE book, as the web's `allCount`: the search
-        // narrows the list beside it, not what "all" means.
-        let total = if self.contacts_empty {
-            0
-        } else if self.identity.is_some() {
-            let view = resident::resident::<Contacts>(cx).read(cx).view();
-            u32::try_from(view.contacts.len()).unwrap_or(u32::MAX)
-        } else {
-            contacts_fixtures::TOTAL_CONTACTS
-        };
-        let selected_group = self.group;
-        let empty = self.contacts_empty;
-
-        let mut rail = div()
-            .w(px(CONTACTS_RAIL_W))
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .child(
-                rail_row(
-                    "rail-all",
-                    theme,
-                    &mut self.icons,
-                    None,
-                    all,
-                    Some(total),
-                    if selected_group.is_none() {
-                        RailState::Selected
-                    } else {
-                        RailState::Default
-                    },
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.group = None;
-                    this.menu = None;
-                    cx.notify();
-                })),
-            );
-
-        let groups = self.group_models(cx);
-        if !empty && !groups.is_empty() {
-            rail = rail.child(rail_label(theme, groups_label));
-            for (i, (_, name, count)) in groups.iter().enumerate() {
-                rail = rail.child(
-                    rail_row(
-                        ElementId::from(("rail-group", i)),
-                        theme,
-                        &mut self.icons,
-                        Some(Icon::UsersRound),
-                        name.clone(),
-                        Some(*count),
-                        if selected_group == Some(i) {
-                            RailState::Selected
-                        } else {
-                            RailState::Default
-                        },
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.group = Some(i);
-                        this.menu = None;
-                        cx.notify();
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.group = Some(i);
-                            this.menu =
-                                Some((ContactsMenu::Group, event.position, Anchor::TopLeft));
-                            cx.notify();
-                        }),
-                    ),
-                );
-            }
-        }
-
-        rail.child(
-            rail_row(
-                "rail-new-group",
-                theme,
-                &mut self.icons,
-                Some(Icon::FolderPlus),
-                new_group,
-                None,
-                RailState::Default,
-            )
-            .on_click(cx.listener(|this, _, window, cx| {
-                if this.identity.is_none() {
-                    return;
-                }
-                this.group_form = Some((None, String::new()));
-                window.focus(&this.group_form_focus, cx);
-                cx.notify();
-            })),
-        )
-    }
-
-    /// The address of the row the detail panel is about, for a real session.
-    ///
-    /// `None` on the design surfaces, which is what stops a fixture panel from
-    /// mutating a real ledger.
-    fn selected_contact_address(&mut self, cx: &mut Context<Self>) -> Option<gpui::SharedString> {
-        self.identity.as_ref()?;
-        // The CORE's order, as `self.contact` is (`open_contact_by_address`).
-        // This read the A–Z sections — searched, at that — so with the panel
-        // on Alice, its copy button copied Bob, and its delete asked to delete
-        // Bob under Alice's name (found verifying 078 C-08).
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        contacts_live::rows(&view)
-            .into_iter()
-            .nth(self.contact)
-            .map(|row| row.address_full)
-    }
-
-    /// DC2's model for a real session, or `None` to fall back to the mock.
-    fn contact_detail_model(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> Option<contacts_fixtures::ContactDetailModel> {
-        self.identity.as_ref()?;
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        if !view.loaded {
-            return None;
-        }
-        // Opening an entry is what asks the core to look the address up. The
-        // web dispatches the same event on the same gesture; nothing here ever
-        // did, so a contact somebody saved WITHOUT a name stayed nameless
-        // forever — the core writes the resolved identity back onto exactly
-        // that contact (its `RecipientTrust` write-back), and this shell has
-        // been reading `resolved_name` since 031 with nobody filling it.
-        //
-        // Chain 1 for the classification, as the web says in the same words:
-        // mainnet until a send flow names one. Deduped by address here because
-        // this runs once per frame; the core dedupes and caches too, and both
-        // guards are cheap.
-        if let Some(row) = contacts_live::rows(&view).into_iter().nth(self.contact) {
-            let address = row.address_full.to_string();
-            if self.inspected_contact.as_deref() != Some(address.as_str()) {
-                self.inspected_contact = Some(address.clone());
-                resident::resident::<Contacts>(cx).update(cx, |resident, cx| {
-                    resident.dispatch(
-                        ContactEvent::InspectRecipient {
-                            chain_id: 1,
-                            address,
-                        },
-                        cx,
-                    );
-                });
-            }
-        }
-        let feed = self.feed_view(cx);
-        contacts_live::detail(
-            &view,
-            self.contact,
-            &feed,
-            &self.strings,
-            self.contact_all_activity,
-            feed.hidden,
-        )
-    }
-
     /// The activity rows: the core's feed for a real session, the mock's
     /// otherwise.
     ///
@@ -5270,19 +3073,18 @@ impl WalletPage {
         wallet_live::activity_rows(&feed, &self.strings, &self.flow_strings, feed.hidden)
     }
 
-    /// r16-2: the account whose activity is drawn — the multisig shown, else
-    /// the session's (`multisig::shown::address`, the feed's own
-    /// `AccountSwitched`); a pinned fixture feed is its own.
+    /// r16-2: the account whose activity is drawn — the session's (the
+    /// feed's own `AccountSwitched`); a pinned fixture feed is its own.
     fn feed_shown(&self, feed: &vela_core::app::activity_feed::FeedView, cx: &gpui::App) -> String {
         if Self::pinned_feed().is_some() {
             return feed.account.clone();
         }
-        crate::multisig::shown::address(cx)
+        crate::session::view(cx).address
     }
 
     /// The activity feed's view, with the balance's privacy told to it first:
-    /// every feed surface (Activity, History, a contact's page, a transfer's
-    /// and a dApp's detail) masks on the feed's own `hidden`, which the core
+    /// every feed surface (Activity, History, a transfer's and a dApp's
+    /// detail) masks on the feed's own `hidden`, which the core
     /// keeps from `PrivacyChanged` — so it is told before anyone reads it,
     /// and a relaunch with the balance hidden never shows a figure first.
     /// `VELA_ACTIVITY_FIXTURE=shown|hidden` (developer builds): the feed is
@@ -5393,7 +3195,6 @@ impl WalletPage {
     fn open_account_switcher(&mut self, cx: &mut Context<Self>) {
         self.account_switcher = true;
         self.removing_account = None;
-        self.menu = None;
         self.switcher_scroll = crate::ui::SmoothScroll::new();
         cx.notify();
     }
@@ -5412,72 +3213,6 @@ impl WalletPage {
             self.close_switcher(cx);
         }
         cx.notify();
-    }
-
-    /// One of the header's dialogs is up (078 H-01, H-02). The sidebar is on
-    /// screen while a site is, so either can open over the browser column —
-    /// and the webview is a NATIVE view that paints over anything gpui draws,
-    /// dialog included. While one is up the page is taken off the screen, not
-    /// closed (spec 070): the scrim covers where it was.
-    #[cfg(not(target_os = "linux"))]
-    fn dialog_over_browser(&self, cx: &gpui::App) -> bool {
-        // A menu that drops over the page is under it too: the page is a
-        // native view and paints over anything gpui draws (078 E-03; spec
-        // 099: the tab menu's rows below the strip could be neither seen nor
-        // clicked). macOS draws such a menu in a window of its own and
-        // Windows cuts a hole for it (spec 083 D2), so the page stays; only
-        // where neither could be done does it step aside while the menu is
-        // open (`menu_float::over_page`).
-        self.dialog_up(cx) || self.menu_over_page() == Some(OverPage::HidePage)
-    }
-
-    /// Any centred dialog the page root draws over the window (spec 097 E).
-    /// The list was the switcher and the artwork viewer, so the Connection
-    /// panel's "Disconnect this site?" was painted UNDER the page and could
-    /// not be answered — every dialog is here, whichever screen opens it, so
-    /// the next one cannot be missed the same way.
-    #[cfg(not(target_os = "linux"))]
-    fn dialog_up(&self, cx: &gpui::App) -> bool {
-        self.agent_pending(cx).is_some()
-            || self.account_switcher
-            || self.identicon_viewer.is_some()
-            || self.confirm.is_some()
-            || self.settings_dialog.is_some()
-            || self.network_remove.is_some()
-            || self.space_prompt
-            || self.import_result.is_some()
-            || self.group_form.is_some()
-            || self.pick.is_some()
-            || self.export_scope.is_some()
-            || self.explore_form.is_some()
-            || self.explore_groups
-            || self.balance_detail_open
-            || self.unreachable_open
-            // N-D2: the command palette, over the browser too.
-            || self.palette.is_some()
-            || self.feedback.viewer_open()
-            || session::view(cx).sign_out.is_some()
-            // AUDIT M1–M6: a multisig's question, draft, session or sheet.
-            || self.multisig_layer_up(cx)
-            || self.signing_host.as_ref().is_some_and(|host| {
-                let channel = host.read(cx).trusted_signer();
-                channel.waiting() || channel.ended().is_some()
-            })
-    }
-
-    /// What the browser machine says about the shown tab, if it has heard
-    /// of it.
-    fn shown_tab_view(&self, cx: &gpui::App) -> Option<vela_core::app::dapp_browser::DbrTabView> {
-        let id = self.shown_tab.as_deref()?;
-        self.browser_host.as_ref()?.read(cx).tab(id).cloned()
-    }
-
-    /// How the open menu is kept visible with the page, when it drops over
-    /// it (a tab's menu, the site's network picker); `None` for no menu or
-    /// one that opens where no page is.
-    fn menu_over_page(&self) -> Option<OverPage> {
-        let (kind, _, _) = self.menu?;
-        drops_over_page(kind).then(|| menu_float::over_page_here(self.menu_float.refused()))
     }
 
     /// 078 H-02 — every artwork with an address behind it opens this.
@@ -5534,22 +3269,6 @@ impl WalletPage {
             vela_core::app::balance_dashboard::Event::SwitcherClosed,
             cx,
         );
-    }
-
-    /// Tell the feed whose contact page is open, when that changes (spec
-    /// 093): another contact, or `None` once the page closes. The page's
-    /// 最近往来 is the core's `contact_rows` for that address.
-    fn sync_feed_contact(&mut self, cx: &mut Context<Self>) {
-        let open = if self.panel == PanelId::ContactDetail {
-            self.selected_contact_address(cx)
-                .map(|address| address.to_string())
-        } else {
-            None
-        };
-        if self.feed_contact != open {
-            self.feed_contact.clone_from(&open);
-            crate::executor::activity_feed::contact_changed(open, cx);
-        }
     }
 
     /// Tell the feed what the hero is doing about privacy, when it changes.
@@ -5864,15 +3583,6 @@ impl WalletPage {
                 wallet_live::network_status_of(&view, &self.strings),
             );
         }
-        // r11 (r10-4's body): a multisig whose networks are all in the other
-        // space holds nothing HERE — not "$0.00", and no "Updated now" for
-        // networks it never lived on. The figure's place names the space its
-        // money is in; the note below says where and offers the switch.
-        // r13-1: the heading is the core's (`Elsewhere.heading_key`).
-        if let Some(elsewhere) = self.multisig_elsewhere(cx) {
-            model = wallet_live::no_value(model, self.loc.t(&elsewhere.heading_key), None);
-            model.updated = None;
-        }
         model
     }
 
@@ -5974,795 +3684,6 @@ impl WalletPage {
                 }
             }
         }));
-    }
-
-    /// The group rail: the person's own groups, or the mocks'.
-    ///
-    /// Each carries its id, because the menu that acts on a group has to name
-    /// WHICH one to the core and an index into a reorderable list is not a name.
-    fn group_models(&mut self, cx: &mut Context<Self>) -> Vec<(SharedString, SharedString, u32)> {
-        if self.identity.is_none() {
-            return contacts_fixtures::GROUPS
-                .iter()
-                .map(|group| {
-                    (
-                        SharedString::from(group.name),
-                        SharedString::from(group.name),
-                        group.count,
-                    )
-                })
-                .collect();
-        }
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        if !view.loaded {
-            // The core has not ruled. An empty rail, not a fixture one — the
-            // same rule the roster beside it already follows.
-            return Vec::new();
-        }
-        contacts_live::groups(&view)
-    }
-
-    /// The roster: the core's book for a real session, the mocks' otherwise.
-    fn contact_sections(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> Vec<(gpui::SharedString, Vec<ContactRowModel>)> {
-        if self.identity.is_none() {
-            let query = self.contacts_query.trim().to_lowercase();
-            return contacts_fixtures::sections_model()
-                .into_iter()
-                .map(|(letter, rows)| {
-                    let rows: Vec<ContactRowModel> = rows
-                        .into_iter()
-                        .filter(|row| {
-                            query.is_empty()
-                                || row.name.to_lowercase().contains(&query)
-                                || row.address_full.to_lowercase().contains(&query)
-                        })
-                        .collect();
-                    (letter, rows)
-                })
-                .filter(|(_, rows)| !rows.is_empty())
-                .collect();
-        }
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        if !view.loaded {
-            // The core has not ruled yet. An empty roster, not a fixture one —
-            // a person's address book must never show somebody else's while it
-            // waits (spec 030 FR-008).
-            return Vec::new();
-        }
-        contacts_live::sections(&view, &self.contacts_query)
-    }
-
-    /// The header search's input and its ✕ (078 X-05 / C-02).
-    fn contacts_search_input(
-        &mut self,
-        theme: &Theme,
-        placeholder: SharedString,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> crate::contacts::components::SearchInput {
-        let page = cx.entity().downgrade();
-        let input = crate::ui::search_input(
-            "contacts-search",
-            theme,
-            &self.contacts_query,
-            placeholder,
-            &self.contacts_query_focus,
-            window,
-            move |text, _, cx| {
-                let _ = page.update(cx, |this, cx| {
-                    this.contacts_query = text;
-                    cx.notify();
-                });
-            },
-        )
-        .into_any_element();
-        let clear = (!self.contacts_query.is_empty()).then(|| {
-            div()
-                .id("contacts-search-clear")
-                .flex_none()
-                .flex()
-                .items_center()
-                .cursor_pointer()
-                .child(icon_img(
-                    &mut self.icons,
-                    Icon::X,
-                    false,
-                    theme.fg_subtle,
-                    14.,
-                ))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.contacts_query.clear();
-                    // The web's clear leaves the person where they were
-                    // typing, ready for the next name.
-                    this.contacts_query_focus.focus(window, cx);
-                    cx.notify();
-                }))
-                .into_any_element()
-        });
-        crate::contacts::components::SearchInput {
-            input,
-            focused: self.contacts_query_focus.is_focused(window),
-            clear,
-        }
-    }
-
-    /// DC1: the A–Z sectioned roster.
-    ///
-    /// Rows are identified by ADDRESS, never by their position in this list.
-    /// The list is A–Z (`contacts_live::sections`) and everything that acts on
-    /// "the selected contact" — the detail panel, the context menu, 移入分组,
-    /// 复制地址, 删除 — reads `contacts_live::rows`, which is the CORE's order.
-    /// Setting `self.contact` to the A–Z position therefore opened, menued and
-    /// acted on whoever happened to sit at that position in the other order.
-    /// Found on a desktop with four contacts: clicking Alice opened Dave, and
-    /// right-clicking Alice → 移入分组 wrote **Dave's** address into the group.
-    fn contacts_list(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        let selected_address = match self.panel {
-            PanelId::ContactDetail => {
-                let view = resident::resident::<Contacts>(cx).read(cx).view();
-                contacts_live::rows(&view)
-                    .get(self.contact)
-                    .map(|row| row.address_full.to_string())
-            }
-            _ => None,
-        };
-        let mut list = self.contacts_scroll.wire(
-            div()
-                .id("contacts-list")
-                .flex_1()
-                .min_w(px(0.))
-                .min_h(px(0.))
-                .flex()
-                .flex_col(),
-            cx.entity_id(),
-        );
-
-        let sections = self.contact_sections(cx);
-        if sections.is_empty() && !self.contacts_query.trim().is_empty() {
-            // A search that leaves nobody says so, and what it searched for
-            // (`contacts.noResults`), rather than showing an empty column.
-            return list.child(div().pt(px(48.)).child(empty_state(
-                theme,
-                &mut self.icons,
-                Icon::Search,
-                contacts_fixtures::no_results_label(&self.contacts, self.contacts_query.trim()),
-                self.contacts.search_placeholder.clone(),
-            )));
-        }
-        let mut index = 0usize;
-        for (letter, rows) in sections {
-            list = list.child(section_letter(theme, letter));
-            let last = rows.len() - 1;
-            for (i, contact) in rows.iter().enumerate() {
-                let at = index;
-                let address = contact.address_full.to_string();
-                let menu_address = address.clone();
-                let is_selected = selected_address
-                    .as_deref()
-                    .is_some_and(|picked| picked.eq_ignore_ascii_case(&address));
-                list = list.child(
-                    contact_row(
-                        ElementId::from(("contact", at)),
-                        theme,
-                        &mut self.identicons,
-                        contact,
-                        is_selected,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_contact_by_address(&address, cx);
-                    }))
-                    // The contact menu has been drawn since spec 018 and lived
-                    // only on the component board. It is the desktop's entry
-                    // to 移入分组 — DC2's own comment says so — so without it
-                    // groups could be created, renamed and deleted and never
-                    // filled.
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            if this.open_contact_by_address(&menu_address, cx) {
-                                this.menu =
-                                    Some((ContactsMenu::Contact, event.position, Anchor::TopLeft));
-                                cx.notify();
-                            }
-                        }),
-                    ),
-                );
-                if i != last {
-                    list = list.child(row_divider(theme));
-                }
-                index += 1;
-            }
-        }
-        list
-    }
-
-    /// DC4: the group view — header with the accent 群发转账, member rows, the
-    /// ghost 添加成员 row and the caption line.
-    fn contacts_group_view(&mut self, theme: &Theme, group: usize, cx: &mut Context<Self>) -> Div {
-        // The group this view is ABOUT. Falling back to whichever fixture sat
-        // at that index would put somebody else's members under this group's
-        // name — with a 群发转账 button above them.
-        let live = self.identity.is_some().then(|| {
-            let view = resident::resident::<Contacts>(cx).read(cx).view();
-            contacts_live::group_members(&view, group)
-        });
-        let (name, members) = match live {
-            Some(Some((name, members))) => (name, members),
-            Some(None) => (SharedString::from(""), Vec::new()),
-            None => {
-                let fixture = contacts_fixtures::GROUPS[group];
-                (
-                    SharedString::from(fixture.name),
-                    contacts_fixtures::group_members_model(group),
-                )
-            }
-        };
-        let count = u32::try_from(members.len()).unwrap_or(u32::MAX);
-        // Who 群发转账 is about, captured before the header consumes the rows.
-        let batch_targets: Vec<(String, String)> = members
-            .iter()
-            .map(|m| (m.address_full.to_string(), m.name.to_string()))
-            .collect();
-        let members_label = contacts_fixtures::members_count_label(&self.contacts, count);
-        let caption = contacts_fixtures::batch_send_caption(&self.contacts, count);
-        let batch_send = self.contacts.batch_send.clone();
-        let add_member = self.contacts.add_member.clone();
-
-        // The web's `.group-head` (078 C-09): gap 8, 20 below; the count in
-        // the subtle colour; a 36 accent pill and the round ⋯.
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .pb(px(20.))
-            .child(
-                div()
-                    .text_size(theme::text_section())
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(theme.fg_base)
-                    .child(name.clone()),
-            )
-            .child(
-                div()
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_subtle)
-                    .child(members_label),
-            )
-            .child(div().flex_1().min_w(px(0.)))
-            .child(
-                crate::contacts::components::header_cta("group-batch-send", theme, batch_send)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.batch_send_to_group(&batch_targets, cx);
-                    })),
-            )
-            .child(
-                crate::contacts::components::round_icon_button(
-                    "group-more",
-                    theme,
-                    &mut self.icons,
-                    Icon::Ellipsis,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.menu = Some((
-                        ContactsMenu::Group,
-                        this.group_header_menu_anchor(window),
-                        Anchor::TopRight,
-                    ));
-                    cx.notify();
-                })),
-            );
-
-        let mut column = div().flex_1().min_w(px(0.)).flex().flex_col().child(header);
-        let last = members.len().saturating_sub(1);
-        for (i, member) in members.iter().enumerate() {
-            // A member row opens and menus exactly like the same row in the
-            // directory. Without this a group was a dead end: from inside one
-            // you could not open, pay or edit anybody in it.
-            let address = member.address_full.to_string();
-            let menu_address = address.clone();
-            column = column.child(
-                contact_row(
-                    ElementId::from(("member", i)),
-                    theme,
-                    &mut self.identicons,
-                    member,
-                    false,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.open_contact_by_address(&address, cx);
-                }))
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        if this.open_contact_by_address(&menu_address, cx) {
-                            this.menu =
-                                Some((ContactsMenu::Contact, event.position, Anchor::TopLeft));
-                            cx.notify();
-                        }
-                    }),
-                ),
-            );
-            if i != last {
-                column = column.child(row_divider(theme));
-            }
-        }
-        column
-            .child(row_divider(theme))
-            // 添加成员 has been drawn on this screen since spec 018 with no
-            // listener — the other half of the membership question phase 2
-            // answered from the contact's side.
-            .child(
-                ghost_add_row("group-add-member", theme, &mut self.icons, add_member).on_click(
-                    cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                        this.open_member_pick(cx);
-                    }),
-                ),
-            )
-            .child(
-                div()
-                    .pt(px(12.))
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_muted)
-                    .child(crate::ui::prose(caption)),
-            )
-    }
-
-    /// Point `self.contact` at whoever holds this address, and open them.
-    ///
-    /// The detail panel and the contact menu both read `self.contact` as an
-    /// index into the directory, so a row that knows only an address has to
-    /// find that index rather than invent one — picking the wrong index would
-    /// put somebody else's details under this person's name.
-    fn open_contact_by_address(&mut self, address: &str, cx: &mut Context<Self>) -> bool {
-        if self.identity.is_none() {
-            return false;
-        }
-        let view = resident::resident::<Contacts>(cx).read(cx).view();
-        let Some(index) = contacts_live::rows(&view)
-            .iter()
-            .position(|row| row.address_full.eq_ignore_ascii_case(address))
-        else {
-            return false;
-        };
-        if self.contact != index || self.panel != PanelId::ContactDetail {
-            self.contact_all_activity = false;
-        }
-        self.contact = index;
-        self.panel = PanelId::ContactDetail;
-        self.menu = None;
-        cx.notify();
-        true
-    }
-
-    /// 群发转账 — the group's members, brought to the send form.
-    ///
-    /// The same rule the web states: **a group of one is a send to that one**,
-    /// and two or more seed split mode. An empty group cannot reach here (its
-    /// caption says why), and seeding appends rather than replaces, so a form
-    /// somebody had already started typing into keeps what is in it.
-    fn batch_send_to_group(&mut self, members: &[(String, String)], cx: &mut Context<Self>) {
-        if members.is_empty() {
-            return;
-        }
-        self.section = Section::Wallet;
-        self.send_sweeping = false;
-        self.flows = FlowPanel::entry(FlowEntry::Send);
-        self.panel = PanelId::Flow;
-        if let [(address, _)] = members {
-            self.open_send(
-                SendOpenParams {
-                    prefilled_recipient: Some(address.clone()),
-                    ..SendOpenParams::default()
-                },
-                cx,
-            );
-            cx.notify();
-            return;
-        }
-        self.open_send(SendOpenParams::default(), cx);
-        let recipients: Vec<SendRecipientDraft> = members
-            .iter()
-            .map(|(address, name)| SendRecipientDraft {
-                id: String::new(),
-                address: address.clone(),
-                amount: String::new(),
-                name: (!name.is_empty()).then(|| name.clone()),
-            })
-            .collect();
-        if let Some(host) = self.send_host.clone() {
-            host.update(cx, |host, cx| {
-                host.dispatch(SendEvent::AppendSplitRecipients { recipients }, cx);
-            });
-        }
-        cx.notify();
-    }
-
-    /// DC3: the centred empty state with both CTAs — add opens the form,
-    /// import the file picker, as the web's `empty-primary` / `-secondary`.
-    fn contacts_empty_view(
-        &mut self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let actions = self.identity.is_some().then(|| {
-            (
-                Box::new(cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
-                    this.open_add_contact(window, cx);
-                })) as contacts_components::MenuAction,
-                Box::new(cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
-                    Self::import_contacts(None, cx);
-                })) as contacts_components::MenuAction,
-            )
-        });
-        let title = self.contacts.empty.clone();
-        let caption = self.contacts.empty_hint.clone();
-        let primary = self.contacts.add_contact.clone();
-        let secondary = self.contacts.import_file.clone();
-        // Centred on the WORKSPACE, not on the column the rail leaves: the
-        // rail has no fill and no rule, so the eye measures from the
-        // sidebar's edge, and the column's own centre read half a rail
-        // (120) too far right. The trailing spacer mirrors rail + gap; a
-        // narrow window shrinks it first (the group keeps its width), so the
-        // group never runs into the rail. Vertically 2:3 above the middle —
-        // the optical centre, as the receipt (issue 199). The web's `.center`.
-        div()
-            .flex_1()
-            .min_w(px(0.))
-            .flex()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(CONTACTS_EMPTY_W))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(div().flex_1().flex_grow(2.))
-                    .child(empty_state_cta(
-                        window,
-                        theme,
-                        &mut self.icons,
-                        title,
-                        caption,
-                        (primary, secondary),
-                        actions,
-                    ))
-                    .child(div().flex_1().flex_grow(3.)),
-            )
-            .child(
-                div()
-                    .w(px(CONTACTS_RAIL_W + WALLET_PAD_X))
-                    .min_w(px(0.))
-                    .flex_shrink(1.),
-            )
-    }
-
-    fn contacts_content(
-        &mut self,
-        theme: &Theme,
-        caption: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let header = self.contacts_header(theme, caption, window, cx);
-        let rail = self.contacts_rail(theme, cx);
-        // Empty first, as the web orders it: a group opened on a book with
-        // nobody in it has nobody to list.
-        let body: gpui::AnyElement = if self.contacts_book_empty(cx) {
-            self.contacts_empty_view(theme, window, cx)
-                .into_any_element()
-        } else if let Some(group) = self.group {
-            self.contacts_group_view(theme, group, cx)
-                .into_any_element()
-        } else {
-            self.contacts_list(theme, cx).into_any_element()
-        };
-
-        div()
-            .flex_1()
-            .min_w(px(0.))
-            .h_full()
-            .overflow_hidden()
-            .flex()
-            .flex_col()
-            .child(header)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .flex()
-                    .gap(px(WALLET_PAD_X))
-                    .px(px(WALLET_PAD_X))
-                    .pt(px(CONTACTS_BODY_PAD_TOP))
-                    .child(rail)
-                    .child(body),
-            )
-    }
-
-    /// DC2's third-column body: hero, pill actions, address, 最近往来, footer.
-    fn contact_detail_body(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        // The address the panel is about. For a real session it comes from the
-        // core's own roster, so a delete removes the row a person is looking at
-        // rather than whatever the mock had at that index.
-        let live_address = self.selected_contact_address(cx);
-        // The panel drew a FIXTURE while its delete and copy acted on the real
-        // contact — so somebody clicking their cousin saw Alice's name, Alice's
-        // avatar and Alice's address, and the delete removed the cousin. A
-        // mismatch is worse than a mock: a mock is honestly a picture, and this
-        // was a picture with a live weapon attached.
-        let model = self.contact_detail_model(cx).unwrap_or_else(|| {
-            let contact = contacts_fixtures::CONTACTS
-                [self.contact.min(contacts_fixtures::CONTACTS.len() - 1)];
-            contacts_fixtures::contact_detail(&self.contacts, &contact)
-        });
-        let address_label = self.contacts.address_label.clone();
-        // Copy the address the panel is ABOUT — the core's, for a real session.
-        // Copying the mock's would put a stranger's address on somebody's
-        // clipboard, and the next thing that happens to a copied address is a
-        // paste into a send field.
-        let copy_address: Option<contacts_components::MenuAction> =
-            live_address.clone().map(|address| {
-                Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                    this.copy_text(CONTACTS_TOAST, address.to_string(), CONTACTS_COPY_HOLD, cx);
-                })) as contacts_components::MenuAction
-            });
-        let recent = self.contacts.recent_activity.clone();
-        let view_all = self.contacts.view_all_activity.clone();
-        let delete = self.contacts.delete_contact.clone();
-        let delete_name = model.name.clone();
-        let send = self.contacts.action_send.clone();
-
-        // The membership chips, and the web's `+` chip after them — 移入分组
-        // from where the groups are shown, not only from a right-click
-        // (078 C-06).
-        let mut chips = div().flex().flex_wrap().gap(px(4.));
-        for chip in &model.chips {
-            chips = chips.child(group_chip(theme, chip.clone()));
-        }
-        if let Some(address) = live_address.clone() {
-            chips = chips.child(
-                div()
-                    .id("contact-add-group")
-                    .cursor_pointer()
-                    .child(add_chip(
-                        theme,
-                        &mut self.icons,
-                        self.contacts.move_group.clone(),
-                    ))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_group_pick(&address, cx);
-                    })),
-            );
-        }
-        // Nobody has named this contact: the way to, under the name — "Save to
-        // contacts" over a history suggestion, "Edit" otherwise (the web's
-        // `nameAction`, issue 191).
-        let name_action = live_address.clone().and_then(|address| {
-            let view = resident::resident::<Contacts>(cx).read(cx).view();
-            let contact = view
-                .contacts
-                .iter()
-                .find(|contact| contact.address.eq_ignore_ascii_case(&address))?;
-            if contact.name.as_deref().is_some_and(|name| !name.is_empty()) {
-                return None;
-            }
-            let label = if contact.source == vela_core::app::contacts::ContactSource::Auto {
-                self.contacts.save_to_contacts.clone()
-            } else {
-                self.contacts.edit.clone()
-            };
-            Some((address, label))
-        });
-        let name_action = name_action.map(|(address, label)| {
-            div()
-                .id("contact-name-action")
-                .cursor_pointer()
-                .child(contacts_components::name_action_pill(
-                    theme,
-                    &mut self.icons,
-                    label,
-                ))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.open_edit_contact(&address, window, cx);
-                }))
-        });
-
-        // Edit sits beside what it edits (issue 334): the only Edit used to be
-        // at the panel's foot or in the row's right-click menu. When the
-        // worded name action (issue 191) stands in for it, the pencil steps
-        // aside — one Edit beside the name either way (the web's
-        // `ContactDetailPanel`).
-        let pencil = name_action.is_none().then(|| {
-            // The address is FIXED in the form — it is the key the core stores
-            // under, so changing it would be a delete and an add wearing one
-            // button, and the old contact would quietly survive.
-            let editing = live_address.clone();
-            contacts_components::plain_icon_button(
-                "contact-edit",
-                theme,
-                &mut self.icons,
-                Icon::Pencil,
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                let Some(address) = editing.clone() else {
-                    return;
-                };
-                this.open_edit_contact(&address, window, cx);
-            }))
-        });
-        let name_row = div()
-            .max_w_full()
-            .min_w(px(0.))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .child(
-                div()
-                    .min_w(px(0.))
-                    .text_size(theme::text_panel_title())
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(theme.fg_base)
-                    .whitespace_nowrap()
-                    .truncate()
-                    .child(model.name.clone()),
-            )
-            .children(pencil);
-
-        let hero = div()
-            .flex()
-            .items_center()
-            .gap(px(14.))
-            .child(crate::wallet::components::identicon_avatar(
-                &mut self.identicons,
-                model.seed.as_ref(),
-                CONTACTS_HERO_AVATAR,
-            ))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap(px(8.))
-                    .child(name_row)
-                    .children(name_action)
-                    .child(chips),
-            );
-
-        // The page's one action (issue 479): Send, to this person. Receive
-        // (the wallet's OWN code, which is not about this contact) and the
-        // QR pill are gone — a person on someone's page is there to pay them,
-        // and the address above stays copyable. One pill takes the row's
-        // whole width, in the place the first of three used to start.
-        let send_to = model.address_full.to_string();
-        let actions = div().flex().child(
-            contacts_components::detail_action(
-                "contact-send",
-                theme,
-                &mut self.icons,
-                Icon::ArrowUpRight,
-                send,
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                // The same route the row's 转账 takes: the send flow with
-                // this person prefilled. The core takes the prefill; the
-                // shell does not type into its own screen.
-                this.section = Section::Wallet;
-                this.send_sweeping = false;
-                this.flows = FlowPanel::entry(FlowEntry::Send);
-                this.panel = PanelId::Flow;
-                this.open_send(
-                    SendOpenParams {
-                        prefilled_recipient: Some(send_to.clone()),
-                        ..SendOpenParams::default()
-                    },
-                    cx,
-                );
-                cx.notify();
-            })),
-        );
-
-        let mut activity = div().flex().flex_col().child(
-            div()
-                .pb(px(4.))
-                .text_size(theme::text_label())
-                .text_color(theme.fg_subtle)
-                .child(recent),
-        );
-        for row in &model.activity {
-            activity = activity.child(activity_row(theme, &mut self.icons, row));
-        }
-        // The web: nothing between us says so; otherwise the link, which
-        // opens the whole history in place (078 C-04).
-        activity = if model.activity_empty {
-            activity.child(
-                div()
-                    .pt(px(8.))
-                    .text_size(theme::text_body())
-                    .text_color(theme.fg_muted)
-                    .child(self.contacts.no_activity.clone()),
-            )
-        } else {
-            activity.child(div().pt(px(10.)).child(
-                text_action("contact-view-all", theme, &mut self.icons, None, view_all).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.contact_all_activity = true;
-                        cx.notify();
-                    }),
-                ),
-            ))
-        };
-
-        // Delete follows the content, one hairline below it (issue 310). It
-        // was pinned to the panel's foot by a spacer, a window-tall gap away
-        // from the contact it removes.
-        let footer = div()
-            .flex()
-            .items_center()
-            .pt(px(14.))
-            .border_t_1()
-            .border_color(theme.divider)
-            .child(
-                destructive_text_button("contact-delete", theme, delete).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        // Only a real session deletes anything: the fixture
-                        // panel is a picture, and a picture must not mutate a
-                        // ledger.
-                        let Some(address) = live_address.clone() else {
-                            return;
-                        };
-                        // Asked first, as the web asks (078 C-01).
-                        this.confirm = Some(Confirm::DeleteContact {
-                            address: address.to_string(),
-                            name: delete_name.clone(),
-                        });
-                        cx.notify();
-                    },
-                )),
-            );
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(hero)
-            .child(actions)
-            .child(div().h(px(1.)).bg(theme.divider))
-            .child(address_block(
-                theme,
-                &mut self.icons,
-                address_label,
-                model.address_full.clone(),
-                copy_address,
-            ))
-            // Round 3: the person's note on this contact — its label and the
-            // text, lines kept, only when there is one (the web's detail).
-            .children(model.note.clone().map(|note| {
-                div()
-                    .id("contact-note")
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .text_size(theme::text_label())
-                            .text_color(theme.fg_subtle)
-                            .child(self.contacts.note_label.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(theme::text_body())
-                            .text_color(theme.fg_base)
-                            .child(crate::ui::prose(note)),
-                    )
-            }))
-            .child(div().h(px(1.)).bg(theme.divider))
-            .child(activity)
-            .child(footer)
     }
 
     // -- column 3: the closable panel (desktop bottom-sheet stand-in) --------
@@ -6930,13 +3851,6 @@ impl WalletPage {
                             &mut self.icons,
                         ))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            // The contact form's column closes the FORM: the
-                            // detail it was opened over is still there.
-                            if this.section == Section::Contacts && this.contact_form.is_some() {
-                                this.contact_form = None;
-                                cx.notify();
-                                return;
-                            }
                             // Closing the SIGNING column is an answer, and the
                             // core decides which one: a request not yet
                             // submitted is rejected (4001), one already
@@ -7474,18 +4388,9 @@ impl WalletPage {
         let Some(account) = money::active_account() else {
             return;
         };
-        // The picker's suggestions come from the send history, which may
-        // have grown since the book was read: re-read that alone (the web's
-        // `openSend`, `history_changed`).
-        resident::resident::<Contacts>(cx).update(cx, |book, cx| {
-            book.dispatch(vela_core::app::contacts::Event::HistoryChanged, cx);
-        });
         let display = self.send_display(cx);
         let window_handle = self.window_handle;
-        // AUDIT M2: a multisig shown sends as itself — its confirm proposes.
-        let multisig = crate::multisig::shown::current(cx);
-        let host =
-            cx.new(|cx| SendHost::open_as(account, multisig, params, display, window_handle, cx));
+        let host = cx.new(|cx| SendHost::open_as(account, params, display, window_handle, cx));
         // A new send replaces one parked under a report.
         self.send_parked = false;
         cx.observe(&host, |page, _, cx| {
@@ -7588,9 +4493,6 @@ impl WalletPage {
     fn flow_back(&mut self, cx: &mut Context<Self>) {
         if let Some(host) = self.send_host.clone() {
             match self.flows.last().copied() {
-                Some(FlowPanel::Dsd2e) => host.update(cx, |host, cx| {
-                    host.dispatch(SendEvent::CloseContactPicker, cx);
-                }),
                 Some(FlowPanel::Dsd2c) => host.update(cx, |host, cx| {
                     host.dispatch(SendEvent::CloseBatchImport, cx);
                 }),
@@ -7641,11 +4543,6 @@ impl WalletPage {
             },
             panel == FlowPanel::Dsd3,
         );
-        let group_members = if panel == FlowPanel::Dsd2e {
-            flows_live::contact_group_members(&resident::resident::<Contacts>(cx).read(cx).view())
-        } else {
-            Vec::new()
-        };
         let handoff_page = host.read(cx).handoff().and_then(|handoff| handoff.page);
         Some(SendBindings {
             host,
@@ -7660,7 +4557,6 @@ impl WalletPage {
             recipient_focus: self.send_recipient_focus.clone(),
             batch_rate,
             rate_focus: self.send_rate_focus.clone(),
-            group_members,
             way_out,
             split_focuses: {
                 // One per row, made on first use and kept: focus is which box
@@ -8244,7 +5140,6 @@ impl WalletPage {
             FlowPanel::Dsd1
             | FlowPanel::Dsd2
             | FlowPanel::Dsd2b
-            | FlowPanel::Dsd2e
             | FlowPanel::Dsd2f
             | FlowPanel::Dsd3
             | FlowPanel::Dsd4 => match self.send_views(cx) {
@@ -8278,13 +5173,6 @@ impl WalletPage {
                         FlowPanel::Dsd2 | FlowPanel::Dsd2b => flow_fixtures::FlowBody::SendForm(
                             Box::new(flows_live::send_form(&inputs)),
                         ),
-                        FlowPanel::Dsd2e => {
-                            let contacts = resident::resident::<Contacts>(cx).read(cx).view();
-                            flow_fixtures::FlowBody::ContactPick(flows_live::contact_pick(
-                                &contacts,
-                                &self.flow_strings,
-                            ))
-                        }
                         FlowPanel::Dsd2f => {
                             flow_fixtures::FlowBody::FeeToken(flows_live::fee_token(&inputs))
                         }
@@ -8483,7 +5371,6 @@ impl WalletPage {
             refresh_fee: None,
             toggle_speed: None,
             pick_speed_rows: Vec::new(),
-            open_contact_pick: bind(FlowStep::ContactPick, cx),
             open_add_token: bind(FlowStep::AddToken, cx),
             open_receive: None,
             delete_tx: None,
@@ -8507,7 +5394,6 @@ impl WalletPage {
             tap_max: None,
             change_token: None,
             toggle_denom: None,
-            pick_contact: None,
             fee_rows: Vec::new(),
             batch_unit: None,
             batch_paste: None,
@@ -8524,10 +5410,8 @@ impl WalletPage {
             risk_retry: None,
             elume_explain: None,
             send_again: None,
-            pick_group_rows: Vec::new(),
             split_amount_fields: Vec::new(),
             split_address_fields: Vec::new(),
-            pick_recipient_rows: Vec::new(),
             scan_recipient_rows: Vec::new(),
             remove_recipient_rows: Vec::new(),
             fill_empty: None,
@@ -8852,13 +5736,8 @@ impl WalletPage {
                             }),
                         });
                         if let Some(id) = send.recipients.get(index).map(|r| r.id.clone()) {
-                            actions.pick_recipient_rows.push(to_host(
-                                SendEvent::OpenContactPicker {
-                                    target: Some(id.clone()),
-                                },
-                            ));
-                            // …and its own scan (issue 471): the code lands
-                            // in THIS row, as the pick above does.
+                            // Its own scan (issue 471): the code lands in
+                            // THIS row.
                             actions
                                 .scan_recipient_rows
                                 .push(to_host(SendEvent::OpenScanner { target: Some(id) }));
@@ -8983,8 +5862,6 @@ impl WalletPage {
                     // what becomes of the figure; the page only says it was
                     // pressed (the web's `toggle_fiat_input`, #197).
                     actions.toggle_denom = Some(to_host(SendEvent::ToggleFiatInput));
-                    actions.open_contact_pick =
-                        Some(to_host(SendEvent::OpenContactPicker { target: None }));
                     // "+ add recipient" turns one payee into a split — but on
                     // a split it is the blank-row append bound above, which
                     // this used to overwrite: the core ignores
@@ -9027,52 +5904,6 @@ impl WalletPage {
                     // `ScanResolved` fills the form and takes it down. No
                     // target: the single field, or the first empty split row.
                     actions.open_scan = Some(to_host(SendEvent::OpenScanner { target: None }));
-                }
-                FlowPanel::Dsd2e => {
-                    // The picker is the book only (issue 471): its "scan to
-                    // fill" row is gone, every recipient row has its own scan.
-                    actions.open_scan = None;
-                    // A pick lands in the field AND closes the sheet. The core
-                    // at this branch point leaves the sheet up after
-                    // `PickedAddress`; spec 028's core closes it itself, after
-                    // which the second event is a no-op — the pair is kept so
-                    // either core makes the same screen.
-                    // A whole group is ADDED to whoever is already on the
-                    // form, at amounts the person still has to type — the
-                    // same hand-off web calls 群发转账. It used to seed, which
-                    // replaces: picking a second group threw the first away.
-                    // The core assigns the row ids.
-                    actions.pick_group_rows = send
-                        .group_members
-                        .into_iter()
-                        .map(|members| -> panels::Click {
-                            let host = host.clone();
-                            Box::new(
-                                move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
-                                    let recipients = members.clone();
-                                    host.update(cx, |host, cx| {
-                                        host.dispatch(
-                                            SendEvent::AppendSplitRecipients { recipients },
-                                            cx,
-                                        );
-                                        host.dispatch(SendEvent::CloseContactPicker, cx);
-                                    });
-                                },
-                            )
-                        })
-                        .collect();
-                    // Issue 467: the row says WHOM — its own address — and
-                    // the core is told that, never a place in a list.
-                    let picker = host.clone();
-                    actions.pick_contact = Some(std::rc::Rc::new(
-                        move |address: &str, _: &mut Window, cx: &mut gpui::App| {
-                            let address = address.to_owned();
-                            picker.update(cx, |host, cx| {
-                                host.dispatch(SendEvent::PickedAddress { address }, cx);
-                                host.dispatch(SendEvent::CloseContactPicker, cx);
-                            });
-                        },
-                    ));
                 }
                 FlowPanel::Dsd2f => {
                     actions.fee_rows = send
@@ -9645,20 +6476,13 @@ impl WalletPage {
     /// its back chevron behaves the way it does in the app.
     fn select_flow(&mut self, panel: FlowPanel) {
         self.section = Section::Wallet;
-        self.menu = None;
         self.flows = panel.stack();
         self.panel = PanelId::Flow;
     }
 
-    fn select_tab(&mut self, tab: GalleryTab, window: &Window) {
+    fn select_tab(&mut self, tab: GalleryTab) {
         self.tab = tab;
         self.section = match tab {
-            GalleryTab::Dc1
-            | GalleryTab::Dc2
-            | GalleryTab::Dc3
-            | GalleryTab::Dc4
-            | GalleryTab::Dc5
-            | GalleryTab::Dc6 => Section::Contacts,
             GalleryTab::Dst1
             | GalleryTab::Dst2
             | GalleryTab::Dst3
@@ -9695,7 +6519,6 @@ impl WalletPage {
         self.panel = match tab {
             GalleryTab::D2 => PanelId::Receive,
             GalleryTab::D3 => PanelId::AssetDetail,
-            GalleryTab::Dc2 => PanelId::ContactDetail,
             _ => PanelId::None,
         };
         // D1b is D1 with the celebration up. Set here rather than read from a
@@ -9704,25 +6527,6 @@ impl WalletPage {
         self.celebrating = tab == GalleryTab::D1b;
         self.unreachable_open = matches!(tab, GalleryTab::Dsr6 | GalleryTab::Dsr8);
         self.balance_detail_open = tab == GalleryTab::Dsr3;
-        self.contact = 0;
-        self.contacts_empty = tab == GalleryTab::Dc3;
-        self.group = match tab {
-            GalleryTab::Dc4 | GalleryTab::Dc6 => Some(0),
-            _ => None,
-        };
-        self.menu = match tab {
-            GalleryTab::Dc5 => Some((
-                ContactsMenu::Header,
-                self.header_menu_anchor(window),
-                Anchor::TopRight,
-            )),
-            GalleryTab::Dc6 => Some((
-                ContactsMenu::Group,
-                self.group_menu_anchor(window),
-                Anchor::TopLeft,
-            )),
-            _ => None,
-        };
     }
 
     fn gallery_bar(&mut self, theme: &Theme, caption: bool, cx: &mut Context<Self>) -> Div {
@@ -9746,8 +6550,8 @@ impl WalletPage {
             let active = self.tab == tab;
             bar = bar.child(
                 self.chip(ElementId::from(("tab", i)), theme, label.into(), active)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.select_tab(tab, window);
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.select_tab(tab);
                         cx.notify();
                     })),
             );
@@ -9895,260 +6699,6 @@ impl WalletPage {
                     .child(Self::board(theme, "EmptyState", empties))
                     .child(Self::board(theme, "SkeletonRow", skeletons))
                     .child(Self::board(theme, "QRPlaceholder", qr)),
-            )
-    }
-
-    /// The contacts component board (data-model.md §Component boards). Every
-    /// new component and its variants, plus the identicon board over the 8+1
-    /// canon seeds and the placeholder.
-    fn contacts_components_tab(&mut self, theme: &Theme, window: &Window) -> Stateful<Div> {
-        let s_all = self.contacts.all_contacts.clone();
-        let s_groups = self.contacts.section_groups.clone();
-        let s_new_group = self.contacts.group_new.clone();
-        let s_add_member = self.contacts.add_member.clone();
-        let s_search = self.contacts.search_placeholder.clone();
-        let s_address = self.contacts.address_label.clone();
-        let s_recent = self.contacts.recent_activity.clone();
-        let s_empty = self.contacts.empty.clone();
-        let s_empty_hint = self.contacts.empty_hint.clone();
-        let s_add_contact = self.contacts.add_contact.clone();
-        let s_import = self.contacts.import_file.clone();
-        let s_batch = self.contacts.batch_send.clone();
-        let s_delete = self.contacts.delete_contact.clone();
-        let no_results = contacts_fixtures::no_results_label(&self.contacts, "zzz");
-
-        // ContactRow: default · selected · long-name truncation · member.
-        let mut rows = div().flex().flex_col();
-        for (i, (contact, selected)) in [
-            (contacts_fixtures::CONTACTS[0], false),
-            (contacts_fixtures::CONTACTS[1], true),
-            (contacts_fixtures::CONTACTS[2], false),
-            (contacts_fixtures::COUSIN, false),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            rows = rows.child(contact_row(
-                ElementId::from(("board-contact", i)),
-                theme,
-                &mut self.identicons,
-                &contacts_fixtures::row_model(contact),
-                selected,
-            ));
-            rows = rows.child(row_divider(theme));
-        }
-
-        // GroupRail rows: all-contacts (selected) · group · drop-target · new.
-        let mut rail = div().flex().flex_col().gap(px(2.));
-        rail = rail.child(rail_row(
-            "board-rail-all",
-            theme,
-            &mut self.icons,
-            None,
-            s_all,
-            Some(contacts_fixtures::TOTAL_CONTACTS),
-            RailState::Selected,
-        ));
-        rail = rail.child(rail_label(theme, s_groups));
-        for (i, group) in contacts_fixtures::GROUPS.iter().enumerate() {
-            rail = rail.child(rail_row(
-                ElementId::from(("board-rail-group", i)),
-                theme,
-                &mut self.icons,
-                Some(Icon::UsersRound),
-                SharedString::from(group.name),
-                Some(group.count),
-                // 交易所 shows the drag-over variant (desktop SPEC).
-                if i == 2 {
-                    RailState::DropTarget
-                } else {
-                    RailState::Default
-                },
-            ));
-        }
-        rail = rail.child(rail_row(
-            "board-rail-new",
-            theme,
-            &mut self.icons,
-            Some(Icon::FolderPlus),
-            s_new_group,
-            None,
-            RailState::Default,
-        ));
-
-        let search = search_field(theme, &mut self.icons, s_search, None);
-
-        let dropdown = menu_card(
-            theme,
-            &mut self.icons,
-            &contacts_fixtures::header_dropdown(&self.contacts),
-            // The component board is a picture of the menu, not a menu.
-            Vec::new(),
-        );
-        let group_menu = menu_card(
-            theme,
-            &mut self.icons,
-            &contacts_fixtures::group_context(&self.contacts),
-            // The component board is a picture of the menu, not a menu.
-            Vec::new(),
-        );
-        let contact_menu = menu_card(
-            theme,
-            &mut self.icons,
-            &contacts_fixtures::contact_context(&self.contacts),
-            // The component board is a picture of the menu, not a menu.
-            Vec::new(),
-        );
-        let menus = div()
-            .flex()
-            .gap(px(16.))
-            .child(dropdown)
-            .child(group_menu)
-            .child(contact_menu);
-
-        let chips = div()
-            .flex()
-            .gap(px(6.))
-            .child(group_chip(theme, "家人".into()))
-            .child(add_chip(
-                theme,
-                &mut self.icons,
-                self.contacts.section_groups.clone(),
-            ));
-
-        let address = address_block(
-            theme,
-            &mut self.icons,
-            s_address,
-            contacts_fixtures::CONTACTS[0].address_full.into(),
-            // The component board is a picture: there is no address here worth
-            // putting on a real clipboard.
-            None,
-        );
-
-        let mut recent = div().flex().flex_col().child(
-            div()
-                .pb(px(4.))
-                .text_size(theme::text_label())
-                .text_color(theme.fg_subtle)
-                .child(s_recent),
-        );
-        for row in contacts_fixtures::alice_activity(&self.contacts) {
-            recent = recent.child(activity_row(theme, &mut self.icons, &row));
-        }
-
-        let empties = div()
-            .flex()
-            .gap(px(16.))
-            .child(empty_state_cta(
-                window,
-                theme,
-                &mut self.icons,
-                s_empty,
-                s_empty_hint,
-                (s_add_contact, s_import),
-                None,
-            ))
-            .child(empty_state(
-                theme,
-                &mut self.icons,
-                Icon::Search,
-                no_results,
-                self.contacts.search_placeholder.clone(),
-            ));
-
-        let ghost = div().child(ghost_add_row(
-            "board-ghost",
-            theme,
-            &mut self.icons,
-            s_add_member,
-        ));
-
-        let buttons = div()
-            .flex()
-            .gap(px(12.))
-            .child(primary_button(
-                "board-accent",
-                theme,
-                &mut self.icons,
-                None,
-                s_batch,
-            ))
-            .child(outline_button(
-                "board-outline",
-                theme,
-                &mut self.icons,
-                Some(Icon::UserRoundPlus),
-                self.contacts.add_contact.clone(),
-            ))
-            .child(icon_button(
-                "board-icon",
-                theme,
-                &mut self.icons,
-                Icon::Ellipsis,
-            ))
-            .child(destructive_text_button(
-                "board-destructive",
-                theme,
-                s_delete,
-            ));
-
-        let mut seeds = div().flex().flex_wrap().gap(px(16.));
-        for (i, seed) in contacts_fixtures::IDENTICON_CANON_SEEDS
-            .into_iter()
-            .enumerate()
-        {
-            let caption: SharedString = if seed.is_empty() {
-                "(empty)".into()
-            } else {
-                seed.into()
-            };
-            let _ = i;
-            seeds = seeds.child(
-                div()
-                    .w(px(96.))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(identicon_avatar(&mut self.identicons, seed, 48.))
-                    .child(
-                        div()
-                            .font_family(theme::font_mono())
-                            .text_size(theme::text_label())
-                            .text_color(theme.fg_subtle)
-                            .whitespace_nowrap()
-                            .truncate()
-                            .w_full()
-                            .text_center()
-                            .child(caption),
-                    ),
-            );
-        }
-
-        div()
-            .id("contacts-components-scroll")
-            .flex_1()
-            .min_h(px(0.))
-            .overflow_y_scroll()
-            .p(px(24.))
-            .bg(theme.bg_sunken)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(16.))
-                    .child(Self::board(theme, "ContactRow", rows))
-                    .child(Self::board(theme, "GroupRail", rail))
-                    .child(Self::board(theme, "SearchField", search))
-                    .child(Self::board(theme, "DropdownMenu / ContextMenu", menus))
-                    .child(Self::board(theme, "GroupChips", chips))
-                    .child(Self::board(theme, "AddressBlock", address))
-                    .child(Self::board(theme, "RecentActivity", recent))
-                    .child(Self::board(theme, "EmptyStateCTA", empties))
-                    .child(Self::board(theme, "GhostAddRow", ghost))
-                    .child(Self::board(theme, "Buttons", buttons))
-                    .child(Self::board(theme, "IdenticonAvatar (canon seeds)", seeds)),
             )
     }
 
@@ -10452,7 +7002,7 @@ impl WalletPage {
         }
 
         let body = match self.settings_page {
-            SettingsPage::Account => self.settings_account(theme, window, cx),
+            SettingsPage::Account => self.settings_account(theme, cx),
             SettingsPage::Appearance => self.settings_appearance(theme, cx),
             SettingsPage::Localization => self.settings_localization(theme, cx),
             SettingsPage::Security => self.settings_security(theme, window, cx),
@@ -10604,7 +7154,6 @@ impl WalletPage {
         &mut self,
         theme: &Theme,
         session: &vela_core::app::session::SessionView,
-        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
         self.ensure_backup_check(cx);
@@ -10625,7 +7174,6 @@ impl WalletPage {
                 erase_title,
                 erase_subtitle,
                 erase_confirm,
-                window,
                 cx,
             ))
     }
@@ -10712,10 +7260,8 @@ impl WalletPage {
         let cancel_label = self.strings.sign_out_cancel.clone();
 
         let mut list = div().flex().flex_col();
-        // A multisig shown (AUDIT M1): no Vela account is the one in front.
-        let multisig_shown = self.shown_multisig(cx).is_some();
         for (row, total) in session.accounts.iter().zip(row_totals) {
-            let active = row.index == session.active_index && !multisig_shown;
+            let active = row.index == session.active_index;
             // This account's own total, when the core has one for it (in the
             // chosen currency). A row with no cached figure says nothing
             // rather than $0 — the hero's invariant ② applies to every
@@ -10772,11 +7318,7 @@ impl WalletPage {
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(name_colour)
                                 .truncate()
-                                // §9.1: the account's one name, the core's.
-                                .child(gpui::SharedString::from(crate::multisig::shown::name_or(
-                                    &row.account.address,
-                                    &row.account.name,
-                                ))),
+                                .child(gpui::SharedString::from(row.account.name.clone())),
                         )
                         .child(
                             div()
@@ -10813,11 +7355,6 @@ impl WalletPage {
                 pick = pick.cursor_pointer().on_click(cx.listener({
                     let wallet = wallet.clone();
                     move |this, _, _, cx| {
-                        // A multisig was shown: the Vela account comes back
-                        // in front (the accounts machine's `activate`).
-                        if multisig_shown {
-                            this.ms_show_account(cx);
-                        }
                         if !active && !wallet.eq_ignore_ascii_case(&session::view(cx).address) {
                             // Through the intents, the road an agent's takes too.
                             crate::agent::invoke_person(
@@ -10959,16 +7496,13 @@ impl WalletPage {
             )
             .child(list)
             .children(unreadable)
-            // AUDIT M1: the multisigs on this device, and the two ways to
-            // add one (the web switcher's "Multisig accounts").
-            .child(self.multisig_switcher_section(theme, in_dialog, cx))
             // Onboarding over this wallet (spec 072): the root shows it while
             // the session says an account is being added, and a new account
             // established — or "back" — returns here.
             .child(self.account_buttons(theme, true, cx))
     }
 
-    fn settings_account(&mut self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn settings_account(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let s = &self.settings;
         let summary = settings_fixtures::accounts_summary(s, &self.loc);
         let sign_out = s.sign_out_button.clone();
@@ -10983,7 +7517,7 @@ impl WalletPage {
         // strangers' under it.
         let session = session::view(cx);
         if !session.accounts.is_empty() {
-            return self.settings_account_live(theme, &session, window, cx);
+            return self.settings_account_live(theme, &session, cx);
         }
 
         let mut list = div().flex().flex_col();
@@ -12329,7 +8863,7 @@ impl WalletPage {
         let request = backup_request(&account.address, &call);
         // After it closes, ask again: the row should say what is true now.
         self.backup_for = None;
-        self.open_signing_request(&account, request, None, cx);
+        self.open_signing_request(&account, request, cx);
     }
 
     #[cfg(target_os = "linux")]
@@ -12396,15 +8930,9 @@ impl WalletPage {
         erase_title: gpui::SharedString,
         erase_subtitle: gpui::SharedString,
         erase_confirm: gpui::SharedString,
-        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        // AUDIT M1: a multisig shown has its own part here, in place of the
-        // Vela account's keys and signing venue (the web's `accountKeys`).
-        let (venue, keys) = match self.multisig_settings_block(theme, window, cx) {
-            Some(block) => (None, block),
-            None => (self.venue_block(theme, cx), self.keys_block(theme, cx)),
-        };
+        let (venue, keys) = (self.venue_block(theme, cx), self.keys_block(theme, cx));
         div()
             .flex()
             .flex_col()
@@ -12598,7 +9126,6 @@ impl WalletPage {
             .child(form_row(theme, scale_label, scale_control))
             .child(form_row(theme, theme_label, theme_control))
             .children(self.menu_bar_row(theme, cx))
-            .children(self.ms_notify_row(theme, cx))
     }
 
     /// N-D3: the menu-bar extra (Windows: the notification-area icon), off
@@ -13071,7 +9598,7 @@ impl WalletPage {
                                 cx.notify();
                             });
                         },
-                    ) as crate::contacts::components::MenuAction
+                    ) as crate::settings::components::MenuAction
                 }),
                 // A network the person added moves to the other space (spec
                 // 105): which space has real value is their word.
@@ -13095,7 +9622,7 @@ impl WalletPage {
                                 crate::network_space::networks_changed(cx);
                                 page.update(cx, |this, cx| this.follow_space_networks(cx));
                             },
-                        ) as crate::contacts::components::MenuAction,
+                        ) as crate::settings::components::MenuAction,
                     )
                 }),
             );
@@ -13278,8 +9805,8 @@ impl WalletPage {
 
     /// R22 (review 1-3): Settings → Security — "Refuse blind signing", off
     /// until the person turns it on (the core's `prefs::refuse_blind_signing`).
-    /// On, every "… anyway" — the dApp sheet's confirm, a multisig review's
-    /// door — is refused instead of signed through the hold.
+    /// On, every "… anyway" — the signing sheet's confirm — is refused
+    /// instead of signed through the hold.
     fn settings_security(&mut self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let on = crate::executor::preferences::refuse_blind_signing();
         let recovery = self.recovery_mode_row(theme, window, cx);
@@ -14500,97 +11027,7 @@ impl WalletPage {
                 ));
             }
         }
-        // The connections group is the browser machine's list, live: one row
-        // per connected site, each with its own Disconnect — the web's
-        // `withLiveConnections`.
-        col.child(self.storage_connections(theme, cx))
-    }
-
-    /// Settings → Storage → Connections, from the browser machine.
-    ///
-    /// A revoke here is the same event the connection panel sends: the grant
-    /// leaves the file AND the live session, and any open page of that site
-    /// hears `accountsChanged []` and `disconnect`. "Disconnect all" is the
-    /// Storage clear, and reaches the live session too (spec 070 FR-017).
-    /// Both ask first (spec 072).
-    fn storage_connections(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let host = self.browser_host(cx);
-        let sites = host.read(cx).view.sites.clone();
-        let s = &self.settings;
-        let page = cx.entity();
-        let revoke_all = || -> Option<panels::Click> {
-            let page = page.clone();
-            Some(Box::new(
-                move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
-                    page.update(cx, |this, cx| {
-                        this.confirm = Some(Confirm::DisconnectAll);
-                        cx.notify();
-                    });
-                },
-            ))
-        };
-        if sites.is_empty() {
-            // Nothing connected: the one row, saying so. Its action has
-            // nothing to do and is not armed.
-            let group = settings_fixtures::StorageGroup {
-                label: s.storage_connections.clone(),
-                action: None,
-                items: vec![settings_fixtures::StorageItem {
-                    id: "dapps",
-                    label: s.item_dapps.clone(),
-                    meta: SharedString::from(crate::wallet::fill(&s.count_sites, "count", "0")),
-                    action: s.storage_disconnect_all.clone(),
-                    destructive: true,
-                }],
-            };
-            return storage_group_with("storage-sessions", theme, &group, vec![None]);
-        }
-        let group = settings_fixtures::StorageGroup {
-            label: s.storage_connections.clone(),
-            action: None,
-            items: sites
-                .iter()
-                .map(|site| settings_fixtures::StorageItem {
-                    id: "dapps",
-                    label: signing_live::dapp_identity(&site.origin).0,
-                    meta: crate::contacts::model::shorten(&site.address),
-                    // Singular: this row cuts off ONE site. "Disconnect all"
-                    // on a row that disconnects one is the label somebody
-                    // taps meaning something else.
-                    action: self.explore.disconnect.clone(),
-                    destructive: true,
-                })
-                .collect(),
-        };
-        let actions = sites
-            .iter()
-            .map(|site| {
-                let (page, origin) = (page.clone(), site.origin.clone());
-                Some(Box::new(
-                    move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
-                        page.update(cx, |this, cx| this.revoke_site(origin.clone(), cx));
-                    },
-                ) as panels::Click)
-            })
-            .collect();
-        div()
-            .flex()
-            .flex_col()
-            .child(storage_group_with(
-                "storage-sessions",
-                theme,
-                &group,
-                actions,
-            ))
-            .child(panels::clickable(
-                "storage-disconnect-all",
-                revoke_all(),
-                div()
-                    .pt(px(16.))
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.error_base)
-                    .child(s.storage_disconnect_all.clone()),
-            ))
+        col
     }
 
     /// DST8 — the build, the technical inventory, the three links.
@@ -14636,21 +11073,11 @@ impl WalletPage {
                                     .child(s.about_tagline.clone()),
                             )
                             .child(
-                                // Spec 091: the hidden entry — in a developer
-                                // build seven quick taps reveal debug mode (the
-                                // core's rule; a release build never reveals).
-                                // Nothing marks it as a control; where there is
-                                // no browser (Linux) there is nothing to reveal.
                                 div()
                                     .id("about-version")
                                     .font_family(theme::font_mono())
                                     .text_size(theme::text_row_sub())
                                     .text_color(theme.fg_subtle)
-                                    .when(Section::Explore.available(), |el| {
-                                        el.on_click(
-                                            cx.listener(|this, _, _, cx| this.version_tapped(cx)),
-                                        )
-                                    })
                                     .child(settings_fixtures::about_version(s, live)),
                             ),
                     ),
@@ -14697,19 +11124,6 @@ impl WalletPage {
                 mono,
                 false,
                 None,
-            ));
-        }
-        // Spec 091: once revealed, the switch stays here, so it can be turned
-        // off again.
-        let debug_mode = crate::executor::preferences::debug_mode();
-        if debug_mode.revealed() && Section::Explore.available() {
-            col = col.child(crate::settings::components::toggle_row(
-                "about-debug-mode",
-                theme,
-                self.settings.about_debug_mode.clone(),
-                self.settings.about_debug_mode_body.clone(),
-                debug_mode.is_on(),
-                cx.listener(|this, _, _, cx| this.toggle_debug_mode(cx)),
             ));
         }
         col = col.child(
@@ -15846,39 +12260,10 @@ impl WalletPage {
         )
     }
 
-    // -- column 2: explore (spec 022 DE1–DE4) --------------------------------
-
-    /// The history row the open menu is about: its url and its title.
-    ///
-    /// Resolved from the ORIGIN the right-click recorded, against the core's
-    /// CURRENT list — never from a copy taken when the menu opened, because a
-    /// visit can land in between and the row under the cursor is the one the
-    /// person means.
-    fn take_menu_entry(&mut self, cx: &mut Context<Self>) -> Option<(String, String)> {
-        let origin = self.menu_origin.clone()?;
-        resident::resident::<BrowserHistory>(cx)
-            .read(cx)
-            .view()
-            .entries
-            .iter()
-            .find(|entry| entry.origin == origin)
-            .map(|entry| (entry.url.clone(), entry.title.clone()))
-    }
-
-    /// `VELA_BROWSER_URL=<url>` opens the in-app browser straight onto a site.
-    ///
-    /// Same env-pin family as `VELA_SCAN_FILE`, and the same reason: the
-    /// address bar is a text field, and a headless run — or any screenshot
-    /// pass on a machine where synthetic keystrokes do not land — can never
-    /// type into one. Without this, the whole dApp path (inject → connect →
-    /// signing sheet) can only ever be verified by a person with a keyboard.
-    ///
-    /// Applied once, on the first frame the browser column draws.
     /// `VELA_SEND_TO=<address | EIP-681 URI>` opens the LIVE send on that
     /// request, as a scanned code would (`scan_resolved`), and — once the core
     /// lets it — presses Continue, so the confirm a person would reach is on
-    /// screen. Same env-pin family as `VELA_SCAN_FILE` and `VELA_BROWSER_URL`,
-    /// for the same reason: no screenshot pass on a machine somebody is using
+    /// screen. Same env-pin family as `VELA_SCAN_FILE`, for the same reason: no screenshot pass on a machine somebody is using
     /// may click into it. Nothing is signed: the confirm's own button is never
     /// pressed. Applied once, on the first signed-in frame of the home.
     fn send_to_from_env(&mut self, cx: &mut Context<Self>) {
@@ -15905,207 +12290,9 @@ impl WalletPage {
         }
     }
 
-    fn browser_url_from_env(&mut self, cx: &mut Context<Self>) {
-        if self.browser_url_pinned {
-            return;
-        }
-        self.browser_url_pinned = true;
-        let Some(url) = crate::dev_env::var!("VELA_BROWSER_URL") else {
-            return;
-        };
-        if url.trim().is_empty() {
-            return;
-        }
-        // Handed in from outside: an address, never a site to resume.
-        self.open_here(
-            url,
-            vela_core::app::browser_tabs::ExploreOpenKind::Address,
-            cx,
-        );
-    }
-
-    /// The tab the strip lights (spec 082 RD6): the one whose page is in the
-    /// webview, or a selected start-page tab over the start page. A restored
-    /// tab waits unlit until somebody clicks it.
-    fn lit_tab(&self, view: &vela_core::app::explore_sites::ExploreView) -> Option<String> {
-        vela_core::app::browser_tabs::lit_tab(view, self.shown_tab.as_deref(), self.browsing)
-    }
-
-    /// Explore, chosen in the sidebar (spec 099 navigation): where it lands
-    /// is the core's (`explore_landing_from_sidebar`). The start page only
-    /// hides the page: its tab stays selected, live and unlit, and a click on
-    /// it is `switch_to_tab` — the page as it was left, no load. A tab whose
-    /// connect or add-network waits on the person comes up instead, with
-    /// the Connection column that asks it.
-    fn land_in_explore(&mut self, from: Section, cx: &mut Context<Self>) {
-        use vela_core::app::browser_tabs::ExploreLanding;
-        let explore = resident::resident::<ExploreSites>(cx).read(cx).view();
-        let signing_tab = self.signing_column_tab(cx);
-        #[cfg(not(target_os = "linux"))]
-        let signing_column = self.signing_host.is_some();
-        #[cfg(target_os = "linux")]
-        let signing_column = false;
-        let host = self.browser_host.clone();
-        let (landing, column) = explore_landing_from_sidebar(
-            &explore,
-            from,
-            self.panel,
-            signing_tab.as_deref(),
-            host.as_ref().map(|host| &host.read(cx).view),
-            signing_column,
-        );
-        if column != self.panel {
-            crate::diag::vlog!(
-                "browser",
-                "explore lands with a request waiting ({column:?})"
-            );
-            self.panel = column;
-            if column == PanelId::Signing {
-                self.signing_hidden = false;
-            }
-        }
-        match landing {
-            ExploreLanding::Home => {
-                if self.browsing {
-                    crate::diag::vlog!(
-                        "browser",
-                        "explore home, tab={} kept",
-                        self.shown_tab.as_deref().unwrap_or("-")
-                    );
-                }
-                self.browsing = false;
-                // All off over the start page (RD6). The poll that would say
-                // so stopped while another section was in front, and a dimmed
-                // arrow still asks this at the click — of the hidden page.
-                self.nav_enabled = [false; 3];
-            }
-            ExploreLanding::Tab { id } => {
-                let url = explore
-                    .tabs
-                    .iter()
-                    .find(|tab| tab.id == id)
-                    .and_then(|tab| tab.url.clone());
-                self.browser_go(crate::wallet::browser_host::Go::Tab { id, url }, cx);
-            }
-        }
-    }
-
-    /// The tab whose request the signing column holds (RJ18): the live
-    /// request's page, or the page whose request's ending it shows. `None`
-    /// for the wallet's own requests, which no page made.
-    fn signing_column_tab(&self, cx: &gpui::App) -> Option<String> {
-        #[cfg(not(target_os = "linux"))]
-        if let Some(host) = &self.signing_host {
-            return host.read(cx).tab.clone();
-        }
-        #[cfg(target_os = "linux")]
-        let _ = cx;
-        self.dapp_landing
-            .as_ref()
-            .and_then(|landing| landing.tab.clone())
-    }
-
-    /// Every navigation the page starts goes through here (spec 082 RD1):
-    /// nothing for the tab already on screen, otherwise gone — never held
-    /// (spec 099 FR-003: a switch retires no page).
-    fn browser_go(&mut self, go: crate::wallet::browser_host::Go, cx: &mut Context<Self>) {
-        use crate::wallet::browser_host::{Go, Went, went};
-        use vela_core::app::browser_tabs::ExploreOpenKind;
-        let explore = resident::resident::<ExploreSites>(cx).read(cx).view();
-        let lit = self.lit_tab(&explore);
-        match went(&go, lit.as_deref()) {
-            Went::AlreadyThere => {}
-            Went::Go => match go {
-                Go::Tab { id, url } => self.select_strip_tab(id, url, cx),
-                Go::NewTab => {
-                    // A new tab is the START page: a browser does not decide
-                    // where somebody wants to go next.
-                    resident::resident::<ExploreSites>(cx).update(cx, |resident, cx| {
-                        resident.dispatch(
-                            vela_core::app::explore_sites::Event::TabOpened {
-                                url: None,
-                                title: None,
-                                now_ms: crate::executor::now_ms(),
-                            },
-                            cx,
-                        );
-                    });
-                    self.browsing = false;
-                }
-                // A typed address names a page; a picked site names a site,
-                // which a tab already on it is (the core's open rule).
-                Go::Typed(url) => self.open_here(url, ExploreOpenKind::Address, cx),
-                Go::Open(url) => self.open_here(url, ExploreOpenKind::Site, cx),
-                Go::OpenInNewTab(url) => self.open_in_new_tab(url, None, cx),
-                Go::Reload => {
-                    // Over the failure panel, reload is its Retry: the
-                    // address that failed, not the page before it.
-                    #[cfg(not(target_os = "linux"))]
-                    let engine_down = crate::webview::engine_failure().is_some();
-                    #[cfg(target_os = "linux")]
-                    let engine_down = false;
-                    if engine_down {
-                        // Over the engine's panel, reload starts the engine (083).
-                        #[cfg(not(target_os = "linux"))]
-                        crate::webview::retry_engine();
-                    } else if self.load.watch.failure.is_some() {
-                        self.load_retry(cx);
-                    } else {
-                        // The shown tab's own view, and only its page.
-                        #[cfg(not(target_os = "linux"))]
-                        crate::webview::reload();
-                    }
-                }
-                // Each tab's view has only its own history (spec 099): the
-                // buttons say what the engine can do, and so does this.
-                Go::Back if self.nav_enabled[0] => {
-                    #[cfg(not(target_os = "linux"))]
-                    crate::webview::back();
-                }
-                Go::Forward if self.nav_enabled[1] => {
-                    #[cfg(not(target_os = "linux"))]
-                    crate::webview::forward();
-                }
-                Go::Back | Go::Forward => {}
-            },
-        }
-        cx.notify();
-    }
-
-    /// The bar's held words for 2.5 s (RD1, RJ17), until a newer press.
-    fn show_held_words(&mut self, cx: &mut Context<Self>) {
-        self.held_press += 1;
-        let press = self.held_press;
-        self.held_notice = Some(press);
-        cx.spawn(async move |page, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(2_500))
-                .await;
-            page.update(cx, |this, cx| {
-                if this.held_notice == Some(press) {
-                    this.held_notice = None;
-                    cx.notify();
-                }
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
-    }
-
-    /// Something the signing column would show: an ending, or its request.
-    fn signing_to_show(&self) -> bool {
-        #[cfg(not(target_os = "linux"))]
-        let live = self.signing_host.is_some();
-        #[cfg(target_os = "linux")]
-        let live = false;
-        self.dapp_landing.is_some() || live
-    }
-
     /// The window's close (or Quit) was held while a submit POST was out
-    /// (RD14, RJ17): the submitting column comes forward — the dApp's signing
-    /// column, else the Send screen — and over the browser the bar says
-    /// 提交至网络… for 2.5 s. A second close within 5 s still quits.
+    /// (RD14, RJ17): the submitting column comes forward — the signing
+    /// column, else the Send screen. A second close within 5 s still quits.
     fn close_was_held(&mut self, cx: &mut Context<Self>) {
         #[cfg(not(target_os = "linux"))]
         let signing = self
@@ -16115,15 +12302,10 @@ impl WalletPage {
             .any(|host| host.read(cx).view.is_submitting);
         #[cfg(target_os = "linux")]
         let signing = false;
-        let notice = close_held_notice(self.section, signing, self.send_host.is_some());
-        match notice.column {
+        match close_held_column(signing, self.send_host.is_some()) {
             Some(HeldColumn::Signing) => self.bring_signing_forward(cx),
             Some(HeldColumn::Send) => self.panel = PanelId::Flow,
             None => {}
-        }
-        if notice.bar_words.is_some() {
-            self.held_close = true;
-            self.show_held_words(cx);
         }
         cx.notify();
     }
@@ -16131,7 +12313,7 @@ impl WalletPage {
     /// The open request's column, in front (RD1): the live one, or — for a
     /// request approved and sent to the background — its operation as the
     /// receipt follows it. A request still preparing in the background has
-    /// nothing to show yet; the bar's words say why the tab did not switch.
+    /// nothing to show yet.
     fn bring_signing_forward(&mut self, cx: &mut Context<Self>) {
         #[cfg(not(target_os = "linux"))]
         {
@@ -16144,17 +12326,16 @@ impl WalletPage {
                 host.view
                     .pending_op_hash
                     .clone()
-                    .map(|op| (op, host.chain_id, host.tab.clone()))
+                    .map(|op| (op, host.chain_id))
             });
-            if let Some((user_op_hash, chain_id, tab)) = following {
-                self.dapp_landing_seq += 1;
-                self.dapp_landing = Some(DappLanding {
+            if let Some((user_op_hash, chain_id)) = following {
+                self.signing_landing_seq += 1;
+                self.signing_landing = Some(SigningLanding {
                     ending: vela_core::app::sign_request::SignEnding::StillConfirming {
                         user_op_hash,
                     },
                     chain_id,
-                    tab,
-                    seq: self.dapp_landing_seq,
+                    seq: self.signing_landing_seq,
                     closing: false,
                 });
                 self.panel = PanelId::Signing;
@@ -16164,2457 +12345,11 @@ impl WalletPage {
         let _ = cx;
     }
 
-    /// An address or a site, opened where the core's open rule says (RD6,
-    /// spec 099 navigation): the shown tab's page; over the start page, a
-    /// picked site's own tab already on it — resumed as it was left — else
-    /// the selected start-page tab; otherwise — a dApp or a restored tab
-    /// waiting unlit — a NEW tab, leaving the waiting one intact. A full
-    /// strip has no room for one: the core names a tab it can spare (never
-    /// the dApp just left), which is selected here before it loads.
-    fn open_here(
-        &mut self,
-        url: String,
-        kind: vela_core::app::browser_tabs::ExploreOpenKind,
-        cx: &mut Context<Self>,
-    ) {
-        use vela_core::app::browser_tabs::{ExploreOpenTarget, open_target};
-        let explore = resident::resident::<ExploreSites>(cx).read(cx).view();
-        let target = open_target(
-            &explore,
-            self.shown_tab.as_deref(),
-            self.browsing,
-            &url,
-            kind,
-        );
-        crate::diag::vlog!(
-            "browser",
-            "navigate asked host={} view={} composing={}",
-            crate::diag::host_of(&url),
-            if crate::webview::built() {
-                "built"
-            } else {
-                "pending"
-            },
-            crate::ui::editor::is_composing(&self.address_focus)
-        );
-        match target {
-            ExploreOpenTarget::Load { id } => {
-                // A full strip's spare tab is not the selected one: the core
-                // hears it chosen, as for a click on it. Its new page is a
-                // load, not a page reloaded to save memory.
-                if explore.selected_tab.as_deref() != Some(id.as_str()) {
-                    resident::resident::<ExploreSites>(cx).update(cx, |resident, cx| {
-                        resident.dispatch(
-                            vela_core::app::explore_sites::Event::TabSelected { id: id.clone() },
-                            cx,
-                        );
-                    });
-                }
-                self.suspended.remove(&id);
-                self.show_tab(Some(id), cx);
-                self.navigate_to(url);
-            }
-            ExploreOpenTarget::Resume { id } => {
-                let url = explore
-                    .tabs
-                    .iter()
-                    .find(|tab| tab.id == id)
-                    .and_then(|tab| tab.url.clone());
-                self.select_strip_tab(id, url, cx);
-            }
-            ExploreOpenTarget::NewTab => self.open_in_new_tab(url, None, cx),
-        }
-    }
-
-    /// A tab of the strip, chosen (RD1): the core hears it selected, and its
-    /// page comes to the front (`switch_to_tab`); a start-page tab is the
-    /// wallet's own screen.
-    fn select_strip_tab(&mut self, id: String, url: Option<String>, cx: &mut Context<Self>) {
-        resident::resident::<ExploreSites>(cx).update(cx, |resident, cx| {
-            resident.dispatch(
-                vela_core::app::explore_sites::Event::TabSelected { id: id.clone() },
-                cx,
-            );
-        });
-        match url {
-            Some(url) => self.switch_to_tab(id, url, cx),
-            None => {
-                self.show_tab(Some(id), cx);
-                self.browsing = false;
-            }
-        }
-    }
-
-    /// A new tab onto `url`, shown at once.
-    fn open_in_new_tab(&mut self, url: String, title: Option<String>, cx: &mut Context<Self>) {
-        let explore = resident::resident::<ExploreSites>(cx);
-        explore.update(cx, |resident, cx| {
-            resident.dispatch(
-                vela_core::app::explore_sites::Event::TabOpened {
-                    url: Some(url.clone()),
-                    title,
-                    now_ms: crate::executor::now_ms(),
-                },
-                cx,
-            );
-        });
-        let opened = explore.read(cx).view().selected_tab;
-        self.show_tab(opened, cx);
-        self.navigate_to(url);
-    }
-
-    /// Where a page's new window or other-app address goes (083 W6/W7): the
-    /// webview has already decided it may, on a person's gesture.
-    #[cfg(not(target_os = "linux"))]
-    fn browser_leave(&mut self, leave: crate::webview::Leave, cx: &mut Context<Self>) {
-        match leave {
-            crate::webview::Leave::NewTab(url) => {
-                self.browser_go(crate::wallet::browser_host::Go::OpenInNewTab(url), cx);
-            }
-            // A page's address, handed to another program's command line.
-            crate::webview::Leave::External(url) => {
-                crate::executor::opener::open_from_page(&url, cx);
-            }
-        }
-    }
-
-    /// A strip tab with a page (spec 099 FR-001): its own view comes to the
-    /// front exactly as it was left when it is live — no load, no request
-    /// retired — and is built at its address when it is not (first shown, or
-    /// suspended to save memory, which the bar then says).
-    fn switch_to_tab(&mut self, id: String, url: String, cx: &mut Context<Self>) {
-        self.show_tab(Some(id.clone()), cx);
-        #[cfg(not(target_os = "linux"))]
-        let live = crate::webview::is_live(&id);
-        #[cfg(target_os = "linux")]
-        let live = false;
-        if live {
-            self.browsing = true;
-            self.browser_home = url;
-            crate::diag::vlog!("browser", "switch tab={id} live");
-        } else {
-            if self.suspended.remove(&id) {
-                self.reloaded_tab = Some(id.clone());
-                crate::diag::vlog!("browser", "switch tab={id} reloaded (was suspended)");
-            }
-            self.navigate_to(url);
-        }
-    }
-
-    /// The tab whose page the column shows (spec 099): its own view, its own
-    /// load watch, its own committed address. The tab left behind keeps its
-    /// view and its watch, and its page keeps running.
-    fn show_tab(&mut self, id: Option<String>, cx: &mut Context<Self>) {
-        if self.shown_tab != id {
-            let next = id
-                .as_ref()
-                .and_then(|id| self.loads.remove(id))
-                .unwrap_or_default();
-            let left = std::mem::replace(&mut self.load, next);
-            if let Some(old) = self.shown_tab.take() {
-                self.loads.insert(old, left);
-            }
-            #[cfg(not(target_os = "linux"))]
-            crate::webview::show(id.as_deref());
-            // What the bar names is this tab's own last commit, at once.
-            #[cfg(not(target_os = "linux"))]
-            {
-                self.bar_committed = crate::webview::committed_url()
-                    .filter(|url| vela_core::app::dapp_permissions::origin_of(url).is_some());
-            }
-            #[cfg(target_os = "linux")]
-            {
-                self.bar_committed = None;
-            }
-            // The arrows are read from the new tab's engine at the next poll.
-            self.nav_enabled[0] = false;
-            self.nav_enabled[1] = false;
-            if self.reloaded_tab.is_some() && self.reloaded_tab != id {
-                self.reloaded_tab = None;
-            }
-        }
-        self.shown_tab = id;
-        self.plan_engines(cx);
-    }
-
-    /// Let go of the views the core's rule says to (spec 099 FR-004): never
-    /// the shown tab, never one with anything open — the core's
-    /// `browser_tabs::plan_engines` over the strip's recency and the browser
-    /// machine's busy tabs.
-    fn plan_engines(&mut self, cx: &mut Context<Self>) {
-        #[cfg(not(target_os = "linux"))]
-        {
-            let explore = resident::resident::<ExploreSites>(cx).read(cx).view();
-            let busy: Vec<String> = self.browser_host.as_ref().map_or_else(Vec::new, |host| {
-                host.read(cx)
-                    .view
-                    .tabs
-                    .iter()
-                    .filter(|tab| tab.busy)
-                    .map(|tab| tab.tab.clone())
-                    .collect()
-            });
-            let plan = vela_core::app::browser_tabs::plan_engines(
-                &vela_core::app::browser_tabs::EngineInput {
-                    tabs: explore.tabs.iter().map(|tab| tab.id.clone()).collect(),
-                    selected: self.shown_tab.clone(),
-                    recent: explore.recent_tabs,
-                    busy,
-                    live: crate::webview::live_tabs(),
-                    pressure: false,
-                },
-            );
-            for tab in plan.suspend {
-                if crate::webview::close(&tab) {
-                    crate::diag::vlog!("browser", "suspend tab={tab} (memory)");
-                    self.suspended.insert(tab.clone());
-                    self.loads.remove(&tab);
-                    // Its document is gone; the tab is not: its next page is
-                    // answered.
-                    if let Some(host) = self.browser_host.clone() {
-                        host.update(cx, |host, cx| host.page_gone(&tab, cx));
-                    }
-                }
-            }
-        }
-        #[cfg(target_os = "linux")]
-        let _ = cx;
-    }
-
-    /// Point the shown tab's view at `url`: the column shows the page, and
-    /// the engine's request reaches the load watch through `Load::Requested`.
-    /// A tab with no view yet is built at `url` by the next frame.
-    fn navigate_to(&mut self, url: String) {
-        self.browsing = true;
-        #[cfg(not(target_os = "linux"))]
-        crate::webview::navigate(&url);
-        self.browser_home = url;
-    }
-
-    /// Close a tab, and follow the core to whatever it selected next.
-    ///
-    /// The neighbour rule is the machine's (right, then left); this only obeys
-    /// the answer. Only the tab on screen has a document behind it: closing
-    /// one in the background changes nothing on screen (it used to reload the
-    /// page in front, cancelling what it had asked — W14). Over the start
-    /// page only its lit tab is on screen (`browser_host::closing`): a dApp
-    /// kept unlit behind it (探索 entered again) takes its view with it and
-    /// leaves the start page where it is. Closing the tab of
-    /// an open request is never held: its page goes at the close, and the
-    /// core answers the request 4900 and stops its column
-    /// (`browser_host::tab_close`) — not at the neighbour's hello, which a
-    /// neighbour that fails to load never sends.
-    fn close_browser_tab(&mut self, id: &str, cx: &mut Context<Self>) {
-        use crate::wallet::browser_host::TabClose;
-        let resident = resident::resident::<ExploreSites>(cx);
-        let closing = crate::wallet::browser_host::closing(
-            &resident.read(cx).view(),
-            self.shown_tab.as_deref(),
-            self.browsing,
-            &[id.to_owned()],
-        );
-        resident.update(cx, |resident, cx| {
-            resident.dispatch(
-                vela_core::app::explore_sites::Event::TabClosed { id: id.to_owned() },
-                cx,
-            );
-        });
-        // The tab's page goes with its view, and the core settles what it
-        // had open (4900) and closes a sheet of it — this tab only; every
-        // other tab's page and request carry on (spec 099).
-        #[cfg(not(target_os = "linux"))]
-        crate::webview::close(id);
-        self.loads.remove(id);
-        self.suspended.remove(id);
-        if let Some(host) = self.browser_host.clone() {
-            host.update(cx, |host, cx| host.tab_closed(id, cx));
-        }
-        let view = resident.read(cx).view();
-        let next = view
-            .selected_tab
-            .as_ref()
-            .and_then(|id| view.tabs.iter().find(|tab| &tab.id == id))
-            .map(|tab| (tab.id.clone(), tab.url.clone()));
-        if closing.shown {
-            self.forget_shown_tab();
-        }
-        match crate::wallet::browser_host::tab_close(closing.on_screen, next) {
-            TabClose::Background => {}
-            // The neighbour's page comes to the front, as it was.
-            TabClose::Neighbour { id, url } => self.switch_to_tab(id, url, cx),
-            // Nothing left, or a start-page tab: the wallet's own screen.
-            TabClose::StartPage => {
-                let next = resident.read(cx).view().selected_tab;
-                self.show_tab(next, cx);
-                self.browsing = false;
-            }
-        }
-        cx.notify();
-    }
-
-    /// Close several tabs at once (spec 099 — Chrome's "close other tabs",
-    /// "close tabs to the right", "close all tabs"). Which ones is the core's
-    /// (`tabs_closed_by`); each one's page goes with its view, and the core
-    /// settles what it had open, as for a single close. The selection then
-    /// follows the explore machine's rule, as it does for one, and what is on
-    /// screen follows a single close's rule (`browser_host::closing`): over
-    /// the start page a dApp kept unlit behind it is not on screen.
-    fn close_browser_tabs(
-        &mut self,
-        scope: &vela_core::app::explore_sites::TabCloseScope,
-        cx: &mut Context<Self>,
-    ) {
-        use crate::wallet::browser_host::TabClose;
-        let resident = resident::resident::<ExploreSites>(cx);
-        let before = resident.read(cx).view();
-        let ids = vela_core::app::explore_sites::tabs_closed_by(&before.tabs, scope);
-        if ids.is_empty() {
-            return;
-        }
-        crate::diag::vlog!("browser", "close tabs n={} ({scope:?})", ids.len());
-        let closing = crate::wallet::browser_host::closing(
-            &before,
-            self.shown_tab.as_deref(),
-            self.browsing,
-            &ids,
-        );
-        for id in &ids {
-            #[cfg(not(target_os = "linux"))]
-            crate::webview::close(id);
-            self.loads.remove(id);
-            self.suspended.remove(id);
-            self.status_seen.remove(id);
-            if let Some(host) = self.browser_host.clone() {
-                host.update(cx, |host, cx| host.tab_closed(id, cx));
-            }
-        }
-        resident.update(cx, |resident, cx| {
-            resident.dispatch(
-                vela_core::app::explore_sites::Event::TabsClosed { ids: ids.clone() },
-                cx,
-            );
-        });
-        if closing.shown {
-            self.forget_shown_tab();
-        }
-        let view = resident.read(cx).view();
-        let next = view
-            .selected_tab
-            .as_ref()
-            .and_then(|id| view.tabs.iter().find(|tab| &tab.id == id))
-            .map(|tab| (tab.id.clone(), tab.url.clone()));
-        match crate::wallet::browser_host::tab_close(closing.on_screen, next) {
-            TabClose::Background => {}
-            TabClose::Neighbour { id, url } => self.switch_to_tab(id, url, cx),
-            TabClose::StartPage => {
-                self.show_tab(view.selected_tab, cx);
-                self.browsing = false;
-            }
-        }
-        cx.notify();
-    }
-
-    /// The tab whose view the column held was closed: its watch and its
-    /// committed address go with it, and the column holds no view until a
-    /// tab is shown again — never a closed tab's, which the next frame would
-    /// otherwise build again.
-    fn forget_shown_tab(&mut self) {
-        self.load = crate::wallet::browser_host::LoadDriver::default();
-        self.shown_tab = None;
-        self.bar_committed = None;
-        #[cfg(not(target_os = "linux"))]
-        crate::webview::show(None);
-    }
-
-    /// Every page is closed, not merely hidden (an erase): their requests are
-    /// settled (4900), a sheet showing one of them closes, and the documents
-    /// stop running. Hiding a webview alone would leave its page alive and
-    /// able to ask for things nobody can see. The tabs stay, with no page.
-    fn close_browser_pages(&mut self, cx: &mut Context<Self>) {
-        #[cfg(not(target_os = "linux"))]
-        for tab in crate::webview::live_tabs() {
-            crate::webview::close(&tab);
-            if let Some(host) = self.browser_host.clone() {
-                host.update(cx, |host, cx| host.page_gone(&tab, cx));
-            }
-        }
-        self.loads.clear();
-        self.load = crate::wallet::browser_host::LoadDriver::default();
-        self.browsing = false;
-        #[cfg(target_os = "linux")]
-        let _ = cx;
-    }
-
-    /// The browser column: tab strip, toolbar, then either the start page or
-    /// the page being browsed. The start page is the same vocabulary the phone
-    /// draws — favourites grid, groups of rows — at desktop width.
-    fn explore_content(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        if self.identity.is_some() {
-            self.browser_url_from_env(cx);
-        }
-        let browsing = self.browsing;
-        // The person's own tabs once they are signed in. ONE webview serves
-        // them all, so switching re-navigates rather than swapping a live
-        // page — the honest limitation of a single native subview, and the
-        // reason a tab remembers a url rather than a session.
-        let explore_tabs = resident::resident::<ExploreSites>(cx).read(cx).view();
-        let live_tabs =
-            self.identity.is_some() && explore_tabs.ready && !explore_tabs.tabs.is_empty();
-        // Spec 099 FR-003: nothing is held — a switch retires no page.
-        let held = false;
-        // Spec 082 RD5: while a failure panel is up, the shown tab is called
-        // by the host that failed.
-        let failed_host = self
-            .load
-            .watch
-            .url
-            .as_deref()
-            .filter(|_| self.load.watch.failure.is_some() && browsing)
-            .map(crate::diag::host_of);
-        let tabs = if live_tabs {
-            let lit = self.lit_tab(&explore_tabs);
-            explore_live::tab_models(&explore_tabs, &self.explore, lit.as_deref(), failed_host)
-        } else if self.identity.is_some() {
-            // Signed in, before the core has a tab on record (a fresh profile,
-            // the first page opening): the page's own tab — never the gallery's
-            // demo "Uniswap · Polymarket", which did nothing (083 W9).
-            vec![explore_live::pending_tab(
-                &self.explore,
-                browsing.then_some(self.browser_home.as_str()),
-            )]
-        } else {
-            explore_fixtures::tabs(&self.explore, browsing)
-        };
-        let actions = if self.identity.is_some() && explore_tabs.ready {
-            let ids: Vec<String> = explore_tabs.tabs.iter().map(|tab| tab.id.clone()).collect();
-            let urls: Vec<Option<String>> = explore_tabs
-                .tabs
-                .iter()
-                .map(|tab| tab.url.clone())
-                .collect();
-            explore_components::TabActions {
-                select: ids
-                    .iter()
-                    .zip(urls.iter())
-                    .map(|(id, url)| {
-                        let (id, url) = (id.clone(), url.clone());
-                        Some(
-                            Box::new(cx.listener(move |page, _: &gpui::ClickEvent, _, cx| {
-                                page.browser_go(
-                                    crate::wallet::browser_host::Go::Tab {
-                                        id: id.clone(),
-                                        url: url.clone(),
-                                    },
-                                    cx,
-                                );
-                            })) as panels::Click,
-                        )
-                    })
-                    .collect(),
-                close: ids
-                    .iter()
-                    .map(|id| {
-                        let id = id.clone();
-                        Some(
-                            Box::new(cx.listener(move |page, _: &gpui::ClickEvent, _, cx| {
-                                page.close_browser_tab(&id, cx);
-                            })) as panels::Click,
-                        )
-                    })
-                    .collect(),
-                new_tab: Some(Box::new(cx.listener(|page, _: &gpui::ClickEvent, _, cx| {
-                    page.browser_go(crate::wallet::browser_host::Go::NewTab, cx);
-                })) as panels::Click),
-                // Spec 099: right-click a tab for its closes.
-                menu: ids
-                    .iter()
-                    .map(|id| {
-                        let id = id.clone();
-                        Some(
-                            Box::new(cx.listener(move |page, event: &MouseDownEvent, _, cx| {
-                                page.menu_tab = Some(id.clone());
-                                page.menu =
-                                    Some((ContactsMenu::Tab, event.position, Anchor::TopLeft));
-                                cx.notify();
-                            })) as explore_components::TabMenuOpen,
-                        )
-                    })
-                    .collect(),
-                held,
-                scroll: Some(self.tab_strip.clone()),
-            }
-        } else {
-            explore_components::TabActions::default()
-        };
-        let strip = explore_components::tab_strip_with(
-            theme,
-            &mut self.icons,
-            &tabs,
-            self.explore.new_tab.clone(),
-            self.explore.close_tab.clone(),
-            actions,
-        );
-        let identity = self.identity();
-        // A REAL page, in a real session. The mock keeps drawing for the
-        // gallery and for a window nobody has signed in to, which is the same
-        // fork every other live surface takes — and it is what keeps
-        // `sweep-gallery.sh` from opening a webview per state.
-        #[cfg(not(target_os = "linux"))]
-        let live_browser = browsing && self.identity.is_some();
-        #[cfg(target_os = "linux")]
-        let live_browser = false;
-        // What the browser machine says about the page on screen: its site,
-        // whether that site is connected, whether its lock may be drawn, and
-        // whether its renderer died.
-        let tab_view = if live_browser {
-            self.shown_tab_view(cx)
-        } else {
-            None
-        };
-        // Whether the page on screen is already a favourite — by ORIGIN, the
-        // key the core dedupes favourites on. The star then removes it: a
-        // star that can only add is a star that cannot be undone.
-        let favorite_origin =
-            tab_view
-                .as_ref()
-                .and_then(|tab| tab.origin.clone())
-                .filter(|origin| {
-                    explore_tabs.ready
-                        && explore_tabs
-                            .favorites
-                            .iter()
-                            .any(|site| &site.origin == origin)
-                });
-        // The green dot IS the connection state, so live it is the core's
-        // word — a grant for the site on screen — and never "a page is open".
-        let connected = if live_browser {
-            tab_view
-                .as_ref()
-                .is_some_and(|tab| tab.connected_address.is_some())
-        } else {
-            browsing
-        };
-        // The trailing controls act on different things, so the page — not
-        // the component — carries their listeners; it draws them in the
-        // component's order (`TRAILING_CONTROLS`: no ⋯, spec 099).
-        let mut trailing = div().flex().items_center().gap(px(8.));
-        for control in explore_components::TRAILING_CONTROLS {
-            trailing = trailing.child(match control {
-                // The star pins the page that is open. It reads the url from
-                // the WEBVIEW, never from the address bar's text: what is
-                // pinned has to be the document that is actually loaded.
-                // Filled in the accent on a page already pinned (078 E-04).
-                explore_components::TrailingControl::Favorite => {
-                    let pinned = favorite_origin.is_some();
-                    let star = explore_components::toolbar_control_with(
-                        theme,
-                        &mut self.icons,
-                        Icon::Star,
-                        theme.fg_base,
-                        pinned,
-                        true,
-                    );
-                    let favorite_origin = favorite_origin.clone();
-                    div()
-                        .id("toolbar-star")
-                        .cursor_pointer()
-                        .child(star)
-                        .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            if let Some(origin) = favorite_origin.clone() {
-                                resident::resident::<ExploreSites>(cx).update(
-                                    cx,
-                                    |resident, cx| {
-                                        resident.dispatch(
-                                            vela_core::app::explore_sites::Event::FavoriteRemoved {
-                                                origin,
-                                            },
-                                            cx,
-                                        );
-                                    },
-                                );
-                                cx.notify();
-                                return;
-                            }
-                            this.pin_current_page(cx);
-                            cx.notify();
-                        }))
-                }
-                // Spec 099: the old ⋯ menu's one row with no other door. The
-                // page's own address, read from the WEBVIEW at the click —
-                // never the bar's text — and handed to another program's
-                // command line (083). Over the start page there is no page
-                // to hand over, so it is off; the drawing (no session) shows
-                // it as it is over a page, and answers nothing.
-                explore_components::TrailingControl::OpenInSystemBrowser => {
-                    let open_out = explore_components::toolbar_control_with(
-                        theme,
-                        &mut self.icons,
-                        Icon::ExternalLink,
-                        theme.fg_base,
-                        false,
-                        browsing,
-                    );
-                    let area = div()
-                        .id("toolbar-open-out")
-                        .aria_label(self.explore.open_in_system_browser.clone())
-                        .child(open_out);
-                    if live_browser {
-                        area.cursor_pointer().on_click(cx.listener(
-                            |this, _: &gpui::ClickEvent, _, cx| {
-                                #[cfg(not(target_os = "linux"))]
-                                let engine = crate::webview::current_url();
-                                #[cfg(target_os = "linux")]
-                                let engine: Option<String> = None;
-                                if let Some(url) =
-                                    explore_live::system_browser_url(this.browsing, engine)
-                                {
-                                    crate::executor::opener::open_from_page(&url, cx);
-                                }
-                            },
-                        ))
-                    } else {
-                        area
-                    }
-                }
-                // The chip opens the Connection panel of the page on screen —
-                // its Disconnect, for a connected site. On the start page
-                // there is none, so it opens nothing (spec 097 E: it opened
-                // the drawing's "app.uniswap.org · Connected").
-                explore_components::TrailingControl::Account => {
-                    let chip = explore_components::account_chip(
-                        theme,
-                        &mut self.identicons,
-                        identity.name.clone(),
-                        &identity.address,
-                        connected,
-                    );
-                    let area = div().id("account-chip").child(chip);
-                    if browsing {
-                        area.cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.panel = if this.panel == PanelId::Connection {
-                                    PanelId::None
-                                } else {
-                                    PanelId::Connection
-                                };
-                                cx.notify();
-                            }))
-                    } else {
-                        area
-                    }
-                }
-            });
-        }
-        let crashed = tab_view.as_ref().is_some_and(|tab| tab.crashed);
-        // Spec 079 US3: a load that failed stands where the page was.
-        let failed_load = self
-            .load
-            .watch
-            .failure
-            .clone()
-            .zip(self.load.watch.url.clone())
-            .filter(|_| live_browser && !crashed);
-        // What the bar names is the core's (spec 082 RE1, G28, G30): the
-        // failed host with no lock while a failure panel is up — nothing from
-        // it is on screen; else the committed document's host and its lock;
-        // else a load pending in an empty tab, with no lock; else nothing.
-        // Never the drawn fixture's host over a live page.
-        let address_bar = self.address_bar_now(live_browser);
-        let (host, lock) = if live_browser {
-            (
-                SharedString::from(address_bar.host.clone()),
-                crate::wallet::browser_host::bar_mark(&address_bar),
-            )
-        } else {
-            // The drawing: `app.uniswap.org`, over https.
-            (
-                explore_fixtures::uniswap().host,
-                Some(vela_core::app::dapp_permissions::OriginLock::Secure),
-            )
-        };
-        // Spec 079 US4 / 082 RF1: the page's chain cannot be reached — said in
-        // one line under the bar, with Retry; the connection chip stays as it
-        // is (the connection is fine). Not over the failure panel: no page,
-        // no chain.
-        let chain_notice = tab_view
-            .as_ref()
-            .filter(|_| live_browser && !crashed && failed_load.is_none())
-            .map(|tab| tab.chain_id)
-            .filter(|chain_id| {
-                self.browser_host
-                    .as_ref()
-                    .is_some_and(|host| host.read(cx).chain_unreachable(*chain_id))
-            });
-        if chain_notice != self.chain_notice_shown {
-            match (self.chain_notice_shown, chain_notice) {
-                (_, Some(chain)) => crate::diag::vlog!("chain notice", "shown chain={chain}"),
-                (Some(chain), None) => crate::diag::vlog!("chain notice", "cleared chain={chain}"),
-                (None, None) => {}
-            }
-            self.chain_notice_shown = chain_notice;
-        }
-        let held_words = self.held_notice.is_some();
-        let bar = explore_components::AddressBar {
-            // A live page with nothing to name yet is the search box.
-            browsing: browsing && !host.is_empty(),
-            host,
-            lock,
-            placeholder: self.explore.search_placeholder.clone(),
-            draft: self.address_draft.clone().map(SharedString::from),
-            selected: self.address_selected,
-            notice: held_words.then(|| {
-                if self.held_close {
-                    self.loc.t(CLOSE_HELD_WORDS)
-                } else {
-                    self.explore.request_open.clone()
-                }
-            }),
-        };
-        // Editable once somebody is signed in: a click takes the page's URL
-        // into the field, Enter goes wherever the core's `browser_input` says
-        // the text means — a URL, or a search for it. While typing, the text
-        // is the shared editor (caret, selection, IME), like every well. The
-        // URL comes in selected (`edit_address`), so a click and ⌘C copy the
-        // link — the old ⋯ menu's Copy link and Share (spec 099).
-        let live_address = self.identity.is_some();
-        let address_change: crate::ui::editor::OnChange = {
-            let page = cx.entity().downgrade();
-            std::rc::Rc::new(move |text, _, cx| {
-                let _ = page.update(cx, |this, cx| {
-                    if this.address_draft.is_some() {
-                        this.address_draft = Some(text);
-                        cx.notify();
-                    }
-                });
-            })
-        };
-        // While the bar says why a navigation was held, the words stand in
-        // place of the draft — which is kept, and comes back after them.
-        let typing = match (&self.address_draft, live_address && !held_words) {
-            (Some(draft), true) => {
-                crate::ui::editor::sync(&self.address_focus, draft);
-                let size = theme::text_row_sub();
-                Some(
-                    crate::ui::editor::editor(
-                        &self.address_focus,
-                        self.explore.search_placeholder.clone(),
-                        crate::ui::editor::EditorStyle {
-                            family: theme::font_ui().into(),
-                            placeholder_family: theme::font_ui().into(),
-                            weight: gpui::FontWeight::NORMAL,
-                            size,
-                            line_height: size * 1.45,
-                            color: theme.fg_base,
-                            placeholder: theme.fg_subtle,
-                            caret: theme.accent,
-                            selection: theme.accent.opacity(0.28),
-                        },
-                        crate::ui::editor::Wrap::None,
-                        std::rc::Rc::clone(&address_change),
-                    )
-                    .into_any_element(),
-                )
-            }
-            _ => None,
-        };
-        let field = explore_components::address_field(theme, &mut self.icons, &bar, typing);
-        let address: gpui::AnyElement = if live_address {
-            let editor_click = {
-                // A press in the open bar is a focus of it too (G41): the
-                // keyboard comes back from WebKit before the caret moves.
-                let place_caret =
-                    crate::ui::editor::mouse_down(&self.address_focus, address_change.clone());
-                move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut gpui::App| {
-                    #[cfg(not(target_os = "linux"))]
-                    crate::webview::focus_parent();
-                    place_caret(event, window, cx);
-                }
-            };
-            let editor_keys = crate::ui::editor::key_down(
-                &self.address_focus,
-                crate::ui::editor::Wrap::None,
-                false,
-                address_change,
-            );
-            div()
-                .id("address-bar")
-                .track_focus(&self.address_focus)
-                .size_full()
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .overflow_hidden()
-                .cursor_text()
-                .child(field)
-                .when(self.address_draft.is_some(), |el| {
-                    el.on_mouse_down(MouseButton::Left, editor_click)
-                })
-                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                    // Enter on the focused bar arrives here as a keyboard
-                    // click (gpui turns it into one): it is "go", never "edit
-                    // again" — which re-opened the field over the page that
-                    // had just been asked for (spec 082 RD5, G7, G30).
-                    if event.is_keyboard() {
-                        return;
-                    }
-                    this.edit_address(window, cx);
-                }))
-                // The page's own keys (Enter, Esc) run under the page's lease;
-                // the editor's run AFTER it is released. The editor reports a
-                // paste, a delete or a cut through `address_change`, which
-                // updates this page — inside a `cx.listener` that is a nested
-                // update, gpui panics, and AppKit's key dispatch cannot unwind,
-                // so the app aborted on ⌘V or Backspace in the address bar
-                // (082 G3).
-                .on_key_down({
-                    let page = cx.entity().downgrade();
-                    move |event: &KeyDownEvent, window: &mut Window, cx: &mut gpui::App| {
-                        let key = page
-                            .update(cx, |this, cx| this.address_key(event, cx))
-                            .unwrap_or(AddressKey::NotMine);
-                        match key {
-                            // The bar lets go of the keyboard (RD5): the
-                            // pending keyboard click is dropped with it.
-                            AddressKey::Go | AddressKey::Stop => window.blur(cx),
-                            AddressKey::Held => {}
-                            AddressKey::NotMine => editor_keys(event, window, cx),
-                        }
-                    }
-                })
-                .into_any_element()
-        } else {
-            field.into_any_element()
-        };
-
-        // Drawn and inert in the mock; three real listeners in a live
-        // session, each through the one funnel (RD1) and each on only when
-        // the engine says it can act (RD6) — all off over the start page.
-        #[cfg(not(target_os = "linux"))]
-        let nav: Option<explore_components::NavActions> = self.identity.is_some().then(|| {
-            use crate::wallet::browser_host::Go;
-            [
-                Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    this.browser_go(Go::Back, cx);
-                })) as panels::Click,
-                Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    this.browser_go(Go::Forward, cx);
-                })),
-                // Over the failure panel, reload is its Retry: the address
-                // that failed, not the page before it.
-                Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    this.browser_go(Go::Reload, cx);
-                })),
-            ]
-        });
-        #[cfg(target_os = "linux")]
-        let nav: Option<explore_components::NavActions> = None;
-        let nav_state = explore_components::NavState {
-            enabled: if live_browser {
-                self.nav_enabled
-            } else {
-                [false; 3]
-            },
-            held,
-        };
-
-        let toolbar =
-            explore_components::toolbar(theme, &mut self.icons, address, trailing, nav, nav_state);
-
-        // An automatic attempt that came due while the page was elsewhere
-        // runs now that it is back (never while it is out of sight); and
-        // WebKit is watched while the page is in front (RD3).
-        #[cfg(not(target_os = "linux"))]
-        if live_browser {
-            self.ensure_engine_poll(cx);
-            if self.load.watch.retry_due {
-                cx.spawn(async move |page, cx| {
-                    page.update(cx, |this, cx| {
-                        if this.load_in_front() {
-                            // WebKit went on while the page was away and was
-                            // not polled: read it before the attempt is
-                            // judged (RJ9, W7).
-                            let engine = crate::webview::engine().and_then(|engine| engine.sample);
-                            let steps = this
-                                .load
-                                .take_due(engine.as_ref(), crate::executor::now_ms());
-                            this.run_load_steps(steps, cx);
-                        }
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-            }
-        }
-        #[cfg(not(target_os = "linux"))]
-        let engine_failed = live_browser.then(crate::webview::engine_failure).flatten();
-        #[cfg(target_os = "linux")]
-        let engine_failed: Option<crate::explore::engine::EngineFailure> = None;
-        let body: gpui::AnyElement = if live_browser && crashed {
-            // The renderer is gone and the page with it; the core has already
-            // settled what it asked. Said, with the way back — never a blank
-            // rectangle that looks like a page still loading.
-            #[cfg(not(target_os = "linux"))]
-            crate::webview::hide();
-            self.page_crashed(theme, cx).into_any_element()
-        } else if let Some((failure, url)) = failed_load {
-            // The Vela panel covers the page for the whole of a retry: WKWebView
-            // keeps the page before it, and that page is not what failed.
-            #[cfg(not(target_os = "linux"))]
-            crate::webview::hide();
-            self.load_failed_panel(theme, &failure, &url, cx)
-                .into_any_element()
-        } else if live_browser && self.load.watch.engine_page {
-            // Spec 083 W3: WebView2's own error page is up and its reason is a
-            // moment away. Never on screen: nothing, then Vela's panel.
-            #[cfg(not(target_os = "linux"))]
-            crate::webview::hide();
-            div().flex_1().into_any_element()
-        } else if let Some(failure) = engine_failed {
-            // Spec 083 W1b: the engine itself did not start. Said once, with the
-            // two ways on — never a blank page retried sixty times a second.
-            self.engine_failed_panel(theme, failure, cx)
-                .into_any_element()
-        } else if live_browser {
-            #[cfg(not(target_os = "linux"))]
-            {
-                let home = self.browser_home.clone();
-                let covered = self.dialog_over_browser(cx);
-                self.arm_dapp_requests(cx);
-                gpui::canvas(
-                    |_, _, _| (),
-                    move |bounds, (), window, cx| {
-                        // Placed from the PAINT pass of the element that owns
-                        // this rectangle, so the webview follows the column
-                        // through a resize and through the signing panel
-                        // opening beside it. Not while a dialog is up over it:
-                        // render took it off the screen for that.
-                        if !covered {
-                            crate::webview::place(bounds, window, &home, cx);
-                        }
-                    },
-                )
-                // The rest of the column, and no more (spec 082 RD8, G6): a
-                // `size_full` canvas asked for the whole column, and taffy
-                // took the overflow out of the strip and the toolbar above
-                // it — the chrome jumped when a page loaded.
-                .flex_1()
-                .min_h(px(0.))
-                .w_full()
-                .into_any_element()
-            }
-            #[cfg(target_os = "linux")]
-            unreachable!("live_browser is false on linux")
-        } else if browsing {
-            explore_components::demo_page(&explore_fixtures::demo_page())
-                .child(
-                    // The site's own button is what raises a signing request;
-                    // the wallet never invents one.
-                    div()
-                        .id("demo-action")
-                        .absolute()
-                        .size_full()
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.panel = PanelId::Signing;
-                            cx.notify();
-                        })),
-                )
-                .into_any_element()
-        } else {
-            self.explore_start(theme, cx).into_any_element()
-        };
-
-        div()
-            .flex_1()
-            .min_w(px(0.))
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(theme.bg_base)
-            .child(strip)
-            .child(toolbar)
-            // Spec 079 US3: the hairline, from the moment a load is asked for
-            // until it finishes or fails. Its 2 px are always there, so the
-            // page never moves when it appears.
-            .children(live_browser.then(|| {
-                crate::explore::components::load_hairline(theme, self.load.watch.busy() && !crashed)
-            }))
-            .children(chain_notice.map(|chain_id| self.chain_notice(theme, chain_id, cx)))
-            .children(
-                tab_view
-                    .as_ref()
-                    .filter(|_| live_browser)
-                    .and_then(|tab| self.browser_status_line(theme, tab, cx)),
-            )
-            .child(body)
-    }
-
-    /// What the shown tab's status line says, if anything
-    /// ([`crate::wallet::browser_host::status_words`]) — of the view handed
-    /// in, which is the machine's current one: nothing of it is kept here.
-    fn browser_status_words(
-        &self,
-        tab: &vela_core::app::dapp_browser::DbrTabView,
-    ) -> Option<(String, String, bool)> {
-        crate::wallet::browser_host::status_words(
-            &self.loc,
-            self.reloaded_tab.as_deref() == Some(tab.tab.as_str()),
-            tab,
-        )
-    }
-
-    /// The shown tab's status line (spec 099 FR-014): one quiet line under
-    /// the bar, with Details (the tab's whole record) and ✕ — gone until
-    /// something new happens.
-    fn browser_status_line(
-        &mut self,
-        theme: &Theme,
-        tab: &vela_core::app::dapp_browser::DbrTabView,
-        cx: &mut Context<Self>,
-    ) -> Option<Div> {
-        let (seen, words, warning) = self.browser_status_words(tab)?;
-        if self.status_seen.get(&tab.tab) == Some(&seen) {
-            return None;
-        }
-        let tab_id = tab.tab.clone();
-        let seen_details = seen.clone();
-        let tab_details = tab_id.clone();
-        let details = div()
-            .id("browser-status-details")
-            .flex_none()
-            .text_size(theme::text_row_sub())
-            .text_color(theme.fg_muted)
-            .cursor_pointer()
-            .child(SharedString::from(
-                self.loc.t("componentsUi.browserStatus.title").to_string(),
-            ))
-            .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                this.status_seen
-                    .insert(tab_details.clone(), seen_details.clone());
-                this.panel = PanelId::BrowserStatus;
-                cx.notify();
-            }));
-        let dismiss = div()
-            .id("browser-status-dismiss")
-            .flex_none()
-            .cursor_pointer()
-            .child(icon_img(
-                &mut self.icons,
-                Icon::X,
-                false,
-                theme.fg_subtle,
-                14.,
-            ))
-            .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                this.status_seen.insert(tab_id.clone(), seen.clone());
-                cx.notify();
-            }));
-        Some(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(8.))
-                .px(px(16.))
-                .py(px(8.))
-                .bg(if warning {
-                    theme.warning_soft
-                } else {
-                    theme.bg_sunken
-                })
-                .child(icon_img(
-                    &mut self.icons,
-                    if warning {
-                        Icon::TriangleAlert
-                    } else {
-                        Icon::RefreshCw
-                    },
-                    false,
-                    if warning {
-                        theme.warning_base
-                    } else {
-                        theme.fg_subtle
-                    },
-                    14.,
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .text_size(theme::text_row_sub())
-                        .text_color(theme.fg_base)
-                        .child(SharedString::from(words)),
-                )
-                .child(details)
-                .child(dismiss),
-        )
-    }
-
-    /// The shown tab's whole record (spec 099 FR-014): its page, the wallet
-    /// on it, and every request it made with how it ended — newest first —
-    /// and the record as text to copy into a report.
-    fn browser_status_body(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        use vela_core::app::dapp_record::DbrOutcome;
-        let inspector = self
-            .browser_host
-            .as_ref()
-            .and_then(|host| host.read(cx).view.inspector.clone());
-        let Some(record) = inspector else {
-            return div();
-        };
-        let line = |text: String, color: gpui::Hsla| {
-            div()
-                .text_size(theme::text_row_sub())
-                .text_color(color)
-                .child(SharedString::from(text))
-        };
-        let mut body = div().flex().flex_col().gap(px(10.));
-        body = body
-            .child(line(
-                record.origin.clone().unwrap_or_default(),
-                theme.fg_base,
-            ))
-            .child(line(
-                self.loc.t(record.page.key()).to_string(),
-                theme.fg_subtle,
-            ))
-            .child(line(
-                self.loc.t(record.provider.key()).to_string(),
-                theme.fg_subtle,
-            ))
-            .child(
-                div()
-                    .pt(px(8.))
-                    .text_size(theme::text_row_sub())
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.fg_base)
-                    .child(SharedString::from(
-                        self.loc
-                            .t("componentsUi.browserStatus.requests")
-                            .to_string(),
-                    )),
-            );
-        if record.rows.is_empty() {
-            body = body.child(line(
-                self.loc
-                    .t("componentsUi.browserStatus.noRequests")
-                    .to_string(),
-                theme.fg_subtle,
-            ));
-        }
-        for row in record.rows.iter().rev().take(80) {
-            let (outcome, color) = match row.outcome {
-                DbrOutcome::Open => ("…".to_owned(), theme.fg_subtle),
-                DbrOutcome::Answered => (
-                    row.duration_ms()
-                        .map_or_else(|| "✓".to_owned(), |ms| format!("✓ {ms:.0} ms")),
-                    theme.fg_subtle,
-                ),
-                DbrOutcome::Failed => (
-                    row.reason.map_or_else(
-                        || format!("{}", row.code.unwrap_or_default()),
-                        |reason| self.loc.t(reason.key()).to_string(),
-                    ),
-                    if row.is_issue() {
-                        theme.warning_base
-                    } else {
-                        theme.fg_subtle
-                    },
-                ),
-            };
-            body = body.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .font_family(theme::font_mono())
-                            .text_size(theme::text_row_sub())
-                            .text_color(theme.fg_base)
-                            .child(SharedString::from(row.method.clone())),
-                    )
-                    .child(line(outcome, color)),
-            );
-        }
-        let report = record.report.clone();
-        let copy = div()
-            .id("browser-status-copy")
-            .pt(px(12.))
-            .text_size(theme::text_row_sub())
-            .text_color(theme.fg_muted)
-            .cursor_pointer()
-            .child(SharedString::from(
-                self.loc.t("componentsUi.browserStatus.copy").to_string(),
-            ))
-            .on_click(cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(report.clone()));
-            }));
-        body.child(copy)
-    }
-
-    /// The browser machine carries the whole record of the tab whose status
-    /// panel is open, and only then (spec 099 R3): told when the panel opens,
-    /// closes or follows another tab.
-    fn sync_inspector(&mut self, cx: &mut Context<Self>) {
-        let Some(host) = self.browser_host.clone() else {
-            return;
-        };
-        let wanted = (self.panel == PanelId::BrowserStatus)
-            .then(|| self.shown_tab.clone())
-            .flatten();
-        let has = host.read(cx).view.inspector.as_ref().map(|i| i.tab.clone());
-        if wanted == has {
-            return;
-        }
-        host.update(cx, |host, cx| match wanted {
-            Some(tab) => host.dispatch(DbrEvent::InspectorOpened { tab }, cx),
-            None => host.dispatch(DbrEvent::InspectorClosed, cx),
-        });
-    }
-
-    /// The page's chain cannot be reached (spec 079 US4): which one, and a
-    /// Retry — a quiet line, gone by itself when the chain answers anyone.
-    fn chain_notice(&mut self, theme: &Theme, chain_id: u32, cx: &mut Context<Self>) -> Div {
-        let text = crate::signing::fill(
-            &self.explore.chain_down,
-            &[(
-                "chain",
-                &crate::flows::live::chain_name(chain_id).to_string(),
-            )],
-        );
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.))
-            .px(px(16.))
-            .py(px(8.))
-            .bg(theme.warning_soft)
-            .child(icon_img(
-                &mut self.icons,
-                Icon::TriangleAlert,
-                false,
-                theme.warning_base,
-                14.,
-            ))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_base)
-                    .child(SharedString::from(text)),
-            )
-            .child({
-                // Busy until its one read settles (spec 082 RF4, W11): a
-                // spinner, the full colour, taps ignored — never a Retry that
-                // looks dead while it works.
-                let busy = self
-                    .browser_host
-                    .as_ref()
-                    .is_some_and(|host| host.read(cx).retrying_chain(chain_id));
-                let retry = div()
-                    .id("chain-notice-retry")
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_base)
-                    .children(busy.then(|| crate::ui::spinner(theme.fg_base, px(12.), px(1.5))))
-                    .child(self.explore.load_retry.clone());
-                if busy {
-                    retry
-                } else {
-                    retry.cursor_pointer().on_click(cx.listener(
-                        move |this, _: &gpui::ClickEvent, _, cx| {
-                            let host = this.browser_host(cx);
-                            host.update(cx, |host, cx| host.retry_chain(chain_id, cx));
-                        },
-                    ))
-                }
-            })
-    }
-
-    /// The load failed (spec 079 US3): the generic line, the core's reason for
-    /// its class under it, the site, and Retry — which says it is trying
-    /// again, and takes no second press, while an attempt runs.
-    fn load_failed_panel(
-        &mut self,
-        theme: &Theme,
-        failure: &vela_core::app::browser_load::LoadFailure,
-        url: &str,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let title = self.explore.load_failed.clone();
-        let reason = self.loc.t(&failure.reason_key);
-        let retrying = self.load.watch.retrying || self.load.watch.loading;
-        let button = outline_button(
-            ElementId::from("load-retry"),
-            theme,
-            &mut self.icons,
-            (!retrying).then_some(Icon::RefreshCw),
-            if retrying {
-                self.explore.load_retrying.clone()
-            } else {
-                self.explore.load_retry.clone()
-            },
-        );
-        // Busy is not disabled: while an attempt runs the button says so in
-        // its full colour and takes no second press.
-        let button = if retrying {
-            button
-        } else {
-            button.on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                #[cfg(not(target_os = "linux"))]
-                this.load_retry(cx);
-                #[cfg(target_os = "linux")]
-                let _ = (this, cx);
-            }))
-        };
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(12.))
-            .p(px(32.))
-            .child(icon_img(
-                &mut self.icons,
-                Icon::TriangleAlert,
-                false,
-                theme.warning_base,
-                28.,
-            ))
-            .child(
-                div()
-                    .text_size(theme::text_row_title())
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.fg_base)
-                    .child(title.clone()),
-            )
-            .children((reason != title).then(|| {
-                div()
-                    .max_w(px(360.))
-                    .text_center()
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_muted)
-                    .child(crate::ui::prose(reason))
-            }))
-            .child(
-                div()
-                    .max_w(px(360.))
-                    .text_center()
-                    .text_size(theme::text_label())
-                    .text_color(theme.fg_subtle)
-                    .child(SharedString::from(crate::diag::host_of(url))),
-            )
-            .child(div().pt(px(4.)).child(button))
-    }
-
-    /// The engine did not start (spec 083 W1b): the load-failed title, the
-    /// site, the platform's code for support, and the two ways on — Retry, and
-    /// the same page in the system browser. A missing runtime puts the system
-    /// browser first: Retry cannot install one.
-    fn engine_failed_panel(
-        &mut self,
-        theme: &Theme,
-        failure: crate::explore::engine::EngineFailure,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let host = vela_core::app::browser_load::host_of(&self.browser_home);
-        let detail = match failure.code() {
-            Some(code) if host.is_empty() => format!("WebView2 {code}"),
-            Some(code) => format!("{host} · WebView2 {code}"),
-            None => host,
-        };
-        let retry = outline_button(
-            ElementId::from("engine-retry"),
-            theme,
-            &mut self.icons,
-            Some(Icon::RefreshCw),
-            self.explore.load_retry.clone(),
-        )
-        .on_click(cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
-            #[cfg(not(target_os = "linux"))]
-            crate::webview::retry_engine();
-            cx.notify();
-        }));
-        let system = outline_button(
-            ElementId::from("engine-open-system"),
-            theme,
-            &mut self.icons,
-            Some(Icon::ExternalLink),
-            self.explore.open_in_system_browser.clone(),
-        )
-        .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-            if !this.browser_home.is_empty() {
-                // A page's address, often: escaped like any other (083).
-                crate::executor::opener::open_from_page(&this.browser_home, cx);
-            }
-        }));
-        let runtime_missing = failure == crate::explore::engine::EngineFailure::RuntimeMissing;
-        let buttons = div().flex().gap(px(12.)).pt(px(4.));
-        let buttons = if runtime_missing {
-            buttons.child(system).child(retry)
-        } else {
-            buttons.child(retry).child(system)
-        };
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(12.))
-            .p(px(32.))
-            .child(icon_img(
-                &mut self.icons,
-                Icon::TriangleAlert,
-                false,
-                theme.warning_base,
-                28.,
-            ))
-            .child(
-                div()
-                    .text_size(theme::text_row_title())
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.fg_base)
-                    .child(self.explore.load_failed.clone()),
-            )
-            .child(
-                div()
-                    .max_w(px(360.))
-                    .text_center()
-                    .text_size(theme::text_label())
-                    .text_color(theme.fg_subtle)
-                    .child(SharedString::from(detail)),
-            )
-            .child(buttons)
-    }
-
-    /// The renderer behind the page died (spec 070 FR-013; macOS and, since
-    /// 083, Windows report it).
-    ///
-    /// Said, with the way back. The browser machine has already settled what
-    /// the page had asked (4900) and closed any sheet it raised; Reload starts
-    /// a new document, whose hello clears this state.
-    fn page_crashed(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(12.))
-            .p(px(32.))
-            .child(icon_img(
-                &mut self.icons,
-                Icon::TriangleAlert,
-                false,
-                theme.warning_base,
-                28.,
-            ))
-            .child(
-                div()
-                    .text_size(theme::text_row_title())
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.fg_base)
-                    .child(self.explore.page_crashed_title.clone()),
-            )
-            .child(
-                div()
-                    .max_w(px(360.))
-                    .text_center()
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_muted)
-                    .child(crate::ui::prose(self.explore.page_crashed_body.clone())),
-            )
-            .child(
-                outline_button(
-                    ElementId::from("page-reload"),
-                    theme,
-                    &mut self.icons,
-                    Some(Icon::RefreshCw),
-                    self.explore.reload.clone(),
-                )
-                .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    this.browser_go(crate::wallet::browser_host::Go::Reload, cx);
-                    #[cfg(target_os = "linux")]
-                    let _ = this;
-                    cx.notify();
-                })),
-            )
-    }
-
-    /// Pin the page that is loaded — read from the WEBVIEW, never from the
-    /// address bar's text: what is pinned has to be the document that is
-    /// actually open. The star and the site menu's "Add to favorites" both.
-    fn pin_current_page(&mut self, cx: &mut Context<Self>) {
-        #[cfg(not(target_os = "linux"))]
-        if let Some(url) = crate::webview::current_url() {
-            // The core's rule (issue #329): the site's last good title — the
-            // last visit's, when it is this site — else none, and the core
-            // names the tile by its host. Never the page before's title over
-            // a load still under way, nor over an engine's error page.
-            let title =
-                vela_core::app::browser_load::pinned_title(&url, self.browser_visit.as_ref());
-            resident::resident::<ExploreSites>(cx).update(cx, |resident, cx| {
-                resident.dispatch(
-                    vela_core::app::explore_sites::Event::FavoriteAdded {
-                        url,
-                        title,
-                        now_ms: crate::executor::now_ms(),
-                    },
-                    cx,
-                );
-            });
-        }
-        #[cfg(target_os = "linux")]
-        let _ = cx;
-    }
-
-    /// The address bar takes the keyboard: it starts from the page that is
-    /// open, so editing a URL is editing THAT URL, not retyping it.
-    fn edit_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.address_draft.is_none() {
-            // The address the bar SHOWS (spec 082 RD5): the one that failed
-            // while its panel is up, the one loading, else the page's — never
-            // the engine's provisional URL, and never a blank field over a
-            // failed first load.
-            let current = if self.browsing {
-                self.address_bar_now(self.identity.is_some()).url
-            } else {
-                String::new()
-            };
-            // As a browser does: the URL taken into the field is selected, so
-            // typing replaces it and a paste lands in its place.
-            crate::ui::editor::sync(&self.address_focus, &current);
-            if !current.is_empty() {
-                crate::ui::editor::select_all(&self.address_focus);
-            }
-            self.address_selected = false;
-            #[cfg(not(target_os = "linux"))]
-            {
-                self.address_opened = Some(current.clone());
-            }
-            self.address_draft = Some(current);
-        }
-        self.focus_address(window, cx);
-        cx.notify();
-    }
-
-    /// Every focus of the address bar (spec 082 G41): the keyboard is taken
-    /// back from WebKit first — while a page is WebKit's first responder,
-    /// AppKit sends it every key whatever gpui has focused.
-    fn focus_address(&self, window: &mut Window, cx: &mut Context<Self>) {
-        #[cfg(not(target_os = "linux"))]
-        crate::webview::focus_parent();
-        window.focus(&self.address_focus, cx);
-    }
-
-    /// What the bar names right now — the core's `address_bar` over the
-    /// committed document, the pending load and a failure (spec 082 RE1).
-    fn address_bar_now(&self, live: bool) -> vela_core::app::browser_load::AddressBar {
-        let shown = self.bar_committed.as_deref().filter(|_| live);
-        crate::wallet::browser_host::bar_of(shown, &self.load.watch)
-    }
-
-    /// The address bar's own two keys; everything else is the editor's.
-    /// Enter goes where the core's `browser_input` says the text means: a URL
-    /// as typed, a bare host with a scheme, anything else a search — the same
-    /// rule on every client. Escape stops typing and leaves the column.
-    fn address_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> AddressKey {
-        // While the IME composes, Enter commits and Esc cancels ITS text —
-        // never "go" or "stop typing".
-        if self.address_draft.is_none() || crate::ui::editor::is_composing(&self.address_focus) {
-            return AddressKey::NotMine;
-        }
-        match event.keystroke.key.as_str() {
-            "enter" => {
-                cx.stop_propagation();
-                let typed = self.address_draft.clone().unwrap_or_default();
-                // A pasted URL is one line, and so is what is sent.
-                let typed = typed.trim().to_owned();
-                let Some(url) = vela_core::app::dapp_rpc::browser_input(&typed) else {
-                    return AddressKey::Held;
-                };
-                self.browser_go(crate::wallet::browser_host::Go::Typed(url), cx);
-                self.address_selected = false;
-                self.address_draft = None;
-                cx.notify();
-                AddressKey::Go
-            }
-            "escape" => {
-                // One layer only: the typing stops, the column stays.
-                cx.stop_propagation();
-                self.address_selected = false;
-                self.address_draft = None;
-                cx.notify();
-                AddressKey::Stop
-            }
-            _ => AddressKey::NotMine,
-        }
-    }
-
-    /// Point the browser's strings, loads and titles at this page.
-    ///
-    /// Installed once, and re-installing is harmless — each sink replaces
-    /// itself, which is what a page rebuilt after a route change needs.
-    ///
-    /// The hop is DEFERRED on purpose. wry calls its handlers from a platform
-    /// callback, and `AsyncApp::update` borrows the app cell; doing that
-    /// synchronously inside another borrow is a panic in a wallet. So each
-    /// sink spawns onto the foreground executor and the work lands on the next
-    /// run-loop turn — in the order the platform reported it, which is the
-    /// order the core reads documents in (a load's commit, then the new
-    /// document's hello).
-    #[cfg(not(target_os = "linux"))]
-    fn arm_dapp_requests(&mut self, cx: &mut Context<Self>) {
-        if self.dapp_requests_armed {
-            return;
-        }
-        self.dapp_requests_armed = true;
-        let page = cx.entity().downgrade();
-        let async_cx = cx.to_async();
-        crate::webview::on_message_to(Box::new(move |tab, message| {
-            let page = page.clone();
-            async_cx
-                .spawn(async move |cx| {
-                    page.update(cx, |page, cx| page.browser_message(tab, message, cx))
-                        .ok();
-                })
-                .detach();
-        }));
-        let page = cx.entity().downgrade();
-        let async_cx = cx.to_async();
-        crate::webview::on_load_to(Box::new(move |tab, load| {
-            let page = page.clone();
-            async_cx
-                .spawn(async move |cx| {
-                    page.update(cx, |page, cx| page.browser_load(tab, load, cx))
-                        .ok();
-                })
-                .detach();
-        }));
-        // What the page calls itself, for the history the start screen reads.
-        // A visit is recorded when the DOCUMENT settles, not when a
-        // navigation starts: a load that fails or is cancelled is not a place
-        // anybody went, and the title only exists once the document parsed.
-        let page = cx.entity().downgrade();
-        let async_cx = cx.to_async();
-        crate::webview::on_meta_to(Box::new(move |tab, meta| {
-            let page = page.clone();
-            async_cx
-                .spawn(async move |cx| {
-                    page.update(cx, |page, cx| {
-                        // Spec 079 R3: the core's visit rule decides — never a
-                        // failed load, an error status or an engine page — and
-                        // the address, title and icon are ONE document's, read
-                        // in one script. Not a visit: the tab keeps its title.
-                        let Some(visit) = vela_core::app::browser_load::visit_to_record(
-                            vela_core::app::browser_load::LoadFinished {
-                                url: meta.url,
-                                title: meta.title,
-                                icon: (!meta.favicon.is_empty()).then_some(meta.favicon),
-                                main_frame_failed: false,
-                                http_status: meta.status,
-                            },
-                        ) else {
-                            return;
-                        };
-                        // The strip follows the document, from the one place
-                        // that knows a page settled — into the tab whose view
-                        // sent it (spec 099: every view is one tab's), never
-                        // the tab on screen because it is on screen.
-                        use crate::wallet::browser_host::MetaTarget;
-                        let explore = resident::resident::<ExploreSites>(cx);
-                        let MetaTarget::Tab(id) = crate::wallet::browser_host::meta_target(
-                            &explore.read(cx).view(),
-                            &tab,
-                        ) else {
-                            return;
-                        };
-                        if page.shown_tab.as_deref() == Some(id.as_str()) {
-                            page.browser_visit = Some(visit.clone());
-                        }
-                        explore.update(cx, |resident, cx| {
-                            resident.dispatch(
-                                vela_core::app::explore_sites::Event::TabNavigated {
-                                    id,
-                                    url: visit.url.clone(),
-                                    title: visit.title.clone(),
-                                },
-                                cx,
-                            );
-                            // Issue #425: the site's good load titles a
-                            // favourite its host stands in for — one pinned
-                            // while it had failed, or one whose stored name
-                            // (an error page's) the core reset on hydration.
-                            resident.dispatch(
-                                vela_core::app::explore_sites::Event::PageLoaded {
-                                    url: visit.url.clone(),
-                                    title: visit.title.clone(),
-                                },
-                                cx,
-                            );
-                        });
-                        resident::resident::<BrowserHistory>(cx).update(cx, |resident, cx| {
-                            resident.dispatch(
-                                vela_core::app::browser_history::Event::VisitRecorded {
-                                    url: visit.url,
-                                    // Absent, never "": the core's rule is that
-                                    // a report without one must not clobber a
-                                    // title already captured.
-                                    title: visit.title,
-                                    favicon: visit.favicon,
-                                    now_ms: crate::executor::now_ms(),
-                                },
-                                cx,
-                            );
-                        });
-                    })
-                    .ok();
-                })
-                .detach();
-        }));
-        // 083 W6/W7: a person's new window becomes a tab; mailto:/tel: go to
-        // the system. Deferred like the others: this fires from a WebView2
-        // event, or from inside wry's navigation handler.
-        let page = cx.entity().downgrade();
-        let async_cx = cx.to_async();
-        crate::webview::on_leave_to(Box::new(move |leave| {
-            let page = page.clone();
-            async_cx
-                .spawn(async move |cx| {
-                    page.update(cx, |page, cx| page.browser_leave(leave, cx))
-                        .ok();
-                })
-                .detach();
-        }));
-    }
-
-    /// One string from the page, for the browser machine — which decides
-    /// everything about it: whether it is a hello or a request, which method,
-    /// which answer, which document the answer is for.
-    #[cfg(not(target_os = "linux"))]
-    fn browser_message(
-        &mut self,
-        tab: String,
-        message: crate::webview::PageMessage,
-        cx: &mut Context<Self>,
-    ) {
-        let host = self.browser_host(cx);
-        host.update(cx, |host, cx| {
-            host.page_message(
-                tab,
-                message.sender,
-                message.is_main_frame,
-                message.message_json,
-                cx,
-            );
-        });
-    }
-
-    /// A document load in `tab`'s view, for the browser machine — with the
-    /// tab's own id, shown or not (spec 099). None of these settles anything
-    /// by itself; the machine knows which document is gone. The load watch
-    /// is the tab's own: the shown tab's drives the bar and the panels, a
-    /// background tab's is kept for when it comes back.
-    #[cfg(not(target_os = "linux"))]
-    fn browser_load(&mut self, tab: String, load: crate::webview::Load, cx: &mut Context<Self>) {
-        let now_ms = crate::executor::now_ms();
-        let shown = self.shown_tab.as_deref() == Some(tab.as_str());
-        let event = match load {
-            // The wallet's own request: the core hears the commit, not this.
-            crate::webview::Load::Requested(url) => {
-                if shown {
-                    let steps = self.load.requested(&url, now_ms);
-                    self.run_load_steps(steps, cx);
-                    self.ensure_engine_poll(cx);
-                } else if let Some(load) = self.loads.get_mut(&tab) {
-                    // No timers for a page nobody is looking at: its watch
-                    // judges it when it is back in front.
-                    let _ = load.requested(&url, now_ms);
-                }
-                cx.notify();
-                return;
-            }
-            crate::webview::Load::Started(url) => {
-                if shown {
-                    self.load.committed(&url);
-                    // 083 FR-006: an open bar nobody has typed in follows the
-                    // page (a link clicked while the bar was open) — never a
-                    // stale address a click would drop a caret into.
-                    if let Some(next) = address_follows(
-                        self.address_draft.as_deref(),
-                        self.address_opened.as_deref(),
-                        &url,
-                    ) {
-                        crate::ui::editor::sync(&self.address_focus, &next);
-                        crate::ui::editor::select_all(&self.address_focus);
-                        self.address_opened = Some(next.clone());
-                        self.address_draft = Some(next);
-                    }
-                    self.bar_committed = vela_core::app::dapp_permissions::origin_of(&url)
-                        .is_some()
-                        .then(|| url.clone());
-                } else if let Some(load) = self.loads.get_mut(&tab) {
-                    load.committed(&url);
-                }
-                cx.notify();
-                DbrEvent::NavigationStarted { tab, url, now_ms }
-            }
-            crate::webview::Load::Finished(url) => {
-                if shown {
-                    self.load.finished(&url);
-                } else if let Some(load) = self.loads.get_mut(&tab) {
-                    load.finished(&url);
-                }
-                cx.notify();
-                DbrEvent::LoadFinished { tab, url, now_ms }
-            }
-            crate::webview::Load::ErrorPage(url) => {
-                // Spec 083: not the site arriving — but the document before it
-                // is gone, so the core hears a load begin and the failure's
-                // LoadFinished retires it.
-                if shown {
-                    self.load.error_page();
-                } else if let Some(load) = self.loads.get_mut(&tab) {
-                    load.error_page();
-                }
-                cx.notify();
-                DbrEvent::NavigationStarted { tab, url, now_ms }
-            }
-            crate::webview::Load::Failed {
-                url,
-                status,
-                certificate,
-            } => {
-                if shown {
-                    let steps = self.load.engine_failed(&url, status, certificate);
-                    if !steps.is_empty() {
-                        self.run_load_steps(steps, cx);
-                    }
-                } else if let Some(load) = self.loads.get_mut(&tab) {
-                    let _ = load.engine_failed(&url, status, certificate);
-                }
-                cx.notify();
-                DbrEvent::LoadFinished { tab, url, now_ms }
-            }
-            crate::webview::Load::Crashed => DbrEvent::RendererGone { tab, now_ms },
-            // Nothing for the core: the arrows are drawn again from the
-            // shown tab's engine.
-            crate::webview::Load::HistoryChanged
-            | crate::webview::Load::Pushed
-            | crate::webview::Load::Popped => {
-                cx.notify();
-                return;
-            }
-        };
-        let host = self.browser_host(cx);
-        host.update(cx, |host, cx| host.dispatch(event, cx));
-    }
-
-    /// What the load watch asked for, done: a timer, a probe off the frame,
-    /// or an attempt (spec 079 US3, 082 RD3).
-    #[cfg(not(target_os = "linux"))]
-    fn run_load_steps(
-        &mut self,
-        steps: Vec<crate::wallet::browser_host::LoadStep>,
-        cx: &mut Context<Self>,
-    ) {
-        use crate::wallet::browser_host::LoadStep;
-        for step in steps {
-            match step {
-                LoadStep::Navigate(url) => {
-                    // An attempt the watch asked for: the watch already knows
-                    // how it was asked (Retry / AutoRetry).
-                    self.browsing = true;
-                    crate::webview::navigate(&url);
-                }
-                LoadStep::Watchdog {
-                    generation,
-                    after_ms,
-                } => self.after_load(after_ms, cx, move |this, cx| {
-                    let steps = this.load.watchdog(generation);
-                    this.run_load_steps(steps, cx);
-                }),
-                LoadStep::Probe { generation, url } => {
-                    let tab = self.shown_tab.clone();
-                    cx.spawn(async move |page, cx| {
-                        let budget = std::time::Duration::from_millis(u64::from(
-                            vela_core::app::browser_load::PROBE_BUDGET_MS,
-                        ));
-                        let answer = cx
-                            .background_executor()
-                            .spawn(async move { crate::explore::probe::probe(&url, budget) })
-                            .await;
-                        page.update(cx, |this, cx| {
-                            if this.shown_tab != tab {
-                                return;
-                            }
-                            let steps =
-                                this.load
-                                    .probed(generation, &answer, crate::executor::now_ms());
-                            this.run_load_steps(steps, cx);
-                            cx.notify();
-                        })
-                        .ok();
-                    })
-                    .detach();
-                }
-                LoadStep::GiveUp {
-                    generation,
-                    after_ms,
-                } => self.after_load(after_ms, cx, move |this, cx| {
-                    let steps = this.load.give_up(generation);
-                    this.run_load_steps(steps, cx);
-                }),
-                LoadStep::Retry {
-                    generation,
-                    after_ms,
-                } => self.after_load(after_ms, cx, move |this, cx| {
-                    let in_front = this.load_in_front();
-                    let steps =
-                        this.load
-                            .retry_fired(generation, in_front, crate::executor::now_ms());
-                    this.run_load_steps(steps, cx);
-                }),
-            }
-        }
-        cx.notify();
-    }
-
-    /// Run `then` on the page `after_ms` from now — for the load of the tab
-    /// shown now. Each tab has its own watch (spec 099), and a timer of one
-    /// tab's watch never fires into another's: if that tab is no longer in
-    /// front, its step waits for nothing (its watch judges the load again
-    /// when it is back).
-    #[cfg(not(target_os = "linux"))]
-    fn after_load(
-        &mut self,
-        after_ms: u32,
-        cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
-    ) {
-        let tab = self.shown_tab.clone();
-        cx.spawn(async move |page, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(u64::from(after_ms)))
-                .await;
-            page.update(cx, |this, cx| {
-                if this.shown_tab != tab {
-                    return;
-                }
-                then(this, cx);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// WebKit's own account of the load (spec 082 RD3, RD7), polled while the
-    /// browser is in front: every 250 ms while a load is watched or a panel
-    /// is up, every 500 ms otherwise. It also carries the nav buttons' state
-    /// (RD6) and the network's "came back" edge (RE3, T069). Stops by itself
-    /// when the browser leaves the front; the next frame that draws it starts
-    /// it again.
-    #[cfg(not(target_os = "linux"))]
-    fn ensure_engine_poll(&mut self, cx: &mut Context<Self>) {
-        if self.engine_polling {
-            return;
-        }
-        self.engine_polling = true;
-        cx.spawn(async move |page, cx| {
-            loop {
-                let wait = page
-                    .update(cx, |this, _| {
-                        if this.load.watch.busy() || this.load.watch.failure.is_some() {
-                            250
-                        } else {
-                            500
-                        }
-                    })
-                    .unwrap_or(500);
-                cx.background_executor()
-                    .timer(std::time::Duration::from_millis(wait))
-                    .await;
-                let go_on = page
-                    .update(cx, |this, cx| this.engine_tick(cx))
-                    .unwrap_or(false);
-                if !go_on {
-                    break;
-                }
-            }
-        })
-        .detach();
-    }
-
-    /// One poll. Returns whether to keep polling.
-    #[cfg(not(target_os = "linux"))]
-    fn engine_tick(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.load_in_front() {
-            self.engine_polling = false;
-            if self.nav_enabled != [false; 3] && self.section == Section::Explore {
-                self.nav_enabled = [false; 3];
-                cx.notify();
-            }
-            return false;
-        }
-        if let Some(engine) = crate::webview::engine() {
-            // Spec 099: the shown tab's view holds only its own history, so
-            // its floor is the bottom of it.
-            let nav = crate::wallet::browser_host::nav_enabled(
-                self.browsing,
-                engine.can_back,
-                engine.can_forward,
-                engine.back_len,
-                Some(0),
-                self.load.watch.failure.is_some(),
-            );
-            if nav != self.nav_enabled {
-                self.nav_enabled = nav;
-                cx.notify();
-            }
-            if let Some(sample) = engine.sample {
-                let steps = self.load.engine(&sample, crate::executor::now_ms());
-                if !steps.is_empty() {
-                    self.run_load_steps(steps, cx);
-                }
-            }
-        }
-        // The network came back (RE3): a failed page a returning network can
-        // heal is loaded again, once — the balances were already told by the
-        // pool.
-        let came_back = crate::executor::pool::came_back_count();
-        if came_back != self.came_back_seen {
-            self.came_back_seen = came_back;
-            let steps = self.load.network_came_back();
-            self.run_load_steps(steps, cx);
-        }
-        true
-    }
-
-    /// The page is what the person is looking at: Explore, a page, signed in.
-    fn load_in_front(&self) -> bool {
-        self.section == Section::Explore && self.browsing && self.identity.is_some()
-    }
-
-    /// The panel's Retry (and the toolbar's reload while it is up): the
-    /// address that failed, again — a reload would load the page before it.
-    #[cfg(not(target_os = "linux"))]
-    fn load_retry(&mut self, cx: &mut Context<Self>) {
-        let steps = self.load.retry();
-        self.run_load_steps(steps, cx);
-    }
-
-    #[cfg(target_os = "linux")]
-    fn load_retry(&mut self, cx: &mut Context<Self>) {
-        cx.notify();
-    }
-
-    /// Spec 091: one tap on About's version. The count and the rule are the
-    /// core's (`prefs::version_tapped`): in a developer build seven quick taps
-    /// reveal the debug-mode switch — stored off — once, with a notice; in a
-    /// release build nothing ever does.
-    fn version_tapped(&mut self, cx: &mut Context<Self>) {
-        let (taps, revealed) = vela_core::prefs::version_tapped(
-            self.version_taps,
-            crate::executor::now_ms(),
-            crate::executor::preferences::debug_mode(),
-            crate::executor::preferences::DEVELOPER_BUILD,
-        );
-        self.version_taps = taps;
-        if !revealed {
-            return;
-        }
-        crate::executor::preferences::set_debug_mode(false);
-        self.follow_debug_mode(cx);
-        self.debug_notice = true;
-        self.notice_press += 1;
-        let press = self.notice_press;
-        cx.notify();
-        cx.spawn(async move |page, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_secs(2))
-                .await;
-            let _ = page.update(cx, |this, cx| {
-                if this.notice_press == press {
-                    this.debug_notice = false;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
-    /// Spec 091: the switch in About.
-    fn toggle_debug_mode(&mut self, cx: &mut Context<Self>) {
-        let on = !crate::executor::preferences::debug_mode().is_on();
-        crate::executor::preferences::set_debug_mode(on);
-        self.follow_debug_mode(cx);
-        cx.notify();
-    }
-
-    /// Settings' debug mode, to the browser — its machine and its webview —
-    /// whenever the preference changes (spec 091).
-    fn follow_debug_mode(&mut self, cx: &mut Context<Self>) {
-        let host = self.browser_host(cx);
-        host.update(cx, BrowserHost::follow_debug_mode);
-    }
-
-    /// Spec 091: "Debug mode is now available", centred 32 above the bottom
-    /// for two seconds after the seventh tap — the contacts toast's pill.
-    fn debug_notice_toast(&self, theme: &Theme) -> Option<Div> {
-        if !self.debug_notice || self.section != Section::Settings {
-            return None;
-        }
-        Some(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom(px(32.))
-                .flex()
-                .justify_center()
-                .child(
-                    div()
-                        .px(px(16.))
-                        .py(px(8.))
-                        .rounded_full()
-                        .bg(theme.fg_base)
-                        .text_color(theme.bg_base)
-                        .text_size(theme::text_label())
-                        .shadow(crate::ui::dialog::shadow_lg())
-                        .child(self.settings.about_debug_mode_revealed.clone()),
-                ),
-        )
-    }
-
-    /// The browser machine, born the first time anything needs it, and the
-    /// wiring that watches what it decides.
-    fn browser_host(&mut self, cx: &mut Context<Self>) -> gpui::Entity<BrowserHost> {
-        if let Some(host) = &self.browser_host {
-            return host.clone();
-        }
-        let host = cx.new(BrowserHost::new);
-        cx.observe(&host, Self::browser_host_changed).detach();
-        self.browser_host = Some(host.clone());
-        host
-    }
-
-    /// What the browser machine decided, acted on once.
-    fn browser_host_changed(&mut self, host: gpui::Entity<BrowserHost>, cx: &mut Context<Self>) {
-        let (orders, calls, consent, space_noted) = host.update(cx, |host, _| {
-            (
-                host.take_orders(),
-                host.take_multisig_calls(),
-                host.view
-                    .consent
-                    .as_ref()
-                    .map(|consent| (consent.tab.clone(), consent.origin.clone())),
-                // r10 follow-up: the signature a space switch moved its site
-                // for — which request, and the network it is on now.
-                host.view.signing.as_ref().and_then(|signing| {
-                    let note = signing.space_note.as_ref()?;
-                    Some((signing.id.clone(), note.chain_id))
-                }),
-            )
-        });
-        // A NEW question has to be in front of somebody to be answered. Only
-        // when it appears: the machine notifies on every read it answers, and
-        // a panel that re-opened on each would be impossible to close.
-        if consent.is_some() && consent != self.browser_consent {
-            self.panel = PanelId::Connection;
-        }
-        self.browser_consent = consent;
-        for order in orders {
-            match order {
-                SigningOrder::Forward(forwarded) => {
-                    let id = forwarded.id.clone();
-                    self.open_dapp_signing(forwarded, cx);
-                    if let Some((noted, chain_id)) = &space_noted
-                        && *noted == id
-                    {
-                        self.space_noted(&id, *chain_id, cx);
-                    }
-                }
-                // AUDIT M5: a multisig's request is left with its machine.
-                SigningOrder::Cancel { tab, id } => {
-                    if !self.ms_dapp_cancel(&tab, &id, cx) {
-                        self.cancel_dapp_signing(&id, cx);
-                    }
-                }
-                // Spec 100: the add-network sheet is `network_admin`'s; this
-                // page only carries the request there and the ending back.
-                SigningOrder::AddNetwork {
-                    tab,
-                    id,
-                    origin,
-                    ask,
-                } => {
-                    let admin = self.network_admin(cx);
-                    admin.update(cx, |admin, cx| {
-                        admin.dispatch(
-                            NetEvent::DappAddRequested {
-                                tab,
-                                id,
-                                origin,
-                                ask,
-                            },
-                            cx,
-                        );
-                    });
-                }
-                SigningOrder::CancelAddNetwork { tab, id } => {
-                    let admin = self.network_admin(cx);
-                    admin.update(cx, |admin, cx| {
-                        admin.dispatch(NetEvent::DappAddCancelled { tab, id }, cx);
-                    });
-                }
-            }
-        }
-        // AUDIT M5: a multisig batch's status, read by its machine.
-        self.ms_dapp_calls(calls, cx);
-        cx.notify();
-    }
-
-    /// The `network_admin` resident, watched (spec 100): its add-network
-    /// sheet opens the Connection column, and every ending it settles is
-    /// carried to the browser machine.
-    fn network_admin(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> gpui::Entity<resident::ResidentCore<NetworkAdmin>> {
-        let admin = resident::resident::<NetworkAdmin>(cx);
-        if self.admin_watched != Some(admin.entity_id()) {
-            self.admin_watched = Some(admin.entity_id());
-            cx.observe(&admin, Self::network_admin_changed).detach();
-        }
-        admin
-    }
-
-    /// What the add-network sheet decided (spec 100), acted on once: a NEW
-    /// sheet is put in front of somebody, and each ending goes to the browser
-    /// machine, which answers the page.
-    fn network_admin_changed(
-        &mut self,
-        admin: gpui::Entity<resident::ResidentCore<NetworkAdmin>>,
-        cx: &mut Context<Self>,
-    ) {
-        let adding = admin.read(cx).view().dapp_add.map(|add| (add.tab, add.id));
-        if adding.is_some() && adding != self.browser_adding {
-            self.panel = PanelId::Connection;
-        }
-        self.browser_adding = adding;
-        let settled = crate::executor::network_admin::take_dapp_add_settled();
-        if settled.is_empty() {
-            return;
-        }
-        let added = settled
-            .iter()
-            .any(|settle| matches!(settle.outcome, DappAddOutcome::Added { .. }));
-        let host = self.browser_host(cx);
-        host.update(cx, |host, cx| {
-            for settle in settled {
-                host.dispatch(
-                    DbrEvent::AddNetworkAnswered {
-                        tab: settle.tab,
-                        id: settle.id,
-                        outcome: settle.outcome,
-                        now_ms: crate::executor::now_ms(),
-                    },
-                    cx,
-                );
-            }
-            // The browser's list from what Settings now shows (the machine
-            // already added the chain itself; this keeps the host's copy true).
-            host.follow_networks(cx);
-        });
-        if added {
-            // A chain nobody has counted yet: the read Settings' Add makes.
-            crate::network_space::networks_changed(cx);
-        }
-        cx.notify();
-    }
-
-    /// The signing column's answer to a site, handed to the machine — which
-    /// knows whether the document that asked is still there, delivers it
-    /// exactly once, and opens the next request waiting in line.
-    fn answer_dapp_signing(
-        &mut self,
-        tab: &str,
-        id: String,
-        payload: SignResponsePayload,
-        user_op_hash: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        let host = self.browser_host(cx);
-        host.update(cx, |host, cx| {
-            host.dispatch(
-                DbrEvent::SigningAnswered {
-                    tab: tab.to_owned(),
-                    id,
-                    payload,
-                    user_op_hash,
-                    now_ms: crate::executor::now_ms(),
-                },
-                cx,
-            );
-        });
-    }
-
-    /// A request the browser machine forwarded. The four signing machines are
-    /// born here — for the account the site was SHOWN.
-    ///
-    /// Pinned by construction: the column signs as the granted account itself,
-    /// so a site granted account A can never be answered by B because B
-    /// happened to be active (spec 070 defect 2).
-    #[cfg(not(target_os = "linux"))]
-    fn open_dapp_signing(&mut self, forwarded: Forwarded, cx: &mut Context<Self>) {
-        // One sheet at a time is the core's rule, and it never forwards a
-        // second request while it has one open. What it cannot see is the
-        // wallet asking ITSELF (the Ethereum backup): that sheet is neither
-        // replaced nor replacing, and the site hears -32002 — "busy, ask
-        // again" — so the line moves on.
-        if self.signing_busy(cx) {
-            self.answer_dapp_signing(&forwarded.tab, forwarded.id, busy_answer(), None, cx);
-            return;
-        }
-        // AUDIT M5: granted a multisig here, the site's request is its
-        // proposals machine's (a proposal, held until it executes).
-        if self.ms_dapp_take(&forwarded, cx) {
-            return;
-        }
-        let Some(account) = money::account_by_address(&forwarded.granted_address) else {
-            // The account the site was granted is not in this wallet any more.
-            // Nobody else signs in its place.
-            self.answer_dapp_signing(
-                &forwarded.tab,
-                forwarded.id,
-                SignResponsePayload::Err {
-                    code: 4100,
-                    kind: SignErrorKind::UnauthorizedAccount,
-                    message: None,
-                },
-                None,
-                cx,
-            );
-            return;
-        };
-        let tab = forwarded.tab.clone();
-        let request = crate::wallet::signing_host::IncomingRequest::from_forwarded(forwarded);
-        self.open_signing_request(&account, request, Some(tab), cx);
-    }
-
-    /// r10 follow-up: a network-space switch moved the site whose request
-    /// `id` just opened its column — the sign machine hears it right after
-    /// the arrival (`space_noted`), and the sheet says so once under the
-    /// requester (`SignRequestView.space_note`). Nothing for a column that is
-    /// not this request's (refused as busy, or a multisig's proposal).
-    #[cfg(not(target_os = "linux"))]
-    fn space_noted(&mut self, id: &str, chain_id: u32, cx: &mut Context<Self>) {
-        let Some(host) = self.signing_host.clone() else {
-            return;
-        };
-        let ours = {
-            let host = host.read(cx);
-            host.transport_id == crate::wallet::signing_host::BROWSER_TRANSPORT
-                && host.request_id == id
-        };
-        if !ours {
-            return;
-        }
-        host.update(cx, |host, cx| {
-            host.dispatch_sign(
-                vela_core::app::sign_request::Event::SpaceNoted {
-                    id: id.to_owned(),
-                    chain_id,
-                },
-                cx,
-            );
-        });
-    }
-
-    #[cfg(target_os = "linux")]
-    fn space_noted(&mut self, _id: &str, _chain_id: u32, _cx: &mut Context<Self>) {}
-
-    /// No signing column on this platform, and no page to have asked. Refused
-    /// rather than left hanging, should that ever change.
-    #[cfg(target_os = "linux")]
-    fn open_dapp_signing(&mut self, forwarded: Forwarded, cx: &mut Context<Self>) {
-        self.answer_dapp_signing(&forwarded.tab, forwarded.id, busy_answer(), None, cx);
-    }
-
-    /// The page that asked is gone and already has its 4900: close its sheet,
-    /// unanswered. A column showing something else is left alone — and so is
-    /// one this request left in the background after its approval, whose
-    /// submit may be running still.
-    #[cfg(not(target_os = "linux"))]
-    fn cancel_dapp_signing(&mut self, id: &str, cx: &mut Context<Self>) {
-        let ours = |host: &gpui::Entity<crate::wallet::signing_host::SigningHost>,
-                    cx: &gpui::App| {
-            let host = host.read(cx);
-            host.transport_id == crate::wallet::signing_host::BROWSER_TRANSPORT
-                && host.request_id == id
-        };
-        let shown = self.signing_host.clone().filter(|host| ours(host, cx));
-        let unseen = self
-            .signing_background
-            .iter()
-            .find(|host| ours(host, cx))
-            .cloned();
-        let Some(host) = shown.clone().or(unseen) else {
-            return;
-        };
-        // Spec 082 RB2 (the money rule): from here nothing is signed or sent
-        // for this request — a submit already running asks before its
-        // ceremony, when the ceremony answers, and right before the relay
-        // POST. The core stops a pipeline still before the passkey itself.
-        let owed = host.update(cx, |host, cx| {
-            host.asker_left();
-            host.dispatch_sign(
-                vela_core::app::sign_request::Event::TransportDropped {
-                    transport_id: crate::wallet::signing_host::BROWSER_TRANSPORT.to_owned(),
-                },
-                cx,
-            );
-            host.owed_unseen()
-        });
-        // …but a submit that already reached the relay must still be recorded
-        // and handed to the tracker, so its machines run on, unseen, until it
-        // ends. Nothing else of it stays: a decoded intent must never outlive
-        // the page that asked for it.
-        if owed {
-            if !self.signing_background.contains(&host) {
-                self.signing_background.push(host.clone());
-            }
-        } else {
-            self.signing_background.retain(|kept| kept != &host);
-        }
-        if shown.is_some() {
-            self.signing_host = None;
-            if self.panel == PanelId::Signing {
-                self.panel = PanelId::None;
-            }
-        }
-        cx.notify();
-    }
-
-    #[cfg(target_os = "linux")]
-    fn cancel_dapp_signing(&mut self, _id: &str, _cx: &mut Context<Self>) {}
-
     /// Is the column taken by a request that is still open? A column that
     /// has answered — showing a receipt, an error — is not: its request is
     /// over, and the next one may take its place.
     /// No signing column is open. Always so on Linux, which has none to open:
-    /// `signing_host` exists only where the dApp browser does.
+    /// `signing_host` exists only where the signing column does (not Linux).
     fn no_signing_host(&self) -> bool {
         #[cfg(not(target_os = "linux"))]
         return self.signing_host.is_none();
@@ -18795,7 +12530,7 @@ impl WalletPage {
     fn landing_closed(&mut self, cx: &mut Context<Self>) {
         use vela_core::app::sign_request::SignEnding;
         let Some(op) = self
-            .dapp_landing
+            .signing_landing
             .as_ref()
             .and_then(|landing| match &landing.ending {
                 SignEnding::Landed { user_op_hash, .. }
@@ -18826,18 +12561,15 @@ impl WalletPage {
             host.update(cx, |host, cx| host.close(cx));
         }
         self.landing_closed(cx);
-        self.dapp_landing = None;
-        self.signing_hidden = false;
+        self.signing_landing = None;
         if self.panel == PanelId::Signing {
             self.panel = PanelId::None;
         }
         cx.notify();
     }
 
-    /// Esc on the signing column (083, the owner's D1). Esc is not the ✕:
-    /// on Windows it is also the key that leaves the address bar, and one
-    /// press refused the page (4001). A request still waiting on the person
-    /// stays; over the QR or a key prompt Esc is that card's Cancel; an
+    /// Esc on the signing column (083, the owner's D1). Esc is not the ✕: a
+    /// request still waiting on the person stays; over the QR or a key prompt Esc is that card's Cancel; an
     /// ending, a failure or an operation already on its way still closes.
     fn escape_signing_column(&mut self, cx: &mut Context<Self>) {
         #[cfg(not(target_os = "linux"))]
@@ -18857,21 +12589,16 @@ impl WalletPage {
         })
     }
 
-    /// The four signing machines for one request — a page's, or the wallet's own.
+    /// The four signing machines for one request the wallet made of itself.
     ///
-    /// Never REPLACES a request that is still open. Until spec 070 this
-    /// function swapped the column's host for the new one, which silently
-    /// dropped whatever the first request was waiting on. A site's requests
-    /// are serialised by the browser machine now; the wallet's own (the
-    /// backup) finds the column busy and shows it instead — the row can be
-    /// pressed again once the site's request is done. `tab` is the browser
-    /// tab a site's request came from, `None` for the wallet's own.
+    /// Never REPLACES a request that is still open: one that finds the
+    /// column busy shows it instead — the row can be pressed again once the
+    /// open request is done.
     #[cfg(not(target_os = "linux"))]
     fn open_signing_request(
         &mut self,
         account: &vela_core::app::Account,
         request: crate::wallet::signing_host::IncomingRequest,
-        tab: Option<String>,
         cx: &mut Context<Self>,
     ) {
         if self.signing_busy(cx) {
@@ -18890,43 +12617,29 @@ impl WalletPage {
         let window_handle = self.window_handle;
         let account = account.clone();
         let host = cx.new(|cx| {
-            let mut host = crate::wallet::signing_host::SigningHost::open(
-                &account,
-                request,
-                window_handle,
-                cx,
-            );
-            host.tab = tab.clone();
-            host
+            crate::wallet::signing_host::SigningHost::open(&account, request, window_handle, cx)
         });
-        let observed = tab.clone();
-        cx.observe(&host, move |page, host, cx| {
-            page.signing_host_changed(&host, observed.as_deref(), cx);
-        })
-        .detach();
+        cx.observe(&host, |page, host, cx| page.signing_host_changed(&host, cx))
+            .detach();
         self.signing_host = Some(host.clone());
         self.panel = PanelId::Signing;
-        self.signing_hidden = false;
         // A new request is what the column is about now.
-        self.dapp_landing = None;
+        self.signing_landing = None;
         // A new request opens closed: the last one's decision to look at the
         // bytes is not this one's.
         self.signing_advanced_open = false;
         // The same question, once, for a request the core answered before
         // any observation fires — a refusal on arrival.
-        self.signing_host_changed(&host, tab.as_deref(), cx);
+        self.signing_host_changed(&host, cx);
     }
 
-    /// What a signing column said, acted on: a site's answer goes to the
-    /// browser machine, and a column the core closed goes.
+    /// What a signing column said, acted on: a column the core closed goes.
     #[cfg(not(target_os = "linux"))]
     fn signing_host_changed(
         &mut self,
         host: &gpui::Entity<crate::wallet::signing_host::SigningHost>,
-        tab: Option<&str>,
         cx: &mut Context<Self>,
     ) {
-        let answers = host.update(cx, |host, _| host.take_answers());
         let (closed, owed) = {
             let read = host.read(cx);
             (read.closed, read.owed_unseen())
@@ -18941,22 +12654,19 @@ impl WalletPage {
                 // column. A column they already closed opens for nothing.
                 let ending = {
                     let read = host.read(cx);
-                    read.ending.clone().map(|ending| DappLanding {
+                    read.ending.clone().map(|ending| SigningLanding {
                         ending,
                         chain_id: read.chain_id,
-                        tab: read.tab.clone(),
                         seq: 0,
                         closing: false,
                     })
                 };
-                // RJ18: also while the column is only hidden by a switch of
-                // section — the "don't send it again" trace comes back.
-                if let Some(mut landing) =
-                    ending.filter(|_| keeps_ending(self.panel, self.signing_hidden))
-                {
-                    self.dapp_landing_seq += 1;
-                    landing.seq = self.dapp_landing_seq;
-                    self.dapp_landing = Some(landing);
+                // Kept while the column is on screen; one the person closed
+                // opens for nothing.
+                if let Some(mut landing) = ending.filter(|_| self.panel == PanelId::Signing) {
+                    self.signing_landing_seq += 1;
+                    landing.seq = self.signing_landing_seq;
+                    self.signing_landing = Some(landing);
                 }
                 // The request is over: the column goes, and so do its
                 // machines — a decoded intent must never outlive the request
@@ -18970,7 +12680,7 @@ impl WalletPage {
                 }
                 // …and unless its ending is showing: the column stays for it
                 // until the person is done with it.
-                if self.panel == PanelId::Signing && self.dapp_landing.is_none() {
+                if self.panel == PanelId::Signing && self.signing_landing.is_none() {
                     self.panel = PanelId::None;
                 }
             } else if !host.read(cx).closing() {
@@ -18988,990 +12698,11 @@ impl WalletPage {
         if !owed {
             self.signing_background.retain(|kept| kept != host);
         }
-        if let Some(tab) = tab {
-            for answer in answers {
-                self.answer_dapp_signing(tab, answer.id, answer.payload, answer.user_op_hash, cx);
-            }
-        }
         // Nothing after this may reopen the column. A merge (145de4f7) left
         // `signing_host = Some(host); panel = Signing` here — the old ending
         // of `open_signing_request` — which put back the host the branch
         // above had just dropped: every Close (the Ethereum backup's first)
         // reopened the column it closed.
-        cx.notify();
-    }
-
-    /// DE1/DE2's start page.
-    /// The web's `ExploreEmpty`: the 56 mark, the title at 20 bold, the
-    /// caption, and a 52-high outline pill. The web's pill flips its gallery
-    /// to a demo page; there is no curated list to browse here, so it does
-    /// what the caption asks first — puts the cursor in the address bar.
-    fn explore_empty(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let e = &self.explore;
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(12.))
-            .py(px(48.))
-            .text_center()
-            // The web's BrandMark 56 is the artwork's TIGHT size; this mark
-            // draws it inside a 420/260 box (`ui::logo`), so a 90 box is a 56
-            // sail, and the box's extra air comes off so the gaps stay the
-            // web's.
-            .child(
-                div()
-                    .my(px(-17.))
-                    .child(crate::ui::vela_mark(theme, px(90.))),
-            )
-            .child(
-                div()
-                    .text_size(theme::text_panel_title())
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(theme.fg_base)
-                    .child(e.start_title.clone()),
-            )
-            .child(
-                div()
-                    .text_size(theme::text_body())
-                    .text_color(theme.fg_muted)
-                    .child(crate::ui::prose(e.start_hint.clone())),
-            )
-            .child(
-                div()
-                    .id("explore-start-cta")
-                    .mt(px(12.))
-                    .h(px(52.))
-                    .px(px(32.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(theme.border_strong)
-                    .flex()
-                    .items_center()
-                    .cursor_pointer()
-                    .text_size(theme::text_row_title())
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.fg_base)
-                    .child(e.start_cta.clone())
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.edit_address(window, cx);
-                    })),
-            )
-    }
-
-    fn explore_start(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        let mut column = self.explore_scroll.wire(
-            // The web's `.start` (078 E-05): padded 32 and capped at 800 —
-            // a start page stretched across a wide window put "Edit" a
-            // screen away from the tiles it edits.
-            div()
-                .id("explore-start")
-                .flex_1()
-                .min_h(px(0.))
-                .max_w(px(800.))
-                .p(px(32.))
-                .flex()
-                .flex_col(),
-            cx.entity_id(),
-        );
-
-        // The person's own grid once they are signed in; the drawn one before
-        // that, which is what the gallery reviews. Same fork as Recent.
-        let explore_view = resident::resident::<ExploreSites>(cx).read(cx).view();
-        let live_grid = self.identity.is_some() && explore_view.ready;
-        let favorites: Vec<explore_fixtures::SiteModel> = if live_grid {
-            explore_view
-                .favorites
-                .iter()
-                .map(explore_live::tile_of)
-                .collect()
-        } else {
-            explore_fixtures::favorites()
-        };
-        // Nothing pinned, nothing visited: the web's start page (078 E-01) —
-        // the mark, what this is for, and a way to begin — instead of a lone
-        // "Favorites" over an add tile and nothing else.
-        if live_grid
-            && favorites.is_empty()
-            && resident::resident::<BrowserHistory>(cx)
-                .read(cx)
-                .view()
-                .entries
-                .is_empty()
-        {
-            return column.child(self.explore_empty(theme, cx));
-        }
-        // What each tile opens and what its menu acts on — the ORIGIN, which
-        // is the site's identity, kept beside the row so a click and a
-        // right-click cannot disagree about which site they mean.
-        let origins: Vec<(String, String)> = if live_grid {
-            explore_view
-                .favorites
-                .iter()
-                .map(|site| (site.origin.clone(), site.url.clone()))
-                .collect()
-        } else {
-            favorites
-                .iter()
-                .map(|site| {
-                    let url = format!("https://{}", site.host);
-                    (url.clone(), url)
-                })
-                .collect()
-        };
-        // The heading's Edit opens "Manage groups" (078 W-11) — live only; the
-        // drawn page has no machine behind it. A HIDDEN Favorites keeps this
-        // heading and loses its tiles: the sheet that brings it back is
-        // reached from here, and hiding the one way back would strand it.
-        let (title_half, edit_half) = section_header_parts(
-            theme,
-            &mut self.icons,
-            self.explore.favorites.clone(),
-            self.explore.edit.clone(),
-        );
-        let edit_half = if live_grid {
-            edit_half
-                .id("explore-favorites-edit")
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.explore_groups = true;
-                    cx.notify();
-                }))
-                .a11y_button(self.explore.edit.clone())
-                .into_any_element()
-        } else {
-            edit_half.into_any_element()
-        };
-        column = column.child(section_header_row().child(title_half).child(edit_half));
-
-        // The web's 8-up grid (078 E-05): 8 across, 20 down.
-        let mut grid = div()
-            .flex()
-            .flex_wrap()
-            .gap_x(px(8.))
-            .gap_y(px(20.))
-            .py(px(12.));
-        for (i, site) in favorites.iter().enumerate() {
-            grid = grid.child(
-                explore_components::site_tile(ElementId::from(("tile", i)), theme, site)
-                    .on_click({
-                        // A favourite opens THAT site, at the url it was
-                        // pinned at — which is deeper than the origin when
-                        // somebody pinned the page they actually work on.
-                        let url = origins
-                            .get(i)
-                            .map(|(_, url)| url.clone())
-                            .unwrap_or_default();
-                        cx.listener(move |this, _, _, cx| {
-                            this.browser_go(crate::wallet::browser_host::Go::Open(url.clone()), cx);
-                        })
-                    })
-                    .on_mouse_down(MouseButton::Right, {
-                        // The menu acts on the site it was opened over.
-                        let origin = origins.get(i).map(|(origin, _)| origin.clone());
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.menu_origin = origin.clone();
-                            this.menu = Some((ContactsMenu::Tile, event.position, Anchor::TopLeft));
-                            cx.notify();
-                        })
-                    }),
-            );
-        }
-        // The "add" affordance is left OUT when the grid is full rather than
-        // drawn and refusing — the core says which, and a control that cannot
-        // work is worse than an absent one.
-        if !(live_grid && explore_view.favorites_full) {
-            grid = grid.child(
-                explore_components::add_tile(
-                    ElementId::from("tile-add"),
-                    theme,
-                    &mut self.icons,
-                    self.explore.add.clone(),
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.explore_form = Some(ExploreForm {
-                        ask: ExploreAsk::NewFavorite,
-                        text: String::new(),
-                    });
-                    window.focus(&this.explore_form_focus, cx);
-                    cx.notify();
-                })),
-            );
-        }
-        if !(live_grid && explore_view.favorites_hidden) {
-            column = column.child(grid);
-        }
-
-        // Recent is the core's, and the only section under the favourites
-        // (issue 465: no groups of the person's own). The drawn Recent group
-        // is DROPPED when the live one exists rather than shown beside it —
-        // two "Recent" headings, one of them invented, is the fixture leaking
-        // that phases 22, 26 and 27 each had to close.
-        let history = resident::resident::<BrowserHistory>(cx).read(cx).view();
-        // A hidden Recent draws nothing (078 W-11); it comes back from the sheet.
-        let live_recent = explore_live::recent_group(&history.entries, &self.explore)
-            .filter(|_| !(live_grid && explore_view.recent_hidden));
-        let groups = explore_fixtures::groups(&self.explore)
-            .into_iter()
-            .filter(|group| !(group.id == "recent" && self.identity.is_some()))
-            .collect::<Vec<_>>();
-        for (group_index, group) in live_recent.into_iter().chain(groups).enumerate() {
-            let action = match group.action {
-                explore_fixtures::GroupAction::Clear => self.explore.clear.clone(),
-                explore_fixtures::GroupAction::Edit => self.explore.edit.clone(),
-            };
-            // The Clear on the live Recent heading clears the core's history.
-            let clearable = group.id == "recent" && matches!(group.action, GroupAction::Clear);
-            let action_label = action.clone();
-            let (title_half, action_half) =
-                section_header_parts(theme, &mut self.icons, group.title.clone(), action);
-            let action_half = if clearable {
-                action_half
-                    .id("recent-clear")
-                    .cursor_pointer()
-                    .a11y_button(action_label)
-                    .on_click(cx.listener(|_, _: &gpui::ClickEvent, _, cx| {
-                        resident::resident::<BrowserHistory>(cx).update(cx, |resident, cx| {
-                            resident.dispatch(vela_core::app::browser_history::Event::ClearAll, cx);
-                        });
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            } else {
-                action_half.into_any_element()
-            };
-            column = column.child(section_header_row().child(title_half).child(action_half));
-            // Two to a line, 32 apart, as the web's `.rows` (078 E-05).
-            let mut cells: Vec<gpui::AnyElement> = Vec::new();
-            for (i, site) in group.sites.iter().enumerate() {
-                cells.push(
-                    explore_components::site_row(
-                        // By the group's place on the page, not its kind: two
-                        // groups of one kind once shared row 0's id, and gpui
-                        // then treats them as one element (078 E-02).
-                        ElementId::NamedInteger(
-                            SharedString::from(format!("explore-group-{group_index}")),
-                            i as u64,
-                        ),
-                        theme,
-                        &mut self.identicons,
-                        site,
-                    )
-                    .on_mouse_down(MouseButton::Right, {
-                        // The row menu is armed only where a machine is behind
-                        // it — the live Recent group. A drawn group's rows
-                        // stay inert rather than opening a menu whose Delete
-                        // has nothing to delete.
-                        let origin = explore_live::live_origin(&history.entries, &site.host);
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            if let Some(origin) = origin.clone() {
-                                this.menu_origin = Some(origin);
-                                this.menu =
-                                    Some((ContactsMenu::Recent, event.position, Anchor::TopLeft));
-                                cx.notify();
-                            }
-                        })
-                    })
-                    .on_click({
-                        // The row's OWN site (078 E-02). A Recent row opens
-                        // where the person left off, verbatim — that is what
-                        // the core stores the whole URL for. It used to look
-                        // every row up in the HISTORY by host, and a row with
-                        // no visit behind it found nothing — yet the column
-                        // still switched to the browser, onto whatever page
-                        // was loaded last.
-                        let url = site.open_url();
-                        cx.listener(move |this, _, _, cx| {
-                            this.browser_go(crate::wallet::browser_host::Go::Open(url.clone()), cx);
-                        })
-                    })
-                    .into_any_element(),
-                );
-            }
-            let mut rows = div().flex().flex_col();
-            let mut cells = cells.into_iter();
-            while let Some(left) = cells.next() {
-                let right = cells.next();
-                rows = rows.child(
-                    div()
-                        .flex()
-                        .gap(px(32.))
-                        .child(div().flex_1().min_w(px(0.)).child(left))
-                        .child(div().flex_1().min_w(px(0.)).children(right)),
-                );
-            }
-            column = column.child(rows);
-        }
-
-        column
-    }
-
-    /// The question a site is asking, and the two answers.
-    ///
-    /// The origin is drawn from the CORE's consent view, which got it from
-    /// the transport — never from anything the page said about itself. That
-    /// is the whole point of the row: it is the fact the person is being
-    /// asked to judge.
-    fn consent_body(
-        &mut self,
-        theme: &Theme,
-        consent: &vela_core::app::dapp_browser::DbrConsentView,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        // The same derivation the signing header uses. Two ways of turning an
-        // origin into a name is two answers to "who is asking", and the sheet
-        // and this panel are asking about the same site.
-        let (host, _, letter) = signing_live::dapp_identity(&consent.origin);
-        let title = crate::signing::fill(&self.explore.consent_title, &[("host", &host)]);
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(explore_components::site_avatar(
-                        letter,
-                        theme.fg_muted,
-                        &explore_live::icons_of(&consent.origin, None),
-                        40.,
-                    ))
-                    .child(
-                        div()
-                            .text_size(theme::text_row_title())
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme.fg_base)
-                            .child(SharedString::from(title)),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_muted)
-                    .child(crate::ui::prose(self.explore.consent_body.clone())),
-            )
-            // Spec 082 RD11 (G11): WHO would be connected and on WHICH network,
-            // before the answer — the account the grant would be made for,
-            // and the site's network, which can be changed right here.
-            .child(row_divider(theme))
-            .child(self.account_row(theme, consent.address.as_deref(), cx))
-            .children(self.ms_dapp_connect_note(theme, consent.address.as_deref(), cx))
-            .child(row_divider(theme))
-            .child(self.site_network_row(theme, consent.chain_id, Some(consent.origin.clone()), cx))
-            // r10 follow-up: a space switch moved this site since its last
-            // request — said once, under the network it is on now.
-            .children(consent.space_note.as_ref().map(|note| {
-                div()
-                    .id("consent-space-note")
-                    .relative()
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_muted)
-                    .child(self.loc.t_text(
-                        &note.key,
-                        "network",
-                        &crate::flows::live::chain_name(note.chain_id),
-                    ))
-                    .children(crate::dev_probe::mark("consent-space-note"))
-            }))
-            .child(row_divider(theme))
-            .child(
-                div()
-                    .id("consent-approve")
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                        let host = this.browser_host(cx);
-                        host.update(cx, |host, cx| {
-                            host.dispatch(
-                                DbrEvent::ConsentApproved {
-                                    now_ms: crate::executor::now_ms(),
-                                },
-                                cx,
-                            );
-                        });
-                    }))
-                    // A connection moves no value: the neutral ink, never the
-                    // accent (r9 S4, the web.s `primary`).
-                    .child(crate::flows::components::ink_button(
-                        theme,
-                        self.explore.consent_connect.clone(),
-                    )),
-            )
-            .child(
-                outline_button(
-                    ElementId::from("consent-reject"),
-                    theme,
-                    &mut self.icons,
-                    None,
-                    self.explore.consent_cancel.clone(),
-                )
-                .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    let host = this.browser_host(cx);
-                    host.update(cx, |host, cx| {
-                        host.dispatch(
-                            DbrEvent::ConsentRejected {
-                                now_ms: crate::executor::now_ms(),
-                            },
-                            cx,
-                        );
-                    });
-                })),
-            )
-    }
-
-    /// The add-network sheet a page opened (spec 100), when there is one —
-    /// only ever from a page this page's browser forwarded.
-    fn adding_network(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> Option<vela_core::app::network_admin::NetDappAddView> {
-        // `VELA_NET_REFUSAL` (developer builds): the sheet on a refused
-        // chain, for a screenshot pass — see `settings_live::pinned_refusal`.
-        if let Some(blocker) = settings_live::pinned_refusal() {
-            return Some(settings_fixtures::refused_dapp_add(blocker));
-        }
-        self.browser_host.as_ref()?;
-        let admin = self.network_admin(cx);
-        admin.read(cx).view().dapp_add
-    }
-
-    /// The add-network sheet (spec 100): who asks, what would be added, the
-    /// check in Settings' words, and the answers. Every judgement is the
-    /// core's (`NetView.dapp_add`); `explore::add_network` picks the words.
-    fn add_network_body(
-        &mut self,
-        theme: &Theme,
-        add: &vela_core::app::network_admin::NetDappAddView,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let sheet = crate::explore::add_network::sheet(add, &self.loc);
-        let (_, _, letter) = signing_live::dapp_identity(&sheet.origin);
-        let dispatch = |event: NetEvent| {
-            move |this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
-                let admin = this.network_admin(cx);
-                let event = event.clone();
-                admin.update(cx, |admin, cx| admin.dispatch(event, cx));
-                cx.notify();
-            }
-        };
-        let mut col = div().flex().flex_col().gap(px(16.)).child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .child(explore_components::site_avatar(
-                    letter,
-                    theme.fg_muted,
-                    &explore_live::icons_of(&sheet.origin, None),
-                    40.,
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .text_size(theme::text_row_title())
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme.fg_base)
-                                .child(sheet.title.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_size(theme::text_row_sub())
-                                .text_color(theme.fg_muted)
-                                .child(crate::ui::prose(sheet.lead.clone())),
-                        ),
-                ),
-        );
-        let mut rows = div().flex().flex_col();
-        for (label, value) in &sheet.rows {
-            rows = rows.child(crate::settings::components::key_value_row(
-                theme,
-                &mut self.icons,
-                label.clone(),
-                value.clone(),
-                false,
-                false,
-                None,
-            ));
-        }
-        col = col.child(rows);
-        if let Some(text) = sheet.from_site.clone() {
-            col = col.child(crate::settings::components::callout(
-                theme,
-                &mut self.icons,
-                crate::settings::components::CalloutTone::Warning,
-                text,
-            ));
-        }
-        if let Some((tone, label)) = sheet.pill.clone() {
-            col = col.child(div().flex().child(status_pill(
-                theme,
-                &crate::settings::fixtures::pill(tone, label),
-            )));
-        }
-        if let Some(checks) = add
-            .compat
-            .as_ref()
-            .filter(|_| sheet.checks)
-            .and_then(|compat| settings_live::compat_checks(compat, &self.settings))
-        {
-            let title = self.settings.compatibility_check.clone();
-            col = col.child(check_list(theme, &mut self.icons, title, &checks));
-        }
-        if let Some(text) = sheet.note.clone() {
-            col = col.child(crate::settings::components::callout(
-                theme,
-                &mut self.icons,
-                crate::settings::components::CalloutTone::Warning,
-                text,
-            ));
-        }
-        if let Some(label) = sheet.add.clone() {
-            col = col.child(
-                div()
-                    .id("add-network-approve")
-                    .cursor_pointer()
-                    .on_click(cx.listener(dispatch(NetEvent::DappAddApproved {
-                        now_iso: crate::executor::now_iso(),
-                    })))
-                    .child(crate::flows::components::ink_button(theme, label)),
-            );
-        }
-        if let Some(label) = sheet.retry.clone() {
-            col = col.child(
-                div()
-                    .id("add-network-retry")
-                    .cursor_pointer()
-                    .on_click(cx.listener(dispatch(NetEvent::DappAddRetried)))
-                    .child(crate::flows::components::ink_button(theme, label)),
-            );
-        }
-        // dapp-13: the check could not be made — the person may add the
-        // page's network unverified, on an explicit confirmation under the
-        // warning (`NetEvent::DappAddApprovedUnverified`). Only where the core
-        // offers it (`can_add_unverified`).
-        if let Some((open, warning, confirm)) = sheet.unverified.clone() {
-            if self.add_unverified_open {
-                col = col
-                    .child(crate::settings::components::callout(
-                        theme,
-                        &mut self.icons,
-                        crate::settings::components::CalloutTone::Warning,
-                        warning,
-                    ))
-                    .child(
-                        div()
-                            .id("add-network-unverified-confirm")
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                                this.add_unverified_open = false;
-                                let admin = this.network_admin(cx);
-                                admin.update(cx, |admin, cx| {
-                                    admin.dispatch(
-                                        NetEvent::DappAddApprovedUnverified {
-                                            now_iso: crate::executor::now_iso(),
-                                        },
-                                        cx,
-                                    );
-                                });
-                                cx.notify();
-                            }))
-                            .child(crate::flows::components::ink_button(theme, confirm)),
-                    );
-            } else {
-                col = col.child(
-                    outline_button(
-                        ElementId::from("add-network-unverified"),
-                        theme,
-                        &mut self.icons,
-                        None,
-                        open,
-                    )
-                    .on_click(cx.listener(
-                        |this, _: &gpui::ClickEvent, _, cx| {
-                            this.add_unverified_open = true;
-                            cx.notify();
-                        },
-                    )),
-                );
-            }
-        } else {
-            self.add_unverified_open = false;
-        }
-        // Chain Setup, on this chain — only where the core says there is
-        // something to deploy (never for a network with no P-256 verifier).
-        if let Some((label, url)) = sheet.setup_tool.clone() {
-            col = col.child(
-                outline_button(
-                    ElementId::from("add-network-setup-tool"),
-                    theme,
-                    &mut self.icons,
-                    None,
-                    label,
-                )
-                .on_click(move |_, _, cx| cx.open_url(&url)),
-            );
-        }
-        col.child(
-            outline_button(
-                ElementId::from("add-network-dismiss"),
-                theme,
-                &mut self.icons,
-                None,
-                sheet.dismiss.clone(),
-            )
-            .on_click(cx.listener(dispatch(NetEvent::DappAddDeclined))),
-        )
-    }
-
-    /// DE3's third column — what a connected site can and cannot do.
-    ///
-    /// One panel, two moments: the site ASKING to connect, and the site that
-    /// already is. The consent comes first because the core only ever offers
-    /// it when the answer is still open, and because there is no bottom sheet
-    /// on this shell to put it in — the founder's ruling, and the third
-    /// column is where a decision about the browser belongs anyway.
-    fn connection_body(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        if let Some(consent) = self
-            .browser_host
-            .as_ref()
-            .and_then(|host| host.read(cx).view.consent.clone())
-        {
-            return self.consent_body(theme, &consent, cx);
-        }
-        // Spec 100: a page asking to add a network — after a consent, which
-        // is the question the page usually needs answered first.
-        if let Some(add) = self.adding_network(cx) {
-            return self.add_network_body(theme, &add, cx);
-        }
-        // WHICH site, whether it is connected, and which chain it is on, from
-        // the browser machine's view of the page on screen. The mock's
-        // `app.uniswap.org · Connected` under a live browser is the phase-22
-        // defect wearing a different hat: this panel is a statement about a
-        // specific site's access to this wallet, and naming the wrong one is
-        // the only thing it can get seriously wrong.
-        let mock = explore_fixtures::uniswap();
-        let live = self
-            .identity
-            .as_ref()
-            .filter(|_| self.browsing)
-            .and_then(|_| self.shown_tab_view(cx));
-        let (site_host, site_letter, site_tint, connected, lock, chain_id, origin) = match &live {
-            Some(tab) => {
-                let (host, _, letter) =
-                    signing_live::dapp_identity(tab.origin.as_deref().unwrap_or_default());
-                (
-                    host,
-                    letter,
-                    theme.fg_muted,
-                    tab.connected_address.is_some(),
-                    // The core's mark for this site (PR 4 item 11) — never
-                    // `secure`, which says the wallet may be used from the
-                    // page and is true of plain http on this computer.
-                    tab.lock,
-                    tab.chain_id,
-                    tab.origin.clone(),
-                )
-            }
-            // The drawing's site, over https, and its chain: Gnosis, as the
-            // mock always showed it.
-            None => (
-                mock.host.clone(),
-                mock.letter.clone(),
-                mock.tint,
-                true,
-                vela_core::app::dapp_permissions::OriginLock::Secure,
-                100,
-                None,
-            ),
-        };
-        // Spec 079 (owner: "你标记的安全站点 只是https 而已，并不代表这个站点真的
-        // 安全"): the connection is a mark and only a mark (`lock_glyph`: the
-        // padlock for https alone) — no "secure site" in words, and no green;
-        // "Connected" is a fact about the grant, and is said only when the
-        // core has one.
-        //
-        // Spec 097 E: and a site the core holds no grant for says so — "No
-        // active connection" — with nothing that implies access: no account
-        // it sees, no "can see your address", no Disconnect, no "requests
-        // appear here". It said all of those after a disconnect, with only
-        // the status word gone. The network row stays: the page reads its
-        // chain whether or not it is connected.
-        let (lock, lock_tint) = explore_components::lock_glyph(theme, lock);
-        let status = Some(if connected {
-            self.explore.connected_tag.clone()
-        } else {
-            self.explore.not_connected.clone()
-        });
-        let site_icons = origin
-            .as_deref()
-            .map(|origin| explore_live::icons_of(origin, None))
-            .unwrap_or_default();
-        // The account the grant is for (spec 082 RD11) — the page's own
-        // connection, not merely whichever account is active.
-        let granted = live.as_ref().and_then(|tab| tab.connected_address.clone());
-        let network_row = self.site_network_row(theme, chain_id, origin.clone(), cx);
-        let panel = div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(explore_components::site_avatar(
-                        site_letter,
-                        site_tint,
-                        &site_icons,
-                        40.,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(theme::text_row_title())
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(theme.fg_base)
-                                    .child(site_host),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(icon_img(&mut self.icons, lock, false, lock_tint, 12.))
-                                    .children(status.map(|status| {
-                                        div()
-                                            .text_size(theme::text_row_sub())
-                                            .text_color(theme.fg_muted)
-                                            .child(status)
-                                    })),
-                            ),
-                    ),
-            )
-            .child(row_divider(theme));
-        // Not connected: the site and its network, and nothing that implies
-        // access (spec 097 E).
-        if !connected {
-            return panel.child(network_row);
-        }
-        let account_row = self.account_row(theme, granted.as_deref(), cx);
-        let button = outline_button(
-            ElementId::from("disconnect"),
-            theme,
-            &mut self.icons,
-            None,
-            self.explore.disconnect.clone(),
-        );
-        // The site on screen, by name: the core revokes the grant and tells
-        // every open page of that site (`accountsChanged []` and
-        // `disconnect`). The drawing's (no site) arms nothing.
-        let disconnect = match origin {
-            Some(origin) => {
-                button.on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                    this.revoke_site(origin.clone(), cx);
-                }))
-            }
-            None => button,
-        };
-        // What the site can ask, as it is: a multisig signs no messages yet
-        // (r9 S4) — its note, never "can ask you for signatures".
-        let explainer = match self.ms_dapp_connect_note(theme, granted.as_deref(), cx) {
-            Some(note) => note,
-            None => div()
-                .text_size(theme::text_row_sub())
-                .text_color(theme.fg_muted)
-                .child(crate::ui::prose(self.explore.connection_explainer.clone())),
-        };
-        panel
-            .child(account_row)
-            .child(row_divider(theme))
-            .child(network_row)
-            .child(explainer)
-            .child(disconnect)
-            .child(
-                div()
-                    .text_center()
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_subtle)
-                    .child(crate::ui::prose(self.explore.auto_request_hint.clone())),
-            )
-    }
-
-    /// One account row — identicon, name, short address — and the switcher:
-    /// the account `address` names (a grant's, or the one a consent would be
-    /// made for), or the active one when it names none. Every connected site
-    /// follows the account the person picks.
-    fn account_row(&mut self, theme: &Theme, address: Option<&str>, cx: &mut Context<Self>) -> Div {
-        // 083 W14 (owner D4): the account the site would get, as the switcher
-        // names it — an address the wallet has no name for is its address
-        // line alone, never under the active account's name.
-        let accounts = session::view(cx).accounts;
-        let who = consent_account(
-            address.filter(|address| !address.is_empty()),
-            &self.identity(),
-            &accounts,
-        );
-        let (name, seed, shown) = (who.name.clone(), who.address.clone(), who.display());
-        div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .child(identicon_avatar(&mut self.identicons, &seed, 40.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .flex_1()
-                    .when(!name.is_empty(), |column| {
-                        column.child(
-                            div()
-                                .text_size(theme::text_row_title())
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme.fg_base)
-                                .child(name),
-                        )
-                    })
-                    .child(
-                        div()
-                            .font_family("monospace")
-                            .text_size(theme::text_row_sub())
-                            .text_color(theme.fg_muted)
-                            .child(shown),
-                    ),
-            )
-            // It had no listener (the audit's F9): the header's own
-            // switcher, over the browser — every connected site follows the
-            // account the person picks.
-            .child(
-                div()
-                    .id("connection-switch-account")
-                    .cursor_pointer()
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_muted)
-                    .child(self.explore.switch_account.clone())
-                    .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                        this.open_account_switcher(cx);
-                    })),
-            )
-    }
-
-    /// The site's own network, with its logo, which the person can change
-    /// here when there is a site to change it for — the site hears
-    /// `chainChanged`, and every other site stays where it is. The consent
-    /// sheet and the connected panel draw the same row (spec 082 RD11).
-    fn site_network_row(
-        &mut self,
-        theme: &Theme,
-        chain_id: u32,
-        origin: Option<String>,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
-        let row = div()
-            .id("site-network")
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_muted)
-                    .child(self.explore.network.clone()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    // The chain's own logo (owner: "连接时 切换网络，没有网络
-                    // logo呀") — the dot was Ethereum's colour on every chain.
-                    .child(chain_logo_mark(
-                        u64::from(chain_id),
-                        crate::settings::model::lettermark(
-                            &crate::executor::custom_tokens::network_name(chain_id),
-                        ),
-                        crate::settings::model::chain_tint(u64::from(chain_id))
-                            .unwrap_or(0x8A_8F_98),
-                        20.,
-                    ))
-                    .child(
-                        div()
-                            .text_size(theme::text_row_title())
-                            .text_color(theme.fg_base)
-                            // The chain THIS SITE is on — the one its
-                            // `eth_chainId` answers and a signature from it
-                            // is quoted, routed and submitted on.
-                            .child(SharedString::from(crate::flows::live::chain_name(chain_id))),
-                    )
-                    .when(origin.is_some(), |row| {
-                        row.child(icon_img(
-                            &mut self.icons,
-                            Icon::ChevronDown,
-                            false,
-                            theme.fg_muted,
-                            14.,
-                        ))
-                    }),
-            );
-        match origin {
-            Some(origin) => row.cursor_pointer().on_click(cx.listener(
-                move |this, event: &gpui::ClickEvent, _, cx| {
-                    this.open_site_networks(origin.clone(), chain_id, event.position(), cx);
-                },
-            )),
-            None => row,
-        }
-    }
-
-    /// The networks a site can be put on, as a menu under the network row.
-    ///
-    /// The list is the wallet's own (built-ins plus what the person added),
-    /// named once here rather than on every frame the menu is open. The
-    /// machine is told the list first, so a network added in Settings a
-    /// moment ago is one it accepts.
-    fn open_site_networks(
-        &mut self,
-        origin: String,
-        current: u32,
-        position: gpui::Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        let host = self.browser_host(cx);
-        host.update(cx, |host, cx| host.follow_networks(cx));
-        // The figures are filled in as it draws (`menu_overlay`): the picker
-        // opens at once, never waits on the network, and a balance that lands
-        // while it is open appears in it (spec 079 FR-017).
-        self.site_networks = crate::wallet::signing_host::known_chain_ids()
-            .into_iter()
-            .map(|chain_id| explore_fixtures::NetworkPick {
-                chain_id,
-                name: SharedString::from(crate::flows::live::chain_name(chain_id)),
-                current: chain_id == current,
-                amount: None,
-            })
-            .collect();
-        self.menu_origin = Some(origin);
-        self.menu = Some((ContactsMenu::SiteNetwork, position, Anchor::TopRight));
-        cx.notify();
-    }
-
-    /// Disconnect one site, from wherever the person asked — after asking
-    /// them (spec 072): the grant goes, and every open page of that site
-    /// hears `accountsChanged []` and `disconnect`.
-    fn revoke_site(&mut self, origin: String, cx: &mut Context<Self>) {
-        let name = signing_live::dapp_identity(&origin).0;
-        self.confirm = Some(Confirm::Disconnect { origin, name });
         cx.notify();
     }
 
@@ -19985,8 +12716,7 @@ impl WalletPage {
     /// the request itself, method and, for a transaction, each call's
     /// destination and calldata; for a message or typed data, the payload.
     fn signing_tech(&self, cx: &mut Context<Self>) -> Option<SigningTech> {
-        // Linux has no in-app browser, so no dApp request ever reaches this
-        // shell there and `signing_host` does not exist.
+        // Linux has no signing column: `signing_host` does not exist there.
         #[cfg(target_os = "linux")]
         {
             let _ = cx;
@@ -20242,7 +12972,7 @@ impl WalletPage {
             {
                 model.signer_name = money::account_by_address(&address).map_or_else(
                     || crate::wallet::live::shorten_address(&address).into(),
-                    |account| crate::multisig::shown::name_or(&address, &account.name).into(),
+                    |account| account.name.into(),
                 );
                 model.signer_seed = address.into();
             }
@@ -21190,7 +13920,7 @@ impl WalletPage {
                                 div()
                                     .text_size(theme::text_label())
                                     .text_color(theme.success)
-                                    .child(self.contacts.copied.clone())
+                                    .child(self.strings.viewer_copied.clone())
                             } else {
                                 tools
                             }),
@@ -21215,7 +13945,9 @@ impl WalletPage {
                 }
                 section = section.child(panel);
             }
-            column = column.child(row_divider(theme)).child(section);
+            column = column
+                .child(div().h(px(1.)).bg(theme.divider))
+                .child(section);
         }
         // `VELA_SIGN_FEE`: the speed control under the pinned fee, folded
         // as the live sheet opens it.
@@ -21506,13 +14238,7 @@ impl WalletPage {
         (None, Vec::new(), None)
     }
 
-    fn wallet_columns(
-        &mut self,
-        theme: &Theme,
-        caption: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn wallet_columns(&mut self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let mut columns = div()
             .flex_1()
             .min_h(px(0.))
@@ -21523,7 +14249,6 @@ impl WalletPage {
         // the web's page does each time it meets an account (078 S-02).
         if !(self.section == Section::Settings && self.settings_page == SettingsPage::Account) {
             self.backup_for = None;
-            self.multisig_settings_left();
         }
         columns = match self.section {
             Section::Wallet => {
@@ -21534,48 +14259,10 @@ impl WalletPage {
                 }
                 columns.child(self.content(theme, cx))
             }
-            Section::Contacts => columns.child(self.contacts_content(theme, caption, window, cx)),
-            Section::Explore => columns.child(self.explore_content(theme, cx)),
             Section::Settings => columns
                 .child(self.settings_nav(theme, window, cx))
                 .child(self.settings_panel(theme, window, cx)),
         };
-        // The contact form takes the third column over whatever it was about
-        // (078 C-05); closing it gives the column back.
-        let form = if self.section == Section::Contacts {
-            self.contact_form_body(theme, window, cx)
-        } else {
-            None
-        };
-        if let Some((title, editing, body)) = form {
-            // An edit came from a detail it can step back to; an add has
-            // nothing behind it but the close.
-            let back = editing.then(|| {
-                div()
-                    .id("contact-form-back")
-                    .w(px(28.))
-                    .h(px(28.))
-                    .rounded(px(14.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(|el| el.bg(theme.bg_sunken))
-                    .child(crate::wallet::components::icon_img(
-                        &mut self.icons,
-                        Icon::ChevronLeft,
-                        false,
-                        theme.fg_muted,
-                        16.,
-                    ))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.contact_form = None;
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            });
-            return columns.child(self.panel_scaffold_with(theme, title, back, false, body, cx));
-        }
         columns = match self.panel {
             PanelId::None => columns,
             PanelId::Receive => {
@@ -21589,45 +14276,8 @@ impl WalletPage {
                 let body = self.asset_detail_body(&model, theme, cx);
                 columns.child(self.panel_scaffold(theme, title, body, cx))
             }
-            PanelId::ContactDetail => {
-                let body = self.contact_detail_body(theme, cx);
-                let title = self.contacts.section_contacts.clone();
-                columns.child(self.panel_scaffold(theme, title, body, cx))
-            }
-            // Signed in, nobody asking and no page on screen: there is no
-            // connection to describe, and the drawing's site is not one
-            // (spec 097 E).
-            PanelId::Connection
-                if !connection_column_shown(
-                    self.identity.is_some(),
-                    self.browser_host
-                        .as_ref()
-                        .is_some_and(|host| host.read(cx).view.consent.is_some())
-                        || (self.browser_host.is_some() && page_adding_network(cx).is_some()),
-                    self.browsing && self.shown_tab_view(cx).is_some(),
-                ) =>
-            {
-                columns
-            }
-            PanelId::Connection => {
-                let body = self.connection_body(theme, cx);
-                let title = self.explore.connection_title.clone();
-                columns.child(self.panel_scaffold(theme, title, body, cx))
-            }
-            PanelId::BrowserStatus if self.browsing && self.shown_tab.is_some() => {
-                self.sync_inspector(cx);
-                let body = self.browser_status_body(theme, cx);
-                let title = self.loc.t("componentsUi.browserStatus.title");
-                columns.child(self.panel_scaffold(theme, title, body, cx))
-            }
-            PanelId::BrowserStatus => columns,
-            PanelId::Multisig => match self.multisig_panel(theme, cx) {
-                Some((title, body, foot)) => columns
-                    .child(self.panel_scaffold_foot(theme, title, None, false, body, foot, cx)),
-                None => columns,
-            },
-            PanelId::Signing if self.dapp_landing.is_some() && self.no_signing_host() => {
-                let body = self.dapp_receipt_body(theme, window, cx);
+            PanelId::Signing if self.signing_landing.is_some() && self.no_signing_host() => {
+                let body = self.signing_receipt_body(theme, window, cx);
                 let title = self.signing.panel_title.clone();
                 columns.child(self.panel_scaffold(theme, title, body, cx))
             }
@@ -21660,8 +14310,7 @@ impl WalletPage {
                     // USDT. With no coin named, the title is the plain action
                     // word — NOT the mock's, which is a token this person may
                     // not hold. `selected_token` is null for a reachable
-                    // reason: a hand-off from the address book opens the form
-                    // on the recipient before the token list answers (the
+                    // reason: a scanned code opens the form on the recipient before the token list answers (the
                     // core's deliberate optimism), and that fetch took ~17s on
                     // a cold start here — seventeen seconds of "发送 USDT" on a
                     // wallet holding ETH and xDAI. The web's rule, same
@@ -22103,35 +14752,6 @@ impl WalletPage {
         }
     }
 
-    /// The contacts route's "Copied" toast: centred 32 above the bottom, a
-    /// pill in the ink colour, while a contact's address is on the clipboard
-    /// from the list or the detail panel.
-    fn contacts_toast(&self, theme: &Theme) -> Option<Div> {
-        if self.section != Section::Contacts || self.copied.as_deref() != Some(CONTACTS_TOAST) {
-            return None;
-        }
-        Some(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom(px(32.))
-                .flex()
-                .justify_center()
-                .child(
-                    div()
-                        .px(px(16.))
-                        .py(px(8.))
-                        .rounded_full()
-                        .bg(theme.fg_base)
-                        .text_color(theme.bg_base)
-                        .text_size(theme::text_label())
-                        .shadow(crate::ui::dialog::shadow_lg())
-                        .child(self.contacts.copied.clone()),
-                ),
-        )
-    }
-
     /// Keep a submitted receipt counting: redraw once a second while the send
     /// sits on its receipt with the relay holding the op — "~9s remaining" is
     /// a number a person reads, and it has to change (the web's `setInterval`).
@@ -22177,11 +14797,16 @@ impl WalletPage {
     /// `DappReceipt` over `StatusHero`, spec 079): the tick — a message
     /// signed, a transaction landed — which goes by itself, or "not landed
     /// yet, Vela keeps checking" for as long as the tracker follows it, and
-    /// then its landing. Nothing here answers the request: the site was
-    /// answered before this was drawn, so Done closes a surface, never a
+    /// then its landing. Nothing here answers the request: it was answered
+    /// before this was drawn, so Done closes a surface, never a
     /// conversation.
-    fn dapp_receipt_body(&mut self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
-        let Some(landing) = self.dapp_landing.clone() else {
+    fn signing_receipt_body(
+        &mut self,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let Some(landing) = self.signing_landing.clone() else {
             return div();
         };
         // The operation this ending follows — a landed one too: its tick is
@@ -22222,9 +14847,9 @@ impl WalletPage {
                     .timer(std::time::Duration::from_millis(wait))
                     .await;
                 page.update(cx, |this, cx| {
-                    if this.dapp_landing.as_ref().is_some_and(|l| l.seq == seq) {
+                    if this.signing_landing.as_ref().is_some_and(|l| l.seq == seq) {
                         this.landing_closed(cx);
-                        this.dapp_landing = None;
+                        this.signing_landing = None;
                         if this.panel == PanelId::Signing && this.no_signing_host() {
                             this.panel = PanelId::None;
                         }
@@ -22235,13 +14860,13 @@ impl WalletPage {
             })
             .detach();
             // Scheduled once per ending: a redraw must not stack timers.
-            if let Some(shown) = self.dapp_landing.as_mut() {
+            if let Some(shown) = self.signing_landing.as_mut() {
                 shown.closing = true;
             }
         }
         let on_done: panels::Click = Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
             this.landing_closed(cx);
-            this.dapp_landing = None;
+            this.signing_landing = None;
             if this.panel == PanelId::Signing && this.no_signing_host() {
                 this.panel = PanelId::None;
             }
@@ -22416,7 +15041,7 @@ impl WalletPage {
                 let go_on = page
                     .update(cx, |this, cx| {
                         let go_on = this.panel == PanelId::Signing
-                            && (this.dapp_landing.is_some() || this.request_submitted(cx));
+                            && (this.signing_landing.is_some() || this.request_submitted(cx));
                         if go_on {
                             cx.notify();
                         } else {
@@ -22859,73 +15484,21 @@ impl WalletPage {
     /// with no field taking it, or read out of a dropped file — routed by
     /// what the core says it is (`crate::inbound`). `true` when something
     /// took it. Nothing here moves value: every path ends at a form.
-    pub(crate) fn take_inbound(
-        &mut self,
-        text: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
+    pub(crate) fn take_inbound(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
         use crate::inbound::Inbound;
         // A signed-in wallet only, and never under a request being signed:
         // a paste is not an answer to a site.
         if self.identity.is_none() || self.panel == PanelId::Signing {
             return false;
         }
-        match crate::inbound::classify(text, &crate::loc::app_language()) {
+        match crate::inbound::classify(text) {
             Inbound::Payment(text) => {
-                // On the address book a bare address is a contact to add.
-                if self.section == Section::Contacts
-                    && crate::flows::eip681::is_hex_address(&text)
-                    && self.contact_form.is_none()
-                {
-                    self.contact_form = Some(ContactForm {
-                        address: text,
-                        ..ContactForm::default()
-                    });
-                    // The address is given: the name is what is left to type.
-                    window.focus(&self.contact_form_name_focus, cx);
-                    cx.notify();
-                    return true;
-                }
                 if self.pay_refused(&text, cx) || self.scan_resolved(text, cx) {
                     return true;
                 }
                 // Read and not a payment: the scanner says so, where a scan
                 // of the same text would have said it.
                 self.show_scan_notice(ScanNotice::Unusable, cx);
-                true
-            }
-            // AUDIT §6.2: this app claims a proposal or invite link — the
-            // accounts machine's one link flow reads it (the core's rebuilt
-            // link, never the pasted text) and says where it stands.
-            Inbound::Multisig {
-                kind: crate::inbound::MultisigKind::Proposal | crate::inbound::MultisigKind::Invite,
-                url,
-            } => {
-                let hash = url
-                    .split_once('#')
-                    .map_or(url.as_str(), |(_, h)| h)
-                    .to_owned();
-                let host = self.ms_host(cx);
-                host.update(cx, |host, cx| {
-                    host.accounts(
-                        vela_core::app::multisig_accounts::Event::OpenLink {
-                            hash,
-                            take_kept: false,
-                        },
-                        cx,
-                    );
-                });
-                true
-            }
-            // A connect link is an outside owner's: it opens where their
-            // wallet is — a browser — never as this wallet.
-            Inbound::Multisig { url, .. } => {
-                crate::executor::opener::open(&url, cx);
-                true
-            }
-            Inbound::Damaged { key } => {
-                self.show_scan_notice(ScanNotice::Said(key), cx);
                 true
             }
             Inbound::Nothing => false,
@@ -22965,15 +15538,6 @@ impl WalletPage {
         if self.identity.is_none() || paths.is_empty() {
             return;
         }
-        // A Safe{Wallet} export dropped on the open add sheet is imported.
-        let export = paths.iter().find(|p| {
-            p.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
-        });
-        if let Some(json) = export.filter(|_| self.multisig.add.is_some()) {
-            self.ms_import_file(json.clone(), cx);
-            return;
-        }
         cx.spawn_in(window, async move |page, cx| {
             let found = cx
                 .background_executor()
@@ -23008,9 +15572,9 @@ impl WalletPage {
                     (None, saw_image)
                 })
                 .await;
-            page.update_in(cx, |this, window, cx| match found {
+            page.update(cx, |this, cx| match found {
                 (Some(text), _) => {
-                    if !this.take_inbound(&text, window, cx) {
+                    if !this.take_inbound(&text, cx) {
                         this.show_scan_notice(ScanNotice::Unusable, cx);
                     }
                 }
@@ -23128,703 +15692,6 @@ impl WalletPage {
         cx.notify();
         true
     }
-
-    /// Read an address-book backup and hand its BYTES to the core.
-    ///
-    /// The shell reads the file; the core decodes it (issue 333), parses it,
-    /// applies existing-wins and counts what happened.
-    fn import_contacts(into_group: Option<String>, cx: &mut Context<Self>) {
-        // `VELA_IMPORT_FILE=<path>` answers the picker — the `VELA_SCAN_FILE`
-        // seam, for the same reason: a system file dialog is a window no
-        // verification pass can drive.
-        let pinned = crate::dev_env::var_os!("VELA_IMPORT_FILE").map(std::path::PathBuf::from);
-        let paths = pinned.is_none().then(|| {
-            cx.prompt_for_paths(gpui::PathPromptOptions {
-                files: true,
-                directories: false,
-                multiple: false,
-                prompt: None,
-            })
-        });
-        cx.spawn(async move |page, cx| {
-            let path = match (pinned, paths) {
-                (Some(path), _) => path,
-                (None, Some(paths)) => {
-                    let Ok(Ok(Some(paths))) = paths.await else {
-                        // Cancelled, or the platform declined. Nothing to
-                        // report: the person closed a dialog.
-                        return;
-                    };
-                    let Some(path) = paths.into_iter().next() else {
-                        return;
-                    };
-                    path
-                }
-                (None, None) => return,
-            };
-            let filename = path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned());
-            // Reading the bytes is the shell's job, and its own way to fail.
-            // Everything ABOUT those bytes — which encoding, is this JSON,
-            // does this CSV have an address column, is it empty — belongs to
-            // the core (`app/contacts_io.rs`), because a file the web refuses
-            // must not import as "0 contacts added" here. `read_to_string`
-            // used to decide the encoding here, and refused a UTF-16 file the
-            // core reads (issue 333).
-            let Ok(bytes) = std::fs::read(&path) else {
-                page.update(cx, |this, cx| {
-                    this.import_result = Some(this.contacts.import_refusal(None));
-                    cx.notify();
-                })
-                .ok();
-                return;
-            };
-            let now_ms = crate::executor::now_ms();
-            page.update(cx, |this, cx| {
-                let view = resident::resident::<Contacts>(cx).update(cx, |resident, cx| {
-                    resident.dispatch(
-                        ContactEvent::ImportFile {
-                            bytes,
-                            filename,
-                            // 导入到本组 names its group; the header's and the
-                            // empty book's import are the whole book.
-                            into_group: into_group.clone(),
-                            now_ms,
-                        },
-                        cx,
-                    );
-                    resident.view()
-                });
-                // A refusal and a report are mutually exclusive, and the
-                // refusal comes FIRST — a file that was rejected wrote
-                // nothing, and "added 0, skipped 0" would describe that as a
-                // successful import of an empty address book.
-                let refused = this.contacts.import_refusal(view.import_failure);
-                this.import_result = Some(match (view.import_failure, view.last_import) {
-                    (Some(_), _) => refused,
-                    // The COUNTS are the core's — it applied existing-wins and
-                    // knows what actually happened. An import that reports
-                    // nothing is a feature that looks broken.
-                    (None, Some(report)) => {
-                        let mut body = crate::wallet::fill(
-                            &crate::wallet::fill(
-                                &this.contacts.import_done_body,
-                                "added",
-                                &report.added.to_string(),
-                            ),
-                            "skipped",
-                            &report.skipped.to_string(),
-                        );
-                        // Rows dropped for a malformed address are said, as
-                        // the web's `importReport` says them.
-                        if report.invalid > 0 {
-                            body.push(' ');
-                            body.push_str(&crate::wallet::fill(
-                                &this.contacts.import_done_invalid,
-                                "invalid",
-                                &report.invalid.to_string(),
-                            ));
-                        }
-                        (
-                            this.contacts.import_done_title.clone(),
-                            SharedString::from(body),
-                        )
-                    }
-                    // Neither: `ImportFile` fails closed until the ledger is
-                    // loaded, so nothing was read and nothing was written.
-                    // Drawing no dialog here would be this whole sweep's own
-                    // defect committed on the way out of it.
-                    (None, None) => refused,
-                });
-                // The words are on this screen now; the core's one-shot line
-                // must not survive into the next import.
-                resident::resident::<Contacts>(cx).update(cx, |resident, cx| {
-                    resident.dispatch(ContactEvent::ImportAcknowledged, cx);
-                });
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Write the book — or one group of it — where the person points, in
-    /// the format they chose (078 C-07). The web asks CSV or JSON first and
-    /// saves under the core's own filename; the save dialog here opens on that
-    /// name. The BYTES are the core's: one serializer, so a backup taken on
-    /// the desktop restores on the web.
-    fn export_contacts(
-        scope: ContactExportScope,
-        format: ContactFileFormat,
-        cx: &mut Context<Self>,
-    ) {
-        let exported_at_iso = crate::executor::now_iso();
-        let file = resident::resident::<Contacts>(cx).update(cx, |resident, cx| {
-            resident.dispatch(
-                ContactEvent::ExportRequested {
-                    scope,
-                    format,
-                    exported_at_iso,
-                },
-                cx,
-            );
-            resident.view().export
-        });
-        // The core produced nothing to hand over. Never write an empty file
-        // over the path somebody chose.
-        let Some(file) = file else {
-            return;
-        };
-        // `VELA_EXPORT_DIR=<dir>` answers the save dialog with the core's
-        // filename in that folder — the `VELA_IMPORT_FILE` seam, the other
-        // way.
-        let pinned = crate::dev_env::var_os!("VELA_EXPORT_DIR")
-            .map(|dir| std::path::PathBuf::from(dir).join(&file.filename));
-        // The save dialog opens where a person keeps their files, not where
-        // this app keeps its state.
-        let target = pinned.is_none().then(|| {
-            let directory = crate::executor::storage::save_panel_dir();
-            cx.prompt_for_new_path(&directory, Some(&file.filename))
-        });
-        cx.spawn(async move |page, cx| {
-            let path = match (pinned, target) {
-                (Some(path), _) => path,
-                (None, Some(target)) => {
-                    let Ok(Ok(Some(path))) = target.await else {
-                        return;
-                    };
-                    path
-                }
-                (None, None) => return,
-            };
-            if let Err(error) = std::fs::write(&path, &file.content) {
-                eprintln!("[vela-wallet] contacts export: {}: {error}", path.display());
-                // The one-shot stays in the view: nothing was handed over.
-                return;
-            }
-            page.update(cx, |_, cx| {
-                resident::resident::<Contacts>(cx).update(cx, |resident, cx| {
-                    resident.dispatch(ContactEvent::ExportTaken, cx);
-                });
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// The export's one question — the web's `export` sheet: the body line,
-    /// then CSV and JSON side by side.
-    fn export_format_dialog(
-        &mut self,
-        theme: &Theme,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::AnyElement> {
-        let scope = self.export_scope.clone()?;
-        let s = &self.contacts;
-        let pick = |format: ContactFileFormat, scope: ContactExportScope| {
-            move |this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
-                this.export_scope = None;
-                Self::export_contacts(scope.clone(), format, cx);
-                cx.notify();
-            }
-        };
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .pb(px(16.))
-            .child(
-                div()
-                    .text_size(theme::text_body())
-                    .line_height(theme::line_height_body())
-                    .text_color(theme.fg_muted)
-                    .child(crate::ui::prose(s.export_body.clone())),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .id("export-csv")
-                            .flex_1()
-                            .cursor_pointer()
-                            .child(crate::flows::components::secondary_button(
-                                theme,
-                                SharedString::from("CSV"),
-                            ))
-                            .on_click(cx.listener(pick(ContactFileFormat::Csv, scope.clone()))),
-                    )
-                    .child(
-                        div()
-                            .id("export-json")
-                            .flex_1()
-                            .cursor_pointer()
-                            .child(crate::flows::components::ink_button(
-                                theme,
-                                SharedString::from("JSON"),
-                            ))
-                            .on_click(cx.listener(pick(ContactFileFormat::Json, scope))),
-                    ),
-            );
-        Some(
-            crate::ui::dialog::dialog(
-                "contacts-export",
-                theme,
-                window,
-                s.export_title.clone(),
-                None,
-                self.dialog_close_icon(theme),
-                body,
-                &self.dialog_scroll("contacts-export"),
-                Self::closer(cx, |this, _| this.export_scope = None),
-            )
-            .into_any_element(),
-        )
-    }
-
-    /// What each row of an open menu does, positionally.
-    ///
-    /// 030 called this component blocked because its items "carry no action".
-    /// They can carry one; what most of them still have nowhere to GO is a
-    /// different problem, and the ones that do are wired here. An item with no
-    /// entry stays inert rather than pretending — a menu row that highlights
-    /// and does nothing is worse than one that plainly does not.
-    fn menu_actions(
-        &mut self,
-        kind: ContactsMenu,
-        cx: &mut Context<Self>,
-    ) -> Vec<Option<contacts_components::MenuAction>> {
-        // The mocks' menus are pictures. Only a real session acts.
-        if self.identity.is_none() {
-            return Vec::new();
-        }
-        match kind {
-            // 重命名 / 导入 / 导出 need a text dialog and a file picker, neither
-            // of which the desktop draws yet. 删除分组 needs neither.
-            ContactsMenu::Group => {
-                let Some(index) = self.group else {
-                    return Vec::new();
-                };
-                let Some((id, name, _)) = self.group_models(cx).get(index).cloned() else {
-                    return Vec::new();
-                };
-                let group_name = name.clone();
-                let rename = (id.clone(), name);
-                vec![
-                    // 重命名分组 — the same dialog 新建分组 opens, with the id
-                    // filled in, because they ask one question.
-                    Some(
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, window, cx| {
-                            this.group_form =
-                                Some((Some(rename.0.to_string()), rename.1.to_string()));
-                            this.menu = None;
-                            window.focus(&this.group_form_focus, cx);
-                            cx.notify();
-                        })) as contacts_components::MenuAction,
-                    ),
-                    // 导入到本组 — the file's contacts, into THIS group
-                    // (`ImportFile { into_group }`, the web's `importGroup`).
-                    Some({
-                        let id = id.to_string();
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            this.menu = None;
-                            Self::import_contacts(Some(id.clone()), cx);
-                            cx.notify();
-                        })) as contacts_components::MenuAction
-                    }),
-                    // 导出本组 — the format question, for this group.
-                    Some({
-                        let id = id.to_string();
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            this.menu = None;
-                            this.export_scope = Some(ContactExportScope::Group { id: id.clone() });
-                            cx.notify();
-                        })) as contacts_components::MenuAction
-                    }),
-                    Some(
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            // Asked first, as the web asks (078 C-01).
-                            this.confirm = Some(Confirm::DeleteGroup {
-                                id: id.to_string(),
-                                name: group_name.clone(),
-                            });
-                            this.menu = None;
-                            cx.notify();
-                        })) as contacts_components::MenuAction,
-                    ),
-                ]
-            }
-            // 导入通讯录 / 导出全部通讯录.
-            ContactsMenu::Header => vec![
-                Some(Box::new(cx.listener(
-                    |this, _: &gpui::ClickEvent, _, cx: &mut Context<Self>| {
-                        this.menu = None;
-                        Self::import_contacts(None, cx);
-                    },
-                )) as contacts_components::MenuAction),
-                Some(Box::new(cx.listener(
-                    |this, _: &gpui::ClickEvent, _, cx: &mut Context<Self>| {
-                        this.menu = None;
-                        this.export_scope = Some(ContactExportScope::All);
-                        cx.notify();
-                    },
-                )) as contacts_components::MenuAction),
-            ],
-            // The contact's own menu, in the order it is drawn: send, copy,
-            // edit, move to a group, delete (no 收款 — issue 479). The menu
-            // is POSITIONAL: action N belongs to drawn row N, so this list
-            // and `contacts_fixtures::contact_context` change together.
-            ContactsMenu::Contact => {
-                let view = resident::resident::<Contacts>(cx).read(cx).view();
-                let Some(row) = contacts_live::rows(&view).into_iter().nth(self.contact) else {
-                    return Vec::new();
-                };
-                let address = row.address_full.to_string();
-                let name = row.name.to_string();
-                let send_to = address.clone();
-                let copy_me = address.clone();
-                let edit_address = address.clone();
-                let delete_address = address.clone();
-                let delete_label = SharedString::from(if name.is_empty() {
-                    address.clone()
-                } else {
-                    name.clone()
-                });
-                // An array of the menu's own length: one action too many or
-                // too few is a compile error, not a handler on the wrong row.
-                let actions: [Option<contacts_components::MenuAction>;
-                    contacts_fixtures::CONTACT_CONTEXT_ROWS] = [
-                    // 转账 — the send flow, opened with this person in the
-                    // recipient field. The core takes the prefill; the shell
-                    // does not type into its own screen.
-                    Some(
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            this.menu = None;
-                            this.section = Section::Wallet;
-                            this.send_sweeping = false;
-                            this.flows = FlowPanel::entry(FlowEntry::Send);
-                            this.panel = PanelId::Flow;
-                            this.open_send(
-                                SendOpenParams {
-                                    prefilled_recipient: Some(send_to.clone()),
-                                    ..SendOpenParams::default()
-                                },
-                                cx,
-                            );
-                            cx.notify();
-                        })) as contacts_components::MenuAction,
-                    ),
-                    Some(
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            this.menu = None;
-                            this.copy_text(CONTACTS_TOAST, copy_me.clone(), CONTACTS_COPY_HOLD, cx);
-                        })) as contacts_components::MenuAction,
-                    ),
-                    // 编辑 — the same sheet 新建联系人 opens, with the address
-                    // fixed: the address IS the identity, and an edit that
-                    // changed it would be a delete and an add wearing one
-                    // button.
-                    Some(
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, window, cx| {
-                            this.open_edit_contact(&edit_address, window, cx);
-                        })) as contacts_components::MenuAction,
-                    ),
-                    // 移入分组 — the tick list, as the web's `group-pick`.
-                    Some({
-                        let address = address.clone();
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            this.open_group_pick(&address, cx);
-                        })) as contacts_components::MenuAction
-                    }),
-                    Some(
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            this.menu = None;
-                            // Asked first, as the web asks (078 C-01).
-                            this.confirm = Some(Confirm::DeleteContact {
-                                address: delete_address.clone(),
-                                name: delete_label.clone(),
-                            });
-                            cx.notify();
-                        })) as contacts_components::MenuAction,
-                    ),
-                ];
-                Vec::from(actions)
-            }
-
-            // One row per network, in the order the menu drew them. The site
-            // is the one the menu was opened about, never "whatever is on
-            // screen now": a navigation in between must not move another site.
-            ContactsMenu::SiteNetwork => self
-                .site_networks
-                .iter()
-                .map(|row| {
-                    let chain_id = row.chain_id;
-                    Some(
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            let origin = this.menu_origin.take();
-                            this.menu = None;
-                            if let Some(origin) = origin {
-                                let host = this.browser_host(cx);
-                                host.update(cx, |host, cx| {
-                                    host.dispatch(
-                                        DbrEvent::SiteChainPicked { origin, chain_id },
-                                        cx,
-                                    );
-                                });
-                            }
-                            cx.notify();
-                        })) as contacts_components::MenuAction,
-                    )
-                })
-                .collect(),
-            // Spec 099: a tab's closes — this one, then the core's scopes.
-            ContactsMenu::Tab => {
-                use vela_core::app::explore_sites::TabCloseScope;
-                let scoped = |scope: fn(String) -> Option<TabCloseScope>| {
-                    Some(
-                        Box::new(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-                            this.menu = None;
-                            if let Some(id) = this.menu_tab.take() {
-                                match scope(id.clone()) {
-                                    Some(scope) => this.close_browser_tabs(&scope, cx),
-                                    None => this.close_browser_tab(&id, cx),
-                                }
-                            }
-                            cx.notify();
-                        })) as contacts_components::MenuAction,
-                    )
-                };
-                vec![
-                    scoped(|_| None),
-                    scoped(|keep| Some(TabCloseScope::Others { keep })),
-                    scoped(|of| Some(TabCloseScope::Right { of })),
-                    scoped(|_| Some(TabCloseScope::All)),
-                ]
-            }
-
-            // A row in Recent: open it in a new tab, pin it, or forget it.
-            // All three belong to a core — the tabs', the favourites' and the
-            // history's — which is why this menu could be armed the day it
-            // was drawn.
-            ContactsMenu::Recent => vec![
-                Some(Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    let entry = this.take_menu_entry(cx);
-                    this.menu = None;
-                    if let Some((url, _title)) = entry {
-                        this.browser_go(crate::wallet::browser_host::Go::OpenInNewTab(url), cx);
-                    }
-                    cx.notify();
-                })) as contacts_components::MenuAction),
-                Some(Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    let entry = this.take_menu_entry(cx);
-                    this.menu = None;
-                    if let Some((url, title)) = entry {
-                        resident::resident::<ExploreSites>(cx).update(cx, |resident, cx| {
-                            resident.dispatch(
-                                vela_core::app::explore_sites::Event::FavoriteAdded {
-                                    url,
-                                    title: Some(title),
-                                    now_ms: crate::executor::now_ms(),
-                                },
-                                cx,
-                            );
-                        });
-                    }
-                    cx.notify();
-                })) as contacts_components::MenuAction),
-                Some(Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    let origin = this.menu_origin.take();
-                    this.menu = None;
-                    if let Some(origin) = origin {
-                        resident::resident::<BrowserHistory>(cx).update(cx, |resident, cx| {
-                            resident.dispatch(
-                                vela_core::app::browser_history::Event::DeleteOrigin { origin },
-                                cx,
-                            );
-                        });
-                    }
-                    cx.notify();
-                })) as contacts_components::MenuAction),
-            ],
-            // The favourite tile's menu, in the order `tile_menu` draws it:
-            // open in a new tab, rename, remove. Paired by place — a row
-            // taken out there is taken out here, or every row below it would
-            // run its neighbour's action (issue 465 took "Move to group…").
-            //
-            // Remove is the core's `FavoriteRemoved`.
-            ContactsMenu::Tile => vec![
-                // Open in a new tab — the strip exists now (phase 37).
-                Some(Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    let origin = this.menu_origin.take();
-                    this.menu = None;
-                    let entry = origin.and_then(|origin| {
-                        resident::resident::<ExploreSites>(cx)
-                            .read(cx)
-                            .view()
-                            .favorites
-                            .iter()
-                            .find(|site| site.origin == origin)
-                            .map(|site| (site.url.clone(), site.name.clone()))
-                    });
-                    if let Some((url, _title)) = entry {
-                        this.browser_go(crate::wallet::browser_host::Go::OpenInNewTab(url), cx);
-                    }
-                    cx.notify();
-                })) as contacts_components::MenuAction),
-                // Rename — the tile's own name, which the core then keeps
-                // against every later visit.
-                Some(
-                    Box::new(cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
-                        let origin = this.menu_origin.take();
-                        this.menu = None;
-                        if let Some(origin) = origin {
-                            let current = resident::resident::<ExploreSites>(cx)
-                                .read(cx)
-                                .view()
-                                .favorites
-                                .iter()
-                                .find(|site| site.origin == origin)
-                                .map(|site| site.name.clone())
-                                .unwrap_or_default();
-                            this.explore_form = Some(ExploreForm {
-                                ask: ExploreAsk::RenameFavorite { origin },
-                                // Prefilled with what it is called now: a
-                                // rename usually edits a name rather than
-                                // replacing it.
-                                text: current,
-                            });
-                            window.focus(&this.explore_form_focus, cx);
-                        }
-                        cx.notify();
-                    })) as contacts_components::MenuAction,
-                ),
-                Some(Box::new(cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
-                    let origin = this.menu_origin.take();
-                    this.menu = None;
-                    if let Some(origin) = origin {
-                        resident::resident::<ExploreSites>(cx).update(cx, |resident, cx| {
-                            resident.dispatch(
-                                vela_core::app::explore_sites::Event::FavoriteRemoved { origin },
-                                cx,
-                            );
-                        });
-                    }
-                    cx.notify();
-                })) as contacts_components::MenuAction),
-            ],
-        }
-    }
-
-    /// What the menu `kind` lists — its rows, in the order its actions are
-    /// armed (`menu_actions`).
-    fn menu_model(&self, kind: ContactsMenu) -> contacts_fixtures::MenuModel {
-        match kind {
-            ContactsMenu::Header => contacts_fixtures::header_dropdown(&self.contacts),
-            ContactsMenu::Group => contacts_fixtures::group_context(&self.contacts),
-            ContactsMenu::Recent => explore_fixtures::recent_menu(&self.explore),
-            ContactsMenu::Tile => explore_fixtures::tile_menu(&self.explore),
-            ContactsMenu::Tab => explore_fixtures::tab_menu(&self.explore),
-            // Drawn by its own card: logos and figures, not glyphs.
-            ContactsMenu::SiteNetwork => contacts_fixtures::MenuModel {
-                items: Vec::new(),
-                divider_after: None,
-            },
-            ContactsMenu::Contact => contacts_fixtures::contact_context(&self.contacts),
-        }
-    }
-
-    /// The open menu's card, its rows armed — the same card in the window
-    /// and in a float of its own (spec 099).
-    fn menu_card_of(&mut self, kind: ContactsMenu, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let actions = self.menu_actions(kind, cx);
-        if matches!(kind, ContactsMenu::SiteNetwork) {
-            // What the account holds on each network: the home screen's own
-            // figures, as they stand now.
-            let money = self.money(cx);
-            let balances = wallet_live::network_balances(
-                &crate::network_space::balance_view(cx),
-                &self.locale,
-                &money,
-            );
-            for row in &mut self.site_networks {
-                row.amount = balances.get(&row.chain_id).cloned();
-            }
-            explore_components::network_pick_card(
-                theme,
-                &mut self.icons,
-                &self.site_networks,
-                actions,
-            )
-        } else {
-            let model = self.menu_model(kind);
-            menu_card(theme, &mut self.icons, &model, actions)
-        }
-    }
-
-    /// How big [`Self::menu_card_of`] draws `kind`, its shadow aside — what
-    /// a float is sized to before anything is laid out in it.
-    #[cfg(target_os = "macos")]
-    fn menu_card_size_of(&self, kind: ContactsMenu) -> gpui::Size<Pixels> {
-        if matches!(kind, ContactsMenu::SiteNetwork) {
-            explore_components::network_pick_card_size(self.site_networks.len())
-        } else {
-            contacts_components::menu_card_size(&self.menu_model(kind))
-        }
-    }
-
-    fn menu_overlay(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        let (kind, position, anchor) = self.menu?;
-        let over = self.menu_over_page();
-        // Spec 099: drawn in a window of its own, above the page.
-        if over == Some(OverPage::Float) {
-            return None;
-        }
-        let card = self.menu_card_of(kind, theme, cx);
-        Some(
-            deferred(
-                anchored()
-                    .anchor(anchor)
-                    .position(position)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(
-                        div()
-                            .id("contacts-menu")
-                            .occlude()
-                            .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                                this.menu = None;
-                                cx.notify();
-                            }))
-                            .child(card)
-                            // Spec 083 D2 (Windows): measured where it is
-                            // painted — after the page, so this frame's layout
-                            // — and cut out of the webview's window.
-                            .children((over == Some(OverPage::CutOut)).then(|| {
-                                gpui::canvas(
-                                    |_, _, _| (),
-                                    |bounds, (), window, _| {
-                                        #[cfg(target_os = "windows")]
-                                        crate::webview::cut_out(
-                                            Some(bounds),
-                                            window.scale_factor(),
-                                        );
-                                        #[cfg(not(target_os = "windows"))]
-                                        let _ = (bounds, window);
-                                    },
-                                )
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .size_full()
-                            })),
-                    ),
-            )
-            .with_priority(1)
-            .into_any_element(),
-        )
-    }
 }
 
 /// r16-20: the row "Create New Account" and "Sign In with Existing" stand
@@ -23864,7 +15731,7 @@ fn spawn_identity_check(address: String, cx: &mut Context<WalletPage>) {
     cx.spawn(async move |_, cx| {
         let _ = walk.await;
         // Every window: the page that asked may have been rebuilt (an account
-        // switch, a multisig shown) while the chain was asked, and the one
+        // switch) while the chain was asked, and the one
         // drawing now says "Checking on-chain…" until told.
         cx.update(|cx| cx.refresh_windows());
     })
@@ -23915,8 +15782,6 @@ impl Render for WalletPage {
         }
         self.watch_money(cx);
         self.watch_send_display(cx);
-        #[cfg(feature = "dev-fixtures")]
-        self.ms_script_asks(cx);
         // An identicon somewhere was pressed (078 H-02): open the viewer on
         // its address. The artwork raised the request; the viewer lives here.
         if let Some(address) = cx
@@ -23932,10 +15797,6 @@ impl Render for WalletPage {
             self.identity.is_some() && self.section == Section::Wallet,
             crate::onboarding::native_window_handle(window),
         );
-        // …and which contact's page is open, for its 最近往来 (spec 093).
-        if self.identity.is_some() {
-            self.sync_feed_contact(cx);
-        }
         let theme = Theme::of(self.theme_mode());
         // A survived panic (spec 038): the failure sheet, "Something went
         // wrong", with the report behind the disclosure.
@@ -23954,39 +15815,6 @@ impl Render for WalletPage {
         // `appears_transparent` means it is not). Where it lands over content,
         // that content is pushed clear of it below.
         let caption = owns_titlebar(window);
-
-        // The browser is a NATIVE subview: it does not disappear because the
-        // route changed, so every frame that is not drawing the browser column
-        // takes it off the screen. Miss this and a webview floats over the
-        // wallet. `place` turns it back on in the same frame it is drawn.
-        //
-        // Hidden is not closed (spec 070). The page keeps running, the core
-        // keeps answering it, and a sheet it raised stays up: until 070 this
-        // frame told the core the browser had CLOSED, so looking at the
-        // wallet for a moment failed a connect or a signature the person was
-        // in the middle of. Only closing the tab or the page going away
-        // settles its requests.
-        //
-        // A menu over the page gets its window first (spec 099, macOS): the
-        // check below asks whether one could be opened.
-        #[cfg(target_os = "macos")]
-        self.sync_menu_float(window, cx);
-        #[cfg(not(target_os = "linux"))]
-        if !(self.section == Section::Explore && self.browsing && self.identity.is_some())
-            || self.dialog_over_browser(cx)
-        {
-            crate::webview::hide();
-        }
-        // The menu closed: the webview's window is whole again (083 D2).
-        #[cfg(target_os = "windows")]
-        if self.menu_over_page() != Some(OverPage::CutOut) {
-            crate::webview::cut_out(None, 1.0);
-        }
-        // Typing stops when the address bar loses the keyboard.
-        if self.address_draft.is_some() && !self.address_focus.is_focused(window) {
-            self.address_draft = None;
-            self.address_selected = false;
-        }
 
         // The app's report left unsent: the person's own comes back.
         self.settle_relay_report_visit();
@@ -24013,14 +15841,9 @@ impl Render for WalletPage {
             let bar = self.gallery_bar(&theme, caption, cx);
             let content: gpui::AnyElement = match self.tab {
                 GalleryTab::Components => self.components_tab(&theme).into_any_element(),
-                GalleryTab::ContactsComponents => self
-                    .contacts_components_tab(&theme, window)
-                    .into_any_element(),
                 GalleryTab::Identicons => self.identicons_tab(&theme).into_any_element(),
                 // The bar already cleared the caption row for the page.
-                _ => self
-                    .wallet_columns(&theme, false, window, cx)
-                    .into_any_element(),
+                _ => self.wallet_columns(&theme, window, cx).into_any_element(),
             };
             div()
                 .size_full()
@@ -24034,7 +15857,7 @@ impl Render for WalletPage {
                 .flex()
                 .flex_col()
                 .children(self.testnet_bar(&theme, cx))
-                .child(self.wallet_columns(&theme, caption, window, cx))
+                .child(self.wallet_columns(&theme, window, cx))
         };
 
         // Something changed what the hero is counting — a custom token added or
@@ -24048,7 +15871,6 @@ impl Render for WalletPage {
         let toast = self.receipt_toast(&theme, window, cx);
         let send_prompt = self.send_prompts(&theme, window, cx);
         let trusted_signer_prompt = self.trusted_signer_prompt(&theme, cx);
-        let menu = self.menu_overlay(&theme, cx);
         let sign_out = self.sign_out_dialog(&theme, window, cx);
         let network_remove = self.network_remove_dialog(&theme, window, cx);
         let network_space = self.network_space_dialog(&theme, window, cx);
@@ -24058,20 +15880,11 @@ impl Render for WalletPage {
         let feedback_toast = self.feedback_toast(&theme, window, cx);
         let confirm = self.confirm_dialog(&theme, window, cx);
         let settings_dialog = self.settings_dialog_overlay(&theme, window, cx);
-        let import_result = self.import_result_dialog(&theme, window, cx);
-        let group_form = self.group_form_dialog(&theme, window, cx);
-        let pick = self.pick_dialog(&theme, window, cx);
-        let export_format = self.export_format_dialog(&theme, window, cx);
-        let explore_form = self.explore_form_dialog(&theme, window, cx);
-        let explore_groups = self.explore_groups_dialog(&theme, window, cx);
         let balance_detail = self.balance_detail_dialog(&theme, window, cx);
         let palette = self.palette_dialog(&theme, window, cx);
         let unreachable = self.unreachable_dialog(&theme, window, cx);
         let agent_bar = self.agent_bar(&theme, cx);
         let agent_approval = self.agent_approval_dialog(&theme, window, cx);
-        // Spec 110 I4: the AirKeys screens' code, camera and textures.
-        self.ms_airkeys_pump(window, cx);
-        let multisig_layer = self.multisig_layer(&theme, window, cx);
         let mut root = div()
             .size_full()
             .font_family(theme::font_ui())
@@ -24092,16 +15905,6 @@ impl Render for WalletPage {
         if let Some(bar) = agent_bar {
             root = root.child(bar);
         }
-        if let Some(toast) = self.contacts_toast(&theme) {
-            root = root.child(toast);
-        }
-        if let Some(toast) = self.debug_notice_toast(&theme) {
-            root = root.child(toast);
-        }
-        // A multisig notification the platform could not show (M6).
-        if let Some(toast) = self.ms_notify_toast(&theme, cx) {
-            root = root.child(toast);
-        }
         // A report that ended while the person was elsewhere (078 round 3).
         if let Some(toast) = feedback_toast {
             root = root.child(toast);
@@ -24114,39 +15917,17 @@ impl Render for WalletPage {
         if let Some(prompt) = trusted_signer_prompt {
             root = root.child(prompt);
         }
-        if let Some(menu) = menu {
-            root = root.child(menu);
-        }
         // Under the settings dialog: a row's RPC editor opens over the list.
         if let Some(unreachable) = unreachable {
             root = root.child(unreachable);
         }
-        // Over everything, including the anchored menu: it is the one dialog
-        // whose answer changes which screen the app is on.
+        // Over everything: it is the one dialog whose answer changes which
+        // screen the app is on.
         if let Some(settings_dialog) = settings_dialog {
             root = root.child(settings_dialog);
         }
         if let Some(balance_detail) = balance_detail {
             root = root.child(balance_detail);
-        }
-        // The import's answer, over the menu it was started from.
-        if let Some(import_result) = import_result {
-            root = root.child(import_result);
-        }
-        if let Some(pick) = pick {
-            root = root.child(pick);
-        }
-        if let Some(export_format) = export_format {
-            root = root.child(export_format);
-        }
-        if let Some(explore_form) = explore_form {
-            root = root.child(explore_form);
-        }
-        if let Some(explore_groups) = explore_groups {
-            root = root.child(explore_groups);
-        }
-        if let Some(group_form) = group_form {
-            root = root.child(group_form);
         }
         if let Some(sign_out) = sign_out {
             root = root.child(sign_out);
@@ -24162,11 +15943,6 @@ impl Render for WalletPage {
         }
         if let Some(account_switcher) = account_switcher {
             root = root.child(account_switcher);
-        }
-        // A multisig's question, its draft or its session: over the
-        // switcher, as the web closes that first (r4a-24).
-        if let Some(layer) = multisig_layer {
-            root = root.child(layer);
         }
         // Over everything, the switcher included: its rows' artwork opens it,
         // and a viewer under the surface that opened it is a click that did
@@ -24217,11 +15993,11 @@ impl Render for WalletPage {
                 },
             ));
         }
-        // N-D3: a QR picture or a saved link dropped on the home or the
-        // address book (`take_dropped`). Elsewhere a drop means something
-        // else (the feedback form's screenshots) or nothing.
+        // N-D3: a QR picture or a saved link dropped on the home
+        // (`take_dropped`). Elsewhere a drop means something else (the
+        // feedback form's screenshots) or nothing.
         let drop_target = self.identity.is_some()
-            && matches!(self.section, Section::Wallet | Section::Contacts)
+            && self.section == Section::Wallet
             && self.panel != PanelId::Signing;
         let root = if drop_target {
             root.group("wallet-drop")
@@ -24249,8 +16025,8 @@ impl Render for WalletPage {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let ks = &event.keystroke;
                 // Esc peels one layer at a time: the dialog on top first, then
-                // the anchored menu or an open settings dropdown, then the
-                // third column (desktop SPEC keyboard map).
+                // an open settings dropdown, then the third column (desktop
+                // SPEC keyboard map).
                 if ks.key == "escape" && this.dismiss_top_dialog(cx) {
                     return;
                 }
@@ -24259,10 +16035,7 @@ impl Render for WalletPage {
                     return;
                 }
                 if ks.key == "escape" {
-                    if this.menu.is_some() {
-                        this.menu = None;
-                        cx.notify();
-                    } else if this.settings_open_dropdown.is_some() {
+                    if this.settings_open_dropdown.is_some() {
                         this.settings_open_dropdown = None;
                         cx.notify();
                     } else if this.panel != PanelId::None {
@@ -24287,7 +16060,7 @@ impl Render for WalletPage {
                     && crate::ui::edit_chord(ks) == Some(crate::ui::EditChord::Paste)
                     && let Some(text) = cx.read_from_clipboard().and_then(|item| item.text())
                 {
-                    this.take_inbound(&text, window, cx);
+                    this.take_inbound(&text, cx);
                 }
             }));
 
@@ -24365,28 +16138,13 @@ fn drop_overlay(theme: &Theme, icons: &mut crate::icons::IconCache, title: Share
         )
 }
 
-/// What a key in the address bar was (spec 082 RD5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AddressKey {
-    /// Enter went somewhere: the bar lets go of the keyboard.
-    Go,
-    /// Escape: the typing stops, and the bar lets go.
-    Stop,
-    /// Enter was held (a request is open), or went nowhere: the draft stays.
-    Held,
-    /// The editor's key.
-    NotMine,
-}
-
-/// A dApp transaction landing in the signing column (078 G-04).
-#[derive(Clone, Debug)]
-struct DappLanding {
+/// How the signing column's last request ended, held after the core closed
+/// it (spec 079).
+#[derive(Clone)]
+struct SigningLanding {
     ending: vela_core::app::sign_request::SignEnding,
     chain_id: u32,
-    /// The tab whose request ended (RJ18): the column comes back with its
-    /// page. `None` for the wallet's own.
-    tab: Option<String>,
-    /// Its number (`dapp_landing_seq`) — a tick's timer closes only its own.
+    /// Its number (`signing_landing_seq`) — a tick's timer closes only its own.
     seq: u64,
     /// Its tick's timer is running.
     closing: bool,
@@ -24404,9 +16162,6 @@ enum ScanNotice {
     Said(&'static str),
 }
 
-/// The contacts route's copies (078 X-06): the toast's key, and the QR
-/// dialog's pill's; the web holds both 1.5 s.
-const CONTACTS_TOAST: &str = "contacts-toast";
 /// The sends the tracker holds as confirmed, by their op hash.
 fn confirmed_sends(
     view: &vela_core::app::tx_tracker::TrackView,
@@ -24421,18 +16176,6 @@ fn confirmed_sends(
 /// The technical details' address copy (078 G-05).
 const SIGNING_TECH_COPY: &str = "signing-tech-copy";
 const CONTACTS_COPY_HOLD: std::time::Duration = std::time::Duration::from_millis(1500);
-
-/// Spec 083 FR-006: an open bar nobody has typed in follows the page — the
-/// address that committed replaces the one it was opened with. Typed text is
-/// the person's, and an engine page is not a place.
-#[cfg(not(target_os = "linux"))]
-fn address_follows(draft: Option<&str>, opened: Option<&str>, committed: &str) -> Option<String> {
-    (draft.is_some()
-        && draft == opened
-        && draft != Some(committed)
-        && vela_core::app::dapp_permissions::origin_of(committed).is_some())
-    .then(|| committed.to_owned())
-}
 
 /// The Ethereum key backup, as a request for the SHARED signing sheet.
 ///
@@ -24540,236 +16283,6 @@ mod tests {
         );
     }
 
-    /// Issue 465: "Manage groups" is the start page's two sections and
-    /// nothing else — Favorites with its count, Recent dApps with no second
-    /// line, each with whether it is hidden — so there is no row a grip, a
-    /// trash or "New group" could hang off.
-    #[test]
-    fn manage_groups_lists_the_two_sections_and_nothing_else() {
-        let loc = crate::loc::Loc::from_env();
-        let strings = ExploreStrings::resolve(&loc);
-        let site = |origin: &str| vela_core::app::explore_sites::ExploreSite {
-            origin: origin.to_owned(),
-            url: format!("{origin}/"),
-            host: origin.trim_start_matches("https://").to_owned(),
-            name: origin.trim_start_matches("https://").to_owned(),
-            renamed: false,
-            added_ms: 1.0,
-        };
-        let view = vela_core::app::explore_sites::ExploreView {
-            favorites: vec![site("https://curve.fi"), site("https://app.uniswap.org")],
-            tabs: Vec::new(),
-            selected_tab: None,
-            favorites_hidden: false,
-            recent_hidden: true,
-            favorites_full: false,
-            tabs_full: false,
-            recent_tabs: Vec::new(),
-            resumable: Vec::new(),
-            ready: true,
-        };
-        let [favorites, recent] = explore_group_rows(&view, &strings, &loc);
-        assert_eq!(
-            favorites,
-            (
-                ExploreGroupRow::Favorites,
-                strings.favorites.clone(),
-                Some(crate::explore::site_count(&loc, 2)),
-                false,
-            )
-        );
-        assert_eq!(
-            recent,
-            (ExploreGroupRow::Recent, strings.recent.clone(), None, true),
-            "Recent has no \"System\" line, and its hide is the person's"
-        );
-    }
-
-    /// Spec 082 RJ18 (G51, T181): a may-have-been-sent ending on screen →
-    /// 钱包 → back to 探索: the ending is there. One that arrives while the
-    /// column is hidden is kept too; one the person closed is not.
-    #[test]
-    fn a_dapp_ending_survives_a_switch_of_section() {
-        // The ending on screen: the column is Signing, the landing is kept.
-        let landing = true;
-        let mut panel = PanelId::Signing;
-        let mut hidden = false;
-        // → 钱包.
-        if panel == PanelId::Signing {
-            hidden = true;
-        }
-        panel = panel_after_switch(Section::Wallet, hidden && landing);
-        assert_eq!(panel, PanelId::None, "no signing column over the wallet");
-        // The request ends while the column is away: its ending is kept.
-        assert!(keeps_ending(panel, hidden));
-        // → 探索: the ending is there again.
-        panel = panel_after_switch(Section::Explore, hidden && landing);
-        assert_eq!(panel, PanelId::Signing);
-        // Closed by the person (✕, Done): nothing comes back.
-        assert!(!keeps_ending(PanelId::None, false));
-        assert_eq!(panel_after_switch(Section::Explore, false), PanelId::None);
-    }
-
-    /// Spec 099 navigation (desktop): 探索 from another section, or again
-    /// while a page shows, lands on the start page with the dApp's tab kept;
-    /// a signing column that comes back with Explore (RJ18) brings its own
-    /// page — the tab whose request it holds, not merely the one last shown.
-    #[test]
-    fn explore_from_the_sidebar_lands_home_unless_a_signing_column_comes_back() {
-        use vela_core::app::browser_tabs::ExploreLanding;
-        let view = landing_strip();
-        let home = ExploreLanding::Home;
-        let page = |id: &str| ExploreLanding::Tab { id: id.to_owned() };
-        let land = |from, panel, signing_tab| {
-            explore_landing_from_sidebar(&view, from, panel, signing_tab, None, false).0
-        };
-        // From the wallet, and a re-click while a page shows: the start page.
-        assert_eq!(land(Section::Wallet, PanelId::None, None), home);
-        assert_eq!(land(Section::Explore, PanelId::None, None), home);
-        // A column for t2's request, hidden by 钱包, comes back with t2's page.
-        let back = panel_after_switch(Section::Explore, true);
-        assert_eq!(land(Section::Wallet, back, Some("t2")), page("t2"));
-        // A re-click with the column on screen keeps it, and its page.
-        assert_eq!(land(Section::Explore, back, Some("t1")), page("t1"));
-        // A column the person closed is no reason to leave the start page.
-        let closed = panel_after_switch(Section::Explore, false);
-        assert_eq!(land(Section::Wallet, closed, Some("t2")), home);
-        // The wallet's own request (no page asked), or a tab since closed.
-        assert_eq!(land(Section::Wallet, back, None), home);
-        assert_eq!(land(Section::Wallet, back, Some("gone")), home);
-    }
-
-    /// The strip the landing tests land in: two dApps, t1 selected.
-    fn landing_strip() -> vela_core::app::explore_sites::ExploreView {
-        use vela_core::app::explore_sites::{ExploreTab, ExploreView};
-        let tab = |id: &str, url: &str| ExploreTab {
-            id: id.to_owned(),
-            url: Some(url.to_owned()),
-            title: String::new(),
-            host: crate::diag::host_of(url),
-        };
-        ExploreView {
-            tabs: vec![
-                tab("t1", "https://app.uniswap.org/"),
-                tab("t2", "https://polymarket.com/"),
-            ],
-            selected_tab: Some("t1".to_owned()),
-            ready: true,
-            ..ExploreView::default()
-        }
-    }
-
-    /// Spec 099 navigation (desktop): a connect or an add-network waiting on
-    /// the person is never left behind a start page with nothing on screen.
-    /// The desktop asks both in the Connection column, which a switch of
-    /// section closes; 探索 brings back the page that asked AND that column
-    /// (the core's `waiting_tab`: a consent, then a signature, then an
-    /// add-network). A signature comes back in its own column when one is
-    /// open. A signing column RJ18 brings back still wins.
-    #[test]
-    fn explore_from_the_sidebar_brings_back_a_request_waiting_with_its_column() {
-        use vela_core::app::browser_tabs::ExploreLanding;
-        use vela_core::app::dapp_browser::{DbrConsentView, DbrSigningView, DbrView};
-        let view = landing_strip();
-        let page = |id: &str| ExploreLanding::Tab { id: id.to_owned() };
-        let consent = |tab: &str| DbrConsentView {
-            tab: tab.to_owned(),
-            origin: "https://polymarket.com".to_owned(),
-            methods: vec!["eth_requestAccounts".to_owned()],
-            address: None,
-            chain_id: 1,
-            lock: vela_core::app::dapp_permissions::OriginLock::Secure,
-            space_note: None,
-        };
-        let sheet = |tab: &str| DbrSigningView {
-            tab: tab.to_owned(),
-            id: "7".to_owned(),
-            space_note: None,
-        };
-        let asking = DbrView {
-            consent: Some(consent("t2")),
-            ..DbrView::default()
-        };
-        let adding = DbrView {
-            adding_network: Some(sheet("t2")),
-            ..DbrView::default()
-        };
-        let signing = DbrView {
-            signing: Some(sheet("t2")),
-            ..DbrView::default()
-        };
-        let land = |from, panel, dapp: &DbrView, signing_column| {
-            explore_landing_from_sidebar(&view, from, panel, None, Some(dapp), signing_column)
-        };
-        let none = panel_after_switch(Section::Explore, false);
-        for from in [Section::Wallet, Section::Explore] {
-            // A consent for t2 — from 钱包, or a re-click that closed its
-            // column: t2's page and the Connection column that asks it.
-            assert_eq!(
-                land(from, none, &asking, false),
-                (page("t2"), PanelId::Connection),
-                "{from:?}"
-            );
-            // An add-network for t2 (spec 100): the same column.
-            assert_eq!(
-                land(from, none, &adding, false),
-                (page("t2"), PanelId::Connection),
-                "{from:?}"
-            );
-            // A signature for t2 comes back in its own column…
-            assert_eq!(
-                land(from, none, &signing, true),
-                (page("t2"), PanelId::Signing),
-                "{from:?}"
-            );
-            // …and with none open, the page alone (the Connection column
-            // would not show it).
-            assert_eq!(
-                land(from, none, &signing, false),
-                (page("t2"), PanelId::None),
-                "{from:?}"
-            );
-        }
-        // The consent is asked first, whatever else waits.
-        let both = DbrView {
-            consent: Some(consent("t2")),
-            signing: Some(sheet("t1")),
-            ..DbrView::default()
-        };
-        assert_eq!(
-            land(Section::Wallet, none, &both, true),
-            (page("t2"), PanelId::Connection)
-        );
-        // Nothing waiting, or a request from a tab the strip no longer has:
-        // the start page, no column.
-        assert_eq!(
-            land(Section::Wallet, none, &DbrView::default(), true),
-            (ExploreLanding::Home, PanelId::None)
-        );
-        let gone = DbrView {
-            consent: Some(consent("gone")),
-            ..DbrView::default()
-        };
-        assert_eq!(
-            land(Section::Wallet, none, &gone, false),
-            (ExploreLanding::Home, PanelId::None)
-        );
-        // RJ18: a signing column that comes back keeps its own page and
-        // column, over a consent waiting elsewhere.
-        let back = panel_after_switch(Section::Explore, true);
-        assert_eq!(
-            explore_landing_from_sidebar(
-                &view,
-                Section::Wallet,
-                back,
-                Some("t1"),
-                Some(&asking),
-                true
-            ),
-            (page("t1"), PanelId::Signing)
-        );
-    }
-
     /// Issue 466: "Report this" parks the send under Settings → Feedback.
     /// The way back to the wallet is the way back to it — recipient, amount
     /// and the stop as they were — and any other switch closes it as a
@@ -24782,372 +16295,31 @@ mod tests {
             ParkedSend::Keep
         );
         // 钱包 from the sidebar (no column), or 完成 on the filed report.
-        let panel = panel_after_switch(Section::Wallet, false);
         assert_eq!(
-            parked_send_after(Section::Wallet, panel),
+            parked_send_after(Section::Wallet, PanelId::None),
             ParkedSend::Resume
         );
-        // Any other section: gone.
-        for destination in [Section::Contacts, Section::Explore] {
-            let panel = panel_after_switch(destination, false);
-            assert_eq!(
-                parked_send_after(destination, panel),
-                ParkedSend::Drop,
-                "{destination:?}"
-            );
-        }
         // Back on the wallet with another column opened over it — a receipt,
         // a receive: that column is what the person went for.
         assert_eq!(
             parked_send_after(Section::Wallet, PanelId::Receive),
             ParkedSend::Drop
         );
-        // A signing column RJ18 brings back with Explore does not bring the
-        // send with it.
+        // A signing column over the wallet does not bring the send with it.
         assert_eq!(
-            parked_send_after(Section::Explore, panel_after_switch(Section::Explore, true)),
+            parked_send_after(Section::Wallet, PanelId::Signing),
             ParkedSend::Drop
         );
     }
 
-    /// Spec 097 E: the Connection column speaks of a real connection or of
-    /// none — never the drawing's "app.uniswap.org · Connected" to somebody
-    /// signed in on the start page.
+    /// Spec 082 RJ17 (G68, DX9): a held close brings the submitting column
+    /// forward — the signing column's, else the Send screen.
     #[test]
-    fn the_connection_column_never_draws_the_mock_for_a_session() {
-        assert!(
-            connection_column_shown(false, false, false),
-            "the gallery's drawing"
-        );
-        assert!(connection_column_shown(true, true, false), "a site asking");
-        assert!(
-            connection_column_shown(true, false, true),
-            "the page on screen"
-        );
-        assert!(
-            !connection_column_shown(true, false, false),
-            "signed in, no page: nothing"
-        );
-    }
-
-    /// Spec 097 E (S3): the webview is a NATIVE view and paints over anything
-    /// gpui draws, so every centred dialog the root draws must take the page
-    /// off the screen while it is up. The Connection panel's "Disconnect this
-    /// site?" (`self.confirm`) was missing and was drawn UNDER the page — the
-    /// person could not answer it. Every dialog the root render builds is
-    /// either in `dialog_up` by the state that raises it, or named here as
-    /// never over the browser.
-    #[test]
-    fn every_dialog_the_root_draws_takes_the_page_off_the_screen() {
-        let source = include_str!("page.rs");
-        // The agent's own dialog is drawn from its module (spec 103).
-        let agent = include_str!("page/agent.rs");
-        // And the command palette from its own (N-D2).
-        let palette = include_str!("page/palette.rs");
-        // And the multisig layer from its own (AUDIT M1–M6).
-        let multisig = include_str!("page/multisig.rs");
-        let body_of = |name: &str| -> &str {
-            let signature = ["fn ", name, "("].concat();
-            let (file, start) = [source, agent, palette, multisig]
-                .into_iter()
-                .find_map(|file| file.find(&signature).map(|start| (file, start)))
-                .unwrap_or_else(|| unreachable!("fn {name}"));
-            let rest = &file[start..];
-            let end = rest.find("\n    }\n").unwrap_or(rest.len());
-            &rest[..end]
-        };
-        let up = body_of("dialog_up");
-        // Each dialog, by the state its own body reads to decide it is up.
-        let raised_by = [
-            ("confirm_dialog", "self.confirm"),
-            ("account_switcher_dialog", "self.account_switcher"),
-            ("identicon_viewer_dialog", "self.identicon_viewer"),
-            ("settings_dialog_overlay", "self.settings_dialog"),
-            ("network_remove_dialog", "self.network_remove"),
-            ("network_space_dialog", "self.space_prompt"),
-            ("import_result_dialog", "self.import_result"),
-            ("group_form_dialog", "self.group_form"),
-            ("pick_dialog", "self.pick"),
-            ("export_format_dialog", "self.export_scope"),
-            ("explore_form_dialog", "self.explore_form"),
-            ("explore_groups_dialog", "self.explore_groups"),
-            ("balance_detail_dialog", "self.balance_detail_open"),
-            ("unreachable_dialog", "self.unreachable_open"),
-            ("sign_out_dialog", ".sign_out"),
-            ("trusted_signer_prompt", "trusted_signer()"),
-            ("agent_approval_dialog", "self.agent_pending(cx)"),
-            ("palette_dialog", "self.palette"),
-            ("multisig_layer", "self.multisig_layer_up(cx)"),
-        ];
-        for (dialog, state) in raised_by {
-            assert!(
-                body_of(dialog).contains(state),
-                "{dialog} is raised by {state}"
-            );
-            assert!(
-                up.contains(state),
-                "{dialog} ({state}) takes the page off the screen"
-            );
-        }
-        // Drawn where the browser never is: the send flow's (a Wallet column),
-        // its scanner, the menus (those over the page are `menu_over_page`), toasts,
-        // and the Feedback page's picture viewer (`viewer_open`, listed too).
-        let elsewhere = [
-            "scan_overlay",
-            "receipt_toast",
-            "send_prompts",
-            "menu_overlay",
-            "feedback_viewer",
-            "feedback_toast",
-            // The agent's capsule (spec 103): 10–50 px from the window's top,
-            // over the browser's own 56 px toolbar, never over its page.
-            "agent_bar",
-        ];
-        let render = &source[source
-            .find("let scan = self.scan_overlay(")
-            .unwrap_or_else(|| unreachable!("the root's dialogs"))..];
-        let render = &render[..render.find("let mut root = div()").unwrap_or(0)];
-        for line in render.lines() {
-            let Some(call) = line.split("= self.").nth(1) else {
-                continue;
-            };
-            let name = call.split('(').next().unwrap_or_default();
-            assert!(
-                raised_by.iter().any(|(dialog, _)| *dialog == name) || elsewhere.contains(&name),
-                "{name}: a dialog the root draws must say whether it hides the page"
-            );
-        }
-        assert!(up.contains("self.feedback.viewer_open()"));
-    }
-
-    /// Spec 082 RJ17 (G68, DX9): a held close says 提交至网络… in the bar
-    /// when the browser is in front, and brings the submitting column
-    /// forward — the dApp's, else the Send screen.
-    #[test]
-    fn a_held_close_says_why_and_shows_what_it_waits_on() {
-        let explore = close_held_notice(Section::Explore, true, false);
-        assert_eq!(explore.bar_words, Some("send.txSubmitting"));
-        assert_eq!(explore.column, Some(HeldColumn::Signing));
-        let wallet = close_held_notice(Section::Wallet, false, true);
-        assert_eq!(wallet.bar_words, None, "no bar outside the browser");
-        assert_eq!(wallet.column, Some(HeldColumn::Send));
-        assert_eq!(
-            close_held_notice(Section::Settings, true, true).column,
-            Some(HeldColumn::Signing)
-        );
-        assert_eq!(
-            close_held_notice(Section::Contacts, false, false).column,
-            None
-        );
-        // The words are a corpus key the desktop already resolves.
-        let loc = Loc::from_env();
-        assert_ne!(loc.t(CLOSE_HELD_WORDS).as_ref(), CLOSE_HELD_WORDS);
-    }
-
-    /// Issues 334 and 310: in DC2 the pencil is built into the name's row,
-    /// and Delete follows the content — no spacer pins the foot to the
-    /// bottom of the column, and the foot carries no second Edit.
-    #[test]
-    fn contact_detail_edit_is_by_the_name_and_delete_follows_the_content() {
-        // The needles are assembled, so this test's own text never matches.
-        let source = include_str!("page.rs");
-        let start = source
-            .find(&["fn contact_", "detail_body("].concat())
-            .unwrap_or_else(|| unreachable!("contact_detail_body is gone"));
-        let rest = &source[start..];
-        let body = &rest[..rest.find("\n    }\n").unwrap_or(rest.len())];
-        let at = |needle: &str| {
-            body.find(needle)
-                .unwrap_or_else(|| unreachable!("{needle} is gone from DC2"))
-        };
-        let pencil = at(&["\"contact-", "edit\""].concat());
-        let name_row = at(&["let name_", "row = div()"].concat());
-        let footer = at(&["let ", "footer = div()"].concat());
-        assert!(pencil < name_row, "the pencil is built for the name's row");
-        assert!(body[name_row..footer].contains(".children(pencil)"));
-        assert!(
-            !body[footer..].contains(&["\"contact-", "edit\""].concat()),
-            "no second Edit at the foot"
-        );
-        assert!(
-            !body.contains(&[".flex_1()", ".min_h(px(0.)))"].concat()),
-            "no spacer between the content and Delete"
-        );
-    }
-
-    /// Issue #330 (Android and iOS stranded hidden groups): with Favorites and
-    /// Recent hidden, the Favorites heading — whose Edit opens Manage groups —
-    /// is still drawn on a page with anything on it. Hiding takes the grid
-    /// away, never the heading; the empty start page is the only way past it.
-    #[test]
-    fn a_hidden_favorites_keeps_the_way_to_manage_groups() {
-        // The needles are assembled, so this test's own text never matches.
-        let source = include_str!("page.rs");
-        let find = |needle: &str| {
-            source
-                .find(needle)
-                .unwrap_or_else(|| unreachable!("{needle} is gone"))
-        };
-        let empty = find(&["return column.child(self.", "explore_empty(theme, cx));"].concat());
-        let heading = find(&["let (title_half, ", "edit_half) = section_header_parts("].concat());
-        let edit = find(&["\"explore-favorites", "-edit\")"].concat());
-        let grid = find(&["if !(live_grid && explore_view.", "favorites_hidden) {"].concat());
-        assert!(empty < heading && heading < edit && edit < grid);
-        assert!(
-            !source[empty..edit].contains(&["favorites", "_hidden"].concat()),
-            "nothing hides the heading"
-        );
-        assert!(source[edit..edit + 200].contains(&["this.explore_", "groups = true;"].concat()));
-        assert!(source[grid..grid + 120].contains("column = column.child(grid);"));
-    }
-
-    /// Issue #329: a pinned page is named by the core's rule over the last
-    /// visit — the site's last good title, else its host — never by the page
-    /// before's title over a load still under way or an engine's error page.
-    #[test]
-    fn a_pin_is_named_by_the_core_rule() {
-        // The needles are assembled, so this test's own text never matches.
-        let source = include_str!("page.rs");
-        let start = source
-            .find(&["fn ", "pin_current_page("].concat())
-            .unwrap_or_else(|| unreachable!("pin_current_page is gone"));
-        let rest = &source[start..];
-        let body = &rest[..rest.find("\n    }\n").unwrap_or(rest.len())];
-        assert!(body.contains(&["pinned_title(&url, self.", "browser_visit.as_ref())"].concat()));
-        // The visit it reads is the core's, kept from the page's own report.
-        assert!(source.contains(&["page.browser_visit = ", "Some(visit.clone());"].concat()));
-        assert!(!source.contains(&["browser_", "title"].concat()));
-    }
-
-    /// Spec 082 G41: every way into the address bar takes the keyboard back
-    /// from WebKit — `edit_address` through `focus_address`, and a press in
-    /// the open bar before its caret moves. The bar's focus handle is focused
-    /// nowhere else.
-    #[test]
-    fn the_address_bar_takes_the_keyboard_back_from_the_page() {
-        // The needles are assembled, so this test's own text never matches.
-        let source = include_str!("page.rs");
-        let focus_bar = ["window.focus(&self.", "address_focus"].concat();
-        let ask_webkit = ["crate::webview::", "focus_parent();"].concat();
-        let body = |name: &str| {
-            let start = source
-                .find(&["fn ", name, "("].concat())
-                .unwrap_or_else(|| unreachable!("{name} is gone"));
-            let rest = &source[start..];
-            &rest[..rest.find("\n    }\n").unwrap_or(rest.len())]
-        };
-        assert!(body("edit_address").contains(&["self.focus_", "address(window, cx)"].concat()));
-        let focus = body("focus_address");
-        let asked = focus
-            .find(&ask_webkit)
-            .unwrap_or_else(|| unreachable!("focus_address no longer asks WebKit"));
-        let focused = focus
-            .find(&focus_bar)
-            .unwrap_or_else(|| unreachable!("focus_address no longer focuses the bar"));
-        assert!(asked < focused, "WebKit is asked before the bar is focused");
-        // The one other focus of the bar: its press, which asks first too.
-        let press = source
-            .find(&["let place_", "caret ="].concat())
-            .unwrap_or_else(|| unreachable!("the bar's press is gone"));
-        assert!(source[press..press + 600].contains(&ask_webkit));
-        assert_eq!(
-            source.matches(&focus_bar).count(),
-            1,
-            "a focus of the bar that skips WebKit"
-        );
-    }
-
-    /// Spec 083 FR-006: an open bar nobody typed in follows the page; typed
-    /// text, a closed bar and the engine's blank page do not move it.
-    #[cfg(not(target_os = "linux"))]
-    #[test]
-    fn an_untouched_address_bar_follows_the_page() {
-        let old = "https://pancakeswap.finance/";
-        let next = "https://example.com/";
-        assert_eq!(
-            address_follows(Some(old), Some(old), next).as_deref(),
-            Some(next)
-        );
-        assert_eq!(
-            address_follows(Some("exam"), Some(old), next),
-            None,
-            "typed"
-        );
-        assert_eq!(address_follows(None, None, next), None, "closed");
-        assert_eq!(address_follows(Some(old), Some(old), "about:blank"), None);
-        assert_eq!(
-            address_follows(Some(next), Some(next), next),
-            None,
-            "same page"
-        );
-    }
-
-    /// 083 W14: the connect names the account the site would get. The active
-    /// one is named by its name. Another (a switch landing) is named as the
-    /// switcher names it, and an address the wallet has no name for is its
-    /// address line alone, never the short address twice.
-    #[test]
-    fn consent_account_names_what_the_site_would_get() {
-        let active = Identity {
-            name: "Main".into(),
-            address: "0x14fB1f0000000000000000000000000000D1eA5c".to_owned(),
-        };
-        let row =
-            |index: usize, name: &str, address: &str| vela_core::app::session::SessionAccountRow {
-                index,
-                account: vela_core::app::Account {
-                    id: format!("cred{index}"),
-                    name: name.to_owned(),
-                    address: address.to_owned(),
-                    public_key_hex: "04aa".to_owned(),
-                    created_at_iso: String::new(),
-                    keys: Vec::new(),
-                    sign_in_key: None,
-                    signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
-                    signing_venue: vela_core::signing_venue::SigningVenue::InVela,
-                    identity: Default::default(),
-                },
-            };
-        let accounts = [
-            row(0, "Main", &active.address),
-            row(1, "Savings", "0xA9aE00000000000000000000000000000000002B"),
-        ];
-        let same = consent_account(
-            Some("0x14fb1f0000000000000000000000000000d1ea5c"),
-            &active,
-            &accounts,
-        );
-        assert_eq!(same.name, active.name, "compared ignoring case");
-        assert_eq!(same.address, active.address);
-        assert_eq!(consent_account(None, &active, &accounts).name, active.name);
-        let other = consent_account(
-            Some("0xa9ae00000000000000000000000000000000002b"),
-            &active,
-            &accounts,
-        );
-        assert_eq!(other.name.as_ref(), "Savings", "the switcher's name");
-        assert_eq!(other.address, "0xa9ae00000000000000000000000000000000002b");
-        let unknown = consent_account(
-            Some("0x5E1f000000000000000000000000000000000077"),
-            &active,
-            &accounts,
-        );
-        assert!(unknown.name.is_empty(), "the address line says it once");
-        assert_eq!(unknown.display().as_ref(), "0x5E1f00…000077");
-    }
-
-    /// **Linux has three destinations, as the web does** (owner call,
-    /// 2026-09-24): no in-app browser, so no Explore — not in the sidebar, and
-    /// not through a pinned or restored place. Everywhere else, four.
-    #[test]
-    fn explore_is_a_destination_only_where_there_is_a_browser() {
-        let linux = cfg!(target_os = "linux");
-        assert_eq!(Section::Explore.available(), !linux);
-        assert_eq!(Section::Explore.or_wallet() == Section::Wallet, linux);
-        for section in [Section::Wallet, Section::Contacts, Section::Settings] {
-            assert!(section.available());
-            assert_eq!(section.or_wallet(), section);
-        }
+    fn a_held_close_shows_what_it_waits_on() {
+        assert_eq!(close_held_column(true, false), Some(HeldColumn::Signing));
+        assert_eq!(close_held_column(false, true), Some(HeldColumn::Send));
+        assert_eq!(close_held_column(true, true), Some(HeldColumn::Signing));
+        assert_eq!(close_held_column(false, false), None);
     }
 
     /// **A key is captioned by where it lives, never "Trusted Signer"**
@@ -25248,83 +16420,6 @@ mod tests {
         assert!(request.params_json.contains(address));
     }
 
-    /// The save button is available exactly when the address is one.
-    ///
-    /// The core refuses a malformed address anyway; saying so before the press
-    /// is what keeps the button from looking available for something it will
-    /// not do.
-    #[test]
-    fn only_a_real_address_can_be_saved() {
-        assert!(super::is_evm_address(
-            "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
-        ));
-        assert!(super::is_evm_address(
-            "0X88cca0eedbf2c4426110bbfc998f048689266894"
-        ));
-        // One character short, one over, non-hex, no prefix, empty.
-        assert!(!super::is_evm_address(
-            "0x88cCA0EeDbF2C4426110bbFc998F04868926689"
-        ));
-        assert!(!super::is_evm_address(
-            "0x88cCA0EeDbF2C4426110bbFc998F0486892668944"
-        ));
-        assert!(!super::is_evm_address(
-            "0xZZcCA0EeDbF2C4426110bbFc998F048689266894"
-        ));
-        assert!(!super::is_evm_address(
-            "88cCA0EeDbF2C4426110bbFc998F048689266894"
-        ));
-        assert!(!super::is_evm_address(""));
-    }
-
-    /// FR-004 / data-model.md §Screen states: the gallery chip strip exposes
-    /// exactly the desktop state inventory, in canon order, each reachable in
-    /// one click from the gallery root. `dc2n` is deliberately absent — the
-    /// window minimum is 1280 wide, so the narrow overlay is unreachable on
-    /// native desktop (research.md D6).
-    #[test]
-    fn gallery_exposes_every_desktop_contacts_state() {
-        let codes: Vec<&str> = GalleryTab::ALL
-            .iter()
-            .filter_map(|(tab, _)| tab.contacts_state())
-            .collect();
-        assert_eq!(codes, crate::contacts::fixtures::DESKTOP_STATES);
-
-        // Chip labels are gallery chrome and stay untranslated (spec 018).
-        let labels: Vec<&str> = GalleryTab::ALL.iter().map(|(_, label)| *label).collect();
-        assert_eq!(
-            labels,
-            [
-                "D1",
-                "D1b",
-                "D2",
-                "D3",
-                "DC1",
-                "DC2",
-                "DC3",
-                "DC4",
-                "DC5",
-                "DC6",
-                "DST1",
-                "DST2",
-                "DST3",
-                "DST4",
-                "DST4b",
-                "DST6",
-                "DST7",
-                "DST8",
-                "DSR1",
-                "DSR3",
-                "DSR6",
-                "DSR7",
-                "DSR8",
-                "Components",
-                "Contacts",
-                "Identicons",
-            ]
-        );
-    }
-
     /// Spec 023's half of the same contract: one chip per settings mock, in
     /// the order `settings::fixtures::DESKTOP_STATES` declares.
     #[test]
@@ -25397,28 +16492,6 @@ mod tests {
     }
 }
 
-/// -32002, "a request is already open": the site may ask again. What a site
-/// hears when the column is busy with the wallet's OWN request, which the
-/// browser machine cannot see.
-fn busy_answer() -> SignResponsePayload {
-    SignResponsePayload::Err {
-        code: -32002,
-        kind: SignErrorKind::SubmitFailed,
-        message: Some("Another signing request is already open in Vela".to_owned()),
-    }
-}
-
-/// Is this a well-formed EVM address?
-///
-/// The core refuses a malformed one anyway; saying so before the press is what
-/// keeps the save button from looking available for something it will not do.
-fn is_evm_address(value: &str) -> bool {
-    value
-        .strip_prefix("0x")
-        .or_else(|| value.strip_prefix("0X"))
-        .is_some_and(|body| body.len() == 40 && body.bytes().all(|b| b.is_ascii_hexdigit()))
-}
-
 /// The machines whose news moves money on screen, observed (078 W-01, W-02)
 /// — the web's `confirmed: () => balance.refresh(true)` on the tracker, its
 /// feed's refresh on a genuinely new incoming record, and the deposit
@@ -25451,33 +16524,6 @@ struct SigningTech {
     party: Option<(SharedString, SharedString, Option<String>)>,
     /// (label, value, raw) — a raw value is drawn in the muted colour.
     rows: Vec<(SharedString, SharedString, bool)>,
-}
-
-/// What a pick list is choosing, and for whom.
-#[derive(Clone)]
-enum PickSubject {
-    /// 添加成员: which contacts this group holds.
-    Members { group_id: String },
-    /// 移入分组: which groups hold this contact.
-    Groups { address: String },
-}
-
-/// One row of a pick list. `seed` is the address behind a contact's
-/// identicon; a group has none and wears the users tile.
-struct PickRow {
-    id: String,
-    name: SharedString,
-    detail: SharedString,
-    seed: Option<String>,
-}
-
-/// The tick list's draft: the ids ticked NOW, which the core hears only on
-/// Save — a dismissed list changes nothing, as the web's.
-#[derive(Clone)]
-struct PickDialog {
-    subject: PickSubject,
-    checked: Vec<String>,
-    query: String,
 }
 
 /// The AI agent's opinion card (P2.3, the web's `AgentAdviceCard`): its own
@@ -25564,48 +16610,6 @@ fn read_as(index: usize, item: &signing_fixtures::Block, block: Div) -> gpui::St
         .role(gpui::Role::Group)
         .aria_label(signing_components::block_words(item))
         .child(block)
-}
-
-/// The longest note a contact may carry — the core's
-/// (`intents::NOTE_MAX_CHARS`), which refuses a longer one.
-const NOTE_MAX_CHARS: usize = 280;
-
-/// A typed note as it is saved (the web's `cleanNote`): lines and tabs kept,
-/// the control and bidirectional characters the core refuses left out,
-/// trimmed.
-fn clean_note(note: &str) -> String {
-    note.chars()
-        .filter(|c| {
-            *c == '\n'
-                || *c == '\t'
-                || !(c.is_control()
-                    || matches!(
-                        *c,
-                        '\u{061c}'
-                            | '\u{200e}'
-                            | '\u{200f}'
-                            | '\u{202a}'..='\u{202e}'
-                            | '\u{2066}'..='\u{2069}'
-                    ))
-        })
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
-
-/// The add/edit contact sheet's draft.
-#[derive(Clone, Default)]
-struct ContactForm {
-    /// `true` when the address is fixed — an edit, not an add.
-    editing: bool,
-    address: String,
-    name: String,
-    /// The row is the core's history suggestion (`ContactSource::Auto`):
-    /// saving is what makes it a contact, and the title says so.
-    unsaved: bool,
-    /// Round 3: the note as typed, `""` for none — saved through the
-    /// intents as the web saves it (`cleanNote`: lines kept, trimmed).
-    note: String,
 }
 
 /// One allowance card that is a control on the live sheet: what each of its

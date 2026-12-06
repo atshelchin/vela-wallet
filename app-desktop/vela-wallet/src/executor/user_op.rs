@@ -62,10 +62,6 @@ pub enum Reviewed<'a> {
     /// hashed only if it is exactly those calls, then at most the quoted fee
     /// leg (`signed_review::dapp_safe_op_hash`).
     Dapp(&'a DappReview),
-    /// An operation the wallet builds from a review of its own elsewhere —
-    /// a multisig member's execution, which the multisig review's door
-    /// already held (`signable_safe_op_hash`).
-    Own,
 }
 use vela_core::signing_venue::{KeyRoute, VenueBlock};
 use vela_core::user_op::{
@@ -75,8 +71,8 @@ use vela_core::user_op::{
     build_dummy_signature, build_in_band_fee_leg, build_init_code_for_keys,
     build_multi_send_execute_call_data, build_user_op_signature, compute_safe_message_hash,
     eip1271_envelope_signature, encode_erc20_transfer, extract_client_data_fields,
-    inner_calls_gas_floor, is_plain_transfer_call, parse_hex_quantity, signable_safe_op_hash,
-    signer_address_for, stamp_validity, user_op_hash,
+    inner_calls_gas_floor, is_plain_transfer_call, parse_hex_quantity, signer_address_for,
+    stamp_validity, user_op_hash,
 };
 use vela_core::webauthn::{der_signature_to_raw_low_s, validate_client_data};
 
@@ -1301,11 +1297,10 @@ fn signed_operation(
 }
 
 /// The hash the passkey is asked to sign: the reviewed transfer's
-/// (`reviewed_safe_op_hash`), a site's reviewed request's (R22,
-/// `dapp_safe_op_hash`), else the core's signable hash — all refuse an
-/// operation that never expires (§35), so a path that forgot the stamp asks
-/// for no signature at all; and the first two refuse an operation that is
-/// not what the person confirmed, before any prompt.
+/// (`reviewed_safe_op_hash`) or a reviewed request's (R22,
+/// `dapp_safe_op_hash`) — both refuse an operation that never expires
+/// (§35), so a path that forgot the stamp asks for no signature at all, and
+/// one that is not what the person confirmed, before any prompt.
 fn hash_to_sign(
     op: &UserOperation,
     chain_id: u32,
@@ -1322,9 +1317,6 @@ fn hash_to_sign(
         }
         Reviewed::Dapp(review) => {
             dapp_safe_op_hash(op, u64::from(chain_id), review).map_err(not_reviewed)
-        }
-        Reviewed::Own => {
-            signable_safe_op_hash(op, u64::from(chain_id)).map_err(|e| other(e.to_string()))
         }
     }
 }
@@ -1890,6 +1882,32 @@ mod tests {
         }
     }
 
+    /// `unsigned_op` carrying one call, and the review a sheet froze for it
+    /// — an operation `hash_to_sign` agrees to sign once it is stamped.
+    fn reviewed_op() -> (UserOperation, vela_core::signed_review::DappReview) {
+        use vela_core::signed_review::{DappReview, ReviewedCall};
+        const TO: &str = "0x031d7D57c99CAF891e1C250554691Fd12D84772b";
+        let call = MultiSendCall {
+            to: TO.to_owned(),
+            value_hex: "0x0".to_owned(),
+            data: vec![],
+        };
+        let mut op = unsigned_op();
+        op.call_data =
+            build_multi_send_execute_call_data(&[call]).unwrap_or_else(|e| unreachable!("{e}"));
+        let review = DappReview::Calls {
+            chain_id: 100,
+            account: op.sender.clone(),
+            calls: vec![ReviewedCall {
+                to: TO.to_owned(),
+                value: "0".to_owned(),
+                data: "0x".to_owned(),
+            }],
+            fee: None,
+        };
+        (op, review)
+    }
+
     /// What a platform passkey answers when asked to sign `challenge`, as
     /// `credential` with `signing` — a user-verified `webauthn.get`.
     fn passkey_assertion(
@@ -1936,7 +1954,7 @@ mod tests {
             wallet_key(&signing_key(9), &[0x99]),
             wallet_key(&signing, &credential),
         ];
-        let op = unsigned_op();
+        let (op, review) = reviewed_op();
         let asked_over = std::cell::RefCell::new(Vec::<Vec<u8>>::new());
         let mut touch = |challenge: &[u8]| {
             asked_over.borrow_mut().push(challenge.to_vec());
@@ -1950,7 +1968,7 @@ mod tests {
                 &[],
                 &keys,
                 &mut Signer::Passkey(&mut touch),
-                Reviewed::Own,
+                Reviewed::Dapp(&review),
                 &quiet,
                 &always_asked,
                 now_ms,
@@ -2061,8 +2079,9 @@ mod tests {
         let signing = signing_key(7);
         let credential = [0x11_u8, 0x22, 0x33];
         let keys = vec![wallet_key(&signing, &credential)];
-        let unstamped = unsigned_op();
-        let Err(SubmitFailure::Other(why)) = hash_to_sign(&unstamped, 100, Reviewed::Own) else {
+        let (unstamped, review) = reviewed_op();
+        let Err(SubmitFailure::Other(why)) = hash_to_sign(&unstamped, 100, Reviewed::Dapp(&review))
+        else {
             unreachable!("an operation that never expires was hashed to sign");
         };
         assert!(why.contains("never expires"), "{why}");
@@ -2076,7 +2095,7 @@ mod tests {
         // Stamped, both go.
         let mut stamped = unstamped;
         stamp_validity(&mut stamped, NOW_MS);
-        assert!(hash_to_sign(&stamped, 100, Reviewed::Own).is_ok());
+        assert!(hash_to_sign(&stamped, 100, Reviewed::Dapp(&review)).is_ok());
         assert!(envelope(&stamped, &assertion, &keys).is_ok());
     }
 
@@ -2843,8 +2862,8 @@ mod tests {
             value_hex: "0x1".to_owned(),
             data: vec![],
         }];
-        let digest =
-            hash_to_sign(&op, 100, Reviewed::Own).unwrap_or_else(|e| unreachable!("{e:?}"));
+        let digest = vela_core::user_op::signable_safe_op_hash(&op, 100)
+            .unwrap_or_else(|e| unreachable!("{e}"));
         let (channel, _changed) = Channel::new();
         let ask = Ask::own(None);
         let signed_over = digest.clone();

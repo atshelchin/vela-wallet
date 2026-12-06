@@ -4,15 +4,14 @@
 //!
 //! The main menu is not decoration on macOS: with a nil `NSApp.mainMenu` the
 //! menu-bar/titlebar reveal on a fullscreen Space never engages on secondary
-//! displays (README, "Known gpui quirks"), and without an Edit menu ⌘C/⌘V/⌘X/
-//! ⌘A/⌘Z never reach a web page's field in the in-app browser — WKWebView's
-//! editing commands arrive as the Edit menu's actions through the responder
-//! chain, not as keystrokes.
+//! displays (README, "Known gpui quirks"), and the Edit menu is where a Mac
+//! app's ⌘C/⌘V/⌘X/⌘A/⌘Z live — a paste no field takes reaches the page
+//! through it (`paste_onto_page`).
 //!
 //! How each Edit item gets where it must:
 //! - Cut / Copy / Paste / Select All are gpui "OS actions": their menu items
-//!   send `cut:` `copy:` `paste:` `selectAll:` to the first responder, which is
-//!   the web view when a page's field has the keyboard. The wallet's own wells
+//!   send `cut:` `copy:` `paste:` `selectAll:` to the first responder. The
+//!   wallet's own wells
 //!   take the same chords as keystrokes first (`ui::editor`), so the menu is
 //!   only consulted when no well wants the key.
 //! - Undo / Redo: gpui routes these to its own handler, never the responder
@@ -44,8 +43,6 @@ actions!(
         Minimize,
         CloseWindow,
         GoWallet,
-        GoContacts,
-        GoExplore,
         GoSettings,
         NewSend,
         Receive,
@@ -98,7 +95,7 @@ impl CommandEntry {
 }
 
 /// Every command, in the palette's order.
-pub const COMMANDS: [CommandEntry; 10] = {
+pub const COMMANDS: [CommandEntry; 8] = {
     use crate::wallet::page::Section;
     const fn entry(
         command: Command,
@@ -140,25 +137,11 @@ pub const COMMANDS: [CommandEntry; 10] = {
             "Ctrl+1",
         ),
         entry(
-            Command::Section(Section::Contacts),
+            Command::Section(Section::Settings),
             "cmd-2",
             "ctrl-2",
             "⌘2",
             "Ctrl+2",
-        ),
-        entry(
-            Command::Section(Section::Explore),
-            "cmd-3",
-            "ctrl-3",
-            "⌘3",
-            "Ctrl+3",
-        ),
-        entry(
-            Command::Section(Section::Settings),
-            "cmd-4",
-            "ctrl-4",
-            "⌘4",
-            "Ctrl+4",
         ),
         entry(Command::Find, "cmd-f", "ctrl-f", "⌘F", "Ctrl+F"),
         entry(Command::Palette, "cmd-k", "ctrl-k", "⌘K", "Ctrl+K"),
@@ -172,8 +155,6 @@ fn binding(entry: &CommandEntry, mac: bool) -> Option<KeyBinding> {
     let keys = if mac { entry.mac } else { entry.other }?;
     Some(match entry.command {
         Command::Section(Section::Wallet) => KeyBinding::new(keys, GoWallet, None),
-        Command::Section(Section::Contacts) => KeyBinding::new(keys, GoContacts, None),
-        Command::Section(Section::Explore) => KeyBinding::new(keys, GoExplore, None),
         Command::Section(Section::Settings) => KeyBinding::new(keys, GoSettings, None),
         Command::Send => KeyBinding::new(keys, NewSend, None),
         Command::Receive => KeyBinding::new(keys, Receive, None),
@@ -248,14 +229,7 @@ fn paste_onto_page(cx: &mut App) {
     let Some(page) = crate::agent::page(cx) else {
         return;
     };
-    let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
-        return;
-    };
-    window
-        .update(cx, |_, window, cx| {
-            let _ = page.update(cx, |page, cx| page.take_inbound(&text, window, cx));
-        })
-        .ok();
+    let _ = page.update(cx, |page, cx| page.take_inbound(&text, cx));
 }
 
 /// A key context nothing in the window sets: bindings under it label menu
@@ -315,16 +289,13 @@ pub fn menus(loc: &Loc) -> Vec<Menu> {
             MenuItem::os_action(t("copy"), Copy, OsAction::Copy),
             MenuItem::os_action(t("paste"), Paste, OsAction::Paste),
             MenuItem::os_action(t("selectAll"), SelectAll, OsAction::SelectAll),
-            // ⌘F, where every Mac app keeps Find: the section's search (the
-            // palette where it has none).
+            // ⌘F, where every Mac app keeps Find: the command palette.
             MenuItem::separator(),
             MenuItem::action(t("find"), Find),
         ]),
-        // The sections, ⌘1–⌘4, as the sidebar orders them.
+        // The sections, ⌘1–⌘2, as the sidebar orders them.
         Menu::new(t("view")).items(vec![
             MenuItem::action(loc.t("componentsUi.mainNav.wallet"), GoWallet),
-            MenuItem::action(loc.t("componentsUi.mainNav.contacts"), GoContacts),
-            MenuItem::action(loc.t("componentsUi.mainNav.explore"), GoExplore),
             MenuItem::action(loc.t("componentsUi.mainNav.settings"), GoSettings),
             MenuItem::separator(),
             MenuItem::action(t("fullScreen"), ToggleFullScreen),
@@ -414,8 +385,6 @@ pub fn register(cx: &mut App) {
     {
         use crate::wallet::page::Section;
         cx.on_action(|_: &GoWallet, cx| on_page(Command::Section(Section::Wallet), cx));
-        cx.on_action(|_: &GoContacts, cx| on_page(Command::Section(Section::Contacts), cx));
-        cx.on_action(|_: &GoExplore, cx| on_page(Command::Section(Section::Explore), cx));
         cx.on_action(|_: &GoSettings, cx| on_page(Command::Section(Section::Settings), cx));
         cx.on_action(|_: &OpenSettings, cx| on_page(Command::Section(Section::Settings), cx));
     }
@@ -650,7 +619,7 @@ mod tests {
             let spelled: Vec<String> = keys.iter().map(|k| k.join(" ")).collect();
             // gpui spells ⌘ `cmd` on macOS and `super` elsewhere.
             let modifiers: &[&str] = if mac { &["cmd", "super"] } else { &["ctrl"] };
-            for digit in 1..=4 {
+            for digit in 1..=2 {
                 assert!(
                     spelled
                         .iter()
@@ -660,8 +629,8 @@ mod tests {
                 );
             }
         }
-        assert_eq!(wallet_key_bindings(true).len(), 10);
-        assert_eq!(wallet_key_bindings(false).len(), 11, "F5 too");
+        assert_eq!(wallet_key_bindings(true).len(), 8);
+        assert_eq!(wallet_key_bindings(false).len(), 9, "F5 too");
         // Every command but the palette-only Scan has both spellings.
         for entry in COMMANDS {
             assert_eq!(entry.mac.is_some(), entry.command != Command::Scan);

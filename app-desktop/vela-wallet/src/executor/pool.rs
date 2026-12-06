@@ -77,10 +77,6 @@ enum Request {
         kind: RpcKind,
         method: String,
         params: Value,
-        /// r17-1 / r17-10: the person's own ask (their Try again, their
-        /// press) — the core's `CallRequested::person`: always sent, a full
-        /// sweep, its chain's cooldowns lifted.
-        person: bool,
         /// R22: a read a signing verdict stands on — the core's
         /// `CallRequested::corroborate`: answered by two independent
         /// endpoints, never hedged, and the caller handed both bodies.
@@ -222,13 +218,6 @@ pub fn call(chain_id: u32, method: &str, params: Value) -> Result<Value, PoolErr
     dispatch(chain_id, RpcKind::Rpc, method, params)
 }
 
-/// [`call`], on the person's own word (their Try again, their press —
-/// `MultisigOperation::Rpc::person`): the core's pool always puts it on the
-/// wire, lifting its chain's cooldowns (r17-1 / r17-10). **Blocks.**
-pub fn person_call(chain_id: u32, method: &str, params: Value) -> Result<Value, PoolError> {
-    route_as(chain_id, RpcKind::Rpc, method, params, true).answer
-}
-
 /// The same, against the chain's bundler rather than its RPC.
 #[allow(dead_code, reason = "the money path's entry point, wired by spec 032")]
 pub fn bundler_call(chain_id: u32, method: &str, params: Value) -> Result<Value, PoolError> {
@@ -257,15 +246,7 @@ pub fn bundler_call_until(
     budget: Duration,
     stop: &dyn Fn() -> bool,
 ) -> Result<Value, PoolError> {
-    route_within(
-        chain_id,
-        RpcKind::Bundler,
-        method,
-        params,
-        budget,
-        stop,
-        false,
-    )
+    route_within(chain_id, RpcKind::Bundler, method, params, budget, stop)
 }
 
 /// [`call`], waiting at most `budget` — for a best-effort read that must not
@@ -276,33 +257,7 @@ pub fn call_within(
     params: Value,
     budget: Duration,
 ) -> Result<Value, PoolError> {
-    route_within(
-        chain_id,
-        RpcKind::Rpc,
-        method,
-        params,
-        budget,
-        &|| false,
-        false,
-    )
-}
-
-/// [`call_within`] on the person's own word ([`person_call`]).
-pub fn person_call_within(
-    chain_id: u32,
-    method: &str,
-    params: Value,
-    budget: Duration,
-) -> Result<Value, PoolError> {
-    route_within(
-        chain_id,
-        RpcKind::Rpc,
-        method,
-        params,
-        budget,
-        &|| false,
-        true,
-    )
+    route_within(chain_id, RpcKind::Rpc, method, params, budget, &|| false)
 }
 
 /// [`bundler_call`], waiting at most `budget` for the answer (spec 079) —
@@ -313,15 +268,9 @@ pub fn bundler_call_within(
     params: Value,
     budget: Duration,
 ) -> Result<Value, PoolError> {
-    route_within(
-        chain_id,
-        RpcKind::Bundler,
-        method,
-        params,
-        budget,
-        &|| false,
-        false,
-    )
+    route_within(chain_id, RpcKind::Bundler, method, params, budget, &|| {
+        false
+    })
 }
 
 fn route_within(
@@ -331,33 +280,13 @@ fn route_within(
     params: Value,
     budget: Duration,
     stop: &dyn Fn() -> bool,
-    person: bool,
 ) -> Result<Value, PoolError> {
-    ask_within(
-        chain_id,
-        kind,
-        method,
-        params,
-        Some(budget),
-        stop,
-        Ask {
-            person,
-            corroborate: false,
-        },
-    )
-    .answer
-}
-
-/// How a routed call is asked: on the person's own word (r17-1 / r17-10),
-/// and whether it is corroborated (R22).
-#[derive(Clone, Copy, Debug, Default)]
-struct Ask {
-    person: bool,
-    corroborate: bool,
+    ask_within(chain_id, kind, method, params, Some(budget), stop, false).answer
 }
 
 /// One routed call, waited for at most `budget` (`None`: until the core
-/// concludes), and given up the moment `stop` says so.
+/// concludes), and given up the moment `stop` says so; `corroborate`: asked
+/// of two independent endpoints (R22).
 fn ask_within(
     chain_id: u32,
     kind: RpcKind,
@@ -365,7 +294,7 @@ fn ask_within(
     params: Value,
     budget: Option<Duration>,
     stop: &dyn Fn() -> bool,
-    ask: Ask,
+    corroborate: bool,
 ) -> Routed {
     /// How often a waiting caller looks at `stop`.
     const GLANCE: Duration = Duration::from_millis(200);
@@ -383,8 +312,7 @@ fn ask_within(
                 kind,
                 method: method.to_owned(),
                 params,
-                person: ask.person,
-                corroborate: ask.corroborate,
+                corroborate,
                 reply,
             }))
             .is_err()
@@ -421,16 +349,9 @@ fn ask_within(
 /// endpoints (the core's corroborated read: each endpoint says which chain
 /// it serves first, and nobody hedges it), as the ONE envelope the core
 /// reads (`{result | error | unreachable, witness?, ownNode?}`,
-/// [`Routed::envelope`]). `budget`: past it, nobody answered. `person`: the
-/// person's own ask ([`person_call`]). **Blocks.**
-pub fn corroborated(
-    chain_id: u32,
-    method: &str,
-    params: Value,
-    budget: Option<Duration>,
-    person: bool,
-) -> Value {
-    corroborated_routed(chain_id, method, params, budget, person).envelope()
+/// [`Routed::envelope`]). `budget`: past it, nobody answered. **Blocks.**
+pub fn corroborated(chain_id: u32, method: &str, params: Value, budget: Option<Duration>) -> Value {
+    corroborated_routed(chain_id, method, params, budget).envelope()
 }
 
 /// [`corroborated`], as the pool answered it — both bodies, before they are
@@ -440,7 +361,6 @@ pub fn corroborated_routed(
     method: &str,
     params: Value,
     budget: Option<Duration>,
-    person: bool,
 ) -> Routed {
     ask_within(
         chain_id,
@@ -449,10 +369,7 @@ pub fn corroborated_routed(
         params,
         budget,
         &|| false,
-        Ask {
-            person,
-            corroborate: true,
-        },
+        true,
     )
 }
 
@@ -635,21 +552,6 @@ pub fn take_out_of_reach_change() -> Option<PoolLoss> {
         .take()
 }
 
-/// The chains out of reach now (`RpcPoolView.out_of_reach_chains`, as last
-/// noted by the pool thread) — without taking the change the balance
-/// machine waits for, and without asking the pool thread: cheap enough for
-/// a frame. Multisig Settings re-checks a network it could not check once
-/// that network leaves this set.
-#[must_use]
-pub fn out_of_reach_now() -> Vec<u32> {
-    OUT_OF_REACH
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .said
-        .chain_ids
-        .clone()
-}
-
 /// The chains whose whole RPC pool failed on the last attempt (`RpcPoolView.
 /// failed_chains`; spec 079 US4) — the rate-limited ones among them too, which
 /// a caller subtracts with [`rate_limited_chains`]. Cleared by the next usable
@@ -803,22 +705,7 @@ pub fn with_fault<T>(chains: Option<&[u32]>, work: impl FnOnce() -> T) -> T {
 }
 
 fn route(chain_id: u32, kind: RpcKind, method: &str, params: Value) -> Routed {
-    route_as(chain_id, kind, method, params, false)
-}
-
-fn route_as(chain_id: u32, kind: RpcKind, method: &str, params: Value, person: bool) -> Routed {
-    ask_within(
-        chain_id,
-        kind,
-        method,
-        params,
-        None,
-        &|| false,
-        Ask {
-            person,
-            corroborate: false,
-        },
-    )
+    ask_within(chain_id, kind, method, params, None, &|| false, false)
 }
 
 // ---------------------------------------------------------------------------
@@ -1081,7 +968,6 @@ fn run(rx: &std::sync::mpsc::Receiver<Message>, workers: &Sender<Message>) {
                 kind,
                 method,
                 params,
-                person,
                 corroborate,
                 reply,
             } => {
@@ -1109,7 +995,9 @@ fn run(rx: &std::sync::mpsc::Receiver<Message>, workers: &Sender<Message>) {
                     kind,
                     method,
                     now_ms: now_ms(),
-                    person,
+                    // Nothing here is a person's own ask past the cooldowns:
+                    // that was the multisig screens' Try again.
+                    person: false,
                     corroborate,
                 });
                 drain(&mut host, pending, &mut inflight, &mut queries, workers);
@@ -1684,15 +1572,6 @@ static HEALTH: Mutex<NetHealth> = Mutex::new(NetHealth {
     last_reach_ms: None,
     run_started_ms: None,
 });
-/// Bumped on every "came back" edge. The browser reads it on its poll and
-/// retries a failed page (and the balances are invalidated right here), so no
-/// callback crosses from this thread into the window's.
-static CAME_BACK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// How many times the network has come back since launch.
-pub fn came_back_count() -> u64 {
-    CAME_BACK.load(std::sync::atomic::Ordering::SeqCst)
-}
 
 /// What one routed chain read says about the network (the rule in
 /// `net_health`'s module note): any answer reached a server; every endpoint
@@ -1766,7 +1645,6 @@ fn note_conclusion(call: &InFlight, verdict: &RpcCallVerdict) {
         }
         Some(NetEdge::CameBack) => {
             vlog!("net", "came back");
-            CAME_BACK.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             // RE3: a balance read on the way back, not at the next 10 min
             // pass — one that joins a read already out (G53: every "came
             // back" used to start a second round beside the first).
@@ -3876,7 +3754,7 @@ pub(crate) mod tests {
             let second = format!("http://127.0.0.1:{}", fake_rpc(CHAIN, Duration::ZERO));
             seed_two(CHAIN, &first, &second);
 
-            let routed = corroborated_routed(CHAIN, "eth_call", json!([]), None, false);
+            let routed = corroborated_routed(CHAIN, "eth_call", json!([]), None);
             assert_eq!(result_of(&routed.answer), Some(json!("0x1")), "{routed:?}");
             assert_eq!(
                 routed.witness.as_ref().and_then(|w| w.get("result")),
@@ -3909,7 +3787,7 @@ pub(crate) mod tests {
             let other = format!("http://127.0.0.1:{}", fake_rpc(CHAIN + 1, Duration::ZERO));
             seed_two(CHAIN, &first, &other);
 
-            let envelope = corroborated(CHAIN, "eth_call", json!([]), None, false);
+            let envelope = corroborated(CHAIN, "eth_call", json!([]), None);
             assert_eq!(envelope, json!({"result": "0x1"}));
             assert_eq!(settle(Duration::from_secs(2)), 0, "a read was left open");
         });
@@ -3927,7 +3805,7 @@ pub(crate) mod tests {
             let only = format!("http://127.0.0.1:{}", fake_rpc(CHAIN, Duration::ZERO));
             seed_one(CHAIN, &only);
 
-            let routed = corroborated_routed(CHAIN, "eth_call", json!([]), None, false);
+            let routed = corroborated_routed(CHAIN, "eth_call", json!([]), None);
             assert!(routed.sole_provider, "{routed:?}");
             assert_eq!(
                 routed.envelope(),

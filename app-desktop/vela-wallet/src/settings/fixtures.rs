@@ -539,34 +539,6 @@ pub fn stopped_wizard(stop: WizardStopPin) -> vela_core::app::network_admin::Net
     view
 }
 
-/// The sheet a page opens with `wallet_addEthereumChain`, on the same
-/// refused chain.
-#[must_use]
-pub fn refused_dapp_add(
-    blocker: vela_core::app::network_admin::NetBlocker,
-) -> vela_core::app::network_admin::NetDappAddView {
-    use vela_core::app::network_admin::{NetDappAddPhase, NetDappAddView};
-    NetDappAddView {
-        tab: "fixture".to_owned(),
-        id: "fixture".to_owned(),
-        origin: "https://app.example".to_owned(),
-        host: "app.example".to_owned(),
-        chain_id: REFUSED_CHAIN_ID,
-        name: "Example L2".to_owned(),
-        native_symbol: "ETH".to_owned(),
-        rpc_host: Some("rpc.example-l2.org".to_owned()),
-        explorer_host: Some("explorer.example-l2.org".to_owned()),
-        from_site: true,
-        rpc_from_site: false,
-        can_add_unverified: false,
-        phase: NetDappAddPhase::NotCompatible,
-        reported_chain_id: None,
-        compat: Some(refused_compat(REFUSED_CHAIN_ID, blocker)),
-        can_add: false,
-        vela_network: false,
-    }
-}
-
 // -- endpoints ----------------------------------------------------------------
 
 pub struct EndpointFixture {

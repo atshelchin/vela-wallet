@@ -105,8 +105,8 @@
 			       C617.1 — the wallet's own files in its container
 			         (wallet.json, the logo cache, temporary files);
 			       3B52.1 — a file the person picked in an open panel (a
-			         contacts or batch-import file, a QR image, a feedback
-			         screenshot): files the user specifically granted. -->
+			         batch-import file, a QR image, a feedback screenshot):
+			         files the user specifically granted. -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>

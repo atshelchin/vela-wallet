@@ -90,9 +90,8 @@ impl Machine for PaymentRequest {
     const LABEL: &'static str = "payment_request";
 
     fn boot_event(cx: &App) -> Event {
-        // Paid to whose wallet is shown: the multisig shown, else the
-        // session's account (AUDIT M1).
-        let address = crate::multisig::shown::address(cx);
+        // Paid to the session's account.
+        let address = crate::session::view(cx).address;
         Event::Start {
             account: address.clone(),
             recipient: address,

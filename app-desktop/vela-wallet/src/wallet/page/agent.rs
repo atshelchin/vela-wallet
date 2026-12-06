@@ -39,8 +39,6 @@ impl WalletPage {
     pub(crate) fn agent_page_name(&self) -> &'static str {
         match self.section {
             Section::Wallet => "wallet",
-            Section::Contacts => "contacts",
-            Section::Explore => "explore",
             Section::Settings => "settings",
         }
     }
@@ -50,7 +48,7 @@ impl WalletPage {
         self.send_host.clone()
     }
 
-    /// The dApp signing request on its sheet, as the core's view has it.
+    /// The signing request on its sheet, as the core's view has it.
     pub(crate) fn agent_signing(&self, cx: &App) -> Option<serde_json::Value> {
         #[cfg(not(target_os = "linux"))]
         {
@@ -58,7 +56,7 @@ impl WalletPage {
             let request = host.read(cx).view.request.clone()?;
             serde_json::to_value(request).ok()
         }
-        // No in-app browser on Linux: no dApp asks to sign here.
+        // No signing column on Linux.
         #[cfg(target_os = "linux")]
         {
             let _ = cx;
@@ -95,24 +93,8 @@ impl WalletPage {
         }
         match screen {
             Screen::Home => self.section = Section::Wallet,
-            Screen::Contacts => {
-                self.section = Section::Contacts;
-                self.group = None;
-            }
-            Screen::Contact { address } => {
-                self.section = Section::Contacts;
-                if !self.open_contact_by_address(address, cx) {
-                    return Some("no contact has that address".to_owned());
-                }
-            }
-            Screen::Group { id } => {
-                self.section = Section::Contacts;
-                let groups = self.group_models(cx);
-                let Some(index) = groups.iter().position(|(gid, _, _)| gid.as_ref() == id) else {
-                    return Some("no group has that id".to_owned());
-                };
-                self.group = Some(index);
-                self.menu = None;
+            Screen::Contacts | Screen::Contact { .. } | Screen::Group { .. } => {
+                return Some("this desktop wallet has no address book".to_owned());
             }
             Screen::Settings { page } => {
                 self.section = Section::Settings;
@@ -155,211 +137,9 @@ impl WalletPage {
                     self.push_step(FlowStep::ReceiveQr);
                 }
             }
-            // Spec 107: Explore, at its tab in front.
-            Screen::Explore => self.section = Section::Explore,
-        }
-        cx.notify();
-        None
-    }
-
-    // -- Explore (spec 107) --------------------------------------------------
-
-    /// Explore as the agent reads it: the browser machines' own views
-    /// through the core's `explore_facts`.
-    pub(crate) fn agent_explore_facts(
-        &self,
-        explore: &vela_core::app::explore_sites::ExploreView,
-        history: &vela_core::app::browser_history::BhistView,
-        cx: &App,
-    ) -> vela_core::app::intent_rules::ExploreFacts {
-        let dapp = self
-            .browser_host
-            .as_ref()
-            .map(|host| host.read(cx).view.clone())
-            .unwrap_or_default();
-        // The request whose sheet the person sees: a connect's is Explore's,
-        // over its tab; a signature's is the signing sheet; a network's is
-        // the add-network sheet, up while the request is.
-        let sheet = if let Some(consent) = &dapp.consent {
-            (self.section == Section::Explore
-                && explore.selected_tab.as_deref() == Some(consent.tab.as_str()))
-            .then(|| format!("connect:{}", consent.tab))
-        } else if let Some(signing) = &dapp.signing {
-            (!self.no_signing_host()).then(|| format!("sign:{}:{}", signing.tab, signing.id))
-        } else {
-            dapp.adding_network
-                .as_ref()
-                .map(|adding| format!("add_network:{}:{}", adding.tab, adding.id))
-        };
-        vela_core::app::intent_rules::explore_facts(
-            explore,
-            &dapp,
-            history,
-            self.nav_enabled[0],
-            self.nav_enabled[1],
-            sheet.as_deref(),
-        )
-    }
-
-    /// Do one of Explore's actions as its own controls do; a refusal, in
-    /// words, when it cannot be done here.
-    pub(crate) fn agent_explore(
-        &mut self,
-        action: &Action,
-        cx: &mut Context<Self>,
-    ) -> Option<String> {
-        use crate::wallet::browser_host::Go;
-        use vela_core::app::intents::BrowseStep;
-        if self.identity.is_none() {
-            return Some("the wallet is not open".to_owned());
-        }
-        let explore = |cx: &mut Context<Self>, event: vela_core::app::explore_sites::Event| {
-            resident::resident::<ExploreSites>(cx)
-                .update(cx, |resident, cx| resident.dispatch(event, cx));
-        };
-        let history = |cx: &mut Context<Self>, event: vela_core::app::browser_history::Event| {
-            resident::resident::<BrowserHistory>(cx)
-                .update(cx, |resident, cx| resident.dispatch(event, cx));
-        };
-        let origin = |text: &str| text.trim().trim_end_matches('/').to_owned();
-        match action {
-            Action::OpenSite { url, new_tab } => {
-                self.section = Section::Explore;
-                if *new_tab {
-                    self.open_in_new_tab(url.trim().to_owned(), None, cx);
-                } else {
-                    self.browser_go(Go::Typed(url.trim().to_owned()), cx);
-                }
+            Screen::Explore => {
+                return Some("this desktop wallet has no built-in browser".to_owned());
             }
-            Action::Browse { to } => self.browser_go(
-                match to {
-                    BrowseStep::Back => Go::Back,
-                    BrowseStep::Forward => Go::Forward,
-                    BrowseStep::Reload => Go::Reload,
-                },
-                cx,
-            ),
-            Action::CloseTab { id } => self.close_browser_tab(id, cx),
-            Action::CloseAllTabs => {
-                self.close_browser_tabs(&vela_core::app::explore_sites::TabCloseScope::All, cx);
-            }
-            Action::SetSiteFavorite { url, favorite } => {
-                if *favorite {
-                    explore(
-                        cx,
-                        vela_core::app::explore_sites::Event::FavoriteAdded {
-                            url: url.trim().to_owned(),
-                            title: None,
-                            now_ms: crate::executor::now_ms(),
-                        },
-                    );
-                } else if let Some(site) = resident::resident::<ExploreSites>(cx)
-                    .read(cx)
-                    .view()
-                    .favorites
-                    .into_iter()
-                    .find(|site| {
-                        vela_core::app::dapp_permissions::origin_of(&site.url)
-                            == vela_core::app::dapp_permissions::origin_of(url.trim())
-                    })
-                {
-                    explore(
-                        cx,
-                        vela_core::app::explore_sites::Event::FavoriteRemoved {
-                            origin: site.origin,
-                        },
-                    );
-                }
-            }
-            Action::ClearRecentSites => {
-                history(cx, vela_core::app::browser_history::Event::ClearAll)
-            }
-            Action::ForgetSite { origin: site } => history(
-                cx,
-                vela_core::app::browser_history::Event::DeleteOrigin {
-                    origin: origin(site),
-                },
-            ),
-            Action::DisconnectSite { origin: site } => {
-                let host = self.browser_host(cx);
-                let site = origin(site);
-                host.update(cx, |host, cx| {
-                    host.dispatch(DbrEvent::RevokeRequested { origin: site }, cx)
-                });
-            }
-            Action::SetSiteNetwork {
-                origin: site,
-                chain_id,
-            } => {
-                let host = self.browser_host(cx);
-                let site = origin(site);
-                let chain_id = *chain_id;
-                host.update(cx, |host, cx| {
-                    host.dispatch(
-                        DbrEvent::SiteChainPicked {
-                            origin: site,
-                            chain_id,
-                        },
-                        cx,
-                    );
-                });
-            }
-            Action::RejectDappRequest { id } => {
-                let target = vela_core::app::intent_rules::dapp_request_target(id)?;
-                match target.kind.as_str() {
-                    "connect" => {
-                        let host = self.browser_host(cx);
-                        host.update(cx, |host, cx| {
-                            host.dispatch(
-                                DbrEvent::ConsentRejected {
-                                    now_ms: crate::executor::now_ms(),
-                                },
-                                cx,
-                            );
-                        });
-                    }
-                    #[cfg(not(target_os = "linux"))]
-                    "sign" => {
-                        let Some(signing) = self.signing_host.clone() else {
-                            return Some("the signing request is not on its sheet yet".to_owned());
-                        };
-                        signing.update(cx, |host, cx| {
-                            host.dispatch_sign(
-                                vela_core::app::sign_request::Event::RejectTapped,
-                                cx,
-                            );
-                        });
-                    }
-                    // No signing column on Linux: no sheet to reject on.
-                    #[cfg(target_os = "linux")]
-                    "sign" => {
-                        return Some("the signing request is not on its sheet yet".to_owned());
-                    }
-                    "add_network" => {
-                        let admin = self.network_admin(cx);
-                        admin.update(cx, |admin, cx| {
-                            admin.dispatch(
-                                vela_core::app::network_admin::Event::DappAddDeclined,
-                                cx,
-                            );
-                        });
-                    }
-                    _ => return Some("no dApp request with that id is waiting".to_owned()),
-                }
-            }
-            Action::AskPersonDappRequest { id } => {
-                let target = vela_core::app::intent_rules::dapp_request_target(id)?;
-                // A signature's and a network's sheets are the app's own, in
-                // front wherever the person is; a connect's is over its tab.
-                if target.kind == "connect" {
-                    self.section = Section::Explore;
-                    explore(
-                        cx,
-                        vela_core::app::explore_sites::Event::TabSelected { id: target.tab },
-                    );
-                }
-            }
-            _ => return Some("not one of Explore's actions".to_owned()),
         }
         cx.notify();
         None
@@ -410,15 +190,8 @@ impl WalletPage {
         })
     }
 
-    /// One storage row's Clear. The connected sites are its own row's
-    /// "disconnect all".
+    /// One storage row's Clear.
     pub(crate) fn agent_clear_storage(&mut self, item: &str, cx: &mut Context<Self>) {
-        if item == "dapps" {
-            let host = self.browser_host(cx);
-            host.update(cx, |host, cx| host.dispatch(DbrEvent::RevokeAll, cx));
-            cx.notify();
-            return;
-        }
         if let Some(id) = vela_core::storage_catalog::ITEMS
             .iter()
             .find(|row| row.id == item)
@@ -1032,10 +805,7 @@ impl WalletPage {
             col = col.child(toggle_row(
                 SharedString::from(format!("agent-wallet-{address}")),
                 theme,
-                SharedString::from(crate::multisig::shown::name_or(
-                    &row.account.address,
-                    &row.account.name,
-                )),
+                SharedString::from(row.account.name.clone()),
                 SharedString::from(short),
                 on,
                 move |_, _, cx| {
@@ -1285,49 +1055,25 @@ impl WalletPage {
         )
     }
 
-    /// What an approval's detail reads around the action: the wallets, the
-    /// networks, Explore — from the page's own residents (the page is the
-    /// one drawing, so it is not read back through the agent's port).
+    /// What an approval's detail reads around the action: the wallets and
+    /// the networks — from the page's own residents (the page is the one
+    /// drawing, so it is not read back through the agent's port).
     fn agent_detail_world(&self, cx: &mut Context<Self>) -> vela_core::app::intent_rules::World {
-        let explore = resident::resident::<ExploreSites>(cx).read(cx).view();
-        let history = resident::resident::<BrowserHistory>(cx).read(cx).view();
-        let facts = self.agent_explore_facts(&explore, &history, cx);
         let networks = resident::resident::<NetworkAdmin>(cx).read(cx).view();
         serde_json::from_value(serde_json::json!({
             "session": session::view(cx),
             "networks": networks,
-            "explore": facts,
         }))
         .unwrap_or_default()
     }
 
-    /// What the request names, as the person knows it: a contact's or a
-    /// wallet's name, the store, the preference.
+    /// What the request names, as the person knows it: a wallet's name, the
+    /// store, the preference.
     fn agent_request_detail(&self, action: &Action, cx: &mut Context<Self>) -> Option<String> {
         let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
         match action {
-            Action::DeleteContact { address } => {
-                let view = resident::resident::<Contacts>(cx).read(cx).view();
-                let known = view.contacts.iter().find(|c| same(&c.address, address));
-                Some(
-                    known
-                        .and_then(|c| c.name.clone())
-                        .unwrap_or_else(|| address.clone()),
-                )
-            }
-            Action::DeleteGroup { id } => {
-                let view = resident::resident::<Contacts>(cx).read(cx).view();
-                Some(
-                    view.groups
-                        .iter()
-                        .find(|g| &g.id == id)
-                        .map_or_else(|| id.clone(), |g| g.name.clone()),
-                )
-            }
             // The wallet it leaves and the one it goes to (the core's).
-            Action::SwitchAccount { .. }
-            | Action::SetSiteNetwork { .. }
-            | Action::DisconnectSite { .. } => vela_core::app::intent_rules::approval_detail_in(
+            Action::SwitchAccount { .. } => vela_core::app::intent_rules::approval_detail_in(
                 action,
                 &self.agent_detail_world(cx),
             ),

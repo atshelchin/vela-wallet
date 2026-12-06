@@ -262,7 +262,7 @@ pub fn invoke_person(action: Action, cx: &mut App) {
 }
 
 /// The same, and `then` once it has ended — for a screen that follows the
-/// change (the contact just saved, opened).
+/// change (the network just added, opened).
 pub fn invoke_person_then(
     action: Action,
     cx: &mut App,
@@ -337,10 +337,10 @@ impl Deps for Live<'_> {
         &mut self,
         action: &Action,
         world: &World,
-        now_ms: f64,
+        _now_ms: f64,
         actor: Actor,
     ) -> Performed {
-        perform::perform(action, world, now_ms, actor, self.cx).await
+        perform::perform(action, world, actor, self.cx).await
     }
 
     fn now_ms(&mut self) -> f64 {

@@ -13,9 +13,6 @@ use std::time::Duration;
 use gpui::{App, AsyncApp};
 use vela_core::app::activity_feed::{ActivityFeed, Event as FeedEvent};
 use vela_core::app::balance_dashboard::{BalanceDashboard, Event as BalanceEvent};
-use vela_core::app::contacts::{
-    ContactGroupInput, ContactSaveInput, Contacts, Event as ContactEvent,
-};
 use vela_core::app::display_currency::{DisplayCurrency, Event as CurrencyEvent};
 use vela_core::app::fee_policy::FeeTier;
 use vela_core::app::fee_tier_pref::{Event as FeeTierPrefEvent, FeeTierPref};
@@ -91,27 +88,45 @@ async fn until<T>(
 }
 
 /// What this shell cannot do at all, whoever asks: refused before anyone is
-/// asked to approve it. The desktop shares no usage statistics.
+/// asked to approve it. The desktop shares no usage statistics, keeps no
+/// address book and has no built-in browser.
 pub fn unavailable(action: &Action) -> Option<Reason> {
+    let refused = |detail: &str| {
+        Some(Reason {
+            code: ReasonCode::Refused,
+            detail: detail.to_owned(),
+        })
+    };
     match action {
         Action::SetPreference {
             preference: Preference::Analytics(_),
-        } => Some(Reason {
-            code: ReasonCode::Refused,
-            detail: "this desktop wallet shares no usage statistics: there is nothing to switch"
-                .to_owned(),
-        }),
+        } => refused("this desktop wallet shares no usage statistics: there is nothing to switch"),
+        Action::SaveContact { .. }
+        | Action::DeleteContact { .. }
+        | Action::SaveGroup { .. }
+        | Action::DeleteGroup { .. }
+        | Action::SetGroupMembers { .. }
+        | Action::SetContactGroups { .. }
+        | Action::SetContactFavorite { .. } => refused(NO_ADDRESS_BOOK),
+        Action::OpenSite { .. }
+        | Action::Browse { .. }
+        | Action::CloseTab { .. }
+        | Action::CloseAllTabs
+        | Action::SetSiteFavorite { .. }
+        | Action::ClearRecentSites
+        | Action::ForgetSite { .. }
+        | Action::DisconnectSite { .. }
+        | Action::SetSiteNetwork { .. }
+        | Action::RejectDappRequest { .. }
+        | Action::AskPersonDappRequest { .. } => refused(NO_BROWSER),
         _ => None,
     }
 }
 
-pub async fn perform(
-    action: &Action,
-    world: &World,
-    now_ms: f64,
-    actor: Actor,
-    cx: &mut AsyncApp,
-) -> Performed {
+const NO_ADDRESS_BOOK: &str = "this desktop wallet keeps no address book";
+const NO_BROWSER: &str = "this desktop wallet has no built-in browser";
+
+pub async fn perform(action: &Action, world: &World, actor: Actor, cx: &mut AsyncApp) -> Performed {
     let page_gone = || reason(ReasonCode::NotReady, "the wallet is not open");
     match action {
         Action::Show { screen } => {
@@ -140,87 +155,13 @@ pub async fn perform(
             Performed::Done
         }
         Action::SetPreference { preference } => set_preference(preference, cx),
-        Action::SaveContact {
-            address,
-            name,
-            note,
-        } => {
-            contacts(
-                cx,
-                ContactEvent::Save {
-                    input: ContactSaveInput {
-                        address: address.trim().to_owned(),
-                        name: Some(name.trim().to_owned()),
-                        note: note.as_ref().map(|note| note.trim().to_owned()),
-                        favorite: None,
-                        kind: None,
-                        resolved_name: None,
-                        resolved_source: None,
-                    },
-                    now_ms,
-                },
-            );
-            Performed::Done
-        }
-        Action::DeleteContact { address } => {
-            contacts(
-                cx,
-                ContactEvent::Delete {
-                    address: address.clone(),
-                    now_ms,
-                },
-            );
-            Performed::Done
-        }
-        Action::SaveGroup { id, name } => {
-            contacts(
-                cx,
-                ContactEvent::GroupSave {
-                    input: ContactGroupInput {
-                        id: id.clone(),
-                        name: name.trim().to_owned(),
-                        color: None,
-                        members: None,
-                    },
-                },
-            );
-            Performed::Done
-        }
-        Action::DeleteGroup { id } => {
-            contacts(cx, ContactEvent::GroupDelete { id: id.clone() });
-            Performed::Done
-        }
-        Action::SetGroupMembers { id, members } => {
-            contacts(
-                cx,
-                ContactEvent::SetGroupMembers {
-                    id: id.clone(),
-                    members: members.clone(),
-                },
-            );
-            Performed::Done
-        }
-        Action::SetContactGroups { address, group_ids } => {
-            contacts(
-                cx,
-                ContactEvent::SetContactGroups {
-                    address: address.clone(),
-                    group_ids: group_ids.clone(),
-                },
-            );
-            Performed::Done
-        }
-        Action::SetContactFavorite { address, .. } => {
-            // The star is a toggle: the check already said it is not so yet.
-            contacts(
-                cx,
-                ContactEvent::ToggleFavorite {
-                    address: address.clone(),
-                    now_ms,
-                },
-            );
-            Performed::Done
-        }
+        Action::SaveContact { .. }
+        | Action::DeleteContact { .. }
+        | Action::SaveGroup { .. }
+        | Action::DeleteGroup { .. }
+        | Action::SetGroupMembers { .. }
+        | Action::SetContactGroups { .. }
+        | Action::SetContactFavorite { .. } => Performed::refused(NO_ADDRESS_BOOK),
         Action::EraseDevice => match super::on_page(cx, |page, _, cx| page.agent_erase(cx)) {
             None => page_gone(),
             Some(Some(refusal)) => Performed::refused(refusal),
@@ -351,7 +292,6 @@ pub async fn perform(
             cx.update(|cx| net(cx, NetEvent::ResetEndpointsToDefaults));
             Performed::Done
         }
-        // Spec 107: Explore — the page's browser, as its own controls drive it.
         Action::OpenSite { .. }
         | Action::Browse { .. }
         | Action::CloseTab { .. }
@@ -362,20 +302,8 @@ pub async fn perform(
         | Action::DisconnectSite { .. }
         | Action::SetSiteNetwork { .. }
         | Action::RejectDappRequest { .. }
-        | Action::AskPersonDappRequest { .. } => {
-            match super::on_page(cx, |page, _, cx| page.agent_explore(action, cx)) {
-                None => page_gone(),
-                Some(Some(refusal)) => Performed::refused(refusal),
-                Some(None) => Performed::Done,
-            }
-        }
+        | Action::AskPersonDappRequest { .. } => Performed::refused(NO_BROWSER),
     }
-}
-
-fn contacts(cx: &mut AsyncApp, event: ContactEvent) {
-    cx.update(|cx| {
-        resident::resident::<Contacts>(cx).update(cx, |book, cx| book.dispatch(event, cx));
-    });
 }
 
 fn set_preference(preference: &Preference, cx: &mut AsyncApp) -> Performed {

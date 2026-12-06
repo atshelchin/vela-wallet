@@ -289,9 +289,8 @@ fn spawn_capture(shared: &Arc<Mutex<Shared>>, stop: &Arc<AtomicBool>) {
 /// The default camera's frames, on the calling thread, until `stop`: each
 /// one decoded to RGB and handed to `frame`; or the one reason there are
 /// none, handed to `failed` (the driver's own words go to the log only).
-/// The scanner's QR reader and the AirKeys reader
-/// (`executor::lumen_camera`) both run on it — one way a camera is asked
-/// for, opened and let go.
+/// The scanner's QR reader runs on it — one way a camera is asked for,
+/// opened and let go.
 #[cfg(target_os = "macos")]
 pub fn capture_frames(
     stop: &AtomicBool,

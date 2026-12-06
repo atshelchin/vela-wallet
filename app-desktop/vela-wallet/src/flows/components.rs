@@ -1367,45 +1367,37 @@ fn bid_words(speed: &FeeSpeedModel, option: &FeeSpeedOption) -> (Vec<SharedStrin
 /// gallery gets, and what this screen was on the desktop until spec 033.
 pub struct RecipientRowActions {
     pub amount: Option<crate::flows::panels::AddressField>,
-    /// The row's address, typed (078 F-06) — and the book for this row.
+    /// The row's address, typed (078 F-06).
     pub address: Option<crate::flows::panels::AddressField>,
-    pub pick: Option<crate::flows::panels::Click>,
     /// This row's own scan (issue 471): the code lands in THIS row — the
-    /// core's `OpenScanner { target }`, as `pick` is `OpenContactPicker`.
+    /// core's `OpenScanner { target }`.
     pub scan: Option<crate::flows::panels::Click>,
     pub remove: Option<crate::flows::panels::Click>,
 }
 
-/// A split row's two doors, side by side: the book, then a code (issue 471)
-/// — the single recipient field's pair, a size down to sit in the row.
-fn row_doors(
+/// A split row's scan (issue 471) — the single recipient field's, a size
+/// down to sit in the row. Always drawn: live it is bound to its row; on the
+/// drawn board it is the same glyph with nothing behind it, so the board
+/// shows the row the person gets.
+fn row_scan(
     icons: &mut IconCache,
     theme: &Theme,
     index: usize,
-    pick: Option<crate::flows::panels::Click>,
     scan: Option<crate::flows::panels::Click>,
 ) -> Div {
-    let door = |icons: &mut IconCache, id: &'static str, glyph: Icon, action| {
-        crate::flows::panels::clickable(
-            gpui::ElementId::from((id, index)),
-            action,
-            div()
-                .p(px(4.))
-                .rounded_full()
-                .hover(|el| el.bg(theme.bg_sunken))
-                .child(icon_img(icons, glyph, false, theme.fg_muted, 14.)),
-        )
-    };
-    // Both, always: live each is bound to its row; on the drawn board they
-    // are the same two glyphs with nothing behind them, so the board shows
-    // the row the person gets.
     div()
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(2.))
-        .child(door(icons, "split-pick", Icon::NavContacts, pick))
-        .child(door(icons, "split-scan", Icon::QrCode, scan))
+        .child(crate::flows::panels::clickable(
+            gpui::ElementId::from(("split-scan", index)),
+            scan,
+            div()
+                .p(px(4.))
+                .rounded_full()
+                .hover(|el| el.bg(theme.bg_sunken))
+                .child(icon_img(icons, Icon::QrCode, false, theme.fg_muted, 14.)),
+        ))
 }
 
 pub fn recipient_card(
@@ -1420,7 +1412,6 @@ pub fn recipient_card(
     let RecipientRowActions {
         amount,
         address,
-        pick,
         scan,
         remove,
     } = row;
@@ -1453,7 +1444,7 @@ pub fn recipient_card(
                     .child(text)
                     .on_click(move |_, window, cx| focus.focus(window, cx)),
             );
-            reading = reading.child(row_doors(icons, theme, index, pick, scan));
+            reading = reading.child(row_scan(icons, theme, index, scan));
             reading.into_any_element()
         }
         Some(field) => {
@@ -1479,7 +1470,7 @@ pub fn recipient_card(
                     window,
                     field.on_change,
                 ));
-            well = well.child(row_doors(icons, theme, index, pick, scan));
+            well = well.child(row_scan(icons, theme, index, scan));
             well.into_any_element()
         }
         // The drawn card: who it is, and the row's two doors beside it as the
@@ -1498,7 +1489,7 @@ pub fn recipient_card(
                 .items_center()
                 .gap(px(4.))
                 .child(text)
-                .child(row_doors(icons, theme, index, pick, scan))
+                .child(row_scan(icons, theme, index, scan))
                 .into_any_element()
         }
     };

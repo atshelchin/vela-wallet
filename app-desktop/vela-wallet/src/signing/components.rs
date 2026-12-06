@@ -17,7 +17,6 @@ use crate::wallet::components::{icon_img, openable_identicon};
 
 use super::Tone;
 use super::fixtures::{Block, ChipState, FeeModel, SigningModel};
-use crate::explore::components::letter_avatar;
 
 /// The confirm's element id — the stable hook a test finds it by, whatever
 /// its words say ("Confirm swap", "Sign", "备份公钥", …) and whether or not
@@ -1625,6 +1624,25 @@ fn armed(enabled: bool) -> crate::flows::fixtures::CtaState {
     } else {
         crate::flows::fixtures::CtaState::Disabled
     }
+}
+
+/// A site or token's mark: its first letter on a wash of its own brand colour.
+pub fn letter_avatar(letter: SharedString, tint: Hsla, size: f32) -> Div {
+    let mut wash = tint;
+    wash.a = 0.16;
+    div()
+        .w(px(size))
+        .h(px(size))
+        .flex_none()
+        .rounded_full()
+        .bg(wash)
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(size * 0.42))
+        .font_weight(gpui::FontWeight::BOLD)
+        .text_color(tint)
+        .child(letter)
 }
 
 #[cfg(test)]

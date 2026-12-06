@@ -1,7 +1,6 @@
 //! Hold to confirm (R22, review 1-3) — the ONE held confirm this shell draws:
-//! the dApp signing sheet's confirm, the trusted-page hand-off's Open, and
-//! every multisig sign / propose / approve / execute press whose door says
-//! `hold_ms > 0`.
+//! the signing sheet's confirm and the trusted-page hand-off's Open, whose
+//! door says `hold_ms > 0`.
 //!
 //! When it is held, and for how long, is the core's (`sign_confirm::posture`
 //! — every "… anyway" and every danger, `HOLD_TO_CONFIRM_MS`); this file only

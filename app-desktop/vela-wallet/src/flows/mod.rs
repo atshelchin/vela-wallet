@@ -44,7 +44,6 @@ pub enum FlowPanel {
     Dsd2,
     Dsd2b,
     Dsd2c,
-    Dsd2e,
     Dsd2f,
     Dsd3,
     Dsd4,
@@ -53,7 +52,7 @@ pub enum FlowPanel {
 impl FlowPanel {
     /// The chip strip and the inventory test read one array, so the gallery and
     /// the test can never disagree about which states exist.
-    pub const ALL: [(FlowPanel, &'static str); 19] = [
+    pub const ALL: [(FlowPanel, &'static str); 18] = [
         (FlowPanel::Dr1, "DR1"),
         (FlowPanel::Dr2, "DR2"),
         (FlowPanel::Dr3, "DR3"),
@@ -69,7 +68,6 @@ impl FlowPanel {
         (FlowPanel::Dsd2, "DSD2"),
         (FlowPanel::Dsd2b, "DSD2b"),
         (FlowPanel::Dsd2c, "DSD2c"),
-        (FlowPanel::Dsd2e, "DSD2e"),
         (FlowPanel::Dsd2f, "DSD2f"),
         (FlowPanel::Dsd3, "DSD3"),
         (FlowPanel::Dsd4, "DSD4"),
@@ -96,7 +94,7 @@ impl FlowPanel {
             FlowPanel::Da2 | FlowPanel::Da3 => vec![FlowPanel::Da1, self],
             FlowPanel::Dt3 | FlowPanel::Dt3b => vec![FlowPanel::Dt1, self],
             FlowPanel::Dsd2 | FlowPanel::Dsd2b => vec![FlowPanel::Dsd1, self],
-            FlowPanel::Dsd2c | FlowPanel::Dsd2e | FlowPanel::Dsd2f => {
+            FlowPanel::Dsd2c | FlowPanel::Dsd2f => {
                 vec![FlowPanel::Dsd1, FlowPanel::Dsd2, self]
             }
             FlowPanel::Dsd3 => vec![FlowPanel::Dsd1, FlowPanel::Dsd2, self],
@@ -132,7 +130,6 @@ impl FlowPanel {
             (FlowPanel::Dsd1, FlowStep::SendForm) => Some(FlowPanel::Dsd2),
             (FlowPanel::Dsd2 | FlowPanel::Dsd2b, FlowStep::SendConfirm) => Some(FlowPanel::Dsd3),
             (FlowPanel::Dsd3, FlowStep::SendReceipt) => Some(FlowPanel::Dsd4),
-            (FlowPanel::Dsd2 | FlowPanel::Dsd2b, FlowStep::ContactPick) => Some(FlowPanel::Dsd2e),
             (FlowPanel::Dsd2 | FlowPanel::Dsd2b, FlowStep::FeeToken) => Some(FlowPanel::Dsd2f),
             (FlowPanel::Dsd2b, FlowStep::BatchImport) => Some(FlowPanel::Dsd2c),
             (FlowPanel::Dsd2, FlowStep::AddRecipient) => Some(FlowPanel::Dsd2b),
@@ -166,7 +163,6 @@ pub enum FlowStep {
     SendForm,
     SendConfirm,
     SendReceipt,
-    ContactPick,
     FeeToken,
     BatchImport,
     AddRecipient,
@@ -400,7 +396,6 @@ pub struct FlowStrings {
     pub max: SharedString,
     pub recipient_label: SharedString,
     pub add_recipient: SharedString,
-    pub from_contacts: SharedString,
     pub batch_import: SharedString,
     pub remove_recipient: SharedString,
     pub recipient_pick: SharedString,
@@ -412,13 +407,6 @@ pub struct FlowStrings {
     pub fee_token_label: SharedString,
     pub fee_token_hint: SharedString,
     pub fee_token_estimate: SharedString,
-
-    // Send · contact picker.
-    pub pick_contact_title: SharedString,
-    pub pick_contact_search: SharedString,
-    pub contacts_groups: SharedString,
-    pub contacts_title: SharedString,
-    pub group_members: String,
 
     // Send · batch import.
     pub batch_title: SharedString,
@@ -1151,7 +1139,6 @@ impl FlowStrings {
             max: s("send.maxBtn"),
             recipient_label: s("send.recipientLabel"),
             add_recipient: s("send.addRecipient"),
-            from_contacts: s("send.fromContacts"),
             batch_import: s("send.batchImport"),
             remove_recipient: s("send.removeRecipient"),
             recipient_pick: s("send.recipientPickAria"),
@@ -1162,12 +1149,6 @@ impl FlowStrings {
             fee_token_label: s("send.feeTokenLabel"),
             fee_token_hint: s("send.feeTokenHint"),
             fee_token_estimate: s("send.feeTokenEstimate"),
-
-            pick_contact_title: s("send.pickContactTitle"),
-            pick_contact_search: s("send.pickContactSearch"),
-            contacts_groups: s("contacts.sectionGroups"),
-            contacts_title: s("contacts.title"),
-            group_members: raw("contacts.groupMembers"),
 
             batch_title: s("send.batchTitle"),
             batch_unit_caption: s("send.batchUnitCaption"),
@@ -1371,9 +1352,7 @@ mod tests {
             ),
             (s.add_by_address.as_ref(), "assets.addByAddress"),
             (s.not_showing_title.as_ref(), "assets.notShowingTitle"),
-            (s.from_contacts.as_ref(), "send.fromContacts"),
             (s.fee_token_hint.as_ref(), "send.feeTokenHint"),
-            (s.pick_contact_title.as_ref(), "send.pickContactTitle"),
             (s.tx_submitted_title.as_ref(), "send.txSubmittedTitle"),
             (s.tx_maybe_sent.as_ref(), "componentsUi.signing.maybeSent"),
             (
@@ -1545,14 +1524,13 @@ mod tests {
             FlowEntry::AddToken,
             FlowEntry::TxDetail,
         ];
-        const STEPS: [FlowStep; 11] = [
+        const STEPS: [FlowStep; 10] = [
             FlowStep::ReceiveQr,
             FlowStep::TxDetail,
             FlowStep::AddToken,
             FlowStep::SendForm,
             FlowStep::SendConfirm,
             FlowStep::SendReceipt,
-            FlowStep::ContactPick,
             FlowStep::FeeToken,
             FlowStep::BatchImport,
             FlowStep::AddRecipient,
@@ -1588,7 +1566,7 @@ mod tests {
     /// added to one and forgotten in the other.
     #[test]
     fn every_panel_is_in_the_chip_strip() {
-        assert_eq!(FlowPanel::ALL.len(), 19);
+        assert_eq!(FlowPanel::ALL.len(), 18);
         let labels: Vec<_> = FlowPanel::ALL.iter().map(|(_, label)| *label).collect();
         let unique: std::collections::HashSet<_> = labels.iter().collect();
         assert_eq!(unique.len(), labels.len(), "chip labels must be unique");

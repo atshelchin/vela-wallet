@@ -144,7 +144,6 @@ pub fn simulate(from: &str, calls: &[FeeCall], chain_id: u32) -> Simulated {
         "eth_simulateV1",
         json!([payload, "latest"]),
         None,
-        false,
     );
     // §39: the native value this request sends, as the wallet decoded it —
     // never erased by a node that reports no native move.

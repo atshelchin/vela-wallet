@@ -4,7 +4,6 @@
 //! `components` the reusable visuals (theme + resolved strings in, `Div` out),
 //! `page` the one entity that owns state and interaction.
 
-pub mod browser_host;
 pub mod components;
 pub mod fixtures;
 pub mod list_gesture;
@@ -14,12 +13,6 @@ pub mod page;
 #[cfg(test)]
 mod privacy_tests;
 /// The signing panel's four machines as one journey.
-///
-/// Unwired until the browser's ipc handler can reach the page to open one —
-/// the last hop, and the one that needs a gpui handle inside a wry callback.
-/// Marked rather than left to make the warning count meaningless, and **taken
-/// off when that hop lands**: an allow marks callees live too (spec 032
-/// lesson 1).
 pub mod signing_host;
 pub mod speed_control;
 #[cfg(test)]
@@ -40,8 +33,6 @@ pub fn fill(template: &str, name: &str, value: &str) -> String {
 /// Every wallet string, resolved once per locale (research.md D3 key map).
 pub struct WalletStrings {
     pub nav_wallet: SharedString,
-    pub nav_contacts: SharedString,
-    pub nav_explore: SharedString,
     pub nav_settings: SharedString,
     pub total_balance: SharedString,
     pub live_indicator: SharedString,
@@ -216,8 +207,6 @@ impl WalletStrings {
         let raw = |key: &str| loc.t(key).to_string();
         Self {
             nav_wallet: s("componentsUi.mainNav.wallet"),
-            nav_contacts: s("componentsUi.mainNav.contacts"),
-            nav_explore: s("componentsUi.mainNav.explore"),
             nav_settings: s("componentsUi.mainNav.settings"),
             total_balance: s("home.totalBalance"),
             live_indicator: s(vela_core::app::balance_dashboard::LIVE_ZERO),

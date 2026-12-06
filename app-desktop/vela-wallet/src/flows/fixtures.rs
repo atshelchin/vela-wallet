@@ -6,9 +6,8 @@
 //! exactly as spec 015's are.
 //!
 //! Where a mock invented content the product already has a canon for, the canon
-//! wins: the contact picker uses spec 018's roster and every address is spec
-//! 015's or spec 018's, so identicon artwork matches across features and across
-//! clients.
+//! wins: every address is spec 015's or spec 018's, so identicon artwork
+//! matches across features and across clients.
 
 use gpui::{Hsla, SharedString, rgb};
 
@@ -102,7 +101,6 @@ pub const ALICE_FULL: &str = "0x9F3cA71b04E82f5C55d9B21aE00734F8Dd8021aE";
 /// What the importer's file picker takes — extensions, not words (078 T062).
 pub const BATCH_FORMATS: &str = "xlsx · csv · txt";
 pub const A_HAO_FULL: &str = "0x77Bd59A302cC93D23dB0d0BA6a45C6830EF74F02";
-pub const HOLD_ON_DISPLAY: &str = "0xCafe…F00d";
 pub const HOLD_ON_FULL: &str = "0xCafe9078B1c2A04d33Ff21B0BC934eB8A812F00d";
 
 const TX_HASH_RECEIVED: &str = "0x8f3a…c21d";
@@ -515,7 +513,7 @@ pub struct FilterChip {
 #[derive(Clone)]
 pub struct SendPick {
     /// Issue #332: whom the money is for, when the core already holds a
-    /// recipient — a scanned code, a contact handed over. The picker is where
+    /// recipient — a scanned code, a payment link. The picker is where
     /// the person chooses WHAT to send; without this line a scan that worked
     /// looked exactly like one that had done nothing. The mock has none.
     pub recipient: Option<FactRow>,
@@ -735,9 +733,6 @@ pub struct SendForm {
     /// Live only: the ⇄ swap under the figure (#197) — `Some` where the core
     /// offers it, `Some(false)` when it is offered but would change nothing.
     pub denom_toggle: Option<bool>,
-    /// Live only: the pill that opens the address book beside a typed field.
-    /// The mock's recipient card opens the picker itself, so it has none.
-    pub pick_contacts: Option<SharedString>,
     /// Live only: what the core refused, and the way out.
     pub notice: Option<SendNotice>,
     pub fee: FeeRow,
@@ -748,27 +743,6 @@ pub struct SendForm {
     /// The core's `can_continue`, plus the pre-check's busy state. The mock's
     /// button is always armed.
     pub cta_state: CtaState,
-}
-
-#[derive(Clone)]
-pub struct ContactEntry {
-    pub name: SharedString,
-    pub group: Option<SharedString>,
-    /// The address as the row shows it, shortened.
-    pub address: SharedString,
-    /// The whole address: the avatar's seed, and what a press on this row
-    /// picks (issue 467) — the row names its contact, never its place in a
-    /// list the core re-sorts.
-    pub address_full: SharedString,
-}
-
-#[derive(Clone)]
-pub struct ContactPick {
-    pub search_placeholder: SharedString,
-    pub groups_title: SharedString,
-    pub groups: Vec<(SharedString, SharedString, Hsla, Hsla)>,
-    pub contacts_title: SharedString,
-    pub contacts: Vec<ContactEntry>,
 }
 
 #[derive(Clone)]
@@ -1027,7 +1001,6 @@ pub enum FlowBody {
     /// Boxed: the form is by far the largest body (clippy's
     /// `large_enum_variant`), and every other panel would carry its size.
     SendForm(Box<SendForm>),
-    ContactPick(ContactPick),
     FeeToken(FeeTokenPick),
     BatchImport(BatchImport),
     SendConfirm(SendConfirm),
@@ -1553,11 +1526,7 @@ fn send_form(s: &FlowStrings, split: bool) -> SendForm {
                     notes: Vec::new(),
                 },
             ],
-            recipient_actions: vec![
-                s.add_recipient.clone(),
-                s.from_contacts.clone(),
-                s.batch_import.clone(),
-            ],
+            recipient_actions: vec![s.add_recipient.clone(), s.batch_import.clone()],
             summary: Some((
                 format!(
                     "{} · {}",
@@ -1573,7 +1542,6 @@ fn send_form(s: &FlowStrings, split: bool) -> SendForm {
             fill_empty: None,
             amount_unit: None,
             denom_toggle: None,
-            pick_contacts: None,
             notice: None,
             fee,
             speed: Some(Box::new(speed.clone())),
@@ -1604,54 +1572,11 @@ fn send_form(s: &FlowStrings, split: bool) -> SendForm {
         amount_unit: None,
         // The web's mock draws the ⇕ beside the fiat line (078 T066).
         denom_toggle: Some(true),
-        pick_contacts: None,
         notice: None,
         fee,
         speed: Some(Box::new(speed)),
         cta: s.continue_btn.clone(),
         cta_state: CtaState::Enabled,
-    }
-}
-
-fn contact_pick(s: &FlowStrings) -> ContactPick {
-    ContactPick {
-        search_placeholder: s.pick_contact_search.clone(),
-        groups_title: s.contacts_groups.clone(),
-        groups: vec![
-            (
-                "家人".into(),
-                fill(&s.group_members, "count", "3").into(),
-                chain_polygon(),
-                chain_bnb(),
-            ),
-            (
-                "工作".into(),
-                fill(&s.group_members, "count", "5").into(),
-                chain_gnosis(),
-                chain_arbitrum(),
-            ),
-        ],
-        contacts_title: s.contacts_title.clone(),
-        contacts: vec![
-            ContactEntry {
-                name: "Alice".into(),
-                group: Some("家人".into()),
-                address: ALICE_DISPLAY.into(),
-                address_full: ALICE_FULL.into(),
-            },
-            ContactEntry {
-                name: "阿豪".into(),
-                group: None,
-                address: "0x77Bd…4F02".into(),
-                address_full: A_HAO_FULL.into(),
-            },
-            ContactEntry {
-                name: "hold on".into(),
-                group: None,
-                address: HOLD_ON_DISPLAY.into(),
-                address_full: HOLD_ON_FULL.into(),
-            },
-        ],
     }
 }
 
@@ -1862,7 +1787,6 @@ pub fn panel_title(panel: FlowPanel, s: &FlowStrings) -> SharedString {
         FlowPanel::Dsd1 => s.select_token_title.clone(),
         FlowPanel::Dsd2 | FlowPanel::Dsd2b => fill(&s.send_title, "symbol", "USDT").into(),
         FlowPanel::Dsd2c => s.batch_title.clone(),
-        FlowPanel::Dsd2e => s.pick_contact_title.clone(),
         FlowPanel::Dsd2f => s.fee_token_label.clone(),
         FlowPanel::Dsd3 => s.confirm_title.clone(),
         FlowPanel::Dsd4 => s.send_action.clone(),
@@ -1892,7 +1816,6 @@ pub fn body(panel: FlowPanel, s: &FlowStrings) -> FlowBody {
         FlowPanel::Dsd2 => FlowBody::SendForm(Box::new(send_form(s, false))),
         FlowPanel::Dsd2b => FlowBody::SendForm(Box::new(send_form(s, true))),
         FlowPanel::Dsd2c => FlowBody::BatchImport(batch_import(s)),
-        FlowPanel::Dsd2e => FlowBody::ContactPick(contact_pick(s)),
         FlowPanel::Dsd2f => FlowBody::FeeToken(fee_token(s)),
         FlowPanel::Dsd3 => FlowBody::SendConfirm(send_confirm(s)),
         FlowPanel::Dsd4 => FlowBody::SendReceipt(send_receipt(s)),

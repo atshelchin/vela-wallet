@@ -333,13 +333,6 @@ fn keep_blinking(activity: Instant, window: &Window, cx: &mut App) {
     .detach();
 }
 
-/// Whether the IME is composing in this well — while it is, Enter and Esc
-/// are the IME's, never the page's.
-#[must_use]
-pub fn is_composing(focus: &FocusHandle) -> bool {
-    try_slot(focus, |slot| slot.model.marked().is_some()).unwrap_or(false)
-}
-
 /// The well's slot, only if it has one.
 fn try_slot<R>(focus: &FocusHandle, f: impl FnOnce(&mut Slot) -> R) -> Option<R> {
     SLOTS.with_borrow_mut(|slots| slots.iter_mut().find(|slot| slot.focus == *focus).map(f))
@@ -353,13 +346,6 @@ fn current_text(focus: &FocusHandle) -> String {
 /// element is built. The same text moves nothing.
 pub fn sync(focus: &FocusHandle, value: &str) {
     with_slot(focus, |slot| slot.model.sync(value));
-}
-
-/// Select the whole text — a field entered with a value already in it (the
-/// browser's address bar takes the page's URL in, selected, as a browser
-/// does, so typing replaces it and a paste lands in its place).
-pub fn select_all(focus: &FocusHandle) {
-    with_slot(focus, |slot| slot.model.select_all());
 }
 
 // --- the handlers a well wires -------------------------------------------

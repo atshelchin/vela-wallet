@@ -697,7 +697,7 @@ mod tests {
             let refused = PromptKind::key_kept_refused(detail.clone());
             let spec = prompt_spec(&refused, &loc);
             assert_eq!(spec.headline, loc.t("onboarding.create.keyKeptTitle"));
-            crate::wallet::page::multisig::assert_test_builds_words(&loc, &spec.body);
+            crate::executor::production_guard::assert_test_builds_words(&loc, &spec.body);
             assert_eq!(
                 Prompt::new(refused, false, 1).details.as_deref(),
                 Some(detail.as_str()),

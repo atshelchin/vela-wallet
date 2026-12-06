@@ -10,8 +10,7 @@
 //! is the one outcome an erase cannot have.
 //!
 //! The desktop has ONE store — the JSON document behind [`storage`] — so the
-//! scan is one listing. The dApp browser's own website data belongs to the
-//! sites it loaded, not to Vela, and is not a `vela.` key.
+//! scan is one listing.
 
 use std::collections::HashMap;
 

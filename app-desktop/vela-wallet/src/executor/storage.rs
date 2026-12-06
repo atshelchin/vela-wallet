@@ -37,8 +37,6 @@ pub const KEY_SERVICE_ENDPOINTS: &str = "vela.serviceEndpoints";
 /// on one client has to stay legible on another, which is what makes copying a
 /// wallet between machines work at all.
 pub const KEY_CONTACTS: &str = "vela.contacts";
-pub const KEY_CONTACTS_DISMISSED: &str = "vela.contacts.dismissed";
-pub const KEY_CONTACT_GROUPS: &str = "vela.contactGroups";
 pub const KEY_CUSTOM_NETWORKS: &str = "vela.customNetworks";
 pub const KEY_NETWORK_CONFIG: &str = "vela.networkConfig";
 pub const KEY_RPC_PROVIDERS: &str = "vela.rpcProviders";
@@ -126,78 +124,11 @@ pub fn save_panel_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// `VELA_STATE_DIR`, when set — one reading, so the wallet document and the
-/// browser's profile (spec 083) always move together.
+/// `VELA_STATE_DIR`, when set.
 fn state_dir_override() -> Option<PathBuf> {
     crate::dev_env::var!("VELA_STATE_DIR")
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
-}
-
-/// Where WebView2 keeps the dApp browser's profile — cookies, storage, cache
-/// (spec 083 W1).
-///
-/// Given WebView2 no folder, it made one BESIDE THE EXE, and the installer
-/// puts the exe in `C:\Program Files`, which the person cannot write: the
-/// engine refused to start (0x80070005) and the installed browser never
-/// opened. LOCAL app data, because a browser cache must not roam with the
-/// profile; inside `VELA_STATE_DIR` when that is set, so an isolated run has
-/// cookies of its own.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub fn browser_profile_dir() -> Option<PathBuf> {
-    profile_dir_in(state_dir_override(), dirs::data_local_dir())
-}
-
-fn profile_dir_in(state: Option<PathBuf>, local: Option<PathBuf>) -> Option<PathBuf> {
-    match state {
-        Some(dir) => Some(dir.join("WebView2")),
-        None => local.map(|base| base.join("VelaWallet").join("WebView2")),
-    }
-}
-
-/// Make `dir`, the browser's profile, if it is missing, and put a file in it
-/// and take it out again (083 H7).
-///
-/// WebView2 given a folder it may not write does not refuse it: its creation
-/// never calls back, and the browser stayed blank with no panel. Asked here
-/// first, the refusal is the engine panel's, at once.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub fn probe_profile_dir(dir: &Path) -> std::io::Result<()> {
-    probe_profile_dir_as(dir, &profile_probe_name())
-}
-
-fn probe_profile_dir_as(dir: &Path, name: &str) -> std::io::Result<()> {
-    fs::create_dir_all(dir)?;
-    let probe = dir.join(name);
-    fs::write(&probe, b"")?;
-    fs::remove_file(&probe)
-}
-
-/// The probe's file: never left behind, and no name WebView2 uses.
-///
-/// A new name each time (083 H7 review). On a volume that deletes a file only
-/// once every handle on it has closed (FAT, a network share given as
-/// `VELA_STATE_DIR`, Windows before 1903), a second probe of one shared name —
-/// another Vela, or a Retry while a scanner still holds the last one — could
-/// meet it half-deleted: `ERROR_ACCESS_DENIED`, which is the refusal, and the
-/// panel would say a folder that takes writes refused them.
-fn profile_probe_name() -> String {
-    static PROBES: AtomicU64 = AtomicU64::new(0);
-    let probe = PROBES.fetch_add(1, Ordering::Relaxed);
-    format!("vela-write-probe-{}-{probe}.tmp", std::process::id())
-}
-
-/// Delete that profile, whole (spec 083; the erase of 081 FR-017 when no
-/// browser was opened this session). A folder already gone is gone.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub fn remove_browser_profile() -> std::io::Result<()> {
-    let Some(dir) = browser_profile_dir() else {
-        return Ok(());
-    };
-    match fs::remove_dir_all(&dir) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        done => done,
-    }
 }
 
 /// The document as last parsed, and the file it was parsed from (Phase 4).
@@ -366,20 +297,6 @@ fn read_list(key: &str) -> Result<Vec<Value>> {
 /// exactly as `read_all` decided for every other reader here.
 pub fn read_value(key: &str) -> Result<Option<Value>> {
     Ok(read_shared()?.get(key).cloned())
-}
-
-/// Every key under `prefix`, with its value.
-///
-/// For the stores that are ONE key per thing rather than one document —
-/// `vela.perm.<origin>` and `vela.chain.<origin>` are the other clients'
-/// spelling, and a reader that needed a list of origins first would need a
-/// second key to keep in step with the first.
-pub fn entries_with_prefix(prefix: &str) -> Result<Vec<(String, Value)>> {
-    Ok(read_shared()?
-        .iter()
-        .filter(|(key, _)| key.starts_with(prefix))
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect())
 }
 
 /// Every key in the store, with its value as the RAW string the other shells
@@ -1083,101 +1000,6 @@ pub(crate) mod tests {
     /// The serial lock both forms share: one state directory at a time, in one
     /// process, however many tests want one.
     static SERIAL: Mutex<()> = Mutex::new(());
-
-    /// One temporary state directory per test.
-    ///
-    /// `VELA_STATE_DIR` is process-wide, so these tests are serialized behind
-    /// one lock rather than run in parallel — the alternative is a shared
-    /// document two tests rewrite at once, which is exactly the interleave the
-    /// file lock in this module exists to prevent.
-    /// Spec 083 W1: the browser's profile is the person's own local folder —
-    /// never beside the exe — and follows an isolated state directory.
-    #[test]
-    fn the_browser_profile_is_a_folder_the_person_can_write() {
-        let local = Some(PathBuf::from(r"C:\Users\p\AppData\Local"));
-        assert_eq!(
-            profile_dir_in(None, local.clone()),
-            Some(
-                PathBuf::from(r"C:\Users\p\AppData\Local")
-                    .join("VelaWallet")
-                    .join("WebView2")
-            )
-        );
-        assert_eq!(
-            profile_dir_in(Some(PathBuf::from("isolated")), local),
-            Some(PathBuf::from("isolated").join("WebView2")),
-            "an isolated run has cookies of its own"
-        );
-        assert_eq!(profile_dir_in(None, None), None);
-    }
-
-    /// Spec 083: an erase with no browser open this session deletes the
-    /// profile folder itself, and a second erase is not an error.
-    #[test]
-    fn the_browser_profile_can_be_removed_without_a_browser() {
-        with_temp_state("browser-profile", || {
-            let Some(dir) = browser_profile_dir() else {
-                unreachable!("a state dir is set");
-            };
-            let cookies = dir.join("EBWebView").join("Default");
-            if fs::create_dir_all(&cookies).is_err()
-                || fs::write(cookies.join("Cookies"), b"x").is_err()
-            {
-                unreachable!("could not seed the profile");
-            }
-            assert!(remove_browser_profile().is_ok());
-            assert!(!dir.exists());
-            assert!(remove_browser_profile().is_ok(), "already gone is gone");
-        });
-    }
-
-    /// 083 H7: the profile is made if missing and leaves nothing behind; a
-    /// folder that takes no write is an error before WebView2 is asked —
-    /// the engine would have waited on it forever.
-    #[test]
-    fn a_profile_folder_is_probed_before_the_engine_waits_on_it() {
-        let root = std::env::temp_dir().join("vela-profile-probe-test");
-        let _ = fs::remove_dir_all(&root);
-        let dir = root.join("VelaWallet").join("WebView2");
-
-        assert!(probe_profile_dir(&dir).is_ok(), "a missing profile is made");
-        assert!(dir.is_dir());
-        assert_eq!(fs::read_dir(&dir).map(Iterator::count).ok(), Some(0));
-        assert!(probe_profile_dir(&dir).is_ok(), "and probed again");
-
-        // A file where the folder should be: no folder to write.
-        let blocked = root.join("a-file");
-        assert!(fs::write(&blocked, b"x").is_ok());
-        assert!(probe_profile_dir(&blocked).is_err());
-
-        // A folder where the probe's file goes: Windows refuses the write as
-        // a deny entry on the folder does (ERROR_ACCESS_DENIED).
-        #[cfg(windows)]
-        {
-            let name = profile_probe_name();
-            assert!(fs::create_dir_all(dir.join(&name)).is_ok());
-            assert_eq!(
-                probe_profile_dir_as(&dir, &name).map_err(|error| error.kind()),
-                Err(std::io::ErrorKind::PermissionDenied)
-            );
-            // The next probe is its own file, so a leftover of the last one —
-            // here the blocking folder — is not a refusal.
-            assert!(probe_profile_dir(&dir).is_ok(), "a new name each probe");
-        }
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    /// 083 H7 review: two processes, or a Retry while the last probe is still
-    /// being deleted, never share a probe's file.
-    #[test]
-    fn each_profile_probe_has_a_file_of_its_own() {
-        let first = profile_probe_name();
-        let second = profile_probe_name();
-        assert_ne!(first, second);
-        let pid = format!("-{}-", std::process::id());
-        assert!(first.contains(&pid) && second.contains(&pid), "{first}");
-        assert!(first.starts_with("vela-write-probe-") && first.ends_with(".tmp"));
-    }
 
     pub(crate) fn with_temp_state<T>(name: &str, body: impl FnOnce() -> T) -> T {
         // A test that panicked inside the lock poisons it; the next test

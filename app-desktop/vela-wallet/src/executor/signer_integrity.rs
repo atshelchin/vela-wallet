@@ -126,10 +126,9 @@ fn unanswered(url: &str, failure: &crate::executor::proxy::Transport) -> Index {
     }
     Index::Unfetched {
         host: crate::diag::host_of(url),
-        kind: crate::explore::probe::verdict_word(Err(crate::explore::probe::code_of(
-            &failure.error,
-            failure.proxy.as_ref(),
-        ))),
+        kind: crate::executor::transport_word::verdict_word(Err(
+            crate::executor::transport_word::code_of(&failure.error, failure.proxy.as_ref()),
+        )),
     }
 }
 

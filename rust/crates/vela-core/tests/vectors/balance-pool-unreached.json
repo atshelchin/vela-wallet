@@ -327,7 +327,7 @@
    ]
   },
   {
-   "name": "a multisig living on Arc: the pool losing Sepolia asks nothing",
+   "name": "an account living on Arc: the pool losing Sepolia asks nothing",
    "address": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "steps": [
     {

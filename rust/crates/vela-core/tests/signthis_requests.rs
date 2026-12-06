@@ -37,8 +37,6 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Transaction => "transaction",
         Kind::PersonalSign => "personal_sign",
         Kind::TypedData => "typed_data",
-        Kind::MultisigApproval => "multisig_approval",
-        Kind::OwnerProof => "owner_proof",
         Kind::CreatePasskey => "create_passkey",
         Kind::SignIn => "sign_in",
         Kind::Proof => "proof",
@@ -212,15 +210,7 @@ fn each_kind_writes_the_top_step_spec_110_names() {
                     "eip712"
                 );
             }
-            Kind::MultisigApproval => {
-                assert_eq!(primary, "SafeMessage");
-                let inner = &challenge["message"]["message"];
-                assert_eq!(
-                    (inner["primaryType"].as_str(), inner["output"].as_str()),
-                    (Some("SafeTx"), Some("preimage"))
-                );
-            }
-            Kind::OwnerProof | Kind::MemberProof => assert_eq!(challenge["op"], "keccak256"),
+            Kind::MemberProof => assert_eq!(challenge["op"], "keccak256"),
             Kind::CreatePasskey | Kind::SignIn | Kind::Proof => assert_eq!(challenge["op"], "text"),
         }
     }
@@ -490,8 +480,8 @@ fn a_member_proof_without_the_registrys_challenge_builds_no_request() {
 }
 
 /// B1: a request is handed over only when the challenge the core computed
-/// is the digest the shell signs — `request_over` and `approval_request_over`
-/// refuse every other, and `over_digest` is the one rule both use.
+/// is the digest the shell signs — `request_over` refuses every other, and
+/// `over_digest` is the rule it uses.
 #[test]
 fn b1_a_request_not_over_the_shells_digest_is_not_built() {
     for case in all_cases() {

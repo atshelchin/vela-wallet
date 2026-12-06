@@ -1,5 +1,4 @@
-//! Round 22, "signing truth" (docs/multisig-machines.md §36,
-//! docs/security/hardening.md): the rules that keep a "plain" verdict from
+//! Round 22, "signing truth" (docs/security/hardening.md): the rules that keep a "plain" verdict from
 //! resting on one source an adversary controls.
 //!
 //! - 1-4: only a description changing which would mean changing the app
@@ -177,140 +176,6 @@ fn a_batch_with_a_leg_nobody_reads_signs_only_anyway() {
 }
 
 // ---------------------------------------------------------------------------
-// 1-2 / 1-3: the multisig review on real fork answers
-// ---------------------------------------------------------------------------
-
-fn vector(name: &str) -> serde_json::Value {
-    let path = format!(
-        "{}/tests/vectors/multisig-review/{name}.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    serde_json::from_str(&std::fs::read_to_string(path).expect("vector")).expect("json")
-}
-
-fn review(input: &serde_json::Value) -> serde_json::Value {
-    let out =
-        vela_core::multisig::call_json("multisigReview", &json!({ "input": input }).to_string())
-            .expect("multisigReview");
-    serde_json::from_str(&out).expect("review json")
-}
-
-/// The answer as a second, independent node gave it: the same envelope.
-fn witnessed(envelope: &serde_json::Value, witness: serde_json::Value) -> serde_json::Value {
-    let mut e = envelope.clone();
-    e["witness"] = witness;
-    e
-}
-
-/// Review 1-3: in a multisig review, one of the two safety checks unread is
-/// no longer a plain press — it signs only "… anyway". (The state diff is
-/// read and corroborated here; only the simulation is out.)
-#[test]
-fn one_unread_check_of_two_signs_only_anyway() {
-    let v = vector("fork-add-owner-trace");
-    let mut input = v["input"].clone();
-    input["trace"] = witnessed(&input["trace"], input["trace"].clone());
-    // No probe (whose balances would say what moves) and no simulation.
-    input["probe"] = json!({"error": {"code": -32601, "message": "not offered"}});
-    input["simReply"] = json!(r#"{"unreachable":true}"#);
-    let got = review(&input);
-    assert_eq!(got["state"]["verdict"]["kind"], json!("declared"));
-    assert_eq!(got["sign"]["allowed"], json!(true));
-    assert_eq!(
-        got["sign"]["anyway"],
-        json!(true),
-        "the simulation is unread"
-    );
-}
-
-/// Review 1-2: without a second, independent node's word nothing on the
-/// fork vector is believed — the state diff and what moves are unread, and
-/// the review signs only "… anyway". The honest second node makes it plain.
-#[test]
-fn a_review_on_one_node_s_word_is_unread_and_two_agreeing_nodes_make_it_plain() {
-    let v = vector("fork-add-owner-trace");
-    let alone = review(&v["input"]);
-    assert_eq!(alone["state"]["verdict"]["kind"], json!("unavailable"));
-    assert_eq!(alone["state"]["verdict"]["reason"], json!("uncorroborated"));
-    assert_eq!(alone["simulation"]["kind"], json!("unconfirmed"));
-    assert_eq!(alone["sign"], json!({"allowed": true, "anyway": true}));
-
-    let mut input = v["input"].clone();
-    input["trace"] = witnessed(&input["trace"], input["trace"].clone());
-    input["probe"] = witnessed(&input["probe"], input["probe"].clone());
-    let reply: serde_json::Value =
-        serde_json::from_str(input["simReply"].as_str().expect("simReply")).expect("reply");
-    let mut both = reply.clone();
-    both["witness"] = reply;
-    input["simReply"] = json!(both.to_string());
-    let plain = review(&input);
-    assert_eq!(plain["state"], v["expect"]["state"]);
-    assert_eq!(plain["simulation"]["kind"], json!("deltas"));
-    assert_eq!(plain["simulation"]["source"], json!("corroborated"));
-    assert_eq!(plain["sign"], json!({"allowed": true, "anyway": false}));
-}
-
-/// Review 1-2, the lie: a node rewrites the state diff to "nothing of the
-/// multisig changes" (and the simulation to "no asset changes"); the honest
-/// node beside it read the member change. They disagree — never a plain
-/// verdict.
-#[test]
-fn a_lying_node_cannot_hide_the_honest_node_s_refusal() {
-    // Bybit: the honest trace writes slot 0 (undeclared). A lying first node
-    // answers a diff that moves only the nonce; the honest witness's
-    // refusal stands — whichever of the two is asked first.
-    let v = vector("fork-bybit-trace");
-    let honest_trace = v["input"]["trace"].clone();
-    let safe = "0x0e96ddc491878645db7e3a47d2a6ccbc94f17f32";
-    let nonce = "0x0000000000000000000000000000000000000000000000000000000000000005";
-    let lie = json!({"result": {
-        "pre": {safe: {"storage": {nonce: format!("0x{:064x}", 0)}}},
-        "post": {safe: {"storage": {nonce: format!("0x{:064x}", 1)}}}
-    }});
-    for (first, second) in [(&lie, &honest_trace), (&honest_trace, &lie)] {
-        let mut input = v["input"].clone();
-        input["trace"] = witnessed(first, second.clone());
-        let got = review(&input);
-        assert_eq!(
-            got["state"]["verdict"]["kind"],
-            json!("undeclared"),
-            "{got}"
-        );
-        assert_eq!(got["sign"]["allowed"], json!(false), "{got}");
-    }
-}
-
-#[test]
-fn a_lying_node_beside_an_honest_one_never_yields_a_plain_verdict() {
-    let v = vector("fork-add-owner-trace");
-    let honest_trace = v["input"]["trace"].clone();
-    // The diff with the owner writes removed: only the nonce moves.
-    let mut lie = honest_trace.clone();
-    let safe = "0x0e96ddc491878645db7e3a47d2a6ccbc94f17f32";
-    for side in ["pre", "post"] {
-        if let Some(storage) = lie["result"][side][safe]["storage"].as_object_mut() {
-            storage.retain(|slot, _| {
-                slot == "0x0000000000000000000000000000000000000000000000000000000000000005"
-            });
-        }
-    }
-    for (first, second) in [(&lie, &honest_trace), (&honest_trace, &lie)] {
-        let mut input = v["input"].clone();
-        input["trace"] = witnessed(first, second.clone());
-        input["probe"] = json!({"error": {"code": -32601, "message": "not offered"}});
-        input["simReply"] = json!(r#"{"result":[{"calls":[{"status":"0x1","logs":[]}]}]}"#);
-        let got = review(&input);
-        assert_ne!(
-            got["sign"],
-            json!({"allowed": true, "anyway": false}),
-            "{got}"
-        );
-        assert_ne!(got["state"]["verdict"]["kind"], json!("unchanged"), "{got}");
-        assert_ne!(got["state"]["verdict"]["kind"], json!("declared"), "{got}");
-    }
-}
-
-// ---------------------------------------------------------------------------
 // The shared vectors (`tests/vectors/rules/signing-truth.json`)
 // ---------------------------------------------------------------------------
 
@@ -390,15 +255,6 @@ fn the_signing_truth_vectors_hold() {
             case["own_node"].as_bool().expect("own"),
         );
         assert_eq!(json!(got), case["reading"], "{name}");
-    }
-    // §39 (r22-2): one provider vs two agreeing vs two disagreeing — the
-    // member's own flow and a guard against a site.
-    for case in v["authority"].as_array().expect("authority") {
-        let name = case["name"].as_str().expect("name");
-        for (flow, own) in [("own", true), ("site", false)] {
-            let got = vela_core::app::corroborate::authority_read(&case["envelope"], own);
-            assert_eq!(json!(got), case[flow], "{name} ({flow})");
-        }
     }
     // §39: a site's fee shown vs the quote at the approve.
     for case in v["fee_rose"].as_array().expect("fee_rose") {
@@ -671,8 +527,7 @@ mod pool {
 
     /// Only one provider in the pool: the answer goes back alone — the core
     /// then believes no plain verdict on it. §39: and it says so — the pool
-    /// holds no other provider (`sole_provider`), which only the member's
-    /// own multisig flows may go on with, as "… anyway".
+    /// holds no other provider (`sole_provider`).
     #[test]
     fn one_provider_alone_is_no_witness() {
         let mut sut = Sut::new();
@@ -1073,35 +928,6 @@ mod posture {
         let bounded = p(vec![delta(TrustDeltaKind::Approval, "5000000", thief)]);
         assert!(!bounded.danger && bounded.hold_ms == 0, "{bounded:?}");
     }
-}
-
-// ---------------------------------------------------------------------------
-// The multisig door: held, and refusable
-// ---------------------------------------------------------------------------
-
-#[test]
-fn the_multisig_door_holds_anyway_and_refuses_it_when_asked() {
-    use vela_core::app::multisig_review_state::{door_with, ReviewState, BLIND_REFUSED_KEY};
-    use vela_core::app::sign_confirm::HOLD_TO_CONFIRM_MS;
-    let anyway = json!({"sign": {"allowed": true, "anyway": true}, "tone": "caution"});
-    let plain = json!({"sign": {"allowed": true, "anyway": false}, "tone": "ok"});
-    let a = door_with(Some(&ReviewState::Ready), Some(&anyway), false);
-    assert!(a.enabled && a.anyway && a.hold_ms == HOLD_TO_CONFIRM_MS);
-    let p = door_with(Some(&ReviewState::Ready), Some(&plain), false);
-    assert!(p.enabled && !p.anyway && p.hold_ms == 0);
-    let r = door_with(Some(&ReviewState::Ready), Some(&anyway), true);
-    assert!(!r.enabled);
-    assert_eq!(r.reason_key.as_deref(), Some(BLIND_REFUSED_KEY));
-    assert!(door_with(Some(&ReviewState::Ready), Some(&plain), true).enabled);
-    // Through the rule shells call.
-    let out = vela_core::multisig_link::call_json(
-        "review.door",
-        &json!({"state": {"kind": "ready"}, "review": anyway, "refuseBlind": true}).to_string(),
-    )
-    .expect("door");
-    let out: serde_json::Value = serde_json::from_str(&out).expect("json");
-    assert_eq!(out["enabled"], json!(false));
-    assert_eq!(out["reason_key"], json!(BLIND_REFUSED_KEY));
 }
 
 #[test]

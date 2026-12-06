@@ -102,7 +102,7 @@ const INBAND_MARKUP: u128 = 3;
 /// block or two moves by about this much either way; with the headroom
 /// inside the figure on screen, the relay's quote at the signature still
 /// fits under it, and the press signs exactly what was shown (`send`'s
-/// press rule, the multisig execution's, the signing sheet's). It is charged
+/// press rule, the signing sheet's). It is charged
 /// — the fee leg pays the figure shown and the relay keeps it — so it is
 /// kept to one block, not the 3× bound ([`INBAND_MARKUP`]) a relay that
 /// publishes no price is paid on, which already carries far more and gets
@@ -671,9 +671,9 @@ pub enum FeeGasOutcome {
 /// drawn bare — "0.12 USDC", never "~0.12" (Android and iOS prefixed "~",
 /// the web and the desktop did not). The label is the only word that says
 /// what kind of figure it is: the relay's quote, or an estimate the chain's
-/// gas price may still move (`quoted == false`). Door: `fee.row {quoted}`
-/// (`multisigLinkCall` / `multisig_link_call`). Vectors:
-/// `tests/vectors/fee/confirm-row.json`.
+/// gas price may still move (`quoted == false`). Door:
+/// [`confirm_fee_row_json`] (wasm `confirmFeeRow`, uniffi `confirm_fee_row`).
+/// Vectors: `tests/vectors/fee/confirm-row.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ConfirmFeeRow {
     /// The row's label: `send.estFeeLabel` ("Est. Fee"), or
@@ -694,6 +694,17 @@ pub fn confirm_fee_row(quoted: bool) -> ConfirmFeeRow {
         },
         amount_prefix: "",
     }
+}
+
+/// [`confirm_fee_row`] for a JSON shell: `{quoted}` (absent, or unreadable,
+/// reads as quoted) → `{label_key, amount_prefix}`.
+#[must_use]
+pub fn confirm_fee_row_json(args_json: &str) -> String {
+    let quoted = serde_json::from_str::<serde_json::Value>(args_json)
+        .ok()
+        .and_then(|args| args.get("quoted").and_then(serde_json::Value::as_bool))
+        .unwrap_or(true);
+    serde_json::to_string(&confirm_fee_row(quoted)).unwrap_or_default()
 }
 
 /// What a failed `eth_estimateUserOperationGas` tells the fee machine

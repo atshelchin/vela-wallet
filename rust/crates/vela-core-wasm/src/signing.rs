@@ -21,9 +21,8 @@ pub fn signing_plan(account_json: &str) -> Option<String> {
 /// R7 — where a request of `method` by the stored account goes, on the web and
 /// in the Chrome extension as in the apps (`signing_venue::signing_route`):
 /// `{type: 'in_vela'}`, `{type: 'page', url}` or `{type: 'blocked', block}`.
-/// `method` is the JSON-RPC method (`""` for the wallet's own send,
-/// `vela_multisigExecute` for a multisig executor's operation,
-/// `vela_multisigApprove` for a member's approval). `null` for a record this
+/// `method` is the JSON-RPC method (`""` for the wallet's own send). `null`
+/// for a record this
 /// build cannot read or a method no venue signs (`eth_sign`) — refuse it.
 #[wasm_bindgen(js_name = signingRoute)]
 #[must_use]

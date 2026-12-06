@@ -1028,13 +1028,6 @@ func whole(_ d: Double) -> Any { d.truncatingRemainder(dividingBy: 1) == 0 ? Int
 
 func bareHex(_ data: Data) -> String { String(hex(data).dropFirst(2)) }
 
-func u64(_ input: [String: Any], _ key: String) throws -> UInt64 {
-    guard let n = input[key] as? NSNumber, let v = UInt64(exactly: n.doubleValue) else {
-        throw BadInput(detail: "missing u64 input `\(key)`")
-    }
-    return v
-}
-
 func walletKeys(_ input: [String: Any]) throws -> [WalletKeyRecord] {
     guard let keys = input["keys"] as? [[String: Any]] else { throw BadInput(detail: "missing keys") }
     return try keys.map {
@@ -1061,8 +1054,6 @@ func runParity(_ fn: String, _ i: [String: Any]) throws -> Any {
         return try parityJson(signingRoute(accountJson: try str(i, "account_json"), method: try str(i, "method")))
     case "signing_venue_block":
         return try parityJson(signingVenueBlock(domain: try str(i, "domain"), venueJson: try str(i, "venue_json")))
-    case "multisig_approval_route":
-        return try parityJson(multisigApprovalRoute(accountJson: try str(i, "account_json")))
     // Already native: `trusted_signer_request` (typed input, no draft for a message).
     case "trusted_signer_signature_request":
         let input = TrustedSignerInput(
@@ -1088,22 +1079,6 @@ func runParity(_ fn: String, _ i: [String: Any]) throws -> Any {
             ] as [String: Any]]
         case let .refused(refusal):
             return ["refused": refusalCode(refusal)]
-        }
-    case "trusted_signer_approval_request":
-        let input = TrustedSignerApprovalInput(
-            chainId: try u64(i, "chain_id"), chainName: try optStr(i, "chain_name"),
-            nativeSymbol: try optStr(i, "native_symbol"), multisig: try str(i, "multisig"),
-            multisigName: try optStr(i, "multisig_name"), txJson: try str(i, "tx_json"),
-            member: try str(i, "member"), memberName: try optStr(i, "member_name"),
-            credentialIdsHex: try strList(i, "credential_ids_hex"), keyRouteJson: try optStr(i, "key_route_json"))
-        return try parityJson(try trustedSignerApprovalRequest(input: input))
-    case "trusted_signer_approval_accept":
-        switch trustedSignerApprovalAccept(
-            resultJson: try str(i, "result_json"), chainId: try u64(i, "chain_id"), member: try str(i, "member"),
-            safeTxHash: try str(i, "safe_tx_hash"), keys: try walletKeys(i))
-        {
-        case let .accepted(approvalJson): return ["accepted": try parityJson(approvalJson)]
-        case let .refused(refusal): return ["refused": refusalCode(refusal)]
         }
     case "sign_error_words":
         return orNull(signErrorWords(kind: try str(i, "kind"), detail: try optStr(i, "detail")))

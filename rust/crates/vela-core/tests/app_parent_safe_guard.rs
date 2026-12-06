@@ -1,11 +1,11 @@
 //! §31 — the parent-Safe guard: a site may never make this account act for a
-//! Safe it owns (a multisig it is a member of). Reported 2026-09-29
+//! Safe it owns. Reported 2026-09-29
 //! (disclosure appendix APPENDIX-PARENT).
 //!
 //! The vector `vectors/rules/parent-safe-guard.json` is the contract every
 //! platform replays; this is its first reader. The machine half proves the
-//! request is refused before it can be signed — at arrival from the list, after
-//! an `isOwner` read for any other Safe, and again at the submit chokepoint —
+//! request is refused before it can be signed — after an `isOwner` read of
+//! every Safe it would act for, and again at the submit chokepoint —
 //! that a read nobody could make refuses, and that the refusal is answered.
 #![cfg(feature = "crux")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -122,7 +122,7 @@ fn params_of(name: &str) -> (String, Value) {
     )
 }
 
-fn boot(known: &[String]) -> Sut {
+fn boot() -> Sut {
     let mut sut = Sut::new();
     sut.dispatch(Event::NetworksChanged {
         chain_ids: vec![1, 137, chain()],
@@ -133,9 +133,6 @@ fn boot(known: &[String]) -> Sut {
             credential_id: "cred-0".to_owned(),
         }],
         active_index: 0,
-    });
-    sut.dispatch(Event::MultisigsChanged {
-        addresses: known.to_vec(),
     });
     sut
 }
@@ -210,6 +207,11 @@ fn answer_read(sut: &mut Sut, safe: &str, answer: SafeOwnerAnswer) -> Vec<Op> {
     )
 }
 
+/// The chain says this account owns the parent Safe.
+fn owned(sut: &mut Sut) -> Vec<Op> {
+    answer_read(sut, &parent(), SafeOwnerAnswer::Returned { data: word(1) })
+}
+
 /// Opens refused, unsignable, and is answered "the wallet refused" — never
 /// 4001 — when the person closes it.
 fn assert_refused_as(sut: &mut Sut, function: &str, reason: ParentReason, safe: &str) {
@@ -242,63 +244,69 @@ fn assert_refused_as(sut: &mut Sut, function: &str, reason: ParentReason, safe: 
 }
 
 #[test]
-fn a_takeover_exec_transaction_on_a_multisig_on_the_list_opens_refused() {
-    let mut sut = boot(&[parent()]);
+fn a_takeover_exec_transaction_on_an_owned_safe_is_refused() {
+    let mut sut = boot();
     let (method, params) =
-        params_of("a: execTransaction(swapOwner) on a multisig on the list, v=1");
+        params_of("a: execTransaction(swapOwner) on a Safe the account owns, v=1");
     let ops = arrive(&mut sut, &method, &params);
-    assert!(reads(&ops).is_empty(), "the list decides: no read");
+    assert_eq!(reads(&ops).len(), 1, "read first");
+    let ops = owned(&mut sut);
     assert!(
         !ops.iter().any(|op| matches!(op, Op::SendResponse { .. })),
         "the answer waits for the person to close the sheet"
     );
-    assert_refused_as(&mut sut, "execTransaction", ParentReason::Member, &parent());
+    assert_refused_as(&mut sut, "execTransaction", ParentReason::Owner, &parent());
 }
 
 #[test]
-fn approve_hash_on_a_multisig_on_the_list_opens_refused() {
-    let mut sut = boot(&[parent()]);
-    let (method, params) = params_of("b: approveHash on a multisig on the list");
+fn approve_hash_on_an_owned_safe_is_refused() {
+    let mut sut = boot();
+    let (method, params) = params_of("b: approveHash on a Safe the account owns");
     arrive(&mut sut, &method, &params);
-    assert_refused_as(&mut sut, "approveHash", ParentReason::Member, &parent());
+    owned(&mut sut);
+    assert_refused_as(&mut sut, "approveHash", ParentReason::Owner, &parent());
 }
 
 #[test]
-fn a_safe_message_under_a_multisigs_domain_is_refused_not_signed_anyway() {
-    let mut sut = boot(&[parent()]);
-    let (method, params) = params_of("c: SafeMessage under a multisig's domain");
+fn a_safe_message_under_an_owned_safes_domain_is_refused_not_signed_anyway() {
+    let mut sut = boot();
+    let (method, params) = params_of("c: SafeMessage under an owned Safe's domain");
     arrive(&mut sut, &method, &params);
-    assert_refused_as(&mut sut, "SafeMessage", ParentReason::Member, &parent());
+    owned(&mut sut);
+    assert_refused_as(&mut sut, "SafeMessage", ParentReason::Owner, &parent());
 }
 
 #[test]
-fn a_safe_tx_for_a_multisig_is_refused_in_the_parents_words() {
-    let mut sut = boot(&[parent()]);
-    let (method, params) = params_of("c: SafeTx under a multisig's domain");
+fn a_safe_tx_for_an_owned_safe_is_refused_in_the_parents_words() {
+    let mut sut = boot();
+    let (method, params) = params_of("c: SafeTx under an owned Safe's domain");
     arrive(&mut sut, &method, &params);
-    assert_refused_as(&mut sut, "SafeTx", ParentReason::Member, &parent());
+    owned(&mut sut);
+    assert_refused_as(&mut sut, "SafeTx", ParentReason::Owner, &parent());
 }
 
 #[test]
 fn a_multisend_hiding_an_approval_is_refused() {
-    let mut sut = boot(&[parent()]);
+    let mut sut = boot();
     let (method, params) =
         params_of("MultiSend: the takeover execTransaction as a wallet_sendCalls leg");
     arrive(&mut sut, &method, &params);
+    owned(&mut sut);
     let blocked = sut.view().blocked.unwrap();
     assert_eq!(blocked.leg_index, Some(2));
     assert!(blocked.nested);
-    assert_refused_as(&mut sut, "execTransaction", ParentReason::Member, &parent());
+    assert_refused_as(&mut sut, "execTransaction", ParentReason::Owner, &parent());
 }
 
-/// The wallet's own first-party requests are not exempt: Vela's multisig
-/// flows never come this way, so nothing that does may act for a parent.
+/// The wallet's own first-party requests are not exempt: nothing that comes
+/// this way may act for a parent.
 #[test]
 fn a_first_party_request_is_held_to_the_same_rule() {
-    let mut sut = boot(&[parent()]);
-    let (method, params) = params_of("b: approveHash on a multisig on the list");
+    let mut sut = boot();
+    let (method, params) = params_of("b: approveHash on a Safe the account owns");
     arrive_as(&mut sut, &method, &params, true);
-    assert_refused_as(&mut sut, "approveHash", ParentReason::Member, &parent());
+    owned(&mut sut);
+    assert_refused_as(&mut sut, "approveHash", ParentReason::Owner, &parent());
 }
 
 /// The disclosure's PoC, through the machine: the two-message form never
@@ -306,7 +314,7 @@ fn a_first_party_request_is_held_to_the_same_rule() {
 /// `SafeTx` alone is refused as a parent Safe's.
 #[test]
 fn the_appendix_poc_is_refused_both_ways() {
-    let mut sut = boot(&[parent()]);
+    let mut sut = boot();
     let (method, params) =
         params_of("PoC (APPENDIX-PARENT): [zero Permit2, SafeTx for the parent]");
     let ops = arrive(&mut sut, &method, &params);
@@ -322,7 +330,8 @@ fn the_appendix_poc_is_refused_both_ways() {
 
     let safe_tx = params[1].clone();
     arrive(&mut sut, &method, &json!([signer(), safe_tx]));
-    assert_refused_as(&mut sut, "SafeTx", ParentReason::Member, &parent());
+    owned(&mut sut);
+    assert_refused_as(&mut sut, "SafeTx", ParentReason::Owner, &parent());
 }
 
 /// §41 (P1-1): every arrival vector's refusal, through the machine — a
@@ -340,10 +349,7 @@ fn a_non_canonical_address_is_refused_at_arrival_by_the_machine() {
         .collect();
     assert!(arrivals.len() >= 5, "the arrival cases");
     for case in arrivals {
-        let mut sut = boot(&[
-            parent(),
-            "0x00005afe5afe5afe5afe5afe5afe5afe5afe5afe".into(),
-        ]);
+        let mut sut = boot();
         let method = case["input"]["method"].as_str().unwrap();
         let ops = arrive(&mut sut, method, &case["input"]["params"]);
         let answered = ops.iter().find_map(|op| match op {
@@ -365,25 +371,29 @@ fn a_non_canonical_address_is_refused_at_arrival_by_the_machine() {
             assert_eq!(sut.view().surface, SignSurface::Hidden, "{}", case["name"]);
         } else {
             assert!(answered.is_none(), "{}: {ops:?}", case["name"]);
+            for (_, safe, _, _) in reads(&ops) {
+                answer_read(&mut sut, &safe, SafeOwnerAnswer::Returned { data: word(1) });
+            }
             assert!(sut.view().blocked.is_some(), "{}", case["name"]);
         }
     }
 }
 
-/// §41 (P1-2): a site's `SafeOp` for a multisig on the list — this account's
-/// approval of its user operation under Safe v1.5.0 — opens refused.
+/// §41 (P1-2): a site's `SafeOp` for a Safe this account owns — this
+/// account's approval of its user operation under Safe v1.5.0 — is refused.
 #[test]
 fn a_safe_op_for_a_parent_is_refused_by_the_machine() {
-    let mut sut = boot(&[parent()]);
+    let mut sut = boot();
     let (method, params) =
-        params_of("c: SafeOp for a multisig on the list, under the 4337 module's domain");
+        params_of("c: SafeOp for a Safe the account owns, under the 4337 module's domain");
     arrive(&mut sut, &method, &params);
-    assert_refused_as(&mut sut, "SafeOp", ParentReason::Member, &parent());
+    owned(&mut sut);
+    assert_refused_as(&mut sut, "SafeOp", ParentReason::Owner, &parent());
 }
 
 #[test]
 fn an_unknown_target_is_read_before_it_can_be_signed() {
-    let mut sut = boot(&[]);
+    let mut sut = boot();
     let (method, params) = params_of("unknown contract: read first");
     let ops = arrive(&mut sut, &method, &params);
     let asked = reads(&ops);
@@ -416,7 +426,7 @@ fn an_unknown_target_is_read_before_it_can_be_signed() {
 
 #[test]
 fn an_unknown_safe_this_account_owns_is_refused_after_the_read() {
-    let mut sut = boot(&[]);
+    let mut sut = boot();
     let (method, params) = params_of("unknown Safe, isOwner true: refused");
     arrive(&mut sut, &method, &params);
     answer_read(
@@ -429,7 +439,7 @@ fn an_unknown_safe_this_account_owns_is_refused_after_the_read() {
 
 #[test]
 fn an_unreadable_owner_check_refuses_it_never_allows() {
-    let mut sut = boot(&[]);
+    let mut sut = boot();
     let (method, params) = params_of("unknown contract: read first");
     arrive(&mut sut, &method, &params);
     answer_read(
@@ -444,7 +454,7 @@ fn an_unreadable_owner_check_refuses_it_never_allows() {
 
 #[test]
 fn a_safe_this_account_does_not_own_opens_once_read() {
-    let mut sut = boot(&[]);
+    let mut sut = boot();
     let (method, params) = params_of("unknown contract: read first");
     arrive(&mut sut, &method, &params);
     answer_read(
@@ -476,7 +486,7 @@ fn a_safe_this_account_does_not_own_opens_once_read() {
 
 #[test]
 fn a_read_for_another_request_changes_nothing() {
-    let mut sut = boot(&[]);
+    let mut sut = boot();
     let (method, params) = params_of("unknown contract: read first");
     arrive(&mut sut, &method, &params);
     let stale_safe = unknown();
@@ -494,25 +504,11 @@ fn a_read_for_another_request_changes_nothing() {
     assert_eq!(sut.view().confirm_block, Some(ConfirmBlock::Reading));
 }
 
-/// The list can arrive after the request: the request on the sheet is
-/// refused then, before the read answers.
-#[test]
-fn a_multisig_list_that_lands_late_still_refuses() {
-    let mut sut = boot(&[]);
-    let (method, params) = params_of("b: approveHash on a multisig on the list");
-    let ops = arrive(&mut sut, &method, &params);
-    assert_eq!(reads(&ops).len(), 1, "not on the list yet: read");
-    sut.dispatch(Event::MultisigsChanged {
-        addresses: vec![parent()],
-    });
-    assert_refused_as(&mut sut, "approveHash", ParentReason::Member, &parent());
-}
-
 /// The chokepoint reads the FINAL params: a rewrite that points a call at a
 /// Safe nobody read is "couldn't check", never signed.
 #[test]
 fn a_rewrite_toward_an_unread_safe_is_refused_at_submit() {
-    let mut sut = boot(&[]);
+    let mut sut = boot();
     arrive(
         &mut sut,
         "eth_sendTransaction",
@@ -540,38 +536,10 @@ fn a_rewrite_toward_an_unread_safe_is_refused_at_submit() {
     assert!(answered_parent_refusal(&closed), "{closed:?}");
 }
 
-/// A rewrite toward a multisig on the list, the same.
-#[test]
-fn a_rewrite_toward_a_multisig_is_refused_at_submit() {
-    let mut sut = boot(&[parent()]);
-    arrive(
-        &mut sut,
-        "eth_sendTransaction",
-        &json!([{ "to": "0x1111111111111111111111111111111111111111", "value": "0x1" }]),
-    );
-    let (_, rewritten) = params_of("a: execTransaction(swapOwner) on a multisig on the list, v=1");
-    sut.dispatch(Event::ApproveTapped {
-        opts: SignApproveOpts {
-            params_override_json: Some(rewritten.to_string()),
-            ..support::reviewed_opts()
-        },
-    });
-    let ops = sut.resolve(SignShellResult::PreCheck { funding: None });
-    assert!(!sut
-        .outstanding()
-        .iter()
-        .chain(ops.iter())
-        .any(|op| matches!(op, Op::SignAndSubmit { .. })));
-    assert_eq!(
-        sut.view().blocked.and_then(|b| b.reason),
-        Some(ParentReason::Member)
-    );
-}
-
 #[test]
 fn an_ordinary_request_is_untouched() {
-    let mut sut = boot(&[parent()]);
-    let (method, params) = params_of("a token sent to a multisig");
+    let mut sut = boot();
+    let (method, params) = params_of("a token sent to an owned Safe");
     let ops = arrive(&mut sut, &method, &params);
     assert!(reads(&ops).is_empty());
     let view = sut.view();
@@ -583,9 +551,10 @@ fn an_ordinary_request_is_untouched() {
 /// words; the person reads the catalog's.
 #[test]
 fn the_answer_names_the_call_and_the_safe() {
-    let mut sut = boot(&[parent()]);
-    let (method, params) = params_of("b: approveHash on a multisig on the list");
+    let mut sut = boot();
+    let (method, params) = params_of("b: approveHash on a Safe the account owns");
     arrive(&mut sut, &method, &params);
+    owned(&mut sut);
     let ops = sut.dispatch(Event::RejectTapped);
     let message = ops
         .iter()
@@ -603,7 +572,7 @@ fn the_answer_names_the_call_and_the_safe() {
         SignErrorKind::ParentSafeBlocked,
         Some(&message),
     );
-    assert!(words.contains("multisig"), "{words}");
+    assert!(words.contains("Safe"), "{words}");
 }
 
 #[test]
@@ -614,15 +583,14 @@ fn every_vector_verdict_round_trips() {
     }
 }
 
-/// r18-10 (§32): a `SafeTx` under the domain of a Safe that is not on this
-/// device's list was refused at once in the generic self-call words, before
+/// r18-10 (§32): a `SafeTx` under the domain of a Safe was refused at once in the generic self-call words, before
 /// the ownership read — though it IS a Safe this account owns. The parent
 /// rule comes first: while the read is out nothing is refused or signable;
 /// owned → the parent's words; not owned → still refused (a SafeTx is never
 /// signed), in the self-call words.
 #[test]
 fn a_safe_tx_for_an_unlisted_safe_this_account_owns_is_refused_in_the_parents_words() {
-    let mut sut = boot(&[]);
+    let mut sut = boot();
     let (method, params) =
         params_of("r18-10: unknown Safe, SafeTx, isOwner true: refused in the parent's words");
     let ops = arrive(&mut sut, &method, &params);
@@ -641,7 +609,7 @@ fn a_safe_tx_for_an_unlisted_safe_this_account_owns_is_refused_in_the_parents_wo
 
 #[test]
 fn a_safe_tx_for_a_safe_this_account_does_not_own_is_still_refused() {
-    let mut sut = boot(&[]);
+    let mut sut = boot();
     let (method, params) =
         params_of("r18-10: unknown Safe, SafeTx, isOwner true: refused in the parent's words");
     arrive(&mut sut, &method, &params);

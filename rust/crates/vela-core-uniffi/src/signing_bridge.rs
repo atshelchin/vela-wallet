@@ -1,7 +1,6 @@
 //! Where a signature goes and how its answer is taken, for Android and iOS —
 //! the web's round 5/6 surface (`signingRoute`, `signingVenueBlock`,
-//! `multisigApprovalRoute`, `trustedSignerSignatureAccept`,
-//! `trustedSignerApprovalRequest` / `…Accept`) and the dApp request's answer
+//! `trustedSignerSignatureAccept`) and the dApp request's answer
 //! words (`signErrorWords`, `signNotConfirmedDetail`, `signAnswered`,
 //! `signRequestTtlMs`), over UniFFI.
 //!
@@ -9,13 +8,13 @@
 //! shared vectors (`vela-core/tests/vectors/native-parity/exports.json`) are
 //! replayed by `rust/scripts/verify-web.mjs` through the shipped wasm and by
 //! this crate's tests, the Kotlin harness and the Swift harness through these.
-//! Where an answer is a judgement the shell acts on (an accepted signature,
-//! an approval) it is typed, as `trusted_signer_bridge`'s are.
+//! Where an answer is a judgement the shell acts on (an accepted signature)
+//! it is typed, as `trusted_signer_bridge`'s are.
 
 use crate::trusted_signer_bridge::{TrustedSignerOutcome, TrustedSignerRefusal};
-use crate::{CoreError, WalletKeyRecord, WebAuthnAssertion};
+use crate::{WalletKeyRecord, WebAuthnAssertion};
 
-use vela_core::trusted_signer::{self, approval};
+use vela_core::trusted_signer;
 
 // ---------------------------------------------------------------------------
 // Where a signature goes (spec 102, owner 2026-10-30: the page everywhere)
@@ -24,9 +23,7 @@ use vela_core::trusted_signer::{self, approval};
 /// R7 — where a request of `method` by the stored account goes
 /// (`signing_venue::signing_route`): `{"type":"in_vela"}`,
 /// `{"type":"page","url":…}` or `{"type":"blocked","block":…}`. `method` is
-/// the JSON-RPC method (`""` for the wallet's own send,
-/// `vela_multisigExecute` for a multisig executor's operation,
-/// `vela_multisigApprove` for a member's approval). `None` for a record this
+/// the JSON-RPC method (`""` for the wallet's own send). `None` for a record this
 /// build cannot read or a method no venue signs (`eth_sign`) — refuse it.
 /// `account_json` is the stored account record, as for `signing_plan`.
 #[uniffi::export]
@@ -47,16 +44,6 @@ pub fn signing_venue_block(domain: String, venue_json: String) -> Option<String>
     vela_core::signing_venue::reachability(&domain, &venue)
         .err()
         .and_then(|block| serde_json::to_string(&block).ok())
-}
-
-/// Where a multisig member's approval goes — [`signing_route`] for
-/// `vela_multisigApprove` (`trusted_signer::approval::approval_route`), as
-/// the same JSON. `None` for a record this build cannot read.
-/// `account_json` is the member's record as stored.
-#[uniffi::export]
-#[must_use]
-pub fn multisig_approval_route(account_json: String) -> Option<String> {
-    approval::approval_route_json(&account_json)
 }
 
 // ---------------------------------------------------------------------------
@@ -115,131 +102,6 @@ pub fn trusted_signer_signature_accept(
                 client_data_json: verified.client_data_json,
                 signature_der: verified.signature_der,
             },
-        },
-        Err(error) => refused(error.into()),
-    }
-}
-
-// ---------------------------------------------------------------------------
-// A multisig member's approval on the page (2026-10-29)
-// ---------------------------------------------------------------------------
-
-/// What the shell holds when a member would approve a SafeTx on the page —
-/// the web's `trustedSignerApprovalRequest` arguments.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct TrustedSignerApprovalInput {
-    pub chain_id: u64,
-    pub chain_name: Option<String>,
-    pub native_symbol: Option<String>,
-    /// The multisig (the Safe whose transaction this is).
-    pub multisig: String,
-    /// The multisig's name as this device knows it — drawn by the page as the
-    /// app's word.
-    pub multisig_name: Option<String>,
-    /// The raw SafeTx as JSON (`{to, value, data, operation, safeTxGas,
-    /// baseGas, gasPrice, gasToken, refundReceiver, nonce}`), as the core's
-    /// `multisig::SafeTx` reads it.
-    pub tx_json: String,
-    /// The member approving: an account of this device that owns the multisig.
-    pub member: String,
-    pub member_name: Option<String>,
-    /// The member's credential ids, hex — offered when there is no route.
-    pub credential_ids_hex: Vec<String>,
-    /// The member's key route as JSON (`signing_plan`'s `key`), as it came.
-    pub key_route_json: Option<String>,
-    /// r9-10: the review asks for "… anyway" (the passkey purpose's
-    /// `anyway`): the page says "Approve anyway" in the danger style.
-    #[uniffi(default = false)]
-    pub anyway: bool,
-    /// r10 page: the multisig's members now (the passkey purpose's
-    /// `owners`), for a member change's before → after on the page.
-    #[uniffi(default = None)]
-    pub owners: Option<Vec<String>>,
-    /// r10 page: the approvals it needs now (the passkey purpose's
-    /// `threshold`; 0 or none says nothing).
-    #[uniffi(default = None)]
-    pub threshold: Option<u64>,
-}
-
-/// The page's `{intent, context}` for a member's approval of a SafeTx
-/// (`trusted_signer::approval::request`), as JSON: the method, the raw
-/// SafeTx, the core's safeTxHash, the member, its keys and route, the
-/// multisig's name. An error for a SafeTx, route or address that does not read.
-#[uniffi::export]
-#[allow(clippy::needless_pass_by_value)]
-pub fn trusted_signer_approval_request(
-    input: TrustedSignerApprovalInput,
-) -> Result<String, CoreError> {
-    let tx: vela_core::multisig::SafeTx = serde_json::from_str(&input.tx_json)
-        .map_err(|e| CoreError::Internal(format!("tx_json: {e}")))?;
-    let key_route: Option<vela_core::signing_venue::KeyRoute> = input
-        .key_route_json
-        .as_deref()
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(|e| CoreError::Internal(format!("key_route_json: {e}")))?;
-    let request = approval::request(&approval::ApprovalInput {
-        chain_id: input.chain_id,
-        chain_name: input.chain_name.as_deref(),
-        native_symbol: input.native_symbol.as_deref(),
-        multisig: &input.multisig,
-        multisig_name: input.multisig_name.as_deref(),
-        tx: &tx,
-        member: &input.member,
-        member_name: input.member_name.as_deref(),
-        credential_ids_hex: &input.credential_ids_hex,
-        key_route: key_route.as_ref(),
-        anyway: input.anyway,
-        owners: input.owners.as_deref().unwrap_or_default(),
-        threshold: input.threshold,
-    })?;
-    Ok(request.to_string())
-}
-
-/// The page's answer to a member's approval, judged.
-#[derive(Debug, Clone, uniffi::Enum)]
-pub enum TrustedSignerApprovalOutcome {
-    /// The member's approval (`PasskeyApproval` JSON: `{owner, signature, …}`),
-    /// checked the chain's way — what the genesis service and the chain take.
-    Accepted {
-        approval_json: String,
-    },
-    Refused {
-        refusal: TrustedSignerRefusal,
-    },
-}
-
-/// The page's answer (`result_json`) as `member`'s approval of
-/// `safe_tx_hash` on `chain_id`, accepted only as
-/// `trusted_signer::approval::accept` accepts it: a user-verified assertion
-/// over exactly the approval bytes THIS wallet computes, by one of `keys`
-/// (the member's founding keys), whose approval names `member` and verifies
-/// the way the chain will.
-#[uniffi::export]
-#[must_use]
-#[allow(clippy::needless_pass_by_value)]
-pub fn trusted_signer_approval_accept(
-    result_json: String,
-    chain_id: u64,
-    member: String,
-    safe_tx_hash: String,
-    keys: Vec<WalletKeyRecord>,
-) -> TrustedSignerApprovalOutcome {
-    let refused = |refusal| TrustedSignerApprovalOutcome::Refused { refusal };
-    let result: serde_json::Value = match serde_json::from_str(&result_json) {
-        Ok(value) => value,
-        Err(error) => return refused(malformed(format!("result_json: {error}"))),
-    };
-    match approval::accept(
-        &result,
-        chain_id,
-        &member,
-        &safe_tx_hash,
-        &wallet_keys(&keys),
-    ) {
-        Ok(approval) => match serde_json::to_string(&approval) {
-            Ok(approval_json) => TrustedSignerApprovalOutcome::Accepted { approval_json },
-            Err(error) => refused(malformed(error)),
         },
         Err(error) => refused(error.into()),
     }

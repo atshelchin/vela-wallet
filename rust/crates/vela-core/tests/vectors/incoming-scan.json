@@ -58,41 +58,6 @@
       }
     },
     {
-      "name": "r9-17: a multisig on Arc testnet holding nothing yet scans the network it lives on",
-      "facts": {
-        "account_networks": [
-          {
-            "chain_id": 5042002
-          }
-        ],
-        "space_chain_ids": [11155111, 84532, 421614, 11155420, 97, 80002, 10200, 5042002]
-      },
-      "expect": {
-        "scan_chain_ids": [5042002],
-        "native_watch_chain_ids": [5042002]
-      }
-    },
-    {
-      "name": "r9-17: a multisig scans where it holds and where it lives",
-      "facts": {
-        "held_chain_ids": [5042002],
-        "account_networks": [
-          {
-            "chain_id": 5042002,
-            "deploy_block": 31000000
-          },
-          {
-            "chain_id": 11155111
-          }
-        ],
-        "space_chain_ids": [11155111, 84532, 421614, 11155420, 97, 80002, 10200, 5042002]
-      },
-      "expect": {
-        "scan_chain_ids": [5042002, 11155111],
-        "native_watch_chain_ids": [5042002, 11155111]
-      }
-    },
-    {
       "name": "a network added outside the space in front is not watched",
       "facts": {
         "held_chain_ids": [1],
@@ -110,21 +75,6 @@
       "expect": {
         "scan_chain_ids": [1, 56, 137, 42161, 8453, 100],
         "native_watch_chain_ids": [1, 56, 137, 42161, 8453, 100]
-      }
-    },
-    {
-      "name": "a multisig of the other space: scanned where it lives, the native watch falls back to the space",
-      "facts": {
-        "account_networks": [
-          {
-            "chain_id": 100
-          }
-        ],
-        "space_chain_ids": [11155111, 84532, 421614, 11155420, 97, 80002, 10200, 5042002]
-      },
-      "expect": {
-        "scan_chain_ids": [100],
-        "native_watch_chain_ids": [11155111, 84532, 421614, 11155420, 97, 80002]
       }
     }
   ],

@@ -1,13 +1,13 @@
 # Vendored copy of the Lumen Code v1 reference implementation in Rust
 # (`src/rust` in github.com/mondaylabsltd/lumen-code): the screen-to-camera
-# transfer the phones use to reach SignThis on a computer (spec 110 S3) and,
-# later, an outside signer (I4). `vela_core::lumen` wraps it.
+# transfer the phones use to reach SignThis on a computer (spec 110 S3).
+# `vela_core::lumen` wraps it.
 #
 # Source: lumen-code src/rust at 1547296d3bfd0d5475f40b2bcbe96f802416e45f
 # ("Web receiver opens the camera one request at a time"), the commit AirKeys
 # pins in its core's Cargo.toml; `src/rust` there is the same as at the
-# reference's HEAD 1a0ac44 (2026-11-30) and was last changed by 9510b01. Like
-# `peerconnect` beside it, a path dependency and NOT a workspace member: its
+# reference's HEAD 1a0ac44 (2026-11-30) and was last changed by 9510b01. A
+# path dependency and NOT a workspace member: its
 # `src/`, `README.md` and `LICENSE` are upstream's byte for byte, so the
 # workspace's fmt and clippy gates do not run over it; its tests (vectors,
 # fuzz, round trips against the JavaScript decoders) run in the reference

@@ -13,10 +13,6 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 pub mod abi;
-/// Spec 110 I4: an AirKeys phone, a multisig owner with no network, asked and
-/// answered by Lumen Code (AirKeys PROTOCOL §4, §10). Pure; the code itself
-/// is `lumen`.
-pub mod airkeys;
 /// Portable onboarding state machines. Feature-gated (`--features crux`) so the
 /// uniffi bindings — and therefore the iOS/Android binaries — never link the
 /// state-machine framework. See `specs/011-crux-onboarding-state/`.
@@ -59,22 +55,6 @@ pub mod launch;
 /// the wasm build does not grow until a web shell films.
 #[cfg(feature = "lumen")]
 pub mod lumen;
-pub mod multisig;
-/// The multisig's links — the proposal link, the invite, the connect page's —
-/// and the Activity row ids, amounts and approvals line around them. Pure.
-pub mod multisig_link;
-pub mod multisig_reading;
-/// The one review every member signs from, the state-diff guard and the
-/// signing gate (docs/multisig-vault-design.md §3.6). Reads simulations with
-/// `app::sim_outcome`, so it needs the `crux` feature the wasm shell has.
-#[cfg(feature = "crux")]
-pub mod multisig_review;
-/// The multisig's pure rules a shell asks one at a time (relay, labels,
-/// network order, Activity rows, the calls a review reads), through
-/// `multisig_link::call_json`.
-#[cfg(feature = "crux")]
-pub mod multisig_rules;
-pub mod multisig_watch;
 pub mod passkey;
 mod passkey_catalog;
 pub mod prefs;
@@ -91,7 +71,7 @@ pub mod registry_proof;
 pub mod registry_resolve;
 pub mod safe;
 /// Every production service default, and the rule that a test build never
-/// writes to one (docs/multisig-machines.md §28).
+/// writes to one.
 pub mod service_defaults;
 pub mod sign_message;
 /// Where a person reviews and signs — in Vela, or on a page they trust — and

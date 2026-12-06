@@ -52,7 +52,6 @@ fn started(shown: Option<NetShownNetworks>, overrides: Vec<NetNetworkConfig>) ->
         network_configs: overrides,
         endpoints: NetStoredEndpoints::default(),
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: shown,
     });
     sut

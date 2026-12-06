@@ -117,20 +117,6 @@ use super::dapp_rpc::{
 use super::network_space::{NetworkSpace, SiteChain, SwitchRefused};
 use super::sign_request::SignResponsePayload;
 
-/// core-ms-2: the bundler method a [`DbrOperation::Read`] names for a
-/// batch a multisig answered with — the proposals machine's
-/// `calls_status`, never a bundler's: its body is that machine's answer.
-pub const MULTISIG_CALLS_STATUS_METHOD: &str = "wallet_getCallsStatus";
-
-/// r9: where the batches a multisig answered pages with are kept
-/// ([`DbrOperation::WriteMultisigBatches`], read back with the sites): a
-/// site's `wallet_getCallsStatus` after a restart still reaches the
-/// proposals machine, never "Unknown bundle id".
-pub const MULTISIG_BATCHES_KEY: &str = "vela.dapp.multisigBatches";
-/// The most batches kept, the newest: a site follows its batch for minutes,
-/// not for ever.
-pub const MULTISIG_BATCHES_KEPT: usize = 64;
-
 /// A site with no stored chain and no grant starts on Ethereum — the
 /// extension's `DEFAULT_EXT_CHAIN_ID` (research R5).
 pub const DEFAULT_CHAIN_ID: u32 = 1;
@@ -178,13 +164,6 @@ pub enum DbrOperation {
         origin: String,
         chain_id: u32,
     },
-    /// r9: keep `value_json` under [`MULTISIG_BATCHES_KEY`] (the multisig
-    /// batches, `[[batch, chainId], …]`, oldest first, at most
-    /// [`MULTISIG_BATCHES_KEPT`]) and answer `Ack`; hand it back as
-    /// `SitesListed.multisig_batches_json` on the next launch.
-    WriteMultisigBatches {
-        value_json: String,
-    },
     /// Hand `message_json` to `window.__velaDeliver` in `tab`. The bridge
     /// drops it unless its document is `doc`; a shell with no such tab drops
     /// it too — there is no "front tab" fallback anywhere.
@@ -194,13 +173,7 @@ pub enum DbrOperation {
         message_json: String,
     },
     /// A node (`bundler: false`) or bundler read on `chain_id`, through the
-    /// person's own endpoints. core-ms-2: a bundler read of
-    /// [`MULTISIG_CALLS_STATUS_METHOD`] (`wallet_getCallsStatus`, never a
-    /// bundler's method) is a batch a multisig answered the page with
-    /// ([`Event::MultisigAnswered`]): ask the proposals machine
-    /// (`calls_status {id, chain_id, calls_id: params[0]}`) and answer
-    /// `ReadAnswered` with its `calls_status[id]` as the body (it is a
-    /// JSON-RPC body: `{result}` or `{error}`), then `calls_status_taken`.
+    /// person's own endpoints.
     Read {
         tab: String,
         id: String,
@@ -271,10 +244,6 @@ pub enum DbrOperation {
 pub enum DbrShellResult {
     SitesListed {
         sites: Vec<DbrStoredSite>,
-        /// r9: what [`MULTISIG_BATCHES_KEY`] holds (`None`: nothing, or a
-        /// shell that keeps no batches).
-        #[serde(default)]
-        multisig_batches_json: Option<String>,
     },
     /// The JSON-RPC response body — `{"result":…}` or `{"error":{…}}` — or
     /// `None` when no endpoint answered; `failure` says why not, when the
@@ -361,10 +330,9 @@ pub enum Event {
         #[serde(default)]
         space: bool,
     },
-    /// r8-21: the networks the active account lives on, in its own order —
-    /// a multisig's (where it is deployed or used: the accounts machine's
-    /// record), sent after [`Event::AccountSwitched`]; `[]` for an account
-    /// that lives everywhere (the default). A new site starts on the first
+    /// r8-21: the networks the active account lives on, in its own order,
+    /// sent after [`Event::AccountSwitched`]; `[]` for an account that lives
+    /// everywhere (the default). A new site starts on the first
     /// of them the space offers.
     AccountNetworks {
         networks: Vec<u32>,
@@ -455,25 +423,9 @@ pub enum Event {
         #[serde(default)]
         now_ms: f64,
     },
-    /// core-ms-2: the proposals machine's answer to a forwarded request from
-    /// a multisig (its held request's `answer`), in place of
-    /// [`Event::SigningAnswered`]: delivered as it is — a result, or an
-    /// error with its code, message and `data` (the proposal a "proposed,
-    /// waiting" carries). A `wallet_sendCalls` answered its id is a
-    /// multisig batch from then on: `wallet_getCallsStatus` of it is asked
-    /// of the proposals machine (a [`DbrOperation::Read`] of
-    /// [`MULTISIG_CALLS_STATUS_METHOD`]).
-    MultisigAnswered {
-        tab: String,
-        id: String,
-        answer: super::multisig_dapp::DappAnswer,
-        #[serde(default)]
-        now_ms: f64,
-    },
     #[serde(skip)]
     SitesListed {
         sites: Vec<DbrStoredSite>,
-        multisig_batches_json: Option<String>,
     },
     #[serde(skip)]
     ReadDone {
@@ -638,7 +590,7 @@ pub struct Model {
     chains: Vec<u32>,
     wallet_addresses: Option<Vec<String>>,
     active_address: Option<String>,
-    /// r8-21: the active account's own networks (a multisig's), or empty.
+    /// r8-21: the active account's own networks, or empty.
     account_chains: Vec<u32>,
     /// r10 follow-up: the space in front, once a shell says it
     /// ([`Event::SpaceNetworksChanged`]).
@@ -665,12 +617,6 @@ pub struct Model {
     /// Lower-cased user-operation hashes pages were answered with, and the
     /// chain each went to — where its receipt and its batch status are read.
     user_ops: BTreeMap<String, u32>,
-    /// core-ms-2: lower-cased batch ids a multisig answered pages with (its
-    /// proposal's safeTxHash), and the chain each is on — their status is
-    /// the proposals machine's.
-    multisig_batches: BTreeMap<String, u32>,
-    /// r9: those batches, oldest first (the order they are kept and let go in).
-    multisig_batch_order: VecDeque<String>,
     /// Tabs the shell closed. A straggler from one of them is ignored, never
     /// adopted as a new page.
     closed_tabs: VecDeque<String>,
@@ -864,13 +810,7 @@ impl App for DappBrowser {
                 }
                 reconcile_grants(model, Some(now_ms), &mut out);
             }
-            Event::SitesListed {
-                sites,
-                multisig_batches_json,
-            } => {
-                read_multisig_batches(model, multisig_batches_json.as_deref());
-                sites_listed(model, sites, &mut out);
-            }
+            Event::SitesListed { sites } => sites_listed(model, sites, &mut out),
             Event::PageMessage {
                 tab,
                 frame_origin,
@@ -1035,12 +975,6 @@ impl App for DappBrowser {
                 user_op_hash,
                 now_ms: _,
             } => signing_answered(model, &tab, &id, payload, user_op_hash, &mut out),
-            Event::MultisigAnswered {
-                tab,
-                id,
-                answer,
-                now_ms: _,
-            } => multisig_answered(model, &tab, &id, &answer, &mut out),
             Event::ReadDone {
                 tab,
                 id,
@@ -1197,7 +1131,6 @@ impl Event {
             | Event::ConsentApproved { now_ms }
             | Event::ConsentRejected { now_ms }
             | Event::SigningAnswered { now_ms, .. }
-            | Event::MultisigAnswered { now_ms, .. }
             | Event::AddNetworkAnswered { now_ms, .. }
             | Event::ReadDone { now_ms, .. }
             | Event::UserOpDone { now_ms, .. } => Some(*now_ms),
@@ -1240,18 +1173,9 @@ impl Out {
     fn request_list(&mut self) {
         self.commands.push(
             Command::request_from_shell(DbrOperation::ListSites).then_send(|result| match result {
-                DbrShellResult::SitesListed {
-                    sites,
-                    multisig_batches_json,
-                } => Event::SitesListed {
-                    sites,
-                    multisig_batches_json,
-                },
+                DbrShellResult::SitesListed { sites } => Event::SitesListed { sites },
                 // A neutral or wrong answer: nothing stored.
-                _ => Event::SitesListed {
-                    sites: Vec::new(),
-                    multisig_batches_json: None,
-                },
+                _ => Event::SitesListed { sites: Vec::new() },
             }),
         );
     }
@@ -1329,50 +1253,6 @@ impl Out {
 // ---------------------------------------------------------------------------
 // Sites
 // ---------------------------------------------------------------------------
-
-/// r9: the batches kept from an earlier launch (`[[batch, chainId], …]`,
-/// oldest first). What does not read is no batch. Batches answered on this
-/// launch already stand.
-fn read_multisig_batches(model: &mut Model, stored: Option<&str>) {
-    let Some(rows) = stored.and_then(|s| serde_json::from_str::<Vec<(String, u32)>>(s).ok()) else {
-        return;
-    };
-    for (batch, chain) in rows {
-        let batch = batch.to_ascii_lowercase();
-        if chain == 0 || model.multisig_batches.contains_key(&batch) {
-            continue;
-        }
-        model.multisig_batches.insert(batch.clone(), chain);
-        model.multisig_batch_order.push_front(batch);
-    }
-    trim_multisig_batches(model);
-}
-
-/// r9: keep a batch a multisig answered a page with — and on the device, so
-/// its status is still asked after a restart. The newest
-/// [`MULTISIG_BATCHES_KEPT`] are kept.
-fn keep_multisig_batch(model: &mut Model, batch: String, chain: u32, out: &mut Out) {
-    model.multisig_batch_order.retain(|b| *b != batch);
-    model.multisig_batch_order.push_back(batch.clone());
-    model.multisig_batches.insert(batch, chain);
-    trim_multisig_batches(model);
-    let rows: Vec<(&String, u32)> = model
-        .multisig_batch_order
-        .iter()
-        .filter_map(|b| model.multisig_batches.get(b).map(|c| (b, *c)))
-        .collect();
-    out.op(DbrOperation::WriteMultisigBatches {
-        value_json: serde_json::to_string(&rows).unwrap_or_else(|_| "[]".to_owned()),
-    });
-}
-
-fn trim_multisig_batches(model: &mut Model) {
-    while model.multisig_batch_order.len() > MULTISIG_BATCHES_KEPT {
-        if let Some(gone) = model.multisig_batch_order.pop_front() {
-            model.multisig_batches.remove(&gone);
-        }
-    }
-}
 
 /// r10 follow-up: the networks of the space in front, and — with a shell
 /// that says them — which space that is and every network Vela has. A page
@@ -1526,7 +1406,7 @@ fn sites_listed(model: &mut Model, sites: Vec<DbrStoredSite>, out: &mut Out) {
 }
 
 /// The chain a site starts on before it asks for one (r8-21): the active
-/// account's own network first (a multisig lives on its networks only) where
+/// account's own network first where
 /// the space offers it; else Ethereum when the space has it (or nothing is
 /// known yet), else the space's first network — never a network the space
 /// does not offer.
@@ -2256,19 +2136,6 @@ fn handle_request(model: &mut Model, tab_id: &str, request: PageRequest, out: &m
                 );
                 return;
             };
-            // core-ms-2: a batch a multisig answered with: its status is the
-            // proposals machine's, from the proposal's state.
-            if let Some(&chain) = model.multisig_batches.get(&batch) {
-                let read = QueuedRead {
-                    id: id.clone(),
-                    chain_id: chain,
-                    method: MULTISIG_CALLS_STATUS_METHOD.to_owned(),
-                    params: json!([batch]),
-                    bundler: true,
-                };
-                queue_read(model, tab_id, &doc, read, out);
-                return;
-            }
             // Only a batch this wallet sent: a page answered with its id —
             // read on the chain it went to, wherever the site is now.
             let Some(&chain) = model.user_ops.get(&batch) else {
@@ -2701,79 +2568,6 @@ fn signing_answered(
                 tab: tab_id.to_owned(),
                 doc: job.doc,
                 message_json: message,
-            });
-        }
-    }
-    forward_next(model, out);
-}
-
-/// The page's message for a multisig's answer: a result, or its error with
-/// code, message and `data`, exactly as the proposals machine formed it.
-fn dapp_answer_json(doc: &str, id: &str, answer: &super::multisig_dapp::DappAnswer) -> String {
-    match &answer.error {
-        None => result_json(doc, id, answer.result.as_ref().unwrap_or(&Value::Null)),
-        Some(error) => {
-            error_body_json(doc, id, &serde_json::to_value(error).unwrap_or(Value::Null))
-        }
-    }
-}
-
-/// How a multisig's error ends the request, for the record.
-fn dapp_answer_why(answer: &super::multisig_dapp::DappAnswer) -> (Option<i64>, Option<Why>) {
-    use super::sign_request::SignErrorKind;
-    match &answer.error {
-        None => (None, None),
-        // "Proposed, waiting for the members" is an error only by the
-        // protocol's shape: nothing failed, so the tab has no trouble to say
-        // (it is not the relay refusing it).
-        Some(error) if error.code == super::multisig_dapp::PROPOSED_CODE => {
-            (Some(error.code), None)
-        }
-        Some(error) => {
-            let kind = if error.code == super::multisig_dapp::DECLINED_CODE {
-                SignErrorKind::UserRejected
-            } else {
-                SignErrorKind::SubmitFailed
-            };
-            (
-                Some(error.code),
-                Some(sign_error_why(kind, Some(&error.message))),
-            )
-        }
-    }
-}
-
-/// core-ms-2: the proposals machine answered a request forwarded from a
-/// multisig ([`Event::MultisigAnswered`]).
-fn multisig_answered(
-    model: &mut Model,
-    tab_id: &str,
-    id: &str,
-    answer: &super::multisig_dapp::DappAnswer,
-    out: &mut Out,
-) {
-    let job = match &model.signing {
-        Some(job) if job.tab == tab_id && job.id == id => model.signing.take(),
-        _ => None,
-    };
-    if let Some(job) = job {
-        // A batch's answer is its id (the proposal's safeTxHash): its status
-        // is asked of the proposals machine from now on.
-        let batch = (job.method == "wallet_sendCalls")
-            .then_some(answer.result.as_ref())
-            .flatten()
-            .and_then(dapp_rpc::batch_id_of)
-            .map(str::to_ascii_lowercase);
-        if let Some(batch) = batch {
-            keep_multisig_batch(model, batch, job.chain_id, out);
-        }
-        if close_open(model, tab_id, &job.doc, id) {
-            let (code, why) = dapp_answer_why(answer);
-            out.settle(tab_id, &job.doc, id, code, why);
-            out.op(DbrOperation::Deliver {
-                tab: tab_id.to_owned(),
-                doc: job.doc.clone(),
-                message_json: dapp_answer_json(&job.doc, id, answer),
             });
         }
     }

@@ -23,10 +23,7 @@
 //!   request as JSON (the web wallet, the Chrome extension): the bytes are
 //!   the core's own ([`digest_of`], from the request it built), and must be
 //!   the bytes the shell is about to sign with the answer.
-//! - [`approval`] — a multisig member's approval (2026-10-29): the SafeTx
-//!   handed to the page, which recomputes its hash and reads it itself; the
-//!   answer accepted only over the member's approval bytes. Where any
-//!   signature goes — the apps, the web and the extension alike since
+//! - Where any signature goes — the apps, the web and the extension alike since
 //!   2026-10-30 — is [`crate::signing_venue::signing_route`].
 //! - The channels: [`launch::CheckedPage::url_launch`] with [`parse_callback`]
 //!   (URL fragment in, `velawallet://` out), and
@@ -47,9 +44,6 @@ use crate::types::ClientDataKind;
 use crate::user_op::{UserOperation, WalletKey};
 use crate::webauthn::{validate_client_data, webauthn_signing_hash};
 
-/// A multisig member's approval on the page (2026-10-29): the request, the
-/// answer, and where an approval goes on the web.
-pub mod approval;
 #[cfg(feature = "crux")]
 pub mod ceremony;
 /// Spec 076: whether the page may be opened at all — one decision, every shell.
@@ -57,9 +51,6 @@ pub mod integrity;
 /// Spec 102 R6: the one rule for which page is opened and checked, and the
 /// only way to build a launch URL.
 pub mod launch;
-/// A multisig member's owner proof on the page (§16): the genesis handed
-/// over, the members, rule and address read from it, the challenge derived.
-pub mod owner_proof;
 pub mod ws;
 
 /// The official signing page (spec 071 [D]) — the host PROTOCOL.md names. It
@@ -539,18 +530,6 @@ pub fn request(input: &RequestInput<'_>) -> Value {
         operation.insert("module".into(), json!(crate::safe::SAFE_4337_MODULE));
         context.insert("operation".into(), Value::Object(operation));
     }
-    // A multisig executor's operation (`vela_multisigExecute`, as the native
-    // shells and the desktop name it): what its bytes do not carry — the
-    // number, the safeTxHash there, the name, the threshold, the members, and
-    // whether its review asks for "… anyway" (D1) — for the page to check
-    // and draw as the app's ([`approval::execution_context`], the web's own).
-    // Params that do not read add nothing: the page then says the number is
-    // not known, as it did.
-    if input.method == crate::signing_venue::MULTISIG_EXECUTE_METHOD {
-        if let Ok(Some(about)) = approval::execution_of_params(input.chain_id, &input.params) {
-            context.insert("multisig".into(), about);
-        }
-    }
     let (method, params) = if input.method.is_empty() {
         (
             "wallet_sendCalls",
@@ -756,25 +735,19 @@ pub fn verify(
 /// from the request it built ([`request`]), never read from the page or the
 /// shell:
 ///
-/// - a transaction, a batch, the wallet's own send, a multisig executor's
-///   operation: the SafeOp hash of the assembled operation the request carries
+/// - a transaction, a batch, the wallet's own send: the SafeOp hash of the assembled operation the request carries
 ///   (`context.operation.userOp`) on `context.chainId`
 ///   ([`crate::user_op::calculate_safe_op_hash`]) — what the Safe4337Module
 ///   verifies;
 /// - `personal_sign` and typed data: the request's own hash (EIP-191 /
 ///   EIP-712, [`crate::sign_message::original_hash`]) wrapped in the account's
 ///   `SafeMessage` under its own domain
-///   ([`crate::user_op::compute_safe_message_hash`]) — what EIP-1271 verifies;
-/// - a multisig member's owner proof (`vela_multisigCreate`, §16): the sponsor
-///   challenge for the address the request's genesis makes
-///   ([`owner_proof::read`]), by the member the request names, who must be
-///   `context.account`.
+///   ([`crate::user_op::compute_safe_message_hash`]) — what EIP-1271 verifies.
 ///
 /// # Errors
 ///
 /// [`TrustedSignerError::Refused`] for a method no venue signs (`eth_sign`,
-/// a member's approval — that one is [`approval::accept`]'s, anything
-/// unknown), [`TrustedSignerError::Malformed`] for a request that does not
+/// anything unknown), [`TrustedSignerError::Malformed`] for a request that does not
 /// carry what its kind needs.
 pub fn digest_of(request: &Value) -> Result<Vec<u8>, TrustedSignerError> {
     use crate::signing_venue::SignatureKind;
@@ -812,23 +785,6 @@ pub fn digest_of(request: &Value) -> Result<Vec<u8>, TrustedSignerError> {
             let original = crate::sign_message::original_hash(method, &params.to_string())
                 .ok_or_else(|| malformed("nothing to sign"))?;
             crate::user_op::compute_safe_message_hash(&original, chain_id, account)
-                .map_err(|error| TrustedSignerError::Malformed(error.to_string()))
-        }
-        // §16: a member's owner proof — the sponsor challenge for the address
-        // the GENESIS makes, read by the page's own rule; and the member who
-        // proves is the account whose keys answer.
-        Some(SignatureKind::KeyCeremony) if method == owner_proof::METHOD => {
-            let params = intent.get("params").cloned().unwrap_or(Value::Null);
-            let reading = owner_proof::read(&params)
-                .map_err(|refusal| TrustedSignerError::Malformed(refusal.key().to_owned()))?;
-            let account = context
-                .get("account")
-                .and_then(Value::as_str)
-                .ok_or_else(|| malformed("no account"))?;
-            if !account.eq_ignore_ascii_case(&reading.member) {
-                return Err(malformed("the account is not the member who proves"));
-            }
-            crate::primitives::from_hex(&reading.challenge)
                 .map_err(|error| TrustedSignerError::Malformed(error.to_string()))
         }
         _ => Err(TrustedSignerError::Refused(format!("method {method}"))),

@@ -37,10 +37,7 @@ crate-type = ["cdylib"]
 # Hermes has no WebAssembly — so `vela-core-uniffi` deliberately does not turn
 # it on and the iOS/Android binaries never link the framework:
 #   cargo tree -p vela-core-uniffi | grep -c crux   # must stay 0
-# `lumen` (spec 110 I4, B47): the web wallet shows an AirKeys phone its
-# request as a Lumen Code and films the answer, through the core's own sender
-# and reader. Measured on the shipped module: see the spec's step 8 report.
-vela-core = { workspace = true, features = ["crux", "lumen"] }
+vela-core = { workspace = true, features = ["crux"] }
 wasm-bindgen = { workspace = true }
 crux_core = { workspace = true }
 tsify = { workspace = true }

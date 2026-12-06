@@ -125,11 +125,10 @@ impl Chain {
 const BUNDLER: &str = "0x6a3a1D2F2b1b2C7c9A1b6dF0e5f4d0c3B2a19876";
 
 /// A test-only key of this proof's own (a fixed P-256 scalar, no funds), so
-/// its single-key Safe is an address no other suite on the harness touches.
-/// (The parallel space's three fixtures are the multisig suites' members:
-/// `multisig_fork` sends from their addresses by impersonation, which gives
-/// them a nonce, and a CREATE2 deployment onto an address with a nonce fails
-/// AA13.) It signs through the fixture signer, as the parallel space does.
+/// its single-key Safe is an address no other suite on the harness touches
+/// (a suite that sends from an address by impersonation gives it a nonce,
+/// and a CREATE2 deployment onto an address with a nonce fails AA13). It
+/// signs through the fixture signer, as the parallel space does.
 const WINDOW_KEY: &str = "4b5f1a3e8d2c6b9f0e7a1d4c8b3f6e2a9d5c1b7e4f0a3d6c9b2e8f1a5d4c7b30";
 
 fn fixture() -> fixtures::FixtureAccount {

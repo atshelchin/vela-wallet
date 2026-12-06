@@ -20,7 +20,7 @@ use vela_core::app::activity_feed::{
 };
 use vela_core::app::incoming_scan::{
     self, next_scan_ms, scan_plan, scan_plan_json, scan_windows_json, IncomingScanPlan,
-    IncomingScanWindows, TrustAccountNetwork, TrustBlockSpan, TrustScanCursor, TrustScanFacts,
+    IncomingScanWindows, TrustBlockSpan, TrustScanCursor, TrustScanFacts,
 };
 use vela_core::app::token_trust::{
     address_topic, Event, TokenTrust, TrustLogsOutcome, TrustOperation as Op, TrustRawLog,
@@ -88,7 +88,7 @@ fn the_vectors_state_the_cores_constants() {
 fn every_plan_vector_holds_through_the_rule_and_its_door() {
     let v = vectors();
     let plans = v["plans"].as_array().expect("plans");
-    assert!(plans.len() >= 8);
+    assert!(plans.len() >= 6);
     for case in plans {
         let name = case["name"].as_str().unwrap_or("?");
         let facts: TrustScanFacts = serde_json::from_value(case["facts"].clone()).expect("facts");
@@ -153,7 +153,7 @@ fn every_cadence_vector_holds() {
 
 type Trust = DomainDriver<TokenTrust>;
 
-/// A multisig, mixed case as a shell might hand it.
+/// An account, mixed case as a shell might hand it.
 const SAFE: &str = "0x5AfE00000000000000000000000000000000aBcD";
 const SAFE_LC: &str = "0x5afe00000000000000000000000000000000abcd";
 const PAYER: &str = "0xd9c79c0000000000000000000000000000000001";
@@ -163,13 +163,9 @@ const TESTNET: [u32; 8] = [
     11_155_111, 84_532, 421_614, 11_155_420, 97, 80_002, 10_200, ARC,
 ];
 
-fn multisig_facts(deploy_block: Option<f64>) -> TrustScanFacts {
+fn arc_facts() -> TrustScanFacts {
     TrustScanFacts {
-        held_chain_ids: vec![],
-        account_networks: vec![TrustAccountNetwork {
-            chain_id: ARC,
-            deploy_block,
-        }],
+        held_chain_ids: vec![ARC],
         space_chain_ids: TESTNET.to_vec(),
         added_chain_ids: vec![],
     }
@@ -179,7 +175,7 @@ fn hex(n: u64) -> String {
     format!("0x{n:x}")
 }
 
-/// A native coin paid to the multisig, as its own `SafeReceived` log.
+/// A native coin paid to the account, as its own `SafeReceived` log.
 fn safe_received(block: u64, value: u128) -> TrustRawLog {
     TrustRawLog {
         address: SAFE_LC.to_owned(),
@@ -191,7 +187,7 @@ fn safe_received(block: u64, value: u128) -> TrustRawLog {
     }
 }
 
-/// An EIP-7708 native `Transfer` to the multisig.
+/// An EIP-7708 native `Transfer` to the account.
 fn native_transfer(block: u64, idx: u32) -> TrustRawLog {
     TrustRawLog {
         address: NATIVE_LOG_ADDRESSES[0].to_owned(),
@@ -242,7 +238,7 @@ fn span_of(op: &Op) -> (u64, u64) {
     }
 }
 
-/// Start a planned scan of the multisig and answer up to its head on Arc;
+/// Start a planned scan of the account and answer up to its head on Arc;
 /// returns the live window's read.
 fn start(sut: &mut Trust, facts: TrustScanFacts, cursors: Vec<TrustScanCursor>) -> Op {
     let ops = sut.dispatch(Event::ScanRequested {
@@ -260,7 +256,7 @@ fn start(sut: &mut Trust, facts: TrustScanFacts, cursors: Vec<TrustScanCursor>) 
             address: SAFE_LC.to_owned(),
             chain_id: ARC
         }],
-        "r9-17: a multisig holding nothing scans the network it lives on — only it"
+        "r9-17: an account scans the network it holds something on — only it"
     );
     let ops = sut.resolve(Res::BlockNumber {
         address: SAFE_LC.to_owned(),
@@ -297,12 +293,12 @@ fn covered(sut: &Trust) -> Vec<(u64, u64)> {
 }
 
 /// r9-17: the receipt that arrived before the scan first ran — "Received
-/// +0.6" on a multisig funded before this device scanned it — is found by
+/// +0.6" on an account funded before this device scanned it — is found by
 /// the backfill, with its block's own time, and the coverage is handed back.
 #[test]
-fn a_multisig_receipt_from_before_the_first_scan_is_backfilled() {
+fn a_receipt_from_before_the_first_scan_is_backfilled() {
     let mut sut = Trust::new();
-    let live = start(&mut sut, multisig_facts(None), vec![]);
+    let live = start(&mut sut, arc_facts(), vec![]);
     assert_eq!(span_of(&live), (HEAD - 100, HEAD), "the live window first");
 
     // The live window: nothing. The backfill's first read follows, newest
@@ -352,7 +348,7 @@ fn a_restart_resumes_below_the_kept_coverage() {
         chain_id: ARC,
         covered: vec![TrustBlockSpan::of(HEAD - 300_000, HEAD - 50)],
     };
-    let live = start(&mut sut, multisig_facts(None), vec![kept]);
+    let live = start(&mut sut, arc_facts(), vec![kept]);
     assert_eq!(span_of(&live), (HEAD - 100, HEAD));
     let ops = window(&mut sut, vec![], vec![]);
     // Floor: a week of 2 s blocks (302 400) below the head; open: the two
@@ -365,26 +361,12 @@ fn a_restart_resumes_below_the_kept_coverage() {
     assert_eq!(covered(&sut), vec![(floor, HEAD)]);
 }
 
-/// Never below the deploy block: nothing can have reached the multisig
-/// before it existed.
-#[test]
-fn the_backfill_stops_at_the_deploy_block() {
-    let mut sut = Trust::new();
-    let deployed = HEAD - 3_000;
-    start(&mut sut, multisig_facts(Some(deployed as f64)), vec![]);
-    let ops = window(&mut sut, vec![], vec![]);
-    assert_eq!(span_of(&ops[0]), (deployed, HEAD - 101));
-    let ops = window(&mut sut, vec![], vec![]);
-    assert!(ops.is_empty());
-    assert_eq!(covered(&sut), vec![(deployed, HEAD)]);
-}
-
 /// An endpoint that caps the span: the read's span stays open, the scan
 /// shrinks its reads to the cap, and the next poll reads it at that size.
 #[test]
 fn a_capped_backfill_read_stays_open_and_shrinks_to_the_cap() {
     let mut sut = Trust::new();
-    start(&mut sut, multisig_facts(None), vec![]);
+    start(&mut sut, arc_facts(), vec![]);
     let ops = window(&mut sut, vec![], vec![]);
     assert_eq!(span_of(&ops[0]), (HEAD - 10_100, HEAD - 101));
     let ops = sut.resolve(logs(ARC, TrustLogsOutcome::RangeCapped { cap: 2_000 }));
@@ -396,7 +378,7 @@ fn a_capped_backfill_read_stays_open_and_shrinks_to_the_cap() {
     // just below what is covered.
     sut.dispatch(Event::ScanRequested {
         address: SAFE.to_owned(),
-        facts: multisig_facts(None),
+        facts: arc_facts(),
         cursors: vec![],
     });
     sut.resolve(Res::CustomTokens {
@@ -416,7 +398,7 @@ fn a_capped_backfill_read_stays_open_and_shrinks_to_the_cap() {
 #[test]
 fn a_window_without_its_native_receipts_stays_open() {
     let mut sut = Trust::new();
-    start(&mut sut, multisig_facts(None), vec![]);
+    start(&mut sut, arc_facts(), vec![]);
     let ops = sut.resolve(logs(ARC, ok(vec![])));
     assert!(matches!(
         ops.as_slice(),
@@ -432,7 +414,7 @@ fn a_window_without_its_native_receipts_stays_open() {
 #[test]
 fn the_backfill_pauses_once_a_poll_has_found_what_it_can_time() {
     let mut sut = Trust::new();
-    start(&mut sut, multisig_facts(None), vec![]);
+    start(&mut sut, arc_facts(), vec![]);
     let many: Vec<TrustRawLog> = (0..TIMESTAMP_BLOCK_CAP as u64)
         .map(|i| native_transfer(HEAD - 50 + i, 0))
         .collect();
@@ -477,7 +459,7 @@ fn the_legacy_poll_is_the_live_window_alone() {
 #[test]
 fn coverage_belongs_to_its_account() {
     let mut sut = Trust::new();
-    start(&mut sut, multisig_facts(None), vec![]);
+    start(&mut sut, arc_facts(), vec![]);
     window(&mut sut, vec![], vec![]);
     assert!(!covered(&sut).is_empty());
     sut.dispatch(Event::ScanRequested {

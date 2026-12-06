@@ -349,9 +349,7 @@ fn is_zero(delta: &str) -> bool {
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct SimVerdict {
     /// `deltas | reverts | not_offered | unreachable`. Only `deltas` means
-    /// the node checked the transaction. A multisig review adds `withheld`
-    /// (`multisig_review::sim_withheld`): refused, so nothing is said about
-    /// what moves — every other field empty.
+    /// the node checked the transaction.
     pub kind: String,
     /// The person's signed per-asset moves (the input `token_trust` takes).
     /// Empty for every kind but `deltas` — and empty WITH `deltas` is
@@ -397,9 +395,8 @@ pub fn verdict(reply: SimReply, user: &str) -> SimVerdict {
     verdict_of(classify(reply, user))
 }
 
-/// The verdict record of an outcome another reading made — a multisig's
-/// state probe reads the Safe's balances before and after its execution
-/// (`multisig_review`), the same outcome a simulation's logs give.
+/// The verdict record of an outcome another reading made — the same outcome
+/// a simulation's logs give.
 #[must_use]
 pub fn verdict_of(outcome: SimOutcome) -> SimVerdict {
     let notice = notice(&outcome);
@@ -960,7 +957,7 @@ pub fn derive_deltas(logs: &[&Value], user: &str) -> Vec<TrustAssetDelta> {
     // r5reg-1: a node that ran `traceTransfers` reports EVERY value move
     // from `0xeeee…`; a chain that logs its own native moves (Arc's EIP-7708
     // log from `0xffff…fffe`) reports the same move again in the same answer.
-    // Counted twice, a multisig's batch read −0.004 for −0.002. When the
+    // Counted twice, a batch read −0.004 for −0.002. When the
     // traced logs are there they are the record, and the chain's own native
     // logs are the copy; without them (a receipt, a node with no trace) the
     // chain's own logs are the only record and count.

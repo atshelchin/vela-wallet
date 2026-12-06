@@ -16,11 +16,7 @@ pub struct ServiceDefaults {
     pub passkey_index_url: String,
     pub bundler_service_url: String,
     pub fiat_rates_url: String,
-    pub genesis_service_url: String,
     pub aaguid_directory_url: String,
-    pub peerconnect_relay_url: String,
-    pub peerconnect_token_url: String,
-    pub peerconnect_trial_url: String,
     pub bug_report_url: String,
     pub signing_page_url: String,
 }
@@ -35,11 +31,7 @@ pub fn service_defaults() -> ServiceDefaults {
         passkey_index_url: d.passkey_index_url,
         bundler_service_url: d.bundler_service_url,
         fiat_rates_url: d.fiat_rates_url,
-        genesis_service_url: d.genesis_service_url,
         aaguid_directory_url: d.aaguid_directory_url,
-        peerconnect_relay_url: d.peerconnect_relay_url,
-        peerconnect_token_url: d.peerconnect_token_url,
-        peerconnect_trial_url: d.peerconnect_trial_url,
         bug_report_url: d.bug_report_url,
         signing_page_url: d.signing_page_url,
     }
@@ -151,7 +143,6 @@ mod tests {
         let d = service_defaults();
         let core = rule::service_defaults();
         assert_eq!(d.passkey_index_url, core.passkey_index_url);
-        assert_eq!(d.genesis_service_url, core.genesis_service_url);
         assert_eq!(d.signing_page_url, core.signing_page_url);
     }
 

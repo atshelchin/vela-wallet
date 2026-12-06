@@ -458,7 +458,7 @@ pub enum SignErrorKind {
     /// the wallet refused it.
     SelfCallBlocked,
     /// -32603 — the request would have made this account act for a Safe it
-    /// owns — a multisig it is a member of (§31, `parent_safe_guard`):
+    /// owns (§31, `parent_safe_guard`):
     /// `execTransaction`, `approveHash`, an owner/module/guard change, or a
     /// `SafeTx` / `SafeMessage` signature under that Safe's domain — or
     /// whether it owns the Safe could not be read. Never 4001, never "anyway".
@@ -1077,13 +1077,6 @@ pub enum Event {
         accounts: Vec<SignAccountRef>,
         active_index: u32,
     },
-    /// §31: every multisig on this device (the multisig list — every one
-    /// this device's Vela accounts are members of), sent with the accounts
-    /// and again whenever the list changes. A request from a site that
-    /// would act for one of them is refused at once; any other Safe it
-    /// would act for is read on chain (`isOwner`) first. A shell that never
-    /// sends it loses nothing but speed: every such Safe is then read.
-    MultisigsChanged { addresses: Vec<String> },
     /// A signing request landed (`handleIncoming` for signing methods).
     /// `dedicated_transport` = the request rides its own one-shot transport
     /// (`__transport` stamped: extension / web popup); `per_request_chain` =
@@ -1854,8 +1847,6 @@ pub struct Model {
     notice: Option<SignNotice>,
     /// Set with `pending` when the self-call guard refuses a request.
     blocked: Option<SignBlockedView>,
-    /// §31 [`Event::MultisigsChanged`]: this device's multisigs.
-    known_multisigs: Vec<String>,
     /// Same-session rid → outcome; a settled rid never signs twice (⑧).
     settled: Vec<(String, SignSettledOutcome)>,
     /// Bumped when a pre-submit pipeline is killed (reject / chain switch).
@@ -2123,12 +2114,12 @@ pub struct SignBlockedView {
     /// Found inside a `multiSend` or `execTransaction` payload.
     pub nested: bool,
     /// §31: the Safe this account owns that the request would have acted
-    /// for — a multisig it is a member of. `None`: the account itself
+    /// for. `None`: the account itself
     /// (spec 081). The sheet says `componentsUi.signing.parentSafeBlocked`
     /// for it, or `parentSafeUnchecked` when `reason` is `unchecked`.
     #[serde(default)]
     pub parent: Option<String>,
-    /// §31: why — `member`, `owner` or `unchecked`; `None` with `parent`.
+    /// §31: why — `owner` or `unchecked`; `None` with `parent`.
     #[serde(default)]
     pub reason: Option<ParentReason>,
     /// §37 (review 1-11): a sign-in (EIP-4361) refused for not binding to
@@ -2311,11 +2302,6 @@ impl App for SignRequest {
                 model.accounts = accounts;
                 model.active_index = active_index;
                 render()
-            }
-            Event::MultisigsChanged { addresses } => {
-                model.known_multisigs = addresses;
-                // A request on the sheet that now names one is refused.
-                on_parent_facts(model)
             }
             Event::RequestArrived {
                 id,
@@ -3039,9 +3025,8 @@ fn on_request_arrived(model: &mut Model, arrival: Arrival) -> Command<SignEffect
         .map(|a| a.address.clone())
         .unwrap_or_default();
     let parsed_params = serde_json::from_str::<Value>(&arrival.params_json).ok();
-    // §31: the Safes other than this account the request would act for. One
-    // of this device's multisigs is refused before anything else is said —
-    // a `SafeTx` for one, too, in the parent Safe's own words.
+    // §31: the Safes other than this account the request would act for, each
+    // read on chain (`isOwner`) before the request can be signed.
     let chain_id = arrival
         .per_request_chain
         .unwrap_or_else(|| model.global_chain_id());
@@ -3049,7 +3034,7 @@ fn on_request_arrived(model: &mut Model, arrival: Arrival) -> Command<SignEffect
         .as_ref()
         .map(|params| parent_guard::parent_targets(&arrival.method, params, &signer, chain_id))
         .unwrap_or_default();
-    let parent_verdict = parent_guard::verdict(&parent_targets, &model.known_multisigs, &[]);
+    let parent_verdict = parent_guard::verdict(&parent_targets, &[]);
     let self_block = parsed_params
         .as_ref()
         .and_then(|params| detect_self_call(&arrival.method, Some(params), &signer))
@@ -3207,11 +3192,7 @@ fn on_parent_facts(model: &mut Model) -> Command<SignEffect, Event> {
     if model.blocked.is_some() || pending.responded || model.inflight.is_some() {
         return render();
     }
-    match parent_guard::verdict(
-        &pending.parent_targets,
-        &model.known_multisigs,
-        &pending.owner_facts,
-    ) {
+    match parent_guard::verdict(&pending.parent_targets, &pending.owner_facts) {
         ParentVerdict::Refuse { target, reason } => {
             let blocked = parent_blocked_view(&target, reason);
             model.sign_error_refused = false;
@@ -3700,9 +3681,7 @@ fn proceed_submit(model: &mut Model) -> Command<SignEffect, Event> {
         .map(|p| p.owner_facts.clone())
         .unwrap_or_default();
     let targets = parent_guard::parent_targets(&fl.method, &parsed, &signer, fl.chain_id);
-    if let ParentVerdict::Refuse { target, reason } =
-        parent_guard::enforce(&targets, &model.known_multisigs, &facts)
-    {
+    if let ParentVerdict::Refuse { target, reason } = parent_guard::enforce(&targets, &facts) {
         let blocked = parent_blocked_view(&target, reason);
         let detail = blocked_detail(&blocked);
         model.blocked = Some(blocked);

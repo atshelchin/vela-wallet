@@ -13,8 +13,6 @@ uniffi::setup_scaffolding!();
 // The AI agent (spec 104 phase 7): `vela-agent` behind a shell Swift and
 // Kotlin implement.
 mod agent_bridge;
-/// Spec 110 I4: an AirKeys owner asked and answered by Lumen Code.
-mod airkeys_bridge;
 mod clientmcp_bridge;
 mod ctap_bridge;
 mod elume_bridge;
@@ -22,16 +20,12 @@ mod intents_bridge;
 mod lumen_bridge;
 /// Multicall3 encoding for the native read path (spec 051).
 mod multicall;
-/// The multisig machines (F0.4).
-mod multisig_bridge;
 /// F0.2: the uniffi exports held to the wasm's answers on shared vectors.
 #[cfg(test)]
 mod native_parity_tests;
 mod onboarding_bridge;
-// Native multisig M4: PeerConnect's sans-I/O peer, the rooms an outside owner's wallet meets Vela in.
 /// §31: the parent-Safe guard's rule, for the vector replay.
 mod parent_safe_guard_bridge;
-mod peer_bridge;
 /// Small core rules the web reads over wasm (F0.2): RPC clocks, fee figures,
 /// dApp RPC answers, provenance, names, currencies.
 mod rules_bridge;
@@ -131,8 +125,7 @@ impl From<vela_core::CoreError> for CoreError {
             E::I18nCatalogParse(_) => CoreError::I18nCatalogParse(msg),
             E::RegistryMetadata(_) => CoreError::RegistryMetadata(msg),
             E::RegistryProof(_) => CoreError::RegistryProof(msg),
-            // Multisig rules reach the phones only once they integrate it.
-            E::Multisig(_) | E::Internal(_) => CoreError::Internal(msg),
+            E::Internal(_) => CoreError::Internal(msg),
         }
     }
 }
@@ -749,8 +742,8 @@ pub fn sign_confirm_state(
 /// node's JSON-RPC body (`None`: the pool gave up), the second, independent
 /// node's (`None`: none answered), and whether the pool holds the person's
 /// own node alone ("Only use my node"), and (§39, r22-2) whether the pool
-/// holds no other provider to ask (`sole_provider` on the verdict). Pass it to `sim_outcome`, or as a
-/// multisig `rpc_corroborated` answer's `envelope`. See
+/// holds no other provider to ask (`sole_provider` on the verdict). Pass it
+/// to `sim_outcome`. See
 /// `vela_core::app::corroborate`.
 #[uniffi::export]
 #[must_use]
@@ -3385,6 +3378,26 @@ pub fn network_space_shows_fiat(space: String) -> bool {
 #[must_use]
 pub fn network_space_chain_ids(space: String, rows_json: String) -> String {
     vela_core::app::network_space::space_chain_ids_json(&space, &rows_json)
+}
+
+/// r11-6: an address in THE short form, on every surface
+/// (`primitives::short_address`: EIP-55, `0x` + 6, `…`, 6). The wasm twin is
+/// `shortAddress`.
+#[uniffi::export]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub fn short_address(address: String) -> String {
+    vela_core::primitives::short_address(&address)
+}
+
+/// r12 S4: the confirm's fee row (`fee_policy::confirm_fee_row_json`):
+/// `{quoted}` → `{label_key, amount_prefix}`. The wasm twin is
+/// `confirmFeeRow`.
+#[uniffi::export]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub fn confirm_fee_row(args_json: String) -> String {
+    vela_core::app::fee_policy::confirm_fee_row_json(&args_json)
 }
 
 /// Whether `chain_id` is a testnet (spec 105): the built-in table's word,

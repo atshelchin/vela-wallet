@@ -15,8 +15,6 @@ use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
-/// Spec 110 I4: an AirKeys owner asked and answered by Lumen Code.
-mod airkeys;
 /// The onboarding state machines (spec 011-crux-onboarding-state). Unlike the
 /// function exports below — pure kernels the app calls — these are stateful
 /// cores the web shell drives with events and effect results.
@@ -25,8 +23,6 @@ mod clientmcp;
 /// Spec 110 I2, I3: Elume — the sign-in, the explanation, the account.
 mod elume;
 mod intents;
-/// The multisig machines (F0.4).
-mod multisig_machines;
 mod onboarding;
 /// §31: the parent-Safe guard's rule, for the vector replay.
 mod parent_safe_guard;
@@ -1119,8 +1115,8 @@ pub fn sign_confirm_state(
 /// node's JSON-RPC body (`undefined`: the pool gave up), the second,
 /// independent node's (`undefined`: none answered) and whether the pool holds
 /// the person's own node alone ("Only use my node"), and (§39, r22-2) whether the pool
-/// holds no other provider to ask (`sole_provider` on the verdict). Pass it to `simOutcome`,
-/// or as a multisig `rpc_corroborated` answer. See `vela_core::app::corroborate`.
+/// holds no other provider to ask (`sole_provider` on the verdict). Pass it to `simOutcome`.
+/// See `vela_core::app::corroborate`.
 #[wasm_bindgen(js_name = rpcCorroboratedEnvelope)]
 #[must_use]
 pub fn rpc_corroborated_envelope(
@@ -1270,14 +1266,20 @@ pub fn network_space_chain_ids(space: &str, rows_json: &str) -> String {
     vela_core::app::network_space::space_chain_ids_json(space, rows_json)
 }
 
-/// r13-1: where an account lives when none of its networks is in the space
-/// in front (`network_space::lives_elsewhere`): `{chain_ids, here, other,
-/// front}` → an `Elsewhere` (its other-space networks, that space, the
-/// note's and the switch's keys), or `null`.
-#[wasm_bindgen(js_name = networkLivesElsewhere)]
+/// r11-6: an address in THE short form, on every surface
+/// (`primitives::short_address`: EIP-55, `0x` + 6, `…`, 6).
+#[wasm_bindgen(js_name = shortAddress)]
 #[must_use]
-pub fn network_lives_elsewhere(args_json: &str) -> String {
-    vela_core::app::network_space::lives_elsewhere_json(args_json)
+pub fn short_address(address: &str) -> String {
+    vela_core::primitives::short_address(address)
+}
+
+/// r12 S4: the confirm's fee row (`fee_policy::confirm_fee_row_json`):
+/// `{quoted}` → `{label_key, amount_prefix}`.
+#[wasm_bindgen(js_name = confirmFeeRow)]
+#[must_use]
+pub fn confirm_fee_row(args_json: &str) -> String {
+    vela_core::app::fee_policy::confirm_fee_row_json(args_json)
 }
 
 /// §18 item 2: the stored account list (`vela.accounts`) as this build reads
@@ -2632,40 +2634,6 @@ pub fn dapp_rpc_calls_status(
         .to_string()
 }
 
-/// EIP-5792 `wallet_getCallsStatus` for a batch a MULTISIG answered with
-/// (its id is the proposal's safeTxHash): `dapp_rpc::multisig_calls_status`
-/// over the receipt of the transaction whose `ExecutionSuccess` names it
-/// (JSON; `undefined`/`null`: none found) and whether the multisig's nonce is
-/// past the proposal's — as JSON.
-#[wasm_bindgen(js_name = dappRpcMultisigCallsStatus)]
-pub fn dapp_rpc_multisig_calls_status(
-    id: &str,
-    chain_id: u32,
-    execution_receipt_json: Option<String>,
-    number_used: bool,
-) -> String {
-    let receipt: Option<serde_json::Value> = execution_receipt_json
-        .as_deref()
-        .and_then(|json| serde_json::from_str(json).ok());
-    vela_core::app::dapp_rpc::multisig_calls_status(id, chain_id, receipt.as_ref(), number_used)
-        .to_string()
-}
-
-/// The calls a site's `eth_sendTransaction` or `wallet_sendCalls` asks a
-/// multisig to make on `chain_id` (`dapp_rpc::multisig_calls`): answers
-/// `{"result":[{to,value,data}]}` or `{"error":{"code","message"}}`.
-#[wasm_bindgen(js_name = dappRpcMultisigCalls)]
-pub fn dapp_rpc_multisig_calls(method: &str, params_json: &str, chain_id: u32) -> String {
-    let params: serde_json::Value =
-        serde_json::from_str(params_json).unwrap_or(serde_json::Value::Null);
-    match vela_core::app::dapp_rpc::multisig_calls(method, &params, chain_id) {
-        Ok(calls) => serde_json::json!({ "result": calls }).to_string(),
-        Err((code, message)) => {
-            serde_json::json!({ "error": { "code": code, "message": message } }).to_string()
-        }
-    }
-}
-
 /// EIP-5792 `wallet_getCapabilities` — `dapp_rpc::capabilities` over the
 /// request's params, the site's granted addresses and the wallet's chains (all
 /// JSON). Answers `{"result":…}` or `{"error":{"code","message"}}`.
@@ -3579,13 +3547,4 @@ mod core_082_exports {
         );
         assert!(balance_read_plan_inner(8453, "{", None, "").is_err());
     }
-}
-
-/// **Multisig accounts** (`vela_core::multisig`): one door, `method` plus its
-/// arguments as a JSON object, the answer as JSON — genesis, hashes, approvals,
-/// the executor's calls and the review. The shell moves JSON; the rules are
-/// the core's.
-#[wasm_bindgen(js_name = multisigCall)]
-pub fn multisig_call(method: &str, args_json: &str) -> JsResult<String> {
-    vela_core::multisig::call_json(method, args_json).map_err(err)
 }

@@ -1020,11 +1020,6 @@ pub struct Operation {
     pub tx_hash: Option<String>,
     /// Why it failed or was cancelled, in the owner's words.
     pub reason: Option<String>,
-    /// A multisig's transfer is proposed, not sent: the proposal's hash once
-    /// it is in the mailbox. Its members approve it, and one executes it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "bindings", ts(optional))]
-    pub safe_tx_hash: Option<String>,
     /// The account it is sent from — the one in front when it came on its
     /// review. What an agent reads of it is held to the person's list for
     /// that account (spec 107 E8), whichever account is in front now.
@@ -1469,7 +1464,7 @@ pub struct Grants {
     pub wallets: Vec<String>,
     /// The wallet in front; empty while nobody is in.
     pub wallet: String,
-    /// Every wallet on this device (its accounts and multisigs): what
+    /// Every wallet on this device (its accounts): what
     /// erasing it takes away.
     pub device_wallets: Vec<String>,
     /// The wallets on this device whose registration has not landed, by the

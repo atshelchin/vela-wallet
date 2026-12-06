@@ -38,8 +38,7 @@
 //!   sheet, the account's page, or nowhere and why. The same answer on every
 //!   surface — the apps, the web wallet and the Chrome extension (owner,
 //!   2026-10-30: the page is usable everywhere, superseding the 2026-09-23
-//!   "the web opens no signing page" and its 2026-10-29 multisig-only
-//!   exception, spec 102 plan P2-11 / D-16). A shell that cannot carry a
+//!   "the web opens no signing page", spec 102 plan P2-11 / D-16). A shell that cannot carry a
 //!   kind to the page refuses; it never falls back to its own sheet.
 //! - **R8** (the surface) is gone with the Safari Web Extension it existed
 //!   for (spec 110 D11): every shell Vela ships can run a `getvela.app`
@@ -424,30 +423,16 @@ pub enum SignatureKind {
     UserOperation,
     /// Several calls in one user operation: a site's `wallet_sendCalls`
     /// (EIP-5792), the wallet's own send (no site asked: its calls are handed
-    /// over as a batch, [`trusted_signer::own_send_params`]), and a multisig
-    /// executor's own operation ([`MULTISIG_EXECUTE_METHOD`]).
+    /// over as a batch, [`trusted_signer::own_send_params`]).
     Batch,
     /// `personal_sign`.
     PersonalSign,
     /// `eth_signTypedData_v4` (and its v3 / v1 spellings).
     TypedData,
-    /// A multisig member's approval of a SafeTx (`vela_multisigApprove`,
-    /// [`trusted_signer::approval`]).
-    MultisigApproval,
     /// Create, add a key, sign in, a member or recovery proof — a challenge
     /// that is random or derived, with nothing to preview.
     KeyCeremony,
 }
-
-/// The method a multisig executor's own operation is asked under: the
-/// executor's account calls `execTransaction` on the multisig.
-pub const MULTISIG_EXECUTE_METHOD: &str = "vela_multisigExecute";
-
-/// The method a member's owner proof is asked under when a multisig is
-/// created: the genesis service's sponsor challenge for the multisig's
-/// address — derived, moving nothing, with nothing to preview. A ceremony
-/// (R3): in Vela for a `getvela.app` account.
-pub const MULTISIG_CREATE_METHOD: &str = "vela_multisigCreate";
 
 impl SignatureKind {
     /// The kind of a request by its JSON-RPC method — `""` is the wallet's own
@@ -457,21 +442,18 @@ impl SignatureKind {
     pub fn of_method(method: &str) -> Option<Self> {
         match method {
             "eth_sendTransaction" => Some(Self::UserOperation),
-            "" | "wallet_sendCalls" | MULTISIG_EXECUTE_METHOD => Some(Self::Batch),
+            "" | "wallet_sendCalls" => Some(Self::Batch),
             "personal_sign" => Some(Self::PersonalSign),
             "eth_signTypedData_v4" | "eth_signTypedData_v3" | "eth_signTypedData" => {
                 Some(Self::TypedData)
             }
-            trusted_signer::approval::METHOD => Some(Self::MultisigApproval),
-            MULTISIG_CREATE_METHOD => Some(Self::KeyCeremony),
             _ => None,
         }
     }
 }
 
 /// R4: where a signature of `kind` goes for an account on `domain` whose venue
-/// is `venue`. Transactions, batches, messages and multisig approvals follow
-/// the venue; a key ceremony runs in the app for a `getvela.app` account and
+/// is `venue`. Transactions, batches and messages follow the venue; a key ceremony runs in the app for a `getvela.app` account and
 /// on the account's page otherwise (R3).
 #[must_use]
 pub fn venue_for(kind: SignatureKind, domain: &str, venue: &SigningVenue) -> SigningVenue {
@@ -479,8 +461,7 @@ pub fn venue_for(kind: SignatureKind, domain: &str, venue: &SigningVenue) -> Sig
         SignatureKind::UserOperation
         | SignatureKind::Batch
         | SignatureKind::PersonalSign
-        | SignatureKind::TypedData
-        | SignatureKind::MultisigApproval => venue.clone(),
+        | SignatureKind::TypedData => venue.clone(),
         SignatureKind::KeyCeremony if is_app_domain(domain) => SigningVenue::InVela,
         SignatureKind::KeyCeremony => venue.clone(),
     }
@@ -498,8 +479,7 @@ pub enum SigningRoute {
     InVela,
     /// The account's trusted signing page, at its base address: the shell
     /// checks it (R6), opens it, hands it the request, and accepts only an
-    /// answer the core verifies ([`trusted_signer::accept_signature`],
-    /// [`trusted_signer::approval::accept`]).
+    /// answer the core verifies ([`trusted_signer::accept_signature`]).
     Page { url: String },
     /// Nothing on this device can sign for the account, and why.
     Blocked { block: VenueBlock },
@@ -527,7 +507,7 @@ pub enum SigningRoute {
 /// - a blocked plan (a custom-domain account whose page is unknown here) →
 ///   blocked, with the plan's reason, whatever the kind;
 /// - otherwise the venue [`venue_for`] gives. For a transaction, a batch, a
-///   message or a multisig approval that is the venue the person chose
+///   or a message that is the venue the person chose
 ///   (already checked against R1 by the account's reader), so a person who
 ///   chose the page reviews every one of them there, independently of the
 ///   wallet's code (the owner's Bybit lesson); a key ceremony follows R3.
@@ -1066,7 +1046,6 @@ mod tests {
             SignatureKind::Batch,
             SignatureKind::PersonalSign,
             SignatureKind::TypedData,
-            SignatureKind::MultisigApproval,
         ] {
             assert_eq!(venue_for(kind, APP_DOMAIN, &official), official);
             assert_eq!(
@@ -1099,7 +1078,6 @@ mod tests {
             SignatureKind::Batch,
             SignatureKind::PersonalSign,
             SignatureKind::TypedData,
-            SignatureKind::MultisigApproval,
         ];
         let official_url = trusted_signer::DEFAULT_SIGNER_URL.to_owned();
         for kind in signing {
@@ -1169,16 +1147,10 @@ mod tests {
             ("eth_sendTransaction", Some(SignatureKind::UserOperation)),
             ("wallet_sendCalls", Some(SignatureKind::Batch)),
             ("", Some(SignatureKind::Batch)),
-            (MULTISIG_EXECUTE_METHOD, Some(SignatureKind::Batch)),
             ("personal_sign", Some(SignatureKind::PersonalSign)),
             ("eth_signTypedData_v4", Some(SignatureKind::TypedData)),
             ("eth_signTypedData_v3", Some(SignatureKind::TypedData)),
             ("eth_signTypedData", Some(SignatureKind::TypedData)),
-            (
-                "vela_multisigApprove",
-                Some(SignatureKind::MultisigApproval),
-            ),
-            (MULTISIG_CREATE_METHOD, Some(SignatureKind::KeyCeremony)),
             ("eth_sign", None),
             ("eth_signTransaction", None),
             ("vela_somethingElse", None),
@@ -1194,13 +1166,6 @@ mod tests {
             key_label: KeyLabel::default(),
         };
         assert_eq!(signing_route_for_method(&official, "eth_sign"), None);
-        // A multisig's owner proof is a ceremony: in Vela for a getvela.app
-        // account, whatever its venue (found on Arc, round 6: creating a
-        // multisig with the page as venue was refused).
-        assert_eq!(
-            signing_route_for_method(&official, MULTISIG_CREATE_METHOD),
-            Some(SigningRoute::InVela)
-        );
         assert!(matches!(
             signing_route_for_method(&official, "personal_sign"),
             Some(SigningRoute::Page { .. })
@@ -1313,7 +1278,6 @@ mod tests {
             SignatureKind::Batch,
             SignatureKind::PersonalSign,
             SignatureKind::TypedData,
-            SignatureKind::MultisigApproval,
             SignatureKind::KeyCeremony,
         ];
         for kind in every {
@@ -1492,7 +1456,6 @@ mod tests {
             SignatureKind::Batch,
             SignatureKind::PersonalSign,
             SignatureKind::TypedData,
-            SignatureKind::MultisigApproval,
             SignatureKind::KeyCeremony,
         ];
         for kind in every {

@@ -647,12 +647,11 @@ mod tests {
         }
     }
 
-    const EVERY_SIGNATURE: [SignatureKind; 6] = [
+    const EVERY_SIGNATURE: [SignatureKind; 5] = [
         SignatureKind::UserOperation,
         SignatureKind::Batch,
         SignatureKind::PersonalSign,
         SignatureKind::TypedData,
-        SignatureKind::MultisigApproval,
         SignatureKind::KeyCeremony,
     ];
 

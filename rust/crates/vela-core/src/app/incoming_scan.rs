@@ -1,16 +1,15 @@
 //! The incoming-funds scan, as one rule for every shell (r9-17 / r8-13).
 //!
 //! A receipt — "Received +0.6" in Activity — showed on the web and nowhere
-//! else for three rounds, on a multisig most of all. Each shell chose the
+//! else for three rounds. Each shell chose the
 //! networks to scan for itself (`activity.ts`, iOS `scanChains`, desktop
 //! `scan_chains`, Android `IncomingScan.kt`), each ran its own cadence, and
 //! every one of them looked back only [`LIVE_SCAN_BLOCKS`] blocks from the
 //! head, so a payment older than that when the scan first ran was never
 //! seen. Here the core decides all three; a shell gathers facts and executes:
 //!
-//! - **Networks** ([`scan_plan`]): where the account holds something, ∪ where
-//!   it lives (a multisig's networks — its record's, where it is deployed —
-//!   passed in as facts), and, when neither says anything yet, the space's
+//! - **Networks** ([`scan_plan`]): where the account holds something, and,
+//!   when that says nothing yet, the space's
 //!   defaults by the rule `activity.ts` had (the main payment chains when the
 //!   space has any of them, else the networks the person added and the
 //!   space's first six). The native-balance watch's networks come with it.
@@ -59,8 +58,8 @@ pub const SPACE_FALLBACK_CHAINS: usize = 6;
 ///
 /// Rationale (best practice, r9-17): a wallet's history is the explorer's
 /// job; what the scan owes a person is the payments that reached an account
-/// around the time it came to this device — a multisig funded before its
-/// members added it, a payment made while the app was closed. A week covers
+/// around the time it came to this device — a payment made while the app was
+/// closed. A week covers
 /// "I sent it to you the other day" and a long weekend away; going further
 /// would cost every account on every network a deep log sweep that public
 /// endpoints throttle, for receipts the explorer link already shows.
@@ -128,19 +127,6 @@ pub const CADENCE_INTERACTING_MAX_MS: f64 = 60_000.0;
 // Networks
 // ---------------------------------------------------------------------------
 
-/// A network an account lives on — a multisig's (its record's networks,
-/// where it is deployed). A Vela account lives on every network and passes
-/// none.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct TrustAccountNetwork {
-    pub chain_id: u32,
-    /// The block its contract was deployed in, when known: the backfill
-    /// never reads below it (nothing can have reached it before).
-    #[serde(default)]
-    pub deploy_block: Option<f64>,
-}
-
 /// What a shell knows when it scans an account — facts, no choice.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -148,9 +134,6 @@ pub struct TrustScanFacts {
     /// Networks the account holds a balance on (the balance read's chains).
     #[serde(default)]
     pub held_chain_ids: Vec<u32>,
-    /// Networks the account lives on: a multisig's. Empty for a Vela account.
-    #[serde(default)]
-    pub account_networks: Vec<TrustAccountNetwork>,
     /// The networks of the space in front, in the list's order
     /// (`network_space::space_chain_ids`). Empty: no space is known, and
     /// every network counts as in it.
@@ -181,9 +164,7 @@ fn dedupe(ids: impl IntoIterator<Item = u32>) -> Vec<u32> {
 }
 
 /// The networks an account's incoming scan reads (module doc). For a Vela
-/// account with balances this is exactly what `activity.ts` scanned; a
-/// multisig adds the networks it lives on, so its first receipt on a network
-/// where it holds nothing yet is seen.
+/// account with balances this is exactly what `activity.ts` scanned.
 #[must_use]
 pub fn scan_plan(facts: &TrustScanFacts) -> IncomingScanPlan {
     let space = &facts.space_chain_ids;
@@ -195,8 +176,7 @@ pub fn scan_plan(facts: &TrustScanFacts) -> IncomingScanPlan {
             .copied()
             .chain(space.iter().copied().take(SPACE_FALLBACK_CHAINS)),
     );
-    let lives_on = facts.account_networks.iter().map(|n| n.chain_id);
-    let known = dedupe(facts.held_chain_ids.iter().copied().chain(lives_on));
+    let known = dedupe(facts.held_chain_ids.iter().copied());
 
     enum From {
         Known,

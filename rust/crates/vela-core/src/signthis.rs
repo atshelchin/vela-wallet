@@ -8,11 +8,8 @@
 //! challenge the requester computed (`expect`) and signs only that.
 //!
 //! - [`request`] — a transaction or a batch (the `SafeOp`), `personal_sign`
-//!   and typed data for a site (the account's `SafeMessage`), a multisig
-//!   owner's sponsor proof; built from the very [`RequestInput`] today's
-//!   [`trusted_signer::request`] takes.
-//! - [`approval_request`] — a multisig member's approval, from today's
-//!   [`ApprovalInput`].
+//!   and typed data for a site (the account's `SafeMessage`); built from the
+//!   very [`RequestInput`] today's [`trusted_signer::request`] takes.
 //! - [`ceremony::request`] — creating a passkey, sign-in, the proofs, a
 //!   member proof (feature `crux`, as [`trusted_signer::ceremony`]).
 //! - [`answer`] — the answer (SPEC §6), accepted by spec 110's five rules.
@@ -29,8 +26,7 @@
 //!
 //! **`expect` never comes from the recipe.** It is what the core's existing
 //! digest code computes: [`trusted_signer::digest_of`] over today's request
-//! for the same input, [`trusted_signer::approval::digest`] for an approval,
-//! the registry's own challenge for a member proof. The recipe
+//! for the same input, the registry's own challenge for a member proof. The recipe
 //! ([`recipe`]) is written separately from the values; when the two
 //! disagree the page answers `mismatch` before it shows a button, and
 //! nothing is signed.
@@ -73,8 +69,8 @@ pub mod url;
 use serde_json::{json, Map, Value};
 
 use crate::primitives::{from_hex, sha256, to_hex};
-use crate::signing_venue::{KeyRoute, SignThisChannel, SignatureKind, MULTISIG_EXECUTE_METHOD};
-use crate::trusted_signer::{self, approval::ApprovalInput, owner_proof, RequestInput};
+use crate::signing_venue::{KeyRoute, SignThisChannel, SignatureKind};
+use crate::trusted_signer::{self, RequestInput};
 
 /// SPEC §1: a request is at most 1 MiB.
 pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
@@ -95,10 +91,6 @@ pub enum Kind {
     PersonalSign,
     /// A site's typed data: `SafeMessage` over its `eip712`.
     TypedData,
-    /// A multisig member's approval: `SafeMessage` over the `SafeTx`.
-    MultisigApproval,
-    /// A multisig owner's sponsor proof (`vela_multisigCreate`).
-    OwnerProof,
     /// Creating a passkey.
     CreatePasskey,
     /// Sign-in: any `getvela.app` passkey answers.
@@ -187,18 +179,6 @@ pub fn request_over(
     over_digest(request(input, id)?, digest)
 }
 
-/// [`approval_request`], refused unless its `expect` is `digest`.
-///
-/// # Errors
-/// As [`approval_request`]; [`BuildError::NotOverDigest`].
-pub fn approval_request_over(
-    input: &ApprovalInput<'_>,
-    id: &[u8; 16],
-    digest: &[u8],
-) -> Result<SignThisRequest, BuildError> {
-    over_digest(approval_request(input, id)?, digest)
-}
-
 /// A request the core built, and what its answer is held to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignThisRequest {
@@ -257,7 +237,7 @@ impl SignThisRequest {
 }
 
 /// The SignThis request for a transaction, a batch, a site's message or
-/// typed data, or a multisig owner's sponsor proof — from the input today's
+/// typed data — from the input today's
 /// [`trusted_signer::request`] takes, and `id`: 16 random bytes from the
 /// shell, new for every request (SPEC §1).
 ///
@@ -266,12 +246,12 @@ impl SignThisRequest {
 ///   page's signature over today.
 /// - The recipe's top step is the account's `SafeOp` for a transaction
 ///   ([`recipe::safe_op`]), its `SafeMessage` over `eip191` or the site's
-///   `eip712` for a message, `keccak256` over `packed` for a sponsor proof.
+///   `eip712` for a message.
 /// - `params.credentials` is the key route's one key when there is one, the
 ///   account's keys otherwise; `route.hints` the route's.
 /// - `claims`: the site's origin (`site`) when the request is a site's, the
-///   account's name (`account`), and for a multisig execution the multisig's
-///   name (`multisig`). Network and token names are not sent (spec 110).
+///   account's name (`account`). Network and token names are not sent (spec
+///   110).
 ///
 /// # Errors
 /// [`BuildError`]: a signature Vela does not make, one no recipe can say, or
@@ -315,11 +295,6 @@ pub fn request(input: &RequestInput<'_>, id: &[u8; 16]) -> Result<SignThisReques
                 ),
             )
         }
-        Some(SignatureKind::KeyCeremony) if input.method == owner_proof::METHOD => {
-            let reading = owner_proof::read(&input.params)
-                .map_err(|refusal| BuildError::Malformed(refusal.key().to_owned()))?;
-            (Kind::OwnerProof, recipe::owner_proof(&reading.multisig)?)
-        }
         _ => return Err(BuildError::Refused(format!("method {}", input.method))),
     };
     let mut claims = Map::new();
@@ -327,10 +302,6 @@ pub fn request(input: &RequestInput<'_>, id: &[u8; 16]) -> Result<SignThisReques
         claims.insert("site".into(), json!(input.origin));
     }
     claim(&mut claims, "account", input.account_name);
-    if input.method == MULTISIG_EXECUTE_METHOD {
-        let name = input.params.get("name").and_then(Value::as_str);
-        claim(&mut claims, "multisig", name);
-    }
     let (credentials, ids) = credentials(input.key_route, input.credential_ids_hex)?;
     let mut params = Map::new();
     if let Some(credentials) = credentials {
@@ -340,52 +311,6 @@ pub fn request(input: &RequestInput<'_>, id: &[u8; 16]) -> Result<SignThisReques
         params.insert("route".into(), route);
     }
     assemble(kind, id, params, challenge, expect, ids, claims)
-}
-
-/// The SignThis request for a multisig member's approval — from the input
-/// today's [`trusted_signer::approval::request`] takes, and `id`.
-///
-/// `expect` is [`trusted_signer::approval::digest`] for the safeTxHash
-/// [`crate::multisig::safe_tx_hash`] computes: the bytes
-/// [`trusted_signer::approval::accept`] holds a page's answer to today. The
-/// recipe is the member's `SafeMessage` over the `SafeTx`, every field on the
-/// page ([`recipe::multisig_approval`]). Claims: the member's name
-/// (`account`) and the multisig's (`multisig`).
-///
-/// # Errors
-/// [`BuildError::Malformed`]: a SafeTx, an address or a key the core cannot
-/// read.
-pub fn approval_request(
-    input: &ApprovalInput<'_>,
-    id: &[u8; 16],
-) -> Result<SignThisRequest, BuildError> {
-    let malformed = |e: crate::error::CoreError| BuildError::Malformed(e.to_string());
-    let safe_tx_hash = crate::multisig::safe_tx_hash(input.chain_id, input.multisig, input.tx)
-        .map_err(malformed)?;
-    let expect = trusted_signer::approval::digest(input.chain_id, input.member, &safe_tx_hash)
-        .map_err(malformed)?;
-    let challenge =
-        recipe::multisig_approval(input.chain_id, input.member, input.multisig, input.tx)?;
-    let mut claims = Map::new();
-    claim(&mut claims, "account", input.member_name);
-    claim(&mut claims, "multisig", input.multisig_name);
-    let (credentials, ids) = credentials(input.key_route, input.credential_ids_hex)?;
-    let mut params = Map::new();
-    if let Some(credentials) = credentials {
-        params.insert("credentials".into(), credentials);
-    }
-    if let Some(route) = route(input.key_route.map(|r| r.hints.as_slice()).unwrap_or(&[])) {
-        params.insert("route".into(), route);
-    }
-    assemble(
-        Kind::MultisigApproval,
-        id,
-        params,
-        challenge,
-        expect,
-        ids,
-        claims,
-    )
 }
 
 /// The bytes a `personal_sign` signs, by the core's own rule

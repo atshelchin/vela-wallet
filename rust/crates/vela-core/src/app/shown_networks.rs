@@ -14,7 +14,7 @@
 //! that has none yet — every device the day this shipped, and a fresh
 //! profile — is settled ONCE ([`settle`]): a network stays shown wherever
 //! the wallet finds the person using it ([`NetUseEvidence`]) — a last-known
-//! balance, a record of activity, a multisig, a token they added there,
+//! balance, a record of activity, a token they added there,
 //! settings of their own for it, or the network added by hand before Vela
 //! shipped it. Never is a network hidden that holds their money as far as
 //! the device knows. After that the record is the person's word and nothing
@@ -64,9 +64,6 @@ pub struct NetUseEvidence {
     /// Networks with a record of activity (the device's history).
     #[serde(default)]
     pub activity_chain_ids: Vec<u32>,
-    /// Networks a multisig on this device is used on.
-    #[serde(default)]
-    pub multisig_chain_ids: Vec<u32>,
     /// Networks the person chose something on: a token they added there.
     #[serde(default)]
     pub chosen_chain_ids: Vec<u32>,
@@ -86,7 +83,6 @@ pub struct NetUseEvidence {
 pub enum NetKeptBecause {
     Balance,
     Activity,
-    Multisig,
     /// An RPC or explorer of the person's own (not the one Vela ships).
     OwnSettings,
     /// Added by hand before Vela shipped it.
@@ -191,8 +187,6 @@ fn kept_because(chain: &NetBuiltinChain, evidence: &NetUseEvidence) -> Option<Ne
         Some(NetKeptBecause::Balance)
     } else if evidence.activity_chain_ids.contains(&id) {
         Some(NetKeptBecause::Activity)
-    } else if evidence.multisig_chain_ids.contains(&id) {
-        Some(NetKeptBecause::Multisig)
     } else if evidence
         .overrides
         .iter()
@@ -329,24 +323,16 @@ mod tests {
     }
 
     #[test]
-    fn activity_a_multisig_or_a_token_keeps_its_network_shown() {
+    fn activity_or_a_token_keeps_its_network_shown() {
         let evidence = NetUseEvidence {
             activity_chain_ids: vec![STABLE],
-            multisig_chain_ids: vec![MEGAETH],
             chosen_chain_ids: vec![XRPL],
             ..NetUseEvidence::default()
         };
         let settled = settle(None, &evidence);
-        assert_eq!(settled.record.shown, [STABLE, MEGAETH, XRPL]);
+        assert_eq!(settled.record.shown, [STABLE, XRPL]);
         let because: Vec<NetKeptBecause> = settled.kept.iter().map(|k| k.because).collect();
-        assert_eq!(
-            because,
-            [
-                NetKeptBecause::Activity,
-                NetKeptBecause::Multisig,
-                NetKeptBecause::Chosen
-            ]
-        );
+        assert_eq!(because, [NetKeptBecause::Activity, NetKeptBecause::Chosen]);
     }
 
     #[test]

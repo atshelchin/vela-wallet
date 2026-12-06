@@ -1653,7 +1653,7 @@ fn switching_accounts_drops_in_flight_answers() {
 }
 
 /// r15-1 (S3, Android): a cold start opened one account, then a link put a
-/// never-funded multisig in front while every Arc node hung — its home listed
+/// never-funded account in front while every Arc node hung — its home listed
 /// the first account's "Received" rows for as long as its own store read
 /// took. The feed says whose rows it holds (`account`) and whether "No
 /// activity yet" may be said (`settled`: this account's store read AND its
@@ -1680,7 +1680,7 @@ fn a_switched_feed_never_shows_the_previous_accounts_rows_and_says_when_it_has_l
     );
     assert_eq!(items(&sut).len(), 1);
 
-    // A link puts a multisig in front.
+    // Another, never-funded account in front.
     sut.dispatch(Event::AccountSwitched {
         address: "0x7F3C000000000000000000000000000000De87".to_owned(),
     });

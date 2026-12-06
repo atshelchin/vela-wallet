@@ -839,65 +839,65 @@ fn fetch_generation(sut: &Sut) -> u32 {
         .expect("a fetch is out")
 }
 
-/// Real-device pass 2, D3: the member's fetch was out when the multisig was
-/// switched to, and iOS labelled each of its snapshots with the account in
-/// FRONT (the multisig). The core took them on the address alone: the
-/// member's $2.4M was drawn under the multisig, kept as its rows, and
+/// Real-device pass 2, D3: the member's fetch was out when the other account
+/// was switched to, and iOS labelled each of its snapshots with the account in
+/// FRONT (the other account). The core took them on the address alone: the
+/// member's $2.4M was drawn under the other account, kept as its rows, and
 /// survived a relaunch. A snapshot now paints only the fetch it came from —
 /// the generation is the core's own, whatever address a shell writes on it.
 #[test]
 fn another_accounts_snapshot_never_paints_the_account_in_front_whatever_its_label() {
-    const MULTISIG: &str = "0x1111111111111111111111111111111111111111";
+    const OTHER: &str = "0x1111111111111111111111111111111111111111";
     // The member is in front first (the launch's fallback), its fetch out.
     let mut sut = boot(ADDR_A);
     let member_gen = fetch_generation(&sut);
-    // The multisig is switched to before the member's fetch lands.
+    // The other account is switched to before the member's fetch lands.
     sut.dispatch(Event::AccountChanged {
-        address: MULTISIG.to_owned(),
+        address: OTHER.to_owned(),
     });
-    let multisig_gen = fetch_generation(&sut);
-    assert_ne!(member_gen, multisig_gen);
-    // The member's snapshot, mislabelled with the multisig's address: dropped.
+    let other_gen = fetch_generation(&sut);
+    assert_ne!(member_gen, other_gen);
+    // The member's snapshot, mislabelled with the other account's address: dropped.
     sut.dispatch(Event::ChainAssetsArrived {
-        address: MULTISIG.to_owned(),
+        address: OTHER.to_owned(),
         generation: member_gen,
         tokens: vec![token(1, "ETH", "999.98", Some(2400.0))],
     });
     let view = sut.view();
-    assert_eq!(view.address.as_deref(), Some(MULTISIG));
+    assert_eq!(view.address.as_deref(), Some(OTHER));
     assert!(
         view.tokens.is_empty(),
-        "the member's money is never the multisig's"
+        "the member's money is never the other account's"
     );
     assert_eq!(view.display_total_usd, None);
-    // The multisig's own snapshot paints.
+    // The other account's own snapshot paints.
     sut.dispatch(Event::ChainAssetsArrived {
-        address: MULTISIG.to_owned(),
-        generation: multisig_gen,
+        address: OTHER.to_owned(),
+        generation: other_gen,
         tokens: vec![token(100, "xDAI", "99.75", Some(1.0))],
     });
     assert_eq!(sut.view().tokens.len(), 1);
     assert_eq!(sut.view().tokens[0].balance, "99.75");
-    // A late member snapshot after the multisig's round settled: dropped
-    // too — it never joins the multisig's rows (nor the rows it keeps).
+    // A late member snapshot after the other account's round settled: dropped
+    // too — it never joins the other account's rows (nor the rows it keeps).
     sut.resolve_matching(
-        |op| matches!(op, Op::ReadBalanceCache { address } if address == MULTISIG),
+        |op| matches!(op, Op::ReadBalanceCache { address } if address == OTHER),
         Res::CachedTotalLoaded {
-            address: MULTISIG.to_owned(),
+            address: OTHER.to_owned(),
             usd: None,
         },
     );
     sut.resolve_matching(
-        |op| matches!(op, Op::FetchTokens { address, .. } if address == MULTISIG),
+        |op| matches!(op, Op::FetchTokens { address, .. } if address == OTHER),
         settled(
-            MULTISIG,
+            OTHER,
             vec![token(100, "xDAI", "99.75", Some(1.0))],
             vec![],
             vec![],
         ),
     );
     sut.dispatch(Event::ChainAssetsArrived {
-        address: MULTISIG.to_owned(),
+        address: OTHER.to_owned(),
         generation: member_gen,
         tokens: vec![token(1, "ETH", "999.98", Some(2400.0))],
     });
@@ -908,13 +908,13 @@ fn another_accounts_snapshot_never_paints_the_account_in_front_whatever_its_labe
 }
 
 /// D3, a relaunch: the rows kept for the member are never restored as the
-/// multisig's, and a switch of space is a new generation too — the other
+/// other account's, and a switch of space is a new generation too — the other
 /// space's stream never paints this one.
 #[test]
 fn a_relaunch_and_a_space_switch_keep_each_accounts_rows_its_own() {
-    const MULTISIG: &str = "0x1111111111111111111111111111111111111111";
-    // Relaunch on the multisig: the member's kept rows, handed by mistake.
-    let mut sut = boot(MULTISIG);
+    const OTHER: &str = "0x1111111111111111111111111111111111111111";
+    // Relaunch on the other account: the member's kept rows, handed by mistake.
+    let mut sut = boot(OTHER);
     sut.dispatch(Event::HoldingsRestored {
         address: ADDR_A.to_owned(),
         tokens: vec![token(1, "ETH", "999.98", Some(2400.0))],
@@ -925,7 +925,7 @@ fn a_relaunch_and_a_space_switch_keep_each_accounts_rows_its_own() {
     sut.dispatch(Event::SpaceChanged);
     assert_ne!(fetch_generation(&sut), before);
     sut.dispatch(Event::ChainAssetsArrived {
-        address: MULTISIG.to_owned(),
+        address: OTHER.to_owned(),
         generation: before,
         tokens: vec![token(1, "ETH", "1", Some(2400.0))],
     });
@@ -1536,12 +1536,12 @@ fn a_round_no_network_answered_never_moves_updated() {
     assert_eq!(down, vec![100]);
 }
 
-/// r11 (desktop S4): a multisig used only on Arc Testnet is never said to be
+/// r11 (desktop S4): an account used only on Arc Testnet is never said to be
 /// out of reach because OP Sepolia did not answer — the networks named are
 /// the ones it lives on (`lives_on`) or held something on; an account
 /// nothing was said of keeps every failed network.
 #[test]
-fn unreachable_names_only_the_networks_a_multisig_lives_on() {
+fn unreachable_names_only_the_networks_an_account_lives_on() {
     let mut sut = booted(
         ADDR_A,
         None,
@@ -1590,7 +1590,7 @@ fn unreachable_names_only_the_networks_a_multisig_lives_on() {
     round(&mut sut, vec![11_155_420]);
     assert_eq!(down(&sut), vec![11_155_420]);
     assert!(sut.view().balance_partial);
-    // A multisig on Arc Testnet alone: OP Sepolia is not its network.
+    // An account said to live on Arc Testnet alone: OP Sepolia is not its network.
     sut.dispatch(Event::LivesOn {
         address: ADDR_A.to_ascii_uppercase().replace("0X", "0x"),
         chain_ids: vec![5_042_002],

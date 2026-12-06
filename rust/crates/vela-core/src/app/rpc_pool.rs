@@ -142,10 +142,10 @@
 //! ([`own_only_pool`]): nobody else is asked, and a failure is said as theirs
 //! ([`RpcPoolView::own_node_unreached_chains`]).
 //!
-//! # Corroborated reads (R22, docs/multisig-machines.md §36)
+//! # Corroborated reads (R22)
 //!
 //! A read a plain signing verdict stands on (a simulation, a state diff,
-//! `eth_getCode`, a multisig's authority) is asked with
+//! `eth_getCode`, a Safe's `isOwner`) is asked with
 //! [`Event::CallRequested::corroborate`]. Once one endpoint answers, the
 //! machine asks a SECOND, independent one ([`super::corroborate::provider_of`]
 //! differs) the same question — one endpoint per other provider, best-scored
@@ -489,8 +489,7 @@ pub enum RpcCallVerdict {
         /// this chain (every endpoint is the first one's provider, or was
         /// proven another chain's) — not because one failed. The shell passes
         /// it into the envelope (`corroborate::SOLE_PROVIDER_KEY`): still
-        /// never a plain verdict, but the member's own multisig flows may go
-        /// on with it as an explicit "… anyway".
+        /// never a plain verdict, and said as "only one node could check".
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "bindings", ts(as = "Option<bool>", optional))]
         sole_provider: bool,

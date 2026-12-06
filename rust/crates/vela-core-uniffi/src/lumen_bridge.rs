@@ -87,13 +87,6 @@ pub struct LumenCodeFrame {
 #[derive(uniffi::Object)]
 pub struct LumenSender(Mutex<Code>);
 
-impl LumenSender {
-    /// A code the core made (`airkeys::code`).
-    pub(crate) fn of(code: Code) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(code)))
-    }
-}
-
 #[uniffi::export]
 impl LumenSender {
     /// `bytes` shown as the file `name`, at `speed`, compressed only by Lumen
@@ -118,7 +111,12 @@ impl LumenSender {
     #[must_use]
     #[allow(clippy::needless_pass_by_value)]
     pub fn reference(name: String, bytes: Vec<u8>, speed: LumenSpeed, seed: u32) -> Arc<Self> {
-        Self::of(Code::reference(&name, &bytes, speed.into(), seed))
+        Arc::new(Self(Mutex::new(Code::reference(
+            &name,
+            &bytes,
+            speed.into(),
+            seed,
+        ))))
     }
 
     /// The next frame for `area`, or `None` when Lumen Code has no code that

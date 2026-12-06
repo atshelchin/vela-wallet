@@ -1,5 +1,5 @@
 {
-  "about": "§28 (docs/multisig-machines.md): a test build never writes to production. `defaults` are vela_core::service_defaults::service_defaults() — the one source every shell reads (uniffi service_defaults_json, wasm serviceDefaults, the web's generated serviceDefaults.ts). `builds`: a build is a test build when any fact holds (BuildFacts::is_test_build). `optIn`: a VELA_ALLOW_PRODUCTION_WRITES value and whether it opts in (service_defaults::opt_in). `cases`: service_defaults::write_verdict(testBuild, allowProductionWrites, method, url, body); `refused` names the production host. A write is any method but GET/HEAD/OPTIONS, unless a POST's body is JSON-RPC asking only READ_RPC_METHODS. Replayed by rust/crates/vela-core/tests/production_writes.rs and by each shell's guard test.",
+  "about": "§28: a test build never writes to production. `defaults` are vela_core::service_defaults::service_defaults() — the one source every shell reads (uniffi service_defaults_json, wasm serviceDefaults, the web's generated serviceDefaults.ts). `builds`: a build is a test build when any fact holds (BuildFacts::is_test_build). `optIn`: a VELA_ALLOW_PRODUCTION_WRITES value and whether it opts in (service_defaults::opt_in). `cases`: service_defaults::write_verdict(testBuild, allowProductionWrites, method, url, body); `refused` names the production host. A write is any method but GET/HEAD/OPTIONS, unless a POST's body is JSON-RPC asking only READ_RPC_METHODS. Replayed by rust/crates/vela-core/tests/production_writes.rs and by each shell's guard test.",
   "refusedKey": "common.testBuild.productionWriteRefused",
   "optInName": "VELA_ALLOW_PRODUCTION_WRITES",
   "defaults": {
@@ -7,11 +7,7 @@
     "passkeyIndexUrl": "https://p256-index-v2.getvela.app",
     "bundlerServiceUrl": "https://vela-relay-cf.getvela.app",
     "fiatRatesUrl": "https://vela-currency.getvela.app/v2/rates?base=USD",
-    "genesisServiceUrl": "https://safe-genesis.getvela.app",
     "aaguidDirectoryUrl": "https://aaguid-explorer.awesometools.dev",
-    "peerconnectRelayUrl": "wss://relay.peerconnect.dev",
-    "peerconnectTokenUrl": "https://getvela.app/api/peerconnect-token",
-    "peerconnectTrialUrl": "https://peerconnect.dev/api/trial",
     "bugReportUrl": "https://getvela.app/api/bug-report",
     "signingPageUrl": "https://sign.getvela.app/"
   },
@@ -125,41 +121,13 @@
       "verdict": "allowed"
     },
     {
-      "about": "the multisig service: recording a genesis (real-device pass 1)",
-      "testBuild": true,
-      "allowProductionWrites": false,
-      "method": "POST",
-      "url": "https://safe-genesis.getvela.app/api/genesis",
-      "body": "{}",
-      "verdict": "refused",
-      "host": "safe-genesis.getvela.app"
-    },
-    {
-      "about": "the mailbox: an approval",
-      "testBuild": true,
-      "allowProductionWrites": false,
-      "method": "POST",
-      "url": "https://safe-genesis.getvela.app/api/proposals",
-      "body": "{}",
-      "verdict": "refused",
-      "host": "safe-genesis.getvela.app"
-    },
-    {
-      "about": "the mailbox: withdrawing a proposal",
+      "about": "the key index: a DELETE is a write",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "DELETE",
-      "url": "https://safe-genesis.getvela.app/api/proposals/0xabc",
+      "url": "https://p256-index-v2.getvela.app/api/keys/0xabc",
       "verdict": "refused",
-      "host": "safe-genesis.getvela.app"
-    },
-    {
-      "about": "the mailbox: reading proposals",
-      "testBuild": true,
-      "allowProductionWrites": false,
-      "method": "GET",
-      "url": "https://safe-genesis.getvela.app/api/proposals?safe=0xabc",
-      "verdict": "allowed"
+      "host": "p256-index-v2.getvela.app"
     },
     {
       "about": "the relay: a gas estimate is a read",
@@ -228,32 +196,14 @@
       "verdict": "allowed"
     },
     {
-      "about": "PeerConnect: a relay token is a write",
+      "about": "the production domain itself: a write is refused",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://getvela.app/api/peerconnect-token",
+      "url": "https://getvela.app/api/anything",
       "body": "{}",
       "verdict": "refused",
       "host": "getvela.app"
-    },
-    {
-      "about": "PeerConnect: a trial token is a write",
-      "testBuild": true,
-      "allowProductionWrites": false,
-      "method": "POST",
-      "url": "https://peerconnect.dev/api/trial",
-      "body": "{}",
-      "verdict": "refused",
-      "host": "peerconnect.dev"
-    },
-    {
-      "about": "PeerConnect: opening the relay is a read (a WebSocket's GET)",
-      "testBuild": true,
-      "allowProductionWrites": false,
-      "method": "GET",
-      "url": "wss://relay.peerconnect.dev/",
-      "verdict": "allowed"
     },
     {
       "about": "a bug report",
@@ -321,11 +271,11 @@
       "verdict": "allowed"
     },
     {
-      "about": "a local multisig service",
+      "about": "a local stand-in service",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "http://localhost:8787/api/genesis",
+      "url": "http://localhost:8787/api/register",
       "body": "{}",
       "verdict": "allowed"
     },
@@ -357,11 +307,11 @@
       "verdict": "allowed"
     },
     {
-      "about": "a release build is never refused: the mailbox",
+      "about": "a release build is never refused: a DELETE",
       "testBuild": false,
       "allowProductionWrites": false,
       "method": "DELETE",
-      "url": "https://safe-genesis.getvela.app/api/proposals/0xabc",
+      "url": "https://p256-index-v2.getvela.app/api/keys/0xabc",
       "verdict": "allowed"
     }
   ]

@@ -56,10 +56,7 @@ fn browser() -> Browser {
         now_ms: T0,
         space: false,
     });
-    sut.resolve(DRes::SitesListed {
-        sites: Vec::new(),
-        multisig_batches_json: None,
-    });
+    sut.resolve(DRes::SitesListed { sites: Vec::new() });
     sut.dispatch(page("t1", json!({"t":"hello","doc":"d1"})));
     sut
 }
@@ -162,7 +159,6 @@ fn admin_with(customs: Vec<NetCustomNetwork>) -> Admin {
         network_configs: vec![],
         endpoints: NetStoredEndpoints::default(),
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     sut
@@ -649,7 +645,6 @@ fn a_network_a_page_adds_wears_the_marks_logo_url() {
                 ..Default::default()
             },
             provider_keys: NetProviderKeys::default(),
-            multisig_service: false,
             shown_networks: None,
         });
         requested(&mut sut, site_ask(NEW_CHAIN, &[SITE_RPC]));
@@ -1020,7 +1015,6 @@ fn a_request_before_the_ledger_is_read_begins_once_it_is() {
         network_configs: vec![],
         endpoints: NetStoredEndpoints::default(),
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     assert_eq!(

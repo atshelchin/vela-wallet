@@ -1,10 +1,9 @@
 //! Every production service default, in one place, and the rule that a test
-//! build never writes to one (docs/multisig-machines.md §28).
+//! build never writes to one.
 //!
 //! ## One source of service defaults
 //!
-//! The key index, the multisig service and its mailbox, the relay (bundler
-//! and sponsor), the fiat rates, the PeerConnect relay and its token, the bug
+//! The key index, the relay (bundler and sponsor), the fiat rates, the bug
 //! report — each shell used to carry its own copy of these addresses
 //! (Android's `RegistryClient.DEFAULT_REGISTRY_URL`, iOS's
 //! `RegistryClient.defaultURL`, the desktop's `registry::DEFAULT_REGISTRY_URL`,
@@ -19,7 +18,7 @@
 //! ## Test builds never write to production
 //!
 //! Twice a test build wrote to a production service by default — a device
-//! pass's genesis service, then a simulator's throwaway passkey account in
+//! pass's service write, then a simulator's throwaway passkey account in
 //! the production key index. A tester's checklist did not stop either. The
 //! build does now: [`write_verdict`] is asked by every shell's transport
 //! before a request leaves the device, and in a TEST build
@@ -48,18 +47,9 @@ pub const PASSKEY_INDEX_URL: &str = "https://p256-index-v2.getvela.app";
 pub const BUNDLER_SERVICE_URL: &str = "https://vela-relay-cf.getvela.app";
 /// Fiat rates (vela-currency, a Frankfurter instance). `base=USD` is required.
 pub const FIAT_RATES_URL: &str = "https://vela-currency.getvela.app/v2/rates?base=USD";
-/// The multisig service (the Safe Genesis Registry's API): where a multisig's
-/// genesis is recorded and its proposals are shared (the mailbox).
-pub const GENESIS_SERVICE_URL: &str = "https://safe-genesis.getvela.app";
 /// The passkey model directory: answers for models the compiled catalog does
 /// not carry. Read only.
 pub const AAGUID_DIRECTORY_URL: &str = "https://aaguid-explorer.awesometools.dev";
-/// The public PeerConnect relay an outside owner's wallet and Vela meet on.
-pub const PEERCONNECT_RELAY_URL: &str = "wss://relay.peerconnect.dev";
-/// Where a token for the public PeerConnect relay is asked for.
-pub const PEERCONNECT_TOKEN_URL: &str = "https://getvela.app/api/peerconnect-token";
-/// PeerConnect's own trial tokens, when ours are not given.
-pub const PEERCONNECT_TRIAL_URL: &str = "https://peerconnect.dev/api/trial";
 /// Where a bug report is filed.
 pub const BUG_REPORT_URL: &str = "https://getvela.app/api/bug-report";
 /// The official signing page (spec 071).
@@ -90,11 +80,7 @@ pub struct ServiceDefaults {
     pub passkey_index_url: String,
     pub bundler_service_url: String,
     pub fiat_rates_url: String,
-    pub genesis_service_url: String,
     pub aaguid_directory_url: String,
-    pub peerconnect_relay_url: String,
-    pub peerconnect_token_url: String,
-    pub peerconnect_trial_url: String,
     pub bug_report_url: String,
     pub signing_page_url: String,
 }
@@ -107,11 +93,7 @@ pub fn service_defaults() -> ServiceDefaults {
         passkey_index_url: PASSKEY_INDEX_URL.to_owned(),
         bundler_service_url: BUNDLER_SERVICE_URL.to_owned(),
         fiat_rates_url: FIAT_RATES_URL.to_owned(),
-        genesis_service_url: GENESIS_SERVICE_URL.to_owned(),
         aaguid_directory_url: AAGUID_DIRECTORY_URL.to_owned(),
-        peerconnect_relay_url: PEERCONNECT_RELAY_URL.to_owned(),
-        peerconnect_token_url: PEERCONNECT_TOKEN_URL.to_owned(),
-        peerconnect_trial_url: PEERCONNECT_TRIAL_URL.to_owned(),
         bug_report_url: BUG_REPORT_URL.to_owned(),
         signing_page_url: SIGNING_PAGE_URL.to_owned(),
     }
@@ -123,16 +105,12 @@ pub fn service_defaults_json() -> String {
     serde_json::to_string(&service_defaults()).unwrap_or_default()
 }
 
-const ALL_DEFAULTS: [&str; 11] = [
+const ALL_DEFAULTS: [&str; 7] = [
     ETHEREUM_DATA_URL,
     PASSKEY_INDEX_URL,
     BUNDLER_SERVICE_URL,
     FIAT_RATES_URL,
-    GENESIS_SERVICE_URL,
     AAGUID_DIRECTORY_URL,
-    PEERCONNECT_RELAY_URL,
-    PEERCONNECT_TOKEN_URL,
-    PEERCONNECT_TRIAL_URL,
     BUG_REPORT_URL,
     SIGNING_PAGE_URL,
 ];
@@ -168,8 +146,7 @@ pub fn production_hosts() -> Vec<String> {
 }
 
 /// Is `host` a production service host: [`PRODUCTION_DOMAIN`] or a host
-/// under it, or the host of one of the defaults (PeerConnect's, the
-/// passkey directory's).
+/// under it, or the host of one of the defaults (the passkey directory's).
 #[must_use]
 pub fn is_production_host(host: &str) -> bool {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
@@ -575,8 +552,8 @@ mod tests {
             Some("p256-index-v2.getvela.app")
         );
         assert_eq!(
-            url_host("wss://relay.peerconnect.dev/#abc").as_deref(),
-            Some("relay.peerconnect.dev")
+            url_host("wss://relay.example.dev/#abc").as_deref(),
+            Some("relay.example.dev")
         );
         assert_eq!(
             url_host("http://u:p@127.0.0.1:8787/api").as_deref(),
@@ -590,8 +567,7 @@ mod tests {
     fn production_hosts_are_the_domain_and_the_defaults() {
         assert!(is_production_host("getvela.app"));
         assert!(is_production_host("anything.getvela.app"));
-        assert!(is_production_host("relay.peerconnect.dev"));
-        assert!(is_production_host("peerconnect.dev"));
+        assert!(is_production_host("aaguid-explorer.awesometools.dev"));
         assert!(!is_production_host("notgetvela.app"));
         assert!(!is_production_host("getvela.app.evil.test"));
         assert!(!is_production_host("127.0.0.1"));
@@ -674,12 +650,12 @@ mod tests {
 
     #[test]
     fn the_json_door_answers_the_same() {
-        let ask = r#"{"testBuild":true,"method":"POST","url":"https://safe-genesis.getvela.app/api/records","body":"{}"}"#;
+        let ask = r#"{"testBuild":true,"method":"POST","url":"https://vela-relay-cf.getvela.app/v1/sponsor","body":"{}"}"#;
         let verdict: WriteVerdict = serde_json::from_str(&write_verdict_json(ask)).unwrap();
         assert_eq!(
             verdict,
             WriteVerdict::Refused {
-                host: "safe-genesis.getvela.app".into(),
+                host: "vela-relay-cf.getvela.app".into(),
                 key: REFUSED_KEY.into(),
                 message: REFUSED_ENGLISH.into(),
             }

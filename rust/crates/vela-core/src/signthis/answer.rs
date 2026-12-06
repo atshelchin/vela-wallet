@@ -36,7 +36,7 @@
 //! by passing no keys:
 //!
 //! - [`accept`] — every signature whose key the wallet holds: transactions,
-//!   messages, approvals, owner and member proofs.
+//!   messages and member proofs.
 //! - [`accept_discovery`] — sign-in and the proofs, which exist to FIND or
 //!   RECOVER a key the wallet does not hold yet. Rules 1–4 hold; rule 5 is the
 //!   caller's, once the key is known (two-signature recovery, the registry).
@@ -174,8 +174,7 @@ pub struct Created {
 }
 
 /// Rules 1–5 for a signature by a key the account holds: a transaction, a
-/// message, an approval, an owner or a member proof. `keys` are the
-/// account's (the member's, for an approval) founding keys.
+/// message or a member proof. `keys` are the account's founding keys.
 ///
 /// # Errors
 /// [`AnswerError`]: why `answer` is not this account's signature of this

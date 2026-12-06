@@ -97,6 +97,32 @@ pub fn checksum_address(address_hex: &str) -> Result<String, CoreError> {
     Ok(parse_address(address_hex)?.to_checksum(None))
 }
 
+/// `address` as a list shows it: EIP-55, its first eight and last six
+/// characters — `0x` and six digits, `…`, six digits (`0x88cCA0…266894`).
+///
+/// r11-6: THE short form, on every shell and every surface. Six and six,
+/// decided by best practice and the core principle: a 4+4 look-alike is a
+/// 2^32 search for an address-poisoning sender, 6+6 a 2^48 one, and the
+/// short form is what a person compares. Shells call this (wasm
+/// `shortAddress`, uniffi `short_address`), never their own. Anything that
+/// is not `0x` and 40 hex digits is handed back as it is when it is short,
+/// cut the same way when it is long.
+#[must_use]
+pub fn short_address(address: &str) -> String {
+    let full = if address_entry(&address.to_ascii_lowercase()) == AddressEntry::Valid {
+        checksum_address(address).unwrap_or_else(|_| address.to_owned())
+    } else {
+        address.to_owned()
+    };
+    let chars: Vec<char> = full.chars().collect();
+    if chars.len() <= 14 {
+        return full;
+    }
+    let head: String = chars[..8].iter().collect();
+    let tail: String = chars[chars.len() - 6..].iter().collect();
+    format!("{head}…{tail}")
+}
+
 /// What an address a person or an agent ENTERED reads as — typed, pasted,
 /// scanned, imported or handed over. The one rule every place that takes a
 /// recipient refuses by (send-2).
@@ -235,4 +261,24 @@ pub(crate) fn parse_address(address_hex: &str) -> Result<Address, CoreError> {
         ))
     })?;
     Ok(Address::from(arr))
+}
+
+#[cfg(test)]
+mod short_address_tests {
+    use super::short_address;
+
+    #[test]
+    fn an_address_is_shown_eip55_six_and_six() {
+        assert_eq!(
+            short_address("0x88cca0e2a3f5d9d0b3e9e2f4d6a1b2c3d4266894"),
+            format!(
+                "{}…{}",
+                &super::checksum_address("0x88cca0e2a3f5d9d0b3e9e2f4d6a1b2c3d4266894")
+                    .unwrap_or_default()[..8],
+                "266894"
+            )
+        );
+        assert_eq!(short_address("0x1234"), "0x1234");
+        assert_eq!(short_address("not an address at all"), "not an a…at all");
+    }
 }

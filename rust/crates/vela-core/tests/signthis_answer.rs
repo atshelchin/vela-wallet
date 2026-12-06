@@ -133,42 +133,6 @@ fn every_kind_takes_an_honest_answer() {
 }
 
 #[test]
-fn an_accepted_approval_is_the_members_approval_the_chains_way() {
-    // What `approval::accept` makes of an accepted answer today, from what
-    // this check returns: an approval that verifies as the multisig will.
-    let request = case("approval/member-approves-transfer");
-    let verified = accept(&request, &Answer::to(&request, 7).get(), &[wallet_key(7)]).unwrap();
-    let member = signthis_support::account(7);
-    let tx = signthis_support::safe_tx(
-        "0x3",
-        signthis_support::USDC_GNOSIS,
-        &signthis_support::transfer(signthis_support::RECIPIENT, 250_000),
-    );
-    let safe_tx_hash = vela_core::multisig::safe_tx_hash(
-        signthis_support::GNOSIS,
-        signthis_support::MULTISIG,
-        &tx,
-    )
-    .unwrap();
-    let hex = |b: &[u8]| to_hex(b, false);
-    let approval = vela_core::multisig::approval_from_assertion(
-        &[wallet_key(7)],
-        &verified.credential_id_hex,
-        &hex(&verified.authenticator_data),
-        &hex(&verified.client_data_json),
-        &hex(&verified.signature_der),
-    )
-    .unwrap();
-    assert!(approval.owner.eq_ignore_ascii_case(&member));
-    assert!(vela_core::multisig::verify_approval(
-        signthis_support::GNOSIS,
-        &safe_tx_hash,
-        &approval
-    )
-    .is_ok());
-}
-
-#[test]
 fn nothing_else_the_page_says_is_read() {
     // The page's copy of the challenge, its attachment, a field it may add:
     // none of it decides anything.

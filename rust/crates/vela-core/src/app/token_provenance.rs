@@ -7,7 +7,7 @@
 //! real one, and every other member approve it reading the same word.
 //!
 //! The rule, one for every surface that names a token (picker, form,
-//! confirm, a multisig's rows and sheet, Activity):
+//! confirm, Activity):
 //!
 //! - the chain's **native** coin, and a token the wallet's own registry lists
 //!   on that chain ([`super::token_registry`], plus a chain's native coin

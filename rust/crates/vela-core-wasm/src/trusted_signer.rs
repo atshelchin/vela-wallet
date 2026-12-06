@@ -1,10 +1,9 @@
 //! What the web wallet and the Chrome extension need of the signing page: the
 //! REGISTRY's relying party (spec 075), and — since the owner made the page
 //! usable everywhere (2026-10-30, superseding 2026-09-23's "web 就不支持可信签名器
-//! 好了" and its multisig-only exception) — every hand-off an app makes: a
-//! transaction, a batch, the wallet's own send, a message
-//! (`trustedSignerSignatureRequest` / `…Accept`) and a multisig member's
-//! approval (`trustedSignerApprovalRequest` / `…Accept`), on a page checked as
+//! 好了") — every hand-off an app makes: a transaction, a batch, the wallet's
+//! own send, a message (`trustedSignerSignatureRequest` / `…Accept`), on a
+//! page checked as
 //! the apps check it (`trustedSignerPageTarget` / `…Admit`); where each goes is
 //! `signingRoute`.
 //!
@@ -160,76 +159,10 @@ pub fn trusted_signer_ceremony_key_label(operation_json: &str) -> Option<String>
         .and_then(|ceremony| serde_json::to_string(&ceremony.key_label()).ok())
 }
 
-// ---------------------------------------------------------------------------
-// A multisig member's approval on the page (2026-10-29)
-//
-// A member whose account reviews and signs on a page approves there
-// (`trusted_signer::approval`). The web checks the page
-// (`launch::target` + `launch::admit`, as every app does), opens the checked
-// version, hands the request over `postMessage`, and accepts the answer only
-// as the core accepts it.
-// ---------------------------------------------------------------------------
-
-use vela_core::trusted_signer::{approval, integrity, launch};
+use vela_core::trusted_signer::{integrity, launch};
 
 fn js(error: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&error.to_string())
-}
-
-/// What `trustedSignerApprovalRequest` reads (the web's names).
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ApprovalRequestArgs {
-    chain_id: u64,
-    #[serde(default)]
-    chain_name: Option<String>,
-    #[serde(default)]
-    native_symbol: Option<String>,
-    multisig: String,
-    #[serde(default)]
-    multisig_name: Option<String>,
-    tx: vela_core::multisig::SafeTx,
-    member: String,
-    #[serde(default)]
-    member_name: Option<String>,
-    #[serde(default)]
-    credential_ids_hex: Vec<String>,
-    #[serde(default)]
-    key_route: Option<vela_core::signing_venue::KeyRoute>,
-    /// r9-10: the review asks for "… anyway" (the passkey purpose's `anyway`).
-    #[serde(default)]
-    anyway: bool,
-    /// r10 page: the members and approvals needed now (the passkey
-    /// purpose's `owners` / `threshold`), for a member change's before → after.
-    #[serde(default)]
-    owners: Vec<String>,
-    #[serde(default)]
-    threshold: Option<u64>,
-}
-
-/// The page's `{intent, context}` for a member's approval of a SafeTx
-/// (`trusted_signer::approval::request`): the method, the raw SafeTx, the
-/// core's safeTxHash, the member, its keys and route, the multisig's name.
-#[wasm_bindgen(js_name = trustedSignerApprovalRequest)]
-pub fn trusted_signer_approval_request(args_json: &str) -> Result<String, JsValue> {
-    let a: ApprovalRequestArgs = serde_json::from_str(args_json).map_err(js)?;
-    let request = approval::request(&approval::ApprovalInput {
-        chain_id: a.chain_id,
-        chain_name: a.chain_name.as_deref(),
-        native_symbol: a.native_symbol.as_deref(),
-        multisig: &a.multisig,
-        multisig_name: a.multisig_name.as_deref(),
-        tx: &a.tx,
-        member: &a.member,
-        member_name: a.member_name.as_deref(),
-        credential_ids_hex: &a.credential_ids_hex,
-        key_route: a.key_route.as_ref(),
-        anyway: a.anyway,
-        owners: &a.owners,
-        threshold: a.threshold,
-    })
-    .map_err(js)?;
-    Ok(request.to_string())
 }
 
 #[derive(serde::Deserialize)]
@@ -237,36 +170,6 @@ pub fn trusted_signer_approval_request(args_json: &str) -> Result<String, JsValu
 struct FoundingKey {
     credential_id: String,
     public_key_hex: String,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ApprovalAcceptArgs {
-    result: serde_json::Value,
-    chain_id: u64,
-    member: String,
-    safe_tx_hash: String,
-    keys: Vec<FoundingKey>,
-}
-
-/// The page's answer as the member's approval (`PasskeyApproval`, JSON), or
-/// an error whose message is the refusal's code (`wrong_challenge`,
-/// `foreign_key`, `bad_signature`, `not_verified`, `malformed`) — accepted
-/// only as `trusted_signer::approval::accept` accepts it.
-#[wasm_bindgen(js_name = trustedSignerApprovalAccept)]
-pub fn trusted_signer_approval_accept(args_json: &str) -> Result<String, JsValue> {
-    let a: ApprovalAcceptArgs = serde_json::from_str(args_json).map_err(js)?;
-    let keys: Vec<vela_core::user_op::WalletKey> = a
-        .keys
-        .into_iter()
-        .map(|k| vela_core::user_op::WalletKey {
-            credential_id: k.credential_id,
-            public_key_hex: k.public_key_hex,
-        })
-        .collect();
-    let approval = approval::accept(&a.result, a.chain_id, &a.member, &a.safe_tx_hash, &keys)
-        .map_err(|error| JsValue::from_str(error.code()))?;
-    serde_json::to_string(&approval).map_err(js)
 }
 
 // ---------------------------------------------------------------------------
@@ -361,26 +264,8 @@ pub fn trusted_signer_signature_request(args_json: &str) -> Result<String, JsVal
             })
         })
         .collect::<Result<Vec<_>, JsValue>>()?;
-    // A site's operation is signed as the site asked it, under its own method;
-    // the wallet's own send (and a multisig executor's operation, which no
-    // site asked for either) as its calls.
-    let method = if a.method == vela_core::signing_venue::MULTISIG_EXECUTE_METHOD {
-        ""
-    } else {
-        a.method.as_str()
-    };
-    // A multisig executor's operation: what its bytes do not carry — the
-    // number the transaction runs at, the safeTxHash there, the multisig's
-    // name and threshold — for the page to check and draw as the app's
-    // (`approval::execution_context`, round 7). Params that name a multisig
-    // must read; ones from a shell that names none add nothing.
-    let execution = if a.method == vela_core::signing_venue::MULTISIG_EXECUTE_METHOD {
-        trusted_signer::approval::execution_of_params(a.chain_id, &a.params).map_err(js)?
-    } else {
-        None
-    };
-    let mut request = trusted_signer::request(&trusted_signer::RequestInput {
-        method,
+    let request = trusted_signer::request(&trusted_signer::RequestInput {
+        method: &a.method,
         params: a.params.clone(),
         origin: &a.origin,
         chain_id: a.chain_id,
@@ -394,12 +279,6 @@ pub fn trusted_signer_signature_request(args_json: &str) -> Result<String, JsVal
         calls: &calls,
         origin_seen_by_browser: a.origin_seen_by_browser,
     });
-    if let (Some(about), Some(context)) = (
-        execution,
-        request.get_mut("context").and_then(|c| c.as_object_mut()),
-    ) {
-        context.insert("multisig".into(), about);
-    }
     Ok(request.to_string())
 }
 
@@ -448,16 +327,6 @@ pub fn trusted_signer_signature_accept(args_json: &str) -> Result<String, JsValu
         "clientDataJSONHex": hex(&verified.client_data_json),
     })
     .to_string())
-}
-
-/// Where a multisig member's approval goes — `signingRoute` for
-/// `vela_multisigApprove` (`trusted_signer::approval::approval_route`): `{type: 'in_vela'}`,
-/// `{type: 'page', url}` or `{type: 'blocked', block}` — `null` for a record
-/// this build cannot read. `account_json` is the member's record as stored.
-#[wasm_bindgen(js_name = multisigApprovalRoute)]
-#[must_use]
-pub fn multisig_approval_route(account_json: &str) -> Option<String> {
-    approval::approval_route_json(account_json)
 }
 
 /// The versions a deployment's `index.json` lists — `None` for a body that is

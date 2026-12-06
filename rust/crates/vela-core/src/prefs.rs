@@ -201,10 +201,9 @@ pub fn read(entries: &[(String, String)]) -> Prefs {
 /// stored under [`keys::REFUSE_BLIND_SIGNING`]. With it on, every "… anyway"
 /// — a call or message nobody reads, a check Vela could not read or confirm —
 /// is refused instead of signed through friction (`sign_confirm`'s
-/// `ConfirmBlock::BlindRefused`, the multisig door's `BLIND_REFUSED_KEY`).
+/// `ConfirmBlock::BlindRefused`).
 ///
-/// **Off by default** ([`REFUSE_BLIND_SIGNING_DEFAULT`]; the reasoning is
-/// docs/multisig-machines.md §36): every "… anyway" is already held
+/// **Off by default** ([`REFUSE_BLIND_SIGNING_DEFAULT`]): every "… anyway" is already held
 /// ([`crate::app::sign_confirm::HOLD_TO_CONFIRM_MS`]), danger-styled and says
 /// why. Since R22 "… anyway" also covers a network where only one node
 /// answered, so refusing by default would refuse ordinary transactions on

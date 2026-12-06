@@ -151,13 +151,6 @@
     },
     {
       "account": "in_vela",
-      "method": "vela_multisigExecute",
-      "route": {
-        "type": "in_vela"
-      }
-    },
-    {
-      "account": "in_vela",
       "method": "personal_sign",
       "route": {
         "type": "in_vela"
@@ -180,20 +173,6 @@
     {
       "account": "in_vela",
       "method": "eth_signTypedData",
-      "route": {
-        "type": "in_vela"
-      }
-    },
-    {
-      "account": "in_vela",
-      "method": "vela_multisigApprove",
-      "route": {
-        "type": "in_vela"
-      }
-    },
-    {
-      "account": "in_vela",
-      "method": "vela_multisigCreate",
       "route": {
         "type": "in_vela"
       }
@@ -234,14 +213,6 @@
     },
     {
       "account": "official_page",
-      "method": "vela_multisigExecute",
-      "route": {
-        "type": "page",
-        "url": "https://sign.getvela.app/"
-      }
-    },
-    {
-      "account": "official_page",
       "method": "personal_sign",
       "route": {
         "type": "page",
@@ -270,21 +241,6 @@
       "route": {
         "type": "page",
         "url": "https://sign.getvela.app/"
-      }
-    },
-    {
-      "account": "official_page",
-      "method": "vela_multisigApprove",
-      "route": {
-        "type": "page",
-        "url": "https://sign.getvela.app/"
-      }
-    },
-    {
-      "account": "official_page",
-      "method": "vela_multisigCreate",
-      "route": {
-        "type": "in_vela"
       }
     },
     {
@@ -323,14 +279,6 @@
     },
     {
       "account": "other_getvela_page",
-      "method": "vela_multisigExecute",
-      "route": {
-        "type": "page",
-        "url": "https://staging.getvela.app/"
-      }
-    },
-    {
-      "account": "other_getvela_page",
       "method": "personal_sign",
       "route": {
         "type": "page",
@@ -359,21 +307,6 @@
       "route": {
         "type": "page",
         "url": "https://staging.getvela.app/"
-      }
-    },
-    {
-      "account": "other_getvela_page",
-      "method": "vela_multisigApprove",
-      "route": {
-        "type": "page",
-        "url": "https://staging.getvela.app/"
-      }
-    },
-    {
-      "account": "other_getvela_page",
-      "method": "vela_multisigCreate",
-      "route": {
-        "type": "in_vela"
       }
     },
     {
@@ -412,14 +345,6 @@
     },
     {
       "account": "custom_domain",
-      "method": "vela_multisigExecute",
-      "route": {
-        "type": "page",
-        "url": "http://localhost:8140/"
-      }
-    },
-    {
-      "account": "custom_domain",
       "method": "personal_sign",
       "route": {
         "type": "page",
@@ -445,22 +370,6 @@
     {
       "account": "custom_domain",
       "method": "eth_signTypedData",
-      "route": {
-        "type": "page",
-        "url": "http://localhost:8140/"
-      }
-    },
-    {
-      "account": "custom_domain",
-      "method": "vela_multisigApprove",
-      "route": {
-        "type": "page",
-        "url": "http://localhost:8140/"
-      }
-    },
-    {
-      "account": "custom_domain",
-      "method": "vela_multisigCreate",
       "route": {
         "type": "page",
         "url": "http://localhost:8140/"
@@ -511,17 +420,6 @@
     },
     {
       "account": "blocked",
-      "method": "vela_multisigExecute",
-      "route": {
-        "type": "blocked",
-        "block": {
-          "type": "app_cannot_reach",
-          "domain": "sign.example.com"
-        }
-      }
-    },
-    {
-      "account": "blocked",
       "method": "personal_sign",
       "route": {
         "type": "blocked",
@@ -556,28 +454,6 @@
     {
       "account": "blocked",
       "method": "eth_signTypedData",
-      "route": {
-        "type": "blocked",
-        "block": {
-          "type": "app_cannot_reach",
-          "domain": "sign.example.com"
-        }
-      }
-    },
-    {
-      "account": "blocked",
-      "method": "vela_multisigApprove",
-      "route": {
-        "type": "blocked",
-        "block": {
-          "type": "app_cannot_reach",
-          "domain": "sign.example.com"
-        }
-      }
-    },
-    {
-      "account": "blocked",
-      "method": "vela_multisigCreate",
       "route": {
         "type": "blocked",
         "block": {

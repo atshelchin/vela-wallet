@@ -2,8 +2,7 @@
 //! the signer believes.
 //!
 //! Every read a "plain" verdict stands on — the simulation, the state-diff
-//! guard, `eth_getCode`, a multisig's owners, threshold, modules, guard and
-//! nonce, an unlisted Safe's `isOwner` — is asked of two independent sources
+//! guard, `eth_getCode`, an unlisted Safe's `isOwner` — is asked of two independent sources
 //! ([`crate::app::rpc_pool`]'s corroborated calls) and believed only when
 //! they agree. A shell hands the core both answers in one envelope:
 //!
@@ -18,8 +17,8 @@
 //! Pure. What "independent" means ([`provider_of`]), how two answers are
 //! compared for an exact read ([`same_answer`]) and what a read's standing is
 //! ([`standing_exact`]) are here; a simulation's and a state diff's answers are
-//! compared by what they MEAN (`sim_outcome::verdict_of_envelope`,
-//! `multisig_review`), never byte for byte — two honest clients differ in
+//! compared by what they MEAN (`sim_outcome::verdict_of_envelope`), never
+//! byte for byte — two honest clients differ in
 //! gas, block hashes and the accounts a prestate diff lists.
 
 use serde::{Deserialize, Serialize};
@@ -36,8 +35,8 @@ pub const OWN_NODE_KEY: &str = "ownNode";
 /// §39 (R22 follow-up, r22-2): the envelope's member saying the network's
 /// pool holds no other, independent provider — one node is all there is to
 /// ask, by the network's configuration, not by a failure. Such a read is
-/// still never plain ([`Standing::Single`]); only the member's own multisig
-/// flows may go on with it, as an explicit "… anyway" ([`ONE_NODE`]).
+/// still never plain ([`Standing::Single`]); it is said as such
+/// ([`ONE_NODE`]).
 pub const SOLE_PROVIDER_KEY: &str = "soleProvider";
 
 /// Who stands behind a read.
@@ -267,45 +266,6 @@ pub fn unread_reason_of(envelope: &Value, standing: Standing) -> Option<&'static
     match standing {
         Standing::Single if sole_provider(envelope) => Some(ONE_NODE),
         other => other.unread_reason(),
-    }
-}
-
-/// §39 (R22 follow-up, r22-2): what an exact authority read (a multisig's
-/// owners, threshold, modules, guard, nonce; an unlisted Safe's `isOwner`)
-/// lets a flow do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AuthorityRead {
-    /// Two independent nodes agreed, or the person's own node answered
-    /// alone by their choice: believed.
-    Believed,
-    /// One node answered on a network whose pool holds no other provider,
-    /// in the member's OWN multisig flow: it goes on — as an explicit
-    /// "… anyway", held, said "checked by one node" with the way to add
-    /// one's own node.
-    OneNode,
-    /// Nobody independent confirmed it (a witness that did not answer, or a
-    /// guard against a site — §31's `isOwner` — on one provider): couldn't
-    /// check; nothing is signed.
-    Unchecked,
-    /// Two independent nodes answered differently: a real signal; nothing
-    /// is signed, not even "… anyway".
-    Disagreed,
-}
-
-/// §39: [`AuthorityRead`] of an exact read's `envelope`. `own_flow`: the
-/// member's own multisig flow (approve, execute, propose, a member change,
-/// the outside page's signature) — one node on a single-provider network
-/// goes on there; a guard against a site (`own_flow` false) stays strict,
-/// because refusing a site's request locks nobody out.
-#[must_use]
-pub fn authority_read(envelope: &Value, own_flow: bool) -> AuthorityRead {
-    let standing = standing_exact(envelope);
-    match unread_reason_of(envelope, standing) {
-        None => AuthorityRead::Believed,
-        Some(ONE_NODE) if own_flow => AuthorityRead::OneNode,
-        Some(DISAGREED) => AuthorityRead::Disagreed,
-        Some(_) => AuthorityRead::Unchecked,
     }
 }
 

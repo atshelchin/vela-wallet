@@ -17,7 +17,6 @@ use alloy_primitives::U256;
 use serde_json::{json, Map, Value};
 
 use super::BuildError;
-use crate::multisig::SafeTx;
 use crate::primitives::{from_hex, to_hex};
 use crate::user_op::UserOperation;
 
@@ -49,24 +48,6 @@ const SAFE_OP_FIELDS: [(&str, &str); 13] = [
     ("validUntil", "uint48"),
     ("entryPoint", "address"),
 ];
-
-/// Safe v1.4.1's `SafeTx`, field by field — `multisig::safe_tx_hash`'s type.
-const SAFE_TX_FIELDS: [(&str, &str); 10] = [
-    ("to", "address"),
-    ("value", "uint256"),
-    ("data", "bytes"),
-    ("operation", "uint8"),
-    ("safeTxGas", "uint256"),
-    ("baseGas", "uint256"),
-    ("gasPrice", "uint256"),
-    ("gasToken", "address"),
-    ("refundReceiver", "address"),
-    ("nonce", "uint256"),
-];
-
-/// The label of a multisig owner's sponsor proof
-/// (`multisig::sponsor_challenge`).
-const SPONSOR_LABEL: &str = "safe-genesis-registry/sponsor/v1";
 
 fn hex(bytes: &[u8]) -> String {
     to_hex(bytes, true)
@@ -106,20 +87,6 @@ fn bytes_of(text: &str) -> Result<Vec<u8>, BuildError> {
 fn hex_quantity(text: &str) -> Result<String, BuildError> {
     let clean = text.strip_prefix("0x").unwrap_or(text);
     U256::from_str_radix(clean, 16)
-        .map(|n| n.to_string())
-        .map_err(|e| BuildError::Malformed(format!("`{text}`: {e}")))
-}
-
-/// A SafeTx quantity as the multisig reads one (`multisig::quantity`: `0x`
-/// hex, an empty `0x` being zero, or else decimal), in decimal.
-fn safe_tx_quantity(text: &str) -> Result<String, BuildError> {
-    let clean = text.trim();
-    let parsed = match clean.strip_prefix("0x") {
-        Some("") => Ok(U256::ZERO),
-        Some(digits) => U256::from_str_radix(digits, 16),
-        None => U256::from_str_radix(clean, 10),
-    };
-    parsed
         .map(|n| n.to_string())
         .map_err(|e| BuildError::Malformed(format!("`{text}`: {e}")))
 }
@@ -317,65 +284,6 @@ fn multi_send_entries(bytes: &[u8]) -> Option<Vec<Value>> {
         packed = &packed[85 + length..];
     }
     Some(items)
-}
-
-/// A multisig member's approval (`multisig::approval_challenge`): the
-/// member's `SafeMessage` under the MEMBER's domain, whose `message` is the
-/// 66-byte EIP-712 preimage of the `SafeTx` under the multisig's domain.
-///
-/// `SafeMessage(bytes message)` hashes `keccak256(message)`, and the
-/// keccak256 of that preimage IS the safeTxHash — so the challenge is
-/// `SafeMessage(safeTxHash)` as the core computes it, with every field of
-/// the `SafeTx` on the page instead of its hash.
-///
-/// # Errors
-/// An address, a quantity or bytes in `tx` the core cannot read.
-pub fn multisig_approval(
-    chain_id: u64,
-    member: &str,
-    multisig: &str,
-    tx: &SafeTx,
-) -> Result<Value, BuildError> {
-    let safe_tx = json!({
-        "op": "eip712",
-        "output": "preimage",
-        "domain": {
-            "chainId": chain_id_value(U256::from(chain_id)),
-            "verifyingContract": address(multisig)?,
-        },
-        "types": { "SafeTx": fields(&SAFE_TX_FIELDS) },
-        "primaryType": "SafeTx",
-        "message": {
-            "to": address(&tx.to)?,
-            "value": safe_tx_quantity(&tx.value)?,
-            "data": hex(&bytes_of(&tx.data)?),
-            "operation": tx.operation.to_string(),
-            "safeTxGas": safe_tx_quantity(&tx.safe_tx_gas)?,
-            "baseGas": safe_tx_quantity(&tx.base_gas)?,
-            "gasPrice": safe_tx_quantity(&tx.gas_price)?,
-            "gasToken": address(&tx.gas_token)?,
-            "refundReceiver": address(&tx.refund_receiver)?,
-            "nonce": safe_tx_quantity(&tx.nonce)?,
-        },
-    });
-    Ok(safe_message(chain_id, &address(member)?, safe_tx))
-}
-
-/// A multisig owner's sponsor proof (`multisig::sponsor_challenge`):
-/// `keccak256(abi.encodePacked(label, multisig))`. The multisig's address is
-/// a literal: the recipe language has no CREATE2, so the page cannot derive
-/// it from the genesis as the core does.
-///
-/// # Errors
-/// `multisig` is not an address.
-pub fn owner_proof(multisig: &str) -> Result<Value, BuildError> {
-    Ok(json!({
-        "op": "keccak256",
-        "data": { "op": "packed", "items": [
-            { "type": "string", "value": SPONSOR_LABEL, "name": "label" },
-            { "type": "address", "value": address(multisig)?, "name": "multisig" },
-        ] },
-    }))
 }
 
 /// A founding key's member proof for the key registry:

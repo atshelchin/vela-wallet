@@ -177,13 +177,9 @@ impl Walk {
     /// The store answers the list.
     fn list(&mut self) {
         let sites = self.store.sites();
-        let ops = self.sut.resolve_matching(
-            |op| *op == Op::ListSites,
-            Res::SitesListed {
-                sites,
-                multisig_batches_json: None,
-            },
-        );
+        let ops = self
+            .sut
+            .resolve_matching(|op| *op == Op::ListSites, Res::SitesListed { sites });
         self.took(ops);
     }
 

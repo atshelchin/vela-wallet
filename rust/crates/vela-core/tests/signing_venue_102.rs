@@ -662,8 +662,8 @@ fn a_stale_check_opens_nothing_until_it_is_run_again() {
         .is_ok());
 }
 
-/// 2026-10-29: the web wallet opens the checked page for a multisig member's
-/// approval with the request handed over by postMessage — the same checked
+/// 2026-10-29: the web wallet opens the checked page with the request handed
+/// over by postMessage — the same checked
 /// address, `?ch=post`, the wallet's language, nothing in the fragment — and,
 /// like every launch, not once the check no longer vouches for it.
 #[test]

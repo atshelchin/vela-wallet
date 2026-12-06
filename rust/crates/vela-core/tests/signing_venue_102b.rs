@@ -719,7 +719,7 @@ fn every_surface_draws_the_same_rows() {
 }
 
 /// A `getvela.app` account whose venue is the official page reviews and signs
-/// every transaction, batch, message and multisig approval there — on the web
+/// every transaction, batch and message there — on the web
 /// too; a custom-domain account on its own page.
 #[test]
 fn every_kind_goes_where_the_account_chose() {
@@ -728,7 +728,6 @@ fn every_kind_goes_where_the_account_chose() {
         SignatureKind::Batch,
         SignatureKind::PersonalSign,
         SignatureKind::TypedData,
-        SignatureKind::MultisigApproval,
     ];
     let official = read(&fixture("official-page-account.json")).signing_plan();
     let custom = read(&fixture("custom-origin-account.json")).signing_plan();
@@ -755,7 +754,6 @@ fn every_kind_goes_where_the_account_chose() {
         "wallet_sendCalls",
         "personal_sign",
         "eth_signTypedData_v4",
-        "vela_multisigApprove",
     ] {
         let route: SigningRoute = vela_core::app::signing_route_json(&record, method)
             .and_then(|json| serde_json::from_str(&json).ok())

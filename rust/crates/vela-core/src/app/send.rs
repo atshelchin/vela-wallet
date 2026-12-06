@@ -462,31 +462,6 @@ pub struct SendAccountRef {
     pub id: String,
     pub address: String,
     pub name: Option<String>,
-    /// A multisig account (docs/multisig-vault-design.md): its send is a
-    /// proposal its members approve. It has no passkey and pays no fee of its
-    /// own — the member who executes pays it — so there is nothing to quote,
-    /// no reserve held back from a Max, and the confirm proposes instead of
-    /// signing an operation. `None`: a Vela account, as always.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "bindings", ts(optional))]
-    pub multisig: Option<SendMultisigRef>,
-}
-
-/// A multisig's rule, as its send draws it ("2 of 3 approve").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct SendMultisigRef {
-    pub threshold: u32,
-    pub owners: u32,
-}
-
-/// What a multisig's confirm made: the proposal, in the mailbox, with the
-/// first approval. The shell hands over to the transaction's own sheet.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct SendProposed {
-    pub chain_id: u32,
-    pub safe_tx_hash: String,
 }
 
 /// Route params (`useLocalSearchParams`), pre-split by the shell.
@@ -847,13 +822,13 @@ pub struct SendRecipientRisk {
     #[serde(default)]
     pub history_unread: bool,
     /// The person's own name for the address, told by the shell with the
-    /// check (r4a-18): one of their accounts on this device, a member of the
-    /// multisig sending, or a contact they named. A split row with no name
+    /// check (r4a-18): one of their accounts on this device, or a contact
+    /// they named. A split row with no name
     /// of its own is named by it, as the person's own word.
     #[serde(default)]
     pub known_name: Option<String>,
-    /// The address is one of the person's own accounts on this device, or a
-    /// member of the multisig sending (r4a-18): never a stranger, so never
+    /// The address is one of the person's own accounts on this device
+    /// (r4a-18): never a stranger, so never
     /// told as a first transfer, whatever the history says.
     #[serde(default)]
     pub own: bool,
@@ -1434,14 +1409,6 @@ pub enum SendOperation {
     },
     /// Leave the Send flow (`router.back()` from the first step / receipt).
     Close,
-    /// A multisig's confirm: propose these transfers, approved at once by one
-    /// of its members on this device (one passkey). What is proposed is the
-    /// review the person confirmed. Answered `Proposed` or `ProposeFailed`.
-    ProposeSafeTx {
-        chain_id: u32,
-        multisig: String,
-        transfers: Vec<crate::signed_review::ReviewedTransfer>,
-    },
 }
 
 /// What the shell observed.
@@ -1500,18 +1467,6 @@ pub enum SendShellResult {
     },
     SubmitFailed {
         failure: SendSubmitFailure,
-    },
-    /// The proposal is in the mailbox, approved by this device's member.
-    Proposed {
-        safe_tx_hash: String,
-    },
-    /// Nothing was proposed: the passkey was dismissed (`cancelled`), or the
-    /// mailbox or the chain could not be reached — `reason` says which, when
-    /// the shell knows (round 4: one cause, one message).
-    ProposeFailed {
-        cancelled: bool,
-        #[serde(default)]
-        reason: Option<SendProposeFailure>,
     },
     PasskeyCancelAcknowledged,
     RecordsPersisted,
@@ -1918,11 +1873,6 @@ pub enum SendTxErrorKey {
     /// [`SendView::tx_venue_block`]'s reason (`VenueBlock::key()`, with its
     /// domains), not a generic failure.
     VenueBlocked,
-    /// A multisig's proposal: its waiting transactions could not be read, so
-    /// nothing was proposed (`home.multisig.proposal.mailboxDown`).
-    ProposalMailboxDown,
-    /// A multisig's proposal: this device is offline, nothing was proposed.
-    ProposalOffline,
     /// r5reg-3: the network's nodes are busy ("too many requests") and the
     /// reads before the passkey did not get through: nothing was signed or
     /// sent (`send.txErrorChainBusy`, with the network's name).
@@ -1944,41 +1894,12 @@ pub enum SendTxErrorKey {
     /// The page did not pass its check and was not opened
     /// (`componentsUi.signing.integrity.couldNotCheck`): nothing was signed.
     PageNotOpened,
-    /// A multisig's proposal on a shell that cannot make one yet
-    /// ([`SendProposeFailure::NotSupported`]): nothing was signed or
-    /// proposed — said as that (`send.txErrorProposalNotSupported`), never as
-    /// a mailbox that could not be read.
-    ProposalNotSupported,
 }
 
 /// The corpus key of [`SendTxErrorKey::Expired`]'s line (§35): "It expired
 /// before it was submitted — nothing was sent." The signing sheet and the
 /// tracker say the same sentence.
 pub const EXPIRED_KEY: &str = super::tx_tracker::REFUSED_EXPIRED_KEY;
-
-/// The corpus key of [`SendTxErrorKey::ProposalNotSupported`]'s line.
-pub const PROPOSAL_NOT_SUPPORTED_KEY: &str = "send.txErrorProposalNotSupported";
-
-/// Why a multisig's proposal was not made, as the shell knows it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub enum SendProposeFailure {
-    /// The mailbox (or the chain's members) could not be read.
-    MailboxDown,
-    /// The device is offline.
-    Offline,
-    /// r13-3: the multisig's network did not answer the reads the proposal
-    /// is built from (its members, its number) — said as the network's
-    /// ([`SendTxErrorKey::ChainUnreachable`], with its name), never as the
-    /// multisig service's waiting transactions.
-    ChainDown,
-    /// This shell cannot propose a multisig's transaction yet: nothing was
-    /// signed or proposed. Said as that, never as a mailbox that could not
-    /// be read — the honest answer for a shell whose `ProposeSafeTx` has no
-    /// executor.
-    NotSupported,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2062,11 +1983,6 @@ pub const TREASURY_WATCH_MS: u32 = 10_000;
 enum Pipeline {
     #[default]
     Idle,
-    /// A multisig's confirm: the proposal is being signed and submitted.
-    Proposing {
-        id: u64,
-        gen: u64,
-    },
     /// `handleContinue`'s credential load (prefetch missed).
     ContinueCredential {
         id: u64,
@@ -2223,8 +2139,6 @@ struct FeeCardCoin {
 
 #[derive(Default)]
 pub struct Model {
-    /// A multisig's confirm made this proposal.
-    proposed: Option<SendProposed>,
     account: Option<SendAccountRef>,
     params: SendOpenParams,
     display: SendDisplayContext,
@@ -2901,13 +2815,6 @@ pub struct SendView {
     /// review.
     #[serde(default)]
     pub review_digest: Option<String>,
-    /// A multisig's send: how many of its members must approve. Its confirm
-    /// says so where a fee would be, and proposes rather than sends.
-    #[serde(default)]
-    pub multisig: Option<SendMultisigRef>,
-    /// The proposal this send made, once it is in the mailbox.
-    #[serde(default)]
-    pub proposed: Option<SendProposed>,
     /// The account's previous transaction on this network is still going
     /// through, so the confirm is held (part of `can_confirm`): this one
     /// would take the same nonce. Drawn as its `key` under the confirm — the
@@ -3584,8 +3491,6 @@ impl Send {
             same_asset_fee_issue: issue,
             can_continue,
             can_confirm,
-            multisig: proposing(model),
-            proposed: model.proposed.clone(),
             review_digest: (stage == SendStage::Confirm)
                 .then(|| review_digest(model))
                 .flatten(),
@@ -3645,8 +3550,7 @@ impl Send {
                 // Money to one's own address is not a first transfer to a
                 // stranger, whatever the history says (the 102 device run
                 // drew 「第一次给这个地址转账」 over the person's own wallet) —
-                // nor to another of their accounts here, or a member of the
-                // multisig sending (r4a-18).
+                // nor to another of their accounts here (r4a-18).
                 if sends_to_self(model) || risk.own {
                     risk.first_time = None;
                 }
@@ -3840,12 +3744,6 @@ fn request_network(params: &SendOpenParams) -> Option<u32> {
         .prefilled_chain_id
         .as_deref()
         .and_then(parse_int_prefix)
-}
-
-/// The account in front is a multisig: its send proposes (see
-/// [`SendAccountRef::multisig`]).
-fn proposing(model: &Model) -> Option<SendMultisigRef> {
-    model.account.as_ref().and_then(|a| a.multisig)
 }
 
 fn open(
@@ -4139,10 +4037,6 @@ fn picker_without_a_token(model: &mut Model) -> Cmd {
 /// The picker is open: read ahead the fees of the chains the person holds
 /// value on, highest first, so the quote a pick starts finds its reads done.
 fn prewarm_fees(model: &mut Model) -> Cmd {
-    // A multisig pays no fee: nothing to read ahead.
-    if proposing(model).is_some() {
-        return Command::done();
-    }
     let Some(account) = model.account.as_ref().map(|a| a.address.clone()) else {
         return Command::done();
     };
@@ -4491,10 +4385,6 @@ fn confirm_multi_selection(model: &mut Model) -> Cmd {
 /// then a best-effort rough estimate so the detail list can show the native
 /// line net of its reserve before confirm.
 fn warm_estimate_start(model: &mut Model) -> Cmd {
-    // A multisig has no passkey to warm and no fee to quote.
-    if proposing(model).is_some() {
-        return render();
-    }
     let Some(account_id) = model.account.as_ref().map(|a| a.id.clone()) else {
         return render();
     };
@@ -4795,11 +4685,6 @@ fn max_follow_up(model: &mut Model, token: &SendToken) -> Cmd {
     if press_frozen(model) {
         return Command::done();
     }
-    // A multisig's Max is its whole balance: the executor pays the fee.
-    if proposing(model).is_some() {
-        set_max(model, full_balance(token));
-        return render();
-    }
     // Only a quote for the fee coin chosen NOW (078 M-03): after a switch the
     // quote in hand priced the other coin, and its reserve is a figure about
     // an asset this send no longer pays in.
@@ -4941,9 +4826,6 @@ fn form_estimate_key(model: &Model) -> Option<String> {
 /// Arm — or re-arm — the debounce, when the form is complete, nothing heavier
 /// is in flight, and the quote in hand (if any) is not already about this.
 fn schedule_form_estimate(model: &mut Model) -> Cmd {
-    if proposing(model).is_some() {
-        return Command::done();
-    }
     let Some(key) = form_estimate_key(model) else {
         return Command::done();
     };
@@ -5121,13 +5003,9 @@ fn hold_max_to_quote(model: &mut Model) -> bool {
     let Some(token) = model.selected_token.as_ref() else {
         return false;
     };
-    let exact = if proposing(model).is_some() {
-        full_balance(token)
-    } else {
-        match max_quote(model) {
-            Some(fee) => max_with_fee(token, fee),
-            None => return false,
-        }
+    let exact = match max_quote(model) {
+        Some(fee) => max_with_fee(token, fee),
+        None => return false,
     };
     // r21-2: the Max on the field is the shown cut of the exact amount.
     if *now == max_shown_exact(&exact) {
@@ -6520,13 +6398,6 @@ fn handle_continue(model: &mut Model) -> Cmd {
         );
     }
 
-    // A multisig: no pre-check — no fee to quote, no relay float to read.
-    // The review's own probes (who the payee is, what it does) run as ever.
-    if proposing(model).is_some() {
-        model.step = SendStep::Confirm;
-        return Command::all([confirm_probes(model), render()]);
-    }
-
     let (Some(_), Some(_)) = (model.selected_token.as_ref(), model.account.as_ref()) else {
         // No token/account context: jump straight to confirm (the TS `else`).
         model.step = SendStep::Confirm;
@@ -6822,10 +6693,6 @@ fn slide_confirm_at(model: &mut Model, drawn: Option<FeeEstimate>) -> Cmd {
     model.refused = false;
     model.refusal = None;
 
-    if proposing(model).is_some() {
-        return propose_safe_tx(model, gen);
-    }
-
     match model.public_key_hex.clone() {
         Some(pk) => submit_treasury_recheck(model, gen, pk),
         None => {
@@ -6840,90 +6707,6 @@ fn slide_confirm_at(model: &mut Model, drawn: Option<FeeEstimate>) -> Cmd {
                 ),
                 render(),
             ])
-        }
-    }
-}
-
-/// A multisig's confirm: propose exactly the review the person confirmed.
-fn propose_safe_tx(model: &mut Model, gen: u64) -> Cmd {
-    let (Some(review), Some(account)) = (model.confirmed_review.clone(), model.account.clone())
-    else {
-        return submit_generic_error(model, gen);
-    };
-    let id = next(model);
-    model.pipeline = Pipeline::Proposing { id, gen };
-    // The approval is the one passkey prompt this confirm makes; the last
-    // attempt's reason goes with it.
-    model.tx = SendTxStatus::Signing;
-    model.tx_error = None;
-    Command::all([
-        issue(
-            id,
-            SendOperation::ProposeSafeTx {
-                chain_id: review.chain_id,
-                multisig: account.address,
-                transfers: review.transfers,
-            },
-        ),
-        render(),
-    ])
-}
-
-fn accept_proposed(
-    model: &mut Model,
-    id: u64,
-    outcome: Result<String, (bool, Option<SendProposeFailure>)>,
-) -> Cmd {
-    let Pipeline::Proposing { id: expect, gen } = model.pipeline else {
-        return Command::done();
-    };
-    if expect != id {
-        return Command::done();
-    }
-    model.pipeline = Pipeline::Idle;
-    model.lock.end(gen);
-    match outcome {
-        Ok(safe_tx_hash) => {
-            let chain_id = model
-                .confirmed_review
-                .as_ref()
-                .map(|r| r.chain_id)
-                .unwrap_or_default();
-            model.tx = SendTxStatus::Idle;
-            model.proposed = Some(SendProposed {
-                chain_id,
-                safe_tx_hash,
-            });
-            Command::all([
-                fire(
-                    model,
-                    SendOperation::Haptic {
-                        kind: SendHapticKind::Success,
-                    },
-                ),
-                render(),
-            ])
-        }
-        // Dismissed: the review, as the person left it.
-        Err((true, _)) => {
-            model.tx = SendTxStatus::Idle;
-            render()
-        }
-        Err((false, reason)) => {
-            model.tx = SendTxStatus::Error;
-            model.tx_error = Some(match reason {
-                Some(SendProposeFailure::MailboxDown) => SendTxErrorKey::ProposalMailboxDown,
-                Some(SendProposeFailure::Offline) => SendTxErrorKey::ProposalOffline,
-                Some(SendProposeFailure::ChainDown) => SendTxErrorKey::ChainUnreachable,
-                Some(SendProposeFailure::NotSupported) => SendTxErrorKey::ProposalNotSupported,
-                None => SendTxErrorKey::Generic,
-            });
-            fire(
-                model,
-                SendOperation::Haptic {
-                    kind: SendHapticKind::Error,
-                },
-            )
         }
     }
 }
@@ -7342,12 +7125,6 @@ fn cancel_signing(model: &mut Model) -> Cmd {
     ) {
         model.pipeline = Pipeline::Idle;
     }
-    // r4b-5: a multisig's proposal withdrawn before it was made — the shell
-    // stops it (no passkey after this, nothing proposed), and an answer that
-    // still comes back is ignored: nothing opens over what the person does.
-    if matches!(model.pipeline, Pipeline::Proposing { .. }) {
-        model.pipeline = Pipeline::Idle;
-    }
     if let Pipeline::Submitting { id, .. } = model.pipeline {
         model.withdrawn_submit = Some(id);
     }
@@ -7370,18 +7147,6 @@ fn retry_after_bootstrap(model: &mut Model) -> Cmd {
 fn handle_back(model: &mut Model) -> Cmd {
     match model.step {
         SendStep::Confirm => {
-            // r4b-5: a multisig's proposal being made is the person's to
-            // withdraw — leaving its confirm (‹, Escape) stops it: no passkey
-            // after this, nothing proposed, back to the form.
-            if matches!(model.pipeline, Pipeline::Proposing { .. }) {
-                let withdrawn = cancel_signing(model);
-                model.tx = SendTxStatus::Idle;
-                model.tx_hash = None;
-                model.tx_error = None;
-                leave_confirm(model);
-                model.step = SendStep::EnterDetails;
-                return Command::all([withdrawn, schedule_form_estimate(model), render()]);
-            }
             // Never go back while a transaction is in progress (invariant ③).
             if !matches!(
                 model.tx,
@@ -7624,10 +7389,6 @@ fn accept(model: &mut Model, id: u64, result: SendShellResult) -> Cmd {
             network_added(model, outcome)
         }
         R::AccountCredential { public_key_hex } => accept_credential(model, id, public_key_hex),
-        R::Proposed { safe_tx_hash } => accept_proposed(model, id, Ok(safe_tx_hash)),
-        R::ProposeFailed { cancelled, reason } => {
-            accept_proposed(model, id, Err((cancelled, reason)))
-        }
         R::FeeEstimated { outcome } => accept_fee(model, id, outcome),
         R::TreasuryProbed { probe } => accept_treasury(model, id, probe),
         R::TimerElapsed { .. } => accept_timer(model, id),
@@ -8302,15 +8063,6 @@ fn relay_stopped(model: &Model) -> bool {
 /// — the stop's own notice, the fee row re-quoting, the receipt or the error
 /// panel — so a refusal is never silent.
 fn confirm_gate_open(model: &Model) -> bool {
-    // A multisig's confirm waits on no fee, relay or previous operation of
-    // its own: the proposal takes the next free nonce.
-    // r4D-10: a proposal that did not go is proposed again by the confirm
-    // itself — one message, one button (no separate "Try again").
-    if proposing(model).is_some() {
-        return matches!(model.tx, SendTxStatus::Idle | SendTxStatus::Error)
-            && !model.lock.busy()
-            && !risk_pending(model);
-    }
     model.tx == SendTxStatus::Idle
         && !model.lock.busy()
         && model.tx_error.is_none()

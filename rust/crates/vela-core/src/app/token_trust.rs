@@ -1146,9 +1146,6 @@ pub struct Model {
     /// r9-17: the active account's polls are planned
     /// ([`Event::ScanRequested`]) — the windows, the backfill, the cursors.
     planned: bool,
-    /// The active account's deploy block per network, when known
-    /// ([`incoming_scan::TrustAccountNetwork::deploy_block`]).
-    deploy_blocks: BTreeMap<u32, u64>,
     /// The active account's coverage per network — the spans read, merged
     /// with what the shell kept ([`TrustView::cursors`]).
     covered: BTreeMap<u32, Vec<(u64, u64)>>,
@@ -1412,7 +1409,6 @@ fn adopt_address(model: &mut Model, lc: &str) {
     model.poll_pending = false;
     model.scan_chains = Vec::new();
     model.planned = false;
-    model.deploy_blocks.clear();
     model.covered.clear();
     model.unread.clear();
     model.attempt += 1;
@@ -1449,19 +1445,6 @@ fn scan_requested(
     let lc = address.to_lowercase();
     adopt_address(model, &lc);
     model.scan_chains = incoming_scan::scan_plan(facts).scan_chain_ids;
-    model.deploy_blocks = facts
-        .account_networks
-        .iter()
-        .filter_map(|network| {
-            let block = TrustBlockSpan {
-                from_block: 0.0,
-                to_block: network.deploy_block?,
-            }
-            .blocks()?
-            .1;
-            Some((network.chain_id, block))
-        })
-        .collect();
     for cursor in cursors {
         let entry = model.covered.entry(cursor.chain_id).or_default();
         for span in cursor.covered.iter().filter_map(TrustBlockSpan::blocks) {
@@ -1709,8 +1692,7 @@ fn on_block_number(
 /// network's endpoint serves ([`incoming_scan::scan_windows`]). The coverage
 /// below the floor is dropped: it can never be asked about again.
 fn plan_backfill(model: &mut Model, chain_id: u32, latest: u64) {
-    let deploy = model.deploy_blocks.get(&chain_id).copied();
-    let floor = incoming_scan::backfill_floor(chain_id, latest, deploy);
+    let floor = incoming_scan::backfill_floor(chain_id, latest, None);
     if let Some(spans) = model.covered.get_mut(&chain_id) {
         spans.retain(|(_, to)| *to >= floor);
     }
@@ -1723,7 +1705,7 @@ fn plan_backfill(model: &mut Model, chain_id: u32, latest: u64) {
     let windows = incoming_scan::scan_windows(
         chain_id,
         latest,
-        deploy,
+        None,
         &covered,
         chunk,
         BACKFILL_CHUNKS_PER_POLL,

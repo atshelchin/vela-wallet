@@ -114,9 +114,6 @@ fn run(func: &str, i: &Value) -> Value {
             s(i, "domain"),
             s(i, "venue_json"),
         )),
-        "multisig_approval_route" => {
-            opt_json(signing::multisig_approval_route(s(i, "account_json")))
-        }
 
         // --- the trusted signing page ---
         // Already native: `trusted_signer_request` (typed input, no draft for a message).
@@ -160,38 +157,6 @@ fn run(func: &str, i: &Value) -> Value {
                 TrustedSignerOutcome::Refused { refusal } => json!({ "refused": code(&refusal) }),
             }
         }
-        "trusted_signer_approval_request" => json_text(
-            &signing::trusted_signer_approval_request(signing::TrustedSignerApprovalInput {
-                chain_id: i["chain_id"].as_u64().expect("chain_id"),
-                chain_name: opt_s(i, "chain_name"),
-                native_symbol: opt_s(i, "native_symbol"),
-                multisig: s(i, "multisig"),
-                multisig_name: opt_s(i, "multisig_name"),
-                tx_json: s(i, "tx_json"),
-                member: s(i, "member"),
-                member_name: opt_s(i, "member_name"),
-                credential_ids_hex: strings(i, "credential_ids_hex"),
-                key_route_json: opt_s(i, "key_route_json"),
-                anyway: false,
-                owners: None,
-                threshold: None,
-            })
-            .expect("approval request builds"),
-        ),
-        "trusted_signer_approval_accept" => match signing::trusted_signer_approval_accept(
-            s(i, "result_json"),
-            i["chain_id"].as_u64().expect("chain_id"),
-            s(i, "member"),
-            s(i, "safe_tx_hash"),
-            keys(i),
-        ) {
-            signing::TrustedSignerApprovalOutcome::Accepted { approval_json } => {
-                json!({ "accepted": json_text(&approval_json) })
-            }
-            signing::TrustedSignerApprovalOutcome::Refused { refusal } => {
-                json!({ "refused": code(&refusal) })
-            }
-        },
 
         // --- how a dApp request is answered ---
         "sign_error_words" => opt_text(signing::sign_error_words(s(i, "kind"), opt_s(i, "detail"))),
@@ -461,11 +426,8 @@ macro_rules! parity {
 parity!(
     signing_route,
     signing_venue_block,
-    multisig_approval_route,
     trusted_signer_signature_request,
     trusted_signer_signature_accept,
-    trusted_signer_approval_request,
-    trusted_signer_approval_accept,
     sign_error_words,
     sign_not_confirmed_detail,
     sign_answered,
@@ -526,35 +488,5 @@ fn unreadable_page_answers_are_malformed() {
             vec![0; 32]
         )),
         "malformed"
-    );
-    assert!(matches!(
-        signing::trusted_signer_approval_accept(
-            "[".into(),
-            100,
-            "0x1111111111111111111111111111111111111111".into(),
-            format!("0x{}", "ab".repeat(32)),
-            Vec::new()
-        ),
-        signing::TrustedSignerApprovalOutcome::Refused {
-            refusal: TrustedSignerRefusal::Malformed { .. }
-        }
-    ));
-    assert!(
-        signing::trusted_signer_approval_request(signing::TrustedSignerApprovalInput {
-            chain_id: 100,
-            chain_name: None,
-            native_symbol: None,
-            multisig: "0x1111111111111111111111111111111111111111".into(),
-            multisig_name: None,
-            tx_json: "{}".into(),
-            member: "0x1111111111111111111111111111111111111111".into(),
-            member_name: None,
-            credential_ids_hex: Vec::new(),
-            key_route_json: None,
-            anyway: false,
-            owners: None,
-            threshold: None,
-        })
-        .is_err()
     );
 }

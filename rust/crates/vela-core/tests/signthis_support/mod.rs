@@ -12,12 +12,10 @@ use base64::Engine as _;
 use p256::ecdsa::signature::hazmat::PrehashSigner as _;
 use p256::ecdsa::{Signature, SigningKey};
 use serde_json::{json, Value};
-use vela_core::multisig::{self, SafeTx};
 use vela_core::primitives::{sha256, to_hex};
 use vela_core::signing_venue::KeyRoute;
 use vela_core::signthis::{self, pins, SignThisRequest};
-use vela_core::trusted_signer::approval::ApprovalInput;
-use vela_core::trusted_signer::{owner_proof, RequestInput};
+use vela_core::trusted_signer::RequestInput;
 use vela_core::user_op::{self, MultiSendCall, UserOperation, WalletKey};
 use vela_core::webauthn::webauthn_signing_hash;
 
@@ -28,7 +26,6 @@ pub const USDC_GNOSIS: &str = "0x2a22f9c3b484c3629090FeED35F17Ff8F88f76F0";
 pub const RECIPIENT: &str = "0x2222222222222222222222222222222222222222";
 pub const RELAY: &str = "0x7777777777777777777777777777777777777777";
 pub const SITE: &str = "https://app.example";
-pub const MULTISIG: &str = "0x4c3FF6Bc7d1a4b7f4e0e93B4C61b8b1a7e5dF2A9";
 /// 30 minutes past 2027-01-15T08:00:00Z — a stamped operation's window.
 pub const VALID_UNTIL: u64 = 1_800_001_800;
 
@@ -97,21 +94,6 @@ fn approve(spender: &str, amount: u128) -> Vec<u8> {
     out.extend(vela_core::primitives::abi_encode_address(spender).expect("address"));
     out.extend(vela_core::primitives::abi_encode_uint256(&format!("{amount:x}")).expect("word"));
     out
-}
-
-pub fn safe_tx(nonce: &str, to: &str, data: &[u8]) -> SafeTx {
-    SafeTx {
-        to: to.to_owned(),
-        value: "0x0".into(),
-        data: to_hex(data, true),
-        operation: 0,
-        safe_tx_gas: "0x0".into(),
-        base_gas: "0x0".into(),
-        gas_price: "0x0".into(),
-        gas_token: "0x0000000000000000000000000000000000000000".into(),
-        refund_receiver: "0x0000000000000000000000000000000000000000".into(),
-        nonce: nonce.to_owned(),
-    }
 }
 
 /// A [`RequestInput`] from the fields a case varies, positionally — the
@@ -311,45 +293,6 @@ pub fn cases() -> Vec<Case> {
         ),
     );
 
-    // A multisig executor's operation: `execTransaction` on the multisig.
-    let tx = safe_tx("0x3", USDC_GNOSIS, &transfer(RECIPIENT, 250_000));
-    let signatures = format!(
-        "0x{}{}01",
-        "0".repeat(24) + &alice[2..].to_ascii_lowercase(),
-        "0".repeat(64)
-    );
-    let exec = vela_core::primitives::from_hex(
-        &multisig::exec_transaction_data(&tx, &signatures).expect("execTransaction"),
-    )
-    .expect("hex");
-    let op = operation(
-        &alice,
-        "0x4",
-        Vec::new(),
-        user_op::build_execute_call_data(MULTISIG, "0", &exec).expect("calldata"),
-    );
-    let params = json!({
-        "tx": tx, "multisig": MULTISIG, "name": "Team fund", "threshold": 2,
-        "owners": [alice, RECIPIENT],
-    });
-    push(
-        "transaction/multisig-execute",
-        signthis::request(
-            &input(
-                vela_core::signing_venue::MULTISIG_EXECUTE_METHOD,
-                params,
-                "",
-                GNOSIS,
-                &alice,
-                Some(&op),
-                &[],
-                &ids,
-                Some(&route),
-            ),
-            &id(4),
-        ),
-    );
-
     // A site's `personal_sign`, as text and as hex.
     push(
         "message/personal-sign-text",
@@ -471,84 +414,6 @@ pub fn cases() -> Vec<Case> {
         ),
     );
 
-    // A multisig member's approvals: a transfer, and a member change.
-    let approval = |n: u8, name: &'static str, tx: SafeTx| -> Case {
-        let ids = vec![wallet_key(7).credential_id];
-        let request = signthis::approval_request(
-            &ApprovalInput {
-                chain_id: GNOSIS,
-                chain_name: Some("Gnosis"),
-                native_symbol: Some("xDAI"),
-                multisig: MULTISIG,
-                multisig_name: Some("Team fund"),
-                tx: &tx,
-                member: &alice,
-                member_name: Some("Alice"),
-                credential_ids_hex: &ids,
-                key_route: None,
-                anyway: false,
-                owners: &[],
-                threshold: None,
-            },
-            &id(n),
-        )
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
-        Case {
-            name,
-            request,
-            signer: 7,
-        }
-    };
-    let add_owner = {
-        let mut data =
-            vela_core::primitives::function_selector("addOwnerWithThreshold(address,uint256)")
-                .expect("sel");
-        data.extend(vela_core::primitives::abi_encode_address(RELAY).expect("address"));
-        data.extend(vela_core::primitives::abi_encode_uint256("2").expect("word"));
-        data
-    };
-    let member_change = {
-        let mut tx = safe_tx("5", MULTISIG, &add_owner);
-        tx.value = "0".into();
-        tx
-    };
-    let approvals = [
-        approval(
-            9,
-            "approval/member-approves-transfer",
-            safe_tx("0x3", USDC_GNOSIS, &transfer(RECIPIENT, 250_000)),
-        ),
-        approval(10, "approval/member-change", member_change),
-    ];
-
-    // A multisig owner's sponsor proof, for a multisig created from its
-    // genesis on two networks.
-    let created = multisig::multisig_genesis(
-        &[alice.clone(), RECIPIENT.to_owned(), RELAY.to_owned()],
-        2,
-        "Team fund",
-        "0x75bcd15",
-    )
-    .expect("a genesis");
-    let params = owner_proof::params(&created.address, &alice, &created.genesis, &[GNOSIS, BASE]);
-    push(
-        "owner-proof/create",
-        signthis::request(
-            &input(
-                owner_proof::METHOD,
-                params,
-                "",
-                GNOSIS,
-                &alice,
-                None,
-                &[],
-                &ids,
-                Some(&route),
-            ),
-            &id(11),
-        ),
-    );
-    out.extend(approvals);
     out
 }
 

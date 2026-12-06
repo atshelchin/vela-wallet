@@ -720,9 +720,9 @@ pub enum BalanceOperation {
         /// Real-device pass 2 (D3): the account-and-space generation this
         /// fetch reads for. Every [`Event::ChainAssetsArrived`] snapshot of
         /// THIS fetch echoes it, with this fetch's own `address` — never the
-        /// account in front when the snapshot lands (iOS labelled a member's
-        /// in-flight snapshots with the multisig switched to, and the home
-        /// drew the member's $2.4M under the multisig).
+        /// account in front when the snapshot lands (iOS labelled one
+        /// account's in-flight snapshots with the account switched to, and
+        /// the home drew the first account's money under the second).
         generation: u32,
     },
     /// One account's assets for a switcher row (`fetchTokens(acc.address)`,
@@ -958,7 +958,7 @@ pub enum Event {
     /// read — so the mainnet space never says it cannot reach a testnet.
     SpaceChanged,
     /// r10-1: the networks this account lives on though it may hold nothing
-    /// there — a multisig's networks, the networks its history used. With
+    /// there — the networks its history used. With
     /// the networks it holds something on, they are the networks the hero's
     /// "Updated …" speaks for ([`stamp_moves`]). Said any time, for any
     /// address; the last word for an address stands.
@@ -1921,9 +1921,9 @@ fn chain_assets_arrived(
 ) -> Command<BalanceEffect, Event> {
     // D3: a snapshot paints only the fetch it came from — this account, in
     // this space, since the last switch. The address alone was a shell's
-    // word: iOS labelled a member's in-flight snapshots with the multisig
-    // switched to, and the member's money was drawn (and kept) as the
-    // multisig's. The generation is the core's own, echoed from its
+    // word: iOS labelled one account's in-flight snapshots with the account
+    // switched to, and the first account's money was drawn (and kept) as
+    // the second's. The generation is the core's own, echoed from its
     // `FetchTokens`: a shell cannot label an older fetch as this one.
     if !same_account(model.address.as_deref(), address) || generation != generation_of(model) {
         return Command::done(); // stale stream for a previous account or space (⑤)
@@ -2584,13 +2584,13 @@ fn network_rank(chain_id: u32) -> u64 {
 }
 
 /// r11: the networks whose failure is said for the account shown — its
-/// [`home_chains`] when it was said to live somewhere (`lives_on`, a
-/// multisig), else `None`: every network.
+/// [`home_chains`] when it was said to live somewhere (`lives_on`), else
+/// `None`: every network.
 fn said_home(model: &Model) -> Option<BTreeSet<u32>> {
     // A shell says `lives_on []` for a plain account too: that names no home,
     // and a Vela account can be paid on any network — every failed network is
-    // still said (never a confident zero, T152). Only a non-empty word (a
-    // multisig's networks) narrows what is said.
+    // still said (never a confident zero, T152). Only a non-empty word
+    // narrows what is said.
     model.address.as_deref().and_then(|address| {
         model
             .lives_on
@@ -2631,7 +2631,7 @@ fn unread_said(model: &Model) -> bool {
 }
 
 /// r11: [`coverage_partial`] as the home SAYS it ("Some balances are still
-/// updating") — a network a multisig does not live on that did not answer
+/// updating") — a network the account does not live on that did not answer
 /// leaves its figure whole. The floor and the retries keep the full rule.
 fn coverage_partial_said(model: &Model) -> bool {
     let home = said_home(model);
@@ -2648,10 +2648,9 @@ fn coverage_partial_said(model: &Model) -> bool {
 /// order.
 ///
 /// r11 (desktop S4): an account said to live on some networks
-/// ([`Event::LivesOn`] — a multisig's) is named unreachable only on the
-/// networks it lives on or held something on ([`home_chains`]): "Can't
-/// reach OP Sepolia" said nothing about a multisig used only on Arc
-/// Testnet. An account nothing was said of (a Vela account, which can be
+/// ([`Event::LivesOn`]) is named unreachable only on the networks it lives
+/// on or held something on ([`home_chains`]): "Can't reach OP Sepolia" said
+/// nothing about an account used only on Arc Testnet. An account nothing was said of (a Vela account, which can be
 /// paid on any network) keeps every failed network.
 fn unreachable_networks(model: &Model) -> Vec<UnreachableNetwork> {
     let home = said_home(model);

@@ -30,7 +30,6 @@ export function nativeParityDispatch(wasm) {
     // --- where a signature goes ---
     signing_route: (i) => json(wasm.signingRoute(i.account_json, i.method)),
     signing_venue_block: (i) => json(wasm.signingVenueBlock(i.domain, i.venue_json)),
-    multisig_approval_route: (i) => json(wasm.multisigApprovalRoute(i.account_json)),
 
     // --- the trusted signing page ---
     trusted_signer_signature_request: (i) =>
@@ -71,42 +70,6 @@ export function nativeParityDispatch(wasm) {
             authenticator_data_hex: unhex(out.authenticatorDataHex),
             client_data_json_hex: unhex(out.clientDataJSONHex),
           },
-        };
-      } catch (thrown) {
-        return refusal(thrown);
-      }
-    },
-    trusted_signer_approval_request: (i) =>
-      json(
-        wasm.trustedSignerApprovalRequest(
-          JSON.stringify({
-            chainId: i.chain_id,
-            chainName: opt(i.chain_name),
-            nativeSymbol: opt(i.native_symbol),
-            multisig: i.multisig,
-            multisigName: opt(i.multisig_name),
-            tx: JSON.parse(i.tx_json),
-            member: i.member,
-            memberName: opt(i.member_name),
-            credentialIdsHex: i.credential_ids_hex,
-            keyRoute: i.key_route_json ? JSON.parse(i.key_route_json) : null,
-          }),
-        ),
-      ),
-    trusted_signer_approval_accept: (i) => {
-      try {
-        return {
-          accepted: JSON.parse(
-            wasm.trustedSignerApprovalAccept(
-              JSON.stringify({
-                result: JSON.parse(i.result_json),
-                chainId: i.chain_id,
-                member: i.member,
-                safeTxHash: i.safe_tx_hash,
-                keys: keysArg(i.keys),
-              }),
-            ),
-          ),
         };
       } catch (thrown) {
         return refusal(thrown);

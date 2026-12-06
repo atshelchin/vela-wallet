@@ -73,34 +73,6 @@
    }
   },
   {
-   "name": "signing_route/official/vela_multisigExecute",
-   "fn": "signing_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"a1b2c3d4\",\n  \"name\": \"Savings\",\n  \"address\": \"0x1111111111111111111111111111111111111111\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-30T10:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"a1b2c3d4\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Savings\",\n      \"transports\": \"hybrid,internal\",\n      \"signer_origin\": \"https://sign.getvela.app\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"a1b2c3d4\",\n    \"method\": \"trusted_signer\",\n    \"signer_origin\": \"https://sign.getvela.app\"\n  }\n}\n",
-    "method": "vela_multisigExecute"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "https://sign.getvela.app/"
-    }
-   }
-  },
-  {
-   "name": "signing_route/official/vela_multisigApprove",
-   "fn": "signing_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"a1b2c3d4\",\n  \"name\": \"Savings\",\n  \"address\": \"0x1111111111111111111111111111111111111111\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-30T10:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"a1b2c3d4\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Savings\",\n      \"transports\": \"hybrid,internal\",\n      \"signer_origin\": \"https://sign.getvela.app\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"a1b2c3d4\",\n    \"method\": \"trusted_signer\",\n    \"signer_origin\": \"https://sign.getvela.app\"\n  }\n}\n",
-    "method": "vela_multisigApprove"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "https://sign.getvela.app/"
-    }
-   }
-  },
-  {
    "name": "signing_route/official/eth_sign",
    "fn": "signing_route",
    "input": {
@@ -109,19 +81,6 @@
    },
    "expect": {
     "value": null
-   }
-  },
-  {
-   "name": "multisig_approval_route/official",
-   "fn": "multisig_approval_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"a1b2c3d4\",\n  \"name\": \"Savings\",\n  \"address\": \"0x1111111111111111111111111111111111111111\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-30T10:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"a1b2c3d4\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Savings\",\n      \"transports\": \"hybrid,internal\",\n      \"signer_origin\": \"https://sign.getvela.app\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"a1b2c3d4\",\n    \"method\": \"trusted_signer\",\n    \"signer_origin\": \"https://sign.getvela.app\"\n  }\n}\n"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "https://sign.getvela.app/"
-    }
    }
   },
   {
@@ -190,32 +149,6 @@
    }
   },
   {
-   "name": "signing_route/app_only/vela_multisigExecute",
-   "fn": "signing_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"5ec0de01\",\n  \"name\": \"Spending\",\n  \"address\": \"0x3333333333333333333333333333333333333333\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-27T12:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"5ec0de01\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Spending\",\n      \"transports\": \"hybrid,internal\"\n    },\n    {\n      \"credential_id\": \"5ec0de02\",\n      \"public_key_hex\": \"04b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\",\n      \"name\": \"YubiKey\",\n      \"transports\": \"nfc,usb\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"5ec0de02\",\n    \"method\": \"security_key\",\n    \"transports\": \"usb,nfc,ble,hybrid\"\n  }\n}\n",
-    "method": "vela_multisigExecute"
-   },
-   "expect": {
-    "value": {
-     "type": "in_vela"
-    }
-   }
-  },
-  {
-   "name": "signing_route/app_only/vela_multisigApprove",
-   "fn": "signing_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"5ec0de01\",\n  \"name\": \"Spending\",\n  \"address\": \"0x3333333333333333333333333333333333333333\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-27T12:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"5ec0de01\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Spending\",\n      \"transports\": \"hybrid,internal\"\n    },\n    {\n      \"credential_id\": \"5ec0de02\",\n      \"public_key_hex\": \"04b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\",\n      \"name\": \"YubiKey\",\n      \"transports\": \"nfc,usb\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"5ec0de02\",\n    \"method\": \"security_key\",\n    \"transports\": \"usb,nfc,ble,hybrid\"\n  }\n}\n",
-    "method": "vela_multisigApprove"
-   },
-   "expect": {
-    "value": {
-     "type": "in_vela"
-    }
-   }
-  },
-  {
    "name": "signing_route/app_only/eth_sign",
    "fn": "signing_route",
    "input": {
@@ -224,18 +157,6 @@
    },
    "expect": {
     "value": null
-   }
-  },
-  {
-   "name": "multisig_approval_route/app_only",
-   "fn": "multisig_approval_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"5ec0de01\",\n  \"name\": \"Spending\",\n  \"address\": \"0x3333333333333333333333333333333333333333\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-27T12:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"5ec0de01\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Spending\",\n      \"transports\": \"hybrid,internal\"\n    },\n    {\n      \"credential_id\": \"5ec0de02\",\n      \"public_key_hex\": \"04b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\",\n      \"name\": \"YubiKey\",\n      \"transports\": \"nfc,usb\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"5ec0de02\",\n    \"method\": \"security_key\",\n    \"transports\": \"usb,nfc,ble,hybrid\"\n  }\n}\n"
-   },
-   "expect": {
-    "value": {
-     "type": "in_vela"
-    }
    }
   },
   {
@@ -309,34 +230,6 @@
    }
   },
   {
-   "name": "signing_route/custom/vela_multisigExecute",
-   "fn": "signing_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"c0ffee01\",\n  \"name\": \"Vault\",\n  \"address\": \"0x2222222222222222222222222222222222222222\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-10-01T08:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"c0ffee01\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Vault\",\n      \"transports\": \"usb,nfc\",\n      \"signer_origin\": \"http://localhost:8140\"\n    },\n    {\n      \"credential_id\": \"c0ffee02\",\n      \"public_key_hex\": \"04b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\",\n      \"name\": \"Key 2\",\n      \"transports\": \"\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"c0ffee01\",\n    \"method\": \"trusted_signer\",\n    \"signer_origin\": \"http://localhost:8140\"\n  }\n}\n",
-    "method": "vela_multisigExecute"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "http://localhost:8140/"
-    }
-   }
-  },
-  {
-   "name": "signing_route/custom/vela_multisigApprove",
-   "fn": "signing_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"c0ffee01\",\n  \"name\": \"Vault\",\n  \"address\": \"0x2222222222222222222222222222222222222222\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-10-01T08:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"c0ffee01\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Vault\",\n      \"transports\": \"usb,nfc\",\n      \"signer_origin\": \"http://localhost:8140\"\n    },\n    {\n      \"credential_id\": \"c0ffee02\",\n      \"public_key_hex\": \"04b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\",\n      \"name\": \"Key 2\",\n      \"transports\": \"\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"c0ffee01\",\n    \"method\": \"trusted_signer\",\n    \"signer_origin\": \"http://localhost:8140\"\n  }\n}\n",
-    "method": "vela_multisigApprove"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "http://localhost:8140/"
-    }
-   }
-  },
-  {
    "name": "signing_route/custom/eth_sign",
    "fn": "signing_route",
    "input": {
@@ -345,19 +238,6 @@
    },
    "expect": {
     "value": null
-   }
-  },
-  {
-   "name": "multisig_approval_route/custom",
-   "fn": "multisig_approval_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"c0ffee01\",\n  \"name\": \"Vault\",\n  \"address\": \"0x2222222222222222222222222222222222222222\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-10-01T08:00:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"c0ffee01\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Vault\",\n      \"transports\": \"usb,nfc\",\n      \"signer_origin\": \"http://localhost:8140\"\n    },\n    {\n      \"credential_id\": \"c0ffee02\",\n      \"public_key_hex\": \"04b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\",\n      \"name\": \"Key 2\",\n      \"transports\": \"\"\n    }\n  ],\n  \"signed_in_with\": {\n    \"credential_id\": \"c0ffee01\",\n    \"method\": \"trusted_signer\",\n    \"signer_origin\": \"http://localhost:8140\"\n  }\n}\n"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "http://localhost:8140/"
-    }
    }
   },
   {
@@ -431,34 +311,6 @@
    }
   },
   {
-   "name": "signing_route/before_page/vela_multisigExecute",
-   "fn": "signing_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"b4b4b4b4\",\n  \"name\": \"Old page wallet\",\n  \"address\": \"0x5555555555555555555555555555555555555555\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-23T09:30:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"b4b4b4b4\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Old page wallet\",\n      \"transports\": \"internal\",\n      \"signer_origin\": \"https://sign.getvela.app\"\n    }\n  ]\n}\n",
-    "method": "vela_multisigExecute"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "https://sign.getvela.app/"
-    }
-   }
-  },
-  {
-   "name": "signing_route/before_page/vela_multisigApprove",
-   "fn": "signing_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"b4b4b4b4\",\n  \"name\": \"Old page wallet\",\n  \"address\": \"0x5555555555555555555555555555555555555555\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-23T09:30:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"b4b4b4b4\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Old page wallet\",\n      \"transports\": \"internal\",\n      \"signer_origin\": \"https://sign.getvela.app\"\n    }\n  ]\n}\n",
-    "method": "vela_multisigApprove"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "https://sign.getvela.app/"
-    }
-   }
-  },
-  {
    "name": "signing_route/before_page/eth_sign",
    "fn": "signing_route",
    "input": {
@@ -470,34 +322,11 @@
    }
   },
   {
-   "name": "multisig_approval_route/before_page",
-   "fn": "multisig_approval_route",
-   "input": {
-    "account_json": "{\n  \"id\": \"b4b4b4b4\",\n  \"name\": \"Old page wallet\",\n  \"address\": \"0x5555555555555555555555555555555555555555\",\n  \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n  \"created_at_iso\": \"2026-09-23T09:30:00.000Z\",\n  \"keys\": [\n    {\n      \"credential_id\": \"b4b4b4b4\",\n      \"public_key_hex\": \"04a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\n      \"name\": \"Old page wallet\",\n      \"transports\": \"internal\",\n      \"signer_origin\": \"https://sign.getvela.app\"\n    }\n  ]\n}\n"
-   },
-   "expect": {
-    "value": {
-     "type": "page",
-     "url": "https://sign.getvela.app/"
-    }
-   }
-  },
-  {
    "name": "signing_route/unreadable",
    "fn": "signing_route",
    "input": {
     "account_json": "{\"id\":1}",
     "method": "personal_sign"
-   },
-   "expect": {
-    "value": null
-   }
-  },
-  {
-   "name": "multisig_approval_route/unreadable",
-   "fn": "multisig_approval_route",
-   "input": {
-    "account_json": "not json"
    },
    "expect": {
     "value": null
@@ -817,227 +646,6 @@
    "expect": {
     "value": {
      "refused": "wrong_challenge"
-    }
-   }
-  },
-  {
-   "name": "trusted_signer_approval_request/named",
-   "fn": "trusted_signer_approval_request",
-   "input": {
-    "chain_id": 100,
-    "chain_name": "Gnosis",
-    "native_symbol": "xDAI",
-    "multisig": "0x4c3FF6Bc7d1a4b7f4e0e93B4C61b8b1a7e5dF2A9",
-    "multisig_name": "Team vault",
-    "tx_json": "{\"to\":\"0x6813Eb9362372EEF6200f3b1dbC3f819671cBA69\",\"value\":\"0xde0b6b3a7640000\",\"data\":\"0x\",\"operation\":0,\"safeTxGas\":\"0x0\",\"baseGas\":\"0x0\",\"gasPrice\":\"0x0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"0x3\"}",
-    "member": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-    "member_name": "Savings",
-    "credential_ids_hex": [
-     "780a3232339d9cfb12c126072718759d"
-    ],
-    "key_route_json": "{\"credential_id\":\"780a3232339d9cfb12c126072718759d\",\"method\":\"trusted_signer\",\"transports\":\"internal\",\"hints\":[]}"
-   },
-   "expect": {
-    "value": {
-     "context": {
-      "account": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-      "allowCredentials": [
-       "eAoyMjOdnPsSwSYHJxh1nQ"
-      ],
-      "chainId": 100,
-      "chainName": "Gnosis",
-      "keyRoute": {
-       "credentialId": "eAoyMjOdnPsSwSYHJxh1nQ",
-       "hints": [],
-       "place": "trusted_signer",
-       "transports": [
-        "internal"
-       ]
-      },
-      "multisig": {
-       "name": "Team vault"
-      },
-      "nativeSymbol": "xDAI",
-      "signer": {
-       "letter": "S",
-       "name": "Savings"
-      }
-     },
-     "intent": {
-      "method": "vela_multisigApprove",
-      "origin": "",
-      "params": [
-       {
-        "chainId": 100,
-        "member": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-        "safe": "0x4c3FF6Bc7d1a4b7f4e0e93B4C61b8b1a7e5dF2A9",
-        "safeTx": {
-         "baseGas": "0x0",
-         "data": "0x",
-         "gasPrice": "0x0",
-         "gasToken": "0x0000000000000000000000000000000000000000",
-         "nonce": "0x3",
-         "operation": 0,
-         "refundReceiver": "0x0000000000000000000000000000000000000000",
-         "safeTxGas": "0x0",
-         "to": "0x6813Eb9362372EEF6200f3b1dbC3f819671cBA69",
-         "value": "0xde0b6b3a7640000"
-        },
-        "safeTxHash": "0xa85330e91e1fe41ded31f4f26c53ef624641413f1ee4b96e1c8ff8cf5f7f7442"
-       }
-      ]
-     }
-    }
-   }
-  },
-  {
-   "name": "trusted_signer_approval_request/unnamed_no_route",
-   "fn": "trusted_signer_approval_request",
-   "input": {
-    "chain_id": 100,
-    "chain_name": null,
-    "native_symbol": null,
-    "multisig": "0x4c3FF6Bc7d1a4b7f4e0e93B4C61b8b1a7e5dF2A9",
-    "multisig_name": null,
-    "tx_json": "{\"to\":\"0x6813Eb9362372EEF6200f3b1dbC3f819671cBA69\",\"value\":\"0xde0b6b3a7640000\",\"data\":\"0x\",\"operation\":0,\"safeTxGas\":\"0x0\",\"baseGas\":\"0x0\",\"gasPrice\":\"0x0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"0x3\"}",
-    "member": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-    "member_name": null,
-    "credential_ids_hex": [
-     "780a3232339d9cfb12c126072718759d"
-    ],
-    "key_route_json": null
-   },
-   "expect": {
-    "value": {
-     "context": {
-      "account": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-      "allowCredentials": [
-       "eAoyMjOdnPsSwSYHJxh1nQ"
-      ],
-      "chainId": 100,
-      "multisig": {}
-     },
-     "intent": {
-      "method": "vela_multisigApprove",
-      "origin": "",
-      "params": [
-       {
-        "chainId": 100,
-        "member": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-        "safe": "0x4c3FF6Bc7d1a4b7f4e0e93B4C61b8b1a7e5dF2A9",
-        "safeTx": {
-         "baseGas": "0x0",
-         "data": "0x",
-         "gasPrice": "0x0",
-         "gasToken": "0x0000000000000000000000000000000000000000",
-         "nonce": "0x3",
-         "operation": 0,
-         "refundReceiver": "0x0000000000000000000000000000000000000000",
-         "safeTxGas": "0x0",
-         "to": "0x6813Eb9362372EEF6200f3b1dbC3f819671cBA69",
-         "value": "0xde0b6b3a7640000"
-        },
-        "safeTxHash": "0xa85330e91e1fe41ded31f4f26c53ef624641413f1ee4b96e1c8ff8cf5f7f7442"
-       }
-      ]
-     }
-    }
-   }
-  },
-  {
-   "name": "trusted_signer_approval_accept/accepted",
-   "fn": "trusted_signer_approval_accept",
-   "input": {
-    "result_json": "{\"credentialId\":\"eAoyMjOdnPsSwSYHJxh1nQ\",\"signature\":\"0x94020e70f51e73acc87bee9791ed34fb6c60499f1295894c6ff6fbe2ac4a9af80810a7ca74a50510ad50168e25cfe5610feb3590510d20da2e70dd1eac0af2e5\",\"authenticatorData\":\"0xa69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000007\",\"clientDataJSON\":\"0x7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a224833767473664245786f647745712d6c676b48456264634b6c647743367354754c344f4c4f34774b75654d222c226f726967696e223a2268747470733a2f2f7369676e2e67657476656c612e617070222c2263726f73734f726967696e223a66616c73657d\"}",
-    "chain_id": 100,
-    "member": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-    "safe_tx_hash": "0xa85330e91e1fe41ded31f4f26c53ef624641413f1ee4b96e1c8ff8cf5f7f7442",
-    "keys": [
-     {
-      "credential_id": "780a3232339d9cfb12c126072718759d",
-      "public_key_hex": "045a72a7a01f8c9fb2d810e23cdc2455c78bec5f680cc749d4645430e57400bb4a554fd65568986d6334b28f2e89d39055f390da241eba91ea218b9934cbb89106"
-     }
-    ]
-   },
-   "expect": {
-    "value": {
-     "accepted": {
-      "owner": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-      "ownerGenesis": {
-       "factory": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
-       "singleton": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
-       "saltNonce": "0x3f233c538a02cbad8beb45bbea1203156db5d971bfde7d8e6735e2475b46a8e0",
-       "initializer": "0xb63e800d0000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b526000000000000000000000000000000000000000000000000000000000000014000000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c226000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c200000000000000000000000000000000000000000000000000000000000001c48d80ff0a00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000172012dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000648d0dc49f0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c2260194a4f6affbd8975951142c3999aeab7ecee555c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640dd9692f5a72a7a01f8c9fb2d810e23cdc2455c78bec5f680cc749d4645430e57400bb4a554fd65568986d6334b28f2e89d39055f390da241eba91ea218b9934cbb891060000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-      },
-      "signer": "0x94a4F6affBd8975951142c3999aEAB7ecee555c2",
-      "authenticatorData": "0xa69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000007",
-      "clientDataFields": "\"origin\":\"https://sign.getvela.app\",\"crossOrigin\":false",
-      "r": "0x94020e70f51e73acc87bee9791ed34fb6c60499f1295894c6ff6fbe2ac4a9af8",
-      "s": "0x810a7ca74a50510ad50168e25cfe5610feb3590510d20da2e70dd1eac0af2e5"
-     }
-    }
-   }
-  },
-  {
-   "name": "trusted_signer_approval_accept/another_tx",
-   "fn": "trusted_signer_approval_accept",
-   "input": {
-    "result_json": "{\"credentialId\":\"eAoyMjOdnPsSwSYHJxh1nQ\",\"signature\":\"0xec93dc5de3f90a52894fac30b389f582c5b90fb28209c6aacf074ca84718b3fb70fd533d13e1ace50d7d7f7f0776629594e80ca7f9c656cc505b1c6cb566b20f\",\"authenticatorData\":\"0xa69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000007\",\"clientDataJSON\":\"0x7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a224833767473664245786f647745712d6c676b48456264634b6c647743367354754c344f4c4f34774b75654d222c226f726967696e223a2268747470733a2f2f7369676e2e67657476656c612e617070222c2263726f73734f726967696e223a66616c73657d\"}",
-    "chain_id": 100,
-    "member": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-    "safe_tx_hash": "0xabababababababababababababababababababababababababababababababab",
-    "keys": [
-     {
-      "credential_id": "780a3232339d9cfb12c126072718759d",
-      "public_key_hex": "045a72a7a01f8c9fb2d810e23cdc2455c78bec5f680cc749d4645430e57400bb4a554fd65568986d6334b28f2e89d39055f390da241eba91ea218b9934cbb89106"
-     }
-    ]
-   },
-   "expect": {
-    "value": {
-     "refused": "wrong_challenge"
-    }
-   }
-  },
-  {
-   "name": "trusted_signer_approval_accept/foreign_key",
-   "fn": "trusted_signer_approval_accept",
-   "input": {
-    "result_json": "{\"credentialId\":\"QyLXxD5DImt7pYIXz4P6ng\",\"signature\":\"0xd7b3485bc1f44239b77976af4d43536a95465f4efd94b34cbc59e83cd5202b3fdde3cffd50365f55e486014de2e9fc44e5c18b6f644ce1a6ca4ad600c15c75d0\",\"authenticatorData\":\"0xa69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000007\",\"clientDataJSON\":\"0x7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a224833767473664245786f647745712d6c676b48456264634b6c647743367354754c344f4c4f34774b75654d222c226f726967696e223a2268747470733a2f2f7369676e2e67657476656c612e617070222c2263726f73734f726967696e223a66616c73657d\"}",
-    "chain_id": 100,
-    "member": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-    "safe_tx_hash": "0xa85330e91e1fe41ded31f4f26c53ef624641413f1ee4b96e1c8ff8cf5f7f7442",
-    "keys": [
-     {
-      "credential_id": "780a3232339d9cfb12c126072718759d",
-      "public_key_hex": "045a72a7a01f8c9fb2d810e23cdc2455c78bec5f680cc749d4645430e57400bb4a554fd65568986d6334b28f2e89d39055f390da241eba91ea218b9934cbb89106"
-     }
-    ]
-   },
-   "expect": {
-    "value": {
-     "refused": "foreign_key"
-    }
-   }
-  },
-  {
-   "name": "trusted_signer_approval_accept/not_user_verified",
-   "fn": "trusted_signer_approval_accept",
-   "input": {
-    "result_json": "{\"credentialId\":\"eAoyMjOdnPsSwSYHJxh1nQ\",\"signature\":\"0x1e41ff6d9e6cd1197ab32d0fc9a041dcc45342623033dd9e072dc715249a93f0cc3de14097f6eae859a579f763cb08d909d446730739facd8a67b4aaf0fb34a9\",\"authenticatorData\":\"0xa69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490100000007\",\"clientDataJSON\":\"0x7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a224833767473664245786f647745712d6c676b48456264634b6c647743367354754c344f4c4f34774b75654d222c226f726967696e223a2268747470733a2f2f7369676e2e67657476656c612e617070222c2263726f73734f726967696e223a66616c73657d\"}",
-    "chain_id": 100,
-    "member": "0x540D7CF44D261948531c39a6570Aea3C8a4A0113",
-    "safe_tx_hash": "0xa85330e91e1fe41ded31f4f26c53ef624641413f1ee4b96e1c8ff8cf5f7f7442",
-    "keys": [
-     {
-      "credential_id": "780a3232339d9cfb12c126072718759d",
-      "public_key_hex": "045a72a7a01f8c9fb2d810e23cdc2455c78bec5f680cc749d4645430e57400bb4a554fd65568986d6334b28f2e89d39055f390da241eba91ea218b9934cbb89106"
-     }
-    ]
-   },
-   "expect": {
-    "value": {
-     "refused": "not_verified"
     }
    }
   },

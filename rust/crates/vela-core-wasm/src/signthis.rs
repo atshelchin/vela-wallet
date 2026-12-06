@@ -3,9 +3,8 @@
 //! the trusted-signer exports beside it.
 //!
 //! - **The request** — `signThisSignatureRequest` (a transaction, a batch,
-//!   the wallet's own send, a multisig executor's operation, a site's message
-//!   or typed data, a multisig owner's proof), `signThisApprovalRequest` (a
-//!   member's approval), `signThisCeremonyRequest` (creating a passkey,
+//!   the wallet's own send, a site's message or typed data),
+//!   `signThisCeremonyRequest` (creating a passkey,
 //!   sign-in, the proofs, a member proof). The shell supplies the request id
 //!   (16 random bytes) and keeps what comes back — `{kind, request}`, the
 //!   exact bytes to send — until the answer arrives.
@@ -130,8 +129,8 @@ struct SignatureRequestArgs {
 }
 
 /// The SignThis request for a transaction, a batch, the wallet's own send
-/// (`method: ""`), a multisig executor's operation, a site's message or typed
-/// data, or a multisig owner's proof (`signthis::request`), with the request
+/// (`method: ""`), a site's message or typed data (`signthis::request`), with
+/// the request
 /// id `id_hex` (16 random bytes from the shell). `{kind, id, expect,
 /// requestHash, request}`, or an error `refused: …` | `unsupported: …` |
 /// `malformed: …` — or `mismatch: …` when `digestHex` is given and the
@@ -177,55 +176,6 @@ pub fn signthis_signature_request(args_json: &str, id_hex: &str) -> Result<Strin
             user_op: op.as_ref(),
             calls: &calls,
             origin_seen_by_browser: a.origin_seen_by_browser,
-        },
-        &id,
-    )
-    .map_err(|e| build_error(&e))?;
-    over(request, a.digest_hex.as_deref())
-}
-
-/// What `signThisApprovalRequest` reads — `trustedSignerApprovalRequest`'s
-/// arguments, with `digestHex`.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ApprovalRequestArgs {
-    chain_id: u64,
-    multisig: String,
-    #[serde(default)]
-    multisig_name: Option<String>,
-    tx: vela_core::multisig::SafeTx,
-    member: String,
-    #[serde(default)]
-    member_name: Option<String>,
-    #[serde(default)]
-    credential_ids_hex: Vec<String>,
-    #[serde(default)]
-    key_route: Option<vela_core::signing_venue::KeyRoute>,
-    #[serde(default)]
-    digest_hex: Option<String>,
-}
-
-/// The SignThis request for a multisig member's approval of a SafeTx
-/// (`signthis::approval_request`), as `signThisSignatureRequest` answers.
-#[wasm_bindgen(js_name = signThisApprovalRequest)]
-pub fn signthis_approval_request(args_json: &str, id_hex: &str) -> Result<String, JsValue> {
-    let a: ApprovalRequestArgs = serde_json::from_str(args_json).map_err(js)?;
-    let id = request_id(id_hex)?;
-    let request = signthis::approval_request(
-        &vela_core::trusted_signer::approval::ApprovalInput {
-            chain_id: a.chain_id,
-            chain_name: None,
-            native_symbol: None,
-            multisig: &a.multisig,
-            multisig_name: a.multisig_name.as_deref(),
-            tx: &a.tx,
-            member: &a.member,
-            member_name: a.member_name.as_deref(),
-            credential_ids_hex: &a.credential_ids_hex,
-            key_route: a.key_route.as_ref(),
-            anyway: false,
-            owners: &[],
-            threshold: None,
         },
         &id,
     )
@@ -431,7 +381,7 @@ struct AcceptArgs {
     request: KeptRequest,
     /// The page's `response` string, verbatim.
     answer: String,
-    /// The account's (the member's, for an approval) founding keys.
+    /// The account's founding keys.
     keys: Vec<FoundingKey>,
     /// The bytes the shell signs with the answer, hex: must be the request's
     /// `expect`.

@@ -7,9 +7,8 @@
 //! and the system's in-app browser, and keeps what it was given:
 //!
 //! - **the request** — [`signthis_signature_request`] (a transaction, a
-//!   batch, the wallet's own send, a multisig executor's operation, a site's
-//!   message or typed data, an owner's proof), [`signthis_approval_request`]
-//!   (a member's approval), [`signthis_ceremony_request`] (creating a
+//!   batch, the wallet's own send, a site's message or typed data),
+//!   [`signthis_ceremony_request`] (creating a
 //!   passkey, sign-in, the proofs, a member proof). A request whose `expect`
 //!   is not the digest the shell signs with the answer is never built (B1);
 //! - **the page's check** — [`signthis_web_admit`]: the shell fetches
@@ -36,7 +35,6 @@ use vela_core::signthis::{
 };
 use vela_core::trusted_signer::RequestInput;
 
-use crate::signing_bridge::TrustedSignerApprovalInput;
 use crate::trusted_signer_bridge::{
     SignerIntegrityLine, SignerRegistryDeployment, TrustedSignerInput,
 };
@@ -150,8 +148,8 @@ fn request_id(id: &[u8]) -> Result<[u8; 16], SignThisBuildError> {
 }
 
 /// The SignThis request for a transaction, a batch, the wallet's own send
-/// (`method` empty), a multisig executor's operation, a site's message or
-/// typed data, or a multisig owner's proof (`signthis::request_over`): the
+/// (`method` empty), a site's message or typed data
+/// (`signthis::request_over`): the
 /// same input [`crate::trusted_signer_bridge::trusted_signer_request`] takes,
 /// `id` (16 random bytes from the shell, new for every request), `digest`
 /// (the bytes the shell signs with the answer: the request's `expect` must be
@@ -202,52 +200,6 @@ pub fn signthis_signature_request(
             user_op: op.as_ref(),
             calls: &calls,
             origin_seen_by_browser: input.origin_seen_by_browser,
-        },
-        &id,
-        &digest,
-    )
-    .map_err(|e| not_built(&e))?;
-    Ok(kept(&handed(request, &channel)))
-}
-
-/// The SignThis request for a multisig member's approval
-/// (`signthis::approval_request_over`), as [`signthis_signature_request`]
-/// answers.
-///
-/// # Errors
-/// [`SignThisBuildError`].
-#[uniffi::export]
-#[allow(clippy::needless_pass_by_value)]
-pub fn signthis_approval_request(
-    input: TrustedSignerApprovalInput,
-    id: Vec<u8>,
-    digest: Vec<u8>,
-    channel: String,
-) -> Result<SignThisKept, SignThisBuildError> {
-    let id = request_id(&id)?;
-    let tx: vela_core::multisig::SafeTx =
-        serde_json::from_str(&input.tx_json).map_err(|e| malformed(format!("tx: {e}")))?;
-    let key_route: Option<vela_core::signing_venue::KeyRoute> = input
-        .key_route_json
-        .as_deref()
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(|e| malformed(format!("key route: {e}")))?;
-    let request = signthis::approval_request_over(
-        &vela_core::trusted_signer::approval::ApprovalInput {
-            chain_id: input.chain_id,
-            chain_name: None,
-            native_symbol: None,
-            multisig: &input.multisig,
-            multisig_name: input.multisig_name.as_deref(),
-            tx: &tx,
-            member: &input.member,
-            member_name: input.member_name.as_deref(),
-            credential_ids_hex: &input.credential_ids_hex,
-            key_route: key_route.as_ref(),
-            anyway: false,
-            owners: &[],
-            threshold: None,
         },
         &id,
         &digest,
@@ -641,8 +593,7 @@ pub enum SignThisOutcome {
     },
 }
 
-/// SignThis's answer to a signature, an approval, an owner's or a member
-/// proof (`signthis::answer::accept_over`, rules 1–5): taken only over
+/// SignThis's answer to a signature or a member proof (`signthis::answer::accept_over`, rules 1–5): taken only over
 /// exactly `digest` (the request's own `expect`), by one of `keys`.
 #[uniffi::export]
 #[must_use]

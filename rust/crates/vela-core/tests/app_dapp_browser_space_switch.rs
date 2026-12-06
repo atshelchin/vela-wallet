@@ -75,10 +75,7 @@ fn booted(sites: Vec<DbrStoredSite>) -> Sut {
         now_ms: T0,
         space: false,
     });
-    sut.resolve(Res::SitesListed {
-        sites,
-        multisig_batches_json: None,
-    });
+    sut.resolve(Res::SitesListed { sites });
     sut
 }
 
@@ -261,7 +258,6 @@ fn without_the_space_the_refusal_is_as_before() {
     });
     sut.resolve(Res::SitesListed {
         sites: vec![grant(DAPP, 1)],
-        multisig_batches_json: None,
     });
     hello(&mut sut, "t1", "d1", DAPP);
     let refused = answer(&ask(
@@ -459,7 +455,6 @@ fn a_space_switch_before_the_sites_are_read_still_moves_them() {
     sut.dispatch(space(NetworkSpace::Testnet));
     let ops = sut.resolve(Res::SitesListed {
         sites: vec![grant(DAPP, 8453)],
-        multisig_batches_json: None,
     });
     assert!(ops.iter().any(|op| matches!(
         op,

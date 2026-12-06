@@ -54,7 +54,7 @@ default = []
 #
 # Still true, and still worth verifying:
 #   cargo tree -p vela-core-wasm | grep -c crux     # must be > 0
-crux = ["dep:crux_core", "dep:futures"]
+crux = ["dep:crux_core"]
 
 # PNG rasterization of the circular identicon (spec 015-wallet-home-ui,
 # research.md D1). DEFAULT OFF for the same reason as `crux`: with the feature
@@ -115,7 +115,6 @@ sha1 = { workspace = true }
 # scalar's randomness still comes from the shell, through the `Host` seam.
 p256 = { workspace = true, features = ["ecdh"] }
 ecdsa = { workspace = true }
-k256 = { workspace = true }
 ciborium = { workspace = true }
 # CTAP2 PIN/UV auth protocols One and Two — the only place this crate encrypts
 # anything. Everything else it does is hashing, parsing and assembly.
@@ -134,10 +133,6 @@ thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 crux_core = { workspace = true, optional = true }
-# Joining the multisig machines' concurrent shell reads inside their async
-# commands (`futures::future::join_all`). Already in the tree through
-# `crux_core`: no new crate.
-futures = { version = "0.3", default-features = false, features = ["std", "async-await"], optional = true }
 ts-rs = { workspace = true, optional = true }
 resvg = { workspace = true, optional = true }
 # Lumen Code v1's reference implementation in Rust, vendored unchanged (its
@@ -155,11 +150,6 @@ path = "src/bin/generate_wallet_state_bindings.rs"
 required-features = ["bindings"]
 
 [[bin]]
-name = "generate_multisig_bindings"
-path = "src/bin/generate_multisig_bindings.rs"
-required-features = ["bindings"]
-
-[[bin]]
 name = "generate_session_bindings"
 path = "src/bin/generate_session_bindings.rs"
 required-features = ["bindings"]
@@ -173,9 +163,4 @@ p256 = { workspace = true, features = ["ecdsa", "alloc"] }
 # The core's side of rust/scripts/lumen-crosscheck.mjs (spec 110 S3).
 [[example]]
 name = "lumen_crosscheck"
-required-features = ["lumen"]
-
-# The core's side of rust/scripts/airkeys-crosscheck.mjs (spec 110 I4).
-[[example]]
-name = "airkeys_crosscheck"
 required-features = ["lumen"]

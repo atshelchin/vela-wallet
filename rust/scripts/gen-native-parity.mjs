@@ -30,7 +30,6 @@ const fx = (name) => readFileSync(join(RUST, 'crates/vela-core/tests/fixtures/sp
 const hex = (b) => Buffer.from(b).toString('hex');
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const sha256 = (b) => createHash('sha256').update(b).digest();
-const keccak = (b) => Buffer.from(wasm.keccak256(Uint8Array.from(b)));
 const S = JSON.stringify;
 
 // --- a P-256 key that signs WebAuthn assertions --------------------------------
@@ -55,25 +54,11 @@ function assertion(k, digest, { uv = true } = {}) {
   };
 }
 const safeOf = (k) => wasm.computeSafeAddressMulti(Uint8Array.from(Buffer.concat([k.x, k.y]))).address;
-function word(n) {
-  const b = Buffer.alloc(32);
-  b.writeBigUInt64BE(BigInt(n), 24);
-  return b;
-}
-function addrWord(a) {
-  return Buffer.concat([Buffer.alloc(12), Buffer.from(a.slice(2), 'hex')]);
-}
-function approvalChallenge(chainId, owner, safeTxHash) {
-  const domainType = keccak(Buffer.from('EIP712Domain(uint256 chainId,address verifyingContract)'));
-  const domain = keccak(Buffer.concat([domainType, word(chainId), addrWord(owner)]));
-  const struct = keccak(Buffer.concat([keccak(Buffer.from('SafeMessage(bytes message)')), Buffer.from(safeTxHash.slice(2), 'hex')]));
-  return keccak(Buffer.concat([Buffer.from([0x19, 0x01]), domain, struct]));
-}
 
 const cases = [];
 const add = (name, fn, input) => cases.push({ name, fn, input });
 
-// --- signing_route / multisig_approval_route / signing_venue_block -------------
+// --- signing_route / signing_venue_block ----------------------------------------
 const accounts = {
   official: fx('official-page-account.json'),
   app_only: fx('app-only-account.json'),
@@ -81,13 +66,11 @@ const accounts = {
   before_page: fx('before-sign-in-key-page.json'),
 };
 for (const [label, account] of Object.entries(accounts)) {
-  for (const method of ['', 'eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_sendCalls', 'vela_multisigExecute', 'vela_multisigApprove', 'eth_sign']) {
+  for (const method of ['', 'eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_sendCalls', 'eth_sign']) {
     add(`signing_route/${label}/${method || 'own_send'}`, 'signing_route', { account_json: account, method });
   }
-  add(`multisig_approval_route/${label}`, 'multisig_approval_route', { account_json: account });
 }
 add('signing_route/unreadable', 'signing_route', { account_json: '{"id":1}', method: 'personal_sign' });
-add('multisig_approval_route/unreadable', 'multisig_approval_route', { account_json: 'not json' });
 for (const [domain, venue] of [
   ['getvela.app', { type: 'in_vela' }],
   ['getvela.app', { type: 'page', url: 'https://sign.getvela.app/' }],
@@ -146,38 +129,6 @@ add('trusted_signer_signature_accept/not_user_verified', 'trusted_signer_signatu
 }
 add('trusted_signer_signature_accept/signed_another_challenge', 'trusted_signer_signature_accept', {
   request_json: request, result_json: S(assertion(signer, sha256(Buffer.from('x')))), keys, digest_hex: '0x' + hex(digest),
-});
-
-// --- a member's approval -------------------------------------------------------
-const MULTISIG = '0x4c3FF6Bc7d1a4b7f4e0e93B4C61b8b1a7e5dF2A9';
-const tx = {
-  to: '0x6813Eb9362372EEF6200f3b1dbC3f819671cBA69', value: '0xde0b6b3a7640000', data: '0x', operation: 0,
-  safeTxGas: '0x0', baseGas: '0x0', gasPrice: '0x0', gasToken: '0x0000000000000000000000000000000000000000',
-  refundReceiver: '0x0000000000000000000000000000000000000000', nonce: '0x3',
-};
-const approvalInput = {
-  chain_id: CHAIN, chain_name: 'Gnosis', native_symbol: 'xDAI', multisig: MULTISIG, multisig_name: 'Team vault',
-  tx_json: S(tx), member: account, member_name: 'Savings', credential_ids_hex: [signer.credId],
-  key_route_json: S({ credential_id: signer.credId, method: 'trusted_signer', transports: 'internal', hints: [] }),
-};
-add('trusted_signer_approval_request/named', 'trusted_signer_approval_request', approvalInput);
-add('trusted_signer_approval_request/unnamed_no_route', 'trusted_signer_approval_request', {
-  ...approvalInput, multisig_name: null, member_name: null, key_route_json: null, chain_name: null, native_symbol: null,
-});
-const approvalRequest = D.trusted_signer_approval_request(approvalInput);
-const safeTxHash = JSON.stringify(approvalRequest).match(/"safeTxHash":"(0x[0-9a-fA-F]{64})"/)[1];
-const challenge = approvalChallenge(CHAIN, account, safeTxHash);
-add('trusted_signer_approval_accept/accepted', 'trusted_signer_approval_accept', {
-  result_json: S(assertion(signer, challenge)), chain_id: CHAIN, member: account, safe_tx_hash: safeTxHash, keys,
-});
-add('trusted_signer_approval_accept/another_tx', 'trusted_signer_approval_accept', {
-  result_json: S(assertion(signer, challenge)), chain_id: CHAIN, member: account, safe_tx_hash: '0x' + 'ab'.repeat(32), keys,
-});
-add('trusted_signer_approval_accept/foreign_key', 'trusted_signer_approval_accept', {
-  result_json: S(assertion(other, challenge)), chain_id: CHAIN, member: account, safe_tx_hash: safeTxHash, keys,
-});
-add('trusted_signer_approval_accept/not_user_verified', 'trusted_signer_approval_accept', {
-  result_json: S(assertion(signer, challenge, { uv: false })), chain_id: CHAIN, member: account, safe_tx_hash: safeTxHash, keys,
 });
 
 // --- a dApp request's answer ----------------------------------------------------

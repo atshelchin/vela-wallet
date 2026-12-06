@@ -678,7 +678,6 @@ fun refusalCode(r: TrustedSignerRefusal): String = when (r) {
 fun runParity(fn: String, i: JSONObject): Any = when (fn) {
     "signing_route" -> jsonText(signingRoute(i.getString("account_json"), i.getString("method")))
     "signing_venue_block" -> jsonText(signingVenueBlock(i.getString("domain"), i.getString("venue_json")))
-    "multisig_approval_route" -> jsonText(multisigApprovalRoute(i.getString("account_json")))
     "trusted_signer_signature_request" -> jsonText(
         trustedSignerRequest(
             TrustedSignerInput(
@@ -712,31 +711,6 @@ fun runParity(fn: String, i: JSONObject): Any = when (fn) {
                 .put("client_data_json_hex", bareHex(out.assertion.clientDataJson)),
         )
         is TrustedSignerOutcome.Refused -> JSONObject().put("refused", refusalCode(out.refusal))
-    }
-    "trusted_signer_approval_request" -> jsonText(
-        trustedSignerApprovalRequest(
-            TrustedSignerApprovalInput(
-                chainId = i.getLong("chain_id").toULong(),
-                chainName = optStr(i, "chain_name"),
-                nativeSymbol = optStr(i, "native_symbol"),
-                multisig = i.getString("multisig"),
-                multisigName = optStr(i, "multisig_name"),
-                txJson = i.getString("tx_json"),
-                member = i.getString("member"),
-                memberName = optStr(i, "member_name"),
-                credentialIdsHex = strList(i, "credential_ids_hex"),
-                keyRouteJson = optStr(i, "key_route_json"),
-            )
-        )
-    )
-    "trusted_signer_approval_accept" -> when (
-        val out = trustedSignerApprovalAccept(
-            i.getString("result_json"), i.getLong("chain_id").toULong(), i.getString("member"),
-            i.getString("safe_tx_hash"), walletKeys(i),
-        )
-    ) {
-        is TrustedSignerApprovalOutcome.Accepted -> JSONObject().put("accepted", jsonText(out.approvalJson))
-        is TrustedSignerApprovalOutcome.Refused -> JSONObject().put("refused", refusalCode(out.refusal))
     }
     "sign_error_words" -> orNull(signErrorWords(i.getString("kind"), optStr(i, "detail")))
     "sign_not_confirmed_detail" -> signNotConfirmedDetail(i.getString("user_op_hash"))

@@ -143,7 +143,6 @@ fn picked(case: &Value) -> (Sut, SendToken) {
             id: "cred-1".to_owned(),
             address: ACCOUNT.to_owned(),
             name: None,
-            multisig: None,
         }),
         params: SendOpenParams::default(),
         display: SendDisplayContext {

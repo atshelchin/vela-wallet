@@ -1744,6 +1744,17 @@ export function passkeyProviderName(aaguid: string): string;
 export function passkeySignTimeoutMs(): number;
 
 /**
+ * Spec 111 B14: what a wallet not known to be active may receive where, and
+ * the words for it (`{receive_chain_id, unconfirmed, multi_key,
+ * card_body_key, receive_title_key, receive_lead_key, receive_body_key,
+ * amount_key, others_key, created_key, storage_key}`), `undefined` once it
+ * is active. `storageDurable`: the browser's answer to
+ * `navigator.storage.persist()` (`false`: refused or unavailable;
+ * `undefined`: not asked).
+ */
+export function preActivation(activation: string, key_count: number, storage_durable?: boolean | null): string | undefined;
+
+/**
  * `{key: rawValue}` → `[{key, value | null}]`, the writes that bring an
  * older spelling to the shared record.
  */
@@ -3016,6 +3027,7 @@ export interface InitOutput {
     readonly paymentrequestcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly paymentrequestcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly paymentrequestcore_view: (a: number) => [number, number, number, number];
+    readonly preActivation: (a: number, b: number, c: number, d: number) => [number, number];
     readonly prefsMigrations: (a: number, b: number) => [number, number];
     readonly prefsRead: (a: number, b: number) => [number, number];
     readonly priceFeedAsset: (a: number, b: number, c: number) => [number, number];

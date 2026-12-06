@@ -6520,6 +6520,31 @@ export function passkeySignTimeoutMs() {
 }
 
 /**
+ * Spec 111 B14: what a wallet not known to be active may receive where, and
+ * the words for it (`{receive_chain_id, unconfirmed, multi_key,
+ * card_body_key, receive_title_key, receive_lead_key, receive_body_key,
+ * amount_key, others_key, created_key, storage_key}`), `undefined` once it
+ * is active. `storageDurable`: the browser's answer to
+ * `navigator.storage.persist()` (`false`: refused or unavailable;
+ * `undefined`: not asked).
+ * @param {string} activation
+ * @param {number} key_count
+ * @param {boolean | null} [storage_durable]
+ * @returns {string | undefined}
+ */
+export function preActivation(activation, key_count, storage_durable) {
+    const ptr0 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.preActivation(ptr0, len0, key_count, isLikeNone(storage_durable) ? 0xFFFFFF : storage_durable ? 1 : 0);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
  * `{key: rawValue}` → `[{key, value | null}]`, the writes that bring an
  * older spelling to the shared record.
  * @param {string} entries_json

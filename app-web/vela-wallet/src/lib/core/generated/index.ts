@@ -273,6 +273,7 @@ export * from './PaymentRequestEvent';
 export * from './PaymentRequestOperation';
 export * from './PaymentRequestShellResult';
 export * from './PaymentRequestView';
+export * from './PreActivation';
 export * from './PreparedGas';
 export * from './ReadKind';
 export * from './ReadSlot';

@@ -130,8 +130,6 @@
       "stepNamingLabel": "Name",
       "successMessage_one": "Your key can sign in on its own. The contract deploys with your first transaction.",
       "successMessage_other": "Any of your {{count}} keys can sign in on its own. The contract deploys with your first transaction.",
-      "notActiveSingleKey": "Before you receive anything, activate it on Ethereum: until then only this browser knows its keys. Send just the ETH needed to activate first. If this browser's data is cleared, you can add it again with its passkey.",
-      "notActiveMultiKey": "Before you receive anything, activate it on Ethereum: until then only this browser knows its keys. Send just the ETH needed to activate first. If this browser's data is cleared before then, it can be added again only with every one of its passkeys.",
       "successTitle": "Wallet created",
       "taskDeriveAddress": "Deriving the account address",
       "taskVerifyKey": "Verifying the passkey's public key",

@@ -42,13 +42,7 @@
       "body": "The registry on-chain holds a different set of keys for your passkey than the key index gave. Don't receive anything here — remove this wallet and sign in again."
     },
     "beforeActivation": {
-      "title": "Receive only on Ethereum for now",
-      "unknownTitle": "Can't confirm this wallet is activated",
-      "notActive": "This wallet isn't activated on Ethereum yet.",
-      "unknown": "Vela couldn't confirm this wallet is activated on Ethereum, so it's treated as not activated.",
-      "singleKey": "Until it is, only this browser knows its keys; if this browser's data is cleared, you can add it again with its passkey. Receive just the ETH needed to activate, activate, then receive the rest. The address is the same on every network: don't use it on other networks yet.",
-      "multiKey": "Until it is, only this browser knows its keys; if this browser's data is cleared, it can be added again only with every one of its passkeys, or what it holds can't be reached. Receive just the ETH needed to activate, activate, then receive the rest. The address is the same on every network: don't use it on other networks yet.",
-      "amount": "Activation needs about {{amount}} ETH.",
+      "notActive": "Until this wallet is activated, receive on Ethereum only.",
       "othersLocked": "Opens after activation"
     }
   }

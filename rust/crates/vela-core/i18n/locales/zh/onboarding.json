@@ -130,8 +130,6 @@
       "stepNamingLabel": "命名",
       "successMessage_one": "单把密钥即可登录。合约在首笔交易时部署。",
       "successMessage_other": "单把密钥即可登录。合约在首笔交易时部署。",
-      "notActiveSingleKey": "收款之前，请先在以太坊上激活：在此之前，只有这个浏览器知道它的密钥。请先只转入激活所需的 ETH。如果清除了这个浏览器的数据，仍可用它的通行密钥重新添加。",
-      "notActiveMultiKey": "收款之前，请先在以太坊上激活：在此之前，只有这个浏览器知道它的密钥。请先只转入激活所需的 ETH。如果在激活前清除了这个浏览器的数据，只有用齐它的每一个通行密钥才能重新添加。",
       "successTitle": "钱包已创建",
       "taskDeriveAddress": "推导账户地址",
       "taskVerifyKey": "校验通行密钥公钥",

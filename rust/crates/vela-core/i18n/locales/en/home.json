@@ -40,24 +40,24 @@
   "activation": {
     "gate": {
       "notActiveReason": "Activate this wallet on Ethereum first",
-      "notActiveWay": "It sends only on Ethereum until it's activated there. Receive just the ETH it needs on Ethereum, then tap Activate. Receive on other networks after that.",
+      "notActiveWay": "Activate it first: send this wallet's first transaction on Ethereum mainnet.",
       "unknownReason": "Can't confirm the wallet is active on Ethereum",
       "unknownWay": "Ethereum didn't answer, so nothing was sent. Check your connection and try again."
     },
     "card": {
       "title": "Activate on Ethereum",
-      "body": "Until it's activated, only this browser knows this wallet's keys. Send it just the ETH needed to activate, activate now, and receive other funds after. If this browser's data is cleared before then, you can add the wallet again with its passkey.",
-      "bodyMultiKey": "Until it's activated, only this browser knows this wallet's keys. If this browser's data is cleared before then, the wallet can be added again only with every one of its passkeys — without them, what it holds can't be reached. Send it just the ETH needed to activate, activate now, and receive other funds after.",
+      "body": "This wallet's address setup is stored only in this browser. Activation is this wallet's first transaction on Ethereum mainnet; after that it can be restored on any device. If this browser's data is cleared before then, you'll need the wallet's address and its passkey to restore it.",
+      "bodyMultiKey": "This wallet's address setup is stored only in this browser. Activation is this wallet's first transaction on Ethereum mainnet; after that it can be restored on any device. If this browser's data is cleared before then, the wallet can't be restored.",
       "addressLabel": "Your Ethereum address",
-      "fee": "Network fee: {{amount}} ETH",
+      "fee": "Activation sends one transaction on Ethereum mainnet. Network fee: about {{amount}} ETH.",
       "feePending": "Working out the network fee…",
-      "needEth": "Receive {{amount}} more ETH on Ethereum to activate.",
+      "needEth": "Send at least {{amount}} ETH to this address first.",
       "action": "Activate"
     },
     "send": {
       "title": "Activate wallet",
       "note": "This transaction moves no money. It sets up your wallet on Ethereum and records its passkeys' public keys there, so every other network can read them."
     },
-    "storageAtRisk": "This browser hasn't agreed to keep Vela's data, so it may clear it on its own — some browsers do after a week without a visit. Activate soon."
+    "storageAtRisk": "This browser may clear its data on its own."
   }
 }

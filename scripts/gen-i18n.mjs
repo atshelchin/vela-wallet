@@ -1606,14 +1606,14 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `componentsUi.signing.signthis.modeWebOnly`. 33 branches went with them.
 //   The on-demand `multisig` catalog (728 leaves) went too: nothing reads it.
 //   2476 + 8 − 906 − 33 = 1545 paths, 1447 leaves, 98 branches.
-// Spec 111 B14 (2026-12-07, before activation): +20 leaves —
-//   `activation.card.bodyMultiKey`, `activation.storageAtRisk`, the eight
-//   `receive.beforeActivation.*`, `onboarding.create.notActive{Single,Multi}Key`,
-//   the six `onboarding.login.collect.*`, `onboarding.login.refused.
+// Spec 111 B14 (2026-12-07, before activation): +12 leaves —
+//   `activation.card.bodyMultiKey`, `activation.storageAtRisk`,
+//   `receive.beforeActivation.{notActive,othersLocked}`, the six
+//   `onboarding.login.collect.*`, `onboarding.login.refused.
 //   keyAlreadyUsed{Title,Body}` — and +2 branches (`receive.beforeActivation`,
-//   `onboarding.login.collect`): 1567 paths, 1467 leaves, 100 branches.
-if (PATHS.length !== 1567) fail(`expected 1567 paths (1467 leaf + 100 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1467) fail(`expected 1467 leaf paths, got ${leafSet.size}`);
+//   `onboarding.login.collect`): 1559 paths, 1459 leaves, 100 branches.
+if (PATHS.length !== 1559) fail(`expected 1559 paths (1459 leaf + 100 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1459) fail(`expected 1459 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 100) fail(`expected 100 branch paths, got ${branchSet.size}`);
 

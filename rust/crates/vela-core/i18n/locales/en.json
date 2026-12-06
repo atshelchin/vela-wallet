@@ -224,8 +224,8 @@
       "anyway": "Sign Out Anyway",
       "cancel": "Cancel",
       "descMany": "All {{count}} wallets on this device sign out. Nothing is deleted.",
-      "notActive": "A multi-key wallet on this device is not active on Ethereum yet. Until it is, no device can add it without every one of its passkeys. Sign out now and you may lose access to it.",
-      "notActiveNamed": "Not active on Ethereum yet: {{names}}. Until then, no device can add it without every one of its passkeys — sign out now and you may lose access to it."
+      "notActive": "A multi-key wallet on this device is not active on Ethereum yet, and no device can add it until it is. Sign out now and you may lose access to it.",
+      "notActiveNamed": "Not active on Ethereum yet: {{names}}. No device can add a wallet until it is — sign out now and you may lose access to it."
     },
     "eraseDevice": {
       "title": "Erase This Device",
@@ -237,7 +237,7 @@
       "cancel": "Cancel",
       "failed": "The erase did not finish. Some data is still on this device and you are still signed in — try again.",
       "failedHeld": "Everything Vela stored here was deleted, but another tab still has Vela's storage open, so the erase could not finish. Close Vela in your other tabs and windows, then try again.",
-      "notActive": "Not active on Ethereum yet: {{names}}. Until then, no device can add it without every one of its passkeys — erase now and you may lose access to it.",
+      "notActive": "Not active on Ethereum yet: {{names}}. No device can add a wallet until it is — erase now and you may lose access to it.",
       "notActiveAck": "I understand I may lose a wallet that isn’t active on Ethereum"
     },
     "formatNote": {

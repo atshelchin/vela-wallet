@@ -224,8 +224,8 @@
    "anyway": "Sign Out Anyway",
    "cancel": "Cancel",
    "descMany": "All {{count}} wallets on this device sign out. Nothing is deleted.",
-   "notActive": "A multi-key wallet on this device is not active on Ethereum yet. Until it is, no device can add it without every one of its passkeys. Sign out now and you may lose access to it.",
-   "notActiveNamed": "Not active on Ethereum yet: {{names}}. Until then, no device can add it without every one of its passkeys — sign out now and you may lose access to it."
+   "notActive": "A multi-key wallet on this device is not active on Ethereum yet, and no device can add it until it is. Sign out now and you may lose access to it.",
+   "notActiveNamed": "Not active on Ethereum yet: {{names}}. No device can add a wallet until it is — sign out now and you may lose access to it."
   },
   "eraseDevice": {
    "title": "Erase This Device",
@@ -237,7 +237,7 @@
    "cancel": "Cancel",
    "failed": "The erase did not finish. Some data is still on this device and you are still signed in — try again.",
    "failedHeld": "Everything Vela stored here was deleted, but another tab still has Vela's storage open, so the erase could not finish. Close Vela in your other tabs and windows, then try again.",
-   "notActive": "Not active on Ethereum yet: {{names}}. Until then, no device can add it without every one of its passkeys — erase now and you may lose access to it.",
+   "notActive": "Not active on Ethereum yet: {{names}}. No device can add a wallet until it is — erase now and you may lose access to it.",
    "notActiveAck": "I understand I may lose a wallet that isn’t active on Ethereum"
   },
   "formatNote": {
@@ -352,25 +352,25 @@
  "activation": {
   "gate": {
    "notActiveReason": "Activate this wallet on Ethereum first",
-   "notActiveWay": "It sends only on Ethereum until it's activated there. Receive just the ETH it needs on Ethereum, then tap Activate. Receive on other networks after that.",
+   "notActiveWay": "Activate it first: send this wallet's first transaction on Ethereum mainnet.",
    "unknownReason": "Can't confirm the wallet is active on Ethereum",
    "unknownWay": "Ethereum didn't answer, so nothing was sent. Check your connection and try again."
   },
   "card": {
    "title": "Activate on Ethereum",
-   "body": "Until it's activated, only this browser knows this wallet's keys. Send it just the ETH needed to activate, activate now, and receive other funds after. If this browser's data is cleared before then, you can add the wallet again with its passkey.",
-   "bodyMultiKey": "Until it's activated, only this browser knows this wallet's keys. If this browser's data is cleared before then, the wallet can be added again only with every one of its passkeys — without them, what it holds can't be reached. Send it just the ETH needed to activate, activate now, and receive other funds after.",
+   "body": "This wallet's address setup is stored only in this browser. Activation is this wallet's first transaction on Ethereum mainnet; after that it can be restored on any device. If this browser's data is cleared before then, you'll need the wallet's address and its passkey to restore it.",
+   "bodyMultiKey": "This wallet's address setup is stored only in this browser. Activation is this wallet's first transaction on Ethereum mainnet; after that it can be restored on any device. If this browser's data is cleared before then, the wallet can't be restored.",
    "addressLabel": "Your Ethereum address",
-   "fee": "Network fee: {{amount}} ETH",
+   "fee": "Activation sends one transaction on Ethereum mainnet. Network fee: about {{amount}} ETH.",
    "feePending": "Working out the network fee…",
-   "needEth": "Receive {{amount}} more ETH on Ethereum to activate.",
+   "needEth": "Send at least {{amount}} ETH to this address first.",
    "action": "Activate"
   },
   "send": {
    "title": "Activate wallet",
    "note": "This transaction moves no money. It sets up your wallet on Ethereum and records its passkeys' public keys there, so every other network can read them."
   },
-  "storageAtRisk": "This browser hasn't agreed to keep Vela's data, so it may clear it on its own — some browsers do after a week without a visit. Activate soon."
+  "storageAtRisk": "This browser may clear its data on its own."
  },
  "send": {
   "selectTokenTitle": "Select Token",
@@ -589,13 +589,7 @@
    "body": "The registry on-chain holds a different set of keys for your passkey than the key index gave. Don't receive anything here — remove this wallet and sign in again."
   },
   "beforeActivation": {
-   "title": "Receive only on Ethereum for now",
-   "unknownTitle": "Can't confirm this wallet is activated",
-   "notActive": "This wallet isn't activated on Ethereum yet.",
-   "unknown": "Vela couldn't confirm this wallet is activated on Ethereum, so it's treated as not activated.",
-   "singleKey": "Until it is, only this browser knows its keys; if this browser's data is cleared, you can add it again with its passkey. Receive just the ETH needed to activate, activate, then receive the rest. The address is the same on every network: don't use it on other networks yet.",
-   "multiKey": "Until it is, only this browser knows its keys; if this browser's data is cleared, it can be added again only with every one of its passkeys, or what it holds can't be reached. Receive just the ETH needed to activate, activate, then receive the rest. The address is the same on every network: don't use it on other networks yet.",
-   "amount": "Activation needs about {{amount}} ETH.",
+   "notActive": "Until this wallet is activated, receive on Ethereum only.",
    "othersLocked": "Opens after activation"
   }
  },
@@ -829,8 +823,6 @@
    "stepNamingLabel": "Name",
    "successMessage_one": "Your key can sign in on its own. The contract deploys with your first transaction.",
    "successMessage_other": "Any of your {{count}} keys can sign in on its own. The contract deploys with your first transaction.",
-   "notActiveSingleKey": "Before you receive anything, activate it on Ethereum: until then only this browser knows its keys. Send just the ETH needed to activate first. If this browser's data is cleared, you can add it again with its passkey.",
-   "notActiveMultiKey": "Before you receive anything, activate it on Ethereum: until then only this browser knows its keys. Send just the ETH needed to activate first. If this browser's data is cleared before then, it can be added again only with every one of its passkeys.",
    "successTitle": "Wallet created",
    "taskDeriveAddress": "Deriving the account address",
    "taskVerifyKey": "Verifying the passkey's public key",

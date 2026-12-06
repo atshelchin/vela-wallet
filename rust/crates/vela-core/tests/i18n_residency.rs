@@ -119,15 +119,15 @@ const CORPUS_BYTES: usize = 990_499;
 /// move before has: 117,200 — under the 177,400 the D7 note required, and
 /// 100,900 under the owner's last approved 218,100: a cut, not a raise.
 ///
-/// 2026-12-07 (spec 111 B14, before activation): honest copy for a wallet not
-/// yet active — the home card's one-key and multi-key bodies, the storage
-/// warning, Receive's eight "before activation" sentences, the two lines under
-/// "Wallet created", and the key collection's six words and one refusal — 20
-/// leaves in each locale. Measured: the runtime route 121,577, compiled in
-/// 114,913. The line goes to ~1 KB above the runtime measurement, as every
-/// move before has: 122,600 — still 54,800 under the 177,400 the D7 note
-/// required, and 95,500 under the owner's last approved 218,100.
-const SC005_BUDGET: usize = 122_600;
+/// 2026-12-07 (spec 111 B14, before activation): the owner's copy for a
+/// wallet not yet active — the home card's one- and several-passkey bodies,
+/// the storage line, Receive's "Ethereum only" and "opens after activation",
+/// and the key collection's six words and one refusal: 12 leaves in each
+/// locale. Measured: the runtime route 118,348, compiled in 111,718. The line
+/// goes to ~1 KB above the runtime measurement, as every move before has:
+/// 119,400 — still 58,000 under the 177,400 the D7 note required, and 98,700
+/// under the owner's last approved 218,100.
+const SC005_BUDGET: usize = 119_400;
 
 /// The cold-start reduction SC-005 claims, against the July baseline above.
 ///
@@ -149,9 +149,9 @@ const SC005_BUDGET: usize = 122_600;
 /// 2026-12-06 (spec 111 cleanup): with the budget again, to the reduction
 /// 117,200 allows (100 − 117,200 / 990,499 ≈ 88.17%).
 ///
-/// 2026-12-07 (spec 111 B14): with the budget, to the reduction 122,600
-/// allows (100 − 122,600 / 990,499 ≈ 87.62%).
-const SC005_REDUCTION_PERCENT: f64 = 87.6;
+/// 2026-12-07 (spec 111 B14): with the budget, to the reduction 119,400
+/// allows (100 − 119,400 / 990,499 ≈ 87.95%).
+const SC005_REDUCTION_PERCENT: f64 = 87.9;
 
 fn engine_with(active: &str) -> I18n {
     let en = match Catalog::embedded("en") {
